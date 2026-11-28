@@ -54,7 +54,7 @@ export interface UnpaidRequests {
   refused(order_id: string): void;
   /** a request_result reached the page (or a reconnect): read my-requests */
   resultSeen(): Promise<void>;
-  /** ⚠️ 02b v1.0.34 QR4-1 (QA-R4 BUG-1): an `alert_closed` frame of a request: its waiting card goes */
+  /** ⚠️ 02b v1.0.34 QR4-1 (QA-R4 BUG-1): an `alert_closed` frame of my request: my-requests is read (rejected → "Manager said no", closed → the card goes) */
   closed(alert_id: string): void;
   version(): number;
   subscribe(listener: () => void): () => void;
@@ -215,10 +215,9 @@ export function createUnpaidRequests(o: { live: LiveBus; api: Api }): UnpaidRequ
       if (hit) changed();
     },
     refused: (order_id) => unapprove([order_id]),
+    // a close may be an answer (rejected → "Manager said no") or a cancel (day close, withdrawn): my-requests says which
     closed(alert_id) {
-      let hit = false;
-      for (const [order_id, s] of [...states]) if (s.kind === 'waiting' && s.alert_id === alert_id) hit = states.delete(order_id) || hit;
-      if (hit) changed();
+      if ([...states.values()].some((s) => s.kind === 'waiting' && s.mine && s.alert_id === alert_id)) void sync();
     },
     resultSeen: sync,
     version: () => version,
