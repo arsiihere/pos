@@ -240,8 +240,9 @@ async function tokenLines(request: APIRequestContext, token: string, item_ids: r
  * in the e2e hub (fixed clock, no fires tick). The station's lines must be pullable (global-setup Kheer).
  */
 export async function kitchenPull(request: APIRequestContext, station_id: string): Promise<string[]> {
-  // QA-R4 A-2: lines another spec or viewport project left in the station's Now never block this pull
-  await clearStation(station_id);
+  // QA-R4 A-2: lines another spec or viewport project left on the station (in Now, or planned and never fired under
+  // the pinned clock) never block this pull; the newest four orders stay (the test's own, an addition's root included)
+  await clearStation(station_id, 4);
   const cook = await kitchenSession(request, 'S_COOK');
   try {
     const more = await cook.command('GiveMeMore', { station_id, n: 10 });
