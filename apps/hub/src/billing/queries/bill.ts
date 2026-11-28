@@ -57,7 +57,7 @@ export interface BillBlock {
 }
 
 /** §3.14: the 05 request kinds whose subject is the bill (open_requests, rule 4). */
-export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id'] as const;
+export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment
 
 export interface BillViewPayment {
   payment_id: string;

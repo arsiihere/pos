@@ -118,6 +118,8 @@ const RAISE: Record<BillRequestKind, Pick<RaiseInput, 'subject' | 'values' | 'de
   close_without_buyer_id: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { bill_id: 'B1', note_id: null, has_note: false }, details: { amount: 6_000_000, identifier: 'T4' }, dedupe_key: 'buyer_waiver:B1' },
   petty_cash: { subject: { stream_type: 'shift', stream_id: 'SH1' }, values: { entry_id: 'E1', kind: 'out', shift_id: 'SH1', amount_minor: 600_000, category_id: 'supplies', has_paid_to: true, advance_staff_id: null, has_note: true }, details: { amount: 600_000, reason: 'supplies' }, dedupe_key: 'petty:CMD1' },
   shift_variance: { subject: { stream_type: 'shift', stream_id: 'SH1' }, values: { shift_id: 'SH1', note_id: null, has_note: false }, details: { amount: -15_000 }, dedupe_key: 'variance:SH1' },
+  // ⚠️ 05 v1.0.40 DG-5
+  remove_payment: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { payment_id: 'P1', bill_id: 'B1', split_no: 1, reason_code: 'wrong_mode', has_note: false }, details: { amount: 30_000, reason: 'wrong_mode', identifier: 'T4' }, dedupe_key: 'remove_payment:P1' },
 };
 
 const APPROVAL_GRANT: Partial<Record<BillRequestKind, string>> = {

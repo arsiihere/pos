@@ -130,6 +130,10 @@ export const ErrorCatalogue = {
   SHIFT_ALREADY_OPEN: { status: 409 },
   DRAWER_IN_USE: { status: 409 },
   PETTY_ADVANCE_SETTLED: { status: 409 },
+  // 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-11)
+  REMOVE_PAYMENT_PENDING: { status: 409 },
+  TENDER_CONFIRM_REQUIRED: { status: 422 },
+  DISCOUNT_APPROVED: { status: 409 },
   // 05 v1.0.12 §9 (owner R-58)
   SERVICE_CHARGE_NOT_APPLIED: { status: 409 },
   REGISTRATION_CODE_KIND_UNSUPPORTED: { status: 422 },

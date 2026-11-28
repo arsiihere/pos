@@ -10,15 +10,20 @@
 // RemovePayment ≤ 2: the payment with its bill, split, shift, seating and order placers (1), the bill_texts note (1,
 // with a note only).
 import { computeBill, DomainError, type ComputeBillResult, type ComputePayment } from '@pos/domain';
-import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemoved, PaymentRemovedPayload } from '@pos/events';
+import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemoved, PaymentRemovedPayload, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { defineCommand } from '../../commands/registry.js';
+import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
+import { alerts } from '../../alerts/raise.js';
+import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
+import { registerBillKindApply } from '../kinds/seam.js';
+import type { BillRequestDetails, RemovePaymentValues } from '../kinds/values.js';
 import {
   billAccess,
   billComputeBase,
@@ -54,6 +59,9 @@ export const AddPaymentPayload = z
     expected_due_minor: z.number().int().min(0).max(MAX_MINOR),
     tendered_minor: Minor.optional(),
     reference: z.string().min(1).max(60).optional(),
+    // ⚠️ 05 v1.0.40 DG-8 (owner 2026-11-29 DESK-QA, B4): the cashier confirmed a tender whose change is above the largest
+    // note (TENDER_CONFIRM_REQUIRED otherwise).
+    tender_confirmed: z.literal(true).optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -68,6 +76,9 @@ const MONEY_SHIFT = `
 SELECT
   (SELECT shift_id FROM shifts WHERE drawer_device_id = @device_id AND state = 'open') AS drawer_shift_id,
   (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AS own_shift_id`;
+
+/** ⚠️ 05 v1.0.40 DG-8 (B4): the largest note, in major units; change above it is confirmed. */
+export const LARGEST_NOTE_MAJOR = 5_000;
 
 const exceeds = (balance_minor: number) => new DomainError('PAYMENT_EXCEEDS_BALANCE', { balance_minor });
 
@@ -160,6 +171,13 @@ export const AddPayment = defineCommand({
       if (p.amount_minor > due) throw exceeds(due);
     }
     if (stepRule && p.amount_minor % (rounding.step_minor as number) !== 0) throw new DomainError('PAYMENT_CASH_STEP', { step_minor: rounding.step_minor });
+    // ⚠️ 05 v1.0.40 DG-8 (B4): "Cash given" far above the due (more than one whole largest note of change) is a typo
+    // until the cashier confirms it; nothing written.
+    if (p.tendered_minor !== undefined && p.tender_confirmed !== true) {
+      const change_minor = p.tendered_minor - p.amount_minor;
+      const max_change_minor = LARGEST_NOTE_MAJOR * 10 ** billing.jurisdiction.currency_exponent;
+      if (change_minor > max_change_minor) throw new DomainError('TENDER_CONFIRM_REQUIRED', { change_minor, max_change_minor });
+    }
 
     // C8: the scope last
     billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
@@ -247,9 +265,11 @@ interface PaymentOfRow {
   tendered_minor: number | null;
   taken_by_staff_id: string;
   shift_id: string;
+  added_at: number;
   removed_at: number | null;
   bill_state: 'open' | 'partly_paid' | 'closed';
   absorbed_into: string | null;
+  reopen_count: number;
   scope: 'seating' | 'key';
   split_state: 'open' | 'closed' | null;
   shift_state: 'open' | 'closed' | null;
@@ -266,8 +286,8 @@ interface PaymentOfRow {
 // predicate on the payment's bill, for a key bill's scope) — 1 statement.
 const PAYMENT_OF = `
 SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direction, p.amount_minor, p.tendered_minor,
-       p.taken_by_staff_id, p.shift_id, p.removed_at,
-       b.state AS bill_state, b.absorbed_into, b.scope,
+       p.taken_by_staff_id, p.shift_id, p.added_at, p.removed_at,
+       b.state AS bill_state, b.absorbed_into, b.reopen_count, b.scope,
        s.state AS split_state, sh.state AS shift_state,
        st.seating_id AS s_id, st.state AS s_state, st.holder_staff_id AS s_holder, st.primary_table_id AS s_primary_table_id,
        st.bill_requested_at AS s_bill_requested_at, st.opened_at AS s_opened_at,
@@ -285,27 +305,87 @@ LEFT JOIN shifts sh ON sh.shift_id = p.shift_id
 LEFT JOIN seatings st ON st.seating_id = b.seating_id
 WHERE p.payment_id = ?`;
 
+/** ⚠️ 05 v1.0.40 DG-5 (owner 2026-11-29 DESK-QA, D-2): the undo window of a cash payment, hub clock. */
+export const REMOVE_PAYMENT_UNDO_MS = 120_000;
+
+/** §6.10's state checks, on the command and again in the `remove_payment` apply (DG-5). 0 statements. */
+function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): PaymentOfRow {
+  if (row === undefined || row.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id });
+  const absorbed = row.absorbed_into !== null;
+  if (absorbed || row.bill_state === 'closed' || row.split_state !== 'open') {
+    throw notOpen({ bill_id: row.bill_id, absorbed, state: row.bill_state }, true);
+  }
+  // H1-9, owner R4: a payment on a closed shift is never removed (money back is an `out` on today's shift)
+  if (row.shift_state !== 'open') throw new DomainError('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' });
+  return row;
+}
+
+/**
+ * DG-5: a direct removal only for an undo — a cash `in` the caller took, on a bill never closed (`reopen_count = 0`,
+ * not CLOSED; the split is open, so the bill is OPEN or PARTLY_PAID), within REMOVE_PAYMENT_UNDO_MS of its
+ * `added_at` (the hub's `recorded_at` of PaymentAdded). Everything else asks a manager.
+ */
+function isUndo(row: PaymentOfRow, staff_id: string, now: number): boolean {
+  return (
+    row.payment_class === 'cash' &&
+    row.direction === 'in' &&
+    row.taken_by_staff_id === staff_id &&
+    row.reopen_count === 0 &&
+    row.bill_state !== 'closed' &&
+    now - row.added_at <= REMOVE_PAYMENT_UNDO_MS
+  );
+}
+
+function removedDraft(
+  ctx: CommandCtx,
+  row: PaymentOfRow,
+  r: { reason_code: RemovePaymentPayload['reason_code']; has_note: boolean },
+  who: { actor: string; approver: string | null; alert_id: string | null },
+): EventDraft {
+  const payload = PaymentRemovedPayload.parse({
+    payment_id: row.payment_id,
+    bill_id: row.bill_id,
+    split_no: row.split_no,
+    reason_code: r.reason_code,
+    has_note: r.has_note,
+    shift_id: row.shift_id,
+    mode_id: row.mode_id,
+    payment_class: row.payment_class,
+    direction: row.direction,
+    amount_minor: row.amount_minor,
+    change_minor: row.tendered_minor === null ? 0 : row.tendered_minor - row.amount_minor,
+    taken_by_staff_id: row.taken_by_staff_id,
+    approver_staff_id: who.approver,
+    alert_id: who.alert_id,
+  });
+  return draftOf(PaymentRemoved, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: who.actor, device_id: ctx.actor.deviceId });
+}
+
+/** §3.12 lock-safe label: the seating's primary table by its config name (as the other bill kinds); a key bill has none. */
+function tableCodeOf(row: PaymentOfRow): string | null {
+  if (row.s_primary_table_id === null || row.scope !== 'seating') return null;
+  const table = row.s_primary_table_id;
+  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((x) => x.table_id === table)?.name ?? table;
+  return tableLabel(name).slice(0, 40);
+}
+
 export const RemovePayment = defineCommand({
   commandType: 'RemovePayment',
   payloadSchema: RemovePaymentPayload,
   sessionKind: 'device',
   permission: 'take-payment',
+  approvable: true, // ⚠️ 05 v1.0.40 DG-5: beyond the undo it raises `remove_payment`
   hashOmit: ['note'],
   handle(ctx, p) {
     const staff_id = ctx.actor.staffId;
     if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
     const db = ctx.tx.db;
-    const row = db.prepare(PAYMENT_OF).get(p.payment_id) as PaymentOfRow | undefined; // 1
-    if (row === undefined || row.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id: p.payment_id });
-    if (row.taken_by_staff_id !== staff_id && ctx.directory.resolve(staff_id, 'close-shift-for-others').grant !== 'allowed') {
+    const found = db.prepare(PAYMENT_OF).get(p.payment_id) as PaymentOfRow | undefined; // 1
+    if (found === undefined || found.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id: p.payment_id });
+    if (found.taken_by_staff_id !== staff_id && ctx.directory.resolve(staff_id, 'close-shift-for-others').grant !== 'allowed') {
       throw new DomainError('PERMISSION_DENIED', { reason: 'not_own_payment' });
     }
-    const absorbed = row.absorbed_into !== null;
-    if (absorbed || row.bill_state === 'closed' || row.split_state !== 'open') {
-      throw notOpen({ bill_id: row.bill_id, absorbed, state: row.bill_state }, true);
-    }
-    // H1-9, owner R4: a payment on a closed shift is never removed (money back is an `out` on today's shift)
-    if (row.shift_state !== 'open') throw new DomainError('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' });
+    const row = requireRemovable(found, p.payment_id);
 
     // C8: the scope last
     const config = branchConfig();
@@ -316,26 +396,57 @@ export const RemovePayment = defineCommand({
         : { seating_id: row.s_id, state: row.s_state as string, holder_staff_id: row.s_holder as string, primary_table_id: row.s_primary_table_id as string, bill_requested_at: row.s_bill_requested_at, opened_at: row.s_opened_at as number };
     billAccess(ctx.directory, config, staff_id, { seating, scope: row.scope, placed_by: JSON.parse(row.placed_by_json) as string[] }, ['take-payment']);
 
-    // H3-5: the note in bill_texts under the payment_id; the event carries has_note only
-    if (p.note !== undefined) db.prepare(`INSERT INTO bill_texts (subject_id, field, text) VALUES (?, 'note', ?)`).run(row.payment_id, p.note); // 2
-    const payload = PaymentRemovedPayload.parse({
-      payment_id: row.payment_id,
-      bill_id: row.bill_id,
-      split_no: row.split_no,
-      reason_code: p.reason_code,
-      has_note: p.note !== undefined,
-      shift_id: row.shift_id,
-      mode_id: row.mode_id,
-      payment_class: row.payment_class,
-      direction: row.direction,
-      amount_minor: row.amount_minor,
-      change_minor: row.tendered_minor === null ? 0 : row.tendered_minor - row.amount_minor,
-      taken_by_staff_id: row.taken_by_staff_id,
+    const writeNote = (): void => {
+      // H3-5: the note in bill_texts under the payment_id; the event carries has_note only
+      if (p.note !== undefined) db.prepare(`INSERT INTO bill_texts (subject_id, field, text) VALUES (?, 'note', ?)`).run(row.payment_id, p.note); // +1
+    };
+    const base = { payment_id: row.payment_id, bill_id: row.bill_id, split_no: row.split_no };
+
+    if (isUndo(row, staff_id, ctx.clock.branchNow())) {
+      writeNote();
+      return { events: [removedDraft(ctx, row, { reason_code: p.reason_code, has_note: p.note !== undefined }, { actor: staff_id, approver: null, alert_id: null })], result: base };
+    }
+
+    // ⚠️ 05 v1.0.40 DG-5 (D-2): a manager approves (holders of close-shift-for-others); one open request per payment
+    const open = alerts.byDedupeKey(db, 'remove_payment', `remove_payment:${row.payment_id}`); // +1
+    if (open !== null) throw new DomainError('REMOVE_PAYMENT_PENDING', { alert_id: open });
+    const values: RemovePaymentValues = { ...base, reason_code: p.reason_code, has_note: p.note !== undefined };
+    const table_code = tableCodeOf(row);
+    const details: BillRequestDetails = { amount: row.amount_minor, reason: p.reason_code, ...(table_code === null ? {} : { identifier: table_code }) };
+    const display: AlertDisplay = { kind_label_key: 'alert.remove_payment.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
+    const raised = alerts.raise(ctx, {
+      kind: 'remove_payment',
+      subject: { stream_type: 'bill', stream_id: row.bill_id },
+      target: { kind: 'answerers' },
+      values,
+      details: details as AlertDetails,
+      display,
+      dedupe_key: `remove_payment:${row.payment_id}`,
+      requester_staff_id: staff_id,
+      request: {},
     });
-    const event = draftOf(PaymentRemoved, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: staff_id, device_id: ctx.actor.deviceId });
-    return { events: [event], result: { payment_id: row.payment_id, bill_id: row.bill_id, split_no: row.split_no } };
+    if (!raised.deduped) writeNote();
+    return { events: raised.events, result: { ...base, pending: { alert_id: raised.alert_id } } };
   },
 });
+
+/**
+ * DG-5 `apply` (approve only, H7-5): re-reads the payment (1 statement) and re-runs §6.10's state checks — live
+ * (`PAYMENT_NOT_FOUND`), bill / split open (`BILL_NOT_OPEN`), its shift open (`SHIFT_NOT_OPEN`) — else throws and the
+ * answer is refused; then `PaymentRemoved` with the requester as actor, the answerer as approver and this alert's id.
+ * Reject → [] (0 statements).
+ */
+export function applyRemovePayment(ctx: AlertApplyCtx<RemovePaymentValues, BillRequestDetails>, answer: AnswerFacts): EventDraft[] {
+  if (answer.decision !== 'approve') return [];
+  const v = ctx.alert.values;
+  const requester = ctx.alert.requester_staff_id;
+  if (requester === null) throw new Error(`remove_payment ${ctx.alert.alert_id}: a request always has a requester`);
+  const row = requireRemovable(ctx.tx.db.prepare(PAYMENT_OF).get(v.payment_id) as PaymentOfRow | undefined, v.payment_id); // 1
+  return [removedDraft(ctx, row, { reason_code: v.reason_code, has_note: v.has_note }, { actor: requester, approver: answer.answerer_staff_id, alert_id: ctx.alert.alert_id })];
+}
+
+// 05 §3.14, PL-5 seam (task 9 reviewers' rule): module top level, a module-level function, never a closure.
+registerBillKindApply('remove_payment', { apply: applyRemovePayment });
 
 export function registerPayments(app: FastifyInstance): void {
   commandRegistry(app).register(AddPayment);

@@ -13,7 +13,7 @@ import { PIN } from '../helpers/fixtures';
 import { pairByRequest } from '../helpers/pair-by-request';
 import type { DeviceProfileInput, TestHub } from '../helpers/test-hub';
 import { connectWs, type WsClient } from '../helpers/ws-client';
-import { appendOrder, FX, post, STAFF, startBilling, type Reply, type Who } from '../billing/fixtures';
+import { answer, appendOrder, FX, post, signIn, STAFF, startBilling, type Reply, type Who } from '../billing/fixtures';
 import { stagedOrder } from '../voids/fixtures';
 
 const OWNER = 'S_OWNER';
@@ -183,9 +183,13 @@ describe('[05a §3.3 counter check, #7c] counter work on an `everyone` kiosk nev
     expect(typesOf(petty)).toContain('PettyCashOut');
     expect(petty.events.find((e) => e.event_type === 'PettyCashOut')).toMatchObject({ stream_type: 'shift', stream_id: drawer, actor_id: STAFF.manager });
 
-    // removing another cashier's payment (05 §6.10: close-shift-for-others), then settling the bill again
-    const removed = ok(await post(hub, manager, 'remove-payment', 'RemovePayment', { payment_id: cashierPayment, reason_code: 'wrong_mode' }));
-    expect(typesOf(removed)).toEqual(['PaymentRemoved']);
+    // removing another cashier's payment (05 §6.10: close-shift-for-others), then settling the bill again —
+    // ⚠️ 05 v1.0.40 DG-5 (D-2): not the taker's own undo, so another holder (the Owner, on her own device) approves it
+    const asked = ok(await post(hub, manager, 'remove-payment', 'RemovePayment', { payment_id: cashierPayment, reason_code: 'wrong_mode' }));
+    const alert_id = (asked.result!.pending as { alert_id: string }).alert_id;
+    const removed = ok(await answer(hub, signIn(hub, 'S_OWNER'), alert_id, 'approve'));
+    expect(typesOf(removed)).toContain('PaymentRemoved');
+    removed.events = removed.events.filter((e) => e.event_type === 'PaymentRemoved');
     expect(removed.events[0]!.payload).toMatchObject({ payment_id: cashierPayment, taken_by_staff_id: STAFF.cashier });
     ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { order_id: open.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: BILL }));
     ok(await post(hub, manager, 'close-split', 'CloseSplit', { bill_ref: { order_id: open.order_id }, split_no: 1, expected_total_minor: BILL }));

@@ -13,9 +13,11 @@ import {
   REMOVE_COMP,
   REMOVE_SERVICE_CHARGE,
   REOPEN_BILL,
+  REMOVE_PAYMENT,
   SHIFT_VARIANCE,
 } from '../../src/billing/kinds/index';
 import { applyDiscountRequest } from '../../src/billing/commands/discount';
+import { applyRemovePayment } from '../../src/billing/commands/payments';
 import { applyPettyCash } from '../../src/billing/commands/petty-cash';
 import { applyRemoveComp } from '../../src/billing/commands/remove-comp';
 import { applyReopenBill } from '../../src/billing/commands/reopen-bill';
@@ -45,6 +47,7 @@ const REAL_APPLIES = {
   close_without_buyer_id: applyCloseWithoutBuyerId,
   petty_cash: applyPettyCash,
   shift_variance: applyShiftVariance,
+  remove_payment: applyRemovePayment,
 } as const;
 
 afterEach(() => {
@@ -59,7 +62,7 @@ const APPROVAL: Array<[BillRequestKind, Permission, string]> = [
   ['remove_comp', 'remove-comp', 'order'],
   ['close_without_buyer_id', 'close-without-buyer-id', 'bill'],
 ];
-const HOLDERS: BillRequestKind[] = ['petty_cash', 'shift_variance'];
+const HOLDERS: BillRequestKind[] = ['petty_cash', 'shift_variance', 'remove_payment'];
 
 const BY_NAME = {
   discount: DISCOUNT,
@@ -69,6 +72,7 @@ const BY_NAME = {
   close_without_buyer_id: CLOSE_WITHOUT_BUYER_ID,
   petty_cash: PETTY_CASH,
   shift_variance: SHIFT_VARIANCE,
+  remove_payment: REMOVE_PAYMENT,
   fiscal_outbox_stuck: FISCAL_OUTBOX_STUCK,
 } as const;
 
@@ -81,11 +85,13 @@ const RAISE: Record<BillRequestKind, Pick<RaiseInput, 'subject' | 'values' | 'de
   close_without_buyer_id: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { bill_id: 'B1', note_id: null, has_note: false }, details: { amount: 6_000_000, identifier: 'T4' }, dedupe_key: 'buyer_waiver:B1' },
   petty_cash: { subject: { stream_type: 'shift', stream_id: 'SH1' }, values: { entry_id: 'E1', kind: 'out', shift_id: 'SH1', amount_minor: 600_000, category_id: 'supplies', has_paid_to: true, advance_staff_id: null, has_note: true }, details: { amount: 600_000, reason: 'supplies' }, dedupe_key: 'petty:CMD1' },
   shift_variance: { subject: { stream_type: 'shift', stream_id: 'SH1' }, values: { shift_id: 'SH1', note_id: null, has_note: false }, details: { amount: -15_000 }, dedupe_key: 'variance:SH1' },
+  remove_payment: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { payment_id: 'P1', bill_id: 'B1', split_no: 1, reason_code: 'wrong_mode', has_note: false }, details: { amount: 30_000, reason: 'wrong_mode', identifier: 'T4' }, dedupe_key: 'remove_payment:P1' },
 };
 
 describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => {
   it('[05 §4.2] BILL_KINDS = the seven §3.14 kinds + fiscal_outbox_stuck; each is registered at module load', () => {
-    expect([...BILL_KINDS]).toEqual(['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'fiscal_outbox_stuck']);
+    // ⚠️ 05 v1.0.40 DG-5: + remove_payment
+    expect([...BILL_KINDS]).toEqual(['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'remove_payment', 'fiscal_outbox_stuck']);
     for (const name of BILL_KINDS) expect(kindOf(name), name).toBe(BY_NAME[name]);
   });
 
@@ -103,7 +109,7 @@ describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => 
   it('[05 §3.14, H1-1] petty_cash and shift_variance: right holders of close-shift-for-others, whatever the grant', () => {
     for (const name of HOLDERS) {
       const kind = kindOf(name)!;
-      expect(kind, name).toMatchObject({ kind: name, family: 'urgent', subject: 'shift', closes_on: 'owner', lead_fallback: false, expires_at_day_close: true, silent: false });
+      expect(kind, name).toMatchObject({ kind: name, family: 'urgent', subject: name === 'remove_payment' ? 'bill' : 'shift', closes_on: 'owner', lead_fallback: false, expires_at_day_close: true, silent: false });
       expect(kind.steps, name).toBe(APPROVAL_TIER_STEPS);
       expect(kind.request, name).toMatchObject({ answers: ['approve', 'reject'], right: { mode: 'holders', permission: 'close-shift-for-others' }, needs_pin: 'always' });
       expect(kind.link, name).toBeUndefined();
@@ -150,7 +156,7 @@ describe('[05 §3.14, PL-5 (integrator ruling, option (c))] the apply seam', () 
 
   it('[05 §3.14] every request kind is built: each registered apply is the command file\'s own (task 19 built the last, reopen_bill); onWithdraw → [] (as if never asked)', () => {
     // tasks 13 discount, 14 remove_service_charge, 18 close_without_buyer_id, 19 reopen_bill, 20 remove_comp, 21 shift_variance, 22 petty_cash
-    const BUILT: BillRequestKind[] = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance'];
+    const BUILT: BillRequestKind[] = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'remove_payment'];
     expect([...BUILT].sort()).toEqual([...APPROVAL.map(([n]) => n), ...HOLDERS].sort());
     for (const [kind, apply] of Object.entries(REAL_APPLIES) as Array<[BillRequestKind, (...a: never[]) => EventDraft[]]>) {
       // the same function again is ignored: proof the real one is the registered one
