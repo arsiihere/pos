@@ -13,7 +13,7 @@ import { z } from 'zod';
 // Details use AlertDetailsBase's existing keys only (H2-6). Fields the spec does not list in a kind's values are
 // marked "inferred" (task 9 Readings); the raising command tasks follow them.
 
-/** §3.14: the seven request kinds. */
+/** §3.14: the request kinds (⚠️ 05 v1.0.40: + `remove_payment`). */
 export const BILL_REQUEST_KINDS = [
   'discount',
   'remove_service_charge',
@@ -24,6 +24,8 @@ export const BILL_REQUEST_KINDS = [
   'shift_variance',
   // ⚠️ 05 v1.0.40 DG-3 (owner 2026-11-29 DESK-QA, D-1): every settle of an advance asks a manager
   'petty_settle',
+  // ⚠️ 05 v1.0.40 DG-5 (owner 2026-11-29 DESK-QA, D-2)
+  'remove_payment',
 ] as const;
 export type BillRequestKind = (typeof BILL_REQUEST_KINDS)[number];
 
@@ -129,6 +131,17 @@ export const PettySettleValues = z.object({
   note_id: NoteId,
 });
 export type PettySettleValues = z.infer<typeof PettySettleValues>;
+ * ⚠️ 05 v1.0.40 DG-5 (D-2): `RemovePayment` beyond the 2-minute cash undo; the note (if any) is in `bill_texts` under
+ * the `payment_id` (written at raise, as the direct path does).
+ */
+export const RemovePaymentValues = z.object({
+  payment_id: Id,
+  bill_id: Id,
+  split_no: z.number().int().min(1),
+  reason_code: z.enum(['wrong_mode', 'wrong_amount', 'customer_changed', 'other']),
+  has_note: z.boolean(),
+});
+export type RemovePaymentValues = z.infer<typeof RemovePaymentValues>;
 
 /** §3.14 / H8-9: the counted shift; `note_id` / `has_note` = CountShift's. */
 export const ShiftVarianceValues = z.object({
@@ -164,4 +177,5 @@ export interface BillRequestKindTypes {
   petty_cash: { values: PettyCashValues; details: BillRequestDetails };
   shift_variance: { values: ShiftVarianceValues; details: ShiftVarianceDetails };
   petty_settle: { values: PettySettleValues; details: BillRequestDetails };
+  remove_payment: { values: RemovePaymentValues; details: BillRequestDetails };
 }

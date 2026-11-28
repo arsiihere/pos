@@ -126,6 +126,8 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
   const [tendered, setTendered] = useState('');
   const [reference, setReference] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.40 DG-8 (owner 2026-11-29 DESK-QA, B4): the hub asked to confirm this tender (TENDER_CONFIRM_REQUIRED)
+  const [confirmTender, setConfirmTender] = useState<{ tendered_minor: number; change_minor: number } | null>(null);
   const busy = useRef(false);
   const orderId = target.order_id;
 
@@ -232,7 +234,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
     report?.({ kind: 'paid', change_minor: r.change_minor }, r.total_minor);
   };
 
-  const pay = async () => {
+  const pay = async (confirmed = false) => {
     if (!ready || busy.current || bill === null || split === undefined || mode === null || due === null) return;
     busy.current = true;
     setBanner(null);
@@ -249,6 +251,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
           expected_due_minor: due,
           ...(cash ? { tendered_minor: tenderedMinor! } : {}),
           ...(!cash && reference.trim() !== '' ? { reference: reference.trim() } : {}),
+          ...(confirmed ? { tender_confirmed: true as const } : {}),
         });
         if (!answer.ok) {
           const e = answer.error;
@@ -257,6 +260,12 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
           if (reused) {
             setBanner(t('pad.maybe_in'));
             await load();
+            setPhase({ kind: 'form' });
+            return;
+          }
+          if (e.kind === 'api' && e.code === 'TENDER_CONFIRM_REQUIRED' && typeof e.details['change_minor'] === 'number' && tenderedMinor !== null) {
+            // DG-8: nothing was taken; ask, and send again only on Yes
+            setConfirmTender({ tendered_minor: tenderedMinor, change_minor: e.details['change_minor'] });
             setPhase({ kind: 'form' });
             return;
           }
@@ -513,6 +522,18 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
                   <span className="money" dir={MONEY_DIR}>
                     {money(short)}
                   </span>
+                </div>
+              )}
+              {confirmTender !== null && confirmTender.tendered_minor === tenderedMinor && (
+                <div className="tk-msg" role="alert">
+                  <Ico name="warn" />
+                  <span>{fill(t('pad.tender_confirm'), { tendered: money(confirmTender.tendered_minor), amount: money(due), change: money(confirmTender.change_minor) })}</span>
+                  <button type="button" className="tk-btn" onClick={() => setConfirmTender(null)}>
+                    {t('pad.tender_fix')}
+                  </button>
+                  <button type="button" className="tk-btn tk-btn--ok" onClick={() => void pay(true)}>
+                    {t('pad.tender_yes')}
+                  </button>
                 </div>
               )}
               {change !== null && (

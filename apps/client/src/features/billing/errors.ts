@@ -143,3 +143,18 @@ export function billingErrorKey(
   }
   return errorKey(code);
 }
+
+/** ⚠️ 05 v1.0.40 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-9, DG-11; 01d v1.3.12 DN-3): lane C's keys. */
+export const BILLING_KEYS_05_40_C = [
+  'errors.REMOVE_PAYMENT_PENDING',
+  'errors.TENDER_CONFIRM_REQUIRED',
+  'errors.DISCOUNT_APPROVED',
+  'alert.remove_payment.name',
+  'alert.remove_payment.card',
+  'alert.remove_payment.lock',
+  'billing.pay_remove.waiting',
+  'pad.tender_confirm',
+  'pad.tender_yes',
+  'pad.tender_fix',
+  'billing.discount.approved',
+] as const satisfies readonly MessageKey[];

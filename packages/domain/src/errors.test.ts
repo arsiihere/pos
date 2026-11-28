@@ -311,6 +311,12 @@ describe('[05 §9] billing codes', () => {
   });
 
 
+  it('[05 v1.0.40 §9, DG-5, DG-8, DG-11] REMOVE_PAYMENT_PENDING 409, TENDER_CONFIRM_REQUIRED 422, DISCOUNT_APPROVED 409', () => {
+    expect(statusOf('REMOVE_PAYMENT_PENDING')).toBe(409);
+    expect(statusOf('TENDER_CONFIRM_REQUIRED')).toBe(422);
+    expect(statusOf('DISCOUNT_APPROVED')).toBe(409);
+  });
+
   it('[05a §9] DEVICE_ACCESS_DENIED is 403 and DEVICE_ACCESS_SELF is 422; DEVICE_NOT_OWNED stays', () => {
     expect(statusOf('DEVICE_ACCESS_DENIED')).toBe(403);
     expect(statusOf('DEVICE_ACCESS_SELF')).toBe(422);

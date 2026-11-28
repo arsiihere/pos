@@ -3566,6 +3566,10 @@ export const en = {
   'errors.BILL_NOT_OPEN_cancelled': 'This order was cancelled',
   'errors.BILL_CLOSE_BLOCKED': "Can't close yet: {reasons}",
   'errors.DISCOUNT_PENDING': 'A discount is waiting for approval',
+  // ⚠️ 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-11)
+  'errors.REMOVE_PAYMENT_PENDING': 'A manager is already asked to remove this payment',
+  'errors.TENDER_CONFIRM_REQUIRED': 'Cash given is far above the amount — check it',
+  'errors.DISCOUNT_APPROVED': 'A discount is already approved on this bill — remove it first to ask again',
   // 05 v1.0.12 R-58: the remove_service_charge approval's re-check (no brief copy; lane text, urdu-todo row added)
   'errors.SERVICE_CHARGE_NOT_APPLIED': 'The service charge was already removed',
   'errors.BUYER_ID_REQUIRED': 'Buyer details are needed above {threshold}',
@@ -3617,6 +3621,10 @@ export const en = {
   'alert.remove_comp.card': 'Remove comp · {identifier} · {amount} · {reason}',
   'alert.remove_comp.lock': '{table} · Remove comp · {requester}',
   'alert.close_without_buyer_id.name': 'No buyer details',
+  // ⚠️ 05 v1.0.40 DG-5, 01d v1.3.12 DN-3
+  'alert.remove_payment.name': 'Remove payment',
+  'alert.remove_payment.card': 'Remove payment · {identifier} · {amount} · {reason}',
+  'alert.remove_payment.lock': '{table} · Remove payment · {requester}',
   'alert.close_without_buyer_id.card': 'Close without buyer details · {identifier} · {amount}',
   'alert.close_without_buyer_id.lock': '{table} · No buyer details · {requester}',
   'alert.fiscal_outbox_stuck.name': 'Fiscal records stuck',
@@ -3772,6 +3780,10 @@ export const en = {
   'billing.close_issues': '{amount} · issues the invoice',
   'billing.give_change': 'Give change {amount}',
   'pad.tendered_short': 'Cash given is less than the amount',
+  // ⚠️ 05 v1.0.40 DG-8 (B4)
+  'pad.tender_confirm': 'Cash given {tendered} for {amount} — change {change}. Is that right?',
+  'pad.tender_yes': 'Yes, take it',
+  'pad.tender_fix': 'Change it',
   'pad.offline_sub': 'Payments, Close and every bill sheet wait for the hub. Nothing is queued — money is never taken offline.',
   // ---- 05 client (task 37): discount and service-charge sheets, brief §3.5 / §6.3 + frames Discount*, ServiceCharge* (the brief's sheet.* / discount.* / sc.* keys are billing.*: 02a owns sheet.*); Urdu: frame BillUrdu, else docs/design/handoff/05/urdu-todo.md ----
   'billing.sheet.reason': 'Reason',
@@ -3797,6 +3809,8 @@ export const en = {
   'billing.discount.remove_title': 'Remove the discount',
   'billing.discount.applied': 'Discount applied',
   'billing.discount.removed': 'Discount removed',
+  // ⚠️ 05 v1.0.40 DG-11 (B7)
+  'billing.discount.approved': 'Approved ✓',
   'billing.discount.close_waits': 'You can keep working on the bill. Close waits until the discount is answered — the totals change only if it is approved.',
   'billing.sc.label': 'Service charge {rate}',
   'billing.sc.label_plain': 'Service charge',
@@ -4184,6 +4198,8 @@ export const en = {
   'billing.pay_remove.keep': 'Keep it',
   'billing.pay_remove.ok': 'OK',
   'billing.pay_remove.done': 'Payment removed',
+  // ⚠️ 05 v1.0.40 DG-5
+  'billing.pay_remove.waiting': 'Waiting for a manager — the payment stays until they approve',
   'billing.pay_remove.maybe': 'The hub didn’t answer — the payment may already be removed. Check the payments, then try again.',
   'billing.pay_remove.in': 'In',
   'billing.pay_remove.out': 'Back',

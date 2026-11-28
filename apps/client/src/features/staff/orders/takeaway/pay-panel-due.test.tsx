@@ -205,6 +205,23 @@ describe('[05 v1.0.37 §8, R2-1] the panel follows the bill live', () => {
     expect(m.container.querySelector('.tk-pay__done')).toBeNull();
   });
 
+  it('[05 v1.0.40 #64h, DG-8, B4] TENDER_CONFIRM_REQUIRED: nothing paid, the panel asks "is that right?"; Yes resends with tender_confirmed', async () => {
+    const s = setup({ bills: [R80], answers: [refused(422, 'TENDER_CONFIRM_REQUIRED', { change_minor: 11_992_000, max_change_minor: 500_000 }), PAID({ change_due_minor: 11_992_000 }), CLOSED({ total_minor: 8_000, change_minor: 11_992_000 })] });
+    const m = await show(s);
+    const input = m.container.querySelector('.tk-tendered input') as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '120000');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+    m.click(paidBtn(m));
+    await flush();
+    expect(calls(s).map((c) => c[0])).toEqual(['AddPayment']);
+    expect(m.text()).toContain('Cash given Rs 120,000 for Rs 80 — change Rs 119,920. Is that right?');
+    m.click(m.button('Yes, take it'));
+    await flush();
+    expect(calls(s)[1]).toEqual(['AddPayment', expect.objectContaining({ tendered_minor: 12_000_000, tender_confirmed: true })]);
+    expect(calls(s)[2]![0]).toBe('CloseSplit');
+  });
+
   it('[05 #21f] double tap on Paid sends one AddPayment', async () => {
     const s = setup({ bills: [R80], answers: [PAID({ change_due_minor: 2_000 }), CLOSED({ total_minor: 8_000, change_minor: 2_000 })] });
     const m = await show(s);

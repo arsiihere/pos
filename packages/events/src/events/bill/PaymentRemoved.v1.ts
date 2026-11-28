@@ -21,6 +21,10 @@ export const PaymentRemovedPayload = z
     amount_minor: PositiveMinor,
     change_minor: NonNegativeMinor,
     taken_by_staff_id: z.string(),
+    // ⚠️ 05 v1.0.40 DG-5 (owner 2026-11-29 DESK-QA, D-2): set by the `remove_payment` request's apply; null on a direct
+    // undo; absent on events before v1.0.40 (R29 additive).
+    approver_staff_id: z.string().nullable().optional(),
+    alert_id: z.string().nullable().optional(),
   })
   .strict();
 export type PaymentRemovedPayload = z.infer<typeof PaymentRemovedPayload>;

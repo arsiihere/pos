@@ -10,6 +10,7 @@ import {
   PettyCashValues,
   PettySettleValues,
   RemoveCompValues,
+  RemovePaymentValues,
   RemoveServiceChargeValues,
   ReopenBillValues,
   ShiftVarianceDetails,
@@ -33,7 +34,7 @@ function requestKind<K extends BillRequestKind>(def: {
   kind: K;
   subject: 'bill' | 'order' | 'shift';
   right: AlertRight;
-  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues;
+  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues;
   details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
@@ -87,6 +88,9 @@ export const PETTY_SETTLE = requestKind({ kind: 'petty_settle', subject: 'shift'
 
 /** §6.17: `CountShift` over the threshold; dedupe `variance:<shift_id>`; a sign-off (approve / dispute). */
 export const SHIFT_VARIANCE = requestKind({ kind: 'shift_variance', subject: 'shift', right: holders, values_schema: ShiftVarianceValues, details_schema: ShiftVarianceDetails });
+
+/** ⚠️ 05 v1.0.40 DG-5 (D-2): `RemovePayment` beyond the undo; holders of close-shift-for-others; dedupe `remove_payment:<payment_id>`. */
+export const REMOVE_PAYMENT = requestKind({ kind: 'remove_payment', subject: 'bill', right: holders, values_schema: RemovePaymentValues, details_schema: BillRequestDetails });
 
 /**
  * §3.15, H1-18, row D-1: the action alert to the managers while a fiscal outbox row is stuck; raised and re-raised by
