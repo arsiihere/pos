@@ -8,7 +8,7 @@ import type { Draft, QueueEntry, SubmitOrderPayload } from '../contracts';
 import { createMemoryDraftStore, type MemoryDraftBacking } from '../drafts/memory-drafts';
 import { createEnqueue, queueOf } from './enqueue';
 import { createMemoryQueueStore, type MemoryQueueBacking } from './memory-store';
-import { QueuedSentCard } from './QueuedSentCard';
+import { QUEUED_SENT_MS, QueuedSentCard } from './QueuedSentCard';
 import { copyPayload, QueueLog, type QueueCopyCart } from './QueueLog';
 import { createShellHooks } from './shell-hooks';
 
@@ -353,6 +353,28 @@ describe('[02b §8 Queue] sticky token card', () => {
     expect(card?.textContent).toContain('Takeaway sent');
     expect(card?.textContent).toContain('Queued at 8:02 PM · call the token');
     view.click(view.button('OK'));
+    expect(view.container.querySelector('.tokc')).toBeNull();
+  });
+
+  // ⚠️ 02b v1.0.34 QR4-5 (owner 2026-11-29 QA-R4, UX-11): the card hides by itself (8 s; was: sticky until OK)
+  it('[02b v1.0.34 QR4-5] the queued-sent card hides by itself after its time (QUEUED_SENT_MS = 8 s)', async () => {
+    expect(QUEUED_SENT_MS).toBe(8_000);
+    const s = setup({ me: { staff_id: 'sana', name: 'Sana' } });
+    await s.api.signIn('sana', '1', false);
+    view = mount();
+    view.render(
+      <ShellContext.Provider value={s.shell}>
+        <QueuedSentCard hideMs={60} />
+      </ShellContext.Provider>,
+    );
+    expect((await s.enqueue('SubmitOrder', { ...takeaway, order_id: 'O3' }, { label: 'Takeaway' })).status).toBe('queued');
+    s.answers.push(ok({ order_id: 'O3', token: 7, groups: [], lines: [] }));
+    reconnect(s.live);
+    await s.queue.drain();
+    await flush();
+    expect(view.container.querySelector('.tokc .tk')?.textContent).toBe('7');
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    await flush();
     expect(view.container.querySelector('.tokc')).toBeNull();
   });
 });
