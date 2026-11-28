@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { dialog, hub, isPhone, landing, pairAs, sheet, tapTile, tr, type Lang } from './02a-support';
 import { E2E_STATION, KHEER, type E2eDevice } from './global-setup';
+import { t1Hub } from './hub-driver';
 
 // 02b flows (task 28; 02b §8, §10 #35, #36): helpers on top of 02a's. The fixture menu is the hub's 02b test menu
 // (apps/hub/test/orders/fixtures.ts fixtureMenu: Naan, Cola, Chicken Karahi …), the business day is open.
@@ -117,12 +118,16 @@ export async function shiftOpen(page: Page, lang: Lang): Promise<void> {
   if (await title.isVisible()) {
     await page.locator('.b5-card input').first().fill('0');
     await open.click();
-    // 05 §6.15 (DRAWER_IN_USE): this device's cash drawer is in another person's open shift (an earlier spec's Owner on
-    // the same kiosk): the screen says "open without the drawer" — switch the drawer off and open again, as a cashier would
-    const inUse = page.getByText(tr(lang, 'errors.DRAWER_IN_USE').split('{name}')[0]!.trim());
+    // 05 §6.15 (DRAWER_IN_USE): this device's cash drawer is in another person's open shift (an earlier spec's person on
+    // the same kiosk). ⚠️ 05 v1.0.40 DG-6 (D-3): a shift without the drawer could not take cash here (`drawer_of_other`),
+    // so the test hub closes that person's drawer shift (as their manager would) and the drawer shift opens for this person
+    const [before, after] = tr(lang, 'errors.DRAWER_IN_USE').split('{name}') as [string, string];
+    const inUse = page.getByText(before.trim());
     await expect.poll(async () => (await title.count()) === 0 || (await inUse.count()) > 0, { timeout: 15_000 }).toBe(true);
     if ((await inUse.count()) > 0) {
-      await page.locator('.b5-switch[aria-pressed="true"]').click();
+      const text = (await inUse.first().textContent()) ?? '';
+      const holder = text.slice(text.indexOf(before) + before.length, after === '' ? undefined : text.indexOf(after, text.indexOf(before) + before.length)).trim();
+      await t1Hub({ kind: 'freeDrawer', name: holder });
       await open.click();
     }
     await expect(title).toHaveCount(0);

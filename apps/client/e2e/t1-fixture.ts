@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { renderText, type Doc } from '@pos/domain';
-import { SnapshotBillingSchema, type BranchConfig, type ConfigItem } from '@pos/events';
+import { draftOf, ShiftClosed, ShiftCountSkipped, SnapshotBillingSchema, type BranchConfig, type ConfigItem } from '@pos/events';
 import { hubBilling } from '../../hub/src/billing/defaults';
 import { branchConfig } from '../../hub/src/sync/branch-config-holder';
 import { configPoller } from '../../hub/src/sync/config-poller';
@@ -131,7 +131,11 @@ export type T1Request =
   | { kind: 'fire'; station: string; except?: string[] }
   | { kind: 'orderTypes'; points: Record<string, Array<'dine_in' | 'takeaway' | 'parking'> | null> }
   /** ⚠️ 02b-TK L-CLIENT-5 (03a PK-1, PK-5): the engine's current plan of an order (t1-support `hubPlan`) */
-  | { kind: 'plan'; order_id: string };
+  | { kind: 'plan'; order_id: string }
+  /** ⚠️ 05 v1.0.40 DG-6 (D-3): an earlier spec's person still holds this kiosk's drawer — their open drawer shifts are
+   *  closed without a count (ShiftCountSkipped + ShiftClosed, as `CloseShift { skip_count }` writes), so the signed-in
+   *  person opens their own drawer shift (cash on another person's drawer is refused `drawer_of_other`) */
+  | { kind: 'freeDrawer'; name: string };
 
 interface JobRow {
   job_id: string;
@@ -215,6 +219,27 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
       }
       case 'orderTypes':
         return applyOrderTypes(req.points);
+      case 'freeDrawer': {
+        const rows = hub.deps.db
+          .prepare(
+            `SELECT sh.shift_id, sh.staff_id FROM shifts sh JOIN staff s ON s.staff_id = sh.staff_id
+              WHERE sh.state = 'open' AND sh.drawer_device_id IS NOT NULL AND s.display_name = ?`,
+          )
+          .all(req.name) as Array<{ shift_id: string; staff_id: string }>;
+        const at = hub.clock.branchNow();
+        hub.deps.writer.run((tx) =>
+          tx.append(
+            rows.flatMap((r) => {
+              const env = { stream_type: 'shift' as const, stream_id: r.shift_id, occurred_at: at, actor_id: r.staff_id, device_id: 'hub' };
+              return [
+                draftOf(ShiftCountSkipped, { ...env, payload: { shift_id: r.shift_id } }),
+                draftOf(ShiftClosed, { ...env, payload: { shift_id: r.shift_id, closed_by: r.staff_id, has_note: false, note_id: null, alert_id: null, approver_staff_id: null } }),
+              ];
+            }),
+          ),
+        );
+        return { closed: rows.map((r) => r.shift_id) };
+      }
       case 'plan': {
         const state = hub.deps.state.get() as EngineState;
         const order = state.orders[req.order_id];
