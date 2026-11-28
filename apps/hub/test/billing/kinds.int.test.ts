@@ -118,7 +118,7 @@ describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => 
       expect(kind.request, name).toMatchObject({ answers: ['approve', 'reject'], right: { mode: 'holders', permission: 'close-shift-for-others' }, needs_pin: 'always' });
       expect(kind.link, name).toBeUndefined();
       // ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: the petty kinds are answered on the manager's own device only
-      expect(kind.request!.answer_elsewhere === true, name).toBe(name !== 'shift_variance');
+      expect(kind.request!.answer_elsewhere === true, name).toBe(name === 'petty_cash' || name === 'petty_settle');
     }
   });
 
