@@ -5,6 +5,7 @@ import { fill } from '../../../../i18n/en';
 import { Ico, Ring } from '../../../alerts/ui';
 import { useShell } from '../../shell/hooks';
 import { queueOf } from '../queue/enqueue';
+import { idleHoldOf } from './idle-hold';
 import { createIdleLock, type DeviceIdleLock, type IdleTimers } from './idle-lock';
 import { createPendingLogout, pendingLogoutOf } from './pending-logout';
 
@@ -110,9 +111,12 @@ export function IdleLock({ now, timers, fetch, lockNow = 0 }: IdleLockProps = {}
   useEffect(() => {
     if (ttlMs === null) return;
     let cancelled = false;
+    // ⚠️ 03b v1.0.22 §3.4a (R4-1): the Pass's open bags hold the lock; a release counts the idle time from then
+    const hold = idleHoldOf(live);
     const created = createIdleLock({
       ttlMs,
       now: wall,
+      held: hold.held,
       lastTapAt: lastTap.current ?? wall(),
       autoStart: false,
       ...(timers === undefined ? {} : { timers }),
@@ -128,6 +132,7 @@ export function IdleLock({ now, timers, fetch, lockNow = 0 }: IdleLockProps = {}
         void settle();
       },
     });
+    const offHold = hold.subscribe(() => created.holdChanged());
     lockRef.current = created;
     setLock(created);
     // started after the commit (a StrictMode re-run cancels this one first); ttl ≤ 0 locks here, never in render
@@ -136,10 +141,11 @@ export function IdleLock({ now, timers, fetch, lockNow = 0 }: IdleLockProps = {}
     });
     return () => {
       cancelled = true;
+      offHold();
       created.dispose();
       if (lockRef.current === created) lockRef.current = null;
     };
-  }, [ttlMs, wall, timers, enqueue, api, pending, settle]);
+  }, [ttlMs, wall, timers, enqueue, api, pending, settle, live]);
 
   // the person menu's Lock: now (the lock is started after its commit, so a request made earlier waits for it)
   const [manual, setManual] = useState(false);

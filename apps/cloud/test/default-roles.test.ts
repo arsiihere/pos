@@ -186,9 +186,9 @@ describe('default roles', () => {
     }
   });
 
-  it('[01b #20, #118] the Pass default role: key pass, 5 min, exactly run-pass, mark-served, reprint-ticket (allowed, branch); Cook unchanged', () => {
+  it('[01b #20, #118] the Pass default role: key pass, 30 min (01b v1.15 R4-1), exactly run-pass, mark-served, reprint-ticket (allowed, branch); Cook unchanged', () => {
     const pass = DEFAULT_ROLES.find((r) => r.default_key === 'pass')!;
-    expect(pass).toMatchObject({ default_key: 'pass', name: 'Pass', session_idle_ttl_ms: 300_000 });
+    expect(pass).toMatchObject({ default_key: 'pass', name: 'Pass', session_idle_ttl_ms: 1_800_000 });
     expect([...pass.grants].sort((a, b) => a.permission.localeCompare(b.permission))).toEqual([
       { permission: 'mark-served', grant_type: 'allowed' },
       { permission: 'reprint-ticket', grant_type: 'allowed' },

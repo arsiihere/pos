@@ -118,7 +118,7 @@ function openStaffSession(
   const now = tx.clock.branchNow();
   const holders = activeSessionsOf(tx.db, { deviceId }).filter((session) => session.kind === 'staff' || session.kind === 'station');
   for (const session of holders) {
-    if (isIdleExpired(session, now)) endSession(tx, session, 'idle_timeout', null, null, deviceId);
+    if (isIdleExpired(session, now, tx.db)) endSession(tx, session, 'idle_timeout', null, null, deviceId);
   }
   for (const session of holders) {
     if (session.ended_at !== null) continue;

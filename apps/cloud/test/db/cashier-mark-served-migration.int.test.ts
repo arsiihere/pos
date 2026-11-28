@@ -78,8 +78,9 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
       { tenant_id: 'tA', role_id: 'rA-ot', grant_type: 'allowed', approver_role_id: null, scope: 'branch' },
     ]);
     // +1 by 0020; ⚠️ 01b v1.12 §5.1c: + 1 by 0022 (the same run adds every tenant's Pass role); ⚠️ 01b v1.13 (Q7): + 1 by
-    // 0024 (its own test: cashier-boost-order-migration.int.test.ts).
-    expect((await versions()).tA).toBe(before.tA! + 3);
+    // 0024 (its own test: cashier-boost-order-migration.int.test.ts); ⚠️ 01b v1.15 (R4-1): + 1 by 0025 (0022's 5-minute
+    // Pass role moves to 30 min; its own test: pass-role-idle-migration.int.test.ts).
+    expect((await versions()).tA).toBe(before.tA! + 4);
     // 0020 adds only mark-served; boost-order is 0024's, on the active default cashiers only
     expect((await q(`SELECT role_id FROM role_permissions WHERE permission = 'boost-order' ORDER BY role_id`)).rows).toEqual([{ role_id: 'rA-cash' }, { role_id: 'rB-cash' }]);
     // ⚠️ 01b v1.12 §5.1c: 0022's hand-over-unpaid row on the manager is left out.
@@ -95,8 +96,9 @@ describe('[01b v1.8.1 §6.15] cloud migration 0020_cashier_mark_served.sql', () 
     ]);
     const after = await versions();
     // ⚠️ 01b v1.12 §5.1c: + 1 by 0022 (its Pass role), ⚠️ 01b v1.13 Q7: + 1 by 0024 (tB's cashier); 0020 bumps neither.
-    expect(after.tB).toBe(before.tB! + 2);
-    expect(after.tC).toBe(before.tC! + 1); // archived default cashier and the key-less "Cashier" both skipped by 0020
+    // ⚠️ 01b v1.15 (R4-1): + 1 by 0025 (the new Pass role's 30 min)
+    expect(after.tB).toBe(before.tB! + 3);
+    expect(after.tC).toBe(before.tC! + 2); // archived default cashier and the key-less "Cashier" both skipped by 0020
 
     const grantsBefore = await allGrants();
     await q(readFileSync(backfill, 'utf8'));
