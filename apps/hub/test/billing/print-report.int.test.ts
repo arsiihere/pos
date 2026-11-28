@@ -206,13 +206,13 @@ describe('[05 §6.22, R-87] PrintReport x_report — the open day\'s X', () => {
     expect(t1).toContain('Cashier'); // the taker's name from staff_names, at render (H16-5)
     expect(t1).toContain('1,000.00');
     // R-87: loadReportInput (7) + names (1) + billPrinterFor (1) + printer row (1) + printDocument (2) + bill_print_jobs (1)
-    expect(handled.count).toBe(13);
+    expect(handled.count).toBe(15);
 
     day(40, 'x40');
     const forty = await print(manager, { doc: 'x_report' });
     expect(forty.status, JSON.stringify(forty.error)).toBe(200);
     expect(jobText(forty.result!['job_id'] as string)).toContain('41,000.00'); // 41 sales of Rs 1,000
-    expect(handled.count).toBe(13);
+    expect(handled.count).toBe(15);
   });
 
   it('[05 §6.22, R-87] the payload printer_id wins over the route: 12 statements at 1 and at 40 shifts; the 58 mm width', async () => {
@@ -224,10 +224,10 @@ describe('[05 §6.22, R-87] PrintReport x_report — the open day\'s X', () => {
     const job = one.result!['job_id'] as string;
     expect(jobRow(job).printer_id).toBe('PR_BAR');
     expect(jobDoc(job).width_cols).toBe(32);
-    expect(handled.count).toBe(12);
+    expect(handled.count).toBe(14);
     day(40, 'p40');
     expect((await print(manager, { doc: 'x_report', printer_id: 'PR_BAR' })).status).toBe(200);
-    expect(handled.count).toBe(12);
+    expect(handled.count).toBe(14);
   });
 
   it('[05 §3.16] no report route → the default printer', async () => {

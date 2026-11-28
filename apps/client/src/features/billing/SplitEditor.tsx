@@ -189,6 +189,7 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
   /** a group's row: name, "n of total" and, in a split, the − / + stepper; in the pool a tap picks one part */
   const groupRow = (key: string, ids: readonly string[], where: number | null) => {
     const here = where === null ? ids.filter((id) => unplaced.has(id)) : ids.filter((id) => cols.find((c) => c.split_no === where)?.lines.has(id) === true);
+    if (where !== null && here.length === 0) return null; // ⚠️ 05 v1.0.40 DG-10 (B6): no phantom "0 of n" row
     const label = (
       <>
         <span>{nameOf.get(ids[0]!) ?? key}</span>
@@ -204,9 +205,14 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
         </button>
       );
     }
+    // DG-10: tap the row, then a split's header, to move one part there (an empty split shows no row to step)
+    const last = here[here.length - 1]!;
+    const on = picked !== null && picked.id === last && picked.from === where;
     return (
       <div key={`g-${key}`} className="b5-su" data-group={key}>
-        {label}
+        <button type="button" className="b5-su__pick" aria-pressed={on} onClick={() => setPicked(on ? null : { id: last, from: where })}>
+          {label}
+        </button>
         <span className="step">
           <button type="button" aria-label={t('cart.less')} disabled={here.length === 0} onClick={() => stepOut(ids, where)}>
             −
@@ -218,6 +224,17 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
         </span>
       </div>
     );
+  };
+
+  /** ⚠️ 05 v1.0.40 DG-10 (B6): a split's rows — distinct lines with units > 0 there, a split line's parts counted once */
+  const rowsOf = (c: Column): number => {
+    const keys = new Set<string>();
+    for (const [id, units] of c.lines) {
+      if (units <= 0) continue;
+      const g = [...groups].find(([, ids]) => ids.includes(id));
+      keys.add(g === undefined ? id : `g:${g[0]}`);
+    }
+    return keys.size;
   };
 
   const unit = (id: string, units: number, from: number | null, opts: { locked?: boolean; err?: boolean; newMark?: boolean } = {}) => {
@@ -240,7 +257,7 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
 
   const itemsBody = (
     <>
-      <div className="b5-note">{t('billing.split.items_hint')}</div>
+      <div className="b5-note">{remainder.size === 0 && closed.length > 0 ? t('billing.split.items_none_left') : t('billing.split.items_hint')}</div>
       <div className="b5-scols b5-scols--fill">
         {closed.map((s) => (
           <div key={s.split_no} className="b5-scol lockd">
@@ -271,7 +288,7 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
             <div key={c.split_no} className="b5-scol">
               <button type="button" className="b5-scol__h" onClick={() => dropOn(c.split_no)}>
                 <b>{fill(t('billing.split_tab'), { n: String(c.split_no) })}</b>
-                <span>{has ? fill(t('billing.split.has_payment'), { amount: money(paid) }) : fill(t('billing.split.lines'), { n: String(c.lines.size) })}</span>
+                <span>{has ? fill(t('billing.split.has_payment'), { amount: money(paid) }) : fill(t('billing.split.lines'), { n: String(rowsOf(c)) })}</span>
               </button>
               {[...remainder.keys()].filter((id) => c.lines.has(id) && !grouped.has(id)).map((id) => unit(id, c.lines.get(id) as number, c.split_no, { newMark: isNew.has(id) }))}
               {[...groups].map(([key, ids]) => groupRow(key, ids, c.split_no))}

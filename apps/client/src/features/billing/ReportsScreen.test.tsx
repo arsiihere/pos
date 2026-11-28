@@ -220,7 +220,8 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
       'Usman · 19 Nov−250.00',
     ]);
     expect(rowText(v, 'Fiscal')).toEqual(['Accepted83', 'Pending3', 'Not accepted0', 'Not required0']);
-    expect(rowText(v, 'Open bills')).toEqual(['Open now2', 'Open too longT2 · 4 h 12 min', 'Carried in#12']);
+    // ⚠️ 05 v1.0.40 DG-12 (B10): every open bill is listed (count = rows), the long-open ones marked
+    expect(rowText(v, 'Open bills')).toEqual(['Open now2', 'Open too longT2 · 4 h 12 min', 'OpenT7 · 46 min', 'Carried in#12']);
     expect(rowText(v, 'Petty cash')).toEqual(['Cash out · Supplies600.00', 'Open advancesAli · 1,000.00 · 2 h 00 min']);
     expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900.00', 'Comp removals1 · 1,450.00', 'Voids · Wastage3 · 900.00', 'Reopens1 · 5,996.00', 'asked Sana, approved Imran']);
   });

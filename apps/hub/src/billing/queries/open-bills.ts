@@ -214,7 +214,8 @@ interface Candidate {
 export interface OpenBillsCtx {
   db: Database.Database;
   config: BranchConfig;
-  directory: StaffDirectory;
+  /** ⚠️ 05 v1.0.40 DG-12 (B10): `null` = the whole branch, no caller (the X report's open bills, §6.26) */
+  directory: StaffDirectory | null;
   staffId: string | null;
   openDay: string | null;
   now: number;
@@ -225,7 +226,8 @@ export interface OpenBillsCtx {
 export function openBills(c: OpenBillsCtx): { bills: OpenBillRow[]; as_of_seq: number } {
   const { db, config } = c;
   const staffId = c.staffId;
-  const grant = staffId === null ? { grant: 'not_granted' as const } : c.directory.resolve(staffId, 'take-payment');
+  const directory = c.directory;
+  const grant = directory === null ? { grant: 'allowed' as const, scope: 'branch' as const } : staffId === null ? { grant: 'not_granted' as const } : directory.resolve(staffId, 'take-payment');
   if (grant.grant !== 'allowed' && grant.grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: grant.grant });
   const scope = grant.scope;
 
@@ -318,7 +320,7 @@ export function openBills(c: OpenBillsCtx): { bills: OpenBillRow[]; as_of_seq: n
 
   const floorOf = new Map(config.floors.flatMap((f) => f.tables.map((t) => [t.table_id, f.floor_id] as const)));
   const nameOf = new Map(config.floors.flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
-  const myFloors = staffId === null ? [] : c.directory.floorsOf(staffId);
+  const myFloors = staffId === null || directory === null ? [] : directory.floorsOf(staffId);
   const visible = out.filter((x) => {
     const dineIn = x.row.order_type === 'dine_in';
     if (c.floorId !== undefined && (!dineIn || x.seating === null || floorOf.get(x.seating.primary_table_id) !== c.floorId)) return false;

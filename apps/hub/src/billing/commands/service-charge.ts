@@ -28,7 +28,7 @@ import { tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemoveServiceChargeValues } from '../kinds/values.js';
-import { billingAt, BillRef, ensureBill, openBillOf, type BillHead } from './ensure-bill.js';
+import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -113,7 +113,7 @@ function removeServiceCharge(ctx: CommandCtx, p: RemovePayload): { events: Event
     // value needs the bill's compute (≥ 4 reads), past §6.8's ≤ 3 (Readings).
     const values: RemoveServiceChargeValues = { bill_id, reason_code: p.reason_code, note_id: note.note_id, has_note: note.has_note };
     const table_code = tableCodeOf(head);
-    const details: BillRequestDetails = { reason: p.reason_code, ...(table_code === null ? {} : { identifier: table_code }) };
+    const details: BillRequestDetails = { reason: p.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
     const display: AlertDisplay = { kind_label_key: LABELS.lock, table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'remove_service_charge',

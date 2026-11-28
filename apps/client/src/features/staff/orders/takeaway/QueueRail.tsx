@@ -310,6 +310,8 @@ function ReadyTile({ q, selected, owed, late, whole, onOpen, onHandOver, onPay }
       <button type="button" className="tk-rt__open" aria-pressed={selected} onClick={onOpen}>
         <span className="tok" dir="ltr">
           {q.token ?? '—'}
+          {/* ⚠️ 02b v1.0.35 DO-1 (B8): the order has a phone */}
+          {q.phone !== null && <Ico name="phone" className="tk-has-phone" />}
         </span>
         <span className={`tk-chip ${q.paid ? 'tk-chip--ok' : 'tk-chip--solid-danger'}`}>
           <Ico name={q.paid ? 'check' : 'warn'} />
@@ -355,6 +357,8 @@ function QueueRow({ q, selected, onOpen, later = false }: { q: QueueToken; selec
         {later && <Ico name="phone" />}
         {q.token ?? '—'}
       </span>
+      {/* ⚠️ 02b v1.0.35 DO-1 (B8): the order has a phone (a later order already shows it with its token) */}
+      {!later && q.phone !== null && <Ico name="phone" className="tk-has-phone" />}
       <span className="tk-qr__m">
         <CarriedDate q={q} />
         <b dir="auto">{q.customer_name ?? t('order.takeaway')}</b>
@@ -386,6 +390,7 @@ function OwesRow({ q, selected, onOpen }: { q: QueueToken; selected: boolean; on
       <span className="tk-tok" dir="ltr">
         {q.token ?? '—'}
       </span>
+      {q.phone !== null && <Ico name="phone" className="tk-has-phone" />}
       <span className="tk-qr__m">
         <CarriedDate q={q} />
         <b dir="auto">{q.customer_name ?? t('order.takeaway')}</b>

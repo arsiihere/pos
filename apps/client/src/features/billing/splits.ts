@@ -19,12 +19,16 @@ export function closedUnits(bill: BillView): Map<string, number> {
   return out;
 }
 
-/** §3.8 the open remainder: each line's live units not in a closed split (lines with none left drop out). */
+/**
+ * §3.8 the open remainder: each line's live units not in a closed split (lines with none left drop out). ⚠️ 05 v1.0.40
+ * DG-10 (B6): the hub's `closed_units` of the line when it sends it — an equal / amount close invoices a share of every
+ * unit, which no item plan shows, so a part-paid bill offers only what the hub still lets an item plan place.
+ */
 export function openUnits(bill: BillView): Map<string, number> {
   const closed = closedUnits(bill);
   const out = new Map<string, number>();
   for (const l of bill.lines) {
-    const n = l.units - (closed.get(l.order_item_id) ?? 0);
+    const n = l.units - (l.closed_units ?? closed.get(l.order_item_id) ?? 0);
     if (n > 0) out.set(l.order_item_id, n);
   }
   return out;

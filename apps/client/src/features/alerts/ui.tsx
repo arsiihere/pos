@@ -1,11 +1,12 @@
-import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
 import type { AlertCard, AlertLock, RequestOutcome } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import type { Resolution } from '../staff/api';
-import { closedText, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
+import { ShellContext } from '../staff/shell/hooks';
+import { closedText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
 import { helpText03b, is03bKind, printSkipAction, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
@@ -146,6 +147,8 @@ export function Tag({ tone, icon, children, className }: { tone: Tone; icon: Ico
 interface Tagged extends Toned {
   step: number;
   escalation: boolean;
+  /** ⚠️ 01d v1.3.12 DN-2 (B23): "Escalated" only once the escalation time has passed since the raise */
+  raised_at?: number;
   from_business_day?: string | null | undefined;
   for_staff_name?: string | null | undefined;
   moved_to_name?: string | null | undefined;
@@ -153,7 +156,18 @@ interface Tagged extends Toned {
 
 /** C01 tags: step marker, earlier day, For / Moved, Read only. */
 export function Tags({ row, readOnly = false }: { row: Tagged; readOnly?: boolean }) {
-  const step = stepTag(row);
+  // ⚠️ 01d v1.3.12 DN-2 (B23): re-render when the escalation tag becomes due
+  // (the shell's hub-aligned clock where there is one: raised_at is hub time)
+  const shell = useContext(ShellContext);
+  const clockNow = () => shell?.clock?.nowMs() ?? Date.now();
+  const [now, setNow] = useState(clockNow);
+  const due = escalationDueAt(row, now);
+  useEffect(() => {
+    if (due === null) return;
+    const id = setTimeout(() => setNow(clockNow()), Math.max(0, due - clockNow()));
+    return () => clearTimeout(id);
+  }, [due]);
+  const step = stepTag(row, now);
   const day = fromDayText(row.from_business_day);
   return (
     <div className="ac__top">

@@ -16,7 +16,7 @@ import { ShiftScreen } from '../billing/ShiftScreen';
 import { ReportsScreen } from '../billing/ReportsScreen';
 import { DayCloseScreen } from '../billing/DayCloseScreen';
 import { Inbox } from '../alerts/Inbox';
-import { timeText } from '../alerts/labels';
+import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
 import { createAlertConnection, hubSocketUrl, REPLACED_REASON, type SocketLike } from '../alerts/socket';
@@ -303,6 +303,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const localFlags = useMemo(() => createLocalFlags(), []);
   const shellConfig = useMemo(() => createShellConfig({ load: () => api.query<BranchConfigReply | null>('/queries/branch-config'), live: liveBus }), [api, liveBus]);
   useEffect(() => () => shellConfig.dispose(), [shellConfig]);
+  // ⚠️ 01d v1.3.12 DN-2, 05 v1.0.40 DG-14 (B22): request cards read a discount reason as the branch's own label
+  useEffect(() => {
+    const apply = () => setDiscountReasonLabels((shellConfig.snapshot() as { billing?: { discount_reasons?: Array<{ code: string; label: string }> } } | null)?.billing?.discount_reasons ?? null);
+    apply();
+    return shellConfig.subscribe(apply);
+  }, [shellConfig]);
   const store = useMemo(() => createAlertStore({ sink: sink ?? browserSink, timers: timers ?? browserTimers, alwaysOn: device.type === 'cashier_kiosk' }), [sink, timers, device.type]);
   const [replaced, setReplaced] = useState(false);
   // BUG-12 (00 HPA M46, §6.21; 02b §8): the hub ended the session (socket 4401, or a SESSION_INVALID / SESSION_EXPIRED

@@ -68,6 +68,7 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.split.make_add_up` | Make it add up to {amount} |
 | `billing.split.two_needed` | Place items in at least 2 splits |
 | `billing.split.paid_empty` | Split {n} has a payment — keep at least one item on it |
+| `billing.split.items_none_left` | Nothing is left to split by items — a closed split already shares every item. Split the rest by amount or equally. |
 | `sheet.ask_approval/ `sheet.pick_reason` / `sheet.write_why`` | Ask for approval / Pick a reason / Write why first |
 | `discount.waiting` | Waiting for {name} or a manager · {value} · {reason} |
 | `sc.remove/ `.add_back` / `.removed`` | Remove / Add back / Service charge removed |
@@ -392,6 +393,7 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.report.open_bills` | Open bills |
 | `billing.report.open_now` | Open now |
 | `billing.report.open_too_long` | Open too long |
+| `billing.report.open_one` | Open |
 | `billing.report.carried_in` | Carried in |
 | `billing.report.carried_over` | Carried over |
 | `billing.report.carried` | Carried orders |
