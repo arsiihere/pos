@@ -231,8 +231,9 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
       set(id, { busy: action, msg: null });
       let msg: RowMessage | null = null;
       let load: LoadResult | null = null;
-      const named = (kind: LoadResult['kind'], part: string, got: string[]) => {
-        if (got.length > 1 || (got.length === 1 && got[0] !== part)) load = { kind, ids: [...new Set([...(load?.ids ?? []), ...got])] };
+      // ⚠️ 03b v1.0.22 §3.2 P4-2 (QA-R4): the load notice only when the answer names a line of another card (row)
+      const named = (kind: LoadResult['kind'], _part: string, got: string[]) => {
+        if (got.some((x) => !ids.includes(x))) load = { kind, ids: [...new Set([...(load?.ids ?? []), ...got])] };
       };
       for (const part of ids) {
         if (action === 'start') {
