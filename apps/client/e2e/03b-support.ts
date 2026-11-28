@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
+import { readJsonDone, writeJsonAtomic } from "./ipc";
 import {
   expect,
   type APIRequestContext,
@@ -158,15 +159,10 @@ export async function hubConfig(
   const base = (process.env["POS_E2E_HUB"] ?? "").replace(/\.json$/, "");
   const id = `${process.pid}-${++configSeq}`;
   const done = `${base}.config-${id}.json`;
-  writeFileSync(`${base}.config-req.json`, JSON.stringify({ ...req, id }));
-  for (let i = 0; i < 150; i++) {
-    if (existsSync(done)) {
-      const res = JSON.parse(readFileSync(done, "utf8")) as { outcome: string; problem: unknown; error?: string };
-      rmSync(done, { force: true });
-      if (res.error !== undefined) throw new Error(res.error);
-      return res;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error("the e2e hub did not answer the config request");
+  // QA-R4 A-1: written whole (temp file + rename) and read only when whole (retried on partial JSON)
+  writeJsonAtomic(`${base}.config-req.json`, { ...req, id });
+  const res = await readJsonDone<{ outcome: string; problem: unknown; error?: string }>(done, { tries: 150, everyMs: 100 });
+  if (res === undefined) throw new Error("the e2e hub did not answer the config request");
+  if (res.error !== undefined) throw new Error(res.error);
+  return res;
 }

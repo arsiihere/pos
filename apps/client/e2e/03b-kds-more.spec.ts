@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { KITCHEN } from './02b-support';
 import { pairKdsScreen } from './03b-support';
+import { clearStation } from './ipc';
 import { apiSession, runId } from './t1-support';
 
 // BUG-14 (03b v1.0.16 §3.2 Give me more, §3.3 Now / Next, §6.4 GiveMeMore; 03a pullEarly): on the kitchen screen, Give
@@ -10,6 +11,8 @@ import { apiSession, runId } from './t1-support';
 
 test('[03b §3.2, §3.3, §6.4; BUG-14] Give me more: the pulled line shows in Now live, no reload', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'kiosk', 'one run is enough: the KDS at 1920');
+  // QA-R4 A-2: the Dessert station's Now left by earlier specs (and the other viewport project) is cleared first
+  await clearStation(KITCHEN.kheer.station_id);
   await pairKdsScreen(page, request, KITCHEN.kheer.station_id, 'en');
   const api = await apiSession(request, 'S_OWNER');
   try {
