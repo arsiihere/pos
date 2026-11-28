@@ -19,7 +19,11 @@ import { createIdbDraftStore } from '../drafts/idb-drafts';
 import { newUlid } from '../../../../app/ulid';
 import {
   EMPTY_CART,
+  MAX_LINE_QTY,
+  MAX_NOTICE_MS,
   addLine,
+  clampPieces,
+  qtyOver,
   addTap,
   replaceLine,
   cartCount,
@@ -480,6 +484,19 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   // 02b-TK C1-5 (frame LeaveGuard): leaving the takeaway screen with an unsent cart asks first
   const guard = useLeaveGuard(here, () => order_type === 'takeaway' && cartRef.current.lines.length > 0 && !sending.current && !leaving.current);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // ⚠️ 02b v1.0.34 QR4-2 (owner 2026-11-29 QA-R4, BUG-2): the line a clamp at 99 just hit says "Max 99" for 3 s
+  const [maxKey, setMaxKey] = useState<string | null>(null);
+  const maxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noteMax = (key: string | undefined) => {
+    if (key === undefined) return;
+    if (maxTimer.current !== null) clearTimeout(maxTimer.current);
+    setMaxKey(key);
+    maxTimer.current = setTimeout(() => {
+      maxTimer.current = null;
+      setMaxKey(null);
+    }, MAX_NOTICE_MS);
+  };
+  useEffect(() => () => void (maxTimer.current !== null && clearTimeout(maxTimer.current)), []);
   const [category, setCategory] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   // 02b-TK A2 item 2 (frame KeyboardMode): the search's chosen suggestion, the search field, this screen's root
@@ -852,6 +869,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     const from_zone = tile.zone !== null;
     if (needsSheet(item, unitOf(item.item_id))) return setSheet({ kind: 'item', item_id: item.item_id, from_zone });
     const next = addTap(cart, item.item_id, newKey, { from_zone });
+    // QR4-2: the plain line is at 99 already
+    if (next === cart) return noteMax(cart.lines.find((l) => l.item_id === item.item_id && l.quantity === MAX_LINE_QTY)?.key);
     // #36: "Only n left" caps the kitchen's units (O15); units the zone covers are not the kitchen's
     const cap = capOf(item.item_id);
     if (cap !== null && kitchenUnits(next, item.item_id, zoneCovered(next, (id) => zoneItem(id)?.on_hand ?? null)) > cap) return;
@@ -869,6 +888,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
             if (item === undefined) return;
             if (variantNeedsSheet(config, item, unitOf(item_id))) return setSheet({ kind: 'variants', variant_group_id: tile.id, item_id });
             const next = addTap(cart, item_id, newKey);
+            if (next === cart) return noteMax(cart.lines.find((l) => l.item_id === item_id && l.quantity === MAX_LINE_QTY)?.key);
             const cap = capOf(item_id);
             if (cap !== null && kitchenUnits(next, item_id, zoneCovered(next, () => null)) > cap) return;
             setCart(next);
@@ -893,6 +913,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
           problem: problems.get(s.line.key) ?? null,
           open: openKey === s.line.key,
           cap,
+          ...(maxKey === s.line.key ? { maxed: true } : {}),
           ...(s.parts === undefined ? {} : { parts: s.parts }),
           ...(delta === null || delta.key !== s.line.key ? {} : { delta: deltaText(config, s.line, delta.ms, order_type, (id) => inputs?.stationBand?.(id) ?? null) }),
         };
@@ -905,6 +926,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
       if (sending.current) return; // the cart is frozen while it is sent
       const line = cart.lines.find((l) => l.key === key);
       const cap = line?.item_id === undefined ? null : lineCap(key, line.item_id);
+      // QR4-2: over 99 → 99 and "Max 99" by the line
+      if (qtyOver(units) && (cap === null || cap >= MAX_LINE_QTY)) noteMax(key);
       setCart((c) => setUnits(c, key, units, cap === null ? null : Math.max(1, cap)));
     },
     remove: (key: string) => (sending.current ? undefined : setCart((c) => removeLine(c, key))),
@@ -1234,16 +1257,21 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     if (item === undefined) return;
     // the variant is already chosen by the search: a sheet only for options, weight or a non-piece unit
     if (item.modifier_group_ids.length > 0 || item.requires_weighing || unitOf(item.item_id) !== 'piece') return setSheet({ kind: 'item', item_id: item.item_id, from_zone: false });
-    setCart((c) => {
-      let next = c;
-      const cap = capOf(item.item_id);
-      for (let n = 0; n < qty; n += 1) {
-        const more = addTap(next, item.item_id, newKey);
-        if (cap !== null && kitchenUnits(more, item.item_id, zoneCovered(more, () => null)) > cap) break;
-        next = more;
+    // QR4-2: the typed quantity over 99, or a merge that meets 99, says "Max 99" by the line
+    let hit = keyQuery.over === true;
+    let next = cart;
+    const cap = capOf(item.item_id);
+    for (let n = 0; n < qty; n += 1) {
+      const more = addTap(next, item.item_id, newKey);
+      if (more === next) {
+        hit = true;
+        break;
       }
-      return next;
-    });
+      if (cap !== null && kitchenUnits(more, item.item_id, zoneCovered(more, () => null)) > cap) break;
+      next = more;
+    }
+    setCart(next);
+    if (hit) noteMax(next.lines.find((l) => l.item_id === item.item_id && l.quantity === MAX_LINE_QTY && l.options.length === 0)?.key);
   };
   const overlay = sheet !== null || pay !== null || send !== null || guard.pending !== null || newOrder !== null;
   const newTakeaway = () => {
@@ -1441,7 +1469,9 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   // 26c: the sheet a tile, Edit or Order note asked for
   const closeSheet = () => setSheet(null);
   const onAdd = (line: CartModel['lines'][number]) => {
-    setCart((c) => (c.lines.some((l) => l.key === line.key) ? replaceLine(c, line) : addLine(c, line)));
+    // QR4-2: a sheet's piece line or deal holds at most 99
+    if (line.quantity !== null && qtyOver(line.quantity) && (line.deal_id !== undefined || (line.item_id !== undefined && unitOf(line.item_id) === 'piece'))) noteMax(line.key);
+    setCart((c) => clampPieces(c.lines.some((l) => l.key === line.key) ? replaceLine(c, line) : addLine(c, line), unitOf));
     setSheet(null);
   };
   const sheetAsBottom = shell.phone || shell.portrait;

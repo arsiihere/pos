@@ -196,11 +196,32 @@ export function unitsOf(cart: Cart, item_id: string): number {
 const plainLine = (l: CartLine, item_id: string, from_zone: boolean) =>
   l.item_id === item_id && l.options.length === 0 && l.kitchen_note === undefined && (l.from_zone === true) === from_zone && l.quantity !== null;
 
-/** A tap on a simple tile: one more on the item's plain line, or a new line of 1. */
+/**
+ * ⚠️ 02b v1.0.34 QR4-2 (owner 2026-11-29 QA-R4, BUG-2): a piece line or a deal holds 1–99 everywhere — a tile tap that
+ * merges, the search's "Nn", the stepper, the typed box, a sheet's add, an addition to a token. Over → 99 (the screen
+ * says "Max 99" by the line). A weighed / measured line's quantity (grams, ml) is not a count and is not capped here.
+ */
+export const MAX_LINE_QTY = 99;
+/** QR4-2: how long "Max 99" stays by the line */
+export const MAX_NOTICE_MS = 3_000;
+export const qtyOver = (n: number): boolean => n > MAX_LINE_QTY;
+const capQty = (n: number): number => Math.min(n, MAX_LINE_QTY);
+
+/** QR4-2: every piece line and deal of `cart` at most 99 (the same cart when nothing changes). */
+export function clampPieces(cart: Cart, unitOf: UnitOf): Cart {
+  const over = (l: CartLine) => l.quantity !== null && qtyOver(l.quantity) && (l.deal_id !== undefined || (l.item_id !== undefined && unitOf(l.item_id) === 'piece'));
+  if (!cart.lines.some(over)) return cart;
+  return { ...cart, lines: cart.lines.map((l) => (over(l) ? { ...l, quantity: MAX_LINE_QTY } : l)) };
+}
+
+/** A tap on a simple tile: one more on the item's plain line (at most 99, QR4-2), or a new line of 1. */
 export function addTap(cart: Cart, item_id: string, newKey: () => string, o: { from_zone?: boolean } = {}): Cart {
   const from_zone = o.from_zone === true;
   const i = cart.lines.findIndex((l) => plainLine(l, item_id, from_zone));
-  if (i >= 0) return { ...cart, lines: cart.lines.map((l, j) => (j === i ? { ...l, quantity: (l.quantity ?? 0) + 1 } : l)) };
+  if (i >= 0) {
+    if ((cart.lines[i]!.quantity ?? 0) >= MAX_LINE_QTY) return cart;
+    return { ...cart, lines: cart.lines.map((l, j) => (j === i ? { ...l, quantity: (l.quantity ?? 0) + 1 } : l)) };
+  }
   const line: CartLine = { key: newKey(), item_id, quantity: 1, options: [], ...(from_zone ? { from_zone: true } : {}) };
   return { ...cart, lines: [...cart.lines, line] };
 }
@@ -216,7 +237,7 @@ export function replaceLine(cart: Cart, line: CartLine): Cart {
 
 /** The stepper (piece lines and deals): at least 1; `cap` = the most units the line may hold (O15). */
 export function setUnits(cart: Cart, key: string, units: number, cap: number | null = null): Cart {
-  const n = Math.max(1, cap === null ? units : Math.min(units, cap));
+  const n = Math.max(1, capQty(cap === null ? units : Math.min(units, cap)));
   return { ...cart, lines: cart.lines.map((l) => (l.key === key && l.quantity !== null ? { ...l, quantity: n } : l)) };
 }
 

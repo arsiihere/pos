@@ -3,7 +3,7 @@ import type { BranchConfig } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
 import { describe, expect, it } from 'vitest';
 import type { EtaPreviewBody } from '../contracts';
-import { addTap, cartCount, cartLineMoney, cartTotal, configUnits, groupCart, lineProblems, readyBy, removeLine, serveState, setUnits, toEtaDraft, toSubmitLines, zoneCovered, type Cart, type UnitOf } from './cart';
+import { addTap, cartCount, clampPieces, MAX_LINE_QTY, qtyOver, cartLineMoney, cartTotal, configUnits, groupCart, lineProblems, readyBy, removeLine, serveState, setUnits, toEtaDraft, toSubmitLines, zoneCovered, type Cart, type UnitOf } from './cart';
 
 // I1 Half Rs 1,200 (piece); I2 Mutton by weight (g, Rs 3,800 / kg); I4 Naan (linked from option OPN); plain option OPX
 // "less oil" +Rs 40; deal D1 = 1 karahi (I1 or I3 +Rs 300) + 2 naan.
@@ -250,6 +250,23 @@ describe('[02b §8 Ordering screen] cart', () => {
     const refused: EtaPreviewBody = { as_of_seq: 1, groups: [], lines: [{ key: k, eta_ms: null, from_stock: false, zone_served: false, refused: { code: 'STATION_PAUSED', details: {} } }] };
     expect(lineProblems(cart, refused, () => null).get(k)).toEqual({ kind: 'station_paused' });
     expect(removeLine(cart, k).lines).toEqual([]);
+  });
+
+  // ⚠️ 02b v1.0.34 QR4-2 (owner 2026-11-29 QA-R4, BUG-2): a line's quantity is 1–99 everywhere
+  it('[02b v1.0.34 QR4-2; QA-R4 BUG-2] a line holds at most 99: a merge at 99 stays 99, setUnits(150) → 99, a sheet piece line of 150 → 99 (a weighed one keeps its grams); qtyOver tells a clamp', () => {
+    let cart: Cart = { lines: [] };
+    cart = addTap(cart, 'I1', key);
+    const k = cart.lines[0]!.key;
+    cart = setUnits(cart, k, 99);
+    expect(cart.lines[0]!.quantity).toBe(MAX_LINE_QTY);
+    const same = addTap(cart, 'I1', key);
+    expect(same.lines[0]!.quantity).toBe(99);
+    expect(same.lines).toHaveLength(1);
+    expect(setUnits(cart, k, 150).lines[0]!.quantity).toBe(99);
+    expect(qtyOver(150)).toBe(true);
+    expect(qtyOver(99)).toBe(false);
+    const sheet = clampPieces({ lines: [{ key: 'S', item_id: 'I1', quantity: 150, options: [] }, { key: 'W', item_id: 'IW', quantity: 750, options: [] }] }, (id) => (id === 'IW' ? 'g' : 'piece'));
+    expect(sheet.lines.map((l) => l.quantity)).toEqual([99, 750]);
   });
 
   it('[02b §3.10] zone-covered from_zone lines (whole, in line order) are never a kitchen stock problem', () => {
