@@ -1543,6 +1543,14 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           screen — an urgent one (it stays until opened) pushes the screen down and never covers Close shift or a row's
           actions; elsewhere they float as before */}
       {phone && banners}
+      {/* ⚠️ 01d v1.3.11 §8.1 (owner 2026-11-29 QA-R4, UX-9): on a phone the toast and the queued-sent card sit in the
+          page flow too, never over Close this shift / Carry over N or a row's actions */}
+      {phone && (
+        <div className="phone-flow">
+          <QueuedSentCard />
+          <ToastView bus={toasts} />
+        </div>
+      )}
       {page}
       {phone && me !== null && <PhoneTabs tabs={tabs} current={currentTab} />}
       {!phone && banners}
@@ -1573,8 +1581,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         </>
       )}
       {/* IR-7: at the root, above the sign-in screen: a sign-in drain or a reconnect send shows its token here */}
-      <QueuedSentCard />
-      <ToastView bus={toasts} />
+      {!phone && <QueuedSentCard />}
+      {!phone && <ToastView bus={toasts} />}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}
       <LiveRegion />
     </div>

@@ -755,3 +755,8 @@ button.tk-rt__act { min-height: 44px; padding: 0; border: 0; background: transpa
 .pu.staff .step input.step__n:focus { outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 /* ⚠️ 02b v1.0.34 QR4-2 (owner 2026-11-29 QA-R4, BUG-2): "Max 99" by the cart line a clamp at 99 just hit, 3 s */
 .cart .ln .tk-maxq-line { display: block; font-size: 14px; font-weight: 700; color: var(--warn); }
+/* ⚠️ 02b v1.0.34 QR4-5 (owner 2026-11-29 QA-R4, UX-11): on a takeaway screen the queued-sent card sits where the toast
+   sits (over the menu, top), never over the cart's Send buttons */
+.pu.staff:has(.osc--tk) > .tokc { position: fixed; top: 156px; bottom: auto; inset-inline-start: 456px; inset-inline-end: auto; max-width: 720px; z-index: 40; }
+@media (max-width: 1440px) { .pu.staff:has(.osc--tk) > .tokc { inset-inline-start: 346px; } }
+.pu.staff:has(.osc--tk-tablet) > .tokc { inset-inline-start: 16px; }
