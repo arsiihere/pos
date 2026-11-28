@@ -55,18 +55,19 @@ for (const lang of LANGS) {
     }
   });
 
-  test(`[05 DG-1–DG-4, 01d DN-1, B1] advances: never to yourself, always a manager, capped per person per day counting the open request (${lang})`, async ({ request }, info: TestInfo) => {
+  test(`[05 DG-1–DG-4, B1] advances: never to yourself, always a manager, capped per person per day counting the open request (${lang})`, async ({ request }, info: TestInfo) => {
     t1RunsHere(info);
-    await noShift('S_USMAN');
-    const usman = await apiSession(request, 'S_USMAN');
+    // the default Cashier role holds no record-petty-cash (01b §6.15); the Manager records the advance here
+    await noShift('S_MGR');
+    const recorder = await apiSession(request, 'S_MGR', '0123');
     try {
-      const opened = await usman.command('OpenShift', { float_minor: 1_000_000, as_drawer: false });
+      const opened = await recorder.command('OpenShift', { float_minor: 1_000_000, as_drawer: false });
       expect(opened.status, JSON.stringify(opened.body.error)).toBe(200);
       const advance = (to: string, amount_minor: number) =>
-        usman.command('RecordPettyCash', { kind: 'advance', amount_minor, category_id: 'staff_advance', advance_staff_id: to });
+        recorder.command('RecordPettyCash', { kind: 'advance', amount_minor, category_id: 'staff_advance', advance_staff_id: to });
 
-      // B1: Advance Rs 4,900 → Usman himself
-      const self = await advance('S_USMAN', 490_000);
+      // B1: Advance Rs 4,900 → the Manager (to the person recording)
+      const self = await advance('S_MGR', 490_000);
       expect(self.status).toBe(422);
       expect(self.body.error?.code).toBe('PETTY_ADVANCE_SELF');
 
@@ -80,8 +81,8 @@ for (const lang of LANGS) {
       expect(second.body.error).toMatchObject({ code: 'PETTY_ADVANCE_CAP', details: { cap_minor: 500_000, left_minor: 10_000 } });
 
     } finally {
-      await usman.close();
-      await noShift('S_USMAN');
+      await recorder.close();
+      await noShift('S_MGR');
     }
   });
 }
