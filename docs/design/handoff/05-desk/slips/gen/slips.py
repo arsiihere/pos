@@ -349,7 +349,8 @@ def check_bill(cols):
 def token_counter(cols):
     return [
         T(NAME, 'center', True),
-        T('Ali · 0300 ***4567', 'center'),
+        T(PHONE, 'center'),          # restaurant phone only - never the customer's (QA ruling 29 Nov)
+        T('Ali', 'center'),
         BAR('TAKEAWAY · PAY AT COUNTER', 1, 2),
         T('TOKEN', 'center', True),
         T('57', 'center', True, 6, 6) if cols == 48 else T('57', 'center', True, 5, 5),
@@ -362,7 +363,7 @@ def token_counter(cols):
 
 def token_paid(cols):
     ops = token_counter(cols)
-    ops[2] = BAR('TAKEAWAY · PAID', 2, 2)
+    ops[3] = BAR('TAKEAWAY · PAID', 2, 2)
     ops[-3] = T('4 items · paid by card · 2:04 PM', 'center')
     ops[-1] = T('Show this slip at the pickup window.', 'center')
     return ops

@@ -74,7 +74,8 @@ Characters on paper: PC437 only. `·` isn't in PC437 (03c maps it to a space), s
 6. **No internal ids** (order id, ticket id). Bill number only on the receipt header and the duplicate marker.
 7. **Reprint = `DUPLICATE #n`** (2×2 inverse) + who and when, from the print-job count (owner idea O18).
 8. **Check bill and token slip carry a small bill QR** (`POSB:<short bill key>`, module 3–4) for scan-to-open at the desk (owner idea O1). It is the only QR on those slips; the receipt's only QR is PRA's.
-9. **Takeaway paid at order prints one slip**: the receipt with the token block on top (`TOKEN 57 - PAID`, Ready ~time). Pay-at-pickup prints the token slip; the receipt comes at payment.
+9. **Token slip: no customer phone, ever** (QA ruling 29 Nov). It prints the restaurant name and the **restaurant's** phone, the customer's first name only, the token and the ready time.
+10. **Takeaway paid at order prints one slip**: the receipt with the token block on top (`TOKEN 57 - PAID`, Ready ~time). Pay-at-pickup prints the token slip; the receipt comes at payment.
 10. Every bill still prints a receipt in the pilot (owner, 29 Nov: "Receipt chahiye?" not now).
 
 ## Paper length (estimate)
@@ -86,7 +87,7 @@ Normal lines at 28 dots (after) vs ~34 dots (before); double height 52 dots; QR 
 | Takeaway paid first, cash, 5 items | receipt 144 + token 81 = **225 mm** (2 slips) | **112 mm** (1 slip) | **−50 %** |
 | Check bill, table of 6 lines | **115 mm** | **82 mm** (69 without the scan QR) | **−29 %** |
 | Kitchen ticket, 2 items | **62 mm** | **44 mm** | **−29 %** |
-| Token slip, pay at counter | **81 mm** | **62 mm** (incl. scan QR) | **−23 %** |
+| Token slip, pay at counter | **81 mm** | **65 mm** (incl. scan QR and the restaurant phone) | **−20 %** |
 
 At Rs ~50k / month of paper, a 25–40 % cut is **roughly Rs 12–20k a month per branch** — an estimate; measure with the test slip and a week of real slips.
 

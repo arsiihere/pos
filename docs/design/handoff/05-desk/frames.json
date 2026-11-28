@@ -285,15 +285,15 @@
   "lang": "en",
   "group": "Flows",
   "state": "normal",
-  "title": "Part card, part cash on one bill"
+  "title": "Part card, part cash · own cash undo 2 min, card change needs a manager"
  },
  {
   "stem": "FixCardCode",
   "device": "kiosk",
   "lang": "en",
   "group": "Flows",
-  "state": "error",
-  "title": "Fix a wrong card code before close"
+  "state": "waiting",
+  "title": "Fix a wrong card code · manager approves on phone"
  },
  {
   "stem": "PettySheet",
@@ -301,7 +301,7 @@
   "lang": "en",
   "group": "Flows",
   "state": "normal",
-  "title": "Petty cash: ice in 3 taps"
+  "title": "Petty cash: ice in 3 taps (limit = one branch setting)"
  },
  {
   "stem": "PettyWaiting",
@@ -356,8 +356,8 @@
   "device": "kiosk",
   "lang": "en",
   "group": "Flows",
-  "state": "normal",
-  "title": "Rider back with cash for 6 orders"
+  "state": "later",
+  "title": "LATER (not pilot) · Rider back with cash for 6 orders"
  },
  {
   "stem": "CardDeclinedCheck",
@@ -501,7 +501,7 @@
   "lang": "en",
   "group": "Owner pilot additions",
   "state": "normal",
-  "title": "QR / wallet: static QR on the customer screen → To verify"
+  "title": "QR / wallet: pick the app → its QR on the customer screen → To verify"
  },
  {
   "stem": "DeskPayQRUrdu",
@@ -566,5 +566,85 @@
   "group": "Owner pilot additions",
   "state": "waiting",
   "title": "Cash drop: count, bag no., manager confirms"
+ },
+ {
+  "stem": "DeskServiceCharge",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "normal",
+  "title": "Service charge: cashier adds with one tap · written in the money trail"
+ },
+ {
+  "stem": "ReturnItemSheet",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "waiting",
+  "title": "Return an item from a paid bill · one approval on the manager’s phone"
+ },
+ {
+  "stem": "ReturnGiveBack",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "normal",
+  "title": "Return approved · give the money back · credit note prints"
+ },
+ {
+  "stem": "ReturnGiveBackUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Owner round 2",
+  "state": "urdu",
+  "title": "Return give back · Urdu RTL"
+ },
+ {
+  "stem": "DeskSearchPhone",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "normal",
+  "title": "Search by phone: last 4 digits find the open bill and today’s paid one"
+ },
+ {
+  "stem": "PettyAdvance",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "normal",
+  "title": "Staff advance: never to yourself · always a manager · daily cap per person"
+ },
+ {
+  "stem": "AdvanceSettle",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "waiting",
+  "title": "Settle an advance · manager says yes on the phone"
+ },
+ {
+  "stem": "DeskCashConfirm",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "error",
+  "title": "Cash given 10× the bill → “Is that right?” before Paid"
+ },
+ {
+  "stem": "DeskDrawerOther",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "error",
+  "title": "Drawer is in Ali’s shift → cash off here, card / QR fine"
+ },
+ {
+  "stem": "ShiftCloseConfirm",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner round 2",
+  "state": "waiting",
+  "title": "Count and close asks “Close with Rs X counted?”"
  }
 ]

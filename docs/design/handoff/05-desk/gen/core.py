@@ -6,6 +6,20 @@ from icons import P
 
 L = 'en'
 
+# Branch settings the frames read (examples). Real values come from the billing settings document.
+#   TAX: sales-tax % per payment method (tax_rate_by_method). 'qr' is an EXAMPLE: owner is confirming the wallet
+#        rate with the accountant (GAPS G-34) - the screen shows whatever the setting gives.
+#   PETTY_LIMIT: petty_cash_limit_minor (05 A-1, default Rs 5,000) - out / in up to this record at once.
+#   ADV_CAP: advance_daily_cap_minor (05 DG-4, default Rs 5,000 per person per business day, all entries).
+#   SERVICE: service-charge % the cashier adds with one tap (logged, no approval - ruling 29 Nov).
+#   LARGEST_NOTE: change above this asks "is that right?" (05 DG-8).
+TAX = {'cash': 16, 'card': 5, 'qr': 5}
+PETTY_LIMIT = 5000
+ADV_CAP = 5000
+SERVICE = 5
+LARGEST_NOTE = 5000
+CARD_CODE = '48K291'   # approval codes are 6 characters, letters allowed
+
 
 def t(key, **kw):
     return tr(key, L, **kw)
@@ -325,32 +339,46 @@ def ln(q, name, amt, tag=None, off=False, sel=False):
     return f'<div class="dk-ln{" dk-ln--off" if off else ""}{" is-sel" if sel else ""}"><span class="q" dir="ltr">{q}×</span><span class="n">{iname(name)}{tg}</span>{money(amt)}</div>'
 
 
+def bill_total(sub, method, disc=0, service=0):
+    base = sub - disc + service
+    return int(base * (100 + TAX[method]) / 100 + 0.5)
+
+
+def svc_amt(sub, disc=0):
+    return int((sub - disc) * SERVICE / 100 + 0.5)
+
+
 def totals(method=None, sub=5710, disc=None, service=None, already=None, big=True):
+    """service: None (no row) | 'off' (one-tap Add) | 'on' (row with amount + Remove)."""
     h = ['<div class="dk-tot">']
     h.append(f'<div class="dk-tot__r">{t("bill.subtotal")}{money(sub)}</div>')
     base = sub
     if disc:
         h.append(f'<div class="dk-tot__r dk-tot__r--minus">{t("bill.discount", r=disc[1])}{money(-disc[0])}</div>')
         base -= disc[0]
-    if service:
-        h.append(f'<div class="dk-tot__r">{t("bill.service")}{money(service)}</div>')
-        base += service
+    if service == 'on':
+        sv = svc_amt(sub, disc[0] if disc else 0)
+        h.append(f'<div class="dk-tot__r dk-svc is-on">{t("bill.service_pct", n=num(str(SERVICE) + "%"))}<button class="dk-svc__b">{ico("x", "ico ico--sm")}{t("bill.svc_remove")}</button>{money(sv)}</div>')
+        base += sv
+    elif service == 'off':
+        h.append(f'<div class="dk-tot__r dk-svc"><button class="dk-svc__b">{ico("plus", "ico ico--sm")}{t("bill.svc_add", n=num(str(SERVICE) + "%"))}</button></div>')
     if method is None:
-        h.append(f'<div class="dk-tot__r">{t("bill.tax_pick")}<span class="muted" style="margin-inline-start:auto; font-weight:700">16% · 5%</span></div>')
+        rates = ' · '.join(sorted({f"{v}%" for v in TAX.values()}, key=lambda x: -int(x[:-1])))
+        h.append(f'<div class="dk-tot__r">{t("bill.tax_pick")}<span class="muted" style="margin-inline-start:auto; font-weight:700">{rates}</span></div>')
     else:
-        rate = 0.16 if method == 'cash' else 0.05
+        rate = TAX[method] / 100
         tax = round(base * rate, 2)
         tot = int(base + tax + 0.5)
         rnd = round(tot - base - tax, 2)
-        key = 'bill.tax_cash' if method == 'cash' else 'bill.tax_card'
-        h.append(f'<div class="dk-tot__r">{t(key, n=num("16%" if method == "cash" else "5%"))}{money(tax, dec=True)}</div>')
+        key = {'cash': 'bill.tax_cash', 'card': 'bill.tax_card', 'qr': 'bill.tax_qr'}[method]
+        h.append(f'<div class="dk-tot__r">{t(key, n=num(str(TAX[method]) + "%"))}{money(tax, dec=True)}</div>')
         if abs(rnd) > 0.001:
             h.append(f'<div class="dk-tot__r">{t("bill.round")}<small dir="ltr">{"+" if rnd > 0 else "−"}{abs(rnd):.2f}</small></div>')
         if already:
             h.append(f'<div class="dk-tot__r dk-tot__r--minus">{t("bill.paid_part")}{money(-already)}</div>')
             tot -= already
         if big:
-            h.append(f'<div class="dk-tot__r dk-tot__r--big">{t("bill.total_cash" if method == "cash" else "bill.total_card")}{money(tot)}</div>')
+            h.append(f'<div class="dk-tot__r dk-tot__r--big">{t({"cash": "bill.total_cash", "card": "bill.total_card", "qr": "bill.total_qr"}[method])}{money(tot)}</div>')
     h.append('</div>')
     return ''.join(h)
 
@@ -384,8 +412,10 @@ def bill_acts(disabled=False, needs_disc=True):
             f'<button class="tk-btn"{d}>{ico("more")}{t("bill.act.more")}</button></div>')
 
 
-def bill_col(b=None, method=None, lines=None, disc=None, already=None, acts=True, acts_disabled=False, fiscal='ok', head_chip=None, sub=None, extra_top='', count=None):
+def bill_col(b=None, method=None, lines=None, disc=None, already=None, acts=True, acts_disabled=False, fiscal='ok', head_chip=None, sub=None, extra_top='', count=None, service='auto'):
     b = b or B['T7']
+    if service == 'auto':
+        service = 'off' if (b['type'] == 'dine_in' and acts and not acts_disabled) else None
     lines = lines if lines is not None else T7_LINES
     sub = sub if sub is not None else sum(x[2] for x in lines if not (len(x) > 4 and x[4]))
     body = ''.join(ln(*x[:4]) if len(x) <= 4 else ln(x[0], x[1], x[2], x[3], x[4]) for x in lines)
@@ -394,7 +424,7 @@ def bill_col(b=None, method=None, lines=None, disc=None, already=None, acts=True
     if acts:
         h.append(bill_acts(acts_disabled))
     h.append(f'<div class="dk-lines"><div class="dk-lines__h"><span>{t("bill.on_bill")}</span><span>{t("bill.items", n=num(n_items))}</span></div>{body}</div>')
-    h.append(totals(method, sub=sub, disc=disc, already=already))
+    h.append(totals(method, sub=sub, disc=disc, service=service, already=already))
     h.append(fisc(fiscal))
     h.append('</section>')
     return ''.join(h)
@@ -408,12 +438,13 @@ def idle_col():
 
 
 # ------------------------------------------------------------------ pay column
-def methods(sel=None, cash=6624, card=5996, compact=False, disabled=False, qr=True):
+def methods(sel=None, cash=6624, card=5996, compact=False, disabled=False, qr=True, qramt=None):
     d = ' aria-disabled="true"' if disabled else ''
     c = ' dk-method--compact' if compact else ''
-    items = [('cash', 'cash', 'pay.cash', '/', cash, t('pay.cash_sub', n=num('16%'))), ('card', 'card', 'pay.card', '*', card, t('pay.card_sub', n=num('5%')))]
+    pc = lambda m: num(str(TAX[m]) + '%')
+    items = [('cash', 'cash', 'pay.cash', '/', cash, t('pay.cash_sub', n=pc('cash'))), ('card', 'card', 'pay.card', '*', card, t('pay.card_sub', n=pc('card')))]
     if qr:
-        items.append(('qr', 'qr', 'pay.qr', '−', card, t('pay.qr_sub', n=num('5%'))))
+        items.append(('qr', 'qr', 'pay.qr', '−', qramt if qramt is not None else card, t('pay.qr_sub', n=pc('qr'))))
     h = [f'<div class="dk-how{" dk-how--3" if qr else ""}">']
     for k, ic, lab, key, amt, sub in items:
         h.append(f'<button class="dk-method{c}{" is-sel" if sel == k else ""}"{d}><span class="lab">{ico(ic)}{t(lab)}{kbd(key)}</span>{money(amt)}'
@@ -451,8 +482,8 @@ def breakdown(n):
     return out
 
 
-def pad():
-    keys = ['7', '8', '9', '⌫', '4', '5', '6', '00', '1', '2', '3', '0']
+def pad(alpha=False):
+    keys = ['7', '8', '9', '⌫', '4', '5', '6', 'A–Z' if alpha else '00', '1', '2', '3', '0']
     return '<div class="dk-pad" dir="ltr">' + ''.join(f'<button>{k}</button>' for k in keys) + '</div>'
 
 
@@ -471,7 +502,7 @@ def pay_pick(disabled=False, why=None, cash=6624, card=5996):
     return pay_shell(body, foot)
 
 
-def pay_cash(due=6624, gave=10000, sel=10000, tip=True, why=None, card=5996, show_pad=True, err=None, done_disabled=False):
+def pay_cash(due=6624, gave=10000, sel=10000, round_hint=True, why=None, card=5996, show_pad=True, err=None, done_disabled=False):
     body = methods('cash', due, card, compact=True)
     body += f'<div class="dk-due"><span>{t("pay.to_pay")}<small>{t("pay.say")}</small></span>{money(due)}</div>'
     body += notes(due, sel)
@@ -484,8 +515,8 @@ def pay_cash(due=6624, gave=10000, sel=10000, tip=True, why=None, card=5996, sho
         body += f'<div class="tk-change"><span>{t("pay.change")}</span>{money(ch)}</div>'
         hint = chip(t('pay.big_note'), 'warn', 'warn') if gave >= 5000 else ''
         body += f'<div class="dk-give">{t("pay.notes")} {"".join(breakdown(ch))}{hint}</div>'
-        if tip and due % 100:
-            body += ask_more_tip(due, gave)
+        if round_hint and due % 100:
+            body += round_change(due, gave)
     if show_pad:
         body += pad()
     if err:
@@ -499,15 +530,15 @@ def pay_cash(due=6624, gave=10000, sel=10000, tip=True, why=None, card=5996, sho
     return pay_shell(body, w + btn)
 
 
-def ask_more_tip(due, gave):
-    ch = gave - due
-    extra = (100 - (due % 100)) % 100
-    # customer adds the odd part: e.g. due 6,624 → ask for 24 → change rounds to whole hundreds
+def round_change(due, gave):
+    """Change-rounding helper (NOT a tip): the customer may hand over the odd rupees so the change is whole hundreds.
+    Nothing is recorded except a bigger "customer gave"; the cashier taps it only if the customer agrees."""
     ask = due % 100
-    return f'<div class="dk-tip">{ico("info")}<span>{t("pay.ask_more", n=rs(ask), m=rs(ch + ask))}</span><button class="tk-btn">{t("pay.ask_use")}</button></div>'
+    return f'<div class="dk-tip">{ico("cash")}<span>{t("pay.round_change", n=rs(ask), m=rs(gave - due + ask))}</span><button class="tk-btn">{t("pay.round_use", n=rs(gave + ask))}</button></div>'
 
 
-def pay_card(state='on', code='482913', due=5996, cash=6624, err=False):
+def pay_card(state='on', code=None, due=5996, cash=6624, err=False):
+    code = code or CARD_CODE
     body = methods('card', cash, due, compact=True)
     body += f'<div class="dk-due"><span>{t("pay.to_pay")}<small>{t("pay.say")}</small></span>{money(due)}</div>'
     if state == 'on':
@@ -516,7 +547,7 @@ def pay_card(state='on', code='482913', due=5996, cash=6624, err=False):
         cls = 'dk-ref dk-ref--err' if err else 'dk-ref'
         val = code
         body += f'<div class="dk-fld"><label>{t("card.code")}</label><div class="{cls}"><span>{ico("card")}</span><b dir="ltr">{val}</b><span class="cur"></span></div><small class="muted" style="font-size:15px; font-weight:600">{t("card.code_bad") if err else t("card.code_hint")}</small></div>'
-        body += pad()
+        body += pad(alpha=True)
         dis = ' aria-disabled="true"' if err else ''
         foot = f'<button class="tk-btn tk-btn--lg" style="align-self:stretch">{ico("x")}{t("card.failed")}</button><button class="tk-btn tk-btn--xl tk-btn--block tk-btn--ok dk-paid"{dis}>{ico("check")}{t("pay.paid")} {kbd("Enter")}</button>'
     else:  # busy
@@ -534,7 +565,7 @@ def pay_done(method='cash', due=6624, gave=10000, next_id='T4+T5', printed='ok',
         h.append(f'<div class="dk-done__change"><span>{t("pay.change")}</span>{money(ch)}<div class="dk-give">{"".join(breakdown(ch))}</div></div>')
     pr = (chip(t('done.receipt'), 'ok', 'print') if printed == 'ok' else chip(t('done.receipt_failed'), 'danger', 'warn'))
     facts = [(t('done.invoice'), f'<span class="mono" dir="ltr">{inv}</span>'), (t('done.fiscal'), f'<span class="mono" dir="ltr">PRA-7F3K-2291</span>'),
-             (t('done.method'), f'{t("pay.cash")} · {t("pay.gave")} {rs(gave)}' if method == 'cash' else t('card.check_ref', n=num('482913')))]
+             (t('done.method'), f'{t("pay.cash")} · {t("pay.gave")} {rs(gave)}' if method == 'cash' else t('card.check_ref', n=num(CARD_CODE)))]
     h.append('<dl class="dk-facts">' + ''.join(f'<dt>{a}</dt><dd>{b}</dd>' for a, b in facts) + f'<dt>{ico("print", "ico ico--sm")}</dt><dd>{pr}' + (f'<button class="tk-btn" style="min-height:48px">{t("done.print_to")}</button>' if printed != 'ok' else '') + '</dd></dl>')
     h.append('<span class="grow"></span>')
     sub = t('done.next_change') if ch and change_wait else t('done.next_sub', n=num(3))

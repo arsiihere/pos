@@ -28,7 +28,7 @@ def mgr_home():
     zone = (f'<div class="dk-zone"><h2>{ico("lock")}{t("mgr.zone")}</h2><p>{t("mgr.zone_p")}</p>'
             f'<div class="row"><span class="tk-chip tk-chip--danger">{t("mgr.blockers", n=num(4))}</span><button class="tk-btn tk-btn--lg" style="margin-inline-start:auto; border-color:var(--danger); color:var(--danger)">{ico("lock")}{t("mgr.close_day")}</button></div></div>')
     reqs = (f'<div class="dk-card"><h2>{ico("shield")}{t("appr.title")}<span class="tk-chip tk-chip--brand num">2</span></h2>'
-            f'<div class="dk-kv"><span>{t("appr.discount", n=t("bill.table", n=num(7)))}</span><small>· {c.nm("Sana")} · {tm("2:07 PM")}</small>{money(571)}</div>'
+            f'<div class="dk-kv"><span>{t("appr.discount", n=t("bill.table", n=num(7)))} · {t("disc.r.regular")}</span><small>· {t("req.total_pct", p=num("10%"), n=rs(6624))} · {c.nm("Sana")} · {tm("2:07 PM")}</small>{money(571)}</div>'
             f'<div class="dk-kv"><span>{t("appr.variance", n=c.nm("Ali"))}</span><small>· {tm("12:45 PM")}</small>{money(-550)}</div>'
             f'<div class="tk-hint">{ico("phone", "ico ico--sm")}{t("mgr.answer_phone")}</div></div>')
     body = (f'<main class="dk-page" style="flex-direction:column"><div class="dk-h"><div><h1>{t("mgr.title")}</h1><p>{t("today.sub", d=tm("28 Nov"))}</p></div></div>'
@@ -52,8 +52,12 @@ def today():
               f'<div class="dk-kv">{c.nm("Sana")}<small>· {t("shell.ctx.shift", t=tm("12:45 PM"))}</small>{chip(t("mgr.open_n", n=""), "info")}</div>'
               f'<div class="dk-kv">{t("today.petty")}<small>· {num(3)}</small>{money(1150)}</div></div>')
     fisc = f'<div class="dk-card"><h2>{ico("checkc")}{t("today.fiscal")}</h2><p>{t("today.fiscal_v", a=num(129), p=num(3), r=num(0))}</p></div>'
+    OPEN = [('T3', '11:30 AM', True), ('T12', '12:02 PM', True), ('#66', '12:40 PM', False), ('T4+T5', '1:50 PM', False), ('50', '1:53 PM', False), ('T7', '1:55 PM', False),
+            ('LEA 4471', '1:56 PM', False), ('T9', '1:57 PM', False), ('T11', '1:58 PM', False), ('T2', '2:01 PM', False), ('61', '2:04 PM', False), ('Family 2', '2:00 PM', False), ('T14', '2:03 PM', False)]
+    rows = ''.join(f'<div class="dk-kv" style="min-height:40px; font-size:15px"><b dir="ltr">{i}</b><small>· {tm(tt)}</small>' + (chip(t("today.open_long"), "danger", "clock") if lng else '') + '</div>' for i, tt, lng in OPEN)
+    openl = f'<div class="dk-card" style="grid-row:span 2"><h2>{ico("bill")}{t("today.open_list")}<span class="tk-chip tk-chip--brand num">13</span></h2><div style="display:grid; grid-template-columns:1fr 1fr; column-gap:18px">{rows}</div></div>'
     body = (f'<main class="dk-page" style="flex-direction:column"><div class="dk-h">{back(t("mgr.title"))}<div><h1>{t("today.title")}</h1><p>{t("today.sub", d=tm("28 Nov"))}</p></div>'
-            f'<button class="tk-btn tk-btn--lg">{ico("print")}{t("today.print")}</button></div>{kpis}<div class="dk-grid2">{pay}{money_cards}{shifts}{fisc}</div></main>')
+            f'<button class="tk-btn tk-btn--lg">{ico("print")}{t("today.print")}</button></div>{kpis}<div class="dk-grid2" style="grid-template-columns:1fr 1fr 1fr">{pay}{money_cards}{openl}{shifts}{fisc}</div></main>')
     return c.page('TodaySoFar', mtop() + body)
 
 
@@ -81,7 +85,7 @@ TRAIL = [('2:09 PM', 'trail.k.reopen', 'T7 · AC1-S000419', 1682, 'reopen.r.retu
          ('1:12 PM', 'trail.k.discount', 'T12', 24, 'disc.r.round', 'Ali', 'Kiosk 1', None, None),
          ('12:45 PM', 'trail.k.diff', 'Ali’s shift', 550, 'shift.r.change', 'Ali', 'Kiosk 1', 'Imran', 'Imran’s phone'),
          ('12:20 PM', 'trail.k.payment', 'T5', 2730, 'reopen.r.wrong_mode', 'Ali', 'Kiosk 1', 'Ali', 'Kiosk 1'),
-         ('11:58 AM', 'trail.k.service', 'T14', 380, 'disc.r.complaint', 'Owais', 'Tablet 2', 'Imran', 'Imran’s phone')]
+         ('11:58 AM', 'trail.k.service', 'T14 · +5%', 380, 'trail.f.service', 'Sana', 'Kiosk 1', None, None)]
 
 
 FLAGS = {'2:09 PM': '<br><span class="dk-flag">⚑ ' + 'after bill printed' + '</span>', '12:20 PM': '<br><span class="dk-flag">⚑ payment removed</span>', '1:48 PM': '<br><span class="dk-flag">⚑ after bill printed</span>'}
@@ -89,7 +93,7 @@ FLAGS = {'2:09 PM': '<br><span class="dk-flag">⚑ ' + 'after bill printed' + '<
 
 @frame('MoneyTrail', group=M, state='normal', title='Money trail: who gave what, from which device')
 def trail():
-    filters = ''.join(f'<button class="{"is-sel" if k == "trail.all" else ""}">{t(k)}</button>' for k in ['trail.all', 'trail.flags', 'trail.k.discount', 'trail.k.free', 'trail.k.void', 'trail.k.reopen', 'trail.k.payment', 'trail.k.diff', 'trail.k.drawer'])
+    filters = ''.join(f'<button class="{"is-sel" if k == "trail.all" else ""}">{t(k)}</button>' for k in ['trail.all', 'trail.flags', 'trail.k.discount', 'trail.k.free', 'trail.k.void', 'trail.k.reopen', 'trail.f.returns', 'trail.k.payment', 'trail.k.service', 'trail.f.advances', 'trail.k.diff', 'trail.k.drawer'])
     head = ''.join(f'<th>{t(k)}</th>' for k in ['trail.col.time', 'trail.col.what', 'trail.col.bill', 'trail.col.amount', 'trail.col.reason', 'trail.col.asked', 'trail.col.ok'])
     trs = ''.join(
         f'<tr><td>{tm(tt)}</td><td><b>{t(k)}</b>{FLAGS.get(tt, "")}</td><td dir="ltr">{bill}</td><td>{money(a) if a else "—"}</td><td>{t(r)}</td>'
@@ -229,7 +233,7 @@ ROWS = [
     ('Next bill opens under the cashier’s fingers', 'typing for the old customer lands on the new bill', 'next bill opens with no method picked; keys ignored 600 ms after it opens; a fresh-bill flash on the header'),
     ('One card machine, two card bills', 'cashier sends the second card while the first is out', 'card lane: “Machine with T9 · 1:20”, Paid off; offer cash or wait'),
     ('Card declined vs approved', '“declined” tapped though the slip says APPROVED → customer charged, bill unpaid', 'Declined asks “Did the slip say APPROVED?” first; the code field stays'),
-    ('Wrong card code typed', 'wrong ref stored; fixing needed remove + reason', '6-digit rule per mode; code shown big on Paid; “Fix code” on a part-paid bill (before close)'),
+    ('Wrong card code typed', 'wrong ref stored; fixing needed remove + reason', '6 characters, letters allowed; code shown big on Paid; “Fix code” asks a manager (own cash undo within 2 min only)'),
     ('Two desks pay the same bill', 'both take money', 'hub is the single writer; the second gets the bill’s new state → “Already paid by Ali at 2:05 — nothing was taken here”'),
     ('Bill changes while paying (void approved)', 'customer pays the old total', 'Paid sends the shown total (rule 7); BILL_TOTAL_CHANGED → red banner with the new total, Paid off until re-read'),
     ('Reopen after payment', 'payments lost or paid twice', 'payments stay on the bill (spec); give-back screen shows new total vs already paid; reopened bill sits on top of To pay with “Reopened”'),
@@ -248,10 +252,10 @@ def hostile():
     taps = [('1 Dine-in cash', '6 + digits · 3 screens', '4 (row · Cash · note · Paid) · 0 screens · keys: 7⏎ C 10000⏎'),
             ('2 Takeaway card + code', '6 + ref · 3 screens', '3 + 6 digits (row · Card · Paid)'),
             ('3 Split 3 ways, cash/card/cash', '≈18 + digits · 4 screens', '12 (row · Split · 3 · Split into 3 · 3+2+3 per person)'),
-            ('4 Discount, manager approves', 'cashier ≈5 and stuck; manager inbox broken', 'cashier 4 and keeps working; manager 2 + PIN; round-off 2, no manager*'),
+            ('4 Discount, manager approves', 'cashier ≈5 and stuck; manager inbox broken', 'cashier 4 and keeps working; manager 2 + PIN; round-off 2 taps to ask*'),
             ('5 Shift close with difference', '≈4 + a calculator, no reason', '≈10 (note rows) · no calculator · reason captured')]
     t2 = '<div class="h">Journey</div><div class="h">Before → After (taps)</div>' + ''.join(f'<div><b>{a}</b></div><div><span class="bad">{b}</span> → <span class="good">{d}</span></div>' for a, b, d in taps)
     body = (f'<div class="dk-sheet"><h1>Hostile review · cashier at 2 PM, 8 bills, one card machine</h1>'
             f'<div class="dk-ba">{"".join(cells)}</div><div class="dk-ba">{t2}</div>'
-            f'<p class="muted">* round-off without a manager only when the owner sets a cashier limit above 0 (GAPS G-9). Details: CHANGES §6, TAPS.md.</p></div>')
+            f'<p class="muted">* cashier discount limit is 0 (owner OA-7): round-off is one tap to ASK, a manager says yes. Details: CHANGES §6, TAPS.md.</p></div>')
     return c.page('HostileReview', body, kind='sheet')

@@ -65,7 +65,7 @@ def split_people(cur=2):
 def split_pay():
     body = (split_people() + c.methods('card', 2208, 1998, compact=True)
             + f'<div class="dk-lane dk-lane--on"><div class="dk-lane__h">{ico("card")}<span>{t("card.on")}</span><span class="num">0:18</span></div></div>'
-            + f'<div class="dk-fld"><label>{t("card.code")}</label><div class="dk-ref"><span>{ico("card")}</span><b dir="ltr">731 06</b><span class="cur"></span></div></div>'
+            + f'<div class="dk-fld"><label>{t("card.code")}</label><div class="dk-ref"><span>{ico("card")}</span><b dir="ltr">73Q 06</b><span class="cur"></span></div></div>'
             + c.pad())
     foot = f'<div class="row" style="justify-content:space-between; font-weight:700"><span>{t("split.left", n=num(2), m=rs(4206))}</span><button class="tk-btn">{ico("split")}{t("split.undo")}</button></div><button class="tk-btn tk-btn--xl tk-btn--block tk-btn--ok dk-paid">{ico("check")}{t("pay.paid")} · {t("split.person", n=num(2))} {kbd("Enter")}</button>'
     pay = c.pay_shell(body, foot)
@@ -110,7 +110,7 @@ def discount_approved():
     order = [t7] + [k for k in c.ORDER if k != 'T7']
     rail = c.rail(order=order, sel='T7')
     bill = c.bill_col(method=None, disc=(571, t('disc.r.regular')), head_chip=chip(t('desk.badge.approved'), 'ok', 'check'))
-    toast = c.toast(f'{ico("check")} {t("disc.approved", n=rs(571), b=num("T7"))}', btn=None)
+    toast = c.toast(f'{ico("check")} {t("disc.approved", n=rs(571), b=num("T7"))}', btn=None, style='bottom:120px; inset-inline-end:24px; width:620px;')
     return c.page('DiscountApproved', base(rail=rail, bill=bill, pay=c.pay_pick(cash=5961, card=5396), extra=toast))
 
 
@@ -194,40 +194,52 @@ def reopen_give_back():
 
 
 # ------------------------------------------------------------------ mixed payment + card code fix
+def pay_rows(card_btn=True):
+    """Payments already on the bill. Own cash in the last 2 min = Undo (no manager); anything else = shield (DG-5)."""
+    shield = '<span class="tk-chip tk-chip--warn" style="height:24px; font-size:13px">' + ico("shield") + '</span>'
+    card = (f'<div class="dk-person dk-person--done"><span class="dk-person__n">{ico("card")}</span><div><b>{t("card.check_ref", n="<span class=mono dir=ltr>48K29</span>")}</b><small>{c.nm("Sana")} · {tm("2:05 PM")}</small></div>{money(3000)}'
+            + (f'<button class="tk-btn" style="min-height:48px">{ico("edit")}{t("fixref.go")}{shield}</button>' if card_btn else '') + '</div>')
+    cash = (f'<div class="dk-person dk-person--done"><span class="dk-person__n">{ico("cash")}</span><div><b>{t("pay.cash")}</b><small>{c.nm("Sana")} · {tm("2:06 PM")}</small></div>{money(1000)}'
+            f'<button class="tk-btn" style="min-height:48px">{ico("undo")}{t("rm.undo", t=num("1:22"))}</button></div>')
+    return (f'<div class="tk-sec">{t("rm.title")}</div>' + card + cash
+            + f'<div class="tk-hint">{ico("shield", "ico ico--sm")}{t("rm.undo_note")}</div>')
+
+
 def mixed_pay():
-    body = (f'<div class="dk-person dk-person--done"><span class="dk-person__n">{ico("check")}</span><div><b>{t("card.check_ref", n="<span class=mono dir=ltr>48291</span>")}</b><small>{c.nm("Sana")} · {tm("2:05 PM")}</small></div>{money(3000)}<button class="tk-btn" style="min-height:48px">{ico("edit")}{t("fixref.go")}</button></div>'
-            + c.methods('cash', 3309, 2996, compact=True)
-            + f'<div class="dk-due"><span>{t("pay.to_pay")}</span>{money(3309)}</div>' + c.notes(3309, 'exact')
-            + f'<div class="tk-tendered"><span>{t("pay.gave")}</span>{money(3309)}</div><div class="tk-change"><span>{t("pay.change")}</span>{money(0)}</div>')
+    body = (pay_rows()
+            + c.methods('cash', 2310, 2091, compact=True, qramt=2091)
+            + f'<div class="dk-due"><span>{t("pay.to_pay")}</span>{money(2310)}</div>' + c.notes(2310, 'exact')
+            + f'<div class="tk-tendered"><span>{t("pay.gave")}</span>{money(2310)}</div><div class="tk-change"><span>{t("pay.change")}</span>{money(0)}</div>')
     foot = f'<button class="tk-btn tk-btn--xl tk-btn--block tk-btn--ok dk-paid">{ico("check")}{t("pay.paid")} {kbd("Enter")}</button>'
     return c.pay_shell(body, foot)
 
 
-@frame('MixedPay', group=F, state='normal', title='Part card, part cash on one bill')
+@frame('MixedPay', group=F, state='normal', title='Part card, part cash · own cash undo 2 min, card change needs a manager')
 def mixed():
-    return c.page('MixedPay', base(pay=mixed_pay(), bill=c.bill_col(method='cash', head_chip=chip(t('desk.badge.partly'), 'info', 'split'))))
+    return c.page('MixedPay', base(pay=mixed_pay(), bill=c.bill_col(method='cash', already=None, head_chip=chip(t('desk.badge.partly'), 'info', 'split'))))
 
 
-@frame('FixCardCode', group=F, state='error', title='Fix a wrong card code before close')
+@frame('FixCardCode', group=F, state='waiting', title='Fix a wrong card code · manager approves on phone')
 def fix_code():
-    body = (f'<div class="dk-fld"><label>{t("fixref.was")}</label><div class="dk-ref dk-ref--err"><span>{ico("card")}</span><b dir="ltr">48291</b></div></div>'
-            + f'<div class="dk-fld"><label>{t("fixref.now")}</label><div class="dk-ref"><span>{ico("card")}</span><b dir="ltr">482913</b><span class="cur"></span></div></div>')
+    body = (f'<div class="dk-fld"><label>{t("fixref.was")}</label><div class="dk-ref dk-ref--err"><span>{ico("card")}</span><b dir="ltr">48K29</b></div></div>'
+            + f'<div class="dk-fld"><label>{t("fixref.now")}</label><div class="dk-ref"><span>{ico("card")}</span><b dir="ltr">{c.CARD_CODE}</b><span class="cur"></span></div><small class="muted" style="font-size:15px; font-weight:600">{t("card.code_hint")}</small></div>'
+            + f'<div class="dk-wait"><span class="dk-wait__ring">{ico("phone")}</span><div><b>{t("disc.needs")}</b></div></div>')
     d = c.dlg(t('fixref.title'), t('fixref.sub', n=rs(3000)), body,
-              f'<button class="tk-btn tk-btn--lg">{t("common.cancel")}</button><button class="tk-btn tk-btn--lg tk-btn--primary">{t("fixref.go")}</button>', width=640)
+              f'<button class="tk-btn tk-btn--lg">{t("common.cancel")}</button><button class="tk-btn tk-btn--lg tk-btn--primary">{ico("shield")}{t("rm.ask")}</button>', width=680)
     return c.page('FixCardCode', base(pay=mixed_pay(), bill=c.bill_col(method='cash'), extra=c.scrim() + d))
 
 
 # ------------------------------------------------------------------ petty cash, drawer
-def petty_body(amount=400, over=False):
-    cats = ''.join(f'<button class="{"is-sel" if k == "petty.c.ice" else ""}">{t(k)}</button>' for k in ['petty.c.ice', 'petty.c.supplies', 'petty.c.gas', 'petty.c.transport', 'petty.c.utilities', 'petty.c.other'])
-    lim = (f'<div class="dk-why">{ico("shield")}{t("petty.limit_over", n=rs(2000))}</div>' if over else f'<div class="dk-why" style="color:var(--ok)">{ico("checkc")}{t("petty.limit_ok", n=rs(2000))}</div>')
+def petty_body(amount=400, over=False, cat='petty.c.ice', to='Ice factory boy'):
+    cats = ''.join(f'<button class="{"is-sel" if k == cat else ""}">{t(k)}</button>' for k in ['petty.c.ice', 'petty.c.supplies', 'petty.c.gas', 'petty.c.transport', 'petty.c.utilities', 'petty.c.other'])
+    lim = (f'<div class="dk-why">{ico("shield")}{t("petty.limit_over", n=rs(c.PETTY_LIMIT))}</div>' if over else f'<div class="dk-why" style="color:var(--ok)">{ico("checkc")}{t("petty.limit_ok", n=rs(c.PETTY_LIMIT))}</div>')
     return (seg_local([('out', t('petty.out')), ('in', t('petty.in')), ('adv', t('petty.adv'))], 'out')
             + f'<div class="dk-fld"><label>{t("petty.what")}</label><div class="dk-reasons">{cats}</div></div>'
             + f'<div class="dk-fld"><label>{t("petty.amount")}</label><div class="dk-in is-focus">{ico("cash")}{money(amount)}</div></div>'
-            + f'<div class="dk-fld"><label>{t("petty.to")}</label><div class="dk-in"><span dir="auto">Ice factory boy</span></div></div>' + lim)
+            + f'<div class="dk-fld"><label>{t("petty.to")}</label><div class="dk-in"><span dir="auto">{to}</span></div></div>' + lim)
 
 
-@frame('PettySheet', group=F, state='normal', title='Petty cash: ice in 3 taps')
+@frame('PettySheet', group=F, state='normal', title='Petty cash: ice in 3 taps (limit = one branch setting)')
 def petty():
     foot = f'<button class="tk-btn tk-btn--lg">{t("common.cancel")}</button><button class="tk-btn tk-btn--xl tk-btn--primary">{ico("drawer")}{t("petty.save", n=rs(400))}</button>'
     return c.page('PettySheet', base(extra=c.scrim() + c.sheet(t('petty.title'), t('shift.since', t=tm('12:45 PM'), n=rs(5000)), petty_body(), foot, width=820)))
@@ -235,7 +247,7 @@ def petty():
 
 @frame('PettyWaiting', group=F, state='waiting', title='Petty over the limit · manager approves')
 def petty_wait():
-    body = petty_body(3500, over=True) + f'<div class="dk-wait"><span class="dk-wait__ring num">2′</span><div><b>{t("disc.sent", n=num(2))}</b><small>{t("disc.needs")}</small></div><button class="tk-btn">{t("disc.withdraw")}</button></div>'
+    body = petty_body(6500, over=True, cat='petty.c.gas', to='Gas agency') + f'<div class="dk-wait"><span class="dk-wait__ring num">2′</span><div><b>{t("disc.sent", n=num(2))}</b><small>{t("disc.needs")}</small></div><button class="tk-btn">{t("disc.withdraw")}</button></div>'
     foot = f'<button class="tk-btn tk-btn--lg">{t("common.close")}</button><button class="tk-btn tk-btn--xl tk-btn--primary" aria-disabled="true">{ico("clock")}{t("desk.badge.waiting")}</button>'
     return c.page('PettyWaiting', base(extra=c.scrim() + c.sheet(t('petty.title'), t('shift.since', t=tm('12:45 PM'), n=rs(5000)), body, foot, width=820)))
 
@@ -337,7 +349,7 @@ def rider_bill():
             f'<div class="dk-fisc dk-fisc--warn">{ico("info")}{t("rider.later")}</div></section>')
 
 
-@frame('RiderSettle', group=F, state='normal', title='Rider back with cash for 6 orders')
+@frame('RiderSettle', group=F, state='later', title='LATER (not pilot) · Rider back with cash for 6 orders')
 def rider():
     body = (f'<div class="dk-due"><span>{t("rider.should")}</span>{money(6410)}</div>' + c.notes(6410, 6400)
             + f'<div class="tk-tendered"><span>{t("rider.brought")}</span>{money(6400)}</div>'
@@ -346,7 +358,7 @@ def rider():
     foot = f'<button class="tk-btn tk-btn--xl tk-btn--block tk-btn--ok dk-paid">{ico("check")}{t("rider.settle", n=num(5), m=rs(6400))} {kbd("Enter")}</button>'
     rail = c.rail(seg_sel='riders', riders=3, body=rider_rail())
     return c.page('RiderSettle', c.top() + '<main class="dk-body">' + rail + rider_bill() + c.pay_shell(body, foot) + '</main>'
-                  + c.sticky('Design ahead of spec: delivery order type, rider, address and rider settlement have no spec today (05 §1.3 out of scope). GAPS G-14.', 'bottom:60px; inset-inline-start:580px'))
+                  + c.sticky('LATER — not in the pilot set. Design ahead of spec: delivery order type, rider, address and rider settlement have no spec today (05 §1.3 out of scope). GAPS G-14.', 'bottom:60px; inset-inline-start:580px'))
 
 
 @frame('CardDeclinedCheck', group=F, state='error', title='“Declined” asks about the slip first')
@@ -359,4 +371,4 @@ def card_declined():
 @frame('DeskPaidElsewhere', group=F, state='error', title='Another desk already took this bill')
 def paid_elsewhere():
     err = t('desk.paid_elsewhere', n=c.nm('Ali'), t=tm('2:05 PM'))
-    return c.page('DeskPaidElsewhere', base(pay=c.pay_cash(err=err, tip=False, done_disabled=True), bill=c.bill_col(method='cash', head_chip=chip(t('done.paid', n=rs(6624)), 'ok', 'check'))))
+    return c.page('DeskPaidElsewhere', base(pay=c.pay_cash(err=err, round_hint=False, done_disabled=True), bill=c.bill_col(method='cash', head_chip=chip(t('done.paid', n=rs(6624)), 'ok', 'check'))))

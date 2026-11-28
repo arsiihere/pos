@@ -12,26 +12,32 @@ def base(pay=None, rail=None, bill=None, top=None, extra='', pre=''):
     return c.top(**top) + pre + '<main class="dk-body">' + (rail or c.rail()) + (bill or c.bill_col()) + (pay or c.pay_pick()) + '</main>' + extra
 
 
+WALLETS = ['qr.w.easypaisa', 'qr.w.jazzcash', 'qr.w.bank']   # each method has its own owner-uploaded static QR
+
+
 def pay_qr(ref='TID 7041 3392 18', wallet='qr.w.easypaisa'):
-    wallets = ''.join(f'<button class="{"is-sel" if k == wallet else ""}">{t(k)}</button>' for k in ['qr.w.easypaisa', 'qr.w.jazzcash', 'qr.w.bank', 'qr.w.raast'])
-    body = (c.methods('qr', 6624, 5996, compact=True)
-            + f'<div class="dk-due"><span>{t("pay.to_pay")}<small>{t("pay.say")}</small></span>{money(5996)}</div>'
-            + f'<div class="dk-qrbox"><span class="qr">{c.qr_svg("static-qr-of-the-restaurant", 112)}</span><div><b>{ico("tv", "ico ico--sm")} {t("qr.on_screen")}</b>{money(5996)}<small>{t("qr.on_screen_p", n=rs(5996))}</small></div></div>'
-            + f'<div class="dk-fld"><label>{t("qr.wallet")}</label><div class="dk-reasons" style="grid-template-columns:repeat(4,1fr)">{wallets}</div></div>'
+    """Option A (owner 29 Nov): one QR / wallet button; the app is picked here and the customer screen shows THAT
+    method's uploaded QR. Reference is required; the payment goes to To verify."""
+    amt = c.bill_total(5710, 'qr')
+    wallets = ''.join(f'<button class="{"is-sel" if k == wallet else ""}" style="gap:8px">{ico("qr", "ico ico--sm")}{t(k)}</button>' for k in WALLETS)
+    body = (c.methods('qr', 6624, 5996, compact=True, qramt=amt)
+            + f'<div class="dk-due"><span>{t("pay.to_pay")}<small>{t("pay.say")}</small></span>{money(amt)}</div>'
+            + f'<div class="dk-fld"><label>{t("qr.wallet")}</label><div class="dk-reasons" style="grid-template-columns:repeat(3,1fr)">{wallets}</div></div>'
+            + f'<div class="dk-qrbox"><span class="qr">{c.qr_svg("static-qr-easypaisa-of-the-restaurant", 112)}</span><div><b>{ico("tv", "ico ico--sm")} {t("qr.on_screen", n=t(wallet))}</b>{money(amt)}<small>{t("qr.on_screen_p", n=rs(amt))}</small></div></div>'
             + f'<div class="dk-fld"><label>{t("qr.ref")}</label><div class="dk-ref"><span>{ico("qr")}</span><b dir="ltr" style="font-size:28px; letter-spacing:.06em">{ref}</b><span class="cur"></span></div></div>'
             + f'<div class="tk-hint">{ico("shield", "ico ico--sm")}{t("qr.verify_note")}</div>')
     foot = f'<button class="tk-btn tk-btn--xl tk-btn--block tk-btn--ok dk-paid">{ico("check")}{t("qr.paid")} {kbd("Enter")}</button>'
     return c.pay_shell(body, foot)
 
 
-@frame('DeskPayQR', group=F, state='normal', title='QR / wallet: static QR on the customer screen → To verify')
+@frame('DeskPayQR', group=F, state='normal', title='QR / wallet: pick the app → its QR on the customer screen → To verify')
 def desk_pay_qr():
-    return c.page('DeskPayQR', base(pay=pay_qr(), bill=c.bill_col(method='card'), top=dict(req=1)))
+    return c.page('DeskPayQR', base(pay=pay_qr(), bill=c.bill_col(method='qr'), top=dict(req=1)))
 
 
 @frame('DeskPayQRUrdu', lang='ur', group=F, state='urdu', title='QR / wallet · Urdu RTL')
 def desk_pay_qr_ur():
-    return c.page('DeskPayQRUrdu', base(pay=pay_qr(), bill=c.bill_col(method='card'), top=dict(req=1)))
+    return c.page('DeskPayQRUrdu', base(pay=pay_qr(), bill=c.bill_col(method='qr'), top=dict(req=1)))
 
 
 LINES_CD = [(1, 'Chicken Karahi Full · چکن کڑاہی فُل', 2200), (1, 'Seekh Kabab (6) · سیخ کباب', 900), (6, 'Naan · نان', 360), (2, 'Raita · رائتہ', 240), (1, 'Paye · پائے', 1450), (4, 'Soft drink · سافٹ ڈرنک', 560)]
@@ -44,10 +50,10 @@ def cd_left():
 
 @frame('CustomerDisplayQR', group=F, state='waiting', title='Customer screen: static QR + exact amount')
 def cd_qr():
-    r = (f'<div class="cd-r"><div style="font-size:32px; font-weight:800">{c.tr("cd.scan", "en")} · اسکین کریں</div>'
-         f'<div class="tk-qr-img" style="width:420px;height:420px; background:#fff; border-radius:24px; display:grid; place-items:center">{c.qr_svg("static-qr-of-the-restaurant", 380)}</div>'
-         f'<div class="big" dir="ltr">Rs 5,996</div><div style="font-size:24px; font-weight:700">{c.tr("cd.exact", "en")} · بالکل یہی رقم ادا کریں</div>'
-         f'<div style="font-size:22px">{c.tr("cd.any", "en")}</div></div>')
+    r = (f'<div class="cd-r"><div style="font-size:30px; font-weight:800">{ico("qr")} Easypaisa · ایزی پیسہ</div><div style="font-size:26px; font-weight:700">{c.tr("cd.scan", "en")}</div>'
+         f'<div class="tk-qr-img" style="width:420px;height:420px; background:#fff; border-radius:24px; display:grid; place-items:center">{c.qr_svg("static-qr-easypaisa-of-the-restaurant", 360)}</div>'
+         f'<div class="big" dir="ltr">Rs {c.bill_total(5710, "qr"):,}</div><div style="font-size:24px; font-weight:700">{c.tr("cd.exact", "en")} · بالکل یہی رقم ادا کریں</div>'
+         f'<div style="font-size:22px">{c.tr("cd.any", "en")} · ایزی پیسہ کھولیں اور اسکین کریں</div></div>')
     return c.page('CustomerDisplayQR', f'<div class="cd">{cd_left()}{r}</div>')
 
 

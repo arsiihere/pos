@@ -36,7 +36,7 @@ def desk_pay_cash():
 
 @frame('DeskPayCashShort', group=D, state='error', title='Customer gave too little')
 def desk_pay_short():
-    body = '<main class="dk-body">' + c.rail() + c.bill_col(method='cash') + c.pay_cash(gave=6000, sel=None, tip=False) + '</main>'
+    body = '<main class="dk-body">' + c.rail() + c.bill_col(method='cash') + c.pay_cash(gave=6000, sel=None, round_hint=False) + '</main>'
     return c.page('DeskPayCashShort', desk(body, req=1))
 
 
@@ -78,14 +78,14 @@ def desk_card_busy():
 def desk_blocked():
     b = B['T2']
     lines = [(1, 'Chicken Karahi · Full', 2200, None), (8, 'Naan', 480, None), (1, 'Seekh Kabab ×6', 900, 'void'), (2, 'Soft drink', 280, None)]
-    body = '<main class="dk-body">' + c.rail(sel='T2') + c.bill_col(b, method='cash', lines=lines) + c.pay_cash(due=4280, gave=5000, sel=5000, tip=False, why='pay.why.void', card=3875) + '</main>'
+    body = '<main class="dk-body">' + c.rail(sel='T2') + c.bill_col(b, method='cash', lines=lines) + c.pay_cash(due=4280, gave=5000, sel=5000, round_hint=False, why='pay.why.void', card=3875) + '</main>'
     return c.page('DeskBlocked', desk(body, req=1))
 
 
 @frame('DeskTotalChanged', group=D, state='error', title='Bill changed while paying')
 def desk_total_changed():
     err = t('pay.total_changed', n=rs(5680))
-    body = '<main class="dk-body">' + c.rail() + c.bill_col(method='cash') + c.pay_cash(err=err, gave=10000, tip=False, done_disabled=True) + '</main>'
+    body = '<main class="dk-body">' + c.rail() + c.bill_col(method='cash') + c.pay_cash(err=err, gave=10000, round_hint=False, done_disabled=True) + '</main>'
     return c.page('DeskTotalChanged', desk(body, req=1))
 
 
@@ -93,7 +93,7 @@ def desk_total_changed():
 def desk_rush():
     body = '<main class="dk-body">' + c.rail('rush', sel='T4+T5', n_pay=25) + c.bill_col(B['T4'], method='cash', already=1462,
            lines=[(1, 'Chicken Karahi · Full', 2200, None), (6, 'Naan', 360, None), (2, 'Raita', 240, None), (1, 'Lassi', 250, None), (1, 'Mineral water', 100, None)], acts=True) + \
-        c.pay_cash(due=2192, gave=2500, sel=2500, tip=False, card=1846) + '</main>'
+        c.pay_cash(due=2192, gave=2500, sel=2500, round_hint=False, card=1846) + '</main>'
     return c.page('DeskRush', desk(body, req=3, rush_n=25))
 
 
@@ -111,7 +111,7 @@ def desk_offline():
 
 @frame('DeskError', group=D, state='error', title='Bills didn’t load · payment refused')
 def desk_error():
-    body = '<main class="dk-body">' + c.rail('error', n_pay=0) + c.bill_col() + c.pay_cash(err=t('pay.err.title') + ' · ' + t('pay.err.retry'), tip=False) + '</main>'
+    body = '<main class="dk-body">' + c.rail('error', n_pay=0) + c.bill_col() + c.pay_cash(err=t('pay.err.title') + ' · ' + t('pay.err.retry'), round_hint=False) + '</main>'
     return c.page('DeskError', desk(body))
 
 

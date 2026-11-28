@@ -126,7 +126,7 @@
 .dk-give { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; font-weight: 700; color: var(--ok); }
 .dk-give .tk-chip { background: var(--surface-raised); color: var(--ink); border: 1.5px solid var(--line); height: 34px; font-size: 16px; }
 .dk-tip { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius-md); background: var(--info-tint); color: var(--info); font-weight: 700; font-size: 16px; }
-.dk-tip .tk-btn { margin-inline-start: auto; min-height: 44px; }
+.dk-tip .tk-btn { margin-inline-start: auto; min-height: 56px; }
 .dk-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .dk-pad button { min-height: 60px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font: 800 24px/1 var(--font-sans); }
 .dk-pad button.dk-pad__wide { grid-column: span 2; font-size: 18px; }
@@ -364,3 +364,9 @@
 .dk-main .dk-sub div { min-height: 42px; }
 .dk-main .dk-sub .tk-btn { min-height: 40px !important; }
 .dk-sub__inline .money { margin-inline-start: 8px !important; }
+
+/* 29 Nov round 2: service charge one-tap row in the totals (cashier, logged, no manager) */
+.dk-svc { min-height: 56px; }
+.dk-svc__b { display: inline-flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 18px; border-radius: 999px; border: 1.5px dashed var(--line-strong, #c9b8a8); background: transparent; color: var(--ink); font: 700 16px/1 var(--font-sans); cursor: pointer; }
+.dk-svc.is-on .dk-svc__b { border-style: solid; border-color: var(--line, #e5d8cb); color: var(--ink-soft, #6b5a50); padding: 0 14px; }
+.dk-svc.is-on { font-weight: 700; }

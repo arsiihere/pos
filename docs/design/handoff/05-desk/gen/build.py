@@ -7,6 +7,7 @@ import frames_desk  # noqa: F401  (registers)
 import frames_flows  # noqa: F401
 import frames_mgr  # noqa: F401
 import frames_more  # noqa: F401
+import frames_r2  # noqa: F401
 from registry import FRAMES
 from playwright.sync_api import sync_playwright
 

@@ -158,28 +158,28 @@
   "mm": "80",
   "kind": "after",
   "title": "Token slip \u00b7 pay at counter",
-  "paper_mm": 62
+  "paper_mm": 65
  },
  {
   "name": "token-pay-at-counter",
   "mm": "58",
   "kind": "after",
   "title": "Token slip \u00b7 pay at counter",
-  "paper_mm": 59
+  "paper_mm": 63
  },
  {
   "name": "token-paid",
   "mm": "80",
   "kind": "after",
   "title": "Token slip \u00b7 paid",
-  "paper_mm": 62
+  "paper_mm": 65
  },
  {
   "name": "token-paid",
   "mm": "58",
   "kind": "after",
   "title": "Token slip \u00b7 paid",
-  "paper_mm": 59
+  "paper_mm": 63
  },
  {
   "name": "kitchen-takeaway",

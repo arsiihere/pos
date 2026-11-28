@@ -1,7 +1,8 @@
 # Token slip · pay at counter · 32 columns · gutter: B=bold, size WxH, I=inverse
      +--------------------------------+
  B...|         ARIF CHATKHARA         |
- ....|       Ali - 0300 ***4567       |
+ ....|         042 3500 0000          |
+ ....|              Ali               |
  B12I|▓▓▓TAKEAWAY▓-▓PAY▓AT▓COUNTER▓▓▓▓|
  B...|             TOKEN              |
  B55.|          ████ ████             |

@@ -9,7 +9,7 @@ OUT, CSS, OLD = sys.argv[1], sys.argv[2], sys.argv[3]
 MONO = '/_blob/9ca87f529c309e23e1307c0eb53e14ac'
 os.makedirs(OUT, exist_ok=True)
 SIZE = {'kiosk': (1920, 1080), 'tablet': (1280, 800), 'phone': (390, 844), 'sheet': (1920, 1650)}
-PAGE = {'Desk': 'desk', 'Flows': 'flows', 'Manager': 'manager', 'Devices': 'devices', 'Review': 'review', 'Owner pilot additions': 'pilot'}
+PAGE = {'Desk': 'desk', 'Flows': 'flows', 'Manager': 'manager', 'Devices': 'devices', 'Review': 'review', 'Owner pilot additions': 'pilot', 'Owner round 2': 'r2'}
 
 
 def clean(body):
@@ -57,7 +57,7 @@ pages = list(old['pages']) if old else []
 written = []
 
 frames = json.load(open('frames.json'))
-newpos = {'pilot': 0}
+newpos = {'pilot': 0, 'r2': 0}
 for f in frames:
     src = open(f'design/{f["stem"]}.dc.html').read()
     body = clean(src[src.index('<div class="fr'):src.rindex('</div>') + 6])
@@ -67,8 +67,8 @@ for f in frames:
     written.append(path)
     if path not in boards:
         pg = PAGE[f['group']]
-        if pg == 'pilot':
-            i = newpos['pilot']; newpos['pilot'] += 1
+        if pg in ('pilot', 'r2'):
+            i = newpos[pg]; newpos[pg] += 1
             x, y = (i % 4) * 2000, (i // 4) * 1240
         elif pg == 'devices':
             x, y = 1880, 1000
@@ -108,10 +108,11 @@ for row in rows:
             x = 0; y += rowh + 160; rowh = 0
     y += rowh + 400
 
-for pid, name in [('pilot', 'Owner pilot additions'), ('slips', 'Thermal slips')]:
+for pid, name in [('pilot', 'Owner pilot additions'), ('r2', 'Owner round 2 (29 Nov)'), ('slips', 'Thermal slips')]:
     if not any(p['id'] == pid for p in pages):
         pages.append({'id': pid, 'name': name})
 notes['tpilot'] = {'x': 0, 'y': -320, 'text': 'QR / wallet · to verify · scan-to-open · cash drop (owner, 29 Nov)', 'kind': 'title1', 'maxW': 7900, 'page': 'pilot'}
+notes['tr2'] = {'x': 0, 'y': -320, 'text': 'Round 2 · service charge one tap · return from a paid bill · phone search · strict advances · desk-guard confirms (owner, 29 Nov)', 'kind': 'title1', 'maxW': 7900, 'page': 'r2'}
 notes['tslips'] = {'x': 0, 'y': -320, 'text': 'Thermal slips · before (row 1) · after 80 mm (row 2) · after 58 mm (row 3)', 'kind': 'title1', 'maxW': 9000, 'page': 'slips'}
 canvas = dict(old) if old else {'v': 3, 'createdOnFiles': {'v': 1, 'at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}, 'title': '05-DESK Cash desk', 'launch': {'view': 'canvas', 'page': 'desk'}, 'designSystems': []}
 canvas.update(boards=boards, order=order, notes=notes, pages=pages)
