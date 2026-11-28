@@ -57,7 +57,7 @@ import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, ReopenBillValues } from '../kinds/values.js';
 import { billComputeBase, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow } from '../queries/bill.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
-import { billingAt, ensureBill, openBillOf, type BillHead } from './ensure-bill.js';
+import { billingAt, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
 
@@ -329,7 +329,7 @@ function reopenBill(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result
       has_note: note.has_note,
     };
     const table_code = tableCodeOf(head);
-    const details: BillRequestDetails = { amount: c.sales.reduce((a, s) => a + s.total_minor, 0), reason: p.reason_code, ...(table_code === null ? {} : { identifier: table_code }) };
+    const details: BillRequestDetails = { amount: c.sales.reduce((a, s) => a + s.total_minor, 0), reason: p.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
     const display: AlertDisplay = { kind_label_key: 'alert.reopen_bill.lock', table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'reopen_bill',

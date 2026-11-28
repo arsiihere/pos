@@ -69,6 +69,9 @@ export interface BillHead {
   /** the open business day, else the last one opened (`billing_day`); null before any */
   business_date: string | null;
   as_of_seq: number;
+  /** ⚠️ 05 v1.0.40 DG-14 (B22): a key bill's label for request cards — "#53" (+ its date when not the open day) or
+   *  "PARKING ABC-123", from the key's root order in the same read; null for a seating bill or a key with no order */
+  key_label: string | null;
 }
 
 interface OpenBillRow {
@@ -106,6 +109,7 @@ interface OpenBillRow {
   s_opened_at: number | null;
   billing_date: string | null;
   as_of_seq: number;
+  key_root: string | null;
 }
 
 // The target of the ref (t): a bill's own seating / key, the seating named, or the order's seating (dine-in) or
@@ -161,7 +165,9 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        s.seating_id AS s_id, s.state AS s_state, s.holder_staff_id AS s_holder, s.primary_table_id AS s_primary_table_id,
        s.bill_requested_at AS s_bill_requested_at, s.opened_at AS s_opened_at,
        (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date,
-       (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq
+       (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
+       (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'business_date', r.business_date)
+          FROM orders r WHERE r.bill_key = COALESCE(b.table_key, t.bill_key) ORDER BY r.placed_at, r.order_id LIMIT 1) AS key_root
 FROM t LEFT JOIN ro ON 1 LEFT JOIN pick ON 1
 LEFT JOIN bills b ON b.bill_id = pick.bill_id
 LEFT JOIN seatings s ON s.seating_id = COALESCE(b.seating_id, t.seating_id)`;
@@ -171,6 +177,21 @@ export interface OpenBill {
   head: BillHead;
   /** a `{ bill_id }` ref naming no bill, or an `{ order_id }` ref naming no order */
   missing: boolean;
+}
+
+/** ⚠️ 05 v1.0.40 DG-14 (B22): "#53" / "#53 2026-11-28" / "PARKING ABC-123" (≤ 40), as the bill view's identifier. */
+function keyLabel(json: string | null, today: string | null): string | null {
+  if (json === null) return null;
+  const o = JSON.parse(json) as { order_type: string; token: number | null; car_number: string | null; business_date: string | null };
+  if (o.order_type === 'parking') return `PARKING ${o.car_number ?? ''}`.trim().slice(0, 40);
+  if (o.token === null) return null;
+  return (o.business_date === today || o.business_date === null ? `#${o.token}` : `#${o.token} ${o.business_date}`).slice(0, 40);
+}
+
+/** ⚠️ 05 v1.0.40 DG-14 (B22): the bill / token a 05 request card names (`details.identifier`; never on the lock). */
+export function requestIdentifier(head: BillHead, table_code: string | null): { identifier?: string } {
+  const id = head.scope === 'seating' ? table_code : head.key_label;
+  return id === null ? {} : { identifier: id };
 }
 
 /**
@@ -200,7 +221,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
     r.o_id === null
       ? null
       : { order_id: r.o_id, order_type: r.o_type as BillOrderType, cancelled: r.o_cancelled_at !== null, placed_by: r.o_placed_by as string, business_date: r.o_business_date as string };
-  const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq };
+  const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq, key_label: keyLabel(r.key_root, openDay ?? r.billing_date) };
   if (r.bill_id !== null) {
     const discount = r.discount_json === null ? null : (JSON.parse(r.discount_json) as BillDiscountState);
     return {

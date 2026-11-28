@@ -31,7 +31,7 @@ import { ruleInForce } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, CloseWithoutBuyerIdValues } from '../kinds/values.js';
 import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow } from '../queries/bill.js';
-import { billingAt, openBillOf, type BillHead } from './ensure-bill.js';
+import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
 
@@ -141,7 +141,7 @@ function waiveBuyerId(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resu
     // §3.14: values ids only (H3-5, H4-4); details in AlertDetailsBase keys (H2-6): the net and the table, never buyer data
     const values: CloseWithoutBuyerIdValues = { bill_id, note_id: note.note_id, has_note: note.has_note };
     const table_code = tableCodeOf(head);
-    const details: BillRequestDetails = { amount: rule.net_minor, ...(table_code === null ? {} : { identifier: table_code }) };
+    const details: BillRequestDetails = { amount: rule.net_minor, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
     const display: AlertDisplay = { kind_label_key: LABELS.lock, table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'close_without_buyer_id',

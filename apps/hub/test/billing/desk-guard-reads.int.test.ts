@@ -139,3 +139,17 @@ describe('[05 v1.0.40 DG-12, #64l] B10: the X lists the open bills of §6.2, one
     }
   });
 });
+
+describe('[05 v1.0.40 DG-14, #64n] B22: a 05 request on a token names the token', () => {
+  it('[05 #64n] a Cashier\'s discount request on takeaway #N carries identifier "#N" (the card shows the bill / token number); the lock has no table', async () => {
+    await start();
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.cashier, lines: [{ order_item_id: 'DN1', item_id: FX.piece }] });
+    const r = await post(hub, cashier, 'apply-discount', 'ApplyDiscount', { bill_ref: { order_id }, kind: 'percent', value: 1_000, reason_code: 'regular_customer' });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const alert_id = (r.result!['pending'] as { alert_id: string }).alert_id;
+    const raised = r.events.find((e) => e.event_type === 'AlertRaised' && (e.payload as { alert_id: string }).alert_id === alert_id)!.payload as { details: Record<string, unknown>; display: { table_code: string | null } };
+    const token = hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(order_id) as number;
+    expect(raised.details).toMatchObject({ reason: 'regular_customer', identifier: `#${token}` });
+    expect(raised.display.table_code).toBeNull();
+  });
+});
