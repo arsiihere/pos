@@ -10,7 +10,7 @@ import type { RosterPerson } from '../staff/api';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
 import type { ShiftPetty, ShiftView } from './contracts';
-import { billingErrorKey } from './errors';
+import { billingErrorKey, refusalName } from './errors';
 import { billMoney, currencySymbol, MONEY_DIR, parseCount, parseMinor } from './money';
 import './styles';
 
@@ -68,7 +68,7 @@ function errText(e: HubError, money: (m: number) => string): string {
   if (e.code === 'PETTY_ADVANCE_CAP' && typeof e.details['cap_minor'] === 'number' && typeof e.details['left_minor'] === 'number') {
     return fill(t('errors.PETTY_ADVANCE_CAP'), { cap: money(e.details['cap_minor']), left: money(e.details['left_minor']) });
   }
-  return t(billingErrorKey(e.code, e.details));
+  return fill(t(billingErrorKey(e.code, e.details)), { name: refusalName(e.details) }); // DG-6 drawer_of_other
 }
 
 export function Dlg({ title, sub, wide, onClose, children }: { title: string; sub?: string; wide?: boolean; onClose: () => void; children: ReactNode }) {

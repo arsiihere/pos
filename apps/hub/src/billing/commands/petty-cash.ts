@@ -1,6 +1,6 @@
 // 05 §6.20 `RecordPettyCash` (approvable) and `SettlePettyAdvance`, B24, §3.12, §3.14 kind `petty_cash` (task 22).
-// Petty cash is cash only, on the caller's money shift (B11: the device's open drawer shift, else the caller's own open
-// shift). An advance stays open until it is settled (spent + returned = amount); the settle may run on another shift,
+// Petty cash is cash only, on the caller's money shift (B11; ⚠️ 05 v1.0.40 DG-6: the caller's OWN open shift, never
+// another person's drawer shift). An advance stays open until it is settled (spent + returned = amount); the settle may run on another shift,
 // and the returned cash lands there (the `shifts` fold moves that shift's expected cash).
 // Order (00 §3.7 pipeline, then the handler): Zod `.strict()` (400) → the grant on `record-petty-cash` (403;
 // `requires_approval` passes Record only, which is approvable) → state: the money shift (`409 SHIFT_NOT_OPEN
@@ -42,6 +42,7 @@ import { commandRegistry } from '../../commands/route.js';
 import { printDocument } from '../../print/api.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
+import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, PettyCashValues, PettySettleValues } from '../kinds/values.js';
 
@@ -121,19 +122,16 @@ function capError(cap_minor: number, used_minor: number): DomainError {
   return new DomainError('PETTY_ADVANCE_CAP', { cap_minor, used_minor, left_minor: Math.max(0, cap_minor - used_minor) });
 }
 
-// B11: the device's open drawer shift, else the caller's own open shift; the device's own route printer for the
+// B11 (⚠️ DG-6: the caller's own open shift; the device's drawer holder only to refuse cash at another's drawer); the device's own route printer for the
 // drawer kick (R-57 pattern, as OpenShift: no zone / floor / default fallback). 1 statement.
+// ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only (money-shift.ts); petty cash is cash.
 const MONEY_SHIFT = `
-SELECT
-  (SELECT shift_id FROM shifts WHERE drawer_device_id = @device_id AND state = 'open') AS drawer_shift_id,
-  (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AS own_shift_id,
+SELECT ${MONEY_SHIFT_COLUMNS},
   (SELECT r.printer_id FROM bill_routes r JOIN printers p ON p.printer_id = r.printer_id AND p.archived_at IS NULL
     WHERE r.scope = 'device' AND r.ref_id = @device_id) AS device_route_printer,
   ${ADVANCE_USED} AS advance_used_minor`;
 
-interface MoneyShiftRow {
-  drawer_shift_id: string | null;
-  own_shift_id: string | null;
+interface MoneyShiftRow extends MoneyShiftColumns {
   device_route_printer: string | null;
   advance_used_minor: number;
 }
@@ -144,17 +142,14 @@ SELECT
   (SELECT kind FROM petty_cash WHERE entry_id = @entry_id) AS kind,
   (SELECT amount_minor FROM petty_cash WHERE entry_id = @entry_id) AS amount_minor,
   (SELECT settled_at FROM petty_cash WHERE entry_id = @entry_id) AS settled_at,
-  (SELECT shift_id FROM shifts WHERE drawer_device_id = @device_id AND state = 'open') AS drawer_shift_id,
-  (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AS own_shift_id,
+  ${MONEY_SHIFT_COLUMNS},
   (SELECT alert_id FROM alerts WHERE kind = 'petty_settle' AND state = 'open' AND dedupe_key = 'petty_settle:' || @entry_id)
     AS pending_alert_id`;
 
-interface SettleRow {
+interface SettleRow extends MoneyShiftColumns {
   kind: string | null;
   amount_minor: number | null;
   settled_at: number | null;
-  drawer_shift_id: string | null;
-  own_shift_id: string | null;
   /** ⚠️ 05 v1.0.40 DG-3: the advance's open `petty_settle` request */
   pending_alert_id: string | null;
 }
@@ -271,9 +266,7 @@ function recordPettyCash(
       recipient,
       today: ctx.state.business_day?.business_date ?? null,
     }) as MoneyShiftRow; // 1
-  const shift_id = r.drawer_shift_id ?? r.own_shift_id;
-  if (shift_id === null)
-    throw new DomainError('SHIFT_NOT_OPEN', { reason: 'no_shift' });
+  const shift_id = moneyShiftOf(ctx, r, true); // DG-6
 
   // the category: active in the branch's billing settings (owner-edited, built-in defaults otherwise)
   const config = branchConfig();
@@ -377,7 +370,7 @@ function recordPettyCash(
   });
   // §6.20: the drawer kick, on a drawer with its own route printer (R8: print never blocks the caller); a shift that
   // is not this device's drawer has no drawer to open here
-  if (r.drawer_shift_id !== null && r.device_route_printer !== null) {
+  if (r.drawer_shift_id === shift_id && r.device_route_printer !== null) {
     printDocument(ctx.tx, r.device_route_printer, {
       blocks: [{ drawer: true }],
     }); // 2
@@ -471,9 +464,7 @@ function settlePettyAdvance(
     throw new DomainError('PETTY_SETTLE_PENDING', {
       alert_id: r.pending_alert_id,
     });
-  const shift_id = r.drawer_shift_id ?? r.own_shift_id;
-  if (shift_id === null)
-    throw new DomainError('SHIFT_NOT_OPEN', { reason: 'no_shift' });
+  const shift_id = moneyShiftOf(ctx, r, true); // DG-6: the returned cash lands in the caller's own shift
   requireScope(ctx); // the last refusal (C8)
 
   // H4-4: the settle's own note_id, never the advance's (entry_id, 'note') row; written at raise

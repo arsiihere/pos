@@ -90,8 +90,8 @@ export interface BillingApi {
   countShift(payload: { shift_id: string; counted_minor: number; note?: string }): Promise<HubResult<CountShiftResult>>;
   /** §6.18: close without a count (`skip-blind-count`). */
   closeShift(payload: { shift_id: string; skip_count: true; note?: string }): Promise<HubResult<CloseShiftResult>>;
-  /** §6.19: a drawer shift's count at handover; the shift stays open. */
-  handoverCount(payload: { shift_id: string; counted_minor: number }): Promise<HubResult<HandoverCountResult>>;
+  /** §6.19 (⚠️ 05 v1.0.40 DG-7): count the drawer and hand it to `to_staff_id` — the giver's shift closes, theirs opens. */
+  handoverCount(payload: { shift_id: string; counted_minor: number; to_staff_id: string }): Promise<HubResult<HandoverCountResult>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
   xReport(): Promise<HubResult<XReportView>>;
   /** §6.26 (R-85): the Z list, newest `z_no` first, 20 a page; `cursor` from the previous page. */

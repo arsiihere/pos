@@ -33,6 +33,7 @@ import {
   type SplitRow,
 } from '../queries/bill.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
+import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 
 /** H16-13: money caps scaled for any currency. */
@@ -63,11 +64,8 @@ export const AddPaymentPayload = z
   });
 export type AddPaymentPayload = z.infer<typeof AddPaymentPayload>;
 
-// B11: the device's open drawer shift, else the caller's own open shift (1 statement).
-const MONEY_SHIFT = `
-SELECT
-  (SELECT shift_id FROM shifts WHERE drawer_device_id = @device_id AND state = 'open') AS drawer_shift_id,
-  (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AS own_shift_id`;
+// B11, ⚠️ 05 v1.0.40 DG-6: the caller's own open shift (and the device's drawer holder, for cash) — 1 statement.
+const MONEY_SHIFT = `SELECT ${MONEY_SHIFT_COLUMNS}`;
 
 const exceeds = (balance_minor: number) => new DomainError('PAYMENT_EXCEEDS_BALANCE', { balance_minor });
 
@@ -117,10 +115,10 @@ export const AddPayment = defineCommand({
     }
     if (mode.reference_required && p.reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
 
-    // the money shift (B11)
-    const shift = db.prepare(MONEY_SHIFT).get({ device_id: ctx.actor.deviceId, staff_id }) as { drawer_shift_id: string | null; own_shift_id: string | null }; // 3
-    const shift_id = shift.drawer_shift_id ?? shift.own_shift_id;
-    if (shift_id === null) throw new DomainError('SHIFT_NOT_OPEN', { reason: 'no_shift' });
+    // the money shift (B11; ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only — never the device's drawer shift of
+    // another person; cash at another person's drawer is refused)
+    const shift = db.prepare(MONEY_SHIFT).get({ device_id: ctx.actor.deviceId, staff_id }) as MoneyShiftColumns; // 3
+    const shift_id = moneyShiftOf(ctx, shift, payment_class === 'cash');
 
     // lines, pending voids, payments of the split → the split before this payment (§3.5, §3.6)
     const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id: created ? null : bill_id }) as Array<{ order_id: string; placed_by: string }>; // 4
