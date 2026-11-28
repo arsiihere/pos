@@ -496,6 +496,12 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.zprint.printed` | Z printed on {printer} |
 | `billing.zprint.printed_plain` | Z printed |
 | `billing.zprint.refresh` | Refresh |
+| `errors.PETTY_ADVANCE_SELF` | You can't give an advance to yourself (05 v1.0.40 DG-1) |
+| `errors.PETTY_ADVANCE_CAP` | Over the daily advance limit of {cap} — {left} left today for this person (05 v1.0.40 DG-4) |
+| `errors.PETTY_SETTLE_PENDING` | This settle is already waiting for a manager (05 v1.0.40 DG-3) |
+| `alert.petty_settle.name/ `.card` / `.lock`` | Settle advance / Settle advance · spent {amount} / Settle advance · {requester} (05 v1.0.40 DG-3) |
+| `billing.petty.settle_waiting` | Sent — waiting for a manager to approve the settle (05 v1.0.40 DG-3) |
+| `billing.petty.advance_needs_manager` | Every advance needs a manager’s approval (05 v1.0.40 DG-2) |
 
 ## Builder notes
 

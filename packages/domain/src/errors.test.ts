@@ -299,6 +299,12 @@ describe('[05 §9] billing codes', () => {
     }
   });
 
+  it('[05 v1.0.40 §9, DG-1, DG-3, DG-4] the advance codes: PETTY_ADVANCE_SELF 422, PETTY_ADVANCE_CAP 422, PETTY_SETTLE_PENDING 409', () => {
+    expect(statusOf('PETTY_ADVANCE_SELF')).toBe(422);
+    expect(statusOf('PETTY_ADVANCE_CAP')).toBe(422);
+    expect(statusOf('PETTY_SETTLE_PENDING')).toBe(409);
+  });
+
   it('[05 v1.0.12 §9, R-58] SERVICE_CHARGE_NOT_APPLIED is 409 (the remove_service_charge apply re-check)', () => {
     expect(ErrorCatalogue).toHaveProperty('SERVICE_CHARGE_NOT_APPLIED');
     expect(ErrorCatalogue.SERVICE_CHARGE_NOT_APPLIED.status).toBe(409);
