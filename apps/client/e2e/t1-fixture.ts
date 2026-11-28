@@ -22,7 +22,8 @@ import { openSeating } from '../../hub/test/orders/fixtures';
 export const T1_PROJECTS = ['kiosk', 'tablet-landscape'] as const;
 const T1_LANGS = ['en', 'ur'] as const;
 /** the journeys that need a point of their own */
-export const T1_FLOWS = ['bag', 'route', 'amber', 'unpaid', 'close'] as const;
+// ⚠️ QA-R4 (02b v1.0.34 QR4-T9, 03b v1.0.22 P4-T2): + 'idle', the Pass idle hold's point
+export const T1_FLOWS = ['bag', 'route', 'amber', 'unpaid', 'close', 'idle'] as const;
 export type T1Flow = (typeof T1_FLOWS)[number];
 
 export const t1Key = (flow: T1Flow, project: string, lang: string): string => `${flow}-${project}-${lang}`;
@@ -136,6 +137,10 @@ export type T1Request =
    * viewport project left on the station never fill it before a pull (`kitchenPull`, Give me more)
    */
   | { kind: 'clearStation'; station: string }
+  /** ⚠️ QA-R4 (03b v1.0.22 P4-T2): the device's open staff session gets this idle time (the e2e roles have 60 min) */
+  | { kind: 'sessionIdle'; device_id: string; ms: number }
+  /** ⚠️ QA-R4: the device's newest staff session — ended or not, and why */
+  | { kind: 'sessionOf'; device_id: string }
   | { kind: 'orderTypes'; points: Record<string, Array<'dine_in' | 'takeaway' | 'parking'> | null> }
   /** ⚠️ 02b-TK L-CLIENT-5 (03a PK-1, PK-5): the engine's current plan of an order (t1-support `hubPlan`) */
   | { kind: 'plan'; order_id: string };
@@ -218,6 +223,14 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
           append(hub, drafts, { advanceMs: 0, actor: null, device: 'hub' });
         }
         return { cleared: left.map((l) => l.order_item_id) };
+      }
+      case 'sessionIdle': {
+        const n = hub.deps.db.prepare(`UPDATE staff_sessions SET idle_ttl_ms = ? WHERE device_id = ? AND ended_at IS NULL AND kind = 'staff'`).run(req.ms, req.device_id).changes;
+        return { changed: n };
+      }
+      case 'sessionOf': {
+        const row = hub.deps.db.prepare(`SELECT ended_at, end_reason FROM staff_sessions WHERE device_id = ? AND kind = 'staff' ORDER BY started_at DESC LIMIT 1`).get(req.device_id) as { ended_at: number | null; end_reason: string | null } | undefined;
+        return row ?? { ended_at: null, end_reason: 'none' };
       }
       case 'jobsMark':
         return { mark: (hub.deps.db.prepare('SELECT COALESCE(MAX(rowid), 0) FROM print_jobs').pluck().get() as number) };
