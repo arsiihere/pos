@@ -7,7 +7,7 @@ import { purgePrint } from '../print/retention.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { alerts } from '../alerts/raise.js';
 import { clearExpiredDeliveryTokens, closeDeviceWaitingWhenIdle } from './pair-requests.js';
-import { activity, endSession, idlePause, type SessionRow } from './session-store.js';
+import { activity, endSession, idleHold, idlePause, type SessionRow } from './session-store.js';
 
 const SWEEP_MS = 15_000;
 const DAY_MS = 86_400_000;
@@ -30,6 +30,8 @@ export function setMaintenanceHour(hour: number): void {
 export function sweepOnce(deps: HubDeps): { ended: string[] } {
   // M95 / M5: paused devices' shifted last_activity_at is flushed with the touches.
   idlePause.flush(deps.db, deps.clock.branchNow());
+  // ⚠️ 01b v1.15 §6.3a (owner 2026-11-29 QA-R4, R4-1): a held session's activity moves to now, flushed with the touches
+  idleHold.touchHeld(deps.db, deps.clock.branchNow());
   const touches = activity.drain();
   const devices = activity.drainDevices();
   const ended = deps.writer.run((tx) => {

@@ -76,9 +76,10 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
   it('[01b #118, #119] one Pass role (5 min; run-pass, mark-served, reprint-ticket allowed at branch) per tenant; "Pass point" beside an active "pass"; Owner and active Manager gain hand-over-unpaid; one bump per tenant for the whole file; every other row unchanged', async () => {
     const roles = await passRoles(q);
     expect(roles.map((r) => [r.tenant_id, r.name, r.session_idle_ttl_ms, r.archived_at])).toEqual([
-      ['tA', 'Pass', 300_000, null],
-      ['tB', 'Pass', 300_000, null],
-      ['tC', 'Pass point', 300_000, null],
+      // ⚠️ 01b v1.15 (owner 2026-11-29 QA-R4, R4-1): 0022 inserts 5 min; 0025 (same run) moves it to 30 min
+      ['tA', 'Pass', 1_800_000, null],
+      ['tB', 'Pass', 1_800_000, null],
+      ['tC', 'Pass point', 1_800_000, null],
     ]);
     const passIds = new Set(roles.map((r) => String(r.role_id)));
     const after = await grantRows(q);
@@ -108,7 +109,8 @@ describe('[01b v1.12 §5.1c] cloud migration 0022_takeaway_role_grants.sql', () 
     expect(after.filter((g) => g.role_id === 'rA-cook').map((g) => g.permission)).toEqual(['reprint-ticket', 'run-pass']);
     // +1 for the whole file, also where the same run adds Owner's and Manager's rows (tA); a migration writes no audit.
     // ⚠️ 01b v1.13 Q7: tA + 1 more by 0024 (its cashier gained boost-order)
-    expect(await versions(q)).toEqual({ tA: before.tA! + 2, tB: before.tB! + 1, tC: before.tC! + 1 });
+    // ⚠️ 01b v1.15 R4-1: + 1 each by 0025 (the new Pass roles' 30 min)
+    expect(await versions(q)).toEqual({ tA: before.tA! + 3, tB: before.tB! + 2, tC: before.tC! + 2 });
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
   });
 

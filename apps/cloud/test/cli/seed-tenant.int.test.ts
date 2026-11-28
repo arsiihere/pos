@@ -58,7 +58,7 @@ describe('seed-tenant', () => {
       { name: 'Manager', session_idle_ttl_ms: 3_600_000 },
       { name: 'Order taker', session_idle_ttl_ms: 900_000 },
       { name: 'Owner', session_idle_ttl_ms: 3_600_000 },
-      { name: 'Pass', session_idle_ttl_ms: 300_000 },
+      { name: 'Pass', session_idle_ttl_ms: 1_800_000 } /* ⚠️ 01b v1.15 R4-1 (owner 2026-11-29 QA-R4): 30 min */,
       { name: 'Waiter', session_idle_ttl_ms: 300_000 },
     ]);
 
@@ -213,7 +213,7 @@ describe('seed-tenant', () => {
       order_taker: 15,
       waiter: 5,
       cook: 5,
-      pass: 5,
+      pass: 30, // ⚠️ 01b v1.15 R4-1 (owner 2026-11-29 QA-R4)
     });
     const roleId = (key: string) => byKey.get(key)!.role_id;
     expect(roleId('order_taker')).not.toBe(roleId('waiter'));

@@ -109,7 +109,9 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
   {
     default_key: 'pass',
     name: 'Pass',
-    session_idle_ttl_ms: 300_000,
+    // ⚠️ Changed by 01b v1.15 (owner 2026-11-29 QA-R4, R4-1): 30 min (was 5); never idle while the Pass has an open bag
+    // (the hub's hold, 03b v1.0.22 §3.4a). Existing tenants: 0025_pass_role_idle.sql.
+    session_idle_ttl_ms: 1_800_000,
     grants: [allowed('run-pass'), allowed('mark-served'), allowed('reprint-ticket')],
   },
 ];

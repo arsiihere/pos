@@ -477,7 +477,7 @@ function authenticate(
     session.device_id !== device.device_id ||
     (session.kind !== 'staff' && session.kind !== 'station') ||
     session.ended_at !== null ||
-    isIdleExpired(session, deps.clock.branchNow())
+    isIdleExpired(session, deps.clock.branchNow(), deps.db)
   ) {
     return { code: WS_CLOSE.CREDENTIALS };
   }

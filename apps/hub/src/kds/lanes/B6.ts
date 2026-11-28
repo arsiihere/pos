@@ -9,6 +9,7 @@ import { BAG_READY_DEADLINE_TICK, bagReadyDeadlineTick, registerBagReady } from 
 import { registerOrderScreens } from '../order-screens.js';
 import { registerKdsAudiences } from '../../ws/kds-audiences.js';
 import { registerPointCatchUp } from '../../ws/point-catch-up.js';
+import { bindPassIdleHold } from '../pass-idle-hold.js';
 import { bindPresence, KDS_PRESENCE_TICK, kdsPresenceTick, stationPresenceOf } from '../presence.js';
 
 // 03b lane B6 (b20, b21, b22, b23): this lane's wiring lines go here and only here (phase 0 P0.11). Only lane B6 edits this file.
@@ -32,6 +33,8 @@ export function register(app: FastifyInstance, deps: HubDeps): void {
   // b23 (§3.10, §6.12): the archived-station hook + station_notice; GET /admin/queries/kds-config
   registerKdsConfigHook(app);
   registerKdsConfigQuery(app);
+  // ⚠️ 03b v1.0.22 §3.4a (owner 2026-11-29 QA-R4, R4-1): the Pass idle hold
+  bindPassIdleHold(deps);
 }
 
 export function registerProjections(projections: ProjectionRegistry): void {
