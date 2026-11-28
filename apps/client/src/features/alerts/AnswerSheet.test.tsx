@@ -27,7 +27,7 @@ function link(up = true): HubLink & { set(v: boolean): void } {
 const CTX = { deviceToken: 'dev', sessionToken: 'sess', tenantId: 'T1', branchId: 'B1', deviceId: 'D1', staffId: 'S-IMRAN' };
 const OK = { data: { result: { alert_id: 'R1', decision: 'approve', answered_at: NOW } } };
 
-function setup(o: { replies?: Response[]; up?: boolean; row?: Partial<Parameters<typeof requestRow>[0]>; canAnswer?: boolean; access?: 'everyone' | 'listed' } = {}) {
+function setup(o: { replies?: Response[]; up?: boolean; row?: Partial<Parameters<typeof requestRow>[0]>; canAnswer?: boolean; access?: 'everyone' | 'listed'; deviceId?: string } = {}) {
   const hub = link(o.up ?? true);
   const replies = [...(o.replies ?? [reply(200, OK)])];
   const fetch = vi.fn(async () => replies.shift() ?? reply(200, OK));
@@ -41,6 +41,7 @@ function setup(o: { replies?: Response[]; up?: boolean; row?: Partial<Parameters
       row={r}
       canAnswer={o.canAnswer ?? r.can_answer}
       {...(o.access === undefined ? {} : { access: o.access })}
+      {...(o.deviceId === undefined ? {} : { deviceId: o.deviceId })}
       me={{ staffId: 'S-IMRAN', name: 'Imran' }}
       sender={sender}
       link={hub}
@@ -133,6 +134,21 @@ describe('[01d §8.1 D01] AnswerSheet', () => {
     setup({ access: 'everyone', row: { kind: 'table_handover', family: 'action', answers: ['accept', 'decline'], needs_pin: 'never', card: { ...VOID_CARD, details: null } } });
     expect(m.buttons().some((b) => b.textContent === 'Accept')).toBe(true);
     expect(m.text()).not.toContain('Approve on a listed device');
+  });
+
+  it('[01d v1.3.12 DN-1] a petty request raised on this device: "Approve this on your own phone or tablet", no Approve / Reject; elsewhere (or another kind) the buttons stay', () => {
+    for (const kind of ['petty_cash', 'petty_settle']) {
+      setup({ deviceId: 'D1', row: { kind, raised_device_id: 'D1' } });
+      expect(m.text(), kind).toContain('Approve this on your own phone or tablet');
+      expect(m.buttons().some((b) => b.textContent === 'Approve' || b.textContent === 'Reject'), kind).toBe(false);
+      m.unmount();
+    }
+    setup({ deviceId: 'D2', row: { kind: 'petty_cash', raised_device_id: 'D1' } });
+    expect(m.buttons().some((b) => b.textContent === 'Approve')).toBe(true);
+    m.unmount();
+    setup({ deviceId: 'D1', row: { raised_device_id: 'D1' } });
+    expect(m.buttons().some((b) => b.textContent === 'Approve')).toBe(true);
+    expect(m.text()).not.toContain('Approve this on your own phone or tablet');
   });
 
   it('REQUEST_NOT_PENDING closes the sheet with "Already approved by <name>"', async () => {

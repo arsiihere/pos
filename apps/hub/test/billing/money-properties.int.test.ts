@@ -20,7 +20,7 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
 import { appendOrder, type FixtureOrder } from '../orders/fixtures';
 import { openDay, toStage, voidsMenu } from '../voids/fixtures';
-import { drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
+import { answer, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
 
 // ------------------------------------------------------------------------------------------------ config
 
@@ -85,6 +85,7 @@ let hub: TestHub;
 let cashier: Who;
 let manager: Who;
 let cashierShift: string;
+let owner: Who | undefined;
 
 beforeEach(() => {
   registerFiscalAdapter(noneAdapter);
@@ -108,6 +109,7 @@ async function start(o: { sc_bp?: number } = {}): Promise<void> {
   expect(s.status, JSON.stringify(s.error)).toBe(200);
   cashierShift = s.result!['shift_id'] as string;
   manager = signIn(hub, STAFF.manager);
+  owner = undefined;
 }
 
 const db = () => hub.deps.db;
@@ -115,6 +117,20 @@ const db = () => hub.deps.db;
 async function ok(r: Promise<Reply> | Reply, what: string): Promise<Reply> {
   const reply = await r;
   expect(reply.status, `${what}: ${JSON.stringify(reply.error)}`).toBe(200);
+  return reply;
+}
+
+/**
+ * ⚠️ 05 v1.0.40 DG-2 / DG-3 (D-1): an advance and a settle are requests; a holder of close-shift-for-others other than
+ * the requester approves on their own device (the Manager's tablet; the Owner for the Manager's own requests).
+ */
+async function approved(r: Promise<Reply> | Reply, what: string): Promise<Reply> {
+  const reply = await ok(r, what);
+  const pending = reply.result!['pending'] as { alert_id: string } | undefined;
+  expect(pending, `${what}: a request`).toBeDefined();
+  const requester = hub.deps.db.prepare('SELECT requester_staff_id FROM alerts WHERE alert_id = ?').pluck().get(pending!.alert_id);
+  const by = requester === STAFF.manager ? (owner ??= signIn(hub, 'S_OWNER')) : manager;
+  await ok(answer(hub, by, pending!.alert_id, 'approve'), `${what} approved`);
   return reply;
 }
 
@@ -901,6 +917,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
         { who: kioskB, shift_id: b.result!['shift_id'] as string, float: 200_000, cashIn: 0, changeGiven: 0, tendered: 0, pettyOut: 0, pettyIn: 0, advanced: 0, returned: 0 },
       ];
       const advances: Array<{ entry_id: string; amount: number }> = [];
+      const advancedTo = new Map<string, number>();
       let saleNo = 0;
       const check = (label: string) => {
         for (const d of drawers) {
@@ -996,8 +1013,12 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
         } else if (r < 0.85) {
           const amount = int(rnd, 2, 40) * 5_000;
           if (amount > expectedOf(d)) continue;
-          const a = await ok(
-            post(hub, d.who, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor: amount, category_id: 'staff_advance', advance_staff_id: STAFF.orderTaker }),
+          // ⚠️ 05 v1.0.40 DG-1, DG-4: never to yourself; at most Rs 5,000 a day per recipient
+          const to = pick(rnd, [STAFF.orderTaker, STAFF.cashier, STAFF.manager].filter((s) => s !== d.who.staffId));
+          if ((advancedTo.get(to) ?? 0) + amount > 500_000) continue;
+          advancedTo.set(to, (advancedTo.get(to) ?? 0) + amount);
+          const a = await approved(
+            post(hub, d.who, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor: amount, category_id: 'staff_advance', advance_staff_id: to }),
             'advance',
           );
           d.advanced += amount;
@@ -1007,7 +1028,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
           // §3.12: settled on any shift — the returned cash lands on the settling shift
           const [adv] = advances.splice(Math.floor(rnd() * advances.length), 1);
           const returned = int(rnd, 0, adv!.amount / 5_000) * 5_000;
-          await ok(post(hub, d.who, 'settle-petty-advance', 'SettlePettyAdvance', { entry_id: adv!.entry_id, spent_minor: adv!.amount - returned, returned_minor: returned }), 'settle');
+          await approved(post(hub, d.who, 'settle-petty-advance', 'SettlePettyAdvance', { entry_id: adv!.entry_id, spent_minor: adv!.amount - returned, returned_minor: returned }), 'settle');
           d.returned += returned;
           log.push(`settle ${adv!.entry_id} returned ${returned} on ${d.shift_id}`);
         } else {
@@ -1024,7 +1045,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
       for (const adv of advances.splice(0)) {
         const d = pick(rnd, drawers);
         const returned = int(rnd, 0, adv.amount / 5_000) * 5_000;
-        await ok(post(hub, d.who, 'settle-petty-advance', 'SettlePettyAdvance', { entry_id: adv.entry_id, spent_minor: adv.amount - returned, returned_minor: returned }), 'settle');
+        await approved(post(hub, d.who, 'settle-petty-advance', 'SettlePettyAdvance', { entry_id: adv.entry_id, spent_minor: adv.amount - returned, returned_minor: returned }), 'settle');
         d.returned += returned;
         log.push(`settle ${adv.entry_id} returned ${returned} on ${d.shift_id}`);
         check(`seed ${seed} final settle`);
@@ -1072,9 +1093,9 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
 
     await ok(post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'out', amount_minor: 120_000, category_id: 'supplies' }), 'out');
     await ok(post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'in', amount_minor: 80_000, category_id: 'other' }), 'in');
-    const adv = await ok(post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor: 300_000, category_id: 'staff_advance', advance_staff_id: STAFF.orderTaker }), 'advance');
+    const adv = await approved(post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor: 300_000, category_id: 'staff_advance', advance_staff_id: STAFF.orderTaker }), 'advance');
     expect(expected(cashierShift)).toBe(264_400);
-    await ok(post(hub, kioskB, 'settle-petty-advance', 'SettlePettyAdvance', { entry_id: adv.result!['entry_id'], spent_minor: 250_000, returned_minor: 50_000 }), 'settle');
+    await approved(post(hub, kioskB, 'settle-petty-advance', 'SettlePettyAdvance', { entry_id: adv.result!['entry_id'], spent_minor: 250_000, returned_minor: 50_000 }), 'settle');
     expect([expected(cashierShift), expected(shiftB)]).toEqual([264_400, 250_000]);
 
     hub.clock.advance(1_000);

@@ -278,6 +278,7 @@ function BillingForm({
           {text('max_discount_pct', t('billing.max_discount'), draft.max_discount_pct, (v) => set({ max_discount_pct: v }), t('billing.max_discount_help'), true)}
           {text('variance_threshold_minor', t('billing.variance'), draft.variance, (v) => set({ variance: v }), t('billing.variance_help'), true)}
           {text('petty_cash_limit_minor', t('billing.petty'), draft.petty, (v) => set({ petty: v }), t('billing.petty_help'), true)}
+          {text('advance_daily_cap_minor', t('billing.advance_cap'), draft.advance_cap, (v) => set({ advance_cap: v }), t('billing.advance_cap_help'), true)}
           {text('open_bill_flag_minutes', t('billing.open_bill'), draft.open_bill_flag_minutes, (v) => set({ open_bill_flag_minutes: v }), t('billing.open_bill_help'), true)}
         </section>
 

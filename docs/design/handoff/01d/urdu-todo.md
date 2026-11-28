@@ -91,6 +91,7 @@ Needs native review as well: every 01d entry in `ur.ts` (frame drafts), and `ale
 | Key | English | Note |
 |---|---|---|
 | `answer.approve_on_listed` | Approve on a listed device | everyone device, money card, no button |
+| `answer.approve_elsewhere` | Approve this on your own phone or tablet | 01d v1.3.12 DN-1: an `answer_elsewhere` kind (05 petty_cash, petty_settle) on the device it was raised on, no button |
 | `answer.confirm_on_phone` | Confirm on your phone | downgraded request, named to its requester |
 | `answer.error.device_not_set_up` | This device is not set up for you | `DEVICE_ACCESS_DENIED`, `DEVICE_NOT_OWNED` |
 | `answer.error.listed_device_only` | Do this on your own phone | `PERMISSION_DENIED { reason: 'listed_device_only' }` |

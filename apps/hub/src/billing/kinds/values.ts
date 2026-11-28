@@ -22,6 +22,8 @@ export const BILL_REQUEST_KINDS = [
   'close_without_buyer_id',
   'petty_cash',
   'shift_variance',
+  // ⚠️ 05 v1.0.40 DG-3 (owner 2026-11-29 DESK-QA, D-1): every settle of an advance asks a manager
+  'petty_settle',
 ] as const;
 export type BillRequestKind = (typeof BILL_REQUEST_KINDS)[number];
 
@@ -114,6 +116,20 @@ export const PettyCashValues = z.object({
 }).refine((v) => (v.kind === 'advance') === (v.advance_staff_id !== null), { message: 'advance_staff_id is set on an advance only', path: ['advance_staff_id'] });
 export type PettyCashValues = z.infer<typeof PettyCashValues>;
 
+/**
+ * ⚠️ 05 v1.0.40 DG-3: the settle as the command took it, without text (the note in `bill_texts` under `note_id` at
+ * raise, H4-4); `shift_id` = the settle's money shift, where the returned cash lands.
+ */
+export const PettySettleValues = z.object({
+  entry_id: Id,
+  shift_id: Id,
+  spent_minor: z.number().int().min(0),
+  returned_minor: z.number().int().min(0),
+  has_note: z.boolean(),
+  note_id: NoteId,
+});
+export type PettySettleValues = z.infer<typeof PettySettleValues>;
+
 /** §3.14 / H8-9: the counted shift; `note_id` / `has_note` = CountShift's. */
 export const ShiftVarianceValues = z.object({
   shift_id: Id,
@@ -147,4 +163,5 @@ export interface BillRequestKindTypes {
   close_without_buyer_id: { values: CloseWithoutBuyerIdValues; details: BillRequestDetails };
   petty_cash: { values: PettyCashValues; details: BillRequestDetails };
   shift_variance: { values: ShiftVarianceValues; details: ShiftVarianceDetails };
+  petty_settle: { values: PettySettleValues; details: BillRequestDetails };
 }

@@ -110,7 +110,7 @@ export interface BillingApi {
   retryFiscalNow(): Promise<HubResult<{ pending_count: number }>>;
   /** §6.20 (approvable): an advance / cash out / cash in on the caller's money shift; `{ pending }` when a request was raised. */
   recordPettyCash(payload: { kind: 'advance' | 'out' | 'in'; amount_minor: number; category_id: string; paid_to?: string; advance_staff_id?: string; note?: string }): Promise<HubResult<RecordPettyCashResult>>;
-  /** §6.20 (`allowed` only): spent + returned = the advance (the hub checks); the returned cash lands on the caller's shift. */
+  /** §6.20: spent + returned = the advance (the hub checks); ⚠️ 05 v1.0.40 DG-3: always a request; the returned cash lands on the caller's shift. */
   settlePettyAdvance(payload: { entry_id: string; spent_minor: number; returned_minor: number; note?: string }): Promise<HubResult<SettlePettyAdvanceResult>>;
 }
 

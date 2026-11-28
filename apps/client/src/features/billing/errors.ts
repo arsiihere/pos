@@ -76,6 +76,10 @@ export const BILLING_ERROR_KEYS_05_2 = [
   'errors.DAY_CLOSE_BLOCKED.variance_pending', // G-77 (R-76)
   'errors.DAY_CLOSE_BLOCKED.variance_pending_one',
   'errors.PERMISSION_DENIED.skip_not_granted',
+  // ⚠️ 05 v1.0.40 §9 (DG-1, DG-3, DG-4)
+  'errors.PETTY_ADVANCE_SELF',
+  'errors.PETTY_ADVANCE_CAP',
+  'errors.PETTY_SETTLE_PENDING',
 ] as const satisfies readonly MessageKey[];
 
 /** 05-2's kinds (§3.14 petty_cash, shift_variance) and the closed reasons a shift / day close gives a request. */
@@ -83,6 +87,10 @@ export const BILLING_KIND_KEYS_05_2 = [
   'alert.petty_cash.name',
   'alert.petty_cash.card',
   'alert.petty_cash.lock',
+  // ⚠️ 05 v1.0.40 DG-3
+  'alert.petty_settle.name',
+  'alert.petty_settle.card',
+  'alert.petty_settle.lock',
   'alert.shift_variance.name',
   'alert.shift_variance.card',
   'alert.shift_variance.lock',

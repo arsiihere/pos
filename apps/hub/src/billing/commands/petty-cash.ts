@@ -17,8 +17,9 @@
 // Settle — the read (1), the note (1, with a note) — ≤ 2. The kind's `apply`: the shift's state (1), read-only.
 // Privacy: `paid_to` and `note` are free text → `hashOmit` (row H-4, H16-7); their text only in `bill_texts` under the
 // `entry_id` (H3-5, R-48: the values and the events carry no `note_id`, only `has_paid_to` / `has_note`).
-import { DomainError, PETTY_KINDS } from '@pos/domain';
+import { currencyExponent, DomainError, PETTY_KINDS } from '@pos/domain';
 import {
+  ADVANCE_DAILY_CAP_MAJOR,
   draftOf,
   PettyCashAdvanced,
   PettyCashAdvancedPayload,
@@ -42,7 +43,7 @@ import { printDocument } from '../../print/api.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
-import type { BillRequestDetails, PettyCashValues } from '../kinds/values.js';
+import type { BillRequestDetails, PettyCashValues, PettySettleValues } from '../kinds/values.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -91,14 +92,34 @@ export interface RecordPettyCashResult {
   pending?: { alert_id: string };
 }
 
+/** ⚠️ 05 v1.0.40 DG-3 (D-1): a settle always waits for its `petty_settle` request. */
 export interface SettlePettyAdvanceResult {
   entry_id: string;
-  shift_id: string;
+  pending: { alert_id: string };
 }
 
 // ------------------------------------------------------------------------------------------------ shared steps
 
 const LABELS = { lock: 'alert.petty_cash.lock' } as const;
+
+// ⚠️ 05 v1.0.40 DG-4 (owner 2026-11-29 DESK-QA, D-1): what the recipient `@recipient` already has of the daily cap —
+// every recorded advance to them on a shift of the business day `@today` (settled or not) plus the open `petty_cash`
+// advance requests for them; 0 when `@recipient` is NULL (not an advance). A sub-select of the one read.
+const ADVANCE_RECORDED = `(SELECT COALESCE(SUM(pc.amount_minor), 0) FROM petty_cash pc JOIN shifts sh ON sh.shift_id = pc.shift_id
+    WHERE pc.kind = 'advance' AND pc.advance_staff_id = @recipient AND sh.business_date = @today)`;
+const ADVANCE_USED = `(CASE WHEN @recipient IS NULL THEN 0 ELSE ${ADVANCE_RECORDED} +
+  (SELECT COALESCE(SUM(json_extract(a.values_json, '$.amount_minor')), 0) FROM alerts a
+    WHERE a.kind = 'petty_cash' AND a.state = 'open' AND json_extract(a.values_json, '$.kind') = 'advance'
+      AND json_extract(a.values_json, '$.advance_staff_id') = @recipient) END)`;
+
+/** ⚠️ 05 v1.0.40 DG-4: the branch cap, else 5 000 major units of the branch currency. */
+function advanceCapOf(settings: { advance_daily_cap_minor?: number | undefined } | null, currency_code: string): number {
+  return settings?.advance_daily_cap_minor ?? ADVANCE_DAILY_CAP_MAJOR * 10 ** currencyExponent(currency_code);
+}
+
+function capError(cap_minor: number, used_minor: number): DomainError {
+  return new DomainError('PETTY_ADVANCE_CAP', { cap_minor, used_minor, left_minor: Math.max(0, cap_minor - used_minor) });
+}
 
 // B11: the device's open drawer shift, else the caller's own open shift; the device's own route printer for the
 // drawer kick (R-57 pattern, as OpenShift: no zone / floor / default fallback). 1 statement.
@@ -107,12 +128,14 @@ SELECT
   (SELECT shift_id FROM shifts WHERE drawer_device_id = @device_id AND state = 'open') AS drawer_shift_id,
   (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AS own_shift_id,
   (SELECT r.printer_id FROM bill_routes r JOIN printers p ON p.printer_id = r.printer_id AND p.archived_at IS NULL
-    WHERE r.scope = 'device' AND r.ref_id = @device_id) AS device_route_printer`;
+    WHERE r.scope = 'device' AND r.ref_id = @device_id) AS device_route_printer,
+  ${ADVANCE_USED} AS advance_used_minor`;
 
 interface MoneyShiftRow {
   drawer_shift_id: string | null;
   own_shift_id: string | null;
   device_route_printer: string | null;
+  advance_used_minor: number;
 }
 
 // Settle: the advance and the caller's money shift in one read. 1 statement.
@@ -122,7 +145,9 @@ SELECT
   (SELECT amount_minor FROM petty_cash WHERE entry_id = @entry_id) AS amount_minor,
   (SELECT settled_at FROM petty_cash WHERE entry_id = @entry_id) AS settled_at,
   (SELECT shift_id FROM shifts WHERE drawer_device_id = @device_id AND state = 'open') AS drawer_shift_id,
-  (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AS own_shift_id`;
+  (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AS own_shift_id,
+  (SELECT alert_id FROM alerts WHERE kind = 'petty_settle' AND state = 'open' AND dedupe_key = 'petty_settle:' || @entry_id)
+    AS pending_alert_id`;
 
 interface SettleRow {
   kind: string | null;
@@ -130,6 +155,8 @@ interface SettleRow {
   settled_at: number | null;
   drawer_shift_id: string | null;
   own_shift_id: string | null;
+  /** ⚠️ 05 v1.0.40 DG-3: the advance's open `petty_settle` request */
+  pending_alert_id: string | null;
 }
 
 /** C8, last: `record-petty-cash` takes `branch` only (01b PERMISSION_SCOPES). 0 statements. */
@@ -235,9 +262,15 @@ function recordPettyCash(
     });
 
   // the money shift (B11), state open
+  const recipient = p.kind === 'advance' ? (p.advance_staff_id ?? null) : null;
   const r = ctx.tx.db
     .prepare(MONEY_SHIFT)
-    .get({ device_id: ctx.actor.deviceId, staff_id }) as MoneyShiftRow; // 1
+    .get({
+      device_id: ctx.actor.deviceId,
+      staff_id,
+      recipient,
+      today: ctx.state.business_day?.business_date ?? null,
+    }) as MoneyShiftRow; // 1
   const shift_id = r.drawer_shift_id ?? r.own_shift_id;
   if (shift_id === null)
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'no_shift' });
@@ -266,6 +299,16 @@ function recordPettyCash(
     });
   }
 
+  if (p.kind === 'advance') {
+    // ⚠️ 05 v1.0.40 DG-1 (D-1): never an advance to yourself
+    if (p.advance_staff_id === staff_id)
+      throw new DomainError('PETTY_ADVANCE_SELF');
+    // ⚠️ 05 v1.0.40 DG-4 (D-1): the recipient's daily cap, every entry of the day and the open requests counted
+    const cap = advanceCapOf(settings, config!.currency_code);
+    if (r.advance_used_minor + p.amount_minor > cap)
+      throw capError(cap, r.advance_used_minor);
+  }
+
   requireScope(ctx); // the last refusal (C8)
 
   const paid_to = present(p.paid_to) ? p.paid_to : null;
@@ -283,7 +326,9 @@ function recordPettyCash(
   };
 
   const limit = settings?.petty_cash_limit_minor ?? 0;
+  // ⚠️ 05 v1.0.40 DG-2 (D-1): an advance always asks a manager, whatever the grant and the limit
   const needsRequest =
+    p.kind === 'advance' ||
     ctx.permission === null ||
     ctx.permission.grant !== 'allowed' ||
     p.amount_minor > limit;
@@ -358,12 +403,29 @@ export function applyPettyCash(
     throw new Error(
       `petty_cash ${ctx.alert.alert_id}: a request always has a requester`,
     );
-  const state = ctx.tx.db
-    .prepare('SELECT state FROM shifts WHERE shift_id = ?')
-    .pluck()
-    .get(v.shift_id) as string | undefined; // 1
-  if (state !== 'open')
+  // ⚠️ 05 v1.0.40 DG-1 (D-1): the recipient is never the requester
+  if (v.kind === 'advance' && v.advance_staff_id === requester)
+    throw new DomainError('PETTY_ADVANCE_SELF');
+  const row = ctx.tx.db
+    .prepare(
+      `SELECT (SELECT state FROM shifts WHERE shift_id = @shift_id) AS state,
+              ${ADVANCE_RECORDED} AS recorded_minor`,
+    )
+    .get({
+      shift_id: v.shift_id,
+      recipient: v.advance_staff_id,
+      today: ctx.state.business_day?.business_date ?? null,
+    }) as { state: string | null; recorded_minor: number }; // 1
+  if (row.state !== 'open')
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
+  if (v.kind === 'advance') {
+    // ⚠️ 05 v1.0.40 DG-4: re-checked against the recorded entries of the day
+    const config = branchConfig();
+    const settings = config === null ? null : hubBilling(config).settings;
+    const cap = advanceCapOf(settings, config?.currency_code ?? 'PKR');
+    if (row.recorded_minor + v.amount_minor > cap)
+      throw capError(cap, row.recorded_minor);
+  }
   return [
     pettyDraft(ctx, v, {
       requester,
@@ -404,12 +466,17 @@ function settlePettyAdvance(
     throw new DomainError('PETTY_SETTLE_MISMATCH', {
       amount_minor: r.amount_minor,
     });
+  // ⚠️ 05 v1.0.40 DG-3: one open settle request per advance
+  if (r.pending_alert_id !== null)
+    throw new DomainError('PETTY_SETTLE_PENDING', {
+      alert_id: r.pending_alert_id,
+    });
   const shift_id = r.drawer_shift_id ?? r.own_shift_id;
   if (shift_id === null)
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'no_shift' });
   requireScope(ctx); // the last refusal (C8)
 
-  // H4-4: the settle's own note_id, never the advance's (entry_id, 'note') row
+  // H4-4: the settle's own note_id, never the advance's (entry_id, 'note') row; written at raise
   const note = present(p.note) ? p.note : null;
   const note_id = note === null ? null : ctx.ids.next();
   if (note_id !== null && note !== null) {
@@ -419,24 +486,93 @@ function settlePettyAdvance(
       )
       .run(note_id, note); // 1
   }
-  const payload = PettyCashSettledPayload.parse({
+  // ⚠️ 05 v1.0.40 DG-3 (D-1): every settle asks a manager (holders of close-shift-for-others, on their own device)
+  const values: PettySettleValues = {
     entry_id: p.entry_id,
     shift_id,
     spent_minor: p.spent_minor,
     returned_minor: p.returned_minor,
     has_note: note_id !== null,
     note_id,
+  };
+  const details: BillRequestDetails = { amount: p.spent_minor, reason: 'settle' };
+  const display: AlertDisplay = {
+    kind_label_key: 'alert.petty_settle.lock',
+    table_code: null,
+    point_code: null,
+    requester_name: ctx.directory.get(staff_id)?.display_name ?? null,
+    device_name: null,
+  };
+  const raised = alerts.raise(ctx, {
+    kind: 'petty_settle',
+    subject: { stream_type: 'shift', stream_id: shift_id },
+    target: { kind: 'answerers' },
+    values,
+    details: details as AlertDetails,
+    display,
+    dedupe_key: `petty_settle:${p.entry_id}`,
+    requester_staff_id: staff_id,
+    request: {},
   });
-  const event = draftOf(PettyCashSettled, {
-    stream_type: 'shift',
-    stream_id: shift_id,
-    payload,
-    occurred_at: ctx.clock.branchNow(),
-    actor_id: staff_id,
-    device_id: ctx.actor.deviceId,
-  });
-  return { events: [event], result: { entry_id: p.entry_id, shift_id } };
+  return {
+    events: raised.events,
+    result: { entry_id: p.entry_id, pending: { alert_id: raised.alert_id } },
+  };
 }
+
+/**
+ * ⚠️ 05 v1.0.40 DG-3: the `petty_settle` `apply` (approve only; reject → []): re-checks, read-only, in 1 statement
+ * that the advance is still unsettled (`409 PETTY_ADVANCE_SETTLED`) and the settle's shift still open (`409
+ * SHIFT_NOT_OPEN`), then `PettyCashSettled` with the requester, the answerer as approver and this alert's id.
+ */
+export function applyPettySettle(
+  ctx: AlertApplyCtx<PettySettleValues, BillRequestDetails>,
+  answer: AnswerFacts,
+): EventDraft[] {
+  if (answer.decision !== 'approve') return [];
+  const v = ctx.alert.values;
+  const requester = ctx.alert.requester_staff_id;
+  if (requester === null)
+    throw new Error(
+      `petty_settle ${ctx.alert.alert_id}: a request always has a requester`,
+    );
+  const row = ctx.tx.db
+    .prepare(
+      `SELECT (SELECT settled_at FROM petty_cash WHERE entry_id = @entry_id) AS settled_at,
+              (SELECT state FROM shifts WHERE shift_id = @shift_id) AS state`,
+    )
+    .get({ entry_id: v.entry_id, shift_id: v.shift_id }) as {
+    settled_at: number | null;
+    state: string | null;
+  }; // 1
+  if (row.settled_at !== null)
+    throw new DomainError('PETTY_ADVANCE_SETTLED', { entry_id: v.entry_id });
+  if (row.state !== 'open')
+    throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
+  const payload = PettyCashSettledPayload.parse({
+    entry_id: v.entry_id,
+    shift_id: v.shift_id,
+    spent_minor: v.spent_minor,
+    returned_minor: v.returned_minor,
+    has_note: v.has_note,
+    note_id: v.note_id,
+    requester_staff_id: requester,
+    approver_staff_id: answer.answerer_staff_id,
+    alert_id: ctx.alert.alert_id,
+  });
+  return [
+    draftOf(PettyCashSettled, {
+      stream_type: 'shift',
+      stream_id: v.shift_id,
+      payload,
+      occurred_at: ctx.clock.branchNow(),
+      actor_id: ctx.actor.staffId,
+      device_id: ctx.actor.deviceId,
+    }),
+  ];
+}
+
+registerBillKindApply('petty_settle', { apply: applyPettySettle });
 
 // ------------------------------------------------------------------------------------------------ registration
 
@@ -455,6 +591,7 @@ export const SettlePettyAdvance = defineCommand({
   payloadSchema: SettlePettyAdvancePayload,
   sessionKind: 'device',
   permission: 'record-petty-cash',
+  approvable: true, // ⚠️ 05 v1.0.40 DG-3: a settle is always a request
   hashOmit: ['note'],
   handle: (ctx, p) => settlePettyAdvance(ctx, p),
 });

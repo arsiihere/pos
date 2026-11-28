@@ -551,12 +551,28 @@ describe('[05 §6.20, §3.12, #53, #54] advance and SettlePettyAdvance', () => {
       note: text('advance for market 6b0d'),
     });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['PettyCashAdvanced']);
-    expect(r.events[0]!.payload).toMatchObject({
+    // ⚠️ 05 v1.0.40 DG-2 (D-1): every advance asks a manager; nothing is recorded before the approval
+    expect(r.events.map((e) => e.event_type)).not.toContain('PettyCashAdvanced');
+    const a = await answer(hub, manager, pendingOf(r), 'approve');
+    expect(a.status, JSON.stringify(a.error)).toBe(200);
+    const done = a.events.filter((e) => e.event_type === 'PettyCashAdvanced');
+    expect(done).toHaveLength(1);
+    expect(done[0]!.payload).toMatchObject({
       advance_staff_id: STAFF.orderTaker,
       amount_minor,
     });
     return r.result!.entry_id as string;
+  }
+
+  /** ⚠️ 05 v1.0.40 DG-3 (D-1): a settle raises `petty_settle`; `by` approves it on their own device. */
+  async function settled(who: Who, payload: Record<string, unknown>, by: Who = manager): Promise<Reply> {
+    const s = await settle(who, payload);
+    expect(s.status, JSON.stringify(s.error)).toBe(200);
+    expect(s.events.map((e) => e.event_type)).not.toContain('PettyCashSettled');
+    expect(s.result).toEqual({ entry_id: payload.entry_id, pending: { alert_id: pendingOf(s) } });
+    const a = await answer(hub, by, pendingOf(s), 'approve');
+    expect(a.status, JSON.stringify(a.error)).toBe(200);
+    return { ...a, events: a.events.filter((e) => e.event_type === 'PettyCashSettled') };
   }
 
   async function shiftView(who: Who, shift_id: string) {
@@ -593,13 +609,11 @@ describe('[05 §6.20, §3.12, #53, #54] advance and SettlePettyAdvance', () => {
     expect(before.petty).toMatchObject([
       { entry_id, kind: 'advance', settled: false },
     ]);
-    const s = await settle(cashier, {
+    const s = await settled(cashier, {
       entry_id,
       spent_minor: 250_000,
       returned_minor: 50_000,
     });
-    expect(s.status, JSON.stringify(s.error)).toBe(200);
-    expect(s.result).toEqual({ entry_id, shift_id: drawerShift });
     expect(
       s.events.map((e) => [e.event_type, e.stream_type, e.stream_id]),
     ).toEqual([['PettyCashSettled', 'shift', drawerShift]]);
@@ -610,6 +624,9 @@ describe('[05 §6.20, §3.12, #53, #54] advance and SettlePettyAdvance', () => {
       returned_minor: 50_000,
       has_note: false,
       note_id: null,
+      requester_staff_id: STAFF.cashier,
+      approver_staff_id: STAFF.manager,
+      alert_id: expect.any(String),
     });
     expect(expectedOf(drawerShift)).toBe(-250_000);
     const after = await shiftView(cashier, drawerShift);
@@ -622,13 +639,12 @@ describe('[05 §6.20, §3.12, #53, #54] advance and SettlePettyAdvance', () => {
     const entry_id = await advance(200_000);
     const other = await managerShift();
     const note = text('returned change 2e8a');
-    const s = await settle(manager, {
-      entry_id,
-      spent_minor: 100_000,
-      returned_minor: 100_000,
-      note,
-    });
-    expect(s.status, JSON.stringify(s.error)).toBe(200);
+    // the Manager settles, so another holder (the Owner) approves (01d rule 5)
+    const s = await settled(
+      manager,
+      { entry_id, spent_minor: 100_000, returned_minor: 100_000, note },
+      owner,
+    );
     const p = s.events[0]!.payload as {
       note_id: string;
       shift_id: string;
@@ -697,15 +713,7 @@ describe('[05 §6.20, §3.12, #53, #54] advance and SettlePettyAdvance', () => {
       code: 'SHIFT_NOT_OPEN',
       details: { reason: 'no_shift' },
     });
-    expect(
-      (
-        await settle(cashier, {
-          entry_id,
-          spent_minor: 300_000,
-          returned_minor: 0,
-        })
-      ).status,
-    ).toBe(200);
+    await settled(cashier, { entry_id, spent_minor: 300_000, returned_minor: 0 });
     const twice = await settle(cashier, {
       entry_id,
       spent_minor: 300_000,
@@ -721,15 +729,15 @@ describe('[05 §6.20, §3.12, #53, #54] advance and SettlePettyAdvance', () => {
     ).toHaveLength(1);
   });
 
-  it('[05 §6.20] settle needs record-petty-cash allowed: a requires_approval grant → 403 (Settle is not approvable)', async () => {
+  it('[05 v1.0.40 DG-3] settle is approvable (always a request): a requires_approval grant passes the grant and reaches the handler', async () => {
     await start({ cashierGrant: 'requires_approval' });
     const r = await settle(cashier, {
       entry_id: 'E_ANY',
       spent_minor: 0,
       returned_minor: 0,
     });
-    expect(r.status).toBe(403);
-    expect(handled['settle-petty-advance']).toBeUndefined();
+    expect(r.error?.code).toBe('PETTY_CASH_NOT_FOUND');
+    expect(handled['settle-petty-advance']).toBe(1);
   });
 });
 
@@ -794,7 +802,7 @@ describe('[05 §3.14, §6.20, #53, #53b] petty_cash requests', () => {
     await start();
     const r = await record(cashier, {
       kind: 'advance',
-      amount_minor: 700_000,
+      amount_minor: 450_000,
       category_id: 'staff_advance',
       advance_staff_id: STAFF.orderTaker,
       note: text('salary advance 0d4c'),
@@ -818,7 +826,7 @@ describe('[05 §3.14, §6.20, #53, #53b] petty_cash requests', () => {
     expect(done[0]!.payload).toEqual({
       entry_id,
       shift_id: drawerShift,
-      amount_minor: 700_000,
+      amount_minor: 450_000,
       category_id: 'staff_advance',
       has_paid_to: false,
       advance_staff_id: STAFF.orderTaker,
@@ -828,18 +836,13 @@ describe('[05 §3.14, §6.20, #53, #53b] petty_cash requests', () => {
       alert_id,
     });
     expect(kicks()).toEqual([]);
-    expect(expectedOf(drawerShift)).toBe(-700_000);
+    expect(expectedOf(drawerShift)).toBe(-450_000);
     expect(alerts.listOpen(db(), { kind: 'petty_cash' })).toEqual([]);
-    // the approved advance settles as any other
-    expect(
-      (
-        await settle(cashier, {
-          entry_id,
-          spent_minor: 700_000,
-          returned_minor: 0,
-        })
-      ).status,
-    ).toBe(200);
+    // the approved advance settles as any other (⚠️ 05 v1.0.40 DG-3: through its own request)
+    const s = await settle(cashier, { entry_id, spent_minor: 450_000, returned_minor: 0 });
+    expect(s.status, JSON.stringify(s.error)).toBe(200);
+    expect((await answer(hub, manager, pendingOf(s), 'approve')).status).toBe(200);
+    expect(pettyEvents().filter((e) => e.type === 'PettyCashSettled')).toHaveLength(1);
   });
 
   it('[05 §3.14, H6-2] re-check on approve: the shift closed meanwhile → the answer is refused 409 SHIFT_NOT_OPEN; nothing written; reject still closes it', async () => {
@@ -1001,37 +1004,50 @@ describe('[05 §6.20 Statements ≤ 4 each] fixed counts (00 envelope excluded; 
     }
   });
 
-  it('[05 §6.20] Settle: read (1) + note (1) = 2; without a note 1', async () => {
+  it("[05 §6.20, v1.0.40 DG-3] Settle: read (1) + note (1) = 2 besides 01d's raise; without a note 1", async () => {
     await start();
-    const a = (
-      await record(cashier, {
+    const advance = async (): Promise<string> => {
+      const r = await record(cashier, {
         kind: 'advance',
         amount_minor: 20_000,
         category_id: 'staff_advance',
         advance_staff_id: STAFF.orderTaker,
-      })
-    ).result!.entry_id as string;
-    const b = (
-      await record(cashier, {
-        kind: 'advance',
-        amount_minor: 20_000,
-        category_id: 'staff_advance',
-        advance_staff_id: STAFF.orderTaker,
-      })
-    ).result!.entry_id as string;
-    await settle(cashier, {
-      entry_id: a,
-      spent_minor: 20_000,
-      returned_minor: 0,
-      note: text('receipt lost 9c11'),
-    });
-    expect(handled['settle-petty-advance']).toBe(2);
-    await settle(cashier, {
-      entry_id: b,
-      spent_minor: 0,
-      returned_minor: 20_000,
-    });
-    expect(handled['settle-petty-advance']).toBe(1);
+      });
+      expect((await answer(hub, manager, pendingOf(r), 'approve')).status).toBe(200);
+      return r.result!.entry_id as string;
+    };
+    const a = await advance();
+    const b = await advance();
+    let inRaise = 0;
+    const real = alerts.raise.bind(alerts);
+    const original = alerts.raise;
+    alerts.raise = ((ctx, input) => {
+      const before = counter.count;
+      try {
+        return real(ctx, input);
+      } finally {
+        inRaise = counter.count - before;
+      }
+    }) as typeof alerts.raise;
+    try {
+      const s = await settle(cashier, {
+        entry_id: a,
+        spent_minor: 20_000,
+        returned_minor: 0,
+        note: text('receipt lost 9c11'),
+      });
+      expect(s.status, JSON.stringify(s.error)).toBe(200);
+      expect(inRaise).toBeGreaterThan(0);
+      expect(handled['settle-petty-advance']! - inRaise).toBe(2);
+      await settle(cashier, {
+        entry_id: b,
+        spent_minor: 0,
+        returned_minor: 20_000,
+      });
+      expect(handled['settle-petty-advance']! - inRaise).toBe(1);
+    } finally {
+      alerts.raise = original;
+    }
   });
 
   it("[05 §3.14] the kind's apply on approve: 1 statement, read-only; reject 0; the approver is the answerer, never the actor", async () => {

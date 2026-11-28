@@ -160,9 +160,10 @@ function closePettyRequests(
   ctx: CommandCtx,
   shift_id: string,
 ): { events: EventDraft[]; closed: string[] } {
+  // ⚠️ 05 v1.0.40 DG-3: and its open `petty_settle` requests; both kinds' subject is the shift (still 1 statement)
   const open = alerts
-    .listOpen(ctx.tx.db, { kind: 'petty_cash' })
-    .filter((a) => (a.values as { shift_id?: unknown }).shift_id === shift_id); // 1
+    .listOpen(ctx.tx.db, { subject: { stream_type: 'shift', stream_id: shift_id } })
+    .filter((a) => (a.kind === 'petty_cash' || a.kind === 'petty_settle') && (a.values as { shift_id?: unknown }).shift_id === shift_id); // 1
   if (open.length === 0) return { events: [], closed: [] };
   const items: CloseItem[] = open.map((a) => ({
     alert_id: a.alert_id,

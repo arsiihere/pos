@@ -21,6 +21,7 @@ import type { WriterTx } from '../../engine-host/writer.js';
 import type { IdGen } from '../../lib/ids.js';
 import type { SecretGen } from '../../lib/secrets.js';
 import {
+  kindOf,
   safeLink,
   type AlertKind,
   type AlertRecord,
@@ -104,6 +105,11 @@ function check(
   // reads would otherwise refuse it `not_approver` (the answerer's range permission is masked there)
   if (part.needs_pin === 'always' && !onListedDevice(deviceId)) {
     throw new DomainError('PERMISSION_DENIED', { reason: 'listed_device_only' });
+  }
+  // (4‴) ⚠️ Changed by 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1) rule 2b: a kind that must be answered elsewhere
+  // (05's petty_cash, petty_settle) is never answered on the device it was raised on; memory, no statement
+  if (kindOf(row.kind)?.request?.answer_elsewhere === true && row.raised_device_id === deviceId) {
+    throw new DomainError('PERMISSION_DENIED', { reason: 'requester_device' });
   }
   // (4″) rule 2 (05a D-2, O-7): no in-person answers; the payload enum keeps the value
   if (payload.method === 'in_person') throw new DomainError('PERMISSION_DENIED', { reason: 'in_person_removed' });
