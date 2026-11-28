@@ -135,7 +135,9 @@ export type T1Request =
   /** ⚠️ 05 v1.0.40 DG-6 (D-3): an earlier spec's person still holds this kiosk's drawer — their open drawer shifts are
    *  closed without a count (ShiftCountSkipped + ShiftClosed, as `CloseShift { skip_count }` writes), so the signed-in
    *  person opens their own drawer shift (cash on another person's drawer is refused `drawer_of_other`) */
-  | { kind: 'freeDrawer'; name: string };
+  | { kind: 'freeDrawer'; name: string }
+  /** ⚠️ 05 v1.0.40 (05-desk-guard e2e): a person starts with no open shift — every open shift of theirs closed as above */
+  | { kind: 'closeShifts'; staff_id: string };
 
 interface JobRow {
   job_id: string;
@@ -219,13 +221,18 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
       }
       case 'orderTypes':
         return applyOrderTypes(req.points);
-      case 'freeDrawer': {
-        const rows = hub.deps.db
-          .prepare(
-            `SELECT sh.shift_id, sh.staff_id FROM shifts sh JOIN staff s ON s.staff_id = sh.staff_id
-              WHERE sh.state = 'open' AND sh.drawer_device_id IS NOT NULL AND s.display_name = ?`,
-          )
-          .all(req.name) as Array<{ shift_id: string; staff_id: string }>;
+      case 'freeDrawer':
+      case 'closeShifts': {
+        const rows = (
+          req.kind === 'freeDrawer'
+            ? hub.deps.db
+                .prepare(
+                  `SELECT sh.shift_id, sh.staff_id FROM shifts sh JOIN staff s ON s.staff_id = sh.staff_id
+                    WHERE sh.state = 'open' AND sh.drawer_device_id IS NOT NULL AND s.display_name = ?`,
+                )
+                .all(req.name)
+            : hub.deps.db.prepare(`SELECT shift_id, staff_id FROM shifts WHERE state = 'open' AND staff_id = ?`).all(req.staff_id)
+        ) as Array<{ shift_id: string; staff_id: string }>;
         const at = hub.clock.branchNow();
         hub.deps.writer.run((tx) =>
           tx.append(
