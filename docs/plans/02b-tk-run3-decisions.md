@@ -120,3 +120,24 @@ Recorded in 02b v1.0.33 rows QR3-1 – QR3-7, 03b v1.0.21 P3-1 – P3-3, 01d v1.
 | UX | Running late banner: token, items, how late, never over search / categories; invalid pickup text; 5th wrong PIN locks at once; typed cart quantity | 02b QR3-5 |
 | UX | Takeaway bag Hand over: small icon, off until the bag is ready; KDS Done double tap within 3 s counts | 03b P3-2, P3-3 |
 | UX | Manager phone: banners in the page flow, never over Close shift / row actions | 01d v1.3.10 |
+
+## QA round 4 rulings (owner 2026-11-29 "QA-R4", lane r4-polish)
+
+Recorded in 02b v1.0.34 rows QR4-1 – QR4-9, 03b v1.0.22 P4-1 – P4-6, 01b v1.15 R4-1 – R4-2, 01d v1.3.11. Changelog "owner 2026-11-29 QA-R4".
+
+| # | Ruling (short) | Spec |
+|---|---|---|
+| R4-1 | A Pass person is never signed out by idle while the Pass has an open bag (waiting, cooking or ready, not handed); with none, the Pass role's idle time (default 30 min, owner can change it) counts from the last bag. Hub-side hold (every idle check + the sweeper); the client lock follows. Cloud 0025 moves 5-minute default Pass roles to 30 min. | 01b v1.15 §6.3a, §6.15; 03b v1.0.22 §3.4a P4-1 |
+| A-1 | Test hygiene: the e2e drivers' JSON files are written whole (temp file + rename) and read only when whole (retry on partial JSON). | test only |
+| A-2 | Test hygiene: kiosk and tablet-landscape in one Playwright run — the kitchen pull helpers clear the Dessert station (finish its leftover Now lines) before they pull, so lines of one project never block the other's pull. | test only |
+| BUG-1 | A day close's cancel of an open unpaid hand-over request applies live on the Pass and the counter (`BusinessDayClosed`, the request's `alert_closed`). | 02b QR4-1, 03b P4-4 |
+| BUG-2 | A line's quantity is 1–99 everywhere (tile merge, "Nn", +, typed box, sheets, add-to-token); over → 99 and "Max 99" by the line for 3 s. | 02b QR4-2 |
+| BUG-3 | Urdu: the top-bar screen tabs follow the language. | 02b QR4-3 |
+| UX-6 | KDS "Done already?": pointer-up taps, a second tap within 3 s confirms (also after the answer); the load notice only when another card changed. | 03b P4-2 |
+| UX-7 | Give me more: a boosted order's line in Next is always pullable, first. | 03b P4-3 (03a `pullEarly` side to record) |
+| UX-8 | Running late: items grouped "4× Naan"; one banner visible + "n more"; never over the takeaway tiles or the Switch user name tiles. | 02b QR4-7, 01d v1.3.11 |
+| UX-9 | Manager phone: toasts in the page flow, never over "Close this shift" / "Carry over N". | 01d v1.3.11 |
+| UX-10 | A Due Ready tile shows the name (as a paid tile does) and the amount; a lone tablet Ready tile ≤ 260 px wide. | 02b QR4-4 |
+| UX-11 | The queued "Takeaway sent · N" card hides after 8 s and sits where the takeaway toast sits (never over Send). | 02b QR4-5 |
+| UX-12 | Close-day not-paid rows: name (masked without `view-customer-contact`), Due / Udhaar, "from {date}" for a carried bill. | 02b QR4-6 (05 §8 side to record) |
+| UX-13 | The owner app opens on the remembered branch when it is still valid (no "Which branch?"). | 01b v1.15 R4-2 (01a QS-2 side) |
