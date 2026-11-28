@@ -970,7 +970,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   );
   const screens: ScreenKey[] = useMemo(() => (me === null ? [] : visibleScreens(profileScreens, permissions)), [me, profileScreens, permissions]);
   const has = (k: ScreenKey) => screens.includes(k);
-  const tabs = useMemo(() => tabsOf(screens), [screens]);
+  // ⚠️ 02b v1.0.34 QR4-3 (owner 2026-11-29 QA-R4, BUG-3): the tab labels are built for the current language, again on a switch
+  const tabsLang = language();
+  const tabs = useMemo(() => tabsOf(screens), [screens, tabsLang]);
   const showTest = has('manager') && allowed.has('manage-devices');
   // 04 §8 (VU2, R5): the audit log with view-audit-log granted outright (the hub refuses anything else), laptop and tablet
   const showAudit = has('manager') && allowed.has('view-audit-log');

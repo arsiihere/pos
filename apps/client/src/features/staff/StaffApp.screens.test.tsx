@@ -148,6 +148,23 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
     expect(wideTabs()).toEqual(['Takeaway', 'Parking', 'Dine in', 'Cash desk', 'Manager tools']);
   });
 
+  // ⚠️ 02b v1.0.34 QR4-3 (owner 2026-11-29 QA-R4, BUG-3): the tabs follow the language switch, without a reload
+  it('[02b v1.0.34 QR4-3; QA-R4 BUG-3] the person menu switch to Urdu turns the top tabs Urdu', async () => {
+    render(KIOSK, hub({ profile: () => ({ screens: ['takeaway', 'cashier', 'parking'], access: 'everyone' }), permissions: () => ({ 'take-payment': ALLOWED }) }).fetch);
+    await signIn();
+    const { chooseLanguage } = await import('../../i18n');
+    try {
+      expect(wideTabs()).toEqual(['Takeaway', 'Cash desk', 'Parking']);
+      m.click(m.container.querySelector('header.top button.me'));
+      await flush();
+      m.click([...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemradio"]')].find((r) => r.textContent === 'اردو'));
+      await flush(4);
+      expect(wideTabs()).toEqual(['ٹیک اوے', 'کیش ڈیسک', 'پارکنگ']);
+    } finally {
+      chooseLanguage('en', null);
+    }
+  });
+
   it('[05a C-1] the last tab is remembered: the next sign-in opens on it', async () => {
     const h = hub({ profile: () => ({ screens: ['dine_in', 'takeaway'] }) });
     render(TABLET, h.fetch);
