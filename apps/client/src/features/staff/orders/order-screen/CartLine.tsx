@@ -26,6 +26,8 @@ export interface LineView {
   parts?: Array<{ n: number; eta_ms: number }>;
   /** 02b-TK A2 item 5a (frame CartTimeDelta): why this line moved Ready by later */
   delta?: string;
+  /** ⚠️ 02b v1.0.34 QR4-2 (QA-R4 BUG-2): a clamp at 99 just hit this line — "Max 99" by it for 3 s */
+  maxed?: boolean;
 }
 
 export interface LineActions {
@@ -114,14 +116,16 @@ function QtyBox({ quantity, cap, onSet }: { quantity: number; cap: number | null
       autoComplete="off"
       autoFocus
       aria-label={t('cart.quantity')}
-      maxLength={2}
+      maxLength={3}
       placeholder={String(quantity)}
       value={typed}
       onChange={(e) => {
-        const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+        // ⚠️ 02b v1.0.34 QR4-2 (QA-R4 BUG-2): three digits, so "150" is not cut to "15"; over 99 the line takes 99 and
+        // says "Max 99" (the screen's setUnits)
+        const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
         setTyped(digits);
         const n = Number(digits);
-        if (digits !== '' && n >= 1) onSet(Math.min(n, MAX_KEY_QTY, cap ?? MAX_KEY_QTY));
+        if (digits !== '' && n >= 1) onSet(cap !== null && cap < MAX_KEY_QTY ? Math.min(n, cap) : n);
       }}
       onBlur={() => setTyped(null)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape' ? e.currentTarget.blur() : undefined)}
@@ -149,7 +153,7 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions, qchips
       <button
         type="button"
         aria-label={t('cart.more')}
-        disabled={view.cap !== null && (line.quantity ?? 0) >= view.cap}
+        disabled={(line.quantity ?? 0) >= Math.min(view.cap ?? MAX_KEY_QTY, MAX_KEY_QTY)}
         onClick={() => actions.setUnits(line.key, (line.quantity ?? 0) + 1)}
       >
         <Glyph d={PLUS} />
@@ -163,6 +167,11 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions, qchips
       )}
       <div className="ln__m" role="button" tabIndex={0} onClick={() => actions.toggle(line.key)} onKeyDown={(e) => (e.key === 'Enter' ? actions.toggle(line.key) : undefined)}>
         <b>{nameOf(config, line)}</b>
+        {view.maxed === true && (
+          <span className="tk-maxq-line c-warn" role="status" data-line-max="">
+            {fill(t('m.max_qty'), { n: String(MAX_KEY_QTY) })}
+          </span>
+        )}
         {options !== null && <span>{options}</span>}
         {line.kitchen_note !== undefined && (
           <span className="nt" dir="auto">

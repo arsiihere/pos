@@ -196,6 +196,47 @@ describe('[02b-TK TK-S02] keyboard speed mode on the takeaway screen', () => {
     m.unmount();
   });
 
+  // ⚠️ 02b v1.0.34 QR4-2 (owner 2026-11-29 QA-R4, BUG-2): 1–99 everywhere; a clamp says "Max 99" by the line for 3 s
+  it('[QA-R4 BUG-2; 02b v1.0.34 QR4-2] "999n" twice stays 99; typed "150" → 99; "Max 99" by the line for 3 s; + is off at 99', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const h = screenHarness();
+      const m = h.render();
+      await flush();
+      const n = () => m.container.querySelector<HTMLElement>('.cart .ln .step .step__n')!;
+      const lineMax = () => m.container.querySelector('.cart .ln [data-line-max]');
+      for (let i = 0; i < 2; i++) {
+        type(search(m), '999n');
+        await flush();
+        press(search(m), 'Enter');
+        await flush();
+      }
+      expect(cartLines(m)).toHaveLength(1);
+      expect(n().textContent).toBe('99');
+      expect(lineMax()?.textContent).toBe('Max 99');
+      expect(m.container.querySelector<HTMLButtonElement>('.cart .ln .step button[aria-label="One more"]')?.disabled ?? m.container.querySelectorAll<HTMLButtonElement>('.cart .ln .step button')[1]!.disabled).toBe(true);
+      act(() => void vi.advanceTimersByTime(2_900));
+      expect(lineMax()).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(100));
+      expect(lineMax()).toBeNull();
+      // the typed box: three digits, over 99 → 99 and the notice again
+      m.click(n());
+      await flush();
+      const box = () => m.container.querySelector<HTMLInputElement>('.cart .ln .step input')!;
+      type(box(), '15');
+      await flush();
+      type(box(), '150');
+      await flush();
+      act(() => box().blur());
+      await flush();
+      expect(n().textContent).toBe('99');
+      expect(lineMax()?.textContent).toBe('Max 99');
+      m.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('typing on the bare screen goes to the search; typing in the phone field goes to the phone, never to the search', async () => {
     const h = screenHarness();
     const m = h.render();
