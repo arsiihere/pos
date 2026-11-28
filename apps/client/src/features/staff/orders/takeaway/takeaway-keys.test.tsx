@@ -296,4 +296,22 @@ describe('[02b-TK TK-S02] keyboard speed mode on the takeaway screen', () => {
     expect(h.sent.map((s) => s.type)).toContain('SubmitOrder');
     m.unmount();
   });
+
+  for (const key of ['F9', 'F8'] as const) {
+    it(`[02b v1.0.35 DO-1, DO-T1] B8: ${key} from the phone field sends the typed phone and name in SubmitOrder`, async () => {
+      const h = screenHarness({ answer: () => ({ status: 'sent', result: { order_id: 'O1', token: 57, groups: [], lines: [] } }) });
+      const m = h.render();
+      await flush();
+      naan(m);
+      type(m.container.querySelector('.cust input[name="customer_name"]'), 'Ali');
+      const phone = m.container.querySelector<HTMLInputElement>('.cust input[name="phone"]')!;
+      phone.focus();
+      type(phone, '+92 300 1234567');
+      press(phone, key);
+      await flush(6);
+      const submit = h.sent.find((s) => s.type === 'SubmitOrder');
+      expect((submit?.payload as { takeaway?: unknown } | undefined)?.takeaway).toMatchObject({ customer_name: 'Ali', phone: '923001234567' });
+      m.unmount();
+    });
+  }
 });

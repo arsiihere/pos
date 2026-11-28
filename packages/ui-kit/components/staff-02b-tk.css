@@ -753,3 +753,5 @@ button.tk-rt__act { min-height: 44px; padding: 0; border: 0; background: transpa
 .pu.staff .step .step__n { cursor: text; }
 .pu.staff .step input.step__n { width: 2.4em; min-width: 32px; height: 36px; padding: 0; text-align: center; border: 1.5px solid var(--accent); border-radius: 8px; background: var(--surface-raised); color: inherit; font: 800 20px/1 var(--font-sans); }
 .pu.staff .step input.step__n:focus { outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
+/* ⚠️ 02b v1.0.35 DO-1 (B8): the small phone mark of a token with a phone (rail row, ready tile) */
+.tk-has-phone { width: 16px; height: 16px; flex: none; color: var(--muted); margin-inline-start: 4px; vertical-align: middle; }
