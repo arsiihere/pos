@@ -4119,6 +4119,9 @@ export const en = {
   'billing.dayclose.carry_n': 'Carry over {count}',
   'billing.dayclose.tick': 'Carry over {identifier}',
   'billing.dayclose.placed': 'placed {time} · open {open}',
+  // ⚠️ 02b v1.0.34 QR4-6 (owner 2026-11-29 QA-R4, UX-12): a not-paid row's marker — nothing handed over / handed over unpaid
+  'billing.dayclose.due': 'Due',
+  'billing.dayclose.udhaar': 'Udhaar',
   'billing.dayclose.open_bill': 'Open bill',
   'billing.dayclose.carried': '{count} orders carried over — tap Close day again',
   'billing.dayclose.carried_one': '1 order carried over — tap Close day again',
