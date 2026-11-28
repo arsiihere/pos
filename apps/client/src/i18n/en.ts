@@ -3685,6 +3685,8 @@ export const en = {
   'billing.split.make_add_up': 'Make it add up to {amount}',
   'billing.split.two_needed': 'Place items in at least 2 splits',
   'billing.split.paid_empty': 'Split {n} has a payment — keep at least one item on it',
+  // ⚠️ 05 v1.0.40 DG-10 (B6): an equal / amount close invoiced a share of every unit — nothing left to place by items
+  'billing.split.items_none_left': 'Nothing is left to split by items — a closed split already shares every item. Split the rest by amount or equally.',
   // ---- 05 client (task 35): bill screen + payment pad, brief §3.2 / §6.2 + frames Bill*; Urdu: frame BillUrdu, else docs/design/handoff/05/urdu-todo.md ----
   'billing.bill.load_failed': "Couldn't load the bill.",
   'billing.bill.offline': 'Reconnecting to the hub… · Showing what we had as of {time} · every bill action needs the hub',
@@ -4059,6 +4061,8 @@ export const en = {
   'billing.report.open_bills': 'Open bills',
   'billing.report.open_now': 'Open now',
   'billing.report.open_too_long': 'Open too long',
+  // ⚠️ 05 v1.0.40 DG-12 (B10): an open bill of the X that is not open too long
+  'billing.report.open_one': 'Open',
   'billing.report.carried_in': 'Carried in',
   'billing.report.carried_over': 'Carried over',
   'billing.report.carried': 'Carried orders',

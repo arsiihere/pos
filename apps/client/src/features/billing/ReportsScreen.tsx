@@ -521,11 +521,10 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
           {r.kind === 'x' && (
             <Card title={t('billing.report.open_bills')} icon="split">
               <Row k={t('billing.report.open_now')} v={String(r.open_bills.length)} />
-              {r.open_bills
-                .filter((b) => b.flagged)
-                .map((b) => (
-                  <Row key={b.identifier} k={t('billing.report.open_too_long')} v={`${b.identifier} · ${durationText(b.open_minutes)}`} />
-                ))}
+              {/* ⚠️ 05 v1.0.40 DG-12 (B10): every open bill of §6.2 (count = rows), the long-open ones marked */}
+              {r.open_bills.map((b, i) => (
+                <Row key={`b${i}`} k={t(b.flagged ? 'billing.report.open_too_long' : 'billing.report.open_one')} v={`${b.identifier} · ${durationText(b.open_minutes)}`} />
+              ))}
               {r.carried_over.map((c, i) => (
                 <Row key={`o${i}`} k={t(c.carried_in ? 'billing.report.carried_in' : 'billing.report.carried_over')} v={c.label} />
               ))}

@@ -103,17 +103,20 @@ describe('[05 v1.0.33 §8, #96] split lines in the split editor (STAB-5)', () =>
   const parted = () => bill({ lines: [part('K'), part('K-p2'), part('K-p3'), part('K-p4'), part('K-p5'), { ...line('N', 'Naan', 2), part_of: null }] });
   const group = (c: HTMLElement) => c.querySelector<HTMLElement>('.b5-su[data-group="K"]');
 
-  it('[05 #96] a grouped row has a count stepper in every split; + in split 2 takes two parts; Save sends part ids of one unit each', async () => {
+  it('[05 #96, v1.0.40 DG-10] a grouped row shows only in a split that holds a part; tap it, then a split, moves one part; + / − step it there; Save sends part ids of one unit each', async () => {
     const s = setup();
     const v = await show(s, parted());
     const [c1, c2] = cols(v);
     expect(group(c1!)?.querySelector('.q')?.textContent).toBe('5 of 5');
-    expect(group(c2!)?.querySelector('.q')?.textContent).toBe('0 of 5');
+    // ⚠️ 05 v1.0.40 DG-10 (B6): no phantom "0 of 5" row in an empty split
+    expect(group(c2!)).toBeNull();
+    expect(c2!.querySelectorAll('.b5-su')).toHaveLength(0);
     // a row of one line keeps the tap-to-move unit
     expect(colText(c1!)).toContain('Naan 2 of 2');
-    const more = () => group(cols(v)[1]!)!.querySelector<HTMLButtonElement>('button[aria-label="One more"]')!;
-    v.click(more());
+    v.click(group(cols(v)[0]!)!.querySelector<HTMLButtonElement>('button.b5-su__pick')!);
+    v.click(cols(v)[1]!.querySelector('.b5-scol__h'));
     await flush();
+    const more = () => group(cols(v)[1]!)!.querySelector<HTMLButtonElement>('button[aria-label="One more"]')!;
     v.click(more());
     await flush();
     expect(group(cols(v)[0]!)?.querySelector('.q')?.textContent).toBe('3 of 5');
@@ -140,6 +143,77 @@ describe('[05 v1.0.33 §8, #96] split lines in the split editor (STAB-5)', () =>
     expect(group(splits()[0]!)?.querySelector('.q')?.textContent).toBe('4 of 5');
     const pool = v.container.querySelector<HTMLElement>('.b5-scol.pool')!;
     expect(group(pool)?.querySelector('.q')?.textContent).toBe('1 of 5');
+  });
+});
+
+describe('[05 v1.0.40 DG-10, #64j] B6 split by items: 2 × Roghni naan (QA DESK-QA)', () => {
+  const naan = (id: string, closed_units = 0) => ({ ...line(id, 'Roghni naan', 1), part_of: 'RN', closed_units });
+  const b6 = (closed = 0) =>
+    bill({ lines: [naan('RN', closed), naan('RN-p2', closed), { ...line('K', 'Chicken Karahi Full', 1), part_of: null, closed_units: closed }, { ...line('L', 'Lassi', 2), part_of: null, closed_units: closed * 2 }, { ...line('R', 'Raita', 1), part_of: null, closed_units: closed }] });
+  const rn = (c: HTMLElement) => c.querySelector<HTMLElement>('.b5-su[data-group="RN"]');
+  const lines = (payload: unknown) => (payload as { splits: Array<{ split_no: number; lines: Array<{ order_item_id: string; units: number }> }> }).splits;
+
+  it('[05 #64j] an empty split has no rows; split 1 says "4 lines" for its four rows (the two naan parts are one row)', async () => {
+    const v = await show(setup(), b6());
+    const [c1, c2] = cols(v);
+    expect(c1!.querySelector('.b5-scol__h span')?.textContent).toBe('4 lines');
+    expect(c2!.querySelector('.b5-scol__h span')?.textContent).toBe('0 lines');
+    expect(c2!.querySelectorAll('.b5-su')).toHaveLength(0);
+    expect(v.container.textContent).not.toContain('0 of 2');
+  });
+
+  for (const [label, toTwo] of [
+    ['1 + 1', 1],
+    ['2 + 0', 0],
+    ['0 + 2', 2],
+  ] as const) {
+    it(`[05 #64j] naan ${label} saves: each part once, never "placed more than once"`, async () => {
+      const s = setup();
+      const v = await show(s, b6());
+      // the lassi to split 2 so both splits have a line
+      v.click([...cols(v)[0]!.querySelectorAll<HTMLElement>('button.b5-su')].find((b) => b.textContent?.startsWith('Lassi'))!);
+      v.click(cols(v)[1]!.querySelector('.b5-scol__h'));
+      v.click([...cols(v)[0]!.querySelectorAll<HTMLElement>('button.b5-su')].find((b) => b.textContent?.startsWith('Lassi'))!);
+      v.click(cols(v)[1]!.querySelector('.b5-scol__h'));
+      for (let i = 0; i < toTwo; i += 1) {
+        v.click(rn(cols(v)[0]!)!.querySelector<HTMLButtonElement>('button.b5-su__pick')!);
+        v.click(cols(v)[1]!.querySelector('.b5-scol__h'));
+      }
+      await flush();
+      expect(primary(v).getAttribute('aria-disabled')).toBe('false');
+      v.click(primary(v));
+      await flush();
+      const sent = lines(s.command.mock.calls[0]![1]);
+      const ids = sent.flatMap((x) => x.lines.map((l) => l.order_item_id));
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(sent.flatMap((x) => x.lines.filter((l) => l.order_item_id.startsWith('RN')).map(() => x.split_no)).sort()).toEqual(toTwo === 0 ? [1, 1] : toTwo === 2 ? [2, 2] : [1, 2]);
+      expect(sent.every((x) => x.lines.every((l) => l.units === (l.order_item_id === 'L' ? 2 : 1)))).toBe(true);
+    });
+  }
+
+  it('[05 #64j] part-paid (an equal split closed every unit\'s share): Items offers nothing to place again', async () => {
+    const closedEqual = { ...b6(1), state: 'partly_paid' as const, splits: [split({ split_no: 1, state: 'closed', plan: { n: 2, k: 1 } as never, invoice: { invoice_id: 'I1', invoice_ref: 'AC1-S1', fiscal_number: null, fiscal_state: null } }), split({ split_no: 2, plan: { n: 2, k: 2 } as never })] };
+    const v = await show(setup(), closedEqual);
+    v.click(v.button('Items'));
+    await flush();
+    const open = [...v.container.querySelectorAll<HTMLElement>('.b5-scol:not(.add):not(.lockd)')];
+    expect(open.flatMap((c) => [...c.querySelectorAll('.b5-su')])).toHaveLength(0);
+    expect(v.container.textContent).toContain('Nothing is left to split by items');
+    expect(primary(v).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('[05 #64j] part-paid by items: only the unpaid naan part is offered', async () => {
+    const b = bill({
+      state: 'partly_paid',
+      lines: [naan('RN', 1), naan('RN-p2', 0), { ...line('K', 'Chicken Karahi Full', 1), part_of: null, closed_units: 1 }, { ...line('L', 'Lassi', 2), part_of: null, closed_units: 0 }],
+      splits: [
+        split({ split_no: 1, state: 'closed', plan: { lines: [{ order_item_id: 'RN', units: 1 }, { order_item_id: 'K', units: 1 }] }, invoice: { invoice_id: 'I1', invoice_ref: 'AC1-S1', fiscal_number: null, fiscal_state: null } }),
+        split({ split_no: 2, plan: { lines: [{ order_item_id: 'RN-p2', units: 1 }, { order_item_id: 'L', units: 2 }] } }),
+      ],
+    });
+    const v = await show(setup(), b);
+    const open = [...v.container.querySelectorAll<HTMLElement>('.b5-scol:not(.add):not(.lockd)')];
+    expect(open.map((c) => colText(c))).toEqual([['Roghni naan 1 of 1', 'Lassi 2 of 2'], []]);
   });
 });
 
@@ -438,7 +512,7 @@ describe('[05 §8 Splits; §6.5] split editor (task 36)', () => {
     // this task's block of en.ts (the brief's split.* keys are billing.split.*: 02a owns split.*)
     const block = enSource.slice(enSource.indexOf('// ---- 05 client (task 36)'));
     const keys = [...block.slice(0, block.indexOf('// ----', 10) === -1 ? undefined : block.indexOf('// ----', 10)).matchAll(/^ {2}'([^']+)':/gm)].map((m) => m[1]!);
-    expect(keys.length).toBe(33);
+    expect(keys.length).toBe(34);
     for (const key of keys) expect(key in en, key).toBe(true);
     for (const key of keys) expect((ur as Record<string, string | undefined>)[key] !== undefined || TODO_05.has(key), key).toBe(true);
   });

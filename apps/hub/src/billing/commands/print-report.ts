@@ -7,7 +7,7 @@
 // (2) no `ref_id` = the latest Z; none → `404 Z_REPORT_NOT_FOUND { business_date: null }`; (3) an X with a `ref_id` →
 // 400; (4) an X with no open day (or no branch config) → `409 BUSINESS_DAY_NOT_OPEN`; (5) printer = payload `printer_id`
 // (active, else `404 PRINTER_NOT_FOUND`) → `report` route → default → skipped (`printed: false`, logged with ids only,
-// R8); (6) the job id as above. Statements: X ≤ 13 (12 with `printer_id`), Z ≤ 9 (actual 7, 6 with `printer_id`).
+// R8); (6) the job id as above. Statements: X ≤ 15 (14 with `printer_id`; ⚠️ 05 v1.0.40 DG-12: the X build is 10), Z ≤ 9 (actual 7, 6 with `printer_id`).
 // H16-5: staff names are read from `staff_names` at render only; they reach the Doc (print_jobs), never a log line, an
 // event or the result.
 import { buildReport, buildReportDoc, currencyExponent, DomainError, type ReportDocInput } from '@pos/domain';
@@ -99,7 +99,7 @@ function printReportCommand(log: Log) {
         at = z.issued_at;
       } else {
         at = ctx.clock.branchNow();
-        const input = loadReportInput(db, config!, { kind: 'x', z_no: null, business_date, opened_at: day!.opened_at, issued_at: at }); // +7
+        const input = loadReportInput(db, config!, { kind: 'x', z_no: null, business_date, opened_at: day!.opened_at, issued_at: at }); // +9
         // R-84 (2): ids only, never a name or an amount
         report = buildReport(input, { warn: (w) => log.warn({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'billing.report_warning') });
       }

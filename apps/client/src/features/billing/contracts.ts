@@ -88,6 +88,9 @@ export interface BillViewLine {
   added_after_close: boolean;
   /** v1.0.33 §6.1 (STAB-5): the first part of a split line (02b v1.0.20); null / absent (an older hub) = not split */
   part_of?: string | null;
+  /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): units closed splits invoiced of this line, any mode; absent (an older hub) = read the
+   *  closed item plans */
+  closed_units?: number;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
