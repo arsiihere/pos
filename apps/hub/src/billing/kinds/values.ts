@@ -131,6 +131,8 @@ export const PettySettleValues = z.object({
   note_id: NoteId,
 });
 export type PettySettleValues = z.infer<typeof PettySettleValues>;
+
+/**
  * ⚠️ 05 v1.0.40 DG-5 (D-2): `RemovePayment` beyond the 2-minute cash undo; the note (if any) is in `bill_texts` under
  * the `payment_id` (written at raise, as the direct path does).
  */
