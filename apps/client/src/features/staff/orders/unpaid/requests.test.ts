@@ -180,14 +180,18 @@ describe('[02b v1.0.34 QR4-1; QA-R4 BUG-1] the day-close cancel applies live', (
     expect(store.stateOf('O2')).toBeNull();
     expect(store.version()).toBeGreaterThan(v);
   });
-  it("closed(alert_id): the request's alert_closed frame takes its card away; another card stays", async () => {
+  it("closed(alert_id): my-requests is read — closed (day close) → the card goes, rejected → \"Manager said no\"; another card stays", async () => {
     let n = 0;
-    const { store } = setup(async () => ok({ alert_id: `AL${++n}`, is_requester: true }));
+    const { store, setRequests } = setup(async () => ok({ alert_id: `AL${++n}`, is_requester: true }));
     await store.ask('O1', 900);
     await store.ask('O2', 500);
+    await store.ask('O3', 500);
+    setRequests([myRow('AL1', 'closed'), myRow('AL2', 'pending'), myRow('AL3', 'rejected')]);
     store.closed('AL1');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(store.stateOf('O1')).toBeNull();
     expect(store.stateOf('O2')).toMatchObject({ kind: 'waiting', alert_id: 'AL2' });
+    expect(store.stateOf('O3')).toEqual({ kind: 'rejected', alert_id: 'AL3' });
   });
 });
 
