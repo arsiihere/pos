@@ -136,7 +136,7 @@ export type T1Request =
    * started and done at the hub's time (ItemStarted / ItemDone, no clock move), so lines an earlier spec or the other
    * viewport project left on the station never fill it before a pull (`kitchenPull`, Give me more)
    */
-  | { kind: 'clearStation'; station: string }
+  | { kind: 'clearStation'; station: string; keepNewest?: number }
   /** ⚠️ QA-R4 (03b v1.0.22 P4-T2): the device's open staff session gets this idle time (the e2e roles have 60 min) */
   | { kind: 'sessionIdle'; device_id: string; ms: number }
   /** ⚠️ QA-R4: the device's newest staff session — ended or not, and why */
@@ -213,8 +213,15 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
         return { fired: ids };
       }
       case 'clearStation': {
+        // every live line on the station — fired or still planned (a planned one holds a booking the pull must not
+        // cross, and the pinned clock never fires it) — except the lines of the `keepNewest` newest orders (the test's
+        // own order, placed just before its pull)
         const state = hub.deps.state.get() as EngineState;
-        const left = Object.values(state.lines).filter((l) => l.station_id === req.station && l.fired_at !== null && (l.stage === 'added' || l.stage === 'cooking'));
+        const orders = Object.keys(state.orders);
+        const keep = new Set(orders.slice(orders.length - (req.keepNewest ?? 0)));
+        const left = Object.values(state.lines).filter((l) => l.station_id === req.station && (l.stage === 'added' || l.stage === 'cooking') && !keep.has(l.order_id));
+        const unfired = left.filter((l) => l.fired_at === null).map((l) => l.order_item_id);
+        if (unfired.length > 0) fireLines(hub, req.station, unfired);
         const at = hub.clock.branchNow();
         for (const l of left) {
           const drafts = [];

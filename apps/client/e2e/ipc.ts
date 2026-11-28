@@ -54,4 +54,4 @@ export async function askT1<T>(req: Record<string, unknown> & { kind: string }):
  * QA round 4 A-2 (owner 2026-11-29 QA-R4): finishes the station's leftover Now lines (fired, waiting or cooking) on the
  * shared e2e hub, so a pull never meets a station another spec or the other viewport project filled.
  */
-export const clearStation = async (station: string): Promise<string[]> => (await askT1<{ cleared: string[] }>({ kind: 'clearStation', station })).cleared;
+export const clearStation = async (station: string, keepNewest = 0): Promise<string[]> => (await askT1<{ cleared: string[] }>({ kind: 'clearStation', station, keepNewest })).cleared;
