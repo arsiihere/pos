@@ -54,6 +54,8 @@ export interface UnpaidRequests {
   refused(order_id: string): void;
   /** a request_result reached the page (or a reconnect): read my-requests */
   resultSeen(): Promise<void>;
+  /** ⚠️ 02b v1.0.34 QR4-1 (QA-R4 BUG-1): an `alert_closed` frame of a request: its waiting card goes */
+  closed(alert_id: string): void;
   version(): number;
   subscribe(listener: () => void): () => void;
 }
@@ -136,6 +138,15 @@ export function createUnpaidRequests(o: { live: LiveBus; api: Api }): UnpaidRequ
       case 'OrdersBilled':
       case 'OrdersUnbilled':
         return unapprove(idsOf(p['order_ids']));
+      // ⚠️ 02b v1.0.34 QR4-1, 03b v1.0.22 P4-4 (owner 2026-11-29 QA-R4, BUG-1): a day close ends every open
+      // hand_over_unpaid request (05 §6.25): every waiting card goes now, mine and the ones a read reported
+      case 'BusinessDayClosed': {
+        const had = pendingHub.size > 0 || [...states.values()].some((s) => s.kind === 'waiting');
+        pendingHub.clear();
+        for (const [order_id, s] of [...states]) if (s.kind === 'waiting') states.delete(order_id);
+        if (had) changed();
+        return;
+      }
     }
   });
 
@@ -204,6 +215,11 @@ export function createUnpaidRequests(o: { live: LiveBus; api: Api }): UnpaidRequ
       if (hit) changed();
     },
     refused: (order_id) => unapprove([order_id]),
+    closed(alert_id) {
+      let hit = false;
+      for (const [order_id, s] of [...states]) if (s.kind === 'waiting' && s.alert_id === alert_id) hit = states.delete(order_id) || hit;
+      if (hit) changed();
+    },
     resultSeen: sync,
     version: () => version,
     subscribe(listener) {

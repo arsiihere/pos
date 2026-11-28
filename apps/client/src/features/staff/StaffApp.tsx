@@ -313,6 +313,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 04 §8 Pending tag (ruling Q1 (a) on #232): a void request raised, answered, withdrawn or closed reaches this page as
   // an 01d `alert` / `alert_closed` frame; the pending-voids store reads its orders again (the page's latest shell)
   const voidShell = useRef<Shell | null>(null);
+  // ⚠️ 02b v1.0.34 QR4-1: the page's unpaid hand-over store (one per live bus), for the alert_closed frames below
+  const unpaidRef = useRef<ReturnType<typeof unpaidRequestsOf> | null>(null);
+  unpaidRef.current = unpaidRequestsOf({ live: liveBus, api });
   const reloadVoids = () => {
     if (voidShell.current !== null) void pendingVoidsOf(voidShell.current).reload();
   };
@@ -333,6 +336,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         store.onClosed(frame);
         setCloses((m) => new Map(m).set(frame.alert_id, frame));
         reloadVoids();
+        // ⚠️ 02b v1.0.34 QR4-1 (QA-R4 BUG-1): a closed unpaid hand-over request leaves its waiting card at once
+        unpaidRef.current?.closed(frame.alert_id);
       },
     }),
     [store],
