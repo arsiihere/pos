@@ -14,7 +14,7 @@
 // Statements (handler; the append and its folds are 00's; 01d's raise / closeMany their own bound), fixed whatever
 // the payments or petty rows: CountShift — the shift (1), its open petty requests (1), the note (1, with a note):
 // 2 / 3 (≤ 4); CloseShift — the shift with its open advances (1), the petty requests (1), the note (1): 2 / 3 (≤ 5);
-// HandoverCount — the shift (1) (≤ 2). The kind's `apply`: the shift (1) on approve, 0 on reject; read-only.
+// HandoverCount — ⚠️ 05 v1.0.40 DG-7: the shift (1), the receiver's open shift (1), the petty requests (1) = 3 (≤ 6). The kind's `apply`: the shift (1) on approve, 0 on reject; read-only.
 // Privacy: the note is free text → `hashOmit: ['note']` (H-4, H16-7), its text only in `bill_texts` (H3-5); events,
 // values and details carry ids and amounts only.
 import { DomainError } from '@pos/domain';
@@ -28,6 +28,8 @@ import {
   ShiftCountedPayload,
   ShiftCountSkipped,
   ShiftCountSkippedPayload,
+  ShiftOpened,
+  ShiftOpenedPayload,
   ShiftVarianceSignedOff,
   ShiftVarianceSignedOffPayload,
   type AlertDetails,
@@ -66,8 +68,9 @@ export const CloseShiftPayload = z
     note: Note,
   })
   .strict();
+/** ⚠️ 05 v1.0.40 DG-7: `to_staff_id` (who takes over) is required. */
 export const HandoverCountPayload = z
-  .object({ shift_id: z.string().min(1), counted_minor: Counted })
+  .object({ shift_id: z.string().min(1), counted_minor: Counted, to_staff_id: z.string().min(1).max(64) })
   .strict();
 
 // ------------------------------------------------------------------------------------------------ shared steps
@@ -219,14 +222,40 @@ function countShift(
     p.shift_id,
   ); // 1
   const by = requireOwnOrOthers(ctx, row);
+  const note = noteOf(ctx, p.note);
+  writeNote(db, note); // 1 with a note
+  const c = countAndClose(ctx, row, p.counted_minor, by, note);
+  return {
+    events: c.events,
+    result: {
+      shift_id: row.shift_id,
+      closed: true,
+      expected_minor: c.expected_minor,
+      variance_minor: c.variance_minor,
+      sign_off: c.sign_off,
+      closed_requests: c.closed_requests,
+    },
+  };
+}
+
+/**
+ * §6.17's count + close, shared with §6.19 (⚠️ 05 v1.0.40 DG-7: a handover closes the giver's shift exactly as a count,
+ * B16 — its shortage goes for sign-off like a close shortage). Statements: the open petty requests (1); the raise and
+ * closeMany are 01d's.
+ */
+function countAndClose(
+  ctx: CommandCtx,
+  row: ShiftRow,
+  counted_minor: number,
+  by: string,
+  note: { note_id: string | null; has_note: boolean },
+): { events: EventDraft[]; expected_minor: number; variance_minor: number; sign_off: { alert_id: string } | null; closed_requests: string[] } {
   const config = branchConfig();
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const threshold = hubBilling(config).settings.variance_threshold_minor;
 
   const expected_minor = row.expected_cash_minor; // §3.7, the running fold
-  const variance_minor = p.counted_minor - expected_minor;
-  const note = noteOf(ctx, p.note);
-  writeNote(db, note); // 1 with a note
+  const variance_minor = counted_minor - expected_minor;
 
   // R-42: the command compares (strictly greater); the request is raised in this transaction
   let raised: { alert_id: string; events: EventDraft[] } | null = null;
@@ -260,7 +289,7 @@ function countShift(
 
   const counted = ShiftCountedPayload.parse({
     shift_id: row.shift_id,
-    counted_minor: p.counted_minor,
+    counted_minor,
     expected_minor,
     variance_minor,
     by_staff_id: by,
@@ -280,14 +309,10 @@ function countShift(
   ];
   return {
     events,
-    result: {
-      shift_id: row.shift_id,
-      closed: true,
-      expected_minor,
-      variance_minor,
-      sign_off: raised === null ? null : { alert_id: raised.alert_id },
-      closed_requests: petty.closed,
-    },
+    expected_minor,
+    variance_minor,
+    sign_off: raised === null ? null : { alert_id: raised.alert_id },
+    closed_requests: petty.closed,
   };
 }
 
@@ -354,43 +379,79 @@ export interface HandoverCountResult {
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ DG-7, B16: the giver's shortage / overage over the threshold goes for sign-off, as a close */
+  sign_off: { alert_id: string } | null;
+  /** ⚠️ DG-7: the receiver's new drawer shift on the same device */
+  to_shift_id: string;
 }
 
+/** DG-7: the receiver's open shift, if any. 1 statement. */
+const RECEIVER_SHIFT = `SELECT shift_id FROM shifts WHERE staff_id = ? AND state = 'open'`;
+
+/**
+ * ⚠️ 05 v1.0.40 DG-7 (owner 2026-11-29 DESK-QA, D-3): a handover names who takes over. The giver's drawer shift is
+ * counted and closed as `CountShift` (sign-off over the threshold, B16; its open petty requests obsolete), and the
+ * receiver's drawer shift opens on the same device with the counted cash as its float (no drawer kick: the drawer
+ * already holds it). From then on the receiver's payments land in the receiver's own shift (DG-6).
+ * Order: the shift (404 / 409 not_open) → a drawer shift (409 no_drawer_shift) → the receiver: not the shift's person
+ * (422 VALIDATION_FAILED), in the directory with `manage-own-shift` allowed (422 CONFIG_REFERENCE_INVALID
+ * `to_staff_id`), no open shift (409 SHIFT_ALREADY_OPEN) → another person's shift: `close-shift-for-others` (C8, last).
+ * Statements: the shift (1), the receiver's shift (1), the open petty requests (1) = 3 (≤ 6; 01d's raise its own).
+ */
 function handoverCount(
   ctx: CommandCtx,
   p: z.infer<typeof HandoverCountPayload>,
 ): { events: EventDraft[]; result: HandoverCountResult } {
+  const db = ctx.tx.db;
   const row = requireOpen(
-    ctx.tx.db.prepare(SHIFT).get(p.shift_id) as ShiftRow | undefined,
+    db.prepare(SHIFT).get(p.shift_id) as ShiftRow | undefined,
     p.shift_id,
   ); // 1
-  if (row.drawer_device_id === null)
+  const drawer_device_id = row.drawer_device_id;
+  if (drawer_device_id === null)
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'no_drawer_shift' });
+  if (p.to_staff_id === row.staff_id)
+    throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'to_staff_id', message: 'the receiver is the shift\'s own person' }] });
+  if (ctx.directory.get(p.to_staff_id) === undefined || ctx.directory.resolve(p.to_staff_id, 'manage-own-shift').grant !== 'allowed')
+    throw new DomainError('CONFIG_REFERENCE_INVALID', { field: 'to_staff_id', reason: 'not_found' });
+  const theirs = db.prepare(RECEIVER_SHIFT).pluck().get(p.to_staff_id) as string | undefined; // 1
+  if (theirs !== undefined) throw new DomainError('SHIFT_ALREADY_OPEN', { shift_id: theirs });
   const by = requireOwnOrOthers(ctx, row);
-  const expected_minor = row.expected_cash_minor;
-  const variance_minor = p.counted_minor - expected_minor;
-  // §6.19, R-42: no variance_alert_id, no request — a handover raises no sign-off
-  const payload = HandoverCountedPayload.parse({
+  const day = ctx.state.business_day;
+  if (day === null || day.closed_at !== null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
+
+  const c = countAndClose(ctx, row, p.counted_minor, by, { note_id: null, has_note: false }); // 1
+  const to_shift_id = ctx.ids.next();
+  const handed = HandoverCountedPayload.parse({
     shift_id: row.shift_id,
     counted_minor: p.counted_minor,
-    expected_minor,
-    variance_minor,
+    expected_minor: c.expected_minor,
+    variance_minor: c.variance_minor,
     by_staff_id: by,
+    to_staff_id: p.to_staff_id,
+    to_shift_id,
+  });
+  const opened = ShiftOpenedPayload.parse({
+    shift_id: to_shift_id,
+    staff_id: p.to_staff_id,
+    drawer_device_id,
+    float_minor: p.counted_minor,
+    business_date: day.business_date,
   });
   return {
     events: [
-      draftOf(HandoverCounted, {
-        stream_type: 'shift',
-        stream_id: row.shift_id,
-        payload,
-        ...envelopeOf(ctx),
-      }),
+      // the record first (the shift is still open for its fold), then the count + close, then the receiver's shift
+      draftOf(HandoverCounted, { stream_type: 'shift', stream_id: row.shift_id, payload: handed, ...envelopeOf(ctx) }),
+      ...c.events,
+      draftOf(ShiftOpened, { stream_type: 'shift', stream_id: to_shift_id, payload: opened, ...envelopeOf(ctx) }),
     ],
     result: {
       shift_id: row.shift_id,
       counted_minor: p.counted_minor,
-      expected_minor,
-      variance_minor,
+      expected_minor: c.expected_minor,
+      variance_minor: c.variance_minor,
+      sign_off: c.sign_off,
+      to_shift_id,
     },
   };
 }

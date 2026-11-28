@@ -484,39 +484,33 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
     expect(after.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed' } });
   });
 
-  it('[05 #48] takeover on a drawer kiosk: the second person’s cash and card land in the drawer shift with taken_by = them, even with an own shift elsewhere', async () => {
+  // ⚠️ 05 v1.0.40 DG-6 (owner 2026-11-29 DESK-QA, D-3; B2): the drawer-takeover rule (#48, §3.11, README :183) is
+  // withdrawn — a payment lands only in the taker's own open shift; the device's drawer never stands in for it.
+  it('[05 #48, #64f DG-6] after a takeover on a drawer kiosk: no own shift → no_shift; an own shift elsewhere → its card lands there, cash at the other person\'s drawer is refused; nothing books into the drawer shift', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A');
-    const managerTablet = signIn(hub, STAFF.manager);
-    const managerOwn = await openShift(managerTablet, { as_drawer: false });
     const t = fourKarahi();
     const ref = { seating_id: t.seating_id };
     const c1 = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 100_000 });
     expect(added(c1)).toMatchObject({ shift_id: a.shift_id, taken_by_staff_id: STAFF.cashier });
 
     const m = takeover(a.who, STAFF.manager);
-    const c2 = await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 50_000, tendered_minor: 60_000 });
-    const c3 = await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 20_000 });
-    for (const r of [c2, c3]) {
-      expect(r.status, JSON.stringify(r.error)).toBe(200);
-      expect(added(r)).toMatchObject({ shift_id: a.shift_id, taken_by_staff_id: STAFF.manager });
+    for (const mode_id of ['cash', 'card']) {
+      const r = await addPayment(m, { bill_ref: ref, split_no: 1, mode_id, direction: 'in', amount_minor: 20_000 });
+      expect(r.status).toBe(409);
+      expect(r.error).toEqual({ code: 'SHIFT_NOT_OPEN', details: { reason: 'no_shift' } });
     }
-    expect(takings(a.shift_id)).toEqual([
-      { mode_id: 'card', taken_by_staff_id: STAFF.manager, in_minor: 20_000, out_minor: 0, change_minor: 0 },
-      { mode_id: 'cash', taken_by_staff_id: STAFF.cashier, in_minor: 100_000, out_minor: 0, change_minor: 0 },
-      { mode_id: 'cash', taken_by_staff_id: STAFF.manager, in_minor: 50_000, out_minor: 0, change_minor: 10_000 },
-    ]);
-    expect(takings(managerOwn)).toEqual([]);
-    expect(shiftRow(a.shift_id)).toBe(150_000);
-
-    // the drawer's shift view: the breakdown by taker (card amounts shown, cash before the count by count only, B23)
-    const res = await hub.app.inject({ method: 'GET', url: `/queries/shift?shift_id=${a.shift_id}`, headers: { authorization: `Bearer ${m.token}`, 'x-session-token': m.sessionToken } });
-    expect(res.statusCode, res.body).toBe(200);
-    const takingRows = (res.json() as { data: { takings: Array<{ mode_id: string; by: Array<{ taken_by_name: string | null; payments_count: number; in_minor: number | null }> }> } }).data.takings;
-    const cashBy = takingRows.find((x) => x.mode_id === 'cash')!.by;
-    expect(cashBy.map((b) => b.payments_count).sort()).toEqual([1, 1]);
-    expect(cashBy.every((b) => b.in_minor === null)).toBe(true);
-    expect(takingRows.find((x) => x.mode_id === 'card')!.by).toEqual([expect.objectContaining({ payments_count: 1, in_minor: 20_000 })]);
+    const managerOwn = await openShift(m, { as_drawer: false });
+    const cash = await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 50_000, tendered_minor: 60_000 });
+    expect(cash.status).toBe(409);
+    expect(cash.error).toEqual({ code: 'SHIFT_NOT_OPEN', details: { reason: 'drawer_of_other', staff_name: 'Cashier' } });
+    const card = await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 20_000 });
+    expect(card.status, JSON.stringify(card.error)).toBe(200);
+    expect(added(card)).toMatchObject({ shift_id: managerOwn, taken_by_staff_id: STAFF.manager });
+    expect(takings(a.shift_id)).toEqual([{ mode_id: 'cash', taken_by_staff_id: STAFF.cashier, in_minor: 100_000, out_minor: 0, change_minor: 0 }]);
+    expect(takings(managerOwn)).toEqual([{ mode_id: 'card', taken_by_staff_id: STAFF.manager, in_minor: 20_000, out_minor: 0, change_minor: 0 }]);
+    expect(shiftRow(a.shift_id)).toBe(100_000);
+    expect(shiftRow(managerOwn)).toBe(0);
   });
 
   it('[05 #49] an order taker (take-payment own_tables) with an own shift collects on an own table only, into that shift', async () => {
@@ -656,12 +650,14 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
     const t = table7();
     const ref = { seating_id: t.seating_id };
     const p1 = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 40_000, tendered_minor: 50_000 });
-    const m = takeover(a.who, STAFF.manager);
-    const p2 = await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'wallet', direction: 'in', amount_minor: 30_000, reference: secret('WREF-RM-0001') });
-    expect(takings(a.shift_id)).toHaveLength(2);
+    // ⚠️ DG-6: the Manager takes money only into his own shift (his own kiosk drawer here)
+    const b = await drawer(STAFF.manager, 'Kiosk B');
+    const p2 = await addPayment(b.who, { bill_ref: ref, split_no: 1, mode_id: 'wallet', direction: 'in', amount_minor: 30_000, reference: secret('WREF-RM-0001') });
+    expect(takings(a.shift_id)).toHaveLength(1);
+    expect(takings(b.shift_id)).toHaveLength(1);
 
     // the cashier (no close-shift-for-others) cannot remove the Manager's payment
-    const c = takeover(m, STAFF.cashier);
+    const c = a.who;
     const notOwn = await removePayment(c, { payment_id: p2.result!['payment_id'], reason_code: 'wrong_mode' });
     expect(notOwn.status).toBe(403);
     expect(notOwn.error).toEqual({ code: 'PERMISSION_DENIED', details: { reason: 'not_own_payment' } });
@@ -687,15 +683,13 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
       taken_by_staff_id: a1['taken_by_staff_id'],
     });
     expect(r1.result).toEqual({ payment_id: a1['payment_id'], bill_id: a1['bill_id'], split_no: 1 });
-    // only the cashier's takings row moved; expected cash back to 0
-    expect(takings(a.shift_id)).toEqual([
-      { mode_id: 'cash', taken_by_staff_id: STAFF.cashier, in_minor: 0, out_minor: 0, change_minor: 0 },
-      { mode_id: 'wallet', taken_by_staff_id: STAFF.manager, in_minor: 30_000, out_minor: 0, change_minor: 0 },
-    ]);
+    // only the cashier's takings row moved; expected cash back to 0; the Manager's shift untouched
+    expect(takings(a.shift_id)).toEqual([{ mode_id: 'cash', taken_by_staff_id: STAFF.cashier, in_minor: 0, out_minor: 0, change_minor: 0 }]);
+    expect(takings(b.shift_id)).toEqual([{ mode_id: 'wallet', taken_by_staff_id: STAFF.manager, in_minor: 30_000, out_minor: 0, change_minor: 0 }]);
     expect(shiftRow(a.shift_id)).toBe(0);
 
     // the Manager (holds close-shift-for-others) removes the wallet payment, with a note
-    const m2 = takeover(c, STAFF.manager);
+    const m2 = b.who;
     const r2 = await removePayment(m2, { payment_id: p2.result!['payment_id'], reason_code: 'other', note: secret('NOTE-SECRET-77') }, 'cmd-rm-2');
     expect(r2.status, JSON.stringify(r2.error)).toBe(200);
     expect(handled['remove-payment']).toBe(2);
@@ -725,24 +719,25 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
     expect(v.splits[0]).toMatchObject({ payments: [], balance_minor: 146_200 });
   });
 
-  it('[05 #47b command half] two takers on one drawer: removing one taker’s payment moves only that row; a rebuild of shifts alone equals live', async () => {
+  it('[05 #47b command half, DG-6] two takers on two drawers: removing one taker’s payment moves only that row; a rebuild of shifts alone equals live', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A', 1_000);
+    const b = await drawer(STAFF.manager, 'Kiosk B');
     const t = fourKarahi();
     const ref = { seating_id: t.seating_id };
     await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000, tendered_minor: 1_500 });
-    const m = takeover(a.who, STAFF.manager);
+    const m = b.who;
     const mp = await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 2_000, tendered_minor: 5_000 });
     await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 3_000 });
-    const before = takings(a.shift_id);
+    const before = { a: takings(a.shift_id), b: takings(b.shift_id) };
     const r = await removePayment(m, { payment_id: mp.result!['payment_id'], reason_code: 'customer_changed' });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
-    const after = takings(a.shift_id) as Array<Record<string, unknown>>;
-    expect(after.filter((x) => !(x['mode_id'] === 'cash' && x['taken_by_staff_id'] === STAFF.manager))).toEqual(
-      (before as Array<Record<string, unknown>>).filter((x) => !(x['mode_id'] === 'cash' && x['taken_by_staff_id'] === STAFF.manager)),
-    );
-    expect(after.find((x) => x['mode_id'] === 'cash' && x['taken_by_staff_id'] === STAFF.manager)).toMatchObject({ in_minor: 0, change_minor: 0 });
+    expect(takings(a.shift_id)).toEqual(before.a);
+    const after = takings(b.shift_id) as Array<Record<string, unknown>>;
+    expect(after.filter((x) => x['mode_id'] !== 'cash')).toEqual((before.b as Array<Record<string, unknown>>).filter((x) => x['mode_id'] !== 'cash'));
+    expect(after.find((x) => x['mode_id'] === 'cash')).toMatchObject({ in_minor: 0, change_minor: 0 });
     expect(shiftRow(a.shift_id)).toBe(2_000);
+    expect(shiftRow(b.shift_id)).toBe(0);
 
     const live = { shifts: db().prepare('SELECT * FROM shifts ORDER BY shift_id').all(), takings: db().prepare('SELECT * FROM shift_takings ORDER BY shift_id, mode_id, taken_by_staff_id').all() };
     db().prepare(`DELETE FROM projection_checkpoints WHERE projection = 'shifts'`).run();

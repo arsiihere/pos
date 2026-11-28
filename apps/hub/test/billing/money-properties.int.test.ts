@@ -111,6 +111,9 @@ async function start(o: { sc_bp?: number } = {}): Promise<void> {
 }
 
 const db = () => hub.deps.db;
+/** Switch user on a device (00 M20 takeover): the person's session ends so another can sign in there. */
+const endSession = (who: Who) =>
+  db().prepare(`UPDATE staff_sessions SET ended_at = ?, end_reason = 'logout' WHERE session_id = ?`).run(hub.clock.branchNow(), who.sessionId);
 
 async function ok(r: Promise<Reply> | Reply, what: string): Promise<Reply> {
   const reply = await r;
@@ -901,6 +904,10 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
         { who: kioskB, shift_id: b.result!['shift_id'] as string, float: 200_000, cashIn: 0, changeGiven: 0, tendered: 0, pettyOut: 0, pettyIn: 0, advanced: 0, returned: 0 },
       ];
       const advances: Array<{ entry_id: string; amount: number }> = [];
+      /** DG-7: people with no open shift, who can take a drawer over (the Owner; then each giver in turn) */
+      const free: string[] = ['S_OWNER'];
+      /** the cash in of shifts already handed over (closed), for the Σ check below */
+      let handedCashIn = 0;
       let saleNo = 0;
       const check = (label: string) => {
         for (const d of drawers) {
@@ -918,7 +925,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
           saleNo += 1;
           const order_id = `O_T${seed}_${saleNo}`;
           await ok(
-            post(hub, cashier, 'submit-order', 'SubmitOrder', {
+            post(hub, manager, 'submit-order', 'SubmitOrder', {
               order_id,
               order_type: 'takeaway',
               lines: [{ order_item_id: `${order_id}_L`, item_id: pick(rnd, ITEMS), quantity: int(rnd, 1, 4) }],
@@ -927,7 +934,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
           );
           const ref = { order_id };
           const viewOf = async () => {
-            const res = await hub.app.inject({ method: 'GET', url: `/queries/bill?order_id=${order_id}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+            const res = await hub.app.inject({ method: 'GET', url: `/queries/bill?order_id=${order_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
             expect(res.statusCode, res.body).toBe(200);
             return splitOf((res.json() as { data: BillView }).data, 1);
           };
@@ -1011,12 +1018,30 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
           d.returned += returned;
           log.push(`settle ${adv!.entry_id} returned ${returned} on ${d.shift_id}`);
         } else {
-          // HandoverCount: a count while OPEN — answers the expected, moves nothing
-          const counted = expectedOf(d) + int(rnd, -5, 5) * 100;
+          // ⚠️ 05 v1.0.40 DG-7: HandoverCount to a person with no open shift — answers the expected, closes the giver's
+          // shift with that count and opens the receiver's drawer shift on the same device with float = counted
+          const counted = Math.max(0, expectedOf(d) + int(rnd, -5, 5) * 100);
+          const receiver = free.shift()!;
           hub.clock.advance(1_000);
-          const h = await ok(post(hub, d.who, 'handover-count', 'HandoverCount', { shift_id: d.shift_id, counted_minor: counted }), 'HandoverCount');
+          const h = await ok(post(hub, d.who, 'handover-count', 'HandoverCount', { shift_id: d.shift_id, counted_minor: counted, to_staff_id: receiver }), 'HandoverCount');
           expect(h.result).toMatchObject({ expected_minor: expectedOf(d), variance_minor: counted - expectedOf(d) });
-          log.push(`handover ${counted} on ${d.shift_id}`);
+          expect(db().prepare('SELECT state, counted_minor FROM shifts WHERE shift_id = ?').get(d.shift_id)).toEqual({ state: 'closed', counted_minor: counted });
+          log.push(`handover ${counted} on ${d.shift_id} to ${receiver}`);
+          free.push(d.who.staffId);
+          handedCashIn += d.cashIn;
+          endSession(d.who);
+          Object.assign(d, {
+            who: signInOn(hub, receiver, { deviceId: d.who.deviceId, token: d.who.token }),
+            shift_id: h.result!['to_shift_id'] as string,
+            float: counted,
+            cashIn: 0,
+            changeGiven: 0,
+            tendered: 0,
+            pettyOut: 0,
+            pettyIn: 0,
+            advanced: 0,
+            returned: 0,
+          });
         }
         check(`seed ${seed} step ${step}`);
       }
@@ -1031,7 +1056,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
       }
       // Σ shifts' expected moves = Σ cash in − out + petty (§3.7, #23)
       const cashNet = db().prepare(`SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount_minor ELSE -amount_minor END), 0) FROM bill_payments WHERE payment_class = 'cash' AND removed_at IS NULL`).pluck().get() as number;
-      expect(drawers.reduce((a, x) => a + x.cashIn, 0)).toBe(cashNet);
+      expect(drawers.reduce((a, x) => a + x.cashIn, handedCashIn)).toBe(cashNet);
       // CountShift on both: counts and closes; its response carries the model's expected and the variance (B23)
       for (const dr of drawers) {
         const counted = Math.max(0, expectedOf(dr) - int(rnd, 0, 50) * 100); // within the Rs 100 threshold
@@ -1078,11 +1103,16 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
     expect([expected(cashierShift), expected(shiftB)]).toEqual([264_400, 250_000]);
 
     hub.clock.advance(1_000);
-    const h = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: 264_000 }), 'handover');
-    expect(h.result).toMatchObject({ expected_minor: 264_400, variance_minor: -400 });
-    expect(expected(cashierShift)).toBe(264_400); // a handover moves nothing
-    const a = await ok(post(hub, cashier, 'count-shift', 'CountShift', { shift_id: cashierShift, counted_minor: 264_400 }), 'count A');
-    expect(a.result).toMatchObject({ expected_minor: 264_400, variance_minor: 0 });
+    // ⚠️ DG-7: the handover counts and closes A; the Owner's drawer shift opens on Kiosk A with the counted Rs 2,640
+    const h = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: 264_000, to_staff_id: 'S_OWNER' }), 'handover');
+    expect(h.result).toMatchObject({ expected_minor: 264_400, variance_minor: -400, sign_off: null });
+    expect(db().prepare('SELECT state, counted_minor, variance_minor FROM shifts WHERE shift_id = ?').get(cashierShift)).toEqual({ state: 'closed', counted_minor: 264_000, variance_minor: -400 });
+    const shiftA2 = h.result!['to_shift_id'] as string;
+    expect(expected(shiftA2)).toBe(264_000);
+    endSession(cashier);
+    const owner = signInOn(hub, 'S_OWNER', { deviceId: cashier.deviceId, token: cashier.token });
+    const a = await ok(post(hub, owner, 'count-shift', 'CountShift', { shift_id: shiftA2, counted_minor: 264_000 }), 'count A2');
+    expect(a.result).toMatchObject({ expected_minor: 264_000, variance_minor: 0 });
     const b = await ok(post(hub, kioskB, 'count-shift', 'CountShift', { shift_id: shiftB, counted_minor: 249_000 }), 'count B');
     expect(b.result).toMatchObject({ expected_minor: 250_000, variance_minor: -1_000 });
     expect(db().prepare('SELECT shift_id, change_minor FROM shift_takings WHERE change_minor > 0').all()).toEqual([{ shift_id: cashierShift, change_minor: 45_600 }]);
@@ -1098,37 +1128,51 @@ describe('[05 §3.11, §6.19, R-81] HandoverCount twice in one millisecond (foun
   const rows = () =>
     db().prepare('SELECT at, counted_minor FROM shift_handovers WHERE shift_id = ? ORDER BY at').all(cashierShift) as Array<{ at: number; counted_minor: number }>;
 
-  it('[05 §6.19, R-81] two HandoverCounts of the drawer shift at the same hub time → both 200, two shift_handovers rows, at strictly increasing', async () => {
+  // ⚠️ 05 v1.0.40 DG-7: a handover now closes its shift, so a command can hand one shift over once; the fold's R-81
+  // rule still holds for a pre-v1.0.40 history (several handovers of one open shift), replayed here as events.
+  const handedOld = (counted_minor: number) =>
+    hub.deps.writer.run((tx) =>
+      tx.append([
+        {
+          stream_type: 'shift',
+          stream_id: cashierShift,
+          event_type: 'HandoverCounted',
+          schema_version: 1,
+          payload: { shift_id: cashierShift, counted_minor, expected_minor: FLOAT, variance_minor: counted_minor - FLOAT, by_staff_id: STAFF.cashier },
+          occurred_at: hub.clock.branchNow(),
+          actor_id: STAFF.cashier,
+          device_id: cashier.deviceId,
+        },
+      ]),
+    );
+
+  it('[05 §6.19, R-81] two HandoverCounted of one shift at the same hub time → two shift_handovers rows, at strictly increasing; the envelopes untouched', async () => {
     await start();
     const now = hub.clock.branchNow();
-    const first = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: FLOAT }), 'first');
-    const second = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: FLOAT - 1_000 }), 'second');
+    handedOld(FLOAT);
+    handedOld(FLOAT - 1_000);
     expect(hub.clock.branchNow()).toBe(now); // the clock never moved
-    expect(second.result).toMatchObject({ expected_minor: FLOAT, variance_minor: -1_000 });
     expect(rows()).toEqual([
       { at: now, counted_minor: FLOAT },
       { at: now + 1, counted_minor: FLOAT - 1_000 },
     ]);
-    // the envelopes are untouched: both events carry the same recorded_at; the bump is the fold's alone
-    expect([first, second].map((r) => r.events.map((e) => e.event_type))).toEqual([['HandoverCounted'], ['HandoverCounted']]);
     expect(db().prepare(`SELECT recorded_at FROM events WHERE event_type = 'HandoverCounted' AND stream_id = ? ORDER BY seq`).pluck().all(cashierShift)).toEqual([now, now]);
   });
 
-  it('[05 §6.19, R-81] three HandoverCounts in one millisecond → three rows at now, now + 1, now + 2; a later one at a real later time keeps its own now', async () => {
+  it('[05 §6.19, R-81] three in one millisecond → rows at now, now + 1, now + 2; a later one at a real later time keeps its own now', async () => {
     await start();
     const now = hub.clock.branchNow();
-    for (const counted of [FLOAT, FLOAT - 100, FLOAT - 200]) {
-      await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: counted }), `handover ${counted}`);
-    }
+    for (const counted of [FLOAT, FLOAT - 100, FLOAT - 200]) handedOld(counted);
     expect(rows()).toEqual([
       { at: now, counted_minor: FLOAT },
       { at: now + 1, counted_minor: FLOAT - 100 },
       { at: now + 2, counted_minor: FLOAT - 200 },
     ]);
     hub.clock.advance(1_000);
-    await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: FLOAT - 300 }), 'later');
+    handedOld(FLOAT - 300);
     expect(rows().at(-1)).toEqual({ at: now + 1_000, counted_minor: FLOAT - 300 });
     const ats = rows().map((r) => r.at);
     expect(ats.every((a, i) => i === 0 || a > ats[i - 1]!)).toBe(true);
   });
+
 });
