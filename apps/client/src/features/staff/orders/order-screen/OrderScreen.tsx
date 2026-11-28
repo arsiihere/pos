@@ -1262,7 +1262,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     // tab just clicked, a rail row), the token drawer open or not; other keys only on the screen itself
     // ⚠️ 02b v1.0.33 QR3-4 (BUG-21): also from the phone field (or another digits-only field): it types no "/"
     // ⚠️ 02b v1.0.34 QR4-10 (B12): and in the empty search itself ("/" is never an item's first letter)
-    if (e.key === '/' && (!editable(target) || digitsOnly(target) || (target === searchRef.current && searchRef.current.value === '')) && !overlay && searchRef.current !== null) {
+    if (e.key === '/' && (!editable(target) || digitsOnly(target) || (target !== null && target === searchRef.current && searchRef.current.value === '')) && !overlay && searchRef.current !== null) {
       e.preventDefault();
       return searchRef.current.focus();
     }
