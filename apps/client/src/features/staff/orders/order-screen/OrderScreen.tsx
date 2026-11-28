@@ -1029,6 +1029,11 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   sendKeys.current = (andPay: boolean) => {
     if (sheet !== null || openToken !== null || pay !== null || send !== null || guard.pending !== null) return;
     if (andPay && !(canPay && shell.online)) return;
+    // ⚠️ 02b v1.0.34 QR4-10 (owner 2026-11-29 QA-R4, cash desk B12): a keyboard Send leaves the search empty and
+    // unfocused, so the next "/" focuses it again (never typed into it)
+    setQuery('');
+    setSel(0);
+    if (document.activeElement === searchRef.current) searchRef.current?.blur();
     void onSend({ pay: andPay });
   };
   // 02b-TK C2-1: a takeaway goes back to the Takeaway tab (the order screen with a fresh cart), not the open-orders list
@@ -1256,7 +1261,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     // ⚠️ 02b v1.0.30 QK-5 (BUG-21): "/" focuses the search from anywhere on the page that is not a field (a top-bar
     // tab just clicked, a rail row), the token drawer open or not; other keys only on the screen itself
     // ⚠️ 02b v1.0.33 QR3-4 (BUG-21): also from the phone field (or another digits-only field): it types no "/"
-    if (e.key === '/' && (!editable(target) || digitsOnly(target)) && !overlay && searchRef.current !== null) {
+    // ⚠️ 02b v1.0.34 QR4-10 (B12): and in the empty search itself ("/" is never an item's first letter)
+    if (e.key === '/' && (!editable(target) || digitsOnly(target) || (target === searchRef.current && searchRef.current.value === '')) && !overlay && searchRef.current !== null) {
       e.preventDefault();
       return searchRef.current.focus();
     }

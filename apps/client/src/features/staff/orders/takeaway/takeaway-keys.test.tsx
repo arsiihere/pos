@@ -296,4 +296,27 @@ describe('[02b-TK TK-S02] keyboard speed mode on the takeaway screen', () => {
     expect(h.sent.map((s) => s.type)).toContain('SubmitOrder');
     m.unmount();
   });
+
+  // ⚠️ 02b v1.0.34 QR4-10 (owner 2026-11-29 QA-R4, cash desk B12): after a keyboard Send the search is cleared and left,
+  // so the next "/" focuses it again (was: "/" typed into the search, "/3n/1 tikka…", nothing sent)
+  it('[QA-R4 B12; 02b v1.0.34 QR4-10] after F9 the search is empty and blurred; the next "/" focuses it and types nothing', async () => {
+    const h = screenHarness({ answer: () => ({ status: 'sent', result: { order_id: 'O1', token: 57, groups: [], lines: [] } }) });
+    const m = h.render();
+    await flush();
+    press(document.body, '/');
+    type(search(m), '2n');
+    press(search(m), 'Enter');
+    expect(cartLines(m)).toHaveLength(1);
+    press(search(m), 'F9');
+    await flush(6);
+    expect(h.sent.map((s) => s.type)).toContain('SubmitOrder');
+    expect(search(m).value).toBe('');
+    expect(document.activeElement).not.toBe(search(m));
+    const e = press(document.activeElement ?? document.body, '/');
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(search(m));
+    // "/" with the focus already in an empty search types nothing either
+    expect(press(search(m), '/').defaultPrevented).toBe(true);
+    m.unmount();
+  });
 });
