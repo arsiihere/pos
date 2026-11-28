@@ -496,6 +496,17 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.zprint.printed` | Z printed on {printer} |
 | `billing.zprint.printed_plain` | Z printed |
 | `billing.zprint.refresh` | Refresh |
+| `errors.REMOVE_PAYMENT_PENDING` | A manager is already asked to remove this payment |
+| `errors.TENDER_CONFIRM_REQUIRED` | Cash given is far above the amount — check it |
+| `errors.DISCOUNT_APPROVED` | A discount is already approved on this bill — remove it first to ask again |
+| `alert.remove_payment.name` | Remove payment |
+| `alert.remove_payment.card` | Remove payment · {identifier} · {amount} · {reason} |
+| `alert.remove_payment.lock` | {table} · Remove payment · {requester} |
+| `billing.pay_remove.waiting` | Waiting for a manager — the payment stays until they approve |
+| `pad.tender_confirm` | Cash given {tendered} for {amount} — change {change}. Is that right? |
+| `pad.tender_yes` | Yes, take it |
+| `pad.tender_fix` | Change it |
+| `billing.discount.approved` | Approved ✓ |
 
 ## Builder notes
 

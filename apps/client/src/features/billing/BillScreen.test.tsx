@@ -992,6 +992,60 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
     expect(s.query).toHaveBeenCalledTimes(2);
   });
 
+  const CASH_PAID = { payment_id: 'P2', mode_id: 'cash', mode_name: 'Cash', direction: 'in' as const, amount_minor: 100_000, tendered_minor: 500_000, change_minor: 400_000, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' };
+  const ADDED = { ok: true as const, data: { bill_id: 'B7', payment_id: 'P2', split_no: 1, totals: { as_paid: CASH }, balance_minor: 562_400, card_due_minor: 562_400, cash_due_minor: 562_400, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 40, change_due_minor: 400_000 } };
+
+  async function paidThenRemove(answer: Answer) {
+    const after = bill({ splits: [split({ payments: [CASH_PAID], balance_minor: 562_400 })] });
+    const s = setup({ views: [bill(), after, after, bill()], answers: [ADDED, answer] });
+    const v = await show(s);
+    v.click(v.button('Cash'));
+    typeIn(field(v, 'Amount'), '1000');
+    typeIn(field(v, 'Cash given'), '5000');
+    await flush();
+    v.click(v.button('Add payment'));
+    await flush();
+    expect(text(v, '.b5-change b')).toBe('Rs 4,000.00');
+    v.click(v.button('Remove'));
+    await flush();
+    v.click([...v.container.querySelectorAll<HTMLButtonElement>('.dlg .b5-chip')][1]!);
+    await flush();
+    v.click(v.container.querySelector<HTMLButtonElement>('.dlg .acts .btn--primary')!);
+    await flush();
+    return { s, v };
+  }
+
+  it('[05 #64i, DG-9, B5] after Remove payment the pad resets: no stale Change due, amount and Cash given empty', async () => {
+    const { v } = await paidThenRemove({ ok: true, data: { payment_id: 'P2', bill_id: 'B7', split_no: 1 } });
+    expect(v.container.querySelector('.dlg')).toBeNull();
+    expect(v.container.querySelector('.b5-change')).toBeNull();
+    expect(field(v, 'Cash given')?.value ?? '').toBe('');
+    expect(text(v, '.b5-pad__idle b')).toBe('Pick how they pay');
+  });
+
+  it('[05 #64e, #64i, DG-5] a removal that needs a manager: "Waiting for a manager", the pad resets too', async () => {
+    const { v } = await paidThenRemove({ ok: true, data: { payment_id: 'P2', bill_id: 'B7', split_no: 1, pending: { alert_id: 'A9' } } });
+    expect(v.text()).toContain('Waiting for a manager');
+    // the payment row keeps its own "Change Rs 4,000.00" (it is not removed yet); the pad has no stale Change due
+    expect(v.container.querySelector('.b5-change')).toBeNull();
+    expect(text(v, '.b5-pad__idle b')).toBe('Pick how they pay');
+  });
+
+  it('[05 #64h, DG-8, B4] TENDER_CONFIRM_REQUIRED: the pad asks "is that right?"; Yes resends with tender_confirmed', async () => {
+    const s = setup({ answers: [{ ok: false, error: { kind: 'api', status: 422, code: 'TENDER_CONFIRM_REQUIRED', details: { change_minor: 11_885_000, max_change_minor: 500_000 } } }, ADDED] });
+    const v = await show(s);
+    v.click(v.button('Cash'));
+    typeIn(field(v, 'Amount'), '1150');
+    typeIn(field(v, 'Cash given'), '120000');
+    await flush();
+    v.click(v.button('Add payment'));
+    await flush();
+    expect(v.text()).toContain('Cash given Rs 120,000.00 for Rs 1,150.00 — change Rs 118,850.00. Is that right?');
+    v.click(v.button('Yes, take it'));
+    await flush();
+    expect(s.command.mock.calls[1]![1]).toMatchObject({ amount_minor: 115_000, tendered_minor: 12_000_000, tender_confirmed: true });
+  });
+
   it('[frame RemovePaymentShiftClosed] SHIFT_NOT_OPEN payment_shift_closed: its warning and OK only', async () => {
     const s = setup({ views: [paidBill()], answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'payment_shift_closed' } } }] });
     const v = await show(s);
