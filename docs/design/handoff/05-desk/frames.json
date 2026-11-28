@@ -1,0 +1,498 @@
+[
+ {
+  "stem": "DeskEmpty",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "empty",
+  "title": "Nothing to pay"
+ },
+ {
+  "stem": "DeskHome",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "normal",
+  "title": "Queue, no bill picked"
+ },
+ {
+  "stem": "DeskBill",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "normal",
+  "title": "Bill open · cash or card?"
+ },
+ {
+  "stem": "DeskPayCash",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "normal",
+  "title": "Cash · notes · live change"
+ },
+ {
+  "stem": "DeskPayCashShort",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "error",
+  "title": "Customer gave too little"
+ },
+ {
+  "stem": "DeskPaid",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "normal",
+  "title": "Paid · change to give · next bill"
+ },
+ {
+  "stem": "DeskPrintFailed",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "error",
+  "title": "Paid, receipt did not print"
+ },
+ {
+  "stem": "DeskPayCard",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "normal",
+  "title": "Card · on the machine · approval code"
+ },
+ {
+  "stem": "DeskCardBadCode",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "error",
+  "title": "Approval code too short"
+ },
+ {
+  "stem": "DeskCardBusy",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "waiting",
+  "title": "One card machine, already with T9"
+ },
+ {
+  "stem": "DeskBlocked",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "error",
+  "title": "Can’t close: void waiting"
+ },
+ {
+  "stem": "DeskTotalChanged",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "error",
+  "title": "Bill changed while paying"
+ },
+ {
+  "stem": "DeskRush",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "rush",
+  "title": "25 bills waiting · dense rail"
+ },
+ {
+  "stem": "DeskSearch",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "normal",
+  "title": "Type to find: “7”"
+ },
+ {
+  "stem": "DeskOffline",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "offline",
+  "title": "Hub offline · no money taken"
+ },
+ {
+  "stem": "DeskError",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "error",
+  "title": "Bills didn’t load · payment refused"
+ },
+ {
+  "stem": "DeskNoShift",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "empty",
+  "title": "No shift: the desk opens it"
+ },
+ {
+  "stem": "DeskNoDay",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Desk",
+  "state": "empty",
+  "title": "Day not started"
+ },
+ {
+  "stem": "DeskUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Desk",
+  "state": "urdu",
+  "title": "Cash pay · Urdu RTL"
+ },
+ {
+  "stem": "DeskRushUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Desk",
+  "state": "urdu",
+  "title": "Rush · Urdu RTL"
+ },
+ {
+  "stem": "DeskCardUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Desk",
+  "state": "urdu",
+  "title": "Card · Urdu RTL"
+ },
+ {
+  "stem": "TabletDesk",
+  "device": "tablet",
+  "lang": "en",
+  "group": "Devices",
+  "state": "normal",
+  "title": "Tablet: queue + bill, pay as a sheet"
+ },
+ {
+  "stem": "TabletPayAtTable",
+  "device": "tablet",
+  "lang": "en",
+  "group": "Devices",
+  "state": "normal",
+  "title": "Order taker pays T7 at the table"
+ },
+ {
+  "stem": "SplitSheet",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Split: equal, one tap per count"
+ },
+ {
+  "stem": "SplitItems",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "error",
+  "title": "Split by items · not all placed"
+ },
+ {
+  "stem": "SplitPay",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Split 3 ways · person 2 by card"
+ },
+ {
+  "stem": "SplitUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Flows",
+  "state": "urdu",
+  "title": "Split pay · Urdu RTL"
+ },
+ {
+  "stem": "DiscountSheet",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Round-off in one tap, or ask a manager"
+ },
+ {
+  "stem": "DiscountWaiting",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "waiting",
+  "title": "Discount asked · bill steps aside · next bill opens"
+ },
+ {
+  "stem": "DiscountApproved",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Approved on the manager’s phone · back on top"
+ },
+ {
+  "stem": "DiscountUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Flows",
+  "state": "urdu",
+  "title": "Discount · Urdu RTL"
+ },
+ {
+  "stem": "PaidToday",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Paid today: find, print again, reopen, return"
+ },
+ {
+  "stem": "PaidTodaySearch",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Paid today · search by bill no."
+ },
+ {
+  "stem": "ReopenSheet",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "waiting",
+  "title": "Reopen: reason → manager approves on phone"
+ },
+ {
+  "stem": "ReopenGiveBack",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Reopened · item off · give money back"
+ },
+ {
+  "stem": "MixedPay",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Part card, part cash on one bill"
+ },
+ {
+  "stem": "FixCardCode",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "error",
+  "title": "Fix a wrong card code before close"
+ },
+ {
+  "stem": "PettySheet",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Petty cash: ice in 3 taps"
+ },
+ {
+  "stem": "PettyWaiting",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "waiting",
+  "title": "Petty over the limit · manager approves"
+ },
+ {
+  "stem": "DrawerOpen",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Open drawer without a sale"
+ },
+ {
+  "stem": "ShiftClose",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Close shift: count by note, blind"
+ },
+ {
+  "stem": "ShiftCloseResult",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "error",
+  "title": "Cash difference · reason required"
+ },
+ {
+  "stem": "ShiftCloseUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Flows",
+  "state": "urdu",
+  "title": "Close shift · Urdu RTL"
+ },
+ {
+  "stem": "ShiftHandover",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Hand over the drawer mid-rush"
+ },
+ {
+  "stem": "RiderSettle",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "normal",
+  "title": "Rider back with cash for 6 orders"
+ },
+ {
+  "stem": "CardDeclinedCheck",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "error",
+  "title": "“Declined” asks about the slip first"
+ },
+ {
+  "stem": "DeskPaidElsewhere",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Flows",
+  "state": "error",
+  "title": "Another desk already took this bill"
+ },
+ {
+  "stem": "ManagerHome",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Manager",
+  "state": "normal",
+  "title": "Manager tools: work above, end of day apart"
+ },
+ {
+  "stem": "TodaySoFar",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Manager",
+  "state": "normal",
+  "title": "Today so far (was “X report”)"
+ },
+ {
+  "stem": "ClosedDays",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Manager",
+  "state": "normal",
+  "title": "Closed days (was “Z reports”)"
+ },
+ {
+  "stem": "MoneyTrail",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Manager",
+  "state": "normal",
+  "title": "Money trail: who gave what, from which device"
+ },
+ {
+  "stem": "DayCloseChecklist",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Manager",
+  "state": "error",
+  "title": "Close the day: every blocker at once"
+ },
+ {
+  "stem": "DayCloseReady",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Manager",
+  "state": "normal",
+  "title": "All green · confirm closing"
+ },
+ {
+  "stem": "DayCloseDone",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Manager",
+  "state": "normal",
+  "title": "Day closed · report printing"
+ },
+ {
+  "stem": "DayCloseUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Manager",
+  "state": "urdu",
+  "title": "Close the day · Urdu RTL"
+ },
+ {
+  "stem": "ManagerHomeUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Manager",
+  "state": "urdu",
+  "title": "Manager tools · Urdu RTL"
+ },
+ {
+  "stem": "ManagerOffline",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Manager",
+  "state": "offline",
+  "title": "Manager tools · hub offline"
+ },
+ {
+  "stem": "PhoneApprove",
+  "device": "phone",
+  "lang": "en",
+  "group": "Devices",
+  "state": "waiting",
+  "title": "Manager’s phone: discount request"
+ },
+ {
+  "stem": "PhoneApprovePin",
+  "device": "phone",
+  "lang": "en",
+  "group": "Devices",
+  "state": "waiting",
+  "title": "Approve with own PIN"
+ },
+ {
+  "stem": "PhoneVariance",
+  "device": "phone",
+  "lang": "en",
+  "group": "Devices",
+  "state": "waiting",
+  "title": "Sign off a cash difference"
+ },
+ {
+  "stem": "PhoneApproveUrdu",
+  "device": "phone",
+  "lang": "ur",
+  "group": "Devices",
+  "state": "urdu",
+  "title": "Phone approval · Urdu RTL"
+ },
+ {
+  "stem": "HostileReview",
+  "device": "sheet",
+  "lang": "en",
+  "group": "Review",
+  "state": "review",
+  "title": "Hostile review: 2 PM, 8 bills, one card machine"
+ }
+]

@@ -1,0 +1,16 @@
+# Tap counts — today vs this design (kiosk 1920×1080)
+
+"Today" is counted from the code on `lane-02b-tk/qa1-final-flat` (`features/billing/*`, see `FEATURES-AUDIT.md`); "after" from the frames. A tap is a touch or click; typing (digits, letters) is counted apart. Counts start with the Cash desk already open (add 1 for the tab from another screen, both before and after).
+
+| # | Journey | Today | After (touch) | After (keyboard) | Saved |
+|---|---|---|---|---|---|
+| 1 | **Dine-in table pays cash**, customer at the counter: "table 7" | 6 taps + 4 digits (row · Cash · Cash given · Add payment · Close bill · Next bill), 3 screen changes, change only after Add | **4** (row · Cash · Rs 10,000 note · Paid), 0 screen changes; next bill = Enter | `7` ⏎ `C` `10000` ⏎ ⏎ | −2 taps, −3 screens, change visible while counting |
+| 2 | **Takeaway pay-at-pickup, card + code** | 6 + ref (row · Card · ref field · Add · Close · Next) | **3** + 6 digits (row · Card · Paid) | `57` ⏎ `K` code ⏎ | −3; the cash queue keeps moving while the machine is out |
+| 3 | **Table splits 3 ways, cash + card + cash** | ≈18 + digits + ref (row · Split · Equal · + · Save · 3 × [mode · field · Add · Close] · Next); middle changes in toasts | **12** (row · Split · 3 · Split into 3 · [Cash · note · Paid] · [Card · Paid] · [Cash · note · Paid]) + code | `S` `3` ⏎ then per person `C`/`K` amount ⏎ | −6; every person's change shown, last person takes the remainder |
+| 4 | **Discount needing a manager** | cashier ≈4 + digits, then the bill (and often the cashier) waits; manager: inbox item that does nothing (audit) | cashier **4** + digits (Discount · Percent · reason · Ask) and moves on to the next bill; manager **2 + PIN** on own phone (Approve · PIN) | `R` for round-off | 0 idle time; round-off **2** taps with no manager when the owner sets a limit (G-9) |
+| 5 | **Shift close with a cash difference** | ≈4 (shift icon · My shift · counted field · Count and close) + **a calculator off-screen**, reason optional | ≈**10** (My shift · 7 note rows · Count done · reason · Close) + digits, no calculator | Tab through rows, digits, ⏎ | more taps, but no off-screen maths and a reason for the owner |
+| S | **Start of day** (open shift; day already started by a manager) | Cash desk: no prompt; find My shift (≈2) · float · Open = ≈3 | **2** (Rs 5,000 chip · Open shift) on the desk itself | `5000` ⏎ | −1, and impossible to miss |
+| E | **End of day** (1 open shift, 1 difference, 3 unpaid orders) | Manager tools · Close day · Close → blocked → fix (other screen) → back → Close → blocked … ≈ 12+ across 3–4 tries | Manager tools · Close the day… · Close this shift (count) · Carry to tomorrow · reason · Carry · (difference answered on phone) · type CLOSE · Close day ≈ **8** + typing, one screen | — | −4+, no guessing |
+| 6 | **Reprint a receipt for a paid bill** | not possible after leaving the bill | **3** (Paid today · row · Print again) | `/` `419` ⏎ `P` | from impossible to 3 |
+| 7 | **Ice from the market (petty cash Rs 400)** | ≈6 (person menu · My shift · Petty · kind · category · amount · Save) | **3** + digits (Petty cash · Ice · Take out) | — | −3 |
+| 8 | **Rider back with cash for 6 orders** | not possible | **2** + amount (rider · Settle) | — | from impossible to 2 |
