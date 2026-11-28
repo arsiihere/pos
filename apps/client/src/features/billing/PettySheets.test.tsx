@@ -44,6 +44,7 @@ function view(over: Partial<ShiftView> = {}): ShiftView {
 const ROSTER = { staff: [
   { staff_id: 'S-ALI', display_name: 'Ali', locked_until: null },
   { staff_id: 'S-BILAL', display_name: 'Bilal', locked_until: null },
+  { staff_id: 'S-SANA', display_name: 'Sana', locked_until: null },
 ], active_session: null };
 
 function setup(o: { answers?: Answer[]; views?: Answer[]; grant?: 'allowed' | 'requires_approval' | null; limit?: number } = {}) {
@@ -165,6 +166,21 @@ describe('[05 §8 Petty cash, §6.20] record (frames Petty, PettyAdvance)', () =
     v.click(primary(v));
     await flush();
     expect(s.command.mock.calls[0]![1]).toEqual({ kind: 'advance', amount_minor: 100_000, category_id: 'staff_advance', advance_staff_id: 'S-ALI' });
+  });
+
+  it('[05 v1.0.40 DG-1, DG-2] an advance never offers the signed-in person, and always asks a manager (under the limit too)', async () => {
+    const s = setup();
+    const v = await sheet(s);
+    v.click(seg(v, 'Advance'));
+    await flush();
+    expect(chip(v, 'Sana')).toBeUndefined();
+    expect(chip(v, 'Ali')).toBeDefined();
+    expect(v.text()).toContain('Every advance needs a manager’s approval');
+    typeIn(field(v, 'Amount'), '100');
+    v.click(chip(v, 'Staff advance'));
+    v.click(chip(v, 'Ali'));
+    await flush();
+    expect(primary(v).textContent).toContain('Ask for approval');
   });
 
   it('Other needs a note (frame: "Write why (needed for Other)"); a cash in sends kind in', async () => {
@@ -306,8 +322,8 @@ describe('[05 §8 Petty cash, §6.20 Settle] settle an advance (frames PettyAdva
     return m;
   }
 
-  it('the two typed amounts only (no running sum); SettlePettyAdvance; done', async () => {
-    const s = setup({ answers: [{ ok: true, data: { entry_id: 'P2', shift_id: 'SH1' } }] });
+  it('the two typed amounts only (no running sum); SettlePettyAdvance; ⚠️ 05 v1.0.40 DG-3: it waits for a manager; done', async () => {
+    const s = setup({ answers: [{ ok: true, data: { entry_id: 'P2', pending: { alert_id: 'A1' } } }] });
     let done = 0;
     const v = await settle(s, { done: () => done++ });
     expect(v.container.querySelector('.dlg__t h2')?.textContent).toBe('Settle advance');
@@ -321,12 +337,12 @@ describe('[05 §8 Petty cash, §6.20 Settle] settle an advance (frames PettyAdva
     v.click(primary(v));
     await flush();
     expect(s.command.mock.calls[0]!.slice(0, 2)).toEqual(['SettlePettyAdvance', { entry_id: 'P2', spent_minor: 80_000, returned_minor: 20_000 }]);
-    expect(s.shown).toEqual(['Advance settled']);
+    expect(s.shown).toEqual(['Sent — waiting for a manager to approve the settle']);
     expect(done).toBe(1);
   });
 
   it('[D32] a lost settle reply: the resend carries the same command_id', async () => {
-    const s = setup({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: { entry_id: 'P2', shift_id: 'SH1' } }] });
+    const s = setup({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: { entry_id: 'P2', pending: { alert_id: 'A1' } } }] });
     const v = await settle(s);
     typeIn(field(v, 'Spent'), '1,000');
     typeIn(field(v, 'Returned'), '0');

@@ -1545,6 +1545,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
             row={sheetRow}
             canAnswer={'can_answer' in sheetRow ? sheetRow.can_answer : sheetRow.set === 'answerer' && (sheetRow.answers?.length ?? 0) > 0}
             access={deviceView?.access}
+            deviceId={device.id}
             me={{ staffId: me.staffId, name: me.name }}
             sender={sender}
             link={conn}

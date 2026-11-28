@@ -290,10 +290,10 @@ export interface RecordPettyCashResult {
   pending?: { alert_id: string };
 }
 
-/** §6.20 SettlePettyAdvance */
+/** §6.20 SettlePettyAdvance; ⚠️ 05 v1.0.40 DG-3 (D-1): always a `petty_settle` request, settled on its approval. */
 export interface SettlePettyAdvanceResult {
   entry_id: string;
-  shift_id: string;
+  pending: { alert_id: string };
 }
 
 // ---- 05-2 reports (task 42): §6.26 / §6.27 as the hub returns them (apps/hub/src/billing/queries/reports.ts,

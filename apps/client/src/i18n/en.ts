@@ -1735,6 +1735,8 @@ export const en = {
   'alerts.screen.manager': 'Manager tools',
   // 05a §8 (D-2): no "Approve here"; an everyone device cannot answer a money card; the downgraded request's text
   'answer.approve_on_listed': 'Approve on a listed device',
+  // ⚠️ 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1): an `answer_elsewhere` kind on the device it was raised on
+  'answer.approve_elsewhere': 'Approve this on your own phone or tablet',
   'answer.confirm_on_phone': 'Confirm on your phone',
   // 05a §8 C-1: the tab under the person was taken off this device
   'shell.tab_removed': 'This screen was taken off this device',
@@ -3475,6 +3477,9 @@ export const en = {
   'billing.variance_help': 'A shift whose count differs by more than this needs a sign-off.',
   'billing.petty': 'Petty cash limit',
   'billing.petty_help': 'The most one petty cash payment can be.',
+  // ⚠️ 05 v1.0.40 DG-4 (owner 2026-11-29 DESK-QA, D-1)
+  'billing.advance_cap': 'Daily advance limit per person',
+  'billing.advance_cap_help': 'All advances to one person in a business day, added up. Leave blank for Rs 5,000. Every advance also needs a manager.',
   'billing.open_bill': 'Flag a bill left open for',
   'billing.open_bill_help': 'Minutes.',
   'billing.receipt': 'Receipt',
@@ -3828,6 +3833,10 @@ export const en = {
   'errors.Z_REPORT_NOT_FOUND': "This Z report can't be found",
   'errors.PETTY_ADVANCE_SETTLED': 'Already settled',
   'errors.PETTY_SETTLE_MISMATCH': 'Spent and returned must add up to {amount}',
+  // ⚠️ 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, D-1; DG-1, DG-3, DG-4)
+  'errors.PETTY_ADVANCE_SELF': "You can't give an advance to yourself",
+  'errors.PETTY_ADVANCE_CAP': 'Over the daily advance limit of {cap} — {left} left today for this person',
+  'errors.PETTY_SETTLE_PENDING': 'This settle is already waiting for a manager',
   'errors.DAY_CLOSE_BLOCKED.shift_open': '{count} shifts are still open — close them first',
   'errors.DAY_CLOSE_BLOCKED.shift_open_one': '1 shift is still open — close it first',
   // ⚠️ 05 v1.0.37 §3.13 (QA-R2 BUG-11): the list is one row per bill
@@ -3840,6 +3849,10 @@ export const en = {
   'alert.petty_cash.name': 'Petty cash',
   'alert.petty_cash.card': 'Petty cash · {amount} · {reason}',
   'alert.petty_cash.lock': 'Petty cash · {requester}',
+  // ⚠️ 05 v1.0.40 DG-3, 01d v1.3.12 DN-3
+  'alert.petty_settle.name': 'Settle advance',
+  'alert.petty_settle.card': 'Settle advance · spent {amount}',
+  'alert.petty_settle.lock': 'Settle advance · {requester}',
   'alert.shift_variance.name': 'Shift variance',
   'alert.shift_variance.card': 'Shift variance · {requester} · {amount}',
   'alert.shift_variance.lock': 'Shift variance · {requester}',
@@ -3978,6 +3991,9 @@ export const en = {
   'billing.petty.enter_spent': 'Type what was spent',
   'billing.petty.enter_returned': 'Type what came back',
   'billing.petty.settled': 'Advance settled',
+  // ⚠️ 05 v1.0.40 DG-2 / DG-3 (D-1): advances and settles always wait for a manager
+  'billing.petty.settle_waiting': 'Sent — waiting for a manager to approve the settle',
+  'billing.petty.advance_needs_manager': 'Every advance needs a manager’s approval',
   'billing.petty.limit_over': 'Over the {limit} limit — a manager approves it',
   'billing.petty.waiting_screen': 'Petty cash waiting for a manager · {line}',
   'billing.petty.not_pending': 'That request was already answered or closed — see your inbox',
