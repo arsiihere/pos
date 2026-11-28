@@ -287,7 +287,8 @@ describe('[02b v1.0.33 QR3-5] Running late banner', () => {
     const abn = m.container.querySelector('.abn[data-alert="S1"]')!;
     expect(abn.querySelector('.ac__title .tcode')?.textContent).toBe('#57');
     expect(abn.querySelector('.ac__title')?.textContent).toContain('Running late');
-    expect(abn.querySelector('.ac__det')?.textContent).toBe('about 7 min late · Naan ×2 · Chicken Karahi ×1');
+    // ⚠️ 02b v1.0.34 QR4-7: the count first ("2× Naan")
+    expect(abn.querySelector('.ac__det')?.textContent).toBe('about 7 min late · 2× Naan · 1× Chicken Karahi');
   });
 
   it('a dine-in slip keeps its table and adds how late and the items', () => {
@@ -296,6 +297,37 @@ describe('[02b v1.0.33 QR3-5] Running late banner', () => {
     m.render(<Banners banners={[{ ...s, card: { ...s.card!, table_code: '12' } }]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
     const abn = m.container.querySelector('.abn[data-alert="S1"]')!;
     expect(abn.querySelector('.ac__title .tcode')?.textContent).toBe('T12');
-    expect(abn.querySelector('.ac__det')?.textContent).toBe('about 7 min late · Naan ×2 · Chicken Karahi ×1');
+    // ⚠️ 02b v1.0.34 QR4-7: the count first ("2× Naan")
+    expect(abn.querySelector('.ac__det')?.textContent).toBe('about 7 min late · 2× Naan · 1× Chicken Karahi');
+  });
+});
+
+// ⚠️ 02b v1.0.34 QR4-7, 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): items grouped "4× Naan"; one Running late
+// banner at a time, the others counted into "{n} more new"
+describe('[02b v1.0.34 QR4-7; 01d v1.3.11 #129] Running late: grouped items, one at a time', () => {
+  const slip = (alert_id: string, raised_at: number, lines: Array<{ name: string; quantity: number }>) =>
+    row({
+      alert_id,
+      kind: 'slip_warning',
+      family: 'action',
+      raised_at,
+      lock: { kind_label_key: 'alert.slip_warning.lock', table_code: '12', point_code: null, requester_name: null },
+      card: { kind_label_key: 'alert.slip_warning.card', table_code: '12', point_code: null, requester_name: null, device_name: null, details: { minutes_late: 3, lines: lines.map((l) => ({ ...l, state: 'cooking' })) } },
+    });
+
+  it('the same item\'s lines are summed with the count first', () => {
+    m = mount();
+    m.render(<Banners banners={[slip('S1', NOW, [{ name: 'Naan', quantity: 1 }, { name: 'Naan', quantity: 3 }, { name: 'Chicken Karahi', quantity: 1 }])]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect(m.container.querySelector('.abn[data-alert="S1"] .ac__det')?.textContent).toBe('about 3 min late · 4× Naan · 1× Chicken Karahi');
+  });
+
+  it('three open Running late rows: the newest shows, "2 more new"; another kind keeps its slot', () => {
+    m = mount();
+    const other = row({ alert_id: 'X', raised_at: NOW - 5 });
+    m.render(
+      <Banners banners={[slip('S3', NOW, [{ name: 'Naan', quantity: 1 }]), slip('S2', NOW - 1, [{ name: 'Naan', quantity: 1 }]), other, slip('S1', NOW - 9, [{ name: 'Naan', quantity: 1 }])]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />,
+    );
+    expect([...m.container.querySelectorAll('.abn')].map((e) => e.getAttribute('data-alert'))).toEqual(['S3', 'X']);
+    expect(m.container.querySelector('.abn__more')?.textContent).toContain('2 more new');
   });
 });
