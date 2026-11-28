@@ -141,6 +141,8 @@ export type T1Request =
   | { kind: 'sessionIdle'; device_id: string; ms: number }
   /** ⚠️ QA-R4: the device's newest staff session — ended or not, and why */
   | { kind: 'sessionOf'; device_id: string }
+  /** the engine's view of a line (a failed pull explains itself) */
+  | { kind: 'lineInfo'; order_item_id: string }
   | { kind: 'orderTypes'; points: Record<string, Array<'dine_in' | 'takeaway' | 'parking'> | null> }
   /** ⚠️ 02b-TK L-CLIENT-5 (03a PK-1, PK-5): the engine's current plan of an order (t1-support `hubPlan`) */
   | { kind: 'plan'; order_id: string };
@@ -238,6 +240,13 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
       case 'sessionOf': {
         const row = hub.deps.db.prepare(`SELECT ended_at, end_reason FROM staff_sessions WHERE device_id = ? AND kind = 'staff' ORDER BY started_at DESC LIMIT 1`).get(req.device_id) as { ended_at: number | null; end_reason: string | null } | undefined;
         return row ?? { ended_at: null, end_reason: 'none' };
+      }
+      case 'lineInfo': {
+        const state = hub.deps.state.get() as EngineState;
+        const l = state.lines[req.order_item_id];
+        if (l === undefined) return { missing: true, now: hub.clock.branchNow() };
+        const o = state.orders[l.order_id];
+        return { now: hub.clock.branchNow(), stage: l.stage, fired_at: l.fired_at, fire_ms: l.fire_ms, deadline_ms: l.deadline_ms, max_early_ms: l.max_early_ms, booked: l.booked, awaiting: o?.awaiting ?? null, station: l.station_id };
       }
       case 'jobsMark':
         return { mark: (hub.deps.db.prepare('SELECT COALESCE(MAX(rowid), 0) FROM print_jobs').pluck().get() as number) };
