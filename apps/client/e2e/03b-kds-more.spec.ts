@@ -11,8 +11,11 @@ import { apiSession, runId } from './t1-support';
 
 test('[03b §3.2, §3.3, §6.4; BUG-14] Give me more: the pulled line shows in Now live, no reload', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'kiosk', 'one run is enough: the KDS at 1920');
-  // QA-R4 A-2: the Dessert station's Now left by earlier specs (and the other viewport project) is cleared first
+  // QA-R4 A-2: the Dessert station's lines left by earlier specs (and the other viewport project) are cleared first,
+  // and the Naan station's too — under the pinned clock its piled-up planned Naan push this order's sync target (and so
+  // the Kheer's planned fire) past the Kheer's early window
   await clearStation(KITCHEN.kheer.station_id);
+  await clearStation(KITCHEN.naan.station_id);
   await pairKdsScreen(page, request, KITCHEN.kheer.station_id, 'en');
   const api = await apiSession(request, 'S_OWNER');
   try {
