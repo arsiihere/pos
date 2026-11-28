@@ -141,3 +141,4 @@ Recorded in 02b v1.0.34 rows QR4-1 – QR4-9, 03b v1.0.22 P4-1 – P4-6, 01b v1.
 | UX-11 | The queued "Takeaway sent · N" card hides after 8 s and sits where the takeaway toast sits (never over Send). | 02b QR4-5 |
 | UX-12 | Close-day not-paid rows: name (masked without `view-customer-contact`), Due / Udhaar, "from {date}" for a carried bill. | 02b QR4-6 (05 §8 side to record) |
 | UX-13 | The owner app opens on the remembered branch when it is still valid (no "Which branch?"). | 01b v1.15 R4-2 (01a QS-2 side) |
+| B12 | Cash desk: a keyboard Send (F8 / F9) clears and leaves the item search, so the next "/" focuses it; five keyboard orders in a row → five tokens. | 02b QR4-10 |
