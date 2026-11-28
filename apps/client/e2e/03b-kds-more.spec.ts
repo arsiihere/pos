@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { KITCHEN } from './02b-support';
 import { pairKdsScreen } from './03b-support';
-import { clearStation } from './ipc';
+import { askT1, clearStation } from './ipc';
 import { apiSession, runId } from './t1-support';
 
 // BUG-14 (03b v1.0.16 §3.2 Give me more, §3.3 Now / Next, §6.4 GiveMeMore; 03a pullEarly): on the kitchen screen, Give
@@ -33,11 +33,16 @@ test('[03b §3.2, §3.3, §6.4; BUG-14] Give me more: the pulled line shows in N
     // the Kheer waits for its sync group: planned (Next / Later), not in Now
     await expect(page.locator('.knx')).toContainText(/Later: [1-9]|Next [1-9]/, { timeout: 10_000 });
     await expect(page.locator(`section.ksec article.kl[data-id="${kheer}"]`)).toHaveCount(0);
+    // QA-R4 A-2: on the pinned clock a whole run's kitchen load can plan the Kheer past its early window (the hub is
+    // right to say "nothing to pull" then): the hub clock moves to the window's edge first
+    const info0 = await askT1<{ now: number; deadline_ms: number; max_early_ms: number }>({ kind: 'lineInfo', order_item_id: kheer });
+    const gap = info0.deadline_ms - info0.max_early_ms - info0.now;
+    if (gap > 0) await askT1({ kind: 'advance', ms: gap + 1_000 });
     const more = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/give-me-more'));
     await page.getByRole('button', { name: 'Give me more' }).click();
     const answer = (await (await more).json()) as { data: { result: { pulled: string[] | null } } };
     const pulled = answer.data.result.pulled;
-    expect(pulled, 'something to pull').not.toBeNull();
+    expect(pulled, `something to pull: ${JSON.stringify(pulled === null ? await askT1({ kind: 'lineInfo', order_item_id: kheer }) : null)}`).not.toBeNull();
     // every pulled line joins Now and leaves Next, live
     for (const id of pulled!) {
       await expect(page.locator(`section.ksec article.kl[data-id="${id}"]`), `${id} in Now`).toBeVisible({ timeout: 5_000 });
