@@ -340,3 +340,27 @@
 .fr--tablet .dk-method .lab { font-size: 16px; gap: 6px; }
 .fr--tablet .dk-method .tk-kbd, .fr--tablet .tk-kbd { display: none; }
 .fr--tablet .dk-tip { font-size: 14px; }
+
+/* 29 Nov: three methods (cash · card · QR / wallet) */
+.dk-how--3 { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.dk-how--3 .dk-method { min-height: 112px; padding: 12px 14px; }
+.dk-how--3 .dk-method .money { font-size: 30px; }
+.dk-how--3 .dk-method .lab { font-size: 18px; gap: 8px; }
+.dk-how--3 .dk-method--compact { min-height: 64px; padding: 8px 12px; flex-direction: column; align-items: flex-start; gap: 4px; }
+.dk-how--3 .dk-method--compact .money { font-size: 22px; margin-inline-start: 0; }
+.fr--tablet .dk-how--3 .dk-method--compact .money { font-size: 18px; }
+.dk-qrbox { display: flex; gap: 16px; align-items: center; padding: 14px 16px; border-radius: 18px; background: var(--chrome); color: var(--on-chrome); }
+.dk-qrbox .qr { background: #fff; padding: 8px; border-radius: 10px; flex: none; display: grid; }
+.dk-qrbox b { display: block; font-size: 18px; }
+.dk-qrbox small { display: block; font-size: 15px; color: var(--on-chrome-muted); font-weight: 600; }
+.dk-qrbox .money { font: 800 34px/1.1 var(--font-sans); display: block; }
+.dk-scanflash { position: absolute; z-index: 40; bottom: 24px; inset-inline-start: 560px; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 14px; background: var(--ok-fill); color: #fff; font-weight: 800; font-size: 18px; box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / .2)); }
+.dk-flag { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 8px; background: var(--danger-tint); color: var(--danger); font-size: 13px; font-weight: 800; white-space: nowrap; }
+
+.dk-main .dk-check { min-height: 58px; padding: 6px 14px; }
+.dk-main .dk-check__ic { width: 36px; height: 36px; }
+.dk-main .dk-check b { font-size: 17px; }
+.dk-main .dk-check small { font-size: 14px; }
+.dk-main .dk-sub div { min-height: 42px; }
+.dk-main .dk-sub .tk-btn { min-height: 40px !important; }
+.dk-sub__inline .money { margin-inline-start: 8px !important; }

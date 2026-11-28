@@ -129,3 +129,17 @@ Owner-control items in the same pilot (felt by the owner, not slowing the cashie
 Pilot only with an owner ruling: static QR on the customer display **with** the to-verify list (O6 + O7, as a pair), cashier discount limit (O14 / rank 20), tips (O19), receipt-on-ask (O10 / rank 19, also needs PRA).
 
 Later: table QR bill (O9), owner live view and day-close push from the cloud (O16, O17), footer marketing QR (O11), regular customer (O20), split by seat (O21), discount caps and staff meals (rest of O14), SMS auto-match (rest of O7), delivery (rank 21) until its spec exists.
+
+## Owner answers — 29 Nov 2026 (binding for this design)
+
+| # | Ruling | Effect on the design |
+|---|---|---|
+| OA-1 | **Static QR: YES for the pilot, only together with the to-verify list (O7).** Every Easypaisa / JazzCash / bank / Raast payment taken on a static QR lands in **To verify** with reference + amount; a manager ticks it off at shift end. Replaces the "Raast parked" rule (02b-TK OR-3, 05c §13) **for manual static-QR payments only**; Paymob SoftPOS and integrated Raast stay parked. | Third pay method **QR / wallet** on the desk; the customer display shows the owner's static QR + exact amount; Paid puts the payment in To verify; shift close and day close show what is still unverified. GAPS G-20 – G-23. |
+| OA-2 | **Card settlement check: once a day per machine, at day close.** | A day-close checklist row: "Card machine settlement" — type the machine's total, the difference is shown and logged. GAPS G-24. |
+| OA-3 | **Numpad mode asks cash or card first** (`/` = cash, `*` = card). | Keys on the desk; legend updated. |
+| OA-4 | **No marketing QR on the fiscal receipt**; later on the check bill or token slip. | Slips: the receipt's only QR is PRA's. Later item. |
+| OA-5 | **Owner live view / day-close summary to the phone: later (cloud).** Pilot = Manager tools on the owner's listed phone + the printed day report. | No new frame; O16 / O17 stay later. |
+| OA-6 | **Tips: NO** — not wanted at all. | O19 dropped. |
+| OA-7 | **Cashier discount limit: ZERO** — every discount needs a manager. Reason presets stay; no cashier allowance. | Round-off stays as a one-tap preset, but it goes to a manager like any discount. GAPS G-9 closed as "not needed". |
+| OA-8 | **"Receipt chahiye?": NO for now** — every bill prints in the pilot; paperless later once PRA's rule is confirmed. | Receipt prints on every Paid. O10 / rank 19 later. |
+| OA-9 | **Pilot set approved**: merged ranks 1–10 + owner control (blind note-count close, money trail with suspicious-activity flags, day-close checklist with card settlement, cash-drop prompt). | Phase 4 continues with these. |

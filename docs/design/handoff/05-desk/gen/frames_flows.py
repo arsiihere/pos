@@ -78,9 +78,9 @@ def split_ur():
 
 
 # ------------------------------------------------------------------ discount + approval
-def disc_body(limit_ok=True):
+def disc_body(limit_ok=False):
     sub = t('disc.round_sub', n=rs(24)) if limit_ok else t('disc.round_sub_ask', n=rs(24))
-    return (f'<div class="dk-round">{ico("percent")}<div><b>{t("disc.round", n=rs(6600))}</b><small class="muted" style="display:block; font-weight:600">{sub}</small></div><button class="tk-btn tk-btn--lg tk-btn--ok">{t("disc.apply")} {kbd("R")}</button></div>'
+    return (f'<div class="dk-round">{ico("percent")}<div><b>{t("disc.round", n=rs(6600))}</b><small class="muted" style="display:block; font-weight:600">{sub}</small></div><button class="tk-btn tk-btn--lg tk-btn--ok">{ico("shield")}{t("disc.ask_short")} {kbd("R")}</button></div>'
             + f'<div class="tk-sec">{t("disc.or")}</div>'
             + seg_local([('amt', t('disc.amount')), ('pct', t('disc.percent'))], 'pct')
             + f'<div class="dk-in is-focus" style="min-height:72px"><span>{t("disc.percent")}</span><b class="money" dir="ltr" style="margin-inline-start:auto; font:800 34px/1 var(--font-sans)">10 %</b><span class="muted" dir="ltr" style="font-weight:700">− Rs 571</span></div>'
@@ -139,7 +139,7 @@ def paid_rows(sel='T7', reopened=False):
 
 
 def paid_panel():
-    acts = (f'<button class="tk-btn tk-btn--xl tk-btn--block">{ico("print")}{t("paid.reprint")} {kbd("P")}</button>'
+    acts = (f'<button class="tk-btn tk-btn--xl tk-btn--block">{ico("print")}{t("paid.duplicate", n=num(2))} {kbd("P")}</button>'
             f'<button class="tk-btn tk-btn--lg tk-btn--block">{ico("undo")}{t("paid.return")}<span class="tk-chip tk-chip--warn" style="height:24px; font-size:13px">{ico("shield")}</span></button>'
             f'<button class="tk-btn tk-btn--lg tk-btn--block">{ico("repeat")}{t("paid.reopen")}<span class="tk-chip tk-chip--warn" style="height:24px; font-size:13px">{ico("shield")}</span></button>'
             f'<button class="tk-btn tk-btn--lg tk-btn--block">{ico("eye")}{t("bill.more.screen")}</button>')
@@ -265,7 +265,8 @@ def counted():
 
 def shift_side(show_cash=False):
     rows = [(t('shift.card'), money(48200)), (t('shift.cash'), money(counted() + 550) if show_cash else f'<span class="muted" style="margin-inline-start:auto; font-weight:700">{t("desk.take.cash_hidden")}</span>'),
-            (t('shift.petty'), money(-400)), (t('shift.advances'), money(1000))]
+            (t('shift.petty'), money(-400)), (t('shift.advances'), money(1000)),
+            (t('ver.shift'), chip(t('ver.total', n=num(3), m=rs(8420)), 'warn', 'qr'))]
     return f'<div class="dk-card"><h2>{ico("cash")}{t("shift.takings")}</h2>' + ''.join(f'<div class="dk-kv">{a}{b}</div>' for a, b in rows) + '</div>'
 
 

@@ -14,3 +14,8 @@
 | 6 | **Reprint a receipt for a paid bill** | not possible after leaving the bill | **3** (Paid today · row · Print again) | `/` `419` ⏎ `P` | from impossible to 3 |
 | 7 | **Ice from the market (petty cash Rs 400)** | ≈6 (person menu · My shift · Petty · kind · category · amount · Save) | **3** + digits (Petty cash · Ice · Take out) | — | −3 |
 | 8 | **Rider back with cash for 6 orders** | not possible | **2** + amount (rider · Settle) | — | from impossible to 2 |
+| 9 | **Customer pays by wallet on the static QR** (OA-1) | not possible (card machine or cash only) | **3** + reference (row · QR · Paid); the manager ticks it later (1 tap each) | `7` ⏎ `−` ref ⏎ | no card-machine queue for wallet payers |
+| 10 | **Customer shows the check bill at the counter** (scan-to-open, O1) | find the row by eye, tap (1) | **0** (scan) | scan | ≈3–5 s per bill in a rush |
+| 11 | **Cash drop when the drawer is over the limit** (O13) | not prompted; petty cash at best | **3** + amount (Cash drop · Rs 50,000 chip · Drop) + manager on phone | — | logged, blind count kept |
+
+Numpad note (OA-3): journey 1 on a numpad is `7` ⏎ `/` `10000` ⏎ — method first, always.

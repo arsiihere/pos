@@ -1,0 +1,22 @@
+# BEFORE · token slip · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+     |                                |
+     |                                |
+     |                                |
+     |                                |
+     |                                |
+ B...|         Arif Chatkhara         |
+ B22.|        ＴＡＫＥＡ＂ＡＹ        |
+ ....|================================|
+ B...|             TOKEN              |
+ B22.|              １３              |
+ ....|        Aap ka token: 13        |
+ B...|      Ready around 1:40 PM      |
+ ....|--------------------------------|
+ B...|       PAY AT THE COUNTER       |
+ ....|     Paise counter par dein     |
+ ....|--------------------------------|
+ ....|   #13  1:22 PM  28 Nov 2026    |
+     |                                |
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

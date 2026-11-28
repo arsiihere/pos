@@ -1,0 +1,268 @@
+[
+ {
+  "name": "before-receipt",
+  "mm": "80",
+  "kind": "before",
+  "title": "BEFORE \u00b7 receipt (takeaway, cash)",
+  "paper_mm": 144
+ },
+ {
+  "name": "before-receipt",
+  "mm": "58",
+  "kind": "before",
+  "title": "BEFORE \u00b7 receipt (takeaway, cash)",
+  "paper_mm": 144
+ },
+ {
+  "name": "before-check-bill",
+  "mm": "80",
+  "kind": "before",
+  "title": "BEFORE \u00b7 check bill (T7)",
+  "paper_mm": 115
+ },
+ {
+  "name": "before-check-bill",
+  "mm": "58",
+  "kind": "before",
+  "title": "BEFORE \u00b7 check bill (T7)",
+  "paper_mm": 115
+ },
+ {
+  "name": "before-token",
+  "mm": "80",
+  "kind": "before",
+  "title": "BEFORE \u00b7 token slip",
+  "paper_mm": 81
+ },
+ {
+  "name": "before-token",
+  "mm": "58",
+  "kind": "before",
+  "title": "BEFORE \u00b7 token slip",
+  "paper_mm": 81
+ },
+ {
+  "name": "before-kitchen",
+  "mm": "80",
+  "kind": "before",
+  "title": "BEFORE \u00b7 kitchen ticket (takeaway #13)",
+  "paper_mm": 62
+ },
+ {
+  "name": "before-kitchen",
+  "mm": "58",
+  "kind": "before",
+  "title": "BEFORE \u00b7 kitchen ticket (takeaway #13)",
+  "paper_mm": 62
+ },
+ {
+  "name": "receipt-takeaway-cash",
+  "mm": "80",
+  "kind": "after",
+  "title": "Receipt \u00b7 takeaway paid first, cash (same order as BEFORE; token on top = one slip)",
+  "paper_mm": 112
+ },
+ {
+  "name": "receipt-takeaway-cash",
+  "mm": "58",
+  "kind": "after",
+  "title": "Receipt \u00b7 takeaway paid first, cash (same order as BEFORE; token on top = one slip)",
+  "paper_mm": 118
+ },
+ {
+  "name": "receipt-with-logo",
+  "mm": "80",
+  "kind": "after",
+  "title": "Receipt \u00b7 with the optional printer-stored logo",
+  "paper_mm": 136
+ },
+ {
+  "name": "receipt-with-logo",
+  "mm": "58",
+  "kind": "after",
+  "title": "Receipt \u00b7 with the optional printer-stored logo",
+  "paper_mm": 135
+ },
+ {
+  "name": "receipt-cash-dine-in",
+  "mm": "80",
+  "kind": "after",
+  "title": "Receipt \u00b7 dine-in, cash, PRA number + QR",
+  "paper_mm": 116
+ },
+ {
+  "name": "receipt-cash-dine-in",
+  "mm": "58",
+  "kind": "after",
+  "title": "Receipt \u00b7 dine-in, cash, PRA number + QR",
+  "paper_mm": 115
+ },
+ {
+  "name": "receipt-card-takeaway",
+  "mm": "80",
+  "kind": "after",
+  "title": "Receipt \u00b7 takeaway paid first, card (token on top, one slip)",
+  "paper_mm": 115
+ },
+ {
+  "name": "receipt-card-takeaway",
+  "mm": "58",
+  "kind": "after",
+  "title": "Receipt \u00b7 takeaway paid first, card (token on top, one slip)",
+  "paper_mm": 118
+ },
+ {
+  "name": "receipt-pra-pending",
+  "mm": "80",
+  "kind": "after",
+  "title": "Receipt \u00b7 PRA number pending",
+  "paper_mm": 104
+ },
+ {
+  "name": "receipt-pra-pending",
+  "mm": "58",
+  "kind": "after",
+  "title": "Receipt \u00b7 PRA number pending",
+  "paper_mm": 111
+ },
+ {
+  "name": "receipt-duplicate",
+  "mm": "80",
+  "kind": "after",
+  "title": "Receipt \u00b7 reprint = DUPLICATE #n with who and when",
+  "paper_mm": 126
+ },
+ {
+  "name": "receipt-duplicate",
+  "mm": "58",
+  "kind": "after",
+  "title": "Receipt \u00b7 reprint = DUPLICATE #n with who and when",
+  "paper_mm": 125
+ },
+ {
+  "name": "check-bill",
+  "mm": "80",
+  "kind": "after",
+  "title": "Check bill \u00b7 T7 (cash and card totals)",
+  "paper_mm": 82
+ },
+ {
+  "name": "check-bill",
+  "mm": "58",
+  "kind": "after",
+  "title": "Check bill \u00b7 T7 (cash and card totals)",
+  "paper_mm": 82
+ },
+ {
+  "name": "token-pay-at-counter",
+  "mm": "80",
+  "kind": "after",
+  "title": "Token slip \u00b7 pay at counter",
+  "paper_mm": 62
+ },
+ {
+  "name": "token-pay-at-counter",
+  "mm": "58",
+  "kind": "after",
+  "title": "Token slip \u00b7 pay at counter",
+  "paper_mm": 59
+ },
+ {
+  "name": "token-paid",
+  "mm": "80",
+  "kind": "after",
+  "title": "Token slip \u00b7 paid",
+  "paper_mm": 62
+ },
+ {
+  "name": "token-paid",
+  "mm": "58",
+  "kind": "after",
+  "title": "Token slip \u00b7 paid",
+  "paper_mm": 59
+ },
+ {
+  "name": "kitchen-takeaway",
+  "mm": "80",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 takeaway",
+  "paper_mm": 44
+ },
+ {
+  "name": "kitchen-takeaway",
+  "mm": "58",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 takeaway",
+  "paper_mm": 44
+ },
+ {
+  "name": "kitchen-dine-in",
+  "mm": "80",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 dine-in",
+  "paper_mm": 58
+ },
+ {
+  "name": "kitchen-dine-in",
+  "mm": "58",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 dine-in",
+  "paper_mm": 61
+ },
+ {
+  "name": "kitchen-dine-in-first",
+  "mm": "80",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 FIRST (table eating)",
+  "paper_mm": 34
+ },
+ {
+  "name": "kitchen-dine-in-first",
+  "mm": "58",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 FIRST (table eating)",
+  "paper_mm": 34
+ },
+ {
+  "name": "kitchen-parking",
+  "mm": "80",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 parking",
+  "paper_mm": 44
+ },
+ {
+  "name": "kitchen-parking",
+  "mm": "58",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 parking",
+  "paper_mm": 44
+ },
+ {
+  "name": "kitchen-delivery",
+  "mm": "80",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 delivery",
+  "paper_mm": 40
+ },
+ {
+  "name": "kitchen-delivery",
+  "mm": "58",
+  "kind": "after",
+  "title": "Kitchen ticket \u00b7 delivery",
+  "paper_mm": 40
+ },
+ {
+  "name": "printer-test",
+  "mm": "80",
+  "kind": "after",
+  "title": "Printer test slip (setup / diagnosis)",
+  "paper_mm": 79
+ },
+ {
+  "name": "printer-test",
+  "mm": "58",
+  "kind": "after",
+  "title": "Printer test slip (setup / diagnosis)",
+  "paper_mm": 79
+ }
+]

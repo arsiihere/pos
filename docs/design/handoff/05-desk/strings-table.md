@@ -179,7 +179,7 @@ Generated from `gen/strings.py`. Numbers, money, times, tokens, plates and bill 
 | `disc.title` | Discount | رعایت |
 | `disc.round` | Round down to {n} | {n} تک کم کریں |
 | `disc.round_sub` | {n} off · within your limit, no manager needed | {n} کم · آپ کی حد میں، مینیجر کی ضرورت نہیں |
-| `disc.round_sub_ask` | {n} off · a manager approves it | {n} کم · مینیجر منظور کرے گا |
+| `disc.round_sub_ask` | {n} off · a manager approves every discount | {n} کم · ہر رعایت مینیجر منظور کرتا ہے |
 | `disc.or` | or a bigger discount | یا بڑی رعایت |
 | `disc.amount` | Amount | رقم |
 | `disc.percent` | Percent | فیصد |
@@ -407,6 +407,64 @@ Generated from `gen/strings.py`. Numbers, money, times, tokens, plates and bill 
 | `appr.signoff` | Sign off | منظور کریں |
 | `appr.dispute` | Dispute | اعتراض |
 | `appr.waiting_n` | {n} waiting | {n} باقی |
+| `pay.qr` | QR / wallet | کیو آر / والیٹ |
+| `pay.qr_sub` | tax {n} · scan | ٹیکس {n} · اسکین |
+| `qr.on_screen` | On the customer screen | گاہک کی اسکرین پر |
+| `qr.on_screen_p` | Customer scans and pays {n}. Ask to see their app’s “Paid” screen. | گاہک اسکین کر کے {n} ادا کرے۔ ان کی ایپ پر “Paid” اسکرین دیکھیں۔ |
+| `qr.wallet` | Paid with | کس سے ادا کیا |
+| `qr.w.easypaisa` | Easypaisa | ایزی پیسہ |
+| `qr.w.jazzcash` | JazzCash | جاز کیش |
+| `qr.w.bank` | Bank app | بینک ایپ |
+| `qr.w.raast` | Raast | راست |
+| `qr.ref` | Reference on their screen (TID) | ان کی اسکرین پر حوالہ نمبر (TID) |
+| `qr.verify_note` | Goes to “To verify”. A manager matches it with the app or bank SMS at shift end. | “تصدیق باقی” میں جائے گا۔ مینیجر شفٹ کے آخر میں ایپ یا بینک SMS سے ملائے گا۔ |
+| `qr.paid` | Paid · to verify · print receipt | ادا · تصدیق باقی · رسید پرنٹ |
+| `cd.scan` | Scan karein · Scan to pay | اسکین کریں · Scan to pay |
+| `cd.any` | Easypaisa · JazzCash · any bank app (Raast) | ایزی پیسہ · جاز کیش · کوئی بھی بینک ایپ (راست) |
+| `cd.exact` | Pay exactly this amount | بالکل یہی رقم ادا کریں |
+| `cd.thanks` | Shukriya! | شکریہ! |
+| `cd.thanks_p` | Payment received · Your receipt is printing | ادائیگی مل گئی · رسید پرنٹ ہو رہی ہے |
+| `ver.title` | To verify | تصدیق باقی |
+| `ver.sub` | Wallet and bank payments taken on the QR. Match each with the app or bank SMS, then tick it. | کیو آر پر لی گئی والیٹ اور بینک ادائیگیاں۔ ہر ایک کو ایپ یا بینک SMS سے ملا کر ٹک کریں۔ |
+| `ver.col.wallet` | Wallet | والیٹ |
+| `ver.col.ref` | Reference | حوالہ |
+| `ver.col.state` | State | حالت |
+| `ver.waiting` | To verify | تصدیق باقی |
+| `ver.matched` | Matched | مل گیا |
+| `ver.not` | Not received | نہیں ملا |
+| `ver.tick` | Matched | مل گیا |
+| `ver.not_btn` | Not received | نہیں ملا |
+| `ver.total` | {n} to verify · {m} | {n} باقی · {m} |
+| `ver.carry` | Not ticked by day close → carried to tomorrow’s list, never dropped. | دن بند ہونے تک ٹک نہ ہو → کل کی فہرست میں، کبھی ختم نہیں۔ |
+| `ver.shift` | Wallet payments to verify | تصدیق باقی والیٹ ادائیگیاں |
+| `scan.opened` | Scanned · {n} opened | اسکین ہوا · {n} کھل گیا |
+| `drop.banner` | Drawer is above the limit — do a cash drop to the safe | دراز حد سے اوپر ہے — سیف میں کیش ڈراپ کریں |
+| `drop.btn` | Cash drop | کیش ڈراپ |
+| `drop.title` | Cash drop to the safe | سیف میں کیش ڈراپ |
+| `drop.p` | Count the notes you take out, put them in a bag, write the bag number. A manager confirms on their phone. | نکالے گئے نوٹ گنیں، تھیلے میں ڈالیں، تھیلے کا نمبر لکھیں۔ مینیجر فون پر تصدیق کرے گا۔ |
+| `drop.amount` | Taking out | نکال رہے ہیں |
+| `drop.bag` | Bag / slip no. | تھیلا / پرچی نمبر |
+| `drop.go` | Drop {n} · open drawer | {n} ڈراپ کریں · دراز کھولیں |
+| `close.card` | Card machine settlement | کارڈ مشین سیٹلمنٹ |
+| `close.card_bad` | Type the machine’s settlement total | مشین کا سیٹلمنٹ کل لکھیں |
+| `close.card_pos` | POS card total | پی او ایس کارڈ کل |
+| `close.card_machine` | Machine total | مشین کا کل |
+| `close.verify` | Wallet payments to verify | تصدیق باقی والیٹ ادائیگیاں |
+| `close.verify_warn` | {n} not ticked — they carry to tomorrow | {n} ٹک نہیں — کل کی فہرست میں جائیں گی |
+| `trail.flags` | Flags | نشان |
+| `trail.f.after_print` | after bill printed | بل پرنٹ کے بعد |
+| `trail.f.reopens` | 3rd reopen today | آج تیسری بار کھولا |
+| `trail.f.removed` | payment removed | ادائیگی ہٹائی |
+| `trail.f.big_given` | cash given 10× the bill | بل سے 10 گنا کیش |
+| `pay.big_note` | Check the 5,000 note | 5,000 کا نوٹ چیک کریں |
+| `desk.keys.type` | type a table, token or plate | میز، ٹوکن یا پلیٹ لکھیں |
+| `desk.keys.method3` | cash · card · QR | کیش · کارڈ · کیو آر |
+| `desk.keys.given` | digits = customer gave | ہندسے = گاہک نے دیے |
+| `desk.keys.scan` | scan a check bill or token slip | چیک بل یا ٹوکن پرچی اسکین کریں |
+| `mgr.verify` | To verify | تصدیق باقی |
+| `mgr.verify_sub` | Wallet / bank payments to match | والیٹ / بینک ادائیگیاں ملانی ہیں |
+| `paid.duplicate` | Print again (DUPLICATE #{n}) | دوبارہ پرنٹ (DUPLICATE #{n}) |
+| `disc.ask_short` | Ask | منظوری لیں |
 | `desk.paid_elsewhere` | Already paid by {n} at {t} — nothing was taken here | {n} نے {t} پر ادا کر دیا — یہاں کچھ نہیں لیا گیا |
 | `card.declined_q` | Did the slip say APPROVED? If yes, don’t charge again — type the code. | کیا سلپ پر APPROVED لکھا ہے؟ اگر ہاں، دوبارہ کارڈ نہ چلائیں — کوڈ لکھیں۔ |
 | `pay.already_in` | Payment already taken · close the bill | ادائیگی پہلے ہی ہو چکی · بل بند کریں |

@@ -18,7 +18,7 @@ def back(label):
 def mgr_home():
     tools = [('chart', 'mgr.today', 'mgr.today_sub', None), ('trail', 'mgr.trail', 'mgr.trail_sub', chip(num(7), 'brand')),
              ('user', 'mgr.shifts', None, chip(t('mgr.open_n', n=num(2)), 'warn')), ('cal', 'mgr.days', 'mgr.days_sub', None),
-             ('list', 'mgr.audit', None, None), ('tablet', 'mgr.devices', None, None)]
+             ('qr', 'mgr.verify', 'mgr.verify_sub', chip(num(4), 'warn')), ('list', 'mgr.audit', None, None)]
     cards = ''.join(
         f'<button class="dk-tool"><span class="ic">{ico(i)}</span><span><b>{t(k)}</b><small>{t(s) if s and k != "mgr.shifts" else (t("mgr.shifts_sub", n=num(2)) if k == "mgr.shifts" else "")}</small></span>{ch or ""}{ico("fwd", "ico flip")}</button>'
         for i, k, s, ch in tools)
@@ -26,7 +26,7 @@ def mgr_home():
             f'<div class="dk-kpi"><small>{t("shift.card")}</small>{money(48200)}</div><div class="dk-kpi"><small>{t("today.open")}</small>{money(41950)}<span class="sub">{t("mgr.bills_n", n=num(13))}</span></div>'
             f'<div class="dk-kpi"><small>{t("today.disc")}</small>{money(3940)}<span class="sub">{num(7)} · {t("today.see_trail")}</span></div></div>')
     zone = (f'<div class="dk-zone"><h2>{ico("lock")}{t("mgr.zone")}</h2><p>{t("mgr.zone_p")}</p>'
-            f'<div class="row"><span class="tk-chip tk-chip--danger">{t("mgr.blockers", n=num(3))}</span><button class="tk-btn tk-btn--lg" style="margin-inline-start:auto; border-color:var(--danger); color:var(--danger)">{ico("lock")}{t("mgr.close_day")}</button></div></div>')
+            f'<div class="row"><span class="tk-chip tk-chip--danger">{t("mgr.blockers", n=num(4))}</span><button class="tk-btn tk-btn--lg" style="margin-inline-start:auto; border-color:var(--danger); color:var(--danger)">{ico("lock")}{t("mgr.close_day")}</button></div></div>')
     reqs = (f'<div class="dk-card"><h2>{ico("shield")}{t("appr.title")}<span class="tk-chip tk-chip--brand num">2</span></h2>'
             f'<div class="dk-kv"><span>{t("appr.discount", n=t("bill.table", n=num(7)))}</span><small>· {c.nm("Sana")} · {tm("2:07 PM")}</small>{money(571)}</div>'
             f'<div class="dk-kv"><span>{t("appr.variance", n=c.nm("Ali"))}</span><small>· {tm("12:45 PM")}</small>{money(-550)}</div>'
@@ -84,12 +84,15 @@ TRAIL = [('2:09 PM', 'trail.k.reopen', 'T7 · AC1-S000419', 1682, 'reopen.r.retu
          ('11:58 AM', 'trail.k.service', 'T14', 380, 'disc.r.complaint', 'Owais', 'Tablet 2', 'Imran', 'Imran’s phone')]
 
 
+FLAGS = {'2:09 PM': '<br><span class="dk-flag">⚑ ' + 'after bill printed' + '</span>', '12:20 PM': '<br><span class="dk-flag">⚑ payment removed</span>', '1:48 PM': '<br><span class="dk-flag">⚑ after bill printed</span>'}
+
+
 @frame('MoneyTrail', group=M, state='normal', title='Money trail: who gave what, from which device')
 def trail():
-    filters = ''.join(f'<button class="{"is-sel" if k == "trail.all" else ""}">{t(k)}</button>' for k in ['trail.all', 'trail.k.discount', 'trail.k.free', 'trail.k.void', 'trail.k.reopen', 'trail.k.payment', 'trail.k.diff', 'trail.k.drawer'])
+    filters = ''.join(f'<button class="{"is-sel" if k == "trail.all" else ""}">{t(k)}</button>' for k in ['trail.all', 'trail.flags', 'trail.k.discount', 'trail.k.free', 'trail.k.void', 'trail.k.reopen', 'trail.k.payment', 'trail.k.diff', 'trail.k.drawer'])
     head = ''.join(f'<th>{t(k)}</th>' for k in ['trail.col.time', 'trail.col.what', 'trail.col.bill', 'trail.col.amount', 'trail.col.reason', 'trail.col.asked', 'trail.col.ok'])
     trs = ''.join(
-        f'<tr><td>{tm(tt)}</td><td><b>{t(k)}</b></td><td dir="ltr">{bill}</td><td>{money(a) if a else "—"}</td><td>{t(r)}</td>'
+        f'<tr><td>{tm(tt)}</td><td><b>{t(k)}</b>{FLAGS.get(tt, "")}</td><td dir="ltr">{bill}</td><td>{money(a) if a else "—"}</td><td>{t(r)}</td>'
         f'<td><span class="who"><b>{c.nm(who)}</b><small>{dev}</small></span></td>'
         f'<td>{(f"<span class=who><b>{c.nm(ok)}</b><small>{okdev}</small></span>") if ok else chip(t("trail.self"), "")}</td></tr>'
         for tt, k, bill, a, r, who, dev, ok, okdev in TRAIL)
@@ -104,30 +107,34 @@ def trail():
 def checklist(done=False):
     if done:
         items = [('ok', 'close.voids', 'close.voids_ok', None), ('ok', 'close.shifts', 'close.shifts_ok', None), ('ok', 'close.diffs', 'close.diffs_ok', None),
-                 ('ok', 'close.unbilled', 'close.unbilled_ok', None), ('warn', 'close.fiscal', 'close.fiscal_warn', None)]
+                 ('ok', 'close.unbilled', 'close.unbilled_ok', None), ('ok', 'close.card', 'close.card', None), ('warn', 'close.verify', 'close.verify_warn', None),
+                 ('warn', 'close.fiscal', 'close.fiscal_warn', None)]
     else:
         items = [('ok', 'close.voids', 'close.voids_ok', None), ('bad', 'close.shifts', 'close.shifts_bad', 'shifts'), ('bad', 'close.diffs', 'close.diffs_bad', 'diffs'),
-                 ('bad', 'close.unbilled', 'close.unbilled_bad', 'unbilled'), ('warn', 'close.fiscal', 'close.fiscal_warn', None)]
+                 ('bad', 'close.unbilled', 'close.unbilled_bad', 'unbilled'), ('bad', 'close.card', 'close.card_bad', 'card'),
+                 ('warn', 'close.verify', 'close.verify_warn', None), ('warn', 'close.fiscal', 'close.fiscal_warn', None)]
     h = []
     for st, k, sub, det in items:
         icn = {'ok': 'check', 'bad': 'x', 'warn': 'clock'}[st]
-        n = {'shifts': 1, 'diffs': 1, 'unbilled': 3, None: 3}[det]
+        n = {'shifts': 1, 'diffs': 1, 'unbilled': 3, 'card': 1, None: 2 if k == 'close.verify' else 3}[det]
         h.append(f'<div class="dk-check dk-check--{st}"><span class="dk-check__ic">{ico(icn)}</span><div><b>{t(k)}</b><small>{t(sub, n=num(n))}</small></div></div>')
         if det == 'shifts':
             h.append(f'<div class="dk-sub"><div>{c.nm("Sana")} · {t("shell.ctx.shift", t=tm("12:45 PM"))}<button class="tk-btn" style="margin-inline-start:auto; min-height:48px">{t("close.fix.close_shift")}</button></div></div>')
         if det == 'diffs':
             h.append(f'<div class="dk-sub"><div>{c.nm("Ali")} · {t("shift.short")} {rs(550)} · {t("shift.r.change")}<button class="tk-btn tk-btn--primary" style="margin-inline-start:auto; min-height:48px">{t("close.fix.answer")}</button></div></div>')
+        if det == 'card':
+            h.append(f'<div class="dk-sub"><div>{t("close.card_pos")} {money(48200)}<span class="muted" style="margin-inline-start:24px">{t("close.card_machine")}</span><span class="dk-in is-focus" style="min-height:44px; margin-inline-start:12px; padding:0 12px">{money(47600)}</span>{chip(t("shift.short") + " " + rs(600), "danger")}</div></div>')
         if det == 'unbilled':
-            rows = [('T3', 5104, '34 min'), ('T12', 1890, '22 min'), ('Token 66', 700, '6 min')]
-            h.append('<div class="dk-sub">' + ''.join(f'<div><b dir="ltr">{a}</b>{money(b)}<span class="muted">{num(cc)}</span><button class="tk-btn" style="min-height:48px">{t("close.fix.open")}</button></div>' for a, b, cc in rows)
-                     + f'<div style="background:transparent; padding:0"><button class="tk-btn" style="min-height:52px">{ico("cal")}{t("close.fix.carry")}</button></div></div>')
+            rows = [('T3', 5104, '34 min'), ('T12', 1890, '22 min'), ('#66', 700, '6 min')]
+            h.append('<div class="dk-sub"><div class="dk-sub__inline">' + ''.join(f'<b dir="ltr">{a}</b>{money(b)}<span class="muted" style="margin-inline-end:18px">{num(cc)}</span>' for a, b, cc in rows)
+                     + f'<button class="tk-btn" style="margin-inline-start:auto">{ico("cal")}{t("close.fix.carry")}</button></div></div>')
     return ''.join(h)
 
 
 @frame('DayCloseChecklist', group=M, state='error', title='Close the day: every blocker at once')
 def day_close():
     main = (f'<div class="dk-h">{back(t("mgr.title"))}<div><h1>{t("close.title")} · {tm("28 Nov")}</h1><p>{t("close.sub")}</p></div></div>{checklist()}'
-            f'<span class="grow"></span><button class="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" aria-disabled="true">{ico("lock")}{t("close.btn_off", n=num(3))}</button>')
+            f'<span class="grow"></span><button class="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" aria-disabled="true">{ico("lock")}{t("close.btn_off", n=num(4))}</button>')
     side = (f'<div class="dk-card"><h2>{ico("chart")}{t("today.title")}</h2><div class="dk-kv">{t("today.net")}{money(284650)}</div><div class="dk-kv">{t("today.bills")}{num(132)}</div>'
             f'<div class="dk-kv">{t("shift.card")}{money(48200)}</div><div class="dk-kv">{t("today.open")}{money(7694)}</div></div>')
     return c.page('DayCloseChecklist', mtop(req=1) + f'<main class="dk-page"><div class="dk-main">{main}</div><div class="dk-side" style="width:480px; padding-top:96px">{side}</div></main>')

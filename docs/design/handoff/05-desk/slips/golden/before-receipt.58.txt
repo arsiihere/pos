@@ -1,0 +1,38 @@
+# BEFORE · receipt (takeaway, cash) · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+     |                                |
+     |                                |
+     |                                |
+     |                                |
+     |                                |
+ ....|28 Nov 2026 2:04 PM             |
+ ....|Order                        #13|
+ ....|Bill                         #13|
+ ....|Closed by                   Sana|
+ B...|Invoice                  S000007|
+ ....|--------------------------------|
+ ....|Chicken Biryani           650.00|
+ ....|Naan                      240.00|
+ ....|4 x 60.00                       |
+ ....|Kulcha                    200.00|
+ ....|2 x 100.00                      |
+ ....|Raita                     120.00|
+ ....|Mutton Karahi Half      1,550.00|
+ ....|--------------------------------|
+ ....|Subtotal                2,760.00|
+ B...|TOTAL PKR               2,760.00|
+ ....|Tax included in prices          |
+ ....|  Sales tax 16% cash      380.69|
+ ....|--------------------------------|
+ ....|Cash                    2,760.00|
+ ....|Change                  1,240.00|
+ ....|--------------------------------|
+ B...|Chicken Biryani ready 2:16 PM   |
+ B...|Naan ready 2:12 PM              |
+ B...|Kulcha ready 2:12 PM            |
+ ....|--------------------------------|
+     |                                |
+     |                                |
+     |                                |
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

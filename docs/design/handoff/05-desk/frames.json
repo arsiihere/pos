@@ -494,5 +494,77 @@
   "group": "Review",
   "state": "review",
   "title": "Hostile review: 2 PM, 8 bills, one card machine"
+ },
+ {
+  "stem": "DeskPayQR",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner pilot additions",
+  "state": "normal",
+  "title": "QR / wallet: static QR on the customer screen → To verify"
+ },
+ {
+  "stem": "DeskPayQRUrdu",
+  "device": "kiosk",
+  "lang": "ur",
+  "group": "Owner pilot additions",
+  "state": "urdu",
+  "title": "QR / wallet · Urdu RTL"
+ },
+ {
+  "stem": "CustomerDisplayQR",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner pilot additions",
+  "state": "waiting",
+  "title": "Customer screen: static QR + exact amount"
+ },
+ {
+  "stem": "CustomerDisplayThanks",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner pilot additions",
+  "state": "normal",
+  "title": "Customer screen after Paid"
+ },
+ {
+  "stem": "ToVerify",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner pilot additions",
+  "state": "waiting",
+  "title": "To verify: wallet / bank payments matched by a manager"
+ },
+ {
+  "stem": "PhoneToVerify",
+  "device": "phone",
+  "lang": "en",
+  "group": "Devices",
+  "state": "waiting",
+  "title": "Manager ticks wallet payments on the phone"
+ },
+ {
+  "stem": "DeskScanOpened",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner pilot additions",
+  "state": "normal",
+  "title": "Scan-to-open: check bill scanned → bill open"
+ },
+ {
+  "stem": "DeskCashDrop",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner pilot additions",
+  "state": "waiting",
+  "title": "Drawer over the limit → cash drop (amount not shown)"
+ },
+ {
+  "stem": "CashDropSheet",
+  "device": "kiosk",
+  "lang": "en",
+  "group": "Owner pilot additions",
+  "state": "waiting",
+  "title": "Cash drop: count, bag no., manager confirms"
  }
 ]

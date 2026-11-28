@@ -223,7 +223,7 @@ def sec(icon, text, count=None, tone=''):
 def search_box(q=None):
     if q:
         return f'<div class="tk-search is-focus">{ico("search")}<span style="color:var(--ink); font-weight:800; font-size:20px" dir="ltr">{q}</span><span style="width:2px;height:26px;background:var(--ink)"></span>{kbd("Esc")}</div>'
-    return f'<div class="tk-search is-focus">{ico("search")}{t("desk.search")}{kbd("/")}</div>'
+    return f'<div class="tk-search is-focus">{ico("search")}{t("desk.search")}{kbd("Esc")}</div>'
 
 
 def seg(sel='pay', n_pay=8, n_paid=132, riders=None):
@@ -401,20 +401,25 @@ def bill_col(b=None, method=None, lines=None, disc=None, already=None, acts=True
 
 
 def idle_col():
-    keys = [('/', 'desk.keys.find'), ('Enter', 'desk.keys.open'), ('C · K', 'desk.keys.method'), ('Enter', 'desk.keys.paid'), ('S', 'desk.keys.split')]
+    keys = [('7', 'desk.keys.type'), ('Enter', 'desk.keys.open'), ('/ * −', 'desk.keys.method3'), ('0–9', 'desk.keys.given'), ('Enter', 'desk.keys.paid'), ('S', 'desk.keys.split'), ('▮▯▮', 'desk.keys.scan')]
     k = ''.join(f'{kbd(a)}<span>{t(b)}</span>' for a, b in keys)
     return (f'<section class="dk-bill"><div class="dk-idle"><div class="tk-empty__ic">{ico("bill")}</div><b>{t("desk.idle_t")}</b>'
             f'<p>{t("desk.idle_p")}</p><div class="dk-keys">{k}</div></div></section>')
 
 
 # ------------------------------------------------------------------ pay column
-def methods(sel=None, cash=6624, card=5996, compact=False, disabled=False):
+def methods(sel=None, cash=6624, card=5996, compact=False, disabled=False, qr=True):
     d = ' aria-disabled="true"' if disabled else ''
     c = ' dk-method--compact' if compact else ''
-    return (f'<div class="dk-how"><button class="dk-method{c}{" is-sel" if sel == "cash" else ""}"{d}><span class="lab">{ico("cash")}{t("pay.cash")}{kbd("C")}</span>{money(cash)}'
-            + ('' if compact else f'<small>{t("pay.cash_sub", n=num("16%"))}</small>') + '</button>'
-            f'<button class="dk-method{c}{" is-sel" if sel == "card" else ""}"{d}><span class="lab">{ico("card")}{t("pay.card")}{kbd("K")}</span>{money(card)}'
-            + ('' if compact else f'<small>{t("pay.card_sub", n=num("5%"))}</small>') + '</button></div>')
+    items = [('cash', 'cash', 'pay.cash', '/', cash, t('pay.cash_sub', n=num('16%'))), ('card', 'card', 'pay.card', '*', card, t('pay.card_sub', n=num('5%')))]
+    if qr:
+        items.append(('qr', 'qr', 'pay.qr', '−', card, t('pay.qr_sub', n=num('5%'))))
+    h = [f'<div class="dk-how{" dk-how--3" if qr else ""}">']
+    for k, ic, lab, key, amt, sub in items:
+        h.append(f'<button class="dk-method{c}{" is-sel" if sel == k else ""}"{d}><span class="lab">{ico(ic)}{t(lab)}{kbd(key)}</span>{money(amt)}'
+                 + ('' if compact else f'<small>{sub}</small>') + '</button>')
+    h.append('</div>')
+    return ''.join(h)
 
 
 def notes(due, sel=None):
@@ -477,7 +482,8 @@ def pay_cash(due=6624, gave=10000, sel=10000, tip=True, why=None, card=5996, sho
     elif gave is not None:
         ch = gave - due
         body += f'<div class="tk-change"><span>{t("pay.change")}</span>{money(ch)}</div>'
-        body += f'<div class="dk-give">{t("pay.notes")} {"".join(breakdown(ch))}</div>'
+        hint = chip(t('pay.big_note'), 'warn', 'warn') if gave >= 5000 else ''
+        body += f'<div class="dk-give">{t("pay.notes")} {"".join(breakdown(ch))}{hint}</div>'
         if tip and due % 100:
             body += ask_more_tip(due, gave)
     if show_pad:
@@ -561,3 +567,12 @@ def toast(text, tone='ok', btn=None, style='bottom:24px; inset-inline-start:560p
 def reasons(items, sel=None, cols=3):
     return f'<div class="dk-reasons" style="grid-template-columns:repeat({cols}, 1fr)">' + ''.join(
         f'<button class="{"is-sel" if k == sel else ""}">{t(k)}</button>' for k in items) + '</div>'
+
+
+def qr_svg(payload, px, fill='#141414'):
+    import qrcode
+    q = qrcode.QRCode(border=0, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    q.add_data(payload); q.make(fit=True)
+    m = q.get_matrix(); n = len(m)
+    r = ''.join(f'<rect x="{x}" y="{y}" width="1" height="1"></rect>' for y in range(n) for x in range(n) if m[y][x])
+    return f'<svg width="{px}" height="{px}" viewBox="0 0 {n} {n}" shape-rendering="crispEdges" aria-hidden="true"><g fill="{fill}">{r}</g></svg>'

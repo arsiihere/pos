@@ -2,6 +2,10 @@
 
 Look only: nothing here changes a spec. Where the design needs something the hub doesn't give, it is in `GAPS.md`. Pilot set = the owner's pick "recommended set" (brief, Phase 3): ranks 1–10, 13–15, 17, 18 + 5, 11, 12; 13b / 19 / 20 behind settings at today's defaults; delivery (21) designed ahead of its spec.
 
+## 0. Owner rulings, 29 Nov 2026 (binding)
+
+OA-1 static QR yes **only** with the To verify list (manual static-QR payments only; SoftPOS and integrated Raast stay parked — replaces 02b-TK OR-3 for this case) · OA-2 card settlement once a day per machine at day close · OA-3 numpad `/` cash, `*` card, method first · OA-4 no marketing QR on the fiscal receipt · OA-5 owner live view / summary later (cloud) · OA-6 no tips · OA-7 cashier discount limit **zero** (round-off is a preset that a manager approves) · OA-8 every bill prints in the pilot · OA-9 pilot set approved. Full text: `brief/desk-brief.md` → "Owner answers". Thermal slips joined the scope the same day: `slips/README.md`.
+
 ## 1. Information architecture
 
 **Cash desk tab** (`/bills`, screen key `cashier`, needs `take-payment`) — one screen, three columns, no page changes while paying:
@@ -24,7 +28,7 @@ Look only: nothing here changes a spec. Where the design needs something the hub
 - Money always LTR, comma-grouped, "Rs"; totals in Figtree tabular, never wrapping; tax and rounding lines show paisa, everything else whole rupees (PKR exponent 2 kept by the hub).
 - Plain words: no "X", "Z", "tender", "variance", "float" on staff screens.
 - New CSS only in `design/pulse-desk.css` (`dk-` prefix, no new tokens); `pulse-tk.css` and `ds/` are byte-identical copies.
-- Keys (kiosk): `/` search · `Enter` open top bill / Paid / next bill · `C` cash · `K` card · `S` split · `R` round-off · `P` print again · `Esc` clear search.
+- Keys (kiosk, numpad-first, OA-3): digits type a table / token / plate into search, `Enter` opens the top match · then **`/` cash · `*` card · `−` QR / wallet** · digits = customer gave · `Enter` = Paid (and next bill) · `S` split · `R` round-off (asks a manager) · `P` print again · `Esc` clear search. A USB 2D scanner works anywhere: a `POSB:` scan opens that bill.
 
 ## 3. Decisions per screen
 
@@ -38,7 +42,7 @@ Look only: nothing here changes a spec. Where the design needs something the hub
 | D-6 | **Paid screen keeps the change huge** and the next bill (top of the queue) opens on **Enter** — never by itself while change is due; for exact / card it opens after 3 s. Keys are ignored for 600 ms after a bill opens. | The change must be in the customer's hand before the screen moves. |
 | D-7 | **Card machine lane.** Card puts the bill "On the card machine" with a timer; a second card bill says "Machine with T9 · 1:20" and offers cash or wait. The approval code (6 digits by default) is typed big; "Card declined" first asks whether the slip said APPROVED. | One machine; the card bill must not stall the cash queue, and a charged card must never end as "unpaid". |
 | D-8 | **Split in one tap**: Equal (chips 2–6) · By items (tap a person number per line) · By amount. Then **person cards** in turn, each with its own cash / card, "N people left · Rs X". Amounts come from the hub (v1.0.36 rounding: last person takes the remainder). | 3-way mixed 19 → 12 taps; no toast-only change. |
-| D-9 | **Discount sheet**: a **round-off card** on top ("Round down to Rs 6,600 · Rs 24 off"), then amount / percent + reason chips + new total. Within the role's limit it applies at once; otherwise "Ask a manager". Default limit 0 = every discount asks (today's rule). | Most "thora discount" is rounding; still logged on the money trail. GAPS G-9. |
+| D-9 | **Discount sheet**: a **round-off preset** on top ("Round down to Rs 6,600 · Rs 24 off"), then amount / percent + reason chips + new total. **Every discount goes to a manager (OA-7)**, the round-off preset included. | Most "thora discount" is rounding: one tap to ask; the bill steps aside while the manager answers (D-2). |
 | D-10 | **Paid today** is a rail segment: invoice no., time, who, method, amount; search by bill no. Selecting one shows the paid bill and **Print again · Return an item · Reopen · Show on customer screen**. | Reprint and reopen are reachable after leaving a bill. GAPS G-3. |
 | D-11 | **Reopen** keeps payments; a lower new total shows **Give back Rs X** (red, notes breakdown) with the credit-note number and who approved, from which device. | Spec §3.7 / §3.10 pay-out; nothing is paid twice. |
 | D-12 | **No shift → the desk itself becomes the open-shift card** (starting cash, "Drawer is empty / Rs 5,000 / Rs 10,000" chips — one zero only, no "Why first?" card). No day → the banner on every tab. | Audit: you could work with no shift and see nothing. |
@@ -49,6 +53,13 @@ Look only: nothing here changes a spec. Where the design needs something the hub
 | D-17 | **Tablet** (manager / order taker): rail + bill; pay as a full column only when paying at the table (`TabletPayAtTable`, keypad hidden — the tablet keyboard pops). | Order taker holds `take-payment` with `own_tables`. |
 | D-18 | **Rider cash** (design ahead of spec): rider list with orders out and cash to collect; the rider's orders with COD / paid / came back; "Rider gave" with Short / Extra; settle all in one Paid. Yellow sticky marks it as not specced. | GAPS G-14. |
 | D-19 | **Customer screen**: "Show bill on customer screen" in More / Paid today, replacing a paper check bill when the customer only wants to see the total. | Paper cost; GAPS G-18. |
+| D-21 | **Third method: QR / wallet (OA-1)**. Picking it shows the owner's static QR and the exact amount on the customer display; the cashier picks the wallet (Easypaisa · JazzCash · Bank · Raast) and types the reference from the customer's phone; **Paid** closes the bill and files the payment in **To verify**. | Money taken on a static QR is a claim until a manager matches it with the app / bank SMS. |
+| D-22 | **To verify** list (Manager tools, shift close, day-close checklist): reference, wallet, amount, bill, who took it, time; tick = matched, "Not received" = raises a request to reopen. Unverified items carry over, never vanish. | OA-1. |
+| D-23 | **Scan-to-open** (O1): the check bill and token slip carry a bill QR; a USB 2D scanner "types" it; the desk catches the `POSB:` prefix wherever focus is and opens that bill with a beep. | Fastest lookup in a rush; no tap. |
+| D-24 | **Cash-drop prompt** (O13): when the drawer passes the limit, the desk shows "Cash drop karein" (amount not shown — blind count stays) with a Safe drop sheet: counted amount, bag / slip no., the manager confirms on the phone. | Less cash at risk; logged. |
+| D-25 | **Card machine settlement** (OA-2): a day-close row per machine: POS card total vs the machine's settlement total typed in; a difference needs a reason. | Catches wrong codes and card bills keyed as cash. |
+| D-26 | **Money trail flags** (O15): rows flagged "after the bill was printed", "3rd reopen today by Sana", "payment removed", "cash given 10× the bill"; a Flags filter. | Owner sees theft patterns without reading every row. |
+| D-27 | **Big-note hint** (O3): "Check the 5,000 note" under the change when a 5,000 note is given. | Fake notes. |
 | D-20 | Spec notes on frames are **yellow stickies** (as 05 D-15), not UI. | |
 
 ## 4. States drawn
@@ -66,6 +77,10 @@ Look only: nothing here changes a spec. Where the design needs something the hub
 | Manager tools | — | ManagerHome, TodaySoFar, ClosedDays, MoneyTrail, DayCloseReady, DayCloseDone | — | ManagerOffline | DayCloseChecklist | (requests card) | ManagerHomeUrdu, DayCloseUrdu |
 | Phone approvals | — | — | — | — | — | PhoneApprove, PhoneApprovePin, PhoneVariance | PhoneApproveUrdu |
 | Tablet | — | TabletDesk, TabletPayAtTable | — | — | — | — | — |
+| QR / wallet + customer screen (OA-1) | — | DeskPayQR, CustomerDisplayThanks | — | (desk) | — | CustomerDisplayQR | DeskPayQRUrdu |
+| To verify (OA-1) | — | — | — | — | — | ToVerify, PhoneToVerify | — |
+| Scan-to-open, cash drop | — | DeskScanOpened | — | — | — | DeskCashDrop, CashDropSheet | — |
+| Thermal slips | — | `slips/` (17 slips × 80 / 58 mm, golden text + PNG) | — | — | receipt-pra-pending | — | — (no Urdu on paper, R6) |
 
 Offline rule everywhere: money actions off, nothing queued (05 B12), lists marked "as of".
 
@@ -73,8 +88,8 @@ Offline rule everywhere: money actions off, nothing queued (05 B12), lists marke
 
 | Setting | Default | Where |
 |---|---|---|
-| Cashier discount limit without a manager | **0** (every discount asks) | role grant, GAPS G-9 |
-| Receipt print | **always** (today); `ask` only where the tax authority allows | branch, GAPS G-10 |
+| Cashier discount limit without a manager | **0, fixed by the owner (OA-7)** | — |
+| Receipt print | **always** (OA-8); `ask` later, once PRA's rule is confirmed | branch, GAPS G-10 (later) |
 | Drawer expected on the cashier screen | **hidden** (blind count, B23) | branch, GAPS G-11 |
 | Card approval-code rule | 6 digits per card mode | payment mode, GAPS G-7 |
 | Delivery | **off** until its spec exists | GAPS G-14 |
