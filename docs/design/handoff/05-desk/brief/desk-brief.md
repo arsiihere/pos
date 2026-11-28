@@ -82,3 +82,50 @@ Where restaurants differ, the design handles every case and a setting picks the 
 
 ### Recommended pilot set
 Ranks **1–10, 13, 14, 15, 17, 18** (all UI-only or a tiny `OpenBillRow` field) plus **5, 11, 12** (one new query each). Behind settings with today's defaults: **13b, 19, 20**. Delivery (**21**) designed now, built when its spec lands.
+
+## Phase 3b — owner's ideas (29 Nov 2026), merged and re-ranked
+
+Each owner idea (O1–O21) against the Phase 3 list (ranks 1–24). "Same as" = already in the design; the owner's version adds the detail noted. Seconds are kiosk estimates for one bill; rupees are estimates, not measured. Specs are the latest on `module-02b-tk` (05 v1.0.39, 05a v1.0.8, 01d v1.3.10, 03c).
+
+| # | Idea | Helps | Gain | Risk | UI-only / backend (spec) | Effort | When |
+|---|---|---|---|---|---|---|---|
+| O1 | **Scan-to-open**: bill QR on token slip and check bill; USB scanner types into the always-focused search → bill opens | Cashier | lookup 3–5 s → under 1 s; 0 taps | scanner "typing" into the wrong field → the client treats a fast prefixed burst (`~B…⏎`) as a scan wherever focus is; 2D scanner needed (1D can't read QR); slip +10 mm | client + 03c (bill QR block on check bill / token slip, payload = bill id) + 05 §6.3 doc fields | S–M | **Pilot** |
+| O2 | **Bill-request queue**: waiter taps Bill → top of the desk queue with a timer, totals pre-checked, check bill pre-printed | Cashier, waiter | the queue is ordered by who waits; no surprises at Paid | none new | same as ranks 2 + 16: `RequestBill` exists and already prints the check bill (B17); needs `asked_at` + block reasons on the row (GAPS G-1, G-2, 05 §6.2) | S–M | **Pilot** |
+| O3 | **Change in notes** + "check the 5,000 note" hint on big notes | Cashier | fewer wrong-change and fake-note losses | none | same as rank 9 + the hint when a 5,000 is given | S | **Pilot** |
+| O4 | **Numpad-only cash mode** | Cashier | a bill in ~4 keys, no mouse | must still pick cash or card first (cash and card totals differ): numpad `/` = cash, `*` = card, digits = given, `Enter` = Paid | same as rank 4, numpad keys added | S | **Pilot** |
+| O5 | **Done opens the next waiting bill** | Cashier | −1 tap and no re-scan per bill | must not open while change is due | same as D-6 (Enter when change is due, 3 s otherwise) | — | **Pilot** (in design) |
+| O6 | **Customer display: big static QR + exact amount**, "Scan karein · Rs 2,760", then "Shukriya ✓" | Customer, cashier | no card-machine queue for wallet payers | cashier confirms money that never arrived → only safe with O7; the static-QR ruling is **not recorded in the repo yet** (05c / OR-3 parks Raast) | backend: payment mode kind `digital_manual` with the owner's QR image (01a settings), display hint for a bill (05a §6.13, GAPS G-18), 05 §3.7 | M | **Pilot only with O7** and a written ruling |
+| O7 | **Digital payments to verify**: every wallet / bank payment in a "to verify" list (reference + amount); manager ticks them at shift end; SMS auto-match later | Manager, owner | catches unpaid "paid" bills the same day | unverified items must carry over, never vanish | backend: `PaymentVerified` event + list query (05), shown on shift close and day-close checklist; SMS matching L, later | M | **Pilot with O6**; SMS later |
+| O8 | **Card machine settlement check** | Manager, owner | catches wrong codes and card bills keyed as cash | a machine batch spans shifts → check it **once per day per machine at day close**, not per shift | backend: `card_settled_minor` per machine on day close (05 §3.13) + a checklist row | S–M | **Pilot** (day close) |
+| O9 | **Table QR bill** on the customer's phone (read-only, no app) + static QRs | Customer, owner | paper; faster bill-asking | the hub is on the restaurant LAN — a public page needs a cloud relay, privacy and abuse limits | backend L: cloud read model + public route (00, 05, 05a) | L | Later |
+| O10 | **"Receipt chahiye?"** default for small paid takeaway + printed-vs-saved counter | Owner | up to most of the receipt paper on small bills | PRA must accept a fiscal invoice not printed (QR on the display) | same as rank 19 / GAPS G-10 + counters from print jobs (03c) | M | **Owner + PRA call**; counter pilot |
+| O11 | **Footer QR → Google review / WhatsApp** | Owner (marketing) | free reach on every bill | a second QR next to the PRA QR gets scanned by mistake; +12–15 mm on every receipt ≈ +8–10 % receipt paper | 03c footer QR block | S | Later — better on the check bill or token slip, not the fiscal receipt |
+| O12 | **Blind count at shift close** | Owner | standard anti-theft | none | already spec (B23) and D-13 (note count) | — | **Pilot** (in design) |
+| O13 | **Drawer limit → "Cash drop karein"** | Owner, cashier | less cash at risk; drop logged | must not reveal the expected amount (blind count) — the prompt says "drop now", not how much is in it | backend: limit setting + `over_drop_limit` flag on `GET /queries/shift` (05 §3.11) + safe-drop kind (GAPS G-12, 05 §3.12) | S–M | **Pilot** |
+| O14 | **Discount presets by role** (cashier N % / Rs N alone), reason presets with daily caps, staff meals as a comp category with a per-person daily limit | Owner, cashier | most small discounts with no manager; caps stop drift | the 05a kiosk money downgrade must allow it | role limit = rank 20 / GAPS G-9 (01b, 05 §3.14, 05a §3.3a); reason caps + staff-meal comps = 02b comps + 01b | M (limit) / L (caps, meals) | Limit **pilot (owner rule)**; caps + meals later |
+| O15 | **Suspicious-activity flags**: void / discount / reopen after the bill was printed, many reopens by one cashier, removed payments, large "cash given" | Owner | theft patterns visible without reading every row | false alarms; keep thresholds as settings | flags on the money trail (GAPS G-4: "after print" = event time > `check_printed_at`); push alerts = 01d info alerts | S (flags) / M (alerts) | Flags **pilot**; alerts later |
+| O16 | **Owner live view on the phone** (cloud): takings by method, drawer expected per counter, money trail, open bills, cash differences | Owner | owner sees the day from anywhere | the hub is LAN-only; needs a cloud read model and sync | backend L (00 architecture, cloud, 05) | L | Later (pilot: Manager tools on a listed phone at the branch) |
+| O17 | **Day-close summary to the owner** (in-app, WhatsApp later) | Owner | the day in one message | same cloud reach as O16 when the owner is off-site | 01d alert + cloud push | M | Later (pilot: the day report prints and shows in Closed days) |
+| O18 | **Reprints marked "DUPLICATE #n"** with who and when | Owner | duplicate receipts can't be passed off as new sales | none | 03c reprint count per document + name on the slip; audit exists | S | **Pilot** |
+| O19 | **Tips**: "Change rakh lo" → one tap records the tip, split by waiter / shift | Waiter, owner | drawer stops showing "extra"; tips fair | not revenue, not on the PRA invoice; payout must be recorded; a cashier tipping themselves | backend: `TipRecorded` (not a sale) + payout as petty cash out + report by person (05 §3.7, §3.11, §3.12) | M | **Owner call** (pilot if wanted) |
+| O20 | **Regular customer by phone**: last visits and usual order | Cashier, owner | faster takeaway orders, warmer service | phone numbers are personal data; no loyalty yet | backend: phone index + query (02b) | M | Later |
+| O21 | **Split by seat**: waiter tags items to seats on the tablet → one-tap split at the desk | Waiter, cashier | "mera kitna?" in one tap | changes how waiters take orders (training) | backend: seat on order lines (02b) + split by seat (05 §3.8) | M–L | Later |
+
+### Merged ranking — what a single cashier at 2 PM with 8 bills waiting feels first
+
+1. **One pay panel** with live change, notes breakdown and big-note hint (rank 1 + O3).
+2. **Numpad / keyboard cash mode** and **done → next waiting bill** (rank 4 + O4 + O5).
+3. **Bill-request queue** with timers and pre-check (rank 2 + 16 + O2).
+4. **Scan-to-open** (O1) and **type-to-find** (rank 3).
+5. **Approvals that don't stop the queue** (rank 7).
+6. **Card machine lane + code check** (ranks 14, 15).
+7. **One-tap split** (rank 8).
+8. **Shift and day always visible** (rank 6).
+9. **Paid today + reprint marked DUPLICATE #n** (rank 5 + O18).
+10. **Redesigned slips** (owner scope, 29 Nov) — shorter paper, readable at a glance.
+
+Owner-control items in the same pilot (felt by the owner, not slowing the cashier): blind note-count close (rank 10 = O12), money trail with suspicious-activity flags (rank 11 + O15), day-close checklist with the card settlement check (rank 12 + O8), drawer limit → cash drop (O13).
+
+Pilot only with an owner ruling: static QR on the customer display **with** the to-verify list (O6 + O7, as a pair), cashier discount limit (O14 / rank 20), tips (O19), receipt-on-ask (O10 / rank 19, also needs PRA).
+
+Later: table QR bill (O9), owner live view and day-close push from the cloud (O16, O17), footer marketing QR (O11), regular customer (O20), split by seat (O21), discount caps and staff meals (rest of O14), SMS auto-match (rest of O7), delivery (rank 21) until its spec exists.
