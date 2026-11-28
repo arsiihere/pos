@@ -63,6 +63,8 @@ describe('[05 §8 Errors; §9] 05-1 error and kind strings (task 43a)', () => {
       'errors.BILL_BALANCE_DUE': '{amount},{n}',
       'errors.BILL_HAS_PAYMENTS': '{n}',
       'errors.DRAWER_IN_USE': '{name}',
+      // ⚠️ 05 v1.0.40 DG-6
+      'errors.SHIFT_NOT_OPEN.drawer_of_other': '{name}',
       'errors.BILL_SPLIT_INVALID.units_missing': '{item}',
       'errors.BILL_SPLIT_INVALID.units_exceed': '{item}',
       'errors.BILL_SPLIT_INVALID.shares_sum': '{amount}',

@@ -282,6 +282,10 @@ export interface HandoverCountResult {
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.40 DG-7, B16: over the threshold the giver's variance goes for sign-off, as a close */
+  sign_off: { alert_id: string } | null;
+  /** ⚠️ 05 v1.0.40 DG-7: the receiver's new drawer shift */
+  to_shift_id: string;
 }
 
 /** §6.20 RecordPettyCash: `pending` when the entry waits for a `petty_cash` request (no event yet; the approval writes it). */

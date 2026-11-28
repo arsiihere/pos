@@ -14,7 +14,7 @@ import { BuyerSheet, canDiscount, DiscountSheet, RemovePaymentSheet, ReopenSheet
 import { BIco } from './icons';
 import { SplitEditor } from './SplitEditor';
 import { CheckBillButton, PRINT_WATCH_MS, PRINT_WATCH_TRIES, PrintRows, ReprintButton } from './PrintStatus';
-import { billingErrorKey } from './errors';
+import { billingErrorKey, refusalName } from './errors';
 import { BILL_LIST_FRAMES } from './frames';
 import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, rateText, signedAmountText } from './money';
 import './styles';
@@ -272,6 +272,7 @@ export function refusalText(e: HubError, ctx: { bill: BillView; split: BillViewS
     type,
     n: Number.isSafeInteger(d['split_no']) ? String(d['split_no']) : String(ctx.split.split_no),
     threshold: money('threshold_minor'),
+    name: refusalName(d), // ⚠️ 05 v1.0.40 DG-6: drawer_of_other names the drawer's person
   });
 }
 

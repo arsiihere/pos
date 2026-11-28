@@ -1,4 +1,5 @@
 import { en, errorKey, type MessageKey } from '../../i18n/en';
+import { t } from '../../i18n';
 
 // 05 §8 "Errors" / §9 (plan §3.1 task 43a): the texts of 05-1's §9 codes and the labels of 05-1's alert kinds
 // (§3.14, §3.15). 05-2's codes (petty cash, Z, day close, skip count) and kinds (petty_cash, shift_variance) are 43b's.
@@ -30,6 +31,8 @@ export const BILLING_ERROR_KEYS_05_1 = [
   'errors.SHIFT_NOT_OPEN.no_drawer_shift',
   'errors.SHIFT_NOT_OPEN.not_open',
   'errors.SHIFT_NOT_OPEN.payment_shift_closed',
+  // ⚠️ 05 v1.0.40 DG-6 (D-3): cash at another person's drawer
+  'errors.SHIFT_NOT_OPEN.drawer_of_other',
   'errors.SHIFT_ALREADY_OPEN',
   'errors.DRAWER_IN_USE',
   'errors.BILL_SPLIT_INVALID.units_missing',
@@ -96,6 +99,11 @@ export const BILLING_KIND_KEYS_05_2 = [
 const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED']);
 
 const has = (key: string): key is MessageKey => key in en;
+
+/** ⚠️ 05 v1.0.40 DG-6: the `{name}` of a refusal that names a person (`staff_name`, e.g. `drawer_of_other`). */
+export function refusalName(details: Record<string, unknown>): string {
+  return typeof details['staff_name'] === 'string' ? details['staff_name'] : t('billing.shift.someone');
+}
 
 /**
  * The text key for a billing refusal (`409` / `422` / `404` / `403` with its `details`). `direction` is the payment's

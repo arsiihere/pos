@@ -31,8 +31,9 @@ import { TkIco } from './icons';
 // again on every bill / order / table frame (the cash desk's frames) and on reconnect; when the due it shows changes it
 // says "Bill changed — now Rs X" and clears Cash given and the reference, so a stale amount is never paid and no change
 // is owed for it. BUG-6: a split bill is paid one open split at a time, "Split 1 of 2 · Rs 33 · Rs 34 more on this bill".
-// SHIFT_NOT_OPEN is the AddPayment answer, not a pre-check: the money shift may be the DEVICE's drawer shift of
-// another person (B11), which `GET /queries/shift` (the caller's own) does not show.
+// SHIFT_NOT_OPEN is the AddPayment answer, not a pre-check (the hub decides on the signed-in person, so after Switch
+// user it is always the new person's shift). ⚠️ 05 v1.0.40 DG-6 / 02b v1.0.35 DO-2: `no_shift` → "Open your shift to
+// take money" with Open shift; `drawer_of_other` → "This drawer is {name}'s …"; nothing is booked either way.
 
 export interface PayTarget {
   /** the order whose bill is paid; null while Send & pay is still sending it */
