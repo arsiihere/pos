@@ -760,3 +760,6 @@ button.tk-rt__act { min-height: 44px; padding: 0; border: 0; background: transpa
 .pu.staff:has(.osc--tk) > .tokc { position: fixed; top: 156px; bottom: auto; inset-inline-start: 456px; inset-inline-end: auto; max-width: 720px; z-index: 40; }
 @media (max-width: 1440px) { .pu.staff:has(.osc--tk) > .tokc { inset-inline-start: 346px; } }
 .pu.staff:has(.osc--tk-tablet) > .tokc { inset-inline-start: 16px; }
+/* ⚠️ 02b v1.0.34 QR4-4 (owner 2026-11-29 QA-R4, UX-10): a Due tile's name before its amount; a lone tablet Ready tile keeps its size */
+.tk-rt__who .tk-rt__nm { unicode-bidi: isolate; }
+.tk-rstrip .tk-rt { max-width: 260px; }
