@@ -1,0 +1,140 @@
+/// <reference types="node" />
+import { execSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// QA-only (owner 2026-11-29, lane-05/qa-local-setup): the fixed ports, folders and demo logins of the local QA kit.
+// Nothing here is product code or a real secret: every password and PIN below is demo-only.
+
+export const QA = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const ROOT = join(QA, '..');
+export const STATE = join(QA, '.state');
+export const SLIPS = join(QA, 'slips');
+export const LOGS = join(QA, 'logs');
+
+export const PORTS = {
+  cloud: 4300,
+  hub: 3300,
+  /** the forwarder's control page (device list, offline switch per device) */
+  control: 3399,
+  /** fake LAN printers (ESC/POS over TCP) */
+  counterPrinter: 9301,
+  kitchenPrinter: 9302,
+} as const;
+
+export const DB = { name: 'pos_qa', base: 'pos_qa_base', url: `postgres://pos:pos@127.0.0.1:5433/pos_qa` } as const;
+
+export function lanIp(): string {
+  const forced = process.env['QA_LAN_IP'];
+  if (forced !== undefined && forced !== '') return forced;
+  const out = execSync('ip -4 route get 1.1.1.1', { encoding: 'utf8' });
+  const m = /\bsrc\s+(\d+\.\d+\.\d+\.\d+)/.exec(out);
+  if (m === null) throw new Error('no LAN IPv4 address (set QA_LAN_IP)');
+  return m[1]!;
+}
+
+// ------------------------------------------------------------------------------------------------ demo people
+export const RESTAURANT = {
+  tenant: 'QA Desi Restaurant',
+  branch: 'QA Desi Restaurant',
+  address: '12 Food Street, Gulberg III, Lahore',
+  phone: '042-3575-0000',
+  ntn: '1234567-8',
+} as const;
+export const OWNER = { email: 'owner@qa-desi.test', password: 'qa-desi-demo-1', name: 'Arsalan', pin: '1111' } as const;
+
+export type RoleKey = 'manager' | 'cashier' | 'order_taker';
+export interface PersonPlan {
+  name: string;
+  role: RoleKey;
+  pin: string;
+}
+export const PEOPLE: PersonPlan[] = [
+  { name: 'Imran', role: 'manager', pin: '2222' },
+  { name: 'Nadia', role: 'manager', pin: '3333' },
+  { name: 'Sana', role: 'cashier', pin: '4444' },
+  { name: 'Ali', role: 'cashier', pin: '5555' },
+  { name: 'Zain', role: 'cashier', pin: '6666' },
+  { name: 'Bilal', role: 'order_taker', pin: '7777' },
+  { name: 'Owais', role: 'order_taker', pin: '8888' },
+];
+export const pinOf = (name: string): string => (name === OWNER.name ? OWNER.pin : PEOPLE.find((p) => p.name === name)!.pin);
+
+// ------------------------------------------------------------------------------------------------ devices
+export type DeviceType = 'tablet' | 'cashier_kiosk' | 'kds' | 'phone';
+export interface DevicePlan {
+  key: string;
+  name: string;
+  type: DeviceType;
+  /** its own browser origin: http://<LAN_IP>:<port> (the forwarder) */
+  port: number;
+  /** null = `everyone`; a list = `listed` (05a §3.3a: approvals and money answers only on a listed device) */
+  listed: string[] | null;
+  screens?: string[];
+  /** a phone's owner (05a) */
+  owner?: string;
+  /** a kitchen screen's station name */
+  station?: string;
+  /** where the device opens */
+  path: string;
+  note: string;
+}
+const KIOSK_SCREENS = ['cashier', 'takeaway', 'parking', 'dine_in', 'manager'];
+const TABLET_SCREENS = ['dine_in', 'takeaway', 'parking'];
+export const DEVICES: DevicePlan[] = [
+  { key: 'counter1', name: 'Counter 1', type: 'cashier_kiosk', port: 3301, listed: null, screens: KIOSK_SCREENS, path: '/staff/', note: 'shared kiosk (everyone signs in); its drawer is the scenarios\' drawer' },
+  { key: 'counter2', name: 'Counter 2', type: 'cashier_kiosk', port: 3302, listed: ['Nadia', 'Ali', 'Zain', OWNER.name], screens: KIOSK_SCREENS, path: '/staff/', note: 'listed kiosk: Nadia (manager answers), Ali, Zain, Arsalan' },
+  { key: 'tablet1', name: 'Tablet 1', type: 'tablet', port: 3303, listed: null, screens: TABLET_SCREENS, path: '/staff/', note: 'waiter tablet (Bilal, Owais)' },
+  { key: 'tablet2', name: 'Tablet 2', type: 'tablet', port: 3304, listed: null, screens: TABLET_SCREENS, path: '/staff/', note: 'waiter tablet (Bilal, Owais)' },
+  { key: 'imranPhone', name: 'Imran phone', type: 'phone', port: 3305, listed: ['Imran'], owner: 'Imran', screens: ['manager', 'dine_in'], path: '/staff/', note: "Imran's own phone: the approver (open it on a real phone on the same Wi-Fi)" },
+  { key: 'kitchen', name: 'Kitchen screen', type: 'kds', port: 3306, listed: null, station: 'Karahi', path: '/kds/', note: 'kitchen screen of the Karahi station' },
+];
+export const deviceOrigin = (ip: string, d: DevicePlan): string => `http://${ip}:${d.port}`;
+
+// ------------------------------------------------------------------------------------------------ state files
+export interface PairedDevice {
+  key: string;
+  device_id: string;
+  token: string;
+  device_type: DeviceType;
+}
+export interface SetupState {
+  lan_ip: string;
+  tenant_id: string;
+  branch_id: string;
+  owner_staff_id: string;
+  staff: Record<string, string>;
+  devices: Record<string, PairedDevice>;
+  /** item name → item_id */
+  items: Record<string, string>;
+  /** table name → table_id */
+  tables: Record<string, string>;
+  /** station name → station_id */
+  stations: Record<string, string>;
+  point_id: string;
+  printers: { counter: string; kitchen: string };
+  card_machines: { id: string; name: string }[];
+}
+export const SETUP_FILE = join(STATE, 'setup.json');
+export const SCENARIO_FILE = join(STATE, 'scenario.json');
+
+export function writeJson(path: string, value: unknown): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
+}
+export function readJson<T>(path: string): T {
+  return JSON.parse(readFileSync(path, 'utf8')) as T;
+}
+export function setupState(): SetupState {
+  if (!existsSync(SETUP_FILE)) throw new Error('no QA set-up yet: run `qa-local/qa.sh setup`');
+  return readJson<SetupState>(SETUP_FILE);
+}
+
+export const hubConfigPath = (): string => join(STATE, 'hub', 'config.json');
+export const hubDbPath = (): string => join(STATE, 'hub', 'data', 'hub.sqlite');
+
+/** wall time (QA tool: not product code, no Clock) */
+// eslint-disable-next-line no-restricted-syntax -- QA dev tool, outside the product; F §6.7 applies to the apps
+export const wallNow = (): number => Date.now();
+export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));

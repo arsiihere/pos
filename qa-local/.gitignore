@@ -1,0 +1,5 @@
+# QA-only runtime output (never committed)
+.state/
+logs/
+slips/
+*.log

@@ -1,0 +1,123 @@
+# QA sheet: cash desk, local (QA Desi Restaurant)
+
+> **DEMO DATA ONLY.** Every login, password and PIN below is a demo value for this local kit. None is a real secret.
+
+Everything runs on this laptop: cloud, hub, the devices' web apps and two fake slip printers. The data is created only
+through the product's own paths: the cloud **owner API** (what the owner app calls) for settings, menu, people and
+QR images; the hub's `/setup`, pairing and admin commands; and the hub's **commands** for every order, payment and
+request, each sent by the person who would do it, signed in with their PIN on their own device. No SQL inserts.
+
+## Commands (run them from the repo root)
+
+| Command | What it does |
+|---|---|
+| `qa-local/qa.sh setup` | Once, and again if the laptop's LAN address changes. Seeds the cloud, registers the hub, pairs every device, sets up the printers, then saves a baseline. Takes about 1–2 min. |
+| `qa-local/qa.sh fresh` | Resets to the baseline and starts everything. The day is not started and no shift is open. |
+| `qa-local/qa.sh ready` | `fresh` + Arsalan starts the day + Sana's shift is open on Counter 1 (its drawer) with a Rs 5,000 float. |
+| `qa-local/qa.sh rush` | `ready` + about 30 bills of every kind (list below). |
+| `qa-local/qa.sh dayclose` | `rush`, then the void and the discount approved (Imran), the wallet payments verified, every bill paid, the Counter 1 card machine settled and the Counter 2 machine left unsettled. Left for you: Sana counts and closes her shift, then a manager closes the day. |
+| `qa-local/qa.sh reset` | Same as `fresh`. |
+| `qa-local/qa.sh stop` | Stops the cloud, hub, forwarder and printers. Postgres keeps running. |
+| `qa-local/qa.sh status` · `sheet` · `logs` | What's running · this sheet with live values · the last log lines. |
+| `qa-local/qa.sh drawer-limit 20000` | The second drawer-limit preset, so the cash-drop prompt is easy to hit. `drawer-limit 100000` puts it back. The hub picks it up within about a minute. |
+
+Every scenario resets first, and the reset keeps device pairings: an open device tab just reconnects. A scenario
+prints the live sheet at the end, with the LAN address and every bill.
+
+## Devices (one origin per device, all in one Chrome profile)
+
+`<LAN_IP>` = this laptop's Wi-Fi address (`qa.sh sheet` prints it). Open each URL **once**. It installs that device's
+pre-paired token in that origin, then opens the app. After that, the plain `/staff/` (or `/kds/`) URL on the same port works.
+
+| Device | URL | Who / what |
+|---|---|---|
+| Counter 1 kiosk | `http://<LAN_IP>:3301/qa/device` | shared (everyone); the scenarios' drawer (Sana) |
+| Customer display | `http://<LAN_IP>:3301/staff/#/customer-display` | a **second window on the Counter 1 origin** (it follows Counter 1) |
+| Counter 2 kiosk | `http://<LAN_IP>:3302/qa/device` | listed: Nadia (her manager answers), Ali, Zain, Arsalan |
+| Tablet 1 | `http://<LAN_IP>:3303/qa/device` | waiters Bilal, Owais (shared) |
+| Tablet 2 | `http://<LAN_IP>:3304/qa/device` | waiters Bilal, Owais (shared) |
+| Imran's phone (approver) | `http://<LAN_IP>:3305/qa/device` | listed: Imran. Open it on a real phone on the same Wi-Fi |
+| Kitchen screen | `http://<LAN_IP>:3306/qa/device` | KDS of the Karahi station |
+| Owner app | `http://<LAN_IP>:4300/owner/` | `owner@qa-desi.test` / `qa-desi-demo-1` |
+| Hub admin | `http://<LAN_IP>:3302/admin` | on Counter 2 (listed): Arsalan or Nadia |
+| Control page | `http://<LAN_IP>:3399/` | cuts / restores one device's network (offline tests, no DevTools) |
+
+The hub itself is on `:3300` and the cloud on `:4300`. If the phone can't reach the laptop: `sudo ufw allow 3300:3399/tcp`
+(a system change: do it yourself), or the Wi-Fi isolates its clients (use a phone hotspot, then `qa.sh setup`).
+
+## People (demo PINs)
+
+| Name | Role | PIN |
+|---|---|---|
+| Arsalan | Owner | 1111 |
+| Imran | Manager (his phone = approver) | 2222 |
+| Nadia | Manager (listed on Counter 2) | 3333 |
+| Sana | Cashier | 4444 |
+| Ali | Cashier | 5555 |
+| Zain | Cashier | 6666 |
+| Bilal | Order taker (waiter) | 7777 |
+| Owais | Order taker (waiter) | 8888 |
+
+These are the default roles. A cashier's void, discount, reopen, comp and service-charge removal wait for a manager.
+While the day is open and no manager is signed in, the hub shows a "no approver" notice. That is product behaviour.
+It clears when Imran or Nadia signs in.
+
+## Slips
+
+Each printed slip lands as text in `qa-local/slips/`, one file per slip, named `<HHMMSS>-<n>-<type>-<bill>.txt`.
+Types: `Receipt`, `Check-bill`, `Token-slip`, `kitchen-ticket-<station>`, `Credit-note`, day / shift reports. Example:
+`223654-001-Receipt-TABLE-1-QAS000001.txt`. Two fake LAN printers do this: Counter printer `:9301` (bills, receipts,
+token slips, reports) and Kitchen printer `:9302` (Karahi prints *and* shows on the kitchen screen; BBQ, Tandoor, Handi
+and Counter print). They decode the printer's ESC/POS bytes, so the file holds exactly the paper's text. A QR shows as
+`[QR: …]` and a drawer kick as `[cash drawer kick]`.
+
+## Settings (owner app → Billing)
+
+- Tax by payment mode: **Cash 16%**, **Card / Easypaisa / JazzCash / Bank-Raast 5%**. Prices exclude tax (PK).
+- Rounding: **cash only, to the nearest Rs 1**. Card and wallet totals keep their paisa.
+- Wallets are static QR with an uploaded image each: "QA EASYPAISA" (green), "QA JAZZCASH" (red), "QA RAAST" (blue).
+- Card machines: **Counter 1 machine**, **Counter 2 machine**.
+- Service charge **5% on dine-in, off by default** (switch it on per bill).
+- Petty cash limit **Rs 5,000**. Staff advance cap **Rs 5,000 per person per day**. Drawer limit **Rs 100,000** (preset Rs 20,000).
+- Receipt: QA Desi Restaurant, 12 Food Street, Gulberg III, Lahore · 042-3575-0000 · NTN 1234567-8 (the NTN is a header
+  line because the PK jurisdiction has no tax-registration field) · invoice prefix `QA`.
+- QA only: `day_min_gap_hours = 0`, so a day can close right after it opens.
+
+## Menu, floor
+
+31 desi items in 8 categories, at stations Karahi, BBQ, Tandoor, Handi and Counter. Some examples: Paye 650 · Chicken
+Karahi Half 1,450 / Full 2,700 · Mutton Karahi Half 2,400 / Full 4,600 · Seekh Kabab ×6 1,100 · Chicken Tikka 650 ·
+Daal Mash 450 · Naan 40 · Roghni Naan 80 · Raita 120 · Salad 150 · Lassi 250 · Soft drink 150 · Chai 110 · Kheer 250.
+
+Rounding checks:
+- **Soft drink Rs 150** by card or wallet is 157.50, so a 5% total lands on **.50**.
+- **Chai Rs 110** in cash is 127.60, which rounds to **128**.
+- A 16% total can never end in .50 with whole-rupee prices.
+
+Floor: Main Hall T1–T7 · Upper Hall T8–T14 · Family Hall Family 1, Family 2. Takeaway gets tokens. Parking orders are
+keyed by **car plate**: the product has no parking-spot entity.
+
+## Demo bills after `rush` (bill numbers are in the live sheet)
+
+| Bill | State |
+|---|---|
+| T1, T3, T6, T8, T10, T13, Token 1–3, LEC 2210 | **10 paid today**: cash; card (both machines); Easypaisa and JazzCash (verified by Nadia). T13's receipt was **reprinted** |
+| Token 4, 5, 6 | paid by Easypaisa / JazzCash / Raast. **To verify** |
+| T2, T7, T9 | bill asked. T7's check bill printed. T9 has Chai (cash rounding) |
+| T4 + T5 | **merged** tables, bill asked |
+| T11 | **part paid**: split by items, split 1 paid in cash |
+| T12 | bill asked, **void waiting** for a manager (1 Seekh Kabab) |
+| Family 2 | bill asked, **discount waiting** for a manager (Rs 500, regular customer) |
+| T14, Family 1 | eating, no bill asked yet |
+| Token 7, 8, 9 | takeaway pay later, ready at the counter |
+| Token 10 | takeaway pay later, still cooking |
+| LEA 4471, LEB 118 | parking, ready at the counter |
+| LED 909 | parking, still cooking |
+
+Sana's shift is open on Counter 1. Cash she took is in her drawer.
+
+## Where things live
+
+`qa-local/.state/` holds runtime state: hub data, setup ids and device tokens, the baseline. `qa-local/logs/` holds the logs.
+Postgres is the existing `pos-pg-test` container (port 5433), databases `pos_qa` and `pos_qa_base` only. The kit never
+stops that container.
