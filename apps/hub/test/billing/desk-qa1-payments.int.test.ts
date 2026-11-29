@@ -6,6 +6,7 @@ import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/event
 import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
@@ -208,5 +209,34 @@ describe('[05 v1.0.47 R-Q3, QA-8, F26] a wallet reference is unique per mode per
     ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 10_000, reference: 'TID777002' }));
     ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 10_000, reference: 'ABC123' }));
     ok(await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'card', amount_minor: 500, reference: 'ABC123' }));
+  });
+});
+
+// ================================================================================================= QA-12
+
+describe('[05 v1.0.47 QA-12, F17] audit-log entries carry the bill and the device', () => {
+  it('[05 v1.0.47 QA-12, F17] "trail rows carry the bill and the device": a bill subject names its bill (DB-40 form: T4, #8), every row its device; a non-bill subject null; 2 statements with bill rows', async () => {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const m = signIn(hub, STAFF.manager);
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi();
+    ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 100_000, reference: 'TID12' }));
+    const token = takeawayOrder(hub, { token: 8 });
+    ok(await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'jc', amount_minor: 1_000, reference: 'TID13' }));
+    hub.clock.advance(1_000);
+    const counter = statementCounter(hub.deps.readDb);
+    const log = await read<{ entries: Array<{ action: string; subject_type: string; device_name: string | null; bill_identifier: string | null }> }>(
+      m,
+      `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`,
+    );
+    expect(counter.count).toBe(2);
+    const paid = log.entries.filter((e) => e.action === 'payment_added');
+    expect(paid.map((e) => [e.bill_identifier, e.device_name])).toEqual([
+      ['#8', 'Counter 1'],
+      ['T4', 'Counter 1'],
+    ]);
+    const shift = log.entries.find((e) => e.subject_type === 'shift')!;
+    expect(shift).toMatchObject({ bill_identifier: null, device_name: 'Counter 1' });
   });
 });
