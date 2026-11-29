@@ -107,6 +107,17 @@ function profilesOf(inv: ReturnInvoiceInput, k: PaymentClass): ComputeTaxProfile
   }));
 }
 
+/** §3.5 (7) `rnd` for a non-negative exact amount num / den: to `step` by `mode` (nearest = half up). */
+function roundToStep(num: bigint, den: bigint, step: number, mode: 'nearest' | 'down' | 'up'): number {
+  const S = BigInt(step);
+  const q = num / (den * S);
+  const rem = num - q * den * S;
+  if (rem === 0n) return Number(q * S);
+  if (mode === 'down') return Number(q * S);
+  if (mode === 'up') return Number((q + 1n) * S);
+  return Number((2n * rem >= den * S ? q + 1n : q) * S);
+}
+
 function halfUp(num: bigint, den: bigint): bigint {
   return (2n * num + den) / (2n * den);
 }
@@ -188,8 +199,14 @@ function proRataAfterReturn(inv: ReturnInvoiceInput, returned: ReturnedUnits, gr
       ? null
       : { ...first.service_charge, taxes: parts.flatMap(({ g, part }) => (part.service_charge?.taxes ?? []).map((t) => scaleTax(g, t))) };
   const taxes = parts.flatMap(({ g, part }) => part.taxes.map((t) => scaleTax(g, t)));
-  const total_minor = scaled((p) => p.total_minor);
+  // ⚠️ 05 v1.0.42 DB-37: the remainder Σ w_g × T_g(after) (an exact rational) is rounded with the invoice's own frozen
+  // rule, as a one-group invoice's is; step NULL (or 'cash' with no cash group) = half up to the minor unit. The
+  // rounding (against Σ w_g × (T_g − R_g), the amount before any rounding) is in rounding_minor.
+  const exact = { num: parts.reduce((a, { g, part }) => a + g.weight * BigInt(part.total_minor), 0n), den: W === 0n ? 1n : W };
   const beforeRounding = scaled((p) => p.total_minor - p.rounding_minor);
+  const r = inv.rounding;
+  const rounds = r.step_minor !== null && (r.applies_to === 'all' || groups.some((g) => g.payment_class === 'cash'));
+  const total_minor = W === 0n ? 0 : rounds ? roundToStep(exact.num, exact.den, r.step_minor as number, r.mode) : Number(halfUp(exact.num, exact.den));
   return {
     lines,
     service_charge,
@@ -322,13 +339,38 @@ export function returnedPart(inv: ReturnInvoiceInput, prior: ReturnedUnits, now:
 /**
  * DB-12 REFUND RULE: the credit apportioned over the invoice's net payments by mode (`apportionMinor`, ties to the
  * earlier mode); a mode whose net is ≤ 0 takes nothing; parts of 0 are left out. A cash bill → all cash; card /
- * wallet → the same mode.
+ * wallet → the same mode. ⚠️ 05 v1.0.42 DB-37: with `cash_step_minor`, the cash share is rounded to that step half up
+ * and the difference goes to the largest non-cash share (ties: the earlier mode); if that would take it below 0, the
+ * cash share is rounded down instead. No non-cash share → the cash part is the credit itself. Σ parts = the credit.
  */
-export function refundsByMode(credit_minor: number, payments: ReadonlyArray<{ mode_id: string; direction: 'in' | 'out'; amount_minor: number }>): Array<{ mode_id: string; amount_minor: number }> {
+export function refundsByMode(
+  credit_minor: number,
+  payments: ReadonlyArray<{ mode_id: string; payment_class?: PaymentClass; direction: 'in' | 'out'; amount_minor: number }>,
+  cash_step_minor: number | null = null,
+): Array<{ mode_id: string; amount_minor: number }> {
   const net = new Map<string, number>();
-  for (const p of payments) net.set(p.mode_id, (net.get(p.mode_id) ?? 0) + (p.direction === 'in' ? p.amount_minor : -p.amount_minor));
+  const cashModes = new Set<string>();
+  for (const p of payments) {
+    net.set(p.mode_id, (net.get(p.mode_id) ?? 0) + (p.direction === 'in' ? p.amount_minor : -p.amount_minor));
+    if (p.payment_class === 'cash') cashModes.add(p.mode_id);
+  }
   const modes = [...net.entries()].filter(([, n]) => n > 0);
   if (modes.length === 0 || credit_minor <= 0) return [];
-  const shares = apportionMinor(credit_minor, modes.map(([, n]) => n));
+  const shares = apportionMinor(credit_minor, modes.map(([, n]) => n)).map((x) => x as number);
+  const step = cash_step_minor;
+  const cashAt = modes.findIndex(([id]) => cashModes.has(id));
+  if (step !== null && step > 1 && cashAt !== -1) {
+    let big = -1;
+    modes.forEach(([id], i) => {
+      if (!cashModes.has(id) && (big === -1 || (shares[i] as number) > (shares[big] as number))) big = i;
+    });
+    if (big !== -1) {
+      const cash = shares[cashAt] as number;
+      const up = Math.floor((cash + Math.floor(step / 2)) / step) * step; // half up
+      const rounded = (shares[big] as number) - (up - cash) >= 0 ? up : Math.floor(cash / step) * step;
+      shares[big] = (shares[big] as number) - (rounded - cash);
+      shares[cashAt] = rounded;
+    }
+  }
   return modes.map(([mode_id], i) => ({ mode_id, amount_minor: shares[i] as number })).filter((r) => r.amount_minor > 0);
 }

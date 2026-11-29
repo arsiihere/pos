@@ -4,7 +4,6 @@
 // cashier's own shift; the bill view's `lines[].returned_units` and `returns[]`; a later return / a reopen on what is
 // left. Real commands over HTTP through the hub's writer, the real billing / shifts / orders / tables folds and 01d's
 // real AnswerRequest. Every PKR amount pinned (T7: Rs 6,624 → return 1 Paye → Rs 4,942 → credit Rs 1,682).
-import { apportionMinor } from '@pos/domain';
 import { rateBpRates, type BranchConfig, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
@@ -428,15 +427,18 @@ describe('[05 v1.0.41 DB-12 #65ab, REFUND RULE] a card bill refunds by card with
     await start();
     // ⚠️ 05 v1.0.41 DB-2 (3) × DB-12 (lead, at merge): after card Rs 2,000 the cash due is Rs 6,624 × (1 − 2,000 / 5,996) = Rs 4,414.50 → Rs 4,415
     const b = await closedT7([['card', 200_000], ['cash', 441_500]]);
-    // what is left after 1 Paye: Rs 4,260 net → card group at 5 % Rs 4,473, cash group at 16 % Rs 4,941.60 → Rs 4,942,
-    // summed by the invoice's own weights (each group's base of its tax row), half up once
-    const w = new Map((hub.deps.db.prepare('SELECT payment_class, base_minor FROM invoice_taxes WHERE invoice_id = ?').all(b.invoice_id) as Array<{ payment_class: string; base_minor: number }>).map((r) => [r.payment_class, BigInt(r.base_minor)]));
-    const W = w.get('digital')! + w.get('cash')!;
-    const after = Number((2n * (w.get('digital')! * 447_300n + w.get('cash')! * 494_200n) + W) / (2n * W));
-    const credit = 641_500 - after;
+    // ⚠️ 05 v1.0.42 DB-37: what is left after 1 Paye — card group Rs 4,473 (5 %), cash group Rs 4,942 (16 %) — summed
+    // by the invoice's own weights (each group's base of its tax row) is 4,785.5733, rounded by the invoice's rule
+    // (Rs 1 nearest) → Rs 4,786; the credit Rs 6,415 − 4,786 = Rs 1,629; apportioned 507.87 / 1,121.13 → cash Rs 1,121
+    // (half up to Rs 1), card Rs 508 takes the difference
+    const w = new Map((hub.deps.db.prepare('SELECT payment_class, base_minor FROM invoice_taxes WHERE invoice_id = ?').all(b.invoice_id) as Array<{ payment_class: string; base_minor: number }>).map((r) => [r.payment_class, r.base_minor]));
+    expect([w.get('digital'), w.get('cash')]).toEqual([190_447, 380_553]);
+    const credit = 162_900;
     const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
-    const [card, cash] = apportionMinor(credit, [200_000, 441_500]);
+    const [card, cash] = [50_800, 112_100];
     expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: credit, refunds: [{ mode_id: 'card', amount_minor: card }, { mode_id: 'cash', amount_minor: cash }] });
+    expect(cash % 100).toBe(0);
+    expect(credit % 100).toBe(0);
     expect(card! + cash!).toBe(credit);
     const drawer = expectedCash();
     const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }));

@@ -4,8 +4,7 @@
 
 ⚠️ Changed by v1.0.43 (owner 2026-11-29 DESK-UI). The cash-desk **screens** for the 05-DESK redesign. Rows DU-1 – DU-31
 are binding over every older §8 text they name (the v1.0.x Cashier screen / Bill screen / Shift / Day close / Reports
-rows); where an older §8 text disagrees, this table wins. Behaviour of the hub is unchanged (v1.0.41 rows; v1.0.42
-DB-37). No new error code. Built on **v1.0.41** for now: lane-05/desk-build-fix1 (v1.0.42, row DB-37 mixed-return rounding) is not merged yet; its DB-37 row is folded in unchanged when it lands, without a new number for this file's rows. DB-37 for the screens: every return / give-back amount the desk shows is the hub's
+rows); where an older §8 text disagrees, this table wins. Behaviour of the hub is unchanged (v1.0.41 rows and v1.0.42 row DB-37). No new error code. Built on **v1.0.42** (lane-05/desk-build-fix1: DB-37 mixed-return rounding, folded in below unchanged; it carries v1.0.41 DB-1 – DB-31). DB-37 for the screens: every return / give-back amount the desk shows is the hub's
 (ReturnFromInvoice / bill view `returns[]`); the Return sheet's live money-back figure is a preview until the hub
 answers, and the hub's figure (DB-37 rounding on a mixed card + cash return) replaces it (DU-17).
 
@@ -72,6 +71,19 @@ the hand-off has no key for (listed in `docs/plans/05-urdu-todo.md`; en + ur to 
 9. Payment time on the payments-on-a-bill list (DB-19 gives `undo_until`, not `recorded_at`; UI gap U-7).
 10. G-17 OpenCashDrawer and G-18 bill on the customer screen have no 05 / 05a row.
 
+
+
+## Owner rulings 2026-11-29 DESK-BUILD fix 1 (#574 review; lane `lane-05/desk-build-fix1`) — v1.0.42
+
+⚠️ Changed by v1.0.42 (lead 2026-11-29, #574 review). On v1.0.41. Binding over DB-12 and DB-2 (3) where they name a return's remainder and its refund split.
+
+| Row | Ruling | Change | Where | Tests |
+|---|---|---|---|---|
+| DB-37 | "A return on a mixed invoice gave a remainder of Rs 4,785.57 and a credit of Rs 1,629.43, and its cash share can carry paisa. A cashier can't give paisa back, and the drawer ends off." | **(1) Remainder rounding.** The recomputed remainder of a **mixed** (several rate groups) invoice — DB-12's pro-rata recompute, Σ_g w_g × T_g(after) as an exact rational — is rounded with **the invoice's own frozen rounding rule** (`fiscal.rounding`: `step_minor` and `mode`, §3.5 (7) `rnd` on the magnitude; `applies_to: 'cash'` rounds it while the invoice has a cash group), exactly as a one-group invoice's remainder is; the rounding is in the remainder's `rounding_minor` (untaxed, outside every tax row). Step `NULL` = half up to the minor unit (today). So the credit `T(before) − T(after)` of a return on a rounded invoice is a step multiple. **(2) Refund split.** `refundsByMode(credit, payments, cash_step_minor)`: the credit is apportioned over the invoice's net payments by mode as before (`apportionMinor`), then **the cash mode's share is rounded to the cash rounding step, half up** (the invoice's `step_minor`; NULL = no change), and the difference goes to **the largest non-cash share** (ties: the earlier mode), so Σ parts = the credit; when rounding up would take that share below 0 (a tiny non-cash share), the cash share is rounded **down** to the step instead and the difference is added to it. With no non-cash share, the cash part is the credit itself (rule 1 makes it a step multiple). A share that becomes 0 is left out. T7 (card Rs 2,000 + cash Rs 4,415, return 1 Paye): exact remainder 4,785.5733 → **Rs 4,786**, credit **Rs 1,629**; apportioned 507.87 / 1,121.13 → cash **Rs 1,121**, card **Rs 508**. | §6.13b, DB-12 | #65av, #65aw (property) |
+
+| Version | Date | Change |
+|---|---|---|
+| v1.0.42 | 2026-11-29 | Lead ruling on the #574 review: row DB-37 (a mixed return's remainder rounded by the invoice's own rule; the cash refund share rounded to the cash step, the difference on the largest non-cash share). Tests #65av, #65aw. |
 
 ## Owner rulings 2026-11-29 DESK-BUILD (cash-desk backend build; lane `lane-05/desk-build`) — v1.0.41
 
