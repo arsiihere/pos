@@ -6,6 +6,7 @@
 // live sale invoices, the last taker, the root order and its contact, reopen / reprint / returned counts. `q` is
 // matched in memory (desk-search.ts), then the page is cut (F §6.3 cursor, limit ≤ 50). The phone is never sent: only
 // `phone_last4`.
+import { REPRINT_COUNT_SQL } from '../commands/print-docs.js';
 import { billCodeOf, DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -20,13 +21,9 @@ import { deskFieldsOf, deskIdentifier, deskScope, deskVisible, openBillsDetail, 
  * Reprints of the bill's receipts (receipt print jobs beyond the first per invoice; 03c `bill_print_jobs`). ⚠️ Merge
  * note: lane E (DB-16, DUPLICATE #n) owns the reprint counter; when it lands, this fragment reads it instead.
  */
-export const REPRINT_COUNT_SQL = `(SELECT COUNT(*) - COUNT(DISTINCT j.ref_id) FROM bill_print_jobs j WHERE j.bill_id = b.bill_id AND j.doc_kind = 'receipt')`;
-
-/**
- * Σ credit of the bill's returns (DB-12). ⚠️ Merge note: no return exists before lane D2's ReturnFromInvoice, so 0;
- * lane D2 replaces this fragment with its returns read (e.g. Σ `credit_minor` of the bill's returns).
- */
-export const RETURNED_MINOR_SQL = `0`;
+// ⚠️ 05 v1.0.41 DB-11 wiring (lead, at merge): the reprint count is lane E's DB-16 counter (print-docs.ts, receipts and
+// credit notes beyond the first print of each); the returned amount is Σ `credit_minor` of the bill's DB-12 returns.
+const RETURNED_MINOR_SQL = `COALESCE((SELECT SUM(x.credit_minor) FROM bill_returns x WHERE x.bill_id = b.bill_id), 0)`;
 
 const DETAILS = `
 SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.closed_at, b.reopen_count,
