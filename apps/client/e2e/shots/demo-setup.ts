@@ -81,9 +81,13 @@ function deskDirectory(base: DirectoryInput, owner: Person, mgr: Person): Direct
       .filter((p) => !not.has(p.permission))
       .map((p) => (asks.has(p.permission) ? { ...p, grant_type: 'requires_approval' as const, approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR', 'R_OWNER'] } : p)),
   };
+  // ⚠️ 05 v1.0.45 DU-40 (lead 2026-11-29): the demo manager reads the audit log, so MoneyTrail (frames ManagerTrail*) has
+  // rows — the Owner's own `view-audit-log` grant added to the Manager role of this demo hub only
+  const audit = all.find((p) => p.permission === 'view-audit-log')!;
+  const roles = base.roles.map((r) => (r.role_id === 'R_MGR' && !r.permissions.some((p) => p.permission === 'view-audit-log') ? { ...r, permissions: [...r.permissions, audit] } : r));
   return {
     ...base,
-    roles: [...base.roles, desk],
+    roles: [...roles, desk],
     staff: [
       ...base.staff,
       { ...owner, staff_id: 'S_SANA', display_name: 'Sana', role_ids: ['R_DESK'] },
