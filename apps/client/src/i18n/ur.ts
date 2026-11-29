@@ -1766,7 +1766,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ctx.new': 'نیا ٹیک اوے',
   'ctx.token_after': 'ٹوکن بھیجنے کے بعد',
   // 02b-TK A2 item 1 (frame PersonMenu "Opened 7:02 AM · float Rs 5,000"; the lock screen opened from the menu): not in strings-table.md; Urdu to confirm
-  'shell.me.shift_open': '{time} پر کھلی · فلوٹ {money}',
+  'shell.me.shift_open': '{time} پر کھلی · شروع کی رقم {money}',
   'shell.locked': 'اسکرین لاک ہے',
   // ---- 02b-TK client (A2 batch 1, item 2 keyboard speed mode: frame KeyboardMode): strings-table.md ----
   'm.search': 'آئٹم لکھیں — مثلاً 4 نان',
@@ -2342,4 +2342,23 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.precheck.fiscal_not_ready': 'ٹیکس دفتر سے رابطہ تیار نہیں — مالک سے پوچھیں',
   'billing.phone_last4': '•••• {last4}',
   // ---- end lane B ----
+  // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): draft, see docs/plans/05-urdu-todo.md ----
+  'desk.nr.title': 'وصول نہیں ہوا — {wallet} سے {amount}؟',
+  'desk.nr.what': 'ادائیگی بل سے ہٹ جائے گی اور بل واپس "ادا کرنا ہے" میں چلا جائے گا۔',
+  'desk.nr.why': 'کیوں وصول نہیں ہوا؟',
+  'desk.nr.reason.not_in_account': 'اکاؤنٹ میں نہیں آیا',
+  'desk.nr.reason.wrong_amount': 'غلط رقم',
+  'desk.nr.reason.other': 'دیگر',
+  'desk.card.whole_rupees': 'صرف پورے روپے — پیسے نہیں',
+  'desk.fiscal.not_needed': 'ضرورت نہیں',
+  'desk.fiscal.not_needed_n': '{n} کی ضرورت نہیں',
+  'alert.petty_cash.advance_card': 'ایڈوانس · {name} · {amount}',
+  'alert.petty_cash.reason.advance': 'ایڈوانس',
+  'alerts.amount_short': 'کم {amount}',
+  'alerts.amount_over': 'زیادہ {amount}',
+  'alert.shift_variance.name': 'کیش کا فرق',
+  'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
+  'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
+  'audit.action.payment_not_received': 'ادائیگی وصول نہیں ہوئی',
+  // ---- end 05 v1.0.47 QA1 ----
 };

@@ -42,6 +42,7 @@ import type {
   ShiftView,
   VarianceReason,
   ToVerifyRow,
+  VerifyPaymentPayload,
   VerifyPaymentResult,
   VerifyState,
   XReportView,
@@ -169,7 +170,7 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.41 DB-4: the To verify list (a manager: every row; a cashier: own shift's), oldest first, a page of 50. */
   toVerify(o?: { business_date?: string; state?: VerifyState | 'all'; cursor?: string | null }): Promise<HubResult<{ data: { payments: ToVerifyRow[] }; next_cursor: string | null }>>;
   /** ⚠️ 05 v1.0.41 DB-4 (`close-shift-for-others`; never one's own payment): tick a QR / wallet payment verified or flag it. */
-  verifyPayment(payload: { payment_id: string; outcome: 'verified' | 'flagged'; note?: string }): Promise<HubResult<VerifyPaymentResult>>;
+  verifyPayment(payload: VerifyPaymentPayload): Promise<HubResult<VerifyPaymentResult>>;
   /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`): POS card total vs the typed machine total, per machine. */
   cardSettlement(business_date?: string): Promise<HubResult<CardSettlementRow[]>>;
   /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`; day open): the machine's settlement total; re-recording replaces it. */

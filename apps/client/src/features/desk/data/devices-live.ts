@@ -29,6 +29,7 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
     raised_at: v.raised_at,
     title: alertText(v),
     bill: d.identifier !== undefined || v.card?.table_code != null ? { label: d.identifier ?? v.card?.table_code ?? '' } : null,
+    item: d.item === undefined ? null : d.quantity === undefined ? d.item : `${d.item} ×${d.quantity}`, // ⚠️ 05 v1.0.47 QA-14 (F44)
     amount_minor: d.amount ?? null,
     total_minor: d.total ?? null, // 05 v1.0.41 DB-7 (01d v1.3.13 DN-4) `details.total`
     // ⚠️ 05 v1.0.46 DU-44 (lead ruling): the total after the discount = before − the discount, on the client

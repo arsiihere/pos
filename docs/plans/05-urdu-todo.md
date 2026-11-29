@@ -214,3 +214,21 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.sc.reason.staff_meal` | Staff meal | عملے کا کھانا |
 | `billing.sc.reason.other` | Other | دیگر |
 | `audit.action.shift_difference_explained` | Shift difference explained | شفٹ کے فرق کی وجہ بتائی گئی |
+| `desk.nr.title` | Not received — {amount} by {wallet}? | وصول نہیں ہوا — {wallet} سے {amount}؟ |
+| `desk.nr.what` | The payment comes off the bill and the bill goes back to To pay. | ادائیگی بل سے ہٹ جائے گی اور بل واپس "ادا کرنا ہے" میں چلا جائے گا۔ |
+| `desk.nr.why` | Why was it not received? | کیوں وصول نہیں ہوا؟ |
+| `desk.nr.reason.not_in_account` | Not in the account | اکاؤنٹ میں نہیں آیا |
+| `desk.nr.reason.wrong_amount` | Wrong amount | غلط رقم |
+| `desk.nr.reason.other` | Other | دیگر |
+| `desk.card.whole_rupees` | Whole rupees only — no paisa | صرف پورے روپے — پیسے نہیں |
+| `desk.fiscal.not_needed` | Not needed | ضرورت نہیں |
+| `desk.fiscal.not_needed_n` | {n} not needed | {n} کی ضرورت نہیں |
+| `alert.petty_cash.advance_card` | Advance · {name} · {amount} | ایڈوانس · {name} · {amount} |
+| `alert.petty_cash.reason.advance` | Advance | ایڈوانس |
+| `alerts.amount_short` | Short {amount} | کم {amount} |
+| `alerts.amount_over` | Over {amount} | زیادہ {amount} |
+| `shell.me.shift_open` | Opened {time} · starting cash {money} | {time} پر کھلی · شروع کی رقم {money} |
+| `alert.shift_variance.name` | Cash difference | کیش کا فرق |
+| `alert.shift_variance.card` | Cash difference · {requester} · {amount} | کیش کا فرق · {requester} · {amount} |
+| `alert.shift_variance.lock` | Cash difference · {requester} | کیش کا فرق · {requester} |
+| `audit.action.payment_not_received` | Payment not received | ادائیگی وصول نہیں ہوئی |

@@ -259,6 +259,39 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     expect(r.requester_today_minor).toBeNull();
   });
 
+  it('[05 v1.0.47 QA-7 / QA-28, F31] the advance card names its recipient: "Advance · Ali · Rs 1,000", never "Petty cash · Other"', async () => {
+    const petty = { table_code: null, point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
+    const r = phoneRequestOf(
+      view({
+        kind: 'petty_cash',
+        lock: { ...petty, kind_label_key: 'alert.petty_cash.lock' },
+        card: { ...petty, kind_label_key: 'alert.petty_cash.card', details: { amount: 100_000, reason: 'advance', identifier: 'Ali' } },
+      } as Partial<RequestView>),
+    );
+    expect([r.title, r.reason, r.amount_minor]).toEqual(['Advance · Ali · Rs 1,000', 'Advance', 100_000]);
+    const fx = createPhoneFake({ requests: [r] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    expect($('.ph-card h2')!.textContent).toBe('Advance · Ali · Rs 1,000');
+    expect(m.text()).not.toMatch(/Petty cash · Other/);
+  });
+
+  it('[05 v1.0.47 QA-14 / QA-28, F44] the return card names the item coming back ("1 × Soft drink")', async () => {
+    const ret = { table_code: '13', point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
+    const r = phoneRequestOf(
+      view({
+        kind: 'return_items',
+        lock: { ...ret, kind_label_key: 'alert.return_items.lock' },
+        card: { ...ret, kind_label_key: 'alert.return_items.card', details: { amount: 17_400, reason: 'cold', identifier: 'T13', item: '1 × Soft drink' } },
+      } as Partial<RequestView>),
+    );
+    expect(r.item).toBe('1 × Soft drink');
+    const fx = createPhoneFake({ requests: [r] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    expect($('.ph-card [data-item]')!.textContent).toBe('1 × Soft drink');
+  });
+
   it('only open requests this person can answer, oldest first', () => {
     const rows = phoneRequests([
       view({ alert_id: 'B', raised_at: 2 }),
@@ -345,11 +378,21 @@ describe('[05 v1.0.43 DU-25] PhoneToVerify: the manager ticks wallet payments on
     expect($('.ph-top2 small')!.textContent).toBe('2 to verify · Rs 2,424');
   });
 
-  it('Not received sends { flagged }', async () => {
+  it('[05 v1.0.47 QA-25, F48] Not received asks first (reason chips + note), then sends { not_received, reason_code }; To verify reads the hub again', async () => {
     const data = await verify();
     m.click(m.button('Not received'));
+    await flush(2);
+    expect(data.calls).toEqual([]);
+    const dlg = $('[data-not-received]')!;
+    expect(dlg.querySelector('h2')!.textContent).toBe('Not received — Rs 5,996 by Easypaisa?');
+    m.click(m.button('Wrong amount', dlg));
+    m.click(m.button('Not received', dlg));
     await flush(8);
-    expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'flagged' } }]);
+    expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'not_received', reason_code: 'wrong_amount' } }]);
+    expect($('[data-not-received]')).toBeNull();
+    // the same hub figure as the manager screen after the action: the payment is gone from the list and the count
+    expect($$('.ph-b > .ph-card')).toHaveLength(2);
+    expect($('.ph-top2 small')!.textContent).toBe('2 to verify · Rs 2,424');
   });
 
   it('offline: the buttons off, nothing sent', async () => {
