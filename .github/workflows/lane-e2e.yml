@@ -1,10 +1,11 @@
 # The lane pre-push e2e (CLAUDE.md "Cloud sessions and CI", owner 2026-11-29): exactly the set a lane runs before a
-# push — 02b-*, 02b-tk-*, t1-*, 03b-*, 05-* on the kiosk and on the landscape tablet as SEPARATE projects, and the day
-# close journey per language on a hub of its own — on GitHub's runners in parallel instead of one after another on a
+# push — 02b-*, 02b-tk-*, t1-*, 03b-*, 05-* on the kiosk and on the landscape tablet as SEPARATE projects — on GitHub's runners in parallel instead of one after another on a
 # 4-core dev box. Same specs, same assertions, same Playwright config; each shard is its own runner with its own test
 # hub (global setup), so no two runs share a CPU or a hub. The full gate (typecheck, lint, every vitest project) is
 # gate.yml on the same push. A lane's pre-push check = both workflows green on the pushed head; a PR only after that.
-# Jobs per push: 6 here + 8 in gate.yml = 14 (owner cap 14; GitHub Free: 20 concurrent).
+# The day close journey is NOT here: gate.yml's kiosk e2e job already runs it on the same push, per language on a
+# fresh hub at two times of day (lead review, PR for lane-e2e).
+# Jobs per push: 5 here + 8 in gate.yml = 13 (owner cap 14; GitHub Free: 20 concurrent).
 name: lane-e2e
 
 on:
@@ -53,43 +54,14 @@ jobs:
           path: /dev/shm/pos-client-e2e-results
           retention-days: 7
 
-  dayclose:
-    name: day close (en, ur)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @pos/client exec playwright install --with-deps chromium
-      - run: pnpm --filter @pos/client build
-      # one run per language, each on a fresh hub of its own (playwright.dayclose.config.ts global setup)
-      - name: Day close journey (en, then ur)
-        working-directory: apps/client
-        run: |
-          for lang in en ur; do
-            POS_E2E_DAYCLOSE_LANG=$lang pnpm exec playwright test -c playwright.dayclose.config.ts --trace off
-          done
-      - name: Playwright results on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dayclose
-          path: /dev/shm/pos-client-e2e-dayclose-results
-          retention-days: 7
-
-  # one result for the lane: green only when every shard and both day-close runs succeeded
+  # one result for the lane: green only when every shard succeeded
   lane-e2e:
     name: lane-e2e
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     if: always()
-    needs: [e2e, dayclose]
+    needs: [e2e]
     steps:
       - run: |
           echo '${{ toJSON(needs) }}'
-          [ "${{ needs.e2e.result }}" = success ] && [ "${{ needs.dayclose.result }}" = success ]
+          [ "${{ needs.e2e.result }}" = success ]
