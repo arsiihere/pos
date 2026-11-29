@@ -1,0 +1,161 @@
+// 05 v1.0.42 DU-14 (CHANGES §2, OA-3; TAPS numpad note): the cash desk's keys, numpad first. A pure state machine: the
+// desk feeds every keydown (`KeyboardEvent.key`) with the hub-clock-free page time and its phase, and gets the actions.
+//   idle / bill : digits type into search, Enter opens the top match, Esc clears the search
+//   bill        : `/` cash · `*` card · `−` QR / wallet · S split · R round-off (asks a manager) · P print again
+//   cash        : digits = customer gave, Backspace, Enter = Paid
+//   card / qr   : letters and digits type the approval code (upper case) / the reference, Enter = Paid
+//   paid        : Enter = next bill, P = print again
+// A USB 2D scanner "types" `POSB:<code>` + Enter: caught in every phase, its keys never reach the pad (D-23). A `P` is
+// held for SCAN_FLUSH_MS to see whether a scan follows; the desk calls `flush` on a timer. Every key is ignored for
+// KEY_LOCK_MS after a bill opens (D-6) — except a scan, which only opens a bill.
+
+export type DeskPhase = 'idle' | 'bill' | 'cash' | 'card' | 'qr' | 'paid';
+export type DeskMethod = 'cash' | 'card' | 'qr';
+
+export interface DeskKeyContext {
+  phase: DeskPhase;
+  /** page time the current bill opened at (null: none open) */
+  billOpenedAt: number | null;
+}
+
+export type DeskKeyAction =
+  | { kind: 'search_type'; ch: string }
+  | { kind: 'search_back' }
+  | { kind: 'search_open' }
+  | { kind: 'search_clear' }
+  | { kind: 'search_move'; by: 1 | -1 }
+  | { kind: 'method'; method: DeskMethod }
+  | { kind: 'gave_digit'; ch: string }
+  | { kind: 'gave_back' }
+  | { kind: 'code_char'; ch: string }
+  | { kind: 'code_back' }
+  | { kind: 'ref_char'; ch: string }
+  | { kind: 'ref_back' }
+  | { kind: 'paid' }
+  | { kind: 'next' }
+  | { kind: 'split' }
+  | { kind: 'round_off' }
+  | { kind: 'print_again' }
+  | { kind: 'scan'; code: string };
+
+export const KEY_LOCK_MS = 600;
+/** a scanner types a key every few ms; a person far slower */
+export const SCAN_FLUSH_MS = 80;
+const SCAN_BODY_MS = 300;
+const PREFIX = 'POSB:';
+
+const isDigit = (k: string) => k.length === 1 && k >= '0' && k <= '9';
+const isAlnum = (k: string) => k.length === 1 && /[0-9a-z]/i.test(k);
+
+function mapKey(key: string, c: DeskKeyContext, now: number): DeskKeyAction[] {
+  if (c.billOpenedAt !== null && now - c.billOpenedAt < KEY_LOCK_MS) return [];
+  const up = key.length === 1 ? key.toUpperCase() : key;
+  switch (c.phase) {
+    case 'idle':
+    case 'bill': {
+      if (isDigit(key)) return [{ kind: 'search_type', ch: key }];
+      if (key === 'Enter') return [{ kind: 'search_open' }];
+      if (key === 'Escape') return [{ kind: 'search_clear' }];
+      if (key === 'Backspace') return [{ kind: 'search_back' }];
+      if (key === 'ArrowDown') return [{ kind: 'search_move', by: 1 }];
+      if (key === 'ArrowUp') return [{ kind: 'search_move', by: -1 }];
+      if (c.phase === 'idle') return [];
+      if (key === '/') return [{ kind: 'method', method: 'cash' }];
+      if (key === '*') return [{ kind: 'method', method: 'card' }];
+      if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
+      if (up === 'S') return [{ kind: 'split' }];
+      if (up === 'R') return [{ kind: 'round_off' }];
+      if (up === 'P') return [{ kind: 'print_again' }];
+      return [];
+    }
+    case 'cash': {
+      if (isDigit(key)) return [{ kind: 'gave_digit', ch: key }];
+      if (key === 'Backspace') return [{ kind: 'gave_back' }];
+      if (key === 'Enter') return [{ kind: 'paid' }];
+      if (key === '/') return [];
+      if (key === '*') return [{ kind: 'method', method: 'card' }];
+      if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
+      if (key === 'Escape') return [{ kind: 'search_clear' }];
+      return [];
+    }
+    case 'card': {
+      if (isAlnum(key)) return [{ kind: 'code_char', ch: up }];
+      if (key === 'Backspace') return [{ kind: 'code_back' }];
+      if (key === 'Enter') return [{ kind: 'paid' }];
+      if (key === '/') return [{ kind: 'method', method: 'cash' }];
+      if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
+      return [];
+    }
+    case 'qr': {
+      if (key.length === 1 && key !== '/' && key !== '*') return [{ kind: 'ref_char', ch: key }];
+      if (key === 'Backspace') return [{ kind: 'ref_back' }];
+      if (key === 'Enter') return [{ kind: 'paid' }];
+      if (key === '/') return [{ kind: 'method', method: 'cash' }];
+      if (key === '*') return [{ kind: 'method', method: 'card' }];
+      return [];
+    }
+    case 'paid': {
+      if (key === 'Enter') return [{ kind: 'next' }];
+      if (up === 'P') return [{ kind: 'print_again' }];
+      if (key === 'Escape') return [{ kind: 'search_clear' }];
+      return [];
+    }
+  }
+}
+
+export interface DeskKeys {
+  feed(key: string, now: number, c: DeskKeyContext): DeskKeyAction[];
+  /** give back a held `P` / broken prefix once the scan wait is over */
+  flush(now: number): DeskKeyAction[];
+}
+
+export function createDeskKeys(): DeskKeys {
+  let held: Array<{ key: string; c: DeskKeyContext; at: number }> = [];
+  const heldText = () => held.map((h) => h.key).join('').toUpperCase();
+
+  const replay = (): DeskKeyAction[] => {
+    const out = held.flatMap((h) => mapKey(h.key, h.c, h.at));
+    held = [];
+    return out;
+  };
+
+  const flush = (now: number): DeskKeyAction[] => {
+    if (held.length === 0) return [];
+    const last = held[held.length - 1]!.at;
+    const full = heldText().startsWith(PREFIX);
+    if (now - last >= (full ? SCAN_BODY_MS : SCAN_FLUSH_MS)) return replay();
+    return [];
+  };
+
+  return {
+    flush,
+    feed(key, now, c) {
+      const out = flush(now);
+      if (held.length > 0) {
+        const text = heldText();
+        if (text.startsWith(PREFIX)) {
+          if (key === 'Enter') {
+            held = [];
+            return [...out, { kind: 'scan', code: text }];
+          }
+          if (key.length === 1) {
+            held.push({ key, c, at: now });
+            return out;
+          }
+          return [...out, ...replay(), ...mapKey(key, c, now)];
+        }
+        const next = text + key.toUpperCase();
+        if (key.length === 1 && PREFIX.startsWith(next.slice(0, PREFIX.length)) && next.length <= PREFIX.length) {
+          held.push({ key, c, at: now });
+          return out;
+        }
+        return [...out, ...replay(), ...mapKey(key, c, now)];
+      }
+      if (key === 'P' || key === 'p') {
+        held = [{ key, c, at: now }];
+        return out;
+      }
+      return [...out, ...mapKey(key, c, now)];
+    },
+  };
+}
