@@ -124,8 +124,8 @@ beforeAll(async () => {
   // 01a v2.11 TS-3: the builder reads takeaway_slip_on_send from migration 0021.
   // ⚠️ 01b v1.12 §5.1c (0022): to 0022, as seed-tenant now writes the Pass role (default_key 'pass', widened CHECK).
   // ⚠️ 01a v2.11 PT-3: to 0023, as the builder reads points.order_types.
-  // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: to 0025, as the builder reads payment_mode_qr_images
-  ({ pool } = await scratchDatabaseAt(25));
+  // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: to 0026, as the builder reads payment_mode_qr_images (0025 is 01b v1.15 R4-1)
+  ({ pool } = await scratchDatabaseAt(26));
   app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets() });
   await app.ready();
   pk = await tenant('PKR', 'pk');
