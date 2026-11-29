@@ -85,6 +85,10 @@ export const walletModes = (modes: readonly PaymentModeRow[]) => modes.filter((m
 /** DB-2 (4): the due at a method, from the hub's `totals_by_mode` */
 export function dueAt(bill: DeskBill, mode: PaymentModeRow | null): number | null {
   if (mode === null) return null;
+  // DU-34 (A-23): while more than one split is open, the person paying now pays the first open split's due
+  const open = bill.splits.filter((s) => s.state === 'open');
+  const own = open.length > 1 ? open[0]!.dues_by_mode?.find((d) => d.mode_id === mode.mode_id) : undefined;
+  if (own !== undefined) return own.due_minor;
   return bill.totals_by_mode.find((t) => t.mode_id === mode.mode_id)?.total_minor ?? null;
 }
 

@@ -113,6 +113,29 @@ describe('[05 v1.0.43 DU-6, DU-32] check bill printed (A-6)', () => {
   });
 });
 
+describe('[05 v1.0.43 DU-15; v1.0.41 DB-2 (4)] a split bill pays the person now, not the whole open part (A-23)', () => {
+  /** an equal split by 3 as the hub answers it: totals_by_mode = the open part (all three), each open split its dues_by_mode */
+  const thirds = (b: DeskBill): DeskBill => {
+    const s = b.splits[0]!;
+    const due = (cash: number, card: number) => [
+      { mode_id: 'cash', due_minor: cash, refund_due_minor: 0 },
+      { mode_id: 'card', due_minor: card, refund_due_minor: 0 },
+      { mode_id: 'easypaisa', due_minor: card, refund_due_minor: 0 },
+      { mode_id: 'jazzcash', due_minor: card, refund_due_minor: 0 },
+      { mode_id: 'bank_raast', due_minor: card, refund_due_minor: 0 },
+    ];
+    return {
+      ...b,
+      splits: [1, 2, 3].map((n) => ({ ...s, split_no: n, plan: { n, of: 3 } as never, dues_by_mode: n < 3 ? due(220_800, 199_800) : due(220_800, 200_000) })),
+    };
+  };
+  it('the method buttons and To pay show the open split\'s dues_by_mode (Person 1: cash Rs 2,208 · card Rs 1,998)', async () => {
+    await desk({ bill: (b) => (b.identifier === 'T7' ? thirds(b) : b) });
+    await open('T7');
+    expect($$('.dk-method').map((x) => x.querySelector('.money')!.textContent)).toEqual(['Rs 2,208', 'Rs 1,998', 'Rs 1,998']);
+  });
+});
+
 /** the hub's STAB-5 parts (02b v1.0.20): a piece line of n is n one-unit lines sharing `part_of` (the first part's id) */
 function parted(b: DeskBill): DeskBill {
   return {
