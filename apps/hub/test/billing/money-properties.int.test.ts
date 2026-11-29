@@ -225,10 +225,12 @@ const splitOf = (v: BillView, split_no: number): BillViewSplit => {
 async function payAndClose(seating_id: string, split_no: number, how: 'cash' | 'card' | 'mixed', who: Who = cashier): Promise<number> {
   const s = splitOf(await view(seating_id), split_no);
   expect(s.state).toBe('open');
-  if (how === 'card') await ok(pay(who, seating_id, split_no, 'card', s.totals.digital.total_minor - paidOf(s)), 'card in');
+  // ⚠️ 05 v1.0.41 DB-2 (4): the due of the mode paid (pro rata on a mixed split)
+  const modeDue = (sp: BillViewSplit, mode_id: string): number => sp.dues_by_mode.find((d) => d.mode_id === mode_id)!.due_minor;
+  if (how === 'card') await ok(pay(who, seating_id, split_no, 'card', modeDue(s, 'card')), 'card in');
   else {
     if (how === 'mixed') await ok(pay(who, seating_id, split_no, 'card', 10_000), 'card part');
-    const due = splitOf(await view(seating_id), split_no).totals.cash.total_minor - paidOf(splitOf(await view(seating_id), split_no));
+    const due = modeDue(splitOf(await view(seating_id), split_no), 'cash');
     await ok(pay(who, seating_id, split_no, 'cash', due, Math.ceil(due / 50_000) * 50_000), 'cash in');
   }
   const after = splitOf(await view(seating_id), split_no);
@@ -959,9 +961,9 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
             const sp = await viewOf();
             if (sp.balance_minor <= 0) break;
             const payer = pick(rnd, drawers);
-            const hasCash = sp.payments.some((p) => p.direction === 'in' && p.mode_id === 'cash');
             const cash = rnd() < 0.65;
-            const due = (cash || hasCash ? sp.totals.cash.total_minor : sp.totals.digital.total_minor) - paidOf(sp);
+            // ⚠️ 05 v1.0.41 DB-2 (4): the paying mode's own due (pro rata once the split is mixed)
+            const due = sp.dues_by_mode.find((d) => d.mode_id === (cash ? 'cash' : 'card'))!.due_minor;
             const last = part === 2;
             const amount = last ? due : Math.max(100, Math.min(due, Math.round((due * int(rnd, 20, 100)) / 100 / 100) * 100));
             if (cash) {
@@ -1107,12 +1109,12 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
 
     const seating_id = seat();
     await round(seating_id, [{ order_item_id: 'S_N', item_id: FX.naan }]);
-    // 1,000 + 16 % = 1,160.00 (a mixed split is at the cash rates, §3.6): card 116.00 on B, then cash 1,044.00
-    // tendered 1,500.00 on A → change 456.00 on A
-    await ok(pay(kioskB, seating_id, 1, 'card', 11_600), 'card');
+    // 1,000 + 16 % = 1,160.00, card 5 % 1,050.00: ⚠️ 05 v1.0.41 DB-2 (3) pro rata — card 105.00 on B (a tenth of the card
+    // total) leaves cash (1 − 0.1) × 1,160.00 = 1,044.00, tendered 1,500.00 on A → change 456.00 on A
+    await ok(pay(kioskB, seating_id, 1, 'card', 10_500), 'card');
     const c = await ok(pay(cashier, seating_id, 1, 'cash', 104_400, 150_000), 'cash');
     expect(c.events.find((e) => e.event_type === 'PaymentAdded')!.payload).toMatchObject({ shift_id: cashierShift, amount_minor: 104_400, tendered_minor: 150_000, change_minor: 45_600 });
-    await ok(closeSplit(cashier, seating_id, 1, 116_000), 'close');
+    await ok(closeSplit(cashier, seating_id, 1, 114_900), 'close');
     expect([expected(cashierShift), expected(shiftB)]).toEqual([604_400, 200_000]); // card moves no drawer
     checkBill(await view(seating_id), new Map(), 'closed');
 

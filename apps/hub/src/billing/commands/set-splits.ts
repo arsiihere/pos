@@ -189,7 +189,7 @@ export const SetSplits = defineCommand({
     // the result: the bill view's `splits`, recomputed under the new plan (pure; nothing re-read)
     const plan = computePlanOf(payload);
     const payments: ComputePayment[] = nos.flatMap((n) =>
-      (paymentsOf.get(n) ?? []).map((x) => ({ split_no: n, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (paymentsOf.get(n) ?? []).map((x) => ({ split_no: n, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
     );
     const result = computeBill({ ...computeBase, plan, payments });
     const pv = { modeName: modeNames(billing), directory: ctx.directory, full: access === 'full' };
@@ -205,6 +205,7 @@ export const SetSplits = defineCommand({
         totals: { cash: toTotals(r.totals.cash), digital: toTotals(r.totals.digital), as_paid: toTotals(r.totals.as_paid) },
         balance_minor: r.balance_minor,
         dues: splitDues(r),
+        dues_by_mode: r.dues_by_mode, // ⚠️ 05 v1.0.41 DB-2 (4)
         invoice: null,
       };
     });

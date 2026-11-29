@@ -420,7 +420,7 @@ export function everySplitSettled(head: BillHead, splits: readonly SplitRow[], e
   const { input } = billComputeBase({ head, billing, rules, lines: [], voids: new Map(), splits });
   const openRows = splits.filter((s) => s.state === 'open');
   const payments = openRows.flatMap((s) =>
-    (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+    (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
   );
   const r = computeBill({ ...input, plan: planOf(head, openRows), payments: [...payments, ...extra] });
   return r.splits.every((s) => s.balance_minor === 0);

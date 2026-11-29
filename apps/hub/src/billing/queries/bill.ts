@@ -13,6 +13,7 @@ import {
   type ComputeBillResult,
   type ComputeDiscount,
   type ComputeLine,
+  type ComputeMode,
   type ComputePayment,
   type ComputePlan,
   type ComputeRules,
@@ -42,7 +43,8 @@ export interface Totals {
   subtotal_minor: number;
   discount_minor: number;
   service_charge_minor: number;
-  taxes: Array<{ tax_profile_id: string; tax_code: string; label: string; payment_class: PaymentClass; rate_bp: number; base_minor: number; tax_minor: number; rate_ref: string | null }>;
+  // ⚠️ 05 v1.0.41 DB-2 (3): a mixed (pro rata) split's rows carry their group's `mode_ids`
+  taxes: Array<{ tax_profile_id: string; tax_code: string; label: string; payment_class: PaymentClass; rate_bp: number; base_minor: number; tax_minor: number; rate_ref: string | null; mode_ids?: string[] }>;
   rounding_minor: number;
   total_minor: number;
 }
@@ -96,6 +98,8 @@ export interface BillViewSplit {
    * same computeBill result); the screen sends the one its amount is held to as `expected_due_minor`. 0 on a closed split.
    */
   dues: SplitDues;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode with a rate, its due and refund due (`AddPayment.expected_due_minor`). */
+  dues_by_mode: Array<{ mode_id: string; due_minor: number; refund_due_minor: number }>;
   /** ⚠️ 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
   invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
 }
@@ -127,6 +131,8 @@ export interface BillView {
   discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
   splits: BillViewSplit[];
   totals_default: Totals;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode, the open part's due at it; null while the mode's rate is not set. */
+  totals_by_mode: Array<{ mode_id: string; class: PaymentClass; tax_rate_bp: number | null; total_minor: number | null }>;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
   blocks: BillBlock[];
   open_requests: Array<{ kind: string; alert_id: string }>;
@@ -330,6 +336,7 @@ export function toTotals(t: ComputeTotals): Totals {
       base_minor: x.base_minor,
       tax_minor: x.tax_minor,
       rate_ref: x.rate_ref,
+      ...(x.mode_ids === undefined ? {} : { mode_ids: [...x.mode_ids] }),
     })),
     rounding_minor: t.rounding_minor,
     total_minor: t.total_minor,
@@ -452,11 +459,29 @@ export function billComputeBase(o: {
       ),
       discount,
       service_charge: { rate_bp: sc.rate_bp, removed: sc.removed, tax_profile_id: billing.settings.service_charge_tax_profile_id },
+      modes: computeModes(billing),
       // §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder is rounded with the closed splits' rounding
       closed_rounding_minor: o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_rounding_minor ?? 0) : 0), 0),
     },
   };
 }
+
+/** ⚠️ 05 v1.0.41 DB-2: the settings' payment modes (all, by sort_order) with their tax rates, as compute reads them. */
+export function computeModes(billing: HubBilling): ComputeMode[] {
+  return [...billing.settings.payment_modes]
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((m) => ({ mode_id: m.mode_id, kind: m.kind, payment_class: m.payment_class, tax_rate_bp: m.tax_rate_bp ?? null, is_active: m.is_active }));
+}
+
+/** One live payment of SPLITS_OF_BILL as compute reads it (⚠️ 05 v1.0.41 DB-2: with its mode, for its rate). */
+export const computePayment = (split_no: number, x: PaymentRow): ComputePayment => ({
+  split_no,
+  mode_id: x.mode_id,
+  payment_class: x.payment_class,
+  direction: x.direction,
+  amount_minor: x.amount_minor,
+  tendered_minor: x.tendered_minor,
+});
 
 /** §6.1 `service_charge`: the bill's (B8), or for a projected bill the order type's rate now. */
 export function scOf(head: BillHead, billing: HubBilling): { rate_bp: number; removed: boolean } {
@@ -496,6 +521,7 @@ export function closedSplitView(s: SplitRow, splitMode: BillHead['split_mode'], 
     totals: { cash: t, digital: t, as_paid: t },
     balance_minor: 0,
     dues: NO_DUES,
+    dues_by_mode: [],
     // the joined invoice row matched `s.invoice_id` (SPLITS_OF_BILL), so it is set whenever `invoice_ref` is (R-90)
     invoice: s.invoice_ref === null || s.invoice_id === null ? null : { invoice_id: s.invoice_id, invoice_ref: s.invoice_ref, fiscal_number: s.fiscal_number, fiscal_state: s.fiscal_state },
   };
@@ -572,7 +598,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   if (openSplits.length > 0) {
     const plan = planOf(head, openSplits);
     const payments: ComputePayment[] = openSplits.flatMap((s) =>
-      (paymentsOf.get(s.split_no) ?? []).map((p) => ({ split_no: s.split_no, payment_class: p.payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: p.tendered_minor })),
+      (paymentsOf.get(s.split_no) ?? []).map((p) => computePayment(s.split_no, p)),
     );
     result = computeBill({ ...base.input, plan, payments });
   }
@@ -592,6 +618,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       totals: { cash: toTotals(r.totals.cash), digital: toTotals(r.totals.digital), as_paid: toTotals(r.totals.as_paid) },
       balance_minor: r.balance_minor,
       dues: splitDues(r),
+      dues_by_mode: r.dues_by_mode,
       invoice: null,
     };
   });
@@ -646,6 +673,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
         : { kind: head.discount.kind, value: head.discount.value, reason_code: head.discount.reason_code, frozen_minor: head.discount.frozen_minor, discount_minor: closedDiscount + (result?.discount_minor ?? 0) },
     splits: viewSplits,
     totals_default: totalsDefault,
+    totals_by_mode: result?.totals_by_mode ?? computeModes(billing).filter((m) => m.is_active).map((m) => ({ mode_id: m.mode_id, class: m.payment_class, tax_rate_bp: m.tax_rate_bp, total_minor: m.tax_rate_bp === null ? null : 0 })),
     buyer,
     blocks,
     open_requests: openRequests,
@@ -710,6 +738,7 @@ export function invoiceTotals(s: SplitRow): Totals {
       base_minor: x.base_minor,
       tax_minor: x.tax_minor,
       rate_ref: x.rate_ref ?? null,
+      ...(x.mode_ids === undefined ? {} : { mode_ids: [...x.mode_ids] }),
     })),
     rounding_minor: s.inv_rounding_minor as number,
     total_minor: s.inv_total_minor as number,

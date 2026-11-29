@@ -89,7 +89,7 @@ function buyerRule(ctx: CommandCtx, head: BillHead): { required: boolean; net_mi
   let openNet = 0;
   if (openRows.length > 0) {
     const payments: ComputePayment[] = openRows.flatMap((s) =>
-      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
     );
     const t = computeBill({ ...input, plan: planOf(head, openRows), payments }).totals_default;
     openNet = t.subtotal_minor - t.discount_minor;

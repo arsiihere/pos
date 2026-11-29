@@ -2,7 +2,7 @@ import { isOrderInEngine, type EngineState } from '@pos/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
-import { appendOrder, FX, fixtureMenu, openDay, openSeating, setZoneStock } from './fixtures';
+import { appendOrder, FX, fixtureMenu, openDay, openSeating, setZoneStock, withModeTaxRates } from './fixtures';
 
 let hub: TestHub;
 
@@ -23,7 +23,8 @@ describe('[02b fixtures] shared order fixtures', () => {
   it('[02b fixtures] appendOrder writes an order the engine holds', async () => {
     hub = await createTestHub();
     const day = openDay(hub, { stock: { [FX.stock]: 10_000 } });
-    expect(branchConfig()).toEqual(fixtureMenu());
+    // ⚠️ 05 v1.0.41 DB-24: openDay gives every payment mode its class's tax rate (withModeTaxRates)
+    expect(branchConfig()).toEqual(withModeTaxRates(fixtureMenu()));
     expect(engine().business_day).toMatchObject({ business_date: day.business_date, closed_at: null });
     openSeating(hub, { table_id: FX.zoneTable, seating_id: 'SEAT1' });
     setZoneStock(hub, FX.zone, FX.zoneItem, 5);

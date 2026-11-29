@@ -389,13 +389,17 @@ function insertInvoice(tx: Database.Database, p: InvoiceIssuedPayload | InvoiceC
     p.closed_by,
     JSON.stringify(doc),
   );
+  // ⚠️ 05 v1.0.41 DB-2 (3): a mixed invoice may carry two groups of one class at different rates (card 5 %, a wallet
+  // 4 %); the table's key is (profile, tax, class), so such rows are summed into one (the event keeps every row)
   tx.prepare(
     `INSERT INTO invoice_taxes (invoice_id, tax_profile_id, tax_code, payment_class, seq, compound, label, rate_bp, base_minor, tax_minor, rate_ref)
      SELECT ?, json_extract(value, '$.tax_profile_id'), json_extract(value, '$.tax_code'), json_extract(value, '$.payment_class'),
             json_extract(value, '$.seq'), json_extract(value, '$.compound'), json_extract(value, '$.label'),
             json_extract(value, '$.rate_bp'), json_extract(value, '$.base_minor'), json_extract(value, '$.tax_minor'),
             json_extract(value, '$.rate_ref')
-     FROM json_each(?)`,
+     FROM json_each(?) WHERE true
+     ON CONFLICT (invoice_id, tax_profile_id, tax_code, payment_class) DO UPDATE SET
+       base_minor = base_minor + excluded.base_minor, tax_minor = tax_minor + excluded.tax_minor`,
   ).run(p.invoice_id, JSON.stringify(p.taxes));
 }
 

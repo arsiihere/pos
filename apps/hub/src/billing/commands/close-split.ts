@@ -258,7 +258,7 @@ function closeSplitCommand(log: Log) {
         const { input: emptyBase } = billComputeBase({ head, billing, rules: atDay, lines: [], voids: new Map(), splits });
         const openRows = splits.filter((s) => s.state === 'open');
         const moneyOf = openRows.flatMap((s) =>
-          (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+          (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
         );
         const r = computeBill({ ...emptyBase, plan: planOf(head, openRows), payments: moneyOf });
         const due = r.splits.find((s) => s.balance_minor !== 0);
@@ -280,7 +280,7 @@ function closeSplitCommand(log: Log) {
       const openRows = splits.filter((s) => s.state === 'open');
       const paymentsOf = new Map(openRows.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
       const computePayments: ComputePayment[] = openRows.flatMap((s) =>
-        (paymentsOf.get(s.split_no) ?? []).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+        (paymentsOf.get(s.split_no) ?? []).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
       );
       const bill = computeBill({ ...base, plan: planOf(head, openRows), payments: computePayments });
       const mine = bill.splits.find((s) => s.split_no === p.split_no);
@@ -350,6 +350,7 @@ function closeSplitCommand(log: Log) {
         lines: splitLines,
         service_charge: base.service_charge,
         payments: computePayments.filter((x) => x.split_no === p.split_no),
+        ...(base.modes === undefined ? {} : { modes: base.modes }), // ⚠️ 05 v1.0.41 DB-2: the payments' rates
         // §3.8 (owner ruling 2026-11-28): the split's total as the bill allocated it
         total_targets: mine.total_targets,
       };

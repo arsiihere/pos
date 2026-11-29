@@ -111,6 +111,8 @@ export const AddPayment = defineCommand({
     const { billing, rules: atDay } = billingAt(config, head.business_date);
     const mode = billing.settings.payment_modes.find((m) => m.mode_id === p.mode_id && m.is_active);
     if (mode === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: p.mode_id });
+    // ⚠️ 05 v1.0.41 DB-2 (5): a mode with no tax rate takes no payment (in or out) — before every money check
+    if (mode.tax_rate_bp === undefined) throw new DomainError('PAYMENT_MODE_TAX_NOT_SET', { mode_id: mode.mode_id });
     const payment_class = mode.payment_class;
     if (p.tendered_minor !== undefined && payment_class !== 'cash') {
       throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'tendered_minor', message: 'tendered only on a cash in' }] });
@@ -141,33 +143,22 @@ export const AddPayment = defineCommand({
     const openRows = splits.filter((s) => s.state === 'open');
     const plan = planOf(head, openRows);
     const existing: ComputePayment[] = openRows.flatMap((s) =>
-      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
     );
     const before = splitOf(computeBill({ ...base, plan, payments: existing }), p.split_no);
 
     // ⚠️ 05 v1.0.37 §6.9 (R2-1): a stale screen (the bill changed since it was read) is refused before any amount rule;
     // nothing written. A resend with the same command_id replays the stored reply and never reaches here (00 pipeline).
-    const seen =
-      p.direction === 'in'
-        ? payment_class === 'digital'
-          ? before.card_due_minor
-          : before.cash_due_minor
-        : payment_class === 'digital'
-          ? before.card_refund_due_minor
-          : before.cash_refund_due_minor;
+    // ⚠️ 05 v1.0.41 DB-2 (3), (4): the dues are per mode (pro rata) — this mode's due / refund due
+    const modeDue = before.dues_by_mode.find((d) => d.mode_id === mode.mode_id) ?? { due_minor: 0, refund_due_minor: 0 };
+    const seen = p.direction === 'in' ? modeDue.due_minor : modeDue.refund_due_minor;
     if (p.expected_due_minor !== seen) throw new DomainError('BILL_DUE_CHANGED', { split_no: p.split_no, expected_minor: p.expected_due_minor, due_minor: seen });
 
     // §3.5 (7), H16-3, H17-1: an in only while B > 0 and ≤ its due field; an out ≤ its type's refund due
     const rounding = base.rules.rounding;
     const stepRule = rounding.applies_to === 'cash' && rounding.step_minor !== null && payment_class === 'cash';
-    if (p.direction === 'in') {
-      if (before.balance_minor <= 0) throw exceeds(0);
-      const due = payment_class === 'digital' ? before.card_due_minor : before.cash_due_minor;
-      if (p.amount_minor > due) throw exceeds(due);
-    } else {
-      const due = payment_class === 'digital' ? before.card_refund_due_minor : before.cash_refund_due_minor;
-      if (p.amount_minor > due) throw exceeds(due);
-    }
+    if (p.direction === 'in' && before.balance_minor <= 0) throw exceeds(0);
+    if (p.amount_minor > seen) throw exceeds(seen);
     if (stepRule && p.amount_minor % (rounding.step_minor as number) !== 0) throw new DomainError('PAYMENT_CASH_STEP', { step_minor: rounding.step_minor });
     // ⚠️ 05 v1.0.40 DG-8 (B4): "Cash given" far above the due (more than one whole largest note of change) is a typo
     // until the cashier confirms it; nothing written.
@@ -200,7 +191,7 @@ export const AddPayment = defineCommand({
     events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
 
     // the result: the split recomputed with this payment (pure; nothing re-read)
-    const mine: ComputePayment = { split_no: p.split_no, payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: tendered };
+    const mine: ComputePayment = { split_no: p.split_no, mode_id: mode.mode_id, payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: tendered };
     const whole = computeBill({ ...base, plan, payments: [...existing, mine] });
     const after = splitOf(whole, p.split_no);
     // §6.9 / §3.10 (H7-3, H8-4; task 19 plan fix): an `out` that leaves a bill row whose every order is cancelled with
@@ -224,6 +215,7 @@ export const AddPayment = defineCommand({
         cash_due_minor: after.cash_due_minor,
         card_refund_due_minor: after.card_refund_due_minor,
         cash_refund_due_minor: after.cash_refund_due_minor,
+        dues_by_mode: after.dues_by_mode, // ⚠️ 05 v1.0.41 DB-2 (4)
         rounding_minor: after.rounding_minor,
         change_due_minor: tendered === null ? 0 : tendered - p.amount_minor,
       },
