@@ -17,9 +17,9 @@ import { defineCommand } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
-import type { TestHub } from '../helpers/test-hub';
+import { seedDirectory, type TestHub } from '../helpers/test-hub';
 import { fakeAdapter } from './fiscal/fake-adapter';
-import { appendOrder, drawerDevice, FX, openSeating, pendingWeight, post, raiseVoid, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
+import { appendOrder, billingDirectory, drawerDevice, FX, openSeating, pendingWeight, post, raiseVoid, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 let cashier: Who;
@@ -222,5 +222,230 @@ describe('[05 v1.0.41 DB-11, #65w] open-bills: phone_last4 and the desk search q
     expect((await openBills({ q: '03004449876' })).map((r) => r.order_id)).toEqual([]);
     expect((await openBills({ q: 'zzz' }))).toEqual([]);
     expect(await handlerStatements(cashier, 'open-bills', { q: '9876' })).toBe(3);
+  });
+});
+
+// ================================================================================================= DB-11 bills-today
+
+interface TodayRow {
+  bill_id: string | null;
+  seating_id: string | null;
+  order_id: string | null;
+  state: 'paid' | 'open';
+  identifier: string;
+  order_type: string;
+  table_name: string | null;
+  token: number | null;
+  plate: string | null;
+  customer_first_name: string | null;
+  phone_last4: string | null;
+  opened_at: number;
+  closed_at: number | null;
+  total_minor: number;
+  paid_minor: number;
+  methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number }>;
+  taken_by_name: string | null;
+  reopen_count: number;
+  reprint_count: number;
+  returned_minor: number;
+}
+
+describe('[05 v1.0.41 DB-11, #65x – #65y] GET /queries/bills-today', () => {
+  let kiosk: Who;
+  const ok = (r: Reply): Reply => {
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    return r;
+  };
+  async function startDesk(): Promise<void> {
+    await start();
+    kiosk = signInOn(hub, STAFF.cashier, drawerDevice(hub, 'Counter kiosk'));
+    ok(await post(hub, kiosk, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+  }
+  async function payAndClose(ref: { order_id: string } | { seating_id: string }): Promise<{ bill_id: string; total: number }> {
+    const v = await get<BillView>(kiosk, 'bill', ref as Record<string, string>);
+    const due = v.data.splits[0]!.totals.cash.total_minor;
+    hub.clock.advance(1_000);
+    ok(await post(hub, kiosk, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: due }));
+    ok(await post(hub, kiosk, 'close-split', 'CloseSplit', { bill_ref: ref, split_no: 1, expected_total_minor: due }));
+    const bill_id = 'order_id' in ref
+      ? (hub.deps.db.prepare('SELECT bill_id FROM bill_orders WHERE order_id = ?').pluck().get(ref.order_id) as string)
+      : (hub.deps.db.prepare("SELECT bill_id FROM bills WHERE seating_id = ? AND state = 'closed'").pluck().get(ref.seating_id) as string);
+    return { bill_id, total: due };
+  }
+  const today = async (qs: Record<string, string> = {}, who: Who = cashier): Promise<{ bills: TodayRow[]; next: string | null; body: string }> => {
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/bills-today?${new URLSearchParams(qs).toString()}`, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json() as { data: { bills: TodayRow[] }; meta: { next_cursor: string | null } };
+    return { bills: body.data.bills, next: body.meta.next_cursor, body: res.body };
+  };
+
+  it('[05 #65x] the day\'s closed bills and the open bills of openBills, newest first; the row fields; state filter; 4 statements at 1 and at 30 bills', async () => {
+    await startDesk();
+    const paidT = takeaway('P1');
+    setContact(paidT, 'Sara Ahmed', '+92 300 1112233');
+    const paid = await payAndClose({ order_id: paidT });
+    dineIn(VX.tables.T5, 'SEAT_D', 'SD');
+    const paidD = await payAndClose({ seating_id: 'SEAT_D' });
+    const openT = takeaway('O1');
+    const r = await today();
+    expect(r.bills.map((b) => [b.state, b.bill_id ?? b.order_id])).toEqual([
+      ['open', openT],
+      ['paid', paidD.bill_id],
+      ['paid', paid.bill_id],
+    ]);
+    const tk = r.bills.find((b) => b.bill_id === paid.bill_id)!;
+    const tokenOf = hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(paidT) as number;
+    const inv = hub.deps.db.prepare("SELECT invoice_id, invoice_ref, fiscal_number, split_no FROM invoices WHERE bill_id = ? AND series = 'sale'").all(paid.bill_id);
+    expect(tk).toMatchObject({
+      order_id: paidT,
+      seating_id: null,
+      identifier: `#${tokenOf}`,
+      order_type: 'takeaway',
+      table_name: null,
+      token: tokenOf,
+      plate: null,
+      customer_first_name: 'Sara',
+      phone_last4: '2233',
+      total_minor: paid.total,
+      paid_minor: paid.total,
+      methods: [{ mode_id: 'cash', name: expect.any(String) as string, amount_minor: paid.total }],
+      invoices: inv,
+      taken_by_name: expect.any(String) as string,
+      reopen_count: 0,
+      reprint_count: 0,
+      returned_minor: 0,
+    });
+    expect(tk.closed_at).not.toBeNull();
+    expect(r.body).not.toContain('1112233');
+    expect(r.bills.find((b) => b.bill_id === paidD.bill_id)).toMatchObject({ seating_id: 'SEAT_D', table_name: 'T5', order_type: 'dine_in', phone_last4: null });
+    expect(r.bills.find((b) => b.order_id === openT)).toMatchObject({ bill_id: null, closed_at: null, paid_minor: 0, methods: [], invoices: [] });
+
+    expect((await today({ state: 'paid' })).bills.map((b) => b.state)).toEqual(['paid', 'paid']);
+    expect((await today({ state: 'open' })).bills.map((b) => b.order_id)).toEqual([openT]);
+
+    const at1 = await handlerStatements(cashier, 'bills-today', {});
+    for (let i = 0; i < 27; i += 1) {
+      const t = takeaway(`M${i}`);
+      if (i % 3 === 0) await payAndClose({ order_id: t });
+    }
+    const at30 = await handlerStatements(cashier, 'bills-today', {});
+    expect(at1).toBeLessThanOrEqual(6);
+    expect([at1, at30]).toEqual([4, 4]);
+    expect(await handlerStatements(cashier, 'bills-today', { state: 'paid' })).toBe(1);
+  });
+
+  it('[05 #65x] F §6.3 paging: limit and next_cursor walk every row once; limit 51 → 400 VALIDATION_FAILED', async () => {
+    await startDesk();
+    for (let i = 0; i < 4; i += 1) await payAndClose({ order_id: takeaway(`PG${i}`) });
+    for (let i = 0; i < 3; i += 1) takeaway(`OG${i}`);
+    const all = (await today()).bills.map((b) => b.bill_id ?? b.order_id);
+    expect(all).toHaveLength(7);
+    const seen: Array<string | null> = [];
+    let cursor: string | null = null;
+    do {
+      const page: { bills: TodayRow[]; next: string | null } = await today({ limit: '3', ...(cursor === null ? {} : { cursor }) });
+      expect(page.bills.length).toBeLessThanOrEqual(3);
+      seen.push(...page.bills.map((b) => b.bill_id ?? b.order_id));
+      cursor = page.next;
+    } while (cursor !== null);
+    expect(seen).toEqual(all);
+    const res = await get(cashier, 'bills-today', { limit: '51' });
+    expect(res.status).toBe(400);
+    expect(res.error?.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('[05 #65y] q: invoice ref, token, table, plate, customer name prefix, phone (last 4 / 03xx / +92), amount; nothing else', async () => {
+    await startDesk();
+    const t = takeaway('Q1');
+    setContact(t, 'Bilal Khan', '03214449876');
+    const paid = await payAndClose({ order_id: t });
+    dineIn(VX.tables.T6, 'SEAT_Q', 'SQ');
+    const parking = appendOrder(hub, { order_type: 'parking', car_number: 'LEB 4321', placed_by: STAFF.cashier, lines: [{ order_item_id: 'PK', item_id: FX.naan }] }).order_id;
+    const ref = hub.deps.db.prepare("SELECT invoice_ref FROM invoices WHERE bill_id = ?").pluck().get(paid.bill_id) as string;
+    const token = hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(t) as number;
+    const ids = async (q: string) => (await today({ q })).bills.map((b) => b.bill_id ?? b.seating_id ?? b.order_id);
+    expect(await ids(ref.toLowerCase())).toEqual([paid.bill_id]);
+    expect(await ids(ref.slice(-3))).toContain(paid.bill_id);
+    expect(await ids(`#${token}`)).toEqual([paid.bill_id]);
+    expect(await ids('T6')).toEqual(['SEAT_Q']);
+    expect(await ids('leb43')).toEqual([parking]);
+    expect(await ids('bil')).toEqual([paid.bill_id]);
+    expect(await ids('KHA')).toEqual([paid.bill_id]);
+    for (const q of ['9876', '03214449876', '+923214449876']) expect(await ids(q), q).toEqual([paid.bill_id]);
+    expect(await ids('03004449876')).toEqual([]);
+    const exp = hubBilling(branchConfig()!).jurisdiction.currency_exponent;
+    const rupees = paid.total / 10 ** exp;
+    expect(Number.isInteger(rupees)).toBe(true);
+    expect(await ids(`Rs ${rupees.toLocaleString('en-US')}`)).toContain(paid.bill_id);
+    expect(await ids(String(rupees + 1))).not.toContain(paid.bill_id);
+    expect(await ids('nobody')).toEqual([]);
+    expect(await ids(billCodeOf({ seating_id: 'SEAT_Q' }))).toEqual(['SEAT_Q']);
+  });
+
+  it('[05 #65y] scope (C8): an own_tables taker sees only his own tables (open and paid); no take-payment → 403', async () => {
+    await startDesk();
+    dineIn(VX.tables.T5, 'SEAT_W', 'W1'); // held by the order taker
+    const mine = await payAndClose({ seating_id: 'SEAT_W' });
+    dineIn(VX.tables.T7, 'SEAT_W2', 'W2');
+    openSeating(hub, { table_id: VX.tables.T6, seating_id: 'SEAT_M', holder_staff_id: STAFF.manager });
+    appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT_M', placed_by: STAFF.manager, lines: [{ order_item_id: 'M1', item_id: FX.naan }] });
+    await payAndClose({ seating_id: 'SEAT_M' });
+    /** R_WAIT's take-payment at `scope`, or dropped (`null`). */
+    const reseed = async (version: number, scope: 'own_tables' | null) => {
+      const dir = await billingDirectory({ directory_version: version });
+      await seedDirectory(hub, {
+        ...dir,
+        roles: dir.roles.map((r) =>
+          r.role_id !== 'R_WAIT'
+            ? r
+            : { ...r, permissions: r.permissions.flatMap((g) => (g.permission !== 'take-payment' ? [g] : scope === null ? [] : [{ ...g, scope }])) },
+        ),
+      });
+    };
+    await reseed(50, 'own_tables');
+    const waiter = signIn(hub, STAFF.orderTaker);
+    expect((await today({}, waiter)).bills.map((b) => b.seating_id)).toEqual(['SEAT_W2', 'SEAT_W']);
+    expect((await today({}, waiter)).bills.find((b) => b.seating_id === 'SEAT_W')!.bill_id).toBe(mine.bill_id);
+    await reseed(51, null);
+    const denied = await get(signIn(hub, STAFF.orderTaker), 'bills-today', {});
+    expect(denied.status).toBe(403);
+    expect(denied.error?.code).toBe('PERMISSION_DENIED');
+  });
+});
+
+// ================================================================================================= DB-14 bill-by-code
+
+describe('[05 v1.0.41 DB-14, #65ag] GET /queries/bill-by-code', () => {
+  const byCode = (code: string) => get<{ bill_ref: Record<string, string>; bill_id: string | null; state: string; identifier: string }>(cashier, 'bill-by-code', { code });
+
+  it('[05 #65ag] a seating code and a key root code resolve, prefix optional, any case, trimmed; 1 statement', async () => {
+    await start();
+    dineIn(VX.tables.T5, 'SEAT_CODE_01JBF3Q9', 'C1');
+    const t = takeaway('K1');
+    const s = await byCode(billCodeOf({ seating_id: 'SEAT_CODE_01JBF3Q9' }));
+    expect(s.status, s.body).toBe(200);
+    expect(s.data).toEqual({ bill_ref: { seating_id: 'SEAT_CODE_01JBF3Q9' }, bill_id: null, state: 'projected', identifier: 'T5' });
+    const code = billCodeOf({ order_id: t });
+    const token = hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(t) as number;
+    for (const c of [code, ` ${code.toLowerCase()}\n`, code.slice('POSB:'.length)]) {
+      const k = await byCode(c);
+      expect(k.status, c).toBe(200);
+      expect(k.data).toEqual({ bill_ref: { order_id: t }, bill_id: null, state: 'projected', identifier: `#${token}` });
+    }
+    const bill_id = await ensure({ order_id: t });
+    expect((await byCode(code)).data).toMatchObject({ bill_id, state: 'open' });
+    expect(await handlerStatements(cashier, 'bill-by-code', { code })).toBe(1);
+  });
+
+  it('[05 #65ag] unknown, malformed and a key addition\'s own id → 404 BILL_CODE_NOT_FOUND { code }', async () => {
+    await start();
+    const t = takeaway('K2');
+    const addition = appendOrder(hub, { order_type: 'takeaway', adds_to_order_id: t, placed_by: STAFF.cashier, lines: [{ order_item_id: 'K2B', item_id: VX.drink, quantity: 1 }] }).order_id;
+    for (const code of ['POSB:SZZZZZZZZ', 'POSB:X1234', 'hello', '', billCodeOf({ order_id: addition })]) {
+      const r = await byCode(code);
+      expect(r.status, code).toBe(404);
+      expect(r.error).toEqual({ code: 'BILL_CODE_NOT_FOUND', details: { code: code.trim() } });
+    }
   });
 });

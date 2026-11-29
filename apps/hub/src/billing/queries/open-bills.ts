@@ -585,8 +585,17 @@ export function openPart(
 }
 
 function identifierOf(x: Candidate, nameOf: ReadonlyMap<string, string>, today: string | null): string {
-  if (x.row.order_type === 'dine_in') {
-    const table = x.seating?.primary_table_id ?? '';
+  return deskIdentifier({ order_type: x.row.order_type, table_id: x.seating?.primary_table_id ?? null, root: x.root }, nameOf, today);
+}
+
+/** §6.2 identifier: the table label (dine-in), `PARKING <plate> <TYPE>`, `#<token>` (+ its date when not today). */
+export function deskIdentifier(
+  x: { order_type: BillOrderType; table_id: string | null; root: Pick<Root, 'order_type' | 'token' | 'car_number' | 'car_type' | 'business_date'> | null },
+  nameOf: ReadonlyMap<string, string>,
+  today: string | null,
+): string {
+  if (x.order_type === 'dine_in') {
+    const table = x.table_id ?? '';
     return tableLabel(nameOf.get(table) ?? table).slice(0, 40);
   }
   const r = x.root;
