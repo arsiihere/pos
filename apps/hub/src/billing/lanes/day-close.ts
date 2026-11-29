@@ -5,12 +5,17 @@
 //   'shift_open'        open shifts of any day (1, `shifts_open_staff`);
 //   'variance_pending'  shifts of any day with a pending sign-off (1, `shifts_signoff_pending`; R-76);
 //   'unbilled_orders'   orders with billed_at and cancelled_at NULL, not carried for the open day (1), one row per
-//                       bill with its due (⚠️ v1.0.37 BUG-11: + keyBalances, seatingBalances, 2).
+//                       bill with its due (⚠️ v1.0.37 BUG-11: + keyBalances, seatingBalances, 2);
+//   'card_settlement_missing' ⚠️ 05 v1.0.41 DB-28 (round 2; replaces DB-5's "not a blocker"): every active card machine
+//                       of a branch that takes cards (an active `card`-kind mode, the Z's own rule) needs its typed
+//                       total for the open business date: `{ machine_ids, count }` (1, `card_settlements`). Unverified
+//                       or flagged wallet payments never block (DB-4, D-22).
 // Appender (row A-4), drafts in this order: `AlertClosed { reason: 'obsolete', note: 'day_closed' }` (+ 01d's
 // request_result raises) for every open 05 request but `shift_variance` (none is open here, R-76) and every open 02b
 // `comp` and `hand_over_unpaid` request (⚠️ run 3 R3-M-4); then `ZReportIssued { business_date, z_no, report }` (hub stream; `report` = buildReport's Z).
 // 01a then appends 03a's releases and BusinessDayClosed.
-// Statements (01d's closeMany / raiseMany excluded: their own bound): the guard ≤ 5 (⚠️ v1.0.37; it stops at its first hit); the
+// Statements (01d's closeMany / raiseMany excluded: their own bound): the guard ≤ 5 (⚠️ v1.0.37; it stops at its first
+// hit; ⚠️ DB-28: the card check is the 4th statement of the path with no unbilled order, so the bound stays 5); the
 // appender 8 — open requests (1, `alerts.listOpen`), Z number (1), buildReport's facts through 26b's loadReportInput
 // (6, its Z statements 1–6); ⚠️ 05 v1.0.41 DB-4 / DB-5: + 1 (the Z's unverified and card settlement) = 9.
 // Bound ≤ 14 (v1.0.41; v1.0.37 was 13; v1.0.18 was 11): 5 + 9 = 14.
@@ -26,6 +31,8 @@ import { COMP_KIND } from '../../orders/line-change.js';
 import type { ReadOrderHead } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { voidIdentifier } from '../../voids/identifier.js';
+import { cardMachinesOf } from '../commands/payment-desk.js';
+import { hubBilling } from '../defaults.js';
 import { BILL_REQUEST_KINDS, HAND_OVER_UNPAID_KIND } from '../kinds/values.js';
 import { keyBalances, seatingBalances } from '../queries/key-balances.js';
 import { deskReport } from '../queries/desk-money.js';
@@ -168,8 +175,27 @@ function identifierOf(state: Readonly<EngineState>, r: UnbilledRow): string {
 }
 
 /**
+ * ⚠️ 05 v1.0.41 DB-28: the active card machines with no typed total for the open business date, in the settings'
+ * order; none when the branch takes no cards (no active `card`-kind mode, cardSettlementRows' rule). 1 statement (0
+ * with no machine to check).
+ */
+function cardSettlementMissing(db: Database.Database, state: Readonly<EngineState>): ReturnType<DayCloseGuard> {
+  const day = state.business_day;
+  const config = branchConfig();
+  if (day === null || config === null) return null;
+  const settings = hubBilling(config).settings;
+  if (!settings.payment_modes.some((m) => m.kind === 'card' && m.is_active)) return null;
+  const active = cardMachinesOf(settings).filter((m) => m.is_active);
+  if (active.length === 0) return null;
+  const typed = new Set(db.prepare(`SELECT machine_id FROM card_settlements WHERE business_date = ?`).pluck().all(day.business_date) as string[]); // 1
+  const machine_ids = active.map((m) => m.machine_id).filter((id) => !typed.has(id));
+  if (machine_ids.length === 0) return null;
+  return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids, count: machine_ids.length } };
+}
+
+/**
  * §6.25 05 guard (rows A-3, R-76): `shift_open`, then `variance_pending`, then `unbilled_orders`; the first hit refuses
- * `DAY_CLOSE_BLOCKED { reason, <list>, count }`, else null. ≤ 3 statements.
+ * `DAY_CLOSE_BLOCKED { reason, <list>, count }`, else null; ⚠️ DB-28: then `card_settlement_missing`. ≤ 5 statements.
  */
 export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state: Readonly<EngineState>) => {
   const open = db.prepare(OPEN_SHIFTS).all() as ShiftRow[]; // 1
@@ -195,7 +221,7 @@ export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state
     };
   }
   const unbilled = db.prepare(UNBILLED).all() as UnbilledRow[]; // 3
-  if (unbilled.length === 0) return null;
+  if (unbilled.length === 0) return cardSettlementMissing(db, state); // 4
   // ⚠️ v1.0.37 (BUG-11): each bill's due — Σ its open splits' balances (§6.2a), before pending voids (4, 5)
   const keyed = unbilled.filter((r) => r.order_type !== 'dine_in' && r.bill_key !== null);
   const seated = unbilled.filter((r) => r.order_type === 'dine_in' && r.seating_id !== null);
