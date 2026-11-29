@@ -113,6 +113,8 @@ for (const lang of LANGS) {
       const shift_id = shift.shift?.shift_id ?? shift.shift_id!;
       const closed = await api.command('CloseShift', { shift_id, skip_count: true, note: 'e2e dry run: count skipped' });
       expect(closed.status, JSON.stringify(closed.body.error)).toBe(200);
+      // ⚠️ 05 v1.0.41 DB-28 (lead answer 4): every active card machine has its typed total before the day closes
+      await settleCards(api);
       await page.evaluate(() => (window.location.hash = '#/day-close'));
       await page.getByRole('button', { name: tr(lang, 'billing.dayclose.close') }).click();
       await expect(page.getByText(tr(lang, 'billing.dayclose.done')).first()).toBeVisible({ timeout: 20_000 });
