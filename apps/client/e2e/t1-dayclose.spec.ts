@@ -2,6 +2,10 @@ import { expect, test, type APIRequestContext, type Page, type WebSocketRoute } 
 import { escapeRe, menuTile, railEntry, rushOff, shiftOpen, signInOn, takeawayTab, type Lang } from './02b-support';
 import { adminCommand } from './03b-support';
 import { t1Held, t1Items, t1Key } from './t1-fixture';
+import { DESK_STRINGS, type DeskKey } from '../src/features/desk/strings.gen';
+
+/** a desk string (05 v1.0.42 DU-29 table) as a pattern: its {slots} match any text */
+const deskRe = (lang: Lang, key: DeskKey) => new RegExp(`^${DESK_STRINGS[key][lang === 'ur' ? 1 : 0].split(/\{\w+\}/).map(escapeRe).join('.+')}$`);
 import { apiSession, capture, closeAll, hub, hubAdvance, hubNow, passCard, passTablet, runId, LANGS, queueEntry, screen, t1Hub, tr } from './t1-support';
 
 // L-E2E-T1 rows #26 / #27 — the owner's dry-run checklist, day close, on a hub of its own (playwright.dayclose.config.ts:
@@ -100,13 +104,18 @@ for (const lang of LANGS) {
       const shift_id = shift.shift?.shift_id ?? shift.shift_id!;
       const closed = await api.command('CloseShift', { shift_id, skip_count: true, note: 'e2e dry run: count skipped' });
       expect(closed.status, JSON.stringify(closed.body.error)).toBe(200);
+      // ⚠️ 05 v1.0.42 DU-24 (owner 2026-11-29 DESK-UI): Close the day is a checklist; all green → type CLOSE → Close day
       await page.evaluate(() => (window.location.hash = '#/day-close'));
-      await page.getByRole('button', { name: tr(lang, 'billing.dayclose.close') }).click();
-      await expect(page.getByText(tr(lang, 'billing.dayclose.done')).first()).toBeVisible({ timeout: 20_000 });
+      const word = page.locator('#dk-close-word');
+      await expect(word).toBeVisible({ timeout: 20_000 });
+      await word.fill('CLOSE');
+      await page.locator('.dk-zone .tk-btn--danger').click();
+      await expect(page.locator('.tk-empty b')).toHaveText(deskRe(lang, 'close.done_t'), { timeout: 20_000 });
       await capture(page, info, `T1-26-day-closed-${lang}`);
 
-      // #27: the Z's cash total is the payment taken (the only one of this day on this hub)
-      await expect(page.locator('main')).toContainText(due.replace(/^Rs\s?/, ''));
+      // #27: the closed day's cash total is the payment taken (the only one of this day on this hub) — Closed days
+      await page.getByRole('button', { name: DESK_STRINGS['days.title'][lang === 'ur' ? 1 : 0] }).click();
+      await expect(page.locator('.dk-tbl tbody tr').first()).toContainText(due.replace(/^Rs\s?/, ''), { timeout: 20_000 });
 
       // #26 DC-1: the waiting pickup's stock is not released at the close, nothing re-planned or fired again
       const after = (await t1Hub<{ events: OrderEvent[] }>({ kind: 'orderEvents', order_id })).events.filter((e) => e.seq > before.at(-1)!.seq);

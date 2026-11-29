@@ -11,8 +11,7 @@ import { Banners } from '../alerts/Banner';
 import { BindingHeader } from '../alerts/BindingHeader';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
-import { ReportsScreen } from '../billing/ReportsScreen';
-import { DayCloseScreen } from '../billing/DayCloseScreen';
+import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { Inbox } from '../alerts/Inbox';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
@@ -53,7 +52,7 @@ import { signInSummary } from './shell/signin-summary';
 import { createPermissions } from './shell/permissions';
 import { pendingVoidsOf } from '../voids/pending';
 import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
-import { ManagerScreen } from './shell/ManagerScreen';
+import { StartDayButton } from './orders/order-screen/DayNotStarted';
 import { fallbackScreens, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
 import { consumeFocus, matchStaffRoute, routePath, withoutFocus } from './shell/routes';
 import { isSlotRoute, RouteSlot } from './shell/slots';
@@ -997,6 +996,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const showReports = has('manager') && allowed.has('view-reports');
   // 05 §8 Day close (task 41, R5): close-business-day, kiosk and tablet (frames at 1920 and 1280)
   const showDayClose = has('manager') && allowed.has('close-business-day');
+  // ⚠️ 05 v1.0.42 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
+  const showVerify = has('manager') && allowed.has('close-shift-for-others');
   // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
   // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
   const gated: Record<string, boolean> = {
@@ -1005,6 +1006,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/manager': has('manager'),
     '/reports': showReports,
     '/day-close': showDayClose,
+    // ⚠️ 05 v1.0.42 DU-22, DU-23: Closed days and Money trail with view-reports (DB-15); To verify (DB-4)
+    '/days': showReports,
+    '/trail': showReports,
+    '/to-verify': showVerify,
     '/audit': showAudit,
     '/devices': showDevices,
     '/test-alert': showTest,
@@ -1103,6 +1108,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (path === '/shift') return showShift ? rec.from : null;
     if (path === '/reports') return showReports ? rec.from : null;
     if (path === '/day-close') return showDayClose ? rec.from : null;
+    if (path === '/days' || path === '/trail') return showReports ? rec.from : null;
+    if (path === '/to-verify') return showVerify ? rec.from : null;
     if (path === '/requests') return showRequests ? rec.from : null;
     if (path === '/test-alert') return showTest ? rec.from : null;
     if (/^\/receipts\/[^/]+$/.test(path)) return showTest ? rec.from : null;
@@ -1237,7 +1244,17 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   } else if (isSlotRoute(staffRoute)) {
     page = <RouteSlot route={staffRoute} alertRows={snap.rows} onNewOrder={() => setNewOrder(true)} />;
   } else if (path === '/manager' && has('manager')) {
-    page = <ManagerScreen permissions={permissions} day={dayOpen} onNavigate={navigate} />;
+    // ⚠️ 05 v1.0.42 DU-21 (owner 2026-11-29 DESK-UI): Manager tools — KPIs, tools, requests, End of day
+    page = (
+      <ManagerRoute
+        screen="home"
+        onNavigate={navigate}
+        dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
+        requests={views}
+        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose }}
+        {...(allowed.has('close-business-day') ? { startDay: <StartDayButton className="tk-btn tk-btn--lg dk-u3-zonebtn" /> } : {})}
+      />
+    );
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
   } else if (path === '/devices' && showDevices) {
@@ -1252,14 +1269,24 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // ⚠️ 05 v1.0.42 DU-20 (owner 2026-11-29 DESK-UI): my open shift is counted on the redrawn screens (ShiftRoute)
     page = <ShiftRoute key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
   } else if (path === '/day-close' && showDayClose) {
+    // ⚠️ 05 v1.0.42 DU-24 (owner 2026-11-29 DESK-UI): Close the day — every blocker at once, type CLOSE
     page = (
-      <DayCloseScreen
+      <ManagerRoute
+        screen="day-close"
         onNavigate={navigate}
         exits={{ closeShift: allowed.has('close-shift-for-others'), ownShift: showShift, bill: showBills, requests: showRequests, reports: showReports }}
       />
     );
   } else if (path === '/reports' && showReports) {
-    page = <ReportsScreen />;
+    // ⚠️ 05 v1.0.42 DU-22: Today so far (was X); Closed days (was Z) at #/days
+    page = <ManagerRoute screen="today" onNavigate={navigate} />;
+  } else if (path === '/days' && showReports) {
+    page = <ManagerRoute screen="days" onNavigate={navigate} />;
+  } else if (path === '/trail' && showReports) {
+    // ⚠️ 05 v1.0.42 DU-23: Money trail; To verify
+    page = <ManagerRoute screen="trail" onNavigate={navigate} />;
+  } else if (path === '/to-verify' && showVerify) {
+    page = <ManagerRoute screen="verify" onNavigate={navigate} />;
   } else if (path === '/bills' && showBills) {
     // ⚠️ 05 v1.0.42 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
     page = <DeskRoute dayOpen={dayOpen === 'open' ? true : dayOpen === 'closed' ? false : null} onTool={() => navigate('/shift?back=/bills')} />;
