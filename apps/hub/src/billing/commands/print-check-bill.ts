@@ -190,7 +190,8 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
     paid_minor,
     due_minor,
     digital_total_minor: result.totals_default_digital.total_minor,
-    totals_by_mode: checkBillTotalsByMode(billing, t.total_minor, result.totals_default_digital),
+    // the gross per method (nothing paid; pure, 0 statements) — "Already paid" / "Remaining payable" print the rest
+    totals_by_mode: checkBillTotalsByMode(payments.length === 0 ? result.totals_by_mode : computeBill({ ...input, plan: planOf(head, openSplits), payments: [] }).totals_by_mode, billing),
     bill_code: checkBillCode(head, orders),
     currency_code: billing.jurisdiction.currency_code,
     prices_include_tax: input.rules.prices_include_tax,
@@ -227,25 +228,25 @@ export function checkBillIdentifier(head: BillHead, config: BranchConfig, orders
   return kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date });
 }
 
-/**
- * ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6: the totals by method on the check bill. Today the hub has the two class totals
- * (cash = `totals_default`, digital = `totals_default_digital`); 05 DB-2 `totals_by_mode` (lane A2) replaces this one
- * mapping at merge. The cash total under the first active cash mode's name, the digital one (with its tax rate) under
- * the first active digital mode's, printed when it differs. Names default to "Cash" / "Card".
- */
+/** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6, DB-2 (4): the totals by method on the check bill, from the hub's totals_by_mode. */
 export function checkBillTotalsByMode(
+  totals: ReadonlyArray<{ mode_id: string; class: 'cash' | 'digital'; tax_rate_bp: number | null; total_minor: number | null }>,
   billing: Pick<HubBilling, 'settings'>,
-  cash_total_minor: number,
-  digital: { total_minor: number; taxes: ReadonlyArray<{ rate_bp: number }> } | null,
 ): DocModeTotal[] {
-  const modes = [...billing.settings.payment_modes].filter((m) => m.is_active).sort((a, b) => a.sort_order - b.sort_order);
-  const nameOf = (cls: 'cash' | 'digital', fallback: string) => modes.find((m) => m.payment_class === cls)?.name ?? fallback;
-  return [
-    { name: nameOf('cash', 'Cash'), rate_bp: null, total_minor: cash_total_minor },
-    ...(digital !== null && digital.total_minor !== cash_total_minor
-      ? [{ name: nameOf('digital', 'Card'), rate_bp: digital.taxes[0]?.rate_bp ?? null, total_minor: digital.total_minor }]
-      : []),
-  ];
+  // ⚠️ 05 v1.0.41 DB-2 (4) wiring (lead, at merge): the hub's own totals_by_mode — one printed row per distinct total
+  // (methods at the same rate print once, under the first one's name); the default (cash) row first and without a rate
+  const nameOf = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
+  const rows: DocModeTotal[] = [];
+  const seen = new Set<string>();
+  const ordered = [...totals.filter((t) => t.class === 'cash'), ...totals.filter((t) => t.class !== 'cash')];
+  for (const t of ordered) {
+    if (t.total_minor === null) continue; // a method with no rate set takes no payment (DB-2 (5))
+    const key = `${t.total_minor}|${t.tax_rate_bp}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ name: nameOf.get(t.mode_id) ?? t.mode_id, rate_bp: rows.length === 0 ? null : t.tax_rate_bp, total_minor: t.total_minor });
+  }
+  return rows;
 }
 
 /** ⚠️ 05 v1.0.41 DB-14, 03c v1.0.17 SL-6: the bill code QR — the seating (dine-in), else the key's root order; null with neither. */
