@@ -344,6 +344,8 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     return {
       action: 'petty_cash',
       ...shift(e),
+      // ⚠️ 05 v1.0.40 DG-3: an approved settle names its requester and approver (absent on an older direct settle)
+      ...(str(e.payload, 'approver_staff_id') === null ? {} : approved(e)),
       amount_minor: spent !== null && returned !== null ? spent + returned : null,
       detail: {
         kind: 'settle',

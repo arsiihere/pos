@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { askT1 } from './ipc';
 import { hub, pairAs, signInPass, signOut, type Lang } from './03b-support';
-import { t1Items, t1Key, t1OtherPoint, t1Point, type T1Flow, type T1Request } from './t1-fixture';
+import { t1Hub } from './hub-driver';
+import { t1Items, t1Key, t1OtherPoint, t1Point, type T1Flow } from './t1-fixture';
 
 // L-E2E-T1: helpers of the dry-run journeys (t1-*.spec.ts) — the run's own Pass point and items (t1-fixture.ts), the
 // hub's print jobs and clock (the global setup's T1 driver), screenshots, and a second device in its own context.
@@ -28,10 +28,8 @@ export const t1Run = (flow: T1Flow, info: TestInfo, lang: Lang): T1Run => {
   return { key, point: t1Point(key), items: t1Items(key) };
 };
 
-/** One request to the global setup's T1 driver (t1-fixture `startT1Driver`; QA-R4 A-1: ipc.ts `askT1`). */
-export async function t1Hub<T>(req: T1Request): Promise<T> {
-  return askT1<T>(req);
-}
+// ⚠️ 05 v1.0.40 DG-6: `t1Hub` lives in hub-driver.ts (02b-support uses it too, without an import cycle)
+export { t1Hub };
 
 export const hubNow = async (): Promise<number> => (await t1Hub<{ now: number }>({ kind: 'now' })).now;
 export const hubAdvance = async (ms: number): Promise<number> => (await t1Hub<{ now: number }>({ kind: 'advance', ms })).now;

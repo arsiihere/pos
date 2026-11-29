@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { billingErrorKey } from './errors';
+import { fill } from '../../i18n/en';
+import { t } from '../../i18n';
+import { billingErrorKey, refusalName } from './errors';
 
 // 05 §8 "Errors" / §9: a billing refusal shows its errors.<code> text, picked by the reason / state the details carry.
 
@@ -14,6 +16,14 @@ describe('[05 §8 Errors; §9] billingErrorKey (task 43a)', () => {
     expect(billingErrorKey('BILL_NOT_OPEN', { bill_id: null, state: 'cancelled' })).toBe('errors.BILL_NOT_OPEN_cancelled');
     expect(billingErrorKey('BILL_NOT_OPEN', { bill_id: 'b', state: 'closed' })).toBe('errors.BILL_NOT_OPEN');
     expect(billingErrorKey('BILL_NOT_OPEN', { bill_id: 'b', state: 'absorbed' })).toBe('errors.BILL_NOT_OPEN');
+  });
+
+  it('[05 v1.0.40 DG-6, 02b v1.0.35 DO-2] SHIFT_NOT_OPEN drawer_of_other names the drawer\'s person; no_shift asks to open a shift', () => {
+    const d = { reason: 'drawer_of_other', staff_name: 'Usman' };
+    expect(billingErrorKey('SHIFT_NOT_OPEN', d)).toBe('errors.SHIFT_NOT_OPEN.drawer_of_other');
+    expect(fill(t(billingErrorKey('SHIFT_NOT_OPEN', d)), { name: refusalName(d) })).toBe("This drawer is Usman's — take cash on your own drawer, or ask for a handover");
+    expect(refusalName({ reason: 'drawer_of_other', staff_name: null })).toBe('someone');
+    expect(t(billingErrorKey('SHIFT_NOT_OPEN', { reason: 'no_shift' }))).toBe('Open your shift to take money');
   });
 
   it('SHIFT_NOT_OPEN, BILL_SPLIT_INVALID and PERMISSION_DENIED read their reason text', () => {

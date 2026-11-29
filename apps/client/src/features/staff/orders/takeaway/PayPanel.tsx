@@ -31,8 +31,9 @@ import { TkIco } from './icons';
 // again on every bill / order / table frame (the cash desk's frames) and on reconnect; when the due it shows changes it
 // says "Bill changed — now Rs X" and clears Cash given and the reference, so a stale amount is never paid and no change
 // is owed for it. BUG-6: a split bill is paid one open split at a time, "Split 1 of 2 · Rs 33 · Rs 34 more on this bill".
-// SHIFT_NOT_OPEN is the AddPayment answer, not a pre-check: the money shift may be the DEVICE's drawer shift of
-// another person (B11), which `GET /queries/shift` (the caller's own) does not show.
+// SHIFT_NOT_OPEN is the AddPayment answer, not a pre-check (the hub decides on the signed-in person, so after Switch
+// user it is always the new person's shift). ⚠️ 05 v1.0.40 DG-6 / 02b v1.0.35 DO-2: `no_shift` → "Open your shift to
+// take money" with Open shift; `drawer_of_other` → "This drawer is {name}'s …"; nothing is booked either way.
 
 export interface PayTarget {
   /** the order whose bill is paid; null while Send & pay is still sending it */
@@ -125,6 +126,8 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
   const [tendered, setTendered] = useState('');
   const [reference, setReference] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.40 DG-8 (owner 2026-11-29 DESK-QA, B4): the hub asked to confirm this tender (TENDER_CONFIRM_REQUIRED)
+  const [confirmTender, setConfirmTender] = useState<{ tendered_minor: number; change_minor: number } | null>(null);
   const busy = useRef(false);
   const orderId = target.order_id;
 
@@ -231,7 +234,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
     report?.({ kind: 'paid', change_minor: r.change_minor }, r.total_minor);
   };
 
-  const pay = async () => {
+  const pay = async (confirmed = false) => {
     if (!ready || busy.current || bill === null || split === undefined || mode === null || due === null) return;
     busy.current = true;
     setBanner(null);
@@ -248,6 +251,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
           expected_due_minor: due,
           ...(cash ? { tendered_minor: tenderedMinor! } : {}),
           ...(!cash && reference.trim() !== '' ? { reference: reference.trim() } : {}),
+          ...(confirmed ? { tender_confirmed: true as const } : {}),
         });
         if (!answer.ok) {
           const e = answer.error;
@@ -256,6 +260,12 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
           if (reused) {
             setBanner(t('pad.maybe_in'));
             await load();
+            setPhase({ kind: 'form' });
+            return;
+          }
+          if (e.kind === 'api' && e.code === 'TENDER_CONFIRM_REQUIRED' && typeof e.details['change_minor'] === 'number' && tenderedMinor !== null) {
+            // DG-8: nothing was taken; ask, and send again only on Yes
+            setConfirmTender({ tendered_minor: tenderedMinor, change_minor: e.details['change_minor'] });
             setPhase({ kind: 'form' });
             return;
           }
@@ -512,6 +522,18 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
                   <span className="money" dir={MONEY_DIR}>
                     {money(short)}
                   </span>
+                </div>
+              )}
+              {confirmTender !== null && confirmTender.tendered_minor === tenderedMinor && (
+                <div className="tk-msg" role="alert">
+                  <Ico name="warn" />
+                  <span>{fill(t('pad.tender_confirm'), { tendered: money(confirmTender.tendered_minor), amount: money(due), change: money(confirmTender.change_minor) })}</span>
+                  <button type="button" className="tk-btn" onClick={() => setConfirmTender(null)}>
+                    {t('pad.tender_fix')}
+                  </button>
+                  <button type="button" className="tk-btn tk-btn--ok" onClick={() => void pay(true)}>
+                    {t('pad.tender_yes')}
+                  </button>
                 </div>
               )}
               {change !== null && (

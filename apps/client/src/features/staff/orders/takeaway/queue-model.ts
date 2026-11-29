@@ -244,9 +244,30 @@ const digits = (s: string) => s.replace(/\D/g, '');
 export function matchesQuery(q: QueueToken, query: string): boolean {
   const text = query.trim().toLowerCase();
   if (text === '') return true;
-  if (/^\d+$/.test(text)) {
-    if (q.token !== null && String(q.token).startsWith(text)) return true;
-    return text.length === 4 && q.phone !== null && digits(q.phone).endsWith(text);
-  }
+  if (/^\d+$/.test(text) && q.token !== null && String(q.token).startsWith(text)) return true;
+  // ⚠️ 02b v1.0.35 DO-1 (B8): a phone typed in any form — last 4, more digits, local "0300…", "+92 300…" — finds it
+  if (/^\+?[\d\s-]+$/.test(text)) return phoneMatches(q.phone, text);
   return (q.customer_name ?? '').toLowerCase().includes(text);
+}
+
+/** ⚠️ 02b v1.0.35 DO-1: a Pakistani number's national part — "+92 300 1234567" / "923001234567" / "03001234567" → "3001234567". */
+export function nationalDigits(text: string): string {
+  const d = digits(text);
+  if (d.startsWith('92') && d.length >= 12) return d.slice(2);
+  if (d.startsWith('0')) return d.slice(1);
+  return d;
+}
+
+/**
+ * ⚠️ 02b v1.0.35 DO-1 (B8): a query of ≥ 4 digits finds a phone whose last 4 its national number ends with; one of
+ * ≥ 7 digits must also be the end of the stored number (never another phone with the same last 4). 1–3 digits: no
+ * phone match (a token search).
+ */
+export function phoneMatches(phone: string | null, query: string): boolean {
+  if (phone === null) return false;
+  const qn = nationalDigits(query);
+  if (qn.length < 4) return false;
+  const pn = nationalDigits(phone);
+  if (pn.length < 4 || !qn.endsWith(pn.slice(-4))) return false;
+  return qn.length < 7 || pn.endsWith(qn);
 }

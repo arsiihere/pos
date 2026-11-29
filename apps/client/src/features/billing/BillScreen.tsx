@@ -14,7 +14,7 @@ import { BuyerSheet, canDiscount, DiscountSheet, RemovePaymentSheet, ReopenSheet
 import { BIco } from './icons';
 import { SplitEditor } from './SplitEditor';
 import { CheckBillButton, PRINT_WATCH_MS, PRINT_WATCH_TRIES, PrintRows, ReprintButton } from './PrintStatus';
-import { billingErrorKey } from './errors';
+import { billingErrorKey, refusalName } from './errors';
 import { BILL_LIST_FRAMES } from './frames';
 import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, rateText, signedAmountText } from './money';
 import './styles';
@@ -272,6 +272,7 @@ export function refusalText(e: HubError, ctx: { bill: BillView; split: BillViewS
     type,
     n: Number.isSafeInteger(d['split_no']) ? String(d['split_no']) : String(ctx.split.split_no),
     threshold: money('threshold_minor'),
+    name: refusalName(d), // ⚠️ 05 v1.0.40 DG-6: drawer_of_other names the drawer's person
   });
 }
 
@@ -319,6 +320,8 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const [reference, setReference] = useState('');
   const [change, setChange] = useState<number | null>(null);
   const [padMsg, setPadMsg] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.40 DG-8 (B4): the hub asked to confirm a tender far above the amount (TENDER_CONFIRM_REQUIRED)
+  const [confirmTender, setConfirmTender] = useState<{ change_minor: number } | null>(null);
   const [closeMsg, setCloseMsg] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -439,6 +442,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const pick = (m: Mode) => {
     setMode(m);
     setPadMsg(null);
+    setConfirmTender(null);
     setChange(null);
     setTendered('');
     setReference('');
@@ -463,10 +467,11 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
               ? 'errors.PAYMENT_REFERENCE_REQUIRED'
               : null;
 
-  const addPayment = async () => {
+  const addPayment = async (confirmed = false) => {
     if (split === undefined || mode === null || padStep !== null || busy || !online) return;
     setBusy(true);
     setPadMsg(null);
+    setConfirmTender(null);
     const answer = await api.addPayment({
       bill_ref: billRef,
       split_no: split.split_no,
@@ -477,6 +482,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
       expected_due_minor: dues === null ? Math.abs(split.balance_minor) : refund ? (mode.payment_class === 'cash' ? dues.cash_refund_due_minor : dues.card_refund_due_minor) : mode.payment_class === 'cash' ? dues.cash_due_minor : dues.card_due_minor,
       ...(cashIn && tenderedMinor !== null ? { tendered_minor: tenderedMinor } : {}),
       ...(mode.reference_required || reference.trim() !== '' ? { reference: reference.trim() } : {}),
+      ...(confirmed ? { tender_confirmed: true as const } : {}),
     });
     setBusy(false);
     if (!answer.ok) {
@@ -491,6 +497,11 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
         setReference('');
         setMode(null);
         await load();
+        return;
+      }
+      // ⚠️ 05 v1.0.40 DG-8 (B4): "Cash given 120,000 on Rs 1,150" — ask, and resend only on Yes; nothing was taken
+      if (e.kind === 'api' && e.code === 'TENDER_CONFIRM_REQUIRED' && typeof e.details['change_minor'] === 'number') {
+        setConfirmTender({ change_minor: e.details['change_minor'] });
         return;
       }
       setPadMsg(refusalText(answer.error, { bill, split, dues, mode, modes, direction }));
@@ -520,6 +531,18 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
     setChange(cashIn ? r.change_due_minor : null);
     setAmount('');
     await load();
+  };
+
+  // ⚠️ 05 v1.0.40 DG-9 (B5): a removed (or asked-to-remove) payment leaves no stale amount, Cash given or Change due
+  const resetPad = () => {
+    setMode(null);
+    setAmount('');
+    setTendered('');
+    setReference('');
+    setChange(null);
+    setHeld(null);
+    setPadMsg(null);
+    setConfirmTender(null);
   };
 
   const closeSplit = async () => {
@@ -813,7 +836,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 <span>{t('pad.amount')}</span>
                 <div className="b5-in">
                   <small>{sym}</small>
-                  <input inputMode="decimal" dir={MONEY_DIR} value={amount} onChange={(e) => setAmount(e.currentTarget.value)} />
+                  <input inputMode="decimal" dir={MONEY_DIR} value={amount} onChange={(e) => { setAmount(e.currentTarget.value); setConfirmTender(null); }} />
                 </div>
               </label>
               {cashIn && (
@@ -821,7 +844,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                   <span>{t('pad.tendered')}</span>
                   <div className="b5-in">
                     <small>{sym}</small>
-                    <input inputMode="decimal" dir={MONEY_DIR} value={tendered} onChange={(e) => setTendered(e.currentTarget.value)} />
+                    <input inputMode="decimal" dir={MONEY_DIR} value={tendered} onChange={(e) => { setTendered(e.currentTarget.value); setConfirmTender(null); }} />
                   </div>
                 </label>
               )}
@@ -845,6 +868,20 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 </div>
               )}
             </div>
+            {confirmTender !== null && tenderedMinor !== null && amountMinor !== null && (
+              <div className="msg c-warn" role="alert">
+                <Ico name="warn" />
+                <span>{fill(t('pad.tender_confirm'), { tendered: money(tenderedMinor), amount: money(amountMinor), change: money(confirmTender.change_minor) })}</span>
+                <span className="acts">
+                  <button type="button" className="btn" onClick={() => setConfirmTender(null)}>
+                    {t('pad.tender_fix')}
+                  </button>
+                  <button type="button" className="btn btn--primary" aria-disabled={busy} onClick={() => void addPayment(true)}>
+                    {t('pad.tender_yes')}
+                  </button>
+                </span>
+              </div>
+            )}
             {padMsg !== null && (
               <div className="msg c-warn" role="alert">
                 <Ico name="warn" />
@@ -1076,6 +1113,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
             setRemoving(null);
             void load();
           }}
+          onReset={resetPad}
           onClose={() => setRemoving(null)}
         />
       )}

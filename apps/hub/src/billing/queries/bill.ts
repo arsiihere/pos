@@ -57,7 +57,7 @@ export interface BillBlock {
 }
 
 /** §3.14: the 05 request kinds whose subject is the bill (open_requests, rule 4). */
-export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id'] as const;
+export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment
 
 export interface BillViewPayment {
   payment_id: string;
@@ -119,6 +119,9 @@ export interface BillView {
     added_after_close: boolean;
     /** 05 v1.0.33 §6.1 (STAB-5): order_lines.part_of, the first part of a split line (02b v1.0.20); null = not split */
     part_of: string | null;
+    /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): Σ the units closed splits invoiced of this line (any mode: an equal / amount close
+     *  invoices a share of every unit), so live − closed_units is what an item plan may still place (§3.8) */
+    closed_units: number;
   }>;
   service_charge: { rate_bp: number; removed: boolean };
   discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
@@ -553,7 +556,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
-  const { refundOf, closedDiscount } = base;
+  const { refundOf, closedDiscount, closedUnits } = base;
   const rules = base.input.rules;
 
   // pending voids: a tag on every touched line (§3.1, #4)
@@ -634,6 +637,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       ],
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,
+      closed_units: closedUnits.get(l.order_item_id)?.units ?? 0,
     })),
     service_charge: sc,
     discount:

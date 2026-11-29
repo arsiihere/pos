@@ -251,7 +251,9 @@ describe('[05a §6.9] directory apply over device profiles (M-5, N-1, N-4, N-9; 
 });
 
 describe('[05a #12] a one-person kiosk with an open drawer shift', () => {
-  it('[05a #12, M-5] emptied → everyone, needs_review; the drawer shift stays open and payable on the kiosk', async () => {
+  // ⚠️ 05 v1.0.40 DG-6 (owner 2026-11-29 DESK-QA, D-3): the drawer shift stays open, but no one else's money lands in it —
+  // the Manager closes it (close-shift-for-others) and takes the kiosk's drawer on his own shift.
+  it('[05a #12, M-5, 05 DG-6] emptied → everyone, needs_review; the drawer shift stays open; the Manager is refused into it, closes it and pays on his own drawer shift', async () => {
     h = await startBilling();
     const kiosk = drawerDevice(h, 'Kiosk');
     withProfile(h, kiosk.deviceId, { access: 'listed', staff_ids: [STAFF.cashier], screens: ['takeaway', 'cashier'] });
@@ -272,8 +274,15 @@ describe('[05a #12] a one-person kiosk with an open drawer shift', () => {
 
     const manager = billingSignInOn(h, STAFF.manager, kiosk);
     const order = takeawayOrder(h, { prefix: 'D12' });
-    const paid = await post(h, manager, 'add-payment', 'AddPayment', { bill_ref: { order_id: order.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000 });
+    const pay = () => post(h, manager, 'add-payment', 'AddPayment', { bill_ref: { order_id: order.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000 });
+    const refused = await pay();
+    expect(refused.error).toEqual({ code: 'SHIFT_NOT_OPEN', details: { reason: 'no_shift' } });
+    const counted = await post(h, manager, 'count-shift', 'CountShift', { shift_id: shiftId, counted_minor: 0 });
+    expect(counted.status, JSON.stringify(counted.error)).toBe(200);
+    const own = await post(h, manager, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true });
+    expect(own.status, JSON.stringify(own.error)).toBe(200);
+    const paid = await pay();
     expect(paid.status, JSON.stringify(paid.error)).toBe(200);
-    expect(paid.events.find((e) => e.event_type === 'PaymentAdded')!.payload).toMatchObject({ shift_id: shiftId });
+    expect(paid.events.find((e) => e.event_type === 'PaymentAdded')!.payload).toMatchObject({ shift_id: own.result!['shift_id'], taken_by_staff_id: STAFF.manager });
   });
 });

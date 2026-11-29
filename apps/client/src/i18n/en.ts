@@ -1735,6 +1735,8 @@ export const en = {
   'alerts.screen.manager': 'Manager tools',
   // 05a §8 (D-2): no "Approve here"; an everyone device cannot answer a money card; the downgraded request's text
   'answer.approve_on_listed': 'Approve on a listed device',
+  // ⚠️ 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1): an `answer_elsewhere` kind on the device it was raised on
+  'answer.approve_elsewhere': 'Approve this on your own phone or tablet',
   'answer.confirm_on_phone': 'Confirm on your phone',
   // 05a §8 C-1: the tab under the person was taken off this device
   'shell.tab_removed': 'This screen was taken off this device',
@@ -3475,6 +3477,9 @@ export const en = {
   'billing.variance_help': 'A shift whose count differs by more than this needs a sign-off.',
   'billing.petty': 'Petty cash limit',
   'billing.petty_help': 'The most one petty cash payment can be.',
+  // ⚠️ 05 v1.0.40 DG-4 (owner 2026-11-29 DESK-QA, D-1)
+  'billing.advance_cap': 'Daily advance limit per person',
+  'billing.advance_cap_help': 'All advances to one person in a business day, added up. Leave blank for Rs 5,000. Every advance also needs a manager.',
   'billing.open_bill': 'Flag a bill left open for',
   'billing.open_bill_help': 'Minutes.',
   'billing.receipt': 'Receipt',
@@ -3561,6 +3566,10 @@ export const en = {
   'errors.BILL_NOT_OPEN_cancelled': 'This order was cancelled',
   'errors.BILL_CLOSE_BLOCKED': "Can't close yet: {reasons}",
   'errors.DISCOUNT_PENDING': 'A discount is waiting for approval',
+  // ⚠️ 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-11)
+  'errors.REMOVE_PAYMENT_PENDING': 'A manager is already asked to remove this payment',
+  'errors.TENDER_CONFIRM_REQUIRED': 'Cash given is far above the amount — check it',
+  'errors.DISCOUNT_APPROVED': 'A discount is already approved on this bill — remove it first to ask again',
   // 05 v1.0.12 R-58: the remove_service_charge approval's re-check (no brief copy; lane text, urdu-todo row added)
   'errors.SERVICE_CHARGE_NOT_APPLIED': 'The service charge was already removed',
   'errors.BUYER_ID_REQUIRED': 'Buyer details are needed above {threshold}',
@@ -3578,6 +3587,8 @@ export const en = {
   'errors.SHIFT_NOT_OPEN.no_shift': 'Open your shift to take money',
   'errors.SHIFT_NOT_OPEN.no_drawer_shift': 'This device has no open drawer shift',
   'errors.SHIFT_NOT_OPEN.not_open': 'This shift is already closed',
+  // ⚠️ 05 v1.0.40 DG-6 (D-3, B2): never booked into another person's drawer
+  'errors.SHIFT_NOT_OPEN.drawer_of_other': "This drawer is {name}'s — take cash on your own drawer, or ask for a handover",
   'errors.SHIFT_NOT_OPEN.payment_shift_closed': "This payment's shift is already counted — give the money back from your shift instead",
   'errors.SHIFT_ALREADY_OPEN': 'Your shift is already open',
   'errors.DRAWER_IN_USE': "This drawer is in {name}'s open shift — they must close it first, or open without the drawer",
@@ -3610,6 +3621,10 @@ export const en = {
   'alert.remove_comp.card': 'Remove comp · {identifier} · {amount} · {reason}',
   'alert.remove_comp.lock': '{table} · Remove comp · {requester}',
   'alert.close_without_buyer_id.name': 'No buyer details',
+  // ⚠️ 05 v1.0.40 DG-5, 01d v1.3.12 DN-3
+  'alert.remove_payment.name': 'Remove payment',
+  'alert.remove_payment.card': 'Remove payment · {identifier} · {amount} · {reason}',
+  'alert.remove_payment.lock': '{table} · Remove payment · {requester}',
   'alert.close_without_buyer_id.card': 'Close without buyer details · {identifier} · {amount}',
   'alert.close_without_buyer_id.lock': '{table} · No buyer details · {requester}',
   'alert.fiscal_outbox_stuck.name': 'Fiscal records stuck',
@@ -3685,6 +3700,8 @@ export const en = {
   'billing.split.make_add_up': 'Make it add up to {amount}',
   'billing.split.two_needed': 'Place items in at least 2 splits',
   'billing.split.paid_empty': 'Split {n} has a payment — keep at least one item on it',
+  // ⚠️ 05 v1.0.40 DG-10 (B6): an equal / amount close invoiced a share of every unit — nothing left to place by items
+  'billing.split.items_none_left': 'Nothing is left to split by items — a closed split already shares every item. Split the rest by amount or equally.',
   // ---- 05 client (task 35): bill screen + payment pad, brief §3.2 / §6.2 + frames Bill*; Urdu: frame BillUrdu, else docs/design/handoff/05/urdu-todo.md ----
   'billing.bill.load_failed': "Couldn't load the bill.",
   'billing.bill.offline': 'Reconnecting to the hub… · Showing what we had as of {time} · every bill action needs the hub',
@@ -3765,6 +3782,10 @@ export const en = {
   'billing.close_issues': '{amount} · issues the invoice',
   'billing.give_change': 'Give change {amount}',
   'pad.tendered_short': 'Cash given is less than the amount',
+  // ⚠️ 05 v1.0.40 DG-8 (B4)
+  'pad.tender_confirm': 'Cash given {tendered} for {amount} — change {change}. Is that right?',
+  'pad.tender_yes': 'Yes, take it',
+  'pad.tender_fix': 'Change it',
   'pad.offline_sub': 'Payments, Close and every bill sheet wait for the hub. Nothing is queued — money is never taken offline.',
   // ---- 05 client (task 37): discount and service-charge sheets, brief §3.5 / §6.3 + frames Discount*, ServiceCharge* (the brief's sheet.* / discount.* / sc.* keys are billing.*: 02a owns sheet.*); Urdu: frame BillUrdu, else docs/design/handoff/05/urdu-todo.md ----
   'billing.sheet.reason': 'Reason',
@@ -3790,6 +3811,8 @@ export const en = {
   'billing.discount.remove_title': 'Remove the discount',
   'billing.discount.applied': 'Discount applied',
   'billing.discount.removed': 'Discount removed',
+  // ⚠️ 05 v1.0.40 DG-11 (B7)
+  'billing.discount.approved': 'Approved ✓',
   'billing.discount.close_waits': 'You can keep working on the bill. Close waits until the discount is answered — the totals change only if it is approved.',
   'billing.sc.label': 'Service charge {rate}',
   'billing.sc.label_plain': 'Service charge',
@@ -3828,6 +3851,10 @@ export const en = {
   'errors.Z_REPORT_NOT_FOUND': "This Z report can't be found",
   'errors.PETTY_ADVANCE_SETTLED': 'Already settled',
   'errors.PETTY_SETTLE_MISMATCH': 'Spent and returned must add up to {amount}',
+  // ⚠️ 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, D-1; DG-1, DG-3, DG-4)
+  'errors.PETTY_ADVANCE_SELF': "You can't give an advance to yourself",
+  'errors.PETTY_ADVANCE_CAP': 'Over the daily advance limit of {cap} — {left} left today for this person',
+  'errors.PETTY_SETTLE_PENDING': 'This settle is already waiting for a manager',
   'errors.DAY_CLOSE_BLOCKED.shift_open': '{count} shifts are still open — close them first',
   'errors.DAY_CLOSE_BLOCKED.shift_open_one': '1 shift is still open — close it first',
   // ⚠️ 05 v1.0.37 §3.13 (QA-R2 BUG-11): the list is one row per bill
@@ -3840,6 +3867,10 @@ export const en = {
   'alert.petty_cash.name': 'Petty cash',
   'alert.petty_cash.card': 'Petty cash · {amount} · {reason}',
   'alert.petty_cash.lock': 'Petty cash · {requester}',
+  // ⚠️ 05 v1.0.40 DG-3, 01d v1.3.12 DN-3
+  'alert.petty_settle.name': 'Settle advance',
+  'alert.petty_settle.card': 'Settle advance · spent {amount}',
+  'alert.petty_settle.lock': 'Settle advance · {requester}',
   'alert.shift_variance.name': 'Shift variance',
   'alert.shift_variance.card': 'Shift variance · {requester} · {amount}',
   'alert.shift_variance.lock': 'Shift variance · {requester}',
@@ -3919,7 +3950,16 @@ export const en = {
   'billing.shift.handover': 'Count at handover',
   'billing.shift.skip': 'Close without counting',
   'billing.shift.handover_title': 'Count at handover',
-  'billing.shift.handover_note': 'Count now when someone takes over the drawer — the shift stays open.',
+  // ⚠️ 05 v1.0.40 DG-7 (owner 2026-11-29 DESK-QA, D-3): a handover closes your shift and opens the receiver's
+  'billing.shift.handover_note': 'Count the drawer and pick who takes over — your shift closes and theirs opens with this cash.',
+  'billing.shift.handover_to': 'Who takes over',
+  'billing.shift.pick_receiver': 'Pick who takes over',
+  'billing.shift.confirm_handover': 'Hand over to {name} with {amount} counted?',
+  'billing.shift.confirm_handover_yes': 'Yes, hand over',
+  // ⚠️ 05 v1.0.40 DG-13 (B15): Count and close asks first
+  'billing.shift.confirm_close': 'Close shift with {amount} counted?',
+  'billing.shift.confirm_close_yes': 'Yes, close shift',
+  'billing.shift.confirm_back': 'Back',
   'billing.shift.counted_now': 'Cash counted now',
   'billing.shift.count': 'Count',
   'billing.shift.skip_title': 'Close without counting?',
@@ -3939,7 +3979,7 @@ export const en = {
   'billing.shift.within': 'Within the {threshold} threshold — nothing sent.',
   'billing.shift.petty_cancelled_one': '1 petty cash request was cancelled because the shift closed',
   'billing.shift.petty_cancelled': '{count} petty cash requests were cancelled because the shift closed',
-  'billing.shift.handed': 'Handover counted · shift still open',
+  'billing.shift.handed': 'Handed over · your shift is closed',
   'billing.shift.back': 'Back to my shift',
   'billing.shift.not_counted': 'Closed without a count',
   'billing.shift.not_counted_cash': 'not counted',
@@ -3978,6 +4018,9 @@ export const en = {
   'billing.petty.enter_spent': 'Type what was spent',
   'billing.petty.enter_returned': 'Type what came back',
   'billing.petty.settled': 'Advance settled',
+  // ⚠️ 05 v1.0.40 DG-2 / DG-3 (D-1): advances and settles always wait for a manager
+  'billing.petty.settle_waiting': 'Sent — waiting for a manager to approve the settle',
+  'billing.petty.advance_needs_manager': 'Every advance needs a manager’s approval',
   'billing.petty.limit_over': 'Over the {limit} limit — a manager approves it',
   'billing.petty.waiting_screen': 'Petty cash waiting for a manager · {line}',
   'billing.petty.not_pending': 'That request was already answered or closed — see your inbox',
@@ -4059,6 +4102,8 @@ export const en = {
   'billing.report.open_bills': 'Open bills',
   'billing.report.open_now': 'Open now',
   'billing.report.open_too_long': 'Open too long',
+  // ⚠️ 05 v1.0.40 DG-12 (B10): an open bill of the X that is not open too long
+  'billing.report.open_one': 'Open',
   'billing.report.carried_in': 'Carried in',
   'billing.report.carried_over': 'Carried over',
   'billing.report.carried': 'Carried orders',
@@ -4160,6 +4205,8 @@ export const en = {
   'billing.pay_remove.keep': 'Keep it',
   'billing.pay_remove.ok': 'OK',
   'billing.pay_remove.done': 'Payment removed',
+  // ⚠️ 05 v1.0.40 DG-5
+  'billing.pay_remove.waiting': 'Waiting for a manager — the payment stays until they approve',
   'billing.pay_remove.maybe': 'The hub didn’t answer — the payment may already be removed. Check the payments, then try again.',
   'billing.pay_remove.in': 'In',
   'billing.pay_remove.out': 'Back',

@@ -84,6 +84,12 @@ export interface AlertRequestDef<V, D> {
   answers: readonly ['approve', 'reject'] | readonly ['accept', 'decline'];
   right: AlertRight;
   needs_pin: 'always' | 'never';
+  /**
+   * ⚠️ Changed by 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1): `true` → an answer from the device the request was
+   * raised on is refused `403 PERMISSION_DENIED { reason: 'requester_device' }` (§3.3 rule 2b; 05's petty kinds).
+   * Absent / false = any device (rule 2a still applies).
+   */
+  answer_elsewhere?: boolean;
   apply(ctx: AlertApplyCtx<V, D>, answer: AnswerFacts): EventDraft[];
   onWithdraw?(ctx: AlertApplyCtx<V, D>): EventDraft[];
   /**

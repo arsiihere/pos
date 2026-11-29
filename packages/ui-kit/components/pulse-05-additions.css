@@ -109,3 +109,6 @@
 
 /* 05 v1.0.33 §8 (STAB-5): a split line's grouped row in the split editor carries the kit stepper at its end */
 :where(.b5-su) .step { margin-inline-start: auto; direction: ltr; }
+/* ⚠️ 05 v1.0.40 DG-10 (B6): a split line's row in a split — its name and count are one tap target (pick, then a split) */
+:where(.b5-su) > .b5-su__pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+:where(.b5-su) > .b5-su__pick[aria-pressed='true'] { color: var(--accent-text); }

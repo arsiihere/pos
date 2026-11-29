@@ -325,6 +325,46 @@ describe('[05 §8; §6.6, B7] discount sheet (task 37)', () => {
   });
 });
 
+describe('[05 v1.0.40 DG-11, B7] one open / approved discount request per bill', () => {
+  const D = { kind: 'percent' as const, value: 1_000, reason_code: 'regular_customer', frozen_minor: null, discount_minor: 57_100 };
+
+  it('[05 #64k] after the request is approved the sheet shows "Approved ✓" with the discount — never the filled form with Ask for approval', async () => {
+    const s = setup({ grants: { 'apply-discount': 'requires_approval' }, answers: [{ ok: true, data: { bill_id: 'B7', pending: { alert_id: 'A5' } } }] });
+    const v = await show(s, <DiscountSheet bill={bill()} billRef={{ bill_id: 'B7' }} mode="apply" onDone={() => {}} onClose={() => {}} />);
+    v.click(v.button('Percent'));
+    type(v.container.querySelector('.b5-in input'), '10');
+    v.click(v.button('Regular customer'));
+    await flush();
+    v.click(primary(v));
+    await flush();
+    expect(v.container.querySelector('.b5-wait')).not.toBeNull();
+    // the approval landed: the bill has the discount, the request is gone
+    v.render(
+      <ShellContext.Provider value={s.shell}>
+        <DiscountSheet bill={bill({ as_of_seq: 9, discount: D })} billRef={{ bill_id: 'B7' }} mode="apply" onDone={() => {}} onClose={() => {}} />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    expect(v.text()).toContain('Approved ✓');
+    expect(v.text()).toContain('10 % · Rs 571.00');
+    expect(v.buttons().some((b) => b.textContent?.includes('Ask for approval'))).toBe(false);
+    expect(s.command).toHaveBeenCalledTimes(1);
+  });
+
+  it('[05 #64k] DISCOUNT_APPROVED from the hub: the sheet shows the approved discount, no second request', async () => {
+    const s = setup({ grants: { 'apply-discount': 'requires_approval' }, answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'DISCOUNT_APPROVED', details: { alert_id: 'A5' } } }] });
+    const v = await show(s, <DiscountSheet bill={bill({ discount: D })} billRef={{ bill_id: 'B7' }} mode="apply" onDone={() => {}} onClose={() => {}} />);
+    v.click(v.button('Percent'));
+    type(v.container.querySelector('.b5-in input'), '15');
+    v.click(v.button('Regular customer'));
+    await flush();
+    v.click(primary(v));
+    await flush();
+    expect(v.text()).toContain('Approved ✓');
+    expect(v.buttons().some((b) => b.textContent?.includes('Ask for approval'))).toBe(false);
+  });
+});
+
 describe('[05 §8; §6.8, B8] service charge (task 37)', () => {
   it('the row: "Service charge 5 %" with its amount and Remove; removed → "Service charge removed" with Add back (allowed only)', async () => {
     const v = await show(setup(), <ServiceChargeRow bill={bill()} billRef={{ bill_id: 'B7' }} onRemove={() => {}} onChanged={() => {}} />);

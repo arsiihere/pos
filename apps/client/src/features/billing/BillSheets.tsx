@@ -205,7 +205,11 @@ export function DiscountSheet({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<Pending | null>(null);
+  // ⚠️ 05 v1.0.40 DG-11 (B7): the hub said a discount is already approved on the bill
+  const [approvedHere, setApprovedHere] = useState(false);
   const waiting = waitingOf(bill, 'discount', local);
+  // the request this sheet sent was answered (no longer listed) and the bill now carries the discount: Approved ✓
+  const approved = bill.discount !== null && (approvedHere || (local !== null && !local.done && waiting === null));
 
   const removing = (mode ?? (bill.discount !== null ? 'remove' : 'apply')) === 'remove' && bill.discount !== null;
   const value = kind === 'percent' ? parsePercentBp(text) : parseMinor(text, bill.currency.exponent);
@@ -221,6 +225,10 @@ export function DiscountSheet({
       : await api.applyDiscount(withNote({ bill_ref: billRef, kind, value: value as number, reason_code: reason }));
     setBusy(false);
     if (!answer.ok) {
+      if (answer.error.kind === 'api' && answer.error.code === 'DISCOUNT_APPROVED') {
+        setApprovedHere(true);
+        return;
+      }
       setError(errorText(answer.error, currency));
       return;
     }
@@ -259,6 +267,26 @@ export function DiscountSheet({
         {error !== null && <Msg text={error} />}
       </Frame>
     );
+
+  if (approved && mode === 'apply') {
+    const d = bill.discount!;
+    const shown = d.kind === 'percent' ? `${rateText(d.value)} · ${billMoney(d.discount_minor, currency)}` : billMoney(d.discount_minor, currency);
+    return (
+      <Frame bill={bill} title={t('billing.discount.title')} onClose={onClose}>
+        <div className="msg c-ok" role="status">
+          <Ico name="check" />
+          <span>
+            {t('billing.discount.approved')} · {shown} · {labelOf(d.reason_code)}
+          </span>
+        </div>
+        <div className="acts one">
+          <button type="button" className="btn btn--primary" onClick={onClose}>
+            {t('billing.pay_remove.ok')}
+          </button>
+        </div>
+      </Frame>
+    );
+  }
 
   if (removing) {
     const d = bill.discount!;
@@ -730,7 +758,20 @@ type PaymentRemoveReason = (typeof PAYMENT_REMOVE_REASONS)[number];
  * note needed for Other — the hub refuses Other without one), Keep it / Remove payment. Not approvable. A payment of a
  * counted shift cannot be removed (`SHIFT_NOT_OPEN payment_shift_closed`): the sheet says so and offers OK only.
  */
-export function RemovePaymentSheet({ bill, payment, onDone, onClose }: { bill: BillView; payment: BillViewSplit['payments'][number]; onDone: () => void; onClose: () => void }) {
+export function RemovePaymentSheet({
+  bill,
+  payment,
+  onDone,
+  onClose,
+  onReset,
+}: {
+  bill: BillView;
+  payment: BillViewSplit['payments'][number];
+  onDone: () => void;
+  onClose: () => void;
+  /** ⚠️ 05 v1.0.40 DG-9: any accepted removal (direct or asked) resets the pay pad */
+  onReset?: () => void;
+}) {
   const shell = useShell();
   const api = useMemo(() => billingApi(shell.api), [shell.api]);
   const [reason, setReason] = useState<PaymentRemoveReason | null>(null);
@@ -738,6 +779,8 @@ export function RemovePaymentSheet({ bill, payment, onDone, onClose }: { bill: B
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [shiftClosed, setShiftClosed] = useState(false);
+  // ⚠️ 05 v1.0.40 DG-5 (D-2): beyond the 2-minute own cash undo a manager approves; the sheet says so
+  const [waiting, setWaiting] = useState(false);
   const step = noteStep(reason, note);
   const remove = async () => {
     if (step !== null || reason === null || busy || !shell.online) return;
@@ -748,12 +791,18 @@ export function RemovePaymentSheet({ bill, payment, onDone, onClose }: { bill: B
     if (!answer.ok) {
       const e = answer.error;
       if (e.kind === 'api' && e.code === 'SHIFT_NOT_OPEN' && e.details['reason'] === 'payment_shift_closed') setShiftClosed(true);
+      else if (e.kind === 'api' && e.code === 'REMOVE_PAYMENT_PENDING') setWaiting(true);
       else if (e.kind === 'api' && (e.code === 'PAYMENT_NOT_FOUND' || e.code === 'BILL_NOT_OPEN')) {
         // gone or closed meanwhile (an earlier send that did land, another device): say so and show the bill as it is
         shell.toasts.show({ text: errorText(e, bill.currency.code), tone: 'warn' });
         onDone();
       } else if (e.kind === 'network') setMsg(t('billing.pay_remove.maybe'));
       else setMsg(errorText(e, bill.currency.code));
+      return;
+    }
+    onReset?.();
+    if (answer.data.pending !== undefined) {
+      setWaiting(true);
       return;
     }
     shell.toasts.show({ text: t('billing.pay_remove.done'), tone: 'ok' });
@@ -773,6 +822,21 @@ export function RemovePaymentSheet({ bill, payment, onDone, onClose }: { bill: B
       </span>
     </div>
   );
+  if (waiting)
+    return (
+      <Frame bill={bill} title={t('billing.pay_remove.title')} onClose={onClose}>
+        <div className="msg c-info" role="status">
+          <Ico name="info" />
+          <span>{t('billing.pay_remove.waiting')}</span>
+        </div>
+        {row}
+        <div className="acts one">
+          <button type="button" className="btn btn--primary" onClick={onClose}>
+            {t('billing.pay_remove.ok')}
+          </button>
+        </div>
+      </Frame>
+    );
   if (shiftClosed)
     return (
       <Frame bill={bill} title={t('billing.pay_remove.title')} onClose={onClose}>
