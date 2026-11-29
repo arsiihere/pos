@@ -109,8 +109,8 @@ SELECT i.invoice_id, i.invoice_ref, i.bill_id, i.split_no, i.business_date, i.or
        b.state AS bill_state, b.sc_bp,
        (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units))
           FROM bill_return_lines l JOIN bill_returns r ON r.return_id = l.return_id WHERE r.invoice_id = i.invoice_id) AS returned_json,
-       (SELECT json_group_array(json_object('mode_id', p.mode_id, 'direction', p.direction, 'amount_minor', p.amount_minor))
-          FROM (SELECT p.mode_id, p.direction, p.amount_minor FROM json_each(json_extract(i.doc_json, '$.payment_ids')) j
+       (SELECT json_group_array(json_object('mode_id', p.mode_id, 'payment_class', p.payment_class, 'direction', p.direction, 'amount_minor', p.amount_minor))
+          FROM (SELECT p.mode_id, p.payment_class, p.direction, p.amount_minor FROM json_each(json_extract(i.doc_json, '$.payment_ids')) j
                 JOIN bill_payments p ON p.payment_id = j.value ORDER BY j.key) p) AS payments_json
 FROM invoices i
 JOIN bills b ON b.bill_id = i.bill_id
@@ -349,7 +349,7 @@ export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, BillReque
     alert_id: ctx.alert.alert_id,
     return_id: v.return_id,
   });
-  const payments = JSON.parse(row.payments_json) as Array<{ mode_id: string; direction: 'in' | 'out'; amount_minor: number }>;
+  const payments = JSON.parse(row.payments_json) as Array<{ mode_id: string; payment_class: 'cash' | 'digital'; direction: 'in' | 'out'; amount_minor: number }>;
   const returned = ItemsReturnedPayload.parse({
     return_id: v.return_id,
     bill_id: row.bill_id,
@@ -357,7 +357,8 @@ export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, BillReque
     credit_invoice_id: v.credit_invoice_id,
     lines,
     credit_minor: part.total_minor,
-    refunds: refundsByMode(part.total_minor, payments),
+    // ⚠️ 05 v1.0.42 DB-37: the cash share is whole-step (the invoice's frozen rounding step); the difference on the largest non-cash share
+    refunds: refundsByMode(part.total_minor, payments, doc.fiscal.rounding.step_minor),
     reason_code: v.reason_code,
     note_id: v.note_id,
     requester_staff_id: requester,
