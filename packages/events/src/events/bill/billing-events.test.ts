@@ -129,7 +129,8 @@ describe('05 events (§6.29)', () => {
       expect(schema(type).safeParse({ ...p, notes: { ...notes, n10: -1 } }).success, type).toBe(false);
       expect(schema(type).safeParse({ ...p, notes: { ...notes, n10: 1.5 } }).success, type).toBe(false);
       expect(schema(type).safeParse({ ...p, notes: { ...notes, n2: 1 } }).success, type).toBe(false);
-      const { coins_minor: _c, ...short } = notes;
+      const short: Partial<typeof notes> = { ...notes };
+      delete short.coins_minor;
       expect(schema(type).safeParse({ ...p, notes: short }).success, type).toBe(false);
     }
   });

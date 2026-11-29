@@ -82,7 +82,8 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
     // ⚠️ 05 v1.0.41 DB-9 (#65u): the drop is the Z's cash_to_safe, never a petty row; a Z stored before v1.0.41 (no key) still parses
     expect(parsed.data?.cash_to_safe).toEqual({ count: 1, amount_minor: 400_000 });
     expect(report.petty_cash.map((p) => p.kind)).toEqual(['out']);
-    const { cash_to_safe: _dropped, ...older } = report;
+    const older: Partial<typeof report> = { ...report };
+    delete older.cash_to_safe;
     expect(ZReportSchema.safeParse(older).success).toBe(true);
     expect(report.sales.discounts.entries.length).toBeGreaterThan(0);
     const payload = ZReportIssuedPayload.safeParse({ business_date: '2026-11-19', z_no: 41, report });
