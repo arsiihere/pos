@@ -41,6 +41,9 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'DrawerOpened', stream: 'shift', build: builders.aDrawerOpened },
   { type: 'ZReportIssued', stream: 'hub', build: builders.aZReportIssued },
   { type: 'FiscalTokenSet', stream: 'hub', build: builders.aFiscalTokenSet },
+  // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD)
+  { type: 'PaymentVerified', stream: 'bill', build: builders.aPaymentVerified },
+  { type: 'CardSettlementRecorded', stream: 'hub', build: builders.aCardSettlementRecorded },
 ];
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
@@ -73,6 +76,9 @@ const ALLOWED_NAME_KEYS: Record<string, string[]> = {
     'report.petty_cash[].category_name',
     'report.brought_forward[].mode_name',
     'report.carried_forward[].mode_name',
+    // ⚠️ 05 v1.0.41 DB-4, DB-5: the mode and card machine names the Z embeds (G-9)
+    'report.unverified.entries[].mode_name',
+    'report.card_settlement[].name',
   ],
   FiscalTokenSet: ['name'],
 };
@@ -88,8 +94,8 @@ const forbiddenIn = (type: string, path: string): string[] => {
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 30 events, all schema_version 1, on the bill / shift / hub streams', () => {
-    expect(EVENTS).toHaveLength(30);
+  it('[05 §6.29] 32 events (⚠️ 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded), all schema_version 1, on the bill / shift / hub streams', () => {
+    expect(EVENTS).toHaveLength(32);
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);

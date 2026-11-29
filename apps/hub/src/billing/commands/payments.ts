@@ -40,6 +40,7 @@ import {
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
 
 /** H16-13: money caps scaled for any currency. */
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -63,6 +64,8 @@ export const AddPaymentPayload = z
     // ⚠️ 05 v1.0.40 DG-8 (owner 2026-11-29 DESK-QA, B4): the cashier confirmed a tender whose change is above the largest
     // note (TENDER_CONFIRM_REQUIRED otherwise).
     tender_confirmed: z.literal(true).optional(),
+    // ⚠️ 05 v1.0.41 DB-5: the counter card machine of a card-kind payment (payment-desk.ts)
+    card_machine_id: z.string().min(1).optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -124,7 +127,11 @@ export const AddPayment = defineCommand({
     if (fiscalized && !mode.authority_codes.some((c) => c.adapter_key === adapter_key)) {
       throw new DomainError('PAYMENT_MODE_NOT_FISCAL', { mode_id: mode.mode_id, adapter_key });
     }
-    if (mode.reference_required && p.reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
+    // ⚠️ 05 v1.0.41 DB-3 / DB-4 / DB-5 (payment-desk.ts): the reference trimmed (upper-cased on a card mode) and held to
+    // its pattern after PAYMENT_REFERENCE_REQUIRED; the card machine; the To verify state
+    const reference = normalizedReference(mode, p.reference);
+    if (mode.reference_required && reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
+    const desk = deskPaymentFacts(mode, billing.settings, { direction: p.direction, reference, card_machine_id: p.card_machine_id });
 
     // the money shift (B11; ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only — never the device's drawer shift of
     // another person; cash at another person's drawer is refused)
@@ -192,11 +199,13 @@ export const AddPayment = defineCommand({
       amount_minor: p.amount_minor,
       tendered_minor: tendered,
       change_minor: tendered === null ? null : tendered - p.amount_minor,
-      has_reference: p.reference !== undefined,
+      has_reference: reference !== undefined,
       taken_by_staff_id: staff_id,
       shift_id,
+      ...(desk.verify_state === null ? {} : { verify_state: desk.verify_state }),
+      ...(desk.card_machine_id === null ? {} : { card_machine_id: desk.card_machine_id }),
     });
-    if (p.reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(payment_id, p.reference); // 7
+    if (reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(payment_id, reference); // 7
     events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
 
     // the result: the split recomputed with this payment (pure; nothing re-read)

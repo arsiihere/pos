@@ -1,0 +1,55 @@
+# 05 cash desk build — Urdu to confirm
+
+Draft Urdu added by the 05 v1.0.41 DESK-BUILD lanes (owner 2026-11-29). Each key is in `apps/client/src/i18n/en.ts` and, as a draft, in `ur.ts`; the owner / translator confirms or replaces the Urdu.
+
+## Lane A1 — payment modes, static QR, To verify, card settlement (05 v1.0.41 DB-1, DB-3, DB-4, DB-5; 05a v1.0.10 CD-1)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.PAYMENT_REFERENCE_INVALID` | That reference doesn't look right — check it | یہ ریفرنس درست نہیں لگتا — دوبارہ دیکھیں |
+| `errors.PAYMENT_REFERENCE_INVALID_card` | The card code is 6 letters or digits | کارڈ کوڈ 6 حروف یا ہندسوں کا ہوتا ہے |
+| `errors.PAYMENT_NOT_VERIFIABLE.removed` | This payment was removed | یہ ادائیگی ہٹا دی گئی تھی |
+| `errors.PAYMENT_NOT_VERIFIABLE.not_to_verify` | Only QR / wallet payments are checked here | یہاں صرف QR / والیٹ ادائیگیاں چیک ہوتی ہیں |
+| `errors.PERMISSION_DENIED.own_payment` | Someone else must check your own payment | اپنی ادائیگی کوئی اور چیک کرے |
+| `billing.pay.card_machine_pick` | Pick the card machine | کارڈ مشین چنیں |
+| `billing.pay.card_machine_unknown` | This card machine is not set up | یہ کارڈ مشین سیٹ نہیں ہے |
+| `billing.pay.qr_wallet` | QR / wallet | QR / والیٹ |
+| `billing.wallet.easypaisa` | Easypaisa | ایزی پیسہ |
+| `billing.wallet.jazzcash` | JazzCash | جاز کیش |
+| `billing.wallet.bank_raast` | Bank / Raast | بینک / راست |
+| `billing.verify.title` | To verify | تصدیق باقی |
+| `billing.verify.unverified` | Not checked yet | ابھی چیک نہیں ہوئی |
+| `billing.verify.flagged` | Flagged | مشکوک |
+| `billing.verify.verified` | Verified | تصدیق شدہ |
+| `billing.verify.count` | {count} not checked · {amount} | {count} چیک نہیں ہوئیں · {amount} |
+| `billing.card_settlement.title` | Card machine total | کارڈ مشین کا ٹوٹل |
+| `billing.card_settlement.not_entered` | Not entered | درج نہیں |
+| `billing.card_settlement.difference` | Card difference | کارڈ کا فرق |
+| `cd.pay_qr` | Scan to pay | ادائیگی کے لیے اسکین کریں |
+| `audit.action.payment_verified` | QR payment checked | QR ادائیگی چیک ہوئی |
+| `audit.action.card_settlement_recorded` | Card machine total entered | کارڈ مشین کا ٹوٹل درج ہوا |
+| `billing.card_rule` | Code: 6 letters or digits | کوڈ: 6 حروف یا ہندسے |
+| `billing.qr_mode_name` | QR / wallet method | QR / والیٹ طریقہ |
+| `billing.qr_wallet` | App | ایپ |
+| `billing.qr_on` | {name} on | {name} آن |
+| `billing.qr_add` | Add {name} (QR / wallet) | {name} شامل کریں (QR / والیٹ) |
+| `billing.qr_save_first` | Save first, then add its QR image | پہلے محفوظ کریں، پھر اس کی QR تصویر لگائیں |
+| `billing.qr_image` | QR image | QR تصویر |
+| `billing.qr_none` | No QR image yet | ابھی کوئی QR تصویر نہیں |
+| `billing.qr_upload` | Upload the QR image of {name} | {name} کی QR تصویر اپ لوڈ کریں |
+| `billing.qr_remove` | Remove QR image | QR تصویر ہٹائیں |
+| `billing.card_machines` | Card machines | کارڈ مشینیں |
+| `billing.card_machines_help` | The counter card machines. None listed = one "Card machine". | کاؤنٹر کی کارڈ مشینیں۔ کوئی نہ ہو تو ایک "کارڈ مشین"۔ |
+| `billing.card_machine_name` | Machine name | مشین کا نام |
+| `billing.card_machine_add` | Add card machine | کارڈ مشین شامل کریں |
+| `billing.field.qr_modes` | QR / wallet methods | QR / والیٹ طریقے |
+| `billing.field.machines` | Card machines | کارڈ مشینیں |
+
+## Lane A1 round 2 — card settlement blocks the day close, "Not received" (05 v1.0.41 DB-28)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.DAY_CLOSE_BLOCKED.card_settlement_missing` | {count} card machines have no total entered — enter them first | {count} کارڈ مشینوں کا ٹوٹل درج نہیں — پہلے درج کریں |
+| `errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one` | 1 card machine has no total entered — enter it first | 1 کارڈ مشین کا ٹوٹل درج نہیں — پہلے درج کریں |
+| `billing.card_settlement.note_required` | Write why the card total is different | لکھیں کہ کارڈ کا ٹوٹل کیوں مختلف ہے |
+| `billing.report.credit_reason.payment_not_received` | Payment not received | ادائیگی نہیں ملی |

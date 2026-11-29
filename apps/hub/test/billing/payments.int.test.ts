@@ -77,7 +77,8 @@ function billingDoc(o: DocOptions = {}): SnapshotBilling {
     payment_modes: [
       { ...cash, authority_codes: code('1') },
       mode('card', 'Card', 1, false, code('2')),
-      mode('wallet', 'Wallet', 2, true, code('5')),
+      // ⚠️ 05 v1.0.41 DB-3: kind 'wallet' (free-text reference; a card-kind mode now holds its reference to the 6-character code)
+      { ...mode('wallet', 'Wallet', 2, true, code('5')), kind: 'wallet' as const },
       mode('voucher', 'Voucher', 3, false, []),
       { ...mode('old', 'Old card', 4, false, code('2')), is_active: false },
     ],

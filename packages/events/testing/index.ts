@@ -1382,6 +1382,30 @@ export function aZReportIssued(overrides?: Overrides): PosEvent {
   return build(hub('ZReportIssued', envelope.branch_id, { business_date: BILLING_DATE, z_no: 1, report }), overrides);
 }
 
+/** ⚠️ 05 v1.0.41 DB-4: a manager's To verify answer on a static QR payment. */
+export function aPaymentVerified(overrides?: Overrides): PosEvent {
+  return build(
+    bill('PaymentVerified', { payment_id: PAYMENT_ID, bill_id: BILL_ID, outcome: 'verified', by_staff_id: MANAGER_ID, note_id: null }),
+    overrides,
+  );
+}
+
+/** ⚠️ 05 v1.0.41 DB-5: a card machine's settlement for the day (machine − POS = difference). */
+export function aCardSettlementRecorded(overrides?: Overrides): PosEvent {
+  return build(
+    hub('CardSettlementRecorded', envelope.branch_id, {
+      business_date: BILLING_DATE,
+      machine_id: 'card',
+      pos_total_minor: 250_000,
+      machine_total_minor: 249_000,
+      difference_minor: -1_000,
+      by_staff_id: MANAGER_ID,
+      note_id: null,
+    }),
+    overrides,
+  );
+}
+
 export function aFiscalTokenSet(overrides?: Overrides): PosEvent {
   return build(
     hub('FiscalTokenSet', envelope.branch_id, { pos_id: 'POS-1', name: 'token', set_at: T, set_by_staff_id: MANAGER_ID }),

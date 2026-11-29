@@ -113,7 +113,9 @@ function blindViolations(view: ShiftView): string[] {
         digital ||
         path[path.length - 1] === 'payments_count' ||
         /^petty\.\d+\.amount_minor$/.test(p) ||
-        path[0] === 'handovers';
+        path[0] === 'handovers' ||
+        // ⚠️ 05 v1.0.41 DB-4 / DB-20: the unverified static QR payments are digital money (no cash side)
+        path[0] === 'unverified';
       if (!permitted) bad.push(`${p}=${value}`);
       return;
     }
@@ -646,7 +648,7 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
     expect(other.statements - probe.statements).toBe(1);
   });
 
-  it('[05 §6.16 Statements] 4, the same at 1 and at 40 payments, petty rows and handovers', async () => {
+  it('[05 §6.16 Statements; v1.0.41 DB-20] 5, the same at 1 and at 40 payments, petty rows and handovers', async () => {
     hub = await startBilling();
     const counts: number[] = [];
     for (const n of [1, 40]) {
@@ -665,6 +667,6 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
       expect(all.data.petty).toHaveLength(n);
       expect(all.data.handovers).toHaveLength(n);
     }
-    expect(counts).toEqual([4, 4]);
+    expect(counts).toEqual([5, 5]); // ⚠️ 05 v1.0.41 DB-4 / DB-20: + the unverified count
   });
 });

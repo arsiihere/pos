@@ -291,6 +291,8 @@ describe('[05 §5] billing projection', () => {
         'DiscountFrozen',
         'PaymentAdded',
         'PaymentRemoved',
+        'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4
+        'CardSettlementRecorded', // ⚠️ 05 v1.0.41 DB-5
         'BuyerIdWaived',
         'InvoiceIssued',
         'BillReopened',

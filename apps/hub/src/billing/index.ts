@@ -59,6 +59,10 @@ import { registerBillPrintersQuery } from './queries/bill-printers.js'; // task 
 import { registerOpenBillsQuery } from './queries/open-bills.js';
 import { registerReportQueries } from './queries/reports.js'; // task 26b
 import { registerShiftQuery } from './queries/shift.js';
+// ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5 / 05a CD-2 (owner 2026-11-29 DESK-BUILD): payment modes, To verify, card settlement
+import { registerDeskMoneyCommands } from './commands/desk-money.js';
+import { registerDeskMoneyQueries } from './queries/desk-money.js';
+import { registerPaymentQrAsset } from './payment-qr-asset.js';
 
 // 05 wiring entry (§6.30, task 7; H6-14: every later task adds only its own registration lines here, under its marker).
 // Audit actions and alert kinds register at module load (P0.15, P0.7, G-20); projections in registerHubProjections
@@ -88,6 +92,10 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerRemoveComp(app);
   // task 16 (§6.9, §6.10): AddPayment and RemovePayment
   registerPayments(app);
+  // ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5, 05a CD-2: VerifyPayment, RecordCardSettlement, their reads and the QR asset route
+  registerDeskMoneyCommands(app);
+  registerDeskMoneyQueries(app);
+  registerPaymentQrAsset(app);
   // task 13 (§6.6, §6.7)
   registerDiscount(app);
   // task 17 (§6.12): CloseSplit and the buyer-ID document filler (row P-5)
@@ -167,6 +175,7 @@ export const BILL_STREAM: readonly string[] = [
   'FiscalNumberAssigned',
   'FiscalSubmitRejected',
   'BillClosedEmpty',
+  'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4
 ];
 
 /** §6.29: the `shift`-stream events (@pos/events/src/events/shift/). */
@@ -185,12 +194,13 @@ export const SHIFT_STREAM: readonly string[] = [
 ];
 
 /** §6.29: 05's `hub`-stream events (⚠️ v1.0.35 R3-M-7: CartCheckBillPrinted v1). */
-const FIVE_HUB_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted'];
+const FIVE_HUB_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded'];
 
 /** §6.29: every event 05 owns — the `bill` and `shift` streams and 05's three `hub` events. */
 export const FIVE_EVENT_TYPES: readonly string[] = [...BILL_STREAM, ...SHIFT_STREAM, ...FIVE_HUB_EVENTS];
 
-const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued'];
+// ⚠️ 05 v1.0.41 DB-5: CardSettlementRecorded reaches the report readers (view-reports / close-business-day) as the Z does
+const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'CardSettlementRecorded'];
 
 /**
  * 05 events with no audit action of their own (the two exceptions of the wiring check):

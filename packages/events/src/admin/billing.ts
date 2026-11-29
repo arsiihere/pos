@@ -4,6 +4,7 @@ import {
   PAYMENT_MODE_KINDS,
   ROUNDING_APPLIES_TO,
   ROUNDING_METHODS,
+  WALLETS,
   type FiscalReceiptSnapshot,
 } from '@pos/domain';
 import { NoneAdapterSettings } from './fiscal-adapters/none.js';
@@ -56,7 +57,7 @@ function uniqueBy<T>(key: (entry: T) => string, field: string | null) {
 
 const AuthorityCode = z.object({ adapter_key: Id, code: z.string().min(1).max(20) });
 
-const PaymentMode = z.object({
+export const PaymentModeSchema = z.object({
   mode_id: Id,
   name: Label,
   kind: z.enum(PAYMENT_MODE_KINDS),
@@ -65,7 +66,18 @@ const PaymentMode = z.object({
   is_active: z.boolean(),
   sort_order: Int,
   authority_codes: z.array(AuthorityCode).superRefine(uniqueBy((c) => c.adapter_key, 'adapter_key')),
+  // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-1 (owner 2026-11-29 DESK-BUILD): the app of a `static_qr` mode (required there,
+  // absent elsewhere — A-2 below). R29 additive in the stored JSONB document.
+  wallet: z.enum(WALLETS).optional(),
+  // ⚠️ 05 v1.0.41 DB-3 / BD-1: a JavaScript regex source the reference must match (anchored by the owner); absent = the
+  // `card` default CARD_REFERENCE_PATTERN_DEFAULT on a card mode, else none. Must compile (A-2 below).
+  reference_pattern: z.string().min(1).max(60).optional(),
 });
+export type PaymentModeSettings = z.infer<typeof PaymentModeSchema>;
+const PaymentMode = PaymentModeSchema;
+
+/** ⚠️ 05 v1.0.41 DB-5 / 01a v2.13 BD-3: a counter card machine (absent list = DEFAULT_CARD_MACHINE alone). */
+const CardMachine = z.object({ machine_id: Id, name: Label, is_active: z.boolean() });
 
 const ByOrderType = <T extends z.ZodType>(value: T) =>
   z.object({ dine_in: value, takeaway: value, parking: value, delivery: value });
@@ -151,6 +163,9 @@ const documentShape = {
   // major units (ADVANCE_DAILY_CAP_MAJOR); R29 additive in the stored JSONB document
   advance_daily_cap_minor: Int.min(0).optional(),
   petty_categories: z.array(PettyCategory).superRefine(uniqueBy((c) => c.category_id, 'category_id')),
+  // ⚠️ 05 v1.0.41 DB-5 / 01a v2.13 BD-3: the counter card machines (unique machine_id); absent = one machine
+  // DEFAULT_CARD_MACHINE. R29 additive in the stored JSONB document.
+  card_machines: z.array(CardMachine).superRefine(uniqueBy((m) => m.machine_id, 'machine_id')).optional(),
   open_bill_flag_minutes: Int,
   receipt: Receipt,
   fiscal: Fiscal,
@@ -201,18 +216,57 @@ export interface BillingSettingsConfigIssue {
 /**
  * The A-2 rules that answer `422 CONFIG_REFERENCE_INVALID` and read no table, first failing one in this order:
  * a mode of kind 'cash' has payment_class 'cash' (`payment_modes.N.payment_class`); at least one active mode of kind
- * 'cash' (`payment_modes`); `fiscal.adapter_settings[key]` parses by that key's settingsSchema
+ * 'cash' (`payment_modes`); ⚠️ 05 v1.0.41 the static QR / wallet / pattern rules (`paymentModeIssue`);
+ * `fiscal.adapter_settings[key]` parses by that key's settingsSchema
  * (`fiscal.adapter_settings.<key>`, reason 'invalid'; a key with no schema is invalid). Null = none fails.
  */
 export function billingSettingsConfigIssue(doc: BillingSettings): BillingSettingsConfigIssue | null {
   const cashClassMiss = doc.payment_modes.findIndex((m) => m.kind === 'cash' && m.payment_class !== 'cash');
   if (cashClassMiss !== -1) return { field: `payment_modes.${cashClassMiss}.payment_class` };
   if (!doc.payment_modes.some((m) => m.kind === 'cash' && m.is_active)) return { field: 'payment_modes' };
+  const modeIssue = paymentModeIssue(doc.payment_modes);
+  if (modeIssue !== null) return modeIssue;
   for (const [key, settings] of Object.entries(doc.fiscal.adapter_settings)) {
     const schema = Object.hasOwn(FISCAL_ADAPTER_SETTINGS_SCHEMAS, key) ? FISCAL_ADAPTER_SETTINGS_SCHEMAS[key] : undefined;
     if (schema === undefined || !schema.safeParse(settings).success) {
       return { field: `fiscal.adapter_settings.${key}`, reason: 'invalid' };
     }
+  }
+  return null;
+}
+
+/** A JavaScript regex source that compiles (no flags). */
+export function compilesAsPattern(source: string): boolean {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ⚠️ 05 v1.0.41 DB-1 / DB-3, 01a v2.13 BD-1 (owner 2026-11-29 DESK-BUILD): per mode, in list order, the first failing of
+ * — a `static_qr` mode without `wallet` (`.wallet`), not `payment_class: 'digital'` (`.payment_class`), not
+ * `reference_required` (`.reference_required`); a `wallet` on another kind (`.wallet`); a second **active** `static_qr`
+ * mode of one wallet (`.wallet` of the second); a `reference_pattern` that does not compile (`.reference_pattern`).
+ */
+function paymentModeIssue(modes: BillingSettings['payment_modes']): BillingSettingsConfigIssue | null {
+  const activeWallets = new Set<string>();
+  for (const [i, m] of modes.entries()) {
+    const at = (key: string): BillingSettingsConfigIssue => ({ field: `payment_modes.${i}.${key}` });
+    if (m.kind === 'static_qr') {
+      if (m.wallet === undefined) return at('wallet');
+      if (m.payment_class !== 'digital') return at('payment_class');
+      if (!m.reference_required) return at('reference_required');
+      if (m.is_active) {
+        if (activeWallets.has(m.wallet)) return at('wallet');
+        activeWallets.add(m.wallet);
+      }
+    } else if (m.wallet !== undefined) {
+      return at('wallet');
+    }
+    if (m.reference_pattern !== undefined && !compilesAsPattern(m.reference_pattern)) return at('reference_pattern');
   }
   return null;
 }

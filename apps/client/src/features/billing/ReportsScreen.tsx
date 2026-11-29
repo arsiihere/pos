@@ -1,6 +1,6 @@
 import type { ReportDocInput } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
-import { currencyExponent } from '@pos/domain';
+import { BILL_REOPEN_REASONS, currencyExponent } from '@pos/domain';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -316,7 +316,8 @@ function useDiscountLabels(code: string): Map<string, string> {
   }, [json, code]);
 }
 
-const CREDIT_REASONS = new Set(['wrong_item_billed', 'wrong_payment_mode', 'customer_returned_item', 'price_error', 'other']);
+// ⚠️ 05 v1.0.41 DB-28: + payment_not_received (data only: the reopen reasons are BILL_REOPEN_REASONS)
+const CREDIT_REASONS = new Set<string>(BILL_REOPEN_REASONS);
 const VOID_KEYS: Record<string, MessageKey> = {
   wastage: 'void.disposition.wastage',
   staff_meal: 'void.disposition.staff_meal',

@@ -102,6 +102,9 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   drawer_opened: { group: 'shifts_cash', tone: 'warn', icon: 'box' },
   orders_carried_over: { group: 'shifts_cash', tone: 'info', icon: 'cal' },
   z_report_issued: { group: 'shifts_cash', tone: 'ok', icon: 'list' },
+  // ⚠️ 05 v1.0.41 DB-4, DB-5
+  payment_verified: { group: 'bills_payments', tone: 'info', icon: 'shield' },
+  card_settlement_recorded: { group: 'shifts_cash', tone: 'info', icon: 'list' },
 };
 
 /** The actions of a group, in AUDIT_ACTIONS order except the two drawn groups (frame order). */

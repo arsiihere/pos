@@ -73,6 +73,8 @@ const builderNames = [
   'aDrawerOpened',
   'aZReportIssued',
   'aFiscalTokenSet',
+  'aPaymentVerified',
+  'aCardSettlementRecorded',
 ] as const;
 
 describe('builders', () => {
