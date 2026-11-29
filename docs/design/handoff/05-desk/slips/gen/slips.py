@@ -268,7 +268,7 @@ def receipt_card_takeaway(cols):
         BAR('TOKEN 57 · PAID', 2, 2) if cols == 48 else BAR('#57 PAID', 2, 2),
         T('Ready ~2:20 PM · show this at pickup', 'center', True),
         RULE,
-        KV('TAKEAWAY #57', '2:04 PM', bold=True),
+        KV('TAKEAWAY #57', '28 Nov 2026  2:04 PM', bold=True),
         KV('Bill AC1-S000420', 'Sana'),
         RULE,
         *items_block(TK, cols),
