@@ -369,6 +369,27 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     expect(text(v, '.b5-pad .msg')).toBe('Open your shift to take money');
   });
 
+  // ⚠️ 05 v1.0.44 DB-39 (owner 2026-11-29 DESK-BUILD fix 2, item 2): paid elsewhere names who, when and on which device
+  it('[05 DB-39] a pad BILL_NOT_OPEN with its closer reads "{name} paid this at {time} on {device}"; without one the plain text', async () => {
+    const at = Date.UTC(2026, 10, 29, 9, 41);
+    const s = setup({
+      answers: [
+        { ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { bill_id: 'B1', state: 'closed', by_staff_name: 'Sana', at, device_name: 'Counter kiosk' } } },
+        { ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { bill_id: 'B1', state: 'closed' } } },
+      ],
+    });
+    const v = await show(s);
+    v.click(v.button('Cash'));
+    typeIn(field(v, 'Amount'), '100');
+    await flush();
+    v.click(v.button('Add payment'));
+    await flush();
+    expect(text(v, '.b5-pad .msg')).toMatch(/^Sana paid this at \d{1,2}:\d{2}( [AP]M)? on Counter kiosk$/);
+    v.click(v.button('Add payment'));
+    await flush();
+    expect(text(v, '.b5-pad .msg')).toBe('This bill is already closed');
+  });
+
   it('[handbook §10] a lost reply: "Needs the hub"; the resend is the same command_id', async () => {
     const s = setup({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: { bill_id: 'B7', payment_id: 'P1', split_no: 1, totals: { as_paid: CARD }, balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 50, change_due_minor: 0 } }] });
     const v = await show(s);

@@ -2235,6 +2235,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
   'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',
   // ---- end QA-R3 ----
+  // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
+  'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',
   // ---- 05 v1.0.41 DESK-BUILD lane A1 (draft Urdu; docs/plans/05-urdu-todo.md) ----
   'errors.PAYMENT_REFERENCE_INVALID': 'یہ ریفرنس درست نہیں لگتا — دوبارہ دیکھیں',
   'errors.PAYMENT_REFERENCE_INVALID_card': 'کارڈ کوڈ 6 حروف یا ہندسوں کا ہوتا ہے',

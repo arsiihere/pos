@@ -186,7 +186,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
     due !== null &&
     (due === 0 || (cash ? tenderedMinor !== null && tenderedMinor >= due : !mode.reference_required || reference.trim() !== ''));
   const billRef = { order_id: orderId ?? '' };
-  const ctxOf = (b: BillView, s: BillViewSplit) => ({ bill: b, split: s, dues: duesOf(s, null), mode, modes, direction: 'in' as const });
+  const ctxOf = (b: BillView, s: BillViewSplit) => ({ bill: b, split: s, dues: duesOf(s, null), mode, modes, direction: 'in' as const, utcOffsetMs: shell.clock.utcOffsetMs });
   const textOf = (e: HubError, b: BillView, s: BillViewSplit) => {
     if (e.kind === 'api' && e.code === 'BUSINESS_DAY_NOT_OPEN') return t('p.err_day');
     return refusalText(e, ctxOf(b, s));

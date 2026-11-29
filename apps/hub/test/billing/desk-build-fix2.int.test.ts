@@ -186,11 +186,14 @@ describe('[05 v1.0.44 DB-39 #65ay] "already paid" says who, when and on which de
     await start();
     const into = a7();
     const from = a7();
+    // both seatings have a bill row (§3.9: a merge into a seating with a bill absorbs the other one)
+    ok(await post(hub, cashier, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: into.seating_id } }));
     ok(await post(hub, cashier, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: from.seating_id } }));
     const absorbed = one('SELECT bill_id FROM bills WHERE seating_id = ?', from.seating_id) as string;
     const intoTable = one('SELECT primary_table_id FROM seatings WHERE seating_id = ?', into.seating_id) as string;
     const fromTable = one('SELECT primary_table_id FROM seatings WHERE seating_id = ?', from.seating_id) as string;
     hubEvents([{ stream_type: 'table', stream_id: intoTable, event_type: 'TablesMerged', payload: { into_seating_id: into.seating_id, into_table_id: intoTable, table_ids: [fromTable], absorbed_seating_id: from.seating_id, order_ids: [from.order_id], by_staff_id: STAFF.manager } }]);
+    expect(one('SELECT absorbed_into FROM bills WHERE bill_id = ?', absorbed)).not.toBeNull();
     const p = await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { bill_id: absorbed }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 100, expected_due_minor: 0 });
     expect(p.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id: absorbed, state: 'absorbed', by_staff_name: null, at: null, device_name: null } });
   });

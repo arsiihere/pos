@@ -151,3 +151,9 @@ reader checks each draft before the pilot.
 | Key | English | Urdu draft |
 |---|---|---|
 | `printers.top_margin_help` | Blank paper above the first line? Turn on the printer's top-margin reduction (auto back-feed) once in its setup tool. Epson: memory switch 'paper reduction: upper margin'. The test print shows what is left. | پہلی لائن سے اوپر خالی کاغذ؟ پرنٹر کے سیٹ اپ ٹول میں ایک بار ٹاپ مارجن کم کرنے (آٹو بیک فیڈ) کی سیٹنگ آن کریں۔ Epson: memory switch "paper reduction: upper margin"۔ ٹیسٹ پرنٹ دکھاتا ہے کتنا بچا۔ |
+
+## DESK-BUILD fix 2 — paid elsewhere (05 v1.0.44 DB-39)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.BILL_NOT_OPEN_paid_by` | {name} paid this at {time} on {device} | {name} نے یہ بل {time} پر {device} سے ادا کر دیا |

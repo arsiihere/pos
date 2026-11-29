@@ -156,6 +156,8 @@ export interface BillViewLine {
   order_id: string;
   name: string;
   units: number;
+  /** §3.1 base. ⚠️ 05 v1.0.44 DB-41: a `pending_void` line keeps its full base while the void waits (the bill as it
+   *  stands now); DB-42: on a CLOSED bill the invoiced amount, `returned_units` beside it (credit: `returns[]`) */
   base_minor: number;
   tax_profile_id: string | null;
   tags: Array<'comp' | 'pending_void' | 'weight_needed' | 'tax_unresolved'>;
@@ -214,6 +216,16 @@ export interface BillView {
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
   /** ⚠️ 05 v1.0.41 §6.1 (DB-12): a CLOSED bill's returns, oldest first; absent (an older hub) = none */
   returns?: BillViewReturn[];
+  /** ⚠️ 05 v1.0.44 §6.1 (DB-39): who closed a CLOSED bill, when, on which device (null fields = unknown); null while not
+   *  closed; absent (an older hub) = unknown. The paid-elsewhere text: errors.ts `paidElsewhereText` */
+  closed_by?: BillClosedBy | null;
+}
+
+/** ⚠️ 05 v1.0.44 DB-39: a closer — also the extra details of AddPayment / CloseSplit's `409 BILL_NOT_OPEN`. */
+export interface BillClosedBy {
+  by_staff_name: string | null;
+  at: number;
+  device_name: string | null;
 }
 
 /** §6.1 pinned block reasons in §3.3 rule order (R-29). */

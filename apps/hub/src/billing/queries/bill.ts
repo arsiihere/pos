@@ -138,6 +138,8 @@ export interface BillView {
   }>;
   /** ⚠️ 05 v1.0.41 DB-12: the returns of a CLOSED bill, oldest first (else []) */
   returns: BillViewReturn[];
+  /** ⚠️ 05 v1.0.44 DB-39: who closed a CLOSED bill, when, on which device (its latest closed split); null otherwise */
+  closed_by: ClosedBy | null;
   service_charge: { rate_bp: number; removed: boolean };
   discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
   splits: BillViewSplit[];
@@ -253,7 +255,11 @@ SELECT s.split_no, s.state, s.plan_json, s.invoice_id,
   ${RETURNED_JSON('s.bill_id')} AS returned_json,
   i.invoice_ref, i.subtotal_minor AS inv_subtotal_minor, i.discount_minor AS inv_discount_minor,
   i.service_charge_minor AS inv_service_charge_minor, i.rounding_minor AS inv_rounding_minor, i.total_minor AS inv_total_minor,
-  i.fiscal_number, i.doc_json, f.state AS fiscal_state
+  i.fiscal_number, i.doc_json, f.state AS fiscal_state,
+  i.issued_at AS inv_issued_at, i.closed_by AS inv_closed_by,
+  (SELECT d.device_name FROM events e JOIN devices d ON d.device_id = e.device_id
+    WHERE e.stream_type = 'bill' AND e.stream_id = s.bill_id AND e.event_type = 'InvoiceIssued'
+      AND json_extract(e.payload, '$.invoice_id') = i.invoice_id LIMIT 1) AS inv_device_name
 FROM bill_splits s
 LEFT JOIN invoices i ON s.state = 'closed' AND i.invoice_id = s.invoice_id
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
@@ -284,6 +290,10 @@ export interface SplitRow {
   fiscal_number: string | null;
   doc_json: string | null;
   fiscal_state: string | null;
+  /** ⚠️ 05 v1.0.44 DB-39: the closing invoice's issue time, closer (staff id) and the device its InvoiceIssued came from */
+  inv_issued_at: number | null;
+  inv_closed_by: string | null;
+  inv_device_name: string | null;
 }
 
 /** A bill with no `bill_splits` row yet (projected, or opened in this command): its one open split. */
@@ -305,7 +315,42 @@ export const ONE_OPEN_SPLIT: SplitRow = {
   fiscal_number: null,
   doc_json: null,
   fiscal_state: null,
+  inv_issued_at: null,
+  inv_closed_by: null,
+  inv_device_name: null,
 };
+
+/** ⚠️ 05 v1.0.44 DB-39: who closed a split / bill, when, on which device (null fields = truly unknown). */
+export interface ClosedBy {
+  by_staff_name: string | null;
+  at: number;
+  device_name: string | null;
+}
+
+/**
+ * ⚠️ 05 v1.0.44 DB-39 (owner 2026-11-29 DESK-BUILD fix 2, item 2): the closer of `split_no`'s current sale invoice when
+ * that split is closed, else of the bill's latest closed split (by issue time) — from SPLITS_OF_BILL's invoice columns
+ * and the directory (0 statements). Null when no split is closed with an invoice.
+ */
+export function closedByOf(splits: readonly SplitRow[], directory: Pick<StaffDirectory, 'get'>, split_no?: number): ClosedBy | null {
+  const closed = splits.filter((s) => s.state === 'closed' && s.inv_issued_at !== null);
+  const own = split_no === undefined ? undefined : closed.find((s) => s.split_no === split_no);
+  const pick = own ?? closed.reduce<SplitRow | undefined>((a, s) => (a === undefined || (s.inv_issued_at ?? 0) > (a.inv_issued_at ?? 0) ? s : a), undefined);
+  if (pick === undefined) return null;
+  return {
+    by_staff_name: pick.inv_closed_by === null ? null : (directory.get(pick.inv_closed_by)?.display_name ?? null),
+    at: pick.inv_issued_at as number,
+    device_name: pick.inv_device_name,
+  };
+}
+
+/**
+ * ⚠️ 05 v1.0.44 DB-39: the §9 `BILL_NOT_OPEN { bill_id, state }` of AddPayment / CloseSplit with who / when / device
+ * (`closedByOf`; all null for an absorbed bill or an unknown closer).
+ */
+export function billNotOpen(bill_id: string | null, state: string, closer: ClosedBy | null): DomainError {
+  return new DomainError('BILL_NOT_OPEN', { bill_id, state, by_staff_name: closer?.by_staff_name ?? null, at: closer?.at ?? null, device_name: closer?.device_name ?? null });
+}
 
 /** One live payment of SPLITS_OF_BILL's `payments_json`. */
 export interface PaymentRow {
@@ -780,6 +825,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       returned_units: returnedUnits.get(l.order_item_id) ?? 0,
     })),
     returns,
+    closed_by: head.state === 'closed' ? closedByOf(splitRows, c.directory) : null,
     service_charge: sc,
     discount:
       head.discount === null
