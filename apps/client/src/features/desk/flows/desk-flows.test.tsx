@@ -628,5 +628,9 @@ describe('[05 v1.0.43 DU-3] phone search shows today’s paid bill too (DeskSear
     for (const k of '8812') await press(k);
     await flush(8);
     expect($$('.dk-list .tk-sec').map((x) => x.textContent)).toEqual(['Phone ending 88121', 'Paid today1']);
+    // A-2: the paid bill is not "part paid" (its paid money is the whole bill)
+    const paid = $$('.dk-list .dk-row').at(-1)!;
+    expect(paid.textContent).not.toContain('Part paid');
+    expect(paid.textContent).not.toContain('Already paid');
   });
 });

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { dt, DtText } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
-import { ageClass, ageOf, groupRows, isLongId, isPlate, placeNumber, type AgeKind } from './model';
+import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
 import type { DeskIcon } from './icons.gen';
 
@@ -48,7 +48,7 @@ export interface RowExtras {
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
   const age = ageOf(r, now);
   const chips: ReactNode[] = [];
-  if (r.partly_paid) chips.push(<Chip key="p" tone="info" icon="split">{dt('desk.badge.partly')}</Chip>);
+  if (partPaid(r)) chips.push(<Chip key="p" tone="info" icon="split">{dt('desk.badge.partly')}</Chip>);
   if (extras?.cardTimer)
     chips.push(
       <Chip key="c" tone="info" icon="card">
@@ -87,7 +87,7 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
       </span>
       <span className="dk-row__r">
         <Money m={r.due_minor} />
-        {r.partly_paid && !dense && (
+        {partPaid(r) && !dense && (
           <small>
             {dt('bill.paid_part')} <Rs m={r.paid_minor} />
           </small>

@@ -58,4 +58,22 @@ describe('[05 v1.0.43 DU-2] rail row on the real hub (A-1, A-2)', () => {
     expect(t4.textContent).toContain('Part paid');
     expect(t4.textContent).toContain('Already paid Rs 1,462');
   });
+
+  it('A-2: a payment on an unsplit open bill (state open, partly_paid false) shows Part paid + Already paid on the row', async () => {
+    await desk({ row: (r) => (r.identifier === 'T4+T5' ? { ...r, state: 'open', partly_paid: false } : r) });
+    const t4 = rowOf('T4+T5');
+    expect(t4.textContent).toContain('Part paid');
+    expect(t4.textContent).toContain('Already paid Rs 1,462');
+    // a row with nothing paid has neither
+    expect(rowOf('T7').textContent).not.toContain('Part paid');
+    expect(rowOf('T7').textContent).not.toContain('Already paid');
+  });
+
+  it('A-2: the bill head shows the Part paid chip when the open split has payments (no split closed)', async () => {
+    await desk();
+    await open('T4+T5');
+    expect($('.dk-bh__m')!.textContent).toContain('Part paid');
+    await open('T7');
+    expect($('.dk-bh__m')!.textContent).not.toContain('Part paid');
+  });
 });

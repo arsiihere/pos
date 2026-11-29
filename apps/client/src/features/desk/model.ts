@@ -22,6 +22,10 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
   return { asked, manager, eating };
 }
 
+/** DU-2 "Part paid": the hub's `partly_paid` (a split closed) or any money on the bill (a payment on an unsplit open
+ *  bill keeps the state `open`, build-shots A-2) */
+export const partPaid = (r: Pick<DeskRow, 'partly_paid' | 'paid_minor'>) => r.partly_paid || r.paid_minor > 0;
+
 export type AgeKind = 'asked' | 'counter' | 'open';
 export function ageOf(r: Pick<DeskRow, 'asked_at' | 'opened_at' | 'order_type'>, now: number): { kind: AgeKind; min: number } {
   if (r.asked_at === null) return { kind: 'open', min: Math.max(0, Math.floor((now - r.opened_at) / MIN)) };
