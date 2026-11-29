@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { PIN_MANAGER } from './03b-support';
 import { deviceFor, hub, isKioskRun, signInOn, signOut, takeawayTab, tr, type Lang } from './02b-support';
 import { apiSession, passCard, passTablet, runId, t1Hub, t1Key, t1Run, T1_RUNS_ON } from './t1-support';
 
@@ -119,5 +120,47 @@ test('[QA-R4 R4-1; 03b v1.0.22 §3.4a P4-1, P4-T2] the Pass stays signed in past
     await expect(page.locator('.who__t')).toHaveCount(0);
   } finally {
     await api.close();
+  }
+});
+
+// ⚠️ 01d v1.3.11 §8.1 B01 #130 (owner 2026-11-29 QA-R4, UX-8): on the takeaway screen the alert stack never covers a
+// menu tile — the tile area ends above it
+test('[QA-R4 UX-8; 01d v1.3.11 #130] an alert banner on the takeaway screen covers no visible menu tile', async ({ page }, info) => {
+  runsHere(info.project.name);
+  const lang: Lang = 'en';
+  const device = isKioskRun(info) ? hub().kiosk : deviceFor(info);
+  await signInOn(page, device, lang, 'Owner');
+  try {
+    await takeawayTab(page);
+    const h = hub();
+    const dev = { Authorization: `Bearer ${h.device2.token}` };
+    const login = await page.request.post(`${h.baseURL}/auth/pin`, { headers: dev, data: { staff_id: 'S_MGR', pin: PIN_MANAGER, takeover: true } });
+    expect(login.status(), await login.text()).toBe(200);
+    const session = ((await login.json()) as { data: { session_token: string } }).data.session_token;
+    const headers = { ...dev, 'X-Session-Token': session };
+    const sent = await page.request.post(`${h.baseURL}/commands/send-test-alert`, {
+      headers,
+      // eslint-disable-next-line no-restricted-syntax -- the e2e client has no Clock; the hub stamps its own time
+      data: { command_id: `e2e-qa4-tiles-${info.project.name}-${process.pid}`, tenant_id: h.tenant_id, branch_id: h.branch_id, command_type: 'SendTestAlert', payload: { target: { kind: 'device', device_id: device.device_id } }, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: h.device2.device_id },
+    });
+    expect(sent.status(), await sent.text()).toBe(200);
+    await page.request.post(`${h.baseURL}/auth/logout`, { headers, data: {} });
+    await expect(page.locator('.abns .abn').first()).toBeVisible({ timeout: 15_000 });
+    await expect(async () => {
+      const hit = await page.evaluate(() => {
+        const stack = document.querySelector('.abns')!.getBoundingClientRect();
+        const area = document.querySelector('.osc--tk .menu > .items')?.getBoundingClientRect();
+        if (area === undefined) return [];
+        return [...document.querySelectorAll('.osc--tk .menu .mi')]
+          .map((e) => ({ name: e.getAttribute('aria-label'), r: e.getBoundingClientRect() }))
+          // only what shows: inside the scrolling tile area
+          .map(({ name, r }) => ({ name, top: Math.max(r.top, area.top), bottom: Math.min(r.bottom, area.bottom), left: r.left, right: r.right }))
+          .filter((r) => r.bottom > r.top && r.left < stack.right && r.right > stack.left && r.top < stack.bottom && r.bottom > stack.top)
+          .map((r) => r.name);
+      });
+      expect(hit, 'tiles under the banner').toEqual([]);
+    }).toPass({ timeout: 10_000 });
+  } finally {
+    await signOut(page, info, lang);
   }
 });
