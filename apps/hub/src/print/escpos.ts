@@ -1,4 +1,4 @@
-import { mapText, toPc437, wrapText, type Doc } from '@pos/domain';
+import { layoutDoc, mapText, toPc437, wrapText, type Doc, type DocCharSize } from '@pos/domain';
 
 // 03c §3.6: ESC/POS encoder (no library) and the PC437 character mapping. Pure, 0 statements. Only the commands the
 // spec lists (Epson ESC/POS reference, checked 2026-11-11): ESC @, ESC a n, ESC E n, GS ! n, GS V 66 0,
@@ -13,25 +13,46 @@ export { mapText, toPc437, wrapText };
 // and 4 on 58 mm (the printer's paper, i.e. its `width_cols` 48 / 32, not `doc.width_cols`). A Doc outside these
 // bounds throws here, at send: the worker cancels the job `render_failed` (worker.ts start), the same path as any
 // corrupt Doc. printDocument does not refuse it (03c §3.9 lists only PRINTER_NOT_FOUND; 05 §3.16 R8).
+// ⚠️ 03c v1.0.17 SL-4 (05 v1.0.41 DB-14; README command map): the default module size is 4 on 80 mm and 3 on 58 mm
+// (~15 mm square, phone-scannable); was 6 / 4 (R-26).
 export const QR_MAX_CHARS = 400;
-export const QR_DEFAULT_SIZE: Record<32 | 48, number> = { 32: 4, 48: 6 };
+export const QR_DEFAULT_SIZE: Record<32 | 48, number> = { 32: 3, 48: 4 };
 
 type Align = 'left' | 'center' | 'right';
 
 const ESC = 0x1b;
 const GS = 0x1d;
+const FS = 0x1c;
 const DLE = 0x10;
 const EOT = 0x04;
 const LF = 0x0a;
 
 const ALIGN_N: Record<Align, number> = { left: 0, center: 1, right: 2 };
 
+/** SL-3: GS ! n, n = (w − 1) × 16 + (h − 1), w and h 1 – 8. */
+function charSize(w: DocCharSize, h: DocCharSize): Uint8Array {
+  return Uint8Array.of(GS, 0x21, (w - 1) * 16 + (h - 1));
+}
+
 export const ESCPOS = {
   init: Uint8Array.of(ESC, 0x40),
+  /** SL-1: FS . — cancel Chinese (Kanji) character mode. */
+  cancelChinese: Uint8Array.of(FS, 0x2e),
+  /** SL-1: ESC t 0 — code page PC437. */
+  codePagePc437: Uint8Array.of(ESC, 0x74, 0),
+  /** SL-1: ESC R 0 — international character set USA. */
+  charsetUsa: Uint8Array.of(ESC, 0x52, 0),
+  /** SL-1: ESC 3 28 — line spacing 28 dots (3.5 mm). */
+  lineSpacing28: Uint8Array.of(ESC, 0x33, 28),
+  charSize,
+  /** SL-3: GS B n — white on black on / off. */
+  inverse: (on: boolean): Uint8Array => Uint8Array.of(GS, 0x42, on ? 1 : 0),
+  /** SL-3: FS p 1 0 — the printer-stored (NV) logo 1, normal size. */
+  logo: Uint8Array.of(FS, 0x70, 1, 0),
   align: (a: Align): Uint8Array => Uint8Array.of(ESC, 0x61, ALIGN_N[a]),
   bold: (on: boolean): Uint8Array => Uint8Array.of(ESC, 0x45, on ? 1 : 0),
   /** GS ! n: 1 = normal, 2 = double width and height (0x11). */
-  size: (s: 1 | 2): Uint8Array => Uint8Array.of(GS, 0x21, s === 2 ? 0x11 : 0x00),
+  size: (s: 1 | 2): Uint8Array => charSize(s, s),
   /** GS V 66 0: feed to the cutter and cut. */
   cut: Uint8Array.of(GS, 0x56, 66, 0),
   /** ESC p 0 25 250: drawer kick on pin 2 (§3.9). */
@@ -61,41 +82,36 @@ export function qrBytes(payload: string, size: number): Uint8Array {
   ]);
 }
 
+/** SL-1: the start of every job — `ESC @`, `FS .`, `ESC t 0`, `ESC R 0`, `ESC 3 28`. */
+export const JOB_START = Uint8Array.from([...ESCPOS.init, ...ESCPOS.cancelChinese, ...ESCPOS.codePagePc437, ...ESCPOS.charsetUsa, ...ESCPOS.lineSpacing28]);
+
 /**
  * §3.6: a Doc as ESC/POS bytes; `doc.width_cols` wins over the printer's `width_cols`. ⚠️ 03c v1.0.11 §3.6 (05 row
  * P-5): the worker fills fill blocks before it encodes; one that still reaches here prints its `last4` as a plain line.
+ * ⚠️ 03c v1.0.17 SL-1 – SL-3: {@link JOB_START}, then per line only the state that changes (align, bold, size, inverse).
  */
 export function encodeDoc(doc: Doc, width_cols: 32 | 48): Buffer {
-  const cols = doc.width_cols ?? width_cols;
-  const parts: Uint8Array[] = [ESCPOS.init];
+  const parts: Uint8Array[] = [JOB_START];
   let align: Align = 'left';
   let bold = false;
-  let size: 1 | 2 = 1;
-  const setSize = (s: 1 | 2): void => {
-    if (s !== size) parts.push(ESCPOS.size(s));
-    size = s;
-  };
-  for (const raw of doc.blocks) {
-    const block = 'fill' in raw ? { text: raw.last4 } : raw;
-    if ('text' in block) {
-      const a = block.align ?? 'left';
-      const b = block.bold ?? false;
-      if (a !== align) parts.push(ESCPOS.align(a));
-      if (b !== bold) parts.push(ESCPOS.bold(b));
-      align = a;
-      bold = b;
-      setSize(block.size ?? 1);
-      for (const line of block.text.split(/\r?\n/).flatMap((p) => wrapText(mapText(p), Math.floor(cols / size)))) {
-        parts.push(toPc437(line).bytes, Uint8Array.of(LF));
-      }
-    } else if ('rule' in block) {
-      setSize(1);
-      parts.push(toPc437('-'.repeat(cols)).bytes, Uint8Array.of(LF));
-    } else if ('feed' in block) {
-      parts.push(new Uint8Array(Math.max(0, Math.floor(block.feed))).fill(LF));
-    } else if ('qr' in block) {
-      parts.push(qrBytes(block.qr, block.size ?? QR_DEFAULT_SIZE[width_cols]));
-    } else if ('cut' in block) {
+  let w: DocCharSize = 1;
+  let h: DocCharSize = 1;
+  let inverse = false;
+  for (const row of layoutDoc(doc, width_cols)) {
+    if (row.kind === 'text') {
+      if (row.align !== align) parts.push(ESCPOS.align(row.align));
+      if (row.bold !== bold) parts.push(ESCPOS.bold(row.bold));
+      if (row.w !== w || row.h !== h) parts.push(ESCPOS.charSize(row.w, row.h));
+      if (row.inverse !== inverse) parts.push(ESCPOS.inverse(row.inverse));
+      ({ align, bold, w, h, inverse } = row);
+      parts.push(toPc437(row.text).bytes, Uint8Array.of(LF));
+    } else if (row.kind === 'feed') {
+      parts.push(Uint8Array.of(LF));
+    } else if (row.kind === 'qr') {
+      parts.push(qrBytes(row.payload, row.size ?? QR_DEFAULT_SIZE[width_cols]));
+    } else if (row.kind === 'logo') {
+      parts.push(ESCPOS.logo);
+    } else if (row.kind === 'cut') {
       parts.push(ESCPOS.cut);
     } else {
       parts.push(ESCPOS.drawer);
