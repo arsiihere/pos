@@ -35,6 +35,21 @@ export function formatMinor(amount_minor: number, exponent: number): string {
   return sign + grouped + (exponent > 0 ? `.${frac}` : '');
 }
 
+/**
+ * ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4 (README P4): money on paper — whole units, comma-grouped ("6,624"); the
+ * decimals only when the value has them ("913.60", a tax or rounding row). `signed` prints a `+` on a positive value.
+ */
+export function formatMoney(amount_minor: number, exponent: number, o: { signed?: boolean } = {}): string {
+  const full = formatMinor(amount_minor, exponent);
+  const whole = exponent > 0 && amount_minor % 10 ** exponent === 0 ? full.slice(0, full.length - exponent - 1) : full;
+  return o.signed === true && amount_minor > 0 ? `+${whole}` : whole;
+}
+
+/** DB-17: the currency as printed before a total — `Rs` for PKR, else the ISO code. */
+export function currencyText(currency_code: string): string {
+  return currency_code === 'PKR' ? 'Rs' : currency_code;
+}
+
 /** Basis points → "16%", "16.5%". */
 export function formatRateBp(rate_bp: number): string {
   const whole = Math.trunc(rate_bp / 100);
