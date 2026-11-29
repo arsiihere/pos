@@ -2,7 +2,7 @@ import type { BillHead } from '../commands/ensure-bill.js';
 import type { DocTokenBlock, FiscalSaleInvoiceFields, Identifier } from '@pos/domain';
 import type { EngineLine, EngineState } from '@pos/engine';
 import type { BranchConfig } from '@pos/events';
-import { tableLabel } from '../../kds/details.js';
+import { billTablesLabel } from '../queries/bill.js';
 import { clock12, kitchenBarText } from '../../print/render/jobs.js';
 import { customerReadyAt } from '../../print/render/ready-at.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
@@ -48,10 +48,9 @@ export function receiptLabels(
 ): { type_label: string | null; waiter_name: string | null; token_block: DocTokenBlock | null } {
   const first = o.orders[0];
   let id: Identifier | null = null;
-  if (o.head.seating !== null) {
-    const t = o.head.seating.primary_table_id;
-    id = { kind: 'table', label: tableLabel(o.config.floors.flatMap((f) => f.tables).find((x) => x.table_id === t)?.name ?? t) };
-  } else if (first?.order_type === 'takeaway' && first.token !== null) id = { kind: 'token', token: first.token, date: null };
+  // ⚠️ 05 v1.0.44 DB-40: a merged seating's every table ("TABLE 4 + 5"), by the bill view's one function
+  if (o.head.seating !== null) id = { kind: 'table', label: billTablesLabel(o.head, o.config) };
+  else if (first?.order_type === 'takeaway' && first.token !== null) id = { kind: 'token', token: first.token, date: null };
   else if (first?.order_type === 'parking' && first.car_number !== null) id = { kind: 'parking', car_number: first.car_number, car_type: 'sedan' };
   const token = o.invoice.order_type === 'takeaway' ? (first?.token ?? null) : null;
   const ready = token === null ? null : customerReadyAtOf(o.state, o.invoice);

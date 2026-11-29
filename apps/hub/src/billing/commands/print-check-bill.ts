@@ -49,7 +49,7 @@ import {
 } from '../queries/bill.js';
 import type { HubBilling } from '../defaults.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
-import { tableLabel } from '../../kds/details.js';
+import { billTablesLabel } from '../queries/bill.js';
 import { kitchenBarText } from '../../print/render/jobs.js';
 
 export const PrintCheckBillPayload = z.object({ bill_ref: BillRef, printer_id: z.string().min(1).optional() }).strict();
@@ -218,10 +218,8 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
  * the open day), `PARKING LEA-4471` (the kitchen bar's rule). Config in memory.
  */
 export function checkBillIdentifier(head: BillHead, config: BranchConfig, orders: readonly BillOrder[], today: string | null): string {
-  if (head.scope === 'seating') {
-    const table = head.seating?.primary_table_id ?? '';
-    return kitchenBarText({ kind: 'table', label: tableLabel(config.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table) });
-  }
+  // ⚠️ 05 v1.0.44 DB-40: a merged seating's every table ("TABLE 4 + 5"), by the bill view's one function
+  if (head.scope === 'seating') return kitchenBarText({ kind: 'table', label: billTablesLabel(head, config) });
   const root = orders[0];
   if (root !== undefined && root.order_type === 'parking') return kitchenBarText({ kind: 'parking', car_number: root.car_number ?? '', car_type: 'sedan' });
   if (root === undefined) return identifierOf(head, config, orders, today);

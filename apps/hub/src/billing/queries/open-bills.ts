@@ -13,7 +13,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { tableLabel } from '../../kds/details.js';
+import { seatingTableIds, SEATING_TABLES_JSON, tablesIdentifier } from '../identifier.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { billingAt, openingScBp, type BillDiscountState, type BillOrderType, type BillRounding } from '../commands/ensure-bill.js';
 import { hubBilling, type HubBilling } from '../defaults.js';
@@ -83,6 +83,7 @@ WITH so AS (
 SELECT (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date, (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
        (SELECT json_group_array(json_object('pos_id', c.pos_id, 'name', c.name)) FROM fiscal_credentials c) AS fiscal_credentials,
        s.seating_id, s.primary_table_id, s.holder_staff_id, s.opened_at, s.bill_requested_at,
+       ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids,
        (SELECT COUNT(*) FROM so x WHERE x.seating_id = s.seating_id) AS order_count,
        ${lineRows(`so x JOIN orders o ON o.order_id = x.order_id JOIN order_lines l ON l.order_id = o.order_id WHERE x.seating_id = s.seating_id`, true)} AS sums
 FROM (SELECT 1) one LEFT JOIN seatings s ON s.state <> 'CLOSED'`;
@@ -108,7 +109,7 @@ FROM (SELECT DISTINCT bill_key FROM ko) k`;
 const BILLS = `
 SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, b.sc_bp,
        b.sc_removed, b.discount_json, b.reopen_mode, b.prices_include_tax, b.rounding_json,
-       s.primary_table_id, s.holder_staff_id, s.bill_requested_at,
+       s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
        COALESCE((SELECT SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) FROM bill_payments p
                  WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL), 0) AS paid_minor,
        COALESCE((SELECT SUM(i.discount_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
@@ -167,6 +168,8 @@ interface SeatingRow {
   holder_staff_id: string;
   opened_at: number;
   bill_requested_at: number | null;
+  /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON */
+  table_ids: string | null;
   order_count: number;
   sums: string;
 }
@@ -195,6 +198,8 @@ interface BillRow {
   primary_table_id: string | null;
   holder_staff_id: string | null;
   bill_requested_at: number | null;
+  /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON */
+  table_ids: string | null;
   paid_minor: number;
   closed_discount: number;
   closed: string;
@@ -258,7 +263,7 @@ interface Candidate {
   sums: Sum[];
   closed: Array<{ id: string; units: number; share: number }>;
   /** dine-in: the seating for scope and the identifier; key: who placed its orders, its root */
-  seating: { primary_table_id: string; holder_staff_id: string } | null;
+  seating: { primary_table_id: string; holder_staff_id: string; table_ids: string[] } | null;
   root: Root | null;
   placed_by: string[];
   bill: BillRow | null;
@@ -352,7 +357,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       asked,
       sums: s,
       closed: JSON.parse(b.closed) as Candidate['closed'],
-      seating: b.primary_table_id === null ? null : { primary_table_id: b.primary_table_id, holder_staff_id: b.holder_staff_id as string },
+      seating: b.primary_table_id === null ? null : { primary_table_id: b.primary_table_id, holder_staff_id: b.holder_staff_id as string, table_ids: seatingTableIds(b.table_ids, b.primary_table_id) },
       root,
       placed_by,
       bill: b,
@@ -365,7 +370,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       asked: s.bill_requested_at,
       sums: JSON.parse(s.sums) as Sum[],
       closed: [],
-      seating: { primary_table_id: s.primary_table_id, holder_staff_id: s.holder_staff_id },
+      seating: { primary_table_id: s.primary_table_id, holder_staff_id: s.holder_staff_id, table_ids: seatingTableIds(s.table_ids, s.primary_table_id) },
       root: null,
       placed_by: [],
       bill: null,
@@ -593,19 +598,19 @@ export function openPart(
 }
 
 function identifierOf(x: Candidate, nameOf: ReadonlyMap<string, string>, today: string | null): string {
-  return deskIdentifier({ order_type: x.row.order_type, table_id: x.seating?.primary_table_id ?? null, root: x.root }, nameOf, today);
+  return deskIdentifier({ order_type: x.row.order_type, table_ids: x.seating?.table_ids ?? [], root: x.root }, nameOf, today);
 }
 
-/** §6.2 identifier: the table label (dine-in), `PARKING <plate> <TYPE>`, `#<token>` (+ its date when not today). */
+/**
+ * §6.2 identifier: the table label (dine-in; ⚠️ 05 v1.0.44 DB-40: every table of a merged seating, "T4 + T5", by the one
+ * function `tablesIdentifier`), `PARKING <plate> <TYPE>`, `#<token>` (+ its date when not today).
+ */
 export function deskIdentifier(
-  x: { order_type: BillOrderType; table_id: string | null; root: Pick<Root, 'order_type' | 'token' | 'car_number' | 'car_type' | 'business_date'> | null },
+  x: { order_type: BillOrderType; table_ids: readonly string[]; root: Pick<Root, 'order_type' | 'token' | 'car_number' | 'car_type' | 'business_date'> | null },
   nameOf: ReadonlyMap<string, string>,
   today: string | null,
 ): string {
-  if (x.order_type === 'dine_in') {
-    const table = x.table_id ?? '';
-    return tableLabel(nameOf.get(table) ?? table).slice(0, 40);
-  }
+  if (x.order_type === 'dine_in') return tablesIdentifier(x.table_ids.length === 0 ? [''] : x.table_ids, (t) => nameOf.get(t)).slice(0, 40);
   const r = x.root;
   if (r === null) return '';
   if (r.order_type === 'parking') return `PARKING ${r.car_number ?? ''} ${(r.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);

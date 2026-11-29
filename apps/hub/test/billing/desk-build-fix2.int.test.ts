@@ -219,6 +219,10 @@ describe('[05 v1.0.44 DB-40 #65az] a merged table has one display id everywhere:
     ok(await close(cashier, ref, total));
     expect(printedText('receipt')).toContain('TABLE 4 + 5');
     expect((await view(ref)).identifier).toBe(label);
+    // the paid-today row of the desk search (bills-today) reads the same
+    const bill_id = one('SELECT bill_id FROM bills WHERE seating_id = ?', m.seating_id) as string;
+    const today = (await get<{ bills: Array<{ bill_id: string | null; identifier: string }> }>(cashier, 'bills-today', {})).data.bills;
+    expect(today.find((b) => b.bill_id === bill_id)?.identifier).toBe(label);
   });
 
   it('a single table stays its own label (T7); the open-bills statements are unchanged (3)', async () => {

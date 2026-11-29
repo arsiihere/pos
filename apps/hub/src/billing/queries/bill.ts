@@ -26,7 +26,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { alerts } from '../../alerts/raise.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { tableLabel } from '../../kds/details.js';
+import { tablesIdentifier } from '../identifier.js';
 import type { LineView } from '../../orders/contracts.js';
 import { orderLines } from '../../orders/exports.js';
 import { documentJobsStatus } from '../../print/document-jobs.js';
@@ -666,12 +666,18 @@ export function closedSplitView(s: SplitRow, splitMode: BillHead['split_mode'], 
   };
 }
 
+/** ⚠️ 05 v1.0.44 DB-40: a seating bill's tables label ("T7", "T4 + T5"), `tablesIdentifier` over the head's tables. Pure. */
+export function billTablesLabel(head: Pick<BillHead, 'seating'>, config: BranchConfig): string {
+  const primary = head.seating?.primary_table_id ?? '';
+  const names = new Map(config.floors.flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+  return tablesIdentifier(head.seating?.table_ids ?? [primary], (t) => names.get(t));
+}
+
 export function identifierOf(head: BillHead, config: BranchConfig, orders: readonly BillOrder[], today: string | null): string {
   let id: Identifier;
   if (head.scope === 'seating') {
-    const table = head.seating?.primary_table_id ?? '';
-    const name = config.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-    id = { kind: 'table', label: tableLabel(name) };
+    // ⚠️ 05 v1.0.44 DB-40: every table of a merged seating, by the one function ("T4 + T5")
+    id = { kind: 'table', label: billTablesLabel(head, config) };
   } else {
     const root = orders[0];
     if (root !== undefined && root.order_type === 'parking') id = { kind: 'parking', car_number: root.car_number ?? '', car_type: (root.car_type ?? 'sedan') as 'sedan' };
