@@ -153,7 +153,8 @@ describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => 
       expect(kind.values_schema.parse(values), name).toEqual(values);
       const withText = kind.values_schema.parse({ ...values, note: 'secret', paid_to: 'Ali', name: 'Buyer' }) as Record<string, unknown>;
       expect(Object.keys(withText).sort(), name).toEqual(Object.keys(values).sort());
-      expect(kind.details_schema!.parse({ ...RAISE[name].details, item: 'x', lines: [] }), name).toEqual(RAISE[name].details);
+      // ⚠️ 05 v1.0.47 QA-14: the return card keeps `item` (what comes back); every other kind drops it
+      expect(kind.details_schema!.parse({ ...RAISE[name].details, item: 'x', lines: [] }), name).toEqual(name === 'return_items' ? { ...RAISE[name].details, item: 'x' } : RAISE[name].details);
     }
     expect(kindOf('reopen_bill')!.values_schema.safeParse({ ...RAISE.reopen_bill.values, invoice_ids: [] }).success).toBe(false);
     // ⚠️ 05 v1.0.15 R-66 / G-62: one distinct credit id per invoice id, minted at raise
@@ -279,7 +280,7 @@ describe('[05 §3.14, rows B-2 / D-1] approvals route to the B-2 approver roles'
       if (grant.grant !== 'requires_approval') throw new Error('unreachable');
       const id = raiseAs(hub, cashier, { kind: name, target: { kind: 'answerers' }, display: { kind_label_key: `alert.${name}.lock` }, requester_staff_id: STAFF.cashier, request: { approver_role_ids: grant.approver_role_ids }, ...RAISE[name] });
       const raised = eventsOf(hub, 'AlertRaised', id)[0]!;
-      expect(raised.schema_version, name).toBe(8); // 01d v1.3.7 §5.4: AlertRaised v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8
+      expect(raised.schema_version, name).toBe(9); // 01d v1.3.7 §5.4: AlertRaised v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
       expect((raised.payload as { request: unknown }).request, name).toMatchObject({ right_mode: 'approval', base_permission: permission, approver_role_ids: ['R_MGR'], needs_pin: 'always' });
       expect(step0(hub, id, 'answerer'), name).toEqual([STAFF.manager]);
     }

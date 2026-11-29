@@ -2,6 +2,7 @@ import { AUDIT_ACTIONS, DomainError, type AuditMethod } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../billing/bill-identifier.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
 // 04 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` over the `audit` projection (a2) and
@@ -16,6 +17,10 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.j
 // (audit_entries_time); one per action (audit_entries_action); with staff_id an actor branch (audit_entries_actor) and an
 // approver branch (audit_entries_appr, `actor_staff_id IS NOT approver_staff_id`, so a row whose actor is its approver
 // is listed once and the cursor key stays unique); staff_id and k actions → 2k branches.
+// ⚠️ 05 v1.0.47 QA-12 (F17, additive): every entry carries `device_name` (the `devices` row of its device_id, joined
+// by primary key in each branch; null for 'hub' or an unknown device) and `bill_identifier` (a bill subject's
+// identifier in the DB-40 form, billing/bill-identifier.ts; null for every other subject). The identifiers of the
+// page's bill subjects are ONE more statement, run only when the page has one (≤ 2 statements, never per row).
 
 const DAY_MS = 86_400_000;
 export const AUDIT_LOG_MAX_RANGE_MS = 31 * DAY_MS;
@@ -54,9 +59,13 @@ export interface AuditLogShape {
 
 const COLUMNS = `e.seq, e.event_id, e.recorded_at, e.action, e.actor_staff_id, e.approver_staff_id, e.method, e.device_id,
   e.subject_type, e.subject_id, e.order_id, e.table_code, e.table_id, e.reason, e.outcome, e.amount_minor, e.detail_json,
-  an.display_name AS actor_name, pn.display_name AS approver_name`;
+  an.display_name AS actor_name, pn.display_name AS approver_name, dv.device_name AS device_name`;
 const NAMES = `LEFT JOIN staff_names an ON an.staff_id = e.actor_staff_id
-  LEFT JOIN staff_names pn ON pn.staff_id = e.approver_staff_id`;
+  LEFT JOIN staff_names pn ON pn.staff_id = e.approver_staff_id
+  LEFT JOIN devices dv ON dv.device_id = e.device_id`;
+
+/** ⚠️ 05 v1.0.47 QA-12: the identifier facts of the page's bill subjects (1 statement, by primary key). */
+const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
 // The upper end is the row-value cursor; with no cursor it is (to, 0), which equals recorded_at < to because event seq starts at 1.
 const RANGE = `e.recorded_at >= @from AND (e.recorded_at, e.seq) < (@r, @s)`;
 
@@ -126,6 +135,8 @@ interface Row {
   detail_json: string;
   actor_name: string | null;
   approver_name: string | null;
+  /** ⚠️ 05 v1.0.47 QA-12 */
+  device_name: string | null;
 }
 
 /** The table's config name; an archived table falls back to the stored table_code, then the id (comp-line `tableCode`). */
@@ -155,8 +166,21 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   const rows = ctx.db.prepare(auditLogSql({ staff: q.staff_id !== undefined, actions: actions.length })).all(params) as Row[];
   const more = rows.length > ctx.page.limit;
   const page = more ? rows.slice(0, ctx.page.limit) : rows;
-  // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name.
-  const entries = page.map((row) => ({ ...row, table_name: tableName(ctx.branchConfig, row) }));
+  // ⚠️ 05 v1.0.47 QA-12: the page's bill subjects' identifiers, one statement when there is one
+  const billIds = [...new Set(page.filter((row) => row.subject_type === 'bill').map((row) => row.subject_id))];
+  const facts =
+    billIds.length === 0
+      ? new Map<string, string | null>()
+      : new Map((ctx.db.prepare(BILL_FACTS).all({ ids: JSON.stringify(billIds) }) as Array<{ bill_id: string; facts: string | null }>).map((r) => [r.bill_id, r.facts]));
+  const nameOf = tableNamesOf(ctx.branchConfig);
+  const today = ctx.state.business_day?.business_date ?? null;
+  // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
+  // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
+  const entries = page.map((row) => ({
+    ...row,
+    table_name: tableName(ctx.branchConfig, row),
+    bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
+  }));
   const last = page[page.length - 1];
   return { data: { entries }, meta: { next_cursor: more && last !== undefined ? encodeCursor(last) : null } };
 }

@@ -49,6 +49,7 @@ export * from './events/alert/AlertRaised.v5.js';
 export * from './events/alert/AlertRaised.v6.js';
 export * from './events/alert/AlertRaised.v7.js'; // 01d v1.3.13 DN-4
 export * from './events/alert/AlertRaised.v8.js'; // 01d v1.3.14 DN-7
+export * from './events/alert/AlertRaised.v9.js'; // 01d v1.3.15 DN-8
 export * from './events/alert/AttemptSent.v1.js';
 export * from './events/alert/EscalationStepped.v1.js';
 export * from './events/alert/StepSkipped.v1.js';
@@ -140,6 +141,8 @@ export * from './events/bill/BillOpened.v1.js';
 export * from './events/bill/ChargeApplied.v1.js';
 export * from './events/bill/ChargeRemoved.v1.js';
 export * from './events/bill/ServiceChargeSet.v1.js'; // ⚠️ 05 v1.0.41 DB-6
+export * from './events/bill/CardPaymentStarted.v1.js'; // ⚠️ 05 v1.0.47 QA-10
+export * from './events/bill/CardPaymentCleared.v1.js'; // ⚠️ 05 v1.0.47 QA-10
 export * from './events/bill/CheckBillPrinted.v1.js';
 export * from './events/bill/BillSplitsSet.v1.js';
 export * from './events/bill/DiscountFrozen.v1.js';
@@ -150,6 +153,7 @@ export * from './events/bill/PaymentAdded.v1.js';
 export * from './events/bill/PaymentVerified.v1.js';
 export * from './events/hub/CardSettlementRecorded.v1.js';
 export * from './events/bill/PaymentRemoved.v1.js';
+export * from './events/bill/PaymentRemoved.v2.js'; // 05 v1.0.47 R-Q4
 export * from './events/bill/BuyerIdWaived.v1.js';
 export * from './events/bill/InvoiceIssued.v1.js';
 export * from './events/bill/BillReopened.v1.js';

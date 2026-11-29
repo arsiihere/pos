@@ -219,6 +219,18 @@ const expectedCash = () => one('SELECT expected_cash_minor FROM shifts WHERE sta
 
 // ================================================================================================= T7
 
+describe('[05 v1.0.47 QA-14, F44] the return card names what comes back', () => {
+  it('[05 v1.0.47 QA-14, F44] "return card test": details.item = "1 × Paye"; two lines → "1 × Karahi, 2 × Roti"', async () => {
+    await start();
+    const b = await closedT7();
+    const asked = ok(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold' }));
+    expect((ofType(asked, 'AlertRaised')[0]!.payload as { details: Record<string, unknown> }).details).toEqual({ amount: 168_200, reason: 'cold', identifier: expect.any(String), item: '1 × Paye' });
+    ok(await answer(hub, manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'reject'));
+    const two = ok(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.karahi, units: 1 }, { order_item_id: b.lines.roti, units: 2 }], reason_code: 'cold' }));
+    expect((ofType(two, 'AlertRaised')[0]!.payload as { details: Record<string, unknown> }).details).toMatchObject({ item: '1 × Karahi, 2 × Roti' });
+  });
+});
+
 describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 → cash back from the cashier\'s drawer', () => {
   it('Rs 6,624 cash; return 1 Paye (Rs 1,450) → new total Rs 4,942 → credit / give back Rs 1,682; the bill stays CLOSED', async () => {
     await start();

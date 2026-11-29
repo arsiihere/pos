@@ -23,7 +23,7 @@ const NEW = ['requester_discounts_today_minor', 'requester_discounts_today_count
 
 describe('[01d v1.3.14 DN-7, 05 DB-43, DB-44] AlertRaised v8: discount history and the counted cash on the card', () => {
   it('[DN-7] the latest is v8; AlertDetailsBase = the frozen V5 + the four keys; v7 keeps V5', () => {
-    expect(latestVersion('AlertRaised')).toBe(8);
+    expect(latestVersion('AlertRaised')).toBe(9); // ⚠️ 01d v1.3.15 DN-8: v9 is the latest now
     expect(Object.keys(AlertDetailsBase.shape).sort()).toEqual([...Object.keys(AlertDetailsBaseV5.shape), ...NEW].sort());
     expect(detailKeys(8)).toEqual(Object.keys(AlertDetailsBase.shape).sort());
     expect(detailKeys(7)).toEqual(Object.keys(AlertDetailsBaseV5.shape).sort());
@@ -34,7 +34,7 @@ describe('[01d v1.3.14 DN-7, 05 DB-43, DB-44] AlertRaised v8: discount history a
     const v7 = fixture('AlertRaised.v7.json');
     const old = { ...v7, payload: { ...(v7.payload as Record<string, unknown>), details: { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular_customer' } } };
     const up = parseEvent(old);
-    expect(up.schema_version).toBe(8);
+    expect(up.schema_version).toBe(9); // 01d v1.3.15 DN-8: through v8 to v9
     expect(up.payload).toEqual(old.payload);
     const v8 = fixture('AlertRaised.v8.json');
     const discount = { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular_customer', identifier: 'T7', requester_discounts_today_minor: 57_100, requester_discounts_today_count: 2 };

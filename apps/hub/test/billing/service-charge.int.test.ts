@@ -1,7 +1,7 @@
 // 05 §6.8, B8, ⚠️ 05 v1.0.41 DB-6 (#65o – #65q): the one-tap `SetServiceCharge { bill_ref, on }` under take-payment
 // (never a request), `ServiceChargeSet`, audit `service_charge`, `service_charge_default`, the aliases
-// `RemoveServiceCharge` / `ApplyServiceCharge`, and the retired kind `remove_service_charge` (closed obsolete at hub
-// start). ⚠️ DB-6 replaced task 14's approval-path tests (the Cashier no longer raises a request, R-58 – R-61 retired);
+// `RemoveServiceCharge` / `ApplyServiceCharge`. ⚠️ 05 v1.0.47 R-Q2 / QA-5 (F15): removing after the check bill raises
+// `remove_service_charge` again (a holder of the right removes directly); QA-11 (F16): one removal = one trail row. ⚠️ DB-6 replaced task 14's approval-path tests (the Cashier no longer raises a request, R-58 – R-61 retired);
 // §3.3 / §5 `sc_removed` stickiness, R-61 (rate 0 = no charge) and the H-4 note rule are kept against the new command.
 // Real events through the hub's writer, the real `billing` fold, the commands over HTTP as the client posts them.
 // Totals are read back from `GET /queries/bill`. Commands not under test are stood in for by their folded events.
@@ -20,9 +20,8 @@ import {
 import { aBillReopened } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { kindOf } from '../../src/alerts/kinds';
 import { alerts } from '../../src/alerts/raise';
-import { closeRetiredServiceChargeRequests, SetServiceCharge } from '../../src/billing/commands/service-charge';
+import { SetServiceCharge } from '../../src/billing/commands/service-charge';
 import { hubBilling } from '../../src/billing/defaults';
 import { billingProjection } from '../../src/billing/projections/billing';
 import type { BillView } from '../../src/billing/queries/bill';
@@ -33,7 +32,7 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { appendOrder, billingDirectory, dineInTwoRounds, FX, post, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import { answer, appendOrder, billingDirectory, dineInTwoRounds, FX, post, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 let cashier: Who;
@@ -409,38 +408,93 @@ describe('[05 v1.0.41 DB-6 #65p] RemoveServiceCharge / ApplyServiceCharge are al
   });
 });
 
-describe('[05 v1.0.41 DB-6 #65q] the retired kind remove_service_charge', () => {
-  it('[05 DB-6, 01d DN-5] the kind stays registered (stored requests read); an open one closes obsolete at hub start (1 read)', async () => {
+describe('[05 v1.0.47 R-Q2, QA-5, F15] removing after the check bill asks a manager', () => {
+  const printCheck = (bill_id: string, who: Who = cashier) => post(hub, who, 'print-check-bill', 'PrintCheckBill', { bill_ref: { bill_id } });
+  const totalOf = async (bill_id: string) => (await view({ bill_id })).totals_default.total_minor;
+
+  it('[05 v1.0.47 QA-5, F15] "remove after check bill asks a manager": add → check bill → remove → a remove_service_charge request, the total unchanged; the Manager approves → ChargeRemoved, the total drops', async () => {
     await start();
     const { bill_id } = await openedBill();
-    expect(kindOf('remove_service_charge')).toBeDefined();
-    // a request stored by an older hub
-    const raised = hub.deps.writer.run((tx) => {
-      const r = alerts.raise(alerts.tickCtx(tx, hub.clock.branchNow()), {
-        kind: 'remove_service_charge',
-        subject: { stream_type: 'bill', stream_id: bill_id },
-        target: { kind: 'answerers' },
-        values: { bill_id, reason_code: 'customer_request', note_id: null, has_note: false },
-        details: { reason: 'customer_request' },
-        display: { kind_label_key: 'alert.remove_service_charge.lock', table_code: null, point_code: null, requester_name: null, device_name: null },
-        dedupe_key: `remove_sc:${bill_id}`,
-        requester_staff_id: STAFF.cashier,
-        request: { approver_role_ids: ['R_MGR'] },
-      });
-      tx.append(r.events);
-      return r.alert_id;
-    }).result;
-    expect(alerts.listOpen(hub.deps.db, { kind: 'remove_service_charge' }).map((a) => a.alert_id)).toEqual([raised]);
-    expect(closeRetiredServiceChargeRequests(hub.deps.writer, hub.clock.branchNow())).toEqual([raised]);
-    expect(alerts.listOpen(hub.deps.db, { kind: 'remove_service_charge' })).toEqual([]);
-    const close = eventsOf('AlertClosed').find((e) => e.payload.alert_id === raised)!;
-    expect(close.payload).toMatchObject({ reason: 'obsolete', note: 'service_charge_retired' });
-    // a second start finds none: 1 read, nothing appended
-    const seq = maxSeq();
-    counter.reset();
-    expect(closeRetiredServiceChargeRequests(hub.deps.writer, hub.clock.branchNow())).toEqual([]);
-    expect(counter.count).toBe(1);
-    expect(maxSeq()).toBe(seq);
+    const withCharge = await totalOf(bill_id);
+    expect(withCharge).toBe(SUBTOTAL + SC);
+    const printed = await printCheck(bill_id);
+    expect(printed.status, JSON.stringify(printed.error)).toBe(200);
+    const r = await tap(cashier, { bill_ref: { bill_id }, on: false });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const open = alerts.listOpen(hub.deps.db, { kind: 'remove_service_charge' });
+    expect(open).toHaveLength(1);
+    const alert_id = open[0]!.alert_id;
+    expect(r.result).toEqual({ bill_id, pending: { alert_id } });
+    expect(r.events.map((e) => e.event_type)).not.toContain('ServiceChargeSet');
+    expect(open[0]!.values).toEqual({ bill_id, reason_code: 'other', note_id: null, has_note: false });
+    const details = hub.deps.db.prepare('SELECT details_json FROM alerts WHERE alert_id = ?').pluck().get(alert_id) as string;
+    expect(JSON.parse(details)).toMatchObject({ amount: SC, reason: 'other' });
+    // it waits: the bill keeps its charge
+    expect(await totalOf(bill_id)).toBe(withCharge);
+    expect(billRow(bill_id).sc_removed).toBe(0);
+    const a = await answer(hub, manager, alert_id, 'approve');
+    expect(a.status, JSON.stringify(a.error)).toBe(200);
+    expect(a.events.filter((e) => e.event_type === 'ChargeRemoved')).toHaveLength(1);
+    expect(a.events.find((e) => e.event_type === 'ChargeRemoved')!.payload).toMatchObject({ bill_id, requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, alert_id });
+    expect(await totalOf(bill_id)).toBe(SUBTOTAL);
+  });
+
+  it('[05 v1.0.47 QA-5] RemoveServiceCharge after the check bill asks with its reason and note (note in bill_texts at raise)', async () => {
+    await start();
+    const { bill_id } = await openedBill();
+    await printCheck(bill_id);
+    const r = await remove(cashier, { bill_ref: { bill_id }, reason_code: 'service_complaint', note: 'cold food' });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const alert_id = (r.result!.pending as { alert_id: string }).alert_id;
+    const v = alerts.listOpen(hub.deps.db, { kind: 'remove_service_charge' })[0]!.values as { reason_code: string; note_id: string; has_note: boolean };
+    expect(v).toMatchObject({ bill_id, reason_code: 'service_complaint', has_note: true });
+    expect(hub.deps.db.prepare('SELECT text FROM bill_texts WHERE subject_id = ?').pluck().get(v.note_id)).toBe('cold food');
+    // a second tap while it waits: the same request
+    const again = await tap(cashier, { bill_ref: { bill_id }, on: false });
+    expect(again.result).toEqual({ bill_id, pending: { alert_id } });
+    expect(alerts.listOpen(hub.deps.db, { kind: 'remove_service_charge' })).toHaveLength(1);
+  });
+
+  it('[05 v1.0.47 QA-5] before the check bill it stays one tap; adding stays one tap after it; the Manager (holds remove-service-charge) removes directly after it', async () => {
+    await start();
+    const { bill_id } = await openedBill();
+    const before = await tap(cashier, { bill_ref: { bill_id }, on: false });
+    expect(before.result).toEqual({ bill_id, changed: true });
+    await printCheck(bill_id);
+    const add = await tap(cashier, { bill_ref: { bill_id }, on: true });
+    expect(add.result).toEqual({ bill_id, changed: true });
+    const byManager = await tap(manager, { bill_ref: { bill_id }, on: false });
+    expect(byManager.result).toEqual({ bill_id, changed: true });
+    expect(byManager.events.map((e) => e.event_type)).toEqual(['ServiceChargeSet']);
+    expect(eventsOf('AlertRaised')).toEqual([]);
+  });
+});
+
+describe('[05 v1.0.47 QA-11, F16] one removal = one trail row', () => {
+  it('[05 v1.0.47 QA-11, F16] "one tap = one trail row": add, then one remove → one service-charge row per tap (the removal once, on: false); an approved removal → one row (service_charge_removed), no ServiceChargeSet row', async () => {
+    await start({ scDefault: 'off' });
+    const { seating_id } = dineInTwoRounds(hub);
+    const add = await tap(cashier, { bill_ref: { seating_id }, on: true });
+    const bill_id = add.result!.bill_id as string;
+    await tap(cashier, { bill_ref: { bill_id }, on: false });
+    const rows = () =>
+      (hub.deps.db.prepare(`SELECT action, amount_minor, detail_json FROM audit_entries WHERE subject_id = ? AND action LIKE 'service_charge%' ORDER BY seq`).all(bill_id) as Array<{ action: string; amount_minor: number | null; detail_json: string }>).map((r) => ({
+        action: r.action,
+        amount_minor: r.amount_minor,
+        on: (JSON.parse(r.detail_json) as { on?: boolean }).on ?? null,
+      }));
+    expect(rows()).toEqual([
+      { action: 'service_charge', amount_minor: SC, on: true },
+      { action: 'service_charge', amount_minor: SC, on: false },
+    ]);
+    await tap(cashier, { bill_ref: { bill_id }, on: true });
+    await post(hub, cashier, 'print-check-bill', 'PrintCheckBill', { bill_ref: { bill_id } });
+    const r = await tap(cashier, { bill_ref: { bill_id }, on: false });
+    await answer(hub, manager, (r.result!.pending as { alert_id: string }).alert_id, 'approve');
+    expect(rows().slice(2)).toEqual([
+      { action: 'service_charge', amount_minor: SC, on: true },
+      { action: 'service_charge_removed', amount_minor: null, on: null },
+    ]);
   });
 });
 

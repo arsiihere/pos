@@ -2318,6 +2318,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.bill_items_returned': 'ادا شدہ بل سے اشیاء واپس',
   // ⚠️ 05 v1.0.46 DB-44: Urdu draft (for the 05 Urdu review list)
   'audit.action.shift_difference_explained': 'شفٹ کے فرق کی وجہ بتائی گئی',
+  'audit.action.payment_not_received': 'ادائیگی موصول نہیں ہوئی', // ⚠️ 05 v1.0.47 R-Q4: draft, docs/plans/05-urdu-todo.md
   'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
   'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
   'errors.INVOICE_NOT_RETURNABLE.credited': 'اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں',
@@ -2335,6 +2336,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.return_reason.other': 'دیگر',
   // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): draft, see docs/plans/05-urdu-todo.md ----
   'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
+  // ⚠️ 05 v1.0.47 R-Q3 (QA-8): draft, see docs/plans/05-urdu-todo.md
+  'errors.PAYMENT_REFERENCE_DUPLICATE': 'یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں',
   'billing.precheck.void_pending': 'ووئڈ منظوری کا انتظار',
   'billing.precheck.weight_pending': 'وزن درکار',
   'billing.precheck.tax_unresolved': 'ٹیکس مقرر نہیں — مالک سے پوچھیں',

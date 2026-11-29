@@ -133,6 +133,8 @@ interface Priced {
   totals: Totals;
   /** ⚠️ 05 v1.0.41 DB-7: the whole bill's default-class total before any discount (the request card's `total`) */
   total_before_minor: number;
+  /** ⚠️ 05 v1.0.47 QA-15 (F20): that bill's pre-tax net N (§3.5 (3): no tax, no service charge) — the card's % base */
+  base_before_minor: number;
 }
 
 /**
@@ -166,10 +168,15 @@ function priceOf(ctx: CommandCtx, head: BillHead, created: boolean, d: { kind: '
   const maxMinor = max < s ? max : s;
   if (amount > maxMinor) throw new DomainError('DISCOUNT_TOO_LARGE', { max_minor: Number(maxMinor) });
   if (amount === 0n) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'value', message: 'the discount comes to 0 minor units on this bill' }] });
-  return { amount_minor: Number(amount), totals: toTotals(result.totals_default), total_before_minor: before.totals_default.total_minor };
+  return {
+    amount_minor: Number(amount),
+    totals: toTotals(result.totals_default),
+    total_before_minor: before.totals_default.total_minor,
+    base_before_minor: before.totals_default.pre_tax_net_minor,
+  };
 }
 
-/** ⚠️ 05 v1.0.41 DB-7: round_half_up(discount × 10 000 / total), capped 0 … 10 000; a zero total gives 0. */
+/** ⚠️ 05 v1.0.41 DB-7: round_half_up(discount × 10 000 / base), capped 0 … 10 000; a zero base gives 0 (⚠️ 05 v1.0.47 QA-15: the base is the pre-tax net). */
 export function percentBpOf(amount_minor: number, total_minor: number): number {
   if (total_minor <= 0) return 0;
   const bp = (BigInt(amount_minor) * 20_000n + BigInt(total_minor)) / (2n * BigInt(total_minor));
@@ -205,7 +212,8 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
     const details: DiscountRequestDetails = {
       amount: priced.amount_minor,
       total: priced.total_before_minor,
-      percent_bp: p.kind === 'percent' ? p.value : percentBpOf(priced.amount_minor, priced.total_before_minor),
+      // ⚠️ 05 v1.0.47 QA-15 (F20): an amount's % is on the pre-tax base (500 off a 10,603 base = 4.7 %), not the total
+      percent_bp: p.kind === 'percent' ? p.value : percentBpOf(priced.amount_minor, priced.base_before_minor),
       reason: p.reason_code,
       ...requestIdentifier(head, table_code), // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
       ...todayOf(ctx, requester), // ⚠️ 05 v1.0.46 DB-43: + 1 statement

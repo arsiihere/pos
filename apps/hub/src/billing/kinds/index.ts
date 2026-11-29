@@ -14,6 +14,7 @@ import {
   RemovePaymentValues,
   RemoveServiceChargeValues,
   ReopenBillValues,
+  ReturnItemsDetails,
   ReturnItemsValues,
   ShiftVarianceDetails,
   ShiftVarianceValues,
@@ -37,7 +38,7 @@ function requestKind<K extends BillRequestKind>(def: {
   subject: 'bill' | 'order' | 'shift';
   right: AlertRight;
   values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues | typeof ReturnItemsValues;
-  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails;
+  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails | typeof ReturnItemsDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
 }) {
@@ -98,7 +99,7 @@ export const REMOVE_PAYMENT = requestKind({ kind: 'remove_payment', subject: 'bi
  * ⚠️ 05 v1.0.41 DB-12, 01d v1.3.13 DN-5: `ReturnFromInvoice` always asks; holders of `reopen-bill` (never the
  * requester), answered on the manager's own device; dedupe `return_items:<invoice_id>`.
  */
-export const RETURN_ITEMS = requestKind({ kind: 'return_items', subject: 'bill', right: { mode: 'holders', permission: 'reopen-bill' }, values_schema: ReturnItemsValues, details_schema: BillRequestDetails, answer_elsewhere: true });
+export const RETURN_ITEMS = requestKind({ kind: 'return_items', subject: 'bill', right: { mode: 'holders', permission: 'reopen-bill' }, values_schema: ReturnItemsValues, details_schema: ReturnItemsDetails, answer_elsewhere: true }); // ⚠️ 05 v1.0.47 QA-14: + item
 
 /**
  * §3.15, H1-18, row D-1: the action alert to the managers while a fiscal outbox row is stuck; raised and re-raised by
