@@ -50,10 +50,13 @@ for (const lang of LANGS) {
       await takeawayTab(page);
       await expect(page.locator('header.top nav.tabs-top a', { hasText: tr(lang, 'alerts.screen.cashier') }).locator('.tk-count')).toBeVisible({ timeout: 15_000 });
       await toDesk(page);
+      // the rail's first read is in (the shared e2e hub holds many open bills) before the cashier types
+      await expect(deskRow(page, token)).toBeVisible({ timeout: 15_000 });
       await page.keyboard.press('Escape');
       // DU-3 / DU-14: digits type into search, Enter opens the top match
       for (const ch of token) await page.keyboard.press(ch);
       await expect(page.locator('[data-q]')).toHaveText(token);
+      await expect(deskRow(page, token)).toBeVisible();
       await page.keyboard.press('Enter');
       await expect(page.locator('.dk-bh .dk-id')).toHaveText(new RegExp(`^#?${escapeRe(token)}$`));
       await page.waitForTimeout(700); // DU-14: keys are ignored for 600 ms after a bill opens
