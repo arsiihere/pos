@@ -80,6 +80,37 @@ export function readDisplayMessage(value: unknown): DisplayMessage | null {
 }
 
 /**
+ * ⚠️ 05a v1.0.10 CD-1 (owner 2026-11-29 DESK-BUILD; R1, R2-1, G-21, G-35): the cash desk's QR / wallet payment on the
+ * customer display — that mode's owner-uploaded QR big, its name and the exact amount (the hub's due at that mode, 05
+ * DB-2 `dues_by_mode`, never computed here). Cleared by the next `paid` ("Shukriya ✓", 05a v1.0.11 CD-3) or `idle`
+ * message. The image is the hub's own asset path (same origin) or none.
+ */
+export interface PayQrMessage {
+  v: 1;
+  kind: 'pay_qr';
+  bill_ref: { bill_id: string } | { seating_id: string } | { order_id: string };
+  mode_id: string;
+  mode_name: string;
+  amount_minor: number;
+  qr_url: string | null;
+  lang: Language;
+}
+
+const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max;
+
+export function readPayQr(value: unknown): PayQrMessage | null {
+  if (!object(value) || !keys(value, ['v', 'kind', 'bill_ref', 'mode_id', 'mode_name', 'amount_minor', 'qr_url', 'lang'])) return null;
+  const { v, kind, bill_ref, mode_id, mode_name, amount_minor, qr_url, lang } = value;
+  if (v !== 1 || kind !== 'pay_qr' || (lang !== 'en' && lang !== 'ur')) return null;
+  if (!object(bill_ref) || Object.keys(bill_ref).length !== 1) return null;
+  const [refKey, refId] = Object.entries(bill_ref)[0]!;
+  if (!['bill_id', 'seating_id', 'order_id'].includes(refKey) || !text(refId, 64)) return null;
+  if (!text(mode_id, 64) || !text(mode_name, 80) || !whole(amount_minor)) return null;
+  if (qr_url !== null && !(text(qr_url, 512) && /^\/[^/\\]/.test(qr_url))) return null;
+  return { v, kind, bill_ref: { [refKey]: refId } as PayQrMessage['bill_ref'], mode_id, mode_name, amount_minor, qr_url, lang };
+}
+
+/**
  * ⚠️ 02b-TK L-CLIENT-6b item 7 (QA BUG-11, frame CustomerDisplay; G-14): a display window that opens (or reloads)
  * after the cart was built asks for the current screen with this hello; the order screen's publisher answers with what
  * it last showed (or has pending), so the customer sees the cart at once, not only after the next change.

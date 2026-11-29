@@ -10,7 +10,9 @@ import { hybridDesk } from './data/hybrid';
 import { type FixtureScenario } from './data/fixture';
 import { createFlowsFixture, type FlowsScenario } from './data/flows-fixture';
 import { hybridFlows } from './data/flows-hybrid';
-import type { DeskData } from './data/types';
+import type { DeskData, PaymentModeRow } from './data/types';
+import { createDeskDisplay, withDisplay, type DeskDisplay } from './devices/display';
+import { language } from '../../i18n';
 import type { FlowsData } from './data/flows-types';
 import { groupRows } from './model';
 import { clockText } from './format';
@@ -75,6 +77,33 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
   }, [fx, shell.api, shell.clock, shell.me, shell.config]);
   const offset = shell.clock.utcOffsetMs;
 
+  // ⚠️ 05a v1.0.10 CD-1 / v1.0.11 CD-2, CD-3 (lane U4): the QR / wallet hint and a closed bill go to the customer display
+  // channel (02b-TK `pos-customer-display`) with the mode's name and QR image from the modes the desk read (DB-1)
+  const seenModes = useRef<PaymentModeRow[]>([]);
+  useEffect(() => {
+    let live = true;
+    void data.paymentModes().then((r) => live && r.ok && void (seenModes.current = r.data));
+    return () => void (live = false);
+  }, [data]);
+  const displayRef = useRef<DeskDisplay | null>(null);
+  useEffect(() => {
+    const d = createDeskDisplay({ modes: () => seenModes.current, lang: language });
+    displayRef.current = d;
+    return () => {
+      d.close();
+      displayRef.current = null;
+    };
+  }, []);
+  const shown = useMemo(
+    () =>
+      withDisplay(data, {
+        payQr: (q) => displayRef.current?.payQr(q),
+        closed: () => displayRef.current?.closed(),
+        close: () => undefined,
+      }),
+    [data],
+  );
+
   // SH-3: the context slot reads the own shift
   const [shiftSub, setShiftSub] = useState<string>(dt('shell.ctx.no_shift'));
   useEffect(() => {
@@ -107,7 +136,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
 
   return (
     <DeskScreen
-      data={data}
+      data={shown}
       flows={flows}
       online={fx !== undefined ? fx.scenario !== 'offline' : shell.online}
       dayOpen={dayOpen}

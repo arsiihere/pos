@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { dt, DtText, type DeskKey } from './i18n';
-import { Chip, Ico, Num, Rs, Sec, Tm } from './parts';
+import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, Rail, rowKey, type RailSeg } from './Rail';
 import { BillCol, IdleCol } from './BillCol';
 import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTotals } from './PayCol';
@@ -23,6 +23,7 @@ import type { PettyPayload, DrawerReason } from './data/flows-types';
 import type { BillsTodayRow } from './data/types';
 import './styles';
 import './flows/styles';
+import './devices/styles';
 
 // 05 v1.0.42 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
 // DeskPayCard, DeskCardBadCode, DeskCardBusy, DeskBlocked, DeskTotalChanged, DeskRush, DeskSearch, DeskSearchPhone,
@@ -108,6 +109,8 @@ export function DeskScreen(p: DeskScreenProps) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [lane, setLane] = useState<{ key: string; identifier: string; since: number } | null>(null);
   const [toast, setToast] = useState<ReactNode | null>(null);
+  // lane U4 (DU-26, frame TabletPayAtTable): the tablet pays at the table — bill + a full pay column, no rail
+  const [atTable, setAtTable] = useState(false);
   const [scanFlash, setScanFlash] = useState<string | null>(null);
   const [drawerOther, setDrawerOther] = useState<string | null>(null);
   const [showAllRush, setShowAllRush] = useState(false);
@@ -714,6 +717,7 @@ export function DeskScreen(p: DeskScreenProps) {
 
   const goNext = () => {
     const n = nextRow();
+    setAtTable(false);
     setDone(null);
     setBill(null);
     setSelKey(null);
@@ -1041,6 +1045,34 @@ export function DeskScreen(p: DeskScreenProps) {
       />
     );
 
+  // lane U4 (DU-26, frames TabletDesk, TabletPayAtTable): a tablet shows no pay column until it pays at the table
+  const tabletPaying = p.tablet === true && (atTable || method !== null || done !== null);
+  if (p.tablet === true && !tabletPaying && isValidElement(payCol) && payCol.type === PayPick) payCol = null;
+  const payOff = offline || shift === 'none' || p.dayOpen === false;
+  const tabletFoot =
+    p.tablet !== true || done !== null || paidRow !== null || totals === null ? undefined : tabletPaying ? (
+      <div className="dk-u4-bar">
+        <button
+          type="button"
+          className="tk-btn tk-btn--lg tk-btn--block"
+          onClick={() => {
+            setAtTable(false);
+            resetPay();
+            data.showPayQr(null);
+          }}
+        >
+          <Ico n="back" cls="ico flip" />
+          {dt('common.back')}
+        </button>
+      </div>
+    ) : (
+      <div className="dk-u4-bar">
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--ok" {...off(payOff)} onClick={() => !payOff && setAtTable(true)}>
+          <Ico n="cash" />
+          {dt('pay.how')} · <Money m={totals.cash.due ?? 0} /> / <Money m={totals.card.due ?? 0} />
+        </button>
+      </div>
+    );
   const billCol =
     bill === null ? (
       <IdleCol />
@@ -1054,6 +1086,7 @@ export function DeskScreen(p: DeskScreenProps) {
         rates={rates}
         acts={done === null && paidRow === null}
         actsDisabled={offline}
+        {...(tabletFoot !== undefined ? { footer: tabletFoot } : {})}
         fiscalWaiting={null}
         clock={clock}
         headChip={
@@ -1114,42 +1147,44 @@ export function DeskScreen(p: DeskScreenProps) {
     <div className={`dk-root dk-root--${p.tablet ? 'tablet' : 'kiosk'}`} data-desk-phase={phase}>
       {pre}
       <main className="dk-body">
-        <Rail
-          rows={rows}
-          search={searchShown}
-          mode={railMode === 'loading' ? 'normal' : railMode}
-          rush={rush}
-          now={now}
-          asOf={asOf}
-          selKey={done !== null ? null : selKey}
-          seg={seg}
-          paidCount={shift !== null && shift !== 'none' ? shift.bills_count : null}
-          {...(p.flows !== undefined
-            ? {
-                paidList: (
-                  <PaidList
-                    rows={paidRows}
-                    q={q}
-                    count={shift !== null && shift !== 'none' ? shift.bills_count : null}
-                    selId={paidRow?.bill_id ?? null}
-                    reopenedIds={new Set(reopenedOpen && paidRow ? [paidRow.bill_id] : [])}
-                    clock={clock}
-                    onPick={(r) => void openPaid(r)}
-                  />
-                ),
-              }
-            : {})}
-          cardOn={lane === null ? null : { key: lane.key, timer: laneTimer }}
-          takings={takings}
-          onPick={(r) => void openBill(refOf(r), rowKey(r))}
-          onSeg={setSeg}
-          onRetry={() => void loadRows()}
-          onSearchFocus={() => undefined}
-          onTool={tool}
-          waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
-          showAllRush={showAllRush}
-          onMore={() => setShowAllRush(true)}
-        />
+        {!tabletPaying && (
+          <Rail
+            rows={rows}
+            search={searchShown}
+            mode={railMode === 'loading' ? 'normal' : railMode}
+            rush={rush}
+            now={now}
+            asOf={asOf}
+            selKey={done !== null ? null : selKey}
+            seg={seg}
+            paidCount={shift !== null && shift !== 'none' ? shift.bills_count : null}
+            {...(p.flows !== undefined
+              ? {
+                  paidList: (
+                    <PaidList
+                      rows={paidRows}
+                      q={q}
+                      count={shift !== null && shift !== 'none' ? shift.bills_count : null}
+                      selId={paidRow?.bill_id ?? null}
+                      reopenedIds={new Set(reopenedOpen && paidRow ? [paidRow.bill_id] : [])}
+                      clock={clock}
+                      onPick={(r) => void openPaid(r)}
+                    />
+                  ),
+                }
+              : {})}
+            cardOn={lane === null ? null : { key: lane.key, timer: laneTimer }}
+            takings={takings}
+            onPick={(r) => void openBill(refOf(r), rowKey(r))}
+            onSeg={setSeg}
+            onRetry={() => void loadRows()}
+            onSearchFocus={() => undefined}
+            onTool={tool}
+            waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
+            showAllRush={showAllRush}
+            onMore={() => setShowAllRush(true)}
+          />
+        )}
         {billCol}
         {payCol}
       </main>
