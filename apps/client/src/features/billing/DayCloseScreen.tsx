@@ -7,6 +7,9 @@ import { timeText } from '../alerts/labels';
 import { Ico, initial } from '../alerts/ui';
 import { dayText } from '../audit/days';
 import { useShell } from '../staff/shell/hooks';
+import { businessDayText } from '../staff/orders/lists/OpenOrdersRow';
+import { hideName } from '../staff/orders/takeaway/mask';
+import { tokenBookOf } from '../staff/orders/takeaway/book';
 import { billingApi } from './api';
 import type { ZReportView } from './contracts';
 import { billingErrorKey } from './errors';
@@ -15,6 +18,8 @@ import { billMoney, durationText } from './money';
 import { Dlg } from './PettySheets';
 import { dateOf, PrintReportButton, ReportBody, zLine, zNo, zPrintPending } from './ReportsScreen';
 import './styles';
+// ⚠️ 02b v1.0.34 QR4-6: the not-paid row facts' rules live in staff-02b-tk.css (pulse-05.css stays the handoff file)
+import '../staff/orders/takeaway/styles';
 
 // 05 v1.0.25 §8 "Day close" (staff app, `close-business-day`: the blockers list — voids, open shifts, unbilled orders
 // with Carry over — then Close; the Z shown), §3.13 (the guard order; ⚠️ R-76: a pending variance sign-off blocks, so
@@ -220,6 +225,38 @@ export function DayCloseScreen({ onNavigate, exits }: { onNavigate: (path: strin
   const [msg, setMsg] = useState<string | null>(null);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [carry, setCarry] = useState<OrderRow[] | null>(null);
+  // ⚠️ 02b v1.0.34 QR4-6: one open-orders read while the not-paid list shows; the names from the page's token book
+  const unbilledShown = state.name === 'blocked' && state.b.reason === 'unbilled_orders';
+  const [openFacts, setOpenFacts] = useState<ReadonlyMap<string, OpenFact>>(new Map());
+  useEffect(() => {
+    if (!unbilledShown) return;
+    let alive = true;
+    void shell.api.query<{ orders?: unknown }>('/queries/open-orders?order_type=all').then((r) => {
+      if (!alive || !r.ok || !Array.isArray(r.data?.orders)) return;
+      const m = new Map<string, OpenFact>();
+      for (const o of r.data.orders as Array<Record<string, unknown>>) {
+        if (typeof o['order_id'] !== 'string') continue;
+        const handed = o['handed'] as { n?: unknown } | undefined;
+        m.set(o['order_id'], { handed: { n: typeof handed?.n === 'number' ? handed.n : 0 }, from_date: typeof o['from_date'] === 'string' ? o['from_date'] : null });
+      }
+      setOpenFacts(m);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [unbilledShown, shell.api]);
+  const book = tokenBookOf(shell.live);
+  const seeContact = shell.permissions.allowed('view-customer-contact');
+  const factsOf = (order_ids: readonly string[]): RowFacts | null => {
+    const known = order_ids.filter((id) => openFacts.has(id) || book.get(id) !== undefined);
+    if (known.length === 0) return null;
+    const raw = known.map((id) => book.get(id)?.customer_name ?? null).find((n) => n !== null && n.trim() !== '') ?? null;
+    return {
+      name: raw === null ? null : seeContact ? raw : hideName(raw),
+      udhaar: known.some((id) => (openFacts.get(id)?.handed.n ?? 0) > 0),
+      from_date: known.map((id) => openFacts.get(id)?.from_date ?? null).find((d) => d !== null) ?? null,
+    };
+  };
 
   const closeDay = async () => {
     if (busy || !shell.online) return;
@@ -315,6 +352,7 @@ export function DayCloseScreen({ onNavigate, exits }: { onNavigate: (path: strin
             onTick={(id) => setTicked((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])))}
             onCarry={(rows) => setCarry(rows)}
             onNavigate={onNavigate}
+            factsOf={factsOf}
           />
         )}
         {state.name === 'done' && (
@@ -396,6 +434,28 @@ function Head({ text, sub, action }: { text: string; sub?: string; action?: Reac
   );
 }
 
+/**
+ * ⚠️ 02b v1.0.34 QR4-6 (owner 2026-11-29 QA-R4, UX-12): what a not-paid row adds — the customer's name from the page's
+ * token book (masked "A•••" without view-customer-contact, R3), Due / Udhaar (handed over unpaid) and a carried bill's
+ * date, from one open-orders read. Null when neither read knows the bill's orders.
+ */
+interface RowFacts {
+  name: string | null;
+  udhaar: boolean;
+  from_date: string | null;
+}
+type OpenFact = { handed: { n: number }; from_date: string | null };
+
+function RowFactsLine({ f }: { f: RowFacts }) {
+  return (
+    <span className="b5-facts" data-row-facts="">
+      {f.name !== null && <bdi className="b5-facts__nm">{f.name}</bdi>}
+      <span className={f.udhaar ? 'b5-mark b5-mark--udhaar' : 'b5-mark'}>{t(f.udhaar ? 'billing.dayclose.udhaar' : 'billing.dayclose.due')}</span>
+      {f.from_date !== null && <span className="b5-facts__from">{fill(t('orders.from_date'), { date: businessDayText(f.from_date) })}</span>}
+    </span>
+  );
+}
+
 function BlockedList(p: {
   b: Blocked;
   exits: DayCloseExits;
@@ -407,6 +467,8 @@ function BlockedList(p: {
   onTick: (order_id: string) => void;
   onCarry: (rows: OrderRow[]) => void;
   onNavigate: (path: string) => void;
+  /** QR4-6: a not-paid row's facts */
+  factsOf?: (order_ids: readonly string[]) => RowFacts | null;
 }) {
   const { b } = p;
   if (b.reason === null) return <Head text={t('billing.dayclose.blocked_generic')} />;
@@ -503,6 +565,10 @@ function BlockedList(p: {
               <div>
                 <b className="amt">{billMoney(o.total_minor, p.code)}</b>
                 <span>{fill(t('billing.dayclose.placed'), { time: timeText(o.placed_at, p.offset), open: durationText(o.open_minutes) })}</span>
+                {(() => {
+                  const f = p.factsOf?.(o.order_ids) ?? null;
+                  return f === null ? null : <RowFactsLine f={f} />;
+                })()}
               </div>
               <div className="end">
                 {p.exits.bill && (

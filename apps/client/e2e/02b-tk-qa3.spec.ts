@@ -83,11 +83,15 @@ test('[QA-R3 UX; 02b v1.0.33 QR3-5] an alert banner on the takeaway screen never
     await testAlertTo(page, device.device_id, info.project.name);
     const banner = page.locator('.abns .abn').first();
     await expect(banner).toBeVisible({ timeout: 15_000 });
-    const b = (await banner.boundingBox())!;
-    for (const part of ['.tk-ksearch .search', '.menu .pills']) {
-      const box = await page.locator(part).first().boundingBox();
-      if (box !== null) expect(overlaps(b, box), `the banner covers ${part}`).toBe(false);
-    }
+    // QA-R4: measured inside a retry — the stack may re-render (or a newer banner take the slot) between the two reads
+    await expect(async () => {
+      const b = await banner.boundingBox({ timeout: 1_000 });
+      expect(b, 'the banner box').not.toBeNull();
+      for (const part of ['.tk-ksearch .search', '.menu .pills']) {
+        const box = await page.locator(part).first().boundingBox();
+        if (box !== null) expect(overlaps(b!, box), `the banner covers ${part}`).toBe(false);
+      }
+    }).toPass({ timeout: 10_000 });
   } finally {
     await signOut(page, info, lang);
   }
@@ -102,11 +106,14 @@ test('[QA-R3 BUG-21/24; 02b v1.0.33 QR3-4] "/" in the phone field focuses the it
     const phone = page.locator('.cust input[name="phone"]');
     // the kiosk folds Name / phone into one button until it is tapped
     const who = page.locator('.cart .cust--compact').getByRole('button', { name: tr(lang, 'c.who_add') });
+    // QA-R4: the click is inside the retry — rush mode (many open tokens on the shared hub) may fold the row again
+    // just after it was unfolded
     await expect(async () => {
       if ((await phone.count()) === 0) await who.click({ timeout: 1_000 });
       await expect(phone).toBeVisible({ timeout: 1_000 });
+      await phone.click({ timeout: 1_000 });
+      await expect(phone).toBeFocused({ timeout: 1_000 });
     }).toPass();
-    await phone.click();
     await page.keyboard.type('0300');
     await page.keyboard.press('/');
     const search = page.locator('.menu input[type="search"]');

@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
+import { tryReadJson, writeJsonAtomic } from './ipc';
 import type { BranchConfig, ConfigItem, EventDraft } from '@pos/events';
 import { branchConfig } from '../../hub/src/sync/branch-config-holder';
 import { configPoller } from '../../hub/src/sync/config-poller';
@@ -250,12 +251,14 @@ export function startConfigDriver(hub: TestHub, base: string): () => void {
   };
   const timer = setInterval(() => {
     if (busy || !existsSync(request)) return;
-    busy = true;
-    const req = JSON.parse(readFileSync(request, 'utf8')) as ConfigRequest03;
+    // QA-R4 A-1: a request file not yet whole waits for the next tick
+    const req = tryReadJson<ConfigRequest03>(request);
+    if (req === undefined) return;
     rmSync(request, { force: true });
+    busy = true;
     void run(req)
       .catch((error: unknown) => ({ error: String(error) }))
-      .then((res) => writeFileSync(`${base}.config-${req.id}.json`, JSON.stringify(res)))
+      .then((res) => writeJsonAtomic(`${base}.config-${req.id}.json`, res))
       .finally(() => (busy = false));
   }, 200);
   return () => {

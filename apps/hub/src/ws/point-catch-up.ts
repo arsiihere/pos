@@ -71,7 +71,7 @@ const serveOf = (state: EngineState, id: string, now: number, memo?: Map<string,
 };
 
 /** The live lines of `point_id` whose order is in the engine (memory). */
-function pointLineIds(state: EngineState, point_id: string, now: number): string[] {
+export function pointLineIds(state: EngineState, point_id: string, now: number): string[] {
   const ids: string[] = [];
   const inEngine = new Map<string, boolean>();
   for (const id in state.lines) {

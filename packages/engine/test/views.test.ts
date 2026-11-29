@@ -542,6 +542,21 @@ describe('@pos/engine pullEarly (§6.1k, D16 Give me more)', () => {
     expect(strip(buildEngineState(k.log))).toEqual(strip(s));
   });
 
+  // ⚠️ 03b v1.0.22 §3.2, §6.4 P4-3 (owner 2026-11-29 QA-R4): "a boosted line is always pullable first"
+  it('[03b v1.0.22 P4-3] a boosted order\'s line is pulled first, outside max_early_ms and over another line\'s booking', () => {
+    const k = held(0);
+    expect(pullEarly(k.state, 'S1', 1, at(1))).toBeNull(); // plain lines with max_early 0: nothing
+    k.apply([orderEv('OrderBoosted', 'O2', { order_id: 'O2' }, at(1))]);
+    const b = k.state.lines.B!;
+    expect(b.fired_at).toBeNull();
+    const draft = pullEarly(k.state, 'S1', 1, at(1));
+    expect(draft!.payload.order_item_ids).toEqual(['B']);
+    // with room for two, the boosted line still comes first and A does not join (its early window is 0)
+    expect(pullEarly(k.state, 'S1', 5, at(1))!.payload.order_item_ids).toEqual(['B']);
+    const s = k.apply([fromDraft(draft!, at(1))]);
+    expect(s.lines.B).toMatchObject({ fired_at: at(1), mark: 'pulled' });
+  });
+
   it('[03a #33] max_early_ms 0: never pulled before its fire; a due line is the tick\'s, not a pull', () => {
     const k = held(0);
     const a = k.state.lines.A!;

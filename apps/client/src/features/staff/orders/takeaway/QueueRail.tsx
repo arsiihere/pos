@@ -318,8 +318,17 @@ function ReadyTile({ q, selected, owed, late, whole, onOpen, onHandOver, onPay }
           {t(q.paid ? 'q.paid' : 'q.due')}
         </span>
         {dueReady(q) ? (
-          // R2 (frame ReadyTiles): a Due tile shows what is owed, not the name — "Take payment first"
+          // R2 (frame ReadyTiles): a Due tile shows what is owed — "Take payment first"; ⚠️ 02b v1.0.34 QR4-4 (owner
+          // 2026-11-29 QA-R4, UX-10): and the name before it, as a paid tile shows it (none where this device hides it)
           <span className="tk-rt__who">
+            {q.customer_name !== null && (
+              <>
+                <span className="tk-rt__nm" dir="auto">
+                  {q.customer_name}
+                </span>
+                {' · '}
+              </>
+            )}
             <span className="money" dir={MONEY_DIR}>
               {owed === null ? '—' : money(owed)}
             </span>

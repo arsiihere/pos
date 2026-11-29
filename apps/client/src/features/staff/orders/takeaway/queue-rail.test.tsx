@@ -118,7 +118,7 @@ describe('[02b-TK C2-1] the takeaway queue rail', () => {
     expect(rows(v)[0]!.textContent).toContain('Takeaway');
   });
 
-  it('[05 §6.1, §6.2; R2; frame ReadyTiles] a Due ready tile shows the amount due (Rs, LTR) and Take payment, not the name; one open-bills read for the rail', async () => {
+  it('[05 §6.1, §6.2; R2; frame ReadyTiles] a Due ready tile shows the name and the amount due (Rs, LTR) and Take payment (02b v1.0.34 QR4-4); one open-bills read for the rail', async () => {
     const s = setup();
     const onPay = vi.fn();
     const v = await show(s, vi.fn(), 0, onPay);
@@ -126,7 +126,8 @@ describe('[02b-TK C2-1] the takeaway queue rail', () => {
     const amount = due.querySelector('.tk-rt__who .money')!;
     expect(amount.textContent).toBe('Rs 1,190');
     expect(amount.getAttribute('dir')).toBe('ltr');
-    expect(due.querySelector('.tk-rt__who')!.textContent).not.toContain('Ali');
+    // ⚠️ 02b v1.0.34 QR4-4 (owner 2026-11-29 QA-R4, UX-10): the name too, as a paid tile shows it, then the amount
+    expect(due.querySelector('.tk-rt__who .tk-rt__nm')!.textContent).toBe('Ali');
     v.click(v.button('Take payment', due));
     expect(onPay.mock.calls[0]![0]).toMatchObject({ token: 48, newest_order_id: 'O48' });
     // the part-given tile (paid or not) keeps its text; the Cooking rows read no bill

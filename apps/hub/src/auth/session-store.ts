@@ -283,10 +283,39 @@ export function activeSessionsOf(
   return rows.map((row) => asSession(row));
 }
 
-export function isIdleExpired(s: SessionRow, now: number): boolean {
+/**
+ * ⚠️ 01b v1.15 §6.3a (owner 2026-11-29 QA-R4, R4-1): an idle hold — a staff session the hub never ends by idle while
+ * the hold says so (03b's Pass hold: a Pass device whose point has an open bag). Bound per hub database by the module
+ * that owns it; memory plus at most one statement, read only once the idle time has passed.
+ */
+export type IdleHoldFn = (s: SessionRow, now: number) => boolean;
+const holds = new WeakMap<Database.Database, IdleHoldFn>();
+export const idleHold = {
+  bind(db: Database.Database, fn: IdleHoldFn): void {
+    holds.set(db, fn);
+  },
+  held(db: Database.Database | undefined, s: SessionRow, now: number): boolean {
+    if (db === undefined || s.kind !== 'staff' || s.ended_at !== null) return false;
+    return holds.get(db)?.(s, now) ?? false;
+  },
+  /** the sweeper's first step: every held staff session's activity moves to now, so the idle time counts from the hold's end */
+  touchHeld(db: Database.Database, now: number): void {
+    const fn = holds.get(db);
+    if (fn === undefined) return;
+    const rows = db.prepare(`SELECT ${SESSION_COLUMNS} FROM staff_sessions WHERE ended_at IS NULL AND kind = 'staff' AND device_id IS NOT NULL`).all();
+    for (const row of rows) {
+      const s = asSession(row);
+      if (fn(s, now)) activity.touch(s.session_id, now);
+    }
+  },
+};
+
+/** `db` given: a session the idle hold keeps (01b v1.15 §6.3a) is not expired. */
+export function isIdleExpired(s: SessionRow, now: number, db?: Database.Database): boolean {
   if (s.idle_ttl_ms == null) return false;
   const last = Math.max(s.last_activity_at, activity.get(s.session_id) ?? 0);
-  return now - last > s.idle_ttl_ms;
+  if (now - last <= s.idle_ttl_ms) return false;
+  return !idleHold.held(db, s, now);
 }
 
 const SESSION_COLUMNS =

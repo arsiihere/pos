@@ -34,6 +34,7 @@ import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
 import { bagLate, bagPending, bagPickupOk, bagState, bagsOf, type PassBag } from './bags';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
+import { idleHoldOf } from '../staff/orders/lock/idle-hold';
 import '../staff/orders/takeaway/styles';
 import { unpaidRequestsOf } from '../staff/orders/unpaid/requests';
 import { unpaidBills } from '../staff/orders/unpaid/candidate';
@@ -155,6 +156,14 @@ export function PassScreen() {
   // every filter, so the times are read while one is on the screen (All without a boosted bag still reads none)
   const anyBoosted = snap.view !== null && snap.view.orders.some((o) => o.boosted === true && o.pickup_at_ms != null);
   const readTimes = filter === 'takeaway' || anyBoosted;
+  // ⚠️ 03b v1.0.22 §3.4a (owner 2026-11-29 QA-R4, R4-1): an open bag (a card with a line not handed over) holds the
+  // device idle lock; the hub holds the session itself. Released when the last one leaves or the screen closes.
+  const holdIdle = snap.view !== null && snap.view.orders.some((o) => o.lines.some((l) => !l.handed_over));
+  useEffect(() => {
+    const hold = idleHoldOf(shell.live);
+    hold.set(holdIdle);
+    return () => hold.set(false);
+  }, [holdIdle, shell.live]);
   useEffect(() => {
     if (!readTimes) return;
     takeaway.start();

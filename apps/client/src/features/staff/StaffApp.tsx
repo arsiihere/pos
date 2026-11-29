@@ -319,6 +319,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 04 §8 Pending tag (ruling Q1 (a) on #232): a void request raised, answered, withdrawn or closed reaches this page as
   // an 01d `alert` / `alert_closed` frame; the pending-voids store reads its orders again (the page's latest shell)
   const voidShell = useRef<Shell | null>(null);
+  // ⚠️ 02b v1.0.34 QR4-1: the page's unpaid hand-over store (one per live bus), for the alert_closed frames below
+  const unpaidRef = useRef<ReturnType<typeof unpaidRequestsOf> | null>(null);
+  unpaidRef.current = unpaidRequestsOf({ live: liveBus, api });
   const reloadVoids = () => {
     if (voidShell.current !== null) void pendingVoidsOf(voidShell.current).reload();
   };
@@ -339,6 +342,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         store.onClosed(frame);
         setCloses((m) => new Map(m).set(frame.alert_id, frame));
         reloadVoids();
+        // ⚠️ 02b v1.0.34 QR4-1 (QA-R4 BUG-1): a closed unpaid hand-over request leaves its waiting card at once
+        unpaidRef.current?.closed(frame.alert_id);
       },
     }),
     [store],
@@ -971,7 +976,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   );
   const screens: ScreenKey[] = useMemo(() => (me === null ? [] : visibleScreens(profileScreens, permissions)), [me, profileScreens, permissions]);
   const has = (k: ScreenKey) => screens.includes(k);
-  const tabs = useMemo(() => tabsOf(screens), [screens]);
+  // ⚠️ 02b v1.0.34 QR4-3 (owner 2026-11-29 QA-R4, BUG-3): the tab labels are built for the current language, again on a switch
+  const tabsLang = language();
+  const tabs = useMemo(() => tabsOf(screens), [screens, tabsLang]);
   const showTest = has('manager') && allowed.has('manage-devices');
   // 04 §8 (VU2, R5): the audit log with view-audit-log granted outright (the hub refuses anything else), laptop and tablet
   const showAudit = has('manager') && allowed.has('view-audit-log');
@@ -1398,7 +1405,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         : null;
   const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
   const banners =
-    me !== null && opened === null ? (
+    // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
+    me !== null && opened === null && !switching ? (
       <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
@@ -1541,6 +1549,14 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           screen — an urgent one (it stays until opened) pushes the screen down and never covers Close shift or a row's
           actions; elsewhere they float as before */}
       {phone && banners}
+      {/* ⚠️ 01d v1.3.11 §8.1 (owner 2026-11-29 QA-R4, UX-9): on a phone the toast and the queued-sent card sit in the
+          page flow too, never over Close this shift / Carry over N or a row's actions */}
+      {phone && (
+        <div className="phone-flow">
+          <QueuedSentCard />
+          <ToastView bus={toasts} />
+        </div>
+      )}
       {page}
       {phone && me !== null && <PhoneTabs tabs={tabs} current={currentTab} />}
       {!phone && banners}
@@ -1572,8 +1588,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         </>
       )}
       {/* IR-7: at the root, above the sign-in screen: a sign-in drain or a reconnect send shows its token here */}
-      <QueuedSentCard />
-      <ToastView bus={toasts} />
+      {!phone && <QueuedSentCard />}
+      {!phone && <ToastView bus={toasts} />}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}
       <LiveRegion />
     </div>

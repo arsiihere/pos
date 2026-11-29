@@ -2,6 +2,7 @@ import { expect, type APIRequestContext, type Page, type TestInfo } from '@playw
 import { dialog, hub, isPhone, landing, pairAs, sheet, tapTile, tr, type Lang } from './02a-support';
 import { E2E_STATION, KHEER, type E2eDevice } from './global-setup';
 import { t1Hub } from './hub-driver';
+import { clearStation } from './ipc';
 
 // 02b flows (task 28; 02b §8, §10 #35, #36): helpers on top of 02a's. The fixture menu is the hub's 02b test menu
 // (apps/hub/test/orders/fixtures.ts fixtureMenu: Naan, Cola, Chicken Karahi …), the business day is open.
@@ -244,6 +245,9 @@ async function tokenLines(request: APIRequestContext, token: string, item_ids: r
  * in the e2e hub (fixed clock, no fires tick). The station's lines must be pullable (global-setup Kheer).
  */
 export async function kitchenPull(request: APIRequestContext, station_id: string): Promise<string[]> {
+  // QA-R4 A-2: lines another spec or viewport project left on the station (in Now, or planned and never fired under
+  // the pinned clock) never block this pull; the newest four orders stay (the test's own, an addition's root included)
+  await clearStation(station_id, 4);
   const cook = await kitchenSession(request, 'S_COOK');
   try {
     const more = await cook.command('GiveMeMore', { station_id, n: 10 });

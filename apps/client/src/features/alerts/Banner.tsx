@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { CALL_KIND, CallCard } from '../staff/tables/cards/CallCard';
@@ -39,8 +39,53 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
   const d = row.card?.details ?? null;
   const parts: string[] = [];
   if (d?.minutes_late != null && d.minutes_late > 0) parts.push(fill(t('alerts.slip_late'), { n: String(d.minutes_late) }));
-  if (d?.lines != null && d.lines.length > 0) parts.push(d.lines.map((l) => `${l.name} ×${l.quantity}`).join(' · '));
+  // ⚠️ 02b v1.0.34 QR4-7 (owner 2026-11-29 QA-R4, UX-8): grouped by name, the count first — "4× Naan"
+  if (d?.lines != null && d.lines.length > 0) {
+    const byName = new Map<string, number>();
+    for (const l of d.lines) byName.set(l.name, (byName.get(l.name) ?? 0) + l.quantity);
+    parts.push([...byName].map(([name, n]) => `${n}× ${name}`).join(' · '));
+  }
   return { label: token === null ? null : `#${token}`, det: parts.length === 0 ? null : parts.join(' · ') };
+}
+
+/**
+ * ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): on the takeaway screen the stack never covers the menu tiles —
+ * while it shows, the menu leaves room under its tiles as deep as the stack reaches into it (its box measured on every
+ * render and resize), so the tile area ends above the stack.
+ */
+function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, count: number): void {
+  useLayoutEffect(() => {
+    const menu = document.querySelector<HTMLElement>('.osc--tk .menu');
+    if (menu === null) return;
+    // measured without the room it set itself (a menu that grows with its padding would otherwise feed back), and
+    // written only when the room changes, so it never re-lays the screen out on its own
+    const fit = () => {
+      const el = stack.current;
+      const set = parseFloat(menu.style.paddingBottom || '0') || 0;
+      let want = 0;
+      if (on && el !== null && el.childElementCount > 0) {
+        const a = el.getBoundingClientRect();
+        const b = menu.getBoundingClientRect();
+        const across = a.left < b.right && a.right > b.left;
+        const into = b.bottom - set - a.top;
+        if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
+      }
+      if (Math.abs(want - set) > 1) menu.style.paddingBottom = want === 0 ? '' : `${want}px`;
+    };
+    fit();
+    // follows the stack's and the menu's sizes (a banner in or out, a resize); not every render (the clock ticks)
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    if (ro !== null) {
+      if (stack.current !== null) ro.observe(stack.current);
+      ro.observe(menu);
+    }
+    window.addEventListener('resize', fit);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', fit);
+      menu.style.paddingBottom = '';
+    };
+  }, [on, stack, count]);
 }
 
 export function Banners({
@@ -62,6 +107,8 @@ export function Banners({
   onOpen: (row: AlertRow) => void;
   onOpenInbox: () => void;
 }) {
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  useMenuRoom(stackRef, variant !== 'phone' && !lockOnly, banners.length);
   useSyncExternalStore(pendingHandovers.subscribe, pendingHandovers.version);
   useSyncExternalStore(forceMoveNotice.subscribe, forceMoveNotice.get);
   const shell = useContext(ShellContext);
@@ -79,7 +126,12 @@ export function Banners({
       void pendingHandovers.resultSeen(id!, code === '' || code === undefined ? null : code, at === undefined ? null : Number(at));
     }
   }, [results]);
-  const listed = banners.filter((b) => !(b.kind === 'request_result' && pendingHandovers.isHandoverResult(b.alert_id)));
+  const shown = banners.filter((b) => !(b.kind === 'request_result' && pendingHandovers.isHandoverResult(b.alert_id)));
+  // ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): one Running late banner at a time (the first in the store's
+  // order, the newest); the others wait in the Inbox and count into "{n} more new"
+  const firstSlip = shown.find((b) => b.kind === SLIP_KIND);
+  const listed = shown.filter((b) => b.kind !== SLIP_KIND || b === firstSlip);
+  const slipsHidden = shown.length - listed.length;
   const cards = staffShell && !lockOnly ? handoverCards() : [];
   if (listed.length === 0 && cards.length === 0) return null;
   // 01d §8.1 B01 (DQ3): the store's order is the banner order (newest on top; a reminder or escalation moves a row
@@ -113,7 +165,7 @@ export function Banners({
   }
   for (const c of left) visible.push({ key: c.key, node: c.node });
   // only rows the Inbox lists count into "{n} more new" (displaced and later rows); a hidden handover card waits
-  const more = listed.length - rows.length;
+  const more = listed.length - rows.length + slipsHidden;
 
   const rowNode = (b: AlertRow): ReactNode => {
     const row = lockOnly ? { ...b, card: undefined } : b;
@@ -157,7 +209,7 @@ export function Banners({
   };
 
   return (
-    <div className={`abns${variant === 'side' ? '' : ` abns--${variant}`}`}>
+    <div ref={stackRef} className={`abns${variant === 'side' ? '' : ` abns--${variant}`}`}>
       {visible.map((i) => (i.row !== undefined ? rowNode(i.row) : <Fragment key={i.key}>{i.node}</Fragment>))}
       {more > 0 && (
         <div className="abn__more">

@@ -130,3 +130,38 @@ describe('[02b §8 Device idle lock] pending logout', () => {
     expect(pending.count()).toBe(0);
   });
 });
+
+// ⚠️ 03b v1.0.22 §3.4a, 01b v1.15 §6.3a (owner 2026-11-29 QA-R4, R4-1): the Pass never locks by idle while it shows an
+// open bag; once the last bag leaves (`holdChanged`), the idle time counts from then.
+describe('[03b v1.0.22 §3.4a; R4-1] the Pass idle hold', () => {
+  it('held: the timer and a resume check never lock; released: the TTL counts from the release', () => {
+    const { c, now } = clock();
+    const t = manualTimers();
+    const onLock = vi.fn();
+    let held = true;
+    const lock = createIdleLock({ ttlMs: 60_000, now, timers: t.timers, onLock, held: () => held });
+    c.ms += 10 * 60_000;
+    t.fireAll();
+    expect(lock.check()).toBe(false);
+    expect(onLock).not.toHaveBeenCalled();
+    // a tap after the TTL passes (nothing swallowed)
+    expect(lock.touch()).toBe(true);
+    c.ms += 5 * 60_000;
+    held = false;
+    lock.holdChanged();
+    c.ms += 59_000;
+    t.fireAll();
+    expect(lock.check()).toBe(false);
+    c.ms += 1_000;
+    t.fireAll();
+    expect(onLock).toHaveBeenCalledTimes(1);
+  });
+
+  it('no hold given: locks at the TTL as before', () => {
+    const { c, now } = clock();
+    const onLock = vi.fn();
+    const lock = createIdleLock({ ttlMs: 60_000, now, timers: manualTimers().timers, onLock, held: () => false });
+    c.ms += 60_000;
+    expect(lock.check()).toBe(true);
+  });
+});

@@ -86,6 +86,28 @@ describe('owner app shell', () => {
     expect(branches[1]?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  // ⚠️ 01b v1.15 R4-2 (owner 2026-11-29 QA-R4, UX-13): a still-valid remembered branch → no "Which branch?" after sign-in
+  for (const [stored, picker] of [['B2', false], ['B9', true]] as const) {
+    it(`[01b v1.15 R4-2] remembered branch ${stored} (${picker ? 'no longer allowed: the picker' : 'still allowed: straight to Floors'})`, async () => {
+      localStorage.setItem('owner_branch_id', stored);
+      const fetchFn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+        url === '/v1/auth/login'
+          ? json(200, { data: { access_token: 'A1', access_expires_at: 1, refresh_token: 'R1', refresh_expires_at: 2, user: { user_id: 'U1', display_name: 'Owner', tenant_id: 'T1', allowed_branch_ids: ['B1', 'B2'] } } })
+          : json(500, { error: { code: 'INTERNAL_ERROR', message: 'x', details: {}, request_id: 'R' } }),
+      );
+      const api = createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} });
+      act(() => root.render(<App api={api} />));
+      await submitLogin('o@example.com', 'password1');
+      if (picker) {
+        expect(container.textContent).toContain(t('owner.branch_title'));
+        expect(window.location.hash).toBe('#/');
+      } else {
+        expect(container.textContent).not.toContain(t('owner.branch_title'));
+        expect(window.location.hash).toBe('#/floors');
+      }
+    });
+  }
+
   it('[01a §8.1] a failed login shows errors.LOGIN_INVALID text', async () => {
     const fetchFn = vi.fn(async () =>
       json(401, { error: { code: 'LOGIN_INVALID', message: 'x', details: {}, request_id: 'R1' } }),

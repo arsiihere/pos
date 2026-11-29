@@ -166,6 +166,35 @@ describe('frames (§6.19) and the requester result (01d my-requests)', () => {
   });
 });
 
+// ⚠️ 02b v1.0.34 QR4-1, 03b v1.0.22 P4-4 (owner 2026-11-29 QA-R4, BUG-1): a day close ends every open request — the
+// waiting cards go live, without a reload
+describe('[02b v1.0.34 QR4-1; QA-R4 BUG-1] the day-close cancel applies live', () => {
+  it('BusinessDayClosed: my waiting card and one the open-orders read reported both go', async () => {
+    const { store, event } = setup(async () => ok({ alert_id: 'AL1', is_requester: true }));
+    await store.ask('O1', 900);
+    store.seed([{ order_id: 'O2', bill: { state: 'due', due_minor: 500 }, unpaid_handover_pending: true }]);
+    expect(store.stateOf('O2')).toMatchObject({ kind: 'waiting', from_hub: true });
+    const v = store.version();
+    event('BusinessDayClosed', { business_date: '2026-11-29', closed_at: 1 });
+    expect(store.stateOf('O1')).toBeNull();
+    expect(store.stateOf('O2')).toBeNull();
+    expect(store.version()).toBeGreaterThan(v);
+  });
+  it("closed(alert_id): my-requests is read — closed (day close) → the card goes, rejected → \"Manager said no\"; another card stays", async () => {
+    let n = 0;
+    const { store, setRequests } = setup(async () => ok({ alert_id: `AL${++n}`, is_requester: true }));
+    await store.ask('O1', 900);
+    await store.ask('O2', 500);
+    await store.ask('O3', 500);
+    setRequests([myRow('AL1', 'closed'), myRow('AL2', 'pending'), myRow('AL3', 'rejected')]);
+    store.closed('AL1');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(store.stateOf('O1')).toBeNull();
+    expect(store.stateOf('O2')).toMatchObject({ kind: 'waiting', alert_id: 'AL2' });
+    expect(store.stateOf('O3')).toEqual({ kind: 'rejected', alert_id: 'AL3' });
+  });
+});
+
 describe('[01d v1.3.7 To 02b R3-M-3; 02b §3.7a] the requester card: one string per state', () => {
   it('mine → "Waiting for a manager…"; mine + ask_in_person → only "Waiting — find a manager"; another\'s → "Already waiting for a manager"; rejected → "Manager said no"', () => {
     expect(statusOf({ kind: 'waiting', alert_id: 'A', mine: true, ask_in_person: false })).toEqual({ text: 'Waiting for a manager…', sub: null });

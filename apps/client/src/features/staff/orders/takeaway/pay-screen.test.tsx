@@ -151,7 +151,7 @@ describe('[02b-TK C3-1] Send & pay / Send · pay later', () => {
     const m = h.render();
     await flush();
     const tile = m.container.querySelector('.tk-rt--due')!;
-    expect(tile.querySelector('.tk-rt__who')?.textContent).toBe('Rs 1,190');
+    expect(tile.querySelector('.tk-rt__who .money')?.textContent).toBe('Rs 1,190');
     m.click(m.button('Take payment', tile));
     await flush();
     expect(m.container.querySelector('.cart .tk-paypanel')).not.toBeNull();

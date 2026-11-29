@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
+import { tryReadJson, writeJsonAtomic } from './ipc';
 import { renderText, type Doc } from '@pos/domain';
 import { draftOf, ShiftClosed, ShiftCountSkipped, SnapshotBillingSchema, type BranchConfig, type ConfigItem } from '@pos/events';
 import { hubBilling } from '../../hub/src/billing/defaults';
@@ -6,7 +7,7 @@ import { branchConfig } from '../../hub/src/sync/branch-config-holder';
 import { configPoller } from '../../hub/src/sync/config-poller';
 import type { StubConfigCloud } from '../../hub/test/helpers/stub-config-cloud';
 import type { EngineState } from '@pos/engine';
-import { fireLines, pairPassTablet } from '../../hub/test/kds/fixtures';
+import { append, fireLines, pairPassTablet } from '../../hub/test/kds/fixtures';
 import { appendDeviceProfile, pairDevice, type TestHub } from '../../hub/test/helpers/test-hub';
 import { openSeating } from '../../hub/test/orders/fixtures';
 
@@ -21,7 +22,8 @@ import { openSeating } from '../../hub/test/orders/fixtures';
 export const T1_PROJECTS = ['kiosk', 'tablet-landscape'] as const;
 const T1_LANGS = ['en', 'ur'] as const;
 /** the journeys that need a point of their own */
-export const T1_FLOWS = ['bag', 'route', 'amber', 'unpaid', 'close'] as const;
+// ⚠️ QA-R4 (02b v1.0.34 QR4-T9, 03b v1.0.22 P4-T2): + 'idle', the Pass idle hold's point
+export const T1_FLOWS = ['bag', 'route', 'amber', 'unpaid', 'close', 'idle'] as const;
 export type T1Flow = (typeof T1_FLOWS)[number];
 
 export const t1Key = (flow: T1Flow, project: string, lang: string): string => `${flow}-${project}-${lang}`;
@@ -130,6 +132,18 @@ export type T1Request =
   | { kind: 'seat'; table_id: string; seating_id: string; holder: string }
   /** the station's unfired live lines get a real FireDispatched (the fixed clock has no fires tick); `except` stay held */
   | { kind: 'fire'; station: string; except?: string[] }
+  /**
+   * QA round 4 A-2 (owner 2026-11-29 QA-R4): the station's leftover Now — every fired line still waiting or cooking —
+   * started and done at the hub's time (ItemStarted / ItemDone, no clock move), so lines an earlier spec or the other
+   * viewport project left on the station never fill it before a pull (`kitchenPull`, Give me more)
+   */
+  | { kind: 'clearStation'; station: string; keepNewest?: number }
+  /** ⚠️ QA-R4 (03b v1.0.22 P4-T2): the device's open staff session gets this idle time (the e2e roles have 60 min) */
+  | { kind: 'sessionIdle'; device_id: string; ms: number }
+  /** ⚠️ QA-R4: the device's newest staff session — ended or not, and why */
+  | { kind: 'sessionOf'; device_id: string }
+  /** the engine's view of a line (a failed pull explains itself) */
+  | { kind: 'lineInfo'; order_item_id: string }
   | { kind: 'orderTypes'; points: Record<string, Array<'dine_in' | 'takeaway' | 'parking'> | null> }
   /** ⚠️ 02b-TK L-CLIENT-5 (03a PK-1, PK-5): the engine's current plan of an order (t1-support `hubPlan`) */
   | { kind: 'plan'; order_id: string }
@@ -207,6 +221,40 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
         if (ids.length > 0) fireLines(hub, req.station, ids);
         return { fired: ids };
       }
+      case 'clearStation': {
+        // every live line on the station — fired or still planned (a planned one holds a booking the pull must not
+        // cross, and the pinned clock never fires it) — except the lines of the `keepNewest` newest orders (the test's
+        // own order, placed just before its pull)
+        const state = hub.deps.state.get() as EngineState;
+        const orders = Object.keys(state.orders);
+        const keep = new Set(orders.slice(orders.length - (req.keepNewest ?? 0)));
+        const left = Object.values(state.lines).filter((l) => l.station_id === req.station && (l.stage === 'added' || l.stage === 'cooking') && !keep.has(l.order_id));
+        const unfired = left.filter((l) => l.fired_at === null).map((l) => l.order_item_id);
+        if (unfired.length > 0) fireLines(hub, req.station, unfired);
+        const at = hub.clock.branchNow();
+        for (const l of left) {
+          const drafts = [];
+          if (l.stage === 'added') drafts.push({ stream_type: 'order' as const, stream_id: l.order_id, event_type: 'ItemStarted', payload: { order_item_id: l.order_item_id, started_at: at, source: 'tap' } });
+          drafts.push({ stream_type: 'order' as const, stream_id: l.order_id, event_type: 'ItemDone', payload: { order_item_id: l.order_item_id, done_at: at, source: 'tap' } });
+          append(hub, drafts, { advanceMs: 0, actor: null, device: 'hub' });
+        }
+        return { cleared: left.map((l) => l.order_item_id) };
+      }
+      case 'sessionIdle': {
+        const n = hub.deps.db.prepare(`UPDATE staff_sessions SET idle_ttl_ms = ? WHERE device_id = ? AND ended_at IS NULL AND kind = 'staff'`).run(req.ms, req.device_id).changes;
+        return { changed: n };
+      }
+      case 'sessionOf': {
+        const row = hub.deps.db.prepare(`SELECT ended_at, end_reason FROM staff_sessions WHERE device_id = ? AND kind = 'staff' ORDER BY started_at DESC LIMIT 1`).get(req.device_id) as { ended_at: number | null; end_reason: string | null } | undefined;
+        return row ?? { ended_at: null, end_reason: 'none' };
+      }
+      case 'lineInfo': {
+        const state = hub.deps.state.get() as EngineState;
+        const l = state.lines[req.order_item_id];
+        if (l === undefined) return { missing: true, now: hub.clock.branchNow() };
+        const o = state.orders[l.order_id];
+        return { now: hub.clock.branchNow(), stage: l.stage, fired_at: l.fired_at, fire_ms: l.fire_ms, deadline_ms: l.deadline_ms, max_early_ms: l.max_early_ms, booked: l.booked, awaiting: o?.awaiting ?? null, station: l.station_id };
+      }
       case 'jobsMark':
         return { mark: (hub.deps.db.prepare('SELECT COALESCE(MAX(rowid), 0) FROM print_jobs').pluck().get() as number) };
       case 'jobs': {
@@ -269,12 +317,14 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
   };
   const timer = setInterval(() => {
     if (busy || !existsSync(request)) return;
-    busy = true;
-    const req = JSON.parse(readFileSync(request, 'utf8')) as T1Request & { id: string };
+    // QA-R4 A-1: a request file not yet whole waits for the next tick
+    const req = tryReadJson<T1Request & { id: string }>(request);
+    if (req === undefined) return;
     rmSync(request, { force: true });
+    busy = true;
     void run(req)
       .catch((error: unknown) => ({ error: String(error) }))
-      .then((res) => writeFileSync(`${base}.t1-${req.id}.json`, JSON.stringify(res)))
+      .then((res) => writeJsonAtomic(`${base}.t1-${req.id}.json`, res))
       .finally(() => (busy = false));
   }, 100);
   return () => {

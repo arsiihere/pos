@@ -1652,6 +1652,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'q.part': 'کچھ دیا · باقی',
   'q.paid': 'ادا',
   'q.due': 'باقی',
+  // ⚠️ 02b v1.0.34 QR4-6 (QA-R4 UX-12)
+  'billing.dayclose.due': 'باقی',
+  'billing.dayclose.udhaar': 'ادھار',
   'q.held': 'ہولڈ',
   'q.all': 'سب آرڈر',
   'q.empty_t': 'ابھی کوئی ٹیک اوے آرڈر نہیں',

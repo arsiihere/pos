@@ -285,6 +285,39 @@ describe('[05 §8, §6.24] unbilled orders and Carry over (frames DayCloseUnbill
     expect(navigate).toHaveBeenCalledWith('/bill?order_id=O3');
   });
 
+  // ⚠️ 02b v1.0.34 QR4-6 (owner 2026-11-29 QA-R4, UX-12): each not-paid row says who (masked), Due / Udhaar, and a
+  // carried bill's date — from the page's token book and one open-orders read
+  for (const contact of [false, true]) {
+    it(`[02b v1.0.34 QR4-6] a not-paid row: name ${contact ? 'shown (view-customer-contact)' : 'masked'}, Udhaar for a handed-over bill, Due otherwise, "from" a carried date`, async () => {
+      const s = setup({ answers: [UNBILLED], ...(contact ? { grants: { 'view-customer-contact': { grant: 'allowed', scope: 'branch' } } } : {}) });
+      const order = (order_id: string, token: number, customer_name: string) => ({ order_id, order_type: 'takeaway', table_key: `tk:${token}`, business_date: '2026-11-19', token, placed_by: 'S1', placed_at: AT(20, 0), cancelled: false, billed: false, customer_name, phone: null, lines: [] });
+      s.shell.live.frame({ type: 'catch_up', as_of_seq: 1, state: { orders: { orders: [order('O2', 15, 'Ali'), order('O3', 16, 'Bilal')], zone_stock: [] } } } as never);
+      (s.shell.api as unknown as { query: (p: string) => Promise<Answer> }).query = async (path: string) =>
+        path.startsWith('/queries/open-orders')
+          ? {
+              ok: true,
+              data: {
+                orders: [
+                  { order_id: 'O2', handed: { n: 2, m: 2 }, bill: { state: 'due', due_minor: 64_000 }, from_date: null },
+                  { order_id: 'O3', handed: { n: 0, m: 1 }, bill: { state: 'due', due_minor: 726_000 }, from_date: '2026-11-18' },
+                ],
+              },
+            }
+          : { ok: false, error: { kind: 'network' } };
+      const v = await show(s);
+      await close(v);
+      await flush(4);
+      const rows = [...v.container.querySelectorAll('.b5-br')];
+      const facts = (i: number) => rows[i]!.querySelector('[data-row-facts]')?.textContent ?? '';
+      expect(facts(1)).toContain(contact ? 'Ali' : 'A•••');
+      expect(facts(1)).toContain('Udhaar');
+      expect(facts(2)).toContain(contact ? 'Bilal' : 'B•••');
+      expect(facts(2)).toContain('Due');
+      expect(facts(2)).toContain('from 18 Nov');
+      expect(facts(0)).toBe(''); // a dine-in row the reads know nothing of: no facts
+    });
+  }
+
   it('[05 v1.0.37 §8, #63g client; QA-R2 BUG-11] the tick shows ✓ only while aria-pressed is true — no mark on an unticked row', async () => {
     const v = await show(setup({ answers: [UNBILLED] }));
     await close(v);
