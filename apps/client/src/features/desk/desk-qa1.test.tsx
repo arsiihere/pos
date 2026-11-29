@@ -145,3 +145,50 @@ describe('[05 v1.0.47 QA-2, F37] a reopened bill whose due is Rs 0 closes with C
     expect($$('.dk-row .dk-id').map((x) => x.textContent)).not.toContain('T7');
   });
 });
+
+describe('[05 v1.0.47 QA-21, F2] tiles, "Say this amount" and the total show the figure the hub sends — the figure sent', () => {
+  /** the bill view with the hub's per-mode totals replaced (R-Q1: whole rupees; an older hub: paisa) */
+  const withTotals = (data: ReturnType<typeof createFixtureDesk>, id: string, totals: Record<string, number>) => {
+    const real = data.bill.bind(data);
+    const fix = <T,>(r: T): T => {
+      const x = r as unknown as { ok: boolean; data: { identifier: string; totals_by_mode: Array<{ mode_id: string; total_minor: number }> } };
+      if (x.ok && x.data.identifier === id) x.data.totals_by_mode = x.data.totals_by_mode.map((t) => (totals[t.mode_id] !== undefined ? { ...t, total_minor: totals[t.mode_id]! } : t));
+      return r;
+    };
+    data.bill = async (ref) => fix(await real(ref));
+    const realAdd = data.addPayment.bind(data);
+    // the fixture holds the amount to its own due: accept the hub figure this test set
+    data.addPayment = async (p) => realAdd({ ...p, expected_due_minor: p.mode_id in totals ? -1 : p.expected_due_minor }).then((r) => (r.ok || totals[p.mode_id] === undefined ? r : { ok: true as const, data: { bill_id: 'x', payment_id: 'p', split_no: 1, totals: { as_paid: { subtotal_minor: 0, discount_minor: 0, service_charge_minor: 0, taxes: [], rounding_minor: 0, total_minor: p.amount_minor } }, balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 0, change_due_minor: 0 } }));
+  };
+
+  it('T2 by card: the hub’s whole-rupee Rs 3,812 on the tile, To pay and the total; AddPayment sends 381,200', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    withTotals(data, 'T7', { card: 381_200, easypaisa: 381_200, jazzcash: 381_200, bank_raast: 381_200, cash: 421_100 });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    expect($$('.dk-method').map((b) => b.querySelector('.money')!.textContent)).toEqual(['Rs 4,211', 'Rs 3,812', 'Rs 3,812']);
+    await press('*');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 3,812');
+    expect($('.dk-tot__r--big .money')!.textContent).toBe('Rs 3,812');
+    for (const k of 'QA1234') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect(adds(data).at(-1)).toMatchObject({ amount_minor: 381_200 });
+  });
+
+  it('a hub that still sends paisa (3,811.50): the screen shows Rs 3,811.50 — never a rounded figure while another is sent', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    withTotals(data, 'T7', { card: 381_150, easypaisa: 381_150, jazzcash: 381_150, bank_raast: 381_150 });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await press('*');
+    expect($$('.dk-method')[1]!.querySelector('.money')!.textContent).toBe('Rs 3,811.50');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 3,811.50');
+    for (const k of 'QA1234') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect(adds(data).at(-1)).toMatchObject({ amount_minor: 381_150 });
+  });
+});
