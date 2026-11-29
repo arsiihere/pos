@@ -1698,6 +1698,8 @@ export const en = {
   'alerts.kind_fallback': 'request',
   'alerts.table': 'T{code}',
   'alerts.amount': 'Rs {amount}',
+  // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, lane D1): the discount request card
+  'alert.details.discount_of_total': 'Rs {amount} off Rs {total} ({percent}%)',
   'alerts.minutes_late': '≈ {n} min late', // 03a §3.8 slip_warning card, AD-37 (3): minutes against the engine target
   'alerts.months': 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec',
   // 01d design hand-off CHANGES §5

@@ -89,9 +89,17 @@ export const AlertDetailsBaseV3 = AlertDetailsBaseV2.extend({
   problem: z.string().max(40).optional(),
 });
 // ⚠️ Changed by 04 (row D-3, 01d v1.2.5): + disposition (an i18n label key, ≤ 60) for 04's void_approval card.
-// Kinds use AlertDetailsBase.pick(...).
-export const AlertDetailsBase = AlertDetailsBaseV3.extend({
+// ⚠️ Changed by 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): frozen as V4, so AlertRaised v4 – v6 keep the shape they were
+// stored with (F D46).
+export const AlertDetailsBaseV4 = AlertDetailsBaseV3.extend({
   disposition: z.string().max(60).optional(),
+});
+// ⚠️ Changed by 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, owner R5): + total (the bill total the request is about, minor)
+// and percent_bp (0 … 10 000) for 05's discount card "Rs {amount} off Rs {total} ({percent}%)"; AlertRaised v7.
+// Kinds use AlertDetailsBase.pick(...).
+export const AlertDetailsBase = AlertDetailsBaseV4.extend({
+  total: int.min(0).optional(), // minor units, D47
+  percent_bp: int.min(0).max(10_000).optional(),
 });
 export type AlertDetails = z.infer<typeof AlertDetailsBase>;
 

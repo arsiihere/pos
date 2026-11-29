@@ -161,6 +161,14 @@ export type FiscalOutboxStuckValues = z.infer<typeof FiscalOutboxStuckValues>;
 export const BillRequestDetails = AlertDetailsBase.pick({ amount: true, reason: true, identifier: true });
 export type BillRequestDetails = z.infer<typeof BillRequestDetails>;
 
+/**
+ * ⚠️ 05 v1.0.41 DB-7 (owner R5; 01d v1.3.13 DN-4): the `discount` card adds `total` (the bill total before the discount
+ * at the current class, minor) and `percent_bp` (round_half_up(discount × 10 000 / total); the asked percent for a
+ * percent discount). `amount` stays the discount in minor.
+ */
+export const DiscountRequestDetails = AlertDetailsBase.pick({ amount: true, reason: true, identifier: true, total: true, percent_bp: true });
+export type DiscountRequestDetails = z.infer<typeof DiscountRequestDetails>;
+
 /** §3.14: `shift_variance` → `{ amount: variance_minor }`. */
 export const ShiftVarianceDetails = AlertDetailsBase.pick({ amount: true });
 export type ShiftVarianceDetails = z.infer<typeof ShiftVarianceDetails>;
@@ -171,7 +179,7 @@ export type FiscalOutboxStuckDetails = z.infer<typeof FiscalOutboxStuckDetails>;
 
 /** Values and details per request kind (the seam's types). */
 export interface BillRequestKindTypes {
-  discount: { values: DiscountValues; details: BillRequestDetails };
+  discount: { values: DiscountValues; details: DiscountRequestDetails }; // ⚠️ 05 v1.0.41 DB-7
   remove_service_charge: { values: RemoveServiceChargeValues; details: BillRequestDetails };
   reopen_bill: { values: ReopenBillValues; details: BillRequestDetails };
   remove_comp: { values: RemoveCompValues; details: BillRequestDetails };

@@ -35,6 +35,7 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
+import { DEFAULT_ROLES } from '../../../cloud/src/modules/staff-roles/default-roles';
 import { answer, appendOrder, billingDirectory, FX, openSeating, post, raiseVoid, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
@@ -588,7 +589,8 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     const p = raisedOf(alert_id);
     expect(p).toMatchObject({ kind: 'discount', subject_stream_id: bill_id, dedupe_key: `discount:${bill_id}`, requester_staff_id: STAFF.cashier });
     expect(p.values).toEqual({ bill_id, kind: 'percent', value: 1_000, reason_code: 'other', note_id: p.values.note_id, has_note: true });
-    expect(p.details).toEqual({ amount: 20_000, reason: 'other', identifier: 'T4' });
+    // ⚠️ 05 v1.0.41 DB-7: + total (2 × 1 000.00 + 16 % = 2 320.00 before the discount) and percent_bp (the asked 10 %)
+    expect(p.details).toEqual({ amount: 20_000, total: 232_000, percent_bp: 1_000, reason: 'other', identifier: 'T4' });
     expect(textOf(p.values.note_id as string)).toBe('Regular since 2019');
     expect(JSON.stringify(eventsOf('AlertRaised'))).not.toContain('2019');
     expect(discountJson(bill_id)).toBeNull();
@@ -597,6 +599,28 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     // §3.3 rule 4 / R-29: the close would be refused DISCOUNT_PENDING (the close itself is task 17)
     expect(v.blocks).toContainEqual({ reason: 'discount_pending', split_no: null, details: { alert_id } });
     expect(v.totals_default.discount_minor).toBe(0);
+  });
+
+  it('[05 v1.0.41 DB-7 #65r] an amount discount: details total = the bill total before it, percent_bp = round_half_up(amount × 10 000 / total); the card survives the append', async () => {
+    await start();
+    const { bill_id, alert_id } = await asked({ kind: 'amount', value: 20_000 });
+    const p = raisedOf(alert_id);
+    // 20 000 × 10 000 / 232 000 = 862.07 → 862
+    expect(p.details).toEqual({ amount: 20_000, total: 232_000, percent_bp: 862, reason: 'regular_customer', identifier: 'T4' });
+    expect(eventsOf('AlertRaised').find((e) => e.payload.alert_id === alert_id)!.schema_version).toBe(7); // 01d DN-4
+    const row = hub.deps.db.prepare('SELECT details_json FROM alerts WHERE alert_id = ?').get(alert_id) as { details_json: string };
+    expect(JSON.parse(row.details_json)).toMatchObject({ total: 232_000, percent_bp: 862 });
+    expect(discountJson(bill_id)).toBeNull();
+  });
+
+  it('[05 v1.0.41 DB-7, G-9 closed] the seeded Cashier keeps apply-discount requires_approval (no auto limit): every Cashier ApplyDiscount asks', async () => {
+    const seed = DEFAULT_ROLES.find((r) => r.default_key === 'cashier')!.grants.filter((g) => g.permission === 'apply-discount');
+    expect(seed).toEqual([{ permission: 'apply-discount', grant_type: 'requires_approval', approver_key: 'manager' }]);
+    await start();
+    // the smallest discount there is still raises the request
+    const { alert_id, reply } = await asked({ kind: 'amount', value: 100 });
+    expect(reply.events.map((e) => e.event_type)).not.toContain('DiscountApplied');
+    expect(raisedOf(alert_id).kind).toBe('discount');
   });
 
   it('[05 #17] approve through AnswerRequest (Manager PIN): DiscountApplied { alert_id, requester = Cashier, approver = answerer, amount at apply, note_id }', async () => {
