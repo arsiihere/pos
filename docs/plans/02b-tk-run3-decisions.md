@@ -189,3 +189,12 @@ Owner rulings "owner 2026-11-29 DESK-BUILD" for the cash-desk **backend** build 
 - **DB-12:** the return is two steps — the approval issues the credit note; the cashier then records the money given back (`RecordReturnRefund`) from their own shift, so a card / wallet reversal can carry its reference. The bill stays CLOSED.
 - **DB-14:** the bill code is derived from the seating / root-order id (no new table): `POSB:S…` / `POSB:K…`.
 - **DB-15:** flag thresholds are constants for now (3 reopens, 10× tender, the DG-8 largest note).
+
+**Lead answers to the build decisions (2026-11-29, binding; 05 v1.0.41 DB-25 – DB-31):**
+
+1. Reopen after a return: returned units stay out — shown struck, not billable, not voidable; a reopen never brings them back (DB-25).
+2. Two digital methods with different rates: the invoice-tax projection is keyed per payment mode; migration 0033 (DB-26).
+3. The tax rate is frozen on each payment; a rate change affects only later payments (DB-27).
+4. Unverified wallet payments warn, never block, carry to the next day. Card settlement IS a day-close blocker for every active machine; a difference needs a reason, not zero. "Not received" raises the reopen request with reason `payment_not_received` (DB-28).
+5. Golden rule "date and time when they fit" confirmed; goldens fixed on `origin/lane-05-desk/design` @ `9dc3139d` (DB-29).
+6. `VALIDATION_FAILED` is 400; the cash drop is its own event `PettyCashDropped` (DB-30).
