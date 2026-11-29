@@ -6,6 +6,8 @@ import { Chip, Ico, Tm, off } from '../parts';
 import type { PhoneVerifyApi } from '../data/devices-types';
 import type { ToVerifyRow } from '../data/types';
 import { PhoneTop } from './PhoneApprovals';
+import { NotReceivedDialog } from '../manager/parts';
+import type { NotReceivedReason } from '../../billing/contracts';
 import './styles';
 import { plateOf } from '../Rail';
 
@@ -51,10 +53,17 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
     setRows(all.filter((x) => x.state === 'unverified').sort((a, b) => b.recorded_at - a.recorded_at));
   }, [api]);
   useEffect(() => void load(), [load]);
-  const answer = async (row: ToVerifyRow, outcome: 'verified' | 'flagged') => {
+  // ⚠️ 05 v1.0.47 QA-25 (F48): Not received asks first (reason chips + note), as on the manager screen
+  const [asking, setAsking] = useState<ToVerifyRow | null>(null);
+  const answer = async (row: ToVerifyRow, outcome: { outcome: 'verified' } | { outcome: 'not_received'; reason_code: NotReceivedReason; note: string }) => {
     if (busy !== null || !p.online) return;
     setBusy(row.payment_id);
-    const r = await api.verifyPayment({ payment_id: row.payment_id, outcome });
+    const r = await api.verifyPayment(
+      outcome.outcome === 'verified'
+        ? { payment_id: row.payment_id, outcome: 'verified' }
+        : { payment_id: row.payment_id, outcome: 'not_received', reason_code: outcome.reason_code, ...(outcome.note === '' ? {} : { note: outcome.note }) },
+    );
+    setAsking(null);
     if (!r.ok)
       p.toast({
         text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : `${dt('pay.err.title')}`,
@@ -114,10 +123,10 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
               {r.reference}
             </span>
             <div className="ph-acts">
-              <button type="button" className="tk-btn" {...off(offNow)} onClick={() => void answer(r, 'flagged')}>
+              <button type="button" className="tk-btn" {...off(offNow)} onClick={() => !offNow && setAsking(r)}>
                 {dt('ver.not_btn')}
               </button>
-              <button type="button" className="tk-btn tk-btn--ok" {...off(offNow)} onClick={() => void answer(r, 'verified')}>
+              <button type="button" className="tk-btn tk-btn--ok" {...off(offNow)} onClick={() => void answer(r, { outcome: 'verified' })}>
                 <Ico n="check" />
                 {dt('ver.tick')}
               </button>
@@ -125,6 +134,15 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
           </div>
         ))}
       </div>
+      {asking !== null && (
+        <NotReceivedDialog
+          wallet={walletText(asking)}
+          amount_minor={asking.amount_minor}
+          online={p.online}
+          onCancel={() => setAsking(null)}
+          onConfirm={(reason_code, note) => answer(asking, { outcome: 'not_received', reason_code, note })}
+        />
+      )}
     </div>
   );
 }

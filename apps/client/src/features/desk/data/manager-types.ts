@@ -1,5 +1,5 @@
 import type { HubResult } from '../../../api/hub-admin';
-import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, RecordCardSettlementResult } from '../../billing/contracts';
+import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -61,7 +61,8 @@ export interface TodayView {
   reopens: { count: number; value_minor: number };
   petty: { count: number; value_minor: number };
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null }>;
-  fiscal: { acked: number; pending: number; rejected: number };
+  /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
+  fiscal: { acked: number; pending: number; rejected: number; not_required: number };
 }
 
 /** §6.26 Z list row as Closed days shows it */
@@ -81,7 +82,8 @@ export interface ClosedDayRow {
 }
 
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'service' | 'diff' | 'drawer' | 'return' | 'advance';
+/** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance';
 export interface TrailRow {
   id: string;
   at: number;
@@ -91,7 +93,8 @@ export interface TrailRow {
   amount_minor: number | null;
   /** a desk string key of the reason (reason chips), else the text as given */
   reason: string;
-  /** `device` null ("—"): the audit log carries the device id only, never its name */
+  /** ⚠️ 05 v1.0.47 QA-12 (F17): `asked.device` = the audit row's `device_name` (the device the act was recorded on);
+   *  `approved.device` null ("—"): the audit row names one device only */
   asked: { name: string; device: string | null };
   approved: { name: string; device: string | null } | null;
 }
@@ -99,7 +102,11 @@ export interface TrailRow {
 /** G-5: every day-close guard at once (read-only) */
 export interface DayCheck {
   voids: { count: number; rows: Array<{ identifier: string; item: string; requester_name: string }> };
-  shifts: Array<{ shift_id: string; staff_name: string; opened_at: number | null; is_drawer: boolean }>;
+  /**
+   * ⚠️ 05 v1.0.47 QA-3 (F39): the day's open shifts from the hub (the X's shifts not counted and not skipped; the
+   * X names no shift id: `shift_id` null until a 409 DAY_CLOSE_BLOCKED `shift_open` gives the hub's own list)
+   */
+  shifts: Array<{ shift_id: string | null; staff_name: string; opened_at: number | null; is_drawer: boolean }>;
   diffs: Array<{ shift_id: string; staff_name: string; amount_minor: number; reason: DiffReason | null }>;
   /**
    * bills still needing money. `confirmed` = the hub's own day-close list (409 DAY_CLOSE_BLOCKED `unbilled_orders`,
@@ -112,6 +119,8 @@ export interface DayCheck {
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
   verify: { count: number; amount_minor: number };
   fiscal_pending: number;
+  /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
+  fiscal_not_needed?: boolean;
 }
 
 /** the 01d requests a manager answers (on their own phone), as Manager home lists them */
@@ -135,7 +144,8 @@ export interface ManagerData {
   printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
   /** DB-4 */
   toVerify(state: 'unverified' | 'all'): Promise<HubResult<ToVerifyRow[]>>;
-  verifyPayment(p: { payment_id: string; outcome: 'verified' | 'flagged' }): Promise<HubResult<{ changed: boolean }>>;
+  /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, QA-25): Not received = `not_received` with its reason (+ note); the hub reopens the bill */
+  verifyPayment(p: { payment_id: string; outcome: 'verified' } | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }): Promise<HubResult<{ changed: boolean }>>;
   /** G-4 */
   moneyTrail(): Promise<HubResult<TrailRow[]>>;
   /** DB-15 */

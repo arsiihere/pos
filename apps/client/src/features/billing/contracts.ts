@@ -659,10 +659,24 @@ export interface ToVerifyRow {
   at: number | null;
 }
 
+/** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F27 / F28): why a wallet payment was not received (the confirm's reason chips) */
+export const NOT_RECEIVED_REASONS = ['not_in_account', 'wrong_amount', 'other'] as const;
+export type NotReceivedReason = (typeof NOT_RECEIVED_REASONS)[number];
+
+/**
+ * DB-4 `VerifyPayment` payload. ⚠️ 05 v1.0.47 R-Q4 (QA-6): "Not received" is `outcome: 'not_received'` with its
+ * required `reason_code` (+ an optional note); the hub removes the payment, reopens the bill to To pay and writes the
+ * trail row `payment_not_received`. `flagged` is the DB-4 answer it replaces (kept for an older hub's type only).
+ */
+export type VerifyPaymentPayload =
+  | { payment_id: string; outcome: 'verified'; note?: string }
+  | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }
+  | { payment_id: string; outcome: 'flagged'; note?: string };
+
 /** DB-4 `VerifyPayment` result (`changed: false` = the same answer again, nothing written). */
 export interface VerifyPaymentResult {
   payment_id: string;
-  outcome: 'verified' | 'flagged';
+  outcome: 'verified' | 'flagged' | 'not_received';
   changed: boolean;
 }
 
@@ -670,6 +684,8 @@ export interface VerifyPaymentResult {
 export interface CardSettlementRow {
   machine_id: string;
   name: string;
+  /** ⚠️ 05 v1.0.47 QA-4 (F40): the machine's name on every row (additive; `name` is the older field) */
+  machine_name?: string;
   pos_total_minor: number;
   machine_total_minor: number | null;
   difference_minor: number | null;

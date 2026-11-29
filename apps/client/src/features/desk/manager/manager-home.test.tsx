@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
@@ -46,7 +47,7 @@ describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
   it('the tools in the frame order with their chips; each opens its screen', async () => {
     await home();
     expect($$('.dk-tool b').map((b) => b.textContent)).toEqual(['Today so far', 'Money trail', 'Shifts', 'Closed days', 'To verify', 'Activity log']);
-    expect($$('.dk-tool')[1]!.querySelector('.tk-chip')!.textContent).toBe('7');
+    expect($$('.dk-tool')[1]!.querySelector('.tk-chip')!.textContent).toBe('9'); // ⚠️ 05 v1.0.47 F19: today's trail rows (was the 7 discounts)
     expect($$('.dk-tool')[2]!.textContent).toContain('1 open · close someone’s shift');
     expect($$('.dk-tool')[4]!.querySelector('.tk-chip')!.textContent).toBe('4');
     const paths = [];
@@ -68,6 +69,25 @@ describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
     expect($('.dk-card h2')!.textContent).toBe('Requests2');
     expect(rows[0]!.textContent).toBe('Discount on Table 7 · Regular customer· 10% of Rs 6,624 · Sana · 2:07 PMRs 571');
     expect(rows[1]!.textContent).toBe('Cash difference · Ali· 12:45 PM−Rs 550');
+    expect($('.dk-card .tk-hint')!.textContent).toBe('Approve on your own phone — this kiosk is shared, so it can’t approve money.');
+  });
+
+  it('[05 v1.0.47 QA-29, F19] the Money trail badge counts today’s trail rows (a void adds one), not the discounts', async () => {
+    const rows = await data.moneyTrail();
+    const one = rows.ok ? rows.data[3]! : null; // T2 void
+    await home({ data: { ...data, moneyTrail: async () => ({ ok: true, data: one === null ? [] : [one] }) } });
+    expect($$('.dk-tool')[1]!.querySelector('.tk-chip')!.textContent).toBe('1');
+    await home({ data: { ...data, moneyTrail: async () => ({ ok: true, data: [] }) } });
+    expect($$('.dk-tool')[1]!.querySelector('.tk-chip')!.textContent).toBe('0');
+  });
+
+  it('[05 v1.0.47 QA-28, F25] on a listed device (Imran’s own phone) no "this kiosk is shared" line: Answer opens the requests; a shared kiosk keeps the line', async () => {
+    await home({ shared: false, answerPath: '/approve' });
+    expect($('.dk-card .tk-hint')).toBeNull();
+    expect(m.text()).not.toContain('this kiosk is shared');
+    m.click(m.button('Answer'));
+    expect(nav).toHaveBeenLastCalledWith('/approve');
+    await home({ shared: true, answerPath: '/approve' });
     expect($('.dk-card .tk-hint')!.textContent).toBe('Approve on your own phone — this kiosk is shared, so it can’t approve money.');
   });
 
@@ -153,6 +173,38 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     expect(nav).toHaveBeenLastCalledWith('/trail');
     m.click(m.button('Manager tools'));
     expect(nav).toHaveBeenLastCalledWith('/manager');
+  });
+
+  it('[05 v1.0.47 QA-29, F12] Today so far refreshes on its own after a payment (a live bill frame), no navigating away', async () => {
+    let fire: () => void = () => undefined;
+    const live = vi.fn((cb: () => void) => ((fire = cb), () => undefined));
+    let bills = 16;
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, bills } } : r;
+    };
+    m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} live={live} />);
+    await flush(8);
+    expect($$('.dk-kpi')[1]!.textContent).toBe('Bills paid16');
+    bills = 17; // a bill paid on Counter 1
+    act(() => fire());
+    await flush(8);
+    expect($$('.dk-kpi')[1]!.textContent).toBe('Bills paid17');
+  });
+
+  it('[05 v1.0.47 QA-13, F42] PRA: a day PRA does not need reads "Not needed" (never "0 sent"); some not needed read "· n not needed"', async () => {
+    const real = data.today.bind(data);
+    let fiscal = { acked: 0, pending: 0, rejected: 0, not_required: 14 };
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, fiscal } } : r;
+    };
+    await today();
+    expect($$('.dk-card')[4]!.textContent).toBe('PRANot needed');
+    fiscal = { acked: 129, pending: 3, rejected: 0, not_required: 2 };
+    await today();
+    expect($$('.dk-card')[4]!.textContent).toBe('PRA129 sent · 3 waiting · 0 refused · 2 not needed');
   });
 
   it('offline: Print sends nothing (B12)', async () => {

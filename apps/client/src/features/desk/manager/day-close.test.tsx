@@ -115,6 +115,69 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(checks()[4]).toEqual(['ok', 'Card machine settlement', 'Card machine settlement']);
   });
 
+  it('[05 v1.0.47 QA-4, F40 F53] two machines: each row names its machine; POS 2,846 typed 2,846 = match; "2845.50" is refused on screen (never stripped to 284550)', async () => {
+    const base = await data.dayCheck();
+    const two: ManagerData = {
+      ...data,
+      dayCheck: async () =>
+        base.ok
+          ? {
+              ok: true,
+              data: {
+                ...base.data,
+                card: [
+                  { machine_id: 'CM1', name: 'Card machine', machine_name: 'Counter 1 machine', pos_total_minor: 284_600, machine_total_minor: null, difference_minor: null, flagged: false },
+                  { machine_id: 'CM2', name: 'Card machine', machine_name: 'Counter 2 machine', pos_total_minor: 284_600, machine_total_minor: null, difference_minor: null, flagged: false },
+                ],
+              },
+            }
+          : base,
+    };
+    await screen({ with: two });
+    const rows = $$('.dk-sub').filter((s) => s.textContent!.includes('POS card total'));
+    expect(rows.map((r) => r.querySelector('[data-machine]')!.textContent)).toEqual(['Counter 1 machine', 'Counter 2 machine']);
+    expect(rows[0]!.textContent).toContain('Counter 1 machine · POS card total Rs 2,846');
+    const input = rows[0]!.querySelector('input')!;
+    typeInto(input, '2845.50');
+    expect(input.value).toBe('2845.50'); // as typed, never stripped
+    expect(rows[0]!.querySelector('[data-whole-rupees]')!.textContent).toBe('Whole rupees only — no paisa');
+    expect(rows[0]!.querySelector('.tk-chip')).toBeNull(); // no "Extra Rs 281,705"
+    expect(rows[0]!.textContent).not.toContain('281,705');
+    m.key(input, 'Enter');
+    await flush(4);
+    expect(data.calls).toEqual([]);
+    typeInto(input, '2846');
+    expect(rows[0]!.querySelector('[data-whole-rupees]')).toBeNull();
+    expect(rows[0]!.querySelector('.tk-chip')).toBeNull(); // matches: no Short / Extra
+    m.key(input, 'Enter');
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { machine_id: 'CM1', machine_total_minor: 284_600 } }]);
+  });
+
+  it('[05 v1.0.47 QA-3, F39] two open shifts (Ali, Sana) from the hub: blocked with their names, never "All counted"', async () => {
+    const base = await data.dayCheck();
+    const open: ManagerData = {
+      ...data,
+      dayCheck: async () =>
+        base.ok
+          ? { ok: true, data: { ...base.data, shifts: [{ shift_id: null, staff_name: 'Ali', opened_at: null, is_drawer: false }, { shift_id: null, staff_name: 'Sana', opened_at: null, is_drawer: false }] } }
+          : base,
+    };
+    await screen({ with: open, meName: 'Imran' });
+    expect(checks()[1]).toEqual(['bad', 'Open shifts', '2 still open — each person counts their drawer']);
+    const sub = $$('.dk-sub').find((s) => s.textContent!.includes('Ali'))!;
+    expect([...sub.querySelectorAll(':scope > div')].map((d) => d.textContent)).toEqual(['Ali', 'Sana']);
+    expect(m.text()).not.toContain('All counted');
+  });
+
+  it('[05 v1.0.47 QA-13, F42] a day whose invoices PRA does not need: "Not needed", never "All sent" or "sending"', async () => {
+    data.setScenario('ready');
+    const base = await data.dayCheck();
+    await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, fiscal_pending: 0, fiscal_not_needed: true } } : base) } });
+    expect(checks()[6]).toEqual(['ok', 'PRA invoices', 'Not needed']);
+    expect(m.text()).not.toMatch(/All sent|sending/);
+  });
+
   it('[DB-28] the machine total matching the POS total records with no note field', async () => {
     await screen();
     const card = $$('.dk-sub').find((s) => s.textContent!.includes('POS card total'))!;

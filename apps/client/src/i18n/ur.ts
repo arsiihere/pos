@@ -2342,4 +2342,19 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.precheck.fiscal_not_ready': 'ٹیکس دفتر سے رابطہ تیار نہیں — مالک سے پوچھیں',
   'billing.phone_last4': '•••• {last4}',
   // ---- end lane B ----
+  // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): draft, see docs/plans/05-urdu-todo.md ----
+  'desk.nr.title': 'وصول نہیں ہوا — {wallet} سے {amount}؟',
+  'desk.nr.what': 'ادائیگی بل سے ہٹ جائے گی اور بل واپس "ادا کرنا ہے" میں چلا جائے گا۔',
+  'desk.nr.why': 'کیوں وصول نہیں ہوا؟',
+  'desk.nr.reason.not_in_account': 'اکاؤنٹ میں نہیں آیا',
+  'desk.nr.reason.wrong_amount': 'غلط رقم',
+  'desk.nr.reason.other': 'دیگر',
+  'desk.card.whole_rupees': 'صرف پورے روپے — پیسے نہیں',
+  'desk.fiscal.not_needed': 'ضرورت نہیں',
+  'desk.fiscal.not_needed_n': '{n} کی ضرورت نہیں',
+  'alert.petty_cash.advance_card': 'ایڈوانس · {name} · {amount}',
+  'alert.petty_cash.reason.advance': 'ایڈوانس',
+  'alerts.amount_short': 'کم {amount}',
+  'alerts.amount_over': 'زیادہ {amount}',
+  // ---- end 05 v1.0.47 QA1 ----
 };

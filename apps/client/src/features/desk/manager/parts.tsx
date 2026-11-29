@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import type { HubError } from '../../../api/hub-admin';
-import { t } from '../../../i18n';
+import { t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { NOT_RECEIVED_REASONS, type NotReceivedReason } from '../../billing/contracts';
 import { billingErrorKey } from '../../billing/errors';
-import { Ico, Tm } from '../parts';
+import { Ico, Tm, off } from '../parts';
 import { DtText, dt } from '../i18n';
-import { clockText } from '../format';
+import { clockText, money } from '../format';
 import type { HubResult } from '../data/types';
 import './styles';
 
@@ -76,4 +78,62 @@ export function printToast(r: HubResult<{ printed: boolean; printer_name: string
     return { text: closed ? t('billing.report.print_no_day') : errText(r.error), tone: 'warn' };
   }
   return r.data.printed && r.data.printer_name !== null ? { text: fill(t('billing.report.printed'), { printer: r.data.printer_name }), tone: 'ok' } : { text: t('billing.report.not_printed'), tone: 'warn' };
+}
+
+/**
+ * ⚠️ 05 v1.0.47 R-Q4 / QA-25 (F27, F28): "Not received" never applies on one tap — this confirm asks why (the reason
+ * chips `not_in_account` · `wrong_amount` · `other`, one required) with an optional note, then sends
+ * `VerifyPayment { outcome: 'not_received', reason_code, note? }`. The manager screen and the phone share it.
+ */
+export function NotReceivedDialog(p: {
+  wallet: string;
+  amount_minor: number;
+  online: boolean;
+  onCancel: () => void;
+  onConfirm: (reason_code: NotReceivedReason, note: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState<NotReceivedReason | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const can = reason !== null && !busy && p.online;
+  return (
+    <>
+      <div className="tk-scrim" onClick={p.onCancel} />
+      <div className="tk-dlg dk-u3-dlg680" role="dialog" aria-modal="true" data-not-received="">
+        <h2>{fill(t('desk.nr.title'), { amount: money(p.amount_minor), wallet: p.wallet })}</h2>
+        <p>{t('desk.nr.what')}</p>
+        <b>{t('desk.nr.why')}</b>
+        <div className="dk-reasons dk-reasons--3">
+          {NOT_RECEIVED_REASONS.map((r) => (
+            <button key={r} type="button" className={r === reason ? 'is-sel' : ''} aria-pressed={r === reason} onClick={() => setReason(r)}>
+              {t(`desk.nr.reason.${r}` as MessageKey)}
+            </button>
+          ))}
+        </div>
+        <div className="dk-fld">
+          <label htmlFor="dk-nr-note">{t('billing.sheet.note')}</label>
+          <div className="dk-in">
+            <input id="dk-nr-note" className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          </div>
+        </div>
+        <div className="tk-dlg__acts">
+          <button type="button" className="tk-btn tk-btn--lg" onClick={p.onCancel}>
+            {dt('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="tk-btn tk-btn--lg tk-btn--danger"
+            {...off(!can)}
+            onClick={() => {
+              if (!can || reason === null) return;
+              setBusy(true);
+              void p.onConfirm(reason, note.trim()).finally(() => setBusy(false));
+            }}
+          >
+            {dt('ver.not_btn')}
+          </button>
+        </div>
+      </div>
+    </>
+  );
 }

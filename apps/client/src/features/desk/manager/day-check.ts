@@ -1,3 +1,4 @@
+import type { MessageKey } from '../../../i18n';
 import type { DeskKey } from '../i18n';
 import type { DayCheck } from '../data/manager-types';
 
@@ -15,6 +16,8 @@ export interface CheckRow {
   title: DeskKey;
   /** null = no line (wallet payments when none is left: no key in the hand-off, urdu-todo) */
   sub: DeskKey | null;
+  /** a line from the app's own strings (no hand-off key), drawn when `sub` is null */
+  text?: MessageKey;
   n: number;
 }
 
@@ -28,7 +31,10 @@ export function checkRows(c: DayCheck): CheckRow[] {
     { id: 'unbilled', state: unbilled, title: 'close.unbilled', sub: unbilled === 'ok' ? 'close.unbilled_ok' : 'close.unbilled_bad', n: unbilled === 'bad' ? c.unbilled.filter((o) => o.confirmed).length : c.unbilled.length },
     { id: 'card', state: missing > 0 ? 'bad' : 'ok', title: 'close.card', sub: missing > 0 ? 'close.card_bad' : 'close.card', n: missing },
     { id: 'verify', state: c.verify.count > 0 ? 'warn' : 'ok', title: 'close.verify', sub: c.verify.count > 0 ? 'close.verify_warn' : null, n: c.verify.count },
-    { id: 'fiscal', state: c.fiscal_pending > 0 ? 'warn' : 'ok', title: 'close.fiscal', sub: c.fiscal_pending > 0 ? 'close.fiscal_warn' : 'close.fiscal_ok', n: c.fiscal_pending },
+    // ⚠️ 05 v1.0.47 QA-13 (F42): a day whose invoices are all `not_required` reads "Not needed", never "All sent"
+    c.fiscal_pending === 0 && c.fiscal_not_needed === true
+      ? { id: 'fiscal', state: 'ok', title: 'close.fiscal', sub: null, text: 'desk.fiscal.not_needed', n: 0 }
+      : { id: 'fiscal', state: c.fiscal_pending > 0 ? 'warn' : 'ok', title: 'close.fiscal', sub: c.fiscal_pending > 0 ? 'close.fiscal_warn' : 'close.fiscal_ok', n: c.fiscal_pending },
   ];
 }
 

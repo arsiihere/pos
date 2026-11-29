@@ -91,6 +91,7 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
   item_voided: 'void',
   bill_reopened: 'reopen',
   payment_removed: 'payment',
+  payment_not_received: 'not_received', // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33)
   service_charge: 'service',
   service_charge_removed: 'service',
   service_charge_applied: 'service',
@@ -107,6 +108,7 @@ const MSG_PREFIX: Readonly<Record<string, string>> = {
   item_voided: 'audit.reason.',
   bill_reopened: 'billing.report.credit_reason.',
   payment_removed: 'billing.pay_remove.reason.',
+  payment_not_received: 'desk.nr.reason.', // ⚠️ 05 v1.0.47 R-Q4: not_in_account · wrong_amount · other
   service_charge_removed: 'billing.sc.reason.',
   comp_removed: 'billing.comp_remove.reason.',
   bill_items_returned: 'billing.return_reason.',
@@ -140,10 +142,11 @@ function trailRow(e: AuditEntryView): TrailRow | null {
     at: e.recorded_at,
     kind,
     bill_id: isBill ? e.subject_id : null,
-    bill: e.table_name ?? e.table_code ?? null,
+    // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
+    bill: e.bill_identifier ?? e.table_name ?? e.table_code ?? null,
     amount_minor: e.amount_minor,
     reason: key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
-    asked: { name: e.actor_name ?? '—', device: null },
+    asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
   };
 }
@@ -177,7 +180,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
       // the X has no shift times; open = not counted and not skipped
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor })),
-      fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected },
+      fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
     });
   };
   return {
@@ -249,7 +252,10 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       }
       const check: DayCheck = {
         voids: { count: 0, rows: [] },
-        shifts: [],
+        // ⚠️ 05 v1.0.47 QA-3 (F39): every open shift blocks with its person (never "All counted" while one is open)
+        shifts: r.shifts
+          .filter((s) => s.counted_minor === null && !s.skipped)
+          .map((s) => ({ shift_id: null, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, opened_at: null, is_drawer: false })),
         diffs: r.pending_signoffs.map((s, i) => ({ shift_id: `pending-${i}`, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, amount_minor: s.amount_minor, reason: null })),
         unbilled: open.ok
           ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
@@ -257,6 +263,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         card: card.ok ? card.data : (r.card_settlement ?? []).map((c) => ({ ...c })),
         verify,
         fiscal_pending: r.fiscal.pending,
+        fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,
       };
       return ok(check);
     },

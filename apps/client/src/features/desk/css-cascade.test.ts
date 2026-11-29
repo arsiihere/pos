@@ -64,3 +64,13 @@ describe('[05 v1.0.46 DU-41] a returned line strikes its name and price cells on
   });
 });
 
+describe('[05 v1.0.47 QA-29, F41] Close the day: the open-bills row never overflows the page', () => {
+  it('the inline bills row wraps (it outranks `.dk-sub div`, which never wraps) and may shrink', () => {
+    const css = FILES['staff-05-desk-u3.css']!.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.includes('dk-sub__inline'));
+    expect(rule?.[2]).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule?.[2]).toMatch(/min-width:\s*0/);
+    expect(classWeight(rule![1]!.trim())).toBeGreaterThan(classWeight('.dk-sub div'));
+  });
+});
+

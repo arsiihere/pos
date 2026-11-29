@@ -345,11 +345,21 @@ describe('[05 v1.0.43 DU-25] PhoneToVerify: the manager ticks wallet payments on
     expect($('.ph-top2 small')!.textContent).toBe('2 to verify · Rs 2,424');
   });
 
-  it('Not received sends { flagged }', async () => {
+  it('[05 v1.0.47 QA-25, F48] Not received asks first (reason chips + note), then sends { not_received, reason_code }; To verify reads the hub again', async () => {
     const data = await verify();
     m.click(m.button('Not received'));
+    await flush(2);
+    expect(data.calls).toEqual([]);
+    const dlg = $('[data-not-received]')!;
+    expect(dlg.querySelector('h2')!.textContent).toBe('Not received — Rs 5,996 by Easypaisa?');
+    m.click(m.button('Wrong amount', dlg));
+    m.click(m.button('Not received', dlg));
     await flush(8);
-    expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'flagged' } }]);
+    expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'not_received', reason_code: 'wrong_amount' } }]);
+    expect($('[data-not-received]')).toBeNull();
+    // the same hub figure as the manager screen after the action: the payment is gone from the list and the count
+    expect($$('.ph-b > .ph-card')).toHaveLength(2);
+    expect($('.ph-top2 small')!.textContent).toBe('2 to verify · Rs 2,424');
   });
 
   it('offline: the buttons off, nothing sent', async () => {

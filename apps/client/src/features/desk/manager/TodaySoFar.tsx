@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
 import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, dt } from '../i18n';
 import { clockText } from '../format';
@@ -19,6 +20,16 @@ export interface ReportProps {
   utcOffsetMs: number;
   onNavigate: (path: string) => void;
   toast: Toast;
+  /**
+   * ⚠️ 05 v1.0.47 QA-29 (F12): the shell's live bill frames (a payment, a removal, a To verify answer, a reconnect);
+   * a screen reads the hub again on each. Absent = no live source (tests, an older shell).
+   */
+  live?: (onChange: () => void) => () => void;
+}
+
+/** ⚠️ 05 v1.0.47 QA-29 (F12): read again on every live bill frame (the subscription follows `load`) */
+export function useLiveReload(live: ReportProps['live'], load: () => unknown): void {
+  useEffect(() => (live === undefined ? undefined : live(() => void load())), [live, load]);
 }
 
 export function TodaySoFar(p: ReportProps) {
@@ -36,6 +47,7 @@ export function TodaySoFar(p: ReportProps) {
     }
   }, [data, p.now]);
   useEffect(() => void load(), [load]);
+  useLiveReload(p.live, load);
   const print = async () => {
     if (busy) return;
     if (!p.online) return p.toast({ text: t('tables.toast.needs_hub'), tone: 'warn' });
@@ -191,9 +203,15 @@ export function TodaySoFar(p: ReportProps) {
               <Ico n="checkc" />
               {dt('today.fiscal')}
             </h2>
-            <p>
-              <DtText k="today.fiscal_v" v={{ a: <Num>{v.fiscal.acked}</Num>, p: <Num>{v.fiscal.pending}</Num>, r: <Num>{v.fiscal.rejected}</Num> }} />
-            </p>
+            {/* ⚠️ 05 v1.0.47 QA-13 (F42): not_required reads "Not needed" (never "0 sent" for a day PRA does not need) */}
+            {v.fiscal.not_required > 0 && v.fiscal.acked === 0 && v.fiscal.pending === 0 && v.fiscal.rejected === 0 ? (
+              <p>{t('desk.fiscal.not_needed')}</p>
+            ) : (
+              <p>
+                <DtText k="today.fiscal_v" v={{ a: <Num>{v.fiscal.acked}</Num>, p: <Num>{v.fiscal.pending}</Num>, r: <Num>{v.fiscal.rejected}</Num> }} />
+                {v.fiscal.not_required > 0 && ` · ${fill(t('desk.fiscal.not_needed_n'), { n: String(v.fiscal.not_required) })}`}
+              </p>
+            )}
           </div>
         </div>
       </>

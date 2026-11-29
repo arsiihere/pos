@@ -4787,6 +4787,21 @@ export const en = {
   'billing.precheck.fiscal_not_ready': 'Tax office link not ready — ask the owner',
   'billing.phone_last4': '•••• {last4}',
   // ---- end lane B ----
+  // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): QA-25, QA-28, QA-29 ----
+  'desk.nr.title': 'Not received — {amount} by {wallet}?',
+  'desk.nr.what': 'The payment comes off the bill and the bill goes back to To pay.',
+  'desk.nr.why': 'Why was it not received?',
+  'desk.nr.reason.not_in_account': 'Not in the account',
+  'desk.nr.reason.wrong_amount': 'Wrong amount',
+  'desk.nr.reason.other': 'Other',
+  'desk.card.whole_rupees': 'Whole rupees only — no paisa',
+  'desk.fiscal.not_needed': 'Not needed',
+  'desk.fiscal.not_needed_n': '{n} not needed',
+  'alert.petty_cash.advance_card': 'Advance · {name} · {amount}',
+  'alert.petty_cash.reason.advance': 'Advance',
+  'alerts.amount_short': 'Short {amount}',
+  'alerts.amount_over': 'Over {amount}',
+  // ---- end 05 v1.0.47 QA1 ----
 } as const;
 
 export type MessageKey = keyof typeof en;

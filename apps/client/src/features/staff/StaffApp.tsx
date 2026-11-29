@@ -1254,6 +1254,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         requests={views}
         can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose }}
         {...(allowed.has('close-business-day') ? { startDay: <StartDayButton className="tk-btn tk-btn--lg dk-u3-zonebtn" /> } : {})}
+        // ⚠️ 05 v1.0.47 QA-28 (F25): "approve on your own phone — this kiosk is shared" only on a shared (everyone) device
+        shared={deviceView?.access === 'everyone'}
+        answerPath={phone ? '/approve' : '/requests'}
       />
     );
   } else if (path === '/audit' && showAudit) {
