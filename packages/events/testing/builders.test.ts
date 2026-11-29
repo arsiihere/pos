@@ -46,6 +46,7 @@ const builderNames = [
   'aBillOpened',
   'aChargeApplied',
   'aChargeRemoved',
+  'aServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
   'aCheckBillPrinted',
   'aBillSplitsSet',
   'aDiscountFrozen',

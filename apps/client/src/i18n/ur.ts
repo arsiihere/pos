@@ -2259,4 +2259,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.card_settlement.note_required': 'لکھیں کہ کارڈ کا ٹوٹل کیوں مختلف ہے',
   'billing.report.credit_reason.payment_not_received': 'ادائیگی نہیں ملی',
   // ---- end lane A1 ----
+  // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
+  'audit.action.service_charge': 'سروس چارج آن / آف',
+  'billing.service_default': 'ڈائن اِن بل کی شروعات',
+  'billing.service_default_off': 'سروس چارج نہیں (کیشیئر لگائے گا)',
+  'billing.service_default_on': 'سروس چارج لگا ہوا',
+  'billing.service_default_help': 'کیشیئر ایک ٹیپ سے ڈائن اِن بل پر سروس چارج لگا یا ہٹا سکتا ہے۔',
+  'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
+  'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
+  // ---- end lane D1 ----
 };

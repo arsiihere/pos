@@ -1698,6 +1698,10 @@ export const en = {
   'alerts.kind_fallback': 'request',
   'alerts.table': 'T{code}',
   'alerts.amount': 'Rs {amount}',
+  // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, lane D1): the discount request card
+  'alert.details.discount_of_total': 'Rs {amount} off Rs {total} ({percent}%)',
+  // ⚠️ 05 v1.0.41 DB-6 (lane D1): SetServiceCharge on a bill that is not dine-in
+  'errors.VALIDATION_FAILED.not_dine_in': 'Service charge is only for dine-in bills.',
   'alerts.minutes_late': '≈ {n} min late', // 03a §3.8 slip_warning card, AD-37 (3): minutes against the engine target
   'alerts.months': 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec',
   // 01d design hand-off CHANGES §5
@@ -3158,6 +3162,8 @@ export const en = {
   'audit.action.discount_removed': 'Discount removed',
   'audit.action.service_charge_applied': 'Service charge applied',
   'audit.action.service_charge_removed': 'Service charge removed',
+  // ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (on / off); Urdu draft in ur.ts, docs/plans/05-urdu-todo.md (D1)
+  'audit.action.service_charge': 'Service charge on / off',
   'audit.action.payment_added': 'Payment added',
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.buyer_id_waived': 'Buyer ID waived',
@@ -3466,6 +3472,11 @@ export const en = {
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
   'billing.service_help': 'A percentage added to the bill, 0 to 30. Leave 0 for none.',
+  // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
+  'billing.service_default': 'Dine-in bills start with',
+  'billing.service_default_off': 'No service charge (cashier adds it)',
+  'billing.service_default_on': 'Service charge on',
+  'billing.service_default_help': 'The cashier can add or remove the charge on a dine-in bill with one tap.',
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
   'billing.order.parking': 'Parking',

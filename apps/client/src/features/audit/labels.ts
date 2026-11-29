@@ -74,6 +74,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   discount_removed: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
   service_charge_applied: { group: 'bills_payments', tone: 'info', icon: 'check' },
   service_charge_removed: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
+  service_charge: { group: 'bills_payments', tone: 'info', icon: 'check' }, // ⚠️ 05 v1.0.41 DB-6
   payment_added: { group: 'bills_payments', tone: 'ok', icon: 'check' },
   payment_removed: { group: 'bills_payments', tone: 'danger', icon: 'trashx' },
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },

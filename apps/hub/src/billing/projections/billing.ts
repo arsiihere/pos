@@ -25,6 +25,7 @@ import type {
   PaymentVerifiedPayload,
   PosEvent,
   SeatingSplitPayload,
+  ServiceChargeSetPayload,
   TablesMergedPayload,
   ZReportIssuedPayload,
 } from '@pos/events';
@@ -47,6 +48,7 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'BillOpened',
   'ChargeApplied',
   'ChargeRemoved',
+  'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountApplied',
@@ -130,6 +132,13 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       // move sc_removed; no read, print, split, merge or reopen does (M-3).
       const p = event.payload as ChargeAppliedPayload;
       tx.prepare('UPDATE bills SET sc_bp = ?, sc_removed = 0 WHERE bill_id = ?').run(p.rate_bp, p.bill_id);
+      return;
+    }
+    case 'ServiceChargeSet': {
+      // ⚠️ 05 v1.0.41 DB-6: the one tap sets the columns exactly as ChargeApplied (on) / ChargeRemoved (off) do
+      const p = event.payload as ServiceChargeSetPayload;
+      if (p.on) tx.prepare('UPDATE bills SET sc_bp = ?, sc_removed = 0 WHERE bill_id = ?').run(p.rate_bp, p.bill_id);
+      else tx.prepare('UPDATE bills SET sc_bp = 0, sc_removed = 1 WHERE bill_id = ?').run(p.bill_id);
       return;
     }
     case 'ChargeRemoved': {

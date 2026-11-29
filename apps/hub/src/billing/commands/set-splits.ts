@@ -194,7 +194,7 @@ export const SetSplits = defineCommand({
       (paymentsOf.get(n) ?? []).map((x) => computePayment(n, x)),
     );
     const result = computeBill({ ...computeBase, plan, payments });
-    const pv = { modeName: modeNames(billing), directory: ctx.directory, full: access === 'full' };
+    const pv = { modeName: modeNames(billing), directory: ctx.directory, full: access === 'full', undo: { reader: ctx.actor.staffId, now: ctx.clock.branchNow(), bill: head } }; // ⚠️ 05 v1.0.41 DB-19
     const splitMode = p.mode === 'none' ? null : p.mode;
     const closedView = splits.filter((s) => s.state === 'closed').map((s) => closedSplitView(s, splitMode, (paymentsOf.get(s.split_no) ?? []).map((x) => paymentView(x, pv))));
     const openView = payload.splits.map((s): BillViewSplit => {

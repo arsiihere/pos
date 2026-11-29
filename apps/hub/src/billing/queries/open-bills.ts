@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { tableLabel } from '../../kds/details.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
-import { billingAt, type BillDiscountState, type BillOrderType, type BillRounding } from '../commands/ensure-bill.js';
+import { billingAt, openingScBp, type BillDiscountState, type BillOrderType, type BillRounding } from '../commands/ensure-bill.js';
 import type { HubBilling } from '../defaults.js';
 import { BILL_REQUEST_KINDS, computeModes, openComputeLines, planOf } from './bill.js';
 
@@ -415,7 +415,8 @@ export function openPart(
           value: d.value,
           frozen: d.frozen_minor === null ? null : { amount_minor: d.frozen_minor, closed_discount_minor: b!.closed_discount, line_ids: JSON.parse(b!.discount_line_ids) as string[] },
         };
-  const sc = b === null ? { rate_bp: billing.settings.service_charge_bp[x.order_type], removed: false } : { rate_bp: b.sc_bp, removed: b.sc_removed === 1 };
+  const sc = b === null ? { rate_bp: openingScBp(billing, x.order_type), removed: false } // ⚠️ 05 v1.0.41 DB-6
+    : { rate_bp: b.sc_bp, removed: b.sc_removed === 1 };
   const open: OpenSplit[] = b === null || b.split_count === 0 ? [{ split_no: 1, plan_json: null, plan_lines_json: [], payments: [] }] : (JSON.parse(b.open_splits) as OpenSplit[]);
   if (open.length === 0) return { total_default_minor: 0, due_minor: 0, open_total_minor: 0, open_paid_minor: 0 };
   const payments: ComputePayment[] = open.flatMap((s) => s.payments.map((p) => ({ split_no: s.split_no, mode_id: p.m, payment_class: p.c, direction: p.d, amount_minor: p.a, tendered_minor: p.t, tax_rate_bp: p.r ?? null })));

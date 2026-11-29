@@ -29,6 +29,8 @@ import { registerLineGuard } from '../orders/line-guard.js'; // task 24
 import { registerMergeGuard } from '../tables/merge-guard.js'; // task 24
 // task 14 (§6.8, §3.14): RemoveServiceCharge / ApplyServiceCharge; the module load registers the remove_service_charge apply
 import { registerServiceCharge } from './commands/service-charge.js';
+// ⚠️ 05 v1.0.41 DB-6: boot (lib/boot.ts) closes the retired remove_service_charge requests at hub start
+export { closeRetiredServiceChargeRequests } from './commands/service-charge.js';
 // task 20 (§6.14, §3.14): RemoveComp; the module load registers the remove_comp apply
 import { registerRemoveComp } from './commands/remove-comp.js';
 // task 18 (§6.11, §3.14): WaiveBuyerId; the module load registers the close_without_buyer_id apply
@@ -58,6 +60,7 @@ import { billTileMarks } from './tile-marks.js';
 import { registerBillPrintersQuery } from './queries/bill-printers.js'; // task 27
 import { registerOpenBillsQuery } from './queries/open-bills.js';
 import { registerReportQueries } from './queries/reports.js'; // task 26b
+import { registerMoneyFlagsQuery } from './queries/money-flags.js'; // ⚠️ 05 v1.0.41 DB-15
 import { registerShiftQuery } from './queries/shift.js';
 // ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5 / 05a CD-2 (owner 2026-11-29 DESK-BUILD): payment modes, To verify, card settlement
 import { registerDeskMoneyCommands } from './commands/desk-money.js';
@@ -126,6 +129,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerReopenBill(app);
   // task 26b (§6.26): the X and Z queries (the ZReportIssued print fold is in print/folds.ts)
   registerReportQueries(app);
+  registerMoneyFlagsQuery(app); // ⚠️ 05 v1.0.41 DB-15
   // task 25 (§6.24, §6.25, §3.13, R-76, R-84, R-85): CarryOverOrders; the day-close guard after 04's (registerVoids runs first)
   registerCarryOverOrders(app);
   bindDayClose({ clock: deps.clock, warn: (fields, msg) => app.log.warn(fields, msg) });
@@ -161,6 +165,7 @@ export const BILL_STREAM: readonly string[] = [
   'BillOpened',
   'ChargeApplied',
   'ChargeRemoved',
+  'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountFrozen',

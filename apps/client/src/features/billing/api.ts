@@ -13,6 +13,7 @@ import type {
   CountShiftResult,
   FiscalStatusView,
   HandoverCountResult,
+  MoneyFlagRow,
   OpenBillsBody,
   OpenShiftResult,
   PaymentModesBody,
@@ -24,6 +25,7 @@ import type {
   PrintCheckBillResult,
   SetSplitsPayload,
   SetSplitsResult,
+  SetServiceChargeResult,
   SheetResult,
   ShiftView,
   ToVerifyRow,
@@ -78,7 +80,9 @@ export interface BillingApi {
   /** §6.6 (approvable) / §6.7: the whole bill's discount. */
   applyDiscount(payload: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   removeDiscount(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
-  /** §6.8 (Remove approvable; Apply = the re-add, `allowed` only). */
+  /** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge on a dine-in bill (`take-payment`, never a request). */
+  setServiceCharge(payload: { bill_ref: BillRef; on: boolean }): Promise<HubResult<SetServiceChargeResult>>;
+  /** §6.8; ⚠️ 05 v1.0.41 DB-6: aliases of setServiceCharge { on: false | true } under take-payment (no request). */
   removeServiceCharge(payload: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   applyServiceCharge(payload: { bill_ref: BillRef; note?: string }): Promise<HubResult<SheetResult>>;
   /** 01d: the requester takes back an open request. */
@@ -99,6 +103,8 @@ export interface BillingApi {
   closeShift(payload: { shift_id: string; skip_count: true; note?: string }): Promise<HubResult<CloseShiftResult>>;
   /** §6.19 (⚠️ 05 v1.0.40 DG-7): count the drawer and hand it to `to_staff_id` — the giver's shift closes, theirs opens. */
   handoverCount(payload: { shift_id: string; counted_minor: number; to_staff_id: string }): Promise<HubResult<HandoverCountResult>>;
+  /** ⚠️ 05 v1.0.41 DB-15 (`view-reports`): the money-trail flags of a business day (default: today). */
+  moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
   xReport(): Promise<HubResult<XReportView>>;
   /** §6.26 (R-85): the Z list, newest `z_no` first, 20 a page; `cursor` from the previous page. */
@@ -170,6 +176,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     reopenBill: (payload) => command<ReopenResult>('ReopenBill', payload),
     applyDiscount: (payload) => command<SheetResult>('ApplyDiscount', payload),
     removeDiscount: (payload) => command<SheetResult>('RemoveDiscount', payload),
+    setServiceCharge: (payload) => command<SetServiceChargeResult>('SetServiceCharge', payload),
     removeServiceCharge: (payload) => command<SheetResult>('RemoveServiceCharge', payload),
     applyServiceCharge: (payload) => command<SheetResult>('ApplyServiceCharge', payload),
     withdrawRequest: (alert_id) => command<unknown>('WithdrawRequest', { alert_id }),
@@ -182,6 +189,8 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     countShift: (payload) => command<CountShiftResult>('CountShift', payload),
     closeShift: (payload) => command<CloseShiftResult>('CloseShift', payload),
     handoverCount: (payload) => command<HandoverCountResult>('HandoverCount', payload),
+    moneyFlags: (business_date) =>
+      staff.query<MoneyFlagRow[]>(business_date === undefined ? '/queries/money-flags' : `/queries/money-flags?business_date=${encodeURIComponent(business_date)}`),
     xReport: () => staff.query<XReportView>('/queries/x-report'),
     zReports: (cursor) => staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?limit=20${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
     zReportOf: (business_date) => staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?business_date=${encodeURIComponent(business_date)}&limit=1`),

@@ -11,6 +11,8 @@ import {
   putBillingSettingsBody,
   RATE_BP_TAX_CODE,
   roundingStepMaxMinor,
+  SERVICE_CHARGE_DEFAULT,
+  SERVICE_CHARGE_DEFAULTS,
   snapshotReceipt,
 } from './billing.js';
 import { NoneAdapterSettings } from './fiscal-adapters/none.js';
@@ -230,6 +232,15 @@ describe('billing settings document — A-1 (3) bounds', () => {
     expect(issuePaths(PKR.safeParse(d))).toContain('service_charge_bp.dine_in');
     d.service_charge_bp = { dine_in: 0, takeaway: -1, parking: 0, delivery: 0 };
     expect(issuePaths(PKR.safeParse(d))).toContain('service_charge_bp.takeaway');
+  });
+
+  it('[05 v1.0.41 DB-6, 01a v2.13 BD-3] service_charge_default: optional (absent = off), off | on_dine_in only', () => {
+    const d = doc();
+    expect(PKR.safeParse(d).success).toBe(true);
+    expect(SERVICE_CHARGE_DEFAULT).toBe('off');
+    for (const v of SERVICE_CHARGE_DEFAULTS) expect(PKR.safeParse({ ...d, service_charge_default: v }).success, v).toBe(true);
+    expect(issuePaths(PKR.safeParse({ ...d, service_charge_default: 'on' }))).toContain('service_charge_default');
+    expect(issuePaths(PKR.safeParse({ ...d, service_charge_default: 'on_takeaway' }))).toContain('service_charge_default');
   });
 
   it('[05 row A-1 (3) K-12] header_lines and footer_lines: ≤ 6 lines of ≤ 48 chars', () => {

@@ -44,6 +44,7 @@ function billingDoc(o: { sc_bp?: number; prices_include_tax?: boolean } = {}): S
   return SnapshotBillingSchema.parse({
     ...pk.settings,
     service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 1_000 },
+    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
     service_charge_tax_profile_id: FOOD,
     payment_modes: [...pk.settings.payment_modes, { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] }],
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, prices_include_tax: o.prices_include_tax ?? r.prices_include_tax })) },

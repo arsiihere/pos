@@ -47,6 +47,7 @@ export * from './events/alert/AlertRaised.v3.js';
 export * from './events/alert/AlertRaised.v4.js';
 export * from './events/alert/AlertRaised.v5.js';
 export * from './events/alert/AlertRaised.v6.js';
+export * from './events/alert/AlertRaised.v7.js'; // 01d v1.3.13 DN-4
 export * from './events/alert/AttemptSent.v1.js';
 export * from './events/alert/EscalationStepped.v1.js';
 export * from './events/alert/StepSkipped.v1.js';
@@ -137,6 +138,7 @@ export * from './admin/fiscal-adapters/pra.js';
 export * from './events/bill/BillOpened.v1.js';
 export * from './events/bill/ChargeApplied.v1.js';
 export * from './events/bill/ChargeRemoved.v1.js';
+export * from './events/bill/ServiceChargeSet.v1.js'; // ⚠️ 05 v1.0.41 DB-6
 export * from './events/bill/CheckBillPrinted.v1.js';
 export * from './events/bill/BillSplitsSet.v1.js';
 export * from './events/bill/DiscountFrozen.v1.js';

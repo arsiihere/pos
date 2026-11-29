@@ -1,4 +1,4 @@
-import type { ReportDocInput } from '@pos/domain';
+import type { AfterPrintAct, MoneyFlag, ReportDocInput } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -75,6 +75,11 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** 05 v1.0.29 (R-90): decides "own payment" for RemovePayment by id (§6.10), never by name. */
   taken_by_staff_id: string;
+  /**
+   * ⚠️ 05 v1.0.41 DB-19 (R2-4): the end of the reader's own cash undo (hub clock, ms) — the countdown; null = no direct
+   * undo (RemovePayment asks a manager). Always sent by a v1.0.41 hub; optional for older replies.
+   */
+  undo_until?: number | null;
 }
 
 export type SplitPlan = null | { lines: Array<{ order_item_id: string; units: number }> } | { share_minor: number } | { n: number; k: number };
@@ -153,6 +158,25 @@ export interface BillBlock {
 }
 
 /** §6.6 / §6.8 answers: applied, unchanged, or held for approval (R-59: an open request answers the same way). */
+/** ⚠️ 05 v1.0.41 DB-6: SetServiceCharge's answer (never a request; the screen re-reads the bill, owner R-60). */
+export interface SetServiceChargeResult {
+  bill_id: string;
+  changed: boolean;
+}
+
+/** ⚠️ 05 v1.0.41 DB-15: one row of `GET /queries/money-flags` (oldest first). */
+export interface MoneyFlagRow {
+  flag: MoneyFlag;
+  at: number;
+  bill_id: string | null;
+  identifier: string | null;
+  staff_id: string | null;
+  staff_name: string | null;
+  amount_minor: number | null;
+  /** after_print: the act; many_reopens: the count; large_tender: 'change_over_largest_note' | 'tender_multiple'; payment_removed / refund: the mode id */
+  detail: AfterPrintAct | 'change_over_largest_note' | 'tender_multiple' | string | number | null;
+}
+
 export type SheetResult = { applied: Totals } | { bill_id: string; changed: boolean } | { bill_id: string; pending: { alert_id: string } };
 
 /** §6.1 `prints[]` (03c `documentJobsStatus`): a bill document's print job. */

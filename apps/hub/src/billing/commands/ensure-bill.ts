@@ -4,7 +4,7 @@
 // `ChargeApplied { source: 'rule' }` (`service_charge_bp[order_type]`; 0 → none). The drafts are the caller's to
 // append in its own writer transaction; nothing is written here. The `bill` query reads the same row (projected bill).
 import { DomainError, type ComputeRules } from '@pos/domain';
-import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, type BranchConfig, type EventDraft } from '@pos/events';
+import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, SERVICE_CHARGE_DEFAULT, type BranchConfig, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
@@ -278,6 +278,18 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
   };
 }
 
+/**
+ * ⚠️ 05 v1.0.41 DB-6 (owner 2026-11-29 DESK-BUILD, R4): the service charge a new bill opens with. A dine-in bill opens
+ * with `service_charge_bp.dine_in` only when the branch sets `service_charge_default: 'on_dine_in'` (absent = 'off':
+ * rate 0, no rule ChargeApplied — the cashier adds it with one tap, SetServiceCharge); takeaway / parking keep the
+ * per-type rule. The projected bill (bill view, open bills) reads the same rate. 0 statements.
+ */
+export function openingScBp(billing: HubBilling, order_type: BillOrderType): number {
+  if (order_type !== 'dine_in') return billing.settings.service_charge_bp[order_type];
+  const def = billing.settings.service_charge_default ?? SERVICE_CHARGE_DEFAULT;
+  return def === 'on_dine_in' ? billing.settings.service_charge_bp.dine_in : 0;
+}
+
 /** The branch's billing data and the compute rules in force on `business_date` (0 statements; config in memory). */
 export function billingAt(config: BranchConfig, business_date: string): { billing: HubBilling; rules: ComputeRules } {
   const billing = hubBilling(config);
@@ -325,7 +337,7 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
     rounding,
   });
   const events: EventDraft[] = [draftOf(BillOpened, { stream_type: 'bill', stream_id: bill_id, payload: opened, ...env })];
-  const rate_bp = billing.settings.service_charge_bp[head.order_type];
+  const rate_bp = openingScBp(billing, head.order_type); // ⚠️ 05 v1.0.41 DB-6: dine-in only with 'on_dine_in'
   if (rate_bp > 0) {
     const charge = ChargeAppliedPayload.parse({ bill_id, charge: 'service', rate_bp, source: 'rule', has_note: false, note_id: null });
     events.push(draftOf(ChargeApplied, { stream_type: 'bill', stream_id: bill_id, payload: charge, ...env }));

@@ -152,6 +152,15 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     detail: { charge: str(e.payload, 'charge'), rate_bp: num(e.payload, 'rate_bp'), source: str(e.payload, 'source'), ...note(e.payload) },
   }),
 
+  // ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (on / off, who, amount) — a money-trail row (DB-15) and a filter
+  ServiceChargeSet: (e) => ({
+    action: 'service_charge',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    amount_minor: num(e.payload, 'amount_minor'),
+    detail: { on: bool(e.payload, 'on'), rate_bp: num(e.payload, 'rate_bp') },
+  }),
+
   // §6.9: mode, amount, shift; no names, no reference (H1-20: `has_reference` is not copied either)
   PaymentAdded: (e) => ({
     action: 'payment_added',

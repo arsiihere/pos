@@ -8,6 +8,7 @@ import type { AuditEvent, AuditLookups, AuditRequestRef } from './audit.js';
 export const FROM_05 = [
   'fiscal_token_changed', 'bill_opened', 'check_bill_printed', 'bill_requested', 'splits_set', 'discount_requested',
   'discount_answered', 'discount_applied', 'discount_removed', 'service_charge_removed', 'service_charge_applied',
+  'service_charge', // ⚠️ 05 v1.0.41 DB-6
   'payment_added', 'payment_removed', 'buyer_id_waived', 'invoice_issued', 'bill_reopened', 'invoice_credited',
   'fiscal_rejected', 'comp_removed', 'money_request_raised', 'money_request_answered', 'shift_opened', 'shift_counted',
   'shift_count_skipped', 'handover_counted', 'shift_closed', 'shift_variance_signed_off', 'bill_closed_empty',

@@ -4,6 +4,7 @@ import { seamApply } from './seam.js';
 import {
   BillRequestDetails,
   CloseWithoutBuyerIdValues,
+  DiscountRequestDetails,
   DiscountValues,
   FiscalOutboxStuckDetails,
   FiscalOutboxStuckValues,
@@ -35,7 +36,7 @@ function requestKind<K extends BillRequestKind>(def: {
   subject: 'bill' | 'order' | 'shift';
   right: AlertRight;
   values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues;
-  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails;
+  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
 }) {
@@ -63,7 +64,7 @@ function requestKind<K extends BillRequestKind>(def: {
 }
 
 /** §6.6: `ApplyDiscount` with grant `requires_approval`; dedupe `discount:<bill_id>`. */
-export const DISCOUNT = requestKind({ kind: 'discount', subject: 'bill', right: approval('apply-discount'), values_schema: DiscountValues, details_schema: BillRequestDetails });
+export const DISCOUNT = requestKind({ kind: 'discount', subject: 'bill', right: approval('apply-discount'), values_schema: DiscountValues, details_schema: DiscountRequestDetails }); // ⚠️ 05 v1.0.41 DB-7: + total, percent_bp
 
 /** §6.8: `RemoveServiceCharge`; dedupe `remove_sc:<bill_id>`. */
 export const REMOVE_SERVICE_CHARGE = requestKind({ kind: 'remove_service_charge', subject: 'bill', right: approval('remove-service-charge'), values_schema: RemoveServiceChargeValues, details_schema: BillRequestDetails });

@@ -137,6 +137,8 @@ export function billingErrorKey(
     if (code === 'DAY_CLOSE_BLOCKED') return one === '' ? 'admin_stock.errors.DAY_CLOSE_BLOCKED' : 'admin_stock.errors.DAY_CLOSE_BLOCKED_one';
     return 'errors.UNKNOWN';
   }
+  // ⚠️ 05 v1.0.41 DB-6: SetServiceCharge on a takeaway / parking bill
+  if (code === 'VALIDATION_FAILED' && details['reason'] === 'not_dine_in') return 'errors.VALIDATION_FAILED.not_dine_in';
   if (code === 'BILL_NOT_OPEN' && details['state'] === 'cancelled') return 'errors.BILL_NOT_OPEN_cancelled';
   // ⚠️ 05 v1.0.41 DB-3: the card default pattern reads the card code rule; an owner's own pattern the general text
   if (code === 'PAYMENT_REFERENCE_INVALID') return details['pattern'] === CARD_CODE_PATTERN ? 'errors.PAYMENT_REFERENCE_INVALID_card' : 'errors.PAYMENT_REFERENCE_INVALID';

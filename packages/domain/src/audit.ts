@@ -131,6 +131,8 @@ export const AUDIT_ACTIONS = [
   'discount_removed',
   'service_charge_removed',
   'service_charge_applied',
+  // ⚠️ 05 v1.0.41 DB-6: the one-tap SetServiceCharge (on / off)
+  'service_charge',
   'payment_added',
   'payment_removed',
   'buyer_id_waived',

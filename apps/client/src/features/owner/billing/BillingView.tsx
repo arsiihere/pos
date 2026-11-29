@@ -283,6 +283,16 @@ function BillingForm({
           {ORDER_TYPES.map((o) =>
             text(`service_charge_bp.${o}`, t(`billing.order.${o}` as MessageKey), draft.service[o], (v) => set({ service: { ...draft.service, [o]: v } }), undefined, true),
           )}
+          {/* ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3: whether a new dine-in bill starts with the charge on */}
+          {field(
+            'service_charge_default',
+            t('billing.service_default'),
+            <select className="pos-select" name="service_charge_default" value={draft.service_default} onChange={(e) => set({ service_default: e.target.value === 'on_dine_in' ? 'on_dine_in' : 'off' })}>
+              <option value="off">{t('billing.service_default_off')}</option>
+              <option value="on_dine_in">{t('billing.service_default_on')}</option>
+            </select>,
+            t('billing.service_default_help'),
+          )}
         </section>
 
         <section className="pos-section pos-settings">
