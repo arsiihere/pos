@@ -1,0 +1,478 @@
+// ⚠️ 05 v1.0.41 DB-12 (R10, R2-3, REFUND RULE; tests #65z – #65ad): a return / refund from a CLOSED bill —
+// ReturnFromInvoice → the `return_items` request (01d v1.3.13 DN-5) → approve: a partial InvoiceCredited (`return_id`,
+// the returned part) + ItemsReturned + the credit note print → RecordReturnRefund: PaymentAdded `out` per mode from the
+// cashier's own shift; the bill view's `lines[].returned_units` and `returns[]`; a later return / a reopen on what is
+// left. Real commands over HTTP through the hub's writer, the real billing / shifts / orders / tables folds and 01d's
+// real AnswerRequest. Every PKR amount pinned (T7: Rs 6,624 → return 1 Paye → Rs 4,942 → credit Rs 1,682).
+import { apportionMinor } from '@pos/domain';
+import { rateBpRates, type BranchConfig, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { alerts } from '../../src/alerts/raise';
+import { applyReturnItems } from '../../src/billing/commands/return-items';
+import { hubBilling } from '../../src/billing/defaults';
+import { noneAdapter } from '../../src/billing/fiscal/none';
+import { registerFiscalAdapter, resetFiscalAdapters } from '../../src/billing/fiscal/port';
+import { registerBillKindApply, resetBillKindApplies } from '../../src/billing/kinds/seam';
+import type { BillView } from '../../src/billing/queries/bill';
+import type { CommandCtx, CommandDef } from '../../src/commands/registry';
+import { commandRegistry } from '../../src/commands/route';
+import { billingProjection } from '../../src/billing/projections/billing';
+import { createProjectionRegistry } from '../../src/projections/registry';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { statementCounter } from '../helpers/statement-counter';
+import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { openDay, voidsMenu } from '../voids/fixtures';
+import { answer, appendOrder, billingDirectory, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, VX, type Reply, type Who } from './fixtures';
+
+let hub: TestHub;
+
+beforeEach(() => {
+  registerFiscalAdapter(noneAdapter);
+});
+
+afterEach(async () => {
+  swapBranchConfig(null);
+  resetFiscalAdapters();
+  await hub?.close();
+  hub = undefined as unknown as TestHub;
+});
+
+// ------------------------------------------------------------------------------------------------ config
+
+const PAYE = 'I_PAYE';
+const KARAHI = 'I_KARAHI7';
+const ROTI = 'I_ROTI';
+
+/** PK cash 16 % / card 5 % ('tc-food'), prices exclusive, rounding Rs 1 nearest (all); cash and a card mode. */
+function billingDoc(): SnapshotBilling {
+  const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
+  const cash = pk.settings.payment_modes[0]!;
+  const card = { mode_id: 'card', name: 'Card', kind: 'card' as const, payment_class: 'digital' as const, reference_required: false, is_active: true, sort_order: 1, authority_codes: [] };
+  return {
+    ...pk.settings,
+    payment_modes: [cash, card],
+    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_tax_profile_id: null,
+    receipt: { ...pk.settings.receipt, invoice_prefix: '' },
+    jurisdiction: {
+      ...pk.jurisdiction,
+      rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest' as const, rounding_applies_to: 'all' as const })),
+    },
+    tax_profiles: [
+      {
+        tax_class_id: 'tc-food',
+        taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: [...rateBpRates(1_600).filter((x) => x.payment_class === 'cash'), ...rateBpRates(500).filter((x) => x.payment_class === 'digital')] }],
+      },
+    ],
+  } as SnapshotBilling;
+}
+
+/** voidsMenu + T7's food: Paye Rs 1,450, Karahi Rs 3,200, Roti Rs 265 (plain naan clones, 'tc-food'). */
+function menu(): BranchConfig {
+  const m = voidsMenu();
+  const naan = m.items.find((i) => i.item_id === FX.naan)!;
+  const food = (item_id: string, name: string, price_minor: number, sort_order: number) => ({ ...naan, item_id, name, price_minor, sort_order, tax_class_id: 'tc-food' });
+  return {
+    ...m,
+    tax_enabled: true,
+    tax_classes: [{ tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
+    items: [...m.items, food(PAYE, 'Paye', 145_000, 30), food(KARAHI, 'Karahi', 320_000, 31), food(ROTI, 'Roti', 26_500, 32)],
+    billing: billingDoc(),
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ harness
+
+const handled: Record<string, number> = {};
+
+function countHandle(path: string): void {
+  const def = commandRegistry(hub.app).byPath(path) as CommandDef | undefined;
+  if (def === undefined) return;
+  const counter = statementCounter(hub.deps.db);
+  const original = def.handle;
+  def.handle = (ctx, payload, cmd) => {
+    counter.reset();
+    let appendCost = 0;
+    const tx = ctx.tx;
+    const realAppend = tx.append.bind(tx);
+    const counted = (drafts: Parameters<typeof tx.append>[0]) => {
+      const before = counter.count;
+      try {
+        return realAppend(drafts);
+      } finally {
+        appendCost += counter.count - before;
+      }
+    };
+    const wrapped = new Proxy(tx, { get: (t, k) => (k === 'append' ? counted : Reflect.get(t, k)) });
+    // 01d's raise is 01d's own (as ReopenBill's count): excluded
+    const realRaise = alerts.raise;
+    alerts.raise = (...args: Parameters<typeof alerts.raise>) => {
+      const before = counter.count;
+      try {
+        return realRaise(...args);
+      } finally {
+        appendCost += counter.count - before;
+      }
+    };
+    try {
+      return original.call(def, { ...ctx, tx: wrapped } as CommandCtx, payload, cmd);
+    } finally {
+      alerts.raise = realRaise;
+      handled[path] = counter.count - appendCost;
+    }
+  };
+}
+
+let cashier: Who;
+let manager: Who;
+let seatNo = 0;
+const PRINTER = 'PR_COUNTER';
+
+async function start(): Promise<void> {
+  hub = await createTestHub();
+  await seedDirectory(hub, await billingDirectory());
+  openDay(hub, { menu: menu(), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+  for (const k of Object.keys(handled)) delete handled[k];
+  for (const path of ['return-from-invoice', 'record-return-refund', 'reopen-bill']) countHandle(path);
+  const device = drawerDevice(hub, 'Counter kiosk');
+  cashier = signInOn(hub, STAFF.cashier, device);
+  ok(await post(hub, cashier, 'open-shift', 'OpenShift', { float_minor: 1_000_000, as_drawer: true }));
+  manager = signIn(hub, STAFF.manager);
+  ok(await post(hub, manager, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: false }));
+  hubEvents([
+    { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'PrinterSaved', payload: { printer_id: PRINTER, name: 'Counter', connection: 'lan', address: '192.168.1.20:9100', paper_width_mm: 80, archived: false } },
+    { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'BillRouteSet', payload: { scope: 'device', ref_id: manager.deviceId, printer_id: PRINTER } },
+  ]);
+}
+
+function hubEvents(drafts: Array<Pick<EventDraft, 'stream_type' | 'stream_id' | 'event_type'> & { payload: unknown }>): PosEvent[] {
+  hub.clock.advance(1_000);
+  const now = hub.clock.branchNow();
+  return hub.deps.writer.run((tx) =>
+    tx.append(drafts.map((d) => ({ ...d, schema_version: 1, payload: d.payload as PosEvent['payload'], occurred_at: now, actor_id: STAFF.manager, device_id: 'D_FIXTURE' }))),
+  ).appended;
+}
+
+const db = () => hub.deps.db;
+const one = (sql: string, ...args: unknown[]) => db().prepare(sql).pluck().get(...args);
+const ok = (r: Reply): Reply => {
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  return r;
+};
+const refused = (r: Reply, status: number, code: string, details?: Record<string, unknown>): void => {
+  expect(r.status, JSON.stringify(r.error)).toBe(status);
+  expect(r.error).toMatchObject({ code, ...(details === undefined ? {} : { details }) });
+};
+const ofType = (r: Reply, t: string) => r.events.filter((e) => e.event_type === t);
+
+/** T7: a dine-in seating with 1 Paye, 1 Karahi and 4 Roti — Rs 5,710 of food. */
+function t7(): { seating_id: string; paye: string; karahi: string; roti: string } {
+  seatNo += 1;
+  const seating_id = `SEAT_T7_${seatNo}`;
+  const tables = [VX.tables.T7, VX.tables.T8, VX.tables.T5, VX.tables.T6, VX.tables.T12];
+  openSeating(hub, { table_id: tables[seatNo % tables.length]!, seating_id });
+  const p = `R${seatNo}`;
+  const lines = { paye: `${p}_PAYE`, karahi: `${p}_KARAHI`, roti: `${p}_ROTI` };
+  appendOrder(hub, {
+    order_type: 'dine_in',
+    seating_id,
+    placed_by: STAFF.orderTaker,
+    lines: [
+      { order_item_id: lines.paye, item_id: PAYE },
+      { order_item_id: lines.karahi, item_id: KARAHI },
+      { order_item_id: lines.roti, item_id: ROTI, quantity: 4 },
+    ],
+  });
+  return { seating_id, ...lines };
+}
+
+const pay = (ref: Record<string, string>, mode_id: string, amount_minor: number) => post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id, direction: 'in', amount_minor });
+
+/** T7 paid (cash Rs 6,624 by default) and closed: the sale invoice. */
+async function closedT7(payments: Array<[string, number]> = [['cash', 662_400]]): Promise<{ invoice_id: string; bill_id: string; ref: { seating_id: string }; lines: ReturnType<typeof t7>; total: number }> {
+  const lines = t7();
+  const ref = { seating_id: lines.seating_id };
+  for (const [mode, amount] of payments) ok(await pay(ref, mode, amount));
+  const total = payments.reduce((a, [, x]) => a + x, 0);
+  const closed = ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: ref, split_no: 1, expected_total_minor: total }));
+  return { invoice_id: closed.result!['invoice_id'] as string, bill_id: one('SELECT bill_id FROM bills WHERE seating_id = ?', lines.seating_id) as string, ref, lines, total };
+}
+
+const returnFrom = (who: Who, payload: Record<string, unknown>) => post(hub, who, 'return-from-invoice', 'ReturnFromInvoice', payload);
+const refund = (payload: Record<string, unknown>, who: Who = cashier) => post(hub, who, 'record-return-refund', 'RecordReturnRefund', payload);
+
+/** The cashier asks, the manager approves with the PIN: the approve's reply. */
+async function approvedReturn(invoice_id: string, lines: unknown, reason_code = 'cold'): Promise<{ alert_id: string; return_id: string; approve: Reply }> {
+  const asked = ok(await returnFrom(cashier, { invoice_id, lines, reason_code }));
+  const { alert_id } = asked.result!['pending'] as { alert_id: string };
+  const approve = ok(await answer(hub, manager, alert_id, 'approve'));
+  return { alert_id, return_id: asked.result!['return_id'] as string, approve };
+}
+
+async function view(ref: Record<string, string>): Promise<BillView> {
+  const res = await hub.app.inject({ method: 'GET', url: `/queries/bill?${new URLSearchParams(ref).toString()}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+  expect(res.statusCode, res.body).toBe(200);
+  return (res.json() as { data: BillView }).data;
+}
+
+const expectedCash = () => one('SELECT expected_cash_minor FROM shifts WHERE staff_id = ? AND state = ?', STAFF.cashier, 'open') as number;
+
+// ================================================================================================= T7
+
+describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 → cash back from the cashier\'s drawer', () => {
+  it('Rs 6,624 cash; return 1 Paye (Rs 1,450) → new total Rs 4,942 → credit / give back Rs 1,682; the bill stays CLOSED', async () => {
+    await start();
+    const b = await closedT7();
+    expect(b.total).toBe(662_400);
+
+    // raise: always a return_items request (the cashier holds take-payment allowed); ≤ 8 statements
+    const asked = ok(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold' }));
+    expect(handled['return-from-invoice']).toBeLessThanOrEqual(8);
+    expect(handled['return-from-invoice']).toBe(4);
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    expect(asked.result).toMatchObject({ credit_minor: 168_200 });
+    const alert = db().prepare('SELECT kind, dedupe_key, values_json FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; dedupe_key: string; values_json: string };
+    expect(alert).toMatchObject({ kind: 'return_items', dedupe_key: `return_items:${b.invoice_id}` });
+    expect(JSON.parse(alert.values_json)).toMatchObject({ invoice_id: b.invoice_id, bill_id: b.bill_id, lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold', has_note: false, note_id: null, credit_minor: 168_200 });
+    const raised = ofType(asked, 'AlertRaised')[0]!.payload as { details: Record<string, unknown>; request: Record<string, unknown> };
+    expect(raised.details).toMatchObject({ amount: 168_200, reason: 'cold' });
+    expect(raised.request).toMatchObject({ right_mode: 'holders', base_permission: 'reopen-bill', needs_pin: 'always' });
+    expect((await view(b.ref)).open_requests).toEqual([{ kind: 'return_items', alert_id }]);
+
+    // a second while one is open → 409 RETURN_PENDING
+    refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: 'all', reason_code: 'quality' }), 409, 'RETURN_PENDING', { alert_id });
+
+    // approve (PIN): the partial credit and ItemsReturned, apply ≤ 10 statements
+    const counter = statementCounter(db());
+    let applyCount = -1;
+    resetBillKindApplies();
+    registerBillKindApply('return_items', {
+      apply: (ctx, a) => {
+        counter.reset();
+        try {
+          return applyReturnItems(ctx, a);
+        } finally {
+          applyCount = counter.count;
+        }
+      },
+    });
+    const approve = ok(await answer(hub, manager, alert_id, 'approve'));
+    resetBillKindApplies();
+    registerBillKindApply('return_items', { apply: applyReturnItems });
+    expect(applyCount).toBe(2);
+    const [credited] = ofType(approve, 'InvoiceCredited').map((e) => e.payload);
+    const [returned] = ofType(approve, 'ItemsReturned').map((e) => e.payload);
+    const return_id = asked.result!['return_id'] as string;
+    expect(credited).toMatchObject({
+      series: 'credit',
+      invoice_ref: 'C000001',
+      ref_invoice_id: b.invoice_id,
+      return_id,
+      subtotal_minor: 145_000,
+      discount_minor: 0,
+      rounding_minor: 0,
+      total_minor: 168_200,
+      payment_class: 'cash',
+      closed_by: STAFF.cashier,
+      alert_id,
+      change_minor: 0,
+    });
+    expect((credited!['lines'] as Array<Record<string, unknown>>).map((l) => [l['order_item_id'], l['units'], l['base_minor']])).toEqual([[b.lines.paye, 1, 145_000]]);
+    expect((credited!['taxes'] as Array<Record<string, unknown>>).map((t) => [t['rate_bp'], t['base_minor'], t['tax_minor']])).toEqual([[1_600, 145_000, 23_200]]);
+    expect(returned).toEqual({
+      return_id,
+      bill_id: b.bill_id,
+      invoice_id: b.invoice_id,
+      credit_invoice_id: credited!['invoice_id'],
+      lines: [{ order_item_id: b.lines.paye, units: 1 }],
+      credit_minor: 168_200,
+      refunds: [{ mode_id: 'cash', amount_minor: 168_200 }],
+      reason_code: 'cold',
+      note_id: null,
+      requester_staff_id: STAFF.cashier,
+      approver_staff_id: STAFF.manager,
+      alert_id,
+    });
+    // folds: the original stays a live sale invoice; the credit's outbox row behind it; the credit note printed; CLOSED
+    expect(one('SELECT credited_by FROM invoices WHERE invoice_id = ?', b.invoice_id)).toBeNull();
+    expect(db().prepare('SELECT ref_invoice_id, state FROM fiscal_outbox WHERE invoice_id = ?').get(credited!['invoice_id'])).toEqual({ ref_invoice_id: b.invoice_id, state: 'not_required' });
+    expect(one(`SELECT COUNT(*) FROM bill_print_jobs WHERE doc_kind = 'credit' AND ref_id = ?`, credited!['invoice_id'])).toBe(1);
+    expect(one('SELECT state FROM bills WHERE bill_id = ?', b.bill_id)).toBe('closed');
+    expect(one(`SELECT state FROM alerts WHERE alert_id = ?`, alert_id)).not.toBe('open');
+
+    // the bill view of the closed bill: returned units and the return (not refunded yet)
+    const v = await view(b.ref);
+    expect(v.state).toBe('closed');
+    expect(v.lines.map((l) => [l.order_item_id, l.returned_units])).toEqual([
+      [b.lines.paye, 1],
+      [b.lines.karahi, 0],
+      [b.lines.roti, 0],
+    ]);
+    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number) }]);
+
+    // the money out: one PaymentAdded out (cash, the cashier's own drawer shift); ≤ 5 statements
+    const drawer = expectedCash();
+    const r = ok(await refund({ return_id }));
+    expect(handled['record-return-refund']).toBeLessThanOrEqual(5);
+    const [out] = ofType(r, 'PaymentAdded').map((e) => e.payload);
+    expect(out).toMatchObject({ bill_id: b.bill_id, split_no: 1, mode_id: 'cash', payment_class: 'cash', direction: 'out', amount_minor: 168_200, tendered_minor: null, change_minor: null, has_reference: false, taken_by_staff_id: STAFF.cashier, return_id });
+    expect(r.result).toEqual({ return_id, payments: [{ payment_id: out!['payment_id'], mode_id: 'cash', amount_minor: 168_200 }] });
+    expect(expectedCash()).toBe(drawer - 168_200);
+    expect(one('SELECT return_id FROM bill_payments WHERE payment_id = ?', out!['payment_id'])).toBe(return_id);
+    expect((await view(b.ref)).returns[0]!.refunded).toBe(true);
+    expect(one('SELECT state FROM bills WHERE bill_id = ?', b.bill_id)).toBe('closed');
+    // the money trail: the return and the refund are audit rows
+    expect(one(`SELECT COUNT(*) FROM audit_entries WHERE action = 'bill_items_returned' AND subject_id = ?`, b.bill_id)).toBe(1);
+    expect(one(`SELECT amount_minor FROM audit_entries WHERE action = 'bill_items_returned'`)).toBe(168_200);
+
+    // once only
+    refused(await refund({ return_id }), 409, 'RETURN_REFUNDED', { return_id });
+    refused(await refund({ return_id: 'NOPE' }), 404, 'RETURN_NOT_FOUND', { return_id: 'NOPE' });
+  });
+});
+
+// ================================================================================================= refusals
+
+describe('[05 v1.0.41 DB-12 #65aa] raise / apply checks', () => {
+  it('RETURN_UNITS_EXCEEDED, a line not on the invoice, other without a note, an open bill, a credited invoice; reject → nothing', async () => {
+    await start();
+    const b = await closedT7();
+    refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.roti, units: 5 }], reason_code: 'cold' }), 422, 'RETURN_UNITS_EXCEEDED', { order_item_id: b.lines.roti, returnable_units: 4 });
+    refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: 'NOT_ON_IT', units: 1 }], reason_code: 'cold' }), 422, 'RETURN_UNITS_EXCEEDED', { order_item_id: 'NOT_ON_IT', returnable_units: 0 });
+    // DB-12 `{ field: 'note' }`; VALIDATION_FAILED keeps its F §6.2 status (400)
+    refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: 'all', reason_code: 'other' }), 400, 'VALIDATION_FAILED', { field: 'note' });
+    refused(await returnFrom(cashier, { invoice_id: 'NOPE', lines: 'all', reason_code: 'cold' }), 404, 'INVOICE_NOT_FOUND');
+    expect(one(`SELECT COUNT(*) FROM alerts WHERE kind = 'return_items'`)).toBe(0);
+
+    // reject → no credit, no return
+    const asked = ok(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.roti, units: 2 }], reason_code: 'other', note: 'Too salty' }));
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    expect(one(`SELECT text FROM bill_texts WHERE subject_id = ?`, JSON.parse(one('SELECT values_json FROM alerts WHERE alert_id = ?', alert_id) as string).note_id)).toBe('Too salty');
+    const rejected = ok(await answer(hub, manager, alert_id, 'reject'));
+    expect(ofType(rejected, 'InvoiceCredited')).toHaveLength(0);
+    expect(one(`SELECT COUNT(*) FROM bill_returns`)).toBe(0);
+
+    // a reopen credits the invoice → INVOICE_NOT_RETURNABLE credited; the reopened bill → bill_open
+    ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'price_error' }));
+    refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: 'all', reason_code: 'cold' }), 409, 'INVOICE_NOT_RETURNABLE', { reason: 'credited' });
+  });
+
+  it('a sale invoice of a PARTLY_PAID bill → INVOICE_NOT_RETURNABLE bill_open; the requester never answers their own request', async () => {
+    await start();
+    const lines = t7();
+    const ref = { seating_id: lines.seating_id };
+    ok(await post(hub, cashier, 'set-splits', 'SetSplits', { bill_ref: ref, mode: 'equal', n: 2 }));
+    ok(await pay(ref, 'cash', 331_200));
+    const closed = ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: ref, split_no: 1, expected_total_minor: 331_200 }));
+    refused(await returnFrom(cashier, { invoice_id: closed.result!['invoice_id'], lines: 'all', reason_code: 'cold' }), 409, 'INVOICE_NOT_RETURNABLE', { reason: 'bill_open' });
+
+    // a manager's own request: the manager (requester) cannot answer it
+    const b = await closedT7();
+    const asked = ok(await returnFrom(manager, { invoice_id: b.invoice_id, lines: 'all', reason_code: 'late' }));
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    const own = await answer(hub, manager, alert_id, 'approve');
+    expect(own.status).toBe(403);
+    expect(one(`SELECT COUNT(*) FROM bill_returns`)).toBe(0);
+  });
+});
+
+// ================================================================================================= refunds by mode
+
+describe('[05 v1.0.41 DB-12 #65ab, REFUND RULE] a card bill refunds by card with a reference; a mixed bill per mode', () => {
+  it('card Rs 5,996 (5 %: 5,995.50 → nearest Rs 1): return 1 Paye → Rs 4,473 left → card refund Rs 1,523; the reference is required, upper-cased and checked (DB-3)', async () => {
+    await start();
+    const b = await closedT7([['card', 599_600]]);
+    const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
+    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: 152_300, refunds: [{ mode_id: 'card', amount_minor: 152_300 }] });
+    expect(ofType(approve, 'InvoiceCredited')[0]!.payload).toMatchObject({ payment_class: 'digital', total_minor: 152_300 });
+
+    refused(await refund({ return_id }), 422, 'PAYMENT_REFERENCE_REQUIRED', { mode_id: 'card' });
+    refused(await refund({ return_id, refs: [{ mode_id: 'card', reference: '12' }] }), 422, 'PAYMENT_REFERENCE_INVALID', { pattern: '^[A-Z0-9]{6}$' });
+    const drawer = expectedCash();
+    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: ' 48k291 ' }] }));
+    const [out] = ofType(r, 'PaymentAdded').map((e) => e.payload);
+    expect(out).toMatchObject({ mode_id: 'card', payment_class: 'digital', direction: 'out', amount_minor: 152_300, has_reference: true, return_id });
+    expect(one('SELECT reference FROM payment_references WHERE payment_id = ?', out!['payment_id'])).toBe('48K291');
+    expect(JSON.stringify(r.events)).not.toContain('48K291');
+    expect(expectedCash()).toBe(drawer); // a card reversal never touches the drawer
+  });
+
+  it('card Rs 2,000 + cash Rs 4,624 (mixed, taxed as cash): the Rs 1,682 credit apportioned by mode; one PaymentAdded out per mode', async () => {
+    await start();
+    const b = await closedT7([['card', 200_000], ['cash', 462_400]]);
+    const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
+    const [card, cash] = apportionMinor(168_200, [200_000, 462_400]);
+    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: 168_200, refunds: [{ mode_id: 'card', amount_minor: card }, { mode_id: 'cash', amount_minor: cash }] });
+    expect(card! + cash!).toBe(168_200);
+    const drawer = expectedCash();
+    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }));
+    expect(ofType(r, 'PaymentAdded').map((e) => [e.payload['mode_id'], e.payload['amount_minor'], e.payload['direction']])).toEqual([
+      ['card', card, 'out'],
+      ['cash', cash, 'out'],
+    ]);
+    expect(expectedCash()).toBe(drawer - cash!);
+  });
+});
+
+// ================================================================================================= what is left
+
+describe('[05 v1.0.41 DB-12 #65ac] \'all\', a second return on what is left, a return then a reopen', () => {
+  it('a second return on what is left; then \'all\' returns everything left; then nothing_left', async () => {
+    await start();
+    const b = await closedT7();
+    const first = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }]);
+    // what is left: Rs 5,445 + 16 % = 6,316.20 → Rs 6,316 → credit Rs 308
+    expect(ofType(first.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBe(30_800);
+    refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.roti, units: 4 }], reason_code: 'cold' }), 422, 'RETURN_UNITS_EXCEEDED', { order_item_id: b.lines.roti, returnable_units: 3 });
+    const second = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }, { order_item_id: b.lines.roti, units: 1 }]);
+    // left: Rs 3,200 + 2 × 265 = 3,730 + 16 % = 4,326.80 → Rs 4,327; credit = 6,316 − 4,327 = Rs 1,989
+    expect(ofType(second.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBe(198_900);
+    const all = await approvedReturn(b.invoice_id, 'all', 'quality');
+    expect(ofType(all.approve, 'ItemsReturned')[0]!.payload).toMatchObject({ lines: [{ order_item_id: b.lines.karahi, units: 1 }, { order_item_id: b.lines.roti, units: 2 }], credit_minor: 432_700 });
+    expect(30_800 + 198_900 + 432_700).toBe(662_400);
+    refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: 'all', reason_code: 'cold' }), 409, 'INVOICE_NOT_RETURNABLE', { reason: 'nothing_left' });
+    const v = await view(b.ref);
+    expect(v.lines.map((l) => l.returned_units)).toEqual([1, 1, 4]);
+    expect(v.returns.map((r) => [r.credit_invoice_ref, r.credit_minor])).toEqual([
+      ['C000001', 30_800],
+      ['C000002', 198_900],
+      ['C000003', 432_700],
+    ]);
+    ok(await refund({ return_id: first.return_id }));
+
+    // the billing fold from seq 0 equals live (bill_returns, bill_return_lines, bill_payments.return_id, invoices)
+    const dump = () => ({
+      returns: db().prepare('SELECT * FROM bill_returns ORDER BY return_id').all(),
+      lines: db().prepare('SELECT * FROM bill_return_lines ORDER BY return_id, order_item_id').all(),
+      payments: db().prepare('SELECT * FROM bill_payments ORDER BY payment_id').all(),
+      invoices: db().prepare('SELECT * FROM invoices ORDER BY invoice_id').all(),
+    });
+    const live = dump();
+    db().prepare(`DELETE FROM projection_checkpoints WHERE projection = 'billing'`).run();
+    const registry = createProjectionRegistry();
+    registry.register(billingProjection());
+    registry.catchUp(db(), hub.deps.config.provisioned!.branch_id);
+    expect(dump()).toEqual(live);
+    expect(live.returns).toHaveLength(3);
+  });
+
+  it('a return then a reopen: the reopen credits only the remaining live part (Rs 4,942), never the returned Paye again', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
+    ok(await refund({ return_id }));
+    const reopened = ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
+    expect(reopened.result).toEqual({ reopened: { mode: 'full', credits: [{ invoice_ref: 'C000002', total_minor: 494_200 }] } });
+    const credit = ofType(reopened, 'InvoiceCredited')[0]!.payload;
+    expect(credit).not.toHaveProperty('return_id');
+    expect((credit['lines'] as Array<Record<string, unknown>>).map((l) => [l['order_item_id'], l['units']])).toEqual([
+      [b.lines.karahi, 1],
+      [b.lines.roti, 4],
+    ]);
+    expect(credit).toMatchObject({ subtotal_minor: 426_000, total_minor: 494_200 });
+    // the original is now fully credited: Σ credits = the original total
+    expect(one(`SELECT SUM(total_minor) FROM invoices WHERE series = 'credit' AND ref_invoice_id = ?`, b.invoice_id)).toBe(662_400);
+    expect(one('SELECT credited_by FROM invoices WHERE invoice_id = ?', b.invoice_id)).toBe(credit['invoice_id']);
+    expect(handled['reopen-bill']).toBe(6);
+  });
+});

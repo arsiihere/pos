@@ -119,7 +119,7 @@ describe('[05 §6.30, #91b] startup wiring check', () => {
         .map((f) => f.replace('.v1.ts', ''));
     const expected = [...files('bill'), ...files('shift'), 'OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted'];
     expect([...FIVE_EVENT_TYPES].sort()).toEqual(expected.sort());
-    expect(FIVE_EVENT_TYPES).toHaveLength(32);
+    expect(FIVE_EVENT_TYPES).toHaveLength(33); // ⚠️ 05 v1.0.41 DB-12: + ItemsReturned
     // each audience list holds exactly its stream's event folder (a moved event never gets the wrong audience)
     expect([...BILL_STREAM].sort()).toEqual(files('bill').sort());
     expect([...SHIFT_STREAM].sort()).toEqual(files('shift').sort());

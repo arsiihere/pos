@@ -26,7 +26,7 @@
 // the last live order of a bill with a `bills` row and every split's balance is 0, `BillClosedEmpty` through task 17's
 // `emptyCloseDrafts` (with `open: []`: 02b stamps or strips `alert_id` on every returned draft, so no AlertClosed may
 // ride along; the bill's open 05 requests are refused at approve (bill CLOSED) and closed at day close, §3.10).
-import { BILL_REOPEN_REASONS, computeBill, DomainError, type FiscalSnapshot } from '@pos/domain';
+import { BILL_REOPEN_REASONS, computeBill, DomainError, invoiceAfterReturn, type FiscalSnapshot } from '@pos/domain';
 import {
   BillReopened,
   BillReopenedPayload,
@@ -57,6 +57,7 @@ import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, ReopenBillValues } from '../kinds/values.js';
 import { billComputeBase, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow } from '../queries/bill.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
+import { returnedUnitsOf, returnInputOf } from './return-items.js';
 import { billingAt, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
@@ -98,6 +99,9 @@ interface SaleRow {
   buyer_id_refused: number;
   doc_json: string;
   outbox_state: string | null;
+  /** ⚠️ 05 v1.0.41 DB-12: the invoice's own business date and the units its returns took off it (`[]` = none) */
+  business_date: string;
+  returned_json: string;
 }
 
 /** The invoice's `doc_json` (§5, task 7's fold): what a credit copies besides the columns. */
@@ -114,7 +118,9 @@ interface InvoiceDoc {
 const CURRENT_SALES = `
 SELECT i.invoice_id, i.invoice_ref, i.split_no, i.order_type, i.jurisdiction_id, i.currency_code, i.prices_include_tax,
        i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor, i.total_minor, i.change_minor,
-       i.payment_class, i.has_buyer_id, i.buyer_id_refused, i.doc_json, f.state AS outbox_state
+       i.payment_class, i.has_buyer_id, i.buyer_id_refused, i.doc_json, f.state AS outbox_state, i.business_date,
+       (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units))
+          FROM bill_return_lines l JOIN bill_returns r ON r.return_id = l.return_id WHERE r.invoice_id = i.invoice_id) AS returned_json
 FROM invoices i LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 WHERE i.bill_id = ? AND i.series = 'sale' AND i.credited_by IS NULL
 ORDER BY i.split_no, i.number`;
@@ -248,6 +254,13 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
   const credits: Array<{ invoice_ref: string; total_minor: number }> = [];
   c.sales.forEach((s, i) => {
     const doc = JSON.parse(s.doc_json) as InvoiceDoc;
+    // ⚠️ 05 v1.0.41 DB-12: an invoice with returns is credited for its remaining live part only (the returns' partial
+    // credits already hold the rest; the one recompute of return-items.ts). No return → the original as recorded.
+    const returned = returnedUnitsOf(s.returned_json);
+    const left =
+      returned.size === 0
+        ? { lines: doc.lines, service_charge: doc.service_charge, subtotal_minor: s.subtotal_minor, discount_minor: s.discount_minor, service_charge_minor: s.service_charge_minor, taxes: doc.taxes, rounding_minor: s.rounding_minor, total_minor: s.total_minor }
+        : invoiceAfterReturn(returnInputOf({ ...s, sc_bp: c.head.sc_bp }, doc), returned);
     const number = first + i;
     const invoice_ref = `${prefix}C${String(number).padStart(6, '0')}`;
     const credit = InvoiceCreditedPayload.parse({
@@ -264,14 +277,14 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
       jurisdiction_id: s.jurisdiction_id,
       currency_code: s.currency_code,
       prices_include_tax: s.prices_include_tax === 1,
-      lines: doc.lines,
-      service_charge: doc.service_charge,
-      subtotal_minor: s.subtotal_minor,
-      discount_minor: s.discount_minor,
-      service_charge_minor: s.service_charge_minor,
-      taxes: doc.taxes,
-      rounding_minor: s.rounding_minor,
-      total_minor: s.total_minor,
+      lines: left.lines,
+      service_charge: left.service_charge,
+      subtotal_minor: left.subtotal_minor,
+      discount_minor: left.discount_minor,
+      service_charge_minor: left.service_charge_minor,
+      taxes: left.taxes,
+      rounding_minor: left.rounding_minor,
+      total_minor: left.total_minor,
       payment_class: s.payment_class,
       mixed_rule: doc.mixed_rule,
       payment_ids: doc.payment_ids,
@@ -286,7 +299,7 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
       alert_id: m.alert_id,
     });
     events.push(draftOf(InvoiceCredited, { stream_type: 'bill', stream_id: c.bill_id, payload: credit, ...env }));
-    credits.push({ invoice_ref, total_minor: s.total_minor });
+    credits.push({ invoice_ref, total_minor: left.total_minor });
   });
   if (c.was_closed) {
     const unbilled = OrdersUnbilledPayload.parse({ order_ids: c.order_ids, bill_id: c.bill_id, ...optionalAlert });

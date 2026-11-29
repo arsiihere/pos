@@ -205,6 +205,8 @@ describe('hub migration 0006_alerts', () => {
       '0027_device_profiles.sql', // +0027: 05a §5.1 (00 H-5) device profiles
       '0028_pass_bag_ready.sql', // +0028: 03b v1.0.16 §5 (R3-M-9) the R8 epoch
       '0029_orders_takeaway.sql', // +0029: 02b v1.0.25 §5 the takeaway and approval columns
+      '0030_billing_desk.sql', // +0030: 05 v1.0.41 DB-23 (placeholder here; the DB-4 / DB-5 lane's file replaces it)
+      '0031_billing_returns.sql', // +0031: 05 v1.0.41 DB-12 bill_returns, bill_return_lines, bill_payments.return_id
     ]);
   });
 

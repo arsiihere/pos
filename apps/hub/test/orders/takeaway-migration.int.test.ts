@@ -65,6 +65,8 @@ function someOrders(hub: TestHub): { pickup: string; plain: string; pickupAt: nu
 
 /** Back to a pre-0029 hub: the columns and indexes gone, 0029 not applied. */
 function toPre0029(db: Database.Database): void {
+  // ⚠️ 05 v1.0.41 DB-12: 0031 (and the 0030 placeholder) run after it
+  db.exec('DROP TABLE IF EXISTS bill_return_lines; DROP TABLE IF EXISTS bill_returns; ALTER TABLE bill_payments DROP COLUMN return_id');
   db.exec(NEW_INDEXES.map((i) => `DROP INDEX ${i};`).join(' '));
   for (const c of NEW_ORDER_COLUMNS) db.exec(`ALTER TABLE orders DROP COLUMN ${c}`);
   for (const c of NEW_LINE_COLUMNS) db.exec(`ALTER TABLE order_lines DROP COLUMN ${c}`);
@@ -140,7 +142,7 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     toPre0029(copy);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION]);
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql']); // ⚠️ 05 v1.0.41 DB-12: + 0030 (placeholder), 0031
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), 'forward-only checkpoints kept').toBe(maxSeq);
     copy.close();

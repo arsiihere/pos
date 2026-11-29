@@ -57,7 +57,7 @@ export interface BillBlock {
 }
 
 /** §3.14: the 05 request kinds whose subject is the bill (open_requests, rule 4). */
-export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment
+export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment', 'return_items'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment; ⚠️ v1.0.41 DB-12: + return_items
 
 export interface BillViewPayment {
   payment_id: string;
@@ -122,7 +122,11 @@ export interface BillView {
     /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): Σ the units closed splits invoiced of this line (any mode: an equal / amount close
      *  invoices a share of every unit), so live − closed_units is what an item plan may still place (§3.8) */
     closed_units: number;
+    /** ⚠️ 05 v1.0.41 DB-12: units returned from the bill's live sale invoices (a CLOSED bill; else 0) */
+    returned_units: number;
   }>;
+  /** ⚠️ 05 v1.0.41 DB-12: the returns of a CLOSED bill, oldest first (else []) */
+  returns: BillViewReturn[];
   service_charge: { rate_bp: number; removed: boolean };
   discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
   splits: BillViewSplit[];
@@ -138,7 +142,40 @@ export interface BillView {
   as_of_seq: number;
 }
 
+/** ⚠️ 05 v1.0.41 DB-12: one return of a closed bill (`refunded` once RecordReturnRefund wrote its payments). */
+export interface BillViewReturn {
+  return_id: string;
+  credit_invoice_ref: string;
+  credit_minor: number;
+  refunds: Array<{ mode_id: string; amount_minor: number }>;
+  refunded: boolean;
+  at: number;
+}
+
 // ------------------------------------------------------------------------------------------------ reads
+
+// ⚠️ 05 v1.0.41 DB-12: a closed bill's returns with their credit's ref, lines and whether their invoice is still a live
+// sale invoice (a reopen credits it, so its returns no longer count against the bill's lines). 1 statement.
+const RETURNS_OF_BILL = `
+SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
+       i.credited_by IS NULL AS live,
+       (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units)) FROM bill_return_lines l WHERE l.return_id = r.return_id) AS lines_json
+FROM bill_returns r
+JOIN invoices c ON c.invoice_id = r.credit_invoice_id
+JOIN invoices i ON i.invoice_id = r.invoice_id
+WHERE r.bill_id = ?
+ORDER BY r.returned_at, r.return_id`;
+
+interface ReturnRow {
+  return_id: string;
+  credit_invoice_ref: string;
+  credit_minor: number;
+  refunds_json: string;
+  refunded_at: number | null;
+  returned_at: number;
+  live: number;
+  lines_json: string;
+}
 
 export interface BillOrder {
   order_id: string;
@@ -529,7 +566,7 @@ export interface BillViewCtx {
   permissions: readonly ('take-payment' | 'take-order')[];
 }
 
-/** §6.1: the bill view of `ref`, ≤ 9 statements. */
+/** §6.1: the bill view of `ref`, ≤ 9 statements (⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns). */
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
   requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
@@ -551,6 +588,21 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const open = head.bill_id === null ? [] : alerts.listOpen(db, { subject: { stream_type: 'bill', stream_id: head.bill_id } }); // 6
   const jobs = db.prepare(PRINT_JOBS).all({ bill_id: head.bill_id, ref_id: head.seating_id ?? head.bill_key }) as Array<{ job_id: string; doc_kind: string }>; // 7
   const jobStatus = documentJobsStatus(db, jobs.map((j) => j.job_id)); // 8
+  // ⚠️ 05 v1.0.41 DB-12: a CLOSED bill's returns (+1)
+  const returnRows = head.bill_id !== null && head.state === 'closed' ? (db.prepare(RETURNS_OF_BILL).all(head.bill_id) as ReturnRow[]) : []; // 9
+  const returns: BillViewReturn[] = returnRows.map((r) => ({
+    return_id: r.return_id,
+    credit_invoice_ref: r.credit_invoice_ref,
+    credit_minor: r.credit_minor,
+    refunds: JSON.parse(r.refunds_json) as BillViewReturn['refunds'],
+    refunded: r.refunded_at !== null,
+    at: r.returned_at,
+  }));
+  const returnedUnits = new Map<string, number>();
+  for (const r of returnRows) {
+    if (r.live !== 1) continue;
+    for (const x of JSON.parse(r.lines_json) as Array<{ order_item_id: string; units: number }>) returnedUnits.set(x.order_item_id, (returnedUnits.get(x.order_item_id) ?? 0) + x.units);
+  }
 
   const { billing, rules: atDay } = billingAt(config, head.business_date);
   const lines = billLines(order_ids, byOrder);
@@ -638,7 +690,9 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,
       closed_units: closedUnits.get(l.order_item_id)?.units ?? 0,
+      returned_units: returnedUnits.get(l.order_item_id) ?? 0,
     })),
+    returns,
     service_charge: sc,
     discount:
       head.discount === null

@@ -36,6 +36,8 @@ describe('AUDIT_ACTIONS', () => {
         'device_profile_set',
         // 05 V-4 and 02b TK-16 (04 v1.0.9 §3.6, Tier 1)
         'cart_check_bill_printed', 'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved',
+        // 05 v1.0.41 DB-12
+        'bill_items_returned',
       ].sort(),
     );
   });

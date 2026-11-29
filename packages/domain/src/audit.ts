@@ -161,6 +161,8 @@ export const AUDIT_ACTIONS = [
   'unpaid_handover_requested',
   'unpaid_handover_answered',
   'unpaid_handover_approved',
+  // ⚠️ 05 v1.0.41 DB-12: a return from a closed bill (ItemsReturned, through billing's registerAuditAction)
+  'bill_items_returned',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

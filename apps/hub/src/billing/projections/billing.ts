@@ -16,6 +16,7 @@ import type {
   InvoiceCreditedPayload,
   InvoiceIssuedPayload,
   ItemRemovedPayload,
+  ItemsReturnedPayload,
   ItemVoidedPayload,
   OrdersBilledPayload,
   OrdersCarriedOverPayload,
@@ -68,6 +69,7 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'TablesMerged', // 02a; §3.9 bill re-pointing
   'SeatingSplit', // 02a; §3.9 / H2-15 by order_id
   'BusinessDayOpened', // 01a; the current day key
+  'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12: bill_returns / bill_return_lines
 ];
 
 /** Every table of `billing` (§5), cleared by reset. */
@@ -85,6 +87,8 @@ const BILLING_TABLES = [
   'carried_orders',
   'z_reports',
   'billing_day',
+  'bill_returns', // ⚠️ 05 v1.0.41 DB-12
+  'bill_return_lines',
 ] as const;
 
 /** §5: the `billing` projection. */
@@ -166,8 +170,8 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       const p = event.payload as PaymentAddedPayload;
       tx.prepare(
         `INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, tendered_minor,
-           has_reference, taken_by_staff_id, shift_id, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           has_reference, taken_by_staff_id, shift_id, added_at, return_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         p.payment_id,
         p.bill_id,
@@ -181,7 +185,10 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
         p.taken_by_staff_id,
         p.shift_id,
         at,
+        p.return_id ?? null,
       );
+      // ⚠️ 05 v1.0.41 DB-12: a return's refund (RecordReturnRefund writes one per mode, all in one transaction)
+      if (p.return_id !== undefined) tx.prepare('UPDATE bill_returns SET refunded_at = ? WHERE return_id = ? AND refunded_at IS NULL').run(at, p.return_id);
       return;
     }
     case 'PaymentRemoved': {
@@ -200,6 +207,8 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       return applyReopened(tx, event.payload as BillReopenedPayload);
     case 'InvoiceCredited':
       return applyInvoiceCredited(tx, event.payload as InvoiceCreditedPayload, event.seq);
+    case 'ItemsReturned':
+      return applyItemsReturned(tx, event.payload as ItemsReturnedPayload, at);
     case 'FiscalNumberAssigned': {
       // §3.15: the worker's answer transaction; the row leaves `pending`.
       const p = event.payload as FiscalNumberAssignedPayload;
@@ -456,9 +465,23 @@ function applyReopened(tx: Database.Database, p: BillReopenedPayload): void {
 /** §6.13: the credit invoice, the original marked credited, the credit's outbox row behind its original's (H6-8). */
 function applyInvoiceCredited(tx: Database.Database, p: InvoiceCreditedPayload, seq: number): void {
   insertInvoice(tx, p, p.ref_invoice_id);
-  tx.prepare('UPDATE invoices SET credited_by = ? WHERE invoice_id = ?').run(p.invoice_id, p.ref_invoice_id);
+  // ⚠️ 05 v1.0.41 DB-12: a return's partial credit leaves its original a live sale invoice (what is left of it)
+  if (p.return_id === undefined) tx.prepare('UPDATE invoices SET credited_by = ? WHERE invoice_id = ?').run(p.invoice_id, p.ref_invoice_id);
   const original = tx
     .prepare('SELECT invoice_id, ord, ref_invoice_id, jurisdiction_id, adapter_key, pos_id, state, queued_at FROM fiscal_outbox WHERE invoice_id = ?')
     .get(p.ref_invoice_id) as OutboxRow | undefined;
   insertOutboxRow(tx, outboxRowFor(p, seq, original));
+}
+
+/** ⚠️ 05 v1.0.41 DB-12: the approved return and its units (the bill stays CLOSED; no line, split or stock change). 2 statements. */
+function applyItemsReturned(tx: Database.Database, p: ItemsReturnedPayload, at: number): void {
+  tx.prepare(
+    `INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, note_id,
+       requester_staff_id, approver_staff_id, alert_id, returned_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(p.return_id, p.bill_id, p.invoice_id, p.credit_invoice_id, p.credit_minor, JSON.stringify(p.refunds), p.reason_code, p.note_id, p.requester_staff_id, p.approver_staff_id, p.alert_id, at);
+  tx.prepare(
+    `INSERT INTO bill_return_lines (return_id, order_item_id, units)
+     SELECT ?, json_extract(value, '$.order_item_id'), json_extract(value, '$.units') FROM json_each(?)`,
+  ).run(p.return_id, JSON.stringify(p.lines));
 }

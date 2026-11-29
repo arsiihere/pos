@@ -14,6 +14,8 @@ export const FROM_05 = [
   'petty_cash', 'drawer_opened', 'orders_carried_over', 'z_report_issued',
   // 05 V-4 and 02b TK-16 (04 v1.0.9 §3.6): also mapped through registration (billing / orders), not built in
   'cart_check_bill_printed', 'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved',
+  // 05 v1.0.41 DB-12: mapped through billing's registerAuditAction
+  'bill_items_returned',
 ];
 
 export const ENV_ACTOR = 'st-env';
