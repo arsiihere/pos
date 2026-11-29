@@ -281,3 +281,39 @@ describe('[05 v1.0.47 QA-23, F13] the card on the machine lives on the hub; afte
     expect($('.tk-dlg')).toBeNull();
   });
 });
+
+describe('[05 v1.0.47 QA-27, F35] with focus in a text input keys type into it; hotkeys only with no input focused', () => {
+  it('T11 open, the QA types `x7#@!ZZq 99999 ;DROP` + Enter into the search: it shows that text, no Discount dialog', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T11');
+    for (const k of 'x7#@!ZZq 99999 ;DROP') {
+      await press(k);
+      clock += 200;
+      await flush(2);
+    }
+    await press('Enter');
+    // the last P was held a moment for a scan; Enter gives it back to the search first
+    expect($('[data-q]')!.textContent).toBe('x7#@!ZZq 99999 ;DROP');
+    expect($('.tk-sheet')).toBeNull();
+    expect($('.dk-bh h1')!.textContent).toBe('Table 11');
+  });
+
+  it('a key typed into a real text field never reaches the desk (no search, no hotkey)', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T11');
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    for (const k of 'r7s') await press(k, field);
+    expect($('.tk-sheet')).toBeNull();
+    expect($('[data-q]')).toBeNull();
+    field.remove();
+    // nothing focused: the hotkey works
+    await press('s');
+    expect($('.tk-sheet')).not.toBeNull();
+  });
+});

@@ -919,7 +919,7 @@ export function DeskScreen(p: DeskScreenProps) {
     switch (a.kind) {
       case 'search_type':
         if (seg !== 'paid' || p.flows === undefined) setSeg('pay');
-        setQ((x) => x + a.ch);
+        setQ((x) => (x.length >= 40 ? x : x + a.ch));
         return;
       case 'search_back':
         setQ((x) => x.slice(0, -1));
@@ -986,20 +986,23 @@ export function DeskScreen(p: DeskScreenProps) {
     }
   };
   // the key clock is the page clock (`now`), the same one a bill's open time is taken from (600 ms lock, D-6)
-  const ctxRef = useRef({ phase, openedAt, now: p.now });
-  ctxRef.current = { phase, openedAt, now: p.now };
+  const ctxRef = useRef({ phase, openedAt, now: p.now, q });
+  ctxRef.current = { phase, openedAt, now: p.now, q };
   const flowRef = useRef<Flow>(flow);
   flowRef.current = flow;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // ⚠️ 05 v1.0.47 QA-27 (F35): a key typed into a real text field is that field's — never a desk hotkey or search
+      const el = e.target instanceof Element ? e.target : null;
+      if (el !== null && el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null) return;
       // lane U2: a flow sheet / dialog owns the keys (its fields type; Esc closes it)
       if (flowRef.current !== null) {
         if (e.key === 'Escape') setFlow(null);
         return;
       }
       const c = ctxRef.current;
-      const out = keys.current.feed(e.key, c.now(), { phase: c.phase, billOpenedAt: c.openedAt });
+      const out = keys.current.feed(e.key, c.now(), { phase: c.phase, billOpenedAt: c.openedAt, search: c.q !== '' });
       if (out.length > 0 || e.key === 'P' || e.key === 'p') e.preventDefault();
       for (const a of out) act.current(a);
     };
