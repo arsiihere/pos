@@ -33,6 +33,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { billingAt, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
+import { undoUntil, type UndoBill } from '../commands/payment-undo.js';
 import type { HubBilling } from '../defaults.js';
 
 type PaymentClass = 'cash' | 'digital';
@@ -72,6 +73,11 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** ⚠️ 05 v1.0.29 (R-90): the taker's staff id, so the client decides "own payment" for RemovePayment by id (§6.10). */
   taken_by_staff_id: string;
+  /**
+   * ⚠️ 05 v1.0.41 DB-19 (G-37 (2), R2-4): `added_at + REMOVE_PAYMENT_UNDO_MS` while the DG-5 direct undo holds for the
+   * reader (payment-undo.ts `undoUntil`, the function RemovePayment uses; hub clock), else null. 0 statements.
+   */
+  undo_until: number | null;
 }
 
 export interface SplitDues {
@@ -180,7 +186,8 @@ export const SPLITS_OF_BILL = `
 SELECT s.split_no, s.state, s.plan_json, s.invoice_id,
   (SELECT json_group_array(json_object('payment_id', p.payment_id, 'mode_id', p.mode_id, 'payment_class', p.payment_class,
             'direction', p.direction, 'amount_minor', p.amount_minor, 'tendered_minor', p.tendered_minor,
-            'has_reference', p.has_reference, 'taken_by_staff_id', p.taken_by_staff_id, 'reference', r.reference))
+            'has_reference', p.has_reference, 'taken_by_staff_id', p.taken_by_staff_id, 'reference', r.reference,
+            'added_at', p.added_at))
      FROM (SELECT * FROM bill_payments WHERE bill_id = s.bill_id AND split_no = s.split_no AND removed_at IS NULL
            ORDER BY added_at, payment_id) p
      LEFT JOIN payment_references r ON r.payment_id = p.payment_id) AS payments_json,
@@ -253,6 +260,8 @@ export interface PaymentRow {
   has_reference: number;
   taken_by_staff_id: string;
   reference: string | null;
+  /** ⚠️ 05 v1.0.41 DB-19: `bill_payments.added_at` (the hub's recorded_at of PaymentAdded), for `undo_until` */
+  added_at: number;
 }
 
 // ------------------------------------------------------------------------------------------------ scope
@@ -468,8 +477,15 @@ export function modeNames(billing: HubBilling): Map<string, string> {
   return new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
 }
 
+/** ⚠️ 05 v1.0.41 DB-19: who reads the view, the hub clock and the bill facts the undo rule needs. */
+export interface PaymentUndoCtx {
+  reader: string | null;
+  now: number;
+  bill: UndoBill;
+}
+
 /** §6.1 payment entry; `reference` only with the full view (H2-20); names from settings and directory in memory. */
-export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, string>; directory: StaffDirectory; full: boolean }): BillViewPayment {
+export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, string>; directory: StaffDirectory; full: boolean; undo: PaymentUndoCtx }): BillViewPayment {
   return {
     payment_id: p.payment_id,
     mode_id: p.mode_id,
@@ -482,6 +498,7 @@ export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, st
     ...(o.full ? { reference: p.reference } : {}),
     taken_by_name: o.directory.get(p.taken_by_staff_id)?.display_name ?? null,
     taken_by_staff_id: p.taken_by_staff_id,
+    undo_until: undoUntil(p, o.undo.bill, o.undo.reader, o.undo.now),
   };
 }
 
@@ -527,6 +544,8 @@ export interface BillViewCtx {
   openDay: string | null;
   /** the permissions that may read the bill, first = the one that gives the full view */
   permissions: readonly ('take-payment' | 'take-order')[];
+  /** ⚠️ 05 v1.0.41 DB-19: the hub clock now (`payments[].undo_until`) */
+  now: number;
 }
 
 /** §6.1: the bill view of `ref`, ≤ 9 statements. */
@@ -579,7 +598,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const unresolved = new Set((result?.lines ?? []).filter((l) => l.tags.includes('tax_unresolved')).map((l) => l.order_item_id));
 
   // splits of the view
-  const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full' };
+  const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full', undo: { reader: c.staffId, now: c.now, bill: head } };
   const viewSplits: BillViewSplit[] = splits.map((s) => {
     const payments = (paymentsOf.get(s.split_no) ?? []).map((p) => paymentView(p, pv));
     if (s.state === 'closed') return closedSplitView(s, head.split_mode, payments);
@@ -796,6 +815,7 @@ export function registerBillQuery(app: FastifyInstance): void {
             staffId: ctx.session?.staff_id ?? null,
             openDay: ctx.state.business_day?.business_date ?? null,
             permissions: ['take-payment', 'take-order'],
+            now: ctx.now,
           },
           refOf(q),
         );

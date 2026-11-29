@@ -40,6 +40,10 @@ import {
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { undoUntil } from './payment-undo.js';
+
+// ⚠️ 05 v1.0.41 DB-19: the undo rule lives in payment-undo.ts (shared with the bill view); re-exported here
+export { REMOVE_PAYMENT_UNDO_MS } from './payment-undo.js';
 
 /** H16-13: money caps scaled for any currency. */
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -303,9 +307,6 @@ LEFT JOIN shifts sh ON sh.shift_id = p.shift_id
 LEFT JOIN seatings st ON st.seating_id = b.seating_id
 WHERE p.payment_id = ?`;
 
-/** ⚠️ 05 v1.0.40 DG-5 (owner 2026-11-29 DESK-QA, D-2): the undo window of a cash payment, hub clock. */
-export const REMOVE_PAYMENT_UNDO_MS = 120_000;
-
 /** §6.10's state checks, on the command and again in the `remove_payment` apply (DG-5). 0 statements. */
 function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): PaymentOfRow {
   if (row === undefined || row.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id });
@@ -319,19 +320,11 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
 }
 
 /**
- * DG-5: a direct removal only for an undo — a cash `in` the caller took, on a bill never closed (`reopen_count = 0`,
- * not CLOSED; the split is open, so the bill is OPEN or PARTLY_PAID), within REMOVE_PAYMENT_UNDO_MS of its
- * `added_at` (the hub's `recorded_at` of PaymentAdded). Everything else asks a manager.
+ * DG-5: a direct removal only for an undo — `undoUntil` (payment-undo.ts, ⚠️ 05 v1.0.41 DB-19: the same function the
+ * bill view's `payments[].undo_until` reads). Everything else asks a manager.
  */
 function isUndo(row: PaymentOfRow, staff_id: string, now: number): boolean {
-  return (
-    row.payment_class === 'cash' &&
-    row.direction === 'in' &&
-    row.taken_by_staff_id === staff_id &&
-    row.reopen_count === 0 &&
-    row.bill_state !== 'closed' &&
-    now - row.added_at <= REMOVE_PAYMENT_UNDO_MS
-  );
+  return undoUntil(row, { reopen_count: row.reopen_count, state: row.bill_state }, staff_id, now) !== null;
 }
 
 function removedDraft(
