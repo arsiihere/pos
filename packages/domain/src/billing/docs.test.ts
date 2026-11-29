@@ -550,6 +550,11 @@ describe('X / Z report', () => {
     expect(lineWith(doc, 'regular_customer')).toContain('100.00');
   });
 
+  it('[05 v1.0.41 DB-9, #65u] the "Cash to safe" line when the report has it; an older Z without it prints none', () => {
+    expect(lineWith(buildReportDoc(report({ cash_to_safe: { count: 2, amount_minor: 7_500_000 } }), names, ctx()), 'Cash to safe (2)')).toContain('75,000.00');
+    expect(joined(buildReportDoc(report(), names, ctx()))).not.toContain('Cash to safe');
+  });
+
   it('[05 §6.26 H16-5] staff ids are shown by the names passed in; an unknown id prints the id', () => {
     const doc = buildReportDoc(report(), { s1: 'Bilal' }, ctx());
     expect(joined(doc)).toContain('Bilal');
