@@ -258,7 +258,8 @@ export function PayCash(p: CashProps) {
   const gaveM = p.gave === null ? null : majorOf(p.gave);
   const short = gaveM !== null && gaveM < dueM;
   const change = gaveM !== null && !short ? gaveM - dueM : null;
-  const rc = gaveM !== null && !short && dueM % 100 !== 0 ? roundChange(dueM, gaveM) : null;
+  // ⚠️ 05 v1.0.47 QA-29 (F4): round the change only when there is change
+  const rc = gaveM !== null && gaveM > dueM && dueM % 100 !== 0 ? roundChange(dueM, gaveM) : null;
   const notes = quickNotes(dueM);
   const noteBtns: ReactNode[] = [
     <button key="exact" type="button" className={p.noteSel === 'exact' ? 'is-sel' : ''} onClick={() => p.onNote('exact')}>

@@ -437,3 +437,45 @@ describe('[05 v1.0.47 QA-29, F47] a new shift suggests the last counted amount',
     expect($('.dk-chips .is-sel')!.textContent).toBe('Rs 5,000');
   });
 });
+
+describe('[05 v1.0.47 QA-29, F3] the "Is that right?" dialog: focus in it, Enter = the safe button, Esc closes', () => {
+  const typo = async () => {
+    await open('T9');
+    await press('/');
+    for (const k of '28800') await press(k); // 28,800 for 2,880 (the QA's 7,770 for 777)
+    await press('Enter');
+  };
+  it('focus moves to "No, fix the amount"; Tab stays inside; Enter fixes the amount (nothing is paid)', async () => {
+    const data = await desk();
+    await typo();
+    expect($('.tk-dlg h2')!.textContent).toBe('Is that right?');
+    expect(document.activeElement?.textContent).toBe('No, fix the amount');
+    await press('Tab');
+    expect(document.activeElement?.textContent).toBe('Yes, give Rs 25,920 change');
+    await press('Tab');
+    expect(document.activeElement?.textContent).toBe('No, fix the amount');
+    for (let i = 0; i < 3; i++) await press('Enter');
+    expect($('.tk-dlg')).toBeNull();
+    expect(adds(data)).toEqual([]);
+    expect($('.tk-tendered .money')!.textContent).toBe('Rs 0');
+  });
+  it('Esc closes it; nothing is paid', async () => {
+    const data = await desk();
+    await typo();
+    await press('Escape');
+    expect($('.tk-dlg')).toBeNull();
+    expect(adds(data)).toEqual([]);
+  });
+});
+
+describe('[05 v1.0.47 QA-29, F4] no round-the-change helper when there is no change', () => {
+  it('T7 cash Exact: change Rs 0 and no "take Rs 24 more" tip', async () => {
+    await desk();
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    expect($('.tk-change .money')!.textContent).toBe('Rs 0');
+    expect($('.dk-tip')).toBeNull();
+  });
+});

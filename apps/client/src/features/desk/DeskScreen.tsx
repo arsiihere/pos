@@ -1051,6 +1051,19 @@ export function DeskScreen(p: DeskScreenProps) {
         if (e.key === 'Escape') setFlow(null);
         return;
       }
+      // ⚠️ 05 v1.0.47 QA-29 (F3): a pay dialog owns the keys — Tab stays in it, Enter presses the focused button (the
+      // safe one first), Esc closes it; nothing reaches the pay panel behind it
+      const dlg = document.querySelector<HTMLElement>('[data-desk-dlg]');
+      if (dlg !== null) {
+        const btns = [...dlg.querySelectorAll<HTMLButtonElement>('button')];
+        if (e.key === 'Escape') setDialog(null);
+        else if (e.key === 'Tab' && btns.length > 0) {
+          const i = btns.indexOf(document.activeElement as HTMLButtonElement);
+          btns[(i + (e.shiftKey ? -1 : 1) + btns.length) % btns.length]!.focus();
+        } else if (e.key === 'Enter') (btns.includes(document.activeElement as HTMLButtonElement) ? (document.activeElement as HTMLButtonElement) : dlg.querySelector<HTMLButtonElement>('[data-safe]'))?.click();
+        e.preventDefault();
+        return;
+      }
       const c = ctxRef.current;
       const out = keys.current.feed(e.key, c.now(), { phase: c.phase, billOpenedAt: c.openedAt, search: c.q !== '' });
       if (out.length > 0 || e.key === 'P' || e.key === 'p') e.preventDefault();
@@ -1065,6 +1078,12 @@ export function DeskScreen(p: DeskScreenProps) {
       clearInterval(id);
     };
   }, []);
+
+  // ⚠️ 05 v1.0.47 QA-29 (F3): a pay dialog takes the focus on its safe button
+  useEffect(() => {
+    if (dialog === null) return;
+    document.querySelector<HTMLButtonElement>('[data-desk-dlg] [data-safe]')?.focus();
+  }, [dialog?.kind]);
 
   // ---- render
   // ⚠️ 05 v1.0.47 QA-22 (F10): "Card · my shift" sums the card-kind modes only; the wallets (static QR) are their own
@@ -1597,13 +1616,13 @@ export function DeskScreen(p: DeskScreenProps) {
       {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} />}
       {dialog !== null && <div className="tk-scrim" onClick={() => setDialog(null)} />}
       {dialog?.kind === 'cashok' && (
-        <div className="tk-dlg dk-dlg--720" role="dialog">
+        <div className="tk-dlg dk-dlg--720" role="dialog" aria-modal="true" data-desk-dlg>
           <h2>{dt('cashok.title')}</h2>
           <p>
             <DtText k="cashok.p" v={{ g: <Rs m={dialog.gave} />, d: <Rs m={dialog.due} />, c: <Rs m={dialog.change} /> }} />
           </p>
           <div className="tk-dlg__acts">
-            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" onClick={() => (setDialog(null), setGave(null))}>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-safe onClick={() => (setDialog(null), setGave(null), setNoteSel(null))}>
               <Ico n="edit" />
               {dt('cashok.fix')}
             </button>
@@ -1614,7 +1633,7 @@ export function DeskScreen(p: DeskScreenProps) {
         </div>
       )}
       {dialog?.kind === 'charged' && (
-        <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-charged>
+        <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-charged data-desk-dlg>
           <h2>{t('billing.desk.card_charged_q')}</h2>
           <p>
             {dialog.by !== null ? (
@@ -1641,6 +1660,7 @@ export function DeskScreen(p: DeskScreenProps) {
             <button
               type="button"
               className="tk-btn tk-btn--lg tk-btn--primary"
+              data-safe
               onClick={() => {
                 setDialog(null);
                 setMethod('card');
@@ -1654,7 +1674,7 @@ export function DeskScreen(p: DeskScreenProps) {
         </div>
       )}
       {dialog?.kind === 'declined' && (
-        <div className="tk-dlg dk-dlg--700" role="dialog">
+        <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-desk-dlg>
           <h2>{dt('card.failed')}?</h2>
           <p>{dt('card.declined_q')}</p>
           <div className="tk-dlg__acts">
@@ -1672,7 +1692,7 @@ export function DeskScreen(p: DeskScreenProps) {
               <Ico n="x" />
               {dt('card.failed')}
             </button>
-            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" onClick={() => setDialog(null)}>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-safe onClick={() => setDialog(null)}>
               <Ico n="check" />
               {dt('card.code')}
             </button>
