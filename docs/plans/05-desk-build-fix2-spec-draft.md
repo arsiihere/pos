@@ -1,4 +1,6 @@
-# 05 v1.0.44 — DESK-BUILD fix 2 (DRAFT rows)
+# 05 v1.0.44 — DESK-BUILD fix 2 (DRAFT rows — superseded)
+
+**Superseded:** written into [`docs/specs/05_Billing_Spec_v1.0.44.md`](../specs/05_Billing_Spec_v1.0.44.md) on top of v1.0.43 (desk-ui merged, PR #577), with the lead rulings of 2026-11-29 on DB-40 and DB-41. The spec wins; this file is history.
 
 **DRAFT.** 05 v1.0.43 is on `lane-05/desk-ui` (not merged). These rows are written here first; once desk-ui is merged the
 lead says so and `docs/specs/05_Billing_Spec_v1.0.44.md` is written on top of v1.0.43 with this section at its top
