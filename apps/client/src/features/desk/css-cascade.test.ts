@@ -1,0 +1,35 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// 05 v1.0.43 DU-27 (build-shots A-8): the desk's danger banners are red whatever order the bundle puts the 02b-TK
+// layer in. staff-02b-tk.css sets `.tk-banner { background: var(--info-tint) }` (one class); a desk danger rule of the
+// same weight loses to it when that file comes later, and the banner drew blue (DeskOffline, DeskError, …).
+
+const DIR = join(__dirname, '../../../../../packages/ui-kit/components');
+const FILES = ['staff-05-desk.css', 'staff-05-desk-u2.css', 'staff-05-desk-u3.css', 'staff-05-desk-u4.css'];
+
+/** the class-level weight of a selector (classes, attributes, pseudo-classes); `:where(…)` weighs nothing */
+function classWeight(sel: string): number {
+  const s = sel.replace(/:where\([^)]*\)/g, '');
+  return (s.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g) ?? []).length;
+}
+
+function rulesWith(cls: string): Array<{ file: string; selector: string }> {
+  const out: Array<{ file: string; selector: string }> = [];
+  for (const f of FILES) {
+    const css = readFileSync(join(DIR, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const m of css.matchAll(/([^{}]+)\{[^}]*\}/g))
+      for (const sel of m[1]!.split(',').map((x) => x.trim()))
+        if (sel.includes(cls) && /background/.test(m[0])) out.push({ file: f, selector: sel });
+  }
+  return out;
+}
+
+describe('[05 v1.0.43 DU-27] desk banner colours outrank the 02b-TK .tk-banner', () => {
+  it('every danger-banner background rule weighs more than one class (A-8)', () => {
+    const rules = rulesWith('tk-banner--danger');
+    expect(rules.length).toBeGreaterThan(0);
+    for (const r of rules) expect(classWeight(r.selector), `${r.file}: ${r.selector}`).toBeGreaterThan(1);
+  });
+});
