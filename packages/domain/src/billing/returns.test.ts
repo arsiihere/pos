@@ -118,3 +118,82 @@ describe('[05 v1.0.41 DB-12 REFUND RULE] refundsByMode', () => {
     expect(refundsByMode(0, [{ mode_id: 'cash', direction: 'in', amount_minor: 1 }])).toEqual([]);
   });
 });
+
+// ⚠️ 05 v1.0.42 DB-37 (lead 2026-11-29, #574 review): a mixed return rounds like its invoice; the cash share is whole-step.
+
+/** T7 paid card Rs 2,000 (5 %) + cash Rs 4,415 (16 %): the pro-rata invoice of Rs 6,415 — its two groups' bases. */
+function t7Mixed(): ReturnInvoiceInput {
+  const base = t7();
+  return {
+    ...base,
+    payment_class: 'mixed',
+    taxes: [
+      { tax_profile_id: 'restaurant', tax_code: 'GST', label: 'Sales tax', seq: 1, compound: false, payment_class: 'digital', rate_bp: 500, base_minor: 190_447, tax_minor: 9_522, rate_ref: null },
+      { tax_profile_id: 'restaurant', tax_code: 'GST', label: 'Sales tax', seq: 1, compound: false, payment_class: 'cash', rate_bp: 1_600, base_minor: 380_553, tax_minor: 60_888, rate_ref: null },
+    ],
+    rounding_minor: 641_500 - (571_000 + 9_522 + 60_888),
+    total_minor: 641_500,
+  };
+}
+
+const T7_MIXED_PAYMENTS = [
+  { mode_id: 'card', payment_class: 'digital' as const, direction: 'in' as const, amount_minor: 200_000 },
+  { mode_id: 'cash', payment_class: 'cash' as const, direction: 'in' as const, amount_minor: 441_500 },
+];
+
+describe('[05 v1.0.42 DB-37 #65av] a mixed return: the remainder rounded by the invoice\'s own rule; the cash share whole-step', () => {
+  it('T7 card 2,000 + cash 4,415, return 1 Paye: remainder 4,785.5733 → Rs 4,786 (rounding in rounding_minor); credit Rs 1,629', () => {
+    const after = invoiceAfterReturn(t7Mixed(), new Map([['PAYE', 1]]));
+    expect(after.total_minor).toBe(478_600);
+    expect(after.total_minor % 100).toBe(0);
+    const credit = returnedPart(t7Mixed(), new Map(), new Map([['PAYE', 1]]));
+    expect(credit.total_minor).toBe(162_900);
+  });
+
+  it('the refund split: apportioned 507.87 / 1,121.13 → cash Rs 1,121 (half up to the step), card Rs 508 takes the difference; card + cash = the credit', () => {
+    const parts = refundsByMode(162_900, T7_MIXED_PAYMENTS, 100);
+    expect(parts).toEqual([
+      { mode_id: 'card', amount_minor: 50_800 },
+      { mode_id: 'cash', amount_minor: 112_100 },
+    ]);
+    expect(parts.reduce((a, p) => a + p.amount_minor, 0)).toBe(162_900);
+  });
+
+  it('a cash-only refund is the credit itself; no step (NULL) leaves the split as apportioned; a tiny card share never goes below 0 (cash rounds down instead)', () => {
+    expect(refundsByMode(162_900, [T7_MIXED_PAYMENTS[1]!], 100)).toEqual([{ mode_id: 'cash', amount_minor: 162_900 }]);
+    expect(refundsByMode(162_900, T7_MIXED_PAYMENTS, null)).toEqual([
+      { mode_id: 'card', amount_minor: 50_787 },
+      { mode_id: 'cash', amount_minor: 112_113 },
+    ]);
+    // card 1 paisa of 10,001: its share is 0 or 1 paisa — cash 9,960 → up to 10,000 would need −40 from card; down to 9,900
+    const tiny = refundsByMode(10_000, [{ mode_id: 'card', payment_class: 'digital', direction: 'in', amount_minor: 40 }, { mode_id: 'cash', payment_class: 'cash', direction: 'in', amount_minor: 9_961 }], 100);
+    expect(tiny.every((p) => p.amount_minor >= 0)).toBe(true);
+    expect(tiny.find((p) => p.mode_id === 'cash')!.amount_minor % 100).toBe(0);
+    expect(tiny.reduce((a, p) => a + p.amount_minor, 0)).toBe(10_000);
+  });
+});
+
+describe('[05 v1.0.42 DB-37 #65aw] property: any mixed split — the cash part is a step multiple and the parts sum to the credit', () => {
+  it('2 000 seeded cases', () => {
+    let seed = 0x5eed;
+    const rnd = (n: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % n;
+    };
+    for (let k = 0; k < 2_000; k += 1) {
+      const step = [100, 500, 1_000, 10][rnd(4)]!;
+      const digitals = 1 + rnd(3);
+      const payments = [
+        { mode_id: 'cash', payment_class: 'cash' as const, direction: 'in' as const, amount_minor: 1 + rnd(1_000_000) },
+        ...Array.from({ length: digitals }, (_, i) => ({ mode_id: `d${i}`, payment_class: 'digital' as const, direction: 'in' as const, amount_minor: 1 + rnd(1_000_000) })),
+      ];
+      const paid = payments.reduce((a, p) => a + p.amount_minor, 0);
+      const credit = 1 + rnd(paid);
+      const parts = refundsByMode(credit, payments, step);
+      expect(parts.reduce((a, p) => a + p.amount_minor, 0), JSON.stringify({ credit, payments, step })).toBe(credit);
+      expect(parts.every((p) => p.amount_minor > 0)).toBe(true);
+      const cash = parts.find((p) => p.mode_id === 'cash')?.amount_minor ?? 0;
+      expect(cash % step, JSON.stringify({ credit, payments, step, parts })).toBe(0);
+    }
+  });
+});
