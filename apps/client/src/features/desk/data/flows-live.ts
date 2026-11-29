@@ -59,7 +59,13 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
           raised_at: typeof row['raised_at'] === 'number' ? row['raised_at'] : 0,
           answerer_name: typeof row['answerer_name'] === 'string' ? row['answerer_name'] : null,
           answer_device_name: null, // UI gap U-5
-          answered_at: typeof row['answered_at'] === 'number' ? row['answered_at'] : null,
+          // ⚠️ 05 v1.0.45 DU-39: 01d §6.8 gives no answered_at — a closed row's waiting_ms = closed_at − raised_at
+          answered_at:
+            typeof row['answered_at'] === 'number'
+              ? row['answered_at']
+              : asState(row['state']) !== 'pending' && typeof row['raised_at'] === 'number' && typeof row['waiting_ms'] === 'number'
+                ? row['raised_at'] + row['waiting_ms']
+                : null,
         },
       };
     },
