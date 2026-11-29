@@ -13,6 +13,7 @@ const fail = <T>(status: number, code: string, details: Record<string, unknown> 
 
 export type FixtureScenario =
   | 'normal'
+  | 'search'
   | 'empty'
   | 'rush'
   | 'error'
@@ -125,7 +126,7 @@ function totalsAt(b: FBill, rateBp: number, cls: 'cash' | 'digital'): Totals {
   };
 }
 
-const paidOf = (b: FBill) => b.payments.reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor - p.change_minor : -p.amount_minor), 0);
+const paidOf = (b: FBill) => b.payments.reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
 
 export interface FixtureDesk extends DeskData {
   /** test / shot hooks: the scenario's knobs */
@@ -181,7 +182,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   const reseed = () => {
     bills.clear();
     if (scenario === 'empty') return;
-    for (const s of SEEDS) seed(s);
+    for (const s of SEEDS) if (s.id !== '57' || scenario === 'search') seed(s);
     if (scenario === 'rush') for (const [id, type, age, amt, who] of RUSH_EXTRA) seed({ id, type, who, age, kind: type === 'dine_in' ? 'asked' : 'counter', amt });
   };
   reseed();
@@ -278,7 +279,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       block_reasons: v.blocks.map((x) => x.reason),
       phone_last4: s.phone ?? null,
       who_name: s.who,
-      place_name: v.place_name ?? (s.place ?? null),
+      place_name: v.place_name,
       ready: s.ready === true,
       approved: false,
     };
@@ -353,7 +354,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
             closed_at: now,
             total_minor: v.splits[0]!.totals.as_paid.total_minor,
             paid_minor: paidOf(b),
-            methods: b.payments.map((p) => ({ mode_id: p.mode_id, name: p.mode_name, amount_minor: p.amount_minor - p.change_minor })),
+            methods: b.payments.map((p) => ({ mode_id: p.mode_id, name: p.mode_name, amount_minor: p.amount_minor })),
             invoices: b.invoice === null ? [] : [{ ...b.invoice, fiscal_number: 'PRA-7F3K-2291', split_no: 1 }],
             taken_by_name: 'Sana',
             reopen_count: 0,

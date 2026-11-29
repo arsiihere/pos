@@ -1,0 +1,246 @@
+import type { ReactNode } from 'react';
+import type { Totals } from '../billing/contracts';
+import { dt, DtText, type DeskKey } from './i18n';
+import { Chip, Ico, Kbd, Money, MoneyDec, Num, off, Tm } from './parts';
+import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
+import { itemCount, totalsFor } from './model';
+import type { DeskMethod } from './keymap';
+import type { DeskBill } from './data/types';
+
+// 05 v1.0.42 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
+// header, actions, lines, the totals of the picked method with the one-tap service charge row, the fiscal line; and
+// the idle column (gen/core.py `bill_head`, `bill_acts`, `ln`, `totals`, `fisc`, `idle_col`).
+
+const TAX_KEY: Record<DeskMethod, DeskKey> = { cash: 'bill.tax_cash', card: 'bill.tax_card', qr: 'bill.tax_qr' };
+const TOTAL_KEY: Record<DeskMethod, DeskKey> = { cash: 'bill.total_cash', card: 'bill.total_card', qr: 'bill.total_qr' };
+
+export const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
+
+export interface BillColProps {
+  bill: DeskBill;
+  method: DeskMethod | null;
+  /** the method's tax rate (DB-2) and total due (DB-2 (4)) from the hub */
+  methodRate: number | null;
+  methodDue: number | null;
+  /** every distinct rate of the three buttons, for "Sales tax · pick cash or card  16% · 5%" */
+  rates: number[];
+  acts: boolean;
+  actsDisabled: boolean;
+  fiscalWaiting: number | null;
+  clock: (ms: number) => string;
+  headChip?: ReactNode;
+  extraTop?: ReactNode;
+  /** DB-6: the one-tap service charge row is shown on an open dine-in bill */
+  onServiceCharge?: ((on: boolean) => void) | null;
+  onAct: (a: 'split' | 'discount' | 'check' | 'more') => void;
+  footer?: ReactNode;
+}
+
+export function BillCol(p: BillColProps) {
+  const b = p.bill;
+  const t: Totals = totalsFor(b, p.method);
+  const svcRow = b.order_type === 'dine_in' && p.onServiceCharge != null && b.state !== 'closed';
+  const svcOn = !b.service_charge.removed && t.service_charge_minor > 0;
+  const paid = b.splits.filter((s) => s.state === 'open').flatMap((s) => s.payments).reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
+  const tax = t.taxes.reduce((a, x) => a + x.tax_minor, 0);
+  const rate = p.methodRate ?? t.taxes[0]?.rate_bp ?? 0;
+  return (
+    <section className="dk-bill">
+      <div className={`dk-bh dk-t--${b.order_type}`}>
+        <IdBadge r={b} />
+        <div>
+          <h1>
+            <RowTitle r={b} />
+          </h1>
+          <div className="dk-bh__m">
+            <span>
+              <Ico n={TYPE_ICON[b.order_type] ?? 'bill'} />
+              {dt(`desk.type.${b.order_type}`)}
+            </span>
+            {b.waiter_name !== null && (
+              <span>
+                <Ico n="user" />
+                {dt('bill.waiter', { n: b.waiter_name })}
+              </span>
+            )}
+            {b.asked_at !== null && b.order_type === 'dine_in' && (
+              <span>
+                <Ico n="clock" />
+                <DtText k="bill.asked_at" v={{ t: <Tm>{p.clock(b.asked_at)}</Tm> }} />
+              </span>
+            )}
+            {b.check_printed_at !== null && (
+              <span>
+                <Ico n="print" />
+                <DtText k="bill.check_printed" v={{ t: <Tm>{p.clock(b.check_printed_at)}</Tm> }} />
+              </span>
+            )}
+            {p.headChip}
+          </div>
+        </div>
+      </div>
+      {p.extraTop}
+      {p.acts && (
+        <div className="dk-acts">
+          <button type="button" className="tk-btn" {...off(p.actsDisabled)} onClick={() => !p.actsDisabled && p.onAct('split')}>
+            <Ico n="split" />
+            {dt('bill.act.split')} <Kbd k="S" />
+          </button>
+          <button type="button" className="tk-btn" {...off(p.actsDisabled)} onClick={() => !p.actsDisabled && p.onAct('discount')}>
+            <Ico n="percent" />
+            {dt('bill.act.discount')}
+            <span className="tk-chip tk-chip--warn dk-x-mini">
+              <Ico n="shield" />
+            </span>
+          </button>
+          <button type="button" className="tk-btn" {...off(p.actsDisabled)} onClick={() => !p.actsDisabled && p.onAct('check')}>
+            <Ico n="print" />
+            {dt('bill.act.check')}
+          </button>
+          <button type="button" className="tk-btn" {...off(p.actsDisabled)} onClick={() => !p.actsDisabled && p.onAct('more')}>
+            <Ico n="more" />
+            {dt('bill.act.more')}
+          </button>
+        </div>
+      )}
+      <div className="dk-lines">
+        <div className="dk-lines__h">
+          <span>{dt('bill.on_bill')}</span>
+          <span>
+            <DtText k="bill.items" v={{ n: <Num>{itemCount(b)}</Num> }} />
+          </span>
+        </div>
+        {b.lines.map((l) => {
+          const returned = (l.returned_units ?? 0) > 0;
+          return (
+            <div key={l.order_item_id} className={`dk-ln${returned ? ' dk-ln--off' : ''}`}>
+              <span className="q" dir="ltr">
+                {l.units}×
+              </span>
+              <span className="n">
+                {l.name}
+                {l.tags.includes('comp') && <Chip tone="ok" icon="gift">{dt('bill.tag.comp')}</Chip>}
+                {l.tags.includes('pending_void') && <Chip tone="warn" icon="warn">{dt('bill.tag.void')}</Chip>}
+                {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}
+              </span>
+              <Money m={l.base_minor} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="dk-tot">
+        <div className="dk-tot__r">
+          {dt('bill.subtotal')}
+          <Money m={t.subtotal_minor} />
+        </div>
+        {t.discount_minor > 0 && (
+          <div className="dk-tot__r dk-tot__r--minus">
+            {dt('bill.discount', { r: b.discount?.reason_code ?? '' })}
+            <Money m={-t.discount_minor} />
+          </div>
+        )}
+        {svcRow && svcOn && (
+          <div className="dk-tot__r dk-svc is-on">
+            <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
+            <button type="button" className="dk-svc__b" onClick={() => p.onServiceCharge?.(false)}>
+              <Ico n="x" cls="ico ico--sm" />
+              {dt('bill.svc_remove')}
+            </button>
+            <Money m={t.service_charge_minor} />
+          </div>
+        )}
+        {svcRow && !svcOn && (
+          <div className="dk-tot__r dk-svc">
+            <button type="button" className="dk-svc__b" onClick={() => p.onServiceCharge?.(true)}>
+              <Ico n="plus" cls="ico ico--sm" />
+              <DtText k="bill.svc_add" v={{ n: <Num>{pct(b.service_charge.rate_bp || 500)}</Num> }} />
+            </button>
+          </div>
+        )}
+        {!svcRow && t.service_charge_minor > 0 && (
+          <div className="dk-tot__r">
+            {dt('bill.service')}
+            <Money m={t.service_charge_minor} />
+          </div>
+        )}
+        {p.method === null ? (
+          <div className="dk-tot__r">
+            {dt('bill.tax_pick')}
+            <span className="muted dk-x-rates">
+              {p.rates.map(pct).join(' · ')}
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="dk-tot__r">
+              <DtText k={TAX_KEY[p.method]} v={{ n: <Num>{pct(rate)}</Num> }} />
+              <MoneyDec m={tax} />
+            </div>
+            {t.rounding_minor !== 0 && (
+              <div className="dk-tot__r">
+                {dt('bill.round')}
+                <small dir="ltr">
+                  {t.rounding_minor > 0 ? '+' : '−'}
+                  {(Math.abs(t.rounding_minor) / 100).toFixed(2)}
+                </small>
+              </div>
+            )}
+            {paid > 0 && (
+              <div className="dk-tot__r dk-tot__r--minus">
+                {dt('bill.paid_part')}
+                <Money m={-paid} />
+              </div>
+            )}
+            <div className="dk-tot__r dk-tot__r--big">
+              {dt(TOTAL_KEY[p.method])}
+              <Money m={p.methodDue ?? t.total_minor - paid} />
+            </div>
+          </>
+        )}
+      </div>
+      {p.fiscalWaiting !== null && p.fiscalWaiting > 0 ? (
+        <div className="dk-fisc dk-fisc--warn">
+          <Ico n="clock" />
+          <DtText k="bill.fiscal_wait" v={{ n: <Num>{p.fiscalWaiting}</Num> }} />
+        </div>
+      ) : (
+        <div className="dk-fisc dk-fisc--ok">
+          <Ico n="checkc" />
+          {dt('bill.fiscal_ok')}
+        </div>
+      )}
+      {p.footer}
+    </section>
+  );
+}
+
+export function IdleCol() {
+  const keys: Array<[string, DeskKey]> = [
+    ['7', 'desk.keys.type'],
+    ['Enter', 'desk.keys.open'],
+    ['/ * −', 'desk.keys.method3'],
+    ['0–9', 'desk.keys.given'],
+    ['Enter', 'desk.keys.paid'],
+    ['S', 'desk.keys.split'],
+    ['▮▯▮', 'desk.keys.scan'],
+  ];
+  return (
+    <section className="dk-bill">
+      <div className="dk-idle">
+        <div className="tk-empty__ic">
+          <Ico n="bill" />
+        </div>
+        <b>{dt('desk.idle_t')}</b>
+        <p>{dt('desk.idle_p')}</p>
+        <div className="dk-keys">
+          {keys.map(([k, s], i) => (
+            <span key={i} className="dk-x-contents">
+              <Kbd k={k} />
+              <span>{dt(s)}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

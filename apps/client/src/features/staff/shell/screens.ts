@@ -68,6 +68,8 @@ export interface TabItem {
   label: string;
   /** a downgraded grant: shown, with the hint "Confirm on your phone" */
   hint: string | null;
+  /** ⚠️ 02b v1.0.37 SH-1: a count on the tab (the Cash desk's bills waiting); absent / null = none */
+  count?: number | null;
 }
 
 export function tabsOf(screens: readonly ScreenKey[]): TabItem[] {

@@ -9,9 +9,7 @@ import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
 import { Banners } from '../alerts/Banner';
 import { BindingHeader } from '../alerts/BindingHeader';
-import { billQuery } from '../billing/api';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
-import { OpenBills } from '../billing/OpenBills';
 import { ShiftScreen } from '../billing/ShiftScreen';
 import { ReportsScreen } from '../billing/ReportsScreen';
 import { DayCloseScreen } from '../billing/DayCloseScreen';
@@ -83,6 +81,9 @@ import { PrintSkipContext, type PrintSkipCtx } from '../alerts/ui';
 import { passLiveOf } from '../pass/live';
 import { deviceContextOf, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice, staffBuildAction, type NativeBridge, type NativeState, type RevokeNoticeKey } from '../native/bridge';
 import { DeviceHealth } from '../native/DeviceHealth';
+import { DeskRoute, useDeskCount } from '../desk/DeskRoute';
+import { dt } from '../desk/i18n';
+import type { BillingTransport } from '../billing/api';
 
 // 01d task 41: the hub-served staff entry /staff/ (spec §8.1; hand-off PROMPT "Staff entry shell"). Maroon 80 px
 // top bar: brand block (mark, branch, device; the third line is the B05 slot, task 42), the segmented nav
@@ -987,6 +988,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const devicesApi = useMemo(() => createDevicesApi(api), [api]);
   // 05 §8 Cashier screen (task 34, R5): the open-bills list with take-payment, kiosk and tablet
   const showBills = has('cashier') && allowed.has('take-payment');
+  // ⚠️ 02b v1.0.37 SH-1 (owner 2026-11-29 DESK-UI): the Cash desk tab carries the bills waiting, read on every tab
+  const deskCount = useDeskCount({ enabled: showBills, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
+  const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: deskCount } : tab)), [tabs, deskCount]);
   // 05 §8 Shift (task 39, R5): My shift with manage-own-shift granted outright (the hub's registry grant), every device
   const showShift = allowed.has('manage-own-shift');
   // 05 §8 Reports (task 42, R5): X and the Z list with view-reports, kiosk and tablet (frames at 1920 and 1280)
@@ -1256,7 +1260,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   } else if (path === '/reports' && showReports) {
     page = <ReportsScreen />;
   } else if (path === '/bills' && showBills) {
-    page = <OpenBills onOpen={(ref) => navigate(`/bill?${billQuery(ref)}`)} />;
+    // ⚠️ 05 v1.0.42 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
+    page = <DeskRoute dayOpen={dayOpen === 'open' ? true : dayOpen === 'closed' ? false : null} onTool={() => navigate('/shift?back=/bills')} />;
   } else if (path === '/bill' && showBills && billRefOfSearch(route.split('?')[1] ?? '') !== null) {
     // 05 §8 Bill screen (task 35): #/bill?bill_id=…|seating_id=…|order_id=…
     page = <BillScreen key={route} billRef={billRefOfSearch(route.split('?')[1] ?? '')!} onBack={() => navigate('/bills')} />;
@@ -1431,10 +1436,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         person={me === null ? null : { name: me.name }}
         requests={showRequests ? answerable : null}
         inbox={snap.unseen}
-        tabs={tabs}
+        tabs={tabsCounted}
         currentTab={currentTab}
         shift={showShift}
-        context={me !== null && !switching && takeawayRoute ? ctxValue : null}
+        context={me !== null && !switching && (takeawayRoute || routeKey === 'cashier') ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
           onSwitch: () => setSwitching(true),
@@ -1470,9 +1475,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onNavigate={navigate}
         onSignOut={() => signOut(true)}
       />
-      {/* 02b-TK TK-SH01, TK-SH03: the day / shift banners under the bar, on the takeaway screens */}
-      {me !== null && !switching && takeawayRoute && (
+      {/* 02b-TK TK-SH01, TK-SH03; ⚠️ 02b v1.0.37 SH-2 (owner 2026-11-29 DESK-UI): the day / shift banners under the bar,
+          on every screen tab (not the inbox / requests) */}
+      {me !== null && !switching && routeScreen !== null && (
         <ShellBanners
+          {...(routeKey === 'cashier' ? { dayText: dt('shell.day.closed') } : {})}
           day={dayOpen}
           startDay={startDayMode(permissions)}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}

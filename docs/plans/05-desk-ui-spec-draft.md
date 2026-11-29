@@ -64,7 +64,8 @@ Rows for any desk string without an Urdu text in `strings-table.md` go to `docs/
 | Row | Rule |
 |---|---|
 | SH-1 | **Cash desk tab count**: the Cash desk tab carries the number of bills waiting to pay (rail *Waiting to pay* + *Waiting for a manager*) as a `tk-count`, shown while another tab is current (never on the desk itself). |
-| SH-2 | **Banners on every tab**: the day / shift banners (TK-SH03) and the Hub offline banner show under the top bar on every staff route of a take-payment holder, not only the takeaway routes. |
+| SH-2 | **Banners on every tab**: the day / shift banners (TK-SH03) show under the top bar on every screen tab (Takeaway, Parking, Dine in, Cash desk, Manager tools, Pass), not only the takeaway routes; never on the inbox / requests (TK-SH03 unchanged there). The Hub offline banner of the cash desk is the desk's own (05 v1.0.42 DU-27). |
+| SH-4 | **Day banner wording on the Cash desk**: "Day not started — bills can’t be paid" (`shell.day.closed` of the 05-DESK table); the takeaway screens keep theirs. |
 | SH-3 | **Context slot on the desk**: "Cash desk · Shift since {t} · drawer" (or "No shift open"); Manager tools: "Manager tools · Day {d} · open". |
 
 ## C. 05a Device access & screens v1.0.11 — customer display

@@ -393,3 +393,36 @@
 .dk-root .col { display: flex; flex-direction: column; }
 .dk-root .muted { color: var(--ink-muted); }
 .dk-root .faint { color: var(--ink-faint); }
+
+/* ---------- the frames' inline styles as classes (S35 d: no style attribute in the client) ---------- */
+.tk-chip.dk-x-mini { height: 24px; font-size: 13px; }
+.dk-x-rates { margin-inline-start: auto; font-weight: 700; }
+.dk-x-contents { display: contents; }
+.dk-x-offdo { margin-inline-start: auto; font-weight: 600; }
+.tk-toast.dk-x-toast { position: fixed; bottom: 120px; inset-inline-end: 24px; width: 620px; }
+.tk-dlg.dk-dlg--720 { width: 720px; }
+.tk-dlg.dk-dlg--700 { width: 700px; }
+.dk-method small.dk-x-danger, .dk-x-danger { color: var(--danger); }
+.tk-banner.dk-x-r14 { border-radius: 14px; }
+.dk-x-start { align-self: flex-start; }
+.dk-x-stretch { align-self: stretch; }
+.dk-x-hide { visibility: hidden; }
+.dk-x-faint { color: var(--ink-faint); }
+.dk-x-hint15 { font-size: 15px; font-weight: 600; }
+.dk-reasons.dk-reasons--3 { grid-template-columns: repeat(3, 1fr); }
+.dk-x-gap8 { gap: 8px; }
+.dk-ref b.dk-x-refbig { font-size: 28px; letter-spacing: .06em; }
+.tk-btn.dk-x-h48 { min-height: 48px; }
+.dk-x-p17 { margin: 0; font-size: 17px; }
+.dk-x-chk { font-weight: 700; font-size: 17px; min-height: 56px; }
+.dk-root .row.dk-x-gap6 { gap: 6px; }
+.tk-empty.dk-x-pt110 { padding-top: 110px; }
+.tk-empty.dk-x-pt120 { padding-top: 120px; }
+.dk-x-icdanger { background: var(--danger-tint); color: var(--danger); }
+.tk-sec.dk-x-bare { border: 0; background: transparent; width: 100%; }
+.dk-x-typed { color: var(--ink); font-weight: 800; font-size: 20px; }
+.dk-x-caret { width: 2px; height: 26px; background: var(--ink); }
+
+/* ---------- the desk inside the staff shell (05 v1.0.42 DU-1): the columns fill the page under the bar ---------- */
+.dk-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.dk-list { overflow-y: auto; scrollbar-width: none; }

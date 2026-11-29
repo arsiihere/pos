@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useShell } from '../staff/shell/hooks';
+import { activeModes } from '../billing/BillScreen';
+import { BILL_LIST_FRAMES } from '../billing/frames';
+import type { BillRef } from '../billing/contracts';
+import type { BillingTransport } from '../billing/api';
+import type { LiveBus } from '../staff/shell/live';
+import { DeskScreen } from './DeskScreen';
+import { hybridDesk } from './data/hybrid';
+import { createFixtureDesk, type FixtureScenario } from './data/fixture';
+import type { DeskData } from './data/types';
+import { groupRows } from './model';
+import { clockText } from './format';
+import { dt } from './i18n';
+
+// 05 v1.0.42 DU-1 / 02b v1.0.37 SH-1, SH-3: the Cash desk route (`#/bills`) inside the staff shell — the desk over the
+// shell's one transport (hybrid adapter: today's hub + the PHASE 1 fixture for the 05 v1.0.41 fields), its context
+// slot "Cash desk · Shift since {t} · drawer", and live re-reads on every bill frame.
+//
+// PHASE 1 ONLY: a build-shot run sets `window.__POS_DESK_FIXTURE__` (Playwright addInitScript) to draw a frame's exact
+// data from the full fixture; nothing else reads it, and PHASE 2 deletes it with the fixtures.
+
+declare global {
+  interface Window {
+    __POS_DESK_FIXTURE__?: { scenario: FixtureScenario; now: number };
+  }
+}
+
+const noSubscribe = () => () => undefined;
+
+/** live bill frames → the callback (BILL_LIST_FRAMES, as OpenBills) */
+function subscribeBills(live: LiveBus) {
+  return (onChange: () => void) =>
+    live.subscribe((msg) => {
+      if (msg.kind === 'reconnect' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
+    });
+}
+
+export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | null; openRef?: BillRef | null; onTool?: (tool: 'drawer' | 'petty' | 'shift') => void }) {
+  const shell = useShell();
+  const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
+  const modesRef = useRef(modes);
+  modesRef.current = modes;
+  const fx = typeof window === 'undefined' ? undefined : window.__POS_DESK_FIXTURE__;
+  const fxStart = useRef(Date.now());
+  const now = useCallback(() => (fx === undefined ? shell.clock.nowMs() : fx.now + (Date.now() - fxStart.current)), [fx, shell.clock]);
+  const data: DeskData = useMemo(
+    () =>
+      fx !== undefined
+        ? createFixtureDesk({ scenario: fx.scenario, now: fx.now })
+        : hybridDesk({ transport: shell.api as unknown as BillingTransport, modes: () => modesRef.current, now: () => shell.clock.nowMs() }),
+    [fx, shell.api, shell.clock],
+  );
+  const offset = shell.clock.utcOffsetMs;
+
+  // SH-3: the context slot reads the own shift
+  const [shiftSub, setShiftSub] = useState<string>(dt('shell.ctx.no_shift'));
+  useEffect(() => {
+    let live = true;
+    void data.shift().then((r) => {
+      if (!live) return;
+      setShiftSub(r.ok ? dt('shell.ctx.shift', { t: clockText(r.data.opened_at, offset) }) : dt('shell.ctx.no_shift'));
+    });
+    return () => void (live = false);
+  }, [data, offset]);
+  useEffect(() => {
+    const slot = shell.contextSlot;
+    if (slot === undefined) return;
+    slot.set({ label: dt('shell.ctx.desk'), token: null, name: null, sub: shiftSub, screen: 'cashier' });
+    return () => slot.set(null);
+  }, [shell.contextSlot, shiftSub]);
+
+  const rush = useSyncExternalStore(shell.rush?.subscribe ?? noSubscribe, () => shell.rush?.get()?.on === true);
+  const subscribe = useMemo(() => subscribeBills(shell.live), [shell.live]);
+
+  return (
+    <DeskScreen
+      data={data}
+      online={fx !== undefined ? fx.scenario !== 'offline' : shell.online}
+      dayOpen={dayOpen}
+      now={now}
+      utcOffsetMs={fx !== undefined ? 5 * 3_600_000 : offset}
+      // the device's name is not on the client (02b-TK build-shots PersonMenu note): the frames' drawer name stands in
+      drawerName="Counter 1"
+      rush={rush}
+      openRef={openRef ?? null}
+      subscribeLive={subscribe}
+      tablet={shell.device.type === 'tablet'}
+      {...(onTool ? { onTool } : {})}
+    />
+  );
+}
+
+/** 02b v1.0.37 SH-1: the Cash desk tab's count — bills waiting to pay + waiting for a manager — read by the shell on
+ *  every tab (the same open-bills read and grouping as the desk's rail). null = not read / not a take-payment holder. */
+export function useDeskCount(o: { enabled: boolean; transport: BillingTransport; live: LiveBus; nowMs: () => number }): number | null {
+  const [n, setN] = useState<number | null>(null);
+  const data = useMemo(() => hybridDesk({ transport: o.transport, modes: () => [], now: o.nowMs }), [o.transport, o.nowMs]);
+  useEffect(() => {
+    if (!o.enabled) return setN(null);
+    const read = () =>
+      void data.openBills().then((r) => {
+        if (!r.ok) return;
+        const g = groupRows(r.data.bills);
+        setN(g.asked.length + g.manager.length);
+      });
+    read();
+    return subscribeBills(o.live)(read);
+  }, [o.enabled, o.live, data]);
+  return n;
+}

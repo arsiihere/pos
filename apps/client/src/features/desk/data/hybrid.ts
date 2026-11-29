@@ -33,7 +33,7 @@ const asRow = (r: OpenBillRow): DeskRow => ({
 
 function asBill(v: BillView, modes: PaymentModeRow[]): DeskBill {
   const open = v.splits.find((s) => s.state === 'open') ?? v.splits[0];
-  const paid = (open?.payments ?? []).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor - p.change_minor : -p.amount_minor), 0);
+  const paid = (open?.payments ?? []).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
   return {
     ...v,
     splits: v.splits.map((s) => ({ ...s, payments: s.payments.map((p) => ({ ...p, undo_until: null, reference: null })) })), // FIXTURE DB-19

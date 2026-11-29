@@ -11,16 +11,12 @@ import { StaffApp } from '../staff/StaffApp';
 vi.mock('../staff/orders/takeaway/TakeawayHome', () => ({ TakeawayHome: () => <div data-probe="takeaway-home" /> }));
 
 // 05 §8 "Cashier screen" (plan §3.1 task 34; brief §3.1.1 Entry): the staff nav's "Bills" (R5: shown with
-// `take-payment`) and #/bills mount the open-bills list; without the grant neither shows. The list is a probe here.
+// `take-payment`) and #/bills mount the cash desk (⚠️ 05 v1.0.42 DU-1); without the grant neither shows. Probes here.
 
-vi.mock('./OpenBills', () => ({
-  OpenBills: ({ onOpen }: { onOpen?: (ref: unknown) => void }) => (
-    <div data-probe="bills">
-      <button type="button" onClick={() => onOpen?.({ seating_id: 'S 7' })}>
-        open T7
-      </button>
-    </div>
-  ),
+// ⚠️ 05 v1.0.42 DU-1 (owner 2026-11-29 DESK-UI): #/bills mounts the cash desk (rail · bill · pay); a probe here.
+vi.mock('../desk/DeskRoute', () => ({
+  DeskRoute: () => <div data-probe="desk" />,
+  useDeskCount: () => null,
 }));
 vi.mock('./BillScreen', async (orig) => ({
   ...(await orig<object>()),
@@ -126,12 +122,12 @@ async function at(hash: string): Promise<Element | null> {
 }
 
 describe('[05 §8 Cashier screen] Bills in the staff nav (R5)', () => {
-  it('with take-payment: the Cash desk tab opens #/bills, which mounts the open-bills list', async () => {
+  it('with take-payment: the Cash desk tab opens #/bills, which mounts the cash desk (05 v1.0.42 DU-1)', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
     await openCashDesk();
     expect(window.location.hash).toBe('#/bills');
-    expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('bills');
+    expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('desk');
   });
 
   it('without take-payment: no Bills button, and #/bills mounts no list', async () => {
@@ -141,14 +137,11 @@ describe('[05 §8 Cashier screen] Bills in the staff nav (R5)', () => {
     expect(await at('#/bills')).toBeNull();
   });
 
-  it('[task 35] a row opens #/bill?<ref>, which mounts the bill screen with that ref; a bad ref mounts nothing', async () => {
+  it('[task 35] #/bill?<ref> (01d deep links) mounts the bill screen with that ref; a bad ref mounts nothing', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
     await openCashDesk();
-    m.click(m.button('open T7'));
-    await flush(6);
-    expect(window.location.hash).toBe('#/bill?seating_id=S%207');
-    const page = m.container.querySelector('[data-probe]');
+    const page = await at('#/bill?seating_id=S%207');
     expect(page?.getAttribute('data-probe')).toBe('bill');
     expect(page?.getAttribute('data-ref')).toBe(JSON.stringify({ seating_id: 'S 7' }));
     expect(await at('#/bill?bill_id=B1&order_id=O1')).toBeNull();
