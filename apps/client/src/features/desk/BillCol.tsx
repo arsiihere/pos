@@ -120,8 +120,10 @@ export function BillCol(p: BillColProps) {
         {groupBillLines(b.lines).map(({ line: l, parts }) => {
           // 05 v1.0.33 STAB-5: a split line's parts are one row (billing/parts.ts, the bill screen's rule; build-shots A-3)
           const returned = parts.some((x) => (x.returned_units ?? 0) > 0);
+          // ⚠️ 05 v1.0.47 QA-29 (F43): struck only when every unit came back; a part return keeps the line, "1 returned"
+          const allBack = returned && parts.reduce((a, x) => a + (x.returned_units ?? 0), 0) >= l.units;
           return (
-            <div key={l.order_item_id} className={`dk-ln${returned ? ' dk-ln--off' : ''}`}>
+            <div key={l.order_item_id} className={`dk-ln${allBack ? ' dk-ln--off' : ''}`}>
               <span className="q" dir="ltr">
                 {l.units}×
               </span>

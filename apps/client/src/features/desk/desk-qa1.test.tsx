@@ -569,3 +569,49 @@ describe('[05 v1.0.47 QA-29, F38] To pay and Paid today follow the hub without a
     expect(BILL_LIST_FRAMES.has('CardPaymentCleared')).toBe(true);
   });
 });
+
+describe('[05 v1.0.47 QA-29, F43] a return strikes only what came back; the row and the header show one total', () => {
+  it('1 of 4 Soft drinks returned (the QA’s T13): the line is not struck, "1 returned" beside it', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.bill.bind(data);
+    data.bill = async (ref) => {
+      const r = await real(ref);
+      if (r.ok && r.data.identifier === 'T7') r.data.lines = r.data.lines.map((l) => (l.name === 'Soft drink' ? { ...l, returned_units: 1 } : l));
+      return r;
+    };
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    const drink = $$('.dk-ln').find((l) => l.textContent?.includes('Soft drink'))!;
+    expect(drink.classList.contains('dk-ln--off')).toBe(false);
+    expect(drink.textContent).toContain('1 returned');
+  });
+
+  it('every unit returned: the line is struck', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.bill.bind(data);
+    data.bill = async (ref) => {
+      const r = await real(ref);
+      if (r.ok && r.data.identifier === 'T7') r.data.lines = r.data.lines.map((l) => (l.name === 'Soft drink' ? { ...l, returned_units: 4 } : l));
+      return r;
+    };
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    expect($$('.dk-ln').find((l) => l.textContent?.includes('Soft drink'))!.classList.contains('dk-ln--off')).toBe(true);
+  });
+
+  it('after the give-back the Paid list row says what the header says (Rs 4,942, not the invoiced 6,624)', async () => {
+    await flowsDesk('returned');
+    m.click($$('.dk-seg button')[1]);
+    await flush(8);
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    m.click($('.dk-paid'));
+    await flush(12);
+    m.click($$('.dk-seg button')[1]);
+    await flush(10);
+    const row = $$('.dk-list .dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!;
+    expect(row.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 4,942');
+  });
+});
