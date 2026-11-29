@@ -3,15 +3,15 @@ import { act, useSyncExternalStore } from 'react';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
-import { createPhoneFixture, FIXTURE_PHONE_REQUESTS, type PhoneFixture } from '../data/devices-fixture';
-import { phoneRequestOf, phoneRequests } from '../data/devices-hybrid';
-import { createManagerFixture } from '../data/manager-fixture';
+import { phoneRequestOf, phoneRequests } from '../data/devices-live';
+import { createPhoneFake, createVerifyFake, FAKE_PHONE_REQUESTS, type PhoneFake } from '../testing/devices-fake';
 import { PhoneApprovals } from './PhoneApprovals';
 import { PhoneToVerify } from './PhoneToVerify';
 
 // 05 v1.0.43 DU-25, DU-27, DU-29 (lane U4; CHANGES D-16, DG-14; frames PhoneApprove, PhoneApprovePin, PhoneVariance,
-// PhoneToVerify, PhoneApproveUrdu): the approver's own phone on the PHASE 1 fixture (frames' data, 2:04 PM PKT); the
-// answers go through today's 01d AnswerRequest sender (PIN in the pad, cleared after every reply).
+// PhoneToVerify, PhoneApproveUrdu): the approver's own phone on the test-only fake (frames' data, 2:04 PM PKT,
+// testing/devices-fake.ts); the answers go through the real 01d AnswerRequest sender (PIN in the pad, cleared after every
+// reply); the 01d request row → phone card mapping is the live adapter's (data/devices-live.ts).
 
 const PKT = 5 * 3_600_000;
 
@@ -27,12 +27,12 @@ const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
 const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
 const txt = (sel: string) => $$(sel).map((e) => e.textContent);
 
-function Phone({ fx, onBack, onInbox }: { fx: PhoneFixture; onBack: () => void; onInbox: () => void }) {
+function Phone({ fx, onBack, onInbox }: { fx: PhoneFake; onBack: () => void; onInbox: () => void }) {
   const rows = useSyncExternalStore(fx.subscribe, fx.requests);
   return <PhoneApprovals requests={rows} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={fx.inboxCount()} onBack={onBack} onInbox={onInbox} />;
 }
-async function phone(over: { requests?: typeof FIXTURE_PHONE_REQUESTS } = {}) {
-  const fx = createPhoneFixture(over);
+async function phone(over: { requests?: typeof FAKE_PHONE_REQUESTS } = {}) {
+  const fx = createPhoneFake(over);
   const onBack = vi.fn();
   const onInbox = vi.fn();
   m.render(<Phone fx={fx} onBack={onBack} onInbox={onInbox} />);
@@ -229,7 +229,7 @@ describe('[05 v1.0.43 DU-27] states: offline, Urdu', () => {
   });
 });
 
-describe('[05 v1.0.43 DU-25] today’s 01d request row as the phone card (PHASE 1 hybrid)', () => {
+describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request row as the phone card (live adapter)', () => {
   const view = (over: Partial<RequestView> = {}): RequestView =>
     ({
       alert_id: 'A1',
@@ -251,7 +251,7 @@ describe('[05 v1.0.43 DU-25] today’s 01d request row as the phone card (PHASE 
       ...over,
     }) as unknown as RequestView;
 
-  it('the row’s amount, requester, device, PIN; total / % / today’s discounts are FIXTURE (null today)', () => {
+  it('the row’s amount, requester, device, PIN; a row without DB-7 total / % gives null; today’s discounts (G-4) null', () => {
     const r = phoneRequestOf(view());
     expect(r).toMatchObject({ alert_id: 'A1', kind: 'discount', amount_minor: 57_100, requester_name: 'Sana', requester_device: 'Counter 1', needs_pin: true, yes: 'approve', no: 'reject', bill: { label: 'T7' } });
     expect(r.total_minor).toBeNull();
@@ -270,18 +270,51 @@ describe('[05 v1.0.43 DU-25] today’s 01d request row as the phone card (PHASE 
   });
 
   it('a card without the DB-7 total draws no "Bill → " line', async () => {
-    const fx = createPhoneFixture({ requests: [phoneRequestOf(view())] });
+    const fx = createPhoneFake({ requests: [phoneRequestOf(view())] });
     m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
     await flush(2);
     expect(m.text()).not.toContain('→');
     expect($('.ph-top2 .tk-count')).toBeNull();
   });
+
+  it('DB-7: the row’s details.total / percent_bp are read; no field gives the total after the discount, so no "Bill → " line', async () => {
+    const r = phoneRequestOf(view({ card: { ...view().card!, details: { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular', identifier: 'T7' } } }));
+    expect(r.total_minor).toBe(662_400);
+    expect(r.percent_bp).toBe(432);
+    expect(r.after_minor).toBeNull();
+    const fx = createPhoneFake({ requests: [r] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    const card = $('.ph-b > .ph-card')!;
+    expect(card.textContent).not.toContain('→');
+    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).toMatch(/ · 4\.32%$/);
+    expect(card.textContent).not.toContain('discounts today');
+  });
+
+  it('shift_variance: the row gives the difference only — counted / should be / note null and not drawn', async () => {
+    const r = phoneRequestOf(
+      view({
+        alert_id: 'V1',
+        kind: 'shift_variance',
+        lock: { table_code: null, point_code: null, requester_name: 'Ali', device_name: null, kind_label_key: 'alert.shift_variance.lock' },
+        card: { table_code: null, point_code: null, requester_name: 'Ali', device_name: null, kind_label_key: 'alert.shift_variance.card', details: { amount: -55_000 } },
+      }),
+    );
+    expect(r).toMatchObject({ kind: 'shift_variance', amount_minor: -55_000, bill: null, requester_name: 'Ali', requester_device: null, counted_minor: null, expected_minor: null, note: null });
+    const fx = createPhoneFake({ requests: [r] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    const card = $('.ph-b > .ph-card')!;
+    expect(card.querySelector('.ph-amt')!.textContent).toBe('− Rs 550');
+    expect(card.textContent).not.toContain('Counted');
+    expect(card.textContent).not.toContain('Should be');
+  });
 });
 
 describe('[05 v1.0.43 DU-25] PhoneToVerify: the manager ticks wallet payments on the phone', () => {
   async function verify(online = true) {
-    const data = createManagerFixture();
-    m.render(<PhoneToVerify data={data} online={online} utcOffsetMs={PKT} onInbox={() => undefined} toast={() => undefined} />);
+    const data = createVerifyFake();
+    m.render(<PhoneToVerify api={data} online={online} utcOffsetMs={PKT} onInbox={() => undefined} toast={() => undefined} />);
     await flush(6);
     return data;
   }
