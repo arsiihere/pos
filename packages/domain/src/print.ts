@@ -1,8 +1,26 @@
 // 03c §3.6: the document a print job renders (ticket, slip, coming-up; 05's bills / receipts / Z through
 // printDocument, §3.9). Browser-safe. Wrapped to 32 / 48 columns; long words break.
 
+/** ⚠️ 03c v1.0.17 SL-3: a character size, width or height, 1 – 8 (`GS ! n`). */
+export type DocCharSize = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
 export type DocBlock =
-  | { text: string; size?: 1 | 2; bold?: boolean; align?: 'left' | 'center' | 'right' }
+  /**
+   * ⚠️ 03c v1.0.17 SL-3: `w` / `h` (1 – 8 each, independent; `GS ! n`, n = (w − 1) × 16 + (h − 1)) win over `size`
+   * (`size: 1 | 2` stays as `w = h = size`); `inverse` (`GS B 1` / `GS B 0`): every line padded with spaces to the full
+   * width (centred as the align says), so the bar is full width. On 58 mm a 2×-wide text that would wrap drops to `w = 1`.
+   */
+  | {
+      text: string;
+      size?: 1 | 2;
+      w?: DocCharSize;
+      h?: DocCharSize;
+      inverse?: boolean;
+      bold?: boolean;
+      align?: 'left' | 'center' | 'right';
+    }
+  /** ⚠️ 03c v1.0.17 SL-3: the printer-stored logo (`FS p 1 0`); a builder adds it only when the receipt asks (off by default). */
+  | { logo: true }
   | { rule: true }
   | { feed: number }
   | { cut: true }
@@ -18,6 +36,11 @@ export type DocBlock =
 export interface Doc {
   width_cols?: 32 | 48;
   blocks: DocBlock[];
+  /**
+   * ⚠️ 05 v1.0.41 DB-16: a reprinted receipt / credit note — `n` = 1 + the document's earlier print jobs, who and when.
+   * Kept in the stored job (`print_jobs.payload`, the reprint audit of §6.22) with the staff id; prints nothing itself.
+   */
+  duplicate?: { n: number; by_staff_id: string | null; by_name: string; at: number };
 }
 
 /**
