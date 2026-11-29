@@ -156,7 +156,8 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
 
   // 02b v1.0.21 §8 (STAB-5): a split line's parts show as one row per stage (groupParts); the commands name the parts
   const orders = useMemo(() => [...(body?.orders ?? [])].sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })), [body]);
-  // 04 §8 Pending tag: pending-voids with every read of the seating's orders; the total leaves their refund_minor out
+  // 04 §8 Pending tag: pending-voids with every read of the seating's orders. ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): the
+  // total is the bill as it stands — a waiting void is NOT taken off (the cash desk shows the same); the line is marked
   const orderIds = orders.map((o) => o.order_id);
   usePendingVoidsRead(orderIds, body);
   const pendingRefund = usePendingRefund(orderIds);
@@ -262,11 +263,11 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
             <>
               {fill(t('tv.n_orders'), { n: String(orders.length) })} ·{' '}
               <b className="num" dir={MONEY_DIR}>
-                {money(body.total_minor - pendingRefund)}
+                {money(body.total_minor)}
               </b>
               {toWeigh > 0 && <small>{fill(t('tv.to_weigh'), { n: String(toWeigh) })}</small>}
               {pendingRefund > 0 && (
-                <span className="xp">{fill(t('void.pending.not_counted'), { amount: money(pendingRefund) })}</span>
+                <span className="xp">{fill(t('void.pending.still_counted'), { amount: money(pendingRefund) })}</span>
               )}
             </>
           ) : null}

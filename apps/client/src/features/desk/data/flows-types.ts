@@ -28,6 +28,15 @@ export interface RequestAnswer {
   answered_at: number | null;
 }
 
+/** ⚠️ 05 v1.0.47 QA-29 (F23): one of my own requests still waiting (01d my-requests, state pending) — its lock line
+ *  ("T11 · Discount · Sana", never an amount) */
+export interface MyWaiting {
+  alert_id: string;
+  kind: string;
+  raised_at: number;
+  text: string;
+}
+
 /** who approved a reopen / return (UI gap U-6: 01d answer facts on the bill view — approver, device, time) */
 export interface ApprovalFacts {
   by_name: string;
@@ -94,6 +103,8 @@ export interface FlowsData {
   withdrawRequest(alert_id: string): Promise<HubResult<unknown>>;
   /** 01d my-requests, one row (the waiting card follows it) */
   request(alert_id: string): Promise<HubResult<RequestAnswer>>;
+  /** ⚠️ 05 v1.0.47 QA-29 (F23): my requests still waiting (01d my-requests), each with Take back on the desk */
+  myRequests?(): Promise<HubResult<MyWaiting[]>>;
   /** §6.13 ReopenBill (approvable: a manager on their phone) */
   reopenBill(p: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<ReopenResult>>;
   /** DB-12 ReturnFromInvoice — always a `return_items` request */

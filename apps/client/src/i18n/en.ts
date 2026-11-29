@@ -3361,6 +3361,8 @@ export const en = {
   // 04 §8 Pending tag (VU1; handoff 04 CHANGES §2.3, §2.8).
   'void.pending.tag': 'Pending void',
   'void.pending.not_counted': '{amount} pending void not counted',
+  // ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): the waiting void stays on the bill
+  'void.pending.still_counted': '{amount} void waiting · still on the bill until a manager approves',
   'void.pending.title': 'Void pending',
   'void.pending.mine': '×{units} · {reason} · {disposition}',
   'void.pending.units': '×{units}',
@@ -4732,6 +4734,32 @@ export const en = {
   // ---- end L-CLIENT-6b ----
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37) ----
   'billing.desk.returned_units': '{n} returned',
+  // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
+  'billing.desk.take_wallets': 'Wallets · my shift',
+  'billing.desk.take_to_verify': '{amount} to verify ({n})',
+  'billing.desk.card_charged_q': 'Was the card charged?',
+  'billing.desk.card_charged_p': '{name} put this bill on the card machine at {time}. Look at the machine or the slip before you do anything else.',
+  'billing.desk.card_charged_p_anon': 'This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else.',
+  'billing.desk.card_charged_yes': 'Yes, it was charged',
+  'billing.desk.card_charged_no': 'No, not charged',
+  'billing.desk.mixed_first': 'First, this part by',
+  'billing.desk.mixed_amount': 'Amount of this part',
+  'billing.desk.mixed_of': 'of {amount} by {method}',
+  'billing.desk.mixed_then': 'Then the rest by',
+  'billing.desk.mixed_rest': 'The rest is worked out at its own tax once this part is in.',
+  'billing.desk.mixed_next': 'Take {amount} by {method} first',
+  'billing.desk.mixed_part_paid': 'Paid {amount} · then the rest by {method}',
+  'billing.desk.use_drawer': 'Use this drawer ({name})',
+  'billing.desk.use_drawer_here': 'Use this device’s drawer',
+  'billing.desk.shift_already_open': '{name}’s shift is open on this drawer',
+  'billing.desk.shift_already_open_anon': 'Another shift is open on this drawer',
+  'billing.desk.last_counted': 'Last counted {amount}',
+  'billing.desk.paid_my_shift': 'Paid · my shift',
+  'billing.desk.my_requests': 'Your requests waiting',
+  'billing.desk.my_request_wait': 'waiting {n} min',
+  'billing.desk.take_back': 'Take back',
+  'billing.desk.r_miscounted': 'I may have miscounted',
+  // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',
   // ---- 05 v1.0.41 DESK-BUILD lane A1 (DB-1, DB-3, DB-4, DB-5; 05a CD-1) ----

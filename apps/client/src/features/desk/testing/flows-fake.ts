@@ -14,7 +14,7 @@ const ok = <T>(data: T): HubResult<T> => ({ ok: true, data });
 const fail = <T>(status: number, code: string, details: Record<string, unknown> = {}): HubResult<T> => ({ ok: false, error: { kind: 'api', status, code, details } });
 
 /** the frames' states a shot or a test starts from */
-export type FlowsScenario = 'none' | 'paid_today' | 'mixed' | 'reopened' | 'returned';
+export type FlowsScenario = 'none' | 'paid_today' | 'mixed' | 'reopened' | 'returned' | 'returned_reopened';
 
 export interface FlowsFixtureOptions extends FixtureOptions {
   flows?: FlowsScenario;
@@ -177,7 +177,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
     }
     const t7 = [...I.bills.values()].find((b) => b.seed.id === 'T7' && !b.closed);
     if (t7 === undefined) return;
-    if (flows === 'paid_today' || flows === 'reopened' || flows === 'returned') {
+    if (flows === 'paid_today' || flows === 'reopened' || flows === 'returned' || flows === 'returned_reopened') {
       // T7 paid in cash at 2:04 PM: Rs 6,624, customer gave Rs 10,000 (DeskPaid)
       const total = I.totalsAt(t7, 1600, 'cash').total_minor;
       const p = I.payment(t7, 'cash', total, 1_000_000, 'Sana', now());
@@ -194,6 +194,21 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         strike(t7, 'Paye');
       }
       if (flows === 'returned') doReturn(t7, [{ name: 'Paye', units: 1 }], 'cold', { ...MANAGER, at: now() + 5 * MIN });
+      // ⚠️ 05 v1.0.47 QA-2 / F37 (the QA's T13): a return given back, then the bill reopened — the money on the bill is
+      // its new total, so the due is Rs 0
+      if (flows === 'returned_reopened') {
+        doReturn(t7, [{ name: 'Paye', units: 1 }], 'cold', { ...MANAGER, at: now() + 2 * MIN });
+        const r = returns.get(t7.bill_id)![0]!;
+        r.refunded = true;
+        const out = I.payment(t7, 'cash', r.credit_minor, null, 'Sana', now() + 3 * MIN);
+        out.direction = 'out';
+        out.undo_until = null;
+        t7.payments.push(out);
+        paymentAt.set(out.payment_id, now() + 3 * MIN);
+        t7.closed = false;
+        reopenCount.set(t7.bill_id, 1);
+        reopened.set(t7.bill_id, { credit_invoice_ref: `AC1-C0000${creditNo++}`, approved: { ...MANAGER, at: now() + 5 * MIN } });
+      }
     }
     if (flows === 'mixed') {
       // part card (a wrong 5-character code) at 2:05, part own cash at 2:06 — the cash still undoes (DG-5)
@@ -561,6 +576,14 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       r.state = 'withdrawn';
       r.undo?.();
       return ok({ alert_id });
+    },
+    async myRequests() {
+      const NAME: Record<string, string> = { discount: 'Discount', reopen: 'Reopen bill', return_items: 'Return', petty_cash: 'Petty cash', petty_settle: 'Settle advance', remove_payment: 'Remove payment' };
+      return ok(
+        [...reqs.values()]
+          .filter((r) => r.state === 'pending')
+          .map((r) => ({ alert_id: r.alert_id, kind: r.kind, raised_at: r.raised_at, text: `${NAME[r.kind] ?? r.kind} · ${ME.name}` })),
+      );
     },
     async request(alert_id) {
       const r = reqs.get(alert_id);

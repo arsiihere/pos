@@ -1,0 +1,48 @@
+/* 05 v1.0.47 QA-20 – QA-29 (desk QA round 1, lane-05/qa1-client-desk): the cash desk's fixes — the card machine
+   picker (QA-20), the mixed-pay panel (QA-26), and the minors' layout rules (QA-29). Loaded by features/desk/styles.ts
+   after staff-05-desk.css. */
+
+/* QA-20 (F1): the card machine picker, on screen before Paid when the branch has more than one machine */
+.dk-machines { display: flex; flex-direction: column; gap: 8px; }
+.dk-machines > label { font-weight: 700; font-size: 16px; }
+.dk-machines .dk-reasons button.is-sel { border-color: var(--accent); background: var(--accent-tint); }
+
+/* QA-22 (F10): the takings strip with the wallets as their own cell; labels may wrap, never overlap */
+.dk-take.dk-take--4 { grid-template-columns: repeat(4, 1fr); }
+.dk-take.dk-take--4 small { white-space: normal; }
+.dk-take.dk-take--4 .money, .dk-take.dk-take--4 .num { font-size: 19px; }
+.dk-take small.dk-take__verify { color: var(--warn-ink); font-size: 14px; }
+
+/* QA-24 (F21, DB-41): the staff screens' order lines (02b table view / order view) — a line a waiting void locks is
+   marked in the warn tone, never struck: the void is not applied until a manager approves it. Not scoped to the desk
+   (.dk-root): the desk layer is in the staff bundle with the table view. */
+.ol.vwait { background: color-mix(in srgb, var(--warn-bg) 55%, transparent); }
+.ol.vwait.child { background: color-mix(in srgb, var(--warn-bg) 35%, transparent); }
+
+/* QA-29 (F5): no toast ever covers the pay foot (Paid): the desk's toasts and the shell's stand at the top of the pay
+   column, under the bar (the shell's alert cards already stand over the rail's foot, DU-33) */
+.pu:has(.dk-root) .toast { top: 96px; bottom: auto; inset-inline-end: 16px; inset-inline-start: auto; max-width: 628px; }
+.dk-root.dk-root--kiosk .tk-toast.dk-x-toast, .dk-root.dk-root--tablet .tk-toast.dk-x-toast,
+.dk-root.dk-root--kiosk .tk-toast.dk-u2-toast, .dk-root.dk-root--tablet .tk-toast.dk-u2-toast { top: 96px; bottom: auto; inset-inline-end: 16px; inset-inline-start: auto; width: 628px; max-width: calc(100vw - 32px); }
+
+/* QA-29 (F6, F50): bill lines never shrink into each other — a long name wraps and its row grows; the list scrolls
+   instead of clipping; Urdu (Nastaliq) lines get the height their glyphs need, in the rail rows too */
+.dk-lines { overflow-y: auto; }
+.dk-lines > .dk-lines__h, .dk-lines > .dk-ln { flex: none; }
+.dk-ln .dk-ln__name { overflow-wrap: anywhere; line-height: 1.25; }
+.dk-ln .money { white-space: nowrap; }
+[dir="rtl"] .dk-ln .dk-ln__name { line-height: 1.8; }
+[dir="rtl"] .dk-row__m b, [dir="rtl"] .dk-row__m small { line-height: 1.9; }
+
+/* QA-29 (F49): every desk target at least 56 px, every desk text at least 14 px */
+.dk-root .dk-seg button { min-height: 56px; }
+.dk-root .tk-kbd { font-size: 14px; }
+.dk-root .dk-list--dense .dk-row__r .tk-chip, .dk-root .tk-chip.dk-x-mini, .dk-root .dk-flag, .dk-root .tk-rstrip .tk-rt .tk-chip { font-size: 14px; }
+.pu:has(.dk-root) .cd-open { min-height: 56px; }
+
+/* QA-29 (F23): my own waiting requests above the takings strip, each with Take back */
+.dk-mine { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 16px 8px; max-height: 220px; overflow-y: auto; }
+.dk-mine__r { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1px solid var(--line); }
+.dk-mine__r b { display: block; font-size: 16px; }
+.dk-mine__r small { display: block; font-size: 14px; color: var(--ink-muted); }
+.dk-mine__r .tk-btn { min-height: 56px; }

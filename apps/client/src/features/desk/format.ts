@@ -4,8 +4,11 @@
 const EXP = 2;
 const group = (n: number) => n.toLocaleString('en-US');
 
-/** "Rs 6,624" / "−Rs 286" (minor in, whole rupees out, half away from zero as the hub's figures are already whole) */
+/** "Rs 6,624" / "−Rs 286" (minor in, whole rupees out). ⚠️ 05 v1.0.47 QA-21 (F2, R-Q1): the hub's figures are whole
+ *  rupees; a figure that is not (an older hub) shows its paisa — the desk never shows a rounded figure while it sends
+ *  another */
 export function money(minor: number, exponent = EXP): string {
+  if (minor % 10 ** exponent !== 0) return moneyDec(minor, exponent);
   const major = Math.round(Math.abs(minor) / 10 ** exponent);
   return `${minor < 0 && major !== 0 ? '−' : ''}Rs ${group(major)}`;
 }

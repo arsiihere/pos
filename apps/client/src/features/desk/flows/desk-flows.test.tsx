@@ -291,14 +291,14 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
 
 describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () => {
   const paidSeg = async () => {
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     await flush(8);
   };
 
   it('the segment lists today’s paid bills: invoice no., time · who, amount, method (PaidToday)', async () => {
     await desk({ flows: 'paid_today' });
     await paidSeg();
-    expect(txt('.dk-list .tk-sec')).toBe('Paid today132');
+    expect(txt('.dk-list .tk-sec')).toBe('Paid today7');
     const rows = $$('.dk-list .dk-row');
     expect(rows.map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7', '48', 'T10', 'LEB 118', '47', 'T5', 'T1']);
     expect(rows[0]!.querySelector('.dk-row__m b')!.textContent).toBe('AC1-S000419');
@@ -349,7 +349,7 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
 describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)', () => {
   it('reason → asks a manager; the waiting card with Take back (ReopenSheet)', async () => {
     const fx = await desk({ flows: 'paid_today' });
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     await tap('Reopen', '.dk-pay__f');
@@ -370,7 +370,7 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
 
   it('approved: the reopened bill costs less — Give back in notes, credit note, who approved; Gave back closes it (ReopenGiveBack)', async () => {
     const fx = await desk({ flows: 'paid_today' });
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     await tap('Reopen', '.dk-pay__f');
@@ -411,7 +411,7 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
 
 describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, ReturnGiveBackUrdu; DB-12)', () => {
   const returnPaye = async (fx: FlowsFixtureDesk) => {
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     await tap('Return an item', '.dk-pay__f');
@@ -425,7 +425,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
 
   it('steppers per line start at 0, whole bill, reason chips, money back live, one approval (ReturnItemSheet)', async () => {
     const fx = await desk({ flows: 'paid_today' });
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     await tap('Return an item', '.dk-pay__f');
@@ -474,7 +474,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
       const r = await hubBill(ref);
       return r.ok ? { ok: true, data: { ...r.data, returns: r.data.returns.map((x) => ({ ...x, lines: undefined })) } } : r;
     };
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     expect(txt('.dk-pay .dk-why')).toContain('Approved by Imran on their phone');
@@ -487,7 +487,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     setLanguage('ur');
     const fx = await desk({ flows: 'returned' });
     void fx;
-    await tap('آج ادا شدہ', '.dk-seg');
+    await tap('ادا · میری شفٹ', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     expect(txt('.dk-pay .tk-change--short span')).toBe('واپس دیں');

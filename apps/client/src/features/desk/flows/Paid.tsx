@@ -47,7 +47,8 @@ export function PaidRow({ r, sel, reopened, clock, onPick }: { r: DeskTodayRow; 
         </small>
       </span>
       <span className="dk-row__r">
-        <Money m={r.total_minor} />
+        {/* ⚠️ 05 v1.0.47 QA-29 (F43): the bill as it stands after its returns — the figure the paid bill's head shows */}
+        <Money m={r.total_minor - (r.returned_minor ?? 0)} />
         <span className="row dk-x-gap6">
           {reopened && (
             <Chip tone="warn" icon="undo">

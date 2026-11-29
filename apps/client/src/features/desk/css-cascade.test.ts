@@ -74,3 +74,37 @@ describe('[05 v1.0.47 QA-29, F41] Close the day: the open-bills row never overfl
   });
 });
 
+
+// 05 v1.0.47 QA-29 (desk QA round 1): the layout minors on the desk, as CSS rules (a browser check runs in CI's e2e)
+describe('[05 v1.0.47 QA-29, F5, F6, F49, F50] desk layout rules', () => {
+  const qa = read('staff-05-desk-qa1.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...qa.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sel: m[1]!.trim(), decl: m[2]! }));
+  const ruleOf = (part: string) => rules.find((r) => r.sel.includes(part));
+
+  it('F5: the shell toast and the desk toasts stand at the top (bottom: auto), never over the pay foot', () => {
+    for (const part of ['.pu:has(.dk-root) .toast', '.tk-toast.dk-x-toast', '.tk-toast.dk-u2-toast']) {
+      const r = ruleOf(part);
+      expect(r, part).toBeDefined();
+      expect(r!.decl).toMatch(/top:\s*96px/);
+      expect(r!.decl).toMatch(/bottom:\s*auto/);
+    }
+    // outranks staff-05-desk-u2.css `.dk-root .tk-toast.dk-u2-toast` (3) and pulse-staff.css `:where(.pu) .toast` (1)
+    expect(classWeight(ruleOf('.tk-toast.dk-u2-toast')!.sel.split(',').find((x) => x.includes('dk-u2-toast'))!.trim())).toBeGreaterThan(3);
+  });
+
+  it('F6 / F50: the bill lines never shrink (flex: none), the list scrolls, a long name wraps', () => {
+    expect(ruleOf('.dk-lines > .dk-ln')!.decl).toMatch(/flex:\s*none/);
+    expect(rules.find((r) => r.sel === '.dk-lines')!.decl).toMatch(/overflow-y:\s*auto/);
+    expect(ruleOf('.dk-ln .dk-ln__name')!.decl).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(ruleOf('[dir="rtl"] .dk-row__m b')!.decl).toMatch(/line-height:\s*1\.9/);
+  });
+
+  it('F49: the To pay / Paid today segment is 56 px; no desk text under 14 px in the desk layers', () => {
+    expect(ruleOf('.dk-seg button')!.decl).toMatch(/min-height:\s*56px/);
+    expect(ruleOf('.cd-open')!.decl).toMatch(/min-height:\s*56px/);
+    expect(ruleOf('.dk-root .tk-kbd')!.decl).toMatch(/font-size:\s*14px/);
+    // every smaller size in the base layer is overridden here
+    const small = [...desk.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^}]*font-size:\s*1[0-3]px[^}]*\}/g)].map((m) => m[1]!.trim());
+    for (const sel of small) expect(qa.includes(sel.replace(/^:where\(\.dk-root\) /, '.dk-root ')), sel).toBe(true);
+  });
+});

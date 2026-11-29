@@ -239,3 +239,33 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 |---|---|---|
 | `errors.PAYMENT_REFERENCE_DUPLICATE` | This reference was already used today — check it | یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں |
 | `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
+
+## DESK QA round 1 — the cash desk (05 v1.0.47 QA-20 – QA-29, lane-05/qa1-client-desk)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `billing.desk.take_wallets` | Wallets · my shift | والٹ · میری شفٹ |
+| `billing.desk.take_to_verify` | {amount} to verify ({n}) | {amount} چیک کرنا باقی ({n}) |
+| `billing.desk.card_charged_q` | Was the card charged? | کیا کارڈ سے پیسے کٹ گئے؟ |
+| `billing.desk.card_charged_p` | {name} put this bill on the card machine at {time}. Look at the machine or the slip before you do anything else. | {name} نے یہ بل {time} پر کارڈ مشین پر ڈالا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔ |
+| `billing.desk.card_charged_p_anon` | This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else. | یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔ |
+| `billing.desk.card_charged_yes` | Yes, it was charged | ہاں، پیسے کٹ گئے |
+| `billing.desk.card_charged_no` | No, not charged | نہیں، نہیں کٹے |
+| `billing.desk.mixed_first` | First, this part by | پہلے یہ حصہ |
+| `billing.desk.mixed_amount` | Amount of this part | اس حصے کی رقم |
+| `billing.desk.mixed_of` | of {amount} by {method} | {method} سے {amount} میں سے |
+| `billing.desk.mixed_then` | Then the rest by | پھر باقی |
+| `billing.desk.mixed_rest` | The rest is worked out at its own tax once this part is in. | یہ حصہ آنے کے بعد باقی رقم اپنے ٹیکس پر بنے گی۔ |
+| `billing.desk.mixed_next` | Take {amount} by {method} first | پہلے {amount} {method} سے لیں |
+| `billing.desk.mixed_part_paid` | Paid {amount} · then the rest by {method} | {amount} ادا · پھر باقی {method} سے |
+| `void.pending.still_counted` | {amount} void waiting · still on the bill until a manager approves | {amount} ووئڈ زیرِ التوا · منیجر کی منظوری تک بل میں شامل |
+| `billing.desk.use_drawer` | Use this drawer ({name}) | یہ دراز استعمال کریں ({name}) |
+| `billing.desk.use_drawer_here` | Use this device’s drawer | اس ڈیوائس کا دراز استعمال کریں |
+| `billing.desk.shift_already_open` | {name}’s shift is open on this drawer | اس دراز پر {name} کی شفٹ کھلی ہے |
+| `billing.desk.shift_already_open_anon` | Another shift is open on this drawer | اس دراز پر ایک اور شفٹ کھلی ہے |
+| `billing.desk.last_counted` | Last counted {amount} | آخری گنتی {amount} |
+| `billing.desk.paid_my_shift` | Paid · my shift | ادا · میری شفٹ |
+| `billing.desk.my_requests` | Your requests waiting | آپ کی درخواستیں منتظر |
+| `billing.desk.my_request_wait` | waiting {n} min | {n} منٹ سے منتظر |
+| `billing.desk.take_back` | Take back | واپس لیں |
+| `billing.desk.r_miscounted` | I may have miscounted | شاید گنتی میں غلطی ہوئی |

@@ -39,6 +39,7 @@ import type {
   SetSplitsResult,
   SetServiceChargeResult,
   SheetResult,
+  StartCardPaymentPayload,
   ShiftView,
   VarianceReason,
   ToVerifyRow,
@@ -175,6 +176,10 @@ export interface BillingApi {
   cardSettlement(business_date?: string): Promise<HubResult<CardSettlementRow[]>>;
   /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`; day open): the machine's settlement total; re-recording replaces it. */
   recordCardSettlement(payload: { machine_id: string; machine_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card lane started on a card machine → `CardPaymentStarted` (bill view `card_on_machine`). */
+  startCardPayment(payload: StartCardPaymentPayload): Promise<HubResult<unknown>>;
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged → `CardPaymentCleared`. */
+  cancelCardPayment(payload: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
 }
 
 // One map for every billing api instance of the page (each screen builds its own over the shell's transport): a resend
@@ -261,6 +266,9 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     cardSettlement: (business_date) =>
       staff.query<CardSettlementRow[]>(business_date === undefined ? '/queries/card-settlement' : `/queries/card-settlement?business_date=${encodeURIComponent(business_date)}`),
     recordCardSettlement: (payload) => command<RecordCardSettlementResult>('RecordCardSettlement', payload),
+    // ⚠️ 05 v1.0.47 QA-10 / QA-23
+    startCardPayment: (payload) => command<unknown>('StartCardPayment', payload),
+    cancelCardPayment: (payload) => command<unknown>('CancelCardPayment', payload),
     openBills: (floor_id, q) => staff.query<OpenBillsBody>(withQuery('/queries/open-bills', { floor_id, q })),
     billsToday: (params = {}) =>
       staff.page<{ bills: BillsTodayRow[] }>(

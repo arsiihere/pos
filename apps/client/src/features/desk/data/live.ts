@@ -35,6 +35,8 @@ function asBill(v: BillView, asked_at: number | null): DeskBill {
       ...r,
       approved: r.approved_by_name != null && r.approved_at !== undefined ? { by_name: r.approved_by_name, device_name: r.approver_device_name ?? null, at: r.approved_at } : null,
     })),
+    // ⚠️ 05 v1.0.47 QA-23: an older hub sends no marker (= none known)
+    card_on_machine: v.card_on_machine ?? null,
     asked_at,
     waiter_name: null, // U-1
     place_name: placeOf(v.order_type, v.identifier),
@@ -71,6 +73,11 @@ export function liveDesk(d: LiveDeps): DeskData {
       const r = await api.paymentModes();
       return r.ok ? { ok: true, data: r.data.modes } : r;
     },
+    // ⚠️ 05 v1.0.47 QA-20 (F1): the same read's `card_machines` (DB-5: the branch's active machines)
+    async cardMachines() {
+      const r = await api.paymentModes();
+      return r.ok ? { ok: true, data: r.data.card_machines ?? [] } : r;
+    },
     async shift() {
       const r = await api.shift();
       return r.ok ? { ok: true, data: asShift(r.data) } : r;
@@ -97,6 +104,8 @@ export function liveDesk(d: LiveDeps): DeskData {
     printCheckBill: (p) => api.printCheckBill(p),
     printBillDocument: (p) => api.printBillDocument(p),
     openShift: (p) => api.openShift(p),
+    startCardPayment: (p) => api.startCardPayment(p),
+    cancelCardPayment: (p) => api.cancelCardPayment(p),
     // 05a v1.0.10 CD-1: the customer display is wired by DeskRoute (devices/display.ts `withDisplay`)
     showPayQr: () => undefined,
   };

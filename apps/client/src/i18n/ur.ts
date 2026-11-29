@@ -1476,6 +1476,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 04 §8 Pending tag (VU1), from frame VoidPendingUrdu.
   'void.pending.tag': 'ووئڈ زیرِ التوا',
   'void.pending.not_counted': '{amount} زیرِ التوا ووئڈ شامل نہیں',
+  'void.pending.still_counted': '{amount} ووئڈ زیرِ التوا · منیجر کی منظوری تک بل میں شامل',
   'void.pending.title': 'ووئڈ زیرِ التوا',
   'void.pending.mine': '×{units} · {reason} · {disposition}',
   'void.pending.units': '×{units}',
@@ -2258,6 +2259,32 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.sc.reason.other': 'دیگر',
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.returned_units': '{n} واپس',
+  // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
+  'billing.desk.take_wallets': 'والٹ · میری شفٹ',
+  'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',
+  'billing.desk.card_charged_q': 'کیا کارڈ سے پیسے کٹ گئے؟',
+  'billing.desk.card_charged_p': '{name} نے یہ بل {time} پر کارڈ مشین پر ڈالا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
+  'billing.desk.card_charged_p_anon': 'یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
+  'billing.desk.card_charged_yes': 'ہاں، پیسے کٹ گئے',
+  'billing.desk.card_charged_no': 'نہیں، نہیں کٹے',
+  'billing.desk.mixed_first': 'پہلے یہ حصہ',
+  'billing.desk.mixed_amount': 'اس حصے کی رقم',
+  'billing.desk.mixed_of': '{method} سے {amount} میں سے',
+  'billing.desk.mixed_then': 'پھر باقی',
+  'billing.desk.mixed_rest': 'یہ حصہ آنے کے بعد باقی رقم اپنے ٹیکس پر بنے گی۔',
+  'billing.desk.mixed_next': 'پہلے {amount} {method} سے لیں',
+  'billing.desk.mixed_part_paid': '{amount} ادا · پھر باقی {method} سے',
+  'billing.desk.use_drawer': 'یہ دراز استعمال کریں ({name})',
+  'billing.desk.use_drawer_here': 'اس ڈیوائس کا دراز استعمال کریں',
+  'billing.desk.shift_already_open': 'اس دراز پر {name} کی شفٹ کھلی ہے',
+  'billing.desk.shift_already_open_anon': 'اس دراز پر ایک اور شفٹ کھلی ہے',
+  'billing.desk.last_counted': 'آخری گنتی {amount}',
+  'billing.desk.paid_my_shift': 'ادا · میری شفٹ',
+  'billing.desk.my_requests': 'آپ کی درخواستیں منتظر',
+  'billing.desk.my_request_wait': '{n} منٹ سے منتظر',
+  'billing.desk.take_back': 'واپس لیں',
+  'billing.desk.r_miscounted': 'شاید گنتی میں غلطی ہوئی',
+  // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',
   // ---- 05 v1.0.41 DESK-BUILD lane A1 (draft Urdu; docs/plans/05-urdu-todo.md) ----

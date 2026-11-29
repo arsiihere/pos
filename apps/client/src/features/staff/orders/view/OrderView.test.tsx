@@ -374,7 +374,7 @@ describe('[04 §8] order view: Cancel order and the pending total', () => {
     expect(n.m.text()).not.toContain('Cancel order');
   });
 
-  it('[04 #58] the order total leaves the pending void refund out and says so', async () => {
+  it('[04 #58; 05 v1.0.47 QA-24, F21] the order total keeps the pending void (DB-41: not applied until approved) and says so', async () => {
     const s = setup({ answer: 'order', perms: VOIDER });
     current = s.m;
     (s.shell.api.query as ReturnType<typeof vi.fn>).mockImplementation(async (path: string) =>
@@ -385,8 +385,8 @@ describe('[04 §8] order view: Cancel order and the pending total', () => {
     await flush();
     const before = VIEW.lines.reduce((s2, l) => s2 + l.billed_minor, 0);
     const sec = [...s.m.container.querySelectorAll('.tv__sec')].at(-1)!;
-    expect(sec.querySelector('b.num')?.textContent).toBe(`Rs ${((before - 10_000) / 100).toLocaleString('en-US')}`);
-    expect(sec.querySelector('.xp')?.textContent).toBe('Rs 100 pending void not counted');
+    expect(sec.querySelector('b.num')?.textContent).toBe(`Rs ${(before / 100).toLocaleString('en-US')}`);
+    expect(sec.querySelector('.xp')?.textContent).toBe('Rs 100 void waiting · still on the bill until a manager approves');
   });
 });
 

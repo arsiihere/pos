@@ -100,8 +100,9 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
       dayOpen={dayOpen}
       now={now}
       utcOffsetMs={offset}
-      // the device's name is not on the client (02b-TK build-shots PersonMenu note): the frames' drawer name stands in
-      drawerName="Counter 1"
+      // ⚠️ 05 v1.0.47 QA-9 (F9): the device's name is not on the client (02b-TK build-shots PersonMenu note) — the desk
+      // takes it from the hub's shift read, never a made-up "Counter 1"
+      drawerName={null}
       rush={rush}
       openRef={openRef ?? null}
       subscribeLive={subscribe}
