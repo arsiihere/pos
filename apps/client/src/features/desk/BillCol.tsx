@@ -7,6 +7,8 @@ import { itemCount, totalsFor } from './model';
 import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
+import { t as i18n } from '../../i18n';
+import { fill } from '../../i18n/en';
 
 // 05 v1.0.43 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
 // header, actions, lines, the totals of the picked method with the one-tap service charge row, the fiscal line; and
@@ -128,6 +130,8 @@ export function BillCol(p: BillColProps) {
                 {l.tags.includes('comp') && <Chip tone="ok" icon="gift">{dt('bill.tag.comp')}</Chip>}
                 {l.tags.includes('pending_void') && <Chip tone="warn" icon="warn">{dt('bill.tag.void')}</Chip>}
                 {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}
+                {/* ⚠️ 05 v1.0.45 DU-37 (05 v1.0.44 DB-42): a returned line keeps its invoiced price; the returned units beside it */}
+                {returned && <Chip tone="warn" icon="undo">{fill(i18n('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + (x.returned_units ?? 0), 0)) })}</Chip>}
               </span>
               <Money m={l.base_minor} />
             </div>

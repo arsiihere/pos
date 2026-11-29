@@ -333,7 +333,8 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
     for (const k of '10000') await press(k);
     data.setScenario('paid_elsewhere');
     await press('Enter');
-    expect($('.tk-banner--danger')!.textContent).toBe('Already paid by Ali at 2:03 PM — nothing was taken here');
+    // 05 v1.0.45 DU-35 (05 v1.0.44 DB-39): who, when and on which device, from the refusal
+    expect($('.tk-banner--danger')!.textContent).toBe('Ali paid this at 2:03 PM on Counter 2');
     expect($('.dk-bh__m .tk-chip--ok')!.textContent).toContain('Paid · Rs 6,624');
   });
 

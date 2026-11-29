@@ -186,3 +186,9 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | Key | English | Urdu (draft) |
 |---|---|---|
 | `errors.BILL_NOT_OPEN_paid_by` | {name} paid this at {time} on {device} | {name} نے یہ بل {time} پر {device} سے ادا کر دیا |
+
+## DESK-UI round 2 — returned units (05 v1.0.45 DU-37)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `billing.desk.returned_units` | {n} returned | {n} واپس |
