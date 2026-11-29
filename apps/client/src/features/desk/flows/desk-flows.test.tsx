@@ -484,3 +484,118 @@ describe('[05 v1.0.42 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB
     expect(b.ok && b.data.splits[0]!.payments.map((x) => x.reference)).toEqual([null, '48K291']);
   });
 });
+
+describe('[05 v1.0.42 DU-19] petty cash, advance, drawer, cash drop (PettySheet, PettyWaiting, PettyAdvance, AdvanceSettle, DrawerOpen, CashDropSheet)', () => {
+  const petty = async () => {
+    await tap('Petty cash', '.dk-dock');
+    await flush(6);
+  };
+  const amount = () => $$('.tk-sheet .dk-fld').find((f) => f.querySelector('label')!.textContent === 'Amount')!.querySelector('input') as HTMLInputElement;
+
+  it('ice in 3 taps; the limit is the branch setting (PettySheet, R2-7)', async () => {
+    const fx = await desk();
+    await petty();
+    expect(txt('.tk-sheet__h h2')).toBe('Petty cash');
+    expect(txt('.tk-sheet__h small')).toBe('Since 12:45 PM · Counter 1 drawer · started with Rs 5,000');
+    expect($$('.tk-sheet .dk-seg button').map((b) => b.textContent)).toEqual(['Cash out', 'Cash in', 'Staff advance']);
+    expect($$('.tk-sheet .dk-reasons button').map((b) => b.textContent)).toEqual(['Ice', 'Supplies', 'Gas cylinder', 'Rickshaw / fuel', 'Bills', 'Other']);
+    await tap('Ice', '.tk-sheet .dk-reasons');
+    await type(amount(), '400');
+    expect(txt('.tk-sheet .dk-why')).toBe('Up to Rs 5,000 is recorded at once (branch setting)');
+    expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Cancel', 'Take out Rs 400 · open drawer']);
+    await tap('Take out', '.tk-sheet__f');
+    expect($('.tk-sheet')).toBeNull();
+    expect(fx.openRequests()).toEqual([]);
+  });
+
+  it('over the limit a manager approves; the waiting card (PettyWaiting)', async () => {
+    const fx = await desk();
+    await petty();
+    await tap('Gas cylinder', '.tk-sheet .dk-reasons');
+    await type(amount(), '6500');
+    expect(txt('.tk-sheet .dk-why')).toBe('Over Rs 5,000 — a manager approves it');
+    await tap('Take out', '.tk-sheet__f');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);
+    fx.approve();
+    clock += 5_000;
+    m.click($$('.tk-sheet .dk-reasons button')[0]); // a render on the new clock
+    await flush(4);
+    await frame();
+    expect($('.tk-sheet')).toBeNull();
+  });
+
+  it('staff advance: never to yourself, the cap line live, always a manager (PettyAdvance, DG-1 – DG-4)', async () => {
+    const fx = await desk();
+    await petty();
+    await tap('Staff advance', '.tk-sheet .dk-seg');
+    expect(txt('.tk-sheet .dk-fld label')).toBe('Give to');
+    const people = $$('.tk-sheet .dk-reasons--5 button');
+    expect(people.map((b) => b.textContent)).toEqual(['Ali', 'Nadia', 'Kamran', 'Usman', 'SanaNot to yourself']);
+    expect(people[4]!.getAttribute('aria-disabled')).toBe('true');
+    await tap('Ali', '.tk-sheet .dk-reasons--5');
+    await type(amount(), '2000');
+    expect(txt('.tk-sheet .dk-why')).toBe('Ali today: Rs 1,000 of Rs 5,000 · Rs 4,000 left');
+    expect(txt('.tk-sheet .dk-wait')).toBe('Every advance needs a manager, on their own phone.Approve on your own phone — this kiosk is shared, so it can’t approve money.');
+    expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Cancel', 'Ask a manager · Rs 2,000 to Ali']);
+    await type(amount(), '4500');
+    expect(txt('.tk-sheet .dk-why')).toBe('Over the daily limit: Ali can get Rs 4,000 more today');
+    expect(btn('Ask a manager', '.tk-sheet__f').getAttribute('aria-disabled')).toBe('true');
+    await type(amount(), '2000');
+    await tap('Ask a manager', '.tk-sheet__f');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+  });
+
+  it('settle an advance: came back + spent, a manager says yes (AdvanceSettle, DG-3)', async () => {
+    const fx = await desk();
+    await petty();
+    await tap('Staff advance', '.tk-sheet .dk-seg');
+    await tap('Ali', '.tk-sheet .dk-reasons--5');
+    await tap('Settle', '.tk-sheet');
+    expect(txt('.tk-sheet__h h2')).toBe('Settle an advance');
+    expect(txt('.tk-sheet__h small')).toBe('Open advances · Ali Rs 1,000');
+    expect(txt('.tk-sheet .dk-x-p17')).toBe('Ali took Rs 1,000 at 1:10 PM. Write what came back and what was spent. A manager says yes.');
+    const [back, spent] = $$('.tk-sheet .dk-grid2 input') as HTMLInputElement[];
+    await type(back!, '300');
+    expect(spent!.value).toBe('700');
+    await tap('Ask a manager to settle', '.tk-sheet__f');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_settle']);
+    expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);
+  });
+
+  it('open the drawer without a sale, with a reason (DrawerOpen)', async () => {
+    const fx = await desk();
+    await tap('Open drawer', '.dk-dock');
+    expect(txt('.tk-dlg h2')).toBe('Open the drawer without a sale');
+    expect(txt('.tk-dlg p')).toBe('Every opening is recorded with your name and the reason.');
+    expect($$('.tk-dlg .dk-reasons button').map((b) => b.textContent)).toEqual(['Change for a note', 'Check the drawer', 'Other']);
+    await tap('Change for a note', '.tk-dlg .dk-reasons');
+    await tap('Open drawer', '.tk-dlg__acts');
+    expect(fx.lastDrawer()).toEqual({ reason_code: 'change_for_customer' });
+    expect($('.tk-dlg')).toBeNull();
+  });
+
+  it('cash drop: amount, bag no., a manager confirms (CashDropSheet, DB-9)', async () => {
+    const fx = await desk({ scenario: 'drop_prompt' });
+    await tap('Cash drop', '.tk-banner');
+    expect(txt('.tk-sheet__h h2')).toBe('Cash drop to the safe');
+    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 20,000', 'Rs 50,000', 'Rs 80,000']);
+    await tap('Rs 50,000', '.tk-sheet .dk-chips');
+    expect((($$('.tk-sheet .dk-in input')[0]) as HTMLInputElement).value).toBe('50,000');
+    await type($$('.tk-sheet .dk-in input')[1] as HTMLInputElement, 'BAG-0412');
+    expect(txt('.tk-sheet .dk-wait')).toBe('A manager approves on their own phone. You can take other bills meanwhile.');
+    await tap('Drop Rs 50,000', '.tk-sheet__f');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+  });
+
+  it('Urdu: petty cash from the Urdu table', async () => {
+    setLanguage('ur');
+    await desk();
+    await tap('چھوٹا خرچ', '.dk-dock');
+    expect(txt('.tk-sheet__h h2')).toBe('چھوٹا خرچ');
+    expect($$('.tk-sheet .dk-seg button').map((b) => b.textContent)).toEqual(['کیش نکالا', 'کیش ڈالا', 'عملے کو ایڈوانس']);
+  });
+});

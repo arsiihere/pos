@@ -16,6 +16,8 @@ import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
 import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList } from './flows/Payments';
+import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
+import type { PettyPayload, DrawerReason } from './data/flows-types';
 import type { BillsTodayRow } from './data/types';
 import './styles';
 import './flows/styles';
@@ -57,9 +59,14 @@ export interface DeskScreenProps {
 type Done = { method: DeskMethod; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: 'ok' | 'failed'; at: number };
 type Dialog = { kind: 'cashok'; gave: number; due: number; change: number } | { kind: 'declined' } | null;
 /** lane U2: the flow sheet / dialog over the desk */
-type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { kind: 'return' } | { kind: 'fixcode'; payment: FlowPayment } | null;
+type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { kind: 'return' } | { kind: 'fixcode'; payment: FlowPayment }
+  | { kind: 'petty' }
+  | { kind: 'settle'; a: { entry_id: string; amount_minor: number; recorded_at: number; name: string } }
+  | { kind: 'drawer' }
+  | { kind: 'drop' }
+  | null;
 /** lane U2: a request this desk raised and waits on (the sheet's waiting card) */
-type FlowWait = { kind: 'reopen' | 'return' | 'fixcode'; alert_id: string; at: number; fix?: { amount: number; code: string } } | null;
+type FlowWait = { kind: 'reopen' | 'return' | 'fixcode' | 'petty' | 'settle' | 'drop'; alert_id: string; at: number; fix?: { amount: number; code: string } } | null;
 /** lane U2: a toast of a flow (frames DiscountWaiting dark with Open, DiscountApproved green) */
 type FlowToast = { node: ReactNode; tone: 'ok' | 'dark'; btn?: { label: ReactNode; on: () => void } } | null;
 
@@ -115,6 +122,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const [paidRow, setPaidRow] = useState<BillsTodayRow | null>(null);
   const [flowWait, setFlowWait] = useState<FlowWait>(null);
   const onLive = useRef<() => void>(() => undefined);
+  const [people, setPeople] = useState<Array<{ staff_id: string; name: string }> | null>(null);
   const now = p.now();
   void tick;
 
@@ -384,7 +392,44 @@ export function DeskScreen(p: DeskScreenProps) {
     await data.printBillDocument({ doc: 'receipt', ref_id: inv.invoice_id });
     await refreshPaid();
   };
-  const raised = (kind: 'reopen' | 'return', alert_id: string) => setFlowWait({ kind, alert_id, at: p.now() });
+  const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string) => setFlowWait({ kind, alert_id, at: p.now() });
+  // DU-19: the dock's Petty cash / Open drawer, the drop banner
+  const tool = (t: 'drawer' | 'petty' | 'shift') => {
+    if (p.flows === undefined || t === 'shift') return p.onTool?.(t);
+    setFlowErr(null);
+    setFlowWait(null);
+    if (t === 'drawer') return setFlow({ kind: 'drawer' });
+    setFlow({ kind: 'petty' });
+    if (people === null) void p.flows.people().then((r) => r.ok && setPeople(r.data));
+  };
+  const doPetty = async (x: PettyPayload) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    setFlowErr(null);
+    const r = await p.flows.recordPettyCash(x);
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    if (r.data.pending !== undefined) return raised(x.kind === 'drop' ? 'drop' : 'petty', r.data.pending.alert_id);
+    setFlow(null);
+    void loadShift();
+  };
+  const doSettle = async (x: { entry_id: string; returned_minor: number; spent_minor: number; note?: string }) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    setFlowErr(null);
+    const r = await p.flows.settlePettyAdvance(x);
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    raised('settle', r.data.pending.alert_id);
+  };
+  const doDrawer = async (reason_code: DrawerReason) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    const r = await p.flows.openCashDrawer({ reason_code });
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    setFlow(null);
+  };
   // DU-18: payments on a part-paid bill — Undo (own cash < 2 min), otherwise a manager (DG-5)
   const curRef = (): BillRef | null => (bill === null ? null : bill.bill_id !== null ? { bill_id: bill.bill_id } : refOf({ bill_id: null, seating_id: selKey, order_id: null }));
   const undoPayment = async (x: FlowPayment, reason: 'other' | 'wrong_amount' = 'other') => {
@@ -461,6 +506,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (r.data.state === 'rejected' || r.data.state === 'withdrawn') return;
     if (w.kind === 'fixcode' && w.fix) return void refix(w.fix);
     setFlow(null);
+    if (w.kind === 'petty' || w.kind === 'settle' || w.kind === 'drop') return void loadShift();
     await rereadPaid();
   };
   onLive.current = () => {
@@ -776,10 +822,12 @@ export function DeskScreen(p: DeskScreenProps) {
       <div className="tk-banner tk-banner--warn">
         <Ico n="drawer" />
         <span>{dt('drop.banner')}</span>
-        <button type="button" className="tk-btn tk-btn--primary" onClick={() => p.onTool?.('drawer')}>
-          <Ico n="lock" />
-          {dt('drop.btn')}
-        </button>
+        {flow?.kind !== 'drop' && (
+          <button type="button" className="tk-btn tk-btn--primary" onClick={() => (p.flows ? (setFlowErr(null), setFlowWait(null), setFlow({ kind: 'drop' })) : p.onTool?.('drawer'))}>
+            <Ico n="lock" />
+            {dt('drop.btn')}
+          </button>
+        )}
       </div>
     );
 
@@ -1043,7 +1091,7 @@ export function DeskScreen(p: DeskScreenProps) {
           onSeg={setSeg}
           onRetry={() => void loadRows()}
           onSearchFocus={() => undefined}
-          onTool={(t) => p.onTool?.(t)}
+          onTool={tool}
           waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
           showAllRush={showAllRush}
           onMore={() => setShowAllRush(true)}
@@ -1111,6 +1159,47 @@ export function DeskScreen(p: DeskScreenProps) {
           onWithdraw={() => void withdraw()}
         />
       )}
+      {(flow?.kind === 'petty' || flow?.kind === 'drop') && shift !== null && shift !== 'none' && p.flows !== undefined
+        ? (() => {
+            const sub = <DtText k="shift.since" v={{ t: <Tm>{clock(shift.opened_at)}</Tm>, n: <Rs m={shift.float_minor} /> }} />;
+            const waitMin = (k: 'petty' | 'drop') => (flowWait !== null && flowWait.kind === k ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null);
+            return flow.kind === 'drop' ? (
+              <DropSheet sub={sub} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
+            ) : (
+              <PettySheet
+                sub={sub}
+                limit={shift.limits.petty_cash_limit_minor}
+                categories={p.flows.pettyCategories()}
+                people={people}
+                meId={p.flows.me()?.staff_id ?? null}
+                advances={async (id) => {
+                  const r = await data.advancesToday(id);
+                  return r.ok ? r.data : null;
+                }}
+                waitingMin={waitMin('petty')}
+                busy={flowBusy}
+                err={flowErr}
+                onClose={() => setFlow(null)}
+                onRecord={(x) => void doPetty(x)}
+                onWithdraw={() => void withdraw()}
+                onSettle={(a) => (setFlowErr(null), setFlowWait(null), setFlow({ kind: 'settle', a }))}
+              />
+            );
+          })()
+        : null}
+      {flow?.kind === 'settle' && (
+        <SettleSheet
+          a={flow.a}
+          clock={clock}
+          waitingMin={flowWait?.kind === 'settle' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          busy={flowBusy}
+          err={flowErr}
+          onClose={() => setFlow(null)}
+          onAsk={(x) => void doSettle(x)}
+          onWithdraw={() => void withdraw()}
+        />
+      )}
+      {flow?.kind === 'drawer' && <DrawerDialog busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onOpen={(r) => void doDrawer(r)} />}
       {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} />}
       {dialog !== null && <div className="tk-scrim" onClick={() => setDialog(null)} />}
       {dialog?.kind === 'cashok' && (
