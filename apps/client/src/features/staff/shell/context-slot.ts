@@ -17,6 +17,9 @@ export interface ContextSlotValue {
   /** ⚠️ 02b-TK L-CLIENT-6b item 4 (frames TokenDue … TokenUrdu): a Back in the bar before the slot; it sends
    *  TK_BACK_EVENT on window and the open layer (the token view) closes. Absent = no Back. */
   back?: boolean;
+  /** ⚠️ 02b v1.0.37 SH-3 (owner 2026-11-29 DESK-UI): the screen whose glyph the slot shows (Cash desk, Manager tools);
+   *  absent = takeaway */
+  screen?: 'takeaway' | 'cashier' | 'manager';
 }
 
 /** The bar's Back (`back: true`): the open takeaway layer listens on window and closes. */

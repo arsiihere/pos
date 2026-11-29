@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flush, mount, type Mounted } from '../../../../test/dom';
+import { setLanguage } from '../../../i18n';
+import { createManagerFixture, FIXTURE_REQUESTS, type ManagerFixture } from '../testing/manager-fake';
+import { ManagerHome, type ManagerHomeProps } from './ManagerHome';
+import { TodaySoFar } from './TodaySoFar';
+import { ClosedDays } from './ClosedDays';
+
+// 05 v1.0.43 DU-21, DU-22, DU-27, DU-28 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline, TodaySoFar, ClosedDays;
+// CHANGES §4 row Manager tools): KPIs, the tools, requests waiting ("approve on your own phone"), the red End of day
+// zone; Today so far (was X) lists every open bill (DG-12); Closed days (was Z); plain words only (DU-28).
+
+const PKT = 5 * 3_600_000;
+const NOW = Date.UTC(2026, 10, 28, 9, 4);
+const ALL = { today: true, trail: true, shifts: true, days: true, verify: true, audit: true, devices: false, test: false, close: true };
+let m: Mounted;
+let data: ManagerFixture;
+let nav: ReturnType<typeof vi.fn<(path: string) => void>>;
+let toast: ReturnType<typeof vi.fn<(t: { text: string; tone: 'ok' | 'warn' }) => void>>;
+beforeEach(() => {
+  m = mount();
+  nav = vi.fn<(path: string) => void>();
+  toast = vi.fn<(t: { text: string; tone: 'ok' | 'warn' }) => void>();
+  data = createManagerFixture();
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+
+async function home(over: Partial<ManagerHomeProps> = {}) {
+  m.render(<ManagerHome data={data} online now={() => NOW} utcOffsetMs={PKT} requests={FIXTURE_REQUESTS} can={ALL} dayOpen="open" onNavigate={nav} {...over} />);
+  await flush(8);
+}
+
+describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
+  it('title, day line, four KPIs', async () => {
+    await home();
+    expect($('.dk-h h1')!.textContent).toBe('Manager tools');
+    expect($('.dk-h p')!.textContent).toBe('Day 28 Nov · live · nothing is closed yet');
+    expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650Bills paid 132', 'CardRs 48,200', 'Still openRs 41,95013 bills', 'DiscountsRs 3,9407 · See who gave them']);
+  });
+
+  it('the tools in the frame order with their chips; each opens its screen', async () => {
+    await home();
+    expect($$('.dk-tool b').map((b) => b.textContent)).toEqual(['Today so far', 'Money trail', 'Shifts', 'Closed days', 'To verify', 'Activity log']);
+    expect($$('.dk-tool')[1]!.querySelector('.tk-chip')!.textContent).toBe('7');
+    expect($$('.dk-tool')[2]!.textContent).toContain('1 open · close someone’s shift');
+    expect($$('.dk-tool')[4]!.querySelector('.tk-chip')!.textContent).toBe('4');
+    const paths = [];
+    for (const b of $$('.dk-tool')) {
+      m.click(b);
+      paths.push(nav.mock.calls.at(-1)![0]);
+    }
+    expect(paths).toEqual(['/reports', '/trail', '/day-close', '/days', '/to-verify', '/audit']);
+  });
+
+  it('a tool the person may not use is not there (05a C-1)', async () => {
+    await home({ can: { ...ALL, trail: false, audit: false, devices: true } });
+    expect($$('.dk-tool b').map((b) => b.textContent)).toEqual(['Today so far', 'Shifts', 'Closed days', 'To verify', 'Devices']);
+  });
+
+  it('requests waiting: what, reason, % of the bill, who, when, amount; approve on your own phone', async () => {
+    await home();
+    const rows = $$('.dk-card .dk-kv');
+    expect($('.dk-card h2')!.textContent).toBe('Requests2');
+    expect(rows[0]!.textContent).toBe('Discount on Table 7 · Regular customer· 10% of Rs 6,624 · Sana · 2:07 PMRs 571');
+    expect(rows[1]!.textContent).toBe('Cash difference · Ali· 12:45 PM−Rs 550');
+    expect($('.dk-card .tk-hint')!.textContent).toBe('Approve on your own phone — this kiosk is shared, so it can’t approve money.');
+  });
+
+  it('End of day: things to finish first, Close the day… opens the checklist', async () => {
+    await home();
+    expect($('.dk-zone h2')!.textContent).toBe('End of day');
+    expect($('.dk-zone .tk-chip--danger')!.textContent).toBe('4 things to finish first');
+    m.click(m.button('Close the day…'));
+    expect(nav).toHaveBeenLastCalledWith('/day-close');
+  });
+
+  it('a read that fails: Bills didn’t load + Try again (DU-27 error)', async () => {
+    data.setScenario('error');
+    await home();
+    expect($('.tk-banner--warn')!.textContent).toBe('Bills didn’t loadTry again');
+    expect($$('.dk-kpi')).toHaveLength(0);
+  });
+});
+
+describe('[05 v1.0.43 DU-27] hub offline (frame ManagerOffline)', () => {
+  it('the offline banner with the as-of time; Close the day off (B12); the rest still shows', async () => {
+    await home({ online: false });
+    expect($('.tk-banner--danger')!.textContent).toBe('Hub offline — no money can be taken. Bills show as of 2:04 PM.Tell the customer to wait a minute. Nothing is lost.');
+    expect(m.button('Close the day…').getAttribute('aria-disabled')).toBe('true');
+    m.click(m.button('Close the day…'));
+    expect(nav).not.toHaveBeenCalled();
+    expect($$('.dk-kpi')).toHaveLength(4);
+  });
+});
+
+describe('[05 v1.0.43 DU-29] Urdu RTL (frame ManagerHomeUrdu)', () => {
+  it('the drawn texts from the Urdu table; money stays LTR', async () => {
+    setLanguage('ur');
+    await home();
+    expect($('.dk-h h1')!.textContent).toBe('مینیجر ٹولز');
+    expect($$('.dk-tool b')[0]!.textContent).toBe('آج اب تک');
+    expect($('.dk-zone h2')!.textContent).toBe('دن کا اختتام');
+    expect($('.dk-kpi .money')!.getAttribute('dir')).toBe('ltr');
+  });
+});
+
+describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
+  async function today(online = true) {
+    m.render(<TodaySoFar data={data} online={online} now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />);
+    await flush(8);
+  }
+
+  it('KPIs; money by how it was paid; discounts · free items · voids; every open bill with "Open too long"; shifts; PRA', async () => {
+    await today();
+    expect($('.dk-h h1')!.textContent).toBe('Today so far');
+    expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650', 'Bills paid132', 'Average billRs 2,156', 'Still openRs 41,95013 bills']);
+    const cards = $$('.dk-card');
+    expect([...cards[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Cash· change given Rs 41,380Rs 236,450', 'Card· 41Rs 48,200', 'TotalRs 284,650']);
+    expect([...cards[1]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Discounts· 7Rs 3,940', 'Free items· 3Rs 1,290', 'Voids· 5Rs 2,310', 'Bills reopened· 1Rs 1,682']);
+    expect(cards[2]!.querySelector('h2')!.textContent).toBe('Open now13');
+    const open = [...cards[2]!.querySelectorAll('.dk-kv')];
+    expect(open).toHaveLength(13);
+    expect(open[0]!.textContent).toBe('T3· 11:30 AMOpen too long');
+    expect(open[2]!.textContent).toBe('#66· 12:40 PM');
+    expect([...cards[3]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Ali· 7:02 AM – 12:45 PMShort Rs 550', 'Sana· Shift since 12:45 PM · drawer open', 'Petty cash· 3Rs 1,150']);
+    expect(cards[4]!.textContent).toBe('PRA129 sent · 3 waiting · 0 refused');
+  });
+
+  it('a parking key in Open now draws its plate, not the hub\'s label (DU-32, build-shots A-4)', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, open: { ...r.data.open, rows: r.data.open.rows.map((x, i) => (i === 1 ? { ...x, identifier: 'PARKING LEA 4471 SEDAN' } : x)) } } } : r;
+    };
+    await today();
+    const open = [...$$('.dk-card')[2]!.querySelectorAll('.dk-kv b')].map((b) => b.textContent);
+    expect(open[1]).toBe('LEA 4471');
+    expect(open[2]).toBe('#66');
+  });
+
+  it('Print → PrintReport x_report, "Sent to Office printer"; See who gave them → Money trail; back → Manager tools', async () => {
+    await today();
+    m.click(m.button('Print'));
+    await flush(4);
+    expect(data.calls).toEqual([{ kind: 'PrintReport', payload: { doc: 'x_report' } }]);
+    expect(toast).toHaveBeenCalledWith({ text: 'Sent to Office printer', tone: 'ok' });
+    m.click(m.button('See who gave them'));
+    expect(nav).toHaveBeenLastCalledWith('/trail');
+    m.click(m.button('Manager tools'));
+    expect(nav).toHaveBeenLastCalledWith('/manager');
+  });
+
+  it('offline: Print sends nothing (B12)', async () => {
+    await today(false);
+    m.click(m.button('Print'));
+    await flush(2);
+    expect(data.calls).toEqual([]);
+  });
+
+  it('[DU-28] no X / Z / tender / variance / float words', async () => {
+    await today();
+    expect(m.text()).not.toMatch(/\b(X|Z) report|tender|variance|float/i);
+  });
+});
+
+describe('[05 v1.0.43 DU-22] Closed days (frame ClosedDays)', () => {
+  async function days() {
+    m.render(<ClosedDays data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />);
+    await flush(8);
+  }
+
+  it('one row per closed day: day, report no., sales, cash, card, cash difference, closed by, printed', async () => {
+    await days();
+    expect($$('.dk-tbl th').map((h) => h.textContent)).toEqual(['Day', 'Report no.', 'Sales', 'Cash', 'Card', 'Cash difference', 'Closed by', 'Printed']);
+    const rows = $$('.dk-tbl tbody tr');
+    expect(rows).toHaveLength(6);
+    expect([...rows[0]!.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['27 Nov', 'Z-0213', 'Rs 412,880', 'Rs 352,300', 'Rs 60,580', '−Rs 120', 'Imran', '✓']);
+    expect(rows[0]!.classList.contains('is-sel')).toBe(true);
+    expect(rows[1]!.querySelectorAll('td')[5]!.textContent).toBe('0');
+    expect(rows[2]!.querySelectorAll('td')[5]!.textContent).toBe('+Rs 300');
+    expect(rows[3]!.querySelectorAll('td')[7]!.textContent).toBe('Print on…');
+  });
+
+  it('a tap picks a day; its Printed cell prints that day again (z_report, its date)', async () => {
+    await days();
+    m.click($$('.dk-tbl tbody tr')[3]!);
+    expect($$('.dk-tbl tbody tr')[3]!.classList.contains('is-sel')).toBe(true);
+    m.click($$('.dk-tbl tbody tr')[3]!.querySelector('td:last-child button'));
+    await flush(4);
+    expect(data.calls).toEqual([{ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: '2026-11-24' } }]);
+  });
+});

@@ -39,12 +39,13 @@ export function outputPayload(
 
 const NONE = '—';
 
-/** One Station outputs row (frame Printers): option, printer and "On the ticket" (the two toggles, paper only). */
+/** One Station outputs row (frame Printers): option, printer and "On the ticket" (paper only; ⚠️ 05 v1.0.43 DU-31,
+ *  03c v1.0.17 SL-8: only what prints — the taker; the order id never prints). */
 export function outputRow(o: StationOutput, printers: readonly ConfigPrinter[]): { option: string; printer: string; ticket: string } {
   // Q-18: an archived station's apply released its printer; the row is read-only.
   if (o.archived && o.printer_id === null) return { option: NONE, printer: t('admin.pr.output_released'), ticket: '' };
   const printer = o.printer_id === null ? NONE : (printers.find((p) => p.printer_id === o.printer_id)?.name ?? o.printer_id);
-  const parts = [o.show_taker ? t('outputs.ticket_taker') : null, o.show_order_id ? t('outputs.ticket_order_no') : null].filter((p): p is string => p !== null);
+  const parts = [o.show_taker ? t('outputs.ticket_taker') : null].filter((p): p is string => p !== null);
   return {
     option: t(OPTION_KEY[optionOf(o)]),
     printer,

@@ -1,0 +1,224 @@
+import { useCallback, useEffect, useState } from 'react';
+import { t } from '../../../i18n';
+import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
+import { DtText, dt } from '../i18n';
+import { clockText } from '../format';
+import type { ManagerData, TodayView } from '../data/manager-types';
+import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
+import { plateOf } from '../Rail';
+
+// 05 v1.0.43 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
+// (DU-28) — four KPIs, money by how it was paid (change given on cash), discounts · free items · voids · reopens with
+// "See who gave them" (Money trail), EVERY open bill with its open time and "Open too long" (05 v1.0.40 DG-12: §6.2's
+// rows, the Cash desk's), the shifts with their cash difference, petty cash, PRA. Print = PrintReport { x_report }.
+
+export interface ReportProps {
+  data: ManagerData;
+  online: boolean;
+  now: () => number;
+  utcOffsetMs: number;
+  onNavigate: (path: string) => void;
+  toast: Toast;
+}
+
+export function TodaySoFar(p: ReportProps) {
+  const { data } = p;
+  const [v, setV] = useState<TodayView | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [asOf, setAsOf] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const r = await data.today();
+    setFailed(!r.ok);
+    if (r.ok) {
+      setV(r.data);
+      setAsOf(p.now());
+    }
+  }, [data, p.now]);
+  useEffect(() => void load(), [load]);
+  const print = async () => {
+    if (busy) return;
+    if (!p.online) return p.toast({ text: t('tables.toast.needs_hub'), tone: 'warn' });
+    setBusy(true);
+    const r = await data.printToday();
+    setBusy(false);
+    p.toast(printToast(r));
+  };
+  const tm = (ms: number) => <Tm>{clockText(ms, p.utcOffsetMs)}</Tm>;
+
+  const body =
+    v === null ? null : (
+      <>
+        <div className="dk-grid4">
+          <div className="dk-kpi">
+            <small>{dt('today.net')}</small>
+            <Money m={v.net_minor} />
+          </div>
+          <div className="dk-kpi">
+            <small>{dt('today.bills')}</small>
+            <Num>{v.bills}</Num>
+          </div>
+          <div className="dk-kpi">
+            <small>{dt('today.avg')}</small>
+            <Money m={v.average_minor} />
+          </div>
+          <div className="dk-kpi">
+            <small>{dt('today.open')}</small>
+            <Money m={v.open.due_minor} />
+            <span className="sub">
+              <DtText k="mgr.bills_n" v={{ n: <Num>{v.open.rows.length}</Num> }} />
+            </span>
+          </div>
+        </div>
+        <div className="dk-grid2 dk-u3-g3">
+          <div className="dk-card">
+            <h2>
+              <Ico n="cash" />
+              {dt('today.by_how')}
+            </h2>
+            {v.by_mode.map((x) => (
+              <div key={x.mode_name} className="dk-kv">
+                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' ? dt('pay.card') : x.mode_name}
+                {x.change_minor > 0 ? (
+                  <small>
+                    · {dt('today.change')} <Rs m={x.change_minor} />
+                  </small>
+                ) : (
+                  x.count !== null && (
+                    <small>
+                      · <Num>{x.count}</Num>
+                    </small>
+                  )
+                )}
+                <Money m={x.net_minor} />
+              </div>
+            ))}
+            <div className="dk-kv dk-kv--b">
+              {dt('bill.total')}
+              <Money m={v.by_mode.reduce((a, x) => a + x.net_minor, 0)} />
+            </div>
+          </div>
+          <div className="dk-card">
+            <h2>
+              <Ico n="percent" />
+              {dt('today.disc')} · {dt('today.free')} · {dt('today.voids')}
+            </h2>
+            {(
+              [
+                ['today.disc', v.discounts.count, v.discounts.value_minor],
+                ['today.free', v.free.count, v.free.value_minor],
+                ['today.voids', v.voids.count, v.voids.value_minor],
+                ['today.reopens', v.reopens.count, v.reopens.value_minor],
+              ] as const
+            ).map(([k, n, a]) => (
+              <div key={k} className="dk-kv">
+                {dt(k)}
+                {n !== null && (
+                  <small>
+                    · <Num>{n}</Num>
+                  </small>
+                )}
+                <Money m={a} />
+              </div>
+            ))}
+            <button type="button" className="tk-btn tk-btn--block" onClick={() => p.onNavigate('/trail')}>
+              <Ico n="trail" />
+              {dt('today.see_trail')}
+            </button>
+          </div>
+          <div className="dk-card dk-u3-span2">
+            <h2>
+              <Ico n="bill" />
+              {dt('today.open_list')}
+              <span className="tk-chip tk-chip--brand num">{v.open.rows.length}</span>
+            </h2>
+            <div className="dk-u3-two">
+              {v.open.rows.map((b, i) => (
+                <div key={`${b.identifier}-${i}`} className="dk-kv dk-u3-kv40">
+                  <b dir="ltr">{plateOf(b.identifier)}</b>
+                  <small>· {tm(b.opened_at)}</small>
+                  {b.flagged && (
+                    <Chip tone="danger" icon="clock">
+                      {dt('today.open_long')}
+                    </Chip>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="dk-card">
+            <h2>
+              <Ico n="user" />
+              {dt('today.shifts')}
+            </h2>
+            {v.shifts.map((s, i) => (
+              <div key={i} className="dk-kv">
+                {s.name}
+                {s.open && s.opened_at !== null ? (
+                  <small>
+                    · <DtText k="shell.ctx.shift" v={{ t: tm(s.opened_at) }} />
+                  </small>
+                ) : (
+                  s.opened_at !== null &&
+                  s.closed_at !== null && (
+                    <small>
+                      · <Tm>{`${clockText(s.opened_at, p.utcOffsetMs)} – ${clockText(s.closed_at, p.utcOffsetMs)}`}</Tm>
+                    </small>
+                  )
+                )}
+                {s.open ? (
+                  <Chip tone="info">{dt('mgr.open_n', { n: '' })}</Chip>
+                ) : (
+                  s.variance_minor !== null &&
+                  s.variance_minor !== 0 && (
+                    <Chip tone={s.variance_minor < 0 ? 'danger' : 'warn'}>
+                      {dt(s.variance_minor < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(s.variance_minor)} />
+                    </Chip>
+                  )
+                )}
+              </div>
+            ))}
+            <div className="dk-kv">
+              {dt('today.petty')}
+              <small>
+                · <Num>{v.petty.count}</Num>
+              </small>
+              <Money m={v.petty.value_minor} />
+            </div>
+          </div>
+          <div className="dk-card">
+            <h2>
+              <Ico n="checkc" />
+              {dt('today.fiscal')}
+            </h2>
+            <p>
+              <DtText k="today.fiscal_v" v={{ a: <Num>{v.fiscal.acked}</Num>, p: <Num>{v.fiscal.pending}</Num>, r: <Num>{v.fiscal.rejected}</Num> }} />
+            </p>
+          </div>
+        </div>
+      </>
+    );
+  return (
+    <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
+      <main className="dk-page dk-u3-col">
+        <div className="dk-h">
+          <Back onNavigate={p.onNavigate} />
+          <div>
+            <h1>{dt('today.title')}</h1>
+            {v !== null && (
+              <p>
+                <DtText k="today.sub" v={{ d: <Tm>{dayLabel(v.business_date)}</Tm> }} />
+              </p>
+            )}
+          </div>
+          <button type="button" className="tk-btn tk-btn--lg" aria-disabled={busy || !p.online} onClick={() => void print()}>
+            <Ico n="print" />
+            {dt('today.print')}
+          </button>
+        </div>
+        {failed && <LoadFailed onRetry={() => void load()} />}
+        {body}
+      </main>
+    </MgrRoot>
+  );
+}

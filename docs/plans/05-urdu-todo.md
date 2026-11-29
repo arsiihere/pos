@@ -151,3 +151,32 @@ reader checks each draft before the pilot.
 | Key | English | Urdu draft |
 |---|---|---|
 | `printers.top_margin_help` | Blank paper above the first line? Turn on the printer's top-margin reduction (auto back-feed) once in its setup tool. Epson: memory switch 'paper reduction: upper margin'. The test print shows what is left. | پہلی لائن سے اوپر خالی کاغذ؟ پرنٹر کے سیٹ اپ ٹول میں ایک بار ٹاپ مارجن کم کرنے (آٹو بیک فیڈ) کی سیٹنگ آن کریں۔ Epson: memory switch "paper reduction: upper margin"۔ ٹیسٹ پرنٹ دکھاتا ہے کتنا بچا۔ |
+
+## 05-DESK UI (owner 2026-11-29 DESK-UI) — 05 v1.0.43 DU-29
+
+Every one of the 527 hand-off keys (`strings-table.md`, `apps/client/src/features/desk/strings.gen.ts`) has en + ur. The
+desk screens need these texts that have no hand-off key yet (Urdu to write with the owner / translator):
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| (none — Return) | credit note | — |
+| (none — Petty cash · Cash in) | Put in {n} | — |
+| (none — Day-close checklist) | wallet payments: none left | — |
+| (none — Today so far) | {n} min (durations) | — |
+| (none — Closed days) | … (a report still printing) | — |
+| `card.code_bad` | 6 characters needed — you typed 5 | the number "5" should be a `{n}` slot |
+| `shift.this_drawer`, `done.receipt` | … Counter 1 … | the drawer / printer name should be a `{name}` slot |
+| `disc.sent`, `disc.approved` | … Imran … | the manager's name should be a `{name}` slot |
+| `appr.asked_by` | … Counter 1 kiosk … | the requester's device should be a `{d}` slot (G-4) |
+| `cd.any` | … Easypaisa … | the wallet should be a `{n}` slot |
+| (none — CustomerDisplayThanks) | شکریہ! دوبارہ تشریف لائیں | the frame's second Urdu line has no key |
+| reused 05 keys without Urdu | `billing.shift.confirm_handover`, `confirm_handover_yes`, `pick_receiver`, `skip_what`, `skipped`; `billing.dayclose.reason.customer_will_pay_later`, `reason.other`, `blocked_generic`, `not_open`, `opened_recently`; `billing.sheet.note`, `write_why`; `billing.report.older`, `older_z`, `printed`, `not_printed`, `print_no_day` | — |
+
+## Lane P2C — petty cash request card (05 v1.0.41 DB-31)
+
+Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چھوٹا خرچ). Note: `billing.petty.title` in ur.ts still reads پیٹی کیش — the reviewer picks one. `alert.petty_cash.lock` is not drafted here: it feeds the tablet's generated `lock-strings.json` (05b M-9) and stays in `docs/design/handoff/05/urdu-todo.md` until the tablet file is regenerated with it.
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `alert.petty_cash.name` | Petty cash | چھوٹا خرچ |
+| `alert.petty_cash.card` | Petty cash · {amount} · {reason} | چھوٹا خرچ · {amount} · {reason} |

@@ -1,0 +1,257 @@
+import type { AuditApi, AuditEntryView } from '../../audit/api';
+import { billingApi, type BillingTransport } from '../../billing/api';
+import type { ZReportView } from '../../billing/contracts';
+import { DESK_STRINGS } from '../strings.gen';
+import { liveDesk } from './live';
+import type { ByMode, ClosedDayRow, DayCheck, ManagerData, ShiftData, TodayView, TrailKind, TrailRow } from './manager-types';
+import type { HubResult } from './types';
+
+// 05 v1.0.43 DU-20 – DU-24 (PHASE 2): My shift and Manager tools over the hub — lane-05/desk-build's billing api
+// (05 v1.0.41) on the shell's one transport. No made-up value: what no 05 row gives in one read is built from real
+// reads only (G-5 day-close check, G-4 money trail from the 04 audit log) or left out / null ("—"), and the screens
+// draw nothing for it.
+
+const MIN = 60_000;
+const DAY = 86_400_000;
+const ok = <T>(data: T): HubResult<T> => ({ ok: true, data });
+
+export interface ShiftLiveDeps {
+  transport: BillingTransport;
+  /** the sign-in roster (handover receivers) */
+  roster?: () => Promise<HubResult<Array<{ staff_id: string; display_name: string }>>>;
+}
+
+/** G-4: the 04 audit log (`GET /queries/audit-log`) and whether this person may read it (`view-audit-log`) */
+export interface TrailSource {
+  log: AuditApi['auditLog'];
+  allowed: () => boolean;
+  /** page time and the hub's UTC offset: the trail is today's whole hub day */
+  now: () => number;
+  utcOffsetMs: () => number;
+}
+
+export interface ManagerLiveDeps {
+  transport: BillingTransport;
+  /** the branch's active payment modes (billing config snapshot): the Card KPI is the card-kind modes */
+  modes: () => ReadonlyArray<{ name: string; kind: string }>;
+  /** G-4; absent = no trail source (the trail's empty state) */
+  trail?: TrailSource;
+}
+
+export function liveShift(d: ShiftLiveDeps): ShiftData {
+  const api = billingApi(d.transport);
+  // §6.16 + DB-4 / DB-9 / DB-20 as desk-build gives them; U-4 bills_count as the desk counts it (data/live.ts)
+  const desk = liveDesk({ transport: d.transport, now: () => Date.now() });
+  return {
+    shift: () => desk.shift(),
+    // DB-10: the count by notes; the hub computes the amount (counted_minor may be left out with notes)
+    countShift: (p) => api.countShift({ shift_id: p.shift_id, notes: p.notes }),
+    handoverCount: (p) => api.handoverCount({ shift_id: p.shift_id, notes: p.notes, to_staff_id: p.to_staff_id }),
+    skipCount: (p) => api.closeShift({ shift_id: p.shift_id, skip_count: true, ...(p.note === undefined ? {} : { note: p.note }) }),
+    // G-13: no hub field carries the reason of a difference after the count (spec question U3-Q1) — never claimed saved
+    explainDifference: async () => ok({ saved: false }),
+    roster: () => (d.roster ?? (async () => ok([])))(),
+  };
+}
+
+const kindOf = (name: string, modes: ReadonlyArray<{ name: string; kind: string }>): ByMode['kind'] => {
+  const k = modes.find((m) => m.name === name)?.kind ?? (/^cash$/i.test(name) ? 'cash' : /card/i.test(name) ? 'card' : 'other');
+  return k === 'cash' ? 'cash' : k === 'card' ? 'card' : 'other';
+};
+
+function closedRow(z: ZReportView, latest: boolean, modes: ReadonlyArray<{ name: string; kind: string }>): ClosedDayRow {
+  const r = z.report;
+  const net = (kind: ByMode['kind']) => r.payments_by_mode.filter((p) => kindOf(p.mode_name, modes) === kind).reduce((a, p) => a + p.in_minor - p.out_minor - p.change_minor, 0);
+  const st = z.print?.state;
+  return {
+    business_date: z.business_date,
+    z_no: z.z_no,
+    net_minor: r.net_after_credits_minor,
+    cash_minor: net('cash'),
+    card_minor: net('card'),
+    diff_minor: r.shifts.reduce((a, s) => a + (s.variance_minor ?? 0), 0),
+    closed_by: null, // 05 v1.0.41 §6.26: the Z names no closer ("—")
+    print: st === 'printed' ? 'printed' : st === 'failed' ? 'failed' : st === 'waiting' || st === 'printing' ? 'waiting' : 'none',
+    latest,
+  };
+}
+
+// G-4: the audit actions that move money, as Money trail kinds (04 §3.6 / 05 audit-map); `petty_cash` by its kind
+const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
+  discount_applied: 'discount',
+  discount_removed: 'discount',
+  line_comped: 'free',
+  comp_removed: 'free',
+  item_voided: 'void',
+  bill_reopened: 'reopen',
+  payment_removed: 'payment',
+  service_charge: 'service',
+  service_charge_removed: 'service',
+  service_charge_applied: 'service',
+  shift_variance_signed_off: 'diff',
+  drawer_opened: 'drawer',
+  bill_items_returned: 'return',
+  item_returned: 'return',
+  petty_cash: 'advance',
+};
+/** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
+const REASON_PREFIX: Partial<Record<TrailKind, string>> = { discount: 'disc.r.', free: 'disc.r.', reopen: 'reopen.r.', payment: 'reopen.r.', void: 'reopen.r.', drawer: 'drawer.r.', diff: 'shift.r.', return: 'ret.r.' };
+/** a trail read stops after this many pages (≈ 1,000 entries): a day of one branch */
+const TRAIL_PAGES = 5;
+
+function detailOf(e: AuditEntryView): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(e.detail_json);
+    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function trailRow(e: AuditEntryView): TrailRow | null {
+  const kind = TRAIL_ACTIONS[e.action];
+  if (kind === undefined) return null;
+  // petty cash: only an advance (or its settle) is a trail row; cash out / in / drops are the drawer's own lines
+  if (e.action === 'petty_cash' && detailOf(e)['kind'] !== 'advance') return null;
+  const prefix = REASON_PREFIX[kind];
+  const key = e.reason === null || prefix === undefined ? null : `${prefix}${e.reason}`;
+  const isBill = e.subject_type === 'bill';
+  return {
+    id: e.event_id,
+    at: e.recorded_at,
+    kind,
+    bill_id: isBill ? e.subject_id : null,
+    bill: e.table_name ?? e.table_code ?? null,
+    amount_minor: e.amount_minor,
+    reason: key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : (e.reason ?? ''),
+    asked: { name: e.actor_name ?? '—', device: null },
+    approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
+  };
+}
+
+export function liveManager(d: ManagerLiveDeps): ManagerData {
+  const api = billingApi(d.transport);
+  const today = async (): Promise<HubResult<TodayView>> => {
+    // 2 reads: the X (§6.26) and §6.2's open bills (DG-12: the same rows and due as the Cash desk)
+    const [x, open] = await Promise.all([api.xReport(), api.openBills()]);
+    if (!x.ok) return x;
+    const r = x.data.report;
+    const names = x.data.staff_names;
+    const modes = d.modes();
+    const by_mode: ByMode[] = r.payments_by_mode.map((p) => ({ mode_name: p.mode_name, kind: kindOf(p.mode_name, modes), net_minor: p.in_minor - p.out_minor - p.change_minor, change_minor: p.change_minor, count: null }));
+    const rows = open.ok
+      ? open.data.bills.map((b) => ({ identifier: b.identifier, opened_at: b.opened_at, flagged: b.flagged }))
+      : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));
+    return ok({
+      business_date: r.business_date,
+      issued_at: r.issued_at,
+      net_minor: r.net_after_credits_minor,
+      bills: r.bills.count,
+      average_minor: r.bills.average_minor,
+      open: { due_minor: open.ok ? open.data.bills.reduce((a, b) => a + b.due_minor, 0) : 0, rows },
+      by_mode,
+      card_minor: by_mode.filter((m) => m.kind === 'card').reduce((a, m) => a + m.net_minor, 0),
+      discounts: { count: r.sales.discounts.count, value_minor: r.sales.discounts.value_minor },
+      free: { count: null, value_minor: r.comps.value_minor },
+      voids: { count: r.voids.reduce((a, v) => a + v.count, 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) },
+      reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
+      petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
+      // the X has no shift times; open = not counted and not skipped
+      shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor })),
+      fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected },
+    });
+  };
+  return {
+    today,
+    async printToday() {
+      const r = await api.printReport({ doc: 'x_report' });
+      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
+    },
+    async closedDays(cursor) {
+      const r = await api.zReports(cursor);
+      if (!r.ok) return r;
+      const seen = new Set<string>();
+      const modes = d.modes();
+      const rows = r.data.data.reports.map((z) => {
+        const latest = !seen.has(z.business_date);
+        seen.add(z.business_date);
+        return closedRow(z, latest, modes);
+      });
+      return ok({ rows, next_cursor: r.data.next_cursor });
+    },
+    async printDay(business_date) {
+      const r = await api.printReport({ doc: 'z_report', ref_id: business_date });
+      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
+    },
+    // DB-4: the first page (50, oldest first) — a manager's whole branch, a cashier's own shift
+    async toVerify(state) {
+      const r = await api.toVerify({ state });
+      return r.ok ? ok(r.data.data.payments) : r;
+    },
+    async verifyPayment(p) {
+      const r = await api.verifyPayment(p);
+      return r.ok ? ok({ changed: r.data.changed }) : r;
+    },
+    async moneyTrail() {
+      // G-4 (no 05 row): today's money acts from the 04 audit log; without `view-audit-log` the trail stays empty
+      const t = d.trail;
+      if (t === undefined || !t.allowed()) return ok([]);
+      const off = t.utcOffsetMs();
+      const from = Math.floor((t.now() + off) / DAY) * DAY - off;
+      const q = { from, to: from + DAY, staff_id: null, actions: Object.keys(TRAIL_ACTIONS) };
+      const rows: TrailRow[] = [];
+      let cursor: string | null = null;
+      for (let i = 0; i < TRAIL_PAGES; i++) {
+        const r = await t.log(q, cursor, 200);
+        if (!r.ok) return r;
+        for (const e of r.data.entries) {
+          const row = trailRow(e);
+          if (row !== null) rows.push(row);
+        }
+        cursor = r.data.next_cursor;
+        if (cursor === null) break;
+      }
+      // newest first, as the frame lists them
+      return ok(rows.sort((a, b) => b.at - a.at));
+    },
+    moneyFlags: () => api.moneyFlags(),
+    async dayCheck() {
+      // G-5 (no single 05 query): 3 reads, fixed (+ 1 on an X without DB-4's block) — the X (pending sign-offs, PRA
+      // waiting, DB-4 `unverified`, DB-5 `card_settlement`), DB-5 card-settlement and §6.2 open bills (orders not paid,
+      // unconfirmed); DB-4 to-verify only when the X has no `unverified` block. Open shifts and void requests have no read: they show when
+      // CloseBusinessDay refuses (409 DAY_CLOSE_BLOCKED, the hub's guard order), as do the hub's own unbilled orders.
+      const [x, card, open] = await Promise.all([api.xReport(), api.cardSettlement(), api.openBills()]);
+      if (!x.ok) return x;
+      const r = x.data.report;
+      let verify = r.unverified === undefined ? null : { count: r.unverified.count, amount_minor: r.unverified.amount_minor };
+      if (verify === null) {
+        const v = await api.toVerify({ state: 'unverified' });
+        verify = v.ok ? { count: v.data.data.payments.length, amount_minor: v.data.data.payments.reduce((a, p) => a + p.amount_minor, 0) } : { count: 0, amount_minor: 0 };
+      }
+      const check: DayCheck = {
+        voids: { count: 0, rows: [] },
+        shifts: [],
+        diffs: r.pending_signoffs.map((s, i) => ({ shift_id: `pending-${i}`, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, amount_minor: s.amount_minor, reason: null })),
+        unbilled: open.ok
+          ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
+          : [],
+        card: card.ok ? card.data : (r.card_settlement ?? []).map((c) => ({ ...c })),
+        verify,
+        fiscal_pending: r.fiscal.pending,
+      };
+      return ok(check);
+    },
+    recordCardSettlement: (p) => api.recordCardSettlement(p),
+    async carryOver(p) {
+      const r = await api.carryOverOrders(p);
+      return r.ok ? ok({ order_ids: r.data.order_ids }) : r;
+    },
+    closeDay: () => api.closeBusinessDay(),
+    async zOf(business_date) {
+      const r = await api.zReportOf(business_date);
+      if (!r.ok) return r;
+      const z = r.data.data.reports[0];
+      return ok(z === undefined ? null : { z_no: z.z_no });
+    },
+  };
+}
