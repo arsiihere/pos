@@ -2258,6 +2258,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.sc.reason.other': 'دیگر',
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.returned_units': '{n} واپس',
+  // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
+  'billing.desk.take_wallets': 'والٹ · میری شفٹ',
+  'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',
+  // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',
   // ---- 05 v1.0.41 DESK-BUILD lane A1 (draft Urdu; docs/plans/05-urdu-todo.md) ----

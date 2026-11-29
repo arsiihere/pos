@@ -192,3 +192,24 @@ describe('[05 v1.0.47 QA-21, F2] tiles, "Say this amount" and the total show the
     expect(adds(data).at(-1)).toMatchObject({ amount_minor: 381_150 });
   });
 });
+
+describe('[05 v1.0.47 QA-22, F10] "Card · my shift" is card-class modes only; wallets are their own line, unverified marked', () => {
+  it('Sana’s shift: card 5,691 (not 13,125 with the wallets); wallets 7,434 with "5 to verify"', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.shift.bind(data);
+    data.shift = async () => {
+      const r = await real();
+      if (!r.ok) return r;
+      const take = (mode_id: string, name: string, cls: 'cash' | 'digital', amt: number | null, n: number) => ({ mode_id, mode_name: name, payment_class: cls, in_minor: amt, out_minor: amt === null ? null : 0, change_minor: amt === null ? null : 0, payments_count: n, by: [] });
+      r.data.takings = [take('cash', 'Cash', 'cash', null, 9), take('card', 'Card', 'digital', 569_100, 3), take('easypaisa', 'Easypaisa', 'digital', 576_200, 4), take('jazzcash', 'JazzCash', 'digital', 167_200, 1)];
+      r.data.unverified = { count: 5, amount_minor: 717_200 };
+      return r;
+    };
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    const cells = $$('.dk-take > div').map((c) => c.textContent);
+    expect(cells[0]).toBe('Card · my shiftRs 5,691');
+    expect(cells[1]).toBe('Wallets · my shiftRs 7,434Rs 7,172 to verify (5)');
+    expect($('.dk-take')!.textContent).not.toContain('13,125');
+  });
+});

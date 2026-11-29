@@ -214,3 +214,10 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.sc.reason.staff_meal` | Staff meal | عملے کا کھانا |
 | `billing.sc.reason.other` | Other | دیگر |
 | `audit.action.shift_difference_explained` | Shift difference explained | شفٹ کے فرق کی وجہ بتائی گئی |
+
+## DESK QA round 1 — the cash desk (05 v1.0.47 QA-20 – QA-29, lane-05/qa1-client-desk)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `billing.desk.take_wallets` | Wallets · my shift | والٹ · میری شفٹ |
+| `billing.desk.take_to_verify` | {amount} to verify ({n}) | {amount} چیک کرنا باقی ({n}) |

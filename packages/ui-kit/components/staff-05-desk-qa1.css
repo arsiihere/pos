@@ -6,3 +6,9 @@
 .dk-machines { display: flex; flex-direction: column; gap: 8px; }
 .dk-machines > label { font-weight: 700; font-size: 16px; }
 .dk-machines .dk-reasons button.is-sel { border-color: var(--accent); background: var(--accent-tint); }
+
+/* QA-22 (F10): the takings strip with the wallets as their own cell; labels may wrap, never overlap */
+.dk-take.dk-take--4 { grid-template-columns: repeat(4, 1fr); }
+.dk-take.dk-take--4 small { white-space: normal; }
+.dk-take.dk-take--4 .money, .dk-take.dk-take--4 .num { font-size: 19px; }
+.dk-take small.dk-take__verify { color: var(--warn-ink); font-size: 14px; }

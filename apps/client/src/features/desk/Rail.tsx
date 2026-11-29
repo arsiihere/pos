@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { dt, DtText } from './i18n';
+import { dt, DtText, TText } from './i18n';
+import { t } from '../../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
@@ -119,7 +120,9 @@ export interface RailProps {
   /** the Paid today list (U2), drawn under the segment */
   paidList?: ReactNode;
   cardOn: { key: string; timer: string } | null;
-  takings: { card_minor: number | null; bills: number | null; due_minor: number };
+  /** ⚠️ 05 v1.0.47 QA-22: card-kind modes only; `wallet_minor` the static-QR modes (null = no wallet mode); `unverified`
+   *  the shift's wallet payments not yet verified (null = none) */
+  takings: { card_minor: number | null; wallet_minor?: number | null; unverified?: { count: number; amount_minor: number } | null; bills: number | null; due_minor: number };
   onPick: (r: DeskRow) => void;
   onSeg: (s: RailSeg) => void;
   onRetry: () => void;
@@ -275,11 +278,22 @@ export function Rail(p: RailProps) {
         </div>
       </div>
       <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>{body}</div>
-      <div className="dk-take">
+      <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}`}>
         <div>
           <small>{dt('desk.take.card')}</small>
           {p.takings.card_minor === null ? <span className="money">—</span> : <Money m={p.takings.card_minor} />}
         </div>
+        {p.takings.wallet_minor != null && (
+          <div>
+            <small>{t('billing.desk.take_wallets')}</small>
+            <Money m={p.takings.wallet_minor} />
+            {p.takings.unverified != null && (
+              <small className="dk-take__verify" data-unverified>
+                <TText k="billing.desk.take_to_verify" v={{ amount: <Rs m={p.takings.unverified.amount_minor} />, n: <Num>{p.takings.unverified.count}</Num> }} />
+              </small>
+            )}
+          </div>
+        )}
         <div>
           <small>{dt('desk.take.bills')}</small>
           <Num>{p.takings.bills ?? '—'}</Num>

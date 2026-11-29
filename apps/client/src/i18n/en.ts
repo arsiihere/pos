@@ -4731,6 +4731,10 @@ export const en = {
   // ---- end L-CLIENT-6b ----
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37) ----
   'billing.desk.returned_units': '{n} returned',
+  // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
+  'billing.desk.take_wallets': 'Wallets · my shift',
+  'billing.desk.take_to_verify': '{amount} to verify ({n})',
+  // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',
   // ---- 05 v1.0.41 DESK-BUILD lane A1 (DB-1, DB-3, DB-4, DB-5; 05a CD-1) ----

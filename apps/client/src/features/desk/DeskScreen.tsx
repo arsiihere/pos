@@ -973,8 +973,15 @@ export function DeskScreen(p: DeskScreenProps) {
   }, []);
 
   // ---- render
+  // ⚠️ 05 v1.0.47 QA-22 (F10): "Card · my shift" sums the card-kind modes only; the wallets (static QR) are their own
+  // line, with the shift's unverified wallet money marked (DB-4 / DB-20 `unverified`)
+  const kindOf = (mode_id: string) => modes.find((x) => x.mode_id === mode_id)?.kind ?? null;
+  const takenBy = (kind: 'card' | 'static_qr') =>
+    shift !== null && shift !== 'none' && modes.length > 0 ? shift.takings.filter((x) => kindOf(x.mode_id) === kind).reduce((a, x) => a + (x.in_minor ?? 0) - (x.out_minor ?? 0), 0) : null;
   const takings = {
-    card_minor: shift !== null && shift !== 'none' ? shift.takings.filter((x) => x.payment_class === 'digital').reduce((a, x) => a + (x.in_minor ?? 0), 0) : null,
+    card_minor: takenBy('card'),
+    wallet_minor: wallets.length === 0 ? null : takenBy('static_qr'),
+    unverified: shift !== null && shift !== 'none' && shift.unverified.count > 0 ? shift.unverified : null,
     bills: shift !== null && shift !== 'none' ? shift.bills_count : null,
     due_minor: rows.reduce((a, r) => a + r.due_minor, 0),
   };
