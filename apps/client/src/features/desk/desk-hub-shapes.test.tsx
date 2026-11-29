@@ -94,3 +94,56 @@ describe('[05 v1.0.43 DU-2] parking key label (A-4)', () => {
     expect($('.dk-bh h1')!.textContent).toBe('Car LEA 4471');
   });
 });
+
+/** the hub's STAB-5 parts (02b v1.0.20): a piece line of n is n one-unit lines sharing `part_of` (the first part's id) */
+function parted(b: DeskBill): DeskBill {
+  return {
+    ...b,
+    lines: b.lines.flatMap((l) =>
+      l.units === 1 ? [{ ...l, part_of: null }] : Array.from({ length: l.units }, (_, i) => ({ ...l, order_item_id: i === 0 ? l.order_item_id : `${l.order_item_id}-p${i + 1}`, units: 1, base_minor: l.base_minor / l.units, part_of: l.order_item_id })),
+    ),
+  };
+}
+
+describe('[05 v1.0.43 DU-6, DU-15; 05 v1.0.33 STAB-5] part lines (A-3)', () => {
+  it('the bill column groups a line\'s parts by part_of: "6× Naan Rs 360" (frame DeskBill), the items count unchanged', async () => {
+    await desk({ bill: parted });
+    await open('T7');
+    const lines = $$('.dk-bill .dk-ln').map((l) => `${l.querySelector('.q')!.textContent} ${l.querySelector('.n')!.textContent} ${l.querySelector('.money')!.textContent}`);
+    expect(lines).toEqual(['1× Chicken Karahi · Full Rs 2,200', '1× Seekh Kabab ×6 Rs 900', '6× Naan Rs 360', '2× Raita Rs 240', '1× Paye Rs 1,450', '4× Soft drink Rs 560']);
+    expect($('.dk-lines__h')!.textContent).toContain('15 items');
+  });
+
+  it('Split by items keeps whole lines (Naan ×2 three times) and names the parts, one unit each (SetSplits STAB-5)', async () => {
+    const { SplitSheet } = await import('./flows/Split');
+    const base = createFixtureDesk({ now: NOW });
+    const r = await base.bill({ seating_id: 'seat-T7' });
+    if (!r.ok) throw new Error('no T7');
+    const sent: unknown[] = [];
+    m.render(<SplitSheet bill={parted(r.data)} busy={false} onCancel={() => undefined} onSplit={(x) => sent.push(x)} />);
+    await flush(4);
+    m.click([...m.container.querySelectorAll<HTMLElement>('.dk-chips button')].find((b) => b.textContent === '3'));
+    m.click([...m.container.querySelectorAll<HTMLElement>('.dk-seg button')].find((b) => b.textContent === 'By items'));
+    await flush(4);
+    const rows = $$('.tk-sheet .dk-ln');
+    expect(rows.map((x) => x.querySelector('.n')!.textContent)).toEqual(['Chicken Karahi · Full', 'Seekh Kabab ×6', 'Naan ×2', 'Naan ×2', 'Naan ×2', 'Raita', 'Raita', 'Paye', 'Soft drink ×2', 'Soft drink ×2']);
+    rows.forEach((x, i) => m.click(x.querySelectorAll('button')[i % 3]!));
+    await flush(4);
+    m.click($('[data-split-go]'));
+    const naan = r.data.lines.find((l) => l.name === 'Naan')!.order_item_id;
+    expect(sent).toHaveLength(1);
+    const plan = sent[0] as { mode: string; splits: Array<{ split_no: number; lines: Array<{ order_item_id: string; units: number }> }> };
+    expect(plan.mode).toBe('items');
+    const naanIds = plan.splits.flatMap((s) => s.lines.filter((l) => l.order_item_id.startsWith(naan)).map((l) => [s.split_no, l.order_item_id, l.units]));
+    // rows tapped 1, 2, 3, 1, 2, …: Naan rows 3 → person 3, 4 → person 1, 5 → person 2
+    expect(naanIds).toEqual([
+      [1, `${naan}-p3`, 1],
+      [1, `${naan}-p4`, 1],
+      [2, `${naan}-p5`, 1],
+      [2, `${naan}-p6`, 1],
+      [3, naan, 1],
+      [3, `${naan}-p2`, 1],
+    ]);
+    expect(plan.splits.flatMap((s) => s.lines).every((l) => l.units === 1 || !l.order_item_id.includes('-p'))).toBe(true);
+  });
+});

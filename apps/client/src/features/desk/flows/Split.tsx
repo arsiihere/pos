@@ -6,6 +6,7 @@ import { RowTitle } from '../Rail';
 import type { DeskMethod } from '../keymap';
 import type { DeskBill, DeskSplit, PaymentModeRow } from '../data/types';
 import { SegLocal, Sheet } from './parts';
+import { groupBillLines } from '../../billing/parts';
 
 // 05 v1.0.43 DU-15 (frames SplitSheet, SplitItems, SplitPay, SplitUrdu; gen/frames_flows.py `split_*`): Split in one
 // tap — Equal (chips 2 – 6) · By items (a person number per line, unpaid units only, DG-10) · By amount; then the
@@ -27,29 +28,44 @@ function billTotals(b: DeskBill): { cash: Totals; digital: Totals } {
   return { cash: s.totals.cash, digital: s.totals.digital };
 }
 
-/** one row of the items split: a line's unpaid units, in chunks of ceil(units / people) (frame: Naan ×2 three times) */
+/** one row of the items split: a line's unpaid units, in chunks of ceil(units / people) (frame: Naan ×2 three times).
+ *  A split line's parts (`part_of`, 05 v1.0.33 STAB-5) are one line here as on the bill column (billing/parts.ts
+ *  `groupBillLines`, the bill screen's rule); a chunk names the parts it takes, one unit each (build-shots A-3). */
 export interface ItemRow {
   key: string;
   order_item_id: string;
   name: string;
   units: number;
   amount: number;
+  /** the plan lines of this chunk: a part line's ids with units 1, else the line with the chunk's units */
+  parts: Array<{ order_item_id: string; units: number }>;
 }
 
 export function itemRows(b: DeskBill, people: number): ItemRow[] {
   const out: ItemRow[] = [];
-  for (const l of b.lines) {
+  for (const { line: l, parts } of groupBillLines(b.lines)) {
     if (l.tags.includes('comp')) continue;
     // DG-10: only the units no closed split has invoiced (`lines[].closed_units`, additive; absent = 0)
-    const closed = (l as { closed_units?: number }).closed_units ?? 0;
-    const left = l.units - closed - (l.returned_units ?? 0);
+    const pool = parts
+      .map((x) => ({ order_item_id: x.order_item_id, units: x.units - (x.closed_units ?? 0) - (x.returned_units ?? 0) }))
+      .filter((x) => x.units > 0);
+    const left = pool.reduce((a, x) => a + x.units, 0);
     if (left <= 0) continue;
     const per = Math.max(1, Math.ceil(left / people));
     let given = 0;
     let i = 0;
     while (given < left) {
       const u = Math.min(per, left - given);
-      out.push({ key: `${l.order_item_id}#${i++}`, order_item_id: l.order_item_id, name: l.name, units: u, amount: Math.round((l.base_minor * u) / l.units) });
+      const take: ItemRow['parts'] = [];
+      for (let need = u; need > 0; ) {
+        const head = pool[0]!;
+        const n = Math.min(need, head.units);
+        take.push({ order_item_id: head.order_item_id, units: n });
+        head.units -= n;
+        need -= n;
+        if (head.units === 0) pool.shift();
+      }
+      out.push({ key: `${l.order_item_id}#${i++}`, order_item_id: l.order_item_id, name: l.name, units: u, amount: Math.round((l.base_minor * u) / l.units), parts: take });
       given += u;
     }
   }
@@ -81,7 +97,7 @@ export function SplitSheet({ bill, onCancel, onSplit, busy }: { bill: DeskBill; 
       for (const r of rows) {
         const k = placed[r.key]!;
         const m = by.get(k) ?? new Map<string, number>();
-        m.set(r.order_item_id, (m.get(r.order_item_id) ?? 0) + r.units);
+        for (const x of r.parts) m.set(x.order_item_id, (m.get(x.order_item_id) ?? 0) + x.units);
         by.set(k, m);
       }
       return onSplit({ bill_ref: ref, mode: 'items', splits: [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, m], i) => ({ split_no: i + 1, lines: [...m.entries()].map(([order_item_id, units]) => ({ order_item_id, units })) })) });

@@ -4,6 +4,7 @@ import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, MoneyDec, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
 import { itemCount, totalsFor } from './model';
+import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
 
@@ -112,8 +113,9 @@ export function BillCol(p: BillColProps) {
             <DtText k="bill.items" v={{ n: <Num>{itemCount(b)}</Num> }} />
           </span>
         </div>
-        {b.lines.map((l) => {
-          const returned = (l.returned_units ?? 0) > 0;
+        {groupBillLines(b.lines).map(({ line: l, parts }) => {
+          // 05 v1.0.33 STAB-5: a split line's parts are one row (billing/parts.ts, the bill screen's rule; build-shots A-3)
+          const returned = parts.some((x) => (x.returned_units ?? 0) > 0);
           return (
             <div key={l.order_item_id} className={`dk-ln${returned ? ' dk-ln--off' : ''}`}>
               <span className="q" dir="ltr">
