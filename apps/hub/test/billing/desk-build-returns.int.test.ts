@@ -601,3 +601,28 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     expect(ofType(d, 'DiscountApplied')[0]!.payload).toMatchObject({ amount_minor: 46_500 });
   });
 });
+
+// ================================================================================================= DB-42
+
+describe('[05 v1.0.44 DB-42 #65bb] a CLOSED bill with a return keeps every line\'s invoiced price', () => {
+  it('T7 Rs 6,624 cash, 1 of 1 Paye returned: the closed view shows Paye Rs 1,450 with returned_units 1; the credit Rs 1,682 is the credit note\'s', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
+    const v = await view(b.ref);
+    expect(v.state).toBe('closed');
+    // as invoiced (Paye 1 × Rs 1,450, Karahi Rs 3,200, Roti 4 × Rs 265), the returned units beside — never a zeroed line
+    expect(v.lines.map((l) => [l.order_item_id, l.units, l.base_minor, l.returned_units])).toEqual([
+      [b.lines.paye, 1, 145_000, 1],
+      [b.lines.karahi, 1, 320_000, 0],
+      [b.lines.roti, 4, 106_000, 0],
+    ]);
+    // the credit is the credit note's own figure (ItemsReturned = the partial InvoiceCredited's total)
+    const credit = ofType(approve, 'InvoiceCredited')[0]!.payload as { total_minor: number };
+    const returned = ofType(approve, 'ItemsReturned')[0]!.payload as { credit_minor: number };
+    expect([credit.total_minor, returned.credit_minor]).toEqual([168_200, 168_200]);
+    expect(v.returns).toEqual([expect.objectContaining({ return_id, credit_minor: 168_200 })]);
+    // the closed split's invoice is the original Rs 6,624 (the credit note does not rewrite it)
+    expect(v.splits[0]!.totals.as_paid.total_minor).toBe(662_400);
+  });
+});

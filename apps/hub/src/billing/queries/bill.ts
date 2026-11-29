@@ -763,8 +763,13 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       name: l.name,
       options: l.options,
       units: l.live_units,
-      // ⚠️ 05 v1.0.41 DB-25: the base of the units not returned (a returned unit is struck, base 0)
-      base_minor: unreturned(l.live_units, lineBase(l, refundOf.get(l.order_item_id) ?? 0), returnedUnits.get(l.order_item_id) ?? 0).base_minor,
+      // ⚠️ 05 v1.0.41 DB-25: the base of the units not returned (a returned unit is struck, base 0) — on a reopened bill.
+      // ⚠️ 05 v1.0.44 DB-42: a CLOSED bill keeps the invoiced base, `returned_units` beside it (the credit is the credit
+      // note's, `returns[]`), never a zeroed line
+      base_minor:
+        head.state === 'closed'
+          ? lineBase(l, refundOf.get(l.order_item_id) ?? 0)
+          : unreturned(l.live_units, lineBase(l, refundOf.get(l.order_item_id) ?? 0), returnedUnits.get(l.order_item_id) ?? 0).base_minor,
       tax_profile_id: l.tax_profile_id,
       tags: [
         ...(l.comped_units > 0 ? (['comp'] as const) : []),
