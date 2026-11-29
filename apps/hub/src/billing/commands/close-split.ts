@@ -276,7 +276,7 @@ function closeSplitCommand(log: Log) {
       const lineById = new Map(lines.map((l) => [l.order_item_id, l]));
 
       // step 4 (computed before the rules that need it; pure): the open plan, then this split
-      const { input: base } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
+      const { input: base, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
       const openRows = splits.filter((s) => s.state === 'open');
       const paymentsOf = new Map(openRows.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
       const computePayments: ComputePayment[] = openRows.flatMap((s) =>
@@ -337,11 +337,11 @@ function closeSplitCommand(log: Log) {
       billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
 
       // the split's invoice lines (J-2, R-17): compute's lines of this split; amount / equal splits invoice the line's
-      // live units (H1-27: the whole line freezes at each such close)
+      // live units (H1-27: the whole line freezes at each such close); ⚠️ 05 v1.0.41 DB-25: less its returned units
       const wholeUnits = head.split_mode === 'amount' || head.split_mode === 'equal';
       const splitLines: ComputeSplitLine[] = mine.lines
         .filter((l) => l.units > 0 || l.base_minor > 0)
-        .map((l) => (wholeUnits ? { ...l, units: lineById.get(l.order_item_id)?.live_units ?? l.units } : l));
+        .map((l) => (wholeUnits ? { ...l, units: Math.max(0, (lineById.get(l.order_item_id)?.live_units ?? l.units) - (returnedUnits.get(l.order_item_id) ?? 0)) } : l));
       const splitInput: ComputeSplitInput = {
         split_no: p.split_no,
         business_date: head.business_date,

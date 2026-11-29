@@ -17,7 +17,7 @@ import { tableLabel } from '../../kds/details.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { billingAt, type BillDiscountState, type BillOrderType, type BillRounding } from '../commands/ensure-bill.js';
 import type { HubBilling } from '../defaults.js';
-import { BILL_REQUEST_KINDS, openComputeLines, planOf } from './bill.js';
+import { BILL_REQUEST_KINDS, openComputeLines, planOf, RETURNED_JSON, returnedUnitsOf } from './bill.js';
 
 // 02b §3.4 billed_minor per line (the same expression as orders/exports.ts BILLED, which 02b does not export), with the
 // §3.1 base rules on top: a deal part and a return line 0, never below 0. Pinned against the bill view by the tests.
@@ -46,6 +46,7 @@ export const lineRows = (from: string): string => `(SELECT json_group_array(json
  * closed splits' Σ rounding (⚠️ v1.0.36 §3.8, QA BUG-1: the open remainder is rounded with it) and its
  * OPEN splits in split order, each with its plan, item-plan rows and live payments (class, direction, amount, tendered),
  * each collection aggregated in its own subquery (no join multiplies lines by payments). Read by `openPart`.
+ * ⚠️ 05 v1.0.41 DB-25: + the bill's returned units (`returned_json`), which stay out of a reopened bill's open part.
  */
 export const OPEN_SPLIT_COLUMNS = `(SELECT COUNT(*) FROM bill_splits s WHERE s.bill_id = b.bill_id) AS split_count,
   COALESCE((SELECT SUM(i.rounding_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
@@ -56,7 +57,8 @@ export const OPEN_SPLIT_COLUMNS = `(SELECT COUNT(*) FROM bill_splits s WHERE s.b
                                         WHERE bill_id = s.bill_id AND split_no = s.split_no ORDER BY order_item_id) pl)),
             'payments', json((SELECT json_group_array(json_object('c', p.payment_class, 'd', p.direction, 'a', p.amount_minor, 't', p.tendered_minor))
                                 FROM bill_payments p WHERE p.bill_id = s.bill_id AND p.split_no = s.split_no AND p.removed_at IS NULL))))
-     FROM (SELECT * FROM bill_splits WHERE bill_id = b.bill_id AND state = 'open' ORDER BY split_no) s) AS open_splits`;
+     FROM (SELECT * FROM bill_splits WHERE bill_id = b.bill_id AND state = 'open' ORDER BY split_no) s) AS open_splits,
+  ${RETURNED_JSON('b.bill_id')} AS returned_json`;
 
 // 1: one row always (the business date of billing_day), then one per open seating with its unbilled orders' sums.
 const SEATINGS = `
@@ -172,6 +174,7 @@ interface BillRow {
   split_count: number;
   closed_rounding: number;
   open_splits: string;
+  returned_json: string; // ⚠️ 05 v1.0.41 DB-25
   own_sums: string | null;
   own_root: string | null;
   has_open_request: number;
@@ -370,6 +373,8 @@ export interface OpenPartBill {
   split_count: number;
   closed_rounding: number;
   open_splits: string;
+  /** ⚠️ 05 v1.0.41 DB-25: RETURNED_JSON of the bill */
+  returned_json: string;
 }
 
 interface OpenSplit {
@@ -405,6 +410,7 @@ export function openPart(
   const lines = openComputeLines(
     x.sums.map((l) => ({ order_item_id: l.id, line_kind: l.k, live_units: l.u, base_minor: l.b, tax_profile_id: l.p, unit_price_minor: l.up })),
     closed,
+    returnedUnitsOf(b?.returned_json), // ⚠️ 05 v1.0.41 DB-25
   );
   const d = b?.discount_json == null ? null : (JSON.parse(b.discount_json) as BillDiscountState);
   const discount: ComputeDiscount | null =

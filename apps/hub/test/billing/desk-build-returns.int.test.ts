@@ -8,6 +8,7 @@ import { apportionMinor } from '@pos/domain';
 import { rateBpRates, type BranchConfig, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
+import { applyReopenBill } from '../../src/billing/commands/reopen-bill';
 import { applyReturnItems } from '../../src/billing/commands/return-items';
 import { hubBilling } from '../../src/billing/defaults';
 import { noneAdapter } from '../../src/billing/fiscal/none';
@@ -259,6 +260,7 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     const approve = ok(await answer(hub, manager, alert_id, 'approve'));
     resetBillKindApplies();
     registerBillKindApply('return_items', { apply: applyReturnItems });
+    registerBillKindApply('reopen_bill', { apply: applyReopenBill }); // the reset dropped it too (DB-25's reopen below)
     expect(applyCount).toBe(2);
     const [credited] = ofType(approve, 'InvoiceCredited').map((e) => e.payload);
     const [returned] = ofType(approve, 'ItemsReturned').map((e) => e.payload);
@@ -481,5 +483,94 @@ describe('[05 v1.0.41 DB-12 #65ac] \'all\', a second return on what is left, a r
     expect(one(`SELECT SUM(total_minor) FROM invoices WHERE series = 'credit' AND ref_invoice_id = ?`, b.invoice_id)).toBe(662_400);
     expect(one('SELECT credited_by FROM invoices WHERE invoice_id = ?', b.invoice_id)).toBe(credit['invoice_id']);
     expect(handled['reopen-bill']).toBe(6);
+  });
+});
+
+// ================================================================================================= DB-25
+
+describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units stay out', () => {
+  async function openBills(): Promise<Array<{ bill_id: string | null; due_minor: number; open_total_minor: number }>> {
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/open-bills', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    return (res.json() as { data: { bills: Array<{ bill_id: string | null; due_minor: number; open_total_minor: number }> } }).data.bills;
+  }
+
+  it('return 1 Paye, refund, reopen (request amount = the live Rs 4,942): the Paye shows returned (base 0, not removable), due 0; close again → a new invoice of Rs 4,942', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
+    ok(await refund({ return_id }));
+
+    // the cashier asks: the reopen_bill request's amount is the live remainder of the invoice (DB-25), not Rs 6,624
+    const asked = ok(await post(hub, cashier, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    expect((ofType(asked, 'AlertRaised')[0]!.payload as { details: Record<string, unknown> }).details).toMatchObject({ amount: 494_200 });
+    const reopened = ok(await answer(hub, manager, alert_id, 'approve'));
+    expect(ofType(reopened, 'InvoiceCredited')[0]!.payload).toMatchObject({ total_minor: 494_200 });
+
+    // the reopened bill: the Paye struck (returned_units 1, base 0), the open part Rs 4,942, paid Rs 6,624 − 1,682 → due 0
+    const v = await view(b.ref);
+    expect(v.state).toBe('open');
+    expect(v.lines.map((l) => [l.order_item_id, l.units, l.returned_units, l.base_minor])).toEqual([
+      [b.lines.paye, 1, 1, 0],
+      [b.lines.karahi, 1, 0, 320_000],
+      [b.lines.roti, 4, 0, 106_000],
+    ]);
+    expect(v.totals_default).toMatchObject({ subtotal_minor: 426_000, total_minor: 494_200 });
+    expect(v.splits.map((s) => [s.split_no, s.state, s.balance_minor])).toEqual([[1, 'open', 0]]);
+    expect(v.blocks.map((x) => x.reason)).not.toContain('balance_due');
+    const row = (await openBills()).find((r) => r.bill_id === b.bill_id)!;
+    expect(row).toMatchObject({ due_minor: 0, open_total_minor: 494_200 });
+
+    // a returned unit is not removable / voidable: 05's line guard refuses it (409 LINE_IN_CLOSED_SPLIT)
+    const order_id = one('SELECT order_id FROM order_lines WHERE order_item_id = ?', b.lines.paye) as string;
+    refused(
+      await post(hub, manager, 'remove-items', 'RemoveItems', { order_id, seating_id: b.ref.seating_id, lines: [{ order_item_id: b.lines.paye, units: 1 }] }),
+      409,
+      'LINE_IN_CLOSED_SPLIT',
+      { order_item_id: b.lines.paye, bill_id: b.bill_id, split_no: 1, returned_units: 1 },
+    );
+
+    // close again: the new invoice is Rs 4,942 without the Paye; the returned Paye stays returned, never invoiced again
+    const closed = ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: b.ref, split_no: 1, expected_total_minor: 494_200 }));
+    const [issued] = ofType(closed, 'InvoiceIssued').map((e) => e.payload);
+    expect(issued).toMatchObject({ total_minor: 494_200, subtotal_minor: 426_000 });
+    expect((issued!['lines'] as Array<Record<string, unknown>>).map((l) => [l['order_item_id'], l['units']])).toEqual([
+      [b.lines.karahi, 1],
+      [b.lines.roti, 4],
+    ]);
+    const after = await view(b.ref);
+    expect(after.state).toBe('closed');
+    expect(after.lines.map((l) => [l.order_item_id, l.returned_units, l.closed_units])).toEqual([
+      [b.lines.paye, 1, 0],
+      [b.lines.karahi, 0, 1],
+      [b.lines.roti, 0, 4],
+    ]);
+    // the new invoice has nothing of the Paye left to return
+    refused(await returnFrom(cashier, { invoice_id: closed.result!['invoice_id'], lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold' }), 422, 'RETURN_UNITS_EXCEEDED', { order_item_id: b.lines.paye, returnable_units: 0 });
+  });
+
+  it('a 2-unit line with 1 unit returned: the reopened line keeps 1 billable unit (half its base); removing the returned unit is refused, the 3 not returned can go', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }]);
+    ok(await refund({ return_id }));
+    ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
+    const v = await view(b.ref);
+    const roti = v.lines.find((l) => l.order_item_id === b.lines.roti)!;
+    expect([roti.units, roti.returned_units, roti.base_minor]).toEqual([4, 1, 79_500]);
+    // Rs 5,445 + 16 % = 6,316.20 → Rs 6,316; paid 6,624 − 308 = 6,316 → due 0
+    expect(v.totals_default.total_minor).toBe(631_600);
+    expect(v.splits[0]!.balance_minor).toBe(0);
+    const order_id = one('SELECT order_id FROM order_lines WHERE order_item_id = ?', b.lines.roti) as string;
+    // 4 live, 1 returned: removing down to 0 is refused; removing 3 (leaving the returned one) is allowed
+    refused(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id, seating_id: b.ref.seating_id, lines: [{ order_item_id: b.lines.roti, units: 4 }] }), 409, 'LINE_IN_CLOSED_SPLIT');
+    ok(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id, seating_id: b.ref.seating_id, lines: [{ order_item_id: b.lines.roti, units: 3 }] }));
+    const w = await view(b.ref);
+    const left = w.lines.find((l) => l.order_item_id === b.lines.roti)!;
+    expect([left.units, left.returned_units, left.base_minor]).toEqual([1, 1, 0]);
+    // a discount on the reopened bill counts only what is billable: 10 % of Rs 1,450 + 3,200 = Rs 465 (never the returned Roti)
+    const d = ok(await post(hub, manager, 'apply-discount', 'ApplyDiscount', { bill_ref: b.ref, kind: 'percent', value: 1_000, reason_code: 'regular_customer' }));
+    expect(ofType(d, 'DiscountApplied')[0]!.payload).toMatchObject({ amount_minor: 46_500 });
   });
 });

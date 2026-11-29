@@ -230,6 +230,18 @@ interface Meta {
 }
 
 /** §3.10 / §6.13 step 4 drafts (1 statement: the credit number). */
+/**
+ * ⚠️ 05 v1.0.41 DB-12, DB-25: what is left of a sale invoice — with returns, its remaining live part (the returns'
+ * partial credits already hold the rest; the one recompute of return-items.ts); no return → the original as recorded.
+ * A reopen credits it, and the reopen request's `amount` is its total (the live remainder). Pure.
+ */
+function liveLeftOf(s: SaleRow, doc: InvoiceDoc, sc_bp: number) {
+  const returned = returnedUnitsOf(s.returned_json);
+  return returned.size === 0
+    ? { lines: doc.lines, service_charge: doc.service_charge, subtotal_minor: s.subtotal_minor, discount_minor: s.discount_minor, service_charge_minor: s.service_charge_minor, taxes: doc.taxes, rounding_minor: s.rounding_minor, total_minor: s.total_minor }
+    : invoiceAfterReturn(returnInputOf({ ...s, sc_bp }, doc), returned);
+}
+
 function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraft[]; credits: Array<{ invoice_ref: string; total_minor: number }> } {
   const config = branchConfig();
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -254,13 +266,7 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
   const credits: Array<{ invoice_ref: string; total_minor: number }> = [];
   c.sales.forEach((s, i) => {
     const doc = JSON.parse(s.doc_json) as InvoiceDoc;
-    // ⚠️ 05 v1.0.41 DB-12: an invoice with returns is credited for its remaining live part only (the returns' partial
-    // credits already hold the rest; the one recompute of return-items.ts). No return → the original as recorded.
-    const returned = returnedUnitsOf(s.returned_json);
-    const left =
-      returned.size === 0
-        ? { lines: doc.lines, service_charge: doc.service_charge, subtotal_minor: s.subtotal_minor, discount_minor: s.discount_minor, service_charge_minor: s.service_charge_minor, taxes: doc.taxes, rounding_minor: s.rounding_minor, total_minor: s.total_minor }
-        : invoiceAfterReturn(returnInputOf({ ...s, sc_bp: c.head.sc_bp }, doc), returned);
+    const left = liveLeftOf(s, doc, c.head.sc_bp);
     const number = first + i;
     const invoice_ref = `${prefix}C${String(number).padStart(6, '0')}`;
     const credit = InvoiceCreditedPayload.parse({
@@ -342,7 +348,8 @@ function reopenBill(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result
       has_note: note.has_note,
     };
     const table_code = tableCodeOf(head);
-    const details: BillRequestDetails = { amount: c.sales.reduce((a, s) => a + s.total_minor, 0), reason: p.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
+    // ⚠️ 05 v1.0.41 DB-25: the amount is the live remainder (each invoice less its returns)
+    const details: BillRequestDetails = { amount: c.sales.reduce((a, s) => a + liveLeftOf(s, JSON.parse(s.doc_json) as InvoiceDoc, head.sc_bp).total_minor, 0), reason: p.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
     const display: AlertDisplay = { kind_label_key: 'alert.reopen_bill.lock', table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'reopen_bill',

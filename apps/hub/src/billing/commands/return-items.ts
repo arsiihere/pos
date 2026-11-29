@@ -51,7 +51,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { canCredit } from '../fiscal/outbox.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, ReturnItemsValues } from '../kinds/values.js';
-import { billAccess, ORDERS_OF_BILL, ordersOfBillParams } from '../queries/bill.js';
+import { billAccess, ORDERS_OF_BILL, ordersOfBillParams, returnedUnitsOf } from '../queries/bill.js';
 import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 
@@ -181,12 +181,8 @@ export function returnInputOf(row: Pick<InvoiceRow, 'business_date' | 'prices_in
   };
 }
 
-/** Σ returned units per line from a `json_group_array` of `{ order_item_id, units }`. */
-export function returnedUnitsOf(json: string | null): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const r of JSON.parse(json ?? '[]') as Array<{ order_item_id: string; units: number }>) out.set(r.order_item_id, (out.get(r.order_item_id) ?? 0) + r.units);
-  return out;
-}
+/** Σ returned units per line (bill.ts's, ⚠️ DB-25 shared with the bill reads). */
+export { returnedUnitsOf };
 
 /** The invoice and the DB-12 state checks, at raise and again in `apply`. 1 statement. */
 function loadReturnable(ctx: CommandCtx, invoice_id: string): Loaded {
