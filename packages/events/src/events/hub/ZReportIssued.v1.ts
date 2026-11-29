@@ -54,6 +54,8 @@ export const ZReportSchema = obj({
     entries: z.array(obj({ requester_staff_id: z.string(), approver_staff_id: z.string().nullable() })),
   }),
   petty_cash: z.array(obj({ category_name: z.string(), kind: z.string(), amount_minor: Minor })),
+  // ⚠️ 05 v1.0.41 DB-9 (owner R7): the day's drops to the safe (R29 additive: absent on a Z issued before v1.0.41)
+  cash_to_safe: obj({ count: Count, amount_minor: Minor }).optional(),
   open_advances: z.array(obj({ staff_id: z.string(), amount_minor: Minor, age_minutes: Count })),
   shifts: z.array(
     obj({

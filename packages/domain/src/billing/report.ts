@@ -80,7 +80,7 @@ export interface ReportInput {
   reopens: ReadonlyArray<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: readonly string[] }>;
   /** `BillClosedEmpty` of the day with the totals of its credit invoices. */
   full_refunds: ReadonlyArray<{ bill_id: string; credit_totals_minor: readonly number[] }>;
-  /** Petty-cash entries on the day's shifts, with the category name joined. */
+  /** Petty-cash entries on the day's shifts, with the category name joined (⚠️ 05 v1.0.41 DB-9: drops too, kind `drop`). */
   petty: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;
   /** Advances not settled at issue (any day). */
   open_advances: ReadonlyArray<{ staff_id: string; amount_minor: number; at: number }>;
@@ -359,14 +359,19 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       value_minor: reopenValue,
       entries: reopens.map((r) => ({ requester_staff_id: r.requester_staff_id, approver_staff_id: r.approver_staff_id })),
     },
+    // ⚠️ 05 v1.0.41 DB-9 (owner R7): a drop to the safe is not an expense — its own "Cash to safe" line, never a petty row
     petty_cash: groupBy(
-      input.petty,
+      input.petty.filter((p) => p.kind !== 'drop'),
       (p) => [p.category_name, p.kind],
       () => ({ amount_minor: 0 }),
       (a, p) => {
         a.amount_minor += int(p.amount_minor, 'petty amount_minor');
       },
     ).map((g) => ({ category_name: String(g.key[0]), kind: String(g.key[1]), amount_minor: g.acc.amount_minor })),
+    cash_to_safe: {
+      count: input.petty.filter((p) => p.kind === 'drop').length,
+      amount_minor: sum(input.petty.filter((p) => p.kind === 'drop').map((p) => p.amount_minor), 'drop amount_minor'),
+    },
     open_advances: sortBy(input.open_advances, (a) => [a.staff_id, a.at, a.amount_minor]).map((a) => ({
       staff_id: a.staff_id,
       amount_minor: int(a.amount_minor, 'advance amount_minor'),

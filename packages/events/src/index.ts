@@ -159,6 +159,7 @@ export * from './events/bill/BillClosedEmpty.v1.js';
 export * from './events/bill/ItemsReturned.v1.js'; // 05 v1.0.41 DB-12
 export * from './events/shift/ShiftOpened.v1.js';
 export * from './events/shift/ShiftCounted.v1.js';
+export { CashNotes } from './events/shift/count.js';
 export * from './events/shift/ShiftCountSkipped.v1.js';
 export * from './events/shift/HandoverCounted.v1.js';
 export * from './events/shift/ShiftClosed.v1.js';
@@ -167,6 +168,7 @@ export * from './events/shift/PettyCashAdvanced.v1.js';
 export * from './events/shift/PettyCashSettled.v1.js';
 export * from './events/shift/PettyCashOut.v1.js';
 export * from './events/shift/PettyCashIn.v1.js';
+export * from './events/shift/PettyCashDropped.v1.js';
 export * from './events/shift/DrawerOpened.v1.js';
 export * from './events/hub/ZReportIssued.v1.js';
 export * from './events/hub/FiscalTokenSet.v1.js';

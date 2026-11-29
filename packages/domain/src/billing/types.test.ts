@@ -64,8 +64,9 @@ describe('billing shared constants', () => {
   it('[05 §4.4] DISCOUNT_KINDS is exactly amount, percent', () => {
     expect(DISCOUNT_KINDS).toEqual(['amount', 'percent']);
   });
-  it('[05 §4.4] PETTY_KINDS is exactly advance, out, in', () => {
-    expect(PETTY_KINDS).toEqual(['advance', 'out', 'in']);
+  // ⚠️ 05 v1.0.41 DB-9: + drop
+  it('[05 §4.4, v1.0.41 DB-9] PETTY_KINDS is exactly advance, out, in, drop', () => {
+    expect(PETTY_KINDS).toEqual(['advance', 'out', 'in', 'drop']);
   });
   // ⚠️ 05 v1.0.41 DB-28 (G-23): + payment_not_received (a flagged QR payment raises the reopen with it)
   it('[05 §4.4; v1.0.41 DB-28] BILL_REOPEN_REASONS holds the six reasons exactly', () => {

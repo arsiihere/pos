@@ -161,6 +161,8 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   if (card?.kind_label_key.startsWith('alert.discount.') === true) return discountReasonLabels.get(reason) ?? reason;
   // the requester's request_result of an unpaid hand-over carries the closer's note (01d §3.13.2 rule 5)
   if (card?.kind_label_key.startsWith('alert.hand_over_unpaid.') === true) return handOverUnpaidNoteText(reason) ?? reason;
+  // ⚠️ 05 v1.0.41 DB-31 (DB-9): a petty request for a drop carries the reason `drop` → "Cash to safe"
+  if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'drop') return t('alert.petty_cash.reason.drop');
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);

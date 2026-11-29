@@ -594,6 +594,8 @@ export interface ReportDocInput {
   voids: ReadonlyArray<{ disposition: string | null; count: number; value_minor: number }>;
   reopens: { count: number; value_minor: number; entries: ReadonlyArray<{ requester_staff_id: string; approver_staff_id: string | null }> };
   petty_cash: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.41 DB-9: the day's drops to the safe (not an expense); absent on a Z stored before v1.0.41 (R29). */
+  cash_to_safe?: { count: number; amount_minor: number } | undefined;
   open_advances: ReadonlyArray<{ staff_id: string; amount_minor: number; age_minutes: number }>;
   shifts: ReadonlyArray<{
     staff_id: string;
@@ -683,6 +685,8 @@ export function buildReportDoc(
     ]),
     ...report.brought_forward.flatMap((b) => row(`Brought forward ${b.mode_name} ${name(b.staff_id)}`, m(b.amount_minor))),
     ...report.carried_forward.flatMap((c) => row(`Carried forward ${c.mode_name} ${name(c.staff_id)}`, m(c.amount_minor))),
+    // ⚠️ 05 v1.0.41 DB-9: drops to the safe, their own line (not petty cash)
+    ...(report.cash_to_safe === undefined ? [] : row(`Cash to safe (${report.cash_to_safe.count})`, m(report.cash_to_safe.amount_minor))),
     ...section('TAKINGS BY TAKER'),
     ...report.takings_by_taker.flatMap((t) => row(name(t.staff_id), m(t.amount_minor))),
     ...section('COMPS, VOIDS, REOPENS'),

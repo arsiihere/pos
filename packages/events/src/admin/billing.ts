@@ -174,6 +174,9 @@ const documentShape = {
   // ⚠️ 05 v1.0.40 DG-4 (owner 2026-11-29 DESK-QA, D-1): per recipient per business day, every advance; absent = 5 000
   // major units (ADVANCE_DAILY_CAP_MAJOR); R29 additive in the stored JSONB document
   advance_daily_cap_minor: Int.min(0).optional(),
+  // ⚠️ 05 v1.0.41 DB-9 / 01a v2.13 BD-3 (owner R7): a drawer shift whose expected cash is above this gets the "Cash drop
+  // karein" prompt (no amount shown); absent = 100 000 major units (DRAWER_DROP_LIMIT_MAJOR); R29 additive
+  drawer_drop_limit_minor: Int.min(0).optional(),
   petty_categories: z.array(PettyCategory).superRefine(uniqueBy((c) => c.category_id, 'category_id')),
   // ⚠️ 05 v1.0.41 DB-5 / 01a v2.13 BD-3: the counter card machines (unique machine_id); absent = one machine
   // DEFAULT_CARD_MACHINE. R29 additive in the stored JSONB document.
@@ -323,6 +326,8 @@ const VARIANCE_THRESHOLD_MAJOR = 100;
 const PETTY_CASH_LIMIT_MAJOR = 5_000;
 /** ⚠️ 05 v1.0.40 DG-4: the default daily advance cap per recipient (Rs 5,000). */
 export const ADVANCE_DAILY_CAP_MAJOR = 5_000;
+/** ⚠️ 05 v1.0.41 DB-9 / 01a v2.13 BD-3: the default drawer limit for the cash-drop prompt (Rs 100,000). */
+export const DRAWER_DROP_LIMIT_MAJOR = 100_000;
 
 /**
  * 05 §4.5 row A-1 (3) / (5) (v1.0.2 R-10, R-14, R-15; 01a v2.6 §4.3, §5.2b): the billing settings document a branch

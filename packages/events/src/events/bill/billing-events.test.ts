@@ -40,6 +40,8 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'PettyCashSettled', stream: 'shift', build: builders.aPettyCashSettled },
   { type: 'PettyCashOut', stream: 'shift', build: builders.aPettyCashOut },
   { type: 'PettyCashIn', stream: 'shift', build: builders.aPettyCashIn },
+  // ⚠️ 05 v1.0.41 DB-9
+  { type: 'PettyCashDropped', stream: 'shift', build: builders.aPettyCashDropped },
   { type: 'DrawerOpened', stream: 'shift', build: builders.aDrawerOpened },
   { type: 'ZReportIssued', stream: 'hub', build: builders.aZReportIssued },
   { type: 'FiscalTokenSet', stream: 'hub', build: builders.aFiscalTokenSet },
@@ -89,15 +91,17 @@ const ALLOWED_NAME_KEYS: Record<string, string[]> = {
 // flag / id keys below and the per-event name keys above are let through.
 const FORBIDDEN_IN_KEY = ['buyer_tax_id', 'tax_id', 'token', 'pin', 'name', 'phone', 'note', 'paid_to', 'reference', 'customer', 'text', 'ntn', 'cnic'];
 const ALLOWED_KEYS = new Set(['has_note', 'note_id', 'has_buyer_id', 'has_paid_to', 'has_reference']);
+// ⚠️ 05 v1.0.41 DB-10: the blind count by notes — `notes` is note counts per denomination (integers), not text
+const ALLOWED_COUNT_KEYS: Record<string, string[]> = { ShiftCounted: ['notes'], HandoverCounted: ['notes'] };
 const forbiddenIn = (type: string, path: string): string[] => {
   const leaf = path.split('.').at(-1)!.replace(/\[\]|\{\}/g, '');
-  if (ALLOWED_KEYS.has(leaf) || (ALLOWED_NAME_KEYS[type] ?? []).includes(path)) return [];
+  if (ALLOWED_KEYS.has(leaf) || (ALLOWED_NAME_KEYS[type] ?? []).includes(path) || (ALLOWED_COUNT_KEYS[type] ?? []).includes(path)) return [];
   return FORBIDDEN_IN_KEY.filter((f) => leaf.includes(f));
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 34 events (⚠️ 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned), all schema_version 1, on the bill / shift / hub streams', () => {
-    expect(EVENTS).toHaveLength(34);
+  it('[05 §6.29] 35 events (⚠️ 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1, on the bill / shift / hub streams', () => {
+    expect(EVENTS).toHaveLength(35);
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);
@@ -121,6 +125,29 @@ describe('05 events (§6.29)', () => {
       expect(schema(type).safeParse(payload).success, type).toBe(true);
       expect(schema(type).safeParse({ ...payload, extra: 1 }).success, type).toBe(false);
     }
+  });
+
+  it('[05 v1.0.41 DB-10, #65v] ShiftCounted / HandoverCounted: optional notes by denomination (integers ≥ 0, strict)', () => {
+    const notes = { n5000: 2, n1000: 3, n500: 1, n100: 4, n50: 1, n20: 2, n10: 3, coins_minor: 1_250 };
+    for (const type of ['ShiftCounted', 'HandoverCounted']) {
+      const p = payloadOf(type);
+      expect(schema(type).safeParse(p).success, type).toBe(true);
+      expect(schema(type).safeParse({ ...p, notes }).success, type).toBe(true);
+      expect(schema(type).safeParse({ ...p, notes: { ...notes, n10: -1 } }).success, type).toBe(false);
+      expect(schema(type).safeParse({ ...p, notes: { ...notes, n10: 1.5 } }).success, type).toBe(false);
+      expect(schema(type).safeParse({ ...p, notes: { ...notes, n2: 1 } }).success, type).toBe(false);
+      const short: Partial<typeof notes> = { ...notes };
+      delete short.coins_minor;
+      expect(schema(type).safeParse({ ...p, notes: short }).success, type).toBe(false);
+    }
+  });
+
+  it('[05 v1.0.41 DB-9, #65t] PettyCashDropped: no category, recipient or paid-to; bag_no ≤ 20 or null', () => {
+    const p = payloadOf('PettyCashDropped');
+    const s = schema('PettyCashDropped');
+    expect(s.safeParse({ ...p, bag_no: null }).success).toBe(true);
+    expect(s.safeParse({ ...p, bag_no: 'x'.repeat(21) }).success).toBe(false);
+    for (const k of ['category_id', 'advance_staff_id', 'has_paid_to']) expect(s.safeParse({ ...p, [k]: null }).success, k).toBe(false);
   });
 
   it('[05 §6.29, B19, H16-5] every event: no staff or buyer name field exists, and no free-text field', () => {

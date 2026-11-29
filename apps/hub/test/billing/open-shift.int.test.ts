@@ -115,7 +115,10 @@ function blindViolations(view: ShiftView): string[] {
         /^petty\.\d+\.amount_minor$/.test(p) ||
         path[0] === 'handovers' ||
         // ⚠️ 05 v1.0.41 DB-4 / DB-20: the unverified static QR payments are digital money (no cash side)
-        path[0] === 'unverified';
+        path[0] === 'unverified' ||
+        // ⚠️ 05 v1.0.41 DB-9: the drops to the safe (amounts the cashier typed, like petty rows); DB-20: the branch's limits
+        path[0] === 'cash_to_safe' ||
+        path[0] === 'limits';
       if (!permitted) bad.push(`${p}=${value}`);
       return;
     }

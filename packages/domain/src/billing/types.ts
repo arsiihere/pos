@@ -19,7 +19,8 @@ export const FISCAL_ORDERING = ['strict_per_pos_id', 'none'] as const;
 export const INVOICE_SERIES = ['sale', 'credit'] as const;
 export const FISCAL_ROW_STATES = ['pending', 'acked', 'rejected', 'not_required'] as const;
 export const DISCOUNT_KINDS = ['amount', 'percent'] as const;
-export const PETTY_KINDS = ['advance', 'out', 'in'] as const;
+// ⚠️ 05 v1.0.41 DB-9 (owner R7): + `drop` (cash to the safe; not an expense)
+export const PETTY_KINDS = ['advance', 'out', 'in', 'drop'] as const;
 export const BILL_REOPEN_REASONS = [
   'wrong_item_billed',
   'wrong_payment_mode',

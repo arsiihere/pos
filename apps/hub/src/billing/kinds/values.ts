@@ -114,11 +114,17 @@ export const PettyCashValues = z.object({
   kind: z.enum(PETTY_KINDS),
   shift_id: Id,
   amount_minor: z.number().int().positive(),
-  category_id: Id,
+  // ⚠️ 05 v1.0.41 DB-9: null on a drop (no category); set on every other kind
+  category_id: Id.nullable(),
   has_paid_to: z.boolean(),
   advance_staff_id: Id.nullable(),
   has_note: z.boolean(),
-}).refine((v) => (v.kind === 'advance') === (v.advance_staff_id !== null), { message: 'advance_staff_id is set on an advance only', path: ['advance_staff_id'] });
+  // ⚠️ 05 v1.0.41 DB-9: a drop's safe-bag number (≤ 20) or null; absent on every other kind
+  bag_no: z.string().max(20).nullable().optional(),
+})
+  .refine((v) => (v.kind === 'advance') === (v.advance_staff_id !== null), { message: 'advance_staff_id is set on an advance only', path: ['advance_staff_id'] })
+  .refine((v) => (v.kind === 'drop') === (v.category_id === null), { message: 'category_id is null on a drop only', path: ['category_id'] })
+  .refine((v) => v.kind === 'drop' || v.bag_no === undefined, { message: 'bag_no is on a drop only', path: ['bag_no'] });
 export type PettyCashValues = z.infer<typeof PettyCashValues>;
 
 /**

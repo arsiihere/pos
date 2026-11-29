@@ -204,6 +204,7 @@ const MAPPED_05_2: Record<string, string> = {
   PettyCashAdvanced: 'petty_cash',
   PettyCashOut: 'petty_cash',
   PettyCashIn: 'petty_cash',
+  PettyCashDropped: 'petty_cash', // ⚠️ 05 v1.0.41 DB-9
   PettyCashSettled: 'petty_cash',
   DrawerOpened: 'drawer_opened',
   OrdersCarriedOver: 'orders_carried_over',

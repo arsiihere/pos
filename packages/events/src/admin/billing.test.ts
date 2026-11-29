@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { aBranchConfig } from '../../testing/index';
 import { BranchConfigSnapshotSchemaV4 } from '../config.js';
 import {
+  DRAWER_DROP_LIMIT_MAJOR,
   BillingSettings,
   billingSettingsConfigIssue,
   billingSettingsDocument,
@@ -96,6 +97,15 @@ describe('billing settings document — shape', () => {
   it('[05 row A-1 (3)] the owner overrides are optional and accepted when sent', () => {
     const body = { ...doc(), prices_include_tax: true, rounding_step_minor: 100, rounding_method: 'up', rounding_applies_to: 'cash' };
     expect(PKR.safeParse(body).success).toBe(true);
+  });
+
+  it('[05 v1.0.41 DB-9, 01a v2.13 BD-3] drawer_drop_limit_minor: optional Int ≥ 0; absent stays absent', () => {
+    expect(PKR.parse({ ...doc(), drawer_drop_limit_minor: 10_000_000 }).drawer_drop_limit_minor).toBe(10_000_000);
+    expect(PKR.safeParse({ ...doc(), drawer_drop_limit_minor: 0 }).success).toBe(true);
+    expect('drawer_drop_limit_minor' in PKR.parse(doc())).toBe(false);
+    expect(issuePaths(PKR.safeParse({ ...doc(), drawer_drop_limit_minor: -1 }))).toEqual(['drawer_drop_limit_minor']);
+    expect(issuePaths(PKR.safeParse({ ...doc(), drawer_drop_limit_minor: 1.5 }))).toEqual(['drawer_drop_limit_minor']);
+    expect(DRAWER_DROP_LIMIT_MAJOR).toBe(100_000);
   });
 
   it('[05 row A-2 H16-10] no field carries a mixed_class_rule (it is jurisdiction data, higher_rate only)', () => {

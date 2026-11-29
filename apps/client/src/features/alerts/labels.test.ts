@@ -382,3 +382,15 @@ describe('[01d v1.3.8 owner 2026-11-28 Q10] hand_over_unpaid manager card', () =
     expect(titleText(unpaidView())).toBe('Hand over unpaid #14');
   });
 });
+
+describe('[05 v1.0.41 DB-31, DB-9] the drop petty request card', () => {
+  it('reads its reason `drop` as "Cash to safe" (EN and UR), never the code; other petty reasons as stored', () => {
+    const card = { kind_label_key: 'alert.petty_cash.card' };
+    expect(reasonText('drop', card)).toBe('Cash to safe');
+    expect(reasonText('drop', { kind_label_key: 'alert.petty_cash.lock' })).toBe('Cash to safe');
+    expect(detailsText({ amount: 5_000_000, reason: 'drop' }, card)).toBe('Rs 50,000 · “Cash to safe”');
+    expect(reasonText('01HCATEGORY', card)).toBe('01HCATEGORY');
+    setLanguage('ur');
+    expect(reasonText('drop', card)).toBe('سیف میں نقد');
+  });
+});

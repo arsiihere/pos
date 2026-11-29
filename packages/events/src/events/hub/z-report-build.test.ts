@@ -53,7 +53,8 @@ const FULL: ReportInput = {
   ],
   reopens: [{ reopen_id: 'ev-r1', requester_staff_id: 's1', approver_staff_id: null, credit_invoice_ids: ['inv-c1'] }],
   full_refunds: [{ bill_id: 'b7', credit_totals_minor: [25_000] }],
-  petty: [{ category_name: 'Vegetables', kind: 'out', amount_minor: 120_000 }],
+  // ⚠️ 05 v1.0.41 DB-9: and a drop to the safe (its own cash_to_safe line)
+  petty: [{ category_name: 'Vegetables', kind: 'out', amount_minor: 120_000 }, { category_name: 'drop', kind: 'drop', amount_minor: 400_000 }],
   open_advances: [{ staff_id: 's2', amount_minor: 50_000, at: ISSUED_AT - 300 * MIN }],
   shifts: [
     { shift_id: 'sh1', staff_id: 's1', float_minor: 500_000, expected_cash_minor: 1_150_700, counted_minor: 1_150_000, variance_minor: -700, count_skipped: false, variance_state: 'approved' },
@@ -78,6 +79,12 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
     // every list the fixture fills is non-empty in the built report (the parse is not vacuous)
     for (const [k, v] of Object.entries(report)) if (Array.isArray(v) && k !== 'open_bills') expect(v.length, k).toBeGreaterThan(0);
     expect(report.sales.taxes.length).toBeGreaterThan(0);
+    // ⚠️ 05 v1.0.41 DB-9 (#65u): the drop is the Z's cash_to_safe, never a petty row; a Z stored before v1.0.41 (no key) still parses
+    expect(parsed.data?.cash_to_safe).toEqual({ count: 1, amount_minor: 400_000 });
+    expect(report.petty_cash.map((p) => p.kind)).toEqual(['out']);
+    const older: Partial<typeof report> = { ...report };
+    delete older.cash_to_safe;
+    expect(ZReportSchema.safeParse(older).success).toBe(true);
     expect(report.sales.discounts.entries.length).toBeGreaterThan(0);
     const payload = ZReportIssuedPayload.safeParse({ business_date: '2026-11-19', z_no: 41, report });
     expect(payload.success).toBe(true);

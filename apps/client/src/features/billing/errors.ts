@@ -140,6 +140,8 @@ export function billingErrorKey(
   }
   // ⚠️ 05 v1.0.41 DB-6: SetServiceCharge on a takeaway / parking bill
   if (code === 'VALIDATION_FAILED' && details['reason'] === 'not_dine_in') return 'errors.VALIDATION_FAILED.not_dine_in';
+  // ⚠️ 05 v1.0.41 DB-10: a count by notes whose typed amount differs from the notes' sum
+  if (code === 'VALIDATION_FAILED' && details['field'] === 'counted_minor') return 'errors.VALIDATION_FAILED.counted_minor';
   if (code === 'BILL_NOT_OPEN' && details['state'] === 'cancelled') return 'errors.BILL_NOT_OPEN_cancelled';
   // ⚠️ 05 v1.0.41 DB-3: the card default pattern reads the card code rule; an owner's own pattern the general text
   if (code === 'PAYMENT_REFERENCE_INVALID') return details['pattern'] === CARD_CODE_PATTERN ? 'errors.PAYMENT_REFERENCE_INVALID_card' : 'errors.PAYMENT_REFERENCE_INVALID';
@@ -241,3 +243,21 @@ export const RETURN_REASON_CODES: readonly ReturnReason[] = RETURN_REASONS;
 export function returnableUnits(details: Record<string, unknown>): number {
   return typeof details['returnable_units'] === 'number' ? details['returnable_units'] : 0;
 }
+
+/** ⚠️ 05 v1.0.41 DESK-BUILD lane C (DB-9, DB-10, DB-18, DB-20; 01a v2.13 BD-3): the drawer keys (Urdu drafts in ur.ts). */
+export const BILLING_KEYS_05_41_C = [
+  'billing.petty.kind_drop',
+  'billing.drop.title',
+  'billing.drop.bag_no',
+  'billing.drop.prompt',
+  'billing.drop.waiting',
+  'billing.shift.cash_to_safe',
+  'billing.shift.drawer_held_by',
+  'billing.count.by_notes',
+  'billing.count.note_value',
+  'billing.count.coins',
+  'billing.advances.left_today',
+  'errors.VALIDATION_FAILED.counted_minor',
+  'billing.drawer_drop',
+  'billing.drawer_drop_help',
+] as const satisfies readonly MessageKey[];

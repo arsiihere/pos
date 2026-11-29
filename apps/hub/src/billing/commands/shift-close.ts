@@ -17,8 +17,9 @@
 // HandoverCount — ⚠️ 05 v1.0.40 DG-7: the shift (1), the receiver's open shift (1), the petty requests (1) = 3 (≤ 6). The kind's `apply`: the shift (1) on approve, 0 on reject; read-only.
 // Privacy: the note is free text → `hashOmit: ['note']` (H-4, H16-7), its text only in `bill_texts` (H3-5); events,
 // values and details carry ids and amounts only.
-import { DomainError } from '@pos/domain';
+import { countedMinorOfNotes, currencyExponent, DomainError } from '@pos/domain';
 import {
+  CashNotes,
   draftOf,
   HandoverCounted,
   HandoverCountedPayload,
@@ -58,9 +59,19 @@ const Counted = z.number().int().min(0).max(MAX_FLOAT_MINOR);
 /** §4.4: `note` ≤ 200. */
 const Note = z.string().max(200).optional();
 
+/**
+ * ⚠️ 05 v1.0.41 DB-10 (owner R8): the blind count by notes — `notes` optional; with it `counted_minor` may be omitted
+ * (the hub computes it); without it `counted_minor` is required (400, path `counted_minor`).
+ */
+const countedOrNotes = (p: { counted_minor?: number | undefined; notes?: CashNotes | undefined }, ctx: z.RefinementCtx): void => {
+  if (p.counted_minor === undefined && p.notes === undefined)
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['counted_minor'], message: 'counted_minor or notes is required' });
+};
+
 export const CountShiftPayload = z
-  .object({ shift_id: z.string().min(1), counted_minor: Counted, note: Note })
-  .strict();
+  .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), note: Note })
+  .strict()
+  .superRefine(countedOrNotes);
 export const CloseShiftPayload = z
   .object({
     shift_id: z.string().min(1),
@@ -70,8 +81,24 @@ export const CloseShiftPayload = z
   .strict();
 /** ⚠️ 05 v1.0.40 DG-7: `to_staff_id` (who takes over) is required. */
 export const HandoverCountPayload = z
-  .object({ shift_id: z.string().min(1), counted_minor: Counted, to_staff_id: z.string().min(1).max(64) })
-  .strict();
+  .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), to_staff_id: z.string().min(1).max(64) })
+  .strict()
+  .superRefine(countedOrNotes);
+
+/**
+ * ⚠️ 05 v1.0.41 DB-10: the counted amount — from `notes` (Σ count × value × 10^exponent + coins) when sent, and a sent
+ * `counted_minor` that differs → `VALIDATION_FAILED { field: 'counted_minor' }` (nothing written; no amount in the
+ * refusal, B23); else the typed `counted_minor`. 0 statements (the branch currency from the config in memory).
+ */
+function countedOf(p: { counted_minor?: number | undefined; notes?: CashNotes | undefined }): number {
+  if (p.notes === undefined) return p.counted_minor as number;
+  const config = branchConfig();
+  if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
+  const fromNotes = countedMinorOfNotes(p.notes, currencyExponent(config.currency_code));
+  if (fromNotes > MAX_FLOAT_MINOR || (p.counted_minor !== undefined && p.counted_minor !== fromNotes))
+    throw new DomainError('VALIDATION_FAILED', { field: 'counted_minor' });
+  return fromNotes;
+}
 
 // ------------------------------------------------------------------------------------------------ shared steps
 
@@ -218,6 +245,7 @@ function countShift(
   p: z.infer<typeof CountShiftPayload>,
 ): { events: EventDraft[]; result: CountShiftResult } {
   const db = ctx.tx.db;
+  const counted_minor = countedOf(p); // DB-10
   const row = requireOpen(
     db.prepare(SHIFT).get(p.shift_id) as ShiftRow | undefined,
     p.shift_id,
@@ -225,7 +253,7 @@ function countShift(
   const by = requireOwnOrOthers(ctx, row);
   const note = noteOf(ctx, p.note);
   writeNote(db, note); // 1 with a note
-  const c = countAndClose(ctx, row, p.counted_minor, by, note);
+  const c = countAndClose(ctx, row, counted_minor, by, note, p.notes);
   return {
     events: c.events,
     result: {
@@ -250,6 +278,7 @@ function countAndClose(
   counted_minor: number,
   by: string,
   note: { note_id: string | null; has_note: boolean },
+  notes?: CashNotes | undefined,
 ): { events: EventDraft[]; expected_minor: number; variance_minor: number; sign_off: { alert_id: string } | null; closed_requests: string[] } {
   const config = branchConfig();
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -294,6 +323,7 @@ function countAndClose(
     expected_minor,
     variance_minor,
     by_staff_id: by,
+    ...(notes === undefined ? {} : { notes }), // DB-10, R29 additive
     variance_alert_id: raised?.alert_id ?? null,
   });
   const petty = closePettyRequests(ctx, row.shift_id); // 1
@@ -404,6 +434,7 @@ function handoverCount(
   p: z.infer<typeof HandoverCountPayload>,
 ): { events: EventDraft[]; result: HandoverCountResult } {
   const db = ctx.tx.db;
+  const counted_minor = countedOf(p); // DB-10
   const row = requireOpen(
     db.prepare(SHIFT).get(p.shift_id) as ShiftRow | undefined,
     p.shift_id,
@@ -421,11 +452,12 @@ function handoverCount(
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
 
-  const c = countAndClose(ctx, row, p.counted_minor, by, { note_id: null, has_note: false }); // 1
+  const c = countAndClose(ctx, row, counted_minor, by, { note_id: null, has_note: false }, p.notes); // 1
   const to_shift_id = ctx.ids.next();
   const handed = HandoverCountedPayload.parse({
     shift_id: row.shift_id,
-    counted_minor: p.counted_minor,
+    counted_minor,
+    ...(p.notes === undefined ? {} : { notes: p.notes }), // DB-10
     expected_minor: c.expected_minor,
     variance_minor: c.variance_minor,
     by_staff_id: by,
@@ -436,7 +468,7 @@ function handoverCount(
     shift_id: to_shift_id,
     staff_id: p.to_staff_id,
     drawer_device_id,
-    float_minor: p.counted_minor,
+    float_minor: counted_minor,
     business_date: day.business_date,
   });
   return {
@@ -448,7 +480,7 @@ function handoverCount(
     ],
     result: {
       shift_id: row.shift_id,
-      counted_minor: p.counted_minor,
+      counted_minor,
       expected_minor: c.expected_minor,
       variance_minor: c.variance_minor,
       sign_off: c.sign_off,
