@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Rs } from './parts';
 import { breakdown, majorOf, minorOf, quickNotes, roundChange } from './format';
@@ -456,6 +458,9 @@ export function PayQr(p: QrProps) {
   );
 }
 
+/** DU-32 (A-12): the receipt as the hub says — printing, no bill printer on the route, or a failed job with its reason */
+export type ReceiptState = { state: 'ok' } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
+
 export interface DoneProps {
   method: DeskMethod;
   paid: number;
@@ -464,7 +469,7 @@ export interface DoneProps {
   invoiceRef: string;
   fiscalNumber: string | null;
   code: string | null;
-  printed: 'ok' | 'failed';
+  printed: ReceiptState;
   next: string | null;
   waitChange: boolean;
   nextIn: number;
@@ -522,14 +527,14 @@ export function PayDone(p: DoneProps) {
             <Ico n="print" cls="ico ico--sm" />
           </dt>
           <dd>
-            {p.printed === 'ok' ? (
+            {p.printed.state === 'ok' ? (
               <Chip tone="ok" icon="print">
                 {dt('done.receipt')}
               </Chip>
             ) : (
               <>
                 <Chip tone="danger" icon="warn">
-                  {dt('done.receipt_failed')}
+                  {p.printed.state === 'none' ? t('billing.no_printer') : p.printed.error === 'paper_out' ? dt('done.receipt_failed') : fill(t('billing.print.failed_plain'), { printer: p.printed.printer ?? '' })}
                 </Chip>
                 <button type="button" className="tk-btn dk-x-h48" onClick={p.onPrintTo}>
                   {dt('done.print_to')}

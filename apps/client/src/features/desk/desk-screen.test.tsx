@@ -346,8 +346,33 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
     for (const k of '48K291') await press(k);
     await press('Enter');
     await flush(10);
-    expect($('.dk-facts')!.textContent).toContain('Receipt didn’t print');
+    expect($('.dk-facts')!.textContent).toContain('Receipt didn’t print — printer out of paper');
     expect(m.button('Print on…')).toBeTruthy();
+  });
+
+  it('no bill printer on the route: says so, not "out of paper" (DeskPrintFailed; DU-32, build-shots A-12)', async () => {
+    const data = await desk();
+    data.setScenario('no_printer');
+    await flush(4);
+    await open('T7');
+    await press('*');
+    for (const k of '48K291') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect($('.dk-facts')!.textContent).toContain('No bill printer is set up — show the screen to the customer');
+    expect($('.dk-facts')!.textContent).not.toContain('out of paper');
+    expect(m.button('Print on…')).toBeTruthy();
+  });
+
+  it('a receipt that printed: the printing line, no Print on… (DeskPaid)', async () => {
+    await desk();
+    await open('T7');
+    await press('*');
+    for (const k of '48K291') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect($('.dk-facts')!.textContent).toContain('Receipt printing');
+    expect([...m.container.querySelectorAll('button')].some((b) => b.textContent === 'Print on…')).toBe(false);
   });
 
   it('no shift: the desk is the open-shift card (DeskNoShift)', async () => {

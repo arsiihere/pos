@@ -25,6 +25,7 @@ export type FixtureScenario =
   | 'paid_elsewhere'
   | 'total_changed'
   | 'print_failed'
+  | 'no_printer'
   | 'offline';
 
 export interface FixtureOptions {
@@ -468,7 +469,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
         total_minor: v.splits[0]!.totals.as_paid.total_minor,
         change_minor: b.payments.reduce((a, x) => a + x.change_minor, 0),
         bill_state: 'closed',
-        receipt: { job_id: 'job-1', printer_name: scenario === 'print_failed' ? null : 'Counter printer' },
+        receipt: scenario === 'no_printer' ? { job_id: null, printer_name: null } : { job_id: 'job-1', printer_name: 'Counter printer' },
         fiscal_state: 'pending',
       });
     },

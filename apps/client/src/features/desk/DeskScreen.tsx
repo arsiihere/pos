@@ -7,7 +7,7 @@ import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, Rail, rowKey, shownId, type RailSeg } from './Rail';
 import { BillCol, IdleCol } from './BillCol';
-import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTotals } from './PayCol';
+import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
@@ -62,7 +62,7 @@ export interface DeskScreenProps {
   tablet?: boolean;
 }
 
-type Done = { method: DeskMethod; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: 'ok' | 'failed'; at: number };
+type Done = { method: DeskMethod; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
 type Dialog = { kind: 'cashok'; gave: number; due: number; change: number } | { kind: 'declined' } | null;
 /** lane U2: the flow sheet / dialog over the desk */
 type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { kind: 'return' } | { kind: 'fixcode'; payment: FlowPayment }
@@ -535,6 +535,7 @@ export function DeskScreen(p: DeskScreenProps) {
   };
   onLive.current = () => {
     void checkWait();
+    if (done !== null && done.printed.state === 'ok') void checkReceipt(done.ref);
     if (seg === 'paid') void refreshPaid();
   };
   useEffect(() => {
@@ -722,13 +723,25 @@ export function DeskScreen(p: DeskScreenProps) {
       invoiceRef: 'empty' in c ? '' : c.invoice_ref,
       fiscal: closedFiscal,
       code: method === 'card' ? code : method === 'qr' ? reference : null,
-      printed: 'empty' in c || c.receipt.printer_name !== null ? 'ok' : 'failed',
+      // DU-32 (A-12): the hub's print state — no printer on the route, else printing until a failed job says otherwise
+      printed: 'empty' in c || c.receipt.printer_name !== null ? { state: 'ok' } : { state: 'none' },
       at: p.now(),
+      ref,
     });
+    if (!('empty' in c) && c.receipt.printer_name !== null) void checkReceipt(ref);
     if (lane?.key === selKey) setLane(null);
     data.showPayQr(null);
     void loadRows();
     void loadShift();
+  };
+
+  /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print" */
+  const checkReceipt = async (ref: BillRef) => {
+    const b = await data.bill(ref);
+    if (!b.ok) return;
+    const job = b.data.prints.filter((x) => x.doc_kind === 'receipt').at(-1);
+    if (job === undefined || job.state !== 'failed') return;
+    setDone((d) => (d !== null && d.printed.state === 'ok' && d.ref === ref ? { ...d, printed: { state: 'failed', error: job.last_error, printer: job.printer_name } } : d));
   };
 
   const goNext = () => {
