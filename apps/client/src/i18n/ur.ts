@@ -2389,6 +2389,5 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.shift_variance.name': 'کیش کا فرق',
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
-  'audit.action.payment_not_received': 'ادائیگی وصول نہیں ہوئی',
   // ---- end 05 v1.0.47 QA1 ----
 };

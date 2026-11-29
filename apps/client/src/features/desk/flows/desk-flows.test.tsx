@@ -466,6 +466,27 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     expect(txt('.dk-done__hero')).toBe('Paid · Rs 4,942');
   });
 
+  it('[05 v1.0.47 QA-13, F42] a paid bill whose PRA status is not_required reads "Not needed", never "sending…"', async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    const hubBill = fx.bill.bind(fx);
+    fx.bill = async (ref) => {
+      const r = await hubBill(ref);
+      return r.ok
+        ? { ok: true, data: { ...r.data, splits: r.data.splits.map((s) => (s.invoice ? { ...s, invoice: { ...s.invoice, fiscal_number: null, fiscal_state: 'not_required' } } : s)) } }
+        : r;
+    };
+    const today = fx.billsToday.bind(fx);
+    fx.billsToday = async (o) => {
+      const r = await today(o);
+      return r.ok ? { ok: true, data: { ...r.data, data: r.data.data.map((x) => ({ ...x, invoices: x.invoices.map((i) => ({ ...i, fiscal_number: null })) })) } } : r;
+    };
+    await tap('Paid · my shift', '.dk-seg');
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    expect(txt('.dk-pay .dk-facts')).toContain('Not needed');
+    expect(txt('.dk-pay .dk-facts')).not.toContain('sending');
+  });
+
   it('05 v1.0.46 DU-42 (DB-45): a desk that did not ask (or after a reload) reads why and who from the hub return', async () => {
     // asked and approved elsewhere: the hub return carries reason_code and the approver (device too), no lines
     const fx = await desk({ flows: 'returned' });

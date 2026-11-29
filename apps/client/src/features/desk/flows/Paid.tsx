@@ -1,3 +1,4 @@
+import { t } from '../../../i18n';
 import { Fragment, useState, type ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from '../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
@@ -151,6 +152,9 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
                   <span key="f">
                     <Mono>{inv.fiscal_number}</Mono> <Chip tone="ok">✓</Chip>
                   </span>
+                ) : bill.splits.some((s) => s.invoice?.fiscal_state === 'not_required') ? (
+                  // ⚠️ 05 v1.0.47 QA-13 (F42): one PRA status everywhere — not_required is "Not needed", never "sending…"
+                  t('desk.fiscal.not_needed')
                 ) : (
                   dt('done.fiscal_wait')
                 ),

@@ -435,6 +435,20 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     ]);
   });
 
+  it('[05 v1.0.47 QA-11, F16] one tap = one trail row: the service charge ADDED (on: true) is not a "Service charge off" row', async () => {
+    const { trail } = source([
+      {
+        entries: [
+          entry({ event_id: 'ON', action: 'service_charge', reason: null, amount_minor: 50_500, detail_json: '{"on":true,"rate_bp":500}' }),
+          entry({ event_id: 'OFF', action: 'service_charge', reason: null, amount_minor: 50_500, detail_json: '{"on":false,"rate_bp":500}' }),
+        ],
+        next_cursor: null,
+      },
+    ]);
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(r.ok && r.data.map((x) => [x.id, x.kind])).toEqual([['OFF', 'service']]);
+  });
+
   it('without view-audit-log (or no source): the trail’s empty state, nothing read, never a made-up row', async () => {
     const { log, trail } = source([{ entries: [entry({})], next_cursor: null }], false);
     expect(await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail()).toEqual({ ok: true, data: [] });

@@ -4832,7 +4832,6 @@ export const en = {
   'alert.petty_cash.reason.advance': 'Advance',
   'alerts.amount_short': 'Short {amount}',
   'alerts.amount_over': 'Over {amount}',
-  'audit.action.payment_not_received': 'Payment not received',
   // ---- end 05 v1.0.47 QA1 ----
 } as const;
 

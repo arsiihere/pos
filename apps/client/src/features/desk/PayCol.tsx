@@ -576,6 +576,8 @@ export interface DoneProps {
   change: number;
   invoiceRef: string;
   fiscalNumber: string | null;
+  /** ⚠️ 05 v1.0.47 QA-13 (F42): the invoice needs no PRA submission ("Not needed", never "sending…") */
+  fiscalNotNeeded?: boolean;
   code: string | null;
   printed: ReceiptState;
   next: string | null;
@@ -616,7 +618,7 @@ export function PayDone(p: DoneProps) {
             </span>
           </dd>
           <dt>{dt('done.fiscal')}</dt>
-          <dd>{p.fiscalNumber === null ? dt('done.fiscal_wait') : <span className="mono" dir="ltr">{p.fiscalNumber}</span>}</dd>
+          <dd>{p.fiscalNumber !== null ? <span className="mono" dir="ltr">{p.fiscalNumber}</span> : p.fiscalNotNeeded === true ? t('desk.fiscal.not_needed') : dt('done.fiscal_wait')}</dd>
           <dt>{dt('done.method')}</dt>
           <dd>
             {p.method === 'cash' ? (

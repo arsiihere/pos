@@ -131,6 +131,8 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   if (kind === undefined) return null;
   // petty cash: only an advance (or its settle) is a trail row; cash out / in / drops are the drawer's own lines
   if (e.action === 'petty_cash' && detailOf(e)['kind'] !== 'advance') return null;
+  // ⚠️ 05 v1.0.47 QA-11 (F16): one tap = one row — adding the service charge (on: true) is not a "Service charge off" row
+  if (e.action === 'service_charge' && detailOf(e)['on'] === true) return null;
   const prefix = REASON_PREFIX[kind];
   const key = e.reason === null || prefix === undefined ? null : `${prefix}${e.reason}`;
   // ⚠️ 05 v1.0.46 DU-43 (R2-1): no hand-off key → the discount seed alias, else the shared billing / audit label key

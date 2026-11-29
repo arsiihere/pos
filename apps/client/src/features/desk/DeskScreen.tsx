@@ -63,7 +63,7 @@ export interface DeskScreenProps {
   tablet?: boolean;
 }
 
-type Done = { method: DeskMethod; wallet?: string | null; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
+type Done = { method: DeskMethod; wallet?: string | null; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; fiscalNotNeeded?: boolean; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
 type Dialog =
   | { kind: 'cashok'; gave: number; due: number; change: number }
   | { kind: 'declined' }
@@ -944,6 +944,7 @@ export function DeskScreen(p: DeskScreenProps) {
       change: changeDue,
       invoiceRef: 'empty' in c ? '' : c.invoice_ref,
       fiscal: closedFiscal,
+      fiscalNotNeeded: !('empty' in c) && (c as { fiscal_state?: string }).fiscal_state === 'not_required',
       code: method === 'card' ? code : method === 'qr' ? reference : null,
       // DU-32 (A-12): the hub's print state — no printer on the route, else printing until a failed job says otherwise
       printed: 'empty' in c || c.receipt.printer_name !== null ? { state: 'ok' } : { state: 'none' },
@@ -1258,6 +1259,7 @@ export function DeskScreen(p: DeskScreenProps) {
         change={done.change}
         invoiceRef={done.invoiceRef}
         fiscalNumber={bill?.splits[0]?.invoice?.fiscal_number ?? done.fiscal}
+        fiscalNotNeeded={bill?.splits[0]?.invoice?.fiscal_state === 'not_required' || done.fiscalNotNeeded === true}
         code={done.code}
         printed={done.printed}
         next={n?.identifier ?? null}
