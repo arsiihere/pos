@@ -8,6 +8,7 @@ import type { DeskTodayRow, DeskBill } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
+import { groupBillLines } from '../../billing/parts';
 
 // 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
 // ReturnGiveBack, ReturnGiveBackUrdu; gen/frames_flows.py `paid_rows`, `paid_panel`, `reopen_*`; frames_r2.py
@@ -334,7 +335,13 @@ export interface ReturnAsk {
 }
 
 export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, err, onClose, onAsk, onWithdraw }: { bill: DeskBill; invoiceRef: string; paidMethod: PaidMethod; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onAsk: (a: ReturnAsk) => void; onWithdraw: () => void }) {
-  const live = bill.lines.filter((l) => l.units - (l.returned_units ?? 0) > 0 && !l.tags.includes('comp'));
+  // 05 v1.0.33 STAB-5 (build-shots A-3): a split line's parts are one row (billing/parts.ts, the bill column's rule); the
+  // row steps its units and the ask names the parts not yet returned, one unit each
+  const live = groupBillLines(bill.lines.filter((l) => l.units - (l.returned_units ?? 0) > 0 && !l.tags.includes('comp'))).map(({ line, parts }) => ({
+    ...line,
+    left: parts.reduce((a, x) => a + x.units - (x.returned_units ?? 0), 0),
+    parts,
+  }));
   const [back, setBack] = useState<Record<string, number>>({});
   const [reason, setReason] = useState<ReturnReason | null>(null);
   const [note, setNote] = useState('');
@@ -342,12 +349,22 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
   const paidTotal = split.totals.as_paid.total_minor;
   const removed = live.reduce((a, l) => a + Math.round((l.base_minor * (back[l.order_item_id] ?? 0)) / l.units), 0);
   const money = removed === 0 ? 0 : paidTotal - previewTotal(split.totals.as_paid, removed);
-  const all = live.every((l) => (back[l.order_item_id] ?? 0) === l.units - (l.returned_units ?? 0));
+  const all = live.every((l) => (back[l.order_item_id] ?? 0) === l.left);
   const ready = removed > 0 && reason !== null && !busy && waitingMin === null && (reason !== 'other' || note.trim() !== '');
   const step = (id: string, by: number, max: number) => waitingMin === null && setBack((x) => ({ ...x, [id]: Math.max(0, Math.min(max, (x[id] ?? 0) + by)) }));
   const ask = () => {
     if (!ready) return;
-    onAsk({ lines: all ? 'all' : live.filter((l) => (back[l.order_item_id] ?? 0) > 0).map((l) => ({ order_item_id: l.order_item_id, units: back[l.order_item_id]! })), reason_code: reason!, ...(note.trim() ? { note: note.trim() } : {}) });
+    const take = (l: (typeof live)[number], n: number) => {
+      const out: Array<{ order_item_id: string; units: number }> = [];
+      for (const x of l.parts) {
+        const k = Math.min(n, x.units - (x.returned_units ?? 0));
+        if (k > 0) out.push({ order_item_id: x.order_item_id, units: k });
+        n -= Math.max(0, k);
+        if (n === 0) break;
+      }
+      return out;
+    };
+    onAsk({ lines: all ? 'all' : live.filter((l) => (back[l.order_item_id] ?? 0) > 0).flatMap((l) => take(l, back[l.order_item_id]!)), reason_code: reason!, ...(note.trim() ? { note: note.trim() } : {}) });
   };
   return (
     <Sheet
@@ -379,7 +396,7 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
       <p className="muted dk-x-p17">{dt('ret.sub')}</p>
       <div className="row dk-u2-head">
         <b>{dt('ret.what')}</b>
-        <button type="button" className="tk-btn" onClick={() => waitingMin === null && setBack(Object.fromEntries(live.map((l) => [l.order_item_id, l.units - (l.returned_units ?? 0)])))}>
+        <button type="button" className="tk-btn" onClick={() => waitingMin === null && setBack(Object.fromEntries(live.map((l) => [l.order_item_id, l.left])))}>
           <Ico n="undo" />
           {dt('ret.whole')}
         </button>
@@ -387,7 +404,7 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
       <div className="dk-lines dk-u2-flat">
         {live.map((l) => {
           const n = back[l.order_item_id] ?? 0;
-          const max = l.units - (l.returned_units ?? 0);
+          const max = l.left;
           return (
             <div key={l.order_item_id} className={`dk-ln dk-u2-ret${n > 0 ? ' dk-u2-on' : ''}`}>
               <span className="q" dir="ltr">

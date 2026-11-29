@@ -187,4 +187,28 @@ describe('[05 v1.0.43 DU-6, DU-15; 05 v1.0.33 STAB-5] part lines (A-3)', () => {
     ]);
     expect(plan.splits.flatMap((s) => s.lines).every((l) => l.units === 1 || !l.order_item_id.includes('-p'))).toBe(true);
   });
+
+  it('Return an item steps a whole line (frame ReturnItemSheet: "6× Naan") and names the parts not yet returned, one unit each (DB-12)', async () => {
+    const { ReturnSheet } = await import('./flows/Paid');
+    const base = createFixtureDesk({ now: NOW });
+    const r = await base.bill({ seating_id: 'seat-T7' });
+    if (!r.ok) throw new Error('no T7');
+    // one Naan part already returned
+    const b = parted(r.data);
+    const naan = r.data.lines.find((l) => l.name === 'Naan')!.order_item_id;
+    const bill: DeskBill = { ...b, lines: b.lines.map((l) => (l.order_item_id === naan ? { ...l, returned_units: 1 } : l)) };
+    const asked: unknown[] = [];
+    m.render(<ReturnSheet bill={bill} invoiceRef="S000008" paidMethod="cash" waitingMin={null} busy={false} err={null} onClose={() => undefined} onAsk={(a) => asked.push(a)} onWithdraw={() => undefined} />);
+    await flush(4);
+    const rows = $$('.tk-sheet .dk-ln');
+    expect(rows.map((x) => `${x.querySelector('.q')!.textContent} ${x.querySelector('.n')!.textContent}`)).toEqual(['1× Chicken Karahi · Full', '1× Seekh Kabab ×6', '5× Naan', '2× Raita', '1× Paye', '4× Soft drink']);
+    const naanRow = rows[2]!;
+    m.click(naanRow.querySelectorAll('button')[1]!);
+    m.click(naanRow.querySelectorAll('button')[1]!);
+    await flush(2);
+    m.click([...m.container.querySelectorAll<HTMLElement>('.tk-sheet .dk-reasons button')][0]!);
+    await flush(2);
+    m.click($('[data-ret-ask]'));
+    expect(asked).toEqual([{ lines: [{ order_item_id: `${naan}-p2`, units: 1 }, { order_item_id: `${naan}-p3`, units: 1 }], reason_code: 'cold' }]);
+  });
 });
