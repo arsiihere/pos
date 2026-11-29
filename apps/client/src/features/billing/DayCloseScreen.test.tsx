@@ -192,7 +192,7 @@ describe('[05 §8 Day close, §3.13] Close day and the guard order (frame DayClo
     const v = await show(setup({ answers: [SIGNOFFS] }));
     await close(v);
     expect(steps(v)[2]).toEqual(['Pending sign-offs', 'now', 'fix this']);
-    expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('1 variance sign-off is still pending — answer it first');
+    expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('1 cash difference sign-off is still pending — answer it first');
     expect(v.container.querySelector('.b5-br')?.textContent).toContain('Sana');
     expect(v.container.querySelector('.b5-br')?.textContent).toContain('closed 4:05 PM');
     expect(v.buttons().some((b) => b.textContent === 'Open Requests')).toBe(true);

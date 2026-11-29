@@ -227,3 +227,8 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `alert.petty_cash.reason.advance` | Advance | ایڈوانس |
 | `alerts.amount_short` | Short {amount} | کم {amount} |
 | `alerts.amount_over` | Over {amount} | زیادہ {amount} |
+| `shell.me.shift_open` | Opened {time} · starting cash {money} | {time} پر کھلی · شروع کی رقم {money} |
+| `alert.shift_variance.name` | Cash difference | کیش کا فرق |
+| `alert.shift_variance.card` | Cash difference · {requester} · {amount} | کیش کا فرق · {requester} · {amount} |
+| `alert.shift_variance.lock` | Cash difference · {requester} | کیش کا فرق · {requester} |
+| `audit.action.payment_not_received` | Payment not received | ادائیگی وصول نہیں ہوئی |
