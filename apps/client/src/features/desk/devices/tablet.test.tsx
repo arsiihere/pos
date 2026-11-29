@@ -3,7 +3,7 @@ import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import { DeskScreen } from '../DeskScreen';
-import { createFixtureDesk, type FixtureScenario } from '../data/fixture';
+import { createFixtureDesk, type FixtureScenario } from '../testing/desk-fake';
 
 // 05 v1.0.43 DU-26 (frames TabletDesk, TabletPayAtTable; CHANGES D-17): the tablet desk — rail 430 px + bill, no pay
 // column, no dock / takings strip; "How are they paying? · cash / card" under the bill; paying at the table is the

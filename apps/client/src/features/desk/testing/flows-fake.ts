@@ -1,7 +1,7 @@
 import type { BillViewSplit, SetSplitsPayload, Totals } from '../../billing/contracts';
-import { createFixtureDesk, FIXTURE_MODES, type FBill, type FixtureDesk, type FixtureOptions } from './fixture';
-import type { AddPaymentPayload, AdvancesToday, DeskTodayRow, DeskBill, DeskPayment, DeskSplit, HubResult } from './types';
-import type { ApprovalFacts, DeskMe, FlowBill, FlowPayment, FlowRequestKind, FlowReturn, FlowsData, PettyPayload, RequestAnswer } from './flows-types';
+import { createFixtureDesk, FIXTURE_MODES, type FBill, type FixtureDesk, type FixtureOptions } from './desk-fake';
+import type { AddPaymentPayload, AdvancesToday, DeskTodayRow, DeskBill, DeskPayment, DeskSplit, HubResult } from '../data/types';
+import type { ApprovalFacts, DeskMe, FlowBill, FlowPayment, FlowRequestKind, FlowReturn, FlowsData, PettyPayload, RequestAnswer } from '../data/flows-types';
 
 // PHASE 1 FIXTURE (lane U2, 05 v1.0.43 DU-4, DU-15 – DU-19; deleted in PHASE 2 with fixture.ts): the flows on the same
 // in-memory desk as fixture.ts (frames' data, 2:04 PM, Sana on the drawer). It answers the flow calls the way 05
@@ -375,11 +375,13 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
           const v = view(b);
           return {
             bill_id: b.bill_id,
-            state: b.closed ? ('closed' as const) : ('partly_paid' as const),
+            seating_id: 'seating_id' in b.ref ? b.ref.seating_id : null,
+            order_id: 'order_id' in b.ref ? b.ref.order_id : null,
+            state: b.closed ? ('paid' as const) : ('open' as const),
             identifier: b.seed.id,
             order_type: b.seed.type,
             table_name: b.seed.type === 'dine_in' ? b.seed.id.replace(/^T/, '') : null,
-            token: b.seed.type === 'takeaway' ? b.seed.id : null,
+            token: b.seed.type === 'takeaway' ? Number(b.seed.id) : null,
             plate: b.seed.type === 'parking' ? b.seed.id : null,
             customer_first_name: b.seed.type === 'dine_in' ? null : b.seed.who,
             phone_last4: b.seed.phone ?? null,

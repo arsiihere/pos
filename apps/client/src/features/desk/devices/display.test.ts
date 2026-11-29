@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DISPLAY_CHANNEL, DISPLAY_HELLO } from '../../staff/orders/customer-display/channel';
-import { createFixtureDesk, FIXTURE_MODES } from '../data/fixture';
+import { createFixtureDesk, FIXTURE_MODES } from '../testing/desk-fake';
 import { createDeskDisplay, withDisplay } from './display';
 
 // 05a v1.0.10 CD-1, v1.0.11 CD-2, CD-3: the desk's QR / wallet hint (DeskData.showPayQr) goes to the kiosk's customer

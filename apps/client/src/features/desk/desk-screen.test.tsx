@@ -3,7 +3,7 @@ import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
-import { createFixtureDesk, type FixtureScenario } from './data/fixture';
+import { createFixtureDesk, type FixtureScenario } from './testing/desk-fake';
 
 // 05 v1.0.43 DU-1 – DU-14, DU-27: every state of CHANGES §4 for the desk home / bill / pay (empty, normal, rush,
 // offline, error, waiting, Urdu) on the PHASE 1 fixture adapter (frames' data: 2:04 PM, T7 Bilal Rs 6,624 / 5,996).

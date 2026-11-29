@@ -1,5 +1,7 @@
-import type { AddPaymentResult, BillRef, Totals } from '../../billing/contracts';
-import type { AddPaymentPayload, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from './types';
+import type { AddPaymentResult, BillRef, DeskPrecheckReason, Totals } from '../../billing/contracts';
+
+const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready'];
+import type { AddPaymentPayload, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from '../data/types';
 
 // PHASE 1 FIXTURE ADAPTER (05 v1.0.43; deleted in PHASE 2 when lane-05/desk-build's api is merged): an in-memory desk
 // shaped like the approved frames (`docs/design/handoff/05-desk/gen/core.py` data: a desi grill at lunch, 2:04 PM,
@@ -291,7 +293,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       partly_paid: paid > 0,
       has_open_request: s.waiting === true,
       asked_at: b.asked_at,
-      block_reasons: v.blocks.map((x) => x.reason),
+      block_reasons: v.blocks.map((x) => x.reason).filter((x): x is DeskPrecheckReason => (PRECHECK as readonly string[]).includes(x)),
       phone_last4: s.phone ?? null,
       who_name: s.who,
       place_name: v.place_name,
@@ -320,6 +322,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     drawer_held_by: scenario === 'drawer_other' ? { staff_name: 'Ali' } : null,
     limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 },
     drop_prompt: scenario === 'drop_prompt',
+    cash_to_safe: { count: 0, amount_minor: 0, entries: [] },
     unverified: { count: 0, amount_minor: 0 },
     bills_count: 132,
   });
@@ -371,11 +374,13 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
           const v = viewOf(b);
           return {
             bill_id: b.bill_id,
-            state: 'closed' as const,
+            seating_id: 'seating_id' in b.ref ? b.ref.seating_id : null,
+            order_id: 'order_id' in b.ref ? b.ref.order_id : null,
+            state: 'paid' as const,
             identifier: b.seed.id,
             order_type: b.seed.type,
             table_name: b.seed.type === 'dine_in' ? b.seed.id.slice(1) : null,
-            token: b.seed.type === 'takeaway' ? b.seed.id : null,
+            token: b.seed.type === 'takeaway' ? Number(b.seed.id) : null,
             plate: b.seed.type === 'parking' ? b.seed.id : null,
             customer_first_name: b.seed.type === 'dine_in' ? null : b.seed.who,
             phone_last4: b.seed.phone ?? null,

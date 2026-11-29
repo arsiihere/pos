@@ -3,8 +3,8 @@ import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import { DeskScreen, type DeskScreenProps } from '../DeskScreen';
-import type { FixtureScenario } from '../data/fixture';
-import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from '../data/flows-fixture';
+import type { FixtureScenario } from '../testing/desk-fake';
+import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from '../testing/flows-fake';
 
 // lane U2 — 05 v1.0.43 DU-4, DU-15 – DU-19, DU-27 – DU-29: every state the flows frames draw (CHANGES §4 rows Split,
 // Discount + approval, Paid today / reopen / give back, Mixed / card code, Petty / drawer, Return, Advances), on the

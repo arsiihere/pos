@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFlowsFixture } from './flows-fixture';
+import { createFlowsFixture } from './flows-fake';
 
 // lane U2: the PHASE 1 flows fixture answers as 05 v1.0.41 / v1.0.40 say the hub will (DB-7, DB-9, DB-11, DB-12,
 // DB-18, DB-19, DG-1 – DG-5; §3.8 split shares), on the frames' data.
