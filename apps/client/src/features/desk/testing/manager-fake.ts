@@ -1,11 +1,12 @@
-import type { CloseBusinessDayResult, CountShiftResult, HandoverCountResult } from '../../billing/contracts';
-import type { CardSettlementRow, DeskShift, HubResult, MoneyFlagRow, ToVerifyRow } from './types';
-import type { ClosedDayRow, DayCheck, ManagerData, ManagerRequest, ShiftData, ShiftNotes, TodayView, TrailRow } from './manager-types';
+import type { CloseBusinessDayResult, CountShiftResult, HandoverCountResult, RecordCardSettlementResult } from '../../billing/contracts';
+import type { CardSettlementRow, DeskShift, HubResult, MoneyFlagRow, ToVerifyRow } from '../data/types';
+import type { ClosedDayRow, DayCheck, ManagerData, ManagerRequest, ShiftData, ShiftNotes, TodayView, TrailRow } from '../data/manager-types';
 
-// PHASE 1 FIXTURE ADAPTER for My shift and Manager tools (05 v1.0.43 DU-20 – DU-24; deleted in PHASE 2 with the other
-// fixtures). The frames' data (`docs/design/handoff/05-desk/gen/frames_mgr.py`, `frames_flows.py`, `frames_more.py`:
-// a desi grill at lunch, 2:04 PM, 28 Nov, Sana on the Counter 1 drawer, Imran the manager), answered the way 05 v1.0.41
-// says the hub will. Every default stands for a DB row the hub does not give yet: FIXTURE DB-n.
+// TEST ONLY (imported by *.test.ts(x) alone; no app file imports desk/testing/): an in-memory My shift and Manager
+// tools (05 v1.0.43 DU-20 – DU-24) on desk-build's contracts (05 v1.0.41), answering the way the hub does (DB-4,
+// DB-5 / DB-28, DB-10, DB-15, DB-20), with the frames' data (`docs/design/handoff/05-desk/gen/frames_mgr.py`,
+// `frames_flows.py`, `frames_more.py`: a desi grill at lunch, 2:04 PM, 28 Nov, Sana on the Counter 1 drawer, Imran
+// the manager). The app reads the hub through data/manager-live.ts.
 
 const ok = <T>(data: T): HubResult<T> => ({ ok: true, data });
 const fail = <T>(status: number, code: string, details: Record<string, unknown> = {}): HubResult<T> => ({ ok: false, error: { kind: 'api', status, code, details } });
@@ -22,7 +23,7 @@ export interface ManagerFixtureOptions {
 
 /** the frame's count: 4 × 5,000 · 23 × 1,000 · 11 × 500 · 47 × 100 · 18 × 50 · 12 × 20 · 9 × 10 + Rs 70 coins = Rs 54,500 */
 export const FRAME_NOTES: ShiftNotes = { n5000: 4, n1000: 23, n500: 11, n100: 47, n50: 18, n20: 12, n10: 9, coins_minor: 7_000 };
-/** FIXTURE: what the hub would expect — Rs 550 more than the frame's count (ShiftCloseResult "Short Rs 550") */
+/** what the hub expects — Rs 550 more than the frame's count (ShiftCloseResult "Short Rs 550") */
 const EXPECTED_MINOR = 5_505_000;
 /** 05 §3.11 variance_threshold_minor (frame "needed above Rs 500") */
 export const FIXTURE_THRESHOLD_MINOR = 50_000;
@@ -51,11 +52,12 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     counted_minor: null,
     expected_minor: null,
     variance_minor: null,
-    drawer_held_by: null, // FIXTURE DB-20
-    limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 }, // FIXTURE DB-20
-    drop_prompt: false, // FIXTURE DB-9
-    unverified: { count: 3, amount_minor: 842_000 }, // FIXTURE DB-4
-    bills_count: 132,
+    cash_to_safe: { count: 0, amount_minor: 0, entries: [] }, // DB-9
+    drawer_held_by: null, // DB-20
+    limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 }, // DB-20
+    drop_prompt: false, // DB-9
+    unverified: { count: 3, amount_minor: 842_000 }, // DB-4
+    bills_count: 132, // U-4
   });
   const counted = (p: { counted_minor: number }): CountShiftResult => ({
     shift_id: 'SH-SANA',
@@ -85,7 +87,7 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
       return ok({ closed: { shift_id: p.shift_id }, closed_requests: [], open_advances: [] });
     },
     async explainDifference(p) {
-      calls.push({ kind: 'ExplainDifference', payload: p }); // FIXTURE G-13
+      calls.push({ kind: 'ExplainDifference', payload: p }); // G-13 (a hub field, if the spec question gives one)
       return ok({ saved: true });
     },
     roster: async () =>
@@ -144,7 +146,7 @@ const CLOSED: ClosedDayRow[] = [
   cash_minor: (ca as number) * 100,
   card_minor: (cd as number) * 100,
   diff_minor: (df as number) * 100,
-  closed_by: by as string, // FIXTURE (no closer on the Z today)
+  closed_by: by as string,
   print: p as ClosedDayRow['print'],
   latest: true,
 }));
@@ -227,9 +229,9 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       unbilled: ready
         ? []
         : [
-            { order_ids: ['O-T3'], identifier: 'T3', due_minor: 510_400, open_minutes: 34 },
-            { order_ids: ['O-T12'], identifier: 'T12', due_minor: 189_000, open_minutes: 22 },
-            { order_ids: ['O-66'], identifier: '#66', due_minor: 70_000, open_minutes: 6 },
+            { order_ids: ['O-T3'], identifier: 'T3', due_minor: 510_400, open_minutes: 34, confirmed: true },
+            { order_ids: ['O-T12'], identifier: 'T12', due_minor: 189_000, open_minutes: 22, confirmed: true },
+            { order_ids: ['O-66'], identifier: '#66', due_minor: 70_000, open_minutes: 6, confirmed: true },
           ],
       card: [{ machine_id: 'card', name: 'Card machine', pos_total_minor: 4_820_000, machine_total_minor: ready ? 4_820_000 : null, difference_minor: ready ? 0 : null, flagged: false }],
       verify: { count: 0, amount_minor: 0 },
@@ -256,7 +258,7 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       calls.push({ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: business_date } });
       return ok({ printed: true, printer_name: 'Office printer' });
     },
-    toVerify: async (state) => (failing() ? fail(500, 'INTERNAL') : ok(state === 'all' ? ver : unverified())), // FIXTURE DB-4
+    toVerify: async (state) => (failing() ? fail(500, 'INTERNAL') : ok(state === 'all' ? ver : unverified())), // DB-4
     async verifyPayment(p) {
       calls.push({ kind: 'VerifyPayment', payload: p });
       const row = ver.find((r) => r.payment_id === p.payment_id);
@@ -268,20 +270,24 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       row.at = pkt(14, 4);
       return ok({ changed });
     },
-    moneyTrail: async () => (failing() ? fail(500, 'INTERNAL') : ok(TRAIL)), // FIXTURE G-4
-    moneyFlags: async () => ok(FLAGS), // FIXTURE DB-15
+    moneyTrail: async () => (failing() ? fail(500, 'INTERNAL') : ok(TRAIL)), // G-4
+    moneyFlags: async () => ok(FLAGS), // DB-15
     async dayCheck() {
       if (failing()) return fail(500, 'INTERNAL');
       const u = unverified();
-      return ok({ ...check, verify: { count: u.length, amount_minor: u.reduce((a, r) => a + r.amount_minor, 0) } }); // FIXTURE G-5
+      return ok({ ...check, verify: { count: u.length, amount_minor: u.reduce((a, r) => a + r.amount_minor, 0) } }); // G-5
     },
     async recordCardSettlement(p) {
-      calls.push({ kind: 'RecordCardSettlement', payload: p }); // FIXTURE DB-5 / DB-28
+      calls.push({ kind: 'RecordCardSettlement', payload: p }); // DB-5 / DB-28
       const m = check.card.find((c) => c.machine_id === p.machine_id);
-      if (m === undefined) return fail(400, 'CONFIG_REFERENCE_INVALID', { field: 'machine_id' });
-      const row: CardSettlementRow = { ...m, machine_total_minor: p.machine_total_minor, difference_minor: p.machine_total_minor - m.pos_total_minor, flagged: p.machine_total_minor !== m.pos_total_minor };
+      if (m === undefined) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'machine_id' });
+      const difference_minor = p.machine_total_minor - m.pos_total_minor;
+      // DB-28: a non-zero difference needs its reason
+      if (difference_minor !== 0 && (p.note ?? '').trim() === '') return fail(400, 'VALIDATION_FAILED', { field: 'note' });
+      const row: CardSettlementRow = { ...m, machine_total_minor: p.machine_total_minor, difference_minor, flagged: difference_minor !== 0 };
       check = { ...check, card: check.card.map((c) => (c.machine_id === p.machine_id ? row : c)) };
-      return ok(row);
+      const r: RecordCardSettlementResult = { business_date: '2026-11-28', machine_id: m.machine_id, pos_total_minor: m.pos_total_minor, machine_total_minor: p.machine_total_minor, difference_minor, flagged: row.flagged };
+      return ok(r);
     },
     async carryOver(p) {
       calls.push({ kind: 'CarryOverOrders', payload: p });

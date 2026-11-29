@@ -3,11 +3,12 @@ import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import { ShiftClose, type ShiftCloseProps } from './ShiftClose';
-import { createShiftFixture, FIXTURE_THRESHOLD_MINOR, FRAME_NOTES, type ShiftFixture } from '../data/manager-fixture';
+import { createShiftFixture, FIXTURE_THRESHOLD_MINOR, FRAME_NOTES, type ShiftFixture } from '../testing/manager-fake';
 
 // 05 v1.0.43 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; CHANGES §4
 // row Shift): the blind count by notes (DB-10), the confirm before CountShift (DG-13), the Cash difference with its
-// reason above the threshold (D-13, G-13), the handover to the next cashier (DG-7), on the PHASE 1 fixture.
+// reason above the threshold (D-13, G-13), the handover to the next cashier (DG-7), on the test fake
+// (desk/testing/manager-fake.ts).
 
 const PKT = 5 * 3_600_000;
 let m: Mounted;

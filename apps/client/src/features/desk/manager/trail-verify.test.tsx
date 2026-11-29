@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
-import { createManagerFixture, type ManagerFixture } from '../data/manager-fixture';
+import { createManagerFixture, type ManagerFixture } from '../testing/manager-fake';
 import { MoneyTrail } from './MoneyTrail';
 import { ToVerify } from './ToVerify';
 

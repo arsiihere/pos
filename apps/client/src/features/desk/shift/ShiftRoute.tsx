@@ -3,17 +3,14 @@ import { defaultBillingSettings } from '@pos/events';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { navigate } from '../../../app/router';
 import { t } from '../../../i18n';
-import { activeModes } from '../../billing/BillScreen';
 import type { BillingTransport } from '../../billing/api';
 import { ShiftScreen } from '../../billing/ShiftScreen';
 import { useShell } from '../../staff/shell/hooks';
 import { clockText } from '../format';
 import { dt } from '../i18n';
-import { createShiftFixture } from '../data/manager-fixture';
-import { hybridShift } from '../data/manager-hybrid';
+import { liveShift } from '../data/manager-live';
 import type { ShiftData } from '../data/manager-types';
 import { ShiftClose } from './ShiftClose';
-import { u3Fixture } from '../manager/fixture-switch';
 
 // 05 v1.0.43 DU-20 / 02b v1.0.37 SH-3: My shift (`#/shift`) inside the staff shell. The own open shift on the kiosk or
 // tablet is counted on the redrawn screens (ShiftClose …); everything the frames do not redraw keeps today's
@@ -28,26 +25,23 @@ function thresholdOf(snapshot: unknown): number | null {
 
 export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string }) {
   const shell = useShell();
-  const fx = u3Fixture();
   const [classic, setClassic] = useState(false);
   const code = useSyncExternalStore(shell.config.subscribe, () => (shell.config.snapshot() as { currency_code?: string } | null)?.currency_code ?? 'PKR');
   const setThreshold = useSyncExternalStore(shell.config.subscribe, () => thresholdOf(shell.config.snapshot()));
   const threshold = setThreshold ?? defaultBillingSettings({ currency_code: code, currency_exponent: currencyExponent(code) ?? 2 }).variance_threshold_minor;
+  // 05 v1.0.43 DU-20 over desk-build's api (data/manager-live.ts): the shift view, DB-10 notes count, handover, skip
   const data: ShiftData = useMemo(
     () =>
-      fx !== undefined
-        ? createShiftFixture()
-        : hybridShift({
-            transport: shell.api as unknown as BillingTransport,
-            modes: () => activeModes(shell.config.snapshot()).map((m) => ({ name: m.name, kind: m.kind })),
-            roster: async () => {
-              const r = await shell.api.roster();
-              return r.ok ? { ok: true, data: r.data.staff } : r;
-            },
-          }),
-    [fx, shell.api, shell.config],
+      liveShift({
+        transport: shell.api as unknown as BillingTransport,
+        roster: async () => {
+          const r = await shell.api.roster();
+          return r.ok ? { ok: true, data: r.data.staff } : r;
+        },
+      }),
+    [shell.api],
   );
-  const offset = fx !== undefined ? 5 * 3_600_000 : shell.clock.utcOffsetMs;
+  const offset = shell.clock.utcOffsetMs;
   const redrawn = shiftId === undefined && !shell.phone && !shell.portrait && !classic;
 
   // SH-3: the context slot reads my shift
@@ -77,7 +71,7 @@ export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string 
   return (
     <ShiftClose
       data={data}
-      online={fx !== undefined ? fx.scenario !== 'offline' : shell.online}
+      online={shell.online}
       utcOffsetMs={offset}
       thresholdMinor={threshold}
       canSkip={shell.permissions.allowed('skip-blind-count')}

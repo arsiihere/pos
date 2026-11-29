@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
-import { createManagerFixture, type ManagerFixture } from '../data/manager-fixture';
+import { createManagerFixture, type ManagerFixture } from '../testing/manager-fake';
 import type { ManagerData } from '../data/manager-types';
 import { DayClose, type DayCloseProps } from './DayClose';
 
@@ -103,10 +103,61 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(card.textContent).toContain('POS card total Rs 48,200'); // the frame's space
     typeInto(card.querySelector('input')!, '47600');
     expect(card.querySelector('.tk-chip--danger')!.textContent).toBe('Short Rs 600');
+    // DB-28: a difference needs its reason — Enter without one sends nothing and asks for it
+    m.key(card.querySelector('input'), 'Enter');
+    await flush(4);
+    expect(data.calls).toEqual([]);
+    expect(card.querySelector('[role="alert"]')!.textContent).toBe('Write why first');
+    typeInto(card.querySelector<HTMLInputElement>('input[aria-label="Note"]')!, 'tip paid on card');
     m.key(card.querySelector('input'), 'Enter');
     await flush(8);
-    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { machine_id: 'card', machine_total_minor: 4_760_000 } }]);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { machine_id: 'card', machine_total_minor: 4_760_000, note: 'tip paid on card' } }]);
     expect(checks()[4]).toEqual(['ok', 'Card machine settlement', 'Card machine settlement']);
+  });
+
+  it('[DB-28] the machine total matching the POS total records with no note field', async () => {
+    await screen();
+    const card = $$('.dk-sub').find((s) => s.textContent!.includes('POS card total'))!;
+    typeInto(card.querySelector('input')!, '48200');
+    expect(card.querySelector('input[aria-label="Note"]')).toBeNull();
+    m.key(card.querySelector('input'), 'Enter');
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { machine_id: 'card', machine_total_minor: 4_820_000 } }]);
+  });
+
+  it('[G-5] orders not paid from §6.2 alone (not the hub’s list) warn with the bills and no Carry; the hub decides at Close', async () => {
+    data.setScenario('ready');
+    const base = await data.dayCheck();
+    const open: ManagerData = {
+      ...data,
+      dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, unbilled: [{ order_ids: [], identifier: 'T3', due_minor: 510_400, open_minutes: 34, confirmed: false }] } } : base),
+    };
+    await screen({ with: open });
+    expect(checks()[3]).toEqual(['warn', 'Orders not paid', '1 still open']);
+    expect($('.dk-sub__inline')!.textContent).toContain('T3Rs 5,104');
+    expect(m.container.textContent).not.toContain('Carry to tomorrow');
+    expect($('.dk-zone h2')!.textContent).toBe('End of day');
+  });
+
+  it('[DB-28] 409 DAY_CLOSE_BLOCKED card_settlement_missing reads the machines again (their row turns red)', async () => {
+    data.setScenario('ready');
+    let reads = 0;
+    const base = data.dayCheck;
+    const hub: ManagerData = {
+      ...data,
+      dayCheck: async () => {
+        reads++;
+        const c = await base();
+        return reads === 1 || !c.ok ? c : { ok: true, data: { ...c.data, card: c.data.card.map((x) => ({ ...x, machine_total_minor: null, difference_minor: null })) } };
+      },
+      closeDay: async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['card'], count: 1 } } }),
+    };
+    await screen({ with: hub });
+    typeInto($('.dk-fld input') as HTMLInputElement, 'CLOSE');
+    m.click(m.button('Close day 28 Nov · print day report'));
+    await flush(10);
+    expect(reads).toBe(2);
+    expect(checks()[4]).toEqual(['bad', 'Card machine settlement', 'Type the machine’s settlement total']);
   });
 });
 
