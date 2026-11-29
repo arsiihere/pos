@@ -169,8 +169,11 @@ for (const lang of LANGS) {
       await expect(page.locator('.tk-drawer .tk-fact--due')).toBeVisible();
       // 02b §3.2 step 2b / 03c §3.11: Send · pay later prints the token slip (print_slip)
       // this token's own slip (the fixed hub clock stamps other runs' slips with the same time)
-      const slip = await printedJob(mark, 'Token slip', new RegExp(`#${token}\\s`));
-      expect(slip.text).toContain('PAY AT THE COUNTER');
+      // ⚠️ 05 v1.0.41 DB-17 / 03c v1.0.17 SL-7 (R14): the token is printed once, huge, on a line of its own; the bar
+      // reads TAKEAWAY - PAY AT COUNTER; ⚠️ R2-9 / DO-5: the customer's phone is never on the slip
+      const slip = await printedJob(mark, 'Token slip', new RegExp(`^\\s*${token}\\s*$`, 'm'));
+      expect(slip.text).toContain('TAKEAWAY - PAY AT COUNTER');
+      expect(slip.text).not.toContain('1234567');
     } finally {
       await closeAll(info, lang, cash);
     }
