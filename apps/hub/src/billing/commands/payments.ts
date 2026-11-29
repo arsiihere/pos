@@ -9,7 +9,7 @@
 // orders of the bill (1), orderLines (1), pendingVoids (1), the payment_references insert (1, with a reference only).
 // RemovePayment ≤ 2: the payment with its bill, split, shift, seating and order placers (1), the bill_texts note (1,
 // with a note only).
-import { computeBill, DomainError, type ComputeBillResult, type ComputePayment } from '@pos/domain';
+import { computeBill, DomainError, refundRateParts, type ComputeBillResult, type ComputePayment } from '@pos/domain';
 import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemoved, PaymentRemovedPayload, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -183,31 +183,43 @@ export const AddPayment = defineCommand({
     // C8: the scope last
     billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
 
-    const payment_id = ctx.ids.next();
     const tendered = p.tendered_minor ?? null;
-    const payload = PaymentAddedPayload.parse({
-      payment_id,
-      bill_id,
-      split_no: p.split_no,
-      mode_id: mode.mode_id,
-      payment_class,
-      direction: p.direction,
-      amount_minor: p.amount_minor,
-      tendered_minor: tendered,
-      change_minor: tendered === null ? null : tendered - p.amount_minor,
-      has_reference: reference !== undefined,
-      taken_by_staff_id: staff_id,
-      shift_id,
-      ...(desk.verify_state === null ? {} : { verify_state: desk.verify_state }),
-      ...(desk.card_machine_id === null ? {} : { card_machine_id: desk.card_machine_id }),
-      tax_rate_bp: mode.tax_rate_bp, // ⚠️ 05 v1.0.41 DB-27: frozen on the payment
+    // ⚠️ 05 v1.0.41 DB-27: an `in` freezes the mode's rate on the payment. ⚠️ DB-34 (lead ruling 3): an `out` reverses
+    // the tax of the payment(s) it refunds — the original `in`s' frozen rates, oldest first; spread over several rates it
+    // is one PaymentAdded per rate (same reference, same shift).
+    const parts =
+      p.direction === 'in'
+        ? [{ tax_rate_bp: mode.tax_rate_bp, amount_minor: p.amount_minor }]
+        : refundRateParts(existing.filter((x) => x.split_no === p.split_no).map((x) => ({ mode_id: x.mode_id ?? '', direction: x.direction, amount_minor: x.amount_minor, tax_rate_bp: x.tax_rate_bp ?? null })), mode.mode_id, p.amount_minor, mode.tax_rate_bp);
+    const mineAll: ComputePayment[] = [];
+    let payment_id = '';
+    parts.forEach((part, i) => {
+      const id = ctx.ids.next();
+      if (i === 0) payment_id = id;
+      const payload = PaymentAddedPayload.parse({
+        payment_id: id,
+        bill_id,
+        split_no: p.split_no,
+        mode_id: mode.mode_id,
+        payment_class,
+        direction: p.direction,
+        amount_minor: part.amount_minor,
+        tendered_minor: tendered,
+        change_minor: tendered === null ? null : tendered - part.amount_minor,
+        has_reference: reference !== undefined,
+        taken_by_staff_id: staff_id,
+        shift_id,
+        ...(desk.verify_state === null ? {} : { verify_state: desk.verify_state }),
+        ...(desk.card_machine_id === null ? {} : { card_machine_id: desk.card_machine_id }),
+        tax_rate_bp: part.tax_rate_bp,
+      });
+      if (reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(id, reference); // 7
+      events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
+      mineAll.push({ split_no: p.split_no, mode_id: mode.mode_id, tax_rate_bp: part.tax_rate_bp, payment_class, direction: p.direction, amount_minor: part.amount_minor, tendered_minor: tendered });
     });
-    if (reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(payment_id, reference); // 7
-    events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
 
     // the result: the split recomputed with this payment (pure; nothing re-read)
-    const mine: ComputePayment = { split_no: p.split_no, mode_id: mode.mode_id, tax_rate_bp: mode.tax_rate_bp, payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: tendered };
-    const whole = computeBill({ ...base, plan, payments: [...existing, mine] });
+    const whole = computeBill({ ...base, plan, payments: [...existing, ...mineAll] });
     const after = splitOf(whole, p.split_no);
     // §6.9 / §3.10 (H7-3, H8-4; task 19 plan fix): an `out` that leaves a bill row whose every order is cancelled with
     // every split balance 0 also appends BillClosedEmpty (task 17's drafts). Statements (R-73, owner ruling, 05 v1.0.20):

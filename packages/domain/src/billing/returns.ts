@@ -138,7 +138,72 @@ export function invoiceAfterReturn(inv: ReturnInvoiceInput, returned: ReturnedUn
     const { lines, service_charge, subtotal_minor, discount_minor, service_charge_minor, taxes, rounding_minor, total_minor } = inv;
     return { lines, service_charge, subtotal_minor, discount_minor, service_charge_minor, taxes, rounding_minor, total_minor };
   }
-  const k = classOf(inv);
+  const groups = rateGroupsOf(inv);
+  if (groups.length <= 1) return singleAfterReturn(inv, returned, classOf(inv));
+  return proRataAfterReturn(inv, returned, groups);
+}
+
+// ⚠️ 05 v1.0.41 DB-2 (3) × DB-12 (lead, at merge): a mixed invoice is taxed pro rata — one tax row per (profile, tax,
+// rate group), its bases apportioned over the groups by the paid fraction. What is left after a return keeps those
+// weights: each group is recomputed alone at its own rate (the single-rate path below), and the parts are summed by
+// the invoice's own weights w_g = the group's base share of the invoice's first tax row (exact rationals, half up once
+// per amount). An invoice of one group is the single-rate path exactly.
+
+interface RateGroup {
+  payment_class: PaymentClass;
+  rate_bp: number;
+  /** the group's base of the reference tax (its weight's numerator) */
+  weight: bigint;
+}
+
+const groupKey = (t: { payment_class: PaymentClass; rate_bp: number }) => `${t.payment_class}|${t.rate_bp}`;
+
+function rateGroupsOf(inv: ReturnInvoiceInput): RateGroup[] {
+  const ref = inv.taxes[0];
+  if (ref === undefined) return [];
+  const groups = new Map<string, RateGroup>();
+  for (const t of inv.taxes) {
+    if (t.tax_profile_id !== ref.tax_profile_id || t.tax_code !== ref.tax_code) continue;
+    const g = groups.get(groupKey(t)) ?? { payment_class: t.payment_class, rate_bp: t.rate_bp, weight: 0n };
+    g.weight += BigInt(t.base_minor);
+    groups.set(groupKey(t), g);
+  }
+  return [...groups.values()];
+}
+
+function proRataAfterReturn(inv: ReturnInvoiceInput, returned: ReturnedUnits, groups: readonly RateGroup[]): InvoicePart {
+  const W = groups.reduce((a, g) => a + g.weight, 0n);
+  const parts = groups.map((g) => {
+    const taxes = inv.taxes.filter((t) => groupKey(t) === groupKey(g));
+    return { g, part: singleAfterReturn({ ...inv, payment_class: g.payment_class, taxes }, returned, g.payment_class) };
+  });
+  const scaled = (pick: (part: InvoicePart) => number): number =>
+    W === 0n ? 0 : Number(halfUp(parts.reduce((a, { g, part }) => a + g.weight * BigInt(pick(part)), 0n), W));
+  const scaleTax = <T extends { base_minor: number; tax_minor: number }>(g: RateGroup, t: T): T =>
+    W === 0n ? t : { ...t, base_minor: Number(halfUp(g.weight * BigInt(t.base_minor), W)), tax_minor: Number(halfUp(g.weight * BigInt(t.tax_minor), W)) };
+  const first = (parts[0] as { part: InvoicePart }).part;
+  const lines = first.lines.map((l, i) => ({ ...l, taxes: parts.flatMap(({ g, part }) => (part.lines[i]?.taxes ?? []).map((t) => scaleTax(g, t))) }));
+  const service_charge =
+    first.service_charge === null
+      ? null
+      : { ...first.service_charge, taxes: parts.flatMap(({ g, part }) => (part.service_charge?.taxes ?? []).map((t) => scaleTax(g, t))) };
+  const taxes = parts.flatMap(({ g, part }) => part.taxes.map((t) => scaleTax(g, t)));
+  const total_minor = scaled((p) => p.total_minor);
+  const beforeRounding = scaled((p) => p.total_minor - p.rounding_minor);
+  return {
+    lines,
+    service_charge,
+    subtotal_minor: first.subtotal_minor,
+    discount_minor: first.discount_minor,
+    service_charge_minor: first.service_charge_minor,
+    taxes,
+    rounding_minor: total_minor - beforeRounding,
+    total_minor,
+  };
+}
+
+/** One rate group's (or a one-class invoice's) remainder after a return: §3.5 at the invoice's recorded rates. */
+function singleAfterReturn(inv: ReturnInvoiceInput, returned: ReturnedUnits, k: PaymentClass): InvoicePart {
   const left: InvoicePartLine[] = [];
   for (const l of inv.lines) {
     const units = l.units - (returned.get(l.order_item_id) ?? 0);
@@ -205,7 +270,7 @@ const minus0 = (a: number, b: number): number => Math.max(0, a - b);
 
 function taxDiff(before: readonly InvoicePartLineTax[], after: readonly InvoicePartLineTax[]): InvoicePartLineTax[] {
   return before.map((t) => {
-    const a = after.find((x) => x.tax_code === t.tax_code && x.payment_class === t.payment_class);
+    const a = after.find((x) => x.tax_code === t.tax_code && x.payment_class === t.payment_class && x.rate_bp === t.rate_bp); // DB-2 (3): one row per rate group
     return { ...t, base_minor: t.base_minor - (a?.base_minor ?? 0), tax_minor: minus0(t.tax_minor, a?.tax_minor ?? 0) };
   });
 }
@@ -239,7 +304,7 @@ export function returnedPart(inv: ReturnInvoiceInput, prior: ReturnedUnits, now:
       ? null
       : { amount_minor: scAmount, tax_profile_id: before.service_charge.tax_profile_id, taxes: taxDiff(before.service_charge.taxes, after.service_charge?.taxes ?? []) };
   const taxes = before.taxes.map((t) => {
-    const a = after.taxes.find((x) => x.tax_profile_id === t.tax_profile_id && x.tax_code === t.tax_code && x.payment_class === t.payment_class);
+    const a = after.taxes.find((x) => x.tax_profile_id === t.tax_profile_id && x.tax_code === t.tax_code && x.payment_class === t.payment_class && x.rate_bp === t.rate_bp);
     return { ...t, base_minor: t.base_minor - (a?.base_minor ?? 0), tax_minor: minus0(t.tax_minor, a?.tax_minor ?? 0) };
   });
   return {

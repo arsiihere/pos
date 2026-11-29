@@ -169,12 +169,12 @@ describe('[05 v1.0.41 DB-13, #65af] the pre-check: block_reasons from the bill v
       const v = await get<BillView>(cashier, 'bill', { order_id });
       return v.data.blocks.map((b) => b.reason).filter((r) => r === 'void_pending' || r === 'weight_pending' || r === 'tax_unresolved');
     };
-    // this lane's fixtures carry no DB-2 mode rate yet, so every row also reads mode_tax_not_set (see deskReadiness)
-    expect(reasons(w.order_id)).toEqual([...(await viewReasons(w.order_id)), 'mode_tax_not_set']);
+    // ⚠️ at merge: the shared fixture gives every mode its DB-2 rate (DB-24), so no row reads mode_tax_not_set
+    expect(reasons(w.order_id)).toEqual(await viewReasons(w.order_id));
     expect(reasons(w.order_id)).toContain('weight_pending');
-    expect(reasons(t.order_id)).toEqual([...(await viewReasons(t.order_id)), 'mode_tax_not_set']);
+    expect(reasons(t.order_id)).toEqual(await viewReasons(t.order_id));
     expect(reasons(t.order_id)).toContain('void_pending');
-    expect(reasons(plain)).toEqual(['mode_tax_not_set']);
+    expect(reasons(plain)).toEqual([]);
     expect(await handlerStatements(cashier, 'open-bills', {})).toBe(3);
   });
 
@@ -196,7 +196,8 @@ describe('[05 v1.0.41 DB-13, #65af] the pre-check: block_reasons from the bill v
     expect(at('takeaway', null, [{ pos_id: 'POS1', name: 'token' }])).toEqual([]);
     expect(at('takeaway', 'D_DESK', [{ pos_id: 'POS1', name: 'token' }])).toEqual(['fiscal_not_ready']);
     expect(at('parking', null, [])).toEqual([]); // not fiscalized
-    const noRate = { ...billing, settings: { ...billing.settings, payment_modes: base.settings.payment_modes } };
+    // ⚠️ at merge: the shared fixture rates every mode (DB-24); take the cash mode's rate away for the no-rate case
+    const noRate = { ...billing, settings: { ...billing.settings, payment_modes: base.settings.payment_modes.map((m) => { const rest = { ...m }; delete rest.tax_rate_bp; return rest; }) } };
     expect(deskReadiness(noRate, { order_type: 'parking', device_id: null, now: 0, credentials: [] })).toEqual(['mode_tax_not_set']);
   });
 });

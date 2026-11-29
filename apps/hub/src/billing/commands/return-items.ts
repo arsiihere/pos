@@ -24,10 +24,14 @@ import {
   DomainError,
   refundsByMode,
   RETURN_REASONS,
+  refundRateParts,
   returnedPart,
   type FiscalSnapshot,
+  type RefundRatePayment,
   type ReturnInvoiceInput,
 } from '@pos/domain';
+import type { BillingSettings } from '@pos/events';
+import { effectivePattern, normalizedReference } from './payment-desk.js';
 import {
   draftOf,
   InvoiceCredited,
@@ -389,23 +393,23 @@ WHERE r.return_id = ?`;
 const MONEY_SHIFT = `SELECT ${MONEY_SHIFT_COLUMNS}`;
 
 /** DB-3: the card default approval-code pattern (the mode's own `reference_pattern` wins). */
-export const CARD_REFERENCE_PATTERN = '^[A-Z0-9]{6}$';
-
-type ModeLike = { mode_id: string; kind: string; payment_class: 'cash' | 'digital'; reference_pattern?: string };
+type ModeLike = { mode_id: string; kind: BillingSettings['payment_modes'][number]['kind']; payment_class: 'cash' | 'digital'; reference_pattern?: string; tax_rate_bp?: number };
 
 /**
- * DB-3 for a refund (DB-12 REFUND RULE "reference required"): a non-cash refund needs its reference — trimmed, upper-
- * cased on a `card` mode — matching the mode's effective pattern (its own, else the card default, else none).
+ * DB-3 for a refund (DB-12 REFUND RULE "reference required"): a non-cash refund needs its reference — A1's one rule
+ * (payment-desk.ts `normalizedReference`, `effectivePattern`; ⚠️ wired at merge, was a local copy).
  */
 function refundReference(mode: ModeLike, given: string | undefined): string | null {
   if (mode.payment_class === 'cash') return null;
-  const trimmed = given?.trim() ?? '';
-  if (trimmed === '') throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
-  const reference = mode.kind === 'card' ? trimmed.toUpperCase() : trimmed;
-  const pattern = mode.reference_pattern ?? (mode.kind === 'card' ? CARD_REFERENCE_PATTERN : null);
+  const reference = normalizedReference(mode, given);
+  if (reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
+  const pattern = effectivePattern(mode);
   if (pattern !== null && !new RegExp(pattern).test(reference)) throw new DomainError('PAYMENT_REFERENCE_INVALID', { pattern });
   return reference;
 }
+
+const SPLIT_PAYMENTS = `SELECT mode_id, direction, amount_minor, tax_rate_bp FROM bill_payments
+  WHERE bill_id = ? AND split_no = ? AND removed_at IS NULL ORDER BY added_at, payment_id`;
 
 function recordReturnRefund(ctx: CommandCtx, p: RefundPayload): { events: EventDraft[]; result: RecordReturnRefundResult } {
   const staff_id = ctx.actor.staffId;
@@ -434,28 +438,36 @@ function recordReturnRefund(ctx: CommandCtx, p: RefundPayload): { events: EventD
   const events: EventDraft[] = [];
   const payments: RecordReturnRefundResult['payments'] = [];
   const refRows: Array<{ payment_id: string; reference: string }> = [];
+  // ⚠️ 05 v1.0.41 DB-34 (lead ruling 3): each refund reverses the tax of the payments it refunds — their frozen rates,
+  // oldest first (refundRateParts); spread over two rates it is one PaymentAdded per rate. The split's live payments: 1
+  const taken = (db.prepare(SPLIT_PAYMENTS).all(r.bill_id, r.split_no) as RefundRatePayment[]).slice();
   refunds.forEach((x, i) => {
     const mode = modes[i] as ModeLike;
-    const payment_id = ctx.ids.next();
     const reference = references[i] ?? null;
-    if (reference !== null) refRows.push({ payment_id, reference });
-    const payload = PaymentAddedPayload.parse({
-      payment_id,
-      bill_id: r.bill_id,
-      split_no: r.split_no,
-      mode_id: mode.mode_id,
-      payment_class: mode.payment_class,
-      direction: 'out',
-      amount_minor: x.amount_minor,
-      tendered_minor: null,
-      change_minor: null,
-      has_reference: reference !== null,
-      taken_by_staff_id: staff_id,
-      shift_id,
-      return_id: r.return_id,
-    });
-    events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: r.bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
-    payments.push({ payment_id, mode_id: mode.mode_id, amount_minor: x.amount_minor });
+    const parts = refundRateParts(taken, mode.mode_id, x.amount_minor, mode.tax_rate_bp ?? 0);
+    for (const part of parts) {
+      const payment_id = ctx.ids.next();
+      if (reference !== null) refRows.push({ payment_id, reference });
+      const payload = PaymentAddedPayload.parse({
+        payment_id,
+        bill_id: r.bill_id,
+        split_no: r.split_no,
+        mode_id: mode.mode_id,
+        payment_class: mode.payment_class,
+        direction: 'out',
+        amount_minor: part.amount_minor,
+        tendered_minor: null,
+        change_minor: null,
+        has_reference: reference !== null,
+        taken_by_staff_id: staff_id,
+        shift_id,
+        return_id: r.return_id,
+        tax_rate_bp: part.tax_rate_bp,
+      });
+      events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: r.bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
+      payments.push({ payment_id, mode_id: mode.mode_id, amount_minor: part.amount_minor });
+      taken.push({ mode_id: mode.mode_id, direction: 'out', amount_minor: part.amount_minor, tax_rate_bp: part.tax_rate_bp });
+    }
   });
   if (refRows.length > 0) {
     db.prepare(

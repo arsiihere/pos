@@ -19,7 +19,7 @@ import type { CommandCtx, CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { billingProjection } from '../../src/billing/projections/billing';
 import { createProjectionRegistry } from '../../src/projections/registry';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
@@ -334,6 +334,12 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     expect(x.credits).toEqual({ count: 1, value_minor: 168_200, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 168_200 }] });
     expect(x.net_after_credits_minor).toBe(494_200);
 
+    // ⚠️ 05 v1.0.41 DB-15 (wired at merge): the refund is a money-trail flag (manager, view-reports)
+    const mf = await hub.app.inject({ method: 'GET', url: '/queries/money-flags', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(mf.statusCode, mf.body).toBe(200);
+    const flags = (mf.json() as { data: Array<{ flag: string; bill_id: string | null; amount_minor: number | null; detail: unknown; staff_id: string | null }> }).data;
+    expect(flags.filter((f) => f.flag === 'refund')).toEqual([expect.objectContaining({ bill_id: b.bill_id, amount_minor: 168_200, detail: 'cash', staff_id: STAFF.cashier })]);
+
     // once only
     refused(await refund({ return_id }), 409, 'RETURN_REFUNDED', { return_id });
     refused(await refund({ return_id: 'NOPE' }), 404, 'RETURN_NOT_FOUND', { return_id: 'NOPE' });
@@ -406,13 +412,32 @@ describe('[05 v1.0.41 DB-12 #65ab, REFUND RULE] a card bill refunds by card with
     expect(expectedCash()).toBe(drawer); // a card reversal never touches the drawer
   });
 
-  it('card Rs 2,000 + cash Rs 4,624 (mixed, taxed as cash): the Rs 1,682 credit apportioned by mode; one PaymentAdded out per mode', async () => {
+  it('[05 #65au] DB-34: the card rate changed after the payment → the refund takes the ORIGINAL payment\'s 5 %, never today\'s 4 %', async () => {
     await start();
-    const b = await closedT7([['card', 200_000], ['cash', 462_400]]);
+    const b = await closedT7([['card', 599_600]]);
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
+    const cfg = branchConfig()!;
+    swapBranchConfig({ config: { ...cfg, billing: { ...cfg.billing!, payment_modes: cfg.billing!.payment_modes.map((m) => (m.mode_id === 'card' ? { ...m, tax_rate_bp: 400 } : m)) } }, snapshotHash: 'f'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
+    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }));
+    const outs = ofType(r, 'PaymentAdded').map((e) => e.payload);
+    expect(outs.map((o) => [o['mode_id'], o['direction'], o['amount_minor'], o['tax_rate_bp']])).toEqual([['card', 'out', 152_300, 500]]);
+    expect(one('SELECT tax_rate_bp FROM bill_payments WHERE payment_id = ?', outs[0]!['payment_id'])).toBe(500);
+  });
+
+  it('card Rs 2,000 + cash Rs 4,415 (mixed, pro rata — DB-2 (3)): the credit from the invoice\'s own group weights, apportioned by mode; one PaymentAdded out per mode', async () => {
+    await start();
+    // ⚠️ 05 v1.0.41 DB-2 (3) × DB-12 (lead, at merge): after card Rs 2,000 the cash due is Rs 6,624 × (1 − 2,000 / 5,996) = Rs 4,414.50 → Rs 4,415
+    const b = await closedT7([['card', 200_000], ['cash', 441_500]]);
+    // what is left after 1 Paye: Rs 4,260 net → card group at 5 % Rs 4,473, cash group at 16 % Rs 4,941.60 → Rs 4,942,
+    // summed by the invoice's own weights (each group's base of its tax row), half up once
+    const w = new Map((hub.deps.db.prepare('SELECT payment_class, base_minor FROM invoice_taxes WHERE invoice_id = ?').all(b.invoice_id) as Array<{ payment_class: string; base_minor: number }>).map((r) => [r.payment_class, BigInt(r.base_minor)]));
+    const W = w.get('digital')! + w.get('cash')!;
+    const after = Number((2n * (w.get('digital')! * 447_300n + w.get('cash')! * 494_200n) + W) / (2n * W));
+    const credit = 641_500 - after;
     const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
-    const [card, cash] = apportionMinor(168_200, [200_000, 462_400]);
-    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: 168_200, refunds: [{ mode_id: 'card', amount_minor: card }, { mode_id: 'cash', amount_minor: cash }] });
-    expect(card! + cash!).toBe(168_200);
+    const [card, cash] = apportionMinor(credit, [200_000, 441_500]);
+    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: credit, refunds: [{ mode_id: 'card', amount_minor: card }, { mode_id: 'cash', amount_minor: cash }] });
+    expect(card! + cash!).toBe(credit);
     const drawer = expectedCash();
     const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }));
     expect(ofType(r, 'PaymentAdded').map((e) => [e.payload['mode_id'], e.payload['amount_minor'], e.payload['direction']])).toEqual([

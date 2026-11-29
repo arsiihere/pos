@@ -153,7 +153,7 @@ describe('[05 v1.0.41 DB-15 #65ai] payment_removed, large_tender, many_reopens',
 });
 
 describe('[05 v1.0.41 DB-15] the query', () => {
-  it('≤ 5 statements whatever the rows (3 today: acts, tenders, names); another date → []; view-reports only', async () => {
+  it('≤ 5 statements whatever the rows (4: acts, tenders, names, refunds — DB-15 wired at merge); another date → []; view-reports only', async () => {
     await start();
     const { bill_id } = await openedBill();
     printCheck(bill_id);
@@ -165,7 +165,7 @@ describe('[05 v1.0.41 DB-15] the query', () => {
     const r = await flags(manager);
     expect(r.data.length).toBe(3);
     expect(counter.count).toBeLessThanOrEqual(5);
-    expect(counter.count).toBe(3);
+    expect(counter.count).toBe(4);
     const day = hub.deps.db.prepare('SELECT business_date FROM billing_day').pluck().get() as string;
     expect((await flags(manager, { business_date: day })).data).toHaveLength(3);
     expect((await flags(manager, { business_date: '2001-01-01' })).data).toEqual([]);

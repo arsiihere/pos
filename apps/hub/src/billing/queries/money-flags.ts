@@ -12,7 +12,7 @@
 //                     TENDER_FLAG_MULTIPLE × amount; amount_minor = the cash given
 //   payment_removed — every PaymentRemoved of the day; detail = its mode id
 //   refund          — every DB-12 refund: lane D2's ItemsReturned money-out rows (`refundFlags` below, wired at merge)
-// Statements: the acts (1), the tenders (1), the staff names (1), the refunds (0 here, 1 once wired): ≤ 5.
+// Statements: the acts (1), the tenders (1), the staff names (1), the refunds (1): 4, ≤ 5.
 // Rows carry ids, codes, amounts and the lock-safe bill identifier; never a reference, note, buyer or phone.
 import { DomainError, MANY_REOPENS, TENDER_FLAG_MULTIPLE, type AfterPrintAct, type MoneyFlag } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
@@ -129,15 +129,33 @@ interface IdentFacts {
 
 /**
  * DB-12 refunds (`flag: 'refund'`): lane D2's `ItemsReturned` money goes out as `PaymentAdded { direction: 'out',
- * return_id }` (`bill_payments.return_id`). That column is not in this lane's schema, so this is the seam the lead
- * wires at merge with ONE statement (the day's `bill_payments` rows with `direction = 'out' AND return_id IS NOT NULL`,
- * in the window above): `{ flag: 'refund', at: added_at, bill_id, identifier, staff_id: taken_by_staff_id,
- * amount_minor, detail: mode_id }`. Until then: no rows, 0 statements.
+ * return_id }` (`bill_payments.return_id`, 0031): ONE statement over the day's `payment_added` audit rows whose payment is
+ * such an `out`: `{ flag: 'refund', at, bill_id, identifier, staff_id: taken_by_staff_id, amount_minor, detail: mode_id }`.
  */
-export function refundFlags(db: Database.Database, day: string): Array<Omit<MoneyFlagRow, 'staff_name'>> {
-  void db; // LEAD MERGE (lane D2 ItemsReturned): one statement over bill_payments.return_id in `day`'s window
-  void day;
-  return [];
+const REFUNDS = `
+WITH ${WINDOW}
+SELECT a.seq, a.recorded_at, p.taken_by_staff_id, p.bill_id, p.amount_minor, p.mode_id, ${IDENT_COLUMNS}
+FROM audit_entries a
+JOIN bill_payments p ON p.payment_id = json_extract(a.detail_json, '$.payment_id')
+LEFT JOIN bills b ON b.bill_id = p.bill_id
+${IDENT_JOINS}
+WHERE a.action = 'payment_added' AND ${IN_WINDOW}
+  AND p.direction = 'out' AND p.return_id IS NOT NULL
+ORDER BY a.seq`;
+
+interface RefundRow extends IdentFacts {
+  seq: number;
+  recorded_at: number;
+  taken_by_staff_id: string;
+  bill_id: string;
+  amount_minor: number;
+  mode_id: string;
+}
+
+/** ⚠️ 05 v1.0.41 DB-15 wiring (lead, at merge): the day's DB-12 refund payments, 1 statement. */
+export function refundFlags(db: Database.Database, day: string, config: BranchConfig): Array<Omit<MoneyFlagRow, 'staff_name'> & { seq: number }> {
+  const rows = db.prepare(REFUNDS).all({ day }) as RefundRow[];
+  return rows.map((r) => ({ seq: r.seq, flag: 'refund', at: r.recorded_at, bill_id: r.bill_id, identifier: identifierOf(r, config, day), staff_id: r.taken_by_staff_id, amount_minor: r.amount_minor, detail: r.mode_id }));
 }
 
 // ------------------------------------------------------------------------------------------------ the query
@@ -173,7 +191,7 @@ export function moneyFlags(db: Database.Database, config: BranchConfig, day: str
   const max_change_minor = LARGEST_NOTE_MAJOR * 10 ** billing.jurisdiction.currency_exponent;
   const acts = db.prepare(ACTS).all({ day }) as ActRow[]; // 1
   const tenders = db.prepare(TENDERS).all({ day, max_change_minor, multiple: TENDER_FLAG_MULTIPLE }) as TenderRow[]; // 2
-  const refunds = refundFlags(db, day); // 0 (the lead's one statement at merge)
+  const refunds = refundFlags(db, day, config); // 3
 
   const rows: Array<Omit<MoneyFlagRow, 'staff_name'> & { seq: number }> = [];
   const reopens = new Map<string, { count: number; at: number; seq: number }>();
@@ -197,7 +215,7 @@ export function moneyFlags(db: Database.Database, config: BranchConfig, day: str
     const detail = t.tendered_minor - t.amount_minor > max_change_minor ? 'change_over_largest_note' : 'tender_multiple';
     rows.push({ seq: t.seq, flag: 'large_tender', at: t.recorded_at, bill_id: t.bill_id, identifier: identifierOf(t, config, day), staff_id: t.taken_by_staff_id, amount_minor: t.tendered_minor, detail });
   }
-  for (const r of refunds) rows.push({ ...r, seq: Number.MAX_SAFE_INTEGER });
+  for (const r of refunds) rows.push(r);
 
   const order: readonly MoneyFlag[] = ['after_print', 'many_reopens', 'large_tender', 'payment_removed', 'refund'];
   rows.sort((x, y) => x.at - y.at || x.seq - y.seq || order.indexOf(x.flag) - order.indexOf(y.flag));
