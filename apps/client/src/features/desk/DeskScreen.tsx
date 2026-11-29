@@ -102,6 +102,8 @@ export function DeskScreen(p: DeskScreenProps) {
   const [seg, setSeg] = useState<RailSeg>('pay');
   const [q, setQ] = useState('');
   const [selKey, setSelKey] = useState<string | null>(null);
+  // the ref the bill was opened with (seating / key / bill): commands on a bill with no id yet send it as it came
+  const [openRefState, setOpenRef] = useState<BillRef | null>(null);
   const [bill, setBill] = useState<DeskBill | null>(null);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [method, setMethod] = useState<DeskMethod | null>(null);
@@ -227,6 +229,7 @@ export function DeskScreen(p: DeskScreenProps) {
       const r = await data.bill(ref);
       if (!r.ok) return;
       setSelKey(key);
+      setOpenRef(ref);
       setBill(r.data);
       setPaidRow(null);
       setOpenedAt(p.now());
@@ -236,11 +239,14 @@ export function DeskScreen(p: DeskScreenProps) {
     },
     [data, p],
   );
+  /** §6 bill_ref of the open bill: its id once it has one, else the ref it was opened with (a takeaway / parking key
+   *  is an `order_id`, never a seating) */
+  const refNow = (b: DeskBill): BillRef => (b.bill_id !== null ? { bill_id: b.bill_id } : (openRefState ?? { bill_id: '' }));
   const reread = useCallback(async () => {
     if (bill === null) return;
-    const r = await data.bill(bill.bill_id !== null ? { bill_id: bill.bill_id } : { seating_id: selKey ?? '' });
+    const r = await data.bill(refNow(bill));
     if (r.ok) setBill(r.data);
-  }, [bill, data, selKey]);
+  }, [bill, data, selKey, openRefState]);
   // a deep link opens its bill once per ref (the ref object may be new on every render)
   const openKey = p.openRef ? JSON.stringify(p.openRef) : null;
   useEffect(() => {
@@ -291,7 +297,7 @@ export function DeskScreen(p: DeskScreenProps) {
       const w = wallet ?? wallets[0]?.mode_id ?? null;
       setWallet(w);
       const wm = wallets.find((x) => x.mode_id === w);
-      if (wm) data.showPayQr({ bill_ref: refOf({ bill_id: bill.bill_id, seating_id: selKey, order_id: null }), mode_id: wm.mode_id, amount_minor: dueAt(bill, wm) ?? 0 });
+      if (wm) data.showPayQr({ bill_ref: refNow(bill), mode_id: wm.mode_id, amount_minor: dueAt(bill, wm) ?? 0 });
     } else data.showPayQr(null);
   };
 
@@ -311,7 +317,7 @@ export function DeskScreen(p: DeskScreenProps) {
   // D-2: the bill steps aside into "Waiting for a manager", the next bill opens, a toast offers it back
   const doDiscount = async (a: DiscountAsk) => {
     if (p.flows === undefined || bill === null) return;
-    const ref = bill.bill_id !== null ? { bill_id: bill.bill_id } : refOf({ bill_id: null, seating_id: selKey, order_id: null });
+    const ref = refNow(bill);
     setFlowBusy(true);
     const r = await data.applyDiscount({ bill_ref: ref, ...a });
     setFlowBusy(false);
@@ -449,7 +455,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setFlow(null);
   };
   // DU-18: payments on a part-paid bill — Undo (own cash < 2 min), otherwise a manager (DG-5)
-  const curRef = (): BillRef | null => (bill === null ? null : bill.bill_id !== null ? { bill_id: bill.bill_id } : refOf({ bill_id: null, seating_id: selKey, order_id: null }));
+  const curRef = (): BillRef | null => (bill === null ? null : refNow(bill));
   const undoPayment = async (x: FlowPayment, reason: 'other' | 'wrong_amount' = 'other') => {
     const r = await data.removePayment({ payment_id: x.payment_id, reason_code: reason });
     if (!r.ok) return setErr(errText(r.error));
@@ -629,7 +635,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (bill === null || methodMode === null || sending || whyKey !== null || blockPaid) return;
     const split = openSplit(bill);
     if (split === null) return;
-    const ref: BillRef = bill.bill_id !== null ? { bill_id: bill.bill_id } : refOf({ bill_id: null, seating_id: selKey, order_id: null });
+    const ref: BillRef = refNow(bill);
     if (method === 'cash' && (gave === null || gave < due)) return;
     if (method === 'card' && !referenceOk(methodMode, code)) return;
     if (method === 'qr' && reference.trim() === '') return;
@@ -1048,7 +1054,7 @@ export function DeskScreen(p: DeskScreenProps) {
         onWallet={(id) => {
           setWallet(id);
           const wm = wallets.find((x) => x.mode_id === id);
-          if (wm && bill) data.showPayQr({ bill_ref: bill.bill_id !== null ? { bill_id: bill.bill_id } : { seating_id: selKey ?? '' }, mode_id: id, amount_minor: dueAt(bill, wm) ?? 0 });
+          if (wm && bill) data.showPayQr({ bill_ref: refNow(bill), mode_id: id, amount_minor: dueAt(bill, wm) ?? 0 });
         }}
         onPaid={() => void pay()}
       />
@@ -1131,7 +1137,7 @@ export function DeskScreen(p: DeskScreenProps) {
           offline || done !== null || paidRow !== null
             ? null
             : async (on) => {
-                const r = await data.setServiceCharge({ bill_ref: bill.bill_id !== null ? { bill_id: bill.bill_id } : { seating_id: selKey ?? '' }, on });
+                const r = await data.setServiceCharge({ bill_ref: refNow(bill), on });
                 if (r.ok) {
                   void reread();
                   if (on) {
@@ -1146,7 +1152,7 @@ export function DeskScreen(p: DeskScreenProps) {
               }
         }
         onAct={(a) => {
-          if (a === 'check') void data.printCheckBill({ bill_ref: bill.bill_id !== null ? { bill_id: bill.bill_id } : { seating_id: selKey ?? '' } });
+          if (a === 'check') void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
           else actOn(a);
         }}
       />

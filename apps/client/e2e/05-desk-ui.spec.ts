@@ -40,12 +40,17 @@ for (const lang of LANGS) {
       await shiftOpen(page, lang);
       const { order_id, token } = await payLater(page, lang, run.items.main.name);
 
-      // SH-1: the Cash desk tab counts the bills waiting (shown on the other tabs)
-      await takeawayTab(page);
-      await expect(page.locator('header.top nav.tabs-top a', { hasText: tr(lang, 'alerts.screen.cashier') }).locator('.tk-count')).toBeVisible({ timeout: 15_000 });
-
       await toDesk(page);
       await expect(deskRow(page, token)).toBeVisible({ timeout: 15_000 });
+      // a pay-later token not asked for yet is "still eating"; its check bill (DB-13 asked_at) puts it in Waiting to pay
+      await deskRow(page, token).click();
+      await page.locator('.dk-acts .tk-btn').nth(2).click();
+      await expect(page.locator('.dk-tok-check, .dk-bh__m')).toContainText(/\d/, { timeout: 15_000 });
+      // SH-1: the Cash desk tab counts the bills waiting, shown on the other tabs
+      await takeawayTab(page);
+      await expect(page.locator('header.top nav.tabs-top a', { hasText: tr(lang, 'alerts.screen.cashier') }).locator('.tk-count')).toBeVisible({ timeout: 15_000 });
+      await toDesk(page);
+      await page.keyboard.press('Escape');
       // DU-3 / DU-14: digits type into search, Enter opens the top match
       for (const ch of token) await page.keyboard.press(ch);
       await expect(page.locator('[data-q]')).toHaveText(token);
