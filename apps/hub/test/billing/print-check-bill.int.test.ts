@@ -2,7 +2,7 @@
 // 05-plan §3 row 11): #58, #59 (extended: the command half; the Doc half is 4a / 4b's), #6b (print half). Real events
 // through the hub's writer, the real `billing` fold, the command over HTTP as the client sends it, 03c's real
 // print_config fold for printers and bill routes (P-1), and the check bill read back from 03c's `print_jobs` payload.
-import { formatMinor, renderText, type Doc } from '@pos/domain';
+import { billCodeOf, formatMoney, renderText, type Doc } from '@pos/domain';
 import { BillRouteSet, BillSplitsSet, DiscountApplied, parseEvent, PaymentAdded, PrinterSaved, SnapshotBillingSchema, rateBpRates, type BranchConfig, type EventDef, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
@@ -177,13 +177,14 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     const job = jobs()[0]!;
     expect((JSON.parse(job.payload) as { kind_label?: string }).kind_label).toBe('Check bill');
     const text = textOf(job);
-    expect(text).toContain('PROVISIONAL - NOT A TAX INVOICE');
-    expect(text).toContain('Total if paid in cash');
-    expect(text).toContain('Total if paid by card');
-    expect(text).not.toMatch(/FISCAL/);
+    // ⚠️ 03c v1.0.17 SL-6 (05 v1.0.41 DB-17, DB-14): the inverse CHECK BILL bar, the totals by method, the bill code QR
+    expect(text).toContain('CHECK BILL - NOT A RECEIPT');
+    expect(text).toMatch(/^CASH +Rs [\d,]+$/m);
+    expect(text).toMatch(/^By card \(tax 5%\) +Rs [\d,]+$/m);
+    expect(text).not.toMatch(/NUMBER/);
     expect(text).not.toMatch(/-S\d{6}/); // no invoice ref
     const doc = (JSON.parse(job.payload) as { doc: Doc }).doc;
-    expect(doc.blocks.some((b) => 'qr' in b)).toBe(false);
+    expect(doc.blocks.filter((b) => 'qr' in b)).toEqual([{ qr: billCodeOf({ seating_id: s.seating_id }) }]);
     expect(doc.width_cols).toBe(48);
     expect((r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor).toBe(view.totals_default.total_minor);
     expect(view.check_printed_at).toBe(hub.clock.branchNow());
@@ -390,14 +391,14 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
     expect(r.events.map((e) => e.event_type)).toEqual(['BillRequested']); // the fold writes no event
     const [job] = jobs();
     expect(job!.printer_id).toBe(P.zone);
-    expect(textOf(job!)).toContain('PROVISIONAL - NOT A TAX INVOICE');
+    expect(textOf(job!)).toContain('CHECK BILL - NOT A RECEIPT'); // ⚠️ SL-6
     expect(billJobs()).toEqual([{ job_id: job!.job_id, bill_id: null, doc_kind: 'check', ref_id: s.seating_id, created_at: expect.any(Number) }]);
     expect(db().prepare('SELECT COUNT(*) FROM alerts').pluck().get()).toBe(alertsBefore);
     expect(db().prepare('SELECT COUNT(*) FROM bills').pluck().get()).toBe(0); // ensure-bill is not possible in a fold
     // the projected bill's total, as the bill view computes it
     const view = await billView({ seating_id: s.seating_id });
     const cash = view.totals_default.total_minor;
-    expect(textOf(job!)).toContain((cash / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    expect(textOf(job!)).toContain(`Rs ${formatMoney(cash, 2)}`); // ⚠️ SL-4: whole rupees
     expect(view.prints).toEqual([expect.objectContaining({ job_id: job!.job_id, doc_kind: 'check', state: 'waiting' })]);
   });
 
@@ -661,9 +662,10 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
     expect(r.result).toMatchObject({ due_minor: due, totals_default: { total_minor: gross } });
     const text = textOf(jobs().at(-1)!);
     const amount = (label: string) => text.split('\n').find((l) => l.startsWith(label))?.slice(label.length).trim();
-    expect(amount('Total if paid in cash')).toBe(formatMinor(gross, 2));
-    expect(amount('Already paid')).toBe(formatMinor(1_000, 2));
-    expect(amount('Remaining payable')).toBe(formatMinor(due, 2));
+    // ⚠️ SL-6: CASH 2×2 is the total; whole rupees
+    expect(amount('CASH')).toBe(`Rs ${formatMoney(gross, 2)}`);
+    expect(amount('Already paid')).toBe(formatMoney(1_000, 2));
+    expect(amount('Remaining payable')).toBe(`Rs ${formatMoney(due, 2)}`);
     expect(text).not.toContain('Gross total');
   });
 
@@ -677,12 +679,12 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
     expect(view.prices_include_tax).toBe(true);
     const t = view.totals_default;
     const lines = textOf(jobs()[0]!).split('\n');
-    const scTax = lines.find((l) => l.startsWith('Sales tax 16% cash on service charge'));
+    const scTax = lines.find((l) => l.startsWith('Sales tax 16% (cash) on service charge'));
     expect(scTax).toBeDefined();
     const amount = (l: string) => Math.round(Number(l.trim().split(/\s+/).pop()!.replace(/,/g, '')) * 100);
     // the charge's own tax: half-up of the charge at 16 % (the charge is never tax-inclusive, §3.5 (4))
     expect(amount(scTax!)).toBe(Math.floor((t.service_charge_minor * 1_600 + 5_000) / 10_000));
-    expect(lines).toContain('Tax included in prices');
+    expect(lines.some((l) => l.startsWith('incl. sales tax 16% (cash)'))).toBe(true); // ⚠️ SL-4: the incl. memo
     expect((r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor).toBe(t.total_minor);
   });
 });

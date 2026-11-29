@@ -2870,6 +2870,7 @@ export const en = {
   'printers.status.unknown': 'Status unknown',
   'printers.no_status': "This printer doesn't report status",
   'printers.usb_note': "USB printers can't tell the hub when they run out of paper. LAN printers with status are recommended.",
+  'printers.top_margin_help': "Blank paper above the first line? Turn on the printer's top-margin reduction (auto back-feed) once in its setup tool. Epson: memory switch 'paper reduction: upper margin'. The test print shows what is left.",
   'printers.waiting': '{n} waiting',
   'printers.suspect': '{n} may not have printed — they reprint by themselves when the printer is ready',
   'printers.last_printed': 'last printed {time}',

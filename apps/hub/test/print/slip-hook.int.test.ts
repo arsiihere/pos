@@ -61,17 +61,17 @@ function run(input: SubmitSlipInput): { result: ReturnType<typeof queueTakeawayS
 }
 
 describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
-  it('[03c #65] a root prints in the caller\'s transaction: 3 statements; the Ready line from the submit\'s groups; the job\'s order_id = the order', () => {
+  it('[03c #65] a root prints in the caller\'s transaction: 4 statements (SL-7); the Ready line from the submit\'s groups; the job\'s order_id = the order', () => {
     routeDefault();
     const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
     const input = inputOf(order_id);
     const { result, statements } = run(input);
     expect(result).toMatchObject({ printed: true, skipped: null });
-    expect(statements).toBe(3);
+    expect(statements).toBe(4); // ⚠️ 03c v1.0.17 SL-7: + the token read (customer first name, items, total)
     const [job] = slips();
     expect(job!.order_id).toBe(order_id);
     const texts = (JSON.parse(job!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text);
-    expect(texts).toContain(`Ready around ${clock12(input.groups[0]!.promise_ms, hubTime(hub.clock).utc_offset_ms)}`);
+    expect(texts).toContain(`Ready ~${clock12(input.groups[0]!.promise_ms, hubTime(hub.clock).utc_offset_ms)}`);
     expect(texts[0]).not.toBe('REPRINT');
   });
 
@@ -82,7 +82,7 @@ describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
     const pickup = now + 3_600_000;
     run(inputOf(order_id, { pickup_at_ms: pickup, groups: [{ target_land_ms: pickup, promise_ms: pickup + 60_000 }] }));
     const texts = (JSON.parse(slips()[0]!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text);
-    expect(texts).toContain(`Ready around ${clock12(pickup, hubTime(hub.clock).utc_offset_ms)}`);
+    expect(texts).toContain(`Ready ~${clock12(pickup, hubTime(hub.clock).utc_offset_ms)}`);
   });
 
   it('[03c #65] queued 60 s before acceptance → prints; 180 s → replay_late (the window is TAKEAWAY_SLIP_REPLAY_MS = 120 000)', () => {

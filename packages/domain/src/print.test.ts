@@ -9,6 +9,10 @@ describe('[03c §3.6] Doc type', () => {
     expectTypeOf<Extract<DocBlock, { text: string }>>().toEqualTypeOf<{
       text: string;
       size?: 1 | 2;
+      // ⚠️ 03c v1.0.17 SL-3: independent width / height (1 – 8) and the inverse bar
+      w?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+      h?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+      inverse?: boolean;
       bold?: boolean;
       align?: 'left' | 'center' | 'right';
     }>();

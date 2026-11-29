@@ -188,7 +188,7 @@ function printCreditNote(db: Database.Database, event: PosEvent, hub: HubConfig 
       ? null
       : { type_label: types.find((t) => t.type === row.buyer_type)?.label ?? row.buyer_type, last4: row.buyer_last4.slice(-4) };
   const doc = buildCreditNoteDoc(
-    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), is_reprint: false, cashier_name: row.cashier_name }, // Q-3: the last 4
+    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name }, // Q-3: the last 4
     {
       width_cols: printer.paper_width_mm === 58 ? 32 : 48,
       currency_exponent: currencyExponent(invoice.currency_code),

@@ -456,13 +456,14 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     const job_id = (r.result!['receipt'] as { job_id: string }).job_id;
     expect(db().prepare('SELECT job_id, bill_id, doc_kind, ref_id FROM bill_print_jobs').all()).toEqual([{ job_id, bill_id, doc_kind: 'receipt', ref_id: r.result!['invoice_id'] }]);
     const lines = docText(jobDoc(job_id)).split('\n');
-    expect(lines).toContain(row48('Subtotal', '1,260.00'));
-    expect(lines).toContain(row48('Sales tax 16% cash', '201.60'));
-    expect(lines).toContain(row48('Rounding adjustment', '0.40'));
-    expect(lines).toContain(row48('TOTAL PKR', '1,462.00'));
-    expect(lines).toContain(row48('Cash', '1,462.00'));
-    expect(lines).toContain(row48('Change', '38.00'));
-    expect(lines.join('\n')).not.toMatch(/fiscal/i);
+    // ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4: Items, the tax row with its method, Rounding, TOTAL 2×2, Cash given / Change
+    expect(lines).toContain(row48('Items', '1,260'));
+    expect(lines).toContain(row48('Sales tax 16% (cash)', '201.60'));
+    expect(lines).toContain(row48('Rounding', '+0.40'));
+    expect(lines).toContain(`TOTAL${' '.repeat(11)}Rs 1,462`); // 2×2: 24 characters on 80 mm
+    expect(lines).toContain(row48('Cash given', '1,500'));
+    expect(lines).toContain(row48('Change', '38'));
+    expect(lines.join('\n')).not.toMatch(/fiscal|NUMBER/i);
     expect(jobDoc(job_id).blocks).toContainEqual({ drawer: true }); // a cash payment opens the drawer (§3.16)
 
     // the bill view after: the split closed with its invoice
@@ -855,7 +856,7 @@ describe('[05 §3.15, R-46, #69] CloseSplit — the fiscal snapshot and the outb
     expect(inv.fiscal).toMatchObject({ adapter_key: 'FAKE', pos_id: 'POS-1', required: true, seller_registrations: [{ code: 'NTN', number: '1234567' }], payment_codes: [{ authority_code: '2' }] });
     expect(db().prepare('SELECT adapter_key, pos_id, state, jurisdiction_id FROM fiscal_outbox').all()).toEqual([{ adapter_key: 'FAKE', pos_id: 'POS-1', state: 'pending', jurisdiction_id: 'TEST-J' }]);
     const text = docText(jobDoc((r.result!['receipt'] as { job_id: string }).job_id));
-    expect(text).toContain('FISCAL NUMBER PENDING');
+    expect(text).toContain('FAKE NUMBER PENDING'); // ⚠️ SL-4: the inverse PENDING bar
     expect(text).toContain('AC1-S000001');
   });
 
@@ -1121,7 +1122,7 @@ describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change afte
     const first = await close(cashier.who, { bill_ref, split_no: 1, expected_total_minor: t1 });
     expect(first.status, JSON.stringify(first.error)).toBe(200);
     const firstLines = docText(jobDoc((first.result!['receipt'] as { job_id: string }).job_id)).split('\n');
-    expect(firstLines).toContain(row48('Change', '180.00')); // a never-reopened bill: every cash payment, as before
+    expect(firstLines).toContain(row48('Change', '180')); // a never-reopened bill: every cash payment, as before (SL-4: whole rupees)
     const bill_id = billIdOf(s.seating_id);
 
     const manager = signIn(hub, STAFF.manager);
@@ -1137,8 +1138,8 @@ describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change afte
 
     // R-92: the re-close receipt prints the change due now, the close result's figure
     const secondLines = docText(jobDoc((second.result!['receipt'] as { job_id: string }).job_id)).split('\n');
-    expect(secondLines).toContain(row48('Change', '16.00'));
-    expect(secondLines).not.toContain(row48('Change', '196.00'));
+    expect(secondLines).toContain(row48('Change', '16'));
+    expect(secondLines).not.toContain(row48('Change', '196'));
 
     // a later Reprint of that invoice prints the same figure; a Reprint of the first (credited) invoice prints what it printed
     const reprint = async (invoice_id: unknown): Promise<string[]> => {
@@ -1146,8 +1147,8 @@ describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change afte
       expect(r.status, JSON.stringify(r.error)).toBe(200);
       return docText(jobDoc((r.result as { job_id: string }).job_id)).split('\n');
     };
-    expect(await reprint(second.result!['invoice_id'])).toContain(row48('Change', '16.00'));
-    expect(await reprint(first.result!['invoice_id'])).toContain(row48('Change', '180.00'));
+    expect(await reprint(second.result!['invoice_id'])).toContain(row48('Change', '16'));
+    expect(await reprint(first.result!['invoice_id'])).toContain(row48('Change', '180'));
   });
 });
 
@@ -1212,15 +1213,18 @@ describe('[05 v1.0.33 §6.29, §3.16, #93, #94] split lines on the invoice and t
     // #94: the receipt prints the parts as the unsplit line
     const text = (r: Reply) => docText(jobDoc((r.result!['receipt'] as { job_id: string }).job_id)).split('\n');
     const ts = text(rs);
-    expect(ts.filter((l) => l.startsWith('Naan'))).toEqual([row48('Naan', '150.00')]);
-    expect(ts).toContain('  5 x 30.00');
+    // ⚠️ SL-4: one row with the units in front, no unit-price line
+    expect(ts.filter((l) => l.includes('Naan'))).toEqual([row48(' 5 Naan', '150')]);
     const tw = text(rw);
-    const at = (t: string[]) => t.indexOf(row48('Naan', '150.00'));
+    const at = (t: string[]) => t.indexOf(row48(' 5 Naan', '150'));
     expect(ts.slice(at(ts), at(ts) + 2)).toEqual(tw.slice(at(tw), at(tw) + 2));
   });
 });
 
-describe('[05 v1.0.33 §3.16, #97] customer ready times on the takeaway receipt (STAB-5)', () => {
+// ⚠️ Changed by 03c v1.0.17 SL-4 / 05 v1.0.41 DB-17 (owner 2026-11-29 DESK-BUILD, R14; README P7): no per-item ready
+// times on the receipt — one "Ready ~time - show this at pickup" in the takeaway token block (TOKEN n - PAID), the
+// latest of the lines' times; parking and dine-in receipts print none.
+describe('[05 v1.0.33 §3.16, #97; SL-4] the ready time on the takeaway receipt (STAB-5)', () => {
   const T12 = /~\d{1,2}:\d\d [AP]M/.source;
   const parts = (prefix: string, n: number, serve_mode: 'sync' | 'immediate') =>
     Array.from({ length: n }, (_, i) => ({ order_item_id: i === 0 ? prefix : `${prefix}-p${i + 1}`, item_id: FX.piece, item: { part_of: prefix, serve_mode } }));
@@ -1238,32 +1242,37 @@ describe('[05 v1.0.33 §3.16, #97] customer ready times on the takeaway receipt 
     swapBranchConfig({ ...cur, config: { ...cur.config, engine_settings: { ...cur.config.engine_settings, show_part_times_to_customers: on } } });
   };
 
-  it('[05 #97] an as-ready karahi ×5 on a capacity-4 station → "Chicken Karahi: 4 ready ~… · 1 ready ~…"', async () => {
+  const ONE = new RegExp(`^Ready ${T12} - show this at pickup$`);
+
+  it('[05 #97, SL-4] an as-ready karahi ×5 on a capacity-4 station → one "Ready ~…" (the latest) in the token block', async () => {
     await start();
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: parts('KR', 5, 'immediate') });
-    expect(timeLines(await receiptLines(order_id))).toEqual([expect.stringMatching(new RegExp(`^Chicken Karahi: 4 ready ${T12} · 1 ready ${T12}$`))]);
+    const lines = await receiptLines(order_id);
+    expect(timeLines(lines)).toEqual([expect.stringMatching(ONE)]);
+    expect(lines).toContainEqual(expect.stringMatching(/^TOKEN \d+ - PAID$/));
   });
 
-  it('[05 #97] a together order → "Ready ~…" once', async () => {
+  it('[05 #97, SL-4] a together order → "Ready ~…" once', async () => {
     await start();
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: parts('KT', 2, 'sync') });
-    expect(timeLines(await receiptLines(order_id))).toEqual([expect.stringMatching(new RegExp(`^Ready ${T12}$`))]);
+    expect(timeLines(await receiptLines(order_id))).toEqual([expect.stringMatching(ONE)]);
   });
 
-  it('[05 v1.0.34 #97b] a parking receipt prints the ready times as a takeaway one; with the setting off, none (STAB-5 Q4)', async () => {
+  it('[05 v1.0.34 #97b, SL-4] a parking receipt has no token block, so no ready time', async () => {
     await start();
     const { order_id } = appendOrder(hub, { order_type: 'parking', car_number: 'LEB 1234', placed_by: STAFF.orderTaker, lines: parts('KP', 5, 'immediate') });
-    expect(timeLines(await receiptLines(order_id))).toEqual([expect.stringMatching(new RegExp(`^Chicken Karahi: 4 ready ${T12} · 1 ready ${T12}$`))]);
-    setPartTimes(false);
-    const off = appendOrder(hub, { order_type: 'parking', car_number: 'LEB 5678', placed_by: STAFF.orderTaker, lines: parts('KQ', 2, 'immediate') });
-    expect(timeLines(await receiptLines(off.order_id))).toEqual([]);
+    const lines = await receiptLines(order_id);
+    expect(timeLines(lines)).toEqual([]);
+    expect(lines).toContainEqual(expect.stringMatching(/^PARKING LEB 1234 +/));
   });
 
-  it('[05 #97] the setting off → no time line; a dine-in receipt never prints one', async () => {
+  it('[05 #97, SL-4] the setting off → no time ("Show this at pickup"); a dine-in receipt never prints one', async () => {
     await start();
     setPartTimes(false);
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: parts('KO', 5, 'immediate') });
-    expect(timeLines(await receiptLines(order_id))).toEqual([]);
+    const off = await receiptLines(order_id);
+    expect(timeLines(off)).toEqual([]);
+    expect(off).toContain('Show this at pickup');
     setPartTimes(true);
     const t = seated([{ order_item_id: 'DI_K', item_id: FX.piece }]);
     expect(timeLines(await receiptLines(t.order_id, { seating_id: t.seating_id }))).toEqual([]);

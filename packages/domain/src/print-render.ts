@@ -93,7 +93,7 @@ export function renderText(doc: Doc, width_cols: 32 | 48): string {
     const block = 'fill' in raw ? { text: raw.last4 } : raw;
     if ('text' in block) {
       const align = block.align ?? 'left';
-      const size = block.size ?? 1;
+      const size = block.w ?? block.size ?? 1; // ⚠️ 03c v1.0.17 SL-3: the width wins over `size`
       for (const line of block.text.split(/\r?\n/).flatMap((p) => wrapText(mapText(p), Math.floor(cols / size)))) {
         const free = cols - line.length * size; // a size-2 character takes 2 printer columns
         if (align === 'right') out.push(' '.repeat(free) + line);
