@@ -1,0 +1,334 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, useSyncExternalStore } from 'react';
+import { flush, mount, type Mounted } from '../../../../test/dom';
+import { setLanguage } from '../../../i18n';
+import type { RequestView } from '../../alerts/RequestsToAnswer';
+import { createPhoneFixture, FIXTURE_PHONE_REQUESTS, type PhoneFixture } from '../data/devices-fixture';
+import { phoneRequestOf, phoneRequests } from '../data/devices-hybrid';
+import { createManagerFixture } from '../data/manager-fixture';
+import { PhoneApprovals } from './PhoneApprovals';
+import { PhoneToVerify } from './PhoneToVerify';
+
+// 05 v1.0.42 DU-25, DU-27, DU-29 (lane U4; CHANGES D-16, DG-14; frames PhoneApprove, PhoneApprovePin, PhoneVariance,
+// PhoneToVerify, PhoneApproveUrdu): the approver's own phone on the PHASE 1 fixture (frames' data, 2:04 PM PKT); the
+// answers go through today's 01d AnswerRequest sender (PIN in the pad, cleared after every reply).
+
+const PKT = 5 * 3_600_000;
+
+let m: Mounted;
+beforeEach(() => {
+  m = mount();
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+const txt = (sel: string) => $$(sel).map((e) => e.textContent);
+
+function Phone({ fx, onBack, onInbox }: { fx: PhoneFixture; onBack: () => void; onInbox: () => void }) {
+  const rows = useSyncExternalStore(fx.subscribe, fx.requests);
+  return <PhoneApprovals requests={rows} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={fx.inboxCount()} onBack={onBack} onInbox={onInbox} />;
+}
+async function phone(over: { requests?: typeof FIXTURE_PHONE_REQUESTS } = {}) {
+  const fx = createPhoneFixture(over);
+  const onBack = vi.fn();
+  const onInbox = vi.fn();
+  m.render(<Phone fx={fx} onBack={onBack} onInbox={onInbox} />);
+  await flush(4);
+  return { fx, onBack, onInbox };
+}
+const keys = async (...ks: string[]) => {
+  for (const k of ks) {
+    m.click($$('.tk-keypad button').find((b) => b.textContent === k));
+    await flush(1);
+  }
+};
+const approvePin = async () => {
+  m.click(m.button('Approve'));
+  await flush(2);
+  await keys('1', '2', '3', '4');
+  m.click($('.dk-u4-pinok'));
+  await flush(8);
+};
+
+describe('[05 v1.0.42 DU-25] PhoneApprove: the request card on the approver’s phone', () => {
+  it('top bar: Back, "Requests · 2 waiting", the tray with the inbox count', async () => {
+    const { onBack, onInbox } = await phone();
+    expect($('.dk-root--phone')).not.toBeNull();
+    expect($('.ph-top2 b')!.textContent).toBe('Requests');
+    expect($('.ph-top2 small')!.textContent).toBe('2 waiting');
+    expect($('.ph-top2 .tk-count')!.textContent).toBe('3');
+    m.click($('.ph-top2 .dk-u4-back'));
+    m.click(m.button('Inbox'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onInbox).toHaveBeenCalledTimes(1);
+  });
+
+  it('the full card: Discount · time, "Discount on Table 7", − Rs 571, bill before → after, reason · %, who asked from which device, their discounts today', async () => {
+    await phone();
+    const card = $$('.ph-b > .ph-card')[0]!;
+    expect(card.querySelector('.tk-chip')!.textContent).toBe('Discount');
+    expect(card.querySelector('.row .muted')!.textContent).toBe('2:07 PM');
+    expect(card.querySelector('h2')!.textContent).toBe('Discount on Table 7');
+    expect(card.querySelector('.ph-amt')!.textContent).toBe('− Rs 571');
+    expect(card.querySelector('.ph-amt')!.getAttribute('dir')).toBe('ltr');
+    expect([...card.querySelectorAll('.dk-kv')].map((e) => e.textContent)).toEqual([
+      'Bill Rs 6,624 → Rs 5,961',
+      'ReasonRegular customer · 10%',
+      'Sana asks · Counter 1 kiosk · 2:07 PM',
+      'Sana’s discounts today: Rs 24',
+    ]);
+    expect(txt('.ph-b > .ph-card:first-child .ph-acts button')).toEqual(['Say no', 'Approve']);
+    expect(card.querySelector('.ph-acts .tk-btn--ok')).not.toBeNull();
+  });
+
+  it('the next request as a one-line card: Cash difference · Rs 550, "Ali closed her shift Rs 550 short"', async () => {
+    await phone();
+    const mini = $('.dk-u4-mini')!;
+    expect(mini.querySelector('.tk-chip--danger')!.textContent).toBe('Cash difference');
+    expect(mini.querySelector('b')!.textContent).toBe('Cash difference · Rs 550');
+    expect(mini.querySelector('small')!.textContent).toBe('Ali closed her shift Rs 550 short');
+  });
+
+  it('no request: the empty card, "0 waiting"', async () => {
+    await phone({ requests: [] });
+    expect($('.ph-top2 small')!.textContent).toBe('0 waiting');
+    expect($('.dk-u4-empty')!.textContent).toContain('No requests waiting.');
+  });
+});
+
+describe('[05 v1.0.42 DU-25] PhoneApprovePin: approve with the approver’s own PIN (01d AnswerRequest, PIN in the pad)', () => {
+  it('Approve opens the PIN: "Your PIN to approve", 4 dots, the 3 × 4 keypad (empty key, 0, ⌫); nothing sent yet', async () => {
+    const { fx } = await phone();
+    m.click(m.button('Approve'));
+    await flush(2);
+    expect($('.ph-card b.dk-u4-center')!.textContent).toBe('Your PIN to approve');
+    expect($$('.ph-pin span').length).toBe(4);
+    expect(txt('.tk-keypad button')).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']);
+    expect($('.ph-acts')).toBeNull();
+    expect($('.dk-u4-mini')).toBeNull();
+    await keys('1', '2');
+    expect($$('.ph-pin span.on').length).toBe(2);
+    expect(($('.dk-u4-pinok') as HTMLButtonElement).disabled).toBe(true);
+    expect(fx.answers()).toEqual([]);
+  });
+
+  it('4 digits: the empty key answers; the hub says yes → the next request is the full card (PhoneVariance)', async () => {
+    const { fx } = await phone();
+    await approvePin();
+    expect(fx.answers()).toEqual([{ alert_id: 'alert-discount-t7', decision: 'approve', pin: true }]);
+    expect($('.ph-top2 small')!.textContent).toBe('1 waiting');
+    expect($('.ph-b > .ph-card h2')!.textContent).toBe('Cash difference · Ali');
+  });
+
+  it('a wrong PIN: the hub’s line, the dots cleared, still on the PIN', async () => {
+    const { fx } = await phone();
+    m.click(m.button('Approve'));
+    await flush(2);
+    await keys('9', '9', '9', '9');
+    m.click($('.dk-u4-pinok'));
+    await flush(8);
+    expect(fx.answers()).toEqual([]);
+    expect($('.dk-u4-err')).not.toBeNull();
+    expect($$('.ph-pin span.on').length).toBe(0);
+    expect($('.tk-keypad')).not.toBeNull();
+  });
+
+  it('locked out: the keys are off', async () => {
+    await phone();
+    m.click(m.button('Approve'));
+    await flush(2);
+    await keys('0', '0', '0', '0');
+    m.click($('.dk-u4-pinok'));
+    await flush(8);
+    expect($$('.tk-keypad button').filter((b) => b.textContent !== '').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  it('Say no asks the PIN too (a money kind), with the reject line', async () => {
+    const { fx } = await phone();
+    m.click(m.button('Say no'));
+    await flush(2);
+    expect($('.ph-card b.dk-u4-center')!.textContent).toBe('Imran, enter your PIN to reject');
+    await keys('1', '2', '3', '4');
+    m.click($('.dk-u4-pinok'));
+    await flush(8);
+    expect(fx.answers()).toEqual([{ alert_id: 'alert-discount-t7', decision: 'reject', pin: true }]);
+  });
+
+  it('keyboard digits and Enter work on the pad', async () => {
+    const { fx } = await phone();
+    m.click(m.button('Approve'));
+    await flush(2);
+    for (const k of ['1', '2', '3', '4', 'Enter']) {
+      m.key($('.tk-keypad'), k);
+      await flush(1);
+    }
+    await flush(8);
+    expect(fx.answers()).toHaveLength(1);
+  });
+});
+
+describe('[05 v1.0.42 DU-25] PhoneVariance: sign off a cash difference', () => {
+  it('the cash difference card: chip, "Cash difference · Ali", − Rs 550, counted / should be, reason, the note; Dispute / Sign off', async () => {
+    await phone();
+    m.click($('.dk-u4-mini'));
+    await flush(2);
+    const card = $('.ph-b > .ph-card')!;
+    expect(card.querySelector('.tk-chip--danger')!.textContent).toBe('Cash difference');
+    expect(card.querySelector('h2')!.textContent).toBe('Cash difference · Ali');
+    expect(card.querySelector('.ph-amt')!.textContent).toBe('− Rs 550');
+    expect(card.querySelector('.ph-amt')!.classList.contains('dk-u4-danger')).toBe(true);
+    expect([...card.querySelectorAll('.dk-kv')].map((e) => e.textContent)).toEqual([
+      'CountedRs 51,230',
+      'Should beRs 51,780',
+      'ReasonWrong change given',
+      '“Gave 1000 instead of 500 at T6, I think”',
+    ]);
+    expect(txt('.ph-b > .ph-card .ph-acts button')).toEqual(['Dispute', 'Sign off']);
+    expect($('.dk-u4-mini b')!.textContent).toBe('Discount on Table 7');
+  });
+
+  it('Sign off answers approve with the PIN', async () => {
+    const { fx } = await phone();
+    m.click($('.dk-u4-mini'));
+    await flush(2);
+    m.click(m.button('Sign off'));
+    await flush(2);
+    await keys('1', '2', '3', '4');
+    m.click($('.dk-u4-pinok'));
+    await flush(8);
+    expect(fx.answers()).toEqual([{ alert_id: 'alert-variance-ali', decision: 'approve', pin: true }]);
+  });
+});
+
+describe('[05 v1.0.42 DU-27] states: offline, Urdu', () => {
+  it('offline: Approve / Say no off, the offline line, nothing sent (B03)', async () => {
+    const { fx } = await phone();
+    act(() => fx.setUp(false));
+    await flush(2);
+    expect($$('.ph-acts button').every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+    expect($('.dk-u4-err')!.textContent).toContain('No connection to the hub');
+    m.click(m.button('Approve'));
+    await flush(2);
+    expect($('.tk-keypad')).toBeNull();
+    expect(fx.answers()).toEqual([]);
+  });
+
+  it('PhoneApproveUrdu: the card in Urdu, money left-to-right', async () => {
+    setLanguage('ur');
+    await phone();
+    expect($('.ph-top2 b')!.textContent).toBe('درخواستیں');
+    const card = $$('.ph-b > .ph-card')[0]!;
+    expect(card.querySelector('h2')!.textContent).toBe('میز 7 پر رعایت');
+    expect(card.querySelector('.tk-chip')!.textContent).toBe('رعایت');
+    expect(txt('.ph-b > .ph-card:first-child .ph-acts button')).toEqual(['انکار', 'منظور کریں']);
+    expect(card.querySelector('.ph-amt')!.getAttribute('dir')).toBe('ltr');
+    expect(card.textContent).toContain('کی آج کی رعایتیں');
+  });
+});
+
+describe('[05 v1.0.42 DU-25] today’s 01d request row as the phone card (PHASE 1 hybrid)', () => {
+  const view = (over: Partial<RequestView> = {}): RequestView =>
+    ({
+      alert_id: 'A1',
+      kind: 'discount',
+      family: 'request',
+      set: 'answerer',
+      raised_at: Date.UTC(2026, 10, 28, 9, 7),
+      lock: { table_code: 'T7', point_code: null, requester_name: 'Sana', device_name: 'Counter 1', kind_label_key: 'alerts.kind.discount' },
+      card: { table_code: 'T7', point_code: null, requester_name: 'Sana', device_name: 'Counter 1', kind_label_key: 'alerts.kind.discount', details: { amount: 57_100, reason: 'regular', identifier: 'T7' } },
+      answers: ['approve', 'reject'],
+      needs_pin: 'always',
+      can_answer: true,
+      seen_by_me: false,
+      from_business_day: null,
+      state: 'open',
+      close_reason: null,
+      decision: null,
+      by_name: null,
+      ...over,
+    }) as unknown as RequestView;
+
+  it('the row’s amount, requester, device, PIN; total / % / today’s discounts are FIXTURE (null today)', () => {
+    const r = phoneRequestOf(view());
+    expect(r).toMatchObject({ alert_id: 'A1', kind: 'discount', amount_minor: 57_100, requester_name: 'Sana', requester_device: 'Counter 1', needs_pin: true, yes: 'approve', no: 'reject', bill: { label: 'T7' } });
+    expect(r.total_minor).toBeNull();
+    expect(r.percent_bp).toBeNull();
+    expect(r.requester_today_minor).toBeNull();
+  });
+
+  it('only open requests this person can answer, oldest first', () => {
+    const rows = phoneRequests([
+      view({ alert_id: 'B', raised_at: 2 }),
+      view({ alert_id: 'A', raised_at: 1 }),
+      view({ alert_id: 'C', state: 'closed' }),
+      view({ alert_id: 'D', can_answer: false }),
+    ]);
+    expect(rows.map((r) => r.alert_id)).toEqual(['A', 'B']);
+  });
+
+  it('a card without the DB-7 total draws no "Bill → " line', async () => {
+    const fx = createPhoneFixture({ requests: [phoneRequestOf(view())] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    expect(m.text()).not.toContain('→');
+    expect($('.ph-top2 .tk-count')).toBeNull();
+  });
+});
+
+describe('[05 v1.0.42 DU-25] PhoneToVerify: the manager ticks wallet payments on the phone', () => {
+  async function verify(online = true) {
+    const data = createManagerFixture();
+    m.render(<PhoneToVerify data={data} online={online} utcOffsetMs={PKT} onInbox={() => undefined} toast={() => undefined} />);
+    await flush(6);
+    return data;
+  }
+
+  it('"To verify · 3 to verify · Rs 8,420"; a card each: wallet chip + time, bill + amount, reference, Not received / Matched', async () => {
+    await verify();
+    expect($('.ph-top2 b')!.textContent).toBe('To verify');
+    expect($('.ph-top2 small')!.textContent).toBe('3 to verify · Rs 8,420');
+    expect($('.ph-top2 .dk-u4-back')).toBeNull();
+    const cards = $$('.ph-b > .ph-card');
+    expect(cards).toHaveLength(3);
+    expect(cards[0]!.querySelector('.tk-chip')!.textContent).toBe('Easypaisa');
+    expect(cards[0]!.querySelector('.row .muted')!.textContent).toBe('2:06 PM');
+    expect(cards[0]!.querySelector('.dk-u4-bill')!.textContent).toBe('T7');
+    expect(cards[0]!.querySelector('.ph-amt')!.textContent).toBe('Rs 5,996');
+    expect(cards[0]!.querySelector('.dk-u4-ref')!.textContent).toBe('TID 7041 3392 18');
+    expect([...cards[0]!.querySelectorAll('.ph-acts button')].map((b) => b.textContent)).toEqual(['Not received', 'Matched']);
+  });
+
+  it('Matched sends VerifyPayment { verified } and the card leaves', async () => {
+    const data = await verify();
+    m.click($$('.ph-b > .ph-card')[0]!.querySelector('.tk-btn--ok'));
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'verified' } }]);
+    expect($$('.ph-b > .ph-card')).toHaveLength(2);
+    expect($('.ph-top2 small')!.textContent).toBe('2 to verify · Rs 2,424');
+  });
+
+  it('Not received sends { flagged }', async () => {
+    const data = await verify();
+    m.click(m.button('Not received'));
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'flagged' } }]);
+  });
+
+  it('offline: the buttons off, nothing sent', async () => {
+    const data = await verify(false);
+    expect($$('.ph-acts button').every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+    m.click($('.ph-acts .tk-btn--ok'));
+    await flush(4);
+    expect(data.calls).toEqual([]);
+  });
+
+  it('Urdu', async () => {
+    setLanguage('ur');
+    await verify();
+    expect($('.ph-top2 b')!.textContent).toBe('تصدیق باقی');
+    expect(txt('.ph-b > .ph-card:first-child .ph-acts button')).toEqual(['نہیں ملا', 'مل گیا']);
+  });
+});

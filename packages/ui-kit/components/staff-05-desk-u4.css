@@ -25,3 +25,29 @@
 .cd-r .cd-u4-ur { display: block; font-family: var(--font-urdu); font-size: 36px; line-height: 1.6; }
 .cd-r .cd-u4-paid { font: 800 48px/1 var(--font-sans); }
 .cd-r .cd-u4-sub { font-size: 26px; font-weight: 700; }
+
+/* ---------- the approver's phone (DU-25: PhoneApprove, PhoneApprovePin, PhoneVariance, PhoneApproveUrdu, PhoneToVerify;
+   frames_mgr.py `ptop` / `phone_card` / `phone_var`, frames_more.py `phone_verify` inline styles) ---------- */
+.dk-root--phone.dk-u4-phone { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--bg); color: var(--ink); }
+.dk-u4-phone .ph-b { overflow-y: auto; scrollbar-width: none; }
+.ph-top2 .tk-ibtn { position: relative; }
+.ph-top2 .tk-ibtn.dk-u4-back { margin: 0; width: 48px; height: 48px; }   /* style="margin:0; width:48px; height:48px" */
+.dk-u4-phone .dk-u4-end { margin-inline-start: auto; }                    /* style="margin-inline-start:auto" */
+.dk-u4-phone .dk-kv.dk-u4-small { font-size: 15px; }                     /* style="font-size:15px" */
+.dk-u4-phone .dk-kv.dk-u4-last { border: 0; }                            /* style="… border:0" */
+.dk-u4-phone .ph-amt.dk-u4-danger { color: var(--danger); }              /* style="color:var(--danger)" */
+.dk-u4-phone .dk-u4-center { text-align: center; }                       /* <b style="text-align:center"> */
+/* the one-line card under the current request (style="padding:12px 16px") — a button, so it opens */
+.dk-u4-phone .ph-card.dk-u4-mini { padding: 12px 16px; gap: 8px; align-items: flex-start; text-align: start; font: inherit; color: inherit; cursor: pointer; }
+.dk-u4-phone .ph-card.dk-u4-mini small { font-size: 14px; }
+/* the keypad's empty key answers once the PIN is long enough */
+.dk-u4-phone .tk-keypad button.dk-u4-pinok:not(:disabled) { background: var(--ok-fill); border-color: var(--ok); color: #fff; }
+.dk-u4-phone .tk-keypad button:disabled { cursor: default; }
+.dk-u4-phone .dk-u4-err { color: var(--danger); }
+.dk-u4-phone .dk-u4-empty { align-items: center; text-align: center; }
+.dk-u4-phone .dk-u4-empty > .ico { width: 44px; height: 44px; color: var(--ok); }
+/* PhoneToVerify (style="gap:8px", "font-size:20px", "font-size:30px; margin-inline-start:auto", "font-size:16px") */
+.dk-u4-phone .ph-card.dk-u4-gap8 { gap: 8px; }
+.dk-u4-phone .dk-u4-bill { font-size: 20px; }
+.dk-u4-phone .ph-amt.dk-u4-amt30 { font-size: 30px; margin-inline-start: auto; }
+.dk-u4-phone .dk-u4-ref { font-size: 16px; }
