@@ -240,3 +240,53 @@ describe('[05 v1.0.47 QA-12, F17] audit-log entries carry the bill and the devic
     expect(shift).toMatchObject({ bill_identifier: null, device_name: 'Counter 1' });
   });
 });
+
+// ================================================================================================= QA-10
+
+describe('[05 v1.0.47 QA-10, F13] the card on the machine lives on the hub', () => {
+  type CardView = { card_on_machine: { device_name: string | null; by_staff_name: string | null; since: number; device_id: string; split_no: number; card_machine_id: string } | null };
+  const billView = (who: Who, bill_id: string) => read<CardView>(who, `/queries/bill?bill_id=${bill_id}`);
+
+  it('[05 v1.0.47 QA-10, F13] "the marker survives a reload": StartCardPayment → CardPaymentStarted; any reader (another desk) sees device, taker, since; AddPayment on that split clears it', async () => {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const m = signIn(hub, STAFF.manager);
+    const t = fourKarahi();
+    const started = ok(await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { seating_id: t.seating_id }, card_machine_id: 'card' }));
+    const bill_id = started.result!['bill_id'] as string;
+    expect(started.result).toEqual({ bill_id, split_no: 1 });
+    expect(started.events.map((e) => e.event_type)).toEqual(['BillOpened', 'CardPaymentStarted']);
+    expect(started.events[1]!.payload).toEqual({ bill_id, split_no: 1, card_machine_id: 'card', by_staff_id: STAFF.cashier, device_id: a.who.deviceId });
+    // a reload of the same desk, and another reader, read it from the hub
+    const seen = await billView(m, bill_id);
+    expect(seen.card_on_machine).toEqual({ device_name: 'Counter 1', by_staff_name: 'Cashier', since: expect.any(Number), device_id: a.who.deviceId, split_no: 1, card_machine_id: 'card' });
+    // the card payment of that split clears it
+    ok(await pay(a.who, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, reference: 'ABC123' }));
+    expect((await billView(m, bill_id)).card_on_machine).toBeNull();
+  });
+
+  it('[05 v1.0.47 QA-10] CancelCardPayment → CardPaymentCleared, the marker gone; again → changed false; an unknown machine → 422; a split that is not open → 409; a CLOSED bill shows none', async () => {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const t = fourKarahi();
+    const bad = await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { seating_id: t.seating_id }, card_machine_id: 'nope' });
+    expect(bad.status).toBe(422);
+    expect(bad.error).toEqual({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'card_machine_id' } });
+    const bill_id = ok(await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { seating_id: t.seating_id }, split_no: 1, card_machine_id: 'card' })).result!['bill_id'] as string;
+    const cancel = ok(await post(hub, a.who, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } }));
+    expect(cancel.result).toEqual({ bill_id, changed: true });
+    expect(cancel.events.map((e) => [e.event_type, e.payload])).toEqual([['CardPaymentCleared', { bill_id, split_no: 1, by_staff_id: STAFF.cashier }]]);
+    expect((await billView(a.who, bill_id)).card_on_machine).toBeNull();
+    const again = ok(await post(hub, a.who, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } }));
+    expect(again.result).toEqual({ bill_id, changed: false });
+    expect(again.events).toEqual([]);
+    expect((await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { bill_id }, split_no: 2, card_machine_id: 'card' })).error).toMatchObject({ code: 'BILL_NOT_OPEN' });
+    // the latest start wins; a CLOSED bill never shows a marker
+    ok(await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { bill_id }, card_machine_id: 'card' }));
+    ok(await pay(a.who, { bill_ref: { bill_id }, mode_id: 'ep', amount_minor: DIGITAL_TOTAL, reference: 'TID10' }));
+    ok(await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { bill_id }, card_machine_id: 'card' }));
+    ok(await post(hub, a.who, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
+    expect((await billView(a.who, bill_id)).card_on_machine).toBeNull();
+    expect((await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { bill_id }, card_machine_id: 'card' })).error).toMatchObject({ code: 'BILL_NOT_OPEN' });
+  });
+});

@@ -955,6 +955,16 @@ export function aServiceChargeSet(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.47 QA-10: the card of split 1 put on the machine `card` at the desk. */
+export function aCardPaymentStarted(overrides?: Overrides): PosEvent {
+  return build(bill('CardPaymentStarted', { bill_id: BILL_ID, split_no: 1, card_machine_id: 'card', by_staff_id: CASHIER_ID, device_id: 'D_DESK' }), overrides);
+}
+
+/** ⚠️ 05 v1.0.47 QA-10: the card marker taken off ("not charged"). */
+export function aCardPaymentCleared(overrides?: Overrides): PosEvent {
+  return build(bill('CardPaymentCleared', { bill_id: BILL_ID, split_no: 1, by_staff_id: CASHIER_ID }), overrides);
+}
+
 export function aChargeRemoved(overrides?: Overrides): PosEvent {
   return build(
     bill('ChargeRemoved', {

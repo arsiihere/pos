@@ -141,6 +141,8 @@ export * from './events/bill/BillOpened.v1.js';
 export * from './events/bill/ChargeApplied.v1.js';
 export * from './events/bill/ChargeRemoved.v1.js';
 export * from './events/bill/ServiceChargeSet.v1.js'; // ⚠️ 05 v1.0.41 DB-6
+export * from './events/bill/CardPaymentStarted.v1.js'; // ⚠️ 05 v1.0.47 QA-10
+export * from './events/bill/CardPaymentCleared.v1.js'; // ⚠️ 05 v1.0.47 QA-10
 export * from './events/bill/CheckBillPrinted.v1.js';
 export * from './events/bill/BillSplitsSet.v1.js';
 export * from './events/bill/DiscountFrozen.v1.js';

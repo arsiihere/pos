@@ -29,6 +29,8 @@ import { registerLineGuard } from '../orders/line-guard.js'; // task 24
 import { registerMergeGuard } from '../tables/merge-guard.js'; // task 24
 // task 14 (§6.8, §3.14): RemoveServiceCharge / ApplyServiceCharge; the module load registers the remove_service_charge apply
 import { registerServiceCharge } from './commands/service-charge.js';
+// ⚠️ 05 v1.0.47 QA-10: StartCardPayment / CancelCardPayment (the card on the machine lives on the hub)
+import { registerCardOnMachine } from './commands/card-on-machine.js';
 // task 20 (§6.14, §3.14): RemoveComp; the module load registers the remove_comp apply
 import { registerRemoveComp } from './commands/remove-comp.js';
 // task 18 (§6.11, §3.14): WaiveBuyerId; the module load registers the close_without_buyer_id apply
@@ -95,6 +97,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerSetSplits(app);
   // task 14 (§6.8)
   registerServiceCharge(app);
+  registerCardOnMachine(app); // ⚠️ 05 v1.0.47 QA-10
   // task 11 (§6.3, §6.4): PrintCheckBill; the live-only print folds' log and hub config (branch name on the slip)
   registerPrintCheckBill(app);
   // task 11a (§6.3a, OR-5; 02b-TK CB-2): PrintCartCheckBill
@@ -177,6 +180,8 @@ export const BILL_STREAM: readonly string[] = [
   'ChargeApplied',
   'ChargeRemoved',
   'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
+  'CardPaymentStarted', // ⚠️ 05 v1.0.47 QA-10
+  'CardPaymentCleared', // ⚠️ 05 v1.0.47 QA-10
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountFrozen',
@@ -226,9 +231,11 @@ const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 
  * 05 events with no audit action of their own (the two exceptions of the wiring check):
  * - `DiscountFrozen`: §6.29 (v1.0.7, R-41 / G-38) "no audit action of its own (the close audits `invoice_issued`)";
  * - `FiscalNumberAssigned`: row V-3 (04 v1.0.7 §3.6) lists no action for it (only the worker's rejection,
- *   `fiscal_rejected`); integrator-accepted reading, task 33.
+ *   `fiscal_rejected`); integrator-accepted reading, task 33;
+ * - ⚠️ 05 v1.0.47 QA-10: `CardPaymentStarted` / `CardPaymentCleared` — a marker that a card is on a machine, not a money
+ *   act (the payment that follows is `payment_added`).
  */
-export const NO_AUDIT_ACTION: ReadonlySet<string> = new Set(['DiscountFrozen', 'FiscalNumberAssigned']);
+export const NO_AUDIT_ACTION: ReadonlySet<string> = new Set(['DiscountFrozen', 'FiscalNumberAssigned', 'CardPaymentStarted', 'CardPaymentCleared']);
 
 const audienced = new Set<string>();
 /** The 05 event types registerBilling has given a WS audience (through ws/audience.ts registerEventAudience). */

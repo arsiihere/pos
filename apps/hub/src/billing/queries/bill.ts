@@ -151,6 +151,12 @@ export interface BillView {
   open_requests: Array<{ kind: string; alert_id: string }>;
   prints: Array<{ job_id: string; doc_kind: string; state: string; printer_name: string | null; last_error: string | null }>;
   check_printed_at: number | null;
+  /**
+   * ⚠️ 05 v1.0.47 QA-10 (F13): a split's card on a card machine (StartCardPayment, not yet cancelled or paid), else
+   * null; never on a CLOSED bill. `device_id` / `split_no` / `card_machine_id` beside the row's three fields (additive),
+   * so the desk knows it is its own device.
+   */
+  card_on_machine: { device_name: string | null; by_staff_name: string | null; since: number; device_id: string; split_no: number; card_machine_id: string } | null;
   reopen_count: number;
   currency: { code: string; exponent: number };
   prices_include_tax: boolean;
@@ -719,7 +725,7 @@ export interface BillViewCtx {
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
   requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
-  const { head, missing } = openBillOf(db, ref, c.openDay); // 1
+  const { head, missing, card } = openBillOf(db, ref, c.openDay); // 1 (⚠️ 05 v1.0.47 QA-10: with the card marker)
   if (missing && 'order_id' in ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: ref.order_id });
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: 'bill_id' in ref ? ref.bill_id : null });
   // a projected bill needs a seating that is not CLOSED (#2: a closed seating's orders never show as a projected bill)
@@ -863,6 +869,11 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     open_requests: openRequests,
     prints,
     check_printed_at: checkPrinted.length === 0 ? null : Math.max(...checkPrinted),
+    // ⚠️ 05 v1.0.47 QA-10: the marker from openBillOf (0 statements), the taker's name from the directory
+    card_on_machine:
+      card === null
+        ? null
+        : { device_name: card.device_name, by_staff_name: c.directory.get(card.by_staff_id)?.display_name ?? null, since: card.since, device_id: card.device_id, split_no: card.split_no, card_machine_id: card.card_machine_id },
     reopen_count: head.reopen_count,
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,
