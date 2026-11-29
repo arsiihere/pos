@@ -108,7 +108,7 @@ describe('05 v1.0.41 DB-2 (2) single(s, r): one mode = today', () => {
   it('[05 #65d] regression: modes at the class rows give the class-row numbers byte for byte (Rs 5,710, PK-PB)', () => {
     for (const payments of [[], [pay('cash', 662_400)], [pay('card', 599_600)], [pay('card', 300_000)], [pay('cash', 300_000)]]) {
       const withModes = computeBill(bill({ payments }));
-      const without = computeBill(bill({ payments: payments.map(({ mode_id: _m, ...p }) => p), modes: undefined }));
+      const without = computeBill(bill({ payments: payments.map((p) => ({ split_no: p.split_no, payment_class: p.payment_class, direction: p.direction, amount_minor: p.amount_minor })), modes: undefined }));
       expect(withModes.splits[0]!.totals).toEqual(without.splits[0]!.totals);
       expect(withModes.totals_default).toEqual(without.totals_default);
       for (const k of ['balance_minor', 'card_due_minor', 'cash_due_minor', 'card_refund_due_minor', 'cash_refund_due_minor', 'rounding_minor'] as const) {

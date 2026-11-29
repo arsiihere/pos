@@ -86,7 +86,8 @@ async function start(): Promise<Who> {
   // the shared fixture gives every mode a rate (DB-24); Bank / Raast here has none
   swapModes((m) => {
     if (m.mode_id !== 'bank') return m;
-    const { tax_rate_bp: _unset, ...rest } = m;
+    const rest = { ...m };
+    delete rest.tax_rate_bp;
     return rest;
   });
   countHandle('add-payment');
