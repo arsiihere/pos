@@ -15,6 +15,10 @@
 // Statements (00 envelope and 01d's raise excluded), fixed: Record — the read (1), the texts into `bill_texts` (1,
 // with a paid_to or a note), the drawer kick printDocument (2, on a drawer with its own route printer) — ≤ 4;
 // Settle — the read (1), the note (1, with a note) — ≤ 2. The kind's `apply`: the shift's state (1), read-only.
+// ⚠️ 05 v1.0.41 DB-9 (owner 2026-11-29 R7, R2-12): kind `drop` — cash to the safe, on the caller's own open shift
+// (DG-6, cash: another person's drawer → `SHIFT_NOT_OPEN { reason: 'drawer_of_other' }`), no category, no recipient, no
+// paid-to, an optional `bag_no` (≤ 20); it ALWAYS raises the `petty_cash` request (as an advance, DG-2), whatever
+// the grant and `petty_cash_limit_minor`; approve → `PettyCashDropped` (expected cash − amount; not an expense).
 // Privacy: `paid_to` and `note` are free text → `hashOmit` (row H-4, H16-7); their text only in `bill_texts` under the
 // `entry_id` (H3-5, R-48: the values and the events carry no `note_id`, only `has_paid_to` / `has_note`).
 import { currencyExponent, DomainError, PETTY_KINDS } from '@pos/domain';
@@ -23,6 +27,8 @@ import {
   draftOf,
   PettyCashAdvanced,
   PettyCashAdvancedPayload,
+  PettyCashDropped,
+  PettyCashDroppedPayload,
   PettyCashIn,
   PettyCashInPayload,
   PettyCashOut,
@@ -54,24 +60,31 @@ const Amount = z.number().int().min(1).max(MAX_PETTY_MINOR);
 /** §4.4: `note` ≤ 200; `paid_to` (free text, the same bound). */
 const Text = z.string().max(200);
 
-/** §6.20 `{ kind, amount_minor, category_id, paid_to?, advance_staff_id?, note? }`; `advance_staff_id` only on an advance. */
+/**
+ * §6.20 `{ kind, amount_minor, category_id, paid_to?, advance_staff_id?, note? }`; `advance_staff_id` only on an advance.
+ * ⚠️ 05 v1.0.41 DB-9: `{ kind: 'drop', amount_minor, bag_no?, note? }` — no category, recipient or paid-to; `bag_no`
+ * (≤ 20) on a drop only; every other kind needs `category_id`.
+ */
 export const RecordPettyCashPayload = z
   .object({
     kind: z.enum(PETTY_KINDS),
     amount_minor: Amount,
-    category_id: z.string().min(1).max(40),
+    category_id: z.string().min(1).max(40).optional(),
     paid_to: Text.optional(),
     advance_staff_id: z.string().min(1).max(64).optional(),
+    bag_no: z.string().max(20).optional(),
     note: Text.optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
-    if (p.kind !== 'advance' && p.advance_staff_id !== undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['advance_staff_id'],
-        message: 'only an advance names advance_staff_id',
-      });
+    const issue = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    if (p.kind !== 'advance' && p.advance_staff_id !== undefined) issue('advance_staff_id', 'only an advance names advance_staff_id');
+    if (p.kind === 'drop') {
+      if (p.category_id !== undefined) issue('category_id', 'a drop has no category');
+      if (p.paid_to !== undefined) issue('paid_to', 'a drop has no paid_to');
+    } else {
+      if (p.category_id === undefined) issue('category_id', 'required');
+      if (p.bag_no !== undefined) issue('bag_no', 'only a drop names bag_no');
     }
   });
 type RecordPayload = z.infer<typeof RecordPettyCashPayload>;
@@ -192,10 +205,13 @@ interface PettyEntry {
   kind: (typeof PETTY_KINDS)[number];
   shift_id: string;
   amount_minor: number;
-  category_id: string;
+  /** null on a drop (DB-9) */
+  category_id: string | null;
   has_paid_to: boolean;
   advance_staff_id: string | null;
   has_note: boolean;
+  /** DB-9: a drop's bag number or null; absent on every other kind */
+  bag_no?: string | null | undefined;
 }
 
 /** The petty-cash event of `kind` on the shift's stream. */
@@ -223,6 +239,22 @@ function pettyDraft(
     actor_id: ctx.actor.staffId,
     device_id: ctx.actor.deviceId,
   };
+  if (e.kind === 'drop') {
+    // ⚠️ 05 v1.0.41 DB-9
+    return draftOf(PettyCashDropped, {
+      ...envelope,
+      payload: PettyCashDroppedPayload.parse({
+        entry_id: e.entry_id,
+        shift_id: e.shift_id,
+        amount_minor: e.amount_minor,
+        bag_no: e.bag_no ?? null,
+        has_note: e.has_note,
+        requester_staff_id: who.requester,
+        approver_staff_id: who.approver,
+        alert_id: who.alert_id,
+      }),
+    });
+  }
   switch (e.kind) {
     case 'advance':
       return draftOf(PettyCashAdvanced, {
@@ -268,13 +300,13 @@ function recordPettyCash(
     }) as MoneyShiftRow; // 1
   const shift_id = moneyShiftOf(ctx, r, true); // DG-6
 
-  // the category: active in the branch's billing settings (owner-edited, built-in defaults otherwise)
+  // the category: active in the branch's billing settings (owner-edited, built-in defaults otherwise); a drop has none
   const config = branchConfig();
   const settings = config === null ? null : hubBilling(config).settings;
   const category = settings?.petty_categories.find(
     (c) => c.category_id === p.category_id,
   );
-  if (category === undefined || !category.is_active)
+  if (p.kind !== 'drop' && (category === undefined || !category.is_active))
     throw new DomainError('CONFIG_REFERENCE_INVALID', {
       field: 'category_id',
       reason: 'not_found',
@@ -311,17 +343,21 @@ function recordPettyCash(
     kind: p.kind,
     shift_id,
     amount_minor: p.amount_minor,
-    category_id: p.category_id,
+    category_id: p.kind === 'drop' ? null : (p.category_id as string),
     has_paid_to: paid_to !== null,
     advance_staff_id:
       p.kind === 'advance' ? (p.advance_staff_id as string) : null,
     has_note: note !== null,
+    // DB-9: trimmed; blank = none
+    ...(p.kind === 'drop' ? { bag_no: present(p.bag_no) ? p.bag_no.trim() : null } : {}),
   };
 
   const limit = settings?.petty_cash_limit_minor ?? 0;
-  // ⚠️ 05 v1.0.40 DG-2 (D-1): an advance always asks a manager, whatever the grant and the limit
+  // ⚠️ 05 v1.0.40 DG-2 (D-1): an advance always asks a manager, whatever the grant and the limit;
+  // ⚠️ 05 v1.0.41 DB-9 (R2-12): so does a drop
   const needsRequest =
     p.kind === 'advance' ||
+    p.kind === 'drop' ||
     ctx.permission === null ||
     ctx.permission.grant !== 'allowed' ||
     p.amount_minor > limit;
@@ -330,7 +366,7 @@ function recordPettyCash(
     const values: PettyCashValues = { ...entry };
     const details: BillRequestDetails = {
       amount: p.amount_minor,
-      reason: p.category_id,
+      reason: p.kind === 'drop' ? 'drop' : (p.category_id as string),
     };
     const display: AlertDisplay = {
       kind_label_key: LABELS.lock,

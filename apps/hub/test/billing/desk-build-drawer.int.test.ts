@@ -1,0 +1,178 @@
+// 05 v1.0.41 (owner 2026-11-29 DESK-BUILD) lane C — the drawer: DB-9 cash drop to the safe and the drawer limit
+// (#65t, #65u), DB-10 blind count by notes (#65v), DB-18 advances-today (#65al), DB-20 shift view reads (#65an).
+// Real commands over HTTP through the hub's writer and the real `shifts` fold; PKR amounts (exponent 2).
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ReportDocInput } from '@pos/domain';
+import { hubBilling } from '../../src/billing/defaults';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { statementCounter } from '../helpers/statement-counter';
+import type { TestHub } from '../helpers/test-hub';
+import { answer, drawerDevice, post, signIn, signInOn, STAFF, startBilling, type Reply, type Who } from './fixtures';
+
+let hub: TestHub;
+let cashier: Who;
+let manager: Who;
+let kiosk: { deviceId: string; token: string };
+let drawerShift: string;
+
+afterEach(async () => {
+  swapBranchConfig(null);
+  await hub?.close();
+  hub = undefined as unknown as TestHub;
+});
+
+const db = () => hub.deps.db;
+
+async function start(float_minor = 0): Promise<void> {
+  hub = await startBilling();
+  kiosk = drawerDevice(hub, 'Counter kiosk');
+  cashier = signInOn(hub, STAFF.cashier, kiosk);
+  manager = signIn(hub, STAFF.manager);
+  const shift = await post(hub, cashier, 'open-shift', 'OpenShift', { float_minor, as_drawer: true });
+  expect(shift.status, JSON.stringify(shift.error)).toBe(200);
+  drawerShift = shift.result!['shift_id'] as string;
+  hub.clock.advance(1_000);
+}
+
+/** Switch user on a device (00 M20 takeover): `prev`'s session ends, `staffId` signs in on the same device. */
+function switchUser(prev: Who, staffId: string): Who {
+  db().prepare(`UPDATE staff_sessions SET ended_at = ?, end_reason = 'logout' WHERE session_id = ?`).run(hub.clock.branchNow(), prev.sessionId);
+  return signInOn(hub, staffId, { deviceId: prev.deviceId, token: prev.token });
+}
+
+/** The branch's billing settings with `over` merged in (the sync holder, as the DG-4 tests do). */
+function setBilling(over: Record<string, unknown>): void {
+  const cur = currentConfigEntry()!;
+  const hb = hubBilling(cur.config);
+  swapBranchConfig({ ...cur, config: { ...cur.config, billing: { ...hb.settings, jurisdiction: hb.jurisdiction, tax_profiles: [], ...over } as never } });
+}
+
+async function get<T>(who: Who, url: string): Promise<{ status: number; data: T; error?: { code: string; details?: unknown } }> {
+  const res = await hub.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+  const body = res.json() as { data: T; error?: { code: string; details?: unknown } };
+  return { status: res.statusCode, data: body.data, ...(body.error === undefined ? {} : { error: body.error }) };
+}
+
+const record = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'record-petty-cash', 'RecordPettyCash', payload);
+const drop = (who: Who, amount_minor: number, extra: Record<string, unknown> = {}): Promise<Reply> => record(who, { kind: 'drop', amount_minor, ...extra });
+const pendingOf = (r: Reply): string => (r.result!['pending'] as { alert_id: string }).alert_id;
+const expectedOf = (shift_id: string) => db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(shift_id) as number;
+const eventsOf = (type: string) => (db().prepare('SELECT payload FROM events WHERE event_type = ? ORDER BY seq').pluck().all(type) as string[]).map((p) => JSON.parse(p) as Record<string, unknown>);
+const cashIn = (who: Who, order_id: string, amount_minor: number): Promise<Reply> =>
+  post(hub, who, 'add-payment', 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor });
+
+interface ShiftViewData {
+  shift_id: string;
+  petty: Array<{ entry_id: string; kind: string }>;
+  cash_to_safe: { count: number; amount_minor: number; entries: Array<{ entry_id: string; amount_minor: number; bag_no: string | null; at: number }> };
+  expected_minor: number | null;
+  drop_prompt: boolean;
+  drawer_held_by: { staff_name: string | null } | null;
+  limits: { petty_cash_limit_minor: number; advance_daily_cap_minor: number; drawer_drop_limit_minor: number };
+}
+const shiftView = async (who: Who, shift_id?: string): Promise<ShiftViewData> => {
+  const r = await get<ShiftViewData>(who, `/queries/shift${shift_id === undefined ? '' : `?shift_id=${shift_id}`}`);
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  return r.data;
+};
+
+/** A drop by the cashier, approved by the manager on his own device; the entry id. */
+async function approvedDrop(amount_minor: number, extra: Record<string, unknown> = {}): Promise<string> {
+  const r = await drop(cashier, amount_minor, extra);
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  const a = await answer(hub, manager, pendingOf(r), 'approve');
+  expect(a.status, JSON.stringify(a.error)).toBe(200);
+  return r.result!['entry_id'] as string;
+}
+
+// ------------------------------------------------------------------------------------------------ DB-9
+
+describe('[05 v1.0.41 DB-9, #65t] RecordPettyCash kind drop — always a manager request, on the caller’s own shift', () => {
+  it('[#65t] Rs 500 (under the petty limit, grant allowed) raises the petty_cash request; nothing moves until the manager approves; then PettyCashDropped with bag_no and expected − amount', async () => {
+    await start(1_000_000);
+    const r = await drop(cashier, 50_000, { bag_no: ' B-07 ', note: 'evening bag' });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const alert_id = pendingOf(r);
+    expect(r.events.map((e) => e.event_type)).not.toContain('PettyCashDropped');
+    expect(expectedOf(drawerShift)).toBe(1_000_000);
+    const raised = db().prepare(`SELECT kind, values_json FROM alerts WHERE alert_id = ?`).get(alert_id) as { kind: string; values_json: string };
+    expect(raised.kind).toBe('petty_cash');
+    expect(JSON.parse(raised.values_json)).toMatchObject({ kind: 'drop', category_id: null, advance_staff_id: null, bag_no: 'B-07', amount_minor: 50_000, shift_id: drawerShift, has_note: true });
+
+    const a = await answer(hub, manager, alert_id, 'approve');
+    expect(a.status, JSON.stringify(a.error)).toBe(200);
+    expect(eventsOf('PettyCashDropped')).toEqual([
+      { entry_id: r.result!['entry_id'], shift_id: drawerShift, amount_minor: 50_000, bag_no: 'B-07', has_note: true, requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, alert_id },
+    ]);
+    expect(eventsOf('PettyCashOut')).toEqual([]);
+    expect(expectedOf(drawerShift)).toBe(950_000);
+    expect(db().prepare(`SELECT kind, category_id, bag_no FROM petty_cash WHERE entry_id = ?`).get(r.result!['entry_id'])).toEqual({ kind: 'drop', category_id: null, bag_no: 'B-07' });
+    // the audit row: action petty_cash, kind drop, the bag number; never the note text
+    const audit = db().prepare(`SELECT action, amount_minor, detail_json FROM audit_entries WHERE action = 'petty_cash'`).all() as Array<{ action: string; amount_minor: number; detail_json: string }>;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]!.amount_minor).toBe(50_000);
+    expect(JSON.parse(audit[0]!.detail_json)).toMatchObject({ kind: 'drop', bag_no: 'B-07', category_id: null });
+    expect(audit[0]!.detail_json).not.toContain('evening bag');
+  });
+
+  it('[#65t] reject → nothing recorded; a drop without bag_no records bag_no null', async () => {
+    await start(1_000_000);
+    const r = await drop(cashier, 10_000);
+    expect((await answer(hub, manager, pendingOf(r), 'reject')).status).toBe(200);
+    expect(eventsOf('PettyCashDropped')).toEqual([]);
+    expect(expectedOf(drawerShift)).toBe(1_000_000);
+    await approvedDrop(20_000);
+    expect(eventsOf('PettyCashDropped').map((e) => e['bag_no'])).toEqual([null]);
+    expect(expectedOf(drawerShift)).toBe(980_000);
+  });
+
+  it('[#65t] shape: a drop with a category, paid_to or advance_staff_id → 400; bag_no > 20 → 400; an out with bag_no or without a category → 400', async () => {
+    await start();
+    for (const [payload, path] of [
+      [{ kind: 'drop', amount_minor: 1_000, category_id: 'supplies' }, 'category_id'],
+      [{ kind: 'drop', amount_minor: 1_000, paid_to: 'Bank' }, 'paid_to'],
+      [{ kind: 'drop', amount_minor: 1_000, advance_staff_id: STAFF.orderTaker }, 'advance_staff_id'],
+      [{ kind: 'drop', amount_minor: 1_000, bag_no: 'x'.repeat(21) }, 'bag_no'],
+      [{ kind: 'out', amount_minor: 1_000, category_id: 'supplies', bag_no: 'B1' }, 'bag_no'],
+      [{ kind: 'out', amount_minor: 1_000 }, 'category_id'],
+    ] as const) {
+      const r = await record(cashier, payload);
+      expect(r.status, JSON.stringify(payload)).toBe(400);
+      expect(JSON.stringify(r.error), JSON.stringify(payload)).toContain(path);
+    }
+    expect(db().prepare(`SELECT COUNT(*) FROM alerts WHERE kind = 'petty_cash'`).pluck().get()).toBe(0);
+  });
+
+  it('[#65t, DG-6] no own shift → 409 no_shift; at another person’s drawer with an own shift → 409 drawer_of_other; nothing raised', async () => {
+    await start(100_000);
+    const mgr = switchUser(cashier, STAFF.manager);
+    expect((await drop(mgr, 1_000)).error).toEqual({ code: 'SHIFT_NOT_OPEN', details: { reason: 'no_shift' } });
+    const own = await post(hub, mgr, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: false });
+    expect(own.status).toBe(200);
+    expect((await drop(mgr, 1_000)).error).toEqual({ code: 'SHIFT_NOT_OPEN', details: { reason: 'drawer_of_other', staff_name: 'Cashier' } });
+    expect(db().prepare(`SELECT COUNT(*) FROM alerts WHERE kind = 'petty_cash'`).pluck().get()).toBe(0);
+  });
+});
+
+describe('[05 v1.0.41 DB-9, #65u] Cash to safe on the shift view and X; not an expense', () => {
+  it('[#65u] the shift view lists drops under cash_to_safe, never in petty; the X has cash_to_safe and no drop petty row', async () => {
+    await start(1_000_000);
+    const d1 = await approvedDrop(300_000, { bag_no: 'B1' });
+    hub.clock.advance(1_000);
+    const d2 = await approvedDrop(200_000);
+    const out = await record(cashier, { kind: 'out', amount_minor: 5_000, category_id: 'supplies' });
+    expect(out.status, JSON.stringify(out.error)).toBe(200);
+
+    const v = await shiftView(cashier);
+    expect(v.petty.map((p) => p.kind)).toEqual(['out']);
+    expect(v.cash_to_safe).toMatchObject({ count: 2, amount_minor: 500_000 });
+    expect(v.cash_to_safe.entries.map((e) => [e.entry_id, e.amount_minor, e.bag_no])).toEqual([[d1, 300_000, 'B1'], [d2, 200_000, null]]);
+    expect(v.expected_minor).toBeNull(); // B23: still blind before the count
+
+    const owner = signIn(hub, 'S_OWNER');
+    const x = await get<{ report: ReportDocInput }>(owner, '/queries/x-report');
+    expect(x.status, JSON.stringify(x.error)).toBe(200);
+    expect(x.data.report.cash_to_safe).toEqual({ count: 2, amount_minor: 500_000 });
+    expect(x.data.report.petty_cash.map((p) => p.kind)).toEqual(['out']);
+  });
+});

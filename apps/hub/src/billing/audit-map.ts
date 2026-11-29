@@ -61,7 +61,7 @@ function count(e: AuditEvent): Pick<AuditMapped, 'actor_staff_id' | 'amount_mino
 }
 
 /** §6.20: kind, amount, category, ids; never `paid_to` (nor `has_paid_to`, as `has_reference`, H1-20) or a name. */
-function pettyEntry(kind: 'advance' | 'out' | 'in'): (e: AuditEvent) => AuditMapped {
+function pettyEntry(kind: 'advance' | 'out' | 'in' | 'drop'): (e: AuditEvent) => AuditMapped {
   return (e) => ({
     action: 'petty_cash',
     ...shift(e),
@@ -336,6 +336,11 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
   PettyCashAdvanced: pettyEntry('advance'),
   PettyCashOut: pettyEntry('out'),
   PettyCashIn: pettyEntry('in'),
+  // ⚠️ 05 v1.0.41 DB-9: a drop to the safe — the petty_cash action with kind 'drop' and its bag number
+  PettyCashDropped: (e) => {
+    const m = pettyEntry('drop')(e);
+    return { ...m, detail: { ...m.detail, category_id: null, advance_staff_id: null, bag_no: str(e.payload, 'bag_no') } };
+  },
 
   // §6.20 settle: amount = spent + returned (the advance's amount, PETTY_SETTLE_MISMATCH guards it)
   PettyCashSettled: (e) => {

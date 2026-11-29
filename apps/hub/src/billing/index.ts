@@ -181,6 +181,8 @@ export const SHIFT_STREAM: readonly string[] = [
   'PettyCashSettled',
   'PettyCashOut',
   'PettyCashIn',
+  // ⚠️ 05 v1.0.41 DB-9
+  'PettyCashDropped',
   'DrawerOpened',
 ];
 

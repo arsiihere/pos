@@ -45,6 +45,13 @@ export interface ShiftPetty {
   settled: boolean;
 }
 
+/** ⚠️ 05 v1.0.41 DB-9: the shift's drops to the safe — their own "Cash to safe" line, never a petty (expense) row. */
+export interface ShiftCashToSafe {
+  count: number;
+  amount_minor: number;
+  entries: Array<{ entry_id: string; amount_minor: number; bag_no: string | null; at: number }>;
+}
+
 export interface ShiftHandover {
   at: number;
   counted_minor: number;
@@ -62,6 +69,8 @@ export interface ShiftView {
   float_minor: number;
   takings: ShiftTaking[];
   petty: ShiftPetty[];
+  /** ⚠️ 05 v1.0.41 DB-9 */
+  cash_to_safe: ShiftCashToSafe;
   open_advances_minor: number;
   handovers: ShiftHandover[];
   counted_minor: number | null;
@@ -110,7 +119,9 @@ const TAKINGS = `SELECT t.mode_id, t.taken_by_staff_id, t.in_minor, t.out_minor,
 
 interface PettyRow {
   entry_id: string;
-  kind: 'advance' | 'out' | 'in';
+  kind: 'advance' | 'out' | 'in' | 'drop';
+  bag_no: string | null;
+  at: number;
   amount_minor: number;
   category_id: string | null;
   advance_staff_id: string | null;
@@ -118,7 +129,7 @@ interface PettyRow {
   paid_to: string | null;
 }
 
-const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, bt.text AS paid_to
+const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, p.bag_no, p.at, bt.text AS paid_to
   FROM petty_cash p LEFT JOIN bill_texts bt ON bt.subject_id = p.entry_id AND bt.field = 'paid_to'
   WHERE p.shift_id = ? ORDER BY p.at, p.entry_id`;
 
@@ -185,9 +196,18 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
   const takings = [...byMode.values()].sort((a, b) => sortOf(a.mode_id) - sortOf(b.mode_id) || (a.mode_id < b.mode_id ? -1 : a.mode_id > b.mode_id ? 1 : 0));
 
   let open_advances_minor = 0;
-  const petty = pettyRows.map((p): ShiftPetty => {
+  // ⚠️ 05 v1.0.41 DB-9: drops are not an expense — their own line (same statement 3)
+  const cash_to_safe: ShiftCashToSafe = { count: 0, amount_minor: 0, entries: [] };
+  for (const p of pettyRows) {
+    if (p.kind !== 'drop') continue;
+    cash_to_safe.count += 1;
+    cash_to_safe.amount_minor += p.amount_minor;
+    cash_to_safe.entries.push({ entry_id: p.entry_id, amount_minor: p.amount_minor, bag_no: p.bag_no, at: p.at });
+  }
+  const petty = pettyRows.flatMap((p): ShiftPetty[] => {
+    if (p.kind === 'drop') return [];
     if (p.kind === 'advance' && p.settled_at === null) open_advances_minor += p.amount_minor;
-    return {
+    return [{
       entry_id: p.entry_id,
       kind: p.kind,
       amount_minor: p.amount_minor,
@@ -195,7 +215,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       paid_to: p.paid_to,
       advance_staff_name: nameOf(p.advance_staff_id),
       settled: p.settled_at !== null,
-    };
+    }];
   });
 
   return {
@@ -207,6 +227,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     float_minor: shift.float_minor,
     takings,
     petty,
+    cash_to_safe,
     open_advances_minor,
     handovers: handoverRows.map((h) => ({ at: h.at, counted_minor: h.counted_minor, expected_minor: h.expected_minor, variance_minor: h.variance_minor, by_staff_name: nameOf(h.by_staff_id) })),
     counted_minor: counted ? shift.counted_minor : null,
