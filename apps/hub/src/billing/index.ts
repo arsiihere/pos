@@ -58,6 +58,7 @@ import { billTileMarks } from './tile-marks.js';
 import { registerBillPrintersQuery } from './queries/bill-printers.js'; // task 27
 import { registerOpenBillsQuery } from './queries/open-bills.js';
 import { registerReportQueries } from './queries/reports.js'; // task 26b
+import { registerMoneyFlagsQuery } from './queries/money-flags.js'; // ⚠️ 05 v1.0.41 DB-15
 import { registerShiftQuery } from './queries/shift.js';
 
 // 05 wiring entry (§6.30, task 7; H6-14: every later task adds only its own registration lines here, under its marker).
@@ -118,6 +119,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerReopenBill(app);
   // task 26b (§6.26): the X and Z queries (the ZReportIssued print fold is in print/folds.ts)
   registerReportQueries(app);
+  registerMoneyFlagsQuery(app); // ⚠️ 05 v1.0.41 DB-15
   // task 25 (§6.24, §6.25, §3.13, R-76, R-84, R-85): CarryOverOrders; the day-close guard after 04's (registerVoids runs first)
   registerCarryOverOrders(app);
   bindDayClose({ clock: deps.clock, warn: (fields, msg) => app.log.warn(fields, msg) });
