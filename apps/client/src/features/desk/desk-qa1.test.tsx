@@ -497,3 +497,36 @@ describe('[05 v1.0.47 QA-29, F51] the header stays in view after opening a shift
     wrap.remove();
   });
 });
+
+describe('[05 v1.0.47 QA-29, F7] the rail row shows the picked method’s price', () => {
+  it('T7 on card: the row says Rs 5,996 (not the cash 6,624); back to cash → 6,624', async () => {
+    await desk();
+    await open('T7');
+    const t7 = () => $$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!;
+    expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 6,624');
+    await press('*');
+    expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,996');
+    await press('/');
+    expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 6,624');
+  });
+});
+
+describe('[05 v1.0.47 QA-29, F14] the Paid segment is per shift and says so', () => {
+  it('"Paid · my shift" with the shift’s count', async () => {
+    await desk();
+    expect($$('.dk-seg button')[1]!.textContent).toBe('Paid · my shift132');
+  });
+});
+
+describe('[05 v1.0.47 QA-29, F29] the wallet done screen names the app', () => {
+  it('paid by Easypaisa: "Paid · Rs 5,996 · Easypaisa", the method line names it too', async () => {
+    await desk();
+    await open('T7');
+    await press('-');
+    for (const k of 'TID7041') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect($('.dk-done__hero')!.textContent).toBe('Paid · Rs 5,996 · Easypaisa');
+    expect($('.dk-facts')!.textContent).toContain('Easypaisa · TID7041');
+  });
+});

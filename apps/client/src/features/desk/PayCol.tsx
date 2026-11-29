@@ -503,6 +503,8 @@ export interface QrProps {
 }
 
 const WALLET_KEY: Record<string, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
+/** a static-QR mode's app by name (the hand-off's names for the known wallets, else the owner's mode name) */
+export const walletName = (m: Pick<PaymentModeRow, 'wallet' | 'name'>) => (m.wallet !== null && WALLET_KEY[m.wallet] ? dt(WALLET_KEY[m.wallet]!) : m.name);
 
 export function PayQr(p: QrProps) {
   const w = p.wallets.find((x) => x.mode_id === p.wallet) ?? null;
@@ -567,6 +569,8 @@ export type ReceiptState = { state: 'ok' } | { state: 'none' } | { state: 'faile
 
 export interface DoneProps {
   method: DeskMethod;
+  /** ⚠️ 05 v1.0.47 QA-29 (F29): the wallet's app ("Easypaisa") when paid by QR / wallet */
+  wallet?: string | null;
   paid: number;
   gave: number | null;
   change: number;
@@ -583,7 +587,7 @@ export interface DoneProps {
 }
 
 export function PayDone(p: DoneProps) {
-  const m = p.method === 'cash' ? dt('pay.cash') : p.method === 'card' ? dt('pay.card') : dt('pay.qr');
+  const m = p.method === 'cash' ? dt('pay.cash') : p.method === 'card' ? dt('pay.card') : (p.wallet ?? dt('pay.qr'));
   return (
     <section className="dk-pay">
       <div className="dk-done">
@@ -623,7 +627,7 @@ export function PayDone(p: DoneProps) {
               <DtText k="card.check_ref" v={{ n: <Num>{p.code ?? ''}</Num> }} />
             ) : (
               <>
-                {dt('pay.qr')} · <Num>{p.code ?? ''}</Num>
+                {p.wallet ?? dt('pay.qr')} · <Num>{p.code ?? ''}</Num>
               </>
             )}
           </dd>

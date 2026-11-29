@@ -2279,6 +2279,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.shift_already_open': 'اس دراز پر {name} کی شفٹ کھلی ہے',
   'billing.desk.shift_already_open_anon': 'اس دراز پر ایک اور شفٹ کھلی ہے',
   'billing.desk.last_counted': 'آخری گنتی {amount}',
+  'billing.desk.paid_my_shift': 'ادا · میری شفٹ',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',

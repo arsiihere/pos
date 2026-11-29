@@ -4753,6 +4753,7 @@ export const en = {
   'billing.desk.shift_already_open': '{name}’s shift is open on this drawer',
   'billing.desk.shift_already_open_anon': 'Another shift is open on this drawer',
   'billing.desk.last_counted': 'Last counted {amount}',
+  'billing.desk.paid_my_shift': 'Paid · my shift',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',

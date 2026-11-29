@@ -239,3 +239,4 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.shift_already_open` | {name}’s shift is open on this drawer | اس دراز پر {name} کی شفٹ کھلی ہے |
 | `billing.desk.shift_already_open_anon` | Another shift is open on this drawer | اس دراز پر ایک اور شفٹ کھلی ہے |
 | `billing.desk.last_counted` | Last counted {amount} | آخری گنتی {amount} |
+| `billing.desk.paid_my_shift` | Paid · my shift | ادا · میری شفٹ |

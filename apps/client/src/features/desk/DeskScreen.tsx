@@ -7,7 +7,7 @@ import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, Rail, rowKey, shownId, type RailSeg } from './Rail';
 import { BillCol, IdleCol } from './BillCol';
-import { OpenShiftCard, PayCard, PayCash, PayDone, PayMixed, PayPick, PayQr, type MethodTotals, type ReceiptState } from './PayCol';
+import { OpenShiftCard, PayCard, PayCash, PayDone, PayMixed, PayPick, PayQr, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
@@ -63,7 +63,7 @@ export interface DeskScreenProps {
   tablet?: boolean;
 }
 
-type Done = { method: DeskMethod; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
+type Done = { method: DeskMethod; wallet?: string | null; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
 type Dialog =
   | { kind: 'cashok'; gave: number; due: number; change: number }
   | { kind: 'declined' }
@@ -908,6 +908,8 @@ export function DeskScreen(p: DeskScreenProps) {
     const closedFiscal = 'empty' in c ? null : null;
     setDone({
       method: method!,
+      // ⚠️ 05 v1.0.47 QA-29 (F29): the wallet's app by name ("Easypaisa"), never "QR / wallet"
+      wallet: method === 'qr' ? (methodMode.wallet !== null && methodMode.wallet !== undefined ? walletName(methodMode) : methodMode.name) : null,
       paid: due,
       gave: method === 'cash' ? gave : null,
       change: changeDue,
@@ -1221,6 +1223,7 @@ export function DeskScreen(p: DeskScreenProps) {
     payCol = (
       <PayDone
         method={done.method}
+        wallet={done.wallet ?? null}
         paid={done.paid}
         gave={done.gave}
         change={done.change}
@@ -1472,7 +1475,8 @@ export function DeskScreen(p: DeskScreenProps) {
                     <PaidList
                       rows={paidRows}
                       q={q}
-                      count={shift !== null && shift !== 'none' ? shift.bills_count : null}
+                      // ⚠️ 05 v1.0.47 QA-29 (F14): the day's list counts its own rows; the segment counts the shift's bills
+                      count={null}
                       selId={paidRow?.bill_id ?? null}
                       reopenedIds={new Set(reopenedOpen && paidRow ? [paidRow.bill_id] : [])}
                       clock={clock}
@@ -1482,6 +1486,7 @@ export function DeskScreen(p: DeskScreenProps) {
                 }
               : {})}
             cardOn={lane === null ? null : { key: lane.key, timer: laneTimer }}
+            selAmount={bill !== null && method !== null && done === null && paidRow === null && !split ? fullDue : null}
             takings={takings}
             onPick={(r) => void openBill(refOf(r), rowKey(r))}
             onSeg={setSeg}
