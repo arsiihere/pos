@@ -1,0 +1,38 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": null,
+  "device_id": "hub",
+  "seq": 1,
+  "stream_type": "bill",
+  "stream_id": "01J00000000000000000000020",
+  "event_type": "ItemsReturned",
+  "payload": {
+    "return_id": "01J0000000000000000000002F",
+    "bill_id": "01J00000000000000000000020",
+    "invoice_id": "01J00000000000000000000024",
+    "credit_invoice_id": "01J00000000000000000000025",
+    "lines": [
+      {
+        "order_item_id": "L1",
+        "units": 1
+      }
+    ],
+    "credit_minor": 168200,
+    "refunds": [
+      {
+        "mode_id": "cash",
+        "amount_minor": 168200
+      }
+    ],
+    "reason_code": "cold",
+    "note_id": null,
+    "requester_staff_id": "01J00000000000000000000029",
+    "approver_staff_id": "01J0000000000000000000002A",
+    "alert_id": "01J00000000000000000000028"
+  }
+}

@@ -1221,6 +1221,27 @@ export function aBillClosedEmpty(overrides?: Overrides): PosEvent {
   );
 }
 
+/** 05 v1.0.41 DB-12: a return of 1 unit from the sale invoice, credited by CREDIT_ID, refunded in cash. */
+export function anItemsReturned(overrides?: Overrides): PosEvent {
+  return build(
+    bill('ItemsReturned', {
+      return_id: '01J0000000000000000000002F',
+      bill_id: BILL_ID,
+      invoice_id: INVOICE_ID,
+      credit_invoice_id: CREDIT_ID,
+      lines: [{ order_item_id: 'L1', units: 1 }],
+      credit_minor: 168_200,
+      refunds: [{ mode_id: 'cash', amount_minor: 168_200 }],
+      reason_code: 'cold',
+      note_id: null,
+      requester_staff_id: CASHIER_ID,
+      approver_staff_id: MANAGER_ID,
+      alert_id: BILL_ALERT_ID,
+    }),
+    overrides,
+  );
+}
+
 export function aShiftOpened(overrides?: Overrides): PosEvent {
   return build(
     shift('ShiftOpened', {

@@ -28,6 +28,7 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'FiscalNumberAssigned', stream: 'bill', build: builders.aFiscalNumberAssigned },
   { type: 'FiscalSubmitRejected', stream: 'bill', build: builders.aFiscalSubmitRejected },
   { type: 'BillClosedEmpty', stream: 'bill', build: builders.aBillClosedEmpty },
+  { type: 'ItemsReturned', stream: 'bill', build: builders.anItemsReturned }, // 05 v1.0.41 DB-12
   { type: 'ShiftOpened', stream: 'shift', build: builders.aShiftOpened },
   { type: 'ShiftCounted', stream: 'shift', build: builders.aShiftCounted },
   { type: 'ShiftCountSkipped', stream: 'shift', build: builders.aShiftCountSkipped },
@@ -88,8 +89,8 @@ const forbiddenIn = (type: string, path: string): string[] => {
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 30 events, all schema_version 1, on the bill / shift / hub streams', () => {
-    expect(EVENTS).toHaveLength(30);
+  it('[05 §6.29] 31 events, all schema_version 1, on the bill / shift / hub streams', () => {
+    expect(EVENTS).toHaveLength(31); // 05 v1.0.41 DB-12: + ItemsReturned
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);
@@ -441,5 +442,20 @@ describe('05 events (§6.29)', () => {
     const p = { order_ids: ['O1'], business_date: '2025-10-20', reason_code: 'other', has_note: false, note_id: null };
     expect(s.safeParse(p).success).toBe(true);
     expect(s.safeParse({ ...p, business_date: 'yesterday' }).success).toBe(false);
+  });
+
+  it('[05 v1.0.41 DB-12, R29] PaymentAdded.return_id optional, only on an out; InvoiceCredited.return_id optional; ItemsReturned strict, ≥ 1 line, reason in RETURN_REASONS', () => {
+    const pay = payloadOf('PaymentAdded');
+    expect(schema('PaymentAdded').safeParse(pay).success).toBe(true);
+    expect(schema('PaymentAdded').safeParse({ ...pay, direction: 'out', tendered_minor: null, change_minor: null, return_id: 'R1' }).success).toBe(true);
+    expect(schema('PaymentAdded').safeParse({ ...pay, direction: 'in', tendered_minor: null, change_minor: null, return_id: 'R1' }).success).toBe(false);
+    const credit = payloadOf('InvoiceCredited');
+    expect(schema('InvoiceCredited').safeParse(credit).success).toBe(true);
+    expect(schema('InvoiceCredited').safeParse({ ...credit, return_id: 'R1' }).success).toBe(true);
+    const ret = payloadOf('ItemsReturned');
+    expect(schema('ItemsReturned').safeParse(ret).success).toBe(true);
+    expect(schema('ItemsReturned').safeParse({ ...ret, lines: [] }).success).toBe(false);
+    expect(schema('ItemsReturned').safeParse({ ...ret, reason_code: 'wrong_item_billed' }).success).toBe(false);
+    expect(schema('ItemsReturned').safeParse({ ...ret, refunds: [{ mode_id: 'cash', amount_minor: 0 }] }).success).toBe(false);
   });
 });
