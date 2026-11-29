@@ -599,3 +599,34 @@ describe('[05 v1.0.42 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     expect($$('.tk-sheet .dk-seg button').map((b) => b.textContent)).toEqual(['کیش نکالا', 'کیش ڈالا', 'عملے کو ایڈوانس']);
   });
 });
+
+describe('[05 v1.0.42 DU-6] More on a bill (CHANGES §1: service charge, customer screen, CNIC / NTN, undo a free item)', () => {
+  it('More lists the bill’s extra actions; service charge and the customer screen work from it', async () => {
+    const fx = await desk();
+    await open('T7');
+    await tap('More', '.dk-acts');
+    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Service charge on / off', 'Show bill on customer screen', 'Customer CNIC / NTN', 'Undo a free item']);
+    await tap('Show bill on customer screen', '.tk-dlg');
+    expect(fx.lastScreen()).toBe('bill-seat-T7');
+    expect($('.tk-dlg')).toBeNull();
+    await tap('More', '.dk-acts');
+    await tap('Service charge on / off', '.tk-dlg');
+    await flush(8);
+    expect($('.dk-svc.is-on')).not.toBeNull();
+  });
+
+  it('offline: the flows’ money actions are off (DU-27)', async () => {
+    await desk({}, { online: false });
+    await tap('Petty cash', '.dk-dock');
+    expect($('.tk-sheet')).toBeNull();
+  });
+});
+
+describe('[05 v1.0.42 DU-3] phone search shows today’s paid bill too (DeskSearchPhone)', () => {
+  it('"8812" finds the open bill and the paid one, masked', async () => {
+    await desk({ scenario: 'search', flows: 'paid_today' });
+    for (const k of '8812') await press(k);
+    await flush(8);
+    expect($$('.dk-list .tk-sec').map((x) => x.textContent)).toEqual(['Phone ending 88121', 'Paid today1']);
+  });
+});

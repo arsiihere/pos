@@ -38,7 +38,7 @@ export function Dlg({ title, p, width, onClose, acts, children }: { title: React
         <h2>{title}</h2>
         <p>{p}</p>
         {children}
-        <div className="tk-dlg__acts">{acts}</div>
+        {acts !== null && <div className="tk-dlg__acts">{acts}</div>}
       </div>
     </>
   );

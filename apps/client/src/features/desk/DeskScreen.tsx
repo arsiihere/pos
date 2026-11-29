@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { dt, DtText, type DeskKey } from './i18n';
-import { Chip, Ico, Num, Rs, Tm } from './parts';
-import { Rail, rowKey, type RailSeg } from './Rail';
+import { Chip, Ico, Num, Rs, Sec, Tm } from './parts';
+import { BillRow, Rail, rowKey, type RailSeg } from './Rail';
 import { BillCol, IdleCol } from './BillCol';
 import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTotals } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss } from './format';
-import { dueAt, groupRows, modeOf, openSplit, referenceOk, searchRows, walletModes } from './model';
+import { dueAt, groupRows, modeOf, openSplit, referenceOk, searchRows, totalsFor, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillRef } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
@@ -17,6 +17,8 @@ import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePa
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
+import { Dlg } from './flows/parts';
+import { RowTitle } from './Rail';
 import type { PettyPayload, DrawerReason } from './data/flows-types';
 import type { BillsTodayRow } from './data/types';
 import './styles';
@@ -64,6 +66,7 @@ type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { ki
   | { kind: 'settle'; a: { entry_id: string; amount_minor: number; recorded_at: number; name: string } }
   | { kind: 'drawer' }
   | { kind: 'drop' }
+  | { kind: 'more' }
   | null;
 /** lane U2: a request this desk raised and waits on (the sheet's waiting card) */
 type FlowWait = { kind: 'reopen' | 'return' | 'fixcode' | 'petty' | 'settle' | 'drop'; alert_id: string; at: number; fix?: { amount: number; code: string } } | null;
@@ -123,6 +126,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const [flowWait, setFlowWait] = useState<FlowWait>(null);
   const onLive = useRef<() => void>(() => undefined);
   const [people, setPeople] = useState<Array<{ staff_id: string; name: string }> | null>(null);
+  const [phonePaid, setPhonePaid] = useState<BillsTodayRow[]>([]);
   const now = p.now();
   void tick;
 
@@ -286,6 +290,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setFlowErr(null);
     if (a === 'split') setFlow({ kind: 'split' });
     if (a === 'discount') setFlow({ kind: 'discount' });
+    if (a === 'more') setFlow({ kind: 'more' });
   };
   const showToast = (t: FlowToast, ms = 6000) => {
     setFlowToast(t);
@@ -396,6 +401,7 @@ export function DeskScreen(p: DeskScreenProps) {
   // DU-19: the dock's Petty cash / Open drawer, the drop banner
   const tool = (t: 'drawer' | 'petty' | 'shift') => {
     if (p.flows === undefined || t === 'shift') return p.onTool?.(t);
+    if (offline) return; // DU-27: money actions off, nothing queued
     setFlowErr(null);
     setFlowWait(null);
     if (t === 'drawer') return setFlow({ kind: 'drawer' });
@@ -543,6 +549,14 @@ export function DeskScreen(p: DeskScreenProps) {
     await rereadPaid();
   };
   const fBill = bill === null ? null : asFlowBill(bill);
+  /** More → Service charge on / off: the same one-tap command as the totals row (DB-6) */
+  const toggleService = async () => {
+    const ref = curRef();
+    if (ref === null || bill === null) return;
+    const on = bill.service_charge.removed || bill.service_charge.rate_bp === 0 || totalsFor(bill, 'cash').service_charge_minor === 0;
+    const r = await data.setServiceCharge({ bill_ref: ref, on });
+    if (r.ok) void reread();
+  };
   const pendingReturn = fBill?.state === 'closed' ? (fBill.returns.find((x) => !x.refunded) ?? null) : null;
   const reopenedOpen = paidRow !== null && fBill !== null && fBill.state !== 'closed';
   const refundDue = reopenedOpen ? (openSplit(fBill!)?.dues?.cash_refund_due_minor ?? 0) : 0;
@@ -556,6 +570,46 @@ export function DeskScreen(p: DeskScreenProps) {
           ? () => void giveBack(refundDue)
           : null;
   const paidMethod = methodOf(bill?.splits.flatMap((x) => x.payments).find((x) => x.direction === 'in')?.mode_id);
+
+  // DU-3 / D-31: a phone search also lists today's paid bills of that phone (DB-11 `q`)
+  const phone = search?.phone ?? null;
+  useEffect(() => {
+    if (phone === null || p.flows === undefined) return setPhonePaid([]);
+    let live = true;
+    void data.billsToday({ q: phone, state: 'paid' }).then((r) => live && setPhonePaid(r.ok ? r.data.data : []));
+    return () => void (live = false);
+  }, [phone, data, p.flows]);
+  const searchShown =
+    search === null || phone === null || phonePaid.length === 0
+      ? search
+      : {
+          ...search,
+          paidToday: (
+            <>
+              <Sec icon="checkc" count={phonePaid.length} tone="ok">
+                {dt('desk.paid_today')}
+              </Sec>
+              {phonePaid.map((r) => (
+                <BillRow
+                  key={r.bill_id}
+                  r={{ bill_id: r.bill_id, seating_id: null, order_id: null, identifier: r.identifier, order_type: r.order_type, state: 'open', total_default_minor: r.total_minor, paid_minor: r.paid_minor, due_minor: r.total_minor, open_total_minor: r.total_minor, open_paid_minor: 0, check_printed_at: null, opened_at: r.closed_at ?? now, open_minutes: 0, flagged: false, partly_paid: false, has_open_request: false, asked_at: null, block_reasons: [], phone_last4: r.phone_last4, who_name: r.customer_first_name, place_name: null, ready: false, approved: false }}
+                  now={now}
+                  sel={paidRow?.bill_id === r.bill_id}
+                  quiet
+                  extras={{
+                    extraChip: (
+                      <Chip tone={r.methods[0]?.mode_id === 'cash' ? '' : 'info'} icon={r.methods[0]?.mode_id === 'cash' ? 'cash' : 'card'}>
+                        {r.methods[0]?.mode_id === 'cash' ? dt('pay.cash') : r.methods[0]?.mode_id === 'card' ? dt('pay.card') : (r.methods[0]?.name ?? '')}
+                        {r.closed_at !== null && <> · {clock(r.closed_at).replace(/ [AP]M$/, '')}</>}
+                      </Chip>
+                    ),
+                  }}
+                  onPick={() => void openPaid(r)}
+                />
+              ))}
+            </>
+          ),
+        };
 
   // ---- pay
   const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager].find((r) => rowKey(r) !== selKey) ?? null;
@@ -1062,7 +1116,7 @@ export function DeskScreen(p: DeskScreenProps) {
       <main className="dk-body">
         <Rail
           rows={rows}
-          search={search}
+          search={searchShown}
           mode={railMode === 'loading' ? 'normal' : railMode}
           rush={rush}
           now={now}
@@ -1198,6 +1252,31 @@ export function DeskScreen(p: DeskScreenProps) {
           onAsk={(x) => void doSettle(x)}
           onWithdraw={() => void withdraw()}
         />
+      )}
+      {flow?.kind === 'more' && bill !== null && (
+        <Dlg title={dt('bill.act.more')} p={<RowTitle r={bill} />} onClose={() => setFlow(null)} acts={null}>
+          <div className="col">
+            {bill.order_type === 'dine_in' && (
+              <button type="button" className="tk-mi" onClick={() => (setFlow(null), void toggleService())}>
+                <Ico n="percent" />
+                {dt('bill.more.service')}
+              </button>
+            )}
+            <button type="button" className="tk-mi" onClick={() => (setFlow(null), bill.bill_id !== null && p.flows?.showBillOnScreen(bill.bill_id))}>
+              <Ico n="eye" />
+              {dt('bill.more.screen')}
+            </button>
+            {/* CHANGES §8: the buyer CNIC / NTN sheet and Undo a free item stay today's 05 screens (not redrawn, not this lane) */}
+            <button type="button" className="tk-mi" aria-disabled="true">
+              <Ico n="user" />
+              {dt('bill.more.buyer')}
+            </button>
+            <button type="button" className="tk-mi" aria-disabled="true">
+              <Ico n="gift" />
+              {dt('bill.more.comp')}
+            </button>
+          </div>
+        </Dlg>
       )}
       {flow?.kind === 'drawer' && <DrawerDialog busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onOpen={(r) => void doDrawer(r)} />}
       {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} />}

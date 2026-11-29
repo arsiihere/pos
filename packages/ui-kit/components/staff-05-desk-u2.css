@@ -23,7 +23,6 @@
 .tk-sheet.dk-sheet--980 { width: 980px; top: 60px; }
 .tk-dlg.dk-dlg--680 { width: 680px; }
 .dk-root .tk-toast.dk-u2-toast { position: fixed; bottom: 24px; inset-inline-start: 560px; width: 760px; }
-.dk-root .tk-pop.dk-u2-more { position: fixed; z-index: 40; top: auto; inset-inline-end: auto; }
 
 /* ---------- typed fields that look like the frames' boxes ---------- */
 .dk-in input, .dk-in .dk-u2-text { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; outline: none; font: inherit; color: var(--ink); padding: 0; }

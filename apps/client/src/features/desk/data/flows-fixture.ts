@@ -32,8 +32,8 @@ export interface FlowsFixtureDesk extends FixtureDesk, FlowsData {
 }
 
 /** FIXTURE (frames_flows.py PAID): today's paid bills before T7 — [id, type, invoice no., minutes ago, mode, total, by] */
-const PAID: Array<[string, 'dine_in' | 'takeaway' | 'parking', number, number, 'cash' | 'card', number, string]> = [
-  ['48', 'takeaway', 418, 2, 'card', 1210, 'Sana'],
+const PAID: Array<[string, 'dine_in' | 'takeaway' | 'parking', number, number, 'cash' | 'card', number, string, string?, string?]> = [
+  ['48', 'takeaway', 418, 2, 'card', 1210, 'Sana', 'Saima', '8812'],
   ['T10', 'dine_in', 417, 3, 'card', 3890, 'Sana'],
   ['LEB 118', 'parking', 416, 6, 'cash', 990, 'Sana'],
   ['47', 'takeaway', 415, 7, 'cash', 640, 'Ali'],
@@ -147,12 +147,12 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
 
   // ---- seed: today's paid bills (DB-11) and the scenario's state
   const seedPaid = () => {
-    for (const [id, type, inv, ago, mode, amt, by] of PAID) {
+    for (const [id, type, inv, ago, mode, amt, by, customer, phone] of PAID) {
       const key = `paid-${inv}`;
       const rate = mode === 'cash' ? 1.16 : 1.05;
       const baseR = Math.round(amt / rate);
       const b: FBill = {
-        seed: { id, type, who: by, age: ago, kind: 'counter', amt },
+        seed: { id, type, who: customer ?? by, age: ago, kind: 'counter', amt, ...(phone ? { phone } : {}) },
         ref: type === 'dine_in' ? { seating_id: key } : { order_id: key },
         bill_id: `bill-${key}`,
         lines: [
