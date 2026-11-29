@@ -334,6 +334,9 @@ export const RequestResultValues = z.object({
   close_reason: z.enum(['answered', 'obsolete', 'overridden']),
   decision: z.enum(REQUEST_DECISIONS).nullable(),
   by_staff_id: z.string().min(1).nullable(),
+  // ⚠️ 01d v1.3.15 (05 v1.0.47 F32, additive): the answerer's / closer's directory display name at raise (null: none,
+  // or a hub close); the result toast names who answered. Absent on a result stored before.
+  by_name: z.string().min(1).nullable().optional(),
   // 01d v1.3 §3.10 note / §3.13.1: the request's target, set once at raise (guarded); null when it has none
   link: AlertLinkTargetSchema.nullable().optional(),
 });

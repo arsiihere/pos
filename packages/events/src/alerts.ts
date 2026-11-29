@@ -160,6 +160,8 @@ export const AlertViewSchema = z.object({
   card: AlertCardSchema.optional(),
   raised_at: int,
   outcome: RequestOutcomeSchema.nullable().optional(),
+  // ⚠️ 01d v1.3.15 (05 v1.0.47 F32, additive): on a `request_result`, who answered (or closed) it by name; absent elsewhere
+  by_name: z.string().nullable().optional(),
   answers: z.array(RequestDecisionSchema).nullable().optional(),
   needs_pin: z.enum(['always', 'never']).nullable().optional(),
   silent: z.boolean().optional(),
