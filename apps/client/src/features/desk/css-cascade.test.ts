@@ -1,5 +1,9 @@
+// S35 f keeps node:* out of the browser code; this test reads the desk's CSS sources (vitest serves a `.css?raw` import
+// empty), so it reads the files from disk
+/* eslint-disable no-restricted-imports */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
 import { describe, expect, it } from 'vitest';
 
 // 05 v1.0.43 DU-27 (build-shots A-8): the desk's danger banners are red whatever order the bundle puts the 02b-TK
@@ -7,7 +11,9 @@ import { describe, expect, it } from 'vitest';
 // same weight loses to it when that file comes later, and the banner drew blue (DeskOffline, DeskError, …).
 
 const DIR = join(__dirname, '../../../../../packages/ui-kit/components');
-const FILES = ['staff-05-desk.css', 'staff-05-desk-u2.css', 'staff-05-desk-u3.css', 'staff-05-desk-u4.css'];
+const read = (f: string) => readFileSync(join(DIR, f), 'utf8');
+const desk = read('staff-05-desk.css');
+const FILES: Record<string, string> = Object.fromEntries(['staff-05-desk.css', 'staff-05-desk-u2.css', 'staff-05-desk-u3.css', 'staff-05-desk-u4.css'].map((f) => [f, read(f)]));
 
 /** the class-level weight of a selector (classes, attributes, pseudo-classes); `:where(…)` weighs nothing */
 function classWeight(sel: string): number {
@@ -17,8 +23,8 @@ function classWeight(sel: string): number {
 
 function rulesWith(cls: string): Array<{ file: string; selector: string }> {
   const out: Array<{ file: string; selector: string }> = [];
-  for (const f of FILES) {
-    const css = readFileSync(join(DIR, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [f, src] of Object.entries(FILES)) {
+    const css = src.replace(/\/\*[\s\S]*?\*\//g, '');
     for (const m of css.matchAll(/([^{}]+)\{[^}]*\}/g))
       for (const sel of m[1]!.split(',').map((x) => x.trim()))
         if (sel.includes(cls) && /background/.test(m[0])) out.push({ file: f, selector: sel });
@@ -36,7 +42,7 @@ describe('[05 v1.0.43 DU-27] desk banner colours outrank the 02b-TK .tk-banner',
 
 describe('[05 v1.0.43 DU-33] alert cards on the kiosk desk stand over the rail\'s foot (A-21)', () => {
   it('the side stack (.abns, not phone / wide) moves to the rail\'s start and bottom while the kiosk desk shows; the pay column is free', () => {
-    const css = readFileSync(join(DIR, 'staff-05-desk.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = desk.replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.includes(':has(.dk-root--kiosk)') && m[1]!.includes('.abns:not(.abns--phone):not(.abns--wide)'));
     expect(rule, 'rule').toBeDefined();
     const decl = rule![2]!;
