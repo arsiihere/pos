@@ -18,6 +18,8 @@ import { billMoney, durationText } from './money';
 import { Dlg } from './PettySheets';
 import { dateOf, PrintReportButton, ReportBody, zLine, zNo, zPrintPending } from './ReportsScreen';
 import './styles';
+// ⚠️ 02b v1.0.34 QR4-6: the not-paid row facts' rules live in staff-02b-tk.css (pulse-05.css stays the handoff file)
+import '../staff/orders/takeaway/styles';
 
 // 05 v1.0.25 §8 "Day close" (staff app, `close-business-day`: the blockers list — voids, open shifts, unbilled orders
 // with Carry over — then Close; the Z shown), §3.13 (the guard order; ⚠️ R-76: a pending variance sign-off blocks, so
