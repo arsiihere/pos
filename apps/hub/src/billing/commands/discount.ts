@@ -34,6 +34,18 @@ import type { DiscountRequestDetails, DiscountValues } from '../kinds/values.js'
 import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, RETURNED_JSON, returnedUnitsOf, toTotals, type Totals } from '../queries/bill.js';
 import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
+/**
+ * ⚠️ 05 v1.0.46 DB-43 (01d v1.3.14 DN-7): the requester's approved discounts of the open business day, for the
+ * manager's card — the audit log's `discount_applied` rows whose act is theirs (its requester, §6.29), since the day's
+ * BusinessDayOpened. 1 statement (index audit_entries_actor).
+ */
+const TODAY_OF = `SELECT COUNT(*) AS n, COALESCE(SUM(amount_minor), 0) AS minor FROM audit_entries
+  WHERE actor_staff_id = @staff AND action = 'discount_applied' AND recorded_at >= @from`;
+function todayOf(ctx: CommandCtx, staff: string): { requester_discounts_today_minor: number; requester_discounts_today_count: number } {
+  const r = ctx.tx.db.prepare(TODAY_OF).get({ staff, from: ctx.state.business_day?.opened_at ?? 0 }) as { n: number; minor: number };
+  return { requester_discounts_today_minor: r.minor, requester_discounts_today_count: r.n };
+}
+
 // ------------------------------------------------------------------------------------------------ payloads
 
 /** H16-13: money caps scaled for any currency. */
@@ -196,6 +208,7 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
       percent_bp: p.kind === 'percent' ? p.value : percentBpOf(priced.amount_minor, priced.total_before_minor),
       reason: p.reason_code,
       ...requestIdentifier(head, table_code), // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
+      ...todayOf(ctx, requester), // ⚠️ 05 v1.0.46 DB-43: + 1 statement
     };
     const display: AlertDisplay = { kind_label_key: LABELS.lock, table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {

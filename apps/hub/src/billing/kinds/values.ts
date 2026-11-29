@@ -194,11 +194,13 @@ export type BillRequestDetails = z.infer<typeof BillRequestDetails>;
  * at the current class, minor) and `percent_bp` (round_half_up(discount × 10 000 / total); the asked percent for a
  * percent discount). `amount` stays the discount in minor.
  */
-export const DiscountRequestDetails = AlertDetailsBase.pick({ amount: true, reason: true, identifier: true, total: true, percent_bp: true });
+// ⚠️ 05 v1.0.46 DB-43 (01d v1.3.14 DN-7): + the requester's approved discounts today (minor, count)
+export const DiscountRequestDetails = AlertDetailsBase.pick({ amount: true, reason: true, identifier: true, total: true, percent_bp: true, requester_discounts_today_minor: true, requester_discounts_today_count: true });
 export type DiscountRequestDetails = z.infer<typeof DiscountRequestDetails>;
 
 /** §3.14: `shift_variance` → `{ amount: variance_minor }`. */
-export const ShiftVarianceDetails = AlertDetailsBase.pick({ amount: true });
+// ⚠️ 05 v1.0.46 DB-44 (01d v1.3.14 DN-7): + counted / expected (the reason and note come later, ExplainDifference)
+export const ShiftVarianceDetails = AlertDetailsBase.pick({ amount: true, counted_minor: true, expected_minor: true });
 export type ShiftVarianceDetails = z.infer<typeof ShiftVarianceDetails>;
 
 /** §3.15 / H2-6: `{ quantity: stuck count, minutes_late: oldest age in minutes }`. */

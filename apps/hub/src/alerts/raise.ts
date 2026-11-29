@@ -5,7 +5,7 @@ import {
   type AlertDetails,
   type AlertDisplay,
   type AlertLinkTarget,
-  type AlertRaisedPayloadV7,
+  type AlertRaisedPayloadV8,
   type AlertTarget,
   type EventDraft,
   type PosEvent,
@@ -198,7 +198,7 @@ interface Pending {
   kind: AlertKind;
   input: RaiseInput;
   row: AlertRow;
-  payload: AlertRaisedPayloadV7;
+  payload: AlertRaisedPayloadV8;
   /** the G1-9d candidate: the kind's first escalation step, for approval kinds */
   escalation: number | null;
 }
@@ -281,7 +281,7 @@ function raiseMany(ctx: AlertCtx, inputs: readonly RaiseInput[]): RaiseResult[] 
     const requester = input.requester_staff_id ?? null;
     const request = requestPart(kind, input, input.request?.holders === true ? null : downgradedFor(kind, requester));
     const valuesOut = values.data as Record<string, unknown>;
-    const payload: AlertRaisedPayloadV7 = {
+    const payload: AlertRaisedPayloadV8 = {
       alert_id,
       kind: kind.kind,
       family: kind.family,

@@ -120,10 +120,15 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     detail: { mode: str(e.payload, 'mode'), split_count: Array.isArray(e.payload['splits']) ? e.payload['splits'].length : null },
   }),
 
-  DiscountApplied: (e) => ({
+  // ⚠️ 05 v1.0.46 DB-46: the row carries its bill — the discount request's table_code (requestOf; its alert display)
+  DiscountApplied: (e, l) => ({
     action: 'discount_applied',
     ...bill(e),
     ...approved(e),
+    table_code: (() => {
+      const alert_id = str(e.payload, 'alert_id');
+      return alert_id === null ? null : (l.requestOf(alert_id)?.table_code ?? null);
+    })(),
     reason: str(e.payload, 'reason_code'),
     amount_minor: num(e.payload, 'amount_minor'),
     detail: {
@@ -364,6 +369,15 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
       detail: { alert_id, business_date: str(e.payload, 'business_date') },
     };
   },
+
+  // ⚠️ 05 v1.0.46 DB-44: the counter's explanation of a variance request — the reason code and the note's id / flag,
+  // never its text (H3-5)
+  ShiftDifferenceExplained: (e) => ({
+    action: 'shift_difference_explained',
+    ...shift(e),
+    reason: str(e.payload, 'reason_code'),
+    detail: { alert_id: str(e.payload, 'alert_id'), ...note(e.payload) },
+  }),
 
   PettyCashAdvanced: pettyEntry('advance'),
   PettyCashOut: pettyEntry('out'),

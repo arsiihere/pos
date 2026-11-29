@@ -277,40 +277,39 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     expect($('.ph-top2 .tk-count')).toBeNull();
   });
 
-  it('DB-7: the row’s details.total / percent_bp are read; no field gives the total after the discount, so no "Bill → " line', async () => {
-    const r = phoneRequestOf(view({ card: { ...view().card!, details: { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular', identifier: 'T7' } } }));
+  it('05 v1.0.46 DU-44 (DB-7, DB-43): before → after (= total − amount) and the %; the requester’s discounts today', async () => {
+    const r = phoneRequestOf(view({ card: { ...view().card!, details: { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular', identifier: 'T7', requester_discounts_today_minor: 57_100, requester_discounts_today_count: 2 } } }));
     expect(r.total_minor).toBe(662_400);
+    expect(r.after_minor).toBe(633_800);
     expect(r.percent_bp).toBe(432);
-    expect(r.after_minor).toBeNull();
+    expect(r.requester_today_minor).toBe(57_100);
     const fx = createPhoneFake({ requests: [r] });
     m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
     await flush(2);
     const card = $('.ph-b > .ph-card')!;
-    expect(card.textContent).not.toContain('→');
-    // ⚠️ 05 v1.0.45 DU-38: the bill before the discount and its % from the row (DB-7 "Rs 286 off Rs 6,624 (4.3%)");
-    // the total after the discount is on no row (DU-38 gap list), so no "Bill → " line; the % is not repeated on Reason
-    expect(card.querySelector('[data-disc-of]')!.textContent).toBe('Rs 286 off Rs 6,624 (4.3%)');
-    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).not.toContain('%');
-    expect(card.textContent).not.toContain('discounts today');
+    expect(card.textContent).toContain('Bill Rs 6,624 → Rs 6,338');
+    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).toMatch(/ · 4\.32%$/);
+    expect(card.textContent).toContain('’s discounts today: Rs 571');
+    expect(card.querySelector('[data-disc-of]')).toBeNull();
   });
 
-  it('shift_variance: the row gives the difference only — counted / should be / note null and not drawn', async () => {
+  it('05 v1.0.46 DU-44 (DB-44): shift_variance — counted and should be from the row', async () => {
     const r = phoneRequestOf(
       view({
         alert_id: 'V1',
         kind: 'shift_variance',
         lock: { table_code: null, point_code: null, requester_name: 'Ali', device_name: null, kind_label_key: 'alert.shift_variance.lock' },
-        card: { table_code: null, point_code: null, requester_name: 'Ali', device_name: null, kind_label_key: 'alert.shift_variance.card', details: { amount: -55_000 } },
+        card: { table_code: null, point_code: null, requester_name: 'Ali', device_name: null, kind_label_key: 'alert.shift_variance.card', details: { amount: -55_000, counted_minor: 1_245_000, expected_minor: 1_300_000 } },
       }),
     );
-    expect(r).toMatchObject({ kind: 'shift_variance', amount_minor: -55_000, bill: null, requester_name: 'Ali', requester_device: null, counted_minor: null, expected_minor: null, note: null });
+    expect(r).toMatchObject({ kind: 'shift_variance', amount_minor: -55_000, counted_minor: 1_245_000, expected_minor: 1_300_000, reason: null, note: null });
     const fx = createPhoneFake({ requests: [r] });
     m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
     await flush(2);
     const card = $('.ph-b > .ph-card')!;
     expect(card.querySelector('.ph-amt')!.textContent).toBe('− Rs 550');
-    expect(card.textContent).not.toContain('Counted');
-    expect(card.textContent).not.toContain('Should be');
+    expect(card.textContent).toContain('CountedRs 12,450');
+    expect(card.textContent).toContain('Rs 13,000');
   });
 });
 

@@ -30,7 +30,11 @@ function asBill(v: BillView, asked_at: number | null): DeskBill {
     ...v,
     splits: v.splits.map((s) => ({ ...s, payments: s.payments.map((p) => ({ ...p, undo_until: p.undo_until ?? null, reference: null })) })),
     totals_by_mode: v.totals_by_mode ?? [],
-    returns: v.returns ?? [],
+    // ⚠️ 05 v1.0.46 DU-42 (DB-45): the hub's why and who on every return, as the give-back reads them
+    returns: (v.returns ?? []).map((r) => ({
+      ...r,
+      approved: r.approved_by_name != null && r.approved_at !== undefined ? { by_name: r.approved_by_name, device_name: r.approver_device_name ?? null, at: r.approved_at } : null,
+    })),
     asked_at,
     waiter_name: null, // U-1
     place_name: placeOf(v.order_type, v.identifier),

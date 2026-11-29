@@ -56,3 +56,11 @@ describe('[05 v1.0.43 DU-33] alert cards on the kiosk desk stand over the rail\'
     expect(classWeight(rule![1]!.trim())).toBeGreaterThan(1);
   });
 });
+
+describe('[05 v1.0.46 DU-41] a returned line strikes its name and price cells only (R2-3)', () => {
+  it('the strike is on .dk-ln__name and .money, never on the whole .n cell (its chips)', () => {
+    expect(desk).toContain('.dk-ln--off .dk-ln__name, .dk-ln--off .money { color: var(--ink-faint); text-decoration: line-through; }');
+    expect(desk).not.toMatch(/\.dk-ln--off \.n[ ,{]/);
+  });
+});
+

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { DIFF_REASONS } from '@pos/domain';
 import { z } from 'zod';
 import * as builders from '../../../testing/index';
 import { parseEvent } from '../../codecs';
@@ -36,6 +37,7 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'HandoverCounted', stream: 'shift', build: builders.aHandoverCounted },
   { type: 'ShiftClosed', stream: 'shift', build: builders.aShiftClosed },
   { type: 'ShiftVarianceSignedOff', stream: 'shift', build: builders.aShiftVarianceSignedOff },
+  { type: 'ShiftDifferenceExplained', stream: 'shift', build: builders.aShiftDifferenceExplained }, // 05 v1.0.46 DB-44
   { type: 'PettyCashAdvanced', stream: 'shift', build: builders.aPettyCashAdvanced },
   { type: 'PettyCashSettled', stream: 'shift', build: builders.aPettyCashSettled },
   { type: 'PettyCashOut', stream: 'shift', build: builders.aPettyCashOut },
@@ -100,8 +102,8 @@ const forbiddenIn = (type: string, path: string): string[] => {
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 35 events (⚠️ 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1, on the bill / shift / hub streams', () => {
-    expect(EVENTS).toHaveLength(35);
+  it('[05 §6.29] 36 events (⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1, on the bill / shift / hub streams', () => {
+    expect(EVENTS).toHaveLength(36);
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);
@@ -366,6 +368,24 @@ describe('05 events (§6.29)', () => {
     expect(s.safeParse({ ...p, amount_minor: 0 }).success).toBe(false);
     expect(s.safeParse({ ...p, reference: 'x' }).success).toBe(false);
     expect(s.safeParse({ ...p, has_reference: false }).success).toBe(false);
+  });
+
+  it('[05 v1.0.46 DB-44] ShiftDifferenceExplained: strict { shift_id, alert_id, reason_code (DIFF_REASONS), note_id, has_note }; no note text', () => {
+    const p = payloadOf('ShiftDifferenceExplained');
+    const s = schema('ShiftDifferenceExplained');
+    expect(Object.keys(p).sort()).toEqual(['alert_id', 'has_note', 'note_id', 'reason_code', 'shift_id']);
+    expect(keyPaths(s).sort()).toEqual(['alert_id', 'has_note', 'note_id', 'reason_code', 'shift_id']);
+    for (const reason_code of DIFF_REASONS) expect(s.safeParse({ ...p, reason_code }).success, reason_code).toBe(true);
+    expect(DIFF_REASONS).toEqual(['change', 'petty', 'card_as_cash', 'unknown', 'count_again']);
+    expect(s.safeParse({ ...p, reason_code: 'other' }).success).toBe(false);
+    expect(s.safeParse({ ...p, note_id: null, has_note: false }).success).toBe(true);
+    expect(s.safeParse({ ...p, note: 'counted twice' }).success).toBe(false);
+    expect(s.safeParse({ ...p, alert_id: null }).success).toBe(false);
+    for (const k of ['shift_id', 'alert_id', 'reason_code', 'note_id', 'has_note']) {
+      const without: Record<string, unknown> = { ...p };
+      delete without[k];
+      expect(s.safeParse(without).success, k).toBe(false);
+    }
   });
 
   it('[05 #47b sign-off date half, R-44] ShiftVarianceSignedOff.business_date: required BusinessDate', () => {

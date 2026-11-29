@@ -66,6 +66,7 @@ import { registerBillsTodayQuery } from './queries/bills-today.js';
 import { registerReportQueries } from './queries/reports.js'; // task 26b
 import { registerMoneyFlagsQuery } from './queries/money-flags.js'; // ⚠️ 05 v1.0.41 DB-15
 import { registerShiftQuery } from './queries/shift.js';
+import { registerVarianceReasonQuery } from './queries/variance-reason.js'; // ⚠️ 05 v1.0.46 DB-44
 // ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5 / 05a CD-2 (owner 2026-11-29 DESK-BUILD): payment modes, To verify, card settlement
 import { registerDeskMoneyCommands } from './commands/desk-money.js';
 import { registerDeskMoneyQueries } from './queries/desk-money.js';
@@ -89,6 +90,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   // task 15 (§6.15, §6.16): OpenShift and the blind shift view
   registerOpenShift(app);
   registerShiftQuery(app);
+  registerVarianceReasonQuery(app); // ⚠️ 05 v1.0.46 DB-44: the variance card's reason and note
   // ⚠️ 05 v1.0.41 DB-18: the desk-guard read for advances
   registerAdvancesTodayQuery(app);
   // task 12 (§6.5): SetSplits
@@ -203,6 +205,7 @@ export const SHIFT_STREAM: readonly string[] = [
   'HandoverCounted',
   'ShiftClosed',
   'ShiftVarianceSignedOff',
+  'ShiftDifferenceExplained', // ⚠️ 05 v1.0.46 DB-44
   'PettyCashAdvanced',
   'PettyCashSettled',
   'PettyCashOut',

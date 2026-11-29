@@ -591,7 +591,8 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
       note_id: closed.note_id,
       has_note: true,
     });
-    expect(p.details).toEqual({ amount: -150_000 });
+    // ⚠️ 05 v1.0.46 DB-44 (01d v1.3.14 DN-7): + counted / expected on the card
+    expect(p.details).toEqual({ amount: -150_000, counted_minor: EXPECTED - 150_000, expected_minor: EXPECTED });
     expect(p.requester_staff_id).toBe(STAFF.cashier);
     expect(shiftRow(drawer)).toMatchObject({
       state: 'closed',

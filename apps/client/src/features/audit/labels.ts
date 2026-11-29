@@ -100,6 +100,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   handover_counted: { group: 'shifts_cash', tone: 'info', icon: 'user' },
   shift_closed: { group: 'shifts_cash', tone: 'mute', icon: 'clock' },
   shift_variance_signed_off: { group: 'shifts_cash', tone: 'warn', icon: 'shield' },
+  shift_difference_explained: { group: 'shifts_cash', tone: 'info', icon: 'list' }, // ⚠️ 05 v1.0.46 DB-44
   petty_cash: { group: 'shifts_cash', tone: 'warn', icon: 'box' },
   drawer_opened: { group: 'shifts_cash', tone: 'warn', icon: 'box' },
   orders_carried_over: { group: 'shifts_cash', tone: 'info', icon: 'cal' },

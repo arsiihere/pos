@@ -17,6 +17,8 @@ import type {
   CloseShiftResult,
   CloseSplitResult,
   CountShiftResult,
+  ExplainDifferencePayload,
+  ExplainDifferenceResult,
   FiscalStatusView,
   HandoverCountResult,
   MoneyFlagRow,
@@ -38,6 +40,7 @@ import type {
   SetServiceChargeResult,
   SheetResult,
   ShiftView,
+  VarianceReason,
   ToVerifyRow,
   VerifyPaymentResult,
   VerifyState,
@@ -133,6 +136,10 @@ export interface BillingApi {
   closeShift(payload: { shift_id: string; skip_count: true; note?: string }): Promise<HubResult<CloseShiftResult>>;
   /** §6.19 (⚠️ 05 v1.0.40 DG-7): count the drawer and hand it to `to_staff_id` — the giver's shift closes, theirs opens. */
   handoverCount(payload: { shift_id: string; to_staff_id: string } & CountedOrNotes): Promise<HubResult<HandoverCountResult>>;
+  /** ⚠️ 05 v1.0.46 DB-44: the counter explains a pending difference (reason chip + note); a later one replaces it. */
+  explainDifference(payload: ExplainDifferencePayload): Promise<HubResult<ExplainDifferenceResult>>;
+  /** ⚠️ 05 v1.0.46 DB-44: the variance request's latest reason and note (the approver's card). */
+  varianceReason(alert_id: string): Promise<HubResult<VarianceReason>>;
   /** ⚠️ 05 v1.0.41 DB-15 (`view-reports`): the money-trail flags of a business day (default: today). */
   moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
@@ -225,6 +232,8 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     countShift: (payload) => command<CountShiftResult>('CountShift', payload),
     closeShift: (payload) => command<CloseShiftResult>('CloseShift', payload),
     handoverCount: (payload) => command<HandoverCountResult>('HandoverCount', payload),
+    explainDifference: (payload) => command<ExplainDifferenceResult>('ExplainDifference', payload),
+    varianceReason: (alert_id) => staff.query<VarianceReason>(`/queries/variance-reason?alert_id=${encodeURIComponent(alert_id)}`),
     moneyFlags: (business_date) =>
       staff.query<MoneyFlagRow[]>(business_date === undefined ? '/queries/money-flags' : `/queries/money-flags?business_date=${encodeURIComponent(business_date)}`),
     xReport: () => staff.query<XReportView>('/queries/x-report'),

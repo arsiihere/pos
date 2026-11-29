@@ -17,7 +17,7 @@ import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
 import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
 import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
-import { asFlowBill, paymentsOf, type ApprovalFacts, type FlowPayment, type FlowReturn } from './data/flows-types';
+import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { Dlg } from './flows/parts';
@@ -76,13 +76,6 @@ type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { ki
 type FlowWait = { kind: 'reopen' | 'return' | 'fixcode' | 'petty' | 'settle' | 'drop'; alert_id: string; at: number; fix?: { amount: number; code: string } } | null;
 /** lane U2: a toast of a flow (frames DiscountWaiting dark with Open, DiscountApproved green) */
 type FlowToast = { node: ReactNode; tone: 'ok' | 'dark'; btn?: { label: ReactNode; on: () => void } } | null;
-
-/** ⚠️ 05 v1.0.45 DU-39 (U-6): the hub's return with this desk's own facts where the hub gives none (the hub's win) */
-function withReturnFacts(ret: FlowReturn, f: { ask: ReturnAsk; approved: ApprovalFacts | null } | undefined): FlowReturn {
-  if (f === undefined) return ret;
-  const lines = ret.lines ?? (f.ask.lines === 'all' ? undefined : f.ask.lines);
-  return { ...ret, reason_code: ret.reason_code ?? f.ask.reason_code, approved: ret.approved ?? f.approved, ...(lines ? { lines } : {}) };
-}
 
 /** ⚠️ 05 v1.0.45 DU-35 (05 v1.0.44 DB-39): "Ali paid this at 2:05 PM on Counter 2" — from the refusal's
  *  `by_staff_name` / `at` / `device_name`, else from the closed bill view's `closed_by`; null when neither names all three */
@@ -157,9 +150,6 @@ export function DeskScreen(p: DeskScreenProps) {
   const [paidRows, setPaidRows] = useState<DeskTodayRow[] | null>(null);
   const [paidRow, setPaidRow] = useState<DeskTodayRow | null>(null);
   const [flowWait, setFlowWait] = useState<FlowWait>(null);
-  // ⚠️ 05 v1.0.45 DU-39 (UI gap U-6): a return this desk asked for — what came back and why (its own ask) and who
-  // approved it (the 01d answer: answerer, device, time); the hub's returns[] carries neither. Per bill, this session only.
-  const [returnFacts, setReturnFacts] = useState<Record<string, { alert_id: string; ask: ReturnAsk; approved: ApprovalFacts | null }>>({});
   const onLive = useRef<() => void>(() => undefined);
   const [people, setPeople] = useState<Array<{ staff_id: string; name: string }> | null>(null);
   const [phonePaid, setPhonePaid] = useState<DeskTodayRow[]>([]);
@@ -536,9 +526,7 @@ export function DeskScreen(p: DeskScreenProps) {
     const r = await p.flows.returnFromInvoice({ invoice_id: inv.invoice_id, ...a });
     setFlowBusy(false);
     if (!r.ok) return setFlowErr(errText(r.error));
-    const alert_id = r.data.pending.alert_id;
-    setReturnFacts((x) => ({ ...x, [paidRow.bill_id]: { alert_id, ask: a, approved: null } }));
-    raised('return', alert_id);
+    raised('return', r.data.pending.alert_id);
   };
   const withdraw = async () => {
     if (p.flows === undefined || flowWait === null) return;
@@ -553,10 +541,6 @@ export function DeskScreen(p: DeskScreenProps) {
     const w = flowWait;
     setFlowWait(null);
     if (r.data.state === 'rejected' || r.data.state === 'withdrawn') return;
-    if (w.kind === 'return' && r.data.answerer_name !== null && r.data.answered_at !== null) {
-      const by: ApprovalFacts = { by_name: r.data.answerer_name, device_name: r.data.answer_device_name, at: r.data.answered_at };
-      setReturnFacts((x) => Object.fromEntries(Object.entries(x).map(([k, f]) => [k, f.alert_id === w.alert_id ? { ...f, approved: by } : f])));
-    }
     if (w.kind === 'fixcode' && w.fix) return void refix(w.fix);
     setFlow(null);
     if (w.kind === 'petty' || w.kind === 'settle' || w.kind === 'drop') return void loadShift();
@@ -988,7 +972,7 @@ export function DeskScreen(p: DeskScreenProps) {
 
   let payCol: ReactNode;
   if (paidRow !== null && fBill !== null && pendingReturn !== null)
-    payCol = <ReturnGivePanel bill={fBill} ret={withReturnFacts(pendingReturn, returnFacts[fBill.bill_id ?? ''])} clock={clock} busy={flowBusy} err={flowErr} onGive={() => giveRef.current?.()} />;
+    payCol = <ReturnGivePanel bill={fBill} ret={pendingReturn} clock={clock} busy={flowBusy} err={flowErr} onGive={() => giveRef.current?.()} />;
   else if (paidRow !== null && fBill !== null && fBill.state === 'closed')
     payCol = (
       <PaidPanel

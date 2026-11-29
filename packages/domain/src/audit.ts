@@ -168,6 +168,8 @@ export const AUDIT_ACTIONS = [
   'card_settlement_recorded',
   // ⚠️ 05 v1.0.41 DB-12: a return from a closed bill (ItemsReturned, through billing's registerAuditAction)
   'bill_items_returned',
+  // ⚠️ 05 v1.0.46 DB-44: the counter's explanation of a variance request (ShiftDifferenceExplained, billing's map)
+  'shift_difference_explained',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

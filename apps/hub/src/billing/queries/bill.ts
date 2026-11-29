@@ -165,6 +165,12 @@ export interface BillViewReturn {
   refunds: Array<{ mode_id: string; amount_minor: number }>;
   refunded: boolean;
   at: number;
+  /** ⚠️ 05 v1.0.46 DB-45: why (the return's reason code) and who approved it — the approver, the time the approval wrote
+   *  the return, and the device the answer came from (RequestAnswered's `device_id`; null if unknown) */
+  reason_code: string;
+  approved_by_name: string | null;
+  approved_at: number;
+  approver_device_name: string | null;
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -172,7 +178,11 @@ export interface BillViewReturn {
 // ⚠️ 05 v1.0.41 DB-12: a closed bill's returns with their credit's ref. 1 statement. (The returned units per line come
 // with SPLITS_OF_BILL's `returned_json`, DB-25.)
 const RETURNS_OF_BILL = `
-SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at
+SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
+  r.reason_code, r.approver_staff_id,
+  (SELECT d.device_name FROM events e JOIN devices d ON d.device_id = json_extract(e.payload, '$.device_id')
+    WHERE e.stream_type = 'bill' AND e.stream_id = r.bill_id AND e.event_type = 'RequestAnswered'
+      AND json_extract(e.payload, '$.alert_id') = r.alert_id LIMIT 1) AS approver_device_name
 FROM bill_returns r
 JOIN invoices c ON c.invoice_id = r.credit_invoice_id
 WHERE r.bill_id = ?
@@ -185,6 +195,9 @@ interface ReturnRow {
   refunds_json: string;
   refunded_at: number | null;
   returned_at: number;
+  reason_code: string;
+  approver_staff_id: string;
+  approver_device_name: string | null;
 }
 
 export interface BillOrder {
@@ -733,6 +746,11 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     refunds: JSON.parse(r.refunds_json) as BillViewReturn['refunds'],
     refunded: r.refunded_at !== null,
     at: r.returned_at,
+    // ⚠️ 05 v1.0.46 DB-45: why and who (the approver's name from the directory, in memory)
+    reason_code: r.reason_code,
+    approved_by_name: c.directory.get(r.approver_staff_id)?.display_name ?? null,
+    approved_at: r.returned_at,
+    approver_device_name: r.approver_device_name,
   }));
 
   const { billing, rules: atDay } = billingAt(config, head.business_date);

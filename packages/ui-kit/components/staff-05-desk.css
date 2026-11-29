@@ -167,7 +167,8 @@
 .dk-ln .n { font-weight: 700; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dk-ln .n small { font-size: 14px; color: var(--ink-muted); font-weight: 600; }
 .dk-ln .money { font: 700 18px/1 var(--font-sans); }
-.dk-ln--off .n, .dk-ln--off .money { color: var(--ink-faint); text-decoration: line-through; }
+/* ⚠️ 05 v1.0.46 DU-41 (R2-3): the name and the price are struck, never the chips beside the name */
+.dk-ln--off .dk-ln__name, .dk-ln--off .money { color: var(--ink-faint); text-decoration: line-through; }
 .dk-ln.is-sel { background: var(--accent-tint); }
 .dk-tot { flex: none; background: var(--surface-raised); border-radius: var(--radius-lg); border: 1px solid var(--line); padding: 10px 18px; display: flex; flex-direction: column; gap: 6px; }
 .dk-tot__r { display: flex; align-items: center; gap: 12px; font-size: 17px; }

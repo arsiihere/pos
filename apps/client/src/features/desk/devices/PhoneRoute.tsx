@@ -1,9 +1,10 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AnswerSender, HubLink } from '../../alerts/answer';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import type { BillingTransport } from '../../billing/api';
 import { useShell } from '../../staff/shell/hooks';
-import { phoneRequests, phoneVerifyApi } from '../data/devices-live';
+import { phoneRequests, phoneVerifyApi, withVarianceReasons } from '../data/devices-live';
+import type { PhoneRequest } from '../data/devices-types';
 import { PhoneApprovals } from './PhoneApprovals';
 import { PhoneToVerify } from './PhoneToVerify';
 
@@ -24,7 +25,17 @@ export interface PhoneRouteProps {
 
 export function PhoneRoute(p: PhoneRouteProps) {
   const shell = useShell();
-  const requests = useMemo(() => phoneRequests(p.rows), [p.rows]);
+  const rowCards = useMemo(() => phoneRequests(p.rows), [p.rows]);
+  // ⚠️ 05 v1.0.46 DU-44 (DB-44 (3)): a cash-difference card gets its reason and note from the hub once read
+  const [requests, setRequests] = useState<PhoneRequest[]>(rowCards);
+  useEffect(() => {
+    setRequests(rowCards);
+    let live = true;
+    void withVarianceReasons(shell.api as unknown as BillingTransport, rowCards).then((r) => live && setRequests(r));
+    return () => {
+      live = false;
+    };
+  }, [rowCards, shell.api]);
   const toast = useCallback((m: { text: string; tone: 'ok' | 'warn' }) => shell.toasts.show(m), [shell.toasts]);
   const verifyApi = useMemo(() => phoneVerifyApi(shell.api as unknown as BillingTransport), [shell.api]);
 

@@ -3,6 +3,8 @@ import { Chip, Ico, Money, Tm } from '../parts';
 import { dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import { DESK_STRINGS } from '../strings.gen';
+import { en } from '../../../i18n/en';
+import { t, type MessageKey } from '../../../i18n';
 import type { MoneyFlagRow } from '../data/types';
 import type { TrailKind, TrailRow } from '../data/manager-types';
 import { Back, LoadFailed, MgrRoot } from './parts';
@@ -132,7 +134,7 @@ export function MoneyTrail(p: ReportProps) {
                     </td>
                     <td dir="ltr">{r.bill ?? '—'}</td>
                     <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
-                    <td>{isKey(r.reason) ? dt(r.reason) : r.reason}</td>
+                    <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
                     <td>
                       <span className="who">
                         <b>{r.asked.name}</b>
