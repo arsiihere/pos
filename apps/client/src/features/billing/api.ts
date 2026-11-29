@@ -3,8 +3,11 @@ import { newUlid } from '../../app/ulid';
 import type { EtaDraft } from '../staff/orders/contracts';
 import type {
   AddPaymentResult,
+  BillByCodeResult,
   BillPrint,
   BillRef,
+  BillsTodayParams,
+  BillsTodayRow,
   BillView,
   CloseBusinessDayResult,
   CloseShiftResult,
@@ -37,6 +40,15 @@ export interface BillingTransport {
   command<T>(commandType: string, payload: unknown, opts?: { commandId?: string }): Promise<HubResult<T>>;
 }
 
+/** `path` + the set, non-empty params, URL-encoded, in the given order. */
+function withQuery(path: string, params: Record<string, string | undefined>): string {
+  const qs = Object.entries(params)
+    .filter((e): e is [string, string] => e[1] !== undefined && e[1] !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+  return qs === '' ? path : `${path}?${qs}`;
+}
+
 /** §6.1 query string of a bill ref (`bill_id`, else `seating_id`, else `order_id`). */
 export function billQuery(ref: BillRef): string {
   const [k, v] = Object.entries(ref)[0] as [string, string];
@@ -44,8 +56,15 @@ export function billQuery(ref: BillRef): string {
 }
 
 export interface BillingApi {
-  /** §6.2: every bill that still needs money, in server order; `floor_id` narrows it to one floor. */
-  openBills(floor_id?: string): Promise<HubResult<OpenBillsBody>>;
+  /**
+   * §6.2: every bill that still needs money, in server order (⚠️ 05 v1.0.41 DB-13: asked first, oldest asked first);
+   * `floor_id` narrows it to one floor, ⚠️ DB-11 `q` searches it as bills-today does.
+   */
+  openBills(floor_id?: string, q?: string): Promise<HubResult<OpenBillsBody>>;
+  /** ⚠️ 05 v1.0.41 DB-11 §6.2b: the day's closed and open bills, newest first, searchable; a page and its next cursor. */
+  billsToday(params?: BillsTodayParams): Promise<HubResult<{ data: { bills: BillsTodayRow[] }; next_cursor: string | null }>>;
+  /** ⚠️ 05 v1.0.41 DB-14 §6.1c: a scanned / typed bill code → its bill; unknown → 404 BILL_CODE_NOT_FOUND. */
+  billByCode(code: string): Promise<HubResult<BillByCodeResult>>;
   /** §6.3: the check bill on the bill printer of the zone / floor (or `printer_id`). */
   printCheckBill(payload: { bill_ref: BillRef; printer_id?: string }): Promise<HubResult<PrintCheckBillResult>>;
   /**
@@ -175,7 +194,11 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     retryFiscalNow: () => command<{ pending_count: number }>('RetryFiscalNow', {}),
     recordPettyCash: (payload) => command<RecordPettyCashResult>('RecordPettyCash', payload),
     settlePettyAdvance: (payload) => command<SettlePettyAdvanceResult>('SettlePettyAdvance', payload),
-    openBills: (floor_id) =>
-      staff.query<OpenBillsBody>(floor_id === undefined ? '/queries/open-bills' : `/queries/open-bills?floor_id=${encodeURIComponent(floor_id)}`),
+    openBills: (floor_id, q) => staff.query<OpenBillsBody>(withQuery('/queries/open-bills', { floor_id, q })),
+    billsToday: (params = {}) =>
+      staff.page<{ bills: BillsTodayRow[] }>(
+        withQuery('/queries/bills-today', { q: params.q, state: params.state, cursor: params.cursor ?? undefined, limit: params.limit === undefined ? undefined : String(params.limit) }),
+      ),
+    billByCode: (code) => staff.query<BillByCodeResult>(withQuery('/queries/bill-by-code', { code })),
   };
 }
