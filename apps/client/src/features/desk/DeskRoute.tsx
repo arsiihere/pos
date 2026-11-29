@@ -7,8 +7,11 @@ import type { BillingTransport } from '../billing/api';
 import type { LiveBus } from '../staff/shell/live';
 import { DeskScreen } from './DeskScreen';
 import { hybridDesk } from './data/hybrid';
-import { createFixtureDesk, type FixtureScenario } from './data/fixture';
+import { type FixtureScenario } from './data/fixture';
+import { createFlowsFixture, type FlowsScenario } from './data/flows-fixture';
+import { hybridFlows } from './data/flows-hybrid';
 import type { DeskData } from './data/types';
+import type { FlowsData } from './data/flows-types';
 import { groupRows } from './model';
 import { clockText } from './format';
 import { dt } from './i18n';
@@ -22,7 +25,7 @@ import { dt } from './i18n';
 
 declare global {
   interface Window {
-    __POS_DESK_FIXTURE__?: { scenario: FixtureScenario; now: number; open?: string };
+    __POS_DESK_FIXTURE__?: { scenario: FixtureScenario; now: number; open?: string; flows?: FlowsScenario };
   }
 }
 
@@ -44,13 +47,23 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
   const fx = typeof window === 'undefined' ? undefined : window.__POS_DESK_FIXTURE__;
   const fxStart = useRef(Date.now());
   const now = useCallback(() => (fx === undefined ? shell.clock.nowMs() : fx.now + (Date.now() - fxStart.current)), [fx, shell.clock]);
-  const data: DeskData = useMemo(
-    () =>
-      fx !== undefined
-        ? createFixtureDesk({ scenario: fx.scenario, now: fx.now })
-        : hybridDesk({ transport: shell.api as unknown as BillingTransport, modes: () => modesRef.current, now: () => shell.clock.nowMs() }),
-    [fx, shell.api, shell.clock],
-  );
+  // lane U2: the flows (split, discount, paid today, reopen, return, petty, drawer, drop) on the same adapter
+  const [data, flows]: [DeskData, FlowsData] = useMemo(() => {
+    if (fx !== undefined) {
+      const f = createFlowsFixture({ scenario: fx.scenario, now: fx.now, ...(fx.flows ? { flows: fx.flows } : {}) });
+      return [f, f];
+    }
+    const transport = shell.api as unknown as BillingTransport;
+    return [
+      hybridDesk({ transport, modes: () => modesRef.current, now: () => shell.clock.nowMs() }),
+      hybridFlows({
+        transport,
+        me: () => (shell.me ? { staff_id: shell.me.staff_id, name: shell.me.name } : null),
+        roster: () => shell.api.roster(),
+        settings: () => (shell.config.snapshot() as { billing?: { petty_categories?: unknown; discount_reasons?: unknown } } | null)?.billing ?? null,
+      }),
+    ];
+  }, [fx, shell.api, shell.clock, shell.me, shell.config]);
   const offset = shell.clock.utcOffsetMs;
 
   // SH-3: the context slot reads the own shift
@@ -76,6 +89,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
   return (
     <DeskScreen
       data={data}
+      flows={flows}
       online={fx !== undefined ? fx.scenario !== 'offline' : shell.online}
       dayOpen={dayOpen}
       now={now}

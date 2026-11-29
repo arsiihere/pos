@@ -10,6 +10,7 @@ import { clockText, majorOf, minorOf, mmss } from './format';
 import { dueAt, groupRows, modeOf, openSplit, referenceOk, searchRows, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillRef } from '../billing/contracts';
+import type { FlowsData } from './data/flows-types';
 import './styles';
 
 // 05 v1.0.42 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
@@ -21,6 +22,8 @@ import './styles';
 
 export interface DeskScreenProps {
   data: DeskData;
+  /** lane U2: the desk flows (split, discount, paid today, reopen, return, petty, drawer, drop); absent = those actions off */
+  flows?: FlowsData;
   online: boolean;
   /** catch-up `stock.business_day` (null = not known yet) */
   dayOpen: boolean | null;

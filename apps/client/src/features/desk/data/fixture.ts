@@ -40,7 +40,7 @@ export const FIXTURE_MODES: PaymentModeRow[] = [
   { mode_id: 'bank_raast', name: 'Bank / Raast', kind: 'static_qr', payment_class: 'digital', wallet: 'bank_raast', reference_required: true, reference_pattern: null, tax_rate_bp: 500, tax_set: true, qr: { url: '/assets/payment-qr/bank_raast?v=fixture', sha256: 'fixture' } },
 ];
 
-interface Seed {
+export interface Seed {
   id: string;
   type: 'dine_in' | 'takeaway' | 'parking';
   who: string;
@@ -83,7 +83,7 @@ const T7_LINES: Array<[number, string, number]> = [
 
 const keyOf = (id: string) => `seat-${id.replace(/\W+/g, '')}`;
 
-interface FBill {
+export interface FBill {
   seed: Seed;
   ref: { seating_id: string } | { order_id: string };
   bill_id: string;
@@ -134,6 +134,21 @@ export interface FixtureDesk extends DeskData {
   setNow(ms: number): void;
   /** the pay_qr hint the desk last sent (customer display) */
   lastPayQr(): Parameters<DeskData['showPayQr']>[0];
+  /** U2 (data/flows-fixture.ts) builds the flow answers on the same in-memory bills */
+  internals(): FixtureInternals;
+}
+
+/** the fixture's in-memory bills and its money rules, for the flows fixture (U2) only */
+export interface FixtureInternals {
+  bills: Map<string, FBill>;
+  viewOf(b: FBill): DeskBill;
+  rowOf(b: FBill): DeskRow;
+  totalsAt(b: FBill, rateBp: number, cls: 'cash' | 'digital'): Totals;
+  payment(b: FBill, mode_id: string, amount: number, tendered: number | null, by: string, at: number): DeskPayment;
+  find(ref: BillRef): FBill | undefined;
+  now(): number;
+  scenario(): FixtureScenario;
+  nextInvoiceRef(): { invoice_id: string; invoice_ref: string };
 }
 
 export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
@@ -318,6 +333,20 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       now = ms;
     },
     lastPayQr: () => payQr,
+    internals: () => ({
+      bills,
+      viewOf,
+      rowOf,
+      totalsAt,
+      payment,
+      find,
+      now: () => now,
+      scenario: () => scenario,
+      nextInvoiceRef: () => {
+        const n = invoiceNo++;
+        return { invoice_id: `inv-${n}`, invoice_ref: `AC1-S000${n}` };
+      },
+    }),
     async openBills() {
       if (scenario === 'error') return fail(500, 'INTERNAL');
       // 'offline': the last read is shown "as of" (the desk is told the socket is down)
