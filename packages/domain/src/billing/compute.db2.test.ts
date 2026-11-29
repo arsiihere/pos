@@ -373,3 +373,47 @@ describe('05 v1.0.41 DB-2 properties (seeded)', () => {
     expect(failures.slice(0, 10)).toEqual([]);
   }, 600_000);
 });
+
+// ⚠️ 05 v1.0.41 DB-27 (lead answer 3): a payment keeps the rate its mode had when it was taken (`tax_rate_bp` on the
+// payment); absent = the mode's current rate. A rate change moves only the payments taken after it.
+describe('05 v1.0.41 DB-27 the rate is frozen per payment', () => {
+  const at = (mode_id: string, amount_minor: number, tax_rate_bp: number): ComputePayment => ({ ...pay(mode_id, amount_minor), tax_rate_bp });
+  const card400 = MODES.map((m) => (m.mode_id === 'card' ? { ...m, tax_rate_bp: 400 } : m));
+
+  it('[05 #65aq] card 3,000 at 5 %, then the card rate set to 4 %: the cash due, the balance and the 5 % group do not move', () => {
+    const before = only(bill({ payments: [pay('card', 300_000)] }));
+    const after = only(bill({ modes: card400, payments: [at('card', 300_000, 500)] }));
+    expect(after.balance_minor).toBe(before.balance_minor);
+    expect(dueOf(after, 'cash')).toEqual(dueOf(before, 'cash'));
+    expect(dueOf(after, 'easypaisa')).toEqual(dueOf(before, 'easypaisa'));
+    expect(after.totals.as_paid).toEqual(before.totals.as_paid);
+    // the card's own due is now at 4 % (the next card payment's rate): (1 − 3,000 / 5,996) × 5,938.40 → 2,967.00
+    expect(dueOf(after, 'card')!.due_minor).not.toBe(dueOf(before, 'card')!.due_minor);
+  });
+
+  it('[05 #65aq] paid in full at 5 %, then the rate changed: the invoice rows stay at 5 % and the split stays paid', () => {
+    const full = PK_REGRESSION.pk_pb.digital.total_minor;
+    const before = only(bill({ payments: [pay('card', full)] }));
+    const after = only(bill({ modes: card400, payments: [at('card', full, 500)] }));
+    expect(after.balance_minor).toBe(0);
+    expect(after.totals.as_paid).toEqual(before.totals.as_paid);
+    expect(after.totals.as_paid.taxes.map((t) => [t.payment_class, t.rate_bp, t.tax_minor])).toEqual([['digital', 500, PK_REGRESSION.pk_pb.digital.tax_minor]]);
+  });
+
+  it('[05 #65aq] a later card payment at the new 4 % is its own group: two digital rows, 5 % and 4 %, each naming card', () => {
+    const first = at('card', 300_000, 500);
+    const mid = only(bill({ modes: card400, payments: [first] }));
+    const rest = dueOf(mid, 'card')!.due_minor;
+    const s = only(bill({ modes: card400, payments: [first, at('card', rest, 400)] }));
+    expect(s.balance_minor).toBe(0);
+    expect(s.totals.as_paid.taxes.map((t) => [t.payment_class, t.rate_bp, t.mode_ids])).toEqual([
+      ['digital', 400, ['card']],
+      ['digital', 500, ['card']],
+    ]);
+    expect(s.totals.as_paid.total_minor).toBe(300_000 + rest);
+  });
+
+  it('[05 #65aq] a stored rate outside 0 … 10 000 is refused', () => {
+    expect(() => computeBill(bill({ payments: [at('card', 1_000, 10_001)] }))).toThrow(/tax_rate_bp/);
+  });
+});

@@ -111,6 +111,9 @@ export interface ComputePayment {
   /** ⚠️ 05 v1.0.41 DB-2: the payment's mode; its `tax_rate_bp` (from `modes`) is the payment's rate. Absent, or a mode
    *  with no rate: the jurisdiction's rate rows of the payment's class. */
   mode_id?: string;
+  /** ⚠️ 05 v1.0.41 DB-27: the mode's `tax_rate_bp` when the payment was taken (`PaymentAdded.tax_rate_bp`); it wins
+   *  over the mode's current rate. Absent / null (older payments) = the mode's current rate. */
+  tax_rate_bp?: number | null;
   payment_class: PaymentClass;
   direction: 'in' | 'out';
   amount_minor: number;
@@ -374,6 +377,8 @@ function checkPayments(payments: readonly ComputePayment[]): void {
       if (p.payment_class !== 'cash' || p.direction !== 'in') fail('tendered_minor only on a cash in');
       if (nonNeg('tendered_minor', p.tendered_minor) < BigInt(p.amount_minor)) fail('tendered_minor below amount_minor');
     }
+    // DB-27: the payment's stored rate, 0 … 10 000
+    if (p.tax_rate_bp !== undefined && p.tax_rate_bp !== null && nonNeg('payment tax_rate_bp', p.tax_rate_bp) > BP) fail('payment tax_rate_bp above 10 000');
   }
 }
 
@@ -751,7 +756,14 @@ function modeCtxOf(modes: readonly ComputeMode[] | undefined): ModeCtx {
     digitalKey,
     rated,
     considered,
-    keyOfPayment: (p) => keyOfMode(p.mode_id === undefined ? undefined : byId.get(p.mode_id), p.payment_class),
+    keyOfPayment: (p) => {
+      const m = p.mode_id === undefined ? undefined : byId.get(p.mode_id);
+      // DB-27: the payment's stored rate (its mode's rate when it was taken); absent = the mode's current rate
+      if (p.tax_rate_bp !== undefined && p.tax_rate_bp !== null && (m === undefined || m.payment_class === p.payment_class)) {
+        return modeKey(p.payment_class, p.tax_rate_bp);
+      }
+      return keyOfMode(m, p.payment_class);
+    },
   };
 }
 
