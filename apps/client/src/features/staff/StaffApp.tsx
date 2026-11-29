@@ -54,7 +54,7 @@ import { createPermissions } from './shell/permissions';
 import { pendingVoidsOf } from '../voids/pending';
 import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
 import { StartDayButton } from './orders/order-screen/DayNotStarted';
-import { fallbackScreens, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
+import { fallbackScreens, fillsContext, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
 import { consumeFocus, matchStaffRoute, routePath, withoutFocus } from './shell/routes';
 import { isSlotRoute, RouteSlot } from './shell/slots';
 import { NotAllowed } from './shell/NotAllowed';
@@ -1472,7 +1472,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         tabs={tabsCounted}
         currentTab={currentTab}
         shift={showShift}
-        context={me !== null && !switching && (takeawayRoute || routeKey === 'cashier') ? ctxValue : null}
+        context={me !== null && !switching && fillsContext(path, routeKey) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
           onSwitch: () => setSwitching(true),

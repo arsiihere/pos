@@ -96,6 +96,14 @@ export function screenOfPath(path: string, orderType?: string): ScreenKey | null
   return null;
 }
 
+/** 02b v1.0.37 SH-3: the desk lane's routes that fill the context slot besides the Takeaway and Cash desk tabs — My
+ *  shift ("My shift · Shift since …") and Manager tools ("Manager tools · Day … · open") (build-shots A-17). */
+const DESK_CONTEXT_ROUTES = ['/shift', '/manager', '/reports', '/days', '/trail', '/to-verify', '/day-close'];
+
+/** whether the top bar shows the context slot on this route (the screen there fills it; elsewhere the brand block) */
+export const fillsContext = (path: string, routeKey: ScreenKey | 'me' | null): boolean =>
+  routeKey === 'takeaway' || routeKey === 'cashier' || DESK_CONTEXT_ROUTES.includes(path);
+
 const LAST_TAB_KEY = 'pos.staff.last_tab';
 
 /** §3.6 "the device remembers its last tab" (a per-device convenience: browser storage, never required). */
