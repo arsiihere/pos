@@ -96,7 +96,12 @@ function setup(o: Opts = {}) {
   };
   const shell = {
     device: { id: 'D1', type: o.device ?? 'cashier_kiosk', token: 't' },
-    api: { query, command },
+    api: {
+      query,
+      command,
+      // DG-7: the receiver chips read the sign-in roster
+      roster: vi.fn(async () => ({ ok: true, data: { staff: [{ staff_id: 'S_SANA', display_name: 'Sana', locked_until: null }, { staff_id: 'S_ARIF', display_name: 'Arif', locked_until: null }], active_session: null } })),
+    },
     live: createLiveBus(),
     toasts,
     permissions: createPermissions({ 'manage-own-shift': { grant: 'allowed', scope: 'branch' }, ...o.grants } as never),
@@ -137,6 +142,13 @@ const typeIn = (el: HTMLInputElement | null | undefined, value: string) => {
 };
 const field = (v: Mounted, label: string) => [...v.container.querySelectorAll('.b5-fld')].find((f) => f.querySelector('span')?.textContent === label)?.querySelector('input');
 const txt = (v: Mounted, sel: string) => v.container.querySelector(sel)?.textContent ?? null;
+/** ⚠️ 05 v1.0.40 DG-13 (B15): Count and close, then the confirm's "Yes, close shift". */
+async function confirmClose(v: Mounted): Promise<void> {
+  v.click(v.button('Count and close'));
+  await flush();
+  v.click(v.button('Yes, close shift'));
+  await flush();
+}
 
 describe('[05 §8 Shift, §6.15] open the shift (frames ShiftOpen, ShiftOpenErrors, ShiftOpenPhone)', () => {
   it('no open shift (404 SHIFT_NOT_FOUND): the open form; on the cashier kiosk the drawer switch is on; Open shift sends float + as_drawer; toast; reload', async () => {
@@ -269,8 +281,7 @@ describe('[05 §8 Shift, §6.16, B23] the blind close screen (frames ShiftClose,
     const v = await show(s);
     typeIn(field(v, 'Cash counted'), '48,250.00');
     await flush();
-    v.click(v.button('Count and close'));
-    await flush();
+    await confirmClose(v);
     expect(s.command.mock.calls[0]!.slice(0, 2)).toEqual(['CountShift', { shift_id: 'SH1', counted_minor: 4_825_000 }]);
     expect(s.query.mock.calls[1]![0]).toBe('/queries/shift?shift_id=SH1');
     expect(txt(v, '.b5-step.done')).toBe('Shift closed · drawer is free');
@@ -285,13 +296,29 @@ describe('[05 §8 Shift, §6.16, B23] the blind close screen (frames ShiftClose,
     expect(txt(v, '.b5-bh .st')).toBe('Closed');
   });
 
-  it('within the threshold: Over / Exact in a neutral tone, nothing sent', async () => {
+  it('[05 v1.0.40 DG-13, #64m, B15] Count and close asks "Close shift with Rs 1,040.00 counted?" first; Back sends nothing', async () => {
     const s = setup({ answers: [{ ok: true, data: { shift_id: 'SH1', closed: true, expected_minor: 100_000, variance_minor: 4_000, sign_off: null, closed_requests: [] } }] });
     const v = await show(s);
     typeIn(field(v, 'Cash counted'), '1,040');
     await flush();
     v.click(v.button('Count and close'));
     await flush();
+    expect(txt(v, '.b5-countbox .b5-step')).toBe('Close shift with Rs 1,040.00 counted?');
+    expect(s.command).not.toHaveBeenCalled();
+    v.click(v.button('Back'));
+    await flush();
+    expect(s.command).not.toHaveBeenCalled();
+    expect(field(v, 'Cash counted')?.value).toBe('1,040');
+    await confirmClose(v);
+    expect(s.command.mock.calls[0]!.slice(0, 2)).toEqual(['CountShift', { shift_id: 'SH1', counted_minor: 104_000 }]);
+  });
+
+  it('within the threshold: Over / Exact in a neutral tone, nothing sent', async () => {
+    const s = setup({ answers: [{ ok: true, data: { shift_id: 'SH1', closed: true, expected_minor: 100_000, variance_minor: 4_000, sign_off: null, closed_requests: [] } }] });
+    const v = await show(s);
+    typeIn(field(v, 'Cash counted'), '1,040');
+    await flush();
+    await confirmClose(v);
     expect(txt(v, '.b5-res > .var b')).toBe('Over Rs 40.00');
     expect(v.container.querySelector('.b5-res > .var')?.className).toContain('c-ok');
     expect(v.text()).toContain('Within the Rs 100.00 threshold — nothing sent.');
@@ -303,11 +330,9 @@ describe('[05 §8 Shift, §6.16, B23] the blind close screen (frames ShiftClose,
     const v = await show(s);
     typeIn(field(v, 'Cash counted'), '0');
     await flush();
-    v.click(v.button('Count and close'));
-    await flush();
+    await confirmClose(v);
     expect(txt(v, '.msg')).toBe('Needs the hub');
-    v.click(v.button('Count and close'));
-    await flush();
+    await confirmClose(v);
     const [a, b] = s.command.mock.calls;
     expect((b![2] as { commandId: string }).commandId).toBe((a![2] as { commandId: string }).commandId);
     expect(txt(v, '.b5-res > .var b')).toBe('Exact');
@@ -334,8 +359,7 @@ describe('[task 39 review] refusals, stale settings, closed shifts, layout', () 
     const v = await show(s);
     typeIn(field(v, 'Cash counted'), '10');
     await flush();
-    v.click(v.button('Count and close'));
-    await flush();
+    await confirmClose(v);
     expect(s.query).toHaveBeenCalledTimes(2);
     expect(txt(v, '.b5-bh .st')).toBe('Closed');
     expect(v.buttons().some((b) => b.textContent === 'Count and close')).toBe(false);
@@ -347,8 +371,7 @@ describe('[task 39 review] refusals, stale settings, closed shifts, layout', () 
     const v = await show(s);
     typeIn(field(v, 'Cash counted'), '750');
     await flush();
-    v.click(v.button('Count and close'));
-    await flush();
+    await confirmClose(v);
     expect(v.container.querySelector('.b5-res > .var')?.className).toContain('c-ok');
     expect(v.container.querySelector('.b5-wait')).toBeNull();
     expect(v.text()).toContain('Nothing sent for sign-off.');
@@ -358,8 +381,7 @@ describe('[task 39 review] refusals, stale settings, closed shifts, layout', () 
     m = await show(t2);
     typeIn(field(m, 'Cash counted'), '750');
     await flush();
-    m.click(m.button('Count and close'));
-    await flush();
+    await confirmClose(m);
     expect(m.container.querySelector('.b5-res > .var')?.className).toContain('c-warn');
     expect(txt(m, '.b5-wait b')).toBe('Variance sent for sign-off (pending); the drawer is free');
   });
@@ -489,27 +511,58 @@ describe('[05 §6.19] count at handover (frames ShiftHandover, ShiftHandoverResu
     expect(v.buttons().some((b) => b.textContent === 'Count at handover')).toBe(false);
   });
 
-  it('HandoverCount; the result shows that count\'s expected and variance; the shift stays open; Back to my shift', async () => {
-    const after = view({ handovers: [{ at: Date.UTC(2026, 10, 20, 17, 2), counted_minor: 3_120_000, expected_minor: 3_124_000, variance_minor: -4_000, by_staff_name: 'Sana' }] });
-    const s = setup({ views: [{ ok: true, data: view() }, { ok: true, data: after }], answers: [{ ok: true, data: { shift_id: 'SH1', counted_minor: 3_120_000, expected_minor: 3_124_000, variance_minor: -4_000 } }] });
+  it('[05 v1.0.40 DG-7, #64m] HandoverCount names who takes over (roster chips without the shift\'s own person); confirm "Hand over to Arif with Rs X counted?"; the result: my shift is closed; Back to my shift', async () => {
+    const after = view({ state: 'closed', counted_minor: 3_120_000, expected_minor: 3_124_000, variance_minor: -4_000, handovers: [{ at: Date.UTC(2026, 10, 20, 17, 2), counted_minor: 3_120_000, expected_minor: 3_124_000, variance_minor: -4_000, by_staff_name: 'Sana' }] });
+    const s = setup({
+      views: [{ ok: true, data: view() }, { ok: true, data: after }],
+      answers: [{ ok: true, data: { shift_id: 'SH1', counted_minor: 3_120_000, expected_minor: 3_124_000, variance_minor: -4_000, sign_off: null, to_shift_id: 'SH2' } }],
+    });
     const v = await show(s);
     v.click(v.button('Count at handover'));
     await flush();
-    expect(txt(v, '.b5-countbox .b5-blind span')).toBe('Count now when someone takes over the drawer — the shift stays open.');
+    expect(txt(v, '.b5-countbox .b5-blind span')).toBe('Count the drawer and pick who takes over — your shift closes and theirs opens with this cash.');
     typeIn(field(v, 'Cash counted now'), '31,200.00');
+    await flush();
+    // no receiver yet: Count is off
+    expect(v.button('Count').getAttribute('aria-disabled')).toBe('true');
+    const chips = [...v.container.querySelectorAll('.b5-chip')].map((c) => c.textContent);
+    expect(chips).toEqual(['Arif']); // Sana's own shift: never offered
+    v.click(v.button('Arif'));
     await flush();
     v.click(v.button('Count'));
     await flush();
-    expect(s.command.mock.calls[0]!.slice(0, 2)).toEqual(['HandoverCount', { shift_id: 'SH1', counted_minor: 3_120_000 }]);
-    expect(txt(v, '.b5-step.done')).toBe('Handover counted · shift still open');
+    expect(s.command).not.toHaveBeenCalled();
+    expect(txt(v, '.b5-countbox .b5-step')).toBe('Hand over to Arif with Rs 31,200.00 counted?');
+    v.click(v.button('Back'));
+    await flush();
+    expect(s.command).not.toHaveBeenCalled();
+    v.click(v.button('Count'));
+    await flush();
+    v.click(v.button('Yes, hand over'));
+    await flush();
+    expect(s.command.mock.calls[0]!.slice(0, 2)).toEqual(['HandoverCount', { shift_id: 'SH1', counted_minor: 3_120_000, to_staff_id: 'S_ARIF' }]);
+    expect(txt(v, '.b5-step.done')).toBe('Handed over · your shift is closed');
     expect(txt(v, '.b5-res > .var b')).toBe('Short Rs 40.00');
     expect(v.text()).toContain('Within the Rs 100.00 threshold — nothing sent.');
-    // listed once (in the result, frame ShiftHandoverResult), not again on the left
-    expect([...v.container.querySelectorAll('.b5-tk')].filter((r) => r.textContent?.includes('expected Rs 31,240.00'))).toHaveLength(1);
     v.click(v.button('Back to my shift'));
     await flush();
-    expect(v.buttons().some((b) => b.textContent === 'Count and close')).toBe(true);
-    expect(txt(v, '.b5-bh .st')).toBe('Open');
+    expect(txt(v, '.b5-bh .st')).toBe('Closed');
+  });
+
+  it('[05 v1.0.40 DG-7, B16] a handover shortage over the threshold: the result says it went for sign-off', async () => {
+    const s = setup({ answers: [{ ok: true, data: { shift_id: 'SH1', counted_minor: 3_000_000, expected_minor: 3_124_000, variance_minor: -124_000, sign_off: { alert_id: 'A1' }, to_shift_id: 'SH2' } }] });
+    const v = await show(s);
+    v.click(v.button('Count at handover'));
+    await flush();
+    typeIn(field(v, 'Cash counted now'), '30,000');
+    v.click(v.button('Arif'));
+    await flush();
+    v.click(v.button('Count'));
+    await flush();
+    v.click(v.button('Yes, hand over'));
+    await flush();
+    expect(txt(v, '.b5-wait b')).toBe('Variance sent for sign-off (pending); the drawer is free');
+    expect(txt(v, '.b5-wait span')).toBe('Short Rs 1,240.00');
   });
 });
 

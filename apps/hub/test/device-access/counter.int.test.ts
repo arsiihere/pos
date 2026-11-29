@@ -13,7 +13,7 @@ import { PIN } from '../helpers/fixtures';
 import { pairByRequest } from '../helpers/pair-by-request';
 import type { DeviceProfileInput, TestHub } from '../helpers/test-hub';
 import { connectWs, type WsClient } from '../helpers/ws-client';
-import { appendOrder, FX, post, STAFF, startBilling, type Reply, type Who } from '../billing/fixtures';
+import { answer, appendOrder, FX, post, signIn, STAFF, startBilling, type Reply, type Who } from '../billing/fixtures';
 import { stagedOrder } from '../voids/fixtures';
 
 const OWNER = 'S_OWNER';
@@ -146,7 +146,7 @@ describe('[05a §3.3 counter check, #7c] counter work on an `everyone` kiosk nev
     expect([...MONEY_PERMISSIONS].sort()).toEqual(['apply-comp', 'apply-discount', 'apply-refund', 'reopen-bill', 'void-item'].sort());
   });
 
-  it("[05a #7c] the Manager takes over the Cashier's `everyone` kiosk: opens the drawer, records petty cash, removes the Cashier's payment, counts and closes the Cashier's shift, closes the day, prints the Z report — all succeed", async () => {
+  it("[05a #7c] the Manager takes over the Cashier's `everyone` kiosk: opens the drawer, removes the Cashier's payment, takes the drawer over by a handover (05 DG-7), records petty cash, counts and closes, closes the day, prints the Z report — all succeed", async () => {
     await start();
     const counter = await kiosk('Counter 1');
     // The Cashier's drawer shift on the kiosk, a Rs 70 sale closed, and a second bill with a Rs 70 payment still open.
@@ -178,23 +178,36 @@ describe('[05a §3.3 counter check, #7c] counter work on an `everyone` kiosk nev
     expect(opened.result).toMatchObject({ shift_id: drawer });
     expect(typesOf(opened)).toEqual(['DrawerOpened']);
 
-    // petty cash (05 §6.20): direct, on the kiosk's drawer shift
+    // removing another cashier's payment (05 §6.10: close-shift-for-others), then settling the bill again —
+    // ⚠️ 05 v1.0.40 DG-5 (D-2): not the taker's own undo, so another holder (the Owner, on her own device) approves it
+    const asked = ok(await post(hub, manager, 'remove-payment', 'RemovePayment', { payment_id: cashierPayment, reason_code: 'wrong_mode' }));
+    const alert_id = (asked.result!.pending as { alert_id: string }).alert_id;
+    const removed = ok(await answer(hub, signIn(hub, 'S_OWNER'), alert_id, 'approve'));
+    expect(typesOf(removed)).toContain('PaymentRemoved');
+    removed.events = removed.events.filter((e) => e.event_type === 'PaymentRemoved');
+    expect(removed.events[0]!.payload).toMatchObject({ payment_id: cashierPayment, taken_by_staff_id: STAFF.cashier });
+
+    // ⚠️ 05 v1.0.40 DG-6 / DG-7 (owner 2026-11-29 DESK-QA, D-3): the Manager's money never lands in the Cashier's shift —
+    // he takes the drawer over by a handover to himself (counted float + 1 sale, no variance), then works on his own shift
+    const handed = ok(await post(hub, manager, 'handover-count', 'HandoverCount', { shift_id: drawer, counted_minor: FLOAT + BILL, to_staff_id: STAFF.manager }));
+    expect(handed.result).toMatchObject({ expected_minor: FLOAT + BILL, variance_minor: 0, sign_off: null });
+    expect(db().prepare('SELECT state, staff_id FROM shifts WHERE shift_id = ?').get(drawer)).toEqual({ state: 'closed', staff_id: STAFF.cashier });
+    const mine = handed.result!.to_shift_id as string;
+
+    // petty cash (05 §6.20): direct, on the Manager's drawer shift
     const petty = ok(await post(hub, manager, 'record-petty-cash', 'RecordPettyCash', { kind: 'out', amount_minor: PETTY, category_id: 'supplies', paid_to: 'Corner shop', note: 'ice' }));
     expect(typesOf(petty)).toContain('PettyCashOut');
-    expect(petty.events.find((e) => e.event_type === 'PettyCashOut')).toMatchObject({ stream_type: 'shift', stream_id: drawer, actor_id: STAFF.manager });
+    expect(petty.events.find((e) => e.event_type === 'PettyCashOut')).toMatchObject({ stream_type: 'shift', stream_id: mine, actor_id: STAFF.manager });
 
-    // removing another cashier's payment (05 §6.10: close-shift-for-others), then settling the bill again
-    const removed = ok(await post(hub, manager, 'remove-payment', 'RemovePayment', { payment_id: cashierPayment, reason_code: 'wrong_mode' }));
-    expect(typesOf(removed)).toEqual(['PaymentRemoved']);
-    expect(removed.events[0]!.payload).toMatchObject({ payment_id: cashierPayment, taken_by_staff_id: STAFF.cashier });
+    // settling the bill again, into his own shift
     ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { order_id: open.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: BILL }));
     ok(await post(hub, manager, 'close-split', 'CloseSplit', { bill_ref: { order_id: open.order_id }, split_no: 1, expected_total_minor: BILL }));
 
-    // counting and closing another cashier's shift (05 §6.17–§6.18): float + 2 sales − petty cash, no variance
+    // counting and closing the shift (05 §6.17): the handed float + 1 sale − petty cash, no variance
     const expected = FLOAT + 2 * BILL - PETTY;
-    const counted = ok(await post(hub, manager, 'count-shift', 'CountShift', { shift_id: drawer, counted_minor: expected }));
+    const counted = ok(await post(hub, manager, 'count-shift', 'CountShift', { shift_id: mine, counted_minor: expected }));
     expect(counted.events.map((e) => e.event_type)).toContain('ShiftClosed');
-    expect(db().prepare('SELECT state, staff_id FROM shifts WHERE shift_id = ?').get(drawer)).toEqual({ state: 'closed', staff_id: STAFF.cashier });
+    expect(db().prepare('SELECT state, staff_id FROM shifts WHERE shift_id = ?').get(mine)).toEqual({ state: 'closed', staff_id: STAFF.manager });
     expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'shift_variance'").pluck().get()).toBe(0);
 
     // day close (01a §6.18b + 05 §6.25), then the Z report (05 §6.22)

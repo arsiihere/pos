@@ -142,3 +142,26 @@ Recorded in 02b v1.0.34 rows QR4-1 – QR4-9, 03b v1.0.22 P4-1 – P4-6, 01b v1.
 | UX-12 | Close-day not-paid rows: name (masked without `view-customer-contact`), Due / Udhaar, "from {date}" for a carried bill. | 02b QR4-6 (05 §8 side to record) |
 | UX-13 | The owner app opens on the remembered branch when it is still valid (no "Which branch?"). | 01b v1.15 R4-2 (01a QS-2 side) |
 | B12 | Cash desk: a keyboard Send (F8 / F9) clears and leaves the item search, so the next "/" focuses it; five keyboard orders in a row → five tokens. | 02b QR4-10 |
+
+## Cash desk QA rulings (2026-11-29)
+
+Owner rulings "owner 2026-11-29 DESK-QA" on the Chrome QA of the cash desk (build `ba2bced9`), lane `lane-05/desk-guard`. Rules and logic are hub-enforced; the client gets only the minimal UI to show the new states (the cash desk is redesigned later). Recorded in 05 v1.0.40 rows DG-1 – DG-16, 02b v1.0.35 DO-1 – DO-3, 01d v1.3.12 DN-1 – DN-3, 01b v1.16 DB-1 – DB-3.
+
+| # | Ruling | Spec |
+|---|---|---|
+| D-1 | **Advances (strict):** no advance to yourself (recipient ≠ the person recording); every advance **and** every settle / spent / write-off needs manager approval (01d request, answered on the manager's own device); a per-person daily advance cap (branch setting, default Rs 5,000 total per recipient per business day, counting all entries — not per entry). | 05 DG-1 – DG-4, 01d DN-1, 01b DB-1 |
+| D-2 | **Remove payment** needs manager approval, except a cash payment the same person added on a bill that is not yet closed, within the last 2 minutes (an undo). Card / other methods and anything on a closed or reopened bill always need approval. | 05 DG-5, 01b DB-2 |
+| D-3 | **No shift, no money:** a payment is accepted only into the drawer / shift of the person taking it; a user with no open shift is refused everywhere (kiosk, tablet, :3007), never booked into someone else's shift. Handover records WHO takes over; after handover the receiver's payments go to the receiver. | 05 DG-6, DG-7, 02b DO-2, 01b DB-3 |
+
+| Bug | Ruling (short) | Spec |
+|---|---|---|
+| B1 (BLOCKER) | Self-advance, double record, settle / spent — all without approval → D-1 | 05 DG-1 – DG-4 |
+| B2 (BLOCKER) | Arif (no shift) took Rs 40 cash on #6 into Usman's shift, also on :3007 → D-3 | 05 DG-6 |
+| B3 | Cash on G2 and card on reopened #9 removed instantly → D-2 | 05 DG-5 |
+| B4 / B5 | Cash given far above due → confirm (change > Rs 5,000, the largest note); fields reset after Remove payment | 05 DG-8, DG-9 |
+| B6 | Split by items: no phantom rows, true line count, only unpaid units splittable | 05 DG-10 |
+| B7 | One open / approved discount request per bill; the form shows "Approved ✓" | 05 DG-11 |
+| B8 | Phone saved on every cart send path (F9); search by last 4, local and +92 forms; phone icon | 02b DO-1 |
+| B10 | X "Open now" from the one open-bills source | 05 DG-12 |
+| B15 / B16 | Count and close asks to confirm; a handover shortage goes for sign-off like a close shortage | 05 DG-13, DG-7 |
+| B22 / B23 | Request cards: reason label, bill total and %, bill / token number; "Escalated" only after the escalation time | 05 DG-14, 01d DN-2 |

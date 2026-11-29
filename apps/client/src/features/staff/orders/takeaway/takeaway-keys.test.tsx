@@ -338,6 +338,24 @@ describe('[02b-TK TK-S02] keyboard speed mode on the takeaway screen', () => {
     m.unmount();
   });
 
+  for (const key of ['F9', 'F8'] as const) {
+    it(`[02b v1.0.35 DO-1, DO-T1] B8: ${key} from the phone field sends the typed phone and name in SubmitOrder`, async () => {
+      const h = screenHarness({ answer: () => ({ status: 'sent', result: { order_id: 'O1', token: 57, groups: [], lines: [] } }) });
+      const m = h.render();
+      await flush();
+      naan(m);
+      type(m.container.querySelector('.cust input[name="customer_name"]'), 'Ali');
+      const phone = m.container.querySelector<HTMLInputElement>('.cust input[name="phone"]')!;
+      phone.focus();
+      type(phone, '+92 300 1234567');
+      press(phone, key);
+      await flush(6);
+      const submit = h.sent.find((s) => s.type === 'SubmitOrder');
+      expect((submit?.payload as { takeaway?: unknown } | undefined)?.takeaway).toMatchObject({ customer_name: 'Ali', phone: '923001234567' });
+      m.unmount();
+    });
+  }
+
   // ⚠️ 02b v1.0.34 QR4-10 (owner 2026-11-29 QA-R4, cash desk B12): after a keyboard Send the search is cleared and left,
   // so the next "/" focuses it again (was: "/" typed into the search, "/3n/1 tikka…", nothing sent)
   it('[QA-R4 B12; 02b v1.0.34 QR4-10] after F9 the search is empty and blurred; the next "/" focuses it and types nothing', async () => {

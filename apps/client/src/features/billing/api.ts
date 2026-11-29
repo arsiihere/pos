@@ -59,13 +59,13 @@ export interface BillingApi {
   bill(ref: BillRef): Promise<HubResult<BillView>>;
   /** §6.9: one payment on a split (dues, rounding and change come back). */
   /** §6.9; ⚠️ v1.0.37 (R2-1): `expected_due_minor` = the due field the amount is held to, as the screen shows it */
-  addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string }): Promise<HubResult<AddPaymentResult>>;
+  addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true }): Promise<HubResult<AddPaymentResult>>;
   /** §6.12: close a split; `expected_total_minor` = the total the screen showed (rule 7). */
   closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } } }): Promise<HubResult<CloseSplitResult>>;
   /** §6.13 (`reopen-bill`, approvable): reopen a CLOSED / PARTLY_PAID bill — a credit per closed split's sale invoice. */
   reopenBill(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<ReopenResult>>;
   /** §6.10 (take-payment; another's payment also close-shift-for-others): remove a payment of an open split, with its reason. */
-  removePayment(payload: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; bill_id: string; split_no: number }>>;
+  removePayment(payload: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; bill_id: string; split_no: number; pending?: { alert_id: string } }>>;
   /** §6.11 (approvable): close without buyer details; holds for every later split and after a reopen. */
   waiveBuyerId(payload: { bill_id: string; note?: string }): Promise<HubResult<SheetResult | { bill_id: string; changed: false; reason: 'not_required' }>>;
   /** §6.6 (approvable) / §6.7: the whole bill's discount. */
@@ -90,8 +90,8 @@ export interface BillingApi {
   countShift(payload: { shift_id: string; counted_minor: number; note?: string }): Promise<HubResult<CountShiftResult>>;
   /** §6.18: close without a count (`skip-blind-count`). */
   closeShift(payload: { shift_id: string; skip_count: true; note?: string }): Promise<HubResult<CloseShiftResult>>;
-  /** §6.19: a drawer shift's count at handover; the shift stays open. */
-  handoverCount(payload: { shift_id: string; counted_minor: number }): Promise<HubResult<HandoverCountResult>>;
+  /** §6.19 (⚠️ 05 v1.0.40 DG-7): count the drawer and hand it to `to_staff_id` — the giver's shift closes, theirs opens. */
+  handoverCount(payload: { shift_id: string; counted_minor: number; to_staff_id: string }): Promise<HubResult<HandoverCountResult>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
   xReport(): Promise<HubResult<XReportView>>;
   /** §6.26 (R-85): the Z list, newest `z_no` first, 20 a page; `cursor` from the previous page. */
@@ -110,7 +110,7 @@ export interface BillingApi {
   retryFiscalNow(): Promise<HubResult<{ pending_count: number }>>;
   /** §6.20 (approvable): an advance / cash out / cash in on the caller's money shift; `{ pending }` when a request was raised. */
   recordPettyCash(payload: { kind: 'advance' | 'out' | 'in'; amount_minor: number; category_id: string; paid_to?: string; advance_staff_id?: string; note?: string }): Promise<HubResult<RecordPettyCashResult>>;
-  /** §6.20 (`allowed` only): spent + returned = the advance (the hub checks); the returned cash lands on the caller's shift. */
+  /** §6.20: spent + returned = the advance (the hub checks); ⚠️ 05 v1.0.40 DG-3: always a request; the returned cash lands on the caller's shift. */
   settlePettyAdvance(payload: { entry_id: string; spent_minor: number; returned_minor: number; note?: string }): Promise<HubResult<SettlePettyAdvanceResult>>;
 }
 

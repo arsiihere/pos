@@ -10,6 +10,18 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(built).toEqual({ ok: true, body: documentOf(doc) });
   });
 
+  it('[05 v1.0.40 DG-4] the daily advance cap: blank keeps the default (no key); a typed amount is saved in paisa; bad text is a money error', () => {
+    const draft = toDraft(doc);
+    expect(draft.advance_cap).toBe('');
+    draft.advance_cap = '3,000';
+    expect(build(draft, doc)).toMatchObject({ ok: true, body: { advance_daily_cap_minor: 300_000 } });
+    expect(toDraft({ ...doc, advance_daily_cap_minor: 300_000 }).advance_cap).toBe(toDraft({ ...doc, petty_cash_limit_minor: 300_000 }).petty);
+    const blank = build({ ...toDraft({ ...doc, advance_daily_cap_minor: 300_000 }), advance_cap: '' }, { ...doc, advance_daily_cap_minor: 300_000 });
+    expect(blank.ok && 'advance_daily_cap_minor' in blank.body).toBe(false);
+    draft.advance_cap = 'abc';
+    expect(build(draft, doc)).toEqual({ ok: false, errors: { advance_daily_cap_minor: 'money' } });
+  });
+
   it('percent parses to basis points with at most 2 decimals; 30 is the top', () => {
     expect(parsePercentBp('5')).toBe(500);
     expect(parsePercentBp('2.5')).toBe(250);

@@ -1,4 +1,5 @@
 import { en, errorKey, type MessageKey } from '../../i18n/en';
+import { t } from '../../i18n';
 
 // 05 §8 "Errors" / §9 (plan §3.1 task 43a): the texts of 05-1's §9 codes and the labels of 05-1's alert kinds
 // (§3.14, §3.15). 05-2's codes (petty cash, Z, day close, skip count) and kinds (petty_cash, shift_variance) are 43b's.
@@ -30,6 +31,8 @@ export const BILLING_ERROR_KEYS_05_1 = [
   'errors.SHIFT_NOT_OPEN.no_drawer_shift',
   'errors.SHIFT_NOT_OPEN.not_open',
   'errors.SHIFT_NOT_OPEN.payment_shift_closed',
+  // ⚠️ 05 v1.0.40 DG-6 (D-3): cash at another person's drawer
+  'errors.SHIFT_NOT_OPEN.drawer_of_other',
   'errors.SHIFT_ALREADY_OPEN',
   'errors.DRAWER_IN_USE',
   'errors.BILL_SPLIT_INVALID.units_missing',
@@ -76,6 +79,10 @@ export const BILLING_ERROR_KEYS_05_2 = [
   'errors.DAY_CLOSE_BLOCKED.variance_pending', // G-77 (R-76)
   'errors.DAY_CLOSE_BLOCKED.variance_pending_one',
   'errors.PERMISSION_DENIED.skip_not_granted',
+  // ⚠️ 05 v1.0.40 §9 (DG-1, DG-3, DG-4)
+  'errors.PETTY_ADVANCE_SELF',
+  'errors.PETTY_ADVANCE_CAP',
+  'errors.PETTY_SETTLE_PENDING',
 ] as const satisfies readonly MessageKey[];
 
 /** 05-2's kinds (§3.14 petty_cash, shift_variance) and the closed reasons a shift / day close gives a request. */
@@ -83,6 +90,10 @@ export const BILLING_KIND_KEYS_05_2 = [
   'alert.petty_cash.name',
   'alert.petty_cash.card',
   'alert.petty_cash.lock',
+  // ⚠️ 05 v1.0.40 DG-3
+  'alert.petty_settle.name',
+  'alert.petty_settle.card',
+  'alert.petty_settle.lock',
   'alert.shift_variance.name',
   'alert.shift_variance.card',
   'alert.shift_variance.lock',
@@ -96,6 +107,11 @@ export const BILLING_KIND_KEYS_05_2 = [
 const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED']);
 
 const has = (key: string): key is MessageKey => key in en;
+
+/** ⚠️ 05 v1.0.40 DG-6: the `{name}` of a refusal that names a person (`staff_name`, e.g. `drawer_of_other`). */
+export function refusalName(details: Record<string, unknown>): string {
+  return typeof details['staff_name'] === 'string' ? details['staff_name'] : t('billing.shift.someone');
+}
 
 /**
  * The text key for a billing refusal (`409` / `422` / `404` / `403` with its `details`). `direction` is the payment's
@@ -127,3 +143,18 @@ export function billingErrorKey(
   }
   return errorKey(code);
 }
+
+/** ⚠️ 05 v1.0.40 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-9, DG-11; 01d v1.3.12 DN-3): lane C's keys. */
+export const BILLING_KEYS_05_40_C = [
+  'errors.REMOVE_PAYMENT_PENDING',
+  'errors.TENDER_CONFIRM_REQUIRED',
+  'errors.DISCOUNT_APPROVED',
+  'alert.remove_payment.name',
+  'alert.remove_payment.card',
+  'alert.remove_payment.lock',
+  'billing.pay_remove.waiting',
+  'pad.tender_confirm',
+  'pad.tender_yes',
+  'pad.tender_fix',
+  'billing.discount.approved',
+] as const satisfies readonly MessageKey[];

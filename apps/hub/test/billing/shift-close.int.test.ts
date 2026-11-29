@@ -1114,103 +1114,89 @@ describe('[05 §6.18, #51] CloseShift { skip_count } — skip-blind-count, audit
 
 // ================================================================================================= HandoverCount
 
-describe('[05 §6.19, #52] HandoverCount — a drawer count, the shift stays open', () => {
-  it('[05 #52] HandoverCounted records the variance (no variance_alert_id, no request even far over the threshold); the shift stays open; the response reveals its own expected; the shift view stays blind at the top', async () => {
-    const { cashier, drawer } = await start();
-    const r = await handover(cashier, {
-      shift_id: drawer,
-      counted_minor: 700_000,
-    });
+// ⚠️ 05 v1.0.40 DG-7 (owner 2026-11-29 DESK-QA, D-3; B16): a handover names who takes over; the giver's drawer shift is
+// counted and closed as CountShift (sign-off over the threshold) and the receiver's drawer shift opens on the same
+// device with the counted cash as its float. Replaces #52's "the shift stays open, no sign-off" (R-42).
+describe('[05 §6.19, #52, #64g DG-7] HandoverCount — count, close and hand the drawer to a named person', () => {
+  it('[05 #64g] over the threshold: HandoverCounted (to_staff_id, to_shift_id) + ShiftCounted (sign-off) + ShiftClosed + the receiver\'s ShiftOpened on the same drawer with float = counted; the response reveals its own expected', async () => {
+    const { cashier, manager, kiosk, drawer } = await start();
+    const r = await handover(cashier, { shift_id: drawer, counted_minor: 700_000, to_staff_id: STAFF.manager });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const to_shift_id = r.result!['to_shift_id'] as string;
+    const alert_id = (r.result!['sign_off'] as { alert_id: string }).alert_id;
     expect(r.result).toEqual({
       shift_id: drawer,
       counted_minor: 700_000,
       expected_minor: EXPECTED,
       variance_minor: -50_000,
+      sign_off: { alert_id },
+      to_shift_id,
     });
-    expect(r.events.map((e) => e.event_type)).toEqual(['HandoverCounted']);
+    const types = r.events.map((e) => e.event_type);
+    expect(types[0]).toBe('HandoverCounted');
+    expect(types.slice(1, 3)).toEqual(['ShiftCounted', 'ShiftClosed']);
+    expect(types[types.length - 1]).toBe('ShiftOpened');
+    expect(types).toContain('AlertRaised');
     expect(r.events[0]!.payload).toEqual({
       shift_id: drawer,
       counted_minor: 700_000,
       expected_minor: EXPECTED,
       variance_minor: -50_000,
       by_staff_id: STAFF.cashier,
+      to_staff_id: STAFF.manager,
+      to_shift_id,
     });
-    expect(varianceRequests()).toHaveLength(0);
-    expect(shiftRow(drawer)).toMatchObject({
-      state: 'open',
-      counted_minor: null,
-      variance_state: null,
-      variance_alert_id: null,
-    });
-
-    const view = await shiftView(cashier, drawer);
-    expect(view.data).toMatchObject({
-      state: 'open',
-      expected_minor: null,
-      variance_minor: null,
-      counted_minor: null,
-    });
-    expect(view.data['handovers']).toEqual([
-      expect.objectContaining({
-        counted_minor: 700_000,
-        expected_minor: EXPECTED,
-        variance_minor: -50_000,
-      }),
+    expect(r.events[r.events.length - 1]!.payload).toMatchObject({ shift_id: to_shift_id, staff_id: STAFF.manager, drawer_device_id: kiosk.deviceId, float_minor: 700_000 });
+    // B16: the shortage goes for sign-off like a close shortage; requester = the counter
+    expect(varianceRequests()).toHaveLength(1);
+    expect(shiftRow(drawer)).toMatchObject({ state: 'closed', counted_minor: 700_000, variance_minor: -50_000, variance_state: 'pending', variance_alert_id: alert_id });
+    expect(shiftRow(to_shift_id)).toMatchObject({ state: 'open', staff_id: STAFF.manager, drawer_device_id: kiosk.deviceId, float_minor: 700_000, expected_cash_minor: 700_000 });
+    expect(db().prepare('SELECT counted_minor, expected_minor, variance_minor, by_staff_id FROM shift_handovers WHERE shift_id = ?').all(drawer)).toEqual([
+      { counted_minor: 700_000, expected_minor: EXPECTED, variance_minor: -50_000, by_staff_id: STAFF.cashier },
     ]);
-    // money still lands on it after the handover (B11): a second handover sees the new sale
-    pay(drawer, 10_000);
-    expect(
-      (await handover(cashier, { shift_id: drawer, counted_minor: 760_000 }))
-        .result,
-    ).toMatchObject({ expected_minor: 760_000, variance_minor: 0 });
+    // the receiver's shift answers its own view; the giver can no longer hand it over again
+    expect((await shiftView(manager, to_shift_id)).status).toBe(200);
+    expect(await handover(cashier, { shift_id: drawer, counted_minor: 1, to_staff_id: STAFF.manager })).toMatchObject({ status: 409, error: { code: 'SHIFT_NOT_OPEN', details: { reason: 'not_open' } } });
   });
 
-  it("[05 §6.19] refusals: not a drawer shift 409 no_drawer_shift; closed 409 not_open; unknown 404; another person's drawer without close-shift-for-others 403", async () => {
+  it('[05 #64g] within the threshold: no sign-off (sign_off null), the giver closed clean, the receiver opens with the count', async () => {
+    const { cashier, drawer } = await start();
+    const r = await handover(cashier, { shift_id: drawer, counted_minor: EXPECTED - THRESHOLD, to_staff_id: OWNER });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toMatchObject({ variance_minor: -THRESHOLD, sign_off: null });
+    expect(varianceRequests()).toHaveLength(0);
+    expect(shiftRow(drawer)).toMatchObject({ state: 'closed', variance_state: null });
+    expect(shiftRow(r.result!['to_shift_id'] as string)).toMatchObject({ state: 'open', staff_id: OWNER, float_minor: EXPECTED - THRESHOLD });
+  });
+
+  it("[05 §6.19, DG-7] refusals: no to_staff_id 400; not a drawer shift 409 no_drawer_shift; unknown 404; the shift's own person 400; unknown receiver 422; receiver with an open shift 409 SHIFT_ALREADY_OPEN; another person's drawer without close-shift-for-others 403; nothing written", async () => {
     const { cashier, manager, waiter, drawer } = await start();
+    expect((await handover(cashier, { shift_id: drawer, counted_minor: 0 })).status).toBe(400);
     const m = await openShift(manager, { float_minor: 0, as_drawer: false });
-    expect(
-      await handover(manager, { shift_id: m, counted_minor: 0 }),
-    ).toMatchObject({
+    expect(await handover(manager, { shift_id: m, counted_minor: 0, to_staff_id: OWNER })).toMatchObject({
       status: 409,
       error: { code: 'SHIFT_NOT_OPEN', details: { reason: 'no_drawer_shift' } },
     });
-    expect(
-      await handover(cashier, { shift_id: 'SH_NOPE', counted_minor: 0 }),
-    ).toMatchObject({ status: 404, error: { code: 'SHIFT_NOT_FOUND' } });
-    const theirs = await handover(waiter, {
-      shift_id: drawer,
-      counted_minor: 0,
+    expect(await handover(cashier, { shift_id: 'SH_NOPE', counted_minor: 0, to_staff_id: OWNER })).toMatchObject({ status: 404, error: { code: 'SHIFT_NOT_FOUND' } });
+    const self = await handover(cashier, { shift_id: drawer, counted_minor: 0, to_staff_id: STAFF.cashier });
+    expect(self).toMatchObject({ status: 400, error: { code: 'VALIDATION_FAILED' } });
+    expect(await handover(cashier, { shift_id: drawer, counted_minor: 0, to_staff_id: 'S_NOPE' })).toMatchObject({
+      status: 422,
+      error: { code: 'CONFIG_REFERENCE_INVALID', details: { field: 'to_staff_id' } },
     });
-    expect(theirs).toMatchObject({
-      status: 403,
-      error: {
-        code: 'PERMISSION_DENIED',
-        details: { permission: 'close-shift-for-others' },
-      },
-    });
-    blind(JSON.stringify(theirs));
-    expect(
-      (
-        await handover(cashier, {
-          shift_id: drawer,
-          counted_minor: 0,
-          note: 'x',
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (await handover(manager, { shift_id: drawer, counted_minor: EXPECTED }))
-        .status,
-    ).toBe(200);
-    await count(cashier, { shift_id: drawer, counted_minor: EXPECTED });
-    const closedHandover = await handover(cashier, { shift_id: drawer, counted_minor: 0 });
-    expect(closedHandover.error).toEqual({ code: 'SHIFT_NOT_OPEN', details: { reason: 'not_open' } }); // exact: no extra key
-    expect(closedHandover).toMatchObject({
+    expect(await handover(cashier, { shift_id: drawer, counted_minor: 0, to_staff_id: STAFF.manager })).toMatchObject({
       status: 409,
-      error: { code: 'SHIFT_NOT_OPEN', details: { reason: 'not_open' } },
+      error: { code: 'SHIFT_ALREADY_OPEN', details: { shift_id: m } },
     });
-    expect(eventsOf('HandoverCounted')).toHaveLength(1);
+    const theirs = await handover(waiter, { shift_id: drawer, counted_minor: 0, to_staff_id: OWNER });
+    expect(theirs).toMatchObject({ status: 403, error: { code: 'PERMISSION_DENIED', details: { permission: 'close-shift-for-others' } } });
+    blind(JSON.stringify(theirs));
+    expect(eventsOf('HandoverCounted')).toHaveLength(0);
+    expect(shiftRow(drawer)).toMatchObject({ state: 'open' });
+    // a manager (close-shift-for-others) hands another person's drawer over
+    const ok = await handover(manager, { shift_id: drawer, counted_minor: EXPECTED, to_staff_id: OWNER });
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+    expect(ok.events[0]!.payload).toMatchObject({ by_staff_id: STAFF.manager, to_staff_id: OWNER });
   });
 });
 
@@ -1268,16 +1254,18 @@ describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envel
     expect(handled['close-shift']).toBe(2);
   });
 
-  it('[05 §6.19, R-81] HandoverCount: the shift (1) (≤ 2), with and without an earlier handover', async () => {
+  it('[05 §6.19, DG-7] HandoverCount: the shift (1) + the receiver\'s open shift (1) + the open petty requests (1) = 3 (≤ 6); a refusal stops early', async () => {
     const { cashier, drawer } = await start();
-    await handover(cashier, { shift_id: drawer, counted_minor: 1 });
-    // exactly 1 (the shift read); the spec bound is "2" in v1.0.16 and becomes ≤ 2 in v1.0.18
+    await handover(cashier, { shift_id: drawer, counted_minor: 1, to_staff_id: 'S_NOPE' });
     expect(handled['handover-count']).toBe(1);
-    // v1.0.21 (R-81): the `at` bump is the fold's, not the command's — a second handover in the same millisecond
-    // answers 200 and still costs 1
-    const second = await handover(cashier, { shift_id: drawer, counted_minor: 2 });
-    expect(second.status, JSON.stringify(second.error)).toBe(200);
-    expect(handled['handover-count']).toBe(1);
+    const in01d = counting01d();
+    try {
+      const r = await handover(cashier, { shift_id: drawer, counted_minor: EXPECTED, to_staff_id: STAFF.manager });
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+      expect(handled['handover-count']! - (in01d.raise + in01d.close)).toBe(3);
+    } finally {
+      in01d.restore();
+    }
   });
 
   it("[05 §3.14] the kind's apply: approve 1 statement (the shift), read-only; reject 0; the approver is the answerer, never the actor; business_date from ctx.state", async () => {

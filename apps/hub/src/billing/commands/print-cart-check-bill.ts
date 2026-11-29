@@ -72,6 +72,7 @@ function projectedHead(order_type: 'takeaway' | 'parking', business_date: string
     ref_order: null,
     business_date,
     as_of_seq: 0,
+    key_label: null,
   };
 }
 

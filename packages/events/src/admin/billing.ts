@@ -147,6 +147,9 @@ const documentShape = {
   max_discount_pct: Int,
   variance_threshold_minor: Int,
   petty_cash_limit_minor: Int,
+  // ⚠️ 05 v1.0.40 DG-4 (owner 2026-11-29 DESK-QA, D-1): per recipient per business day, every advance; absent = 5 000
+  // major units (ADVANCE_DAILY_CAP_MAJOR); R29 additive in the stored JSONB document
+  advance_daily_cap_minor: Int.min(0).optional(),
   petty_categories: z.array(PettyCategory).superRefine(uniqueBy((c) => c.category_id, 'category_id')),
   open_bill_flag_minutes: Int,
   receipt: Receipt,
@@ -252,6 +255,8 @@ export function rateBpRates(rate_bp: number): Array<{
 // A-1 (3) defaults: 100 / 5 000 major units (Pakistan 10 000 / 500 000 minor).
 const VARIANCE_THRESHOLD_MAJOR = 100;
 const PETTY_CASH_LIMIT_MAJOR = 5_000;
+/** ⚠️ 05 v1.0.40 DG-4: the default daily advance cap per recipient (Rs 5,000). */
+export const ADVANCE_DAILY_CAP_MAJOR = 5_000;
 
 /**
  * 05 §4.5 row A-1 (3) / (5) (v1.0.2 R-10, R-14, R-15; 01a v2.6 §4.3, §5.2b): the billing settings document a branch

@@ -12,6 +12,11 @@ export const PettyCashSettledPayload = z
     returned_minor: NonNegativeMinor,
     has_note: z.boolean(),
     note_id: NoteId,
+    // ⚠️ 05 v1.0.40 DG-3 (owner 2026-11-29 DESK-QA, D-1): a settle is always approved; R29 additive — absent on a
+    // pre-v1.0.40 direct settle
+    requester_staff_id: z.string().optional(),
+    approver_staff_id: z.string().optional(),
+    alert_id: z.string().optional(),
   })
   .strict();
 export type PettyCashSettledPayload = z.infer<typeof PettyCashSettledPayload>;

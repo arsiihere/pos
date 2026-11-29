@@ -18,6 +18,7 @@ import {
   inPersonTitle,
   lockText,
   reasonText,
+  setDiscountReasonLabels,
   stepTag,
   tableLabel,
   timeText,
@@ -138,6 +139,11 @@ describe('[01d §3.12] labels', () => {
     expect(stepTag({ step: 0, escalation: false })).toBeNull();
     expect(stepTag({ step: 1, escalation: false })).toBe('Reminder');
     expect(stepTag({ step: 2, escalation: true })).toBe('Escalated');
+    // ⚠️ 01d v1.3.12 DN-2 (B23): the escalation step written at once (no one else could answer, G1-9d) is not
+    // "Escalated" until the escalation time (approval_branch_ms, 2 min) has passed since the raise
+    expect(stepTag({ step: 2, escalation: true, raised_at: 1_000 }, 1_000)).toBeNull();
+    expect(stepTag({ step: 2, escalation: true, raised_at: 1_000 }, 120_999)).toBeNull();
+    expect(stepTag({ step: 2, escalation: true, raised_at: 1_000 }, 121_000)).toBe('Escalated');
     expect([badgeText(0), badgeText(3), badgeText(99), badgeText(100)]).toEqual([null, '3', '99', '99+']);
   });
 });
@@ -195,6 +201,17 @@ describe('[01d §8.1] times, header and errors', () => {
     setLanguage('ur');
     expect(reasonText('due_changed', card)).toBe('بل بڑھ گیا — دوبارہ پوچھیں');
     expect(closedText({ close_reason: 'obsolete', kind: 'hand_over_unpaid' }, PKT)).toBe('اب ضرورت نہیں — بل یا آرڈر بدل گیا');
+  });
+
+  it('[01d v1.3.12 DN-2, 05 v1.0.40 DG-14, #64n] B22: a discount card reads its reason as the branch\'s label, never the code; the token shows', () => {
+    const card = { kind_label_key: 'alert.discount.card' };
+    expect(reasonText('regular_customer', card)).toBe('Regular customer');
+    setDiscountReasonLabels([{ code: 'regular_customer', label: 'Purana gahak' }, { code: 'family', label: 'Family' }]);
+    expect(reasonText('family', card)).toBe('Family');
+    expect(reasonText('regular_customer', card)).toBe('Purana gahak');
+    expect(reasonText('unknown_code', card)).toBe('unknown_code');
+    setDiscountReasonLabels(null);
+    expect(detailsText({ amount: 25_000, reason: 'regular_customer', identifier: '#9' }, card)).toBe('Rs 250 · “Regular customer”');
   });
 
   it('[01d §8.1] the §8.1 and brief §6 error texts', () => {

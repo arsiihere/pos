@@ -8,7 +8,9 @@ import {
   FiscalOutboxStuckDetails,
   FiscalOutboxStuckValues,
   PettyCashValues,
+  PettySettleValues,
   RemoveCompValues,
+  RemovePaymentValues,
   RemoveServiceChargeValues,
   ReopenBillValues,
   ShiftVarianceDetails,
@@ -32,8 +34,10 @@ function requestKind<K extends BillRequestKind>(def: {
   kind: K;
   subject: 'bill' | 'order' | 'shift';
   right: AlertRight;
-  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues;
+  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues;
   details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails;
+  /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
+  answer_elsewhere?: true;
 }) {
   return defineAlertKind<BillRequestKindTypes[K]['values'], BillRequestKindTypes[K]['details']>({
     kind: def.kind,
@@ -51,6 +55,7 @@ function requestKind<K extends BillRequestKind>(def: {
       answers: ['approve', 'reject'],
       right: def.right,
       needs_pin: 'always', // §3.14: money; 01d approval_receipt
+      ...(def.answer_elsewhere === true ? { answer_elsewhere: true } : {}),
       apply: seamApply(def.kind),
       onWithdraw: () => [], // §3.14: withdraw = never asked
     },
@@ -72,11 +77,20 @@ export const REMOVE_COMP = requestKind({ kind: 'remove_comp', subject: 'order', 
 /** §6.11: `WaiveBuyerId`; dedupe `buyer_waiver:<bill_id>`. */
 export const CLOSE_WITHOUT_BUYER_ID = requestKind({ kind: 'close_without_buyer_id', subject: 'bill', right: approval('close-without-buyer-id'), values_schema: CloseWithoutBuyerIdValues, details_schema: BillRequestDetails });
 
-/** §6.20: `RecordPettyCash` (requires_approval, or over the limit); dedupe `petty:<command_id>`. */
-export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: BillRequestDetails });
+/**
+ * §6.20: `RecordPettyCash` (requires_approval, or over the limit; ⚠️ 05 v1.0.40 DG-2: every advance); dedupe
+ * `petty:<command_id>`; answered on the manager's own device (DN-1).
+ */
+export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: BillRequestDetails, answer_elsewhere: true });
+
+/** ⚠️ 05 v1.0.40 DG-3: every `SettlePettyAdvance`; dedupe `petty_settle:<entry_id>`; on the manager's own device (DN-1). */
+export const PETTY_SETTLE = requestKind({ kind: 'petty_settle', subject: 'shift', right: holders, values_schema: PettySettleValues, details_schema: BillRequestDetails, answer_elsewhere: true });
 
 /** §6.17: `CountShift` over the threshold; dedupe `variance:<shift_id>`; a sign-off (approve / dispute). */
 export const SHIFT_VARIANCE = requestKind({ kind: 'shift_variance', subject: 'shift', right: holders, values_schema: ShiftVarianceValues, details_schema: ShiftVarianceDetails });
+
+/** ⚠️ 05 v1.0.40 DG-5 (D-2): `RemovePayment` beyond the undo; holders of close-shift-for-others; dedupe `remove_payment:<payment_id>`. */
+export const REMOVE_PAYMENT = requestKind({ kind: 'remove_payment', subject: 'bill', right: holders, values_schema: RemovePaymentValues, details_schema: BillRequestDetails });
 
 /**
  * §3.15, H1-18, row D-1: the action alert to the managers while a fiscal outbox row is stuck; raised and re-raised by

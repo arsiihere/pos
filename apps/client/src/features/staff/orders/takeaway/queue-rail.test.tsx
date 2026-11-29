@@ -182,6 +182,15 @@ describe('[02b-TK C2-1] the takeaway queue rail', () => {
     expect(s.openOrders).toHaveBeenCalledWith({ order_type: 'takeaway' });
   });
 
+  it('[02b v1.0.35 DO-1, DO-T3] B8: a token with a phone shows the phone icon on its tile or row; one without shows none', async () => {
+    const s = setup();
+    const v = await show(s);
+    const withPhone = [...tiles(v), ...rows(v)].filter((x) => x.querySelector('.tk-has-phone') !== null).map((x) => x.dataset['token']).sort();
+    expect(withPhone).toEqual(['2026-11-24:48', '2026-11-24:53']);
+    typeIn(v, '+92 321 4449876');
+    expect([...tiles(v), ...rows(v)].map((x) => x.dataset['token'])).toEqual(['2026-11-24:53']);
+  });
+
   it('[02b §6.19 O17] an OrderContactSet frame names a token at once', async () => {
     const s = setup();
     const v = await show(s);
@@ -285,6 +294,24 @@ describe('[02b-TK C2-1] queue model', () => {
     expect(all.filter((q) => matchesQuery(q, '567')).map((q) => q.token)).toEqual([]);
     expect(all.filter((q) => matchesQuery(q, '9876')).map((q) => q.token)).toEqual([53]);
     expect(m.later).toEqual([]);
+    b.dispose();
+  });
+
+  it('[02b v1.0.35 DO-1, DO-T2] B8: a phone is found by last 4, by more digits, by the local 0 form and by the +92 form; 1–3 digits are a token search only', () => {
+    const live = createLiveBus();
+    live.frame({ type: 'catch_up', as_of_seq: 1, state: { orders: { orders: CAUGHT, zone_stock: [] } } });
+    const b = createTokenBook(live as LiveBus);
+    const all = (() => {
+      const m = buildQueue(knownOrders(ROWS, new Map(), b.get));
+      return [...m.ready, ...m.cooking];
+    })();
+    const hit = (query: string) => all.filter((q) => matchesQuery(q, query)).map((q) => q.token);
+    // Bilal's phone is 0321 4449876
+    for (const query of ['9876', '49876', '4449876', '03214449876', '3214449876', '+923214449876', '+92 321 4449876', '0321-4449876', '923214449876']) expect(hit(query), query).toEqual([53]);
+    // a longer query that only ends like the phone is another phone
+    expect(hit('03004449876')).toEqual([]);
+    expect(hit('300')).toEqual([]);
+    expect(hit('321')).toEqual([]);
     b.dispose();
   });
 });

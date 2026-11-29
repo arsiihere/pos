@@ -130,6 +130,10 @@ export const ErrorCatalogue = {
   SHIFT_ALREADY_OPEN: { status: 409 },
   DRAWER_IN_USE: { status: 409 },
   PETTY_ADVANCE_SETTLED: { status: 409 },
+  // 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-11)
+  REMOVE_PAYMENT_PENDING: { status: 409 },
+  TENDER_CONFIRM_REQUIRED: { status: 422 },
+  DISCOUNT_APPROVED: { status: 409 },
   // 05 v1.0.12 §9 (owner R-58)
   SERVICE_CHARGE_NOT_APPLIED: { status: 409 },
   REGISTRATION_CODE_KIND_UNSUPPORTED: { status: 422 },
@@ -172,6 +176,10 @@ export const ErrorCatalogue = {
   TAKEAWAY_SLIP_NOT_ALLOWED: { status: 409 },
   // 01a v2.11 §9
   SHORT_CODE_IN_USE: { status: 409 },
+  // 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, D-1; DG-1, DG-3, DG-4)
+  PETTY_ADVANCE_SELF: { status: 422 },
+  PETTY_ADVANCE_CAP: { status: 422 },
+  PETTY_SETTLE_PENDING: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

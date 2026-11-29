@@ -16,6 +16,8 @@ export interface Draft {
   max_discount_pct: string;
   variance: string;
   petty: string;
+  /** ⚠️ 05 v1.0.40 DG-4: the daily advance cap per person; blank = the default (Rs 5,000) */
+  advance_cap: string;
   open_bill_flag_minutes: string;
   header: string;
   footer: string;
@@ -39,6 +41,7 @@ export function toDraft(doc: BillingDocument): Draft {
     max_discount_pct: String(doc.max_discount_pct),
     variance: formatRupees(doc.variance_threshold_minor),
     petty: formatRupees(doc.petty_cash_limit_minor),
+    advance_cap: doc.advance_daily_cap_minor === undefined ? '' : formatRupees(doc.advance_daily_cap_minor),
     open_bill_flag_minutes: String(doc.open_bill_flag_minutes),
     header: doc.receipt.header_lines.join('\n'),
     footer: doc.receipt.footer_lines.join('\n'),
@@ -96,6 +99,7 @@ const FIELD_NAMES: readonly string[] = [
   'max_discount_pct',
   'variance_threshold_minor',
   'petty_cash_limit_minor',
+  'advance_daily_cap_minor',
   'open_bill_flag_minutes',
   'receipt.header_lines',
   'receipt.footer_lines',
@@ -150,6 +154,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
   };
   const variance = money(draft.variance, 'variance_threshold_minor');
   const petty = money(draft.petty, 'petty_cash_limit_minor');
+  const advanceCap = draft.advance_cap.trim() === '' ? undefined : money(draft.advance_cap, 'advance_daily_cap_minor');
   const header = splitLines(draft.header);
   const footer = splitLines(draft.footer);
   for (const [name, lines] of [['receipt.header_lines', header], ['receipt.footer_lines', footer]] as const) {
@@ -160,6 +165,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const document = documentOf(base);
+  delete document.advance_daily_cap_minor;
   // A registration the page shows is replaced by the typed number (blank removes it); the others stay as loaded.
   const registrations: BillingDocument['receipt']['tax_registrations'] = [];
   const seen = new Set<string>();
@@ -181,6 +187,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
       max_discount_pct: maxDiscount,
       variance_threshold_minor: variance,
       petty_cash_limit_minor: petty,
+      ...(advanceCap === undefined ? {} : { advance_daily_cap_minor: advanceCap }),
       open_bill_flag_minutes: openBill,
       receipt: {
         ...base.receipt,

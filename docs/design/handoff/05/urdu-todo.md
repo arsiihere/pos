@@ -68,6 +68,7 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.split.make_add_up` | Make it add up to {amount} |
 | `billing.split.two_needed` | Place items in at least 2 splits |
 | `billing.split.paid_empty` | Split {n} has a payment — keep at least one item on it |
+| `billing.split.items_none_left` | Nothing is left to split by items — a closed split already shares every item. Split the rest by amount or equally. |
 | `sheet.ask_approval/ `sheet.pick_reason` / `sheet.write_why`` | Ask for approval / Pick a reason / Write why first |
 | `discount.waiting` | Waiting for {name} or a manager · {value} · {reason} |
 | `sc.remove/ `.add_back` / `.removed`` | Remove / Add back / Service charge removed |
@@ -235,6 +236,14 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.buyer.waived_sub` | Holds for every later split and after a reopen. |
 | `billing.buyer.change` | Change |
 | `billing.shift.retry` | Try again |
+| `billing.shift.handover_to` | Who takes over |
+| `billing.shift.pick_receiver` | Pick who takes over |
+| `billing.shift.confirm_handover` | Hand over to {name} with {amount} counted? |
+| `billing.shift.confirm_handover_yes` | Yes, hand over |
+| `billing.shift.confirm_close` | Close shift with {amount} counted? |
+| `billing.shift.confirm_close_yes` | Yes, close shift |
+| `billing.shift.confirm_back` | Back |
+| `errors.SHIFT_NOT_OPEN.drawer_of_other` | This drawer is {name}'s — take cash on your own drawer, or ask for a handover |
 | `billing.shift.someone` | someone |
 | `billing.shift.day_not_open` | The day isn't started — ask a manager to start it |
 | `billing.shift.opened_drawer` | Shift open · drawer opened |
@@ -259,7 +268,7 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.shift.handover_row` | Handover count |
 | `billing.shift.expected_was` | expected {amount} |
 | `billing.shift.handover_title` | Count at handover |
-| `billing.shift.handover_note` | Count now when someone takes over the drawer — the shift stays open. |
+| `billing.shift.handover_note` | Count the drawer and pick who takes over — your shift closes and theirs opens with this cash. |
 | `billing.shift.counted_now` | Cash counted now |
 | `billing.shift.count` | Count |
 | `billing.shift.skip_title` | Close without counting? |
@@ -279,7 +288,7 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.shift.within` | Within the {threshold} threshold — nothing sent. |
 | `billing.shift.petty_cancelled_one` | 1 petty cash request was cancelled because the shift closed |
 | `billing.shift.petty_cancelled` | {count} petty cash requests were cancelled because the shift closed |
-| `billing.shift.handed` | Handover counted · shift still open |
+| `billing.shift.handed` | Handed over · your shift is closed |
 | `billing.shift.back` | Back to my shift |
 | `billing.shift.not_counted` | Closed without a count |
 | `billing.shift.not_counted_cash` | not counted |
@@ -384,6 +393,7 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.report.open_bills` | Open bills |
 | `billing.report.open_now` | Open now |
 | `billing.report.open_too_long` | Open too long |
+| `billing.report.open_one` | Open |
 | `billing.report.carried_in` | Carried in |
 | `billing.report.carried_over` | Carried over |
 | `billing.report.carried` | Carried orders |
@@ -496,6 +506,23 @@ Every §6 string with **no Urdu frame** in this hand-off. Strings drawn in the 7
 | `billing.zprint.printed` | Z printed on {printer} |
 | `billing.zprint.printed_plain` | Z printed |
 | `billing.zprint.refresh` | Refresh |
+| `errors.PETTY_ADVANCE_SELF` | You can't give an advance to yourself (05 v1.0.40 DG-1) |
+| `errors.PETTY_ADVANCE_CAP` | Over the daily advance limit of {cap} — {left} left today for this person (05 v1.0.40 DG-4) |
+| `errors.PETTY_SETTLE_PENDING` | This settle is already waiting for a manager (05 v1.0.40 DG-3) |
+| `alert.petty_settle.name/ `.card` / `.lock`` | Settle advance / Settle advance · spent {amount} / Settle advance · {requester} (05 v1.0.40 DG-3) |
+| `billing.petty.settle_waiting` | Sent — waiting for a manager to approve the settle (05 v1.0.40 DG-3) |
+| `billing.petty.advance_needs_manager` | Every advance needs a manager’s approval (05 v1.0.40 DG-2) |
+| `errors.REMOVE_PAYMENT_PENDING` | A manager is already asked to remove this payment |
+| `errors.TENDER_CONFIRM_REQUIRED` | Cash given is far above the amount — check it |
+| `errors.DISCOUNT_APPROVED` | A discount is already approved on this bill — remove it first to ask again |
+| `alert.remove_payment.name` | Remove payment |
+| `alert.remove_payment.card` | Remove payment · {identifier} · {amount} · {reason} |
+| `alert.remove_payment.lock` | {table} · Remove payment · {requester} |
+| `billing.pay_remove.waiting` | Waiting for a manager — the payment stays until they approve |
+| `pad.tender_confirm` | Cash given {tendered} for {amount} — change {change}. Is that right? |
+| `pad.tender_yes` | Yes, take it |
+| `pad.tender_fix` | Change it |
+| `billing.discount.approved` | Approved ✓ |
 
 ## Builder notes
 
