@@ -55,7 +55,32 @@ code. Built on v1.0.41.
 ### urdu-todo (05 v1.0.42)
 
 Rows for any desk string without an Urdu text in `strings-table.md` go to `docs/plans/05-urdu-todo.md` under
-"05-DESK UI (owner 2026-11-29 DESK-UI)". At this draft: none — every one of the 527 keys has en + ur.
+"05-DESK UI (owner 2026-11-29 DESK-UI)". Every one of the 527 hand-off keys has en + ur. Texts the screens need that
+the hand-off has no key for (to add, en + ur, at PHASE 2):
+
+| Where | Text | Note |
+|---|---|---|
+| Return / credit note (U2) | "credit note" (chip by the credit-note number) | — |
+| Petty cash · Cash in (U2) | "Put in {n}" (the Cash in button) | — |
+| Fix card code (U2) | "card code {old} → {new}" | the RemovePayment note to the hub, never on screen |
+| Day-close checklist (U3) | "wallet payments: none left" sub-line | — |
+| Today so far (U3) | durations "34 min" | today via `durationText` |
+| Closed days (U3) | "…" while a report prints | — |
+| Reused 05 keys without Urdu (U3) | `billing.shift.confirm_handover`, `confirm_handover_yes`, `pick_receiver`, `skip_what`, `skipped`; `billing.dayclose.reason.customer_will_pay_later`, `reason.other`, `blocked_generic`, `not_open`, `opened_recently`; `billing.sheet.note`, `write_why`; `billing.report.older`, `older_z`, `printed`, `not_printed`, `print_no_day` | Urdu in `docs/plans/05-urdu-todo.md` |
+| Hand-off strings with an example value inside (U1) | `card.code_bad` ("you typed 5"), `shift.this_drawer` / `done.receipt` ("Counter 1"), `disc.sent` / `disc.approved` ("Imran") | should take `{n}` / `{name}` slots; the client fills the live value |
+
+### Open questions for the owner / desk-build (raised by the sub-lanes)
+
+1. Reason for a cash difference **after** the count (G-13, DB-10): CountShift closes the shift before the difference shows, but ShiftCloseResult asks a reason and "send to manager" — which command carries it?
+2. `shift.handover_p` says "The shift stays open"; DG-7 closes the giver's shift.
+3. Card settlement with a difference needs a note (DB-28); the checklist row draws no note field.
+4. Shifts tool (Manager tools) has no list screen of its own; it opens Close the day for now.
+5. G-4 money-trail read has no DB row yet.
+6. Manager tools context with no open day: no key for the sub-line.
+7. Where AdvanceSettle starts from (no frame draws the entry; built as "Open advances · Settle" on the advance tab).
+8. Printing a credit note needs its `invoice_id`; DB-12 `returns[]` gives `credit_invoice_ref` only.
+9. Payment time on the payments-on-a-bill list (DB-19 gives `undo_until`, not `recorded_at`; UI gap U-7).
+10. G-17 OpenCashDrawer and G-18 bill on the customer screen have no 05 / 05a row.
 
 ## B. 02b Ordering v1.0.37 — shell
 
