@@ -13,8 +13,8 @@ import { QrImage } from './devices/QrImage';
 import { language } from '../../i18n';
 import type { FlowsData } from './data/flows-types';
 import { groupRows } from './model';
-import { clockText } from './format';
 import { dt } from './i18n';
+import { shiftSubOf } from './shell-ctx';
 
 // 05 v1.0.43 DU-1 / 02b v1.0.37 SH-1, SH-3: the Cash desk route (`#/bills`) inside the staff shell — the desk over the
 // shell's one transport (lane-05/desk-build's billing api, data/live.ts), its context slot "Cash desk · Shift since {t}
@@ -75,14 +75,11 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
     [data],
   );
 
-  // SH-3: the context slot reads the own shift
-  const [shiftSub, setShiftSub] = useState<string>(dt('shell.ctx.no_shift'));
+  // SH-3: the context slot reads the own shift; offline the last known line stays (A-13, shell-ctx.ts)
+  const [shiftSub, setShiftSub] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void data.shift().then((r) => {
-      if (!live) return;
-      setShiftSub(r.ok ? dt('shell.ctx.shift', { t: clockText(r.data.opened_at, offset) }) : dt('shell.ctx.no_shift'));
-    });
+    void data.shift().then((r) => live && setShiftSub((prev) => shiftSubOf(prev, r, offset)));
     return () => void (live = false);
   }, [data, offset]);
   useEffect(() => {

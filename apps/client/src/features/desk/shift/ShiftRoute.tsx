@@ -6,8 +6,8 @@ import { t } from '../../../i18n';
 import type { BillingTransport } from '../../billing/api';
 import { ShiftScreen } from '../../billing/ShiftScreen';
 import { useShell } from '../../staff/shell/hooks';
-import { clockText } from '../format';
 import { dt } from '../i18n';
+import { shiftSubOf } from '../shell-ctx';
 import { liveShift } from '../data/manager-live';
 import type { ShiftData } from '../data/manager-types';
 import { ShiftClose } from './ShiftClose';
@@ -45,10 +45,10 @@ export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string 
   const redrawn = shiftId === undefined && !shell.phone && !shell.portrait && !classic;
 
   // SH-3: the context slot reads my shift
-  const [sub, setSub] = useState(dt('shell.ctx.no_shift'));
+  const [sub, setSub] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void data.shift().then((r) => live && setSub(r.ok ? dt('shell.ctx.shift', { t: clockText(r.data.opened_at, offset) }) : dt('shell.ctx.no_shift')));
+    void data.shift().then((r) => live && setSub((prev) => shiftSubOf(prev, r, offset)));
     return () => void (live = false);
   }, [data, offset]);
   useEffect(() => {
