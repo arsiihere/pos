@@ -2,7 +2,7 @@
 
 ## Owner rulings 2026-11-29 DESK-UI (cash-desk screens; lane `lane-05/desk-ui`) — v1.0.43
 
-⚠️ Changed by v1.0.43 (owner 2026-11-29 DESK-UI). The cash-desk **screens** for the 05-DESK redesign. Rows DU-1 – DU-30
+⚠️ Changed by v1.0.43 (owner 2026-11-29 DESK-UI). The cash-desk **screens** for the 05-DESK redesign. Rows DU-1 – DU-31
 are binding over every older §8 text they name (the v1.0.x Cashier screen / Bill screen / Shift / Day close / Reports
 rows); where an older §8 text disagrees, this table wins. Behaviour of the hub is unchanged (v1.0.41 rows; v1.0.42
 DB-37). No new error code. Built on **v1.0.41** for now: lane-05/desk-build-fix1 (v1.0.42, row DB-37 mixed-return rounding) is not merged yet; its DB-37 row is folded in unchanged when it lands, without a new number for this file's rows. DB-37 for the screens: every return / give-back amount the desk shows is the hub's
@@ -41,6 +41,7 @@ answers, and the hub's figure (DB-37 rounding on a mixed card + cash return) rep
 | DU-28 | Plain words | No "X / Z / tender / variance / float" on staff screens: Today so far · Closed days · Customer gave · Cash difference · Starting cash. |
 | DU-29 | Strings | Every string by key, en + ur from `strings-table.md`; gaps in `docs/plans/05-urdu-todo.md` (urdu-todo). Item names stay English (owner data). |
 | DU-30 | Not in the pilot | RiderSettle (LATER, R2-13); HostileReview (a review sheet); thermal slips (desk-build R14). |
+| DU-31 | Station outputs (admin Printers; 05 v1.0.41 DB-31 → this lane; 03c v1.0.17 SL-8) | The kitchen ticket prints no internal id (SL-8: `show_order_id` no longer prints `#…`). The output editor therefore has **no "Show order number" switch** and its ticket preview never draws an order id; the Station outputs row's "On the ticket" lists only what prints (the taker). The stored `show_order_id` is sent back unchanged in `SetStationOutput` (no contract change). The preview stays the editor's sample until the hub's kitchen-ticket builder is shared through `@pos/domain` (then it renders the real doc). |
 
 ### Strings (urdu-todo, DU-29)
 Rows for any desk string without an Urdu text in `strings-table.md` go to `docs/plans/05-urdu-todo.md` under
