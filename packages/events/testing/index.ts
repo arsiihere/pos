@@ -1304,6 +1304,23 @@ export function aPettyCashIn(overrides?: Overrides): PosEvent {
   return build(petty('PettyCashIn', { category_id: 'other', has_paid_to: false }), overrides);
 }
 
+/** ⚠️ 05 v1.0.41 DB-9: a cash drop to the safe, approved by the manager (a drop is always a request). */
+export function aPettyCashDropped(overrides?: Overrides): PosEvent {
+  return build(
+    shift('PettyCashDropped', {
+      entry_id: ENTRY_ID,
+      shift_id: SHIFT_ID,
+      amount_minor: 5_000_000,
+      bag_no: 'B-07',
+      has_note: false,
+      requester_staff_id: CASHIER_ID,
+      approver_staff_id: MANAGER_ID,
+      alert_id: BILL_ALERT_ID,
+    }),
+    overrides,
+  );
+}
+
 export function aPettyCashSettled(overrides?: Overrides): PosEvent {
   return build(
     shift('PettyCashSettled', {

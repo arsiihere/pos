@@ -70,6 +70,7 @@ const builderNames = [
   'aPettyCashSettled',
   'aPettyCashOut',
   'aPettyCashIn',
+  'aPettyCashDropped',
   'aDrawerOpened',
   'aZReportIssued',
   'aFiscalTokenSet',
