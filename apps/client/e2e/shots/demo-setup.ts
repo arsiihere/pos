@@ -94,10 +94,11 @@ function demoMenu(): BranchConfig {
     ...pk.settings,
     jurisdiction: pk.jurisdiction,
     tax_profiles: pk.tax_profiles.map((p) => ({ tax_class_id: p.tax_profile_id, taxes: p.taxes })),
+    // ⚠️ 05 v1.0.41 DB-2 (5) / DB-24: every mode carries a tax rate (here the built-in class rate, so no number moves)
     payment_modes: [
       ...pk.settings.payment_modes.filter((m) => m.mode_id !== 'card'),
       { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 1, authority_codes: [] },
-    ],
+    ].map((m) => ({ tax_rate_bp: pk.tax_profiles[0]?.taxes[0]?.rates[0]?.rate_bp ?? 0, ...m })),
   });
   return {
     ...base,
