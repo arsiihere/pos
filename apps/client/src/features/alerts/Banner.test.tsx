@@ -131,6 +131,22 @@ describe('[02a §8, 02b §3.9] Banners for the 02 kinds (23b)', () => {
     seen.mockRestore();
     mine.mockRestore();
   });
+
+  it('[05 v1.0.47 QA-28, F32] a result banner never reads "from {requester}" — the requester is the reader (Sana gets "approved", never "from Sana")', () => {
+    const result = row({
+      alert_id: 'RR3',
+      kind: 'request_result',
+      family: 'info',
+      outcome: 'approved',
+      lock: { kind_label_key: 'alert.request_result.lock', table_code: '12', point_code: null, requester_name: 'Sana' },
+      card: { kind_label_key: 'alert.request_result.card', table_code: '12', point_code: null, requester_name: 'Sana', device_name: null, details: {} },
+    });
+    m = mount();
+    m.render(<Banners banners={[result]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    const b = m.container.querySelector('.abn')!;
+    expect(b.querySelector('.ac__title b')!.textContent).toBe('Request approved');
+    expect(b.textContent).not.toContain('Sana');
+  });
 });
 
 

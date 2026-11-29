@@ -259,6 +259,39 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     expect(r.requester_today_minor).toBeNull();
   });
 
+  it('[05 v1.0.47 QA-7 / QA-28, F31] the advance card names its recipient: "Advance · Ali · Rs 1,000", never "Petty cash · Other"', async () => {
+    const petty = { table_code: null, point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
+    const r = phoneRequestOf(
+      view({
+        kind: 'petty_cash',
+        lock: { ...petty, kind_label_key: 'alert.petty_cash.lock' },
+        card: { ...petty, kind_label_key: 'alert.petty_cash.card', details: { amount: 100_000, reason: 'advance', identifier: 'Ali' } },
+      } as Partial<RequestView>),
+    );
+    expect([r.title, r.reason, r.amount_minor]).toEqual(['Advance · Ali · Rs 1,000', 'Advance', 100_000]);
+    const fx = createPhoneFake({ requests: [r] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    expect($('.ph-card h2')!.textContent).toBe('Advance · Ali · Rs 1,000');
+    expect(m.text()).not.toMatch(/Petty cash · Other/);
+  });
+
+  it('[05 v1.0.47 QA-14 / QA-28, F44] the return card names the item coming back ("1 × Soft drink")', async () => {
+    const ret = { table_code: '13', point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
+    const r = phoneRequestOf(
+      view({
+        kind: 'return_items',
+        lock: { ...ret, kind_label_key: 'alert.return_items.lock' },
+        card: { ...ret, kind_label_key: 'alert.return_items.card', details: { amount: 17_400, reason: 'cold', identifier: 'T13', item: '1 × Soft drink' } },
+      } as Partial<RequestView>),
+    );
+    expect(r.item).toBe('1 × Soft drink');
+    const fx = createPhoneFake({ requests: [r] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    expect($('.ph-card [data-item]')!.textContent).toBe('1 × Soft drink');
+  });
+
   it('only open requests this person can answer, oldest first', () => {
     const rows = phoneRequests([
       view({ alert_id: 'B', raised_at: 2 }),

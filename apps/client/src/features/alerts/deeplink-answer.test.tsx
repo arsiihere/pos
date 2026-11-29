@@ -268,7 +268,7 @@ async function shell(requests: unknown[], view: (url: string) => Response | Prom
   await flush(4);
   window.location.hash = '#/requests';
   await flush(8);
-  return { h, m };
+  return { h, m, sockets };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -307,6 +307,27 @@ describe('[01d v1.3 §3.13.2 rule 4] in the staff shell', () => {
     expect(m.container.querySelector('[aria-modal="true"]')).not.toBeNull();
     await approveWithPin(m);
     expect(h.calls.some((c) => c.path === '/commands/answer-request')).toBe(true);
+  });
+});
+
+describe('[05 v1.0.47 QA-28, F36] a withdrawn request’s sheet', () => {
+  it('stays open while the request is open across a move; once withdrawn it closes when the person leaves the screen', async () => {
+    const { m, sockets } = await shell([requestRow({ alert_id: 'R1', target: LINE_T })], () =>
+      reply(403, { error: { code: 'PERMISSION_DENIED', message: 'x', details: { reason: 'outside_scope' } } }),
+    );
+    m.click(m.container.querySelector('[data-alert="R1"]'));
+    await flush(8);
+    await wait(40);
+    expect(m.container.querySelector('[aria-modal="true"]')).not.toBeNull();
+    window.location.hash = '#/inbox'; // an open request: its sheet stays
+    await flush(8);
+    expect(m.container.querySelector('[aria-modal="true"]')).not.toBeNull();
+    for (const s of sockets) s.frame({ type: 'alert_closed', alert_id: 'R1', reason: 'withdrawn', decision: null, by_name: null });
+    await flush(8);
+    expect(m.container.querySelector('[aria-modal="true"]')).not.toBeNull(); // the sheet says Withdrawn, still up
+    window.location.hash = '#/me';
+    await flush(8);
+    expect(m.container.querySelector('[aria-modal="true"]')).toBeNull();
   });
 });
 

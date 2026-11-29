@@ -135,6 +135,12 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
     <>
       <CardHead r={r} clock={clock} />
       <h2>{isDiscount(r) && r.bill !== null ? <DtText k="appr.discount" v={{ n: <BillName bill={r.bill} /> }} /> : r.title}</h2>
+      {/* ⚠️ 05 v1.0.47 QA-14 (F44): what comes back (a return's "1 × Soft drink"), as the hub words it */}
+      {r.item !== null && (
+        <div className="dk-kv" data-item="">
+          <b dir="auto">{r.item}</b>
+        </div>
+      )}
       {r.amount_minor !== null && (
         <span className="ph-amt" dir="ltr">
           {isDiscount(r) ? minus(r.amount_minor) : money(r.amount_minor)}

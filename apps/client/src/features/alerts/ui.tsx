@@ -6,7 +6,7 @@ import { fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
-import { closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
+import { cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
 import { helpText03b, is03bKind, printSkipAction, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
@@ -289,7 +289,10 @@ export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }):
   return tableLabel((row.card ?? row.lock).table_code);
 }
 
-function requesterOf(row: { lock: AlertLock; card?: AlertCard | undefined }): string | null {
+function requesterOf(row: { kind?: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
+  // ⚠️ 05 v1.0.47 QA-28 (F32): a request_result carries the REQUEST's display (01d §3.10) — its requester is the
+  // person reading it, so "from {requester}" would name the reader, never the answerer; no from line on a result
+  if (row.kind === 'request_result') return null;
   const name = (row.card ?? row.lock).requester_name ?? null;
   return name === null || name === '' ? null : name;
 }
@@ -343,7 +346,7 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): a discount card reads "Rs 286 off Rs 6,624 (4.3%)" (one line, no restyle)
   const ofTotal = discountOfTotalText(d);
   if (ofTotal !== null) parts.push(<span key="t" className="num">{ofTotal}</span>);
-  else if (withAmount && d.amount !== undefined) parts.push(<span key="a" className="num">{amountText(d.amount)}</span>);
+  else if (withAmount && d.amount !== undefined) parts.push(<span key="a" className="num">{cardAmountText(d.amount, card)}</span>);
   const reason = withAmount ? null : reasonText(d.reason, card);
   if (reason !== null) parts.push(<bdi key="r">“{reason}”</bdi>);
   if (parts.length === 0) return null;
