@@ -2261,6 +2261,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.take_wallets': 'والٹ · میری شفٹ',
   'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',
+  'billing.desk.card_charged_q': 'کیا کارڈ سے پیسے کٹ گئے؟',
+  'billing.desk.card_charged_p': '{name} نے یہ بل {time} پر کارڈ مشین پر ڈالا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
+  'billing.desk.card_charged_p_anon': 'یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
+  'billing.desk.card_charged_yes': 'ہاں، پیسے کٹ گئے',
+  'billing.desk.card_charged_no': 'نہیں، نہیں کٹے',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',

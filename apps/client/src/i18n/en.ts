@@ -4734,6 +4734,11 @@ export const en = {
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
   'billing.desk.take_wallets': 'Wallets · my shift',
   'billing.desk.take_to_verify': '{amount} to verify ({n})',
+  'billing.desk.card_charged_q': 'Was the card charged?',
+  'billing.desk.card_charged_p': '{name} put this bill on the card machine at {time}. Look at the machine or the slip before you do anything else.',
+  'billing.desk.card_charged_p_anon': 'This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else.',
+  'billing.desk.card_charged_yes': 'Yes, it was charged',
+  'billing.desk.card_charged_no': 'No, not charged',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',

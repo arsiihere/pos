@@ -213,3 +213,71 @@ describe('[05 v1.0.47 QA-22, F10] "Card · my shift" is card-class modes only; w
     expect($('.dk-take')!.textContent).not.toContain('13,125');
   });
 });
+
+describe('[05 v1.0.47 QA-23, F13] the card on the machine lives on the hub; after a reload the desk asks "Was the card charged?" first', () => {
+  const sentOf = (data: ReturnType<typeof createFixtureDesk>, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload);
+
+  it('the card lane starts with StartCardPayment on this device’s machine; Card declined → not charged → CancelCardPayment', async () => {
+    const data = await desk('normal', {}, { cardMachines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }] });
+    await open('T2');
+    await press('*');
+    expect(sentOf(data, 'StartCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T2' }, split_no: 1, card_machine_id: 'm-c1' }]);
+    const on = await data.bill({ bill_id: 'bill-seat-T2' });
+    expect(on.ok && on.data.card_on_machine).toMatchObject({ device_name: 'Counter 1' });
+    m.click(m.button('Card declined'));
+    m.click($$('.tk-dlg__acts button')[0]);
+    await flush(8);
+    expect(sentOf(data, 'CancelCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T2' } }]);
+  });
+
+  it('with two machines the lane starts once the machine is picked', async () => {
+    const data = await desk('normal', {}, { cardMachines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }, { machine_id: 'm-c2', name: 'Counter 2 machine' }] });
+    await open('T7');
+    await press('*');
+    expect(sentOf(data, 'StartCardPayment')).toEqual([]);
+    m.click($$('.dk-machines button')[0]);
+    await flush(6);
+    expect(sentOf(data, 'StartCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, split_no: 1, card_machine_id: 'm-c1' }]);
+  });
+
+  it('T2 was on this device’s card machine, then the page reloaded: "Was the card charged?" — Yes → the code and Paid', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.setCardOnMachine('bill-seat-T2', { device_name: 'Counter 1', by_staff_name: 'Sana', since: NOW - 2 * 60_000 });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T2');
+    expect($('.tk-dlg h2')!.textContent).toBe('Was the card charged?');
+    expect($('.tk-dlg p')!.textContent).toBe('Sana put this bill on the card machine at 2:02 PM. Look at the machine or the slip before you do anything else.');
+    expect($('.dk-pay .dk-method.is-sel')).toBeNull();
+    m.click(m.button('Yes, it was charged'));
+    await flush(6);
+    expect($('.tk-dlg')).toBeNull();
+    expect($('.dk-method.is-sel')!.textContent).toContain('Card');
+    expect($('.dk-lane--on')!.textContent).toContain('2:00');
+    expect(sentOf(data, 'StartCardPayment')).toEqual([]);
+  });
+
+  it('No, not charged → CancelCardPayment; the bill is back to "How are they paying?"', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.setCardOnMachine('bill-seat-T7', { device_name: 'Counter 1', by_staff_name: 'Sana', since: NOW - 60_000 });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    m.click(m.button('No, not charged'));
+    await flush(8);
+    expect(sentOf(data, 'CancelCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' } }]);
+    expect($('.tk-dlg')).toBeNull();
+    expect($('.dk-q')!.textContent).toBe('How are they paying?');
+    const v = await data.bill({ bill_id: 'bill-seat-T7' });
+    expect(v.ok && v.data.card_on_machine).toBeNull();
+  });
+
+  it('a card on another device’s machine does not ask here', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.setCardOnMachine('bill-seat-T7', { device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 60_000 });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    expect($('.tk-dlg')).toBeNull();
+  });
+});

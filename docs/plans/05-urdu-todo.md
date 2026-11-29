@@ -221,3 +221,8 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 |---|---|---|
 | `billing.desk.take_wallets` | Wallets · my shift | والٹ · میری شفٹ |
 | `billing.desk.take_to_verify` | {amount} to verify ({n}) | {amount} چیک کرنا باقی ({n}) |
+| `billing.desk.card_charged_q` | Was the card charged? | کیا کارڈ سے پیسے کٹ گئے؟ |
+| `billing.desk.card_charged_p` | {name} put this bill on the card machine at {time}. Look at the machine or the slip before you do anything else. | {name} نے یہ بل {time} پر کارڈ مشین پر ڈالا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔ |
+| `billing.desk.card_charged_p_anon` | This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else. | یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔ |
+| `billing.desk.card_charged_yes` | Yes, it was charged | ہاں، پیسے کٹ گئے |
+| `billing.desk.card_charged_no` | No, not charged | نہیں، نہیں کٹے |
