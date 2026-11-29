@@ -3517,6 +3517,11 @@ export const en = {
   'billing.payment_modes_help': 'Kept as they are. They are not changed on this page.',
   'billing.mode_active': 'on',
   'billing.mode_off': 'off',
+  // ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): the rate per payment mode
+  'billing.mode_tax_rate': 'Tax rate %',
+  'billing.mode_tax_rate_unset': 'Set the tax rate — this payment type cannot take payments until it has one.',
+  'billing.err.tax_rate': 'Type a percent from 0 to 100, like 16 or 5.5.',
+  'billing.field.tax_rates': 'Tax rate of a payment type',
   'billing.adapter_settings': 'Fiscal settings',
   'billing.rates': 'Rates',
   'billing.tax_categories': 'Tax categories',
@@ -3562,6 +3567,8 @@ export const en = {
   'errors.INVOICE_NOT_FOUND': "This invoice can't be found",
   'errors.PAYMENT_NOT_FOUND': 'This payment was already removed',
   'errors.PAYMENT_MODE_NOT_FOUND': 'This payment type was removed — pick another',
+  // ⚠️ 05 v1.0.41 DB-2 (5): a payment type with no tax rate set
+  'errors.PAYMENT_MODE_TAX_NOT_SET': 'This payment type has no tax rate yet — ask the owner to set it, or pick another',
   'errors.BILL_NOT_OPEN': 'This bill is already closed',
   'errors.BILL_NOT_OPEN_cancelled': 'This order was cancelled',
   'errors.BILL_CLOSE_BLOCKED': "Can't close yet: {reasons}",

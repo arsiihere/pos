@@ -1,6 +1,6 @@
 import { defaultBillingSettings } from '@pos/events';
 import { describe, expect, it } from 'vitest';
-import { build, documentOf, fieldFor, parsePercentBp, referenceError, toDraft, validationErrors } from './form-state';
+import { build, documentOf, fieldFor, needsTaxRate, parsePercentBp, referenceError, taxRateField, toDraft, validationErrors } from './form-state';
 
 const doc = { ...defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 }), branch_id: 'B1', version: 'v1' };
 
@@ -44,5 +44,28 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(referenceError({ field: 'jurisdiction_id', reason: 'profile_missing' }).key).toBe('profile_missing');
     expect(referenceError({ field: 'fiscal.adapter_settings.PRA', reason: 'invalid' }).field).toBeNull();
     expect(validationErrors({ issues: [{ path: 'service_charge_bp.dine_in' }, { path: 'nope' }] })).toEqual({ 'service_charge_bp.dine_in': 'service_range' });
+  });
+
+  it('[01a v2.13 BD-1, 05 v1.0.41 DB-2] "Tax rate %" per payment mode: blank = not set (no key, "Set the tax rate"); 16 → 1 600 bp; 5.5 → 550; above 100 or bad text → tax_rate on that mode', () => {
+    const draft = toDraft(doc);
+    expect(draft.tax_rates).toEqual({ cash: '' });
+    expect(needsTaxRate(doc.payment_modes[0]!, draft.tax_rates['cash'])).toBe(true);
+    const untouched = build(draft, doc);
+    expect(untouched.ok && 'tax_rate_bp' in untouched.body.payment_modes[0]!).toBe(false);
+    draft.tax_rates['cash'] = '16';
+    expect(build(draft, doc)).toMatchObject({ ok: true, body: { payment_modes: [{ mode_id: 'cash', tax_rate_bp: 1_600 }] } });
+    draft.tax_rates['cash'] = '5.5';
+    expect(build(draft, doc)).toMatchObject({ ok: true, body: { payment_modes: [{ tax_rate_bp: 550 }] } });
+    expect(needsTaxRate(doc.payment_modes[0]!, '5.5')).toBe(false);
+    for (const bad of ['100.01', 'abc', '-1']) {
+      draft.tax_rates['cash'] = bad;
+      expect(build(draft, doc)).toEqual({ ok: false, errors: { [taxRateField(0)]: 'tax_rate' } });
+    }
+    // a stored rate shows as its percent and saves back unchanged
+    const rated = { ...doc, payment_modes: [{ ...doc.payment_modes[0]!, tax_rate_bp: 1_600 }] };
+    expect(toDraft(rated).tax_rates).toEqual({ cash: '16' });
+    expect(build(toDraft(rated), rated)).toEqual({ ok: true, body: documentOf(rated) });
+    // the cloud's A-2 path for a mode's rate lands on its input
+    expect(fieldFor('payment_modes.0.tax_rate_bp')).toBe('payment_modes.0.tax_rate_bp');
   });
 });

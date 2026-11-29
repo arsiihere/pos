@@ -1953,6 +1953,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.no_printer': 'بل کا پرنٹر نہیں لگا — گاہک کو اسکرین دکھائیں',
   'billing.total_changed': 'کل رقم {amount} ہو گئی — دیکھ کر دوبارہ بند کریں',
   // 05 v1.0.37 §9 / §8 (QA-R2): Urdu to confirm
+  // ⚠️ 05 v1.0.41 DB-2 (lane A2): Urdu drafts, review in docs/plans/05-urdu-todo.md
+  'errors.PAYMENT_MODE_TAX_NOT_SET': 'اس ادائیگی کے طریقے کا ٹیکس ریٹ ابھی نہیں لگا — مالک سے لگوائیں، یا کوئی اور طریقہ چنیں',
+  'billing.mode_tax_rate': 'ٹیکس ریٹ %',
+  'billing.mode_tax_rate_unset': 'ٹیکس ریٹ لگائیں — اس کے بغیر یہ طریقہ ادائیگی نہیں لے سکتا۔',
+  'billing.err.tax_rate': '0 سے 100 تک فیصد لکھیں، جیسے 16 یا 5.5۔',
+  'billing.field.tax_rates': 'ادائیگی کے طریقے کا ٹیکس ریٹ',
   'errors.BILL_DUE_CHANGED': 'بل بدل گیا — اب {amount}۔ کچھ نہیں لیا گیا؛ رقم دیکھ کر دوبارہ لیں',
   'p.bill_changed': 'بل بدل گیا — اب {amount}',
   'p.split_of': 'حصہ {k} از {n}',

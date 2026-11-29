@@ -24,6 +24,8 @@ import {
   toDraft,
   validationErrors,
   parsePercentBp,
+  needsTaxRate,
+  taxRateField,
   type Draft,
   type ErrorKey,
   type FieldErrors,
@@ -364,9 +366,11 @@ function BillingForm({
             <p>{t('billing.payment_modes_help')}</p>
           </div>
           <ul>
-            {stored.payment_modes.map((m) => (
+            {stored.payment_modes.map((m, i) => (
               <li key={m.mode_id}>
                 {m.name} <span>{m.is_active ? t('billing.mode_active') : t('billing.mode_off')}</span>
+                {/* ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): the mode's own tax rate; an active mode without one takes no payment */}
+                {text(taxRateField(i), t('billing.mode_tax_rate'), draft.tax_rates[m.mode_id] ?? '', (v) => set({ tax_rates: { ...draft.tax_rates, [m.mode_id]: v } }), needsTaxRate(m, draft.tax_rates[m.mode_id]) ? t('billing.mode_tax_rate_unset') : undefined)}
               </li>
             ))}
           </ul>

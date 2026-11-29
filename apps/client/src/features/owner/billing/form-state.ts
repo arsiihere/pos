@@ -30,6 +30,8 @@ export interface Draft {
   integration_status: 'integrated' | 'not_integrated';
   default_pos_id: string;
   fiscalize: Record<OrderType, boolean>;
+  /** ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): "Tax rate %" per payment mode, by mode_id; blank = not set */
+  tax_rates: Record<string, string>;
 }
 
 const percent = (bp: number): string => String(bp / 100);
@@ -54,8 +56,15 @@ export function toDraft(doc: BillingDocument): Draft {
     integration_status: doc.fiscal.integration_status,
     default_pos_id: doc.fiscal.default_pos_id ?? '',
     fiscalize: { ...doc.fiscal.fiscalize_by_order_type },
+    tax_rates: Object.fromEntries(doc.payment_modes.map((m) => [m.mode_id, m.tax_rate_bp === undefined ? '' : percent(m.tax_rate_bp)])),
   };
 }
+
+/** ⚠️ 01a v2.13 BD-1: the input name of a payment mode's tax rate (the cloud's A-2 path). */
+export const taxRateField = (index: number): string => `payment_modes.${index}.tax_rate_bp`;
+/** BD-1: an active mode with no rate takes no payment (05 DB-2 (5)) — the page marks it "Set the tax rate". */
+export const needsTaxRate = (m: { is_active: boolean }, text: string | undefined): boolean => m.is_active && (text ?? '').trim() === '';
+export const TAX_RATE_MAX_BP = 10_000;
 
 // The A-1 (3) service charge: 0 – 30 % in whole basis points (two decimals).
 const PERCENT_RE = /^(\d+)(?:\.(\d{1,2}))?$/;
@@ -86,6 +95,7 @@ export type ErrorKey =
   | 'currency_mismatch'
   | 'profile_missing'
   | 'integration_status'
+  | 'tax_rate'
   | 'invalid';
 
 export type FieldErrors = Record<string, ErrorKey>;
@@ -114,6 +124,7 @@ const FIELD_NAMES: readonly string[] = [
 
 export function fieldFor(path: string): string | null {
   const direct = FIELD_NAMES.find((name) => path === name || path.startsWith(`${name}.`));
+  if (direct === undefined && /^payment_modes\.\d+\.tax_rate_bp$/.test(path)) return path; // BD-1: the mode's rate input
   return direct ?? null;
 }
 
@@ -162,6 +173,19 @@ export function build(draft: Draft, base: BillingDocument): Built {
     else if (lines.some((l) => l.length > LINE_MAX_CHARS)) errors[name] = 'line_length';
   }
   if (draft.invoice_prefix.length > PREFIX_MAX_CHARS) errors['receipt.invoice_prefix'] = 'prefix_length';
+  // BD-1: a mode's "Tax rate %" (0 – 100, stored as bp); blank leaves the rate not set
+  const payment_modes = base.payment_modes.map((m, i) => {
+    const rest = { ...m };
+    delete rest.tax_rate_bp;
+    const typed = (draft.tax_rates[m.mode_id] ?? '').trim();
+    if (typed === '') return rest;
+    const bp = parsePercentBp(typed);
+    if (bp === null || bp > TAX_RATE_MAX_BP) {
+      errors[taxRateField(i)] = 'tax_rate';
+      return rest;
+    }
+    return { ...rest, tax_rate_bp: bp };
+  });
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const document = documentOf(base);
@@ -183,6 +207,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
     body: {
       ...document,
       jurisdiction_id: draft.jurisdiction_id,
+      payment_modes,
       service_charge_bp: service,
       max_discount_pct: maxDiscount,
       variance_threshold_minor: variance,
