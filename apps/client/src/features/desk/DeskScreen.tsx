@@ -583,7 +583,12 @@ export function DeskScreen(p: DeskScreenProps) {
     const close = await data.closeSplit({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, expected_total_minor: add.data.totals.as_paid.total_minor });
     setFlowBusy(false);
     if (!close.ok) return setFlowErr(errText(close.error));
-    await rereadPaid();
+    if (paidRow !== null) return void (await rereadPaid());
+    // opened from To pay (A-15): the bill is closed again — it leaves the rail
+    setBill(null);
+    setSelKey(null);
+    resetPay();
+    await loadRows();
   };
   const giveReturn = async (return_id: string, creditRef: string) => {
     if (p.flows === undefined) return;
@@ -605,13 +610,14 @@ export function DeskScreen(p: DeskScreenProps) {
     if (r.ok) void reread();
   };
   const pendingReturn = fBill?.state === 'closed' ? (fBill.returns.find((x) => !x.refunded) ?? null) : null;
-  const reopenedOpen = paidRow !== null && fBill !== null && fBill.state !== 'closed';
+  // DU-17 (build-shots A-15): a reopened bill is open again — from Paid today, or from To pay where the hub lists it
+  const reopenedOpen = fBill !== null && fBill.state !== 'closed' && (paidRow !== null || fBill.reopen_count > 0);
   const refundDue = reopenedOpen ? (openSplit(fBill!)?.dues?.cash_refund_due_minor ?? 0) : 0;
   const giveRef = useRef<(() => void) | null>(null);
   giveRef.current =
-    paidRow === null || flow !== null
+    flow !== null
       ? null
-      : pendingReturn !== null
+      : paidRow !== null && pendingReturn !== null
         ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_ref)
         : refundDue > 0
           ? () => void giveBack(refundDue)
@@ -1155,7 +1161,7 @@ export function DeskScreen(p: DeskScreenProps) {
             <Chip tone="warn" icon="undo">
               {dt('trail.f.returns')}
             </Chip>
-          ) : paidRow !== null && fBill !== null && fBill.state !== 'closed' ? (
+          ) : reopenedOpen ? (
             <Chip tone="warn" icon="undo">
               {dt('paid.reopened')}
             </Chip>

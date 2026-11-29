@@ -395,6 +395,18 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     await flush(12);
     expect(txt('.dk-done__hero')).toBe('Paid · Rs 4,942');
   });
+
+  it('a reopened bill opened from To pay (the hub lists it open again): Give back the same way (ReopenGiveBack, A-15)', async () => {
+    await desk({ flows: 'reopened' });
+    await open('T7');
+    expect(txt('.dk-bh__m')).toContain('Reopened');
+    expect(txt('.dk-pay .tk-banner')).toBe('New total Rs 4,942 · already paid Rs 6,624');
+    expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
+    expect(txt('.dk-paid')).toBe('Gave back · print Enter');
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect($$('.dk-row .dk-id').map((x) => x.textContent)).not.toContain('T7');
+  });
 });
 
 describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, ReturnGiveBackUrdu; DB-12)', () => {
