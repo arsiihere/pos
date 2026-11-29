@@ -325,6 +325,13 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     expect(one(`SELECT COUNT(*) FROM audit_entries WHERE action = 'bill_items_returned' AND subject_id = ?`, b.bill_id)).toBe(1);
     expect(one(`SELECT amount_minor FROM audit_entries WHERE action = 'bill_items_returned'`)).toBe(168_200);
 
+    // the X report (manager): the partial credit under its return's reason; Z = sales − credits
+    const xr = await hub.app.inject({ method: 'GET', url: '/queries/x-report', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(xr.statusCode, xr.body).toBe(200);
+    const x = (xr.json() as { data: { report: Record<string, unknown> } }).data.report as { credits: unknown; net_after_credits_minor: number };
+    expect(x.credits).toEqual({ count: 1, value_minor: 168_200, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 168_200 }] });
+    expect(x.net_after_credits_minor).toBe(494_200);
+
     // once only
     refused(await refund({ return_id }), 409, 'RETURN_REFUNDED', { return_id });
     refused(await refund({ return_id: 'NOPE' }), 404, 'RETURN_NOT_FOUND', { return_id: 'NOPE' });

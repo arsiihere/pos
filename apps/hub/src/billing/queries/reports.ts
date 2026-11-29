@@ -49,10 +49,14 @@ SELECT i.invoice_id, i.series, i.bill_id, i.subtotal_minor, i.discount_minor, i.
                 'approver_staff_id', json_extract(e.payload, '$.approver_staff_id'))
            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq < f.ord AND e.event_type = 'DiscountApplied'
           ORDER BY e.seq DESC LIMIT 1) END AS discount,
-       CASE WHEN i.series = 'credit' THEN (
-         SELECT json_extract(e.payload, '$.reason_code')
+       CASE WHEN i.series = 'credit' THEN COALESCE(
+         -- ⚠️ 05 v1.0.41 DB-12: a return's partial credit takes its return's reason (ItemsReturned, right after it)
+         (SELECT json_extract(e.payload, '$.reason_code')
+            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq > f.ord AND e.event_type = 'ItemsReturned'
+             AND json_extract(e.payload, '$.credit_invoice_id') = i.invoice_id),
+         (SELECT json_extract(e.payload, '$.reason_code')
            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq < f.ord AND e.event_type = 'BillReopened'
-          ORDER BY e.seq DESC LIMIT 1) END AS credit_reason_code
+          ORDER BY e.seq DESC LIMIT 1)) END AS credit_reason_code
 FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id -- R-85: the f.ord bound below needs the row
 WHERE i.business_date = @day
   -- ⚠️ 05 v1.0.24 (R-85): this session only (a date may hold two): the invoice event after the day's BusinessDayOpened
@@ -338,7 +342,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
         break;
       }
       case 'InvoiceCredited':
-        lastReopen.get(pl['bill_id'] as string)?.credit_invoice_ids.push(pl['invoice_id'] as string);
+        // ⚠️ 05 v1.0.41 DB-12: a return's partial credit (`return_id`) belongs to no reopen
+        if (pl['return_id'] === undefined) lastReopen.get(pl['bill_id'] as string)?.credit_invoice_ids.push(pl['invoice_id'] as string);
         break;
       case 'BillClosedEmpty':
         full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
