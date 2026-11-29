@@ -2215,5 +2215,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.service_default_on': 'سروس چارج لگا ہوا',
   'billing.service_default_help': 'کیشیئر ایک ٹیپ سے ڈائن اِن بل پر سروس چارج لگا یا ہٹا سکتا ہے۔',
   'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
+  'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
   // ---- end lane D1 ----
 };

@@ -1700,6 +1700,8 @@ export const en = {
   'alerts.amount': 'Rs {amount}',
   // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, lane D1): the discount request card
   'alert.details.discount_of_total': 'Rs {amount} off Rs {total} ({percent}%)',
+  // ⚠️ 05 v1.0.41 DB-6 (lane D1): SetServiceCharge on a bill that is not dine-in
+  'errors.VALIDATION_FAILED.not_dine_in': 'Service charge is only for dine-in bills.',
   'alerts.minutes_late': '≈ {n} min late', // 03a §3.8 slip_warning card, AD-37 (3): minutes against the engine target
   'alerts.months': 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec',
   // 01d design hand-off CHANGES §5
