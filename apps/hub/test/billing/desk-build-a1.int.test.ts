@@ -6,7 +6,8 @@ import { aPaymentRemoved } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { billingDayCloseAppender } from '../../src/billing/lanes/day-close';
-import type { CommandCtx } from '../../src/commands/registry';
+import type { CommandCtx, CommandDef } from '../../src/commands/registry';
+import { commandRegistry } from '../../src/commands/route';
 import { queryRegistry, type QueryDef } from '../../src/queries/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
@@ -80,6 +81,21 @@ async function start(o: DocOptions = {}): Promise<void> {
   hub = await startBilling({ open: false });
   openDay(hub, { menu: menu(billingDoc(o)), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
   for (const k of Object.keys(handled)) delete handled[k];
+  // the command handlers' statements (the payments.int.test.ts countHandle pattern, on the writer connection)
+  const writes = statementCounter(hub.deps.db);
+  for (const path of ['verify-payment', 'record-card-settlement']) {
+    const def = commandRegistry(hub.app).byPath(path) as CommandDef | undefined;
+    if (def === undefined) continue;
+    const original = def.handle;
+    def.handle = (ctx, payload, cmd) => {
+      writes.reset();
+      try {
+        return original.call(def, ctx, payload, cmd);
+      } finally {
+        handled[path] = writes.count;
+      }
+    };
+  }
   const counter = statementCounter(hub.deps.readDb);
   for (const resource of ['payment-modes', 'to-verify', 'card-settlement', 'shift']) {
     const def = queryRegistry(hub.app).byResource(resource) as QueryDef | undefined;
@@ -292,6 +308,7 @@ describe('[05 v1.0.41 DB-4, #65j – #65l] To verify', () => {
 
     const flagged = ok(await verify(m.who, { payment_id: p1, outcome: 'flagged', note: 'not in the Easypaisa app' }));
     expect(flagged.result).toEqual({ payment_id: p1, outcome: 'flagged', changed: true });
+    expect(handled['verify-payment']).toBeLessThanOrEqual(3); // the payment (1), the note (1)
     const ev = flagged.events.find((e) => e.event_type === 'PaymentVerified')!;
     expect(ev.payload).toMatchObject({ payment_id: p1, outcome: 'flagged', by_staff_id: STAFF.manager });
     expect(ev.payload['note_id']).toEqual(expect.any(String));
@@ -384,6 +401,7 @@ describe('[05 v1.0.41 DB-5, #65n] RecordCardSettlement and the card-settlement l
     const short = ok(await settle(m, { machine_id: 'hbl', machine_total_minor: 149_000, note: 'slip torn' }));
     expect(short.result).toEqual({ business_date: expect.any(String), machine_id: 'hbl', pos_total_minor: 150_000, machine_total_minor: 149_000, difference_minor: -1_000, flagged: true });
     expect(short.events.map((e) => [e.event_type, e.stream_type])).toEqual([['CardSettlementRecorded', 'hub']]);
+    expect(handled['record-card-settlement']).toBeLessThanOrEqual(2); // the POS total (1), the note (1)
 
     const list = await read<Array<Record<string, unknown>>>(m, '/queries/card-settlement');
     expect(list.data).toEqual([
