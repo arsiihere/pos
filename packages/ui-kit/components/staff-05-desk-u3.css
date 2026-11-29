@@ -48,3 +48,6 @@
 .tk-empty.dk-u3-w720 { max-width: 720px; }
 .dk-u3-w620 { max-width: 620px; }
 .tk-empty__ic.dk-u3-icok { background: var(--ok-tint); color: var(--ok); }
+
+/* Closed days: the Printed cell is a button (print that day again) */
+.dk-u3-cell { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
