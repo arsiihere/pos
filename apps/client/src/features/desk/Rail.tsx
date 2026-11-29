@@ -89,7 +89,7 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
         <Money m={r.due_minor} />
         {r.partly_paid && !dense && (
           <small>
-            {dt('bill.paid_part')} <Rs m={r.open_paid_minor} />
+            {dt('bill.paid_part')} <Rs m={r.paid_minor} />
           </small>
         )}
         {dense && chips[0]}
