@@ -1,5 +1,9 @@
 # 05-DESK UI — spec draft (owner 2026-11-29 DESK-UI)
 
+> **Superseded (PHASE 2, 2026-11-29):** the text below is now in `docs/specs/05_Billing_Spec_v1.0.43.md`,
+> `docs/specs/02b_Ordering_Spec_v1.0.37.md` and `docs/specs/05a_Device_Access_Screens_Spec_v1.0.11.md` (index:
+> `docs/specs/README.md`); the spec files win. This draft stays as the record of how they were written.
+
 Draft text for three spec versions — **05 v1.0.43**, 02b v1.0.37, 05a v1.0.11 (lead's assignment; 05 renumbered from v1.0.42
 on 2026-11-29: v1.0.42 is `lane-05/desk-build-fix1`, row DB-37 mixed-return rounding) — kept here until
 `lane-05/desk-build` (05 v1.0.41, 02b v1.0.36, 05a v1.0.10) and `lane-05/desk-build-fix1` (05 v1.0.42) are merged
