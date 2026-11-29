@@ -128,7 +128,7 @@ describe('[02b #51] hub migration 0019_order_line_station (02b v1.0.12 §5; 04 Q
     expect(checkpoint(copy, 'kitchen_tickets')).toBe(maxSeq);
     // 0019 applied on the copy before boot: the orders row is gone, the forward-only kitchen_tickets row is still there.
     // (02b v1.0.13: 0020 runs after it, and deletes the orders row too; 02b v1.0.16: so do 0021 and 0022; 05 0023 deletes the audit row)
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0020_order_line_option_quantity.sql', '0021_orders_billing.sql', '0022_bill_routes.sql', '0023_billing.sql', '0024_billing_payments_shift.sql', '0025_billing_z_reports_key.sql', '0026_order_line_part_of.sql', '0027_device_profiles.sql', '0028_pass_bag_ready.sql', '0029_orders_takeaway.sql']); // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0020_order_line_option_quantity.sql', '0021_orders_billing.sql', '0022_bill_routes.sql', '0023_billing.sql', '0024_billing_payments_shift.sql', '0025_billing_z_reports_key.sql', '0026_order_line_part_of.sql', '0027_device_profiles.sql', '0028_pass_bag_ready.sql', '0029_orders_takeaway.sql', '0030_petty_drop.sql']); // +0030: 05 v1.0.41 DB-9 (0032 after merge); +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), '0019 keeps the kitchen_tickets checkpoint row').toBe(maxSeq);
     copy.close();
