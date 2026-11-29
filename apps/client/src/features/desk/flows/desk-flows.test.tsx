@@ -233,6 +233,41 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     expect($$('.dk-method')[0]!.querySelector('.money')!.textContent).toBe('Rs 5,961');
   });
 
+  it('approved on the real hub (open-bills has no "approved"): the desk reads the 01d answer of its own request (A-14)', async () => {
+    const fx = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    // the hub's rows never carry `approved` (data/live.ts sets false): only the my-requests answer says yes
+    const hubRows: typeof fx = { ...fx, openBills: async () => { const r = await fx.openBills(); return r.ok ? { ok: true, data: { ...r.data, bills: r.data.bills.map((b) => ({ ...b, approved: false })) } } : r; } };
+    m.render(<DeskScreen data={hubRows} flows={hubRows} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live = cb), () => undefined)} />);
+    await flush(8);
+    await open('T7');
+    await ask10();
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    fx.approve();
+    await frame();
+    await flush(10);
+    expect($$('.dk-row .dk-id')[0]!.textContent).toBe('T7');
+    expect($$('.dk-row')[0]!.textContent).toContain('Approved');
+    expect(txt('.tk-toast')).toBe(' Imran approved Rs 571 off on T7 — it’s back at the top');
+    await open('T7');
+    expect(txt('.dk-bh__m')).toContain('Approved');
+  });
+
+  it('a discount refused on the phone is not "Approved" (A-14)', async () => {
+    const fx = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    const hubRows: typeof fx = { ...fx, openBills: async () => { const r = await fx.openBills(); return r.ok ? { ok: true, data: { ...r.data, bills: r.data.bills.map((b) => ({ ...b, approved: false })) } } : r; } };
+    m.render(<DeskScreen data={hubRows} flows={hubRows} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live = cb), () => undefined)} />);
+    await flush(8);
+    await open('T7');
+    await ask10();
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    fx.reject();
+    await frame();
+    await flush(10);
+    expect($$('.dk-row').some((r) => (r.textContent ?? '').includes('Approved'))).toBe(false);
+  });
+
   it('R asks the round-off preset in one tap', async () => {
     const fx = await desk();
     await open('T7');

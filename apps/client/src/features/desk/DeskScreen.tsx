@@ -135,6 +135,10 @@ export function DeskScreen(p: DeskScreenProps) {
   /** row key → when this desk asked a manager (the "Waiting for manager · n′" chip) */
   const [askedAt, setAskedAt] = useState<Record<string, number>>({});
   const approvedSeen = useRef<Set<string>>(new Set());
+  // D-2 / DU-16 (build-shots A-14): the hub's rail rows carry no "approved"; this desk follows the 01d answer of its own
+  // discount requests (row key → the request) and marks the row approved when the manager said yes
+  const discWait = useRef<Map<string, { alert_id: string; ref: BillRef }>>(new Map());
+  const approvedKeys = useRef<Set<string>>(new Set());
   const [paidRows, setPaidRows] = useState<DeskTodayRow[] | null>(null);
   const [paidRow, setPaidRow] = useState<DeskTodayRow | null>(null);
   const [flowWait, setFlowWait] = useState<FlowWait>(null);
@@ -150,7 +154,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const loadRows = useCallback(async () => {
     const r = await data.openBills();
     if (r.ok) {
-      setRows(r.data.bills);
+      setRows(r.data.bills.map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
       setRead('ok');
       setReadAt(r.data.read_at);
     } else setRead(r.error.kind === 'network' ? 'offline' : 'error');
@@ -326,6 +330,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!('pending' in r.data)) return void reread();
     const key = selKey ?? '';
     const asked = { ref, key, identifier: bill.identifier };
+    discWait.current.set(key, { alert_id: r.data.pending.alert_id, ref });
     setAskedAt((x) => ({ ...x, [key]: p.now() }));
     const n = nextRow();
     setBill(null);
@@ -533,13 +538,36 @@ export function DeskScreen(p: DeskScreenProps) {
     if (w.kind === 'petty' || w.kind === 'settle' || w.kind === 'drop') return void loadShift();
     await rereadPaid();
   };
+  /** A-14: the answers to this desk's discount requests — yes marks the row approved (a request no longer listed is
+   *  answered: the bill's discount with no discount request open says yes) */
+  const checkDiscounts = async () => {
+    if (p.flows === undefined || discWait.current.size === 0) return;
+    let changed = false;
+    for (const [key, w] of [...discWait.current]) {
+      const r = await p.flows.request(w.alert_id);
+      if (!r.ok || r.data.state === 'pending') continue;
+      discWait.current.delete(key);
+      let yes = r.data.state === 'approved';
+      if (r.data.state === 'closed') {
+        const b = await data.bill(w.ref);
+        yes = b.ok && b.data.discount !== null && !b.data.open_requests.some((x) => x.kind === 'discount');
+      }
+      if (yes) {
+        approvedKeys.current.add(key);
+        changed = true;
+      }
+    }
+    if (changed) await loadRows();
+  };
   onLive.current = () => {
     void checkWait();
+    void checkDiscounts();
     if (done !== null && done.printed.state === 'ok') void checkReceipt(done.ref);
     if (seg === 'paid') void refreshPaid();
   };
   useEffect(() => {
     if (flowWait !== null && tick % 5 === 0) void checkWait();
+    if (discWait.current.size > 0 && tick % 5 === 0) void checkDiscounts();
   }, [tick]);
   const giveBack = async (refund: number) => {
     if (bill === null || bill.bill_id === null) return;
