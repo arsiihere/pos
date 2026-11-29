@@ -8,8 +8,9 @@ import type { Device, PageMeta } from '../../staff/api';
 import { StaffApp } from '../../staff/StaffApp';
 
 // 05 v1.0.43 DU-25 (lane U4): the phone routes inside the staff shell — `#/approve` draws the 01d requests this person
-// can answer as the phone cards (today's request row; DB-7 / G-4 lines not drawn while the hub has no field) and
-// answers through the shell's own AnswerRequest sender; `#/to-verify` on a phone is the card list (PhoneToVerify).
+// can answer as the phone cards (the 01d request row through data/devices-live.ts; lines with no hub field not drawn)
+// and answers through the shell's own AnswerRequest sender; `#/to-verify` on a phone is the card list (PhoneToVerify)
+// over desk-build's billing api (05 v1.0.41 DB-4) on the shell's transport.
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -34,10 +35,12 @@ const DISCOUNT = requestRow({
 
 let m: Mounted;
 let posted: unknown[] = [];
+let verifyAsked: string[] = [];
 beforeEach(() => {
   window.location.hash = '';
   window.localStorage.clear();
   posted = [];
+  verifyAsked = [];
 });
 afterEach(() => m?.unmount());
 
@@ -62,6 +65,16 @@ function hub() {
         return reply(200, { data: { config_version: 1, snapshot_hash: 'h', snapshot: {}, hub_time: { now_ms: NOW, utc_offset_ms: 0 } } });
       case 'GET /queries/requests-to-answer':
         return reply(200, { data: { requests: [DISCOUNT] } });
+      case 'GET /queries/to-verify':
+        verifyAsked.push(url);
+        return reply(200, {
+          data: {
+            payments: [
+              { payment_id: 'P-1', bill_id: 'B-T7', identifier: 'T7', mode_id: 'qr_ep', mode_name: 'Easypaisa', wallet: 'easypaisa', amount_minor: 599_600, reference: 'TID 7041', taken_by_name: 'Sana', recorded_at: NOW, state: 'unverified', by_name: null, at: null },
+            ],
+          },
+          meta: { next_cursor: null },
+        });
       case 'POST /commands/answer-request':
         posted.push(JSON.parse(String(init?.body)));
         return reply(200, { data: { result: { alert_id: 'AL-D1', decision: 'approve', answered_at: NOW } } });
@@ -135,7 +148,7 @@ describe('[05 v1.0.43 DU-25] the phone routes in the staff shell', () => {
     }
   });
 
-  it('#/to-verify on a phone: To verify as cards (PhoneToVerify)', async () => {
+  it('#/to-verify on a phone: To verify as cards (PhoneToVerify) from the hub’s `GET /queries/to-verify` (DB-4)', async () => {
     const restore = narrow();
     try {
       await signedIn();
@@ -143,6 +156,9 @@ describe('[05 v1.0.43 DU-25] the phone routes in the staff shell', () => {
       await flush(6);
       expect(m.container.querySelector('.dk-u4-phone[data-phone="verify"] .ph-top2 b')!.textContent).toBe('To verify');
       expect(m.container.querySelector('table.dk-tbl')).toBeNull();
+      expect(verifyAsked).toEqual(['/queries/to-verify?limit=50&state=unverified']);
+      expect([...m.container.querySelectorAll('.dk-u4-phone .ph-b > .ph-card .dk-u4-bill')].map((e) => e.textContent)).toEqual(['T7']);
+      expect(m.container.querySelector('.dk-u4-phone .ph-top2 small')!.textContent).toBe('1 to verify · Rs 5,996');
     } finally {
       restore();
     }

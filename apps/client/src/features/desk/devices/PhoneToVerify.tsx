@@ -3,21 +3,25 @@ import { t } from '../../../i18n';
 import { clockText, money } from '../format';
 import { dt, type DeskKey } from '../i18n';
 import { Chip, Ico, Tm, off } from '../parts';
-import type { ManagerData } from '../data/manager-types';
+import type { PhoneVerifyApi } from '../data/devices-types';
 import type { ToVerifyRow } from '../data/types';
 import { PhoneTop } from './PhoneApprovals';
 import './styles';
 
 // 05 v1.0.43 DU-25, DU-27 (lane U4; frame PhoneToVerify, gen/frames_more.py `phone_verify`; CHANGES D-22): the manager
-// ticks wallet payments on the phone — the ones waiting (05 v1.0.41 DB-4 `GET /queries/to-verify?state=unverified`),
-// newest first as the hub lists them: wallet chip + time, bill + amount, the reference; Matched (`VerifyPayment {
-// verified }`) or Not received (`{ flagged }` — raises the reopen request, DB-28). Offline: nothing sent (B12).
+// ticks wallet payments on the phone — the ones waiting (05 v1.0.41 DB-4 `GET /queries/to-verify?state=unverified`,
+// desk-build's `api.toVerify`, every page), newest first as the frame draws them (the hub lists oldest first): wallet
+// chip + time, bill + amount, the reference; Matched (`api.verifyPayment { verified }`) or Not received (`{ flagged }`
+// — raises the reopen request, DB-28). Offline: nothing sent (B12).
+
+/** a safety stop on the cursor walk (F §6.3 pages of 50) */
+const MAX_PAGES = 20;
 
 const WALLET_KEY: Record<NonNullable<ToVerifyRow['wallet']>, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
 const walletText = (r: ToVerifyRow) => (r.wallet === null ? r.mode_name : dt(WALLET_KEY[r.wallet]));
 
 export interface PhoneToVerifyProps {
-  data: Pick<ManagerData, 'toVerify' | 'verifyPayment'>;
+  api: PhoneVerifyApi;
   online: boolean;
   utcOffsetMs: number;
   onInbox: () => void;
@@ -25,20 +29,31 @@ export interface PhoneToVerifyProps {
 }
 
 export function PhoneToVerify(p: PhoneToVerifyProps) {
-  const { data } = p;
+  const { api } = p;
   const [rows, setRows] = useState<ToVerifyRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const r = await data.toVerify('unverified');
-    setFailed(!r.ok);
-    if (r.ok) setRows(r.data.filter((x) => x.state === 'unverified'));
-  }, [data]);
+    const all: ToVerifyRow[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const r = await api.toVerify({ state: 'unverified', cursor });
+      if (!r.ok) {
+        setFailed(true);
+        return;
+      }
+      all.push(...r.data.data.payments);
+      cursor = r.data.next_cursor;
+      if (cursor === null) break;
+    }
+    setFailed(false);
+    setRows(all.filter((x) => x.state === 'unverified').sort((a, b) => b.recorded_at - a.recorded_at));
+  }, [api]);
   useEffect(() => void load(), [load]);
   const answer = async (row: ToVerifyRow, outcome: 'verified' | 'flagged') => {
     if (busy !== null || !p.online) return;
     setBusy(row.payment_id);
-    const r = await data.verifyPayment({ payment_id: row.payment_id, outcome });
+    const r = await api.verifyPayment({ payment_id: row.payment_id, outcome });
     if (!r.ok)
       p.toast({
         text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : `${dt('pay.err.title')}`,
