@@ -17,7 +17,7 @@ import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { append, appendOrder, FX, openDay, openSeating } from '../kds/fixtures';
 import { BILLING_EVENT_TYPES } from '../../src/billing/projections/billing';
-import { INVOICE_TAXES_MIGRATION, undoInvoiceTaxes0033 } from '../db/invoice-taxes-0033';
+import { undoInvoiceTaxes0033 } from '../db/invoice-taxes-0033';
 
 // 02b v1.0.25 §5 (R1, R3, R4, R9; run 2 R2-M-6; run 3 R3-M-1, R3-M-8; verify V-04; plan B1-2), test 65: hub migration
 // 0029_orders_takeaway adds the eight takeaway / approval columns, the group tracking cutoff and three indexes, and
