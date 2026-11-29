@@ -171,3 +171,12 @@ desk screens need these texts that have no hand-off key yet (Urdu to write with 
 | `cd.any` | … Easypaisa … | the wallet should be a `{n}` slot |
 | (none — CustomerDisplayThanks) | شکریہ! دوبارہ تشریف لائیں | the frame's second Urdu line has no key |
 | reused 05 keys without Urdu | `billing.shift.confirm_handover`, `confirm_handover_yes`, `pick_receiver`, `skip_what`, `skipped`; `billing.dayclose.reason.customer_will_pay_later`, `reason.other`, `blocked_generic`, `not_open`, `opened_recently`; `billing.sheet.note`, `write_why`; `billing.report.older`, `older_z`, `printed`, `not_printed`, `print_no_day` | — |
+
+## Lane P2C — petty cash request card (05 v1.0.41 DB-31)
+
+Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چھوٹا خرچ). Note: `billing.petty.title` in ur.ts still reads پیٹی کیش — the reviewer picks one. `alert.petty_cash.lock` is not drafted here: it feeds the tablet's generated `lock-strings.json` (05b M-9) and stays in `docs/design/handoff/05/urdu-todo.md` until the tablet file is regenerated with it.
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `alert.petty_cash.name` | Petty cash | چھوٹا خرچ |
+| `alert.petty_cash.card` | Petty cash · {amount} · {reason} | چھوٹا خرچ · {amount} · {reason} |
