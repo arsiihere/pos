@@ -198,7 +198,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const phase: DeskPhase = done !== null ? 'paid' : bill === null ? 'idle' : method === null ? 'bill' : method;
 
   const pickMethod = (m: DeskMethod) => {
-    if (bill === null || offline) return;
+    if (bill === null || offline || p.dayOpen === false) return;
     if (m === 'cash' && drawerOther !== null) return;
     setMethod(m);
     setErr(null);
@@ -503,7 +503,7 @@ export function DeskScreen(p: DeskScreenProps) {
       />
     );
   } else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger onPick={pickMethod} />;
-  else if (method === null) payCol = <PayPick totals={totals} disabled={offline || shift === 'none'} why={offline ? 'pay.why.offline' : whyKey} whyDanger={offline} onPick={pickMethod} />;
+  else if (method === null) payCol = <PayPick totals={totals} disabled={offline || shift === 'none' || p.dayOpen === false} why={offline ? 'pay.why.offline' : whyKey} whyDanger={offline} onPick={pickMethod} />;
   else if (method === 'cash')
     payCol = (
       <PayCash

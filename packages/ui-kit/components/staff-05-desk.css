@@ -5,6 +5,95 @@
    Tokens only; no new token. A NEW file only (owner 2026-11-29: lane-05/desk-ui touches no other packages/* file while
    lane-05/desk-build owns them); loaded by the desk screens (apps/client/src/features/desk/styles.ts). */
 
+/* ---------- the frame's pulse-tk.css rules for the tk- pieces the desk draws, scoped to the desk with :where() — no added weight, and before the desk rules as in the frames (the staff kit's
+   02b-TK port adapts some of them for the takeaway screen; the desk draws them as its frames do) ---------- */
+.dk-root { --surface: var(--bg); }
+:where(.dk-root) .tk-btn--primary { background: var(--action); color: var(--on-action); border-color: var(--action-edge); box-shadow: 0 3px 0 var(--action-edge); }
+:where(.dk-root) .tk-btn--ok { background: var(--ok-fill); color: #fff; border-color: var(--ok); box-shadow: 0 3px 0 var(--ok); }
+:where(.dk-root) .tk-btn--danger { background: var(--danger-fill); color: #fff; border-color: var(--danger); }
+:where(.dk-root) .tk-btn--quiet { background: transparent; border-color: transparent; color: var(--ink-muted); }
+:where(.dk-root) .tk-btn--chrome { background: var(--chrome-raise); color: var(--on-chrome); border-color: transparent; }
+:where(.dk-root) .tk-btn--lg { min-height: 64px; font-size: 19px; }
+:where(.dk-root) .tk-btn--xl { min-height: 72px; font-size: 21px; border-radius: var(--radius-lg); }
+:where(.dk-root) .tk-btn--block { width: 100%; }
+:where(.dk-root) .tk-btn[aria-disabled="true"] { opacity: .45; box-shadow: none; }
+:where(.dk-root) .tk-btn small { font-weight: 600; opacity: .8; font-size: 15px; }
+:where(.dk-root) .tk-chip .ico { width: 17px; height: 17px; }
+:where(.dk-root) .tk-chip--ok { background: var(--ok-tint); color: var(--ok); }
+:where(.dk-root) .tk-chip--warn { background: var(--warn-tint); color: var(--warn); }
+:where(.dk-root) .tk-chip--danger { background: var(--danger-tint); color: var(--danger); }
+:where(.dk-root) .tk-chip--info { background: var(--info-tint); color: var(--info); }
+:where(.dk-root) .tk-chip--brand { background: var(--accent-tint); color: var(--accent-ink); }
+:where(.dk-root) .tk-chip--solid-ok { background: var(--ok-fill); color: #fff; }
+:where(.dk-root) .tk-chip--solid-danger { background: var(--danger-fill); color: #fff; }
+:where(.dk-root) .tk-chip--lg { height: 36px; font-size: 16px; padding: 0 14px; }
+:where(.dk-root) .tk-count { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--danger-fill); color: #fff; font: 800 14px/1 var(--font-sans); }
+:where(.dk-root) .tk-tab .tk-count { position: absolute; top: 2px; inset-inline-end: 2px; }
+:where(.dk-root) .tk-ibtn .tk-count { position: absolute; top: -4px; inset-inline-end: -4px; border: 2px solid var(--chrome); }
+:where(.dk-root) .tk-banner { flex: none; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 20px; font-weight: 700; font-size: 17px; }
+:where(.dk-root) .tk-banner--warn { background: var(--warn-tint); color: var(--warn); border-bottom: 2px solid var(--warn-fill); }
+:where(.dk-root) .tk-banner--danger { background: var(--danger-fill); color: #fff; }
+:where(.dk-root) .tk-banner--info { background: var(--info-tint); color: var(--info); }
+:where(.dk-root) .tk-banner .tk-btn { min-height: 48px; margin-inline-start: auto; }
+:where(.dk-root) .tk-banner span.muted { font-weight: 500; }
+:where(.dk-root) .tk-search { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink-muted); font-size: 17px; }
+:where(.dk-root) .tk-search.is-focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); color: var(--ink); }
+:where(.dk-root) .tk-search .tk-kbd { margin-inline-start: auto; color: var(--ink-faint); }
+:where(.dk-root) .tk-sec { display: flex; align-items: center; gap: 10px; padding: 12px 2px 4px; font-weight: 800; font-size: 15px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+[dir="rtl"] :where(.dk-root) .tk-sec { text-transform: none; letter-spacing: 0; font-size: 16px; }
+:where(.dk-root) .tk-sec .tk-chip { height: 26px; font-size: 14px; }
+:where(.dk-root) .tk-sec__end { margin-inline-start: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
+:where(.dk-root) .tk-rt .tk-chip { position: absolute; top: 10px; inset-inline-end: 10px; }
+:where(.dk-root) .tk-q__foot .tk-btn { flex: 1; }
+:where(.dk-root) .tk-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px 24px; text-align: center; color: var(--ink-muted); }
+:where(.dk-root) .tk-empty__ic { width: 88px; height: 88px; border-radius: 50%; background: var(--surface-sunken); color: var(--ink-faint); display: grid; place-items: center; }
+:where(.dk-root) .tk-empty__ic .ico { width: 40px; height: 40px; }
+:where(.dk-root) .tk-empty b { font: 800 22px/1.2 var(--font-display); color: var(--ink); }
+[dir="rtl"] :where(.dk-root) .tk-empty b { font-family: var(--font-urdu); line-height: 1.7; }
+:where(.dk-root) .tk-empty p { margin: 0; font-size: 16px; max-width: 360px; }
+:where(.dk-root) .tk-mtop .tk-search { flex: 1; }
+:where(.dk-root) .tk-tile__b .tk-chip { margin-inline-start: auto; }
+:where(.dk-root) .tk-hint { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--ink-muted); font-size: 15px; font-weight: 600; }
+:where(.dk-root) .tk-hint .tk-kbd { color: var(--ink); }
+:where(.dk-root) .tk-sugg__r .tk-kbd { margin-inline-start: auto; }
+:where(.dk-root) .tk-match .tk-btn { min-height: 52px; }
+:where(.dk-root) .tk-toast { position: absolute; z-index: 40; display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; border-radius: var(--radius-lg); background: var(--ink); color: #fff; box-shadow: var(--shadow-pop); font-size: 17px; font-weight: 700; }
+:where(.dk-root) .tk-toast--ok { background: var(--ok); }
+:where(.dk-root) .tk-toast .tk-btn { min-height: 48px; background: rgb(255 255 255 / .14); border-color: transparent; color: #fff; }
+:where(.dk-root) .tk-toast__tok { font: 800 40px/1 var(--font-display); padding: 0 10px; border-inline-end: 2px solid rgb(255 255 255 / .3); }
+:where(.dk-root) .tk-scrim { position: absolute; inset: 0; z-index: 25; background: var(--scrim); }
+:where(.dk-root) .tk-dlg { position: absolute; z-index: 30; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 620px; background: var(--surface-raised); border-radius: var(--radius-xl); box-shadow: var(--shadow-pop); padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+:where(.dk-root) .tk-dlg h2 { margin: 0; font: 800 28px/1.15 var(--font-display); }
+[dir="rtl"] :where(.dk-root) .tk-dlg h2 { font-family: var(--font-urdu); line-height: 1.6; font-size: 26px; }
+:where(.dk-root) .tk-dlg p { margin: 0; font-size: 17px; color: var(--ink-muted); }
+:where(.dk-root) .tk-dlg__acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+:where(.dk-root) .tk-x { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--surface-sunken); display: grid; place-items: center; margin-inline-start: auto; }
+:where(.dk-root) .tk-notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 16px; }
+:where(.dk-root) .tk-notes button { min-height: 64px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font: 800 20px/1 var(--font-sans); }
+:where(.dk-root) .tk-notes button.is-sel { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-ink); }
+:where(.dk-root) .tk-notes button small { display: block; font: 700 13px/1.4 var(--font-sans); color: var(--ink-muted); }
+:where(.dk-root) .tk-change { margin: 0 16px; padding: 14px 16px; border-radius: 16px; background: var(--ok-tint); display: flex; align-items: center; gap: 12px; }
+:where(.dk-root) .tk-change span { font-weight: 800; font-size: 18px; color: var(--ok); }
+:where(.dk-root) .tk-change .money { margin-inline-start: auto; font: 800 44px/1 var(--font-sans); color: var(--ok); }
+:where(.dk-root) .tk-change--short { background: var(--danger-tint); }
+:where(.dk-root) .tk-change--short span, :where(.dk-root) .tk-change--short .money { color: var(--danger); }
+:where(.dk-root) .tk-tendered { margin: 0 16px; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; border-radius: 14px; border: 2px solid var(--accent); background: var(--surface-raised); }
+:where(.dk-root) .tk-tendered span { font-weight: 700; color: var(--ink-muted); }
+:where(.dk-root) .tk-tendered .money { margin-inline-start: auto; font: 800 30px/1 var(--font-sans); }
+:where(.dk-root) .tk-sheet { position: absolute; z-index: 30; top: 76px; bottom: 0; inset-inline-start: 50%; transform: translateX(-50%); width: 880px; background: var(--surface-raised); border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; }
+[dir="rtl"] :where(.dk-root) .tk-sheet { transform: translateX(50%); }
+:where(.dk-root) .tk-sheet__h { flex: none; display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+:where(.dk-root) .tk-sheet__h h2 { margin: 0; font: 800 28px/1.1 var(--font-display); }
+[dir="rtl"] :where(.dk-root) .tk-sheet__h h2 { font-family: var(--font-urdu); line-height: 1.6; }
+:where(.dk-root) .tk-sheet__h small { display: block; font-size: 16px; color: var(--ink-muted); }
+:where(.dk-root) .tk-sheet__b { flex: 1 1 auto; overflow: hidden; padding: 16px 22px; display: flex; flex-direction: column; gap: 18px; }
+:where(.dk-root) .tk-sheet__f { flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 22px 18px; border-top: 1px solid var(--line); }
+:where(.dk-root) .tk-sheet__f .tk-btn--primary { flex: 1; }
+:where(.dk-root) .tk-rstrip .tk-rt .tk-chip { height: 26px; font-size: 13px; padding: 0 8px; }
+:where(.dk-root) .pk__l .tk-chip { margin-inline-start: auto; }
+
+
+
 
 /* ---------- order-type colours (stripe + id badge); the only new colour use, all from tokens ---------- */
 .dk-t--dine_in { --ty: var(--chrome); --ty-tint: color-mix(in oklab, var(--chrome) 12%, var(--surface-raised)); --ty-on: var(--on-chrome); }
@@ -383,16 +472,16 @@
 .tk-qr-img { width: 260px; height: 260px; background: #fff; border-radius: 14px; padding: 14px; box-shadow: var(--shadow-raise); }
 
 /* ---------- frame utilities, scoped ---------- */
-.dk-root .num, .dk-root .money, .dk-root .tok, .dk-root .time { font-family: var(--font-sans); font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; white-space: nowrap; }
-.dk-root .mono { font-family: var(--font-mono); }
-.dk-root .ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.dk-root .ico--sm { width: 18px; height: 18px; }
-.dk-root .ico--lg { width: 32px; height: 32px; }
-.dk-root .grow { flex: 1 1 auto; min-width: 0; min-height: 0; }
-.dk-root .row { display: flex; align-items: center; gap: 12px; }
-.dk-root .col { display: flex; flex-direction: column; }
-.dk-root .muted { color: var(--ink-muted); }
-.dk-root .faint { color: var(--ink-faint); }
+:where(.dk-root) .num, :where(.dk-root) .money, :where(.dk-root) .tok, :where(.dk-root) .time { font-family: var(--font-sans); font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; white-space: nowrap; }
+:where(.dk-root) .mono { font-family: var(--font-mono); }
+:where(.dk-root) .ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:where(.dk-root) .ico--sm { width: 18px; height: 18px; }
+:where(.dk-root) .ico--lg { width: 32px; height: 32px; }
+:where(.dk-root) .grow { flex: 1 1 auto; min-width: 0; min-height: 0; }
+:where(.dk-root) .row { display: flex; align-items: center; gap: 12px; }
+:where(.dk-root) .col { display: flex; flex-direction: column; }
+:where(.dk-root) .muted { color: var(--ink-muted); }
+:where(.dk-root) .faint { color: var(--ink-faint); }
 
 /* ---------- the frames' inline styles as classes (S35 d: no style attribute in the client) ---------- */
 .tk-chip.dk-x-mini { height: 24px; font-size: 13px; }
@@ -426,3 +515,17 @@
 /* ---------- the desk inside the staff shell (05 v1.0.42 DU-1): the columns fill the page under the bar ---------- */
 .dk-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 .dk-list { overflow-y: auto; scrollbar-width: none; }
+
+/* ---------- inside the staff shell: the frame's centred keys / notes and the dialog scrim (staff buttons start-align) ---------- */
+.dk-root .dk-pad button { display: grid; place-items: center; text-align: center; }
+.dk-root .tk-notes button { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.dk-root .tk-scrim { position: fixed; inset: 0; z-index: 25; background: var(--scrim); }
+.dk-root .tk-dlg { position: fixed; }
+
+/* in the staff shell: centred keys / notes, fixed scrim and dialog */
+.dk-root .dk-pad button { display: grid; place-items: center; text-align: center; }
+.dk-root .tk-notes button { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.dk-root .tk-scrim { position: fixed; inset: 0; z-index: 25; background: var(--scrim); }
+.dk-root .tk-dlg { position: fixed; }
+.dk-root .dk-reasons button, .dk-root .dk-chips button { justify-content: center; text-align: center; }
+.dk-qrbox .qr .dk-qr-img { display: block; width: 112px; height: 112px; object-fit: contain; }

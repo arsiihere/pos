@@ -386,7 +386,7 @@ export function PayQr(p: QrProps) {
           </div>
           {w !== null && (
             <div className="dk-qrbox">
-              <span className="qr">{p.qrImage}</span>
+              {p.qrImage !== null && <span className="qr">{p.qrImage}</span>}
               <div>
                 <b>
                   <Ico n="tv" cls="ico ico--sm" /> {dt('qr.on_screen', { n: wName })}

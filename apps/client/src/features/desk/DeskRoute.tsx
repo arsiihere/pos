@@ -86,6 +86,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
       openRef={openRef ?? (fx?.open !== undefined ? { seating_id: `seat-${fx.open.replace(/\W+/g, '')}` } : null)}
       subscribeLive={subscribe}
       tablet={shell.device.type === 'tablet'}
+      // DB-1: the owner's uploaded QR of the picked wallet (served by the hub's asset route); none → no image
+      qrImage={(m) => (m.qr === null || fx !== undefined ? null : <img className="dk-qr-img" src={m.qr.url} alt="" />)}
       {...(onTool ? { onTool } : {})}
     />
   );

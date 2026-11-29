@@ -127,7 +127,6 @@ const RUSH_ROWS = 13;
 
 export function Rail(p: RailProps) {
   const groups = groupRows(p.rows);
-  const payCount = groups.asked.length + groups.manager.length;
   const ex = (r: DeskRow): RowExtras => ({ cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null });
   const row = (r: DeskRow, o: { quiet?: boolean; dense?: boolean; extraChip?: ReactNode } = {}) => (
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
@@ -257,7 +256,7 @@ export function Rail(p: RailProps) {
         <div className="dk-seg">
           <button type="button" className={p.seg === 'pay' ? 'is-sel' : ''} onClick={() => p.onSeg('pay')}>
             {dt('desk.to_pay')}
-            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : p.rush ? payCount : payCount}</span>
+            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : groups.asked.length}</span>
           </button>
           <button type="button" className={p.seg === 'paid' ? 'is-sel' : ''} onClick={() => p.onSeg('paid')}>
             {dt('desk.paid_today')}

@@ -369,6 +369,14 @@ describe('[05 v1.0.42 DU-6, DU-12, DU-13] guards and errors', () => {
     expect(card!.getAttribute('aria-disabled')).toBeNull();
   });
 
+  it('day not started: payments off, the shell shows the day banner (DeskNoDay)', async () => {
+    await desk('normal', { dayOpen: false });
+    await open('T7');
+    expect($$('.dk-method').every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+    await press('/');
+    expect($('.dk-method.is-sel')).toBeNull();
+  });
+
   it('drawer over the limit: "Cash drop" banner, no amount (DeskCashDrop)', async () => {
     await desk('drop_prompt');
     expect($('.tk-banner--warn')!.textContent).toBe('Drawer is above the limit — do a cash drop to the safeCash drop');

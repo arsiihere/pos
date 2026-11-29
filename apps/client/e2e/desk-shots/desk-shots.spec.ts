@@ -60,7 +60,7 @@ const typed = (digits: string, o: { enter?: boolean } = {}): Step => async (page
 };
 
 const FRAMES_EN: Frame[] = [
-  { name: 'DeskNoShift', scenario: 'no_shift', noShift: true },
+  { name: 'DeskNoShift', scenario: 'no_shift', noShift: true, steps: T7() },
   { name: 'DeskHome' },
   { name: 'DeskEmpty', scenario: 'empty' },
   { name: 'DeskBill', steps: T7() },
@@ -90,7 +90,7 @@ const FRAMES_EN: Frame[] = [
   { name: 'DeskPayQR', steps: T7(async (p) => (await key(p, '-'), await keys(p, 'TID 7041 3392 18'))) },
   { name: 'DeskServiceCharge', steps: T7(async (p) => (await p.locator('.dk-svc__b').click(), await settle(p, 500))) },
   { name: 'DeskScanOpened', steps: async (p) => (await keys(p, 'POSB:S-SEAT-T7'), await key(p, 'Enter'), await settle(p, 500)) },
-  { name: 'DeskCashDrop', scenario: 'drop_prompt' },
+  { name: 'DeskCashDrop', scenario: 'drop_prompt', steps: T7() },
   { name: 'DeskCashConfirm', steps: T7(typed('66240', { enter: true })) },
   { name: 'DeskDrawerOther', scenario: 'drawer_other', steps: T7() },
   { name: 'DeskPaidElsewhere', scenario: 'paid_elsewhere', steps: T7(cash('Rs 10,000', { enter: true })) },
@@ -105,13 +105,14 @@ const FRAMES_UR: Frame[] = [
 ];
 
 /** the share of pixels whose largest channel difference is over 24 (0 – 100), drawn in a blank page's canvas */
-async function diffPct(browser: Browser, a: string, b: string): Promise<number> {
+async function diffPct(browser: Browser, a: string, b: string, crop: { ay: number; by: number; h: number } | null = null): Promise<number> {
   const page = await browser.newPage();
   try {
     const da = `data:image/png;base64,${readFileSync(a).toString('base64')}`;
     const db = `data:image/png;base64,${readFileSync(b).toString('base64')}`;
     return await page.evaluate(
-      async ([x, y]) => {
+      async ([x, y, c]) => {
+        const cut = c === '' ? null : (JSON.parse(c!) as { ay: number; by: number; h: number });
         const load = (src: string) =>
           new Promise<HTMLImageElement>((res, rej) => {
             const i = new Image();
@@ -121,17 +122,17 @@ async function diffPct(browser: Browser, a: string, b: string): Promise<number> 
           });
         const [ia, ib] = await Promise.all([load(x!), load(y!)]);
         const w = Math.min(ia.width, ib.width);
-        const h = Math.min(ia.height, ib.height);
-        const px = (img: HTMLImageElement) => {
-          const c = document.createElement('canvas');
-          c.width = w;
-          c.height = h;
-          const g = c.getContext('2d')!;
-          g.drawImage(img, 0, 0, w, h);
+        const h = cut === null ? Math.min(ia.height, ib.height) : cut.h;
+        const px = (img: HTMLImageElement, y0: number) => {
+          const cv = document.createElement('canvas');
+          cv.width = w;
+          cv.height = h;
+          const g = cv.getContext('2d')!;
+          g.drawImage(img, 0, -y0);
           return g.getImageData(0, 0, w, h).data;
         };
-        const pa = px(ia);
-        const pb = px(ib);
+        const pa = px(ia, cut?.ay ?? 0);
+        const pb = px(ib, cut?.by ?? 0);
         let bad = 0;
         for (let i = 0; i < pa.length; i += 4) {
           const d = Math.max(Math.abs(pa[i]! - pb[i]!), Math.abs(pa[i + 1]! - pb[i + 1]!), Math.abs(pa[i + 2]! - pb[i + 2]!));
@@ -139,7 +140,7 @@ async function diffPct(browser: Browser, a: string, b: string): Promise<number> 
         }
         return Math.round((bad / (w * h)) * 10_000) / 100;
       },
-      [da, db] as const,
+      [da, db, crop === null ? '' : JSON.stringify(crop)] as const,
     );
   } finally {
     await page.close();
@@ -156,6 +157,8 @@ async function frameAt(page: Page, f: Frame, lang: Lang) {
   await expect(page.locator('.dk-root')).toBeVisible({ timeout: 15_000 });
   await settle(page, 700);
   if (f.steps) await f.steps(page);
+  // the shell's sign-in / shift toasts leave before a capture
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
   await page.mouse.move(0, 0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settle(page);
@@ -170,7 +173,7 @@ for (const lang of ['en', 'ur'] as const) {
     // the fixture is read at the desk's mount; set before any page script runs, too
     await page.addInitScript(([now]) => (window.__POS_DESK_FIXTURE__ = { scenario: 'normal', now: Number(now) }), [String(NOW)] as const);
     await signInOn(page, hub().kiosk, lang, 'Sana');
-    const results: Record<string, number | string> = {};
+    const results: Record<string, string> = {};
     const frames = lang === 'en' ? FRAMES_EN : FRAMES_UR;
     let shiftIsOpen = false;
     for (const f of frames) {
@@ -183,7 +186,8 @@ for (const lang of ['en', 'ur'] as const) {
         const out = join(SHOTS, `${f.name}.png`);
         await page.screenshot({ path: out });
         const ref = join(HANDOFF, 'design/screens', `${f.name === 'Main' ? 'DeskPayCash' : f.name}.png`);
-        results[f.name] = await diffPct(browser, out, ref);
+        // full frame, and the desk body under the bar aligned (the shell bar is 02b-TK as built: 80 px here, 76 in the frames)
+        results[f.name] = `${await diffPct(browser, out, ref)} / body ${await diffPct(browser, out, ref, { ay: 80, by: 76, h: 1000 })}`;
       } catch (e) {
         results[f.name] = `failed: ${(e as Error).message.split('\n')[0]}`;
       }
