@@ -5,6 +5,8 @@ import { buildLineDetails } from '../../kds/contracts.js';
 import { optionText, plainOptionTexts, tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { mapText } from '../escpos.js';
+import { buildKitchenTicketDoc } from './kitchen-ticket.js';
+import { customerReadyAt } from './ready-at.js';
 
 // 03c §3.3 (ticket layout), §3.5 (slips, REPRINT), §3.6 (render at send), task c10. Builders for the worker (c14):
 // each renders one job at send from the hub tables and the engine and returns its Doc, or null when it is empty
@@ -76,8 +78,6 @@ export function clock12(at: number, utc_offset_ms: number): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-const ORDER_TYPE: Record<LineDetail['order_type'], string> = { dine_in: 'DINE-IN', takeaway: 'TAKEAWAY', parking: 'PARKING' };
-
 // ---- the ticket read (1 statement) --------------------------------------------------------------------------------
 
 interface Row {
@@ -108,6 +108,8 @@ interface Row {
   order_note: string | null;
   placed_by_name: string | null;
   primary_table_id: string | null;
+  party_size: number | null; // ⚠️ 03c v1.0.17 SL-8: the who line ("Bilal - 4 guests")
+  customer_name: string | null; // ⚠️ 03c v1.0.17 SL-8: the who line, first name only (takeaway / parking)
   tables: string; // JSON table ids of the open seating, join order
   r_order_item_id: string | null;
   r_name: string | null;
@@ -145,7 +147,7 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
                    AND NOT EXISTS (SELECT 1 FROM ticket_lines x WHERE x.order_item_id = c0.order_item_id)
                  ORDER BY c0.added_at, c0.rowid) c) AS options,
        o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
-       s.display_name AS placed_by_name, se.primary_table_id,
+       s.display_name AS placed_by_name, se.primary_table_id, se.party_size, o.customer_name,
        (SELECT json_group_array(st.table_id)
           FROM (SELECT st0.table_id FROM seating_tables st0 WHERE st0.seating_id = se.seating_id
                  ORDER BY st0.joined_at, st0.table_id) st) AS tables,
@@ -199,6 +201,8 @@ interface Ticket {
   identifier: Identifier;
   order_type: LineDetail['order_type'];
   placed_by_name: string | null;
+  party_size: number | null;
+  customer_name: string | null;
   show_taker: boolean;
   show_order_id: boolean;
   order_note: string | null;
@@ -255,6 +259,8 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
     identifier: any?.identifier ?? fallbackIdentifier(first, state),
     order_type: first.order_type,
     placed_by_name: first.placed_by_name,
+    party_size: first.party_size,
+    customer_name: first.customer_name,
     show_taker: first.show_taker !== 0,
     show_order_id: first.show_order_id !== 0,
     order_note: first.order_note,
@@ -324,36 +330,70 @@ function spread(left: string, right: string, cols: number, bold: boolean): DocBl
 
 const reprintHeader = (is_reprint: boolean): DocBlock[] => (is_reprint ? [{ text: '** REPRINT **', bold: true, align: 'center' }] : []);
 
+/**
+ * ⚠️ 03c v1.0.17 SL-8 (R14; README P10 – P13): the order-type bar text — `TABLE 7` / `TABLE 4 + 5` (a numeric table's
+ * `T` dropped), `TAKEAWAY #57`, `PARKING LEA-4471` (the plate only).
+ */
+export function kitchenBarText(id: Identifier): string {
+  if (id.kind === 'table') return `TABLE ${id.label.split(' + ').map((p) => /^T([0-9]+)$/.exec(p)?.[1] ?? p).join(' + ')}`;
+  if (id.kind === 'token') return `TAKEAWAY ${identifierText(id)}`;
+  return `PARKING ${id.car_number}`;
+}
+
+/**
+ * ⚠️ 03c v1.0.17 SL-8: the station's ready-by — the latest booked cook end (land − carry) of the ticket's lines in the
+ * engine (03c §4.2 `customerReadyAt`'s land), null when none is known. Memory only.
+ */
+function readyByOf(state: EngineState, lines: readonly TicketLine[]): number | null {
+  let at: number | null = null;
+  for (const l of lines) {
+    const line = state.lines[l.order_item_id];
+    if (line === undefined) continue;
+    const t = customerReadyAt(state, line);
+    if (t !== null) at = Math.max(at ?? -Infinity, t.land_at - line.carry_ms);
+  }
+  return at;
+}
+
+/** SL-8 who line: customer first name (takeaway / parking), the taker (station toggle), guests (dine-in). */
+function whoOf(t: Ticket): string | null {
+  const parts: string[] = [];
+  const first = t.customer_name?.trim().split(/\s+/)[0] ?? '';
+  if (t.order_type !== 'dine_in' && first !== '') parts.push(first.slice(0, 16));
+  if (t.show_taker && t.placed_by_name !== null) parts.push(t.placed_by_name);
+  if (t.order_type === 'dine_in' && t.party_size !== null && t.party_size > 0) parts.push(`${t.party_size} guests`);
+  return parts.length === 0 ? null : parts.join(' - ');
+}
+
+// ⚠️ 03c v1.0.17 SL-8 (R14): the golden ticket layout (kitchen-ticket.ts). No internal ids: `show_order_id` no longer
+// prints `#…`; options and the kitchen note are `»` lines; the order note closes the ticket.
 function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: boolean): Doc {
-  const cols = ctx.width_cols;
-  const ident = identifierText(t.identifier);
-  const meta = [ORDER_TYPE[t.order_type]];
-  if (t.show_taker && t.placed_by_name !== null) meta.push(t.placed_by_name);
-  if (t.show_order_id) meta.push(`#${t.order_id.slice(-6)}`);
-  const blocks: DocBlock[] = [
-    ...reprintHeader(is_reprint),
-    ...spread(stationName(t.station_id).toUpperCase(), clock12(t.fired_at, ctx.utc_offset_ms), cols, true),
-    { text: '='.repeat(cols) },
-    { text: ident, size: 2, bold: true, align: 'center' },
-    { text: meta.join('  ') },
-  ];
-  for (const l of lines) {
-    if (l.return_of !== null) {
-      const was = `${identifierText(l.return_of.identifier)} ${l.return_of.item_name}`;
-      const mode = l.return_of.mode === null ? '' : ` - ${l.return_of.mode.toUpperCase()}`;
-      blocks.push({ text: `** RETURN${mode} - was ${was} **`, bold: true });
-    }
-  }
-  if (lines.some((l) => l.first)) blocks.push({ text: `** FIRST - ${ident} is eating **`, bold: true });
-  blocks.push({ rule: true });
-  for (const l of lines) {
-    blocks.push({ text: l.text, bold: true });
-    for (const o of l.options) blocks.push({ text: `    + ${o}` });
-    if (l.kitchen_note !== null && l.kitchen_note !== '') blocks.push({ text: `    NOTE: ${l.kitchen_note}` });
-  }
-  if (t.order_note !== null && t.order_note !== '') blocks.push({ rule: true }, { text: `ORDER NOTE: ${t.order_note}` });
-  blocks.push({ cut: true });
-  return { width_cols: cols, blocks };
+  const bar = kitchenBarText(t.identifier);
+  const ready = readyByOf(ctx.state, lines);
+  return buildKitchenTicketDoc(
+    {
+      bar,
+      first: lines.some((l) => l.first) ? `FIRST - ${bar} IS EATING` : null,
+      reprint: is_reprint,
+      station: stationName(t.station_id),
+      fired_text: clock12(t.fired_at, ctx.utc_offset_ms),
+      ready_by_text: ready === null ? null : clock12(ready, ctx.utc_offset_ms),
+      who: whoOf(t),
+      returns: lines.flatMap((l) => {
+        if (l.return_of === null) return [];
+        const was = `${identifierText(l.return_of.identifier)} ${l.return_of.item_name}`;
+        const mode = l.return_of.mode === null ? '' : ` - ${l.return_of.mode.toUpperCase()}`;
+        return [`** RETURN${mode} - was ${was} **`];
+      }),
+      items: lines.map((l) => ({
+        units: l.live_units,
+        name: lineText(l.live_units, l.name, l.for_parent, l.deal_name).replace(/^\d+ x /, ''),
+        mods: [...l.options, ...(l.kitchen_note !== null && l.kitchen_note !== '' ? [`NOTE: ${l.kitchen_note}`] : [])],
+      })),
+      note: t.order_note,
+    },
+    ctx.width_cols,
+  );
 }
 
 function slipDoc(t: Ticket, texts: string[], ctx: RenderCtx, is_reprint: boolean): Doc {
