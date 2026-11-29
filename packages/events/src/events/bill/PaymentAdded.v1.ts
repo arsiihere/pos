@@ -20,6 +20,11 @@ export const PaymentAddedPayload = z
     has_reference: z.boolean(),
     taken_by_staff_id: z.string(),
     shift_id: z.string(),
+    // ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD, R2; R29 additive): an `in` on a `static_qr` mode lands in To verify;
+    // absent = not to verify.
+    verify_state: z.literal('unverified').optional(),
+    // ⚠️ 05 v1.0.41 DB-5 (R3; R29 additive): the counter card machine of a `card`-kind payment; absent on other kinds.
+    card_machine_id: z.string().min(1).optional(),
   })
   .strict()
   .refine(

@@ -615,6 +615,30 @@ export interface ReportDocInput {
   carried_over: ReadonlyArray<{ label: string; carried_in: boolean }>;
   brought_forward: ReadonlyArray<{ mode_name: string; staff_id: string; amount_minor: number }>;
   carried_forward: ReadonlyArray<{ mode_name: string; staff_id: string; amount_minor: number }>;
+  /**
+   * ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD, R2): the day's live `static_qr` payments not verified (unverified +
+   * flagged), listed; absent on a Z issued before v1.0.41.
+   */
+  unverified?: ReportUnverified;
+  /** ⚠️ 05 v1.0.41 DB-5 (R3): per card machine, POS vs the typed settlement (frozen at the close); absent before v1.0.41. */
+  card_settlement?: ReadonlyArray<ReportCardSettlement>;
+}
+
+/** ⚠️ 05 v1.0.41 DB-4: the X / Z `unverified` block (staff by id, H16-5; the mode name embedded, G-9). */
+export interface ReportUnverified {
+  count: number;
+  amount_minor: number;
+  entries: ReadonlyArray<{ payment_id: string; mode_name: string; amount_minor: number; taken_by_staff_id: string; state: 'unverified' | 'flagged' }>;
+}
+
+/** ⚠️ 05 v1.0.41 DB-5: one card machine's day (null machine total = "Not entered"). */
+export interface ReportCardSettlement {
+  machine_id: string;
+  name: string;
+  pos_total_minor: number;
+  machine_total_minor: number | null;
+  difference_minor: number | null;
+  flagged: boolean;
 }
 
 export function buildReportDoc(

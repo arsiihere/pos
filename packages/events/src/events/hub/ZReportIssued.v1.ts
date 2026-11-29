@@ -86,6 +86,27 @@ export const ZReportSchema = obj({
   carried_over: z.array(obj({ label: z.string(), carried_in: z.boolean() })),
   brought_forward: z.array(obj({ mode_name: z.string(), staff_id: z.string(), amount_minor: Minor })),
   carried_forward: z.array(obj({ mode_name: z.string(), staff_id: z.string(), amount_minor: Minor })),
+  // ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD; R29 additive): the day's unverified + flagged static QR payments
+  unverified: obj({
+    count: Count,
+    amount_minor: Minor,
+    entries: z.array(
+      obj({ payment_id: z.string(), mode_name: z.string(), amount_minor: Minor, taken_by_staff_id: z.string(), state: z.enum(['unverified', 'flagged']) }),
+    ),
+  }).optional(),
+  // ⚠️ 05 v1.0.41 DB-5 (R29 additive): per card machine, frozen at the close
+  card_settlement: z
+    .array(
+      obj({
+        machine_id: z.string(),
+        name: z.string(),
+        pos_total_minor: Minor,
+        machine_total_minor: Minor.nullable(),
+        difference_minor: Minor.nullable(),
+        flagged: z.boolean(),
+      }),
+    )
+    .optional(),
 }) satisfies z.ZodType<ReportDocInput>;
 
 export const ZReportIssuedPayload = z

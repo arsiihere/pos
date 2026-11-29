@@ -676,6 +676,17 @@ describe('[05 P0.9b] snapshot V4 optional `billing` key (A-1 (5))', () => {
     expect(parsed.billing?.discount_reasons).toHaveLength(5);
   });
 
+  it('[05 v1.0.41 DB-1; 01a v2.13 BD-2] a mode may carry qr_image { sha256, content_type, data_base64 } or null; absent parses', () => {
+    const b = billingKey();
+    const qr_image = { sha256: 'a'.repeat(64), content_type: 'image/png', data_base64: 'iVBORw0KGgo=' };
+    const withQr = { ...b, payment_modes: [{ ...b.payment_modes[0]!, qr_image }] };
+    expect(BranchConfigSnapshotSchemaV4.parse({ ...aBranchConfig(), billing: withQr }).billing?.payment_modes[0]?.qr_image).toEqual(qr_image);
+    const nullQr = { ...b, payment_modes: [{ ...b.payment_modes[0]!, qr_image: null }] };
+    expect(BranchConfigSnapshotSchemaV4.parse({ ...aBranchConfig(), billing: nullQr }).billing?.payment_modes[0]?.qr_image).toBeNull();
+    const gif = { ...b, payment_modes: [{ ...b.payment_modes[0]!, qr_image: { ...qr_image, content_type: 'image/gif' } }] };
+    expect(BranchConfigSnapshotSchemaV4.safeParse({ ...aBranchConfig(), billing: gif }).success).toBe(false);
+  });
+
   it('[05 row A-2 H16-10 #15] the snapshot parser accepts only higher_rate', () => {
     const b = billingKey();
     const proRata = { ...b, jurisdiction: { ...b.jurisdiction, rules: [{ ...b.jurisdiction.rules[0]!, mixed_class_rule: 'pro_rata' }] } };
