@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react';
+import { dt, DtText } from '../i18n';
+import { Ico, Money, Rs, Tm } from '../parts';
+import { mmss } from '../format';
+import type { FlowPayment } from '../data/flows-types';
+import { AskCard, Dlg, Shield, Waiting } from './parts';
+
+// 05 v1.0.42 DU-18 (frames MixedPay, FixCardCode; gen/frames_flows.py `pay_rows`, `fix_code`): the payments already on
+// a part-paid bill, above the pay panel. The cashier's own cash payment on a never-closed bill undoes at once for 2
+// minutes ("Undo · 1:22 left", 05 v1.0.41 DB-19 `undo_until`); anything else — a card, an older or someone else's
+// payment — asks a manager (05 v1.0.40 DG-5). Fixing a card code = remove + add through a manager.
+
+export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk }: { payments: FlowPayment[]; meId: string | null; now: number; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
+  return (
+    <>
+      <div className="tk-sec">{dt('rm.title')}</div>
+      {payments
+        .filter((p) => p.direction === 'in')
+        .map((p) => {
+          const card = p.mode_id === 'card';
+          const undo = p.undo_until !== null && now < p.undo_until && p.taken_by_staff_id === meId;
+          return (
+            <div key={p.payment_id} className="dk-person dk-person--done" data-payment={p.payment_id}>
+              <span className="dk-person__n">
+                <Ico n={p.mode_id === 'cash' ? 'cash' : card ? 'card' : 'qr'} />
+              </span>
+              <div>
+                <b>
+                  {card ? (
+                    <DtText
+                      k="card.check_ref"
+                      v={{
+                        n: (
+                          <span className="mono" dir="ltr">
+                            {p.reference ?? ''}
+                          </span>
+                        ),
+                      }}
+                    />
+                  ) : p.mode_id === 'cash' ? (
+                    dt('pay.cash')
+                  ) : (
+                    p.mode_name
+                  )}
+                </b>
+                <small>
+                  {p.taken_by_name ?? ''}
+                  {p.recorded_at != null && (
+                    <>
+                      {' · '}
+                      <Tm>{clock(p.recorded_at)}</Tm>
+                    </>
+                  )}
+                </small>
+              </div>
+              <Money m={p.amount_minor} />
+              {undo ? (
+                <button type="button" className="tk-btn dk-x-h48" onClick={() => onUndo(p)}>
+                  <Ico n="undo" />
+                  <DtText k="rm.undo" v={{ t: <span className="num">{mmss(p.undo_until! - now + 999)}</span> }} />
+                </button>
+              ) : card ? (
+                <button type="button" className="tk-btn dk-x-h48" onClick={() => onFix(p)}>
+                  <Ico n="edit" />
+                  {dt('fixref.go')}
+                  <Shield />
+                </button>
+              ) : (
+                <button type="button" className="tk-btn dk-x-h48" onClick={() => onAsk(p)}>
+                  {dt('rm.ask')}
+                  <Shield />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      <div className="tk-hint">
+        <Ico n="shield" cls="ico ico--sm" />
+        {dt('rm.undo_note')}
+      </div>
+    </>
+  );
+}
+
+/** FixCardCode: what was typed (red), the correct code typed big, a manager says yes on their phone */
+export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWithdraw }: { payment: FlowPayment; waitingMin: number | null; busy: boolean; onClose: () => void; onAsk: (code: string) => void; onWithdraw: () => void }) {
+  const [code, setCode] = useState('');
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (waitingMin !== null) return;
+      if (e.key === 'Backspace') setCode((c) => c.slice(0, -1));
+      else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
+      else if (e.key === 'Enter' && code.length === 6) onAsk(code);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [waitingMin, code, onAsk]);
+  const ready = code.length === 6 && !busy && waitingMin === null;
+  return (
+    <Dlg
+      title={dt('fixref.title')}
+      p={<DtText k="fixref.sub" v={{ n: <Rs m={payment.amount_minor} /> }} />}
+      width={680}
+      onClose={onClose}
+      acts={
+        <>
+          <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
+            {waitingMin === null ? dt('common.cancel') : dt('common.close')}
+          </button>
+          <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={() => ready && onAsk(code)}>
+            <Ico n="shield" />
+            {dt('rm.ask')}
+          </button>
+        </>
+      }
+    >
+      <div className="dk-fld">
+        <label>{dt('fixref.was')}</label>
+        <div className="dk-ref dk-ref--err">
+          <span>
+            <Ico n="card" />
+          </span>
+          <b dir="ltr">{payment.reference ?? ''}</b>
+        </div>
+      </div>
+      <div className="dk-fld">
+        <label>{dt('fixref.now')}</label>
+        <div className="dk-ref">
+          <span>
+            <Ico n="card" />
+          </span>
+          <b dir="ltr">{code}</b>
+          <span className="cur" />
+        </div>
+        <small className="muted dk-x-hint15">{dt('card.code_hint')}</small>
+      </div>
+      {waitingMin === null ? <AskCard icon="phone" title="disc.needs" /> : <Waiting min={waitingMin} onWithdraw={onWithdraw} />}
+    </Dlg>
+  );
+}

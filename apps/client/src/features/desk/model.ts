@@ -100,8 +100,8 @@ export function paidOn(bill: DeskBill): number {
   return (s?.payments ?? []).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
 }
 
-/** the lines' units, for "15 items" */
-export const itemCount = (bill: DeskBill) => bill.lines.reduce((a, l) => a + l.units, 0);
+/** the lines' units, for "15 items" (returned units struck off, 05 v1.0.41 DB-12 / DB-25: frame ReopenGiveBack "14 items") */
+export const itemCount = (bill: DeskBill) => bill.lines.reduce((a, l) => a + l.units - (l.returned_units ?? 0), 0);
 
 /** DB-3: the effective reference rule of a mode — card default ^[A-Z0-9]{6}$ */
 export function referenceOk(mode: PaymentModeRow, ref: string): boolean {

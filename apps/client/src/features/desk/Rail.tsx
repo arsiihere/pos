@@ -40,6 +40,8 @@ function AgeText({ kind, min }: { kind: AgeKind; min: number }) {
 export interface RowExtras {
   /** the card machine holds this bill: "On card machine 0:42" */
   cardTimer?: string | null;
+  /** lane U2: minutes since this desk asked a manager (the waiting chip); absent = the row's age */
+  waitedMin?: number;
   extraChip?: ReactNode;
 }
 
@@ -56,7 +58,7 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   if (r.has_open_request)
     chips.push(
       <Chip key="w" tone="info" icon="clock">
-        {dt('desk.badge.waiting')} · <Num>{`${age.min}′`}</Num>
+        {dt('desk.badge.waiting')} · <Num>{`${extras?.waitedMin ?? age.min}′`}</Num>
       </Chip>,
     );
   if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{dt('desk.badge.approved')}</Chip>);
@@ -121,13 +123,17 @@ export interface RailProps {
   onTool: (tool: 'drawer' | 'petty' | 'shift') => void;
   showAllRush: boolean;
   onMore: () => void;
+  /** lane U2: row key → minutes since this desk asked a manager */
+  waitedMin?: Record<string, number>;
 }
 
 const RUSH_ROWS = 13;
 
 export function Rail(p: RailProps) {
   const groups = groupRows(p.rows);
-  const ex = (r: DeskRow): RowExtras => ({ cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null });
+  // D-2: a bill whose discount was just approved is back at the top of Waiting to pay
+  groups.asked = [...groups.asked.filter((r) => r.approved), ...groups.asked.filter((r) => !r.approved)];
+  const ex = (r: DeskRow): RowExtras => ({ cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null, ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}) });
   const row = (r: DeskRow, o: { quiet?: boolean; dense?: boolean; extraChip?: ReactNode } = {}) => (
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
   );
