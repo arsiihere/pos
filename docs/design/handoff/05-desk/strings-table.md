@@ -130,7 +130,7 @@ Generated from `gen/strings.py`. Numbers, money, times, tokens, plates and bill 
 | `pay.why.discount` | Can’t close yet: discount waiting for a manager | ابھی بند نہیں: رعایت مینیجر کی منظوری کی منتظر ہے |
 | `pay.why.offline` | Hub offline — payments are off until it’s back | ہب بند ہے — واپس آنے تک ادائیگی بند ہے |
 | `pay.why.shift` | Open your shift to take money | پیسے لینے کے لیے اپنی شفٹ کھولیں |
-| `pay.total_changed` | The bill changed while you were here (a void was approved). New total {n}. Check with the customer. | آپ کے سامنے بل بدل گیا (ایک وائیڈ منظور ہوا)۔ نیا کل {n}۔ گاہک سے تصدیق کریں۔ |
+| `pay.total_changed` | The bill changed while you were here. New total {n}. Check with the customer. | آپ کے سامنے بل بدل گیا۔ نیا کل {n}۔ گاہک سے تصدیق کریں۔ |
 | `pay.err.title` | Not paid — nothing was taken | ادا نہیں ہوا — کوئی پیسہ نہیں لیا گیا |
 | `pay.err.retry` | Try again (same payment, never twice) | دوبارہ کوشش (وہی ادائیگی، دو بار نہیں) |
 | `card.send` | Customer paying by card | گاہک کارڈ سے دے رہا ہے |
@@ -197,7 +197,7 @@ Generated from `gen/strings.py`. Numbers, money, times, tokens, plates and bill 
 | `disc.sent` | Sent to Imran (manager) · {n} min | عمران (مینیجر) کو بھیجا · {n} منٹ |
 | `disc.withdraw` | Take back | واپس لیں |
 | `disc.moved` | {n} moved to “Waiting for a manager”. Next bill opened. | {n} “مینیجر کا انتظار” میں چلا گیا۔ اگلا بل کھل گیا۔ |
-| `disc.approved` | Imran approved {n} off on {b} — it’s back at the top | عمران نے {b} پر {n} کی رعایت منظور کی — بل واپس سب سے اوپر |
+| `disc.approved` | {m} approved {n} off on {b} — it’s back at the top | {m} نے {b} پر {n} کی رعایت منظور کی — بل واپس سب سے اوپر |
 | `disc.open` | Open | کھولیں |
 | `paid.col.bill` | Bill no. | بل نمبر |
 | `paid.col.who` | Table / token | میز / ٹوکن |

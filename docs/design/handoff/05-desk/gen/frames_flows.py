@@ -110,7 +110,7 @@ def discount_approved():
     order = [t7] + [k for k in c.ORDER if k != 'T7']
     rail = c.rail(order=order, sel='T7')
     bill = c.bill_col(method=None, disc=(571, t('disc.r.regular')), head_chip=chip(t('desk.badge.approved'), 'ok', 'check'))
-    toast = c.toast(f'{ico("check")} {t("disc.approved", n=rs(571), b=num("T7"))}', btn=None, style='bottom:120px; inset-inline-end:24px; width:620px;')
+    toast = c.toast(f'{ico("check")} {t("disc.approved", m=c.nm("Imran"), n=rs(571), b=num("T7"))}', btn=None, style='bottom:120px; inset-inline-end:24px; width:620px;')
     return c.page('DiscountApproved', base(rail=rail, bill=bill, pay=c.pay_pick(cash=5961, card=5396), extra=toast))
 
 
