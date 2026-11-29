@@ -407,10 +407,15 @@ export function toTotals(t: ComputeTotals): Totals {
   };
 }
 
-/** §3.1 line base: `billed_minor` minus its pending voids' `refund_minor`; a deal part and a return line 0; never below 0. */
-export function lineBase(l: LineView, pendingRefund: number): number {
+/**
+ * §3.1 line base: `billed_minor`; a deal part and a return line 0; never below 0. ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29
+ * DESK-BUILD fix 2, item 4): the bill as it stands now — a WAITING void's `refund_minor` is not taken off (the line is
+ * tagged `pending_void` and blocks the close); only an approved void (its `voided_units`) lowers `billed_minor`. The one
+ * base the bill view, every bill command and open-bills' `openPart` (the same `billed_minor` sums) compute from.
+ */
+export function lineBase(l: LineView): number {
   if (l.line_kind === 'deal_part' || l.return_of !== null) return 0;
-  return Math.max(0, l.billed_minor - pendingRefund);
+  return Math.max(0, l.billed_minor);
 }
 
 /** One bill line as both reads have it: live units, its §3.1 base (whole line), profile, LineView unit price. */
@@ -470,13 +475,6 @@ export function billLines(order_ids: readonly string[], byOrder: ReadonlyMap<str
   return order_ids.flatMap((id) => byOrder.get(id) ?? []).filter((l) => l.live_units > 0);
 }
 
-/** §3.1: Σ pending-void `refund_minor` per named line. */
-export function refundsOf(voids: ReadonlyMap<string, readonly PendingVoid[]>): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const list of voids.values()) for (const v of list) out.set(v.order_item_id, (out.get(v.order_item_id) ?? 0) + v.refund_minor);
-  return out;
-}
-
 /** B15, H2-2: per line, Σ the units and shares closed splits invoiced (`closed_split_units`). */
 export function closedUnitsOf(splits: ReadonlyArray<Pick<SplitRow, 'closed_json'>>): Map<string, { units: number; share: number }> {
   const out = new Map<string, { units: number; share: number }>();
@@ -492,7 +490,6 @@ export function closedUnitsOf(splits: ReadonlyArray<Pick<SplitRow, 'closed_json'
 /** The compute input of a bill's open part without its plan and payments (each caller adds its own). */
 export interface BillComputeBase {
   input: Omit<ComputeBillInput, 'plan' | 'payments'>;
-  refundOf: Map<string, number>;
   closedUnits: Map<string, { units: number; share: number }>;
   /** ⚠️ 05 v1.0.41 DB-25: the bill's returned units per line (SPLITS_OF_BILL's `returned_json`) */
   returnedUnits: Map<string, number>;
@@ -511,13 +508,14 @@ export function billComputeBase(o: {
   /** the compute rules in force on the bill's business date (`billingAt`) */
   rules: ComputeRules;
   lines: readonly LineView[];
+  /** the bill's pending voids — ⚠️ 05 v1.0.44 DB-41: they no longer change the base (§3.1); the callers' close blocks
+   *  and the view's `pending_void` tags read them */
   voids: ReadonlyMap<string, readonly PendingVoid[]>;
   splits: readonly SplitRow[];
   /** ⚠️ 05 v1.0.41 DB-25: the returned units when `splits` does not carry them (a caller without SPLITS_OF_BILL) */
   returned?: Map<string, number>;
 }): BillComputeBase {
   const { head, billing } = o;
-  const refundOf = refundsOf(o.voids);
   const closedUnits = closedUnitsOf(o.splits);
   const returnedUnits = o.returned ?? returnedUnitsOf(o.splits[0]?.returned_json);
   const closedDiscount = o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_discount_minor ?? 0) : 0), 0);
@@ -532,7 +530,6 @@ export function billComputeBase(o: {
   const sc = scOf(head, billing);
   if (head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   return {
-    refundOf,
     closedUnits,
     returnedUnits,
     closedDiscount,
@@ -541,7 +538,7 @@ export function billComputeBase(o: {
       rules: billRules(o.rules, head),
       tax_profiles: billing.tax_profiles,
       lines: openComputeLines(
-        o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l, refundOf.get(l.order_item_id) ?? 0), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor })),
+        o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor })),
         closedUnits,
         returnedUnits,
       ),
@@ -691,7 +688,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
-  const { refundOf, closedDiscount, closedUnits, returnedUnits } = base;
+  const { closedDiscount, closedUnits, returnedUnits } = base;
   const rules = base.input.rules;
 
   // pending voids: a tag on every touched line (§3.1, #4)
@@ -768,8 +765,8 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       // note's, `returns[]`), never a zeroed line
       base_minor:
         head.state === 'closed'
-          ? lineBase(l, refundOf.get(l.order_item_id) ?? 0)
-          : unreturned(l.live_units, lineBase(l, refundOf.get(l.order_item_id) ?? 0), returnedUnits.get(l.order_item_id) ?? 0).base_minor,
+          ? lineBase(l)
+          : unreturned(l.live_units, lineBase(l), returnedUnits.get(l.order_item_id) ?? 0).base_minor,
       tax_profile_id: l.tax_profile_id,
       tags: [
         ...(l.comped_units > 0 ? (['comp'] as const) : []),
