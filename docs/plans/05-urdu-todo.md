@@ -233,3 +233,4 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.mixed_rest` | The rest is worked out at its own tax once this part is in. | یہ حصہ آنے کے بعد باقی رقم اپنے ٹیکس پر بنے گی۔ |
 | `billing.desk.mixed_next` | Take {amount} by {method} first | پہلے {amount} {method} سے لیں |
 | `billing.desk.mixed_part_paid` | Paid {amount} · then the rest by {method} | {amount} ادا · پھر باقی {method} سے |
+| `void.pending.still_counted` | {amount} void waiting · still on the bill until a manager approves | {amount} ووئڈ زیرِ التوا · منیجر کی منظوری تک بل میں شامل |

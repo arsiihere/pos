@@ -374,3 +374,18 @@ describe('[05 v1.0.47 QA-26, F34] "Part cash, part card" opens the mixed-pay pan
     expect($('.dk-q')!.textContent).toBe('How are they paying?');
   });
 });
+
+describe('[05 v1.0.47 QA-24, F21] while a void waits the desk shows the bill as it stands (the dine-in panel the same)', () => {
+  it('T2 with a void waiting: the row, the cash tile and the total are one figure; the line is marked, not struck', async () => {
+    await desk();
+    const row = $$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T2')!;
+    expect(row.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 4,280');
+    await open('T2');
+    expect($$('.dk-method')[0]!.querySelector('.money')!.textContent).toBe('Rs 4,280');
+    await press('/');
+    expect($('.dk-tot__r--big .money')!.textContent).toBe('Rs 4,280');
+    const first = $$('.dk-ln')[0]!;
+    expect(first.textContent).toContain('Void waiting');
+    expect(first.classList.contains('dk-ln--off')).toBe(false);
+  });
+});

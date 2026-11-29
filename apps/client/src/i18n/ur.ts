@@ -1476,6 +1476,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 04 §8 Pending tag (VU1), from frame VoidPendingUrdu.
   'void.pending.tag': 'ووئڈ زیرِ التوا',
   'void.pending.not_counted': '{amount} زیرِ التوا ووئڈ شامل نہیں',
+  'void.pending.still_counted': '{amount} ووئڈ زیرِ التوا · منیجر کی منظوری تک بل میں شامل',
   'void.pending.title': 'ووئڈ زیرِ التوا',
   'void.pending.mine': '×{units} · {reason} · {disposition}',
   'void.pending.units': '×{units}',

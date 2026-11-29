@@ -12,3 +12,9 @@
 .dk-take.dk-take--4 small { white-space: normal; }
 .dk-take.dk-take--4 .money, .dk-take.dk-take--4 .num { font-size: 19px; }
 .dk-take small.dk-take__verify { color: var(--warn-ink); font-size: 14px; }
+
+/* QA-24 (F21, DB-41): the staff screens' order lines (02b table view / order view) — a line a waiting void locks is
+   marked in the warn tone, never struck: the void is not applied until a manager approves it. Not scoped to the desk
+   (.dk-root): the desk layer is in the staff bundle with the table view. */
+.ol.vwait { background: color-mix(in srgb, var(--warn-bg) 55%, transparent); }
+.ol.vwait.child { background: color-mix(in srgb, var(--warn-bg) 35%, transparent); }

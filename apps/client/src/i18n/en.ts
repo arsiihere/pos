@@ -3360,6 +3360,8 @@ export const en = {
   // 04 §8 Pending tag (VU1; handoff 04 CHANGES §2.3, §2.8).
   'void.pending.tag': 'Pending void',
   'void.pending.not_counted': '{amount} pending void not counted',
+  // ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): the waiting void stays on the bill
+  'void.pending.still_counted': '{amount} void waiting · still on the bill until a manager approves',
   'void.pending.title': 'Void pending',
   'void.pending.mine': '×{units} · {reason} · {disposition}',
   'void.pending.units': '×{units}',
