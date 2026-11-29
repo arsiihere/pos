@@ -44,3 +44,12 @@ Draft Urdu added by the 05 v1.0.41 DESK-BUILD lanes (owner 2026-11-29). Each key
 | `billing.card_machine_add` | Add card machine | کارڈ مشین شامل کریں |
 | `billing.field.qr_modes` | QR / wallet methods | QR / والیٹ طریقے |
 | `billing.field.machines` | Card machines | کارڈ مشینیں |
+
+## Lane A1 round 2 — card settlement blocks the day close, "Not received" (05 v1.0.41 DB-28)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.DAY_CLOSE_BLOCKED.card_settlement_missing` | {count} card machines have no total entered — enter them first | {count} کارڈ مشینوں کا ٹوٹل درج نہیں — پہلے درج کریں |
+| `errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one` | 1 card machine has no total entered — enter it first | 1 کارڈ مشین کا ٹوٹل درج نہیں — پہلے درج کریں |
+| `billing.card_settlement.note_required` | Write why the card total is different | لکھیں کہ کارڈ کا ٹوٹل کیوں مختلف ہے |
+| `billing.report.credit_reason.payment_not_received` | Payment not received | ادائیگی نہیں ملی |

@@ -2247,5 +2247,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.card_machine_add': 'کارڈ مشین شامل کریں',
   'billing.field.qr_modes': 'QR / والیٹ طریقے',
   'billing.field.machines': 'کارڈ مشینیں',
+  // DB-28 (round 2)
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing': '{count} کارڈ مشینوں کا ٹوٹل درج نہیں — پہلے درج کریں',
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one': '1 کارڈ مشین کا ٹوٹل درج نہیں — پہلے درج کریں',
+  'billing.card_settlement.note_required': 'لکھیں کہ کارڈ کا ٹوٹل کیوں مختلف ہے',
+  'billing.report.credit_reason.payment_not_received': 'ادائیگی نہیں ملی',
   // ---- end lane A1 ----
 };

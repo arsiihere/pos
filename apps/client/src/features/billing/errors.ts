@@ -145,6 +145,8 @@ export function billingErrorKey(
     if (code === 'VALIDATION_FAILED') return 'billing.pay.card_machine_pick';
     if (code === 'CONFIG_REFERENCE_INVALID') return 'billing.pay.card_machine_unknown';
   }
+  // ⚠️ 05 v1.0.41 DB-28: RecordCardSettlement with a difference and no note (`VALIDATION_FAILED { field: 'note' }`)
+  if (code === 'VALIDATION_FAILED' && details['field'] === 'note') return 'billing.card_settlement.note_required';
   if (code === 'BILL_HAS_PAYMENTS' && !Array.isArray(details['split_nos'])) return 'errors.BILL_HAS_PAYMENTS_tables';
   if (code === 'PAYMENT_EXCEEDS_BALANCE' && details['balance_minor'] === 0 && ctx.direction !== undefined) {
     return ctx.direction === 'in' ? 'errors.PAYMENT_EXCEEDS_BALANCE_zero_in' : 'errors.PAYMENT_EXCEEDS_BALANCE_zero_out';
@@ -179,6 +181,11 @@ export const BILLING_KEYS_05_41_A1 = [
   'cd.pay_qr',
   'audit.action.payment_verified',
   'audit.action.card_settlement_recorded',
+  // ⚠️ 05 v1.0.41 DB-28 (round 2)
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing',
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one',
+  'billing.card_settlement.note_required',
+  'billing.report.credit_reason.payment_not_received',
 ] as const satisfies readonly MessageKey[];
 
 /** ⚠️ 05 v1.0.41 DB-1: a wallet's name key (the QR / wallet picker). */

@@ -4707,6 +4707,11 @@ export const en = {
   'billing.card_machine_add': 'Add card machine',
   'billing.field.qr_modes': 'QR / wallet methods',
   'billing.field.machines': 'Card machines',
+  // ⚠️ 05 v1.0.41 DB-28 (round 2): the card settlement blocks the day close; a difference needs a note; "Not received"
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing': '{count} card machines have no total entered — enter them first',
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one': '1 card machine has no total entered — enter it first',
+  'billing.card_settlement.note_required': 'Write why the card total is different',
+  'billing.report.credit_reason.payment_not_received': 'Payment not received',
   // ---- end lane A1 ----
 } as const;
 

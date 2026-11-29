@@ -49,6 +49,13 @@ describe('[05 v1.0.41 DB-3, DB-4, DB-5] lane A1 refusal texts', () => {
     expect(en[walletKey('bank_raast')]).toBe('Bank / Raast');
   });
 
+  it('[DB-28] the card-settlement day-close blocker (count / one) and the difference note', () => {
+    expect(billingErrorKey('DAY_CLOSE_BLOCKED', { reason: 'card_settlement_missing', machine_ids: ['hbl', 'mcb'], count: 2 })).toBe('errors.DAY_CLOSE_BLOCKED.card_settlement_missing');
+    expect(billingErrorKey('DAY_CLOSE_BLOCKED', { reason: 'card_settlement_missing', machine_ids: ['hbl'], count: 1 })).toBe('errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one');
+    expect(billingErrorKey('VALIDATION_FAILED', { field: 'note', issues: [] })).toBe('billing.card_settlement.note_required');
+    expect(en['billing.report.credit_reason.payment_not_received']).toBe('Payment not received');
+  });
+
   it('every lane A1 key is in en and ur (draft), with the same placeholders; plain words', () => {
     const holes = (text: string) => [...text.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort().join();
     for (const key of BILLING_KEYS_05_41_A1) {
