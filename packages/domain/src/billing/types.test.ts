@@ -11,7 +11,11 @@ import {
   INVOICE_SERIES,
   MIXED_CLASS_RULES,
   PAYMENT_CLASSES,
+  CARD_REFERENCE_PATTERN_DEFAULT,
+  DEFAULT_CARD_MACHINE,
   PAYMENT_MODE_KINDS,
+  VERIFY_OUTCOMES,
+  WALLETS,
   PETTY_KINDS,
   ROUNDING_APPLIES_TO,
   ROUNDING_METHODS,
@@ -22,8 +26,16 @@ describe('billing shared constants', () => {
   it('[05 §4.4] PAYMENT_CLASSES is exactly cash, digital', () => {
     expect(PAYMENT_CLASSES).toEqual(['cash', 'digital']);
   });
-  it('[05 §4.4] PAYMENT_MODE_KINDS is exactly cash, card, wallet, online, other', () => {
-    expect(PAYMENT_MODE_KINDS).toEqual(['cash', 'card', 'wallet', 'online', 'other']);
+  it('[05 §4.4; v1.0.41 DB-1] PAYMENT_MODE_KINDS is exactly cash, card, wallet, online, other, static_qr', () => {
+    expect(PAYMENT_MODE_KINDS).toEqual(['cash', 'card', 'wallet', 'online', 'other', 'static_qr']);
+  });
+  it('[05 v1.0.41 DB-1, DB-3, DB-4, DB-5] wallets, the card code rule, verify outcomes and the default card machine', () => {
+    expect(WALLETS).toEqual(['easypaisa', 'jazzcash', 'bank_raast']);
+    expect(new RegExp(CARD_REFERENCE_PATTERN_DEFAULT).test('48K291')).toBe(true);
+    expect(new RegExp(CARD_REFERENCE_PATTERN_DEFAULT).test('48k291')).toBe(false);
+    expect(new RegExp(CARD_REFERENCE_PATTERN_DEFAULT).test('48K2911')).toBe(false);
+    expect(VERIFY_OUTCOMES).toEqual(['verified', 'flagged']);
+    expect(DEFAULT_CARD_MACHINE).toEqual({ machine_id: 'card', name: 'Card machine', is_active: true });
   });
   it('[05 §4.4] SPLIT_MODES is exactly items, amount, equal', () => {
     expect(SPLIT_MODES).toEqual(['items', 'amount', 'equal']);

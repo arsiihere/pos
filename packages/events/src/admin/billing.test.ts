@@ -185,6 +185,19 @@ describe('billing settings document — C6 keyed lists', () => {
   });
 });
 
+describe('[05 v1.0.41 DB-5; 01a v2.13 BD-3] card_machines', () => {
+  it('is optional; when sent its machine_id is unique (C6)', () => {
+    expect(PKR.parse(doc()).card_machines).toBeUndefined();
+    const machines = [
+      { machine_id: 'hbl', name: 'HBL', is_active: true },
+      { machine_id: 'mcb', name: 'MCB', is_active: false },
+    ];
+    expect(PKR.parse({ ...doc(), card_machines: machines }).card_machines).toEqual(machines);
+    expect(issuePaths(PKR.safeParse({ ...doc(), card_machines: [machines[0], machines[0]] }))).toContain('card_machines.1.machine_id');
+    expect(issuePaths(PKR.safeParse({ ...doc(), card_machines: [{ machine_id: 'x', name: ' ', is_active: true }] }))).toContain('card_machines.0.name');
+  });
+});
+
 describe('billing settings document — A-1 (3) bounds', () => {
   it('[05 row A-1 (3) H16-13] rounding_step_minor 1 … 10^(exponent + 4), by the exponent', () => {
     expect(roundingStepMaxMinor(0)).toBe(10_000);
@@ -320,6 +333,56 @@ describe('billing settings document — 422 CONFIG_REFERENCE_INVALID rules (A-2)
     expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toEqual({ field: 'payment_modes' });
     d.payment_modes = [{ ...modes[0], is_active: false }, { ...modes[0], mode_id: 'cash2' }];
     expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toBeNull();
+  });
+
+  // ⚠️ 05 v1.0.41 DB-1 / DB-3, 01a v2.13 BD-1 (owner 2026-11-29 DESK-BUILD)
+  const qr = (patch: Record<string, unknown> = {}) => ({
+    mode_id: 'ep',
+    name: 'Easypaisa',
+    kind: 'static_qr',
+    payment_class: 'digital',
+    reference_required: true,
+    is_active: true,
+    sort_order: 2,
+    authority_codes: [{ adapter_key: 'PRA', code: '3' }],
+    wallet: 'easypaisa',
+    ...patch,
+  });
+  const withModes = (...extra: Array<Record<string, unknown>>) => {
+    const d = doc();
+    d.payment_modes = [...(d.payment_modes as Array<Record<string, unknown>>), ...extra];
+    return BillingSettings.parse(d);
+  };
+
+  it('[05 v1.0.41 DB-1; 01a BD-1] a static_qr mode needs a wallet, payment_class digital and reference_required', () => {
+    expect(billingSettingsConfigIssue(withModes(qr()))).toBeNull();
+    expect(billingSettingsConfigIssue(withModes(qr({ wallet: undefined })))).toEqual({ field: 'payment_modes.2.wallet' });
+    expect(billingSettingsConfigIssue(withModes(qr({ payment_class: 'cash' })))).toEqual({ field: 'payment_modes.2.payment_class' });
+    expect(billingSettingsConfigIssue(withModes(qr({ reference_required: false })))).toEqual({ field: 'payment_modes.2.reference_required' });
+  });
+
+  it('[05 v1.0.41 DB-1; 01a BD-1] a wallet only on a static_qr mode', () => {
+    const d = doc();
+    const modes = d.payment_modes as Array<Record<string, unknown>>;
+    modes[1] = { ...modes[1], wallet: 'jazzcash' };
+    expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toEqual({ field: 'payment_modes.1.wallet' });
+  });
+
+  it('[05 v1.0.41 DB-1; 01a BD-1] one active static_qr mode per wallet (an inactive one does not count)', () => {
+    expect(billingSettingsConfigIssue(withModes(qr(), qr({ mode_id: 'ep2' })))).toEqual({ field: 'payment_modes.3.wallet' });
+    expect(billingSettingsConfigIssue(withModes(qr(), qr({ mode_id: 'ep2', is_active: false })))).toBeNull();
+    expect(billingSettingsConfigIssue(withModes(qr(), qr({ mode_id: 'jc', wallet: 'jazzcash' }), qr({ mode_id: 'bk', wallet: 'bank_raast' })))).toBeNull();
+  });
+
+  it('[05 v1.0.41 DB-3; 01a BD-1] a reference_pattern must compile; ≤ 60 characters at parse', () => {
+    const d = doc();
+    const modes = d.payment_modes as Array<Record<string, unknown>>;
+    modes[1] = { ...modes[1], reference_pattern: '^[A-Z0-9]{6}$' };
+    expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toBeNull();
+    modes[1] = { ...modes[1], reference_pattern: '^[A-Z' };
+    expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toEqual({ field: 'payment_modes.1.reference_pattern' });
+    modes[1] = { ...modes[1], reference_pattern: 'x'.repeat(61) };
+    expect(issuePaths(PKR.safeParse(d))).toContain('payment_modes.1.reference_pattern');
   });
 
   it('[05 row A-2 H9-4] adapter_settings[key] is parsed by that key’s settingsSchema', () => {

@@ -1,5 +1,15 @@
 export const PAYMENT_CLASSES = ['cash', 'digital'] as const;
-export const PAYMENT_MODE_KINDS = ['cash', 'card', 'wallet', 'online', 'other'] as const;
+// ⚠️ 05 v1.0.41 DB-1 (owner 2026-11-29 DESK-BUILD, R1): + `static_qr` (a manual wallet / bank payment against the
+// owner's uploaded QR image; its app is the mode's `wallet`).
+export const PAYMENT_MODE_KINDS = ['cash', 'card', 'wallet', 'online', 'other', 'static_qr'] as const;
+/** ⚠️ 05 v1.0.41 DB-1: the app of a `static_qr` mode (01a v2.13 BD-1). */
+export const WALLETS = ['easypaisa', 'jazzcash', 'bank_raast'] as const;
+/** ⚠️ 05 v1.0.41 DB-3: the card approval code when a `card` mode names no `reference_pattern`. */
+export const CARD_REFERENCE_PATTERN_DEFAULT = '^[A-Z0-9]{6}$';
+/** ⚠️ 05 v1.0.41 DB-4: a To verify answer (`VerifyPayment.outcome`). */
+export const VERIFY_OUTCOMES = ['verified', 'flagged'] as const;
+/** ⚠️ 05 v1.0.41 DB-5 / 01a v2.13 BD-3: the one machine a branch has when it lists none. */
+export const DEFAULT_CARD_MACHINE = Object.freeze({ machine_id: 'card', name: 'Card machine', is_active: true });
 export const SPLIT_MODES = ['items', 'amount', 'equal'] as const;
 export const MIXED_CLASS_RULES = ['higher_rate'] as const;
 export const ROUNDING_METHODS = ['nearest', 'down', 'up'] as const;
