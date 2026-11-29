@@ -4,8 +4,12 @@
 //   → 409 PAYMENT_NOT_VERIFIABLE { reason: 'removed' | 'not_to_verify' } (removed; not a static QR `in`) → the same
 //   outcome as the current one → `{ changed: false }` (nothing written) → `PaymentVerified` (a later answer replaces an
 //   earlier one: "flagged" can become "verified"). Statements ≤ 3: the payment with its answer (1), the note (1).
+//   ⚠️ DB-28 (round 2, G-23) "Not received": a `flagged` answer also raises the `reopen_bill` request for the payment's
+//   bill with reason `payment_not_received` (reopen-bill.ts notReceivedReopen: holders of `reopen-bill`, never the
+//   flagger; skipped when a reopen request for the bill is open or the bill cannot reopen) — + ≤ 5 and 01d's raise.
 // - `RecordCardSettlement { machine_id, machine_total_minor, note? }` (DB-5; `close-shift-for-others` allowed; business
 //   day open): 422 CONFIG_REFERENCE_INVALID { field: 'machine_id' } (not a card machine of the branch) →
+//   ⚠️ DB-28: a non-zero difference with no note → 400 VALIDATION_FAILED { field: 'note' } (after the POS total) →
 //   `CardSettlementRecorded` with `pos_total` = Σ net card-kind payments of the day session on that machine (1
 //   statement); re-recording before the close replaces it. Statements ≤ 2: the total (1), the note (1).
 // Notes go to the hub-only `bill_texts` under `note_id` (H3-5), never hashed (`hashOmit`).
@@ -19,6 +23,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { posCardTotal } from '../queries/desk-money.js';
 import { cardMachinesOf } from './payment-desk.js';
+import { notReceivedReopen } from './reopen-bill.js';
 
 /** H16-13: money caps scaled for any currency. */
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -62,7 +67,9 @@ export const VerifyPayment = defineCommand({
     const note_id = noteOf(ctx, p.note); // +1
     const payload = PaymentVerifiedPayload.parse({ payment_id: row.payment_id, bill_id: row.bill_id, outcome: p.outcome, by_staff_id: staff_id, note_id });
     const event = draftOf(PaymentVerified, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: staff_id, device_id: ctx.actor.deviceId });
-    return { events: [event], result: { payment_id: row.payment_id, outcome: p.outcome, changed: true } };
+    // ⚠️ DB-28 "Not received": a flag also raises the bill's reopen request (≤ 5 + 01d's raise; none when one is open)
+    const reopen = p.outcome === 'flagged' ? notReceivedReopen(ctx, row.bill_id, staff_id) : [];
+    return { events: [event, ...reopen], result: { payment_id: row.payment_id, outcome: p.outcome, changed: true } };
   },
 });
 
@@ -88,6 +95,10 @@ export const RecordCardSettlement = defineCommand({
     const settings = hubBilling(config).settings;
     if (!cardMachinesOf(settings).some((m) => m.machine_id === p.machine_id)) throw new DomainError('CONFIG_REFERENCE_INVALID', { field: 'machine_id' });
     const pos_total_minor = posCardTotal(ctx.tx.db, settings, { day: day.business_date, opened_at: day.opened_at }, p.machine_id); // 1
+    // ⚠️ DB-28: a difference needs a reason (it need not be zero)
+    if (p.machine_total_minor !== pos_total_minor && (p.note === undefined || p.note.trim() === '')) {
+      throw new DomainError('VALIDATION_FAILED', { field: 'note', issues: [{ path: 'note', message: 'a note is required when the machine total differs from the POS total' }] });
+    }
     const note_id = noteOf(ctx, p.note); // +1
     const payload = CardSettlementRecordedPayload.parse({
       business_date: day.business_date,

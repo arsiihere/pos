@@ -5,15 +5,16 @@ import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/event
 import { aPaymentRemoved } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
-import { billingDayCloseAppender } from '../../src/billing/lanes/day-close';
+import { billingDayCloseAppender, billingDayCloseGuard } from '../../src/billing/lanes/day-close';
 import type { CommandCtx, CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { queryRegistry, type QueryDef } from '../../src/queries/registry';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import type { EngineState } from '@pos/engine';
+import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -398,6 +399,12 @@ describe('[05 v1.0.41 DB-5, #65n] RecordCardSettlement and the card-settlement l
 
     expect((await settle(a.who, { machine_id: 'hbl', machine_total_minor: 1 })).status).toBe(403);
     expect((await settle(m, { machine_id: 'nope', machine_total_minor: 1 })).error).toEqual({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'machine_id' } });
+    // ⚠️ DB-28: a difference needs a note (400 VALIDATION_FAILED { field: 'note' }); a blank one is none
+    for (const note of [undefined, '  ']) {
+      const bare = await settle(m, { machine_id: 'hbl', machine_total_minor: 149_000, ...(note === undefined ? {} : { note }) });
+      expect([bare.status, bare.error?.code, bare.error?.details['field']]).toEqual([400, 'VALIDATION_FAILED', 'note']);
+    }
+    expect(db().prepare('SELECT COUNT(*) FROM card_settlements').pluck().get()).toBe(0);
     const short = ok(await settle(m, { machine_id: 'hbl', machine_total_minor: 149_000, note: 'slip torn' }));
     expect(short.result).toEqual({ business_date: expect.any(String), machine_id: 'hbl', pos_total_minor: 150_000, machine_total_minor: 149_000, difference_minor: -1_000, flagged: true });
     expect(short.events.map((e) => [e.event_type, e.stream_type])).toEqual([['CardSettlementRecorded', 'hub']]);
@@ -424,5 +431,110 @@ describe('[05 v1.0.41 DB-5, #65n] RecordCardSettlement and the card-settlement l
       { action: 'card_settlement_recorded', subject_type: 'day', amount_minor: 149_000 },
       { action: 'card_settlement_recorded', subject_type: 'day', amount_minor: 150_000 },
     ]);
+  });
+});
+
+// ================================================================================================= DB-28 (round 2)
+
+describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day close; To verify never does; "Not received" raises the reopen', () => {
+  const closeDay = (who: Who): Promise<Reply> => post(hub, who, 'close-business-day', 'CloseBusinessDay', {});
+  const guardNow = () => {
+    const counter = statementCounter(hub.deps.db);
+    const value = billingDayCloseGuard(hub.deps.db, hub.deps.state.get() as EngineState);
+    return { value, statements: counter.count };
+  };
+  function noGap(): void {
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+  }
+
+  /** The cashier's drawer takes a QR part (to verify) and a card rest on four karahis (5,040.00), the bill closes, the shift counts 0. */
+  async function closedQrAndCard(o: DocOptions = {}) {
+    await start(o);
+    noGap();
+    const a = await drawer(STAFF.cashier, 'Kiosk A');
+    const m = signIn(hub, STAFF.manager);
+    const t = fourKarahi();
+    const bill_ref = { seating_id: t.seating_id };
+    const qr = ok(await pay(a.who, { bill_ref, mode_id: 'ep', amount_minor: 200_000, reference: 'EP-9001' }));
+    ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 304_000, reference: 'CARD99', ...(o.machines === undefined ? {} : { card_machine_id: o.machines[0]!.machine_id }) }));
+    const payment_id = qr.result!['payment_id'] as string;
+    const bill_id = billOf(payment_id);
+    ok(await post(hub, a.who, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: 504_000 }));
+    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
+    ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+    return { a, m, payment_id, bill_id };
+  }
+
+  it('#65ar every active card machine needs its typed total: 409 DAY_CLOSE_BLOCKED card_settlement_missing { machine_ids, count } after the 05 guards (4 statements); an inactive machine never; settled → the day closes with a QR payment still unverified (#65as)', async () => {
+    const machines = [{ machine_id: 'hbl', name: 'HBL', is_active: true }, { machine_id: 'mcb', name: 'MCB', is_active: true }, { machine_id: 'old', name: 'Old', is_active: false }];
+    const { m } = await closedQrAndCard({ machines });
+    const g = guardNow();
+    expect(g.value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['hbl', 'mcb'], count: 2 } });
+    expect(g.statements).toBe(4); // shifts, sign-offs, unbilled, the typed totals
+    const r1 = await closeDay(m);
+    expect([r1.status, r1.error]).toEqual([409, { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['hbl', 'mcb'], count: 2 } }]);
+
+    ok(await settle(m, { machine_id: 'hbl', machine_total_minor: 304_000 }));
+    expect((await closeDay(m)).error).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['mcb'], count: 1 } });
+    // a machine with no card payment is entered as 0; a difference need not be zero, only explained
+    ok(await settle(m, { machine_id: 'mcb', machine_total_minor: 1_000, note: 'test swipe' }));
+    expect(guardNow().value).toBeNull();
+
+    // #65as: the Easypaisa payment is still "Not checked yet" — it warns on the Z, it never blocks
+    expect(db().prepare("SELECT COUNT(*) FROM bill_payments WHERE verify_state = 'unverified'").pluck().get()).toBe(1);
+    const closed = ok(await closeDay(m));
+    const z = closed.events.find((e) => e.event_type === 'ZReportIssued')!.payload as { report: { unverified: { count: number } } };
+    expect(z.report.unverified.count).toBe(1);
+    expect(closed.events.map((e) => e.event_type)).toContain('BusinessDayClosed');
+  });
+
+  it('#65ar the 05 guards answer first (an open shift); a branch with no active card mode needs no settlement', async () => {
+    await start();
+    noGap();
+    const a = await drawer(STAFF.cashier, 'Kiosk A');
+    const m = signIn(hub, STAFF.manager);
+    expect((await closeDay(m)).error?.details['reason']).toBe('shift_open');
+    ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+    expect(guardNow().value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['card'], count: 1 } });
+
+    // the card mode switched off: nothing to settle (the Z lists no machine either)
+    const entry = currentConfigEntry()!;
+    const billing = entry.config.billing as SnapshotBilling;
+    const off = { ...billing, payment_modes: billing.payment_modes.map((x) => (x.kind === 'card' ? { ...x, is_active: false } : x)) } as SnapshotBilling;
+    swapBranchConfig({ ...entry, config: { ...entry.config, billing: off } });
+    expect(guardNow()).toEqual({ value: null, statements: 3 });
+    ok(await closeDay(m));
+  });
+
+  it('#65at VerifyPayment flagged ("Not received") raises reopen_bill { payment_not_received } for the closed bill, requested by the flagger, answered by a different holder of reopen-bill; one at a time; an open bill gets none', async () => {
+    const { m, payment_id, bill_id } = await closedQrAndCard();
+    const flagged = ok(await verify(m, { payment_id, outcome: 'flagged', note: 'not in the app' }));
+    expect(flagged.events.map((e) => e.event_type).slice(0, 2)).toEqual(['PaymentVerified', 'AlertRaised']);
+    const raised = flagged.events.find((e) => e.event_type === 'AlertRaised')!.payload as Record<string, unknown> & { request: Record<string, unknown>; values: Record<string, unknown> };
+    expect(raised).toMatchObject({ kind: 'reopen_bill', subject_stream_id: bill_id, dedupe_key: `reopen:${bill_id}`, requester_staff_id: STAFF.manager });
+    expect(raised.request).toMatchObject({ right_mode: 'holders', base_permission: 'reopen-bill', approver_role_ids: [] });
+    expect(raised.values).toMatchObject({ bill_id, reason_code: 'payment_not_received', has_note: false, note_id: null });
+    expect(handled['verify-payment']).toBeLessThanOrEqual(3 + 5 + 8); // DB-4's 3, the reopen's reads 5, 01d's raise
+    const alert_id = raised['alert_id'] as string;
+
+    // one at a time: flag → verified → flagged again raises nothing while the request is open
+    ok(await verify(m, { payment_id, outcome: 'verified' }));
+    const again = ok(await verify(m, { payment_id, outcome: 'flagged' }));
+    expect(again.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'reopen_bill'").pluck().get()).toBe(1);
+
+    // the flagger cannot answer it; a different holder (the owner) approves → the bill reopens with that reason
+    const self = await answer(hub, m, alert_id, 'approve');
+    expect(self.status).toBe(403);
+    const approved = ok(await answer(hub, signIn(hub, 'S_OWNER'), alert_id, 'approve'));
+    const reopened = approved.events.find((e) => e.event_type === 'BillReopened')!.payload;
+    expect(reopened).toMatchObject({ bill_id, reason_code: 'payment_not_received', requester_staff_id: STAFF.manager, approver_staff_id: 'S_OWNER', alert_id });
+    expect(approved.events.filter((e) => e.event_type === 'InvoiceCredited')).toHaveLength(1);
+
+    // the bill is open now: a flag on it raises nothing (its payment is removed instead)
+    ok(await verify(m, { payment_id, outcome: 'verified' }));
+    const onOpen = ok(await verify(m, { payment_id, outcome: 'flagged' }));
+    expect(onOpen.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
   });
 });

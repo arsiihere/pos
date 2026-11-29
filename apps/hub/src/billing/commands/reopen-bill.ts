@@ -306,6 +306,68 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
   return { events, credits };
 }
 
+// ------------------------------------------------------------------------------------------------ the request
+
+/**
+ * §3.14 the `reopen_bill` request (dedupe `reopen:<bill_id>`), raised by `ReopenBill` under `requires_approval` and by
+ * ⚠️ 05 v1.0.41 DB-28 VerifyPayment's "Not received" (holders of `reopen-bill`). Values (H4-4, R-47, ⚠️ R-66): ids and
+ * codes only; the credit ids minted now, one per invoice, same order. The note text is written at raise (H3-5).
+ * Statements: the note (1, with a note) + 01d's raise.
+ */
+function raiseReopenRequest(
+  ctx: CommandCtx,
+  c: Checked,
+  o: { reason_code: Payload['reason_code']; note: { note_id: string | null; has_note: boolean; text: string | null }; requester: string; request: { approver_role_ids: string[] } | { holders: true } },
+): { alert_id: string; events: EventDraft[] } {
+  const { head, bill_id } = c;
+  const values: ReopenBillValues = {
+    bill_id,
+    invoice_ids: c.sales.map((s) => s.invoice_id),
+    credit_invoice_ids: c.sales.map(() => ctx.ids.next()),
+    reason_code: o.reason_code,
+    note_id: o.note.note_id,
+    has_note: o.note.has_note,
+  };
+  const table_code = tableCodeOf(head);
+  const details: BillRequestDetails = { amount: c.sales.reduce((a, s) => a + s.total_minor, 0), reason: o.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
+  const display: AlertDisplay = { kind_label_key: 'alert.reopen_bill.lock', table_code, point_code: null, requester_name: ctx.directory.get(o.requester)?.display_name ?? null, device_name: null };
+  const raised = alerts.raise(ctx, {
+    kind: 'reopen_bill',
+    subject: { stream_type: 'bill', stream_id: bill_id },
+    target: { kind: 'answerers' },
+    values,
+    details: details as AlertDetails,
+    display,
+    dedupe_key: `reopen:${bill_id}`,
+    requester_staff_id: o.requester,
+    request: o.request,
+  });
+  if (!raised.deduped) writeNote(ctx, o.note);
+  return { alert_id: raised.alert_id, events: raised.events };
+}
+
+/**
+ * ⚠️ 05 v1.0.41 DB-28 (owner 2026-11-29 DESK-BUILD, G-23) "Not received": `VerifyPayment { outcome: 'flagged' }` raises
+ * the `reopen_bill` request for the payment's bill with reason `payment_not_received`, requested by the flagging person
+ * and answered by a different holder of `reopen-bill` (01d `holders`), unless a reopen request for the bill is open.
+ * Only a bill §6.13 can reopen gets one: CLOSED or PARTLY_PAID with current sale invoices, not refused by §6.13's
+ * checks (an OPEN bill's payment is simply removed; the flag is recorded either way). Read-only but the raise; no note.
+ * Statements: openBillOf (1), the open request (1), checkReopen (3) — ≤ 5, + 01d's raise.
+ */
+export function notReceivedReopen(ctx: CommandCtx, bill_id: string, requester: string): EventDraft[] {
+  const { head, missing } = openBillOf(ctx.tx.db, { bill_id }, ctx.state.business_day?.business_date ?? null); // 1
+  if (missing || head.bill_id === null || head.absorbed || (head.state !== 'closed' && head.state !== 'partly_paid')) return [];
+  if (alerts.byDedupeKey(ctx.tx.db, 'reopen_bill', `reopen:${head.bill_id}`) !== null) return []; // 1
+  let c: Checked;
+  try {
+    c = checkReopen(ctx, head, head.bill_id); // 3
+  } catch (e) {
+    if (e instanceof DomainError) return [];
+    throw e;
+  }
+  return raiseReopenRequest(ctx, c, { reason_code: 'payment_not_received', note: { note_id: null, has_note: false, text: null }, requester, request: { holders: true } }).events;
+}
+
 // ------------------------------------------------------------------------------------------------ ReopenBill
 
 function reopenBill(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: ReopenBillResult } {
@@ -319,30 +381,7 @@ function reopenBill(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result
   const note = noteOf(ctx, p.note);
 
   if (ctx.permission !== null && ctx.permission.grant === 'requires_approval') {
-    // §3.14 values (H4-4, R-47, ⚠️ R-66): ids and codes only; the credit ids minted now, one per invoice, same order
-    const values: ReopenBillValues = {
-      bill_id,
-      invoice_ids: c.sales.map((s) => s.invoice_id),
-      credit_invoice_ids: c.sales.map(() => ctx.ids.next()),
-      reason_code: p.reason_code,
-      note_id: note.note_id,
-      has_note: note.has_note,
-    };
-    const table_code = tableCodeOf(head);
-    const details: BillRequestDetails = { amount: c.sales.reduce((a, s) => a + s.total_minor, 0), reason: p.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
-    const display: AlertDisplay = { kind_label_key: 'alert.reopen_bill.lock', table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
-    const raised = alerts.raise(ctx, {
-      kind: 'reopen_bill',
-      subject: { stream_type: 'bill', stream_id: bill_id },
-      target: { kind: 'answerers' },
-      values,
-      details: details as AlertDetails,
-      display,
-      dedupe_key: `reopen:${bill_id}`,
-      requester_staff_id: requester,
-      request: { approver_role_ids: ctx.permission.approver_role_ids },
-    });
-    if (!raised.deduped) writeNote(ctx, note); // the text is written at raise (H3-5)
+    const raised = raiseReopenRequest(ctx, c, { reason_code: p.reason_code, note, requester, request: { approver_role_ids: ctx.permission.approver_role_ids } });
     return { events: raised.events, result: { pending: { alert_id: raised.alert_id } } };
   }
 

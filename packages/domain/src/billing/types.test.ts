@@ -67,12 +67,14 @@ describe('billing shared constants', () => {
   it('[05 §4.4] PETTY_KINDS is exactly advance, out, in', () => {
     expect(PETTY_KINDS).toEqual(['advance', 'out', 'in']);
   });
-  it('[05 §4.4] BILL_REOPEN_REASONS holds the five reasons exactly', () => {
+  // ⚠️ 05 v1.0.41 DB-28 (G-23): + payment_not_received (a flagged QR payment raises the reopen with it)
+  it('[05 §4.4; v1.0.41 DB-28] BILL_REOPEN_REASONS holds the six reasons exactly', () => {
     expect(BILL_REOPEN_REASONS).toEqual([
       'wrong_item_billed',
       'wrong_payment_mode',
       'customer_returned_item',
       'price_error',
+      'payment_not_received',
       'other',
     ]);
   });

@@ -25,6 +25,8 @@ export const BILL_REOPEN_REASONS = [
   'wrong_payment_mode',
   'customer_returned_item',
   'price_error',
+  // ⚠️ 05 v1.0.41 DB-28 (G-23): raised by VerifyPayment { outcome: 'flagged' } ("Not received")
+  'payment_not_received',
   'other',
 ] as const;
 export const CHARGE_REMOVE_REASONS = [
