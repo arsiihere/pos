@@ -376,7 +376,7 @@ describe('@pos/engine boost (§3.9, D4)', () => {
     k.apply([fireEv('S1', 'Q', T0 + 10 * M), startEv('O3', 'Q', T0 + 10 * M)]);
     expect(k.state.lines.H!.station_id).toBe('S1');
     let s = k.apply([boost('O1', T0 + 10 * M)]);
-    expect(s.lines.H).toMatchObject({ station_id: 'S2', fire_ms: T0 + 55 * M, mark: 'boost' });
+    expect(s.lines.H).toMatchObject({ station_id: 'S2', fire_ms: T0 + 10 * M, mark: 'boost' });
     expect(s.stations.S1!.unfired).not.toContain('H');
     expect(s.stations.S2!.unfired).toContain('H');
     expectProfileExact(s);
@@ -412,12 +412,12 @@ describe('@pos/engine boost (§3.9, D4)', () => {
     expectProfileExact(s);
   });
 
-  it('[03a §3.9, AD-29 Q11 B3] a delivery boost keeps the pickup floor; the promise stays', () => {
+  it('[03a §3.9, AD-29 Q11 B3] a delivery boost drops its scheduling floor and retains its promise', () => {
     const k = new Kitchen([SLOT(1)]);
     const plan = k.submit('OD', [{ id: 'D', cook: 10 * M }], T0, { pickup: T0 + 60 * M });
     const s = k.apply([boost('OD', T0)]);
-    expect(s.lines.D!.fire_ms).toBe(T0 + 50 * M);
-    expect(s.orders.OD!.target_land_ms).toBe(T0 + 60 * M);
+    expect(s.lines.D!.fire_ms).toBe(T0);
+    expect(s.orders.OD!.target_land_ms).toBe(T0 + 10 * M);
     expect(s.orders.OD!.promise_ms).toBe(plan.groups[0]!.promise_ms);
   });
 
@@ -1095,19 +1095,31 @@ describe('@pos/engine disturbance invariants (§3.9, §3.10, D15)', () => {
 
 // ---- task 18d, developer ruling AD-29 Q11 -------------------------------------------------------------------------
 
-describe('@pos/engine task 18d B3: a boost keeps the pickup floor (§3.5.1 step 4, §3.9; AD-29 Q11)', () => {
-  it('[03a AD-29 Q11 B3] a boosted delivery with a far pickup lands at its pickup, not before', () => {
+describe('@pos/engine PK-5: the early customer boost removes the scheduling floor (§3.5.1 step 4, §3.9; AD-29 Q11)', () => {
+  it('[03a #186] FIFO pickup drink rebooks against another order and floors its sync sibling', () => {
+    const k = new Kitchen([{ ...SLOT(1), policy: 'fifo' }, { station_id: 'S2', capacity: 1 }]);
+    k.submit('older', [{ id: 'old', cook: 3 * M, mode: 'immediate' }], at(1));
+    k.submit('pickup', [{ id: 'drink', cook: 2 * M, mode: 'immediate' }, { id: 'food', station: 'S2', cook: M }], at(1), { pickup: at(60) });
+    const booking = k.state.lines.old!.booked;
+    const s = k.apply([boost('pickup', at(1))]);
+    expect(s.lines.old!.booked).toEqual(booking);
+    expect(s.lines.drink!.fire_ms).toBe(at(4));
+    expect(s.lines.food!.booked!.end).toBe(at(6));
+    expectRebuild(k);
+  });
+
+  it('[03a #186] a boosted delivery keeps its pickup and promise and cooks immediately', () => {
     const k = new Kitchen([SLOT(1)]);
     k.submit('O1', [{ id: 'A', cook: 5 * M }], at(0), { pickup: at(60) });
     const promise = k.state.orders.O1!.promise_ms;
     const s = k.apply([boost('O1', at(1))]);
-    expect(s.orders.O1).toMatchObject({ boosted: true, target_land_ms: at(60), promise_ms: promise });
-    expect(s.lines.A).toMatchObject({ mark: 'boost', fire_ms: at(55), booked: { start: at(55), end: at(60), units: 1 } });
+    expect(s.orders.O1).toMatchObject({ boosted: true, pickup_at_ms: at(60), target_land_ms: at(6), promise_ms: promise });
+    expect(s.lines.A).toMatchObject({ mark: 'boost', fire_ms: at(1), booked: { start: at(1), end: at(6), units: 1 } });
     expectProfileExact(s);
     expectRebuild(k);
   });
 
-  it('[03a AD-29 Q11 B3] with a near pickup the station cannot meet, the boost lands at the loop result', () => {
+  it('[03a #186] with a near pickup the station cannot meet, the boost lands at the loop result', () => {
     const k = new Kitchen([SLOT(1)]);
     k.submit('OZ', [{ id: 'Z', cook: 20 * M, mode: 'immediate' }], at(0));
     k.apply([fireEv('S1', 'Z', at(0)), startEv('OZ', 'Z', at(0))]);
@@ -1118,27 +1130,27 @@ describe('@pos/engine task 18d B3: a boost keeps the pickup floor (§3.5.1 step 
     expectRebuild(k);
   });
 
-  it('[03a AD-29 Q11 B3] a boost held to its pickup still re-places first and displaces the line in its way (§3.9)', () => {
+  it('[03a #186] a boost replans its order ahead of the later pickup booking (§3.9)', () => {
     const k = new Kitchen([SLOT(1)]);
     k.submit('O2', [{ id: 'X', cook: 10 * M }], at(0), { pickup: at(30) });
     k.submit('O1', [{ id: 'A', cook: 10 * M }], at(0), { pickup: at(30) });
     const before = k.state;
     expect(before.orders.O1!.target_land_ms).toBeGreaterThan(at(30)); // X had the slot
     const s = k.apply([boost('O1', at(1))]);
-    expect(s.orders.O1!.target_land_ms).toBe(at(30));
-    expect(s.lines.A).toMatchObject({ mark: 'boost', fire_ms: at(20), booked: { start: at(20), end: at(30), units: 1 } });
-    expect(s.lines.X!.booked!.start).toBeGreaterThanOrEqual(at(30));
+    expect(s.orders.O1!.target_land_ms).toBe(at(11));
+    expect(s.lines.A).toMatchObject({ mark: 'boost', fire_ms: at(1), booked: { start: at(1), end: at(11), units: 1 } });
+    expect(s.lines.X!.booked!.start).toBeGreaterThanOrEqual(at(11));
     expect(s.orders.O2!.promise_ms).toBe(before.orders.O2!.promise_ms);
     expectNoOverbooking(s, at(1));
     expectProfileExact(s);
     expectRebuild(k);
   });
 
-  it('[03a AD-29 Q11 B3] proposed reading: an immediate line of a boosted pickup order keeps its earliest fit, as at submit (§3.5.1 step 3)', () => {
-    const k = new Kitchen([SLOT(2)]);
-    k.submit('O1', [{ id: 'A', cook: 5 * M }, { id: 'I', cook: 2 * M, mode: 'immediate' }], at(0), { pickup: at(60) });
+  it('[03a #186] fries fire first and the sync burger lands at +16', () => {
+    const k = new Kitchen([SLOT(1)]);
+    k.submit('O1', [{ id: 'A', cook: 10 * M }, { id: 'I', cook: 5 * M, mode: 'immediate' }], at(0), { pickup: at(60) });
     const s = k.apply([boost('O1', at(1))]);
-    expect(s.lines.A!.fire_ms).toBe(at(55));
+    expect(s.lines.A!.booked!.end).toBe(at(16));
     expect(s.lines.I!.fire_ms).toBe(at(1));
     expectRebuild(k);
   });
@@ -1539,5 +1551,240 @@ describe('@pos/engine task 18d P4: an oversize load counts its rounds everywhere
     const f = k.apply([stamp(aFireDispatched({ stream_id: 'F', payload: { station_id: 'F', order_item_ids: ['B'], load_id: id, due_at: T0 + M, reason: 'scheduled' } }), T0 + M)]);
     expect(f.lines.B!.rounds).toBe(2);
     expect(liveInterval(f, 'B', T0 + M)!.end).toBe(booked.end);
+  });
+});
+
+// ---- 02b-tk L-CLOSE-2: 03a v1.2.11 test 187 (PK-1, PK-7; m-8) ------------------------------------------------------
+
+describe('@pos/engine [03a #187] additions, returns and release on a pickup order (PK-1, PK-7)', () => {
+  /** An OrderLinesAdded (with ItemAdded) on `order_id` for `items`, planned with the header pickup `header` (m-8). */
+  function addLines(k: Kitchen, order_id: string, items: Item[], t: number, header: number | null): { plan: PlanResult; plain: PlanResult } {
+    const base = proposed(order_id, items, { pickup: at(60) });
+    const p = deepFreeze({ ...base, order: { ...base.order, pickup_at_ms: header } });
+    const plan = planOrder(k.state, p, t, {});
+    const plain = planOrder(k.state, deepFreeze({ ...base, order: { ...base.order, pickup_at_ms: at(60) } }), t, {});
+    const s = nextSeq(items.length);
+    const added = anItemAdded().payload;
+    const ev = (n: number, event_type: string, payload: Record<string, unknown>): PosEvent => ({
+      ...anItemStarted(),
+      event_type,
+      stream_id: order_id,
+      recorded_at: t,
+      occurred_at: t,
+      seq: s + n,
+      event_id: `01JD${String(s + n).padStart(22, '0')}`,
+      payload,
+    });
+    k.apply([
+      ev(0, 'OrderLinesAdded', {
+        order_id,
+        order_item_ids: items.map((i) => i.id),
+        groups: plan.groups,
+        lines: plan.lines.map((l) => ({ order_item_id: l.order_item_id, station_id: l.station_id, alternates: l.alternates, point_id: null, carry_ms: l.carry_ms, from_stock: false, weight_pct: 100, max_early_ms: 60_000, max_late_ms: null, max_carry_ms: null, return_of: null, cook_ms_override: null })),
+        order_header: { order_type: 'delivery', table_key: `t:${order_id}`, table_id: null, follow_up: false, pickup_at_ms: header, placed_by: null },
+      }),
+      ...items.map((i, n) => ev(n + 1, 'ItemAdded', { ...added, order_id, order_item_id: i.id, ...itemFields(i), stock_draws: [] })),
+    ]);
+    return { plan, plain };
+  }
+
+  it('[03a #187 (a)] an addition whose header carries pickup_at_ms null (or another value) plans with the stored pickup: plan = fold; an immediate line added before p lands at p', () => {
+    for (const header of [null, at(30)]) {
+      const k = new Kitchen([SLOT(2)]);
+      k.submit('O1', [{ id: 'A', cook: 10 * M }], at(0), { pickup: at(60) });
+      expect(k.state.orders.O1!.pickup_at_ms).toBe(at(60));
+      const { plan, plain } = addLines(k, 'O1', [{ id: 'D', cook: 2 * M, mode: 'immediate' }], at(5), header);
+      // the stored pickup, never the header's: the same targets as a header carrying p itself
+      expect(plan.groups).toEqual(plain.groups);
+      expect(plan.lines.find((l) => l.order_item_id === 'D')!.eta_ms).toBe(at(60));
+      expect(k.state.lines.D!.booked!.end).toBe(at(60));
+      expect(k.state.lines.D!.fire_ms).toBe(at(58));
+      expect(k.state.orders.O1!.pickup_at_ms).toBe(at(60));
+      expectRebuild(k);
+    }
+  });
+
+  it('[03a #187 (a)] added after p, the immediate line takes its earliest fit (the pickup has passed)', () => {
+    const k = new Kitchen([SLOT(1)]);
+    k.submit('O1', [{ id: 'A', cook: 10 * M }], at(0), { pickup: at(60) });
+    k.apply([fireEv('S1', 'A', at(50)), startEv('O1', 'A', at(50)), orderEv('ItemDone', 'O1', { order_item_id: 'A', done_at: at(60), source: 'tap' }, at(60))]);
+    const { plan } = addLines(k, 'O1', [{ id: 'D', cook: 2 * M, mode: 'immediate' }], at(61), null);
+    expect(k.state.lines.D!.fire_ms).toBe(at(61));
+    expect(k.state.lines.D!.booked!.end).toBe(at(63));
+    expect(plan.lines.find((l) => l.order_item_id === 'D')!.eta_ms).toBe(at(63));
+    expectRebuild(k);
+  });
+
+  it('[03a #187 (b)] a return line of a served line of a pickup order is never held: it goes at t, not toward p (§3.8a)', () => {
+    const k = new Kitchen([SLOT(1)]);
+    k.submit('O1', [{ id: 'A', cook: 2 * M, mode: 'immediate' }], at(0), { pickup: at(60) });
+    // the drink made and handed early (taps), then sent back at +10
+    k.apply([fireEv('S1', 'A', at(1)), startEv('O1', 'A', at(1)), orderEv('ItemDone', 'O1', { order_item_id: 'A', done_at: at(3), source: 'tap' }, at(3)), orderEv('ItemServed', 'O1', { order_item_ids: ['A'], source: 'tap' }, at(4))]);
+    const added = k.log.find((e) => e.event_type === 'ItemAdded')!;
+    const s = k.apply(aReturnLinesAdded(added, 'remake', { recorded_at: at(10), target_land_ms: at(12), order_item_id: 'AR' }));
+    expect(s.lines.AR).toMatchObject({ mark: 'return', fire_ms: at(10) });
+    expect(s.lines.AR!.booked!.end).toBeLessThan(at(60));
+    expectRebuild(k);
+  });
+
+  it('[03a #187 (c)] an ItemsReleased expedite line of a pickup order moves to its earliest fit when that lands before p (AD-22)', () => {
+    const k = new Kitchen([SLOT(1)]);
+    k.submit('O1', [{ id: 'A', cook: 5 * M }], at(0), { pickup: at(60) });
+    expect(k.state.lines.A!.fire_ms).toBe(at(55));
+    const s = k.apply([orderEv('ItemsReleased', 'O1', { order_id: 'O1', alert_id: null, released: [], expedite: ['A'] }, at(1))]);
+    expect(s.lines.A).toMatchObject({ expedited: true });
+    expect(s.lines.A!.fire_ms).toBe(at(1));
+    expect(s.lines.A!.booked!.end).toBe(at(6));
+    expectRebuild(k);
+  });
+});
+
+// ---- 02b-tk L-CLOSE-2: 03a v1.2.11 test 185 (slot station; PK-6, PK-7; m-2; R2-B-1) --------------------------------
+
+describe('@pos/engine [03a #185] later re-plans of held lines (PK-6, PK-7)', () => {
+  // Kit (§10.3h): S1 Waada Guard, freeze 2 min, keep 1 min; held immediate line cook 5, prep 1, early 1 (carry 0 here).
+  const KIT = { station_id: 'S1', freeze_ms: 2 * M, min_slack_keep_ms: M };
+  const drink = (id: string, o: Partial<Item> = {}): Item => ({ id, cook: 5 * M, prep: M, mode: 'immediate', early: M, ...o });
+
+  it('[03a #185] a capacity drop that cannot keep the held line on time sends it to overload with lateness from d_p, capped by max_late_ms from there', () => {
+    // lateness = fire − d_p = 25 min; capped when lateness ≥ max_late_ms (overload.ts, §3.5.6)
+    for (const [late, capped] of [[25 * M, true], [25 * M + 1, false]] as const) {
+      const k = new Kitchen([{ ...KIT, capacity: 2 }]);
+      k.submit('OZ', [{ id: 'Z', cook: 80 * M, mode: 'immediate' }], at(0));
+      k.apply([fireEv('S1', 'Z', at(0)), startEv('OZ', 'Z', at(0))]);
+      k.submit('O1', [drink('A', { late })], at(0), { pickup: at(60) });
+      const dp = at(60) - 6 * M;
+      expect(k.state.lines.A!.deadline_ms).toBe(dp);
+      const s = k.apply([capacity('S1', 1, at(5))]);
+      // the one unit is Z's until +80: the earliest fit (prep before it), 26 min after d_p
+      expect(s.lines.A!.booked!.start).toBe(at(80));
+      expect(s.lines.A!.fire_ms).toBe(at(79));
+      expect(s.lines.A!.fire_ms! - dp).toBe(25 * M);
+      expect(s.lines.A!.capped, `max_late ${late / M} min`).toBe(capped);
+      expectRebuild(k);
+    }
+  });
+
+  it('[03a #185 (m-2)] priority_due = T_L + limit − prep − cook − carry + 1, after the planned fire: no LinePrioritized while the line keeps its plan', () => {
+    const k = new Kitchen([{ ...KIT, capacity: 1 }]);
+    k.submit('O1', [drink('A')], at(0), { pickup: at(60) });
+    const a = k.state.lines.A!;
+    // no max_delay_ms on the item = "No limit": the 30-min far cap (PR-1, test 153)
+    const limit = a.max_delay_ms ?? 30 * M;
+    const due = k.state.priority_due['O1:0'];
+    expect(due).toBe(at(60) + limit - M - 5 * M - 0 + 1);
+    expect(due!).toBeGreaterThan(a.fire_ms!);
+    expect(getAlertIntents(k.state, a.fire_ms!).prioritized).toEqual([]);
+    // fired and started on time: still nothing to prioritize at the crossing
+    const s = k.apply([fireEv('S1', 'A', a.fire_ms!), startEv('O1', 'A', a.fire_ms!)]);
+    expect(getAlertIntents(s, due!).prioritized).toEqual([]);
+  });
+
+  it('[03a #185 (b), (c)] the second shake booked early stays by d_p at the next submit (lower bound t); the two swap places at most, both land by p, none late', () => {
+    for (const early of [0, M]) {
+      const k = new Kitchen([{ ...KIT, capacity: 1 }]);
+      k.submit('O1', [{ id: 'first', cook: 2 * M, mode: 'immediate', early }, { id: 'second', cook: 2 * M, mode: 'immediate', early }], at(0), { pickup: at(60) });
+      const before = { first: k.state.lines.first!, second: k.state.lines.second! };
+      for (const l of Object.values(before)) expect(l.booked!.end).toBeLessThanOrEqual(at(60));
+      k.submit('O2', [{ id: 'walk', cook: 3 * M }], at(1));
+      const s = k.state;
+      for (const id of ['first', 'second'] as const) {
+        const l = s.lines[id]!;
+        expect(l.booked!.end, id).toBeLessThanOrEqual(at(60));
+        expect(l.fire_ms!, id).toBeGreaterThanOrEqual(at(1));
+        expect(l.fire_ms!, id).toBeLessThanOrEqual(l.deadline_ms!);
+        expect(l.capped, id).toBe(false);
+      }
+      expectNoOverbooking(s, at(1));
+      expectRebuild(k);
+    }
+  });
+
+  it('[03a #185 (d)] a capacity drop with a held early line: its lower bound is t, and it still lands by p when the station can make it', () => {
+    const k = new Kitchen([{ ...KIT, capacity: 2 }]);
+    k.submit('OZ', [{ id: 'Z', cook: 30 * M, mode: 'immediate' }], at(0));
+    k.apply([fireEv('S1', 'Z', at(0)), startEv('OZ', 'Z', at(0))]);
+    k.submit('O1', [drink('A'), drink('B')], at(0), { pickup: at(60) });
+    const s = k.apply([capacity('S1', 1, at(5))]);
+    for (const id of ['A', 'B']) {
+      expect(s.lines[id]!.fire_ms!, id).toBeGreaterThanOrEqual(at(30)); // behind Z, never before t
+      expect(s.lines[id]!.booked!.end, id).toBeLessThanOrEqual(at(60));
+      expect(s.lines[id]!.capped, id).toBe(false);
+    }
+    expectNoOverbooking(s, at(5));
+    expectRebuild(k);
+  });
+});
+
+// ---- 02b-tk L-CLOSE-2: 03a v1.2.11 open clauses of tests 178 (d) and 186 -------------------------------------------
+
+describe('@pos/engine [03a #178 (d), #186] shared pickup and the early customer, open clauses', () => {
+  it('[03a #178 (d), R2-B-1] five drinks for one p on a one-unit counter, then an unrelated submit and capacity 1 → 2 → 1: after each, no drink lands after p, none fires before the re-plan\'s t; each T_L = p', () => {
+    const k = new Kitchen([SLOT(1)]);
+    const P = at(60);
+    for (let i = 0; i < 5; i += 1) k.submit(`O${i}`, [{ id: `D${i}`, cook: 2 * M, mode: 'immediate' }], at(i), { pickup: P });
+    const check = (why: string, t: number) => {
+      for (let i = 0; i < 5; i += 1) {
+        const l = k.state.lines[`D${i}`]!;
+        expect(l.booked!.end, `${why}: D${i}`).toBeLessThanOrEqual(P);
+        expect(l.fire_ms!, `${why}: D${i}`).toBeGreaterThanOrEqual(t);
+        expect(k.state.orders[`O${i}`]!.target_land_ms, `${why}: O${i}`).toBe(P);
+      }
+      expectNoOverbooking(k.state, t);
+    };
+    check('submits', at(4));
+    k.submit('OX', [{ id: 'X', cook: 3 * M }], at(5));
+    check('unrelated submit', at(5));
+    k.apply([capacity('S1', 2, at(6))]);
+    check('capacity 2', at(6));
+    k.apply([capacity('S1', 1, at(7), 'manager', 2)]);
+    check('capacity 1', at(7));
+    expectRebuild(k);
+  });
+
+  it('[03a #186] burger + fries, boost at +1: p and the promise kept, boosted, both marked boost; fries fire +1, burger lands +16; rebuild = live', () => {
+    const k = new Kitchen([SLOT(1)]);
+    k.submit('O1', [{ id: 'A', cook: 10 * M }, { id: 'I', cook: 5 * M, mode: 'immediate' }], at(0), { pickup: at(60) });
+    const promise = k.state.orders.O1!.promise_ms;
+    const s = k.apply([boost('O1', at(1))]);
+    expect(s.orders.O1).toMatchObject({ boosted: true, pickup_at_ms: at(60), promise_ms: promise });
+    expect(s.lines.A).toMatchObject({ mark: 'boost' });
+    expect(s.lines.I).toMatchObject({ mark: 'boost', fire_ms: at(1) });
+    expect(s.lines.A!.booked!.end).toBe(at(16));
+    expectRebuild(k);
+  });
+
+  it('[03a #186, R3-M-2] an idle station: a 2-min immediate drink added at +20 with the old header pickup fires +20 and lands +22 in preview and fold; a same-time capacity re-plan keeps them', () => {
+    const k = new Kitchen([SLOT(1), { station_id: 'S2', capacity: 1, freeze_ms: 120_000 }]);
+    k.submit('O1', [{ id: 'A', cook: 10 * M }], at(0), { pickup: at(60) });
+    k.apply([boost('O1', at(1))]); // the customer is here: effective pickup null from now
+    const base = proposed('O1', [{ id: 'D', station: 'S2', cook: 2 * M, mode: 'immediate' }], { pickup: at(60) });
+    const plan = planOrder(k.state, base, at(20), {});
+    expect(plan.lines.find((l) => l.order_item_id === 'D')!.eta_ms).toBe(at(22));
+    const s0 = nextSeq(1);
+    const ev = (n: number, event_type: string, payload: Record<string, unknown>): PosEvent => ({ ...anItemStarted(), event_type, stream_id: 'O1', recorded_at: at(20), occurred_at: at(20), seq: s0 + n, event_id: `01JD${String(s0 + n).padStart(22, '0')}`, payload });
+    k.apply([
+      ev(0, 'OrderLinesAdded', {
+        order_id: 'O1',
+        order_item_ids: ['D'],
+        groups: plan.groups,
+        lines: plan.lines.map((l) => ({ order_item_id: l.order_item_id, station_id: l.station_id, alternates: [], point_id: null, carry_ms: 0, from_stock: false, weight_pct: 100, max_early_ms: 60_000, max_late_ms: null, max_carry_ms: null, return_of: null, cook_ms_override: null })),
+        order_header: { order_type: 'delivery', table_key: 't:O1', table_id: null, follow_up: false, pickup_at_ms: at(60), placed_by: null },
+      }),
+      ev(1, 'ItemAdded', { ...anItemAdded().payload, order_id: 'O1', order_item_id: 'D', ...itemFields({ id: 'D', station: 'S2', cook: 2 * M, mode: 'immediate' }), stock_draws: [] }),
+    ]);
+    expect(k.state.lines.D).toMatchObject({ fire_ms: at(20), booked: { start: at(20), end: at(22) } });
+    const s = k.apply([capacity('S2', 2, at(20))]);
+    expect(s.lines.D).toMatchObject({ fire_ms: at(20), booked: { start: at(20), end: at(22) } });
+    expectRebuild(k);
+  });
+
+  it('[03a #186, R3-M-3] an idle FIFO counter: boosting a lone unfired held 2-min drink at +1 fires it +1, lands +3', () => {
+    const k = new Kitchen([{ ...SLOT(1), policy: 'fifo' }]);
+    k.submit('O1', [{ id: 'drink', cook: 2 * M, mode: 'immediate' }], at(0), { pickup: at(60) });
+    expect(k.state.lines.drink!.booked!.end).toBe(at(60));
+    const s = k.apply([boost('O1', at(1))]);
+    expect(s.lines.drink).toMatchObject({ fire_ms: at(1), booked: { start: at(1), end: at(3) } });
+    expectRebuild(k);
   });
 });

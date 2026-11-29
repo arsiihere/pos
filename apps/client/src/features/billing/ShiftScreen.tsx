@@ -3,6 +3,7 @@ import { defaultBillingSettings } from '@pos/events';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
+import { navigate } from '../../app/router';
 import { fill, type MessageKey } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
 import { Ico } from '../alerts/ui';
@@ -24,13 +25,18 @@ import './styles';
 // sends no cash sum and no expected before the count), petty and open advances, then the blind count. Count and close
 // (§6.17) reveals expected and variance; Close without counting (§6.18, `skip-blind-count`); Count at handover (§6.19,
 // drawer shifts; the shift stays open). Task 40: Petty cash (record) and Settle on an open advance (PettySheets).
+// ⚠️ 05 v1.0.40 (owner 2026-11-29 DESK-QA): DG-13 (B15) Count and close asks "Close shift with Rs X counted?" first;
+// DG-7 (D-3, B16) Hand over picks who takes over (the sign-in roster, not the shift's own person) and asks "Hand over
+// to {name} with Rs X counted?" — the giver's shift closes (a shortage over the threshold goes for sign-off) and the
+// receiver's drawer shift opens. 02b v1.0.35 DO-2: after Switch user the screen reads the signed-in person's shift.
 
 
 type Step = { name: 'count' } | { name: 'handover' } | { name: 'skip' } | { name: 'skipped'; cancelled: number } | { name: 'counted'; r: CountShiftResult } | { name: 'handed'; r: HandoverCountResult };
 
 const QUICK_MAJOR = [0, 5_000, 10_000] as const;
 
-export function ShiftScreen({ shiftId }: { shiftId?: string }) {
+/** ⚠️ 02b v1.0.30 QK-9: `back` — the screen whose prompt opened this one (e.g. `/takeaway`); after Open shift it returns there */
+export function ShiftScreen({ shiftId, back }: { shiftId?: string; back?: string }) {
   const shell = useShell();
   const api = useMemo(() => billingApi(shell.api), [shell.api]);
   // primitives only: the store read must be stable between renders
@@ -66,6 +72,18 @@ export function ShiftScreen({ shiftId }: { shiftId?: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+  // ⚠️ 02b v1.0.35 DO-2: after Switch user my shift is the new person's — never the previous person's
+  const meId = shell.me?.staff_id ?? null;
+  const lastMe = useRef(meId);
+  useEffect(() => {
+    if (lastMe.current === meId) return;
+    lastMe.current = meId;
+    if (shiftId !== undefined) return;
+    known.current = null;
+    setShift(null);
+    setStep({ name: 'count' });
+    void load();
+  }, [meId, shiftId, load]);
   // a petty entry approved elsewhere, a settle on another device, a reconnect: read again (the hub's own view)
   useLiveRefetch(shell.live, () => void load(), SHIFT_FRAMES);
   const [petty, setPetty] = useState<{ name: 'record' } | { name: 'settle'; advance: ShiftPetty } | null>(null);
@@ -77,6 +95,7 @@ export function ShiftScreen({ shiftId }: { shiftId?: string }) {
         exponent={exponent}
         code={code}
         onOpened={(shift_id) => {
+          if (back !== undefined) return navigate(back);
           setStep({ name: 'count' });
           known.current = shift_id;
           setNone(false);
@@ -137,14 +156,17 @@ export function ShiftScreen({ shiftId }: { shiftId?: string }) {
         handover={step.name === 'handover'}
         exponent={exponent}
         code={code}
+        money={money}
+        giverName={shift.staff_name}
         isDrawer={shift.is_drawer}
         canSkip={shell.permissions.allowed('skip-blind-count')}
         onHandover={() => setStep({ name: 'handover' })}
         onSkip={() => setStep({ name: 'skip' })}
         onCancel={() => setStep({ name: 'count' })}
-        onCount={async (counted_minor) => {
+        onCount={async (counted_minor, to_staff_id) => {
           if (step.name === 'handover') {
-            const answer = await api.handoverCount({ shift_id: shift.shift_id, counted_minor });
+            if (to_staff_id === null) return t('billing.shift.pick_receiver');
+            const answer = await api.handoverCount({ shift_id: shift.shift_id, counted_minor, to_staff_id });
             if (!answer.ok) return refused(answer.error);
             setStep({ name: 'handed', r: answer.data });
           } else {
@@ -529,41 +551,80 @@ function Step({ n, text, small, done }: { n?: number; text: string; small?: stri
   );
 }
 
-function CountBox(p: {
+export function CountBox(p: {
   handover: boolean;
   exponent: number;
   code: string;
+  money: (minor: number) => string;
+  /** the shift's own person: never offered as the receiver (DG-7) */
+  giverName: string | null;
   isDrawer: boolean;
   canSkip: boolean;
   onHandover: () => void;
   onSkip: () => void;
   onCancel: () => void;
-  onCount: (counted_minor: number) => Promise<string | null>;
+  onCount: (counted_minor: number, to_staff_id: string | null) => Promise<string | null>;
 }) {
   const shell = useShell();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // DG-13 / DG-7: the confirm step, then the command
+  const [confirming, setConfirming] = useState(false);
+  // DG-7: who takes over — the sign-in roster without the shift's own person and without me
+  const [people, setPeople] = useState<Array<{ staff_id: string; display_name: string }> | null>(null);
+  const [to, setTo] = useState<string | null>(null);
   useEffect(() => {
     setText('');
     setErr(null);
+    setConfirming(false);
+    setTo(null);
   }, [p.handover]);
+  useEffect(() => {
+    if (!p.handover || people !== null) return;
+    void shell.api.roster().then((r) => setPeople(r.ok ? r.data.staff : []));
+  }, [p.handover, people, shell.api]);
+  const receivers = (people ?? []).filter((x) => x.staff_id !== shell.me?.staff_id && x.display_name !== p.giverName);
   const counted = parseCount(text, p.exponent);
-  const ready = counted !== null && shell.online && !busy;
+  const ready = counted !== null && shell.online && !busy && (!p.handover || to !== null);
+  const toName = receivers.find((x) => x.staff_id === to)?.display_name ?? '';
   const submit = async () => {
     if (!ready) return;
     setBusy(true);
     setErr(null);
-    const e = await p.onCount(counted);
+    const e = await p.onCount(counted, to);
     setBusy(false);
+    setConfirming(false);
     setErr(e);
   };
   const primary = (label: MessageKey, block: boolean) => (
-    <button type="button" className={block ? 'btn btn--primary b5-add btn--block' : 'btn btn--primary'} aria-disabled={!ready} onClick={() => void submit()}>
+    <button
+      type="button"
+      className={block ? 'btn btn--primary b5-add btn--block' : 'btn btn--primary'}
+      aria-disabled={!ready}
+      onClick={() => {
+        if (ready) setConfirming(true);
+      }}
+    >
       {block && <BIco name="check" />}
       {t(label)}
     </button>
   );
+  if (confirming && counted !== null)
+    return (
+      <div className="b5-countbox" role="alertdialog" aria-label={t(p.handover ? 'billing.shift.handover_title' : 'billing.shift.count_title')}>
+        <Step text={p.handover ? fill(t('billing.shift.confirm_handover'), { name: toName, amount: p.money(counted) }) : fill(t('billing.shift.confirm_close'), { amount: p.money(counted) })} />
+        {err !== null && <Msg text={err} />}
+        <div className="b5-acts">
+          <button type="button" className="btn" onClick={() => setConfirming(false)}>
+            {t('billing.shift.confirm_back')}
+          </button>
+          <button type="button" className="btn btn--primary" aria-disabled={busy || !shell.online} onClick={() => void submit()}>
+            {t(p.handover ? 'billing.shift.confirm_handover_yes' : 'billing.shift.confirm_close_yes')}
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="b5-countbox">
       <Step text={t(p.handover ? 'billing.shift.handover_title' : 'billing.shift.count_title')} />
@@ -572,6 +633,18 @@ function CountBox(p: {
         <span>{t(p.handover ? 'billing.shift.handover_note' : 'billing.shift.blind')}</span>
       </div>
       <AmountField label={t(p.handover ? 'billing.shift.counted_now' : 'billing.shift.counted')} value={text} onChange={setText} code={p.code} />
+      {p.handover && (
+        <div className="b5-sec">
+          <h3>{t('billing.shift.handover_to')}</h3>
+          <div className="b5-chips c4">
+            {receivers.map((x) => (
+              <button key={x.staff_id} type="button" className="b5-chip" aria-pressed={to === x.staff_id} onClick={() => setTo(x.staff_id)}>
+                {x.display_name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {err !== null && <Msg text={err} />}
       {!shell.online && err === null && <Msg text={t('tables.toast.needs_hub')} />}
       {p.handover ? (
@@ -709,9 +782,19 @@ function HandoverResult({ shift, r, threshold, money, onBack }: { shift: ShiftVi
   return (
     <div className="b5-card b5-stack">
       <Step done text={t('billing.shift.handed')} />
-      <Result expected={r.expected_minor} counted={r.counted_minor} v={r.variance_minor} threshold={threshold} money={money} />
-      {/* §6.19: a handover never raises a sign-off */}
-      {r.variance_minor !== 0 && <p className="b5-note">{v.over ? t('billing.shift.nothing_sent') : fill(t('billing.shift.within'), { threshold: money(threshold) })}</p>}
+      <Result expected={r.expected_minor} counted={r.counted_minor} v={r.variance_minor} threshold={threshold} money={money} signOff={r.sign_off !== null} />
+      {/* ⚠️ 05 v1.0.40 DG-7 (B16): a handover shortage over the threshold goes for sign-off, as a close */}
+      {r.sign_off !== null ? (
+        <div className="b5-wait c-info" role="status">
+          <BIco name="clock" />
+          <div>
+            <b>{t('billing.shift.signoff')}</b>
+            <span>{v.text}</span>
+          </div>
+        </div>
+      ) : (
+        r.variance_minor !== 0 && <p className="b5-note">{v.over ? t('billing.shift.nothing_sent') : fill(t('billing.shift.within'), { threshold: money(threshold) })}</p>
+      )}
       {shift.handovers.length > 0 && (
         <>
           <h3>{t('billing.shift.handovers')}</h3>

@@ -34,6 +34,7 @@ const DEFAULTS = {
   served_estimate_ms: null,
   ready_window_ms: 60_000,
   kds_offline_ms: 30_000,
+  takeaway_slip_on_send: true,
   show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §5.2a PT-1 (STAB-5)
   max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §5.2a MD-2 (STAB-7)
 };
@@ -63,7 +64,7 @@ const RANGES: Array<[string, number, number]> = [
   // ⚠️ 01a v2.7.5 MD-2 / 01b v1.10.3 §6.10 (STAB-7; re-review F-1): the 0017 CHECK.
   ['max_delay_default_ms', 60_000, 1_800_000],
 ];
-const BRANCH_SETTINGS = { tax_enabled: false, day_stale_after_hours: 16, day_min_gap_hours: 4 };
+const BRANCH_SETTINGS = { tax_enabled: false, day_stale_after_hours: 16, day_min_gap_hours: 4, business_day_end_local_ms: 14_400_000 };
 describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b v1.5 §6.10, B-6; 01a v2.1 A-12)', () => {
   let cloud: TestCloud;
   let f: RestaurantFixture;
@@ -115,6 +116,116 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
     expect(Object.keys(branch).sort()).toEqual(
       ['branch_id', 'name', 'status', 'hub_last_seen_at', 'hub_synced_at', 'version', ...Object.keys(BRANCH_SETTINGS), ...Object.keys(DEFAULTS)].sort(),
     );
+  });
+
+  it('[01b v1.12 #116, 01a #217] saves the slip switch, publishes it, and treats a repeat as a no-op', async () => {
+    const initial = await branchOf();
+    expect(initial.takeaway_slip_on_send).toBe(true);
+    const config = await configVersion();
+    const [branchId] = f.branches;
+    const otherConfig = await configVersion(f.branches[1]);
+    const directory = (await cloud.pool.query<{ directory_version: string }>(
+      'SELECT directory_version FROM tenants WHERE tenant_id = $1', [f.tenantId],
+    )).rows[0]!.directory_version;
+    const changed = await patchSettings({ expected_version: initial.version, takeaway_slip_on_send: false });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect(counter.count).toBe(7);
+    const stored = await branchOf();
+    expect(stored.takeaway_slip_on_send).toBe(false);
+    expect(stored.version).not.toBe(initial.version);
+    expect(changed.json().data.branch).toEqual(stored);
+    expect((await engineRow()).takeaway_slip_on_send).toBe(false);
+    expect(await configVersion()).toBe(config + 1);
+    expect(await configVersion(f.branches[1])).toBe(otherConfig);
+    const audit = await audits();
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      entity_id: branchId,
+      action: 'update',
+      before: { takeaway_slip_on_send: true },
+      after: { takeaway_slip_on_send: false },
+    });
+
+    const repeat = await patchSettings({ expected_version: stored.version, takeaway_slip_on_send: false });
+    expect(repeat.statusCode).toBe(200);
+    expect(counter.count).toBe(3);
+    expect(repeat.json().data.branch.version).toBe(stored.version);
+    for (const invalid of ['no', null]) {
+      const refused = await patchSettings({ expected_version: stored.version, takeaway_slip_on_send: invalid });
+      expect(refused.statusCode).toBe(400);
+      const { error } = refused.json();
+      expect(error.code).toBe('VALIDATION_FAILED');
+      expect(error.details.issues[0]).toMatchObject({ path: 'takeaway_slip_on_send' });
+    }
+    expect(await branchOf()).toEqual(stored);
+    expect(await audits()).toEqual(audit);
+    expect(await configVersion()).toBe(config + 1);
+
+    const synced = await cloud.app.inject({
+      method: 'GET',
+      url: `/v1/sync/config?config_version=${config}&directory_version=${directory}`,
+      headers: { authorization: `Bearer ${f.branchKey}` },
+    });
+    expect(synced.statusCode, synced.body).toBe(200);
+    expect(counter.count).toBeLessThanOrEqual(33);
+    expect(BranchConfigSnapshotSchemaV4.parse(synced.json().data.config.snapshot).engine_settings.takeaway_slip_on_send).toBe(false);
+  });
+
+  it('[01b v1.12 #117, 01a #218] updates the day end with other settings once', async () => {
+    const initial = await branchOf();
+    expect(initial.business_day_end_local_ms).toBe(14_400_000);
+    const config = await configVersion();
+    const settings = { business_day_end_local_ms: 12_600_000, day_stale_after_hours: 18 };
+    const changed = await patchSettings({ expected_version: initial.version, ...settings });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect(counter.count).toBe(7);
+    const stored = await branchOf();
+    expect(stored).toMatchObject(settings);
+    expect(stored.version).not.toBe(initial.version);
+    expect(changed.json().data.branch).toEqual(stored);
+    expect(await configVersion()).toBe(config + 1);
+    const audit = await audits();
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      action: 'update',
+      before: { business_day_end_local_ms: 14_400_000, day_stale_after_hours: 16 },
+      after: settings,
+    });
+    // ⚠️ 01a v2.11 test 218 (L-CLOSE-2): the PATCHed value reaches the hub snapshot's top-level key
+    const synced = await cloud.app.inject({
+      method: 'GET',
+      url: `/v1/sync/config?config_version=${config}&directory_version=0`,
+      headers: { authorization: `Bearer ${f.branchKey}` },
+    });
+    expect(synced.statusCode, synced.body).toBe(200);
+    expect(BranchConfigSnapshotSchemaV4.parse(synced.json().data.config.snapshot).business_day_end_local_ms).toBe(12_600_000);
+    const noop = await patchSettings({ expected_version: stored.version, ...settings });
+    expect(noop.statusCode).toBe(200);
+    expect(counter.count).toBe(3);
+    expect(noop.json().data.branch.version).toBe(stored.version);
+    expect(await audits()).toEqual(audit);
+    expect(await configVersion()).toBe(config + 1);
+  });
+
+  it('[01b v1.12 #117, 01a #218] accepts only whole minutes from 00:00 through 23:59', async () => {
+    for (const end of [0, 86_340_000]) {
+      const response = await patchCurrent({ business_day_end_local_ms: end });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json().data.branch.business_day_end_local_ms).toBe(end);
+    }
+    const before = await branchOf();
+    const config = await configVersion();
+    const audit = await audits();
+    for (const end of [-1, 1.5, 12_600_001, 12_630_000, 86_340_001, 86_399_999, 86_400_000, null]) {
+      const response = await patchSettings({ expected_version: before.version, business_day_end_local_ms: end });
+      expect(response.statusCode, response.body).toBe(400);
+      const { error } = response.json();
+      expect(error.code).toBe('VALIDATION_FAILED');
+      expect(error.details.issues[0]).toMatchObject({ path: 'business_day_end_local_ms' });
+    }
+    expect(await branchOf()).toEqual(before);
+    expect(await configVersion()).toBe(config);
+    expect(await audits()).toEqual(audit);
   });
 
   it('[01b B-6; 03b §4.5 B-2] the fields are exactly engine_settings of BranchConfigSnapshotSchemaV4 (served_estimate_ms, ready_window_ms, kds_offline_ms included)', () => {

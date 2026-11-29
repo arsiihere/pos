@@ -117,6 +117,8 @@ export const ErrorCatalogue = {
   DISCOUNT_PENDING: { status: 409 },
   BUYER_ID_REQUIRED: { status: 409 },
   BILL_TOTAL_CHANGED: { status: 409 },
+  // 05 v1.0.37 §9 (owner 2026-11-28 QA-R2, R2-1)
+  BILL_DUE_CHANGED: { status: 409 },
   BILL_BALANCE_DUE: { status: 409 },
   BILL_PARTLY_PAID: { status: 409 },
   LINE_IN_CLOSED_SPLIT: { status: 409 },
@@ -128,6 +130,10 @@ export const ErrorCatalogue = {
   SHIFT_ALREADY_OPEN: { status: 409 },
   DRAWER_IN_USE: { status: 409 },
   PETTY_ADVANCE_SETTLED: { status: 409 },
+  // 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-11)
+  REMOVE_PAYMENT_PENDING: { status: 409 },
+  TENDER_CONFIRM_REQUIRED: { status: 422 },
+  DISCOUNT_APPROVED: { status: 409 },
   // 05 v1.0.12 §9 (owner R-58)
   SERVICE_CHARGE_NOT_APPLIED: { status: 409 },
   REGISTRATION_CODE_KIND_UNSUPPORTED: { status: 422 },
@@ -160,6 +166,20 @@ export const ErrorCatalogue = {
   LOGIN_LOCKED_OUT: { status: 429 },
   INTERNAL_ERROR: { status: 500 },
   SERVICE_UNAVAILABLE: { status: 503 },
+  // 02b v1.0.25 §9
+  PICKUP_TIME_INVALID: { status: 422 },
+  // 00 HPA v1.13 §9
+  DISPLAY_NOT_ENABLED: { status: 403 },
+  TRACKING_LINK_INVALID: { status: 404 },
+  RATE_LIMITED: { status: 429 },
+  // 03c v1.0.16 §9
+  TAKEAWAY_SLIP_NOT_ALLOWED: { status: 409 },
+  // 01a v2.11 §9
+  SHORT_CODE_IN_USE: { status: 409 },
+  // 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, D-1; DG-1, DG-3, DG-4)
+  PETTY_ADVANCE_SELF: { status: 422 },
+  PETTY_ADVANCE_CAP: { status: 422 },
+  PETTY_SETTLE_PENDING: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

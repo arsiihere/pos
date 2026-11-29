@@ -1,6 +1,6 @@
 import type { LineDetail } from '@pos/domain';
 import { KdsStationBody, type WsServerMessage } from '@pos/events';
-import type { PassSnapshot, PassStore, PointLine, PointOrder, PointStation, PointViewBody, ServeFields } from './contracts';
+import type { PassSnapshot, PassStore, PointLine, PointOrder, PointOrderMeta, PointStation, PointViewBody, ServeFields } from './contracts';
 
 // 03b v1.0.8 §3.4, §3.6, §6.15–§6.17 (P1): the Pass store of the point this tablet belongs to.
 // - `catch_up` (every (re)connect) replaces everything from `point_view`; `seen_at` is emptied (catch-up orders carry
@@ -20,11 +20,22 @@ import type { PassSnapshot, PassStore, PointLine, PointOrder, PointStation, Poin
 // - §3.6: `station_takeover` opens / closes a takeover section (and the station's `dark`); `station_notice` `output`
 //   keeps the section's `has_printer`, `archived` is kept per station (§3.10). Takeover rows themselves are drawn
 //   from the section's own KDS store (P4), which reads the same frames.
+// - ⚠️ 03b v1.0.16 §6.15, §6.16 (run 3 R3-B-1, R3-M-5, R3-M-9): an order's metadata (pickup time, boost, whole-order
+//   pickup readiness, station-less lines, the R8 pair) comes with the catch-up and, when it changed, in
+//   `point_lines.orders` (possibly with no lines), applied after the frame's lines; it replaces the order's prior
+//   metadata. Metadata for an order this point does not hold yet waits for its first line (dropped on catch-up).
+// - ⚠️ 02b-TK L-CLIENT-2 item 1 (03b v1.0.16 §3.10 D7, §6.16 (run 3 R3-M-1)): `point_view_refresh { as_of_seq, view }`
+//   after a config apply that moved Pass work replaces the cards, stations and takeovers from `view` as a catch-up's
+//   point_view does and resets the held ids; an `event` with seq <= as_of_seq (the refreshed commit's own) changes
+//   nothing, newer ones apply. This tablet's own claims (Q-55) and the live Ready alert ids stay for the orders still
+//   shown. `view: null` = this point was retired: no view and `retired` until the next catch-up.
 
 /** What P2–P5 render: the contract snapshot plus the §3.10 archived notices since the last catch-up. */
 export interface PassView extends PassSnapshot {
   /** station_id → open_lines of a `station_notice { kind: 'archived' }` */
   archived: ReadonlyMap<string, number>;
+  /** ⚠️ 03b v1.0.16 §6.16 (R3-M-1): a `point_view_refresh { view: null }` retired this tablet's point (until the next catch-up) */
+  retired: boolean;
 }
 
 export interface PassStoreImpl extends PassStore {
@@ -42,7 +53,8 @@ export interface PassStoreImpl extends PassStore {
   claimHandover(handover_id: string, staff_id: string): void;
 }
 
-const EMPTY: PassView = { view: null, takeovers: new Map(), seen_at: new Map(), archived: new Map() };
+const EMPTY: PassView = { view: null, takeovers: new Map(), seen_at: new Map(), archived: new Map(), retired: false };
+const RETIRED: PassView = { ...EMPTY, retired: true };
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null);
@@ -59,6 +71,18 @@ function readView(v: unknown): PointViewBody | null {
     return p.success ? [p.data] : [];
   }) : [];
   return { point_id: v['point_id'], stations, orders, takeovers };
+}
+
+/** §6.16: the metadata fields of a `point_lines.orders[]` entry (the order's prior metadata is replaced) */
+function metaFields(m: PointOrderMeta): Omit<PointOrderMeta, 'order_id'> {
+  return {
+    pickup_at_ms: m.pickup_at_ms,
+    boosted: m.boosted,
+    pickup_readiness: m.pickup_readiness,
+    no_station_lines: m.no_station_lines,
+    bag_ready_since: m.bag_ready_since,
+    bag_ready_window_ms: m.bag_ready_window_ms,
+  };
 }
 
 function serveOf(l: ServeFields): ServeFields {
@@ -89,18 +113,26 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
    * before the last re-send, compared by the next removal / void of that line, then forgotten.
    */
   let unitsBefore = new Map<string, number>();
+  /** §6.16: metadata of an order not on a card yet (its first line comes later) */
+  let metaPending = new Map<string, PointOrderMeta>();
+  /** §6.16 (R3-M-1): the last refresh's as_of_seq (events through it are superseded); a retired point (view null) */
+  let supersededThrough = Number.NEGATIVE_INFINITY;
+  let retired = false;
   let snap: PassView = EMPTY;
   const listeners = new Set<() => void>();
 
   function changed(): void {
     snap =
       point === null
-        ? EMPTY
+        ? retired
+          ? RETIRED
+          : EMPTY
         : {
             view: { point_id: point, stations: [...stations], orders: [...orders], takeovers: [...takeovers.values()] },
             takeovers: new Map(takeovers),
             seen_at: new Map(seen),
             archived: new Map(archived),
+            retired: false,
           };
     for (const fn of [...listeners]) fn();
   }
@@ -154,12 +186,15 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
 
   function catchUp(state: Record<string, unknown>): boolean {
     const v = readView(state['point_view']);
-    const had = point !== null;
+    const had = point !== null || retired;
+    retired = false;
+    supersededThrough = Number.NEGATIVE_INFINITY;
     seen = new Map();
     archived = new Map();
     readyAlert = new Map();
     unitsBefore = new Map();
     handOrders = new Map();
+    metaPending = new Map();
     if (v === null) {
       point = null;
       stations = [];
@@ -171,6 +206,39 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
     stations = v.stations;
     orders = v.orders;
     takeovers = new Map(v.takeovers.map((b) => [b.station_id, b]));
+    return true;
+  }
+
+  /** §6.16 (R3-M-1): the refreshed view replaces the store; null retires the point. A malformed view is ignored. */
+  function refresh(frame: Extract<WsServerMessage, { type: 'point_view_refresh' }>): boolean {
+    const v = frame.view === null ? null : readView(frame.view);
+    if (frame.view !== null && v === null) return false;
+    supersededThrough = Math.max(supersededThrough, frame.as_of_seq);
+    unitsBefore = new Map();
+    metaPending = new Map();
+    archived = new Map();
+    if (v === null) {
+      const had = point !== null || !retired;
+      point = null;
+      retired = true;
+      stations = [];
+      orders = [];
+      takeovers = new Map();
+      seen = new Map();
+      readyAlert = new Map();
+      handOrders = new Map();
+      return had;
+    }
+    retired = false;
+    point = v.point_id;
+    stations = v.stations;
+    orders = v.orders;
+    takeovers = new Map(v.takeovers.map((b) => [b.station_id, b]));
+    // the view carries the hub's placed_at and ready.at; this tablet's live Ready alert ids stay for the orders shown
+    const kept = new Set(orders.map((o) => o.order_id));
+    seen = new Map();
+    readyAlert = new Map([...readyAlert].filter(([id]) => kept.has(id)));
+    handOrders = new Map([...handOrders].filter(([, id]) => kept.has(id)));
     return true;
   }
 
@@ -204,8 +272,18 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
       } else {
         const at = deps.now();
         seen.set(d.order_id, at);
-        orders = [...orders, { order_id: d.order_id, identifier: d.identifier, placed_at: at, lines: [fresh], ready: null }];
+        const pending = metaPending.get(d.order_id);
+        metaPending.delete(d.order_id);
+        orders = [...orders, { order_id: d.order_id, identifier: d.identifier, placed_at: at, lines: [fresh], ready: null, ...(pending === undefined ? {} : metaFields(pending)) }];
       }
+    }
+    for (const m of frame.orders ?? []) {
+      if (!orders.some((o) => o.order_id === m.order_id)) {
+        metaPending.set(m.order_id, m);
+        continue;
+      }
+      hit = true;
+      orders = orders.map((o) => (o.order_id === m.order_id ? { ...o, ...metaFields(m) } : o));
     }
     return hit;
   }
@@ -254,6 +332,15 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
         return updateLines(new Set(ids(p['order_item_ids'])), (l) => (l.priority != null || l.stage !== 'added' ? l : { ...l, priority: { minutes_late: null } }));
       case 'ItemsReleased':
         return updateLines(new Set([...ids(p['released']), ...ids(p['expedite'])]), (l) => ({ ...l, serve_mode: 'immediate' }));
+      case 'PassBagReadyChanged': {
+        // ⚠️ 03b v1.0.16 §6.22 (R3-M-9): the order's R8 epoch starts (`ready`) or clears (null), whatever point
+        const order_id = str(p['order_id']);
+        if (order_id === null || !orders.some((o) => o.order_id === order_id)) return false;
+        const r = isObj(p['ready']) ? p['ready'] : null;
+        const pair = { bag_ready_since: r === null ? null : int(r['bag_ready_since']), bag_ready_window_ms: r === null ? null : int(r['bag_ready_window_ms']) };
+        orders = orders.map((o) => (o.order_id === order_id ? { ...o, ...pair } : o));
+        return true;
+      }
       case 'LanesSet': {
         const station_id = str(p['station_id']);
         const lanes_on = int(p['lanes_on']);
@@ -303,7 +390,11 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
       case 'catch_up':
         return catchUp(frame.state);
       case 'event':
+        // §6.16 (R3-M-1): the refreshed commit's own events are already in the refreshed view
+        if (frame.seq <= supersededThrough) return false;
         return onEvent(frame.event.event_type, frame.event.payload);
+      case 'point_view_refresh':
+        return refresh(frame);
       case 'point_lines':
         return onPointLines(frame);
       case 'station_takeover': {

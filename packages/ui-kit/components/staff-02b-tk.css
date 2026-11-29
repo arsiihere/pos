@@ -1,0 +1,773 @@
+/* 02b-TK takeaway client (batch C2): the queue rail, the token view drawer, the hand-over Undo toast and the held
+   drawer rows, ported from docs/design/handoff/02b-tk/design/pulse-tk.css (the hand-off's frame-only rules - .fr,
+   body resets, absolute frame positions - are left out or made fixed). Tokens only from tokens.css; every class is
+   `tk-`. Loaded by the staff entry after staff-02-additions.css. */
+
+/* ---------- buttons, chips (the ONE badge style), counts ---------- */
+.tk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; padding: 0 20px; border-radius: var(--radius-md);
+  border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 17px; white-space: nowrap; }
+.tk-btn--primary { background: var(--action); color: var(--on-action); border-color: var(--action-edge); box-shadow: 0 3px 0 var(--action-edge); }
+.tk-btn--ok { background: var(--ok-fill); color: #fff; border-color: var(--ok); box-shadow: 0 3px 0 var(--ok); }
+.tk-btn--danger { background: var(--danger-fill); color: #fff; border-color: var(--danger); }
+.tk-btn--quiet { background: transparent; border-color: transparent; color: var(--ink-muted); }
+.tk-btn--chrome { background: var(--chrome-raise); color: var(--on-chrome); border-color: transparent; }
+.tk-btn--lg { min-height: 64px; font-size: 19px; }
+.tk-btn--xl { min-height: 72px; font-size: 21px; border-radius: var(--radius-lg); }
+.tk-btn--block { width: 100%; }
+.tk-btn[aria-disabled="true"] { opacity: .45; box-shadow: none; }
+.tk-btn small { font-weight: 600; opacity: .8; font-size: 15px; }
+.tk-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 6px; font: 700 13px/1 var(--font-mono);
+  background: color-mix(in oklab, currentColor 14%, transparent); border: 1px solid color-mix(in oklab, currentColor 28%, transparent); }
+
+.tk-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); font-weight: 700; font-size: 15px; white-space: nowrap;
+  background: var(--surface-sunken); color: var(--ink-muted); }
+.tk-chip .ico { width: 17px; height: 17px; }
+.tk-chip--ok { background: var(--ok-tint); color: var(--ok); }
+.tk-chip--warn { background: var(--warn-tint); color: var(--warn); }
+.tk-chip--danger { background: var(--danger-tint); color: var(--danger); }
+.tk-chip--info { background: var(--info-tint); color: var(--info); }
+.tk-chip--brand { background: var(--accent-tint); color: var(--accent-ink); }
+.tk-chip--solid-ok { background: var(--ok-fill); color: #fff; }
+.tk-chip--solid-danger { background: var(--danger-fill); color: #fff; }
+.tk-chip--lg { height: 36px; font-size: 16px; padding: 0 14px; }
+.tk-count { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--danger-fill); color: #fff; font: 800 14px/1 var(--font-sans); }
+
+
+/* ---------- queue rail ---------- */
+.tk-q__top { padding: 14px 14px 8px; display: flex; flex-direction: column; gap: 10px; }
+.tk-search { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink-muted); font-size: 17px; }
+.tk-search.is-focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); color: var(--ink); }
+.tk-search .tk-kbd { margin-inline-start: auto; color: var(--ink-faint); }
+.tk-q__scroll > *, .tk-lines > *, .tk-drawer__b > *, .tk-sheet__b > * { flex: none; }
+.tk-q__scroll { flex: 1 1 auto; overflow: hidden; padding: 0 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+.tk-sec { display: flex; align-items: center; gap: 10px; padding: 12px 2px 4px; font-weight: 800; font-size: 15px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+[dir="rtl"] .tk-sec { text-transform: none; letter-spacing: 0; font-size: 16px; }
+.tk-sec .tk-chip { height: 26px; font-size: 14px; }
+.tk-sec__end { margin-inline-start: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.tk-ready { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tk-rt { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; min-height: 118px; border-radius: var(--radius-md); background: var(--ok-tint); border: 2px solid var(--ok-fill); text-align: start; }
+.tk-rt .tok { font: 800 44px/1 var(--font-display); color: var(--ok); align-self: flex-start; display: block; }
+.tk-rt__who { font-weight: 700; font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-rt__act { margin-top: auto; display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; color: var(--ok); }
+.tk-rt .tk-chip { position: absolute; top: 10px; inset-inline-end: 10px; }
+.tk-rt--due { background: var(--surface-raised); border-color: var(--danger-fill); }
+.tk-rt--due .tk-rt__act { color: var(--danger); }
+.tk-rt--late { background: var(--warn-tint); border-color: var(--warn-fill); }
+.tk-rt--late .tok { color: var(--warn); }
+.tk-rt--late .tk-rt__act { color: var(--warn); }
+.tk-rt--part { background: var(--surface-raised); border-style: dashed; }
+.tk-rt.is-sel { outline: 4px solid var(--focus); outline-offset: 2px; }
+.tk-qr { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1.5px solid var(--line); text-align: start; width: 100%; }
+.tk-qr.is-sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.tk-qr--q { border-style: dashed; }
+.tk-tok { flex: none; min-width: 64px; height: 56px; padding: 0 8px; border-radius: 12px; background: var(--action); color: var(--on-action); display: grid; place-items: center; font: 800 30px/1 var(--font-display); }
+.tk-tok--sm { min-width: 52px; height: 44px; font-size: 24px; }
+.tk-tok--phone { background: var(--info-tint); color: var(--info); font-size: 15px; font-family: var(--font-sans); }
+.tk-tok--q { background: var(--surface-sunken); color: var(--ink-faint); }
+.tk-qr__m { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tk-qr__m b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-qr__m small { font-size: 15px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-qr__r { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.tk-qr__r .time { font: 800 19px/1 var(--font-sans); }
+.tk-qr__r small { font-size: 14px; color: var(--ink-muted); }
+.tk-q__foot { flex: none; display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); background: var(--surface-soft); }
+.tk-q__foot .tk-btn { flex: 1; }
+.tk-q--compact .tk-rt { min-height: 88px; }
+.tk-q--compact .tk-rt .tok { font-size: 36px; }
+.tk-q--compact .tk-qr { min-height: 60px; }
+.tk-q--compact .tk-tok { height: 44px; min-width: 56px; font-size: 24px; }
+
+/* ---------- empty (the ONE empty style) ---------- */
+.tk-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px 24px; text-align: center; color: var(--ink-muted); }
+.tk-empty__ic { width: 88px; height: 88px; border-radius: 50%; background: var(--surface-sunken); color: var(--ink-faint); display: grid; place-items: center; }
+.tk-empty__ic .ico { width: 40px; height: 40px; }
+.tk-empty b { font: 800 22px/1.2 var(--font-display); color: var(--ink); }
+[dir="rtl"] .tk-empty b { font-family: var(--font-urdu); line-height: 1.7; }
+.tk-empty p { margin: 0; font-size: 16px; max-width: 360px; }
+
+/* ---------- toast, drawer, token view ---------- */
+.tk-toast { position: fixed; z-index: 40; display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; border-radius: var(--radius-lg); background: var(--ink); color: #fff; box-shadow: var(--shadow-pop); font-size: 17px; font-weight: 700; }
+.tk-toast--ok { background: var(--ok); }
+.tk-toast .tk-btn { min-height: 48px; background: rgb(255 255 255 / .14); border-color: transparent; color: #fff; }
+.tk-toast__tok { font: 800 40px/1 var(--font-display); padding: 0 10px; border-inline-end: 2px solid rgb(255 255 255 / .3); }
+.tk-drawer { position: fixed; z-index: 30; top: 0; bottom: 0; inset-inline-end: 0; width: 720px; background: var(--surface-raised); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; }
+.tk-drawer__h { flex: none; display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.tk-drawer__h h2 { margin: 0; font: 800 26px/1.15 var(--font-display); }
+[dir="rtl"] .tk-drawer__h h2 { font-family: var(--font-urdu); line-height: 1.6; }
+.tk-drawer__b { flex: 1 1 auto; overflow: hidden; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.tk-drawer__f { flex: none; padding: 14px 20px 18px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.tk-x { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--surface-sunken); display: grid; place-items: center; margin-inline-start: auto; }
+.tk-tv__tok { min-width: 120px; height: 100px; padding: 0 16px; border-radius: 20px; background: var(--action); color: var(--on-action); display: grid; place-items: center; font: 800 64px/1 var(--font-display); }
+.tk-tv__who b { display: block; font: 800 26px/1.15 var(--font-display); }
+[dir="rtl"] .tk-tv__who b { font-family: var(--font-urdu); line-height: 1.6; }
+.tk-tv__who small { display: block; font-size: 16px; color: var(--ink-muted); }
+.tk-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tk-fact { padding: 10px 12px; border-radius: 14px; background: var(--surface-soft); border: 1px solid var(--line); }
+.tk-fact small { display: block; font-size: 14px; font-weight: 700; color: var(--ink-muted); }
+.tk-fact b { font: 800 22px/1.2 var(--font-sans); }
+.tk-fact--due { background: var(--danger-tint); border-color: transparent; }
+.tk-fact--due b { color: var(--danger); }
+.tk-fact--paid { background: var(--ok-tint); border-color: transparent; }
+.tk-fact--paid b { color: var(--ok); }
+.tk-il { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface-raised); }
+.tk-il__q { font: 800 20px/1 var(--font-sans); min-width: 40px; color: var(--accent-ink); }
+.tk-il__n { flex: 1; min-width: 0; }
+.tk-il__n b { display: block; font-size: 18px; }
+.tk-il__n small { display: block; font-size: 15px; color: var(--ink-muted); }
+.tk-il--done { background: var(--surface-soft); }
+.tk-il--done .tk-il__n b { color: var(--ink-muted); }
+.tk-il.is-sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.tk-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tk-grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+
+/* ---------- tablet ready strip ---------- */
+.tk-rstrip { display: flex; gap: 8px; align-items: stretch; }
+.tk-rstrip .tk-rt { min-height: 84px; flex: 1 1 0; min-width: 0; padding: 8px 10px; }
+.tk-rstrip .tk-rt__who { display: none; }
+/* 02b-tk R2 (frames ReadyTiles, HomeTablet): a Due tile shows the amount owed, the strip's too */
+.tk-rt .tk-rt__who .money { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; white-space: nowrap; }
+.tk-rstrip .tk-rt--due .tk-rt__who { display: block; font-size: 14px; }
+.tk-rstrip .tk-rt__act { font-size: 14px; }
+.tk-rstrip .tk-rt .tok { font-size: 34px; }
+.tk-rstrip .tk-rt .tk-chip { height: 26px; font-size: 13px; padding: 0 8px; }
+.tk-rstrip__q { flex: 1.2 1 0; min-width: 0; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 800; font-size: 17px; }
+.tk-rstrip__q small { font-weight: 600; color: var(--ink-muted); font-size: 14px; }
+
+/* ---------- in the app (not in the hand-off): placement of the rail, drawer, toast ---------- */
+/* the kiosk's takeaway order screen: queue rail | menu | cart (CHANGES §1) */
+.osc--tk > .tk-q { align-self: stretch; }
+.tk-q__scroll { overflow-y: auto; }
+.tk-q--tab { width: auto; border: 0; background: transparent; }
+/* a ready tile: the open area and its one action are two buttons (the tile itself is the frame's .tk-rt) */
+.tk-rt__open { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; padding: 0; border: 0; background: transparent; text-align: start; min-width: 0; }
+button.tk-rt__act { min-height: 44px; padding: 0; border: 0; background: transparent; text-align: start; }
+.tk-mid { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tk-rstrip { padding: 12px 18px 0; }
+.tk-search input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); outline: none; }
+.tk-scrim--fixed { position: fixed; inset: 0; z-index: 25; background: var(--scrim); border: 0; padding: 0; }
+.tk-drawer { max-width: 100vw; }
+.tk-drawer__b { overflow-y: auto; }
+.tk-toast--bottom { inset-inline-start: 50%; bottom: 24px; transform: translateX(-50%); }
+[dir="rtl"] .tk-toast--bottom { transform: translateX(50%); }
+.tk-banner { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 20px; font-weight: 700; font-size: 17px; background: var(--info-tint); color: var(--info); }
+.tk-banner .tk-btn { min-height: 44px; margin-inline-start: auto; }
+.tk-msg { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--warn-tint); color: var(--warn); font-weight: 700; }
+.tk-msg--danger { background: var(--danger-tint); color: var(--danger); }
+.tk-il__acts { display: flex; gap: 8px; flex: none; }
+.tk-hint { font-size: 15px; color: var(--ink-muted); }
+@media (max-width: 760px) {
+  .tk-drawer { width: 100vw; }
+  .tk-facts { grid-template-columns: 1fr 1fr; }
+  .tk-grid3 { grid-template-columns: 1fr 1fr; }
+}
+
+/* ---------- batch C3: the pay panel over the cart (frames PayCash, PayCashShort, PayCard, PayDone, PayError) ---------- */
+.tk-paypanel { position: absolute; inset: 0; z-index: 22; background: var(--surface-raised); display: flex; flex-direction: column; }
+.tk-pay__h { flex: none; padding: 16px 16px 12px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; }
+.tk-pay__h .tk-tok { height: 60px; min-width: 72px; font-size: 32px; }
+.tk-pay__due { padding: 14px 16px; display: flex; align-items: baseline; gap: 12px; }
+.tk-pay__due span { font-size: 17px; font-weight: 700; color: var(--ink-muted); }
+.tk-pay__due .money { margin-inline-start: auto; font: 800 48px/1 var(--font-sans); color: var(--ink); }
+.tk-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 16px; }
+.tk-mode { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; border-radius: 16px; border: 2px solid var(--control-edge); background: var(--surface-soft); font-weight: 800; font-size: 17px; }
+.tk-mode.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+.tk-notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 16px; }
+.tk-notes button { min-height: 64px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font: 800 20px/1 var(--font-sans); }
+.tk-notes button.is-sel { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-ink); }
+.tk-notes button small { display: block; font: 700 13px/1.4 var(--font-sans); color: var(--ink-muted); }
+.tk-change { margin: 0 16px; padding: 14px 16px; border-radius: 16px; background: var(--ok-tint); display: flex; align-items: center; gap: 12px; }
+.tk-change span { font-weight: 800; font-size: 18px; color: var(--ok); }
+.tk-change .money { margin-inline-start: auto; font: 800 44px/1 var(--font-sans); color: var(--ok); }
+.tk-change--short { background: var(--danger-tint); }
+.tk-change--short span, .tk-change--short .money { color: var(--danger); }
+.tk-tendered { margin: 10px 16px 10px; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; border-radius: 14px; border: 2px solid var(--accent); background: var(--surface-raised); }
+.tk-tendered span { font-weight: 700; color: var(--ink-muted); }
+.tk-tendered .money { margin-inline-start: auto; font: 800 30px/1 var(--font-sans); }
+.tk-qrbox { margin: 14px 16px 0; padding: 18px; border-radius: 20px; background: var(--surface-soft); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.tk-field { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.tk-field > span { font-size: 14px; font-weight: 700; color: var(--ink-muted); }
+.tk-input { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-size: 18px; font-weight: 600; min-width: 0; }
+.tk-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); outline: none; }
+.tk-foot { flex: none; border-top: 1px solid var(--line); padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-raised); }
+.tk-acts { display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px; }
+/* in the app (not in the hand-off): the panel's parts and states */
+.osc--tk > .cart { position: relative; }
+.tk-paypanel--fixed { position: fixed; z-index: 31; }
+.tk-pay__t { font-size: 20px; }
+.tk-pay__b { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: 12px; }
+.tk-pay__b > * { flex: none; }
+.tk-pay__pad { margin: 14px 16px 0; }
+.tk-pay__sec { padding: 14px 16px 4px; }
+.tk-tendered input { margin-inline-start: auto; min-width: 0; width: 60%; border: 0; background: transparent; text-align: end; font: 800 30px/1 var(--font-sans); color: var(--ink); outline: none; }
+.tk-change--block { margin: 0; width: 100%; }
+.tk-qrbox--start { align-items: stretch; text-align: start; }
+.tk-qrbox--start > b { font-size: 19px; }
+.tk-pay__err { margin: 16px; padding: 24px; border-radius: var(--radius-xl); background: var(--danger-tint); display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.tk-pay__err h2 { margin: 0; display: flex; align-items: center; gap: 10px; font: 800 24px/1.2 var(--font-display); color: var(--danger); }
+[dir="rtl"] .tk-pay__err h2 { font-family: var(--font-urdu); line-height: 1.6; }
+.tk-pay__err p { margin: 0; font-size: 17px; color: var(--ink-muted); }
+.tk-pay__err .tk-pay__why { color: var(--ink); font-weight: 700; }
+.tk-pay__done { flex: 1 1 auto; gap: 16px; }
+.tk-pay__done b { font-size: 30px; }
+.tk-empty__ic--ok { width: 120px; height: 120px; background: var(--ok-fill); color: #fff; }
+.tk-empty__ic--ok .ico { width: 56px; height: 56px; }
+.tk-acts--one { grid-template-columns: 1fr; }
+.tk-acts--one:has(> :nth-child(2)) { grid-template-columns: 1fr 1.25fr; }
+.tk-hint--warn { background: var(--warn-tint); color: var(--warn); padding: 10px 14px; border-radius: var(--radius-md); font-weight: 600; }
+.cart__foot .tk-btn[disabled] { opacity: .45; box-shadow: none; }
+/* C3-2: Print check bill in the cart of an addition (a full-width row under Order note · Hold) */
+.cart__foot > .tk-btn, .ph-body > .tk-btn { width: 100%; }
+
+/* ---------- A2 batch 1 item 1: the shell (frames ShellAnatomy, PersonMenu, DayNotStarted; MAPPING TK-SH01–03) ---------- */
+/* the context slot in place of the brand block */
+.top .tk-ctx { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 16px 0 8px; height: 60px; border-radius: var(--radius-md); background: var(--chrome-raise); color: var(--on-chrome); }
+[dir="rtl"] .top .tk-ctx { padding: 0 8px 0 16px; }
+.tk-ctx__ic { flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--action); color: var(--on-action); display: grid; place-items: center; }
+.tk-ctx b { display: block; font: 800 20px/1.1 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[dir="rtl"] .tk-ctx b { font-family: var(--font-urdu); font-size: 19px; line-height: 1.5; }
+.tk-ctx small { display: block; font-size: 15px; color: var(--on-chrome-muted); white-space: nowrap; }
+.tk-ctx .num { unicode-bidi: isolate; }
+/* the ONE selected style on the screen tabs: cream fill + saffron underline */
+.top .tabs-top .btn.is-sel { background: var(--surface); color: var(--accent-ink); box-shadow: inset 0 -4px 0 var(--action); }
+/* Live / Hub offline: the offline pill is red */
+.top .live.tk-live--off { background: var(--danger-fill); color: #fff; }
+.top .live.tk-live--off .ico { color: #fff; }
+/* the person chip and its menu */
+.tk-mewrap { position: relative; }
+.tk-mewrap .me .ico--sm { width: 18px; height: 18px; }
+.tk-pop { position: absolute; z-index: 60; top: calc(100% + 8px); inset-inline-end: 0; min-width: 320px; background: var(--surface-raised); color: var(--ink); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 10px; }
+.tk-pop__h { padding: 10px 12px 12px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.tk-pop__h b { display: block; font-size: 18px; }
+.tk-mi { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: inherit; font-weight: 700; font-size: 17px; text-align: start; }
+.tk-mi:hover, .tk-mi:focus-visible { background: var(--surface-soft); }
+.tk-mi small { display: block; font-weight: 500; color: var(--ink-muted); font-size: 14px; }
+.tk-mi--danger { color: var(--danger); }
+/* the day / shift banners under the bar */
+.tk-banners { flex: none; display: flex; flex-direction: column; }
+.tk-banner--warn { background: var(--warn-tint); color: var(--warn); border-bottom: 2px solid var(--warn-fill); }
+.tk-banner span.muted { font-weight: 500; }
+.tk-banner a.tk-btn { min-height: 48px; margin-inline-start: auto; text-decoration: none; }
+.tk-banner__ask { margin-inline-start: auto; font-weight: 600; }
+/* Switch user over a signed-in page: Back + what this is */
+.signin__switch { display: flex; align-items: center; gap: 14px; }
+.signin__switch b { font-size: 20px; }
+
+/* ---------- A2 batch 1 item 2: keyboard speed mode (frame KeyboardMode; MAPPING TK-S02) ---------- */
+.tk-ksearch { position: relative; }
+.menu .search .tk-kbd { margin-inline-start: auto; color: var(--ink-faint); }
+.tk-sugg { position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0; inset-inline-end: 0; background: var(--surface-raised); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 8px; }
+.tk-sugg__r { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 14px; border-radius: 12px; font-size: 17px; cursor: pointer; }
+.tk-sugg__r.is-sel { background: var(--accent-tint); }
+.tk-sugg__r b { font-size: 18px; }
+.tk-sugg__r .num { unicode-bidi: isolate; }
+.tk-sugg__r .tk-kbd { margin-inline-start: auto; }
+.tk-sugg .tk-hint { margin-top: 6px; }
+/* the shortcut hint row under the tiles (kiosk) */
+.menu > .tk-hint { display: block; line-height: 2; margin: 0 0 14px; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-sunken); font-weight: 600; }
+.tk-sugg .tk-hint, .menu > .tk-hint { color: var(--ink-muted); }
+.tk-hint .tk-kbd { color: var(--ink); }
+
+/* ---------- A2 batch 2 item 3: menu tile states (frame TileStates; MAPPING TK-C01) ---------- */
+/* an off takeaway tile keeps its price readable: a reason chip, never a strike-through (pulse-staff strikes .mi.off) */
+:where(.pu) .mi--tk.off .price { text-decoration: none; }
+.mi--tk.off { cursor: pointer; }
+/* Half / Full on the tile: one tap each */
+.mi--split .mi__body { gap: 8px; }
+.tk-split { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.tk-split button { min-height: 56px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-soft); font-weight: 800; font-size: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.tk-split button small { font-weight: 700; font-size: 15px; color: var(--ink-muted); white-space: nowrap; }
+.tk-split button[aria-disabled="true"] { opacity: .5; }
+[dir="rtl"] .tk-split button { min-height: 66px; line-height: 1.5; }
+[dir="rtl"] .tk-split button small { line-height: 1.2; }
+/* ×2 ×4 ×6 ×8 on the open cart line */
+.tk-qchips { grid-column: 2 / -1; display: flex; gap: 6px; padding-top: 8px; }
+.tk-qchips button { min-width: 64px; min-height: 48px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 800; font-size: 16px; }
+.tk-qchips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); }
+.tk-qchips button:disabled { opacity: .45; }
+
+/* ---------- A2 batch 2 item 4: rush mode (frame HomeRush; MAPPING TK-S01 rush, TK-SH01 .tk-live--rush) ---------- */
+/* the Live pill is the rush toggle on the takeaway screen */
+.top button.live { border: 0; font: inherit; cursor: pointer; }
+.top .live.tk-live--rush { background: var(--warn-fill); color: #fff; }
+.top .live.tk-live--rush .ico { color: #fff; }
+/* dense tiles: 4 columns, no photo, no sub line */
+.items.items--rush { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.items--rush .photo, .items--rush .mi__sub { display: none; }
+.items--rush .mi--h { min-height: 96px; }
+.items--rush .mi--h .qty { inset-inline-start: auto; inset-inline-end: 8px; }
+/* the customer row folded into one "Name / phone" button */
+.cust--compact { display: flex; }
+.cust--compact .tk-btn { flex: 1; justify-content: flex-start; min-height: 52px; }
+
+/* ---------- A2 batch 2 item 5a: the Ready by reason line (frame CartTimeDelta) ---------- */
+.tk-delta { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 12px; border-radius: 10px; background: var(--warn-tint); color: var(--warn); font-weight: 700; font-size: 15px; }
+.tk-delta .ico { width: 18px; height: 18px; flex: none; }
+
+/* ---------- A2 batch 2 item 5b: the serve question (frame ServeChoice) ---------- */
+.tk-serve { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--info-tint); }
+.tk-serve b { font-size: 16px; color: var(--info); }
+.tk-serve .tk-pick { display: flex; gap: 6px; }
+.tk-serve .tk-pick button { flex: 1 1 0; min-height: 52px; padding: 0 8px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 16px; }
+.tk-serve .tk-pick button.is-sel { background: var(--info-fill); border-color: var(--info-fill); color: #fff; }
+.tk-serve .time { unicode-bidi: isolate; white-space: nowrap; }
+
+/* 02b-TK A2 item 6 (CustomerDisplay). */
+.cd { position: fixed; inset: 0; display: grid; grid-template-columns: 1.2fr 1fr; min-height: 0; }
+.cd-l { min-width: 0; padding: 40px 48px; overflow: auto; background: var(--surface); }
+.cd-l h2 { margin: 0; font: 800 40px/1.1 var(--font-display); }
+.cd-l ul { padding: 0; margin: 14px 0 0; list-style: none; }
+.cd-row { display: flex; align-items: center; gap: 18px; font-size: 28px; font-weight: 700; padding: 12px 0; border-bottom: 2px solid var(--line); }
+.cd-row .q { min-width: 60px; color: var(--accent-ink); font-weight: 800; }
+.cd-price { margin-inline-start: auto; font-weight: 800; }
+.cd-r { min-width: 0; background: var(--chrome); color: var(--on-chrome); padding: 40px 48px; display: flex; flex-direction: column; gap: 20px; align-items: center; justify-content: center; text-align: center; }
+.cd-centered { grid-column: 1 / -1; }
+.cd-header:empty { display: none; }
+.cd-mark { display: grid; place-items: center; width: 96px; height: 96px; border-radius: var(--radius-lg); background: var(--action); color: var(--on-action); font: 800 40px/1 var(--font-display); }
+.cd-big { margin: 0; font: 800 clamp(40px, 5vw, 96px)/1.2 var(--font-sans); }
+.cd-label, .cd-footer { font-size: 30px; font-weight: 700; }
+.cd-footer bdi { display: block; font-size: 36px; }
+.cd-paid .ico { width: 48px; height: 48px; }
+.cd-r .tk-readyby { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; padding: 20px 28px; border-radius: var(--radius-md); background: var(--ok-tint); color: var(--ok); }
+.cd-r .cd-time { font: 800 48px/1.1 var(--font-sans); }
+.cd-r .tk-readyby__t small { display: block; color: var(--ink-muted); font-size: 22px; font-weight: 700; }
+.cd-r .tk-readyby__ic { display: grid; place-items: center; flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--ok-fill); color: var(--on-action); }
+.cd-r .tk-readyby__ic .ico { width: 36px; height: 36px; }
+.cd [lang="ur"] { font-family: var(--font-urdu); line-height: 1.6; }
+.cd [dir="ltr"] { font-family: var(--font-sans); font-variant-numeric: tabular-nums; unicode-bidi: isolate; white-space: nowrap; }
+.cd-open { min-height: 30px; padding-inline: 8px; font-size: 14px; }
+
+/* 02b-TK HomeTablet and HomeTabletUrdu. */
+.osc--tk-tablet > .cart { width: 440px; max-width: 44%; }
+.osc--tk-tablet .tk-mid { padding: 12px 12px 0; gap: 10px; }
+.osc--tk-tablet .tk-rstrip { padding: 0; overflow-x: auto; }
+.osc--tk-tablet .tk-rstrip .tk-rt { flex: 1 0 112px; }
+.osc--tk-tablet .tk-rstrip__q { position: sticky; inset-inline-end: 0; flex: 0 0 112px; }
+.osc--tk-tablet .menu { padding: 0 0 10px; }
+.osc--tk-tablet .items { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.osc--tk-tablet .mi--h { min-height: 124px; }
+.osc--tk-tablet .mi--h .photo { width: 52px; }
+.osc--tk-tablet :is(.cust, .cart__foot) { padding-inline: 12px; }
+
+/* 02b-TK QueueTablet. */
+.tk-q.tk-q--drawer { width: 460px; max-width: 100vw; border-inline-start: 1px solid var(--line); }
+.tk-q--drawer .tk-drawer__h { justify-content: space-between; }
+.tk-q--drawer .tk-q__scroll { flex: 1; min-height: 0; }
+
+/* 02b-TK PhoneMenu, PhoneCart and PhoneCartUrdu. */
+.order--tk-phone { min-height: 0; }
+.order--tk-phone .ptabs { flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 6px; border-radius: 0; background: var(--chrome-deep); }
+.order--tk-phone .ptabs button { min-height: 52px; border-radius: 12px; color: var(--on-chrome-muted); }
+.order--tk-phone .ptabs button[aria-pressed="true"] { background: var(--surface); color: var(--accent-ink); box-shadow: inset 0 -4px 0 var(--action); }
+.order--tk-phone .ph-body { overflow-y: auto; padding: 12px; gap: 10px; }
+.order--tk-phone .menu { padding: 0; }
+.order--tk-phone .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.order--tk-phone .mi--h { min-height: 118px; padding: 10px; }
+.order--tk-phone .mi--h .photo { width: 40px; }
+.order--tk-phone .mi__name, .order--tk-phone .ln__m { font-size: 16px; }
+.order--tk-phone .ln__ctrl .step button { min-width: 38px; min-height: 44px; }
+.ph-bar { gap: 10px; padding: 10px 12px 14px; background: var(--surface-raised); border-top: 1px solid var(--line); }
+.ph-bar .sbar__t b { font-size: 24px; }
+.ph-bar .sbar__t small { color: var(--ok); font-size: 14px; font-weight: 700; }
+.ph-bar__time { white-space: nowrap; }
+
+.ph-top--takeaway { gap: 8px; padding: 10px 12px; }
+.ph-top--takeaway .tk-ctx__ic { flex: none; width: 40px; height: 40px; }
+/* 02b §3.12, §8 Queue: the title keeps its words at 360 px; .grow's 0 basis let the live line take the width first */
+.ph-top--takeaway .grow { flex: 1 1 auto; min-width: 0; }
+.ph-top--takeaway h1 { font-size: 19px; overflow-wrap: anywhere; }
+/* the live line wraps before the title squeezes (360 px offline: bar 285 → 94 px, the menu stays reachable) */
+.ph-top__live { flex: 0 4 auto; color: var(--on-chrome-muted); font-size: 13px; }
+.ph-top--takeaway .end { gap: 4px; }
+
+.ph-top--takeaway { background: var(--chrome); color: var(--on-chrome); }
+.pu .ph-top--takeaway .sub { color: var(--on-chrome-muted); }
+.ph-top--takeaway .end .av { background: var(--action); color: var(--on-action); }
+.order--tk-phone .cust.duo { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.order--tk-phone .cust input,
+.order--tk-phone .search input,
+.osc--tk-tablet .search input { width: 100%; min-width: 0; }
+.order--tk-phone .search input,
+.osc--tk-tablet .search input { border: 0; background: transparent; font: inherit; }
+.order--tk-phone .mi--h .photo { height: 40px; border-radius: 50%; align-self: start; }
+.order--tk-phone .ln { grid-template-columns: auto minmax(0, 1fr) auto; padding: 8px 2px; }
+.order--tk-phone .ln > .step { align-self: start; }
+.order--tk-phone .ln .step button { width: 38px; min-height: 44px; }
+
+/* 02b-TK PhoneQueue and PhoneToken. */
+.order--tk-phone .tk-q--tab .tk-ready { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tk-drawer.tk-drawer--phone { inset: 0; width: 100%; max-width: none; }
+.tk-drawer--phone .tk-drawer__h { background: var(--chrome); color: var(--on-chrome); padding: 10px 12px; }
+.tk-drawer--phone .tk-drawer__b { padding: 12px; }
+.tk-drawer--phone .tk-drawer__f { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); overflow-y: auto; max-height: 40dvh; }
+.tk-drawer--phone .tk-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ---------- L-CLIENT-6a item 1: the kiosk home fits the screen (frames HomeKiosk, HomeRush, HomeTablet) ----------
+   The screen is the viewport: queue | menu | cart are three panes, each scrolling inside itself; the page never
+   scrolls and focusing an input never shifts it (overflow: clip refuses programmatic scrolling). The queue and the
+   cart have fixed widths (the hand-off's 440 / 560 at 1920; narrower on smaller kiosks), whatever a search, the
+   offline line or Urdu puts inside them. */
+.pu.staff:has(.osc--tk) { overflow: clip; }
+.order:has(> .osc--tk) { min-height: 0; overflow: clip; }
+.osc--tk { --tk-q-w: 440px; --tk-cart-w: 560px; min-height: 0; overflow: clip; }
+@media (max-width: 1700px) { .osc--tk { --tk-q-w: 380px; --tk-cart-w: 480px; } }
+@media (max-width: 1440px) { .osc--tk { --tk-q-w: 330px; --tk-cart-w: 420px; } }
+.osc--tk > .tk-q { flex: 0 0 var(--tk-q-w); width: var(--tk-q-w); min-width: 0; max-width: var(--tk-q-w); min-height: 0; display: flex; flex-direction: column; overflow: clip;
+  background: var(--surface-soft); border-inline-end: 1px solid var(--line); }
+.osc--tk > .tk-q .tk-q__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.osc--tk > .tk-q .tk-q__foot { flex: none; }
+.osc--tk > .menu, .osc--tk .tk-mid > .menu { min-height: 0; overflow: clip; }
+.osc--tk .menu > .items { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 10px 12px; margin: -10px -10px 0; }
+.osc--tk > .cart { flex: 0 0 var(--tk-cart-w); width: var(--tk-cart-w); max-width: var(--tk-cart-w); min-height: 0; overflow: clip; }
+.osc--tk-tablet { --tk-cart-w: 440px; }
+.osc--tk > .cart > .lines { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.osc--tk > .cart > :not(.lines):not(.tk-paypanel) { flex: none; }
+.osc--tk .tk-qr__m, .osc--tk .tk-rt__open { min-width: 0; overflow: hidden; }
+/* the cart's parts on the takeaway kiosk (frame HomeKiosk): name / phone side by side, the pickup row, no head */
+.osc--tk > .cart > .cart__head { display: none; }
+.osc--tk > .cart .cust.duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin: 0; padding: 14px 16px 8px; background: var(--surface-soft); }
+.osc--tk > .cart .cust .fld { min-width: 0; gap: 4px; }
+.osc--tk > .cart .cust .fld__l { font-size: 14px; color: var(--ink-muted); }
+.osc--tk > .cart .cust .inp { width: 100%; min-width: 0; box-sizing: border-box; height: 56px; min-height: 56px; border: 1.5px solid var(--control-edge); box-shadow: none; background: var(--surface-raised); font: 600 18px/1 var(--font-sans); }
+.osc--tk > .cart .cust .inp:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); outline: none; }
+.osc--tk > .cart .tk-serve[data-pickup-row] { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 10px; border-radius: 0; margin: 0; padding: 4px 16px 12px; background: var(--surface-soft); border-bottom: 1px solid var(--line); }
+.osc--tk > .cart .tk-serve[data-pickup-row] > b { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-muted); }
+.osc--tk > .cart .tk-serve[data-pickup-row] > b .ico { width: 18px; height: 18px; }
+.osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick { flex: 1 1 0; min-width: 0; }
+.osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick button { min-width: 0; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick button.is-sel { background: var(--chrome); border-color: var(--chrome); color: var(--on-chrome); }
+.osc--tk > .cart .tk-serve[data-pickup-row] > .fld, .osc--tk > .cart .tk-serve[data-pickup-row] > .fld__e { flex-basis: 100%; }
+.osc--tk > .cart .cart__foot { padding: 12px 16px 14px; gap: 10px; }
+.osc--tk > .cart .cart__foot .duo { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.osc--tk > .cart .cart__foot .duo > * { min-width: 0; }
+.osc--tk > .cart .tk-acts > * { min-width: 0; padding: 0 12px; }
+@media (max-height: 820px) {
+  .osc--tk > .cart .cust.duo { padding-top: 10px; }
+  .osc--tk > .cart .cust .inp { height: 48px; min-height: 48px; }
+  .osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick button { min-height: 44px; }
+  .osc--tk > .cart .cart__foot .btn, .osc--tk > .cart .cart__foot .tk-btn { min-height: 48px; }
+  .osc--tk > .cart .tk-acts .tk-btn--xl, .osc--tk > .cart .tk-acts .tk-btn--lg { min-height: 56px; font-size: 18px; }
+}
+/* the shell's tabs keep one row on a smaller kiosk (1366): they shrink, never wrap */
+.top .tabs-top { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.top .tabs-top .btn { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+@media (max-width: 1500px) { .top .tabs-top .btn { padding-inline: 12px; gap: 6px; } .top .tk-ctx small { display: none; } }
+@media (max-width: 1440px) { .osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick { flex-basis: 100%; } .osc--tk .menu > .tk-hint { font-size: 13px; line-height: 1.8; padding: 6px 10px; } }
+
+/* ---------- L-CLIENT-6a item 2: the takeaway menu tile (frames HomeKiosk, HomeRush, TileStates) ---------- */
+.osc--tk .items, .order--tk-phone .items { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1440px) { .osc--tk .items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.osc--tk .items.items--rush { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1440px) { .osc--tk .items.items--rush { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.mi.mi--tk { flex-direction: column; overflow: visible; min-height: 140px; padding: 12px 14px; gap: 6px; border-radius: var(--radius-lg); background: var(--surface-raised);
+  border: 1.5px solid var(--line); box-shadow: var(--shadow-raise); }
+.mi.mi--tk .mi__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; padding: 0; min-width: 0; }
+.mi--tk .tk-tile__top { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding-inline-end: 18px; }
+.mi--tk .mi__name { font-weight: 800; font-size: 18px; line-height: 1.2; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+[dir="rtl"] .mi--tk .mi__name { line-height: 1.6; }
+.mi--tk .mi__sub { font-size: 14px; color: var(--ink-muted); margin-top: -2px; }
+.mi--tk .mi__foot { margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.mi--tk .mi__foot .price { font: 800 18px/1 var(--font-sans); white-space: nowrap; }
+.mi--tk .mi__foot .tag { margin-inline-start: auto; position: static; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill);
+  font-weight: 700; font-size: 15px; white-space: nowrap; background: var(--surface-sunken); color: var(--ink-muted); box-shadow: none; }
+.mi--tk .mi__foot .tag .ico { width: 17px; height: 17px; }
+.mi--tk .mi__foot .tag.c-ok { background: var(--ok-tint); color: var(--ok); }
+.mi--tk .mi__foot .tag.c-warn { background: var(--warn-tint); color: var(--warn); }
+.mi--tk .mi__foot .tag.c-danger { background: var(--danger-tint); color: var(--danger); }
+.mi--tk .tk-ph { flex: none; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: radial-gradient(circle at 38% 34%, var(--ph1), var(--ph2)); box-shadow: inset 0 0 0 4px rgb(42 29 24 / .85), 0 2px 6px rgb(0 0 0 / .18); }
+.mi--tk .tk-ph .ico { width: 28px; height: 28px; stroke-width: 1.8; opacity: .92; }
+.tk-ph--0 { --ph1: #E9A65A; --ph2: #8A3B17; }
+.tk-ph--1 { --ph1: #E07A3A; --ph2: #7A2410; }
+.tk-ph--2 { --ph1: #C98A4B; --ph2: #5A2E12; }
+.tk-ph--3 { --ph1: #D8694A; --ph2: #6B1E14; }
+.tk-ph--4 { --ph1: #E8C27A; --ph2: #9A6A22; }
+.tk-ph--5 { --ph1: #8FB98A; --ph2: #3D6B3A; }
+.mi--tk .qty { position: absolute; top: -8px; inset-inline-end: -8px; inset-inline-start: auto; min-width: 36px; height: 36px; padding: 0 6px; border-radius: 18px;
+  background: var(--chrome); color: var(--on-chrome); display: grid; place-items: center; font: 800 18px/1 var(--font-sans); border: 3px solid var(--surface); box-shadow: none; }
+.mi--tk.picked { border-color: var(--accent); }
+.mi--tk.off { background: var(--surface-sunken); box-shadow: none; }
+.mi--tk.off .tk-ph { filter: grayscale(1); opacity: .45; }
+.mi--tk.off .mi__name, .mi--tk.off .price { color: var(--ink-faint); }
+.mi--split .tk-split { margin-top: 2px; }
+/* rush: dense tiles, no placeholder, no sub line */
+.items--rush .mi.mi--tk { min-height: 116px; padding: 10px 12px; }
+.items--rush .mi--tk .tk-ph { display: none; }
+.osc--tk-tablet .mi--tk .tk-ph, .order--tk-phone .mi--tk .tk-ph { width: 52px; height: 52px; }
+.order--tk-phone .mi--tk .tk-ph { width: 40px; height: 40px; }
+.order--tk-phone .mi--tk .tk-ph .ico { width: 20px; height: 20px; }
+.order--tk-phone .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.order--tk-phone .mi.mi--tk { min-height: 118px; padding: 10px; }
+
+/* ---------- L-CLIENT-6a item 3: the item search (frame KeyboardMode) ---------- */
+.osc--tk .tk-ksearch .search, .order--tk-phone .tk-ksearch .search { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; border-radius: var(--radius-md);
+  border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink-muted); font-size: 18px; box-shadow: none; cursor: text; }
+.osc--tk .tk-ksearch .search:focus-within, .order--tk-phone .tk-ksearch .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); color: var(--ink); }
+.osc--tk .tk-ksearch .search .ico, .tk-search .ico { width: 24px; height: 24px; flex: none; }
+.osc--tk .tk-ksearch .search input, .order--tk-phone .tk-ksearch .search input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; font: 600 19px/1 var(--font-sans); color: var(--ink); padding: 0; }
+.osc--tk .tk-ksearch .search input::placeholder { color: var(--ink-muted); font-weight: 500; }
+.osc--tk .tk-ksearch .search input::-webkit-search-cancel-button { display: none; }
+.tk-sugg { top: calc(100% + 6px); max-height: min(60vh, 520px); overflow-y: auto; }
+.tk-sugg__r .tk-ph { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: radial-gradient(circle at 38% 34%, var(--ph1), var(--ph2)); box-shadow: inset 0 0 0 3px rgb(42 29 24 / .85); }
+.tk-sugg__r .tk-ph .ico { width: 20px; height: 20px; }
+.tk-sugg__r .muted { margin-inline-start: auto; font-weight: 700; }
+.tk-sugg__r .tk-kbd { margin-inline-start: 0; }
+.tk-search input::-webkit-search-cancel-button { display: none; }
+@media (max-width: 1440px) {
+  .osc--tk .mi--tk .tk-ph { width: 44px; height: 44px; box-shadow: inset 0 0 0 3px rgb(42 29 24 / .85); }
+  .osc--tk .mi--tk .tk-ph .ico { width: 20px; height: 20px; }
+  .osc--tk .mi--tk .tk-tile__top { gap: 8px; }
+  .osc--tk .mi--tk .mi__name { font-size: 16px; }
+  .osc--tk .mi.mi--tk { min-height: 124px; padding: 10px 12px; }
+}
+
+/* ---------- L-CLIENT-6a item 5: the takeaway cart (frames HomeKiosk, CartTimeDelta, PickupLater, HomeOffline) ---------- */
+.osc--tk > .cart > .lines { padding: 4px 0; gap: 0; }
+.osc--tk > .cart .grp { padding: 12px 16px 4px; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.osc--tk > .cart .grp .ico { width: 18px; height: 18px; }
+.osc--tk > .cart .grp b { font: 800 16px/1 var(--font-sans); }
+.osc--tk > .cart .ln { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 16px; border-radius: 0; border-bottom: 1px solid var(--line); box-shadow: none; }
+.osc--tk > .cart .ln + .ln { box-shadow: none; }
+.osc--tk > .cart .ln.open { background: var(--accent-tint); }
+.osc--tk > .cart .ln > .step { height: 56px; min-height: 56px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); box-shadow: none; }
+.osc--tk > .cart .ln > .step button { width: 48px; height: 100%; color: var(--accent-ink); }
+.osc--tk > .cart .ln > .step output { min-width: 32px; font: 800 20px/1 var(--font-sans); }
+.osc--tk > .cart .ln__m b { font-weight: 800; font-size: 18px; line-height: 1.25; overflow-wrap: break-word; }
+.osc--tk > .cart .ln__m span { font-size: 15px; color: var(--ink-muted); }
+.osc--tk > .cart .ln__p { font-weight: 800; font-size: 18px; }
+.osc--tk > .cart .ln .eta { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 700; color: var(--ok); }
+.osc--tk > .cart .ln .eta.none { color: var(--ink-faint); }
+.osc--tk > .cart .ln .eta .ico { width: 16px; height: 16px; }
+.tk-readyby { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--ok-tint); color: var(--ok); }
+.tk-readyby__ic { width: 52px; height: 52px; border-radius: 50%; background: var(--ok-fill); color: #fff; display: grid; place-items: center; flex: none; }
+.tk-readyby__ic .ico { width: 26px; height: 26px; }
+.tk-readyby__t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tk-readyby__t small { display: block; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.tk-readyby__t b { font: 800 28px/1.1 var(--font-sans); color: var(--ok); }
+.tk-readyby__t span.sub { display: block; font-size: 15px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-readyby--none { background: var(--surface-sunken); color: var(--ink-muted); }
+.tk-readyby--none .tk-readyby__ic { background: var(--ink-faint); }
+.tk-readyby--none .tk-readyby__t b { color: var(--ink-muted); font-size: 19px; line-height: 1.3; font-family: var(--font-sans); }
+[dir="rtl"] .tk-readyby--none .tk-readyby__t b { font-family: var(--font-urdu); line-height: 1.7; }
+.tk-readyby--later { background: var(--info-tint); }
+.tk-readyby--later .tk-readyby__ic { background: var(--info-fill); }
+.tk-readyby--later .tk-readyby__t b { color: var(--info); }
+.tk-total { display: flex; align-items: baseline; gap: 12px; }
+.tk-total > span { font-size: 16px; font-weight: 700; color: var(--ink-muted); }
+.tk-total .money { margin-inline-start: auto; font: 800 36px/1 var(--font-sans); letter-spacing: -0.02em; }
+@media (max-height: 820px) {
+  .osc--tk > .cart .tk-readyby { padding: 8px 12px; }
+  .osc--tk > .cart .tk-readyby__ic { width: 44px; height: 44px; }
+  .osc--tk > .cart .tk-readyby__t b { font-size: 24px; }
+  .osc--tk > .cart .tk-total .money { font-size: 28px; }
+  .osc--tk > .cart .ln { padding: 6px 12px; }
+  .osc--tk > .cart .ln > .step { height: 48px; min-height: 48px; }
+}
+/* L-CLIENT-6a item 8 (frame CartNote): the saved order note in the cart */
+.tk-note { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-soft); }
+.tk-note .ico { width: 20px; height: 20px; flex: none; }
+.tk-note__t { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-note--set { background: var(--warn-tint); border-color: color-mix(in oklab, var(--warn-fill) 45%, transparent); color: var(--warn); }
+.tk-note--set .tk-note__t { color: var(--ink); font-weight: 700; }
+.osc--tk > .cart .cart__foot .duo .btn { gap: 8px; }
+.osc--tk > .cart .cart__foot .duo .btn .ico { width: 20px; height: 20px; }
+
+/* ---------- L-CLIENT-6a item 9: toasts over the menu, never over the cart (frames SentToast, HandoverUndo) ---------- */
+.pu.staff:has(.osc--tk) > .toast, .pu.staff:has(.osc--tk) .toast { position: fixed; top: 156px; bottom: auto; inset-inline-start: 456px; inset-inline-end: auto; max-width: 888px; z-index: 40; }
+@media (max-width: 1700px) { .pu.staff:has(.osc--tk) .toast { inset-inline-start: 396px; max-width: calc(100vw - 380px - 480px - 32px); } }
+@media (max-width: 1440px) { .pu.staff:has(.osc--tk) .toast { inset-inline-start: 346px; max-width: calc(100vw - 330px - 420px - 32px); } }
+.pu.staff:has(.osc--tk-tablet) .toast { inset-inline-start: 16px; max-width: calc(100vw - 440px - 32px); }
+.toast.toast--token { gap: 16px; padding: 12px 14px 12px 18px; background: var(--ok); color: #fff; font-size: 18px; }
+.toast--token small { color: rgb(255 255 255 / .85); }
+.toast__tok { font: 800 44px/1 var(--font-display); padding-inline-end: 14px; border-inline-end: 2px solid rgb(255 255 255 / .3); }
+.toast .toast__act { min-height: 48px; margin-inline-start: 8px; background: rgb(255 255 255 / .16); border-color: transparent; color: inherit; }
+/* "Your unsent order is back" sits over the menu, not the cart */
+.order:has(> .osc--tk) > .abns { position: fixed; top: 156px; inset-inline-start: 456px; inset-inline-end: auto; bottom: auto; max-width: 720px; z-index: 39; }
+@media (max-width: 1440px) { .order:has(> .osc--tk) > .abns { inset-inline-start: 346px; max-width: calc(100vw - 330px - 420px - 32px); } }
+
+/* ---------- L-CLIENT-6a items 11–12: the Live / Rush / Offline pill, phone orders (frames ShellAnatomy, HomeKiosk) ---------- */
+.top .live.tk-live { display: inline-flex; align-items: center; gap: 8px; }
+.top .live.tk-live:not(.tk-live--rush) .ico { display: none; }
+.top .live.tk-live:not(.tk-live--rush)::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ok-fill); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok-fill) 35%, transparent); }
+.top .live.tk-live--rush::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.top .live.tk-live--rush .ico { display: none; }
+.tk-tok.tk-tok--phone { display: inline-flex; flex-direction: column; gap: 2px; font: 800 15px/1 var(--font-sans); }
+.tk-tok--phone .ico { width: 20px; height: 20px; }
+
+/* ---------- L-CLIENT-6a: fixes from the 1366 / 1280 captures ---------- */
+.top .tabs-top { display: flex; gap: 4px; }
+@media (max-width: 1400px) {
+  .top .tabs-top .btn { padding-inline: 10px; font-size: 15px; }
+  .top .tk-ctx { padding-inline-end: 10px; }
+  .top .tk-ctx b { font-size: 17px; max-width: 190px; }
+}
+@media (max-width: 1300px) { .top .tabs-top .btn .ico { display: none; } }
+/* ready tiles in a narrow rail: the Paid / Due chip under the token, never over it */
+@media (max-width: 1440px) {
+  .osc--tk > .tk-q .tk-rt { min-height: 0; padding: 8px 10px 10px; }
+  .osc--tk > .tk-q .tk-rt .tok { font-size: 36px; }
+  .osc--tk > .tk-q .tk-rt .tk-chip { position: static; align-self: flex-start; height: 26px; font-size: 13px; padding: 0 8px; }
+  .osc--tk > .tk-q .tk-rt__act { font-size: 14px; }
+  .osc--tk > .tk-q .tk-qr--q { flex-wrap: wrap; }
+  .osc--tk > .tk-q .tk-qr--q .tk-qr__r { flex-basis: 100%; align-items: flex-start; }
+}
+/* Ask a manager on a Due ready tile (02b §3.7a: shown on the tile): one compact line */
+.tk-rt .tk-btn[data-ask] { min-height: 40px; padding: 0 10px; font-size: 14px; gap: 6px; }
+.tk-rt .tk-btn[data-ask] .ico { width: 16px; height: 16px; }
+/* the section chips scroll sideways inside the menu when they do not fit */
+.osc--tk .menu > .pills { overflow-x: auto; scrollbar-width: none; flex: none; }
+.osc--tk .menu > .pills .pill { flex: none; }
+/* a short kiosk (768 / 800 high): Ready by and the line sum share one row */
+@media (max-height: 820px) {
+  .osc--tk > .cart .cart__foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; row-gap: 8px; }
+  .osc--tk > .cart .cart__foot > * { grid-column: 1 / -1; }
+  .osc--tk > .cart .cart__foot > .tk-readyby { grid-column: 1; }
+  .osc--tk > .cart .cart__foot > .tk-total { grid-column: 2; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .osc--tk > .cart .tk-serve { padding: 6px 10px; gap: 4px; }
+  .osc--tk > .cart .tk-serve .tk-pick button { min-height: 44px; }
+}
+/* the phone cart's pickup row, as on the kiosk (frame PhoneCart) */
+.order--tk-phone .tk-serve[data-pickup-row] { background: transparent; padding: 0; }
+.order--tk-phone .tk-serve[data-pickup-row] > b { color: var(--ink-muted); font-size: 14px; }
+.order--tk-phone .tk-serve[data-pickup-row] .tk-pick button { padding: 0 2px; font-size: 14px; white-space: nowrap; }
+.order--tk-phone .tk-serve[data-pickup-row] .tk-pick button.is-sel { background: var(--chrome); border-color: var(--chrome); color: var(--on-chrome); }
+/* a short kiosk with the offline bar: the cart keeps room for its lines (L-CLIENT-6a item 1) */
+@media (max-height: 820px) {
+  .osc--tk > .cart > .lines { min-height: 120px; }
+  .osc--tk > .cart .tk-readyby--none .tk-readyby__t b { font-size: 16px; line-height: 1.25; }
+  .osc--tk > .cart .tk-readyby--none .tk-readyby__ic { width: 36px; height: 36px; }
+  .osc--tk > .cart .tk-hint--warn { font-size: 13px; padding: 6px 10px; }
+  .osc--tk > .cart .tk-serve b { font-size: 14px; }
+  .osc--tk > .cart .tk-serve .tk-pick button { min-height: 40px; font-size: 14px; }
+  .osc--tk > .cart .cart__foot .duo .btn, .osc--tk > .cart .cart__foot .duo .tk-btn { min-height: 44px; }
+  .osc--tk > .cart .tk-acts .tk-btn--xl, .osc--tk > .cart .tk-acts .tk-btn--lg { min-height: 52px; }
+  .osc--tk > .cart .cust.duo { padding: 8px 12px 4px; }
+  .osc--tk > .cart .cust .fld__l { font-size: 13px; }
+  .osc--tk > .cart .tk-serve[data-pickup-row] { padding: 2px 12px 8px; }
+}
+@media (max-width: 1440px) { .osc--tk > .cart .cart__foot .duo .btn, .osc--tk > .cart .cart__foot .duo .tk-btn { font-size: 15px; padding-inline: 8px; gap: 6px; white-space: nowrap; } }
+
+/* ---------- L-CLIENT-6a, from 6b's checks ----------
+   (1) the queue rail's width never follows its content, however many orders and long summaries it holds: its size
+   is the layout's alone (contain: inline-size), and every row's text ellipsises inside it. */
+.osc--tk > .tk-q, .tk-q.tk-q--drawer, .order--tk-phone .tk-q--tab { contain: inline-size; min-width: 0; }
+.tk-q__scroll, .tk-q__top, .tk-ready, .tk-ready > .tk-rt, .tk-qr { min-width: 0; max-width: 100%; }
+.tk-ready { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tk-qr { overflow: hidden; }
+.tk-qr__m b, .tk-qr__m small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-rt__who, .tk-rt__open > small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (2) the cart lines always keep room (Urdu's taller lines at 1366 × 768): the lines take at least their basis; the
+   name / phone and pickup rows give way first and scroll inside themselves. */
+.osc--tk > .cart > .lines { flex: 1 0 128px; }
+.osc--tk > .cart > .cust:not(.lines):not(.tk-paypanel), .osc--tk > .cart > .tk-serve[data-pickup-row]:not(.lines):not(.tk-paypanel) { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.osc--tk > .cart > .cust { min-height: 64px; }
+@media (max-height: 820px) {
+  [dir="rtl"] .osc--tk > .cart .cust .fld__l { line-height: 1.5; }
+  [dir="rtl"] .osc--tk > .cart .tk-serve[data-pickup-row] > b { line-height: 1.5; }
+  [dir="rtl"] .osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick button { line-height: 1.4; }
+  [dir="rtl"] .osc--tk > .cart .tk-readyby__t small, [dir="rtl"] .osc--tk > .cart .tk-serve b { line-height: 1.5; }
+}
+/* the landscape tablet keeps its 3 columns (frame HomeTablet): above the kiosk's 4 / 3 */
+.osc--tk.osc--tk-tablet .items { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.osc--tk.osc--tk-tablet .items.items--rush { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* 1366 / 1280 after the 6b merge: Ask a manager stays inside its tile, Print check bill inside its button */
+.tk-rt .tk-btn[data-ask] { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1440px) {
+  .osc--tk > .cart .cart__foot .duo .btn .ico, .osc--tk > .cart .cart__foot .duo .tk-btn .ico, .osc--tk > .cart .cart__foot .duo svg { display: none; }
+  .osc--tk > .cart .cart__foot .duo > * { overflow: hidden; text-overflow: ellipsis; }
+}
+/* with 6b's pay panel (at least 544 px, staff-02b-tk-6b.css) the cart lets it overhang the menu and sits above it, so
+   a narrow cart (tablet 440, kiosk 420 / 480) never clips the panel or hands its taps to the menu below */
+.osc--tk > .cart:has(> .tk-paypanel) { overflow: visible; z-index: 3; }
+/* L-CLIENT-6a item 9: alert cards (01d "Hand over unpaid #207", requests) on the takeaway screen sit over the menu, like
+   the toasts, never over the cart's pickup chips, lines or Send */
+.pu.staff:has(.osc--tk) .abns { top: 156px; inset-inline-end: auto; inset-inline-start: 456px; width: min(470px, calc(100vw - 456px - 560px - 16px)); }
+@media (max-width: 1700px) { .pu.staff:has(.osc--tk) .abns { inset-inline-start: 396px; width: min(470px, calc(100vw - 396px - 480px - 16px)); } }
+@media (max-width: 1440px) { .pu.staff:has(.osc--tk) .abns { inset-inline-start: 346px; width: min(470px, calc(100vw - 346px - 420px - 16px)); } }
+.pu.staff:has(.osc--tk-tablet) .abns { inset-inline-start: 16px; width: min(470px, calc(100vw - 440px - 32px)); }
+/* ⚠️ 02b v1.0.30 QK-7 (BUG-24): the name field's n/40 counter at the end of its label */
+.cust .fld__l .fld__count { float: inline-end; font-weight: 400; color: var(--ink-muted); }
+/* ⚠️ 02b v1.0.30 QK-3 (BUG-16): the person menu's Language row — English / اردو as a two-part switch */
+.tk-pop .tk-mi--lang { justify-content: space-between; cursor: default; }
+.tk-pop .tk-mi__seg { display: inline-flex; gap: 4px; }
+.tk-pop .tk-mi__seg button { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; font: inherit; color: inherit; cursor: pointer; }
+.tk-pop .tk-mi__seg button[aria-checked="true"] { background: var(--ink); color: var(--surface-raised); border-color: var(--ink); }
+
+/* ---------- ⚠️ 02b v1.0.30 QK-2 (owner 2026-11-28 QA-R2, BUG-15): the kiosk from 1366 px up ----------
+   Below 1700 px the menu between the queue and the cart is ~580–620 px: tiles keep ≥ 160 px (as many columns as fit,
+   rush included) so a name breaks by word, never per letter; the tile foot wraps its time chip under the price; the
+   pickup chips take their own full row and wrap their words, never "+30 m…"; the cart foot's small actions wrap their
+   words, never clip "Print check bill"; the folded Name / phone button stays inside the cart. The landscape tablet
+   (.osc--tk-tablet, 1280 px) keeps its own layout. */
+@media (max-width: 1700px) {
+  .osc--tk:not(.osc--tk-tablet) .items, .osc--tk:not(.osc--tk-tablet) .items.items--rush { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .osc--tk .mi--tk .mi__foot { flex-wrap: wrap; row-gap: 4px; }
+  .osc--tk .mi--tk .mi__name { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+  .osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick { flex-basis: 100%; }
+  .osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick button { flex: 1 1 0; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; padding: 2px 4px; }
+  .osc--tk > .cart .cart__foot .duo .btn, .osc--tk > .cart .cart__foot .duo .tk-btn { white-space: normal; line-height: 1.15; text-align: center; padding-inline: 6px; gap: 4px; font-size: 15px; }
+  .osc--tk > .cart .cust--compact { padding: 8px 12px; min-width: 0; }
+  .osc--tk > .cart .cust--compact .tk-btn { min-width: 0; max-width: 100%; overflow: hidden; }
+}
+@media (max-width: 1500px) {
+  .osc--tk > .cart .cart__foot .duo .btn > .ico, .osc--tk > .cart .cart__foot .duo .tk-btn > .ico { display: none; }
+  .osc--tk > .cart .tk-acts .tk-btn--lg, .osc--tk > .cart .tk-acts .tk-btn--xl { white-space: normal; line-height: 1.1; text-align: center; padding-inline: 8px; gap: 6px; font-size: 16px; }
+}
+
+/* ---------- ⚠️ 02b v1.0.33 QR3-3 (owner 2026-11-28 QA-R3, BUG-7, BUG-8): nothing clipped from 1280 to 1920 px ----------
+   The kiosk (1366–1920) and the landscape tablet (1280–1568 × 711): no label, chip, button or rail text ends in "…" or
+   is cut. The pickup chips show their full label (they wrap onto a second row rather than shrink); the cart's small
+   actions and its Send buttons wrap their words; a rail row's name and items wrap ("Handed — owes" tile included); a
+   strip tile's Ask a manager wraps; the top bar's "New takeaway" keeps whole words. */
+.tk-qr__m b, .tk-qr__m small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.osc--tk .tk-qr__m { overflow: visible; }
+.tk-rt .tk-btn[data-ask], .tk-rt__ask .tk-btn { min-width: 0; max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; text-align: center; padding-inline: 6px; font-size: 14px; }
+.osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick { flex-wrap: wrap; }
+.osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick button { flex: 1 0 auto; min-width: max-content; overflow: visible; text-overflow: clip; white-space: nowrap; padding-inline: 8px; }
+.cart__foot .tk-acts > .tk-btn, .cart__foot .duo > .btn, .cart__foot .duo > .tk-btn { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; text-align: center; }
+@media (min-width: 1280px) {
+  .pu.staff .top .tk-ctx > div { grid-template-columns: minmax(min-content, auto) auto; }
+  .pu.staff .top .tk-ctx > div > b, .pu.staff .top .tk-ctx > div > small { white-space: normal; overflow: visible; text-overflow: clip; min-width: min-content; }
+  .pu.staff .top .tk-ctx { min-width: min-content; }
+  .pu.staff .top .tabs-top { min-width: max-content; }
+}
+@media (min-width: 1280px) and (max-width: 1700px) { .pu.staff .top .tk-ctx > div > b { font-size: 16px; line-height: 1.15; } .pu.staff .top .tk-ctx > div > small { display: none; } }
+/* the alerts chip ("Alerts: Owner — pauses at 12:48 AM") takes two short lines, never an ellipsis */
+@media (min-width: 1280px) and (max-width: 1600px) { .pu.staff .top .tk-ctx .bind { flex-wrap: wrap; white-space: normal; max-width: 150px; overflow: visible; text-overflow: clip; column-gap: 4px; row-gap: 0; line-height: 1.3; } }
+/* below 1360 px the top tabs drop their icons so every label fits whole */
+@media (min-width: 1280px) and (max-width: 1360px) { .pu.staff .top .tabs-top .btn > .ico { display: none; } .pu.staff .top .tabs-top .btn { padding-inline: 10px; } }
+/* the strip tile's Due / Ready chip sits on its own row, never over the token number; the who line wraps */
+.tk-rstrip .tk-rt .tk-chip { position: static; align-self: flex-start; }
+.tk-rt__who, .tk-rt__open > small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* a menu tile: the quantity badge never covers the name (either side, Urdu included); the time chip wraps under the price */
+.mi--tk:has(> .qty) .tk-tile__top { padding-inline: 22px; }
+.osc--tk .mi--tk .mi__foot { flex-wrap: wrap; row-gap: 4px; }
+/* ⚠️ 02b v1.0.33 QR3-5 (owner 2026-11-28 QA-R3, UX): on the takeaway screen the alert banners sit at the bottom of the
+   menu column (above the kiosk's shortcut row), never over the item search or the category chips */
+.pu.staff:has(.osc--tk) .abns, .order:has(> .osc--tk) > .abns { top: auto; bottom: 84px; }
+.pu.staff:has(.osc--tk-tablet) .abns, .order:has(> .osc--tk-tablet) > .abns { bottom: 16px; }
+/* ⚠️ 02b v1.0.33 QR3-5 (owner 2026-11-28 QA-R3, UX): the cart quantity takes typed digits — a tap turns the number
+   into a two-digit field of the same size */
+.pu.staff .step .step__n { cursor: text; }
+.pu.staff .step input.step__n { width: 2.4em; min-width: 32px; height: 36px; padding: 0; text-align: center; border: 1.5px solid var(--accent); border-radius: 8px; background: var(--surface-raised); color: inherit; font: 800 20px/1 var(--font-sans); }
+.pu.staff .step input.step__n:focus { outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
+/* ⚠️ 02b v1.0.35 DO-1 (B8): the small phone mark of a token with a phone (rail row, ready tile) */
+.tk-has-phone { width: 16px; height: 16px; flex: none; color: var(--muted); margin-inline-start: 4px; vertical-align: middle; }
+/* ⚠️ 02b v1.0.34 QR4-2 (owner 2026-11-29 QA-R4, BUG-2): "Max 99" by the cart line a clamp at 99 just hit, 3 s */
+.cart .ln .tk-maxq-line { display: block; font-size: 14px; font-weight: 700; color: var(--warn); }
+/* ⚠️ 02b v1.0.34 QR4-5 (owner 2026-11-29 QA-R4, UX-11): on a takeaway screen the queued-sent card sits where the toast
+   sits (over the menu, top), never over the cart's Send buttons */
+.pu.staff:has(.osc--tk) > .tokc { position: fixed; top: 156px; bottom: auto; inset-inline-start: 456px; inset-inline-end: auto; max-width: 720px; z-index: 40; }
+@media (max-width: 1440px) { .pu.staff:has(.osc--tk) > .tokc { inset-inline-start: 346px; } }
+.pu.staff:has(.osc--tk-tablet) > .tokc { inset-inline-start: 16px; }
+/* ⚠️ 02b v1.0.34 QR4-4 (owner 2026-11-29 QA-R4, UX-10): a Due tile's name before its amount; a lone tablet Ready tile keeps its size */
+.tk-rt__who .tk-rt__nm { unicode-bidi: isolate; }
+.tk-rstrip .tk-rt { max-width: 260px; }
+/* ⚠️ 02b v1.0.34 QR4-6 (owner 2026-11-29 QA-R4, UX-12): a not-paid row's name (masked), Due / Udhaar and a carried date */
+.b5-br .b5-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: 14px; }
+.b5-br .b5-facts__nm { font-weight: 700; unicode-bidi: isolate; }
+.b5-br .b5-mark { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; font-weight: 750; font-size: 13px; background: var(--danger-tint, #fde8e8); color: var(--danger, #a11); }
+.b5-br .b5-mark--udhaar { background: var(--warn-tint, #fff3d6); color: var(--warn, #8a5a00); }
+.b5-br .b5-facts__from { color: var(--warn, #8a5a00); font-weight: 700; }

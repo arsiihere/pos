@@ -124,12 +124,16 @@ export const BranchEngineSettings = z.object({
   kds_offline_ms: z.number().int().min(10_000).max(300_000),
   // 01a v2.7.3 §5.2a row PT-2 (STAB-5): the takeaway receipt prints a split line's per-part ready times (05 v1.0.33 §3.16)
   show_part_times_to_customers: z.boolean(),
+  takeaway_slip_on_send: z.boolean(), // 01b v1.12 B-1, 01a v2.11 TS-2
   // 01a v2.7.5 §5.2a row MD-2, 01b v1.10.3 §6.10 (STAB-7; re-review F-1): the branch default max delay, 1–30 min in
   // ms, or null = "No limit" (the engine prioritises at 30 min late, 03a v1.2.10 §3.5.7 PR-1). Default 300 000.
   max_delay_default_ms: z.number().int().min(60_000).max(1_800_000).nullable(),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
 export const BRANCH_ENGINE_SETTING_KEYS = Object.keys(BranchEngineSettings.shape) as (keyof BranchEngineSettings)[];
+
+// 01a v2.11 BD-2: milliseconds after local midnight, aligned to a whole minute.
+const BusinessDayEndLocalMs = z.number().int().min(0).max(86_340_000).multipleOf(60_000);
 
 export const BranchWire = z.object({
   branch_id: z.string(),
@@ -140,6 +144,7 @@ export const BranchWire = z.object({
   tax_enabled: z.boolean(),
   day_stale_after_hours: z.number().int(),
   day_min_gap_hours: z.number().int(),
+  business_day_end_local_ms: BusinessDayEndLocalMs,
   ...BranchEngineSettings.shape,
   version: Version,
 });
@@ -241,6 +246,7 @@ export const BranchSettingsPatchBody = z
     tax_enabled: z.boolean().optional(),
     day_stale_after_hours: z.number().int().min(1).max(48).optional(),
     day_min_gap_hours: z.number().int().min(0).max(12).optional(),
+    business_day_end_local_ms: BusinessDayEndLocalMs.optional(),
     ...BranchEngineSettings.partial().shape,
   })
   .refine((body) => Object.keys(body).length > 1, {

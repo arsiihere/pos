@@ -233,6 +233,9 @@ const BranchConfigSnapshotSchemaV3Shape = SnapshotBase.extend({
       name: z.string(),
       sort_order: int,
       is_archived: z.boolean(),
+      // ⚠️ Changed by 01a v2.11 PT-3 (03b v1.0.16 PT-1): the order types the point receives; optional, absent = 'all'
+      // (no SNAPSHOT_SCHEMA_VERSION bump). Read by @pos/domain routePoint.
+      order_types: z.union([z.literal('all'), z.array(orderType).min(1)]).optional(),
     }),
   ),
   stations: z.array(
@@ -306,6 +309,8 @@ const BranchConfigSnapshotSchemaV3Shape = SnapshotBase.extend({
 const v3Shape = BranchConfigSnapshotSchemaV3Shape.shape;
 
 const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.extend({
+  // 01a v2.11 BD-3: older snapshots omit the key and hub readers fall back to 04:00.
+  business_day_end_local_ms: int.min(0).max(86_340_000).multipleOf(60_000).optional(),
   floors: z.array(
     baseShape.floors.element.extend({
       zones: z.array(
@@ -341,6 +346,8 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     kds_offline_ms: int.optional(),
     // 01a v2.7.3 §4.3 row PT-3 (STAB-5): optional, no version bump (R29); absent → true (05 v1.0.33 §3.16)
     show_part_times_to_customers: z.boolean().optional(),
+    // 01a v2.11 TS-3: older snapshots omit the key and hub readers default to true.
+    takeaway_slip_on_send: z.boolean().optional(),
     // 01a v2.7.5 §4.3 MD-5 (STAB-7): optional; a MISSING key → 300 000, an explicit null (no limit) stays null
     // (maxDelayDefaultMs; review M-8).
     max_delay_default_ms: int.nullable().optional(),
@@ -512,10 +519,13 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   inventory: z.unknown().optional(),
 });
 
+export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';
+
 // 03b §4.5 A-1: the hub defaults of the optional engine_settings keys (the cloud columns default to the same values).
 export const HUB_ENGINE_SETTING_DEFAULTS = Object.freeze({
   ready_window_ms: 60_000,
   kds_offline_ms: 30_000,
+  takeaway_slip_on_send: true,
 } as const);
 
 export type BranchConfigSnapshotV4 = z.infer<typeof BranchConfigSnapshotSchemaV4>;

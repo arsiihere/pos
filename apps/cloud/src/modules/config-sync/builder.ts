@@ -13,6 +13,7 @@ export interface SnapshotHeader {
   tax_enabled: boolean;
   day_stale_after_hours: number;
   day_min_gap_hours: number;
+  business_day_end_local_ms: number;
 }
 
 interface WindowRow {
@@ -531,6 +532,7 @@ export async function buildSnapshotBody(
     tax_enabled: header.tax_enabled,
     day_stale_after_hours: header.day_stale_after_hours,
     day_min_gap_hours: header.day_min_gap_hours,
+    business_day_end_local_ms: header.business_day_end_local_ms,
     floors: floors.map((floor) => ({
       ...floor,
       zones: zonesByFloor.get(floor.floor_id) ?? [],
@@ -579,13 +581,16 @@ async function buildInventoryKey(level: TenantLevelRepository, branchId: string)
 }
 
 // 01a §4.3 V3: archived rows stay, as stations do, so an archived station's point_id still resolves.
-function selectPoints(scoped: TenantScopedRepository, branchId: string) {
-  return scoped.query<{ point_id: string; name: string; sort_order: number; is_archived: boolean }>(
-    `SELECT point_id, name, sort_order, archived_at IS NOT NULL AS is_archived FROM points
+// ⚠️ Changed by 01a v2.11 PT-3 (R3-m-3): + order_types in the same statement (+0): SQL NULL → 'all', an explicit set
+// sorted. The builder always sends it; a hub reads an absent key as 'all'.
+async function selectPoints(scoped: TenantScopedRepository, branchId: string) {
+  const rows = await scoped.query<{ point_id: string; name: string; sort_order: number; is_archived: boolean; order_types: string[] | null }>(
+    `SELECT point_id, name, sort_order, archived_at IS NOT NULL AS is_archived, order_types FROM points
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3
       ORDER BY sort_order, point_id COLLATE "C"`,
     [branchId],
   );
+  return rows.map((row) => ({ ...row, order_types: row.order_types === null ? ('all' as const) : [...row.order_types].sort() }));
 }
 
 // CL-10: a row naming an archived station, at either end, is left out (restore has no check).
@@ -620,6 +625,7 @@ async function selectEngineSettings(scoped: TenantScopedRepository, branchId: st
             queue_auto_send_max_ms, zone_undo_ms, slow_item_threshold_ms, served_estimate_ms, comp_reason_chips, -- 02b A-1, AD-10
             ready_window_ms, kds_offline_ms, -- 03b A-1
             show_part_times_to_customers, -- 01a v2.7.3 PT-3 (STAB-5)
+            takeaway_slip_on_send, -- 01a v2.11 TS-3
             max_delay_default_ms -- 01a v2.7.5 MD-5 (STAB-7): always sent, null kept
        FROM branch_engine_settings
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,

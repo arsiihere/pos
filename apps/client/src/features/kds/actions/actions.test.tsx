@@ -144,6 +144,82 @@ describe('[03b §3.2] KDS taps', () => {
     expect(card('B').querySelector('.btn--done')).not.toBeNull();
   });
 
+  // ⚠️ 03b v1.0.21 §3.2 (owner 2026-11-28 QA-R3, UX), test 143: a second Done tap within 3 s always counts — also while
+  // the first tap's answer is on its way: the refused "Done already?" is confirmed at once, never asked
+  it('[03b #143] a second Done tap within 3 s, while the first is in flight, is the confirm; one after 3 s is not', async () => {
+    for (const [gap, counted] of [[1_000, true], [4_000, false]] as const) {
+      const calls: Calls = [];
+      const timers = fakeTimers();
+      let answer: (v: HubResult<unknown>) => void = () => {};
+      const replies: Array<HubResult<unknown> | null> = [null, { ok: true, data: { done: ['A'] } }];
+      const api = {
+        ...fakeApi({}, calls),
+        doneItem: async (p: unknown) => {
+          calls.push(['doneItem', p]);
+          const r = replies.shift();
+          return (r ?? (await new Promise<HubResult<unknown>>((resolve) => (answer = resolve)))) as never;
+        },
+      } as KdsApi;
+      m = mount();
+      m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={120_000} mode="two_tap" timers={timers} />);
+      m.click(m.button('Done', card('A')));
+      await flush();
+      timers.advance(gap);
+      const done = card('A').querySelector<HTMLButtonElement>('.btn--done')!;
+      expect(done.disabled).toBe(false);
+      m.click(done);
+      await act(async () => answer(apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 120_000, cook_ms: 360_000 }, 422)));
+      await flush();
+      if (counted) {
+        expect(calls).toEqual([
+          ['doneItem', { order_item_id: 'A' }],
+          ['doneItem', { order_item_id: 'A', confirm: true }],
+        ]);
+        expect(card('A').querySelector('.btn--confirm')).toBeNull();
+      } else {
+        expect(calls).toEqual([['doneItem', { order_item_id: 'A' }]]);
+        expect(card('A').querySelector('.btn--confirm')).not.toBeNull();
+      }
+      m.unmount();
+    }
+  });
+
+  // ⚠️ 03b v1.0.22 §3.2 P4-2 (owner 2026-11-29 QA-R4, UX): a quick second physical tap counts — the buttons act on
+  // pointerup (no click delay), the confirm has no debounce, a click after the pointerup does not act twice
+  it('[03b v1.0.22 P4-2] two quick physical taps: pointerup acts, the second confirms; the trailing clicks send nothing more', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ doneItem: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 120_000, cook_ms: 360_000 }, 422), { ok: true, data: { done: ['A'] } }] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={120_000} mode="two_tap" timers={timers} />);
+    const tapUp = (el: Element | null, click: boolean) =>
+      act(() => {
+        el!.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+        if (click) el!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+    tapUp(card('A').querySelector('.btn--done'), true);
+    await flush();
+    timers.advance(300);
+    // a touch screen's quick second tap may bring no click at all (the browser's double-tap gesture eats it)
+    tapUp(card('A').querySelector('.btn--confirm, .btn--done'), false);
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
+  });
+
+  it('[03b v1.0.22 P4-2] the load notice shows only when another card changed: a grouped row naming its own parts shows none', async () => {
+    const timers = fakeTimers();
+    const api = fakeApi({ doneItem: [{ ok: true, data: { done: ['A1', 'A2'] } }] }, []);
+    const parts = [row('A1', { stage: 'cooking', started_at: 0 }), row('A2', { stage: 'cooking', started_at: 0 })];
+    m = mount();
+    m.render(<Harness api={api} rows={[{ ...parts[0]!, parts }]} nowMs={300_000} mode="two_tap" timers={timers} />);
+    m.click(m.button('Done', card('A1')));
+    await flush();
+    expect(m.container.querySelector('.kbn')).toBeNull();
+  });
+
   it('[03b §3.2] two_tap Done before Start → "Tap Start first" inline', async () => {
     const calls: Calls = [];
     const api = fakeApi({ doneItem: [apiErr('ITEM_WRONG_STAGE', { stage: 'added' })] }, calls);

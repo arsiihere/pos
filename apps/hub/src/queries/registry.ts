@@ -143,7 +143,7 @@ function requireDeviceSession(request: FastifyRequest, deps: QueryRouteDeps, all
   if (session === undefined || session.device_id !== request.device?.device_id) throw new DomainError('SESSION_INVALID');
   if (session.kind !== 'staff' && !(session.kind === 'station' && allowStation)) throw new DomainError('SESSION_INVALID');
   if (session.ended_at !== null) throw new DomainError('SESSION_EXPIRED');
-  if (isIdleExpired(session, deps.clock.branchNow())) {
+  if (isIdleExpired(session, deps.clock.branchNow(), deps.db)) {
     endIdle(deps, token!);
     throw new DomainError('SESSION_EXPIRED');
   }

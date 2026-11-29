@@ -6,7 +6,7 @@ import { useShell, type Shell } from '../../shell/hooks';
 import type { EnqueueMeta, EnqueueResult } from '../../tables/contracts';
 import { tableErrorKey } from '../../tables/errors';
 import { CompSheet } from '../actions/CompSheet';
-import { MarkServedSheet, type ServedCandidate } from '../actions/MarkServedSheet';
+import { MarkServedSheet, type MarkServedSheetProps, type ServedCandidate } from '../actions/MarkServedSheet';
 import { pendingCompsOf } from '../actions/pending-comps';
 import { RemoveSheet } from '../actions/RemoveSheet';
 import { SendBackSheet } from '../actions/SendBackSheet';
@@ -48,6 +48,8 @@ export interface LineActionsProps {
   onChanged(): void;
   /** E-7 "Send it as a new item" (dine-in; 27a3 binds 26d's startCompItCart); absent → not offered */
   onSendAsNew?: (line: SeatingLine) => void;
+  /** ⚠️ 02b-TK L-CLIENT-2 item 4 (02b §8 OR-7): a takeaway / parking order's candidate orders for Mark served */
+  unpaid?: MarkServedSheetProps['unpaid'];
 }
 
 // ------------------------------------------------------------------------------------------- shared helpers
@@ -59,6 +61,11 @@ const ORDER_ERRORS: Record<string, MessageKey> = {
   ORDER_NOT_IN_ENGINE: 'return.closed',
   ORDER_NOT_FOUND: 'line.err.gone',
   LINE_NOT_WEIGHED: 'line.err.not_weighed',
+  // 02b-TK C2-4 (02b §6.2, 04 §6.1, 05 §3.10 / §6.9; audit #15): the rest of RemoveItems' and VoidItems' refusals
+  VOID_PENDING: 'void.err.VOID_PENDING',
+  COMP_PENDING: 'void.err.COMP_PENDING',
+  LINE_IN_CLOSED_SPLIT: 'line.err.closed_split',
+  VOID_NOT_ALLOWED: 'line.err.void_not_allowed',
 };
 
 /** The toast key of an 02b line command's error; table / permission codes as 02a's (§9). */
@@ -181,7 +188,7 @@ export function compOffered(shell: Shell, line: SeatingLine, order: Pick<LineOrd
   );
 }
 
-export function LineActions({ line, order, servedCandidates, canTakeOrder, onChanged, onSendAsNew }: LineActionsProps) {
+export function LineActions({ line, order, servedCandidates, canTakeOrder, onChanged, onSendAsNew, unpaid }: LineActionsProps) {
   const shell = useShell();
   const comps = pendingCompsOf(shell);
   // an open request closing (answered, withdrawn) brings Comp back
@@ -283,6 +290,7 @@ export function LineActions({ line, order, servedCandidates, canTakeOrder, onCha
           onClose={close}
           onDone={done}
           onChanged={onChanged}
+          unpaid={unpaid}
         />
       )}
       {open === 'remove' && (

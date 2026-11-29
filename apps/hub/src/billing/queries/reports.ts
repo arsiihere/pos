@@ -1,7 +1,7 @@
 // 05 §6.26 `GET /queries/x-report` and `GET /queries/z-reports?business_date?|cursor&limit` (task 26b), B26, R-83,
 // R-84. Permission `view-reports` (any grant: a read cannot be approved, as §6.23a / §6.27), the grant before any read.
 //
-// The X is the open day built through 26a's pure `buildReport` from the rows of fixed statements (§6.26: X ≤ 8):
+// The X is the open day built through 26a's pure `buildReport` from the rows of fixed statements (§6.26: X ≤ 8; ⚠️ 05 v1.0.40 DG-12: X 10):
 //   1 invoices of the day (both series) with their tax rows, outbox state, the discount of a discounted sale
 //     (the bill's last DiscountApplied before the invoice, by the events (stream_type, stream_id, seq) index) and a
 //     credit's reason (the bill's last BillReopened before it);
@@ -13,8 +13,8 @@
 //     recorded_at bound (01a S33: the same order as seq) only lets the action index narrow the range);
 //   6 carried forward (live payments on open splits now), brought forward (the last earlier Z's carried forward: nothing
 //     moves money between a close and the next open) and the carried orders of the day and of the previous day;
-//   7 open bills (X only);
-//   8 the staff names of every staff id in the report, from `staff_names` (X only; H16-5: names at render only).
+//   7–9 open bills (X only): §6.2's openBills, branch-wide (⚠️ 05 v1.0.40 DG-12, B10: one source with the Cash desk);
+//   10 the staff names of every staff id in the report, from `staff_names` (X only; H16-5: names at render only).
 // The Z build (`loadReportInput` with kind 'z', task 25's appender, §6.25 ≤ 6) runs statements 1–6 only.
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
@@ -29,7 +29,7 @@ import { tableLabel } from '../../kds/details.js';
 import type { DocumentJobState } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
-import { NOT_IN_CORRECTIONS } from './open-bills.js';
+import { openBills } from './open-bills.js';
 
 type Warn = (w: ReportWarning) => void;
 
@@ -164,8 +164,12 @@ SELECT 'bf', NULL, NULL, NULL, NULL, json_extract(prev.report_json, '$.carried_f
 UNION ALL
 SELECT 'co', c.business_date, c.order_id, NULL, NULL,
        json_object('order_type', o.order_type, 'token', o.token, 'car_number', o.car_number, 'business_date', o.business_date,
-                   'table_id', ao.table_id)
+                   'table_id', ao.table_id,
+                   -- ⚠️ 05 v1.0.39 (owner 2026-11-28 QA-R3, BUG-6): the order's bill (§6.25's grouping), one row per bill
+                   'bill', CASE WHEN o.order_type = 'dine_in' THEN COALESCE('s:' || so.seating_id, 'o:' || c.order_id)
+                                ELSE COALESCE('k:' || o.bill_key, 'o:' || c.order_id) END)
   FROM carried_orders c LEFT JOIN orders o ON o.order_id = c.order_id LEFT JOIN audit_orders ao ON ao.order_id = c.order_id
+  LEFT JOIN seating_orders so ON so.order_id = c.order_id
  WHERE c.business_date = @day OR c.business_date = (SELECT business_date FROM prev)`;
 interface ForwardRow {
   src: 'cf' | 'bf' | 'co';
@@ -176,45 +180,7 @@ interface ForwardRow {
   j: string | null;
 }
 
-// 7. (X only) the open bills as §6.2 lists them, in one statement: every open, non-absorbed `bills` row (bills_open),
-// plus the projected rows (`bill_id` NULL) — every open seating with an unbilled, uncancelled order and no live bill
-// row, and every takeaway / parking `bill_key` with such an order and no live bill row (its root order first) — with
-// the table of the seating or the root order of the key. Orders kept by a corrections reopen belong to that bill only
-// (open-bills.ts NOT_IN_CORRECTIONS), and a corrections bill does not stand for its seating / key (as §6.2).
-const OPEN_BILLS = `
-WITH ko AS (
-  SELECT o.order_id, o.bill_key, o.order_type, o.token, o.car_number, o.business_date, o.placed_at FROM orders o
-  WHERE o.order_type <> 'dine_in' AND o.bill_key IS NOT NULL AND o.cancelled_at IS NULL AND o.billed_at IS NULL AND ${NOT_IN_CORRECTIONS})
-SELECT b.bill_id, b.order_type, b.opened_at, s.primary_table_id,
-       CASE WHEN b.table_key IS NOT NULL THEN (
-         SELECT json_object('order_type', o.order_type, 'token', o.token, 'car_number', o.car_number, 'business_date', o.business_date)
-           FROM orders o WHERE o.bill_key = b.table_key ORDER BY o.placed_at, o.order_id LIMIT 1) END AS root
-  FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
- WHERE b.state <> 'closed' AND b.absorbed_into IS NULL
-UNION ALL
-SELECT NULL, 'dine_in', st.opened_at, st.primary_table_id, NULL
-  FROM seatings st
- WHERE st.state <> 'CLOSED'
-   AND EXISTS (SELECT 1 FROM seating_orders so JOIN orders o ON o.order_id = so.order_id
-                WHERE so.seating_id = st.seating_id AND o.cancelled_at IS NULL AND o.billed_at IS NULL AND ${NOT_IN_CORRECTIONS})
-   AND NOT EXISTS (SELECT 1 FROM bills b WHERE b.seating_id = st.seating_id AND b.state <> 'closed' AND b.absorbed_into IS NULL
-                     AND b.reopen_mode IS NOT 'corrections')
-UNION ALL
-SELECT NULL, r.order_type, r.placed_at, NULL,
-       json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'business_date', r.business_date)
-  FROM ko r
- WHERE r.order_id = (SELECT x.order_id FROM ko x WHERE x.bill_key = r.bill_key ORDER BY x.placed_at, x.order_id LIMIT 1)
-   AND NOT EXISTS (SELECT 1 FROM bills b WHERE b.table_key = r.bill_key AND b.state <> 'closed' AND b.reopen_mode IS NOT 'corrections')`;
-interface OpenBillRow {
-  /** null = a projected row (§6.2) */
-  bill_id: string | null;
-  order_type: string;
-  opened_at: number;
-  primary_table_id: string | null;
-  root: string | null;
-}
-
-// 8. (X only) names of the report's staff ids (leavers included).
+// 10. (X only) names of the report's staff ids (leavers included).
 const NAMES = `SELECT staff_id, display_name FROM staff_names WHERE staff_id IN (SELECT value FROM json_each(?))`;
 
 // Z list (1): newest first by number, the stored report and the names of its staff ids (json_tree over the report).
@@ -289,7 +255,7 @@ function orderLabel(o: OrderFacts, tableName: ReadonlyMap<string, string>, day: 
 }
 
 /**
- * The `buildReport` input of one day, from statements 1–6 (+ 7 for an X): X 7, Z 6, fixed whatever the number of
+ * The `buildReport` input of one day, from statements 1–6 (+ 7–9 for an X, 05 v1.0.40 DG-12): X 9, Z 6, fixed whatever the number of
  * invoices, shifts, payments or events. Names are not read (the report carries staff ids only, H16-5).
  */
 export function loadReportInput(db: Database.Database, config: BranchConfig, day: ReportDay): ReportInput {
@@ -306,7 +272,9 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const signoffRows = db.prepare(SIGNOFFS).all(p) as SignoffRow[]; // 4
   const eventRows = db.prepare(DAY_EVENTS).all(p) as DayEventRow[]; // 5
   const forwardRows = db.prepare(FORWARD).all(forwardP) as ForwardRow[]; // 6
-  const openRows = day.kind === 'x' ? (db.prepare(OPEN_BILLS).all() as OpenBillRow[]) : []; // 7 (X only)
+  // ⚠️ 05 v1.0.40 DG-12 (B10): the X's open bills are §6.2's own list (openBills, branch-wide: its 3 statements, 7–9),
+  // the same rows, identifiers and due as the Cash desk and the bill page — never a second reading of "open"
+  const openRows = day.kind === 'x' ? openBills({ db, config, directory: null, staffId: null, openDay: day.business_date, now: day.issued_at, floorId: undefined }).bills : []; // 7–9 (X only)
 
   const invoices: ReportInput['invoices'] = invoiceRows.map((r) => {
     if (r.fiscal_state === null) throw new Error(`report: invoice ${r.invoice_id} has no fiscal outbox row`);
@@ -381,6 +349,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const carried_forward: Array<ReportInput['carried_forward'][number]> = [];
   const brought_forward: Array<ReportInput['brought_forward'][number]> = [];
   const carried_over: Array<ReportInput['carried_over'][number]> = [];
+  const carriedBills = new Set<string>();
   for (const r of forwardRows) {
     if (r.src === 'cf') {
       carried_forward.push({ mode_id: r.a!, mode_name: modeName.get(r.a!) ?? r.a!, shift_staff_id: r.b!, direction: r.c!, amount_minor: r.n! });
@@ -397,16 +366,17 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
         });
       }
     } else {
-      const facts = (r.j === null ? {} : JSON.parse(r.j)) as OrderFacts;
+      const facts = (r.j === null ? {} : JSON.parse(r.j)) as OrderFacts & { bill?: string };
+      // ⚠️ 05 v1.0.39 (BUG-6): a bill of several orders (a token with additions, a seating's rounds) is listed once a day
+      const once = `${facts.bill ?? `o:${r.b!}`}|${r.a!}`;
+      if (carriedBills.has(once)) continue;
+      carriedBills.add(once);
       carried_over.push({ label: orderLabel(facts, tableName, day.business_date, r.b!), carried_in: r.a !== day.business_date });
     }
   }
 
-  const open_bills = openRows.map((b) => {
-    const root = b.root === null ? null : (JSON.parse(b.root) as OrderFacts);
-    const label = orderLabel(root ?? { order_type: b.order_type, token: null, car_number: null, business_date: null, table_id: b.primary_table_id }, tableName, day.business_date, b.bill_id ?? '');
-    return { identifier: label, open_minutes: Math.max(0, Math.floor((day.issued_at - b.opened_at) / 60_000)) };
-  });
+  const open_bills = openRows.map((b) => ({ identifier: b.identifier, open_minutes: b.open_minutes }));
+
 
   return {
     kind: day.kind,
@@ -502,14 +472,14 @@ function requireViewReports(directory: StaffDirectory, staffId: string | null): 
   if (grant !== 'allowed' && grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'view-reports', grant });
 }
 
-/** §6.26 X: the open day through `buildReport`. 8 statements; 0 when refused. */
+/** §6.26 X: the open day through `buildReport`. 10 statements (⚠️ 05 v1.0.40 DG-12: was 8); 0 when refused. */
 export function xReport(ctx: QueryCtx, warn?: Warn): XReportView {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null || ctx.branchConfig === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  const input = loadReportInput(ctx.db, ctx.branchConfig, { kind: 'x', z_no: null, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now }); // 1–7
+  const input = loadReportInput(ctx.db, ctx.branchConfig, { kind: 'x', z_no: null, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now }); // 1–9
   const report = buildReport(input, warn === undefined ? undefined : { warn });
-  return { report, staff_names: staffNamesOf(ctx.db, reportStaffIds(report)) }; // 8
+  return { report, staff_names: staffNamesOf(ctx.db, reportStaffIds(report)) }; // 10
 }
 
 export const XReportQuery = z.object({}).strict();

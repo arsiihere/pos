@@ -1,4 +1,5 @@
 import { rmSync, writeFileSync } from "node:fs";
+import { readJsonDone, writeJsonAtomic } from "./ipc";
 import {
   expect,
   type APIRequestContext,
@@ -6,7 +7,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { hub, type Lang } from "./02b-support";
-import { keyOf, lineId, stationOf, type Flow03 } from "./03b-fixture";
+import { keyOf, lineId, stationOf, type ConfigRequest03, type Flow03 } from "./03b-fixture";
 
 // 03b / 03c flows (Z1): helpers on top of 02's. A run takes its own station (see 03b-fixture.ts).
 
@@ -98,7 +99,8 @@ export async function pairKdsScreen(
     request,
     "approve-pairing-request",
     "ApprovePairingRequest",
-    { display_code: code, device_type: "kds", station_id: station },
+    // 05a v1.0 §6.3: the approval names the device (`device_name`, 1–40 characters)
+    { display_code: code, device_type: "kds", device_name: `Screen ${station}`.slice(0, 40), station_id: station },
   );
   expect(done.status, "approve-pairing-request").toBe(200);
   await page.waitForURL(/\/kds\/$/, { timeout: 15_000 });
@@ -144,4 +146,23 @@ export async function withLiveClock<T>(body: () => Promise<T>): Promise<T> {
   } finally {
     rmSync(flag, { force: true });
   }
+}
+
+let configSeq = 0;
+/**
+ * 02b-TK L-CLIENT-2 item 1 (D7): a real config apply on the e2e hub (03b-fixture `startConfigDriver`), answered with
+ * the poll's outcome and the config status problem after it.
+ */
+export async function hubConfig(
+  req: Omit<ConfigRequest03, "id">,
+): Promise<{ outcome: string; problem: unknown }> {
+  const base = (process.env["POS_E2E_HUB"] ?? "").replace(/\.json$/, "");
+  const id = `${process.pid}-${++configSeq}`;
+  const done = `${base}.config-${id}.json`;
+  // QA-R4 A-1: written whole (temp file + rename) and read only when whole (retried on partial JSON)
+  writeJsonAtomic(`${base}.config-req.json`, { ...req, id });
+  const res = await readJsonDone<{ outcome: string; problem: unknown; error?: string }>(done, { tries: 150, everyMs: 100 });
+  if (res === undefined) throw new Error("the e2e hub did not answer the config request");
+  if (res.error !== undefined) throw new Error(res.error);
+  return res;
 }

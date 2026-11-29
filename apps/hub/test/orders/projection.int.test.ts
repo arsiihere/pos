@@ -107,14 +107,21 @@ describe('[02b §5] orders projection folds', () => {
       sent_after_reconnect: 0,
       bill_key: null, // ⚠️ 02b v1.0.16 (05 row Q-6, migration 0021); folded by P0.13
       carried_over: 0, // ⚠️ 02b v1.0.16 (05 row Q-5, migration 0021)
+      // ⚠️ 02b v1.0.25 §5 (0029_orders_takeaway): no pickup, no key, no approval, no cutoff
+      pickup_at_ms: null,
+      pickup_boosted: 0,
+      phone_key: null,
+      unpaid_handover_approved_at: null,
+      unpaid_handover_approved_due_minor: null,
+      tracking_close_cutoff_ms: null,
     });
     expect(order(take.order_id)).toMatchObject({ order_type: 'takeaway', table_key: `takeaway:${take.order_id}`, token: 1, placed_by: 'S_CASH', follow_up: 0 });
     expect(order(park.order_id)).toMatchObject({ order_type: 'parking', table_key: 'parking:LEB77', car_number: 'leb-77', car_type: 'sedan', token: null });
 
     append(on(take.order_id, 'OrderContactSet', { order_id: take.order_id, customer_name: 'Ali', phone: '03001234567' }));
-    expect(order(take.order_id)).toMatchObject({ customer_name: 'Ali', phone: '03001234567' });
+    expect(order(take.order_id)).toMatchObject({ customer_name: 'Ali', phone: '03001234567', phone_key: '923001234567' }); // ⚠️ v1.0.25 #64
     append(on(take.order_id, 'OrderContactSet', { order_id: take.order_id, customer_name: null, phone: null }));
-    expect(order(take.order_id)).toMatchObject({ customer_name: null, phone: null });
+    expect(order(take.order_id)).toMatchObject({ customer_name: null, phone: null, phone_key: null });
   });
 
   it('[02b §3.1] an OrderPlaced that is not a 02b order (delivery, or no business_date) writes no orders row', async () => {
@@ -505,10 +512,22 @@ function fixtureDay(): { t: string; ta: string } {
 }
 
 describe('[02b #28] replay', () => {
-  it('[02b #28] live projection = replayed projection over a fixture day, orders registered before and after tables', async () => {
+  it('[02b #28] live projection = replayed projection over a fixture day (approvals and an approval clear included), orders registered before and after tables', async () => {
     await dineIn();
     const ids = fixtureDay();
+    // ⚠️ 02b v1.0.25 (R2-m-12, R3-M-8): one UnpaidHandoverApproved per approved order and a recorded approval clear
+    const approve = (order_id: string, due_minor: number) =>
+      append({ stream_type: 'order', stream_id: order_id, event_type: 'UnpaidHandoverApproved', payload: { order_id, alert_id: `AL_${order_id}`, approved_by_staff_id: 'S_MGR', due_minor } });
+    approve(ids.t, 40_000);
+    approve(ids.ta, 25_000);
+    append({ stream_type: 'order', stream_id: ids.t, event_type: 'OpenOrderBillChanged', payload: { order_ids: [ids.t, ids.ta], approval_cleared_order_ids: [ids.ta] } });
     const live = dump();
+    const approvalOf = (id: string) => {
+      const o = live.orders.find((x) => (x as { order_id: string }).order_id === id) as { unpaid_handover_approved_at: number | null; unpaid_handover_approved_due_minor: number | null };
+      return [o.unpaid_handover_approved_at !== null, o.unpaid_handover_approved_due_minor];
+    };
+    expect(approvalOf(ids.t)).toEqual([true, 40_000]);
+    expect(approvalOf(ids.ta)).toEqual([false, null]);
     expect(live.orders.length).toBe(5);
     expect(live.order_lines.length).toBe(13);
     // 05 rows Q-5, Q-6: the addition kept its target's token and bill_key; the carry kept it open and was cleared

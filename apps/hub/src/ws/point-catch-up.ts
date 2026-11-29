@@ -1,9 +1,10 @@
 import type { LineDetail } from '@pos/domain';
 import { isOrderInEngine, priorityOfLine, stationView, type EngineState, type LinePriority } from '@pos/engine';
-import type { KdsStationBody, WsPointLines } from '@pos/events';
+import type { KdsStationBody, PointOrderMeta, PointStation, WsPointLines, WsPointViewRefresh } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { buildLineDetails, devicePoint, pointOfLine } from '../kds/contracts.js';
+import { bagReadyAtOf } from '../kds/exports.js';
 import { screenStations } from '../kds/device-roles.js';
 import { takeoverStations } from '../kds/presence.js';
 import { stationHasPrinter } from '../print/api.js';
@@ -27,6 +28,10 @@ import { wsHubFor } from './server.js';
 //   ItemRemoved / ItemVoided with units, LineWeightSet). One buildLineDetails (2 statements) per commit that adds or
 //   changes lines; 0 otherwise. ⚠️ Changed by v1.0.8 (owner 2026-11-13, Q-47): the lines of a moved / merged / split
 //   seating are sent again (the table identifier), +1 statement in a commit with a table event. Registered after b18's kds_lines hook (lane order B3 → B6).
+// - ⚠️ 03b v1.0.16 §6.15, §6.16 (run 3 R3-M-3): `stations` = the point's active default stations ∪ the stations of its
+//   listed lines (routed ones too), in the catch-up (same settings read) and as `point_lines.stations` upserts for the
+//   stations a socket newly references (one shared settings read per commit, only then); a held line the engine moved
+//   to another station is sent again. `dark` stays the takeover at this point (takeover frames keep the default).
 
 const isEngineState = (s: unknown): s is EngineState =>
   typeof s === 'object' && s !== null && typeof (s as Partial<EngineState>).stations === 'object' && typeof (s as Partial<EngineState>).lines === 'object';
@@ -48,9 +53,15 @@ export type ServeFields = { group_id: string; serve_mode: 'sync' | 'immediate'; 
 export type PointLine = LineDetail & ServeFields & { stage: 'added' | 'cooking' | 'done'; handed_over: boolean; started_at: number | null };
 export interface PointViewBody {
   point_id: string;
-  stations: Array<{ station_id: string; name: string; lanes: KdsStationBody['lanes']; dark: boolean; screenless: boolean }>;
+  stations: PointStation[];
   // ⚠️ 03b v1.0.10 §6.15 (STAB-2): ready.lines = the Ready's unsettled own lines
-  orders: Array<{ order_id: string; identifier: LineDetail['identifier']; placed_at: number; lines: PointLine[]; ready: { at: number; by: string | null; lines: string[] } | null }>;
+  // ⚠️ 03b v1.0.16 §6.15 (run 3 R3-B-1, R3-M-5): + the order metadata (pickup_at_ms, boosted, pickup_readiness, no_station_lines)
+  orders: Array<
+    { order_id: string; identifier: LineDetail['identifier']; placed_at: number; lines: PointLine[]; ready: { at: number; by: string | null; lines: string[] } | null } & Omit<
+      PointOrderMeta,
+      'order_id'
+    >
+  >;
   takeovers: KdsStationBody[];
 }
 
@@ -60,7 +71,7 @@ const serveOf = (state: EngineState, id: string, now: number, memo?: Map<string,
 };
 
 /** The live lines of `point_id` whose order is in the engine (memory). */
-function pointLineIds(state: EngineState, point_id: string, now: number): string[] {
+export function pointLineIds(state: EngineState, point_id: string, now: number): string[] {
   const ids: string[] = [];
   const inEngine = new Map<string, boolean>();
   for (const id in state.lines) {
@@ -71,6 +82,67 @@ function pointLineIds(state: EngineState, point_id: string, now: number): string
     if (keep) ids.push(id);
   }
   return ids;
+}
+
+// ⚠️ 03b v1.0.16 §3.4, §6.15 (run 3 R3-M-5): the live unserved non-deal station-less lines of pickup orders, one batched
+// read (only when a listed order has a pickup time). A zone-served line is served at once, so it never shows.
+const NO_STATION_SQL = `SELECT order_id, order_item_id, name AS item_name, units - removed_units - voided_units AS units FROM order_lines
+  WHERE order_id IN (SELECT value FROM json_each(?)) AND station_id IS NULL AND line_kind <> 'deal' AND served_at IS NULL
+    AND units - removed_units - voided_units > 0
+  ORDER BY added_at, order_item_id`;
+
+const ENGINE_OPEN = new Set(['added', 'cooking']);
+
+/**
+ * ⚠️ 03b v1.0.16 §3.4, §6.15 (run 3 R3-B-1, R3-M-5): a card's order metadata. `pickup_at_ms` and `boosted` are the
+ * engine order's (Boost keeps the time, D1). A pickup card adds `pickup_readiness`: every live engine line of the order,
+ * at any point, done or settled (`all_engine_lines_done`), and the station-less hold, the pickup time while a live
+ * station-less line remains and the order is not boosted (else null; clients compare it with hub time); and its
+ * `no_station_lines`. Engine facts are memory; 1 statement for the station-less lines, only with a pickup order.
+ */
+export function orderMetaOf(
+  db: Database.Database,
+  state: EngineState,
+  order_ids: readonly string[],
+  pairs: ReadonlyMap<string, { bag_ready_since: number; bag_ready_window_ms: number }>,
+): Map<string, PointOrderMeta> {
+  const pickups = order_ids.filter((id) => (state.orders[id]?.pickup_at_ms ?? null) !== null);
+  const stationLess = new Map<string, PointOrderMeta['no_station_lines']>();
+  if (pickups.length > 0) {
+    const rows = db.prepare(NO_STATION_SQL).all(JSON.stringify(pickups)) as Array<{ order_id: string; order_item_id: string; item_name: string; units: number }>;
+    for (const r of rows) {
+      const list = stationLess.get(r.order_id) ?? [];
+      list.push({ order_item_id: r.order_item_id, item_name: r.item_name, units: r.units });
+      stationLess.set(r.order_id, list);
+    }
+  }
+  const out = new Map<string, PointOrderMeta>();
+  for (const order_id of order_ids) {
+    const order = state.orders[order_id];
+    if (order === undefined) continue;
+    const pickup = order.pickup_at_ms;
+    // ⚠️ 03b v1.0.16 §6.15 (R3-M-9): the R8 pair, given by the caller's batched read
+    const pair = pairs.get(order_id);
+    const bag = { bag_ready_since: pair?.bag_ready_since ?? null, bag_ready_window_ms: pair?.bag_ready_window_ms ?? null };
+    if (pickup === null) {
+      out.set(order_id, { order_id, pickup_at_ms: null, boosted: order.boosted, pickup_readiness: null, no_station_lines: [], ...bag });
+      continue;
+    }
+    const lines = stationLess.get(order_id) ?? [];
+    const all_engine_lines_done = order.line_ids.every((id) => {
+      const l = state.lines[id];
+      return l === undefined || !ENGINE_OPEN.has(l.stage);
+    });
+    out.set(order_id, {
+      order_id,
+      pickup_at_ms: pickup,
+      boosted: order.boosted,
+      pickup_readiness: { all_engine_lines_done, station_less_hold_until: order.boosted || lines.length === 0 ? null : pickup },
+      no_station_lines: lines,
+      ...bag,
+    });
+  }
+  return out;
 }
 
 /** The stations of `point_id` under takeover (memory). */
@@ -105,7 +177,10 @@ SELECT 'r' AS k, order_id AS id, ready_at AS at, ready_by AS by,
  WHERE point_id = @point_id AND ready_at IS NOT NULL AND order_id IN (SELECT value FROM json_each(@orders))
 UNION ALL
 SELECT 'h' AS k, order_item_id AS id, NULL AS at, NULL AS by, NULL AS rl FROM handover_lines
- WHERE order_item_id IN (SELECT value FROM json_each(@lines))`;
+ WHERE order_item_id IN (SELECT value FROM json_each(@lines))
+UNION ALL
+SELECT 'b' AS k, order_id AS id, bag_ready_since AS at, NULL AS by, bag_ready_window_ms AS rl FROM pass_bag_ready
+ WHERE order_id IN (SELECT value FROM json_each(@orders))`;
 
 interface SettingsRow {
   station_id: string;
@@ -121,15 +196,46 @@ const lanesOf = (s: SettingsRow): KdsStationBody['lanes'] => {
   return { lanes_on: s.has_lanes === 1 ? s.lanes_on : lane_count, lane_count };
 };
 
-/** §6.15: the `point_view` body; 4 statements. */
+const NO_SETTINGS: SettingsRow = { station_id: '', sound_volume: null, lane_count: null, lanes_on: null, has_lanes: 0, labelled: 0 };
+
+/** One settings + lanes read for `ids` (0 statements when empty). */
+function settingsOf(db: Database.Database, ids: readonly string[]): Map<string, SettingsRow> {
+  return new Map((ids.length === 0 ? [] : (db.prepare(SETTINGS_SQL).all(JSON.stringify(ids)) as SettingsRow[])).map((r) => [r.station_id, r]));
+}
+
+/**
+ * ⚠️ 03b v1.0.16 §6.15, §6.16 (run 3 R3-M-3): the stations of a point's cards — its active default stations and every
+ * station a listed line is on (a routed line's station whose default is elsewhere, an archived station with outstanding
+ * work), in config order, then any id the config no longer lists (memory).
+ */
+function cardStationIds(state: EngineState, point_id: string, lineIds: readonly string[]): string[] {
+  const config = branchConfig()?.stations ?? [];
+  const wanted = new Set(config.filter((s) => s.point_id === point_id && !s.is_archived).map((s) => s.station_id));
+  for (const id of lineIds) wanted.add(state.lines[id]!.station_id);
+  const ordered = config.map((s) => s.station_id).filter((id) => wanted.has(id));
+  const known = new Set(ordered);
+  return [...ordered, ...[...wanted].filter((id) => !known.has(id)).sort()];
+}
+
+/** A card station (§6.15 shape): `dark` = under takeover at this point (§3.6, the effective default); memory over `settings`. */
+function cardStation(station_id: string, settings: ReadonlyMap<string, SettingsRow>, takeovers: readonly string[]): PointStation {
+  return {
+    station_id,
+    name: branchConfig()?.stations.find((s) => s.station_id === station_id)?.name ?? station_id,
+    lanes: lanesOf(settings.get(station_id) ?? NO_SETTINGS),
+    dark: takeovers.includes(station_id),
+    // Q-45 (§3.1): no paired, unrevoked kds device (memory, 0 statements); refreshed with the device maps.
+    screenless: !screenStations().has(station_id),
+  };
+}
+
+/** §6.15: the `point_view` body; 4 statements (5 with a pickup order, §6.15 run 3). */
 export function pointViewBody(db: Database.Database, state: EngineState, point_id: string, now: number): PointViewBody {
-  const stations = (branchConfig()?.stations ?? []).filter((s) => s.point_id === point_id && !s.is_archived);
-  const takeovers = takeoverIdsOf(db, point_id);
-  const settingsIds = [...new Set([...stations.map((s) => s.station_id), ...takeovers])];
-  const settings = new Map(
-    (settingsIds.length === 0 ? [] : (db.prepare(SETTINGS_SQL).all(JSON.stringify(settingsIds)) as SettingsRow[])).map((r) => [r.station_id, r]),
-  );
   const lineIds = pointLineIds(state, point_id, now);
+  const stationIds = cardStationIds(state, point_id, lineIds);
+  const takeovers = takeoverIdsOf(db, point_id);
+  // one read for the card stations and the takeover stations together
+  const settings = settingsOf(db, [...new Set([...stationIds, ...takeovers])]);
   const views = new Map(takeovers.map((id) => [id, stationView(state, id, now)]));
   const takeoverLineIds = [...views.values()].flatMap((v) => [...v.now, ...v.next].map((l) => l.order_item_id));
   const details = buildLineDetails(db, state, [...new Set([...lineIds, ...takeoverLineIds])]);
@@ -137,22 +243,25 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
   const orderIds = [...new Set(lineIds.map((id) => state.lines[id]!.order_id))];
   const ready = new Map<string, { at: number; by: string | null; lines: string[] }>();
   const handed = new Set<string>();
+  const pairs = new Map<string, { bag_ready_since: number; bag_ready_window_ms: number }>();
   if (orderIds.length > 0) {
     const rows = db.prepare(PASS_SQL).all({ point_id, orders: JSON.stringify(orderIds), lines: JSON.stringify(lineIds) }) as Array<{
-      k: 'r' | 'h';
+      k: 'r' | 'h' | 'b';
       id: string;
       at: number | null;
       by: string | null;
-      rl: string | null;
+      rl: string | number | null;
     }>;
     for (const r of rows) {
-      if (r.k === 'r') ready.set(r.id, { at: r.at!, by: r.by, lines: JSON.parse(r.rl ?? '[]') as string[] });
+      if (r.k === 'r') ready.set(r.id, { at: r.at!, by: r.by, lines: JSON.parse(String(r.rl ?? '[]')) as string[] });
+      else if (r.k === 'b') pairs.set(r.id, { bag_ready_since: r.at!, bag_ready_window_ms: Number(r.rl) });
       else handed.add(r.id);
     }
   }
 
   const lineSet = new Set(lineIds);
   const memo = new Map<string, number>();
+  const meta = orderMetaOf(db, state, orderIds, pairs);
   const orders: PointViewBody['orders'] = [];
   for (const order_id of orderIds) {
     const order = state.orders[order_id]!;
@@ -162,29 +271,23 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
       return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at }];
     });
     if (lines.length === 0) continue;
-    orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null });
+    const { order_id: _id, ...m } = meta.get(order_id)!;
+    void _id;
+    orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null, ...m });
   }
   orders.sort((a, b) => a.placed_at - b.placed_at || (a.order_id < b.order_id ? -1 : a.order_id > b.order_id ? 1 : 0));
 
   const dayOpen = state.business_day !== null && state.business_day.closed_at === null;
-  const noSettings: SettingsRow = { station_id: '', sound_volume: null, lane_count: null, lanes_on: null, has_lanes: 0, labelled: 0 };
   // ⚠️ Changed by 03b v1.0.6 (owner 2026-11-12, Q-20): a takeover body is a kds_station body, so it carries has_printer
   // (03c stationHasPrinter): 1 statement for every takeover station together, 0 without a takeover (§6.15 "+1").
   const printing = stationHasPrinter(db, takeovers);
   return {
     point_id,
-    stations: stations.map((s) => ({
-      station_id: s.station_id,
-      name: s.name,
-      lanes: lanesOf(settings.get(s.station_id) ?? noSettings),
-      dark: takeovers.includes(s.station_id),
-      // Q-45 (§3.1): no paired, unrevoked kds device (memory, 0 statements); refreshed with the device maps.
-      screenless: !screenStations().has(s.station_id),
-    })),
+    stations: stationIds.map((id) => cardStation(id, settings, takeovers)),
     orders,
     takeovers: takeovers.map((station_id): KdsStationBody => {
       const view = views.get(station_id)!;
-      const s = settings.get(station_id) ?? noSettings;
+      const s = settings.get(station_id) ?? NO_SETTINGS;
       return {
         station_id,
         day_open: dayOpen,
@@ -196,7 +299,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
           // ⚠️ 03b v1.0.13 §3.3 (STAB-6, STAB-7): + load_id and priority, as kdsStationBody (a takeover body is one)
           return d === undefined
             ? []
-            : [{ ...d, stage: l.stage, fired_at: l.fired_at, started_at: l.started_at, mark: l.mark, done_undone: doneUndone(state, l.order_item_id), load_id: l.load_id, priority: l.priority ?? null }];
+            : [{ ...d, stage: l.stage, fired_at: l.fired_at, started_at: l.started_at, mark: l.mark, done_undone: doneUndone(state, l.order_item_id), load_id: l.load_id, priority: l.priority ?? null, planned_ready_ms: l.planned_ready_ms }]; // ⚠️ 03b v1.0.18 (BUG-25)
         }),
         details: view.next.flatMap((l) => {
           const d = details.get(l.order_item_id);
@@ -229,7 +332,13 @@ export function markPointGiven(db: Database.Database, sessionIds: readonly strin
   }
 }
 
-export function pointViewPart(deps: Pick<HubDeps, 'clock'>, onBuilt?: (sessionId: string, ids: readonly string[]) => void): CatchUpPart {
+/** ⚠️ 03b v1.0.16 §6.16 (R3-M-5): the metadata a socket was given, per order (its JSON), to send only changes. */
+const metaKey = (m: PointOrderMeta): string => JSON.stringify(m);
+
+export function pointViewPart(
+  deps: Pick<HubDeps, 'clock'>,
+  onBuilt?: (sessionId: string, ids: readonly string[], meta: ReadonlyMap<string, string>, body: PointViewBody) => void,
+): CatchUpPart {
   return {
     part: 'point_view',
     appliesTo: (socket) => socket.kind === 'staff' && devicePoint(socket.deviceId) !== null,
@@ -237,7 +346,21 @@ export function pointViewPart(deps: Pick<HubDeps, 'clock'>, onBuilt?: (sessionId
       const point_id = devicePoint(socket.deviceId);
       if (!isEngineState(raw) || point_id === null) return null;
       const body = pointViewBody(db, raw, point_id, deps.clock.branchNow());
-      onBuilt?.(socket.sessionId, bodyIds(body));
+      const meta = new Map(
+        body.orders.map((o) => [
+          o.order_id,
+          metaKey({
+            order_id: o.order_id,
+            pickup_at_ms: o.pickup_at_ms,
+            boosted: o.boosted,
+            pickup_readiness: o.pickup_readiness,
+            no_station_lines: o.no_station_lines,
+            bag_ready_since: o.bag_ready_since,
+            bag_ready_window_ms: o.bag_ready_window_ms,
+          }),
+        ]),
+      );
+      onBuilt?.(socket.sessionId, bodyIds(body), meta, body);
       return body;
     },
   };
@@ -247,8 +370,27 @@ export function pointViewPart(deps: Pick<HubDeps, 'clock'>, onBuilt?: (sessionId
 export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void {
   const given = new Map<string, Set<string>>();
   givenByDb.set(deps.db, given);
+  // ⚠️ 03b v1.0.16 §6.16 (R3-M-5): per Pass socket, order → the metadata it holds (catch-up or an earlier frame)
+  const metaGiven = new Map<string, Map<string, string>>();
+  // ⚠️ 03b v1.0.16 §6.16 (run 3 R3-M-3): per Pass socket, the card stations it holds, and the station each held line
+  // was on when its details were given (an engine station change sends the line again)
+  const stationsGiven = new Map<string, Set<string>>();
+  const lineStation = new Map<string, Map<string, string>>();
+  const holdView = (sessionId: string, view: PointViewBody | null): void => {
+    stationsGiven.set(sessionId, new Set(view === null ? [] : view.stations.map((st) => st.station_id)));
+    const at = new Map<string, string>();
+    for (const o of view?.orders ?? []) for (const l of o.lines) at.set(l.order_item_id, l.station_id);
+    for (const t of view?.takeovers ?? []) for (const l of [...t.now, ...t.details]) at.set(l.order_item_id, l.station_id);
+    lineStation.set(sessionId, at);
+  };
   // A catch-up starts a new socket (also a reconnect on the same session token): it replaces the record.
-  const stopPart = registerCatchUp(pointViewPart(deps, (sessionId, ids) => given.set(sessionId, new Set(ids))));
+  const stopPart = registerCatchUp(
+    pointViewPart(deps, (sessionId, ids, meta, body) => {
+      given.set(sessionId, new Set(ids));
+      metaGiven.set(sessionId, new Map(meta));
+      holdView(sessionId, body);
+    }),
+  );
   app.addHook('onClose', async () => stopPart());
 
   deps.writer.addAfterCommit((appended) => {
@@ -260,10 +402,47 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
       });
     const live = new Set(sessions.map((s) => s.sessionId));
     for (const id of given.keys()) if (!live.has(id)) given.delete(id);
+    for (const id of metaGiven.keys()) if (!live.has(id)) metaGiven.delete(id);
+    for (const id of stationsGiven.keys()) if (!live.has(id)) stationsGiven.delete(id);
+    for (const id of lineStation.keys()) if (!live.has(id)) lineStation.delete(id);
     if (sessions.length === 0) return;
     const state = deps.state.get();
     if (!isEngineState(state)) return;
     const now = deps.clock.branchNow();
+
+    // ⚠️ 03b v1.0.16 §6.16 (run 3 R3-M-1): a commit holding D7 Pass archive moves refreshes the Pass sockets at every
+    // moved-from and moved-to point: the full view of a receiving point, null on an archived one (moves only leave
+    // archived points). The refresh replaces the socket's held ids and metadata and supersedes this commit's frames.
+    const refreshed = new Set<string>();
+    const movesIn = appended.filter((e) => e.event_type === 'PassPointLinesMoved');
+    if (movesIn.length > 0) {
+      const retired = new Set<string>();
+      const affected = new Set<string>();
+      for (const e of movesIn) {
+        for (const m of (e.payload as { moves: Array<{ from_point_id: string; to_point_id: string }> }).moves) {
+          retired.add(m.from_point_id);
+          affected.add(m.from_point_id);
+          affected.add(m.to_point_id);
+        }
+      }
+      const as_of_seq = appended[appended.length - 1]!.seq;
+      const views = new Map<string, PointViewBody>();
+      const ws = wsHubFor(app);
+      for (const s of sessions) {
+        if (!affected.has(s.point_id)) continue;
+        let view: PointViewBody | null = null;
+        if (!retired.has(s.point_id)) {
+          view = views.get(s.point_id) ?? pointViewBody(deps.db, state, s.point_id, now);
+          views.set(s.point_id, view);
+        }
+        given.set(s.sessionId, new Set(view === null ? [] : bodyIds(view)));
+        metaGiven.set(s.sessionId, new Map());
+        holdView(s.sessionId, view);
+        refreshed.add(s.sessionId);
+        const frame: WsPointViewRefresh = { type: 'point_view_refresh', as_of_seq, view: view as unknown as Record<string, unknown> | null };
+        ws.sendToSessions([s.sessionId], frame);
+      }
+    }
 
     // B3-3 (§6.16, v1.0.4): lines whose live units changed in this commit (memory), sent again to sockets holding them.
     const changed = new Set<string>();
@@ -274,43 +453,110 @@ export function registerPointCatchUp(app: FastifyInstance, deps: HubDeps): void 
     // Q-47 (§6.16): the orders of the seatings a table event of this commit touched (1 statement, only with such an event).
     const moved = tableMovedOrderIds(deps.db, appended);
 
+    // ⚠️ 03b v1.0.16 §6.16 (R3-M-5): the orders this commit named (OrderBoosted, cooking or settlement at any point,
+    // additions, returns, PassBagReadyChanged: all on the order stream); their metadata goes to every Pass showing them
+    const named = new Set(appended.filter((e) => e.stream_type === 'order').map((e) => e.stream_id));
     const byPoint = new Map<string, Set<string>>();
+    const ordersAt = new Map<string, Set<string>>();
+    const cardsAt = new Map<string, string[]>();
     const missing = new Map<string, string[]>();
     const all = new Set<string>();
+    const metaWanted = new Set<string>();
+    // ⚠️ R3-M-3: the card stations each socket gains in this commit, and all of them (one settings read)
+    const stationsMissing = new Map<string, string[]>();
+    const allStations = new Set<string>();
     for (const s of sessions) {
+      if (refreshed.has(s.sessionId)) continue;
       let shown = byPoint.get(s.point_id);
       if (shown === undefined) {
-        shown = new Set(pointLineIds(state, s.point_id, now));
+        const own = pointLineIds(state, s.point_id, now);
+        ordersAt.set(s.point_id, new Set(own.map((id) => state.lines[id]!.order_id)));
+        cardsAt.set(s.point_id, cardStationIds(state, s.point_id, own));
+        shown = new Set(own);
         for (const station_id of takeoverIdsOf(deps.db, s.point_id)) for (const id of stationShownIds(state, station_id)) shown.add(id);
         byPoint.set(s.point_id, shown);
       }
+      for (const order_id of ordersAt.get(s.point_id)!) if (named.has(order_id)) metaWanted.add(order_id);
       const had = given.get(s.sessionId) ?? new Set<string>();
       for (const id of had) if (!shown.has(id)) had.delete(id);
       given.set(s.sessionId, had);
+      // ⚠️ R3-M-3: a station neither a current default nor on a listed line is dropped from the held set (the client
+      // drops it from its cards); one newly referenced is sent
+      const cards = cardsAt.get(s.point_id)!;
+      const heldStations = stationsGiven.get(s.sessionId) ?? new Set<string>();
+      for (const id of heldStations) if (!cards.includes(id)) heldStations.delete(id);
+      stationsGiven.set(s.sessionId, heldStations);
+      const newStations = cards.filter((id) => !heldStations.has(id));
+      if (newStations.length > 0) {
+        stationsMissing.set(s.sessionId, newStations);
+        for (const id of newStations) allStations.add(id);
+      }
       const gained = [...shown].filter((id) => !had.has(id));
       // Held and still shown (pruned above) with changed units → sent again.
       const resend = [...changed].filter((id) => had.has(id));
-      const send = [...new Set([...gained, ...resend, ...heldOfOrders(state, had, moved)])].sort();
+      // ⚠️ R3-M-3: held lines the engine moved to another station → sent again
+      let at = lineStation.get(s.sessionId);
+      if (at === undefined) lineStation.set(s.sessionId, (at = new Map()));
+      for (const id of at.keys()) if (!had.has(id)) at.delete(id);
+      const restation: string[] = [];
+      for (const id of had) {
+        const now_at = state.lines[id]?.station_id;
+        if (now_at === undefined) continue;
+        const was = at.get(id);
+        if (was === undefined) at.set(id, now_at); // given by a takeover start view: recorded from here
+        else if (was !== now_at) restation.push(id);
+      }
+      const send = [...new Set([...gained, ...resend, ...restation, ...heldOfOrders(state, had, moved)])].sort();
       if (send.length === 0) continue;
       missing.set(s.sessionId, send);
       for (const id of send) all.add(id);
     }
-    if (all.size === 0) return;
+    if (all.size === 0 && metaWanted.size === 0 && allStations.size === 0) return;
 
-    const details = buildLineDetails(deps.db, state, [...all]);
+    const details = all.size === 0 ? new Map<string, LineDetail>() : buildLineDetails(deps.db, state, [...all]);
+    // §6.15 metadata of the named orders shown anywhere (1 statement, only with a pickup order among them)
+    // + the R8 pair of the named takeaway / parking orders (1 statement, only with one among them)
+    const counterOrders = [...metaWanted].filter((id) => ['takeaway', 'parking'].includes(state.orders[id]?.order_type ?? ''));
+    const pairs = counterOrders.length === 0 ? new Map<string, { bag_ready_since: number; bag_ready_window_ms: number }>() : bagReadyAtOf(deps.db, counterOrders);
+    const meta = metaWanted.size === 0 ? new Map<string, PointOrderMeta>() : orderMetaOf(deps.db, state, [...metaWanted], pairs);
+    // ⚠️ R3-M-3: one shared settings read across the stations gained in this commit (0 without one)
+    const stationSettings = settingsOf(deps.db, [...allStations]);
     const ws = wsHubFor(app);
     const memo = new Map<string, number>();
     for (const s of sessions) {
-      const ids = missing.get(s.sessionId);
-      if (ids === undefined) continue;
+      if (refreshed.has(s.sessionId)) continue;
+      const ids = missing.get(s.sessionId) ?? [];
       const lines = ids.flatMap((id) => {
         const d = details.get(id);
         return d === undefined || state.lines[id] === undefined ? [] : [{ ...d, ...serveOf(state, id, now, memo) }];
       });
       const had = given.get(s.sessionId)!;
-      for (const id of ids) had.add(id);
-      if (lines.length === 0) continue;
-      const frame: WsPointLines = { type: 'point_lines', point_id: s.point_id, lines };
+      const at = lineStation.get(s.sessionId)!;
+      for (const id of ids) {
+        had.add(id);
+        const d = details.get(id);
+        if (d !== undefined) at.set(id, d.station_id);
+      }
+      const newStations = stationsMissing.get(s.sessionId) ?? [];
+      const takeovers = newStations.length === 0 ? [] : takeoverIdsOf(deps.db, s.point_id);
+      const stations = newStations.map((id) => cardStation(id, stationSettings, takeovers));
+      for (const id of newStations) stationsGiven.get(s.sessionId)!.add(id);
+      // metadata the socket does not hold yet (a newly shown order, or a change), for orders this commit named
+      let heldMeta = metaGiven.get(s.sessionId);
+      if (heldMeta === undefined) metaGiven.set(s.sessionId, (heldMeta = new Map()));
+      for (const order_id of heldMeta.keys()) if (!ordersAt.get(s.point_id)!.has(order_id)) heldMeta.delete(order_id);
+      const orders: PointOrderMeta[] = [];
+      for (const order_id of ordersAt.get(s.point_id)!) {
+        const m = meta.get(order_id);
+        if (m === undefined) continue;
+        const key = metaKey(m);
+        if (heldMeta.get(order_id) === key) continue;
+        heldMeta.set(order_id, key);
+        orders.push(m);
+      }
+      if (lines.length === 0 && orders.length === 0 && stations.length === 0) continue;
+      // stations first: the client applies the upserts before the lines (§6.16 R3-M-3)
+      const frame: WsPointLines = { type: 'point_lines', point_id: s.point_id, ...(stations.length === 0 ? {} : { stations }), lines, ...(orders.length === 0 ? {} : { orders }) };
       ws.sendToSessions([s.sessionId], frame);
     }
   });

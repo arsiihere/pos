@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/en';
 import { ur } from '../../i18n/ur';
-import { BILLING_ERROR_KEYS_05_2, BILLING_KIND_KEYS_05_2, billingErrorKey } from './errors';
+import { BILLING_ERROR_KEYS_05_2, BILLING_KEYS_05_40_C, BILLING_KIND_KEYS_05_2, billingErrorKey } from './errors';
 import { TODO_05 } from './urdu-todo-05';
 
 // 05 §8 "Errors" (every §9 code has an errors.<code> key, EN + UR, D12; DAY_CLOSE_BLOCKED reasons render as lists),
@@ -32,7 +32,8 @@ describe('[05 §8 Errors; §9] 05-2 error and kind strings (task 43b)', () => {
     expect(EN['errors.PETTY_ADVANCE_SETTLED']).toBe('Already settled');
     expect(EN['errors.DAY_CLOSE_BLOCKED.shift_open_one']).toBe('1 shift is still open — close it first');
     expect(EN['errors.DAY_CLOSE_BLOCKED.shift_open']).toBe('{count} shifts are still open — close them first');
-    expect(EN['errors.DAY_CLOSE_BLOCKED.unbilled_orders']).toBe('{count} orders are not billed — bill them or carry them over');
+    // ⚠️ 05 v1.0.37 §3.13 (QA-R2 BUG-11): the list is one row per bill
+    expect(EN['errors.DAY_CLOSE_BLOCKED.unbilled_orders']).toBe('{count} bills are not paid — take payment or carry them over');
     expect(EN['errors.DAY_CLOSE_BLOCKED.variance_pending']).toBe('{count} variance sign-offs are still pending — answer them first');
     expect(EN['errors.DAY_CLOSE_BLOCKED.variance_pending_one']).toBe('1 variance sign-off is still pending — answer it first');
     expect(EN['errors.PERMISSION_DENIED.skip_not_granted']).toBe("You can't skip the count");
@@ -58,5 +59,16 @@ describe('[05 §8 Errors; §9] 05-2 error and kind strings (task 43b)', () => {
     expect(billingErrorKey('DAY_CLOSE_BLOCKED', { reason: 'variance_pending', shifts: [], count: 1 })).toBe('errors.DAY_CLOSE_BLOCKED.variance_pending_one');
     expect(billingErrorKey('PERMISSION_DENIED', { reason: 'skip_not_granted' })).toBe('errors.PERMISSION_DENIED.skip_not_granted');
     expect(billingErrorKey('PETTY_ADVANCE_SETTLED', { entry_id: 'E1' })).toBe('errors.PETTY_ADVANCE_SETTLED');
+  });
+});
+
+describe('[05 v1.0.40 DG-5, DG-8, DG-11; 01d v1.3.12 DN-3] desk-guard lane C strings', () => {
+  it('every key is in en, and in ur or 05/urdu-todo.md; Urdu keeps the placeholders', () => {
+    for (const key of BILLING_KEYS_05_40_C) {
+      expect(EN[key], key).toBeTruthy();
+      const u = UR[key];
+      expect(u !== undefined || TODO_05.has(key), key).toBe(true);
+      if (u !== undefined) expect(holes(u), key).toBe(holes(EN[key]!));
+    }
   });
 });

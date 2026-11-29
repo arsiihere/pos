@@ -223,7 +223,7 @@ function requireSession(request: FastifyRequest, deps: GuardDeps): void {
   if (session.kind !== 'staff' && !(session.kind === 'station' && allowStation)) throw new DomainError('SESSION_INVALID');
   if (session.ended_at !== null) {
     if (request.routeOptions.config.allowEnded !== true) throw new DomainError('SESSION_EXPIRED');
-  } else if (isIdleExpired(session, deps.clock.branchNow())) {
+  } else if (isIdleExpired(session, deps.clock.branchNow(), deps.db)) {
     endIdle(deps, token!);
     throw new DomainError('SESSION_EXPIRED');
   }

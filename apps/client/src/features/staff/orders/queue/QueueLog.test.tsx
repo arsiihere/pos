@@ -8,7 +8,7 @@ import type { Draft, QueueEntry, SubmitOrderPayload } from '../contracts';
 import { createMemoryDraftStore, type MemoryDraftBacking } from '../drafts/memory-drafts';
 import { createEnqueue, queueOf } from './enqueue';
 import { createMemoryQueueStore, type MemoryQueueBacking } from './memory-store';
-import { QueuedSentCard } from './QueuedSentCard';
+import { QUEUED_SENT_MS, QueuedSentCard } from './QueuedSentCard';
 import { copyPayload, QueueLog, type QueueCopyCart } from './QueueLog';
 import { createShellHooks } from './shell-hooks';
 
@@ -140,7 +140,7 @@ describe('[02b §8 Queue] queue log', () => {
   });
 
   it('[02b #35] "Send again" names the person now signed in', async () => {
-    const backing: MemoryQueueBacking = new Map([['E1', logEntry({ entry_id: 'E1', log_reason: 'reloaded', staff_id: 'bilal' })]]);
+    const backing: MemoryQueueBacking = new Map([['E1', logEntry({ entry_id: 'E1', log_reason: 'SESSION_EXPIRED', staff_id: 'bilal' })]]);
     const s = setup({ backing, me: { staff_id: 'sara', name: 'Sara' } });
     await s.api.signIn('sara', '1', false);
     await s.queue.ready;
@@ -271,6 +271,20 @@ describe('[02b §8 Queue] queue log', () => {
     expect([...view.container.querySelectorAll('.ql small')].map((e) => e.textContent)).toEqual(rows.map((r) => r[2]));
   });
 
+  it('[02b-TK L-CLIENT-5 item 1; 02b v1.0.25 §3.2 step 2b, §3.12] a queued Send refused PICKUP_TIME_INVALID says so in the log', async () => {
+    const backing: MemoryQueueBacking = new Map([['E0', logEntry({ entry_id: 'E0', payload: { ...takeaway, pickup_at_ms: AT_8_02_PM }, log_reason: 'PICKUP_TIME_INVALID', log_details: {} })]]);
+    const s = setup({ backing, me: { staff_id: 'ali', name: 'Ali' } });
+    await s.queue.ready;
+    view = mount();
+    view.render(
+      <ShellContext.Provider value={s.shell}>
+        <QueueLog drafts={s.drafts} />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    expect([...view.container.querySelectorAll('.ql small')].map((e) => e.textContent)).toEqual(['Not sent: the pickup time was not possible']);
+  });
+
   it('[02b §8 Queue] copyPayload on dine-in keeps table and seating', () => {
     let n = 0;
     const copy = copyPayload({ ...takeaway, order_type: 'dine_in', table_id: 'F4', seating_id: 'S1' }, () => `N${++n}`);
@@ -339,6 +353,28 @@ describe('[02b §8 Queue] sticky token card', () => {
     expect(card?.textContent).toContain('Takeaway sent');
     expect(card?.textContent).toContain('Queued at 8:02 PM · call the token');
     view.click(view.button('OK'));
+    expect(view.container.querySelector('.tokc')).toBeNull();
+  });
+
+  // ⚠️ 02b v1.0.34 QR4-5 (owner 2026-11-29 QA-R4, UX-11): the card hides by itself (8 s; was: sticky until OK)
+  it('[02b v1.0.34 QR4-5] the queued-sent card hides by itself after its time (QUEUED_SENT_MS = 8 s)', async () => {
+    expect(QUEUED_SENT_MS).toBe(8_000);
+    const s = setup({ me: { staff_id: 'sana', name: 'Sana' } });
+    await s.api.signIn('sana', '1', false);
+    view = mount();
+    view.render(
+      <ShellContext.Provider value={s.shell}>
+        <QueuedSentCard hideMs={60} />
+      </ShellContext.Provider>,
+    );
+    expect((await s.enqueue('SubmitOrder', { ...takeaway, order_id: 'O3' }, { label: 'Takeaway' })).status).toBe('queued');
+    s.answers.push(ok({ order_id: 'O3', token: 7, groups: [], lines: [] }));
+    reconnect(s.live);
+    await s.queue.drain();
+    await flush();
+    expect(view.container.querySelector('.tokc .tk')?.textContent).toBe('7');
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    await flush();
     expect(view.container.querySelector('.tokc')).toBeNull();
   });
 });

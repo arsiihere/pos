@@ -64,10 +64,14 @@ export interface BillHead {
   /** 02a seating of a dine-in bill (read-only); null for scope `key` or an unknown seating */
   seating: { seating_id: string; state: string; holder_staff_id: string; primary_table_id: string; bill_requested_at: number | null; opened_at: number } | null;
   /** the order a `{ order_id }` ref named */
-  ref_order: { order_id: string; order_type: BillOrderType; cancelled: boolean; placed_by: string } | null;
+  /** ⚠️ 05 v1.0.35 §6.3a (run 3 R3-M-2): `business_date` for the addition guards, in the same read */
+  ref_order: { order_id: string; order_type: BillOrderType; cancelled: boolean; placed_by: string; business_date: string } | null;
   /** the open business day, else the last one opened (`billing_day`); null before any */
   business_date: string | null;
   as_of_seq: number;
+  /** ⚠️ 05 v1.0.40 DG-14 (B22): a key bill's label for request cards — "#53" (+ its date when not the open day) or
+   *  "PARKING ABC-123", from the key's root order in the same read; null for a seating bill or a key with no order */
+  key_label: string | null;
 }
 
 interface OpenBillRow {
@@ -77,6 +81,7 @@ interface OpenBillRow {
   o_type: BillOrderType | null;
   o_cancelled_at: number | null;
   o_placed_by: string | null;
+  o_business_date: string | null;
   bill_id: string | null;
   scope: 'seating' | 'key' | null;
   b_seating_id: string | null;
@@ -104,6 +109,7 @@ interface OpenBillRow {
   s_opened_at: number | null;
   billing_date: string | null;
   as_of_seq: number;
+  key_root: string | null;
 }
 
 // The target of the ref (t): a bill's own seating / key, the seating named, or the order's seating (dine-in) or
@@ -116,7 +122,7 @@ const TARGET_BILL = `((t.seating_id IS NOT NULL AND b.seating_id = t.seating_id)
 const OPEN_BILL_OF = `
 WITH
 ro AS (
-  SELECT o.order_id, o.order_type, o.cancelled_at, o.bill_key, o.placed_by, so.seating_id,
+  SELECT o.order_id, o.order_type, o.cancelled_at, o.bill_key, o.placed_by, o.business_date, so.seating_id,
          (SELECT bo.bill_id FROM bill_orders bo JOIN bills x ON x.bill_id = bo.bill_id
            WHERE bo.order_id = o.order_id AND x.absorbed_into IS NULL ORDER BY x.opened_at DESC, x.rowid DESC LIMIT 1) AS own_bill_id
   FROM orders o LEFT JOIN seating_orders so ON so.order_id = o.order_id
@@ -151,7 +157,7 @@ pick AS (
   END AS bill_id
 )
 SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
-       ro.order_id AS o_id, ro.order_type AS o_type, ro.cancelled_at AS o_cancelled_at, ro.placed_by AS o_placed_by,
+       ro.order_id AS o_id, ro.order_type AS o_type, ro.cancelled_at AS o_cancelled_at, ro.placed_by AS o_placed_by, ro.business_date AS o_business_date,
        b.bill_id, b.scope, b.seating_id AS b_seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.sc_bp, b.sc_removed,
        b.discount_json, b.split_mode, b.buyer_waived, b.check_printed_at, b.reopen_count, b.reopen_mode, b.absorbed_into,
        b.prices_include_tax, b.rounding_json,
@@ -159,7 +165,9 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        s.seating_id AS s_id, s.state AS s_state, s.holder_staff_id AS s_holder, s.primary_table_id AS s_primary_table_id,
        s.bill_requested_at AS s_bill_requested_at, s.opened_at AS s_opened_at,
        (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date,
-       (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq
+       (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
+       (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'business_date', r.business_date)
+          FROM orders r WHERE r.bill_key = COALESCE(b.table_key, t.bill_key) ORDER BY r.placed_at, r.order_id LIMIT 1) AS key_root
 FROM t LEFT JOIN ro ON 1 LEFT JOIN pick ON 1
 LEFT JOIN bills b ON b.bill_id = pick.bill_id
 LEFT JOIN seatings s ON s.seating_id = COALESCE(b.seating_id, t.seating_id)`;
@@ -169,6 +177,21 @@ export interface OpenBill {
   head: BillHead;
   /** a `{ bill_id }` ref naming no bill, or an `{ order_id }` ref naming no order */
   missing: boolean;
+}
+
+/** ⚠️ 05 v1.0.40 DG-14 (B22): "#53" / "#53 2026-11-28" / "PARKING ABC-123" (≤ 40), as the bill view's identifier. */
+function keyLabel(json: string | null, today: string | null): string | null {
+  if (json === null) return null;
+  const o = JSON.parse(json) as { order_type: string; token: number | null; car_number: string | null; business_date: string | null };
+  if (o.order_type === 'parking') return `PARKING ${o.car_number ?? ''}`.trim().slice(0, 40);
+  if (o.token === null) return null;
+  return (o.business_date === today || o.business_date === null ? `#${o.token}` : `#${o.token} ${o.business_date}`).slice(0, 40);
+}
+
+/** ⚠️ 05 v1.0.40 DG-14 (B22): the bill / token a 05 request card names (`details.identifier`; never on the lock). */
+export function requestIdentifier(head: BillHead, table_code: string | null): { identifier?: string } {
+  const id = head.scope === 'seating' ? table_code : head.key_label;
+  return id === null ? {} : { identifier: id };
 }
 
 /**
@@ -197,8 +220,8 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
   const ref_order =
     r.o_id === null
       ? null
-      : { order_id: r.o_id, order_type: r.o_type as BillOrderType, cancelled: r.o_cancelled_at !== null, placed_by: r.o_placed_by as string };
-  const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq };
+      : { order_id: r.o_id, order_type: r.o_type as BillOrderType, cancelled: r.o_cancelled_at !== null, placed_by: r.o_placed_by as string, business_date: r.o_business_date as string };
+  const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq, key_label: keyLabel(r.key_root, openDay ?? r.billing_date) };
   if (r.bill_id !== null) {
     const discount = r.discount_json === null ? null : (JSON.parse(r.discount_json) as BillDiscountState);
     return {

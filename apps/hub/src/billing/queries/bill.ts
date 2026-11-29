@@ -57,7 +57,7 @@ export interface BillBlock {
 }
 
 /** §3.14: the 05 request kinds whose subject is the bill (open_requests, rule 4). */
-export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id'] as const;
+export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment
 
 export interface BillViewPayment {
   payment_id: string;
@@ -74,6 +74,16 @@ export interface BillViewPayment {
   taken_by_staff_id: string;
 }
 
+export interface SplitDues {
+  card_due_minor: number;
+  cash_due_minor: number;
+  card_refund_due_minor: number;
+  cash_refund_due_minor: number;
+}
+const NO_DUES: SplitDues = { card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0 };
+/** An open split's four dues from its computeBill entry (§6.1 `splits[].dues`, v1.0.37). */
+export const splitDues = (r: SplitDues): SplitDues => ({ card_due_minor: r.card_due_minor, cash_due_minor: r.cash_due_minor, card_refund_due_minor: r.card_refund_due_minor, cash_refund_due_minor: r.cash_refund_due_minor });
+
 export interface BillViewSplit {
   split_no: number;
   state: 'open' | 'closed';
@@ -81,6 +91,11 @@ export interface BillViewSplit {
   payments: BillViewPayment[];
   totals: { cash: Totals; digital: Totals; as_paid: Totals };
   balance_minor: number;
+  /**
+   * ⚠️ 05 v1.0.37 §6.1 (QA-R2, R2-1): the split's four dues exactly as §3.5 (7) and `AddPayment` compute them (the
+   * same computeBill result); the screen sends the one its amount is held to as `expected_due_minor`. 0 on a closed split.
+   */
+  dues: SplitDues;
   /** ⚠️ 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
   invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
 }
@@ -104,6 +119,9 @@ export interface BillView {
     added_after_close: boolean;
     /** 05 v1.0.33 §6.1 (STAB-5): order_lines.part_of, the first part of a split line (02b v1.0.20); null = not split */
     part_of: string | null;
+    /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): Σ the units closed splits invoiced of this line (any mode: an equal / amount close
+     *  invoices a share of every unit), so live − closed_units is what an item plan may still place (§3.8) */
+    closed_units: number;
   }>;
   service_charge: { rate_bp: number; removed: boolean };
   discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
@@ -434,6 +452,8 @@ export function billComputeBase(o: {
       ),
       discount,
       service_charge: { rate_bp: sc.rate_bp, removed: sc.removed, tax_profile_id: billing.settings.service_charge_tax_profile_id },
+      // §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder is rounded with the closed splits' rounding
+      closed_rounding_minor: o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_rounding_minor ?? 0) : 0), 0),
     },
   };
 }
@@ -475,6 +495,7 @@ export function closedSplitView(s: SplitRow, splitMode: BillHead['split_mode'], 
     payments,
     totals: { cash: t, digital: t, as_paid: t },
     balance_minor: 0,
+    dues: NO_DUES,
     // the joined invoice row matched `s.invoice_id` (SPLITS_OF_BILL), so it is set whenever `invoice_ref` is (R-90)
     invoice: s.invoice_ref === null || s.invoice_id === null ? null : { invoice_id: s.invoice_id, invoice_ref: s.invoice_ref, fiscal_number: s.fiscal_number, fiscal_state: s.fiscal_state },
   };
@@ -535,7 +556,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
-  const { refundOf, closedDiscount } = base;
+  const { refundOf, closedDiscount, closedUnits } = base;
   const rules = base.input.rules;
 
   // pending voids: a tag on every touched line (§3.1, #4)
@@ -570,6 +591,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       payments,
       totals: { cash: toTotals(r.totals.cash), digital: toTotals(r.totals.digital), as_paid: toTotals(r.totals.as_paid) },
       balance_minor: r.balance_minor,
+      dues: splitDues(r),
       invoice: null,
     };
   });
@@ -615,6 +637,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       ],
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,
+      closed_units: closedUnits.get(l.order_item_id)?.units ?? 0,
     })),
     service_charge: sc,
     discount:
@@ -642,7 +665,7 @@ function billingRule(billing: HubBilling, business_date: string) {
 }
 
 /** The open splits' compute plan (§3.8): no split mode → the one open split; items → their `bill_split_lines`. */
-export function planOf(head: BillHead, openSplits: ReadonlyArray<Pick<SplitRow, 'split_no' | 'plan_json' | 'plan_lines_json'>>): ComputePlan {
+export function planOf(head: Pick<BillHead, 'split_mode'>, openSplits: ReadonlyArray<Pick<SplitRow, 'split_no' | 'plan_json' | 'plan_lines_json'>>): ComputePlan {
   const nos = openSplits.map((s) => s.split_no);
   if (head.split_mode === null) return { mode: 'none', split_no: nos[0]! };
   if (head.split_mode === 'items') {

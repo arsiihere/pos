@@ -41,6 +41,8 @@ const ORDER_FRAMES = new Set([
   'OrderFoodCleared',
   'OrdersBilled',
   'OrdersUnbilled',
+  'OpenOrderBillChanged', // 02b v1.0.25 §6.19 (R3-M-8): a takeaway / parking due or approval changed (ids only)
+  'UnpaidHandoverApproved', // 02b v1.0.25 §6.19 (OR-7, R3-M-8; D2): a manager approved one named order's unpaid hand-over
   'LineWeightSet',
   'ItemStarted',
   'ItemDone',
@@ -79,7 +81,7 @@ function isManager(shell: Shell): boolean {
   return shell.permissions.allowed('force-release-table-lock') && shell.permissions.scope('force-release-table-lock') === 'branch';
 }
 
-/** The open-orders list with its filter; `KioskHome` mounts the same card. */
+/** The open-orders list with its filter (#/orders; the takeaway rail's All orders, 02b-TK C2-1). */
 export function OpenOrdersCard() {
   const shell = useShell();
   const shellRef = useRef(shell);

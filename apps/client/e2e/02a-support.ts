@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { en } from '../src/i18n/en';
+import { en, fill } from '../src/i18n/en';
 import { ur } from '../src/i18n/ur';
 import { tablePair, type E2eDevice, type E2eHub, type Flow } from './global-setup';
 
@@ -17,10 +17,14 @@ export function hub(): E2eHub {
   return JSON.parse(readFileSync(file, 'utf8')) as E2eHub;
 }
 
+/** Text with the bidi isolates U+2066–U+2069 removed (for an assertion that reads a time, a token or a name on its own). */
+export const plain = (text: string): string => text.replace(/[\u2066-\u2069]/g, '');
+
 /** The app's own words, so a spec asserts on the language it runs in. */
 export function tr(lang: Lang, key: keyof typeof en, values: Record<string, string> = {}): string {
   const text = lang === 'ur' ? (ur[key] ?? en[key]) : en[key];
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+  // the app's own fill (L-CLIENT-6b): an Urdu sentence isolates its Latin values (FSI … PDI), so the words match exactly
+  return fill(text, values);
 }
 
 export type { Flow };
@@ -62,6 +66,15 @@ export async function pairAs(page: Page, device: E2eDevice, lang: Lang): Promise
   await page.reload();
 }
 
+/**
+ * 05a §8 C-1: after a sign-in the shell lands on the last tab or the profile's first screen once the session read
+ * answers, then reads the inbox (StaffApp `signedIn`: navigate, then `loadInbox`). A spec that moves the hash before
+ * that landing is sent back by it; so the sign-in helpers wait for the inbox read. Arm it before the PIN is sent.
+ */
+export function landing(page: Page): Promise<unknown> {
+  return page.waitForRequest((r) => r.method() === 'GET' && r.url().includes('/queries/alerts-inbox'), { timeout: 15_000 });
+}
+
 /** Name tile, then the PIN keys, then Sign in. Resolves when the sign-in screen is gone and the map is up. A session a
  * run left on this device asks for the PIN again to take over (DEVICE_SESSION_ACTIVE): it is typed once more. */
 export async function signIn(page: Page, name: string, pin: string = PIN_ALI): Promise<void> {
@@ -88,7 +101,9 @@ export async function signOut(page: Page, info: TestInfo, lang: Lang): Promise<v
       });
       await page.getByRole('button', { name: tr(lang, 'alerts.sign_out_short') }).click({ timeout: 3000 });
     } else {
+      // 02b-TK TK-SH02: the person chip opens the menu; Sign out is in it (never a one-tap sign out)
       await page.locator('header.top .me').click({ timeout: 3000 });
+      await page.locator('[role="menu"] .tk-mi--danger').click({ timeout: 3000 });
     }
   } catch {
     // the page may already be closed or signed out

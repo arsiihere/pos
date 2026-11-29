@@ -31,6 +31,7 @@ const ENGINE_DEFAULTS = {
   served_estimate_ms: null,
   ready_window_ms: 60_000,
   kds_offline_ms: 30_000,
+  takeaway_slip_on_send: true,
   show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §5.2a PT-1 (STAB-5)
   max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §5.2a MD-2 (STAB-7)
 };
@@ -97,8 +98,8 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings (01b §6.10, B16)',
         actor_kind: 'owner',
         actor_owner_user_id: f.userId,
         action: 'update',
-        before: { tax_enabled: false, day_stale_after_hours: 16, day_min_gap_hours: 4, ...ENGINE_DEFAULTS },
-        after: { tax_enabled: true, day_stale_after_hours: 20, day_min_gap_hours: 4, ...ENGINE_DEFAULTS },
+        before: { tax_enabled: false, day_stale_after_hours: 16, day_min_gap_hours: 4, business_day_end_local_ms: 14_400_000, ...ENGINE_DEFAULTS },
+        after: { tax_enabled: true, day_stale_after_hours: 20, day_min_gap_hours: 4, business_day_end_local_ms: 14_400_000, ...ENGINE_DEFAULTS },
       },
     ]);
 
@@ -171,6 +172,7 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings (01b §6.10, B16)',
       tax_enabled: true,
       day_stale_after_hours: 30,
       day_min_gap_hours: 6,
+      business_day_end_local_ms: 14_400_000,
       ...ENGINE_DEFAULTS,
       version: expect.stringMatching(/^[0-9a-f]{64}$/),
     });

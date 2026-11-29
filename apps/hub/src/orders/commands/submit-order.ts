@@ -1,10 +1,11 @@
-import { DomainError } from '@pos/domain';
-import { availableStock, checkOrderable, dayDraws, openDayStartMs, planOrder, reserveStock, saleUnitsAvailable, type EngineState } from '@pos/engine';
+import { BUSINESS_DAY_END_LOCAL_MS_DEFAULT, businessDayLatestMs, DomainError, PICKUP_MIN_LEAD_MS } from '@pos/domain';
+import { availableStock, checkOrderable, dayDraws, openDayStartMs, planOrder, reserveStock, saleUnitsAvailable, type BusinessDay, type EngineState } from '@pos/engine';
 import type { BranchConfig, EventDraft, ItemAddedPayload, OrderPlacedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
+import { queueTakeawaySlipOnSubmit, type SubmitSlipResult } from '../../print/slip-hook.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { itemAvailability } from '../../projections/item-availability.js';
@@ -59,7 +60,8 @@ export const PayloadObject = z
     order_type: z.enum(['dine_in', 'takeaway', 'parking']),
     table_id: z.string().min(1).optional(),
     seating_id: z.string().min(1).optional(),
-    takeaway: z.object({ customer_name: z.string().min(1).max(40).optional(), phone: Phone.optional() }).strict().optional(),
+    // ⚠️ 02b v1.0.25 §3.2 step 2b (M-1 (c); 03c v1.0.16 Q-TK-1): `print_slip` = Send · pay later (default false)
+    takeaway: z.object({ customer_name: z.string().min(1).max(40).optional(), phone: Phone.optional(), print_slip: z.boolean().optional() }).strict().optional(),
     parking: z
       .object({ car_number: z.string().regex(/^[A-Za-z0-9 -]{2,12}$/), car_type: z.enum(['sedan', 'mini', 'large']), phone: Phone.optional() })
       .strict()
@@ -69,6 +71,8 @@ export const PayloadObject = z
     serve_mode: z.enum(['sync', 'immediate']).optional(),
     // ⚠️ Changed by 05 (row Q-6), 02b v1.0.16 §6.1: takeaway only (§3.2 step 2).
     adds_to_order_id: z.string().min(1).optional(),
+    // ⚠️ 02b v1.0.25 §3.2 step 2b (R4, G-2; m-14): takeaway only (checkOrderFields); absent or null = no pickup
+    pickup_at_ms: z.number().int().nullable().optional(),
     lines: z.array(Line).min(1).max(40),
   })
   .strict();
@@ -90,7 +94,7 @@ function checkShape(p: Payload, rc: z.RefinementCtx): void {
 
 // §3.1 / §3.2 step 2: each order type carries only its own fields; dine-in needs both table_id and seating_id.
 // Shared with eta-preview's draft (§6.14).
-export function checkOrderFields(p: Pick<Payload, 'order_type' | 'table_id' | 'seating_id' | 'takeaway' | 'parking'>, rc: z.RefinementCtx): void {
+export function checkOrderFields(p: Pick<Payload, 'order_type' | 'table_id' | 'seating_id' | 'takeaway' | 'parking' | 'pickup_at_ms'>, rc: z.RefinementCtx): void {
   const issue = (path: string, message: string): void => rc.addIssue({ code: 'custom', path: [path], message });
   const dineIn = p.order_type === 'dine_in';
   for (const key of ['table_id', 'seating_id'] as const) {
@@ -100,6 +104,30 @@ export function checkOrderFields(p: Pick<Payload, 'order_type' | 'table_id' | 's
   if (p.order_type !== 'takeaway' && p.takeaway !== undefined) issue('takeaway', 'only on takeaway');
   if (p.order_type === 'parking' && p.parking === undefined) issue('parking', 'parking needs car_number and car_type');
   if (p.order_type !== 'parking' && p.parking !== undefined) issue('parking', 'only on parking');
+  // ⚠️ 02b v1.0.25 §3.2 step 2b (m-14): Foundation §6.1 issue shape, message `takeaway_only`
+  if (p.order_type !== 'takeaway' && p.pickup_at_ms !== undefined && p.pickup_at_ms !== null) issue('pickup_at_ms', 'takeaway_only');
+}
+
+/**
+ * ⚠️ 02b v1.0.25 §3.2 step 2b (R4, G-2; run 1 M-3, m-7): a pickup's bounds in the open `day`, both inclusive.
+ * earliest = t0 + PICKUP_MIN_LEAD_MS (t0 = now, or the accepted queued_at); latest = 01a v2.11 `businessDayLatestMs`
+ * (never re-derived here; an absent snapshot key → BUSINESS_DAY_END_LOCAL_MS_DEFAULT). 0 statements. Shared with
+ * eta-preview's `pickup_bounds` (§6.14).
+ */
+export function pickupBounds(day: BusinessDay, config: BranchConfig, t0: number, utc_offset_ms: number): { earliest_ms: number; latest_ms: number } {
+  const end = config.business_day_end_local_ms ?? BUSINESS_DAY_END_LOCAL_MS_DEFAULT;
+  return { earliest_ms: t0 + PICKUP_MIN_LEAD_MS, latest_ms: businessDayLatestMs(day.opened_at, config.day_min_gap_hours, end, utc_offset_ms) };
+}
+
+/** §3.2 step 2b: refusals in the spec's order, each `422 PICKUP_TIME_INVALID { reason, pickup_at_ms, earliest_ms, latest_ms }`. */
+export function checkPickup(pickup_at_ms: number, day: BusinessDay, bounds: { earliest_ms: number; latest_ms: number }): void {
+  const refuse = (reason: 'no_time_left' | 'other_day' | 'too_early' | 'after_day_end'): never => {
+    throw new DomainError('PICKUP_TIME_INVALID', { reason, pickup_at_ms, ...bounds });
+  };
+  if (bounds.earliest_ms > bounds.latest_ms) refuse('no_time_left');
+  if (pickup_at_ms < day.opened_at) refuse('other_day');
+  if (pickup_at_ms < bounds.earliest_ms) refuse('too_early');
+  if (pickup_at_ms > bounds.latest_ms) refuse('after_day_end');
 }
 
 // Every line id of the payload (lines, linked option children, deal parts and their children), in payload order.
@@ -124,6 +152,8 @@ interface SubmitResult {
   token: number | null;
   groups: Array<{ group_id: string; promise_ms: number; order_item_ids: string[] }>;
   lines: Array<{ order_item_id: string; eta_ms: number | null; from_stock: boolean; zone_served: boolean }>;
+  /** ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): the token slip's outcome; null without `takeaway.print_slip` */
+  slip: SubmitSlipResult | null;
 }
 
 function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']): { events: EventDraft[]; result: SubmitResult } {
@@ -136,6 +166,14 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   const config = branchConfig();
   if (dayStart === null || state.business_day === null || config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const business_date = state.business_day.business_date;
+  const { now_ms: now, utc_offset_ms } = hubTime(ctx.clock);
+
+  // ⚠️ Step 2b (02b v1.0.25, R4, G-2; M-3, m-7): a takeaway's pickup within the open day; a queued submit is checked
+  // against its accepted queued_at (TK-Q3), so an elapsed pickup replayed later is kept as given. 0 statements.
+  if (payload.order_type === 'takeaway' && payload.pickup_at_ms !== undefined && payload.pickup_at_ms !== null) {
+    const day = state.business_day;
+    checkPickup(payload.pickup_at_ms, day, pickupBounds(day, config, ctx.queuedAt ?? now, utc_offset_ms));
+  }
 
   // Step 2: dine-in seating (T18) and the lock (02a requireLock; AD-1: a queued call never takes or moves a lock).
   let lockDrafts: EventDraft[] = [];
@@ -172,7 +210,6 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
 
   // Step 4 (and 6, 7): lines from config. AD-21: isAvailable is the manual Off only; sold out is step 8's.
   const configStockUnits = stockUnitsOf(config);
-  const { now_ms: now, utc_offset_ms } = hubTime(ctx.clock);
   const built = buildSubmit(config, input, submitBuildCtx(db, state, config, input, { now, utc_offset_ms }, primary_table_id, follow_up));
 
   // Step 5 (O5, §3.10, AD-8): the candidates the zone count covers are zone-served, the rest stay kitchen lines.
@@ -250,10 +287,37 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     log.info({ order_id: payload.order_id, command_type: 'SubmitOrder', order_type: payload.order_type, line_count: itemAdded.length, queued: ctx.queuedAt !== null }, 'order submitted');
   });
 
+  // ⚠️ Step 10a (02b v1.0.25, M-1 (c); 03c v1.0.16 Q-TK-2; owner ruling R6: a slip only for pay-later takeaway): with
+  // `takeaway.print_slip`, append the batch here, then call 03c's hook in the same transaction (it never throws; the job
+  // commits and rolls back with the order, D32 covers retransmits). +≤ 3 statements (root) / +≤ 4 (addition); 0 without.
+  let slip: SubmitSlipResult | null = null;
+  let returned = events;
+  if (payload.order_type === 'takeaway' && payload.takeaway?.print_slip === true) {
+    const appended = ctx.tx.append(events);
+    const orderPlaced = appended.find((e) => e.event_type === 'OrderPlaced')!;
+    slip = queueTakeawaySlipOnSubmit(
+      ctx.tx,
+      {
+        order_id: payload.order_id,
+        adds_to_order_id: addsTo === null ? null : payload.adds_to_order_id!,
+        token: token!,
+        business_date,
+        placed_at: orderPlaced.recorded_at,
+        pickup_at_ms: proposed.order.pickup_at_ms,
+        groups: plan.groups.map((g) => ({ target_land_ms: g.target_land_ms, promise_ms: g.promise_ms })),
+        device_id: ctx.actor.deviceId,
+        queued_at: ctx.queuedAt,
+        now,
+      },
+      { config: ctx.config, log },
+    );
+    returned = [];
+  }
+
   // Step 11: promise_ms only, never target_land_ms (03a #9).
   const eta = new Map(plan.lines.map((l) => [l.order_item_id, l.eta_ms]));
   return {
-    events,
+    events: returned,
     result: {
       order_id: payload.order_id,
       token,
@@ -264,6 +328,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
         from_stock: reserved.from_stock[a.order_item_id] === true,
         zone_served: zone.served.has(a.order_item_id),
       })),
+      slip,
     },
   };
 }

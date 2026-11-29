@@ -1,4 +1,4 @@
-import { availableStock, type EngineState } from '@pos/engine';
+import { availableStock, paddingOf, type EngineState } from '@pos/engine';
 import type { BranchConfig, DirectoryInput, EventDraft } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { activity } from '../../src/auth/session-store';
@@ -54,6 +54,8 @@ function signIn(staffId = 'S_ALI'): Who {
 interface PreviewLine {
   key: string;
   eta_ms: number | null;
+  /** ⚠️ 02b v1.0.26 CT-4 */
+  ready_ms: number | null;
   from_stock: boolean;
   zone_served: boolean;
   refused?: { code: string; details: Record<string, unknown> };
@@ -62,6 +64,7 @@ interface Preview {
   as_of_seq: number;
   groups: Array<{ promise_ms: number; keys: string[] }>;
   lines: PreviewLine[];
+  pickup_bounds?: { earliest_ms: number; latest_ms: number } | null;
 }
 
 async function preview(who: Who, draft: unknown, raw?: string): Promise<{ status: number; data?: Preview; error?: { code: string; details: Record<string, unknown> } }> {
@@ -112,13 +115,18 @@ async function submitDraft(who: Who, order_id: string, draft: Record<string, unk
     .prepare("SELECT payload FROM events WHERE event_type = 'OrderPlaced' AND stream_id = ?")
     .pluck()
     .get(order_id) as string;
+  // ⚠️ 02b v1.0.26 CT-4: the preview's ready_ms = eta_ms + the placed station's padding for the order type
+  const placedLines = new Map(((placed === undefined ? { lines: [] } : JSON.parse(placed)) as { lines: Array<{ order_item_id: string; station_id: string }> }).lines.map((l) => [l.order_item_id, l.station_id]));
+  const orderType = draft['order_type'] as 'dine_in' | 'takeaway' | 'delivery' | 'parking';
   return {
     status: res.statusCode,
     asPreview: {
       groups: result.groups.map((g) => ({ promise_ms: g.promise_ms, keys: [...new Set(g.order_item_ids.map((id) => partKey(id, result).key))] })),
       lines: result.lines.map(({ order_item_id, ...rest }) => {
         const { key, part } = partKey(order_item_id, result);
-        return { key, ...(part === undefined ? {} : { part }), ...rest };
+        const station = placedLines.get(order_item_id);
+        const ready_ms = rest.eta_ms === null || station === undefined ? null : rest.eta_ms + paddingOf(engine(), station, orderType);
+        return { key, ...(part === undefined ? {} : { part }), ...rest, ready_ms };
       }),
     },
     placed: JSON.parse(placed) as Record<string, unknown>,
@@ -179,7 +187,7 @@ describe('02b eta-preview (§6.14)', () => {
     expect(r.data!.as_of_seq).toBe(hub.deps.writer.lastSeq());
     // ⚠️ 02b v1.0.20 §3.2 step 4a, §6.14 (STAB-5): naan ×2 on the slot station is two parts, each with `part`
     expect(r.data!.lines.map((l) => [l.key, (l as { part?: number }).part])).toEqual([['c1', undefined], ['c1o', undefined], ['c2', 1], ['c2', 2], ['c3', undefined], ['c4', undefined], ['c4a', undefined], ['c4b', undefined]]);
-    for (const l of r.data!.lines) expect(Object.keys(l).sort()).toEqual(l.key === 'c2' ? ['eta_ms', 'from_stock', 'key', 'part', 'zone_served'] : ['eta_ms', 'from_stock', 'key', 'zone_served']);
+    for (const l of r.data!.lines) expect(Object.keys(l).sort()).toEqual(l.key === 'c2' ? ['eta_ms', 'from_stock', 'key', 'part', 'ready_ms', 'zone_served'] : ['eta_ms', 'from_stock', 'key', 'ready_ms', 'zone_served']); // ⚠️ v1.0.26 CT-4: + ready_ms
     for (const g of r.data!.groups) expect(Object.keys(g).sort()).toEqual(['keys', 'promise_ms']);
     // The same preview twice reads the same state.
     expect((await preview(ali, takeaway(fullCart()))).data).toEqual(r.data);
@@ -241,7 +249,7 @@ describe('02b eta-preview (§6.14)', () => {
     const zoned = await preview(ali, dineIn([line('z', FX.zoneItem, 1, { from_zone: true }), line('n', FX.naan)], FX.zoneTable));
     expect(counter.count).toBe(3);
     expect(zoned.status).toBe(200);
-    expect(zoned.data!.lines.find((l) => l.key === 'z')).toEqual({ key: 'z', eta_ms: null, from_stock: false, zone_served: true });
+    expect(zoned.data!.lines.find((l) => l.key === 'z')).toEqual({ key: 'z', eta_ms: null, ready_ms: null, from_stock: false, zone_served: true });
     expect(zoneCount()).toBe(5); // nothing claimed
     // Dine-in without a zone candidate: availability + follow_up (no zone counts to read).
     counter.reset();
@@ -307,7 +315,7 @@ describe('02b eta-preview (§6.14)', () => {
     );
     expect(r.status).toBe(200);
     const refused = (key: string) => r.data!.lines.find((l) => l.key === key)!;
-    const none = { eta_ms: null, from_stock: false, zone_served: false };
+    const none = { eta_ms: null, ready_ms: null, from_stock: false, zone_served: false };
     expect(refused('l1_nope')).toEqual({ key: 'l1_nope', ...none, refused: { code: 'MENU_ITEM_NOT_FOUND', details: { item_id: 'I_NOPE' } } });
     expect(refused('l2_water')).toEqual({ key: 'l2_water', ...none, refused: { code: 'ITEM_UNAVAILABLE', details: { item_id: FX.ready } } });
     expect(refused('l3_roti')).toEqual({ key: 'l3_roti', ...none, refused: { code: 'STATION_PAUSED', details: { station_id: FX.zoneStation } } });
@@ -357,7 +365,7 @@ describe('02b eta-preview (§6.14)', () => {
     expect(by('a1').refused).toEqual({ code: 'ITEM_SOLD_OUT', details: { item_id: 'I_PAYE', available: 0 } });
     expect(by('a1k').refused).toEqual(by('a1').refused);
     // Without the deal the last 500 g is free: the later Paye fits from stock.
-    expect(by('a2')).toEqual({ key: 'a2', eta_ms: expect.any(Number), from_stock: true, zone_served: false });
+    expect(by('a2')).toEqual({ key: 'a2', eta_ms: expect.any(Number), ready_ms: expect.any(Number), from_stock: true, zone_served: false });
     const s = await submitDraft(ali, 'O1', takeaway([line('a2', 'I_PAYE')]));
     expect({ groups: r.data!.groups, lines: [by('a2')] }).toEqual(s.asPreview);
   });
@@ -431,5 +439,93 @@ describe('02b eta-preview and SubmitOrder on a batch station (v1.0.23, STAB-6)',
     expect(added).toEqual(Array.from({ length: 10 }, (_, i) => (i === 0 ? 'N' : `N-p${i + 1}`)));
     const loads = Object.values(engine().stations.S_TANDOOR!.loads).sort((a, b) => a.booked.start - b.booked.start);
     expect(loads.map((l) => l.order_item_ids.filter((id) => id.startsWith('N')).length)).toEqual([3, 7]);
+  });
+});
+
+describe('[02b v1.0.26 CT-3, CT-4, test 97] eta-preview lines[].ready_ms (owner 2026-11-28, QA BUG-7)', () => {
+  it('[02b #97] each line\'s ready_ms = eta_ms + its planned station\'s padding for the order type; the latest ready_ms = the latest group promise; a line with no eta has none', async () => {
+    await setUp();
+    const ali = signIn();
+    const r = await preview(ali, takeaway([line('K1', FX.naan, 3), line('K2', FX.ready)]));
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const lines = r.data!.lines;
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) {
+      if (l.eta_ms === null) expect(l.ready_ms).toBeNull();
+      else expect(l.ready_ms! - l.eta_ms).toBeGreaterThanOrEqual(0);
+    }
+    const naanStation = branchConfig()!.items.find((i) => i.item_id === FX.naan)!.station_id!;
+    const naan = lines.find((l) => l.key === 'K1')!;
+    expect(naan.ready_ms).toBe(naan.eta_ms! + paddingOf(engine(), naanStation, 'takeaway'));
+    const timed = lines.filter((l) => l.ready_ms !== null).map((l) => l.ready_ms!);
+    expect(Math.max(...timed)).toBe(Math.max(...r.data!.groups.map((g) => g.promise_ms)));
+  });
+});
+
+// ------------------------------------------------------------------------------------------- pickup (L-ORDERS-1 P-2)
+
+// ⚠️ 02b v1.0.25 §6.14 (R4, G-2; run 1 m-8, M-3): step 2b on the draft (t0 = now) and `pickup_bounds`.
+describe('[02b #62 #78] eta-preview pickup_at_ms and pickup_bounds (§6.14 v1.0.25)', () => {
+  const MIN = 60_000;
+  const bounds = async () => {
+    const { pickupBounds } = await import('../../src/orders/commands/submit-order');
+    const { hubTime } = await import('../../src/lib/hub-time');
+    const { utc_offset_ms } = hubTime(hub.clock);
+    return pickupBounds(engine().business_day!, branchConfig()!, hub.clock.branchNow(), utc_offset_ms);
+  };
+
+  it('[02b #62] a valid pickup → promise_ms equal to the SubmitOrder that follows; early / late → 422; on dine-in → 400; takeaway bounds = SubmitOrder\'s, dine-in null', async () => {
+    await setUp();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const who = signIn();
+    const pickup = hub.clock.branchNow() + 45 * MIN;
+    const draft = { ...takeaway([line('K1', FX.naan), line('K2', FX.ready)]), pickup_at_ms: pickup };
+    const before = eventCount();
+    const p = await preview(who, draft);
+    expect(p.status, JSON.stringify(p.error)).toBe(200);
+    expect(p.data!.pickup_bounds).toEqual(await bounds());
+    for (const g of p.data!.groups) expect(g.promise_ms).toBeGreaterThanOrEqual(pickup);
+    expect(eventCount()).toBe(before);
+    const s = await submitDraft(who, 'PU1', draft);
+    expect(s.status).toBe(200);
+    expect(s.placed.pickup_at_ms).toBe(pickup);
+    expect(p.data!.groups.map((g) => g.promise_ms)).toEqual(s.asPreview.groups.map((g) => g.promise_ms));
+
+    const b = await bounds();
+    const early = await preview(who, { ...draft, pickup_at_ms: b.earliest_ms - 1 });
+    expect(early).toMatchObject({ status: 422, error: { code: 'PICKUP_TIME_INVALID', details: { reason: 'too_early', earliest_ms: b.earliest_ms, latest_ms: b.latest_ms } } });
+    const late = await preview(who, { ...draft, pickup_at_ms: b.latest_ms + 1 });
+    expect(late).toMatchObject({ status: 422, error: { code: 'PICKUP_TIME_INVALID', details: { reason: 'after_day_end' } } });
+    const dine = await preview(who, { ...dineIn([line('D1', FX.naan)]), pickup_at_ms: pickup });
+    expect(dine).toMatchObject({ status: 400, error: { code: 'VALIDATION_FAILED' } });
+    // no pickup: a takeaway draft still carries the bounds, a dine-in draft null
+    expect((await preview(who, takeaway([line('K1', FX.naan)]))).data!.pickup_bounds).toEqual(await bounds());
+    expect((await preview(who, dineIn([line('D1', FX.naan)]))).data!.pickup_bounds).toBeNull();
+  });
+
+  it('[02b #78] a stale day: pickup_bounds shows earliest_ms > latest_ms; any pickup → 422 no_time_left; a plain draft previews', async () => {
+    await setUp();
+    const { latest_ms } = await bounds();
+    hub.clock.set(latest_ms + 60 * MIN); // past this day's end, the day still open
+    const who = signIn();
+    const plain = await preview(who, takeaway([line('K1', FX.naan)]));
+    expect(plain.status).toBe(200);
+    expect(plain.data!.pickup_bounds!.earliest_ms).toBeGreaterThan(plain.data!.pickup_bounds!.latest_ms);
+    const r = await preview(who, { ...takeaway([line('K1', FX.naan)]), pickup_at_ms: latest_ms + 120 * MIN });
+    expect(r).toMatchObject({ status: 422, error: { code: 'PICKUP_TIME_INVALID', details: { reason: 'no_time_left' } } });
+  });
+});
+
+describe('[02b #62] eta-preview with no open day (§6.14 step 1)', () => {
+  it('409 BUSINESS_DAY_NOT_OPEN, 0 statements, nothing appended', async () => {
+    await setUp();
+    const who = signIn();
+    append({ stream_type: 'hub', stream_id: 'branch-1', event_type: 'BusinessDayClosed', payload: {} });
+    const before = eventCount();
+    const counter = statementCounter(hub.deps.readDb); // the query's connection (as the #33 preview count)
+    const r = await preview(who, takeaway([line('K1', FX.naan)]));
+    expect([r.status, r.error!.code]).toEqual([409, 'BUSINESS_DAY_NOT_OPEN']);
+    expect(counter.count).toBe(0);
+    expect(eventCount()).toBe(before);
   });
 });

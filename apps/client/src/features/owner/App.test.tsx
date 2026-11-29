@@ -10,6 +10,7 @@ let root: Root;
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.removeItem('owner_branch_id');
   window.location.hash = '';
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -20,6 +21,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   sessionStorage.clear();
+  localStorage.removeItem('owner_branch_id');
 });
 
 function json(status: number, body: unknown): Response {
@@ -83,6 +85,28 @@ describe('owner app shell', () => {
     expect(container.textContent).toContain('B2');
     expect(branches[1]?.getAttribute('aria-pressed')).toBe('true');
   });
+
+  // ⚠️ 01b v1.15 R4-2 (owner 2026-11-29 QA-R4, UX-13): a still-valid remembered branch → no "Which branch?" after sign-in
+  for (const [stored, picker] of [['B2', false], ['B9', true]] as const) {
+    it(`[01b v1.15 R4-2] remembered branch ${stored} (${picker ? 'no longer allowed: the picker' : 'still allowed: straight to Floors'})`, async () => {
+      localStorage.setItem('owner_branch_id', stored);
+      const fetchFn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+        url === '/v1/auth/login'
+          ? json(200, { data: { access_token: 'A1', access_expires_at: 1, refresh_token: 'R1', refresh_expires_at: 2, user: { user_id: 'U1', display_name: 'Owner', tenant_id: 'T1', allowed_branch_ids: ['B1', 'B2'] } } })
+          : json(500, { error: { code: 'INTERNAL_ERROR', message: 'x', details: {}, request_id: 'R' } }),
+      );
+      const api = createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} });
+      act(() => root.render(<App api={api} />));
+      await submitLogin('o@example.com', 'password1');
+      if (picker) {
+        expect(container.textContent).toContain(t('owner.branch_title'));
+        expect(window.location.hash).toBe('#/');
+      } else {
+        expect(container.textContent).not.toContain(t('owner.branch_title'));
+        expect(window.location.hash).toBe('#/floors');
+      }
+    });
+  }
 
   it('[01a §8.1] a failed login shows errors.LOGIN_INVALID text', async () => {
     const fetchFn = vi.fn(async () =>
@@ -155,10 +179,11 @@ describe('owner app shell', () => {
     act(() => root.unmount());
     root = createRoot(container);
     sessionStorage.clear();
+    localStorage.removeItem('owner_branch_id');
     window.location.hash = '';
     const two = ['01JBRANCHONE0000000000P0AB', '01JBRANCHTWO0000000000M6PQ'];
     signedIn(two);
-    sessionStorage.setItem('owner_branch_id', 'NOT_ALLOWED');
+    localStorage.setItem('owner_branch_id', 'NOT_ALLOWED');
     fetchFn = routedFetch();
     act(() => root.render(<App api={createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} })} />));
     await settle();
@@ -188,11 +213,11 @@ describe('owner app shell', () => {
     });
     await settle();
     expect(fetchFn.mock.calls.at(-1)?.[0]).toBe(`/v1/admin/branches/${two[0]}/floors`);
-    expect(sessionStorage.getItem('owner_branch_id')).toBe(two[0]);
+    expect(localStorage.getItem('owner_branch_id')).toBe(two[0]);
 
     act(() => root.unmount());
     root = createRoot(container);
-    sessionStorage.removeItem('owner_branch_id');
+    localStorage.removeItem('owner_branch_id');
     window.location.hash = '#/menu';
     act(() => root.render(<App api={createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} })} />));
     await settle();
@@ -221,7 +246,7 @@ describe('owner app shell', () => {
     act(() => root.unmount());
     root = createRoot(container);
     window.location.hash = '';
-    sessionStorage.removeItem('owner_branch_id');
+    localStorage.removeItem('owner_branch_id');
     const refused = routedFetch();
     act(() => root.render(<App api={createCloudAdmin({ fetch: refused, onLoggedOut: () => {} })} />));
     await settle();
@@ -247,7 +272,7 @@ describe('owner app shell', () => {
       await settle();
       expect(fetchFn.mock.calls.some(([u]) => u === '/v1/auth/logout')).toBe(true);
       expect(sessionStorage.getItem('owner_access_token')).toBeNull();
-      expect(sessionStorage.getItem('owner_branch_id')).toBeNull();
+      expect(localStorage.getItem('owner_branch_id')).toBeNull();
       expect(container.querySelector('input[type="email"]')).not.toBeNull();
     }
   });

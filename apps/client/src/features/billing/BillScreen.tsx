@@ -14,11 +14,12 @@ import { BuyerSheet, canDiscount, DiscountSheet, RemovePaymentSheet, ReopenSheet
 import { BIco } from './icons';
 import { SplitEditor } from './SplitEditor';
 import { CheckBillButton, PRINT_WATCH_MS, PRINT_WATCH_TRIES, PrintRows, ReprintButton } from './PrintStatus';
-import { billingErrorKey } from './errors';
+import { billingErrorKey, refusalName } from './errors';
 import { BILL_LIST_FRAMES } from './frames';
 import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, rateText, signedAmountText } from './money';
 import './styles';
 import { MaskedAction } from '../staff/shell/MaskedAction';
+import { REFERENCE_MAX, referenceLength, typedReference } from './reference';
 
 // 05 v1.0.14 §8 "Bill screen", §6.1, §6.9, §6.12, §3.3, §3.5 (7) (plan §3.1 task 35; brief §3.2; frames Bill,
 // BillPadCash, BillPadCard, BillMixed, BillCloseBlocked, BillReadyToClose, BillTotalChanged, BillClosed, BillRefund,
@@ -34,7 +35,7 @@ import { MaskedAction } from '../staff/shell/MaskedAction';
 /** R-4: the gap left between Add payment and the Close bar when the pad opens (px). */
 export const PAD_CLEAR_PX = 12;
 
-interface Mode {
+export interface Mode {
   mode_id: string;
   name: string;
   kind: string;
@@ -49,7 +50,7 @@ const DEFAULT_MODES: readonly Mode[] = defaultBillingSettings({ currency_code: '
 // cached by content, so the store read is stable between renders whatever object the snapshot is
 let lastKey = '';
 let lastModes: readonly Mode[] = [];
-function activeModes(snapshot: unknown): readonly Mode[] {
+export function activeModes(snapshot: unknown): readonly Mode[] {
   const list = (snapshot as { billing?: { payment_modes?: Mode[] } } | null)?.billing?.payment_modes;
   const source = Array.isArray(list) ? list : DEFAULT_MODES;
   const key = JSON.stringify(source);
@@ -99,6 +100,8 @@ export function duesOf(split: BillViewSplit, held: HeldResult | null): SplitDues
   ) {
     return { card_due_minor: held.card_due_minor, cash_due_minor: held.cash_due_minor, card_refund_due_minor: held.card_refund_due_minor, cash_refund_due_minor: held.cash_refund_due_minor };
   }
+  // ⚠️ 05 v1.0.37 §6.1 (R2-1): the hub's own dues of the view, when it sends them
+  if (split.dues !== undefined) return split.dues;
   if (split.balance_minor === 0) return none;
   if (split.payments.length === 0) return split.balance_minor > 0 ? { ...none, card_due_minor: split.totals.digital.total_minor, cash_due_minor: split.totals.cash.total_minor } : none;
   return null;
@@ -253,7 +256,7 @@ function blockText(b: BillBlock, bill: BillView, split: BillViewSplit, dues: Spl
  * A pad or close refusal's text, filled from the hub's figures (§9 `details`), the mode's name (the picked mode, or
  * the one `details.mode_id` names) and, for BILL_CLOSE_BLOCKED, the block line of its reason. Never a raw `{…}`.
  */
-function refusalText(e: HubError, ctx: { bill: BillView; split: BillViewSplit; dues: SplitDues | null; mode: Mode | null; modes: readonly Mode[]; direction: 'in' | 'out' }): string {
+export function refusalText(e: HubError, ctx: { bill: BillView; split: BillViewSplit; dues: SplitDues | null; mode: Mode | null; modes: readonly Mode[]; direction: 'in' | 'out' }): string {
   if (e.kind !== 'api') return t('tables.toast.needs_hub');
   const d = e.details;
   const code = ctx.bill.currency.code;
@@ -262,13 +265,14 @@ function refusalText(e: HubError, ctx: { bill: BillView; split: BillViewSplit; d
     return fill(t('errors.BILL_CLOSE_BLOCKED'), { reasons: blockText({ reason: d['reason'], split_no: ctx.split.split_no, details: d }, ctx.bill, ctx.split, ctx.dues) });
   const mode = typeof d['mode_id'] === 'string' ? (ctx.modes.find((m) => m.mode_id === d['mode_id']) ?? ctx.mode) : ctx.mode;
   const type = mode === null ? '' : t(mode.payment_class === 'cash' ? 'billing.dues.cash_k' : 'billing.dues.card_k');
-  const amount = e.code === 'PAYMENT_CASH_STEP' ? money('step_minor') : e.code === 'BILL_TOTAL_CHANGED' ? money('total_minor') : money('balance_minor');
+  const amount = e.code === 'PAYMENT_CASH_STEP' ? money('step_minor') : e.code === 'BILL_TOTAL_CHANGED' ? money('total_minor') : e.code === 'BILL_DUE_CHANGED' ? money('due_minor') : money('balance_minor');
   return fill(t(billingErrorKey(e.code, d, { direction: ctx.direction })), {
     mode: mode?.name ?? '',
     amount,
     type,
     n: Number.isSafeInteger(d['split_no']) ? String(d['split_no']) : String(ctx.split.split_no),
     threshold: money('threshold_minor'),
+    name: refusalName(d), // ⚠️ 05 v1.0.40 DG-6: drawer_of_other names the drawer's person
   });
 }
 
@@ -316,6 +320,8 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const [reference, setReference] = useState('');
   const [change, setChange] = useState<number | null>(null);
   const [padMsg, setPadMsg] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.40 DG-8 (B4): the hub asked to confirm a tender far above the amount (TENDER_CONFIRM_REQUIRED)
+  const [confirmTender, setConfirmTender] = useState<{ change_minor: number } | null>(null);
   const [closeMsg, setCloseMsg] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -436,6 +442,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const pick = (m: Mode) => {
     setMode(m);
     setPadMsg(null);
+    setConfirmTender(null);
     setChange(null);
     setTendered('');
     setReference('');
@@ -460,18 +467,22 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
               ? 'errors.PAYMENT_REFERENCE_REQUIRED'
               : null;
 
-  const addPayment = async () => {
+  const addPayment = async (confirmed = false) => {
     if (split === undefined || mode === null || padStep !== null || busy || !online) return;
     setBusy(true);
     setPadMsg(null);
+    setConfirmTender(null);
     const answer = await api.addPayment({
       bill_ref: billRef,
       split_no: split.split_no,
       mode_id: mode.mode_id,
       direction,
       amount_minor: amountMinor as number,
+      // ⚠️ 05 v1.0.37 §6.9 (R2-1): the due the pad shows for this mode (a stale screen is refused BILL_DUE_CHANGED)
+      expected_due_minor: dues === null ? Math.abs(split.balance_minor) : refund ? (mode.payment_class === 'cash' ? dues.cash_refund_due_minor : dues.card_refund_due_minor) : mode.payment_class === 'cash' ? dues.cash_due_minor : dues.card_due_minor,
       ...(cashIn && tenderedMinor !== null ? { tendered_minor: tenderedMinor } : {}),
       ...(mode.reference_required || reference.trim() !== '' ? { reference: reference.trim() } : {}),
+      ...(confirmed ? { tender_confirmed: true as const } : {}),
     });
     setBusy(false);
     if (!answer.ok) {
@@ -488,7 +499,17 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
         await load();
         return;
       }
+      // ⚠️ 05 v1.0.40 DG-8 (B4): "Cash given 120,000 on Rs 1,150" — ask, and resend only on Yes; nothing was taken
+      if (e.kind === 'api' && e.code === 'TENDER_CONFIRM_REQUIRED' && typeof e.details['change_minor'] === 'number') {
+        setConfirmTender({ change_minor: e.details['change_minor'] });
+        return;
+      }
       setPadMsg(refusalText(answer.error, { bill, split, dues, mode, modes, direction }));
+      // ⚠️ 05 v1.0.37 §8 (R2-1): the bill changed since the pad read it — the amounts typed for the old due go
+      if (e.kind === 'api' && e.code === 'BILL_DUE_CHANGED') {
+        setAmount('');
+        setTendered('');
+      }
       // a refusal means the screen was stale (a total, a due, the split's state): read the bill again
       if (answer.error.kind === 'api') await load();
       return;
@@ -510,6 +531,18 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
     setChange(cashIn ? r.change_due_minor : null);
     setAmount('');
     await load();
+  };
+
+  // ⚠️ 05 v1.0.40 DG-9 (B5): a removed (or asked-to-remove) payment leaves no stale amount, Cash given or Change due
+  const resetPad = () => {
+    setMode(null);
+    setAmount('');
+    setTendered('');
+    setReference('');
+    setChange(null);
+    setHeld(null);
+    setPadMsg(null);
+    setConfirmTender(null);
   };
 
   const closeSplit = async () => {
@@ -803,7 +836,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 <span>{t('pad.amount')}</span>
                 <div className="b5-in">
                   <small>{sym}</small>
-                  <input inputMode="decimal" dir={MONEY_DIR} value={amount} onChange={(e) => setAmount(e.currentTarget.value)} />
+                  <input inputMode="decimal" dir={MONEY_DIR} value={amount} onChange={(e) => { setAmount(e.currentTarget.value); setConfirmTender(null); }} />
                 </div>
               </label>
               {cashIn && (
@@ -811,7 +844,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                   <span>{t('pad.tendered')}</span>
                   <div className="b5-in">
                     <small>{sym}</small>
-                    <input inputMode="decimal" dir={MONEY_DIR} value={tendered} onChange={(e) => setTendered(e.currentTarget.value)} />
+                    <input inputMode="decimal" dir={MONEY_DIR} value={tendered} onChange={(e) => { setTendered(e.currentTarget.value); setConfirmTender(null); }} />
                   </div>
                 </label>
               )}
@@ -819,8 +852,10 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 <label className="b5-fld">
                   <span>{t('pad.reference')}</span>
                   <div className="b5-in text">
-                    <input autoComplete="off" maxLength={60} value={reference} onChange={(e) => setReference(e.currentTarget.value)} />
+                    <input autoComplete="off" maxLength={REFERENCE_MAX} value={reference} onChange={(e) => setReference(typedReference(e.currentTarget.value))} />
                   </div>
+                  {/* QA BUG-27: the limit is visible */}
+                  <span className="cntr num">{fill(t('note.count'), { n: String(referenceLength(reference)), max: String(REFERENCE_MAX) })}</span>
                 </label>
               )}
               {cashIn && (
@@ -833,6 +868,20 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 </div>
               )}
             </div>
+            {confirmTender !== null && tenderedMinor !== null && amountMinor !== null && (
+              <div className="msg c-warn" role="alert">
+                <Ico name="warn" />
+                <span>{fill(t('pad.tender_confirm'), { tendered: money(tenderedMinor), amount: money(amountMinor), change: money(confirmTender.change_minor) })}</span>
+                <span className="acts">
+                  <button type="button" className="btn" onClick={() => setConfirmTender(null)}>
+                    {t('pad.tender_fix')}
+                  </button>
+                  <button type="button" className="btn btn--primary" aria-disabled={busy} onClick={() => void addPayment(true)}>
+                    {t('pad.tender_yes')}
+                  </button>
+                </span>
+              </div>
+            )}
             {padMsg !== null && (
               <div className="msg c-warn" role="alert">
                 <Ico name="warn" />
@@ -1064,6 +1113,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
             setRemoving(null);
             void load();
           }}
+          onReset={resetPad}
           onClose={() => setRemoving(null)}
         />
       )}

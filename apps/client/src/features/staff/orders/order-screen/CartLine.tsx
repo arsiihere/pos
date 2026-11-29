@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { BranchConfig } from '@pos/events';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
@@ -5,6 +6,7 @@ import { Ico } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, type CartLine as Line, type LineProblem, type UnitOf } from './cart';
+import { MAX_KEY_QTY } from './keyboard';
 
 // 02-S05 cart line (handoff CartLines.dc.html, Order, OrderProblem, OrderOffline): qty, name, options, kitchen note,
 // price, clock time. The open line shows the stepper, Edit and Remove; a line problem marks it (`.prob`) with the
@@ -22,6 +24,10 @@ export interface LineView {
   cap: number | null;
   /** 02b v1.0.21 §8 (STAB-5): a split line's distinct part times with their counts, earliest first */
   parts?: Array<{ n: number; eta_ms: number }>;
+  /** 02b-TK A2 item 5a (frame CartTimeDelta): why this line moved Ready by later */
+  delta?: string;
+  /** ⚠️ 02b v1.0.34 QR4-2 (QA-R4 BUG-2): a clamp at 99 just hit this line — "Max 99" by it for 3 s */
+  maxed?: boolean;
 }
 
 export interface LineActions {
@@ -77,7 +83,60 @@ function whyText(p: LineProblem): string {
   }
 }
 
-export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions }: { view: LineView; config: BranchConfig; unitOf: UnitOf; utcOffsetMs: number; actions: LineActions }) {
+/**
+ * ⚠️ 02b v1.0.33 QR3-5 (owner 2026-11-28 QA-R3, UX): the stepper's quantity takes typed digits — 1 to 99 (the
+ * keyboard's MAX_KEY_QTY), within the line's cap; letters are dropped; leaving the field shows the line's quantity.
+ * Each valid number sets the line at once.
+ */
+function QtyBox({ quantity, cap, onSet }: { quantity: number; cap: number | null; onSet: (n: number) => void }) {
+  // the number reads as before; a tap (or Enter / Space on it) opens a digits field in its place
+  const [typed, setTyped] = useState<string | null>(null);
+  if (typed === null)
+    return (
+      <output
+        className="num step__n"
+        role="button"
+        tabIndex={0}
+        aria-label={t('cart.quantity')}
+        onClick={() => setTyped('')}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          setTyped('');
+        }}
+      >
+        {quantity}
+      </output>
+    );
+  return (
+    <input
+      className="num step__n"
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      autoFocus
+      aria-label={t('cart.quantity')}
+      maxLength={3}
+      placeholder={String(quantity)}
+      value={typed}
+      onChange={(e) => {
+        // ⚠️ 02b v1.0.34 QR4-2 (QA-R4 BUG-2): three digits, so "150" is not cut to "15"; over 99 the line takes 99 and
+        // says "Max 99" (the screen's setUnits)
+        const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+        setTyped(digits);
+        const n = Number(digits);
+        if (digits !== '' && n >= 1) onSet(cap !== null && cap < MAX_KEY_QTY ? Math.min(n, cap) : n);
+      }}
+      onBlur={() => setTyped(null)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape' ? e.currentTarget.blur() : undefined)}
+    />
+  );
+}
+
+/** 02b-TK A2 item 3 (frame HomeRush; CHANGES §4 #6 "four quantity chips"): the open line's ×2 ×4 ×6 ×8. */
+export const QTY_CHIPS = [2, 4, 6, 8] as const;
+
+export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions, qchips = false, alwaysStepper = false }: { view: LineView; config: BranchConfig; unitOf: UnitOf; utcOffsetMs: number; actions: LineActions; qchips?: boolean; alwaysStepper?: boolean }) {
   const { line } = view;
   const m = cartLineMoney(config, line, unitOf);
   // a pending weight shows what is billed now (its linked children) or "—"; missing menu data shows "—"
@@ -85,13 +144,34 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions }: { vi
   const options = optionsText(config, line);
   const piece = line.quantity !== null && (line.deal_id !== undefined || (line.item_id !== undefined && unitOf(line.item_id) === 'piece'));
   const classes = ['ln', view.open ? 'open' : null, view.problem !== null ? 'prob' : null].filter((c) => c !== null).join(' ');
+  const stepper = piece && view.problem === null ? (
+    <span className="step" role="group" aria-label={t('cart.quantity')}>
+      <button type="button" aria-label={t('cart.less')} disabled={(line.quantity ?? 1) <= 1} onClick={() => actions.setUnits(line.key, (line.quantity ?? 1) - 1)}>
+        <Glyph d={MINUS} />
+      </button>
+      <QtyBox quantity={line.quantity ?? 1} cap={view.cap} onSet={(n) => actions.setUnits(line.key, n)} />
+      <button
+        type="button"
+        aria-label={t('cart.more')}
+        disabled={(line.quantity ?? 0) >= Math.min(view.cap ?? MAX_KEY_QTY, MAX_KEY_QTY)}
+        onClick={() => actions.setUnits(line.key, (line.quantity ?? 0) + 1)}
+      >
+        <Glyph d={PLUS} />
+      </button>
+    </span>
+  ) : null;
   return (
     <li className={classes} data-key={line.key}>
-      <span className="ln__q" dir="ltr">
-        {qtyText(line, unitOf)}
-      </span>
+      {alwaysStepper && stepper !== null ? stepper : (
+        <span className="ln__q" dir="ltr">{qtyText(line, unitOf)}</span>
+      )}
       <div className="ln__m" role="button" tabIndex={0} onClick={() => actions.toggle(line.key)} onKeyDown={(e) => (e.key === 'Enter' ? actions.toggle(line.key) : undefined)}>
         <b>{nameOf(config, line)}</b>
+        {view.maxed === true && (
+          <span className="tk-maxq-line c-warn" role="status" data-line-max="">
+            {fill(t('m.max_qty'), { n: String(MAX_KEY_QTY) })}
+          </span>
+        )}
         {options !== null && <span>{options}</span>}
         {line.kitchen_note !== undefined && (
           <span className="nt" dir="auto">
@@ -130,6 +210,12 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions }: { vi
           {view.parts.map((p) => fill(t('cart.part_ready'), { n: String(p.n), time: timeText(p.eta_ms, utcOffsetMs) })).join(' · ')}
         </div>
       )}
+      {view.delta !== undefined && (
+        <div className="tk-delta" role="status">
+          <Ico name="clock" />
+          <span>{view.delta}</span>
+        </div>
+      )}
       {view.problem !== null && (
         <div className="ln__prob">
           <span className="why">
@@ -148,29 +234,23 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions }: { vi
       )}
       {view.open && view.problem === null && (
         <div className="ln__ctrl">
-          {piece && (
-            <span className="step" role="group" aria-label={t('cart.quantity')}>
-              <button type="button" aria-label={t('cart.less')} disabled={(line.quantity ?? 1) <= 1} onClick={() => actions.setUnits(line.key, (line.quantity ?? 1) - 1)}>
-                <Glyph d={MINUS} />
+          {!alwaysStepper && stepper}
+              <button type="button" className="btn" onClick={() => actions.edit(line.key)}>
+                <Glyph d={PEN} />
+                {t('cart.edit')}
               </button>
-              <output className="num">{line.quantity}</output>
-              <button
-                type="button"
-                aria-label={t('cart.more')}
-                disabled={view.cap !== null && (line.quantity ?? 0) >= view.cap}
-                onClick={() => actions.setUnits(line.key, (line.quantity ?? 0) + 1)}
-              >
-                <Glyph d={PLUS} />
+              <button type="button" className="btn btn--quiet ln__rm" aria-label={t('cart.remove')} onClick={() => actions.remove(line.key)}>
+                <Ico name="x" />
               </button>
-            </span>
-          )}
-          <button type="button" className="btn" onClick={() => actions.edit(line.key)}>
-            <Glyph d={PEN} />
-            {t('cart.edit')}
-          </button>
-          <button type="button" className="btn btn--quiet ln__rm" aria-label={t('cart.remove')} onClick={() => actions.remove(line.key)}>
-            <Ico name="x" />
-          </button>
+        </div>
+      )}
+      {qchips && piece && view.open && view.problem === null && (
+        <div className="tk-qchips" role="group" aria-label={t('cart.quantity')}>
+          {QTY_CHIPS.map((n) => (
+            <button key={n} type="button" dir="ltr" aria-pressed={line.quantity === n} disabled={view.cap !== null && n > view.cap} onClick={() => actions.setUnits(line.key, n)}>
+              ×{n}
+            </button>
+          ))}
         </div>
       )}
     </li>

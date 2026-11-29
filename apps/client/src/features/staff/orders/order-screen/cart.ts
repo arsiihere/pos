@@ -1,6 +1,7 @@
 import { childQuantity, optionChargeMinor, orderLineTotalMinor, type Unit } from '@pos/domain';
 import type { BranchConfig, ConfigDeal, ConfigItem, ConfigModifierOption } from '@pos/events';
 import type { CarType, EtaDraft, EtaPreviewBody, OrderType, ServeMode, SubmitLine } from '../contracts';
+import type { CartPickup } from './pickup';
 
 // 02b §8 Ordering screen (02-S05; #36 cart sorted by ETA): the cart the order screen keeps (and the device draft
 // stores, Draft.cart), its money from @pos/domain exactly as the hub's buildSubmit computes ItemAdded.line_total_minor
@@ -52,6 +53,10 @@ export interface Cart {
   from_entry_id?: string;
   /** 02b v1.0.21 §8 (STAB-5): the order switch next to Send; unset = each line's menu setting */
   serve_mode?: ServeMode;
+  /** 02b-TK C2-3 (02b §3.2 step 2, 05 #44a): a takeaway addition to a sent token — its root order and token */
+  adds_to?: { order_id: string; token: number | null };
+  /** ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §8 "Phone and pickup", R4): a takeaway's pickup time; unset = Now */
+  pickup?: CartPickup;
 }
 
 /**
@@ -191,11 +196,32 @@ export function unitsOf(cart: Cart, item_id: string): number {
 const plainLine = (l: CartLine, item_id: string, from_zone: boolean) =>
   l.item_id === item_id && l.options.length === 0 && l.kitchen_note === undefined && (l.from_zone === true) === from_zone && l.quantity !== null;
 
-/** A tap on a simple tile: one more on the item's plain line, or a new line of 1. */
+/**
+ * ⚠️ 02b v1.0.34 QR4-2 (owner 2026-11-29 QA-R4, BUG-2): a piece line or a deal holds 1–99 everywhere — a tile tap that
+ * merges, the search's "Nn", the stepper, the typed box, a sheet's add, an addition to a token. Over → 99 (the screen
+ * says "Max 99" by the line). A weighed / measured line's quantity (grams, ml) is not a count and is not capped here.
+ */
+export const MAX_LINE_QTY = 99;
+/** QR4-2: how long "Max 99" stays by the line */
+export const MAX_NOTICE_MS = 3_000;
+export const qtyOver = (n: number): boolean => n > MAX_LINE_QTY;
+const capQty = (n: number): number => Math.min(n, MAX_LINE_QTY);
+
+/** QR4-2: every piece line and deal of `cart` at most 99 (the same cart when nothing changes). */
+export function clampPieces(cart: Cart, unitOf: UnitOf): Cart {
+  const over = (l: CartLine) => l.quantity !== null && qtyOver(l.quantity) && (l.deal_id !== undefined || (l.item_id !== undefined && unitOf(l.item_id) === 'piece'));
+  if (!cart.lines.some(over)) return cart;
+  return { ...cart, lines: cart.lines.map((l) => (over(l) ? { ...l, quantity: MAX_LINE_QTY } : l)) };
+}
+
+/** A tap on a simple tile: one more on the item's plain line (at most 99, QR4-2), or a new line of 1. */
 export function addTap(cart: Cart, item_id: string, newKey: () => string, o: { from_zone?: boolean } = {}): Cart {
   const from_zone = o.from_zone === true;
   const i = cart.lines.findIndex((l) => plainLine(l, item_id, from_zone));
-  if (i >= 0) return { ...cart, lines: cart.lines.map((l, j) => (j === i ? { ...l, quantity: (l.quantity ?? 0) + 1 } : l)) };
+  if (i >= 0) {
+    if ((cart.lines[i]!.quantity ?? 0) >= MAX_LINE_QTY) return cart;
+    return { ...cart, lines: cart.lines.map((l, j) => (j === i ? { ...l, quantity: (l.quantity ?? 0) + 1 } : l)) };
+  }
   const line: CartLine = { key: newKey(), item_id, quantity: 1, options: [], ...(from_zone ? { from_zone: true } : {}) };
   return { ...cart, lines: [...cart.lines, line] };
 }
@@ -211,7 +237,7 @@ export function replaceLine(cart: Cart, line: CartLine): Cart {
 
 /** The stepper (piece lines and deals): at least 1; `cap` = the most units the line may hold (O15). */
 export function setUnits(cart: Cart, key: string, units: number, cap: number | null = null): Cart {
-  const n = Math.max(1, cap === null ? units : Math.min(units, cap));
+  const n = Math.max(1, capQty(cap === null ? units : Math.min(units, cap)));
   return { ...cart, lines: cart.lines.map((l) => (l.key === key && l.quantity !== null ? { ...l, quantity: n } : l)) };
 }
 
@@ -234,9 +260,11 @@ export function toEtaDraft(cart: Cart, target: DraftTarget): EtaDraft {
     ...(target.table_id === undefined ? {} : { table_id: target.table_id }),
     ...(target.seating_id === undefined ? {} : { seating_id: target.seating_id }),
     ...(cart.order_note === undefined ? {} : { order_note: cart.order_note }),
-    ...(target.order_type === 'takeaway' && cart.takeaway !== undefined ? { takeaway: { ...cart.takeaway } } : {}),
+    // 02b-TK C1-2: the takeaway contact is not timing; it never travels in the preview's query string
     ...(target.order_type === 'parking' && cart.parking !== undefined ? { parking: { ...cart.parking } } : {}),
     ...(cart.serve_mode === undefined ? {} : { serve_mode: cart.serve_mode }),
+    // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §6.14, R4): the pickup (takeaway only) is timing — the preview checks it
+    ...(target.order_type === 'takeaway' && cart.pickup !== undefined ? { pickup_at_ms: cart.pickup.at_ms } : {}),
     lines: cart.lines.map((l) => ({
       key: l.key,
       ...(l.serve_mode === undefined ? {} : { serve_mode: l.serve_mode }),
@@ -277,19 +305,27 @@ export function toSubmitLines(cart: Cart): SubmitLine[] {
 
 // --------------------------------------------------------------------------------------------- groups
 
+// ⚠️ 02b v1.0.26 CT-3 (owner 2026-11-28, QA BUG-7): the cart shows ONE clock, the customer time (`ready_ms` = kitchen
+// time + padding, as receipts); an older hub without it → its eta_ms.
+type PreviewLine = EtaPreviewBody['lines'][number];
+const customerTime = (l: PreviewLine): number | null => (l.ready_ms !== undefined ? l.ready_ms : l.eta_ms);
+
 export interface ShownLine {
   line: CartLine;
-  /** null: no preview time (none yet, failed, offline, or a counter line) */
+  /** the line's shown time: its latest customer time (CT-3); null: no preview time (none yet, failed, offline, or a counter line) */
   eta_ms: number | null;
   refused: { code: string; details: Record<string, unknown> } | null;
-  /** 02b v1.0.21 §8 (STAB-5): a split line's distinct part times with their counts, earliest first; absent when one time */
+  /** 02b v1.0.21 §8 (STAB-5): a split line's distinct part times (customer time, CT-3) with their counts, earliest first; absent when one time */
   parts?: Array<{ n: number; eta_ms: number }>;
 }
 
 // 02b v1.0.21 §8: the parts' times of one key ("4 ready ~2:20 · 1 ready ~2:40"); undefined unless they differ.
 function partTimes(lines: EtaPreviewBody['lines'], key: string): ShownLine['parts'] {
   const counts = new Map<number, number>();
-  for (const l of lines) if (l.key === key && l.part !== undefined && l.eta_ms !== null) counts.set(l.eta_ms, (counts.get(l.eta_ms) ?? 0) + 1);
+  for (const l of lines) {
+    const at = customerTime(l);
+    if (l.key === key && l.part !== undefined && at !== null) counts.set(at, (counts.get(at) ?? 0) + 1);
+  }
   if (counts.size < 2) return undefined;
   return [...counts.entries()].sort(([a], [b]) => a - b).map(([eta_ms, n]) => ({ n, eta_ms }));
 }
@@ -320,7 +356,9 @@ export function groupCart(cart: Cart, preview: EtaPreviewBody | null): CartGroup
       continue;
     }
     const parts = partTimes(preview.lines, line.key);
-    const shown: ShownLine = { line, eta_ms: p.eta_ms, refused: p.refused ?? null, ...(parts === undefined ? {} : { parts }) };
+    // CT-3: the badge is the line's latest customer time (a split line: its last part), so it equals its part rows' max
+    const times = preview.lines.filter((x) => x.key === line.key).map(customerTime).filter((x): x is number => x !== null);
+    const shown: ShownLine = { line, eta_ms: p.eta_ms === null || times.length === 0 ? null : Math.max(...times), refused: p.refused ?? null, ...(parts === undefined ? {} : { parts }) };
     const g = groupOf.get(line.key);
     if (p.zone_served || (p.refused === undefined && (p.eta_ms === null || g === undefined))) counter.push({ ...shown, eta_ms: null });
     else if (g === undefined) pending.push(shown);
@@ -336,10 +374,14 @@ export function groupCart(cart: Cart, preview: EtaPreviewBody | null): CartGroup
   return out;
 }
 
-/** "All ready by": the latest promise of the preview, or null. */
+/** "All ready by": the latest customer time of the previewed kitchen lines (CT-3: = the latest promise), or null. */
 export function readyBy(preview: EtaPreviewBody | null): number | null {
   if (preview === null || preview.groups.length === 0) return null;
-  return Math.max(...preview.groups.map((g) => g.promise_ms));
+  const grouped = new Set(preview.groups.flatMap((g) => g.keys));
+  const times = preview.lines.filter((l) => l.refused === undefined && !l.zone_served && grouped.has(l.key)).map(customerTime).filter((x): x is number => x !== null);
+  // an older hub (no ready_ms): the promise, as before
+  if (times.length === 0 || preview.lines.some((l) => l.ready_ms === undefined)) return Math.max(...preview.groups.map((g) => g.promise_ms));
+  return Math.max(...times);
 }
 
 // -------------------------------------------------------------------------------------------- problems

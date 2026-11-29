@@ -116,6 +116,29 @@ function withoutDiag(s: EngineState): Omit<EngineState, 'diagnostics'> {
 }
 
 describe('[03a v1.2.10 §3.3 BQ-3, BQ-4, §3.6.1 item 1] membership and pull-in', () => {
+  it('[03a #183] held immediate parts join compatible rounds and leave earlier gaps for other pickups', () => {
+    let s = submitB(queueFryer(), 'late', unitParts('L', 1), at(0), { pickup_at_ms: at(90) }).state;
+    expect(loadOf(s, 'L1')!.booked.end).toBe(at(90));
+    s = submitB(s, 'early', unitParts('E', 1), at(0), { pickup_at_ms: at(30) }).state;
+    expect(loadOf(s, 'E1')!.booked.end).toBe(at(30));
+    s = submitB(s, 'same', unitParts('J', 1), at(0), { pickup_at_ms: at(30) }).state;
+    expect(loadOf(s, 'J1')!.load_id).toBe(loadOf(s, 'E1')!.load_id);
+    s = submitB(s, 'walkin', unitParts('W', 1), at(1)).state;
+    expect(loadOf(s, 'W1')!.booked.end).toBe(at(4));
+    expect(loadOf(s, 'L1')!.booked.end).toBeLessThanOrEqual(at(90));
+  });
+
+  it('[03a #183e] when a fresh round cannot fit, join the latest earlier compatible round', () => {
+    let s = queueFryer({ F: { min_slack_keep_ms: 0 } });
+    for (const [name, minute] of [['A', 10], ['B', 20]] as const) {
+      s = submitB(s, name, unitParts(name, 1, { early: 0 }), at(0), { pickup_at_ms: at(minute) }).state;
+    }
+    s = submitB(s, 'other', unitParts('C', 8, { program: 'P2', early: 0 }), at(0), { pickup_at_ms: at(30) }).state;
+    s = submitB(s, 'join', unitParts('J', 1, { early: 0 }), at(0), { pickup_at_ms: at(30) }).state;
+    expect(loadOf(s, 'J1')!.load_id).toBe(loadOf(s, 'B1')!.load_id);
+    expect(Object.keys(s.stations.F!.loads)).toHaveLength(3);
+  });
+
   it('[03a #146] new lines never jump the queue: join the earliest load with room, else a load after the last', () => {
     // Z ×8 cooks [0, 3); A ×8 [3, 6), B ×8 [6, 9), C ×8 [9, 12) queue behind it; B1–B3 are voided (room 3 in B's load).
     const voids = (_s: EngineState, t: number) => (t === at(0.25) ? ['B1', 'B2', 'B3'].map((x) => voidB('OB', x, 1, t)) : []);
@@ -270,3 +293,78 @@ describe('[03a v1.2.10 §3.3 BQ-1, §10.3g #143 property] arrival order on rando
   }, 120_000);
 });
 
+
+// ---- 02b-tk L-CLOSE-2 engine fix: a sync group's per-unit parts join the loads its own trial formed (BQ-6) ----------
+
+describe('[03a BQ-6, F §4.7 step 3] a sync group of more parts than one load fills whole loads', () => {
+  it('16 sync parts on an 8-unit fryer: two loads of 8, the group lands at +6 (was: 8 + eight one-unit loads, +27); plan = fold', () => {
+    const { plan, state } = submitB(queueFryer(), 'OS', unitParts('S', 16, { mode: 'sync' }), at(0));
+    const loads = Object.values(state.stations.F!.loads);
+    expect(loads.map((l) => l.order_item_ids.length).sort()).toEqual([8, 8]);
+    expect(plan.groups.map((g) => g.target_land_ms)).toEqual([at(6)]);
+    expect(state.orders.OS!.target_land_ms).toBe(at(6));
+    for (const id of Array.from({ length: 16 }, (_, k) => `S${k + 1}`)) expect(loadOf(state, id)!.booked.end, id).toBeLessThanOrEqual(at(6));
+    // 9 parts: the ninth forms the earlier load, unchanged
+    const nine = submitB(queueFryer(), 'O9', unitParts('N', 9, { mode: 'sync' }), at(0));
+    expect(Object.values(nine.state.stations.F!.loads).map((l) => l.order_item_ids.length).sort()).toEqual([1, 8]);
+    expect(nine.plan.groups.map((g) => g.target_land_ms)).toEqual([at(6)]);
+  });
+});
+// ---- 02b-tk L-CLOSE-2: 03a v1.2.11 test 185 (e) (PK-3, PK-7; R2-B-1) ------------------------------------------------
+
+describe('[03a #185 (e)] two held loads for one pickup keep their fires through later re-plans', () => {
+  it('a later submit and a capacity re-plan move neither held load later than its stored fire; queue order kept; no member lands after p', () => {
+    const P = at(30);
+    let s = submitB(queueFryer(), 'OP', unitParts('P', 16, { mode: 'sync' }), at(0), { pickup_at_ms: P }).state;
+    const ids = Array.from({ length: 16 }, (_, i) => `P${i + 1}`);
+    const loadsOf = (st: EngineState) => [...new Set(ids.map((id) => loadOf(st, id)!.load_id))];
+    const held = loadsOf(s);
+    expect(held).toHaveLength(2);
+    const fires = held.map((n) => s.stations.F!.loads[n]!.booked.start);
+    for (const id of ids) expect(loadOf(s, id)!.booked.end, id).toBeLessThanOrEqual(P);
+    const check = (st: EngineState, why: string) => {
+      expect(loadsOf(st), why).toEqual(held); // the same loads, in the same queue order
+      held.forEach((n, i) => expect(st.stations.F!.loads[n]!.booked.start, `${why}: ${n}`).toBeLessThanOrEqual(fires[i]!));
+      const starts = held.map((n) => st.stations.F!.loads[n]!.booked.start);
+      expect(starts[0]!, why).toBeLessThanOrEqual(starts[1]!);
+      for (const id of ids) expect(loadOf(st, id)!.booked.end, `${why}: ${id}`).toBeLessThanOrEqual(P);
+    };
+    s = submitB(s, 'OX', unitParts('X', 3), at(1)).state;
+    check(s, 'later submit');
+    s = fold(s, [capacityB(10, at(2))]);
+    check(s, 'capacity re-plan');
+  });
+});
+
+// ---- 02b-tk L-CLOSE-3: 03a v1.2.11 test 183 (a), (d) (PK-3) -------------------------------------------------------
+
+describe('[03a #183 (a), (d)] held parts on the fryer', () => {
+  it('(a) a held part joins a queued load landing inside its freshness window toward p − carry, capped by max_early_ms; else it forms a load ending at p', () => {
+    // freshness window 10 min; a load held for +24 (6 min before p = +30), leaving room for a fresh round [27, 30)
+    const fryer = () => queueFryer({ freshness: 10 * M });
+    const base = submitB(fryer(), 'OA', unitParts('A', 1), at(0), { pickup_at_ms: at(24) }).state;
+    const a = loadOf(base, 'A1')!;
+    expect(a.booked.end).toBe(at(24));
+    // early allowance 60 min: the +24 load is inside min(window, max_early) toward p → joins
+    const joined = submitB(base, 'OB', unitParts('B', 1), at(0), { pickup_at_ms: at(30) }).state;
+    expect(loadOf(joined, 'B1')!.load_id).toBe(a.load_id);
+    // early allowance 1 min: the window is capped to 1 min → its own load ending at +30
+    const capped = submitB(base, 'OC', unitParts('C', 1, { early: M }), at(0), { pickup_at_ms: at(30) }).state;
+    expect(loadOf(capped, 'C1')!.load_id).not.toBe(a.load_id);
+    expect(loadOf(capped, 'C1')!.booked.end).toBe(at(30));
+    // the default 2-min window: the same +24 load is outside it → its own load ending at +30
+    const far = submitB(submitB(queueFryer(), 'OD', unitParts('D', 1), at(0), { pickup_at_ms: at(24) }).state, 'OE', unitParts('E', 1), at(0), { pickup_at_ms: at(30) }).state;
+    expect(loadOf(far, 'E1')!.load_id).not.toBe(loadOf(far, 'D1')!.load_id);
+    expect(loadOf(far, 'E1')!.booked.end).toBe(at(30));
+  });
+
+  it('(d) the test 143 arrival-order property holds for the walk-in rounds when a held order is queued (its held load is left out)', () => {
+    const held = submitB(queueFryer(), 'OQ', unitParts('Q', 3), at(0), { pickup_at_ms: at(90) }).state; // ORDERS_143 already has H
+    const run = runRounds(held, ORDERS_143, { until: 40, startAfter: 2 * M });
+    const heldIds = new Set(['Q1', 'Q2', 'Q3']);
+    const walkIns = run.fires.map((f) => ({ ...f, ids: f.ids.filter((id) => !heldIds.has(id)) })).filter((f) => f.ids.length > 0);
+    expectArrivalOrder(walkIns);
+    // the held parts never fire in the walk-in rounds before their window
+    for (const f of run.fires) for (const id of f.ids) if (heldIds.has(id)) expect(f.at).toBeGreaterThanOrEqual(at(90) - COOK - 60 * M);
+  });
+});

@@ -121,7 +121,10 @@ beforeAll(async () => {
   // ⚠️ 01a v2.7.5 MD-1–MD-3 (STAB-7): to 0017, as the menu read and the builder read the max-delay columns
   // ⚠️ 08a v1.0 C-6 (owner ruling 2026-11-23, AD-6): to 0018, as the builder reads stock_items.kind
   // ⚠️ 08b v1.0 A-3 (AD-6): to 0019, as the builder reads the recipe tables for the inventory key
-  ({ pool } = await scratchDatabaseAt(19));
+  // 01a v2.11 TS-3: the builder reads takeaway_slip_on_send from migration 0021.
+  // ⚠️ 01b v1.12 §5.1c (0022): to 0022, as seed-tenant now writes the Pass role (default_key 'pass', widened CHECK).
+  // ⚠️ 01a v2.11 PT-3: to 0023, as the builder reads points.order_types.
+  ({ pool } = await scratchDatabaseAt(23));
   app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets() });
   await app.ready();
   pk = await tenant('PKR', 'pk');
@@ -578,7 +581,7 @@ describe('[05 R-31 01a v2.7] tax class fiscal_category', () => {
 async function snapshotOf(t: Tenant): Promise<Record<string, unknown> & { tax_classes: unknown[]; billing?: unknown }> {
   const client = await pool.connect();
   try {
-    const header = { config_version: 1, currency_code: 'PKR', tax_enabled: true, day_stale_after_hours: 20, day_min_gap_hours: 4 };
+    const header = { config_version: 1, currency_code: 'PKR', tax_enabled: true, day_stale_after_hours: 20, day_min_gap_hours: 4, business_day_end_local_ms: 14_400_000 };
     const ctx = Object.freeze({ tenantId: t.tenantId, branchIds: Object.freeze([t.branchId, t.otherBranchId]) });
     return (await buildSnapshot(client, ctx, t.branchId, header)) as Record<string, unknown> & { tax_classes: unknown[]; billing?: unknown };
   } finally {

@@ -10,7 +10,7 @@ import type { RosterPerson } from '../staff/api';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
 import type { ShiftPetty, ShiftView } from './contracts';
-import { billingErrorKey } from './errors';
+import { billingErrorKey, refusalName } from './errors';
 import { billMoney, currencySymbol, MONEY_DIR, parseCount, parseMinor } from './money';
 import './styles';
 
@@ -64,7 +64,11 @@ function errText(e: HubError, money: (m: number) => string): string {
   if (e.kind === 'signed_out') return t('billing.shift.signed_out');
   if (e.kind !== 'api') return t('tables.toast.needs_hub');
   if (e.code === 'PETTY_SETTLE_MISMATCH' && typeof e.details['amount_minor'] === 'number') return fill(t('errors.PETTY_SETTLE_MISMATCH'), { amount: money(e.details['amount_minor']) });
-  return t(billingErrorKey(e.code, e.details));
+  // ⚠️ 05 v1.0.40 DG-4: the recipient's daily cap and what is left of it today
+  if (e.code === 'PETTY_ADVANCE_CAP' && typeof e.details['cap_minor'] === 'number' && typeof e.details['left_minor'] === 'number') {
+    return fill(t('errors.PETTY_ADVANCE_CAP'), { cap: money(e.details['cap_minor']), left: money(e.details['left_minor']) });
+  }
+  return fill(t(billingErrorKey(e.code, e.details)), { name: refusalName(e.details) }); // DG-6 drawer_of_other
 }
 
 export function Dlg({ title, sub, wide, onClose, children }: { title: string; sub?: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
@@ -154,10 +158,13 @@ export function PettySheet({
   // Q-12: who takes an advance comes from the sign-in roster, read when Advance is picked
   useEffect(() => {
     if (kind !== 'advance' || people !== null) return;
-    void shell.api.roster().then((r) => setPeople(r.ok ? r.data.staff : []));
-  }, [kind, people, shell.api]);
+    // ⚠️ 05 v1.0.40 DG-1 (D-1): never an advance to yourself — the signed-in person is not offered
+    const me = shell.me?.staff_id;
+    void shell.api.roster().then((r) => setPeople(r.ok ? r.data.staff.filter((p) => p.staff_id !== me) : []));
+  }, [kind, people, shell.api, shell.me?.staff_id]);
   const amount = parseMinor(text, exponent);
-  const ask = shell.permissions.requiresApproval('record-petty-cash') || (amount !== null && amount > limit);
+  // ⚠️ 05 v1.0.40 DG-2 (D-1): every advance asks a manager
+  const ask = kind === 'advance' || shell.permissions.requiresApproval('record-petty-cash') || (amount !== null && amount > limit);
   const step: MessageKey | null =
     amount === null
       ? 'billing.petty.enter_amount'
@@ -272,7 +279,11 @@ export function PettySheet({
         </div>
         <Money label={t('billing.petty.amount')} value={text} onChange={setText} code={code} />
         {/* the limit only matters to an allowed grant (CHANGES.md petty.limit_ok / limit_over); requires_approval always asks */}
-        {!shell.permissions.requiresApproval('record-petty-cash') && (
+        {kind === 'advance' ? (
+          <div className="b5-limit c-warn">
+            <span>{t('billing.petty.advance_needs_manager')}</span>
+          </div>
+        ) : !shell.permissions.requiresApproval('record-petty-cash') && (
           <div className={`b5-limit ${amount !== null && amount > limit ? 'c-warn' : 'c-ok'}`}>
             <span>{fill(t(amount !== null && amount > limit ? 'billing.petty.limit_over' : 'billing.petty.limit'), { limit: money(limit) })}</span>
           </div>
@@ -361,7 +372,8 @@ export function SettleSheet({ advance, onDone, onClose }: { advance: ShiftPetty;
       setMsg(errText(answer.error, money));
       return;
     }
-    shell.toasts.show({ text: t('billing.petty.settled'), tone: 'ok' });
+    // ⚠️ 05 v1.0.40 DG-3 (D-1): a settle always waits for a manager; the approval settles it (the next read shows it)
+    shell.toasts.show({ text: t('billing.petty.settle_waiting'), tone: 'info' });
     onDone();
   };
   return (

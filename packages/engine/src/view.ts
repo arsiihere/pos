@@ -52,7 +52,17 @@ function unfiredAt(state: EngineState, station: StationRuntime, now: number): Ar
 export type ViewLine = Pick<
   EngineLine,
   'order_item_id' | 'order_id' | 'group_id' | 'serve_mode' | 'units' | 'stage' | 'fire_ms' | 'deadline_ms' | 'fired_at' | 'started_at' | 'mark' | 'return_of' | 'load_id'
-> & { live: Interval | null; priority?: LinePriority };
+> & {
+  live: Interval | null;
+  priority?: LinePriority;
+  /** ⚠️ 03b v1.0.18 §3.3 (owner 2026-11-28, QA BUG-25): the engine-planned ready time, the line's group T; null = none */
+  planned_ready_ms: number | null;
+};
+
+// 03b v1.0.18 §3.3 (owner 2026-11-28): a line's engine-planned ready time = its group's target (the time the cart showed).
+export function plannedReadyOf(state: EngineState, line: Pick<EngineLine, 'order_id' | 'group_id'>): number | null {
+  return state.orders[line.order_id]?.groups[line.group_id]?.target_land_ms ?? null;
+}
 
 export interface StationViewBody {
   now: ViewLine[];
@@ -78,6 +88,7 @@ function viewLine(state: EngineState, line: EngineLine, now: number, memo?: Map<
     load_id: line.load_id,
     live: liveInterval(state, line.order_item_id, now),
     ...(priority === undefined ? {} : { priority }),
+    planned_ready_ms: plannedReadyOf(state, line),
   };
 }
 
@@ -134,6 +145,7 @@ export function stationPlan(state: EngineState, station_id: string, now: number)
         frozen,
         load_id: line.load_id, // ⚠️ 03b v1.0.13 §3.3 (STAB-6, To 03b #9): the round of a batch line
         ...(priority === undefined ? {} : { priority }),
+        planned_ready_ms: plannedReadyOf(state, line), // ⚠️ 03b v1.0.18 §3.3 (owner 2026-11-28, QA BUG-25)
       };
     }),
   };
@@ -168,11 +180,11 @@ export function groupReadiness(state: EngineState, order_id: string, now: number
     for (const id of order.groups[group_id]!.line_ids) {
       const line = state.lines[id];
       if (line !== undefined && !isPlaceholder(line)) priority ??= priorityOfLine(state, line, now);
-      if (line === undefined || line.serve_mode !== 'sync' || isPlaceholder(line)) continue;
+      if (line === undefined || (order.pickup_at_ms === null && line.serve_mode !== 'sync') || isPlaceholder(line)) continue;
       if (line.stage === 'added' || line.stage === 'cooking') waiting.push(id);
       else if (line.stage === 'done' || line.stage === 'served') {
         done.push(id);
-        atPass ||= line.stage === 'done';
+        atPass ||= line.stage === 'done' && line.serve_mode === 'sync';
       }
     }
     return { group_id, done, waiting, hold: atPass && waiting.length > 0, ...(priority === undefined ? {} : { priority }) };
@@ -275,6 +287,12 @@ function pullSetFits(live: Profile, pack: Profile, lines: readonly EngineLine[],
 
 // Slot station: the next n lines in fire order ("pulls the next items early", D16; D17 never reorders). A line joins
 // only if the whole set still fits in the fold's order.
+// ⚠️ 03b v1.0.22 §3.2, §6.4 P4-3 (owner 2026-11-29 QA-R4): "a boosted line is always pullable first" — an unfired line
+// of a boosted order (OrderBoosted, PK-5) is tried before the others, in fire order, whatever max_early_ms says (a due
+// one too: the tick may not have fired it yet) and without the E2 pass-over (a Start then moves the others, §3.3
+// lateStartShift). The other lines follow under the rules above.
+const boostedLine = (state: EngineState, line: EngineLine): boolean => state.orders[line.order_id]?.boosted === true;
+
 function pullSlot(state: EngineState, station: StationRuntime, n: number, now: number, cap: number): FireDispatchedDraft | null {
   const live = liveProfile(state, station.station_id, now);
   const pack = combine(live, station.profile, -1, () => {});
@@ -282,8 +300,14 @@ function pullSlot(state: EngineState, station: StationRuntime, n: number, now: n
   for (const id of station.unfired) {
     if (out.length >= n) break;
     const line = state.lines[id];
-    if (!ready(state, line) || line.booked === null || !pullable(line, now)) continue;
-    if (pullSetFits(live, pack, [...out, line], now, cap)) out.push(line);
+    if (!ready(state, line) || line.booked === null || line.fire_ms === null || !boostedLine(state, line)) continue;
+    out.push(line);
+  }
+  for (const id of station.unfired) {
+    if (out.length >= n) break;
+    const line = state.lines[id];
+    if (!ready(state, line) || line.booked === null || boostedLine(state, line) || !pullable(line, now)) continue;
+    if (pullSetFits(live, pack, [...out.filter((l) => !boostedLine(state, l)), line], now, cap)) out.push(line);
   }
   if (out.length === 0) return null;
   return pullDraft(station.station_id, out.map((l) => l.order_item_id).sort(byId), null, out[0]!.fire_ms!);
@@ -295,6 +319,11 @@ function pullBatch(state: EngineState, station: StationRuntime, now: number, cap
   const live = liveProfile(state, station.station_id, now);
   const pack = combine(live, station.profile, -1, () => {});
   const loads = Object.values(station.loads).sort((a, b) => a.fire_ms - b.fire_ms || byId(a.load_id, b.load_id));
+  // ⚠️ 03b v1.0.22 P4-3: a load holding a boosted order's line goes first, whatever its early window
+  for (const load of loads) {
+    if (!loadReady(state, load) || !load.order_item_ids.some((id) => boostedLine(state, state.lines[id]!))) continue;
+    return pullDraft(station.station_id, [...load.order_item_ids].sort(byId), load.load_id, load.fire_ms);
+  }
   for (const load of loads) {
     if (!loadReady(state, load) || !load.order_item_ids.every((id) => pullable(state.lines[id]!, now))) continue;
     if (pullStart(pack, removeInterval(live, load.booked, load.booked.units, () => {}), now, load.booked.start - load.fire_ms, load.booked.end - load.booked.start, Math.min(load.booked.units, cap), cap) !== null) {

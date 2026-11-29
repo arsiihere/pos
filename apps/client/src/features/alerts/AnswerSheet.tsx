@@ -28,7 +28,17 @@ export interface Toast {
   sub?: string;
   /** status is icon + word + colour: ok (check), info (i), warn (triangle); default ok */
   tone?: 'ok' | 'info' | 'warn';
+  /** 02b-TK L-CLIENT-6a item 9 (frame SentToast): the token shown big at the toast's start */
+  token?: string;
+  /** 02b-TK L-CLIENT-6a item 9 (frame SentToast "Print again"): one button on the toast */
+  action?: { label: string; run(): void };
 }
+
+/**
+ * ⚠️ 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1): kinds registered `answer_elsewhere` (05 v1.0.40 DG-2, DG-3) — the hub
+ * refuses an answer from the device the request was raised on (`requester_device`); the sheet offers no button there.
+ */
+export const ANSWER_ELSEWHERE_KINDS: ReadonlySet<string> = new Set(['petty_cash', 'petty_settle']);
 
 /** How long the "Approved" / "Rejected" confirmation shows before the sheet closes. */
 export const DONE_MS = 1_500;
@@ -141,6 +151,7 @@ export function AnswerSheet({
   row,
   canAnswer,
   access,
+  deviceId,
   me,
   sender,
   link,
@@ -154,6 +165,8 @@ export function AnswerSheet({
   canAnswer: boolean;
   /** 05a §6.7: this device's access from `GET /queries/session` `device`; absent (a hub without it) = as a listed device */
   access?: 'everyone' | 'listed' | undefined;
+  /** this device's id (01d v1.3.12 DN-1: an `answer_elsewhere` request raised here is answered on another device) */
+  deviceId?: string | undefined;
   me: { staffId: string; name: string };
   sender: AnswerSender;
   link: HubLink;
@@ -184,6 +197,9 @@ export function AnswerSheet({
   const money = row.needs_pin === 'always';
   // 05a §3.9 rule 2: a money answer from an `everyone` device is refused by the hub; the sheet offers no button for it
   const sharedMoney = money && access === 'everyone';
+  // 01d v1.3.12 DN-1: a petty request raised on this very device is approved on the manager's own phone or tablet
+  const raisedHere =
+    ANSWER_ELSEWHERE_KINDS.has(row.kind) && deviceId !== undefined && (row as { raised_device_id?: string }).raised_device_id === deviceId;
   const table = tableOf(row);
   const subLine = `${titleText(row)}${table === null ? '' : ` · ${table}`}`;
 
@@ -297,7 +313,7 @@ export function AnswerSheet({
     const roText =
       row.set === 'informed' ? fill(t('answer.ro_informed'), { name: t('answer.an_approver') }) : fill(t('answer.ro_team'), { name: t('answer.an_approver') });
     // 05a §8: on an `everyone` device a money card cannot be answered: no Approve / Reject, only the line and Close
-    const answerHere = canAnswer && !sharedMoney;
+    const answerHere = canAnswer && !sharedMoney && !raisedHere;
     const off = !up || busy || stale;
     body = (
       <>
@@ -325,13 +341,19 @@ export function AnswerSheet({
           {closed && (
             <div className="ro ro--result" role="status">
               <Ico name={row.close_reason === 'withdrawn' ? 'undo' : row.decision === 'reject' || row.decision === 'decline' ? 'x' : 'check'} />
-              <span>{closedText({ close_reason: row.close_reason ?? null, decision: row.decision ?? undefined, by_name: row.by_name, kind: row.kind, problem: row.card?.details?.problem }, utcOffsetMs)}</span>
+              <span>{closedText({ close_reason: row.close_reason ?? null, decision: row.decision ?? undefined, by_name: row.by_name, kind: row.kind, problem: row.card?.details?.problem, note: row.close_note }, utcOffsetMs)}</span>
             </div>
           )}
           {sharedMoney && open && (
             <div className="ro" role="status">
               <Ico name="userlock" />
               <span>{t('answer.approve_on_listed')}</span>
+            </div>
+          )}
+          {raisedHere && !sharedMoney && open && (
+            <div className="ro" role="status">
+              <Ico name="userlock" />
+              <span>{t('answer.approve_elsewhere')}</span>
             </div>
           )}
           {!canAnswer && open && (

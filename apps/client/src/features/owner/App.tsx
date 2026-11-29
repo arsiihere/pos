@@ -106,7 +106,7 @@ function Routes({
 
   function signOut() {
     void api.logout().then(() => {
-      storeBranch(null);
+      // 01a v2.12 QS-2: the remembered branch outlives the sign-out (the next sign-in checks it is still allowed)
       setBranchId(null);
       setUser(null);
       navigate('/login');
@@ -119,8 +119,11 @@ function Routes({
         api={api}
         onLoggedIn={(next) => {
           setUser(next);
-          setBranchId(storedBranch(next.allowed_branch_ids));
-          navigate('/');
+          const remembered = storedBranch(next.allowed_branch_ids);
+          setBranchId(remembered);
+          // ⚠️ 01b v1.15 R4-2 (owner 2026-11-29 QA-R4, UX-13): a remembered branch still allowed opens as the picker's
+          // Continue does (Floors), never "Which branch?"; one branch keeps S52 (the effect sends '/' on to Menu)
+          navigate(remembered !== null && next.allowed_branch_ids.length > 1 ? '/floors' : '/');
         }}
       />
     );

@@ -12,9 +12,14 @@ import { priorityCmp, priorityRank, type PriorityRank } from './priority.js';
 import { priorityTerms } from './slip.js';
 import { isHiddenUnfired } from './stock.js';
 import { chooseImmediate, rerouted, routeCtx, routeOptions, type RouteOption } from './route.js';
-import { asLoad, currentProgram, earliestJoinEnd, formed, freshnessOf, immediateJoin, joinAdvance, joinLine, nameLoads, placedUnderOldType, replaced, syncJoin, withMember, workOf, type WorkLoad } from './batch.js';
+import { asLoad, compatible, currentProgram, earliestJoinEnd, formed, freshnessOf, heldBatchFit, immediateJoin, joinAdvance, joinLine, nameLoads, placedUnderOldType, replaced, syncJoin, withMember, workOf, type WorkLoad } from './batch.js';
 import type { Diagnostic, EngineLine, EngineState, Load, Profile, StationRuntime } from './state.js';
 import type { Pass1Result } from './replan.js';
+import { paddingOf, pickupGroupLand, pickupLand } from './pickup.js';
+
+export function futurePickup(pickup: number | null, at: number): number | null {
+  return pickup !== null && pickup > at ? pickup : null;
+}
 
 // §3.2: a line is an ItemAdded with station_id not null and line_kind ≠ 'deal' (01c §3.4.7).
 export function isEngineLine(item: Pick<ItemAddedPayload, 'station_id' | 'line_kind'>): boolean {
@@ -115,6 +120,16 @@ type PlanLine = Pick<
   'order_item_id' | 'station_id' | 'units' | 'prep_ms' | 'cook_ms' | 'carry_ms' | 'max_early_ms' | 'from_stock' | 'program_id' | 'stock_program_id'
 > & { return_of?: EngineLine['return_of'] };
 
+// PK-2: prefer the freshness window, then an earlier on-time fit, then the earliest late fit.
+function pickupFit(profile: Profile, line: PlanLine, cap: number, t: number, deadline: number) {
+  const args = [line.prep_ms, line.cook_ms, line.units, cap] as const;
+  const fresh = latestFit(profile, Math.max(t, deadline - line.max_early_ms), deadline, ...args);
+  if (fresh !== null) return { fire: fresh, step: 1 };
+  const early = latestFit(profile, t, deadline, ...args);
+  if (early !== null) return { fire: early, step: 2 };
+  return { fire: earliestFit(profile, Math.max(t, deadline), ...args), step: 3 };
+}
+
 // A placement with the station it was made on (§3.5.5) and that station's carry to the point.
 // fallback = 'reserve': no allowed station could take the line, booked on its own at full capacity (route.ts).
 // On a batch station (task 13) `booked` is the line's load booking (the whole station) and `fire` the load's fire;
@@ -167,11 +182,14 @@ function trySyncAt(
   t: number,
   loads: Readonly<Loads>,
   windows: ReadonlyMap<string, number>,
+  pickupHold: boolean,
 ): { ok: true; placements: Map<string, Routed>; profiles: Record<string, Profile>; loads: Loads } | { ok: false; advance: number } {
   const cur: Record<string, Profile> = { ...profiles };
   const curLoads: Loads = { ...loads };
   const chainStart = new Map<string, number>();
   const placements = new Map<string, Routed>();
+  // The first member of each load formed in this trial (a formed load starts with its own line; joins append).
+  const trialFormed = new Set<string>();
   for (const plan of order) {
     let advance = Number.POSITIVE_INFINITY;
     let nonPositive: number | null = null;
@@ -185,7 +203,14 @@ function trySyncAt(
       if (batch !== undefined && !fifo.has(sid)) {
         const jl = joinLine(plan);
         const list = curLoads[sid] ?? [];
-        const b = syncJoin(list, jl, cap, T - o.carry_ms, batch, t);
+        // A load this trial formed for an earlier line of the group is joinable whatever its distance from T: the
+        // same-program sibling it would otherwise chain (D36, "end where they start") lands no later than that load,
+        // so joining is never less fresh, and the group needs no extra round (BQ-6: the rest form the next load(s)).
+        const b =
+          syncJoin(list, jl, cap, T - o.carry_ms, batch, t) ??
+          [...list]
+            .filter((x) => trialFormed.has(x.members[0]!) && compatible(x, jl, cap, t) && x.booked.end <= T - o.carry_ms)
+            .sort((x, y) => y.booked.end - x.booked.end)[0];
         if (b !== undefined) {
           const j = withMember(b, jl);
           curLoads[sid] = replaced(list, b, j);
@@ -204,7 +229,7 @@ function trySyncAt(
       if (fifo.has(sid)) {
         // §3.5.3 / AD-14 (task 11 review): a FIFO station takes the line at its earliest fit from t, never held;
         // it fits at T when it lands by T (its land floors the group's T), else T must reach that land.
-        const e = earliestFit(here, t, line.prep_ms, line.cook_ms, line.units, cap);
+        const e = pickupHold ? pickupFit(here, line, cap, t, f0).fire : earliestFit(here, t, line.prep_ms, line.cook_ms, line.units, cap);
         const land = bookingAt(line, cap, e).end + o.carry_ms;
         if (land <= T) fire = e;
         else a = land - T;
@@ -227,7 +252,10 @@ function trySyncAt(
         const booked = bookingAt(line, cap, fire);
         cur[sid] = addInterval(here, booked, booked.units);
         if (!fifo.has(sid)) chainStart.set(sid, Math.min(cs ?? Number.POSITIVE_INFINITY, booked.start));
-        if (batch !== undefined) curLoads[sid] = [...(curLoads[sid] ?? []), formed(joinLine(plan), fire, booked)];
+        if (batch !== undefined) {
+          curLoads[sid] = [...(curLoads[sid] ?? []), formed(joinLine(plan), fire, booked)];
+          trialFormed.add(plan.order_item_id);
+        }
         placements.set(plan.order_item_id, { fire, booked, station_id: sid, carry_ms: o.carry_ms, ...(o.fallback === 'reserve' ? { fallback: 'reserve' as const } : {}) });
         placed = true;
         break;
@@ -256,12 +284,15 @@ function placeBatchImmediate(
   line: PlanLine,
   cap: number,
   t: number,
+  targetEnd: number | null,
+  window: number,
 ): { fire: number; booked: { start: number; end: number; units: number }; loads: WorkLoad[]; formed: boolean } {
   const W = asLoad(line, cap);
-  const fire = earliestFit(profile, t, W.prep_ms, W.cook_ms, W.units, cap);
-  const booked = bookingAt(W, cap, fire);
   const jl = joinLine(line);
-  const b = immediateJoin(list, jl, cap, booked.end, t);
+  const held = targetEnd === null ? null : heldBatchFit(profile, list, jl, cap, targetEnd, window, t);
+  const fire = held?.fire ?? earliestFit(profile, t, W.prep_ms, W.cook_ms, W.units, cap);
+  const booked = bookingAt(W, cap, fire);
+  const b = held === null ? immediateJoin(list, jl, cap, booked.end, t) : held.load;
   if (b !== undefined) {
     const j = withMember(b, jl);
     return { fire: j.fire_ms, booked: b.booked, loads: replaced(list, b, j), formed: false };
@@ -279,11 +310,16 @@ function placeImmediate(
   profiles: Record<string, Profile>,
   loads: Loads,
   t: number,
+  pickup: number | null = null,
+  order_type: OrderType = 'dine_in',
 ): { placement: Routed; profiles: Record<string, Profile>; loads: Loads; formed: boolean } {
+  // PK-2 (⚠️ 03a v1.2.12, owner 2026-11-28): the kitchen's target on each station is p − that station's padding
+  const kp = (sid: string): number | null => pickupLand(state, pickup, sid, order_type);
   const only = opts.length === 1 ? opts[0]! : undefined;
   if (only !== undefined && state.stations[only.station_id]!.type === 'batch') {
     const sid = only.station_id;
-    const r = placeBatchImmediate(profiles[sid]!, loads[sid] ?? [], line, only.cap, t);
+    const k = kp(sid);
+    const r = placeBatchImmediate(profiles[sid]!, loads[sid] ?? [], line, only.cap, t, k === null ? null : k - only.carry_ms, freshnessOf(state, sid));
     return {
       placement: { fire: r.fire, booked: r.booked, station_id: sid, carry_ms: only.carry_ms, ...(only.fallback === 'reserve' ? { fallback: 'reserve' as const } : {}) },
       profiles: r.formed ? { ...profiles, [sid]: addInterval(profiles[sid]!, r.booked, r.booked.units) } : profiles,
@@ -292,14 +328,15 @@ function placeImmediate(
     };
   }
   const tries = opts.map((x) => {
-    const fire = earliestFit(profiles[x.station_id]!, t, line.prep_ms, line.cook_ms, line.units, x.cap);
-    return { fire, booked: bookingAt(line, x.cap, fire) };
+    const profile = profiles[x.station_id]!;
+    const k = kp(x.station_id);
+    const fit = k === null
+      ? { fire: earliestFit(profile, t, line.prep_ms, line.cook_ms, line.units, x.cap), step: 1 }
+      : pickupFit(profile, line, x.cap, t, fireEndingAt(line, x.cap, k - x.carry_ms));
+    return { ...fit, booked: bookingAt(line, x.cap, fit.fire) };
   });
-  const k = chooseImmediate(
-    ctx,
-    opts,
-    tries.map((x, i) => x.booked.end + opts[i]!.carry_ms),
-  );
+  const step = Math.min(...tries.map(x => x.step));
+  const k = chooseImmediate(ctx, opts, tries.map((x, i) => x.step === step ? x.booked.end + opts[i]!.carry_ms : Infinity), opts.map((x) => kp(x.station_id)));
   const { fire, booked } = tries[k]!;
   const sid = opts[k]!.station_id;
   return {
@@ -324,6 +361,7 @@ function holdAndFire(
   t: number,
   floor: number | null,
   loads: Readonly<Loads> = {},
+  pickupHold = false,
 ): { T: number; placements: Map<string, Routed>; profiles: Record<string, Profile>; loads: Loads } {
   const windows = batchWindows(state);
   let T = floor ?? Number.NEGATIVE_INFINITY;
@@ -344,7 +382,7 @@ function holdAndFire(
   const order = syncOrder(state, lines);
   const fifo = routeCtx(state).fifo;
   for (;;) {
-    const r = trySyncAt(profiles, order, options, fifo, T, t, loads, windows);
+    const r = trySyncAt(profiles, order, options, fifo, T, t, loads, windows, pickupHold);
     if (r.ok) return { T, placements: r.placements, profiles: r.profiles, loads: r.loads };
     // Unreachable: capacity < 1 is already refused by stationOf / capacityFor before any loop runs (and route.ts
     // never offers a station where the line's capacity is < 1), and with capacity ≥ 1 every advance comes from a
@@ -387,6 +425,7 @@ function placeSequence(
   floor: number | null,
   o: SequenceOptions,
   event_id = '',
+  order_type: OrderType = 'dine_in',
 ): { placements: Map<string, Routed>; targets: number[]; fifo: Set<string>; moves: Map<string, Move>; loads: Loads; fallbacks: Pass1Result['fallbacks']; lands: Pass1Result['lands']; base: EngineState; frozen: FrozenStep | null; observed: PlanObserved } {
   const stations = state.stations;
   const ctx = routeCtx(state);
@@ -413,17 +452,21 @@ function placeSequence(
   const step3 = [...immediates.filter((l) => boosted?.has(l.order_item_id) !== true), ...syncGroups.flat().filter((l) => fifo.has(l.order_item_id))].sort(
     (a, b) => (rank.get(a.order_item_id) ?? 0) - (rank.get(b.order_item_id) ?? 0),
   );
-  for (const line of step3) {
-    const r = placeImmediate(state, ctx, line, options.get(line.order_item_id)!, profiles, loads, t);
+  const afterSync = step3.filter(l => floor !== null && l.return_of == null && !fifo.has(l.order_item_id));
+  const deferred = new Set(afterSync);
+  function placeListed(line: PlanLine): void {
+    const pickup = line.return_of == null ? floor : null;
+    const r = placeImmediate(state, ctx, line, options.get(line.order_item_id)!, profiles, loads, t, pickup, order_type);
     profiles = r.profiles;
     loads = r.loads;
     placements.set(line.order_item_id, r.placement);
   }
+  for (const line of step3) if (!deferred.has(line)) placeListed(line);
   const targets: number[] = [];
   for (const group of syncGroups) {
     if (group.length === 0) continue;
-    // AD-14: each FIFO line's land floors the group's T.
-    let g = floor ?? Number.NEGATIVE_INFINITY;
+    // AD-14: each FIFO line's land floors the group's T. PK-2 (v1.2.12): the pickup floor is p − the group's padding.
+    let g = pickupGroupLand(state, floor, group.map((l) => l.station_id), order_type) ?? Number.NEGATIVE_INFINITY;
     for (const l of group) {
       const pl = placements.get(l.order_item_id);
       if (fifo.has(l.order_item_id)) g = Math.max(g, pl!.booked.end + pl!.carry_ms);
@@ -433,7 +476,7 @@ function placeSequence(
       targets.push(g);
       continue;
     }
-    const r = holdAndFire(state, profiles, held, options, t, g === Number.NEGATIVE_INFINITY ? null : g, loads);
+    const r = holdAndFire(state, profiles, held, options, t, g === Number.NEGATIVE_INFINITY ? null : g, loads, floor !== null);
     profiles = r.profiles;
     loads = r.loads;
     for (const [id, pl] of r.placements) {
@@ -443,6 +486,7 @@ function placeSequence(
     }
     targets.push(r.T);
   }
+  for (const line of afterSync) placeListed(line);
   return { placements, targets, fifo, moves: p1.moves, loads, fallbacks: p1.fallbacks, lands: p1.lands, base, frozen: placed?.frozen ?? null, observed: { replaced: p1.replaced, probes: p1.probes } };
 }
 
@@ -577,11 +621,8 @@ export function replanCapacity(before: EngineState, after: EngineState, station_
 //      (§3.5.1 step 3, §3.2 "no hold"), its own group's T = its land. Alternative: hold immediates to T_b too.
 //   B2 a line that cannot move (fired, COOKING, FIFO) of those groups floors T_b at its live land (sync lands together,
 //      as AD-11 and AD-14 do); done lines do not. Alternative: T_b below a COOKING sibling's land.
-//   B3 (developer ruling AD-29 Q11): T_b = max(pickup_at_ms, loop result), as §3.5.1 step 4: a group with a pickup is held
-//      to it, a boost never lands it before pickup, and still re-places first and may displace others. proposed
-//      (implementer): an immediate line of the order keeps its earliest fit, as at submit (§3.5.1 step 3 has no floor).
-//   B4 FIFO (AD-14; §3.9 does not name FIFO, §3.5.3 "no re-plan of older lines"): a FIFO line of the order stays where
-//      it is, unmarked, and nothing on a FIFO station moves. Alternative: the boosted line jumps the FIFO queue.
+//   PK-5 supersedes B3/B4 for pickup orders: cook now, keep the original pickup and promise, and
+//   rebook only this order's held FIFO lines against all other FIFO bookings.
 //   B5 a batch line leaves its stored load (which keeps its name and booking while it has members) and forms or joins a
 //      load of the boosted lines only (§3.9 "against the fixed lines"; a frozen load of others is pushed, not joined).
 //   B6 a boost with no movable line only sets boosted (nothing to re-place; T kept). A repeat boost runs again.
@@ -590,7 +631,7 @@ export function boostOrder(state: EngineState, order_id: string, t: number, even
   const unfired = order.line_ids
     .map((id) => state.lines[id])
     .filter((l): l is EngineLine => l !== undefined && l.stage === 'added' && l.fired_at === null && l.fire_ms !== null);
-  const movable = unfired.filter((l) => !isFifo(state, l.station_id) && !placedUnderOldType(state, l));
+  const movable = unfired.filter((l) => (!isFifo(state, l.station_id) || (order.pickup_at_ms !== null && !order.boosted && l.return_of === null && !l.expedited)) && !placedUnderOldType(state, l));
   if (movable.length === 0) return { ...state, orders: { ...state.orders, [order_id]: { ...order, boosted: true } } };
   const ids = new Set(movable.map((l) => l.order_item_id));
   const ctx = routeCtx(state);
@@ -598,17 +639,18 @@ export function boostOrder(state: EngineState, order_id: string, t: number, even
   for (const l of movable) {
     const frozen = l.fire_ms! <= t + stationPolicy(state, l.station_id).freeze_ms;
     const all = routeOptions(ctx, l, true);
-    if (!frozen && all.length > 0) options.set(l.order_item_id, all);
+    if (!frozen && !isFifo(state, l.station_id) && all.length > 0) options.set(l.order_item_id, all);
     else options.set(l.order_item_id, [optionOwn(all, l, placementCap(state, l))]);
   }
   for (const l of movable) stationOf(state.stations, l);
   const uses = [...new Set([...options.values()].flatMap((os) => os.map((x) => x.station_id)))];
-  let profiles = fixedProfiles(state, uses, t, o.strict);
+  const fixedFifo = new Set(uses.filter(sid => isFifo(state, sid)).flatMap(sid => state.stations[sid]!.unfired.filter(id => !ids.has(id))));
+  let profiles = fixedProfiles(state, uses, t, o.strict, fixedFifo);
   let loads: Loads = {};
   const placements = new Map<string, Routed>();
   // The immediate lines first, then one hold-and-fire over the sync lines (§3.5.1 steps 3–4; B1).
-  const immediate = movable.filter((l) => l.serve_mode === 'immediate');
-  const sync = movable.filter((l) => l.serve_mode === 'sync');
+  const immediate = movable.filter((l) => l.serve_mode === 'immediate' || isFifo(state, l.station_id));
+  const sync = movable.filter((l) => l.serve_mode === 'sync' && !isFifo(state, l.station_id));
   for (const l of immediate) {
     const r = placeImmediate(state, ctx, l, options.get(l.order_item_id)!, profiles, loads, t);
     profiles = r.profiles;
@@ -616,7 +658,12 @@ export function boostOrder(state: EngineState, order_id: string, t: number, even
     placements.set(l.order_item_id, r.placement);
   }
   const groupIds = new Set(sync.map((l) => l.group_id));
-  let floor: number | null = order.pickup_at_ms;
+  let floor: number | null = null;
+  for (const l of immediate) {
+    if (!isFifo(state, l.station_id)) continue;
+    const pl = placements.get(l.order_item_id)!;
+    floor = Math.max(floor ?? -Infinity, pl.booked.end + pl.carry_ms);
+  }
   for (const gid of groupIds) {
     for (const x of order.groups[gid]?.line_ids ?? []) {
       const l = state.lines[x];
@@ -663,7 +710,7 @@ export function boostOrder(state: EngineState, order_id: string, t: number, even
     if (pl.fallback === 'reserve') fallbacks.push({ order_item_id: l.order_item_id, station_id: pl.station_id, capacity: effectiveCapacity(next.stations[pl.station_id]!), reserve_units: ctx.reserve.get(pl.station_id) ?? 0 });
     const g = groups[l.group_id];
     if (g === undefined) continue;
-    groups[l.group_id] = { ...g, target_land_ms: l.serve_mode === 'sync' ? T_b! : pl.booked.end + pl.carry_ms };
+    groups[l.group_id] = { ...g, target_land_ms: l.serve_mode === 'sync' ? T_b ?? floor ?? pl.booked.end + pl.carry_ms : pl.booked.end + pl.carry_ms };
   }
   const target_land_ms = Math.max(...Object.values(groups).map((g) => g.target_land_ms));
   next = { ...next, lines, orders: { ...next.orders, [order_id]: { ...order, boosted: true, groups, target_land_ms } } };
@@ -823,7 +870,7 @@ export function priorityPlan(state: EngineState, station_ids: Iterable<string>, 
     const g = order.groups[r.group_id]!;
     const lines = movable.get(r.group_id)!;
     const moving = new Set(lines.map((l) => l.order_item_id));
-    let floor = Math.max(g.priority_land_ms ?? Number.NEGATIVE_INFINITY, priorityTerms(state, order.order_id, r.group_id, t)?.fixed ?? Number.NEGATIVE_INFINITY, order.pickup_at_ms ?? Number.NEGATIVE_INFINITY);
+    let floor = Math.max(g.priority_land_ms ?? Number.NEGATIVE_INFINITY, priorityTerms(state, order.order_id, r.group_id, t)?.fixed ?? Number.NEGATIVE_INFINITY, pickupGroupLand(state, order.boosted ? null : order.pickup_at_ms, g.line_ids.flatMap((id) => (state.lines[id] === undefined ? [] : [state.lines[id]!.station_id])), order.order_type) ?? Number.NEGATIVE_INFINITY);
     for (const id of g.line_ids) {
       const l = state.lines[id];
       if (l === undefined || moving.has(id) || l.stage !== 'added' || l.fired_at !== null) continue;
@@ -959,9 +1006,10 @@ export function planNewLines(state: EngineState, order_id: string, t: number, ev
     groups,
     pending.map((l) => l.order_item_id),
     t,
-    order.pickup_at_ms,
+    order.boosted ? null : order.pickup_at_ms,
     o,
     event_id,
+    order.order_type,
   );
   // AD-12: each new line's queued deadline, from the stored group T and the loop result that placed it.
   const loopT = new Map<string, number>();
@@ -971,7 +1019,7 @@ export function planNewLines(state: EngineState, order_id: string, t: number, ev
     const pl = placed.placements.get(l.order_item_id)!;
     const T = order.groups[l.group_id]?.target_land_ms ?? pl.booked.end + pl.carry_ms;
     // §3.5.3 / AD-14: a FIFO line's target is its own land time, so its deadline is its fire.
-    if (placed.fifo.has(l.order_item_id)) {
+    if (placed.fifo.has(l.order_item_id) || (order.pickup_at_ms !== null && isFifo(state, pl.station_id))) {
       deadlines.set(l.order_item_id, pl.fire);
       continue;
     }
@@ -1022,7 +1070,7 @@ export function replanEnded(state: EngineState, ended: EngineLine, t: number, ev
   let next = applyPass1(state, p1, event_id, o.strict);
   if (siblings.length === 0) return next;
 
-  let floor = order!.pickup_at_ms ?? Number.NEGATIVE_INFINITY;
+  let floor = pickupGroupLand(state, order!.boosted ? null : order!.pickup_at_ms, siblings.map((l) => l.station_id), order!.order_type) ?? Number.NEGATIVE_INFINITY;
   for (const l of siblings) {
     if (held.has(l.order_item_id)) continue;
     const iv = liveInterval(next, l.order_item_id, t);
@@ -1046,7 +1094,7 @@ export function replanEnded(state: EngineState, ended: EngineLine, t: number, ev
         : removeInterval(profiles[l.station_id]!, b, b.units, () => undefined);
     }
     for (const l of lines) stationOf(next.stations, l);
-    loop = holdAndFire(next, profiles, lines, options, t, floor === Number.NEGATIVE_INFINITY ? null : floor);
+    loop = holdAndFire(next, profiles, lines, options, t, floor === Number.NEGATIVE_INFINITY ? null : floor, {}, order!.pickup_at_ms !== null && !order!.boosted);
     if (!(loop.T < T)) return next;
     const moves = new Map<string, Move>();
     for (const l of lines) {
@@ -1094,7 +1142,7 @@ export function requeueGroup(state: EngineState, order_id: string, group_id: str
   if (movable.length === 0) return state;
   const held = new Set(movable.map((l) => l.order_item_id));
   const T = group.target_land_ms;
-  let floor = Math.max(T, order.pickup_at_ms ?? Number.NEGATIVE_INFINITY);
+  let floor = Math.max(T, pickupGroupLand(state, order.boosted ? null : order.pickup_at_ms, siblings.map((l) => l.station_id), order.order_type) ?? Number.NEGATIVE_INFINITY);
   for (const l of siblings) {
     if (held.has(l.order_item_id)) continue;
     const iv = liveInterval(state, l.order_item_id, t);
@@ -1112,7 +1160,7 @@ export function requeueGroup(state: EngineState, order_id: string, group_id: str
   }
   // stationOf throws InvalidEvent for a line whose station is gone (as in replanEnded); kept for that throw.
   for (const l of movable) stationOf(state.stations, l);
-  const loop = holdAndFire(state, profiles, movable, options, t, floor);
+  const loop = holdAndFire(state, profiles, movable, options, t, floor, {}, order.pickup_at_ms !== null && !order.boosted);
   let lines: Record<string, EngineLine> | null = null;
   for (const l of movable) {
     const pl = loop.placements.get(l.order_item_id);
@@ -1233,15 +1281,8 @@ export function checkOrderable(state: EngineState, proposed: ProposedOrder): voi
   }
 }
 
-// §3.5.1 step 5 (D6, D3): padding = the station's promise_padding_ms ?? the branch's per order type; 0 on a FIFO
-// or EDF station. A group takes the max over its stations.
-function paddingOf(state: EngineState, station_id: string, order_type: OrderType): number {
-  const config = state.config;
-  if (config === null) return 0;
-  const station = config.stations.find((s) => s.station_id === station_id);
-  if (station !== undefined && station.policy !== 'waada_guard') return 0;
-  return station?.promise_padding_ms ?? config.settings[`promise_padding_${order_type}_ms`];
-}
+// §3.5.1 step 5: paddingOf lives in pickup.ts (shared with replan.ts / apply-event.ts); re-exported for the index.
+export { paddingOf } from './pickup.js';
 
 // 03a §6.1b, §3.5.1 steps 1–6, BF-2: the one sequence (pass 1 → immediate → sync, placeSequence) at now, the
 // same as the fold at awaiting = 0; in-flight lines through liveInterval at now (§3.3). Pure: returns the plan,
@@ -1315,19 +1356,25 @@ export function planOrderObserved(
   });
   const immediates = planLines.filter((l) => l.serve_mode === 'immediate');
   const sync = planLines.filter((l) => l.serve_mode === 'sync');
+  const existing = state.orders[proposed.order_id];
+  const pickup = existing === undefined ? futurePickup(proposed.order.pickup_at_ms, now) : existing.boosted ? null : existing.pickup_at_ms;
   const placed = placeSequence(
     state,
     immediates,
     [sync],
     planLines.map((l) => l.order_item_id),
     now,
-    proposed.order.pickup_at_ms,
+    pickup,
     { prune: o.prune, strict: false },
+    '',
+    proposed.order.order_type,
   );
 
   const order_type = proposed.order.order_type;
   const placementOf = (l: PlanLine): Routed => placed.placements.get(l.order_item_id)!;
   const land = (l: PlanLine): number => placementOf(l).booked.end + placementOf(l).carry_ms;
+  // PK-2 (⚠️ 03a v1.2.12, owner 2026-11-28): T_L = max(land, p − padding), so the promise is p when it can be made
+  const immediateTarget = (l: PlanLine): number => Math.max(land(l), l.return_of == null ? pickupLand(state, pickup, placementOf(l).station_id, order_type) ?? -Infinity : -Infinity);
   let index = state.orders[proposed.order_id]?.next_group_index ?? 0;
   const groups: PlanResult['groups'] = [];
   if (sync.length > 0) {
@@ -1336,7 +1383,7 @@ export function planOrderObserved(
     groups.push({ group_id: `${proposed.order_id}:${index++}`, target_land_ms: T, promise_ms: T + padding, order_item_ids: sync.map((l) => l.order_item_id) });
   }
   for (const l of immediates) {
-    const T = land(l);
+    const T = immediateTarget(l);
     groups.push({
       group_id: `${proposed.order_id}:${index++}`,
       target_land_ms: T,
@@ -1359,7 +1406,7 @@ export function planOrderObserved(
           point_id: engineLines[i]!.point_id,
           carry_ms: r.carry_ms,
           from_stock: l.from_stock,
-          eta_ms: land(l),
+          eta_ms: l.serve_mode === 'immediate' ? immediateTarget(l) : land(l),
         };
       }),
     },

@@ -6,7 +6,7 @@ export * from './replay-events.js';
 export { fromCheckpoint, toCheckpoint, type EngineCheckpointV1 } from './checkpoint.js';
 export * from './profile.js';
 export { calculateETA, checkOrderable, planOrder, type PlanResult, type ProposedLine, type ProposedOrder } from './plan.js';
-export { isEngineLine } from './plan.js';
+export { isEngineLine, paddingOf } from './plan.js';
 export { liveInterval } from './live.js';
 export { isOrderInEngine, noOrderInEngine, ORDER_EXIT_AFTER_SERVED_MS } from './lifecycle.js';
 export {
@@ -21,6 +21,7 @@ export {
 } from './tick.js';
 export {
   getAlertIntents,
+  isSlipLine,
   goesWith,
   MAX_DELAY_NO_LIMIT_MS,
   nextAlertDueAt,

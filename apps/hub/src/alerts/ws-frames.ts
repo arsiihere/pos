@@ -22,9 +22,9 @@ import type Database from 'better-sqlite3';
 import { z, ZodError } from 'zod';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 import type { ConnectedSession, WsHub } from '../ws/server.js';
-import { kindOf, REQUEST_RESULT, safeLink, type AlertKind } from './kinds.js';
+import { counterScreenKey, kindOf, REQUEST_RESULT, safeLink, type AlertKind } from './kinds.js';
 import { registeredRoutes } from './routes.js';
-import { isListedDevice, listedDevicesOnly, mayAnswer, type AlertRequestPart } from './targets.js';
+import { deviceAllowed, isListedDevice, listedDevicesOnly, mayAnswer, showsScreen, staffAllowed, valuesOf, type AlertRequestPart } from './targets.js';
 import { cachedPrepare } from './statements.js';
 
 // 01d §6 batch 3 / §3.6 / §3.12: the alert frames (`alert`, `alert_closed`, `alert_seen`), sent from the
@@ -95,7 +95,7 @@ export interface AlertFrames {
   /** The writer's after-commit hook: step, close and seen frames for one committed transaction. */
   afterCommit(appended: PosEvent[]): void;
   sendStepFrames(appended: PosEvent[]): void;
-  sendCloseFrames(alertIds: string[]): void;
+  sendCloseFrames(alertIds: string[], notes?: ReadonlyMap<string, string>): void;
   sendSeenFrames(staffId: string, alertId: string): void;
 }
 
@@ -169,7 +169,13 @@ export function createAlertFrames(env: FramesEnv): AlertFrames {
         const request = row.request_json === null ? null : (JSON.parse(row.request_json) as AlertRequestPart);
         const canAnswer = (staffId: string): boolean =>
           request !== null && mayAnswer(dir(), request, row.requester_staff_id, staffId).ok;
-        send(ws, planStep(row, payload.recipients, payload.routes, views, sessions, alertDevices, request !== null, canAnswer, listedDevicesOnly(kind)));
+        const counter = (deviceId: string): boolean => counterRow(kind, row.values_json, deviceId);
+        // ⚠️ 03b v1.0.16 §6.21 (run 3 verify): the kind's excludesDevice, before any card, lock or repeat
+        const values = valuesOf(row.values_json);
+        const allowed = (deviceId: string): boolean => deviceAllowed(kind, values, deviceId);
+        // ⚠️ 01d v1.3.9 §3.4 (QA-R2): the kind's excludesStaff, also on a device row's signed-in staff sockets
+        const person = (staffId: string): boolean => staffAllowed(kind, values, staffId, dir());
+        send(ws, planStep(row, payload.recipients, payload.routes, views, sessions, alertDevices, request !== null, canAnswer, listedDevicesOnly(kind), counter, allowed, person));
         sendRoutes(row, kind, payload, views);
       }, { alert_id: row.alert_id, kind: row.kind, step: payload.step });
     }
@@ -193,7 +199,7 @@ export function createAlertFrames(env: FramesEnv): AlertFrames {
     }
   }
 
-  function sendCloseFrames(alertIds: string[]): void {
+  function sendCloseFrames(alertIds: string[], notes: ReadonlyMap<string, string> = new Map()): void {
     const ids = [...new Set(alertIds)];
     if (ids.length === 0) return;
     // §6 batch 3: the cumulative recipients of every alert closed in the transaction, one statement
@@ -224,6 +230,8 @@ export function createAlertFrames(env: FramesEnv): AlertFrames {
           reason: row.close_reason,
           decision: answered ? row.decision : null,
           by_name: byName,
+          // ⚠️ 01d v1.3.8 (owner 2026-11-28 Q10): why it closed, when the close says (the manager's card shows it)
+          ...(notes.has(row.alert_id) ? { note: notes.get(row.alert_id)! } : {}),
         });
         const devices = new Set(JSON.parse(row.devices_json) as string[]);
         const people = new Set(JSON.parse(row.people_json) as string[]);
@@ -277,7 +285,12 @@ export function createAlertFrames(env: FramesEnv): AlertFrames {
       if (appended.length === 0) return;
       guarded('step', () => sendStepFrames(appended));
       const closed = appended.filter((e) => CLOSE_EVENTS.has(e.event_type)).map((e) => String(e.payload.alert_id));
-      guarded('close', () => sendCloseFrames(closed));
+      const notes = new Map<string, string>();
+      for (const e of appended) {
+        const note = (e.payload as { note?: unknown }).note;
+        if (e.event_type === 'AlertClosed' && typeof note === 'string' && note !== '') notes.set(String(e.payload.alert_id), note.slice(0, 60));
+      }
+      guarded('close', () => sendCloseFrames(closed, notes));
       const seen = appended
         .filter((e) => e.event_type === 'RequestSeen')
         .map((e) => e.payload as RequestSeenPayload)
@@ -446,6 +459,27 @@ export function cardRule(v: CardViewer): boolean {
   return v.for_staff_id === null && v.set !== 'informed';
 }
 
+/**
+ * 01d v1.3.7 §3.5 (hostile run 1 B-3): a device row of an alert is a **counter row** iff the kind sets `counter_card`,
+ * the alert's stored `values[<screen_from_value>]` is set, and the device's CURRENT 05a profile shows that screen
+ * (memory). Derived, never stored: frames, the `alerts` catch-up and `alerts-inbox` compute the same answer at 0
+ * statements. The caller passes only devices that have a row of the alert. (The board guard, 05a D-5, is N-3.)
+ */
+export function counterRow(kind: Pick<AlertKind, 'counter_card' | 'steps'>, valuesJson: string, deviceId: string): boolean {
+  if (kind.counter_card !== true) return false;
+  const key = counterScreenKey(kind);
+  if (key === null) return false;
+  let values: unknown;
+  try {
+    values = JSON.parse(valuesJson);
+  } catch {
+    return false;
+  }
+  if (values === null || typeof values !== 'object') return false;
+  const screen = (values as Record<string, unknown>)[key];
+  return typeof screen === 'string' && showsScreen(deviceId, screen);
+}
+
 /** §3.12: lock = the lock-safe display parameters with the kind's lock key; card adds the card key and details. */
 function stepViews(row: StepAlertRow, kind: AlertKind, step: number, escalation: boolean): StepViews {
   return {
@@ -483,6 +517,9 @@ function planStep(
   request: boolean,
   canAnswer: (staffId: string) => boolean,
   listedOnly: boolean,
+  counter: (deviceId: string) => boolean = () => false,
+  allowed: (deviceId: string) => boolean = () => true,
+  person: (staffId: string) => boolean = () => true,
 ): Batch[] {
   const hidden = hiddenOf(row);
   const deviceTarget = new Set<string>();
@@ -503,11 +540,19 @@ function planStep(
   for (const r of recipients) {
     if (r.device_id === null) continue;
     const deviceId = r.device_id;
+    if (!allowed(deviceId)) continue;
     const frame = (): WsServerMessage => views.lock(r.set, null);
+    // 01d v1.3.7 §6 batch 3 (Q-37a): a counter row's signed-in staff sockets get the card (AD-75 / AD-162 not applied);
+    // its alert-mode socket and station sockets keep lock
+    let isCounter: boolean | undefined;
+    const counterCard = (): WsServerMessage => views.card(r.set, null);
     for (const s of sessions) {
       if (s.deviceId !== deviceId || hidden.session(s)) continue;
+      // ⚠️ 01d v1.3.9 §3.4 (QA-R2): a signed-in person the kind excludes gets nothing from the device row
+      if (s.kind === 'staff' && s.staffId !== null && !person(s.staffId)) continue;
       deviceTarget.add(`s:${s.sessionId}`);
-      claim(`s:${s.sessionId}`, null, frame, { session: s.sessionId });
+      const card = s.kind === 'staff' && s.staffId !== null && (isCounter ??= counter(deviceId));
+      claim(`s:${s.sessionId}`, null, card ? counterCard : frame, { session: s.sessionId });
     }
     if (alertDevices.has(deviceId) && !hidden.device(deviceId)) {
       deviceTarget.add(`a:${deviceId}`);
@@ -527,7 +572,7 @@ function planStep(
     const cardFor = (): boolean =>
       (card ??= cardRule({ deviceTarget: false, set: r.set, for_staff_id: r.for_staff_id, request, canAnswer: request && canAnswer(staffId) }));
     for (const s of sessions) {
-      if (s.kind !== 'staff' || s.staffId !== staffId || hidden.session(s)) continue;
+      if (s.kind !== 'staff' || s.staffId !== staffId || hidden.session(s) || !allowed(s.deviceId)) continue;
       // 05a §3.9 rule 3, §3.10 (01d v1.3.5 §3.4.3 "Listed devices only"): a money request or `device_waiting` never
       // reaches a person's session on a device that is not `listed` (its screen route was dropped at resolve)
       if (listedOnly && !isListedDevice(s.deviceId)) continue;
@@ -542,7 +587,7 @@ function planStep(
     }
     for (const deviceId of bound.get(staffId) ?? []) {
       const socket = `a:${deviceId}`;
-      if (!alertDevices.has(deviceId) || hidden.device(deviceId) || deviceTarget.has(socket)) continue;
+      if (!alertDevices.has(deviceId) || hidden.device(deviceId) || deviceTarget.has(socket) || !allowed(deviceId)) continue;
       claim(socket, r.for_staff_id, () => views.lock(r.set, r.for_staff_id), { device: deviceId });
     }
   }

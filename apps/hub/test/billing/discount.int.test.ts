@@ -746,6 +746,22 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     expectTotals((await view({ seating_id })).totals_default, 200_000, 5_000);
   });
 
+  it('[05 #64k, v1.0.40 DG-11, B7] after an approved discount a second ask → 409 DISCOUNT_APPROVED { alert_id }, no second request; a manager may still replace it directly; after RemoveDiscount the Cashier may ask again', async () => {
+    await start();
+    const { seating_id, bill_id, alert_id } = await asked();
+    expect((await answer(hub, manager, alert_id, 'approve')).status).toBe(200);
+    const raisedBefore = eventsOf('AlertRaised').length;
+    const again = await apply(cashier, { bill_ref: { seating_id }, kind: 'percent', value: 1_000, reason_code: 'regular_customer' });
+    expect(again.status).toBe(409);
+    expect(again.error).toEqual({ code: 'DISCOUNT_APPROVED', details: { alert_id } });
+    expect(eventsOf('AlertRaised')).toHaveLength(raisedBefore);
+    // RemoveDiscount, then a new ask is a new request
+    expect((await removeD(cashier, { bill_id, reason_code: 'staff' })).status).toBe(200);
+    const fresh = await apply(cashier, { bill_ref: { seating_id }, kind: 'percent', value: 500, reason_code: 'regular_customer' });
+    expect(fresh.status, JSON.stringify(fresh.error)).toBe(200);
+    expect(pendingOf(fresh)).not.toBe(alert_id);
+  });
+
   it('[05 §3.10] after a reopen (state OPEN again, freeze cleared) a discount may be applied again', async () => {
     await start();
     const { bill_id } = await partlyPaid();

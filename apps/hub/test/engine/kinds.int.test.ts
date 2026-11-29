@@ -78,6 +78,7 @@ describe('03a task 23: the engine alert kinds', () => {
     for (const name of ['pass_closures', 'ready_retarget', 'served_estimate']) unregisterTick(name); // 03b §6.18–6.19 (b16), 02b §6.11 (0e): lane B5 adds these to every test hub too
     // 03b §6.20 (b20): registerKds adds kds_presence to every test hub too; this file counts the ticks
     unregisterTick('kds_presence');
+    unregisterTick('bag_ready_deadline'); // 03b v1.0.16 §3.5 (R8, D8): lane B6 adds it to every test hub too
     // 05 §3.15 (task 31): registerBilling adds the fiscal_outbox_stuck tick (1 indexed SELECT per pass) to every test hub too; this file counts the ticks
     unregisterTick('fiscal_outbox_stuck');
     await seedDirectory(hub);
@@ -341,9 +342,33 @@ describe('03a task 23: the engine alert kinds', () => {
     });
     const raised = stored('AlertRaised').filter((e) => (e.payload as { kind: string }).kind === ENGINE_ALERT_KINDS.slip);
     expect(raised).toHaveLength(1);
-    expect(raised[0]!.schema_version).toBe(5); // 01d v1.2.5 D-3 (04): AlertRaised v4; ⚠️ Changed by 05 (row D-1, G-16): v5
+    expect(raised[0]!.schema_version).toBe(6); // 01d v1.2.5 D-3 (04): AlertRaised v4; ⚠️ Changed by 05 (row D-1, G-16): v5; 01d v1.3.7 §5.4: v6
     expect((raised[0]!.payload as { details: unknown }).details).toEqual(row!.details);
     expect((raised[0]!.payload as { request: unknown }).request).toMatchObject({ right_mode: 'named', receiver_staff_id: WAITER, needs_pin: 'never', answers: ['accept', 'decline'] });
+  });
+
+  it('[03a #190e] the slip card stays open with the burger done and the held drink late', async () => {
+    kitchen();
+    const key = 'takeaway:O1';
+    const pickup = hub.clock.branchNow() + 30 * MIN;
+    submit({ order_id: 'O1', order: { order_type: 'takeaway', table_key: key, pickup_at_ms: pickup }, lines: [
+      { order_item_id: 'burger', item: { name: 'Burger' } },
+      { order_item_id: 'drink', item: { name: 'Drink', serve_mode: 'immediate' } },
+    ] });
+    await pass(engine().lines.burger!.fire_ms!);
+    fakeTap(hub.deps, 'start', 'burger');
+    fakeTap(hub.deps, 'done', 'burger');
+    await pass(pickup + 30 * MIN);
+    expect(engine().slips[key]?.resolved_at).toBeNull();
+    expect(slipAlerts()[0]).toMatchObject({ state: 'open', details: { lines: [
+      { name: 'Burger', state: 'done' }, { name: 'Drink', state: 'added' },
+    ] } });
+    // ⚠️ 03a v1.2.12 (owner 2026-11-28, QA BUG-5): the kitchen's target is pickup − padding (the promise is the pickup)
+    expect(stored('SlipWarned')[0]?.payload.target_land_ms).toBe(pickup - engine().config!.settings.promise_padding_takeaway_ms);
+    // ⚠️ 03a v1.2.11 test 190 (e) (L-CLOSE-2): the card's estimate includes the held drink (slipGroupsAt): it is no
+    // earlier than the drink's own planned land
+    const drink = engine().lines.drink!;
+    expect(stored('SlipWarned')[0]!.payload.estimated_land_ms as number).toBeGreaterThanOrEqual((drink.booked?.end ?? drink.fire_ms!) + drink.carry_ms);
   });
 
   it('[03a §3.8, AD-37 (3)] minutes_late = ceil((estimate − target) / 1 min), never below 0, whatever the promise', () => {

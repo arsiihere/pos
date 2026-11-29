@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DomainError, ErrorCatalogue, statusOf } from './errors';
+import * as domain from './index';
 
 function walk(dir: string, out: string[] = []): string[] {
   let names: string[];
@@ -20,6 +21,20 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe('errors', () => {
+  it('[C-2; 01a v2.11 §9; F §6.2] registers the new error statuses', () => {
+    expect(ErrorCatalogue).toHaveProperty('SHORT_CODE_IN_USE', { status: 409 });
+  });
+
+  it('[S-3; 03c v1.0.16 §9; F §6.2] registers the new error statuses', () => {
+    expect(ErrorCatalogue).toHaveProperty('TAKEAWAY_SLIP_NOT_ALLOWED', { status: 409 });
+  });
+
+  it('[H-1; 00 HPA v1.13 §9; F §6.2] registers the new error statuses', () => {
+    expect(ErrorCatalogue).toHaveProperty('DISPLAY_NOT_ENABLED', { status: 403 });
+    expect(ErrorCatalogue).toHaveProperty('TRACKING_LINK_INVALID', { status: 404 });
+    expect(ErrorCatalogue).toHaveProperty('RATE_LIMITED', { status: 429 });
+  });
+
   it('[F §6.2] every DomainError code used in source is in the catalogue', () => {
     const root = fileURLToPath(new URL('../../..', import.meta.url));
     const files = [...walk(join(root, 'apps')), ...walk(join(root, 'packages'))].filter((path) =>
@@ -162,6 +177,11 @@ describe('[02a §9] table codes', () => {
 });
 
 describe('[02b §9] ordering codes', () => {
+  it('[02b v1.0.25 §3.2 step 2b, §9] exports the ten-minute lead and the 422 pickup error', () => {
+    expect(domain).toHaveProperty('PICKUP_MIN_LEAD_MS', 600_000);
+    expect(ErrorCatalogue).toHaveProperty('PICKUP_TIME_INVALID', { status: 422 });
+  });
+
   it('[02b §9] each new code has its status', () => {
     const expected: Record<string, number> = {
       ORDER_NOT_FOUND: 404,
@@ -279,11 +299,23 @@ describe('[05 §9] billing codes', () => {
     }
   });
 
+  it('[05 v1.0.40 §9, DG-1, DG-3, DG-4] the advance codes: PETTY_ADVANCE_SELF 422, PETTY_ADVANCE_CAP 422, PETTY_SETTLE_PENDING 409', () => {
+    expect(statusOf('PETTY_ADVANCE_SELF')).toBe(422);
+    expect(statusOf('PETTY_ADVANCE_CAP')).toBe(422);
+    expect(statusOf('PETTY_SETTLE_PENDING')).toBe(409);
+  });
+
   it('[05 v1.0.12 §9, R-58] SERVICE_CHARGE_NOT_APPLIED is 409 (the remove_service_charge apply re-check)', () => {
     expect(ErrorCatalogue).toHaveProperty('SERVICE_CHARGE_NOT_APPLIED');
     expect(ErrorCatalogue.SERVICE_CHARGE_NOT_APPLIED.status).toBe(409);
   });
 
+
+  it('[05 v1.0.40 §9, DG-5, DG-8, DG-11] REMOVE_PAYMENT_PENDING 409, TENDER_CONFIRM_REQUIRED 422, DISCOUNT_APPROVED 409', () => {
+    expect(statusOf('REMOVE_PAYMENT_PENDING')).toBe(409);
+    expect(statusOf('TENDER_CONFIRM_REQUIRED')).toBe(422);
+    expect(statusOf('DISCOUNT_APPROVED')).toBe(409);
+  });
 
   it('[05a §9] DEVICE_ACCESS_DENIED is 403 and DEVICE_ACCESS_SELF is 422; DEVICE_NOT_OWNED stays', () => {
     expect(statusOf('DEVICE_ACCESS_DENIED')).toBe(403);

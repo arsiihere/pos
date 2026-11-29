@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { aBranchConfig, aBranchConfigItemStock, anEngineConfigApplied } from '../testing/index';
 import {
   BranchConfigSnapshotSchemaV4,
+  BUSINESS_DAY_END_LOCAL_MS_DEFAULT,
   SNAPSHOT_SCHEMA_VERSION,
   SyncConfigEnvelopeSchema,
   isStockTracked,
@@ -183,6 +184,30 @@ function snapV2(): SnapV2 {
 function snapV4(): SnapV2 {
   return exampleV4() as unknown as SnapV2;
 }
+
+describe('BranchConfigSnapshotSchemaV4 business day end', () => {
+  it('[01a v2.11 test 214, BD-3] accepts an older snapshot and falls back to 04:00', () => {
+    const parsed = BranchConfigSnapshotSchemaV4.parse(exampleV4());
+    expect(parsed).not.toHaveProperty('business_day_end_local_ms');
+    expect(parsed.business_day_end_local_ms ?? BUSINESS_DAY_END_LOCAL_MS_DEFAULT).toBe(14_400_000);
+  });
+
+  it.each([0, 12_600_000, 86_340_000])('[01a v2.11 test 218, BD-3] keeps %s ms', (end) => {
+    const parsed = BranchConfigSnapshotSchemaV4.parse({ ...exampleV4(), business_day_end_local_ms: end });
+    expect(parsed.business_day_end_local_ms).toBe(end);
+  });
+
+  it.each([-1, 1.5, 12_600_001, 86_340_001, 86_399_999, 86_400_000, null])(
+    '[01a v2.11 tests 214 and 218, BD-3] rejects %s as a business day end',
+    (end) => {
+      const parsed = BranchConfigSnapshotSchemaV4.safeParse({ ...exampleV4(), business_day_end_local_ms: end });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({ path: ['business_day_end_local_ms'] }),
+      ]));
+    },
+  );
+});
 
 describe('BranchConfigSnapshotSchemaV4: the 01a rules kept from schema 1', () => {
   it('[01a §4.3] SNAPSHOT_SCHEMA_VERSION is 4 (02a A-1, 02b A-1)', () => {
@@ -555,7 +580,7 @@ describe('BranchConfigSnapshotSchemaV4', () => {
     // ⚠️ 01a v2.7.3 §4.3 PT-3 (STAB-5): + the optional show_part_times_to_customers.
     // ⚠️ 01a v2.7.5 §4.3 MD-5 (STAB-7): + the optional max_delay_default_ms (a snapshot key, not an EngineSettings field).
     expect(declared.sort()).toEqual(
-      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms'].sort(),
+      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send'].sort(),
     );
   });
 
@@ -593,6 +618,23 @@ describe('BranchConfigSnapshotSchemaV4', () => {
     expect(r.error).toBeUndefined();
     const expected = exampleV4();
     expect(r.data).toEqual({ ...expected, stations: [expected.stations[0]], items: [expected.items[0]], goes_with: [expected.goes_with[0]], points: [expected.points[0]] });
+  });
+});
+
+describe('[01a v2.11 PT-3] points[].order_types (03b PT-1), optional, absent = all', () => {
+  it.each([['all'], [['takeaway']], [['dine_in', 'parking']]] as const)('[01a #219, 03b PT-1] order_types %j parses unchanged', (order_types) => {
+    const s = exampleV4();
+    const r = BranchConfigSnapshotSchemaV4.safeParse({ ...s, points: [{ ...s.points[0], order_types }] });
+    expect(r.error).toBeUndefined();
+    expect(r.data!.points[0]!.order_types).toEqual(order_types);
+  });
+
+  it('[01a #219] absent stays absent (the hub reads it as all); an empty set or an unknown type is refused', () => {
+    const s = exampleV4();
+    expect(BranchConfigSnapshotSchemaV4.parse(s).points[0]).not.toHaveProperty('order_types');
+    for (const order_types of [[], ['counter'], 'some']) {
+      expect(BranchConfigSnapshotSchemaV4.safeParse({ ...s, points: [{ ...s.points[0], order_types }] }).success, JSON.stringify(order_types)).toBe(false);
+    }
   });
 });
 
@@ -711,8 +753,23 @@ describe('[03b §4.5 A-1] ready_window_ms, kds_offline_ms: optional V4 engine_se
     }
   });
 
+  it('[01a v2.11 #214, #217, TS-3] defaults an omitted slip setting and preserves explicit false', () => {
+    const snapshot = exampleV4();
+    const absent = BranchConfigSnapshotSchemaV4.parse(snapshot).engine_settings;
+    expect(absent).not.toHaveProperty('takeaway_slip_on_send');
+    expect(absent.takeaway_slip_on_send ?? HUB_ENGINE_SETTING_DEFAULTS.takeaway_slip_on_send).toBe(true);
+
+    const withSlip = (value: unknown) => BranchConfigSnapshotSchemaV4.safeParse({
+      ...snapshot,
+      engine_settings: { ...absent, takeaway_slip_on_send: value },
+    });
+    expect(withSlip(false).data?.engine_settings.takeaway_slip_on_send).toBe(false);
+    expect(withSlip(true).data?.engine_settings.takeaway_slip_on_send).toBe(true);
+    expect(withSlip('false').error?.issues[0]?.path).toEqual(['engine_settings', 'takeaway_slip_on_send']);
+  });
+
   it('[03b §4.5 A-1] HUB_ENGINE_SETTING_DEFAULTS holds the spec values exactly', () => {
-    expect(HUB_ENGINE_SETTING_DEFAULTS).toStrictEqual({ ready_window_ms: 60_000, kds_offline_ms: 30_000 });
+    expect(HUB_ENGINE_SETTING_DEFAULTS).toStrictEqual({ ready_window_ms: 60_000, kds_offline_ms: 30_000, takeaway_slip_on_send: true });
     expect(Object.isFrozen(HUB_ENGINE_SETTING_DEFAULTS)).toBe(true);
   });
 });

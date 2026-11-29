@@ -1,4 +1,5 @@
-import { BILL_REOPEN_REASONS, CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { ALERT_CONSTANTS, BILL_REOPEN_REASONS, CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { defaultBillingSettings } from '@pos/events';
 import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
@@ -39,12 +40,19 @@ export function tableLabel(code: string | null | undefined): string | null {
   return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : code;
 }
 
-function params(d: AlertLock): Record<string, string | null> {
+function withAddition(identifier: string | null, disposition: string | null | undefined): string | null {
+  return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
+}
+
+function params(d: AlertLock | AlertCard): Record<string, string | null> {
   return {
     table: tableLabel(d.table_code),
     point: d.point_code ?? null,
     requester: d.requester_name ?? null,
     device: d.device_name ?? null,
+    // 02b-TK L-CLIENT-2 item 4 (02b v1.0.25 §6.12a, R3-m-4): "Hand over unpaid {identifier}" — card details only
+    // ⚠️ 02b v1.0.27 §6.12a (owner 2026-11-28 Q10): a request for an addition-only bill reads "#14 (addition)"
+    identifier: 'details' in d ? withAddition(d.details?.identifier ?? null, d.details?.disposition) : null,
   };
 }
 
@@ -127,8 +135,30 @@ const KIND_REASONS: ReadonlyArray<{ prefix: string; codes: readonly string[]; ke
   { prefix: 'alert.remove_comp.', codes: COMP_REMOVE_REASONS, key: (c) => `billing.comp_remove.reason.${c}` as MessageKey },
 ];
 
+/**
+ * UX (02b v1.0.25 §3.7a Close (R3-M-3), §6.19 `due_changed`): the closer's note of an unpaid hand-over request in
+ * words — "Bill went up — ask again", "Bill paid", …; null for any other note.
+ */
+const HAND_OVER_UNPAID_NOTES = ['due_changed', 'handed_over', 'order_cancelled', 'bill_closed', 'day_closed'] as const;
+export function handOverUnpaidNoteText(note: string | null | undefined): string | null {
+  return note != null && (HAND_OVER_UNPAID_NOTES as readonly string[]).includes(note) ? t(`alert.hand_over_unpaid.why.${note}` as MessageKey) : null;
+}
+
+/**
+ * ⚠️ 01d v1.3.12 DN-2, 05 v1.0.40 DG-14 (B22): a discount request's reason is one of the branch's owner-named discount
+ * reasons (billing settings); the shell sets them from the branch config (`null` = the built-in defaults).
+ */
+const DEFAULT_DISCOUNT_REASONS = defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 }).discount_reasons;
+let discountReasonLabels: ReadonlyMap<string, string> = new Map(DEFAULT_DISCOUNT_REASONS.map((r) => [r.code, r.label]));
+export function setDiscountReasonLabels(list: ReadonlyArray<{ code: string; label: string }> | null): void {
+  discountReasonLabels = new Map((list ?? DEFAULT_DISCOUNT_REASONS).map((r) => [r.code, r.label]));
+}
+
 export function reasonText(reason: string | null | undefined, card: { kind_label_key: string } | null | undefined): string | null {
   if (reason === null || reason === undefined || reason === '') return null;
+  if (card?.kind_label_key.startsWith('alert.discount.') === true) return discountReasonLabels.get(reason) ?? reason;
+  // the requester's request_result of an unpaid hand-over carries the closer's note (01d §3.13.2 rule 5)
+  if (card?.kind_label_key.startsWith('alert.hand_over_unpaid.') === true) return handOverUnpaidNoteText(reason) ?? reason;
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
@@ -187,10 +217,24 @@ export function inPersonTitle(a: { kind: string; lock: AlertLock }): string {
   return fill(t('notice.in_person_title'), { kind, table: p.table ?? '', requester: p.requester ?? '' });
 }
 
-/** C01 step marker: "Reminder" on a later step, "Escalated" on the escalation step. */
-export function stepTag(a: { step: number; escalation: boolean }): string | null {
-  if (a.escalation) return t('alerts.tag.escalated');
+/**
+ * C01 step marker: "Reminder" on a later step, "Escalated" on the escalation step. ⚠️ 01d v1.3.12 DN-2 (B23): with
+ * the raise time and a clock, the escalation step counts only once the escalation time has passed since the raise —
+ * the step written at once because no one else could answer (G1-9d) reads as a plain urgent request until then.
+ */
+export function stepTag(a: { step: number; escalation: boolean; raised_at?: number }, nowMs?: number): string | null {
+  if (a.escalation) {
+    if (a.raised_at !== undefined && nowMs !== undefined && nowMs - a.raised_at < ALERT_CONSTANTS.approval_branch_ms) return null;
+    return t('alerts.tag.escalated');
+  }
   return a.step > 0 ? t('alerts.tag.reminder') : null;
+}
+
+/** ⚠️ 01d v1.3.12 DN-2: when a row's escalation tag becomes due (null = already, or never). */
+export function escalationDueAt(a: { escalation: boolean; raised_at?: number }, nowMs: number): number | null {
+  if (!a.escalation || a.raised_at === undefined) return null;
+  const at = a.raised_at + ALERT_CONSTANTS.approval_branch_ms;
+  return at > nowMs ? at : null;
 }
 
 /** BF-4: "from 1 Nov" for a row from an earlier business day (YYYY-MM-DD, the hub's date). */
@@ -238,11 +282,15 @@ export function closedText(
     kind?: string | undefined;
     problem?: string | null | undefined;
     moved_to?: string | null | undefined;
+    /** the closer's note when the place knows it (a request_result, or ⚠️ 01d v1.3.8 Q10 the `alert_closed` frame's note) */
+    note?: string | null | undefined;
   },
   utcOffsetMs: number,
 ): string {
   const own = c.kind === undefined ? null : closedText03b(c.kind, c);
   if (own !== null) return own;
+  // UX (02b v1.0.25 §3.7a Close, §6.19): an unpaid hand-over request closed by its owner says why, never bare "Closed"
+  if (c.kind === 'hand_over_unpaid' && (c.close_reason === 'obsolete' || c.close_reason === 'done')) return handOverUnpaidNoteText(c.note) ?? t('alert.hand_over_unpaid.closed');
   switch (c.close_reason) {
     case 'answered': {
       const approved = c.decision === 'approve' || c.decision === 'accept';

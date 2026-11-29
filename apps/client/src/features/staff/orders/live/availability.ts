@@ -3,7 +3,7 @@ import type { BranchConfig, ConfigItem } from '@pos/events';
 import type { HubClock } from '../../../../app/hub-clock';
 import type { ShellConfig } from '../../shell/config';
 import type { LiveBus, LiveMessage } from '../../shell/live';
-import type { StockMirror } from '../contracts';
+import type { OrderType, StockMirror } from '../contracts';
 
 import type { HubResult } from '../../../../api/hub-admin';
 // 02b §8 Ordering screen, §10 #36 (handoff 02b-C01 / 02-B06, CHANGES §2 Q1, Q9): what a menu tile, a linked option
@@ -13,10 +13,18 @@ import type { HubResult } from '../../../../api/hub-admin';
 //   off          manual Off (01a S30: Off wins over every window)                 → "Not available"
 //   not_now      outside its own or its category's windows (S47)                   → "Not now · {window}"
 //   unavailable  a required group no option can satisfy (01c §3.4.6, V11 d)        → "Not available"
+//   paused       its home station is paused (stations-live `paused`, 03a §6.5; the engine refuses it) → "{station} paused"
 //   not_counted  a sold_out item whose stock has no valid count today (S41, Q1)    → "Not counted today"
 //   sold_out     a sold_out item with 0 sale units left (O15)                      → "Sold out"
 //   left         a sold_out item at `low` (Q1: "N left" only at low)              → "{n} left"
-//   slow         station wait + cook time past slow_item_threshold_ms (Q9)         → "{n} min"
+//   now          a ready item, or a stock item with stock_time_ms 0 and stock     → "Now"
+//   about        station wait + prep + cook (+ takeaway padding), an estimate     → "about {n} min" (amber when long)
+// ⚠️ 02b-tk C3-3 (03a v1.2.10 §4.3 To 02 #9, §6.5; rulings "Audit corrections"): every orderable tile shows the
+// estimate, not only past slow_item_threshold_ms (was the `slow` chip, Q9); past the threshold, or at 20 min (frame
+// TileStates), it is amber (`long`). The station is the order type's home (an alternate listing the order type in
+// home_for_order_types, as the engine routes, 03a §3.5.5 D9); a stock-served item uses its reheat time
+// (stock_time_ms); zone stock never serves takeaway, so a zone count is never read here (build-submit `zoneOf`).
+// The cart's eta-preview stays the promise.
 // `cap` is the stepper's maximum (O15 "Only 2 left"): the sale units left for a sold_out stock-tracked item, else
 // null (a cook_fresh item cooks fresh when the stock runs out, 01a S32). Sold out flips on the stock frame itself
 // (the mirror notifies, E2-SOLD AC3); the windows are re-checked once a minute on the hub clock.
@@ -26,14 +34,17 @@ export type TileState =
   | { kind: 'off' }
   | { kind: 'not_now'; windows: AvailabilityWindow[] }
   | { kind: 'unavailable' }
+  /** 02b-TK A2 item 3 (frame TileStates "Station paused"): the item's home station is paused (03a §6.5, §6.7) */
+  | { kind: 'paused'; station_id: string }
   | { kind: 'not_counted' }
   | { kind: 'sold_out' }
   | { kind: 'left'; n: number }
-  | { kind: 'slow'; minutes: number };
+  | { kind: 'now' }
+  | { kind: 'about'; minutes: number; long: boolean };
 
 export interface ItemAvailability {
   state: TileState;
-  /** false for off, not_now, unavailable, not_counted, sold_out */
+  /** false for off, not_now, unavailable, paused, not_counted, sold_out */
   orderable: boolean;
   /** the stepper's maximum; null = no stock cap */
   cap: number | null;
@@ -52,9 +63,50 @@ export interface AvailabilityInputs {
   slowThresholdMs: number | null;
   /** the station's wait_ms from stations_live; null when not known */
   stationWaitMs: (station_id: string) => number | null;
+  /** 02b-TK A2 item 3: the station is paused (stations-live `paused`); absent = none paused */
+  stationPaused?: (station_id: string) => boolean;
+  /** 02b-TK A2 item 5a: the station's pressure band (stations-live `band`); absent / null = not known */
+  stationBand?: (station_id: string) => StationBand | null;
+  /** the order being built (02b-tk C3-3: home station and padding); absent = dine_in */
+  orderType?: OrderType;
 }
 
+/** 03a §6.5 `band` (engine PressureBand). */
+export type StationBand = 'green' | 'amber' | 'red';
+
 const MINUTE_MS = 60_000;
+/** frame TileStates: "Long wait ≥ 20 min = amber" */
+const LONG_WAIT_MS = 20 * MINUTE_MS;
+
+/** 03a §3.5.5 (D9): the alternate home for the order type, else the item's own station (`routeFromConfig`). */
+export function homeStationId(config: BranchConfig, station_id: string, order_type: OrderType): string {
+  const routed = config.stations.find((s) => s.station_id === station_id);
+  const home = routed?.alternates.find((a) => a.order_types.includes(order_type) && a.home_for_order_types.includes(order_type));
+  return home?.station_id ?? station_id;
+}
+
+/** 03a §3.5.1 step 5 (`paddingOf`): takeaway only (C3-3); 0 off a waada_guard station; the station's own wins. */
+function takeawayPadding(config: BranchConfig, station_id: string): number {
+  const station = config.stations.find((s) => s.station_id === station_id);
+  if (station !== undefined && station.policy !== 'waada_guard') return 0;
+  return station?.promise_padding_ms ?? config.engine_settings.promise_padding_takeaway_ms;
+}
+
+/** 02b-tk C3-3: "Now", "about N min", or null (no station wait known yet). `left` = the stock mirror's units. */
+function waitEstimate(item: ConfigItem, left: number | null, inp: AvailabilityInputs): TileState | null {
+  if (item.is_ready_item) return { kind: 'now' };
+  const fromStock = item.stock_time_ms !== null && left !== null && left >= 1;
+  if (fromStock && item.stock_time_ms === 0) return { kind: 'now' };
+  const order_type = inp.orderType ?? 'dine_in';
+  const station_id = homeStationId(inp.config, item.station_id, order_type);
+  const wait = inp.stationWaitMs(station_id);
+  if (wait === null) return null;
+  const cook = fromStock ? item.stock_time_ms! : item.cook_time_ms;
+  const padding = order_type === 'takeaway' ? takeawayPadding(inp.config, station_id) : 0;
+  const total = wait + item.prep_buffer_ms + cook + padding;
+  const long = total >= LONG_WAIT_MS || (inp.slowThresholdMs !== null && total > inp.slowThresholdMs);
+  return { kind: 'about', minutes: Math.max(1, Math.ceil(total / MINUTE_MS)), long };
+}
 
 function itemOf(inp: AvailabilityInputs, item_id: string): ConfigItem | undefined {
   return inp.config.items.find((i) => i.item_id === item_id);
@@ -101,6 +153,9 @@ export function itemAvailability(item_id: string, inp: AvailabilityInputs): Item
   const others = isAvailableFn(inp);
   const groupsOk: IsAvailable = (id, quantity) => id === item_id || others(id, quantity);
   if (!isItemOrderable(item, groupsById(inp.config), itemsById(inp.config), 'line', 1, groupsOk)) return closed({ kind: 'unavailable' });
+  // 02b-TK A2 item 3 (03a §6.7): a paused station takes no new work (eta-preview refuses STATION_PAUSED)
+  const home = homeStationId(inp.config, item.station_id, inp.orderType ?? 'dine_in');
+  if (inp.stationPaused?.(home) === true) return closed({ kind: 'paused', station_id: home });
 
   const left = inp.stock.available(item_id);
   const level = inp.stock.level(item_id);
@@ -112,14 +167,8 @@ export function itemAvailability(item_id: string, inp: AvailabilityInputs): Item
     if (level === 'low') return { state: { kind: 'left', n: left }, orderable: true, cap };
   }
 
-  // Q9: station wait + cook time; the stock cook time when the stock can serve one now (01c V12).
-  const wait = inp.stationWaitMs(item.station_id);
-  if (inp.slowThresholdMs !== null && wait !== null) {
-    const cook = left !== null && left >= 1 && item.stock_time_ms !== null ? item.stock_time_ms : item.cook_time_ms;
-    const total = wait + cook;
-    if (total > inp.slowThresholdMs) return { state: { kind: 'slow', minutes: Math.ceil(total / MINUTE_MS) }, orderable: true, cap };
-  }
-  return { state: { kind: 'ok' }, orderable: true, cap };
+  // C3-3 (Q9 widened): the stock cook time when the stock can serve one now (01c V12).
+  return { state: waitEstimate(item, left, inp) ?? { kind: 'ok' }, orderable: true, cap };
 }
 
 /** handoff 02-D04: a linked option is off, with its reason, when its item is not orderable now; a plain option is on. */
@@ -164,10 +213,12 @@ export interface AvailabilityOptions {
    * `stations_live` only (the v1.0.18 behaviour, kept for callers that have no API)
    */
   fetchStationsLive?: () => Promise<HubResult<{ stations: unknown }>>;
+  /** 02b-tk C3-3: the order being built; absent = dine_in */
+  orderType?: OrderType;
 }
 
 /** 03a v1.2.7 §4.3 To 02 #9: the events that change a station's load (staff sockets get them, 02b §6.19, 03a §6.4). */
-const STATION_LOAD_EVENTS: ReadonlySet<string> = new Set([
+export const STATION_LOAD_EVENTS: ReadonlySet<string> = new Set([
   'OrderPlaced',
   'ItemAdded',
   'OrderLinesAdded',
@@ -204,9 +255,28 @@ function waits(part: unknown): Map<string, number> | null {
   return out;
 }
 
+/** 02b-TK A2 item 5a (03a §6.5): each station's band, or null when the body has no stations. */
+function bands(part: unknown): Map<string, StationBand> | null {
+  const stations = (part as { stations?: unknown } | undefined)?.stations;
+  if (!Array.isArray(stations)) return null;
+  const out = new Map<string, StationBand>();
+  for (const s of stations as Array<{ station_id?: unknown; band?: unknown }>)
+    if (typeof s.station_id === 'string' && (s.band === 'green' || s.band === 'amber' || s.band === 'red')) out.set(s.station_id, s.band);
+  return out;
+}
+
+/** 02b-TK A2 item 3 (03a §6.5): the paused stations of a stations-live body, or null when it has none. */
+function pausedIds(part: unknown): Set<string> | null {
+  const stations = (part as { stations?: unknown } | undefined)?.stations;
+  if (!Array.isArray(stations)) return null;
+  return new Set((stations as Array<{ station_id?: unknown; paused?: unknown }>).flatMap((s) => (typeof s.station_id === 'string' && s.paused === true ? [s.station_id] : [])));
+}
+
 export function createAvailability(o: AvailabilityOptions): Availability {
   let off = new Set(offIds(o.live.part('availability')) ?? []);
   let stationWaits = waits(o.live.part('stations_live')) ?? new Map<string, number>();
+  let paused = pausedIds(o.live.part('stations_live')) ?? new Set<string>();
+  let stationBands = bands(o.live.part('stations_live')) ?? new Map<string, StationBand>();
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const l of [...listeners]) l();
@@ -226,6 +296,8 @@ export function createAvailability(o: AvailabilityOptions): Availability {
     const w = waits(answer.data);
     if (w === null) return;
     stationWaits = w;
+    paused = pausedIds(answer.data) ?? paused;
+    stationBands = bands(answer.data) ?? stationBands;
     notify();
   };
   const schedule = () => {
@@ -242,6 +314,8 @@ export function createAvailability(o: AvailabilityOptions): Availability {
       if (ids !== null) off = new Set(ids);
       const w = waits(m.state['stations_live']);
       if (w !== null) stationWaits = w;
+      paused = pausedIds(m.state['stations_live']) ?? paused;
+      stationBands = bands(m.state['stations_live']) ?? stationBands;
       notify();
     } else if (m.kind === 'event' && (m.event.event_type === 'ItemMadeUnavailable' || m.event.event_type === 'ItemMadeAvailable')) {
       const id = m.event.payload['item_id'];
@@ -271,6 +345,9 @@ export function createAvailability(o: AvailabilityOptions): Availability {
       utcOffsetMs: clock.utcOffsetMs,
       slowThresholdMs: o.config.config()?.slow_item_threshold_ms ?? null,
       stationWaitMs: (id) => stationWaits.get(id) ?? null,
+      stationPaused: (id) => paused.has(id),
+      stationBand: (id) => stationBands.get(id) ?? null,
+      orderType: o.orderType ?? 'dine_in',
     };
   };
   return {

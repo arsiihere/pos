@@ -5,6 +5,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { defineQuery, queryRegistry } from '../../queries/registry.js';
+import { keyBalances } from '../../billing/queries/key-balances.js';
+import { passReadyTimesOf } from '../../kds/exports.js';
+import { customerReadyAt } from '../../print/render/ready-at.js';
 import { currentTableOf } from '../../tables/reads.js';
 import type { CarType, LineView, OrderType, OrderView } from '../contracts.js';
 import { orderLines } from '../exports.js';
@@ -46,23 +49,45 @@ export interface OpenOrderRow {
   has_phone: number;
   customer_name: string | null;
   phone: string | null;
+  billed_at: number | null;
+  bill_key: string | null;
+  pickup_at_ms: number | null;
+  pickup_boosted: number;
+  unpaid_handover_approved_at: number | null;
+  unpaid_handover_approved_due_minor: number | null;
+  unpaid_handover_pending: number;
 }
 
-// `orders_open` (§5): its partial-index condition, the types as a JSON list ('all types' = 1).
-const OPEN_ORDERS = `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type,
+const COLS = `o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type,
        o.order_note, o.placed_by, o.placed_at, o.follow_up, o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone,
-       o.customer_name, o.phone
-  FROM orders o
- WHERE o.billed_at IS NULL AND o.cancelled_at IS NULL AND o.day_closed_at IS NULL
-   AND (? = 1 OR o.order_type IN (SELECT value FROM json_each(?)))
- ORDER BY o.placed_at, o.order_id`;
+       o.customer_name, o.phone, o.billed_at, o.bill_key, o.pickup_at_ms, o.pickup_boosted,
+       o.unpaid_handover_approved_at, o.unpaid_handover_approved_due_minor,
+       -- ⚠️ 02b v1.0.29 §6.16 (owner 2026-11-28 QA-R2, BUG-27): an open request holds the bill (01d alerts_open_dedupe)
+       (o.bill_key IS NOT NULL AND EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'hand_over_unpaid' AND a.state = 'open'
+                                             AND a.dedupe_key = 'hand_over_unpaid:bill:' || o.bill_key)) AS unpaid_handover_pending`;
 
-/** The branch's open orders of `types` ('all' = every type). 1 statement. */
+// §6.16 v1.0.25: `orders_open` (§5, unchanged) UNION ALL `orders_open_takeaway_paid` (a billed takeaway with a live
+// line not yet handed over: no deal header, live units > 0, `served_at` NULL). The types as a JSON list ('all' = 1).
+const OPEN_ORDERS = `SELECT ${COLS} FROM orders o
+ WHERE o.billed_at IS NULL AND o.cancelled_at IS NULL AND o.day_closed_at IS NULL
+   AND (@all = 1 OR o.order_type IN (SELECT value FROM json_each(@types)))
+UNION ALL
+SELECT ${COLS} FROM orders o
+ WHERE o.order_type = 'takeaway' AND o.billed_at IS NOT NULL AND o.cancelled_at IS NULL AND o.day_closed_at IS NULL
+   AND (@all = 1 OR 'takeaway' IN (SELECT value FROM json_each(@types)))
+   AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.order_id AND l.line_kind <> 'deal'
+                 AND l.served_at IS NULL AND l.units - l.removed_units - l.voided_units > 0)
+ ORDER BY placed_at, order_id`;
+
+/** The branch's open orders of `types` ('all' = every type), §3.3 Open (lists). 1 statement. */
 export function openOrderRows(db: Database.Database, types: readonly OrderType[] | 'all'): OpenOrderRow[] {
-  return db.prepare(OPEN_ORDERS).all(types === 'all' ? 1 : 0, JSON.stringify(types === 'all' ? [] : types)) as OpenOrderRow[];
+  return db.prepare(OPEN_ORDERS).all({ all: types === 'all' ? 1 : 0, types: JSON.stringify(types === 'all' ? [] : types) }) as OpenOrderRow[];
 }
 
-/** An open order as OrderView (§4.2): never cancelled, billed or day-closed (the `orders_open` condition). No contact. */
+/**
+ * An open order as OrderView (§4.2): never cancelled or day-closed (the openOrderRows condition). No contact.
+ * ⚠️ v1.0.25 §6.18 (G-1, M-4): `billed` / `billed_at` are the row's (a paid takeaway not yet handed over is listed).
+ */
 export function openOrderView(r: OpenOrderRow, lines: LineView[]): OrderView {
   return {
     order_id: r.order_id,
@@ -78,8 +103,8 @@ export function openOrderView(r: OpenOrderRow, lines: LineView[]): OrderView {
     follow_up: r.follow_up === 1,
     cancelled: false,
     cancelled_at: null,
-    billed: false,
-    billed_at: null,
+    billed: r.billed_at !== null,
+    billed_at: r.billed_at,
     day_closed_at: null,
     sent_after_reconnect: r.sent_after_reconnect === 1,
     has_phone: r.has_phone === 1,
@@ -109,6 +134,85 @@ export interface OpenOrder {
   ready: { n: number; m: number };
   promise_ms: number | null;
   abandoned: boolean;
+  /** §6.16 v1.0.25: takeaway / parking only (dine-in null); `paid` once billed, else 05 `keyBalances` due */
+  bill: { state: 'due' | 'paid'; due_minor: number; key?: string | null } | null;
+  /**
+   * ⚠️ 02b v1.0.25 §6.16 (run 3 R3-M-8; D2): true only on an open, unbilled takeaway / parking row with an effective
+   * approval (approved time and amount set) and a positive current due no higher than the approved amount; dine-in and
+   * a paid row false. From the approval columns of the orders read and the batched due (no extra statement).
+   */
+  unpaid_handover_approved: boolean;
+  /** ⚠️ 02b v1.0.29 §6.16 (owner 2026-11-28 QA-R2, BUG-27): an open `hand_over_unpaid` request holds the row's bill */
+  unpaid_handover_pending: boolean;
+  /** §6.16 (R3-M-9): takeaway / parking = the D8 whole-bag epoch, dine-in = the Pass point history; null without one */
+  ready_at: number | null;
+  /** §6.16 (D8): the epoch's frozen window; null without an epoch (and for dine-in) */
+  bag_ready_window_ms: number | null;
+  /** §6.16: m = live lines (no deal header), n = those handed over (`served_at`) */
+  handed: { n: number; m: number };
+  /** §6.16: at most 6 live root lines, merged by part_of and then by name */
+  lines_summary: Array<{ name: string; qty: number }>;
+  lines_more: number;
+  /** §6.16 (R3-M-1): the retained `orders.pickup_at_ms`; the effective one is null once boosted (§3.8) */
+  pickup_at_ms: number | null;
+  effective_pickup_at_ms: number | null;
+  /** ⚠️ §6.16 (owner ruling BR-1): the engine's whole-order planned ready time (plannedReadyAt); null for dine-in */
+  planned_ready_at_ms: number | null;
+}
+
+/**
+ * ⚠️ 02b v1.0.25 §6.16 `planned_ready_at_ms` (owner ruling BR-1, 2026-11-27), also on the catch-up part `orders`
+ * (§6.18): the engine's current whole-order planned ready time of an open takeaway / parking order, from the in-memory
+ * engine state (0 statements). The latest customer time (03c §4.2 `customerReadyAt(...).ready_at`: the planned land plus
+ * the engine's padding, as receipts and slips; owner 2026-11-27, BR-1) of the order's engine lines not yet ready (stage `added` / `cooking`; held lines included). null for a dine-in order,
+ * when the order is not in the engine, when every live line is ready (no such line left), or when such a line has no
+ * land yet (unknown: the client keeps the promise). The stored promise never changes (03a PK-5).
+ */
+export function plannedReadyAt(state: Readonly<EngineState>, order_id: string, order_type: OrderType, now: number): number | null {
+  if (order_type === 'dine_in' || !isOrderInEngine(state as EngineState, order_id, now)) return null;
+  let latest: number | null = null;
+  // ⚠️ 02b v1.0.29 §6.16 (owner 2026-11-28 QA-R2, BUG-12): a boosted order keeps a time once ready — a done line counts
+  // with its done_at, so the counter's "Ready ~{planned}" never reverts to the promise
+  const order = state.orders[order_id]!;
+  const boosted = order.boosted && order.pickup_at_ms !== null;
+  for (const id of order.line_ids) {
+    const line = state.lines[id];
+    if (line === undefined) continue;
+    if (boosted && line.stage === 'done' && line.done_at !== null) {
+      latest = latest === null ? line.done_at : Math.max(latest, line.done_at);
+      continue;
+    }
+    if (line.stage !== 'added' && line.stage !== 'cooking') continue;
+    const at = customerReadyAt(state, line)?.ready_at ?? null;
+    if (at === null) return null;
+    latest = latest === null ? at : Math.max(latest, at);
+  }
+  return latest;
+}
+
+const SUMMARY_MAX = 6;
+
+/** §6.16 `lines_summary`: live root lines (item, deal) in added_at order, merged by part_of then by equal name. */
+function linesSummary(lines: readonly LineView[]): { lines_summary: OpenOrder['lines_summary']; lines_more: number } {
+  const roots = lines
+    .filter((l) => (l.line_kind === 'item' || l.line_kind === 'deal') && l.return_of === null && l.live_units > 0)
+    .sort((a, b) => a.added_at - b.added_at);
+  const byPart = new Map<string, { name: string; qty: number }>();
+  for (const l of roots) {
+    const key = l.part_of ?? l.order_item_id;
+    const qty = l.sale_unit === 'piece' ? l.live_units : 1; // a weighed line counts 1
+    const e = byPart.get(key);
+    if (e === undefined) byPart.set(key, { name: l.name, qty });
+    else e.qty += qty;
+  }
+  const byName = new Map<string, { name: string; qty: number }>();
+  for (const e of byPart.values()) {
+    const n = byName.get(e.name);
+    if (n === undefined) byName.set(e.name, { ...e });
+    else n.qty += e.qty;
+  }
+  const all = [...byName.values()];
+  return { lines_summary: all.slice(0, SUMMARY_MAX), lines_more: Math.max(0, all.length - SUMMARY_MAX) };
 }
 
 export type OpenOrdersFilter = { order_type: 'takeaway' | 'parking' | 'all'; abandoned: boolean };
@@ -127,7 +231,12 @@ export function openOrdersBody(
   // the closed day (closed_at set), and with no open day every order gets from_date = its business_date.
   const day = state.business_day;
   const today = day !== null && day.closed_at === null ? day.business_date : null;
+  // ⚠️ 02b v1.0.28 QR2-3 (owner 2026-11-28 QA-R2, BUG-10; DC-2): an order placed before the open day began was carried
+  // over a close — also when the day reopened on the same date (§3.11) — and keeps its date until handed over
+  const openedAt = today === null ? null : day!.opened_at;
+  const fromDate = (r: { business_date: string; placed_at: number }) => (r.business_date === today && r.placed_at >= openedAt! ? null : r.business_date);
   const out: OpenOrder[] = [];
+  const billOf = new Map<string, OpenOrderRow>(); // takeaway / parking rows listed
   for (const r of rows) {
     const own = lines.get(r.order_id)!;
     const inEngine = isOrderInEngine(state, r.order_id, now);
@@ -150,11 +259,45 @@ export function openOrdersBody(
       placed_by: { staff_id: r.placed_by, name: directory.get(r.placed_by)?.display_name ?? null },
       table_id: null,
       business_date: r.business_date,
-      from_date: r.business_date === today ? null : r.business_date,
+      from_date: fromDate(r),
       ready: { n: ready, m: live.length },
       promise_ms: inEngine ? state.orders[r.order_id]!.promise_ms : null,
       abandoned,
+      bill: null,
+      unpaid_handover_approved: false,
+      unpaid_handover_pending: false,
+      ready_at: null,
+      bag_ready_window_ms: null,
+      handed: { n: live.filter((l) => l.served_at !== null).length, m: live.length },
+      ...linesSummary(own),
+      pickup_at_ms: r.pickup_at_ms,
+      effective_pickup_at_ms: (inEngine ? state.orders[r.order_id]!.boosted : r.pickup_boosted === 1) ? null : r.pickup_at_ms,
+      planned_ready_at_ms: plannedReadyAt(state, r.order_id, r.order_type, now),
     });
+    if (r.order_type !== 'dine_in') billOf.set(r.order_id, r);
+  }
+  // §6.16 (B-1): one 05 keyBalances read for every unbilled takeaway / parking key, none when there is none
+  const keys = [...new Set([...billOf.values()].filter((r) => r.billed_at === null && r.bill_key !== null).map((r) => r.bill_key!))];
+  const balances = keys.length > 0 ? keyBalances(db, keys) : new Map<string, { due_minor: number }>();
+  // §6.16 (R3-M-9): one 03b passReadyTimesOf read, only with a row
+  const times = out.length > 0 ? passReadyTimesOf(db, out.map((o) => o.order_id)) : new Map();
+  for (const o of out) {
+    const t = times.get(o.order_id);
+    const r = billOf.get(o.order_id);
+    if (r === undefined) {
+      o.ready_at = t?.ready_at ?? null; // dine-in: the existing point-history meaning
+      continue;
+    }
+    o.ready_at = t?.bag_ready_since ?? null;
+    o.bag_ready_window_ms = t?.bag_ready_window_ms ?? null;
+    o.bill =
+      r.billed_at !== null
+        ? { state: 'paid', due_minor: 0 }
+        : // ⚠️ 02b v1.0.27 (owner 2026-11-28 Q9): `key` groups a token's orders by bill (one request, one due per bill)
+          { state: 'due', due_minor: r.bill_key === null ? 0 : (balances.get(r.bill_key)?.due_minor ?? 0), key: r.bill_key };
+    const approvedDue = r.unpaid_handover_approved_at === null ? null : r.unpaid_handover_approved_due_minor;
+    o.unpaid_handover_approved = r.billed_at === null && approvedDue !== null && o.bill.due_minor > 0 && o.bill.due_minor <= approvedDue;
+    o.unpaid_handover_pending = r.billed_at === null && r.unpaid_handover_pending === 1;
   }
   // §6.16 v1.0.11 (Q-9): one batched 02a read, only when a dine-in row is listed
   const dineIn = out.filter((o) => o.order_type === 'dine_in');

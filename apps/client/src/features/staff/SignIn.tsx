@@ -12,6 +12,9 @@ import type { ShellHooks } from './shell/hooks';
 // AdminLogin), on the device route (00 `GET /queries/staff-roster`, `POST /auth/pin`) and in the Pulse tiles
 // (.who). People without a PIN are never on the roster (01b B3). The roster retries while the hub is away.
 // The PIN stays in this component until the answer, then it is dropped, also on an error.
+// 02b-TK A2 item 1 (frame PersonMenu "Switch user"; 00 HPA v1.12.4 §6.9 M20): with `onBack` this is the person menu's
+// Switch user over a signed-in page — the same tiles and PIN, sent with takeover: true at once (the holder chose to
+// hand the counter over: no second "is logged in" question), and a Back to the person who is still signed in.
 
 export const ROSTER_RETRY_MS = 5_000;
 
@@ -31,6 +34,13 @@ function errorOf(error: HubError): PinError {
   if (error.code === 'SERVICE_UNAVAILABLE') return { text: t('answer.error.busy'), tone: 'warn', icon: 'sync' };
   const locked = error.code === 'PIN_LOCKED_OUT' || error.code === 'DEVICE_LOCKED_OUT';
   return { text: answerErrorText(error.code, error.details), tone: 'danger', icon: locked ? 'lock' : 'warn' };
+}
+
+/** BUG-19: "Too many wrong PINs. Try again in 14:59." — the time left, m:ss, counted down each second. */
+function lockedError(until: number, device: boolean): PinError {
+  const left = Math.max(0, Math.ceil((until - Date.now()) / 1_000));
+  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  return { text: fill(t(device ? 'signin.device_locked_for' : 'signin.locked_for'), { t: time }), tone: 'danger', icon: 'lock' };
 }
 
 /** 02a §8 Login (frame SignInOffline): the hub is away; the names stay and the roster is read again. */
@@ -61,6 +71,8 @@ export function SignIn({
   hooks = NO_HOOKS,
   onUnpaired,
   onSignedIn,
+  onBack,
+  hubNowMs,
 }: {
   api: Pick<StaffApi, 'roster' | 'signIn'>;
   phone: boolean;
@@ -71,7 +83,12 @@ export function SignIn({
   /** 02a §8 Login: staff-roster answered 401 DEVICE_TOKEN_INVALID / 403 DEVICE_REVOKED */
   onUnpaired?: () => void;
   onSignedIn: (who: SignedIn) => void;
+  /** 02b-TK TK-SH02: Switch user — the PIN takes the session over; Back returns to the signed-in person */
+  onBack?: () => void;
+  /** ⚠️ 02b v1.0.33 QR3-5: the hub's clock (S47), to turn the roster's `locked_until` into a countdown */
+  hubNowMs?: () => number;
 }) {
+  const switching = onBack !== undefined;
   const queueLine = useSyncExternalStore(hooks.subscribe, hooks.queueLine);
   const [staff, setStaff] = useState<RosterPerson[] | null>(null);
   const [offline, setOffline] = useState(false);
@@ -80,7 +97,11 @@ export function SignIn({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<PinError | null>(null);
   const [takeover, setTakeover] = useState(false);
-  const [locked, setLocked] = useState(false);
+  // BUG-19 (00 HPA §3.5 steps 2–3): a lockout's end on the wall clock (429 `retry_after_ms`); a device lockout holds for
+  // every name, a person's lockout only for them
+  const [lock, setLock] = useState<{ until: number; device: boolean } | null>(null);
+  const locked = lock !== null;
+  const [, setTick] = useState(0);
 
   const load = useCallback(async () => {
     const answer = await api.roster();
@@ -101,6 +122,17 @@ export function SignIn({
     void load();
   }, [load]);
   useEffect(() => {
+    if (lock === null) return;
+    const step = () => {
+      if (Date.now() < lock.until) return setTick((n) => n + 1);
+      setLock(null);
+      setError(null);
+      void load(); // the names' lock marks are read again
+    };
+    const timer = setInterval(step, 1_000);
+    return () => clearInterval(timer);
+  }, [lock, load]);
+  useEffect(() => {
     if (!offline) return;
     const timer = setInterval(() => void load(), ROSTER_RETRY_MS);
     return () => clearInterval(timer);
@@ -115,7 +147,7 @@ export function SignIn({
     setPin('');
     setError(null);
     setTakeover(false);
-    setLocked(false);
+    setLock((l) => (l?.device === true ? l : null));
   };
 
   const submit = async () => {
@@ -126,7 +158,7 @@ export function SignIn({
     setError(null);
     // 02b §3.12: the queue is drained before a new login (a failed drain does not block it)
     await hooks.beforeSignIn().catch(() => {});
-    const answer = await api.signIn(who.staff_id, typed, takeover);
+    const answer = await api.signIn(who.staff_id, typed, takeover || switching);
     setBusy(false);
     if (answer.ok) {
       onSignedIn(answer.data);
@@ -137,7 +169,20 @@ export function SignIn({
     const e = errorOf(answer.error);
     setError(e);
     if (answer.error.kind === 'api' && answer.error.code === 'DEVICE_SESSION_ACTIVE') setTakeover(true);
-    if (answer.error.kind === 'api' && (answer.error.code === 'PIN_LOCKED_OUT' || answer.error.code === 'DEVICE_LOCKED_OUT')) setLocked(true);
+    // ⚠️ 02b v1.0.33 QR3-5 (owner 2026-11-28 QA-R3): the wrong PIN that used the last try locks the person on the hub
+    // (PIN_INVALID, attempts_remaining 0): the roster is read again and its lock end shows as the countdown at once
+    if (answer.error.kind === 'api' && answer.error.code === 'PIN_INVALID' && answer.error.details['attempts_remaining'] === 0 && hubNowMs !== undefined) {
+      const roster = await api.roster();
+      if (roster.ok) {
+        setStaff(roster.data.staff);
+        const until = roster.data.staff.find((s) => s.staff_id === who.staff_id)?.locked_until ?? null;
+        if (until !== null && until > hubNowMs()) setLock({ until: Date.now() + (until - hubNowMs()), device: false });
+      }
+    }
+    if (answer.error.kind === 'api' && (answer.error.code === 'PIN_LOCKED_OUT' || answer.error.code === 'DEVICE_LOCKED_OUT')) {
+      const ms = answer.error.details['retry_after_ms'];
+      setLock({ until: Date.now() + (typeof ms === 'number' && ms > 0 ? ms : 60_000), device: answer.error.code === 'DEVICE_LOCKED_OUT' });
+    }
   };
 
   // closing the PIN dialog drops what was typed (the PIN is never kept)
@@ -146,7 +191,7 @@ export function SignIn({
     setPin('');
     setError(null);
     setTakeover(false);
-    setLocked(false);
+    setLock((l) => (l?.device === true ? l : null));
   };
 
   // 02a §8 Login (frame SignInOffline): the names stay; the pad says it needs the hub and is off until the roster is back
@@ -162,7 +207,7 @@ export function SignIn({
       }}
       onBack={() => setPin((p) => p.slice(0, -1))}
       onSubmit={() => void submit()}
-      error={offline ? NEEDS_HUB : error}
+      error={offline ? NEEDS_HUB : lock !== null ? lockedError(lock.until, lock.device) : error}
       narrow={phone}
     />
   );
@@ -199,6 +244,16 @@ export function SignIn({
     <main className="body body--signin">
       {lockPanel}
       {offline && <OfflineLine />}
+      {switching && (
+        <div className="signin__switch">
+          <button type="button" className="btn" onClick={onBack}>
+            <Ico name="back" />
+            {t('shell.back')}
+          </button>
+          <b>{t('shell.me.switch')}</b>
+          <span className="muted">{t('shell.me.switch_sub')}</span>
+        </div>
+      )}
       <div>
         <h1 className="signin__h1">{t('alerts.signin.who')}</h1>
         <p className="muted signin__p">{t('alerts.signin.pick')}</p>

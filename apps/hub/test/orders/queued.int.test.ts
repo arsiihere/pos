@@ -106,7 +106,7 @@ interface Reply {
 
 let commandSeq = 0;
 
-async function post(who: Who, command_type: string, path: string, payload: object, o: { queuedAt?: number } = {}): Promise<Reply> {
+async function post(who: Who, command_type: string, path: string, payload: object, o: { queuedAt?: number; commandId?: string } = {}): Promise<Reply> {
   const res = await hub.app.inject({
     method: 'POST',
     url: `/commands/${path}`,
@@ -116,7 +116,7 @@ async function post(who: Who, command_type: string, path: string, payload: objec
       ...(o.queuedAt === undefined ? {} : { 'x-queued-at': String(o.queuedAt) }),
     },
     payload: {
-      command_id: `cmd-${(commandSeq += 1)}`,
+      command_id: o.commandId ?? `cmd-${(commandSeq += 1)}`,
       tenant_id: 'tenant-a',
       branch_id: 'branch-1',
       command_type,
@@ -140,7 +140,7 @@ async function post(who: Who, command_type: string, path: string, payload: objec
 
 const item = (order_item_id: string, item_id: string, quantity = 1, o: Record<string, unknown> = {}) => ({ order_item_id, item_id, quantity, ...o });
 const dineIn = (order_id: string, lines: unknown[], table_id: string = FX.table, seating_id = 'SEAT1') => ({ order_id, order_type: 'dine_in', table_id, seating_id, lines });
-const submit = (who: Who, payload: object, o: { queuedAt?: number } = {}) => post(who, 'SubmitOrder', 'submit-order', payload, o);
+const submit = (who: Who, payload: object, o: { queuedAt?: number; commandId?: string } = {}) => post(who, 'SubmitOrder', 'submit-order', payload, o);
 const serve = (who: Who, order_id: string, order_item_ids: string[], o: { queuedAt?: number; counted?: boolean } = {}) =>
   o.counted === true
     ? post(who, 'TestMarkServedCounted', 'test-mark-served-counted', { lines: [{ order_id, order_item_ids }] }, o)
@@ -216,6 +216,37 @@ describe('[02b #31 02b] queued replays: 02b’s use of X-Queued-At (§3.12, AD-1
     expect(live.status).toBe(200);
     expect(live.events.find((e) => e.event_type === 'OrderPlaced')!.payload.sent_after_reconnect).toBe(false);
     expect(sentAfterReconnect('O2')).toBe(0);
+  });
+
+  // ⚠️ 02b v1.0.28 QR2-1 (owner ruling R2-2 of 2026-11-28 QA-R2, BUG-2): a queued order is never dropped — refused while
+  // no day is open (nothing stored), accepted once into the day open when it comes again
+  it('[02b #100 QR2-1] a queued SubmitOrder with no open day → 409 BUSINESS_DAY_NOT_OPEN, nothing stored; after OpenBusinessDay the same command_id → the order in the new day, once', async () => {
+    await setUp();
+    const ali = signIn('S_ALI');
+    const queuedAt = hub.clock.branchNow();
+    const at = queuedAt + 1_000;
+    hub.clock.set(at);
+    hub.deps.writer.run((tx) =>
+      tx.append([{ stream_type: 'hub', stream_id: tx.branchId, event_type: 'BusinessDayClosed', schema_version: 1, payload: {}, occurred_at: at, actor_id: 'S_MGR', device_id: 'D_SEED' }]),
+    );
+    const payload = { order_id: 'OQ', order_type: 'takeaway', lines: [item('OQ1', FX.naan)] };
+    const refused = await submit(ali, payload, { queuedAt, commandId: 'cmd-queued-day' });
+    expect(refused.status).toBe(409);
+    expect(refused.error?.code).toBe('BUSINESS_DAY_NOT_OPEN');
+    expect(hub.deps.db.prepare("SELECT COUNT(*) FROM processed_commands WHERE command_id = 'cmd-queued-day'").pluck().get()).toBe(0);
+    expect(hub.deps.db.prepare("SELECT COUNT(*) FROM orders WHERE order_id = 'OQ'").pluck().get()).toBe(0);
+
+    hub.clock.advance(60 * MIN); // the day starts again (an idle session survives; a day opened on the same date continues it)
+    const next = openDay(hub);
+    const accepted = await submit(ali, payload, { queuedAt, commandId: 'cmd-queued-day' });
+    expect(accepted.status).toBe(200);
+    expect(types(accepted)).toContain('OrderPlaced');
+    const placed = accepted.events.find((e) => e.event_type === 'OrderPlaced')!.payload;
+    expect(placed).toMatchObject({ business_date: next.business_date, token: 1, sent_after_reconnect: true });
+    const again = await submit(ali, payload, { queuedAt, commandId: 'cmd-queued-day' });
+    expect(again.status).toBe(200);
+    expect(again.result).toEqual(accepted.result);
+    expect(hub.deps.db.prepare("SELECT COUNT(*) FROM orders WHERE order_id = 'OQ'").pluck().get()).toBe(1);
   });
 
   it('[02b #31 02b free lock] a queued submit by the holder takes no free lock (P-1b, AD-1); the live holder call takes it', async () => {
@@ -340,7 +371,7 @@ describe('[02b #22 queued] a queued MarkServed keeps served_at = queued_at (§3.
     lastStatements = -1;
   }
 
-  it('[02b #22 queued] ItemServed.served_at = the accepted queued_at; order_lines.served_at the same; OrderFoodServed and stockEffects still follow; 2 statements', async () => {
+  it('[02b #22 queued] ItemServed.served_at = the accepted queued_at; order_lines.served_at the same; OrderFoodServed and stockEffects still follow; 3 statements (the takeaway is handed over, R3-M-3)', async () => {
     await setUpServe();
     const ali = signIn('S_ALI');
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_ALI', lines: [{ order_item_id: 'K1', item_id: FX.piece }] });
@@ -353,7 +384,8 @@ describe('[02b #22 queued] a queued MarkServed keeps served_at = queued_at (§3.
     expect(types(r)).toEqual(['ItemServed', 'OrderFoodServed', 'StockConsumed']);
     expect(r.events[0]!.payload).toEqual({ order_item_ids: ['K1'], source: 'tap', served_at: queuedAt });
     expect(servedAt('K1')).toBe(queuedAt);
-    expect(lastStatements).toBe(2);
+    // ⚠️ 02b v1.0.25 §6.4 (run 3 R3-M-3): 2 + the batched hand_over_unpaid listOpen (the order has no live unserved line left)
+    expect(lastStatements).toBe(3);
   });
 
   it('[02b #22 queued] served_at is the clamped queued_at: below started_at − 2 min → started_at − 120 000; ahead of now → now', async () => {
@@ -376,7 +408,7 @@ describe('[02b #22 queued] a queued MarkServed keeps served_at = queued_at (§3.
     expect(servedAt('N2')).toBe(now);
   });
 
-  it('[02b #22 queued] a live MarkServed has no served_at key; order_lines.served_at = recorded_at; same 2 statements', async () => {
+  it('[02b #22 queued] a live MarkServed has no served_at key; order_lines.served_at = recorded_at; same 3 statements', async () => {
     await setUpServe();
     const ali = signIn('S_ALI');
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_ALI', lines: [{ order_item_id: 'N1', item_id: FX.naan }] });
@@ -389,6 +421,6 @@ describe('[02b #22 queued] a queued MarkServed keeps served_at = queued_at (§3.
     expect(r.events[0]!.payload).toEqual({ order_item_ids: ['N1'], source: 'tap' });
     expect('served_at' in r.events[0]!.payload).toBe(false);
     expect(servedAt('N1')).toBe(now);
-    expect(lastStatements).toBe(2);
+    expect(lastStatements).toBe(3); // + the R3-M-3 hand_over_unpaid listOpen, as the queued call
   });
 });

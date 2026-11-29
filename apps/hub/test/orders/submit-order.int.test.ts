@@ -128,6 +128,7 @@ interface SubmitResult {
   token: number | null;
   groups: Array<{ group_id: string; promise_ms: number; order_item_ids: string[] }>;
   lines: Array<{ order_item_id: string; eta_ms: number | null; from_stock: boolean; zone_served: boolean }>;
+  slip?: { printed: boolean; job_id: string | null; skipped: string | null } | null;
 }
 
 interface Reply {
@@ -332,6 +333,7 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
         from_stock: id === 'L1' || id === 'D1a',
         zone_served: false,
       })),
+      slip: null, // ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): additive, null without takeaway.print_slip
     });
     expect(JSON.stringify(r.body)).not.toContain('target_land_ms');
     expect(state.orders.O1).toMatchObject({ table_key: 'dine_in:SEAT1', table_id: FX.table, placed_by: 'S_ALI' });
@@ -1097,5 +1099,375 @@ describe('02b SubmitOrder split per unit (v1.0.20, STAB-5)', () => {
     expect(r.status).toBe(409);
     expect(r.error).toEqual({ code: 'ORDER_ITEM_ID_IN_USE', details: { order_item_id: 'K-p2' } });
     expect(eventCount()).toBe(before);
+  });
+});
+
+// ------------------------------------------------------------------------------------------- pickup (L-ORDERS-1 P-1)
+
+// ⚠️ 02b v1.0.25 §3.1 Pickup time, §3.2 step 2b (R4, G-2; run 1 M-3, m-7, m-14; run 3 R3-M-1); 03a 02b-R4-1 / -2.
+// Times are placed at hub-local clock times (hubTime's offset, S47), so the tests do not depend on the OS zone.
+describe('[02b #59 #60 #61 #63 #78] SubmitOrder pickup_at_ms (§3.2 step 2b)', () => {
+  const H = 3_600_000;
+  const MIN = 60_000;
+  /** The instant at local `hh:mm` on day `d` (0 = the hub's start day). */
+  function localAt(d: number, hh: number, mm = 0): number {
+    const t0 = 1_761_000_000_000;
+    const off = hubTime({ branchNow: () => t0 } as Parameters<typeof hubTime>[0]).utc_offset_ms;
+    return t0 - localTimeOfDayMs(t0, off) + d * 24 * H + hh * H + mm * MIN;
+  }
+  async function dayFrom(opened: number, menu?: BranchConfig): Promise<{ business_date: string; opened_at: number }> {
+    hub = await createTestHub();
+    await seedDirectory(hub, await directory());
+    hub.clock.set(opened);
+    return openDay(hub, menu === undefined ? {} : { menu });
+  }
+  const pickupError = (r: Reply) => ({ status: r.status, code: r.error?.code, reason: r.error?.details.reason });
+  const placedOf = (r: Reply) => r.events.find((e) => e.event_type === 'OrderPlaced')!.payload;
+  const pickupRow = (order_id: string) => (hub.deps.db.prepare('SELECT pickup_at_ms FROM orders WHERE order_id = ?').get(order_id) as { pickup_at_ms: number | null }).pickup_at_ms;
+
+  it('[02b #59] a takeaway with a pickup in 30 min: OrderPlaced, buildSubmit and orders carry it; every promise ≥ the pickup, a water included; no pickup → null; statements unchanged; no name or phone needed', async () => {
+    await dayFrom(localAt(0, 10));
+    const cashier = signIn('S_CASHIER');
+    const pickup = hub.clock.branchNow() + 30 * MIN;
+    const payload = takeaway('PU1', [item('L1', FX.naan), item('L2', FX.ready)], { pickup_at_ms: pickup });
+    const counted = countHandle();
+    const r = await submit(cashier, payload);
+    const plain = await submit(cashier, takeaway('PU2', [item('M1', FX.naan), item('M2', FX.ready)]));
+    counted.restore();
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(placedOf(r).pickup_at_ms).toBe(pickup);
+    expect(pickupRow('PU1')).toBe(pickup);
+    expect(engine().orders.PU1!.pickup_at_ms).toBe(pickup);
+    for (const g of r.result!.groups) expect(g.promise_ms).toBeGreaterThanOrEqual(pickup);
+    expect(r.result!.groups.flatMap((g) => g.order_item_ids)).toContain('L2');
+    // the pure builder carries it too
+    const config = branchConfig()!;
+    const { now_ms, utc_offset_ms } = hubTime(hub.clock);
+    const built = buildSubmit(config, { ...(payload as unknown as SubmitInput), order_id: 'PU3' }, {
+      now: now_ms,
+      utc_offset_ms,
+      isAvailable: () => true,
+      draws: (item_id) => dayDraws(engine(), config.items.find((i) => i.item_id === item_id)!, {}),
+      primary_table_id: null,
+      follow_up: false,
+    });
+    expect(built.proposed.order.pickup_at_ms).toBe(pickup);
+    // no pickup → null as before, and the same statement count
+    expect(plain.status).toBe(200);
+    expect(placedOf(plain).pickup_at_ms).toBeNull();
+    expect(pickupRow('PU2')).toBeNull();
+    expect(counted.calls[0]).toBe(counted.calls[1]);
+  });
+
+  it('[02b #60] takeaway_only on dine-in / parking; not an integer → 400; too_early at 9:59, accepted at 10:00; nothing appended on a refusal', async () => {
+    await dayFrom(localAt(0, 10));
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1', holder_staff_id: 'S_ALI' });
+    const ali = signIn('S_ALI');
+    const cashier = signIn('S_CASHIER');
+    const at = hub.clock.branchNow();
+    const before = eventCount();
+    const dine = await submit(ali, dineIn('D1', [item('LD', FX.naan)], { pickup_at_ms: at + H }));
+    expect(dine.status).toBe(400);
+    expect(dine.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'pickup_at_ms', message: 'takeaway_only' }] } });
+    const park = await submit(cashier, { order_id: 'K1', order_type: 'parking', parking: { car_number: 'LEB-1', car_type: 'sedan' }, pickup_at_ms: at + H, lines: [item('LK', FX.naan)] });
+    expect(park.status).toBe(400);
+    expect((await submit(cashier, takeaway('F1', [item('LF', FX.naan)], { pickup_at_ms: at + 1.5 }))).status).toBe(400);
+    const early = await submit(cashier, takeaway('E1', [item('LE', FX.naan)], { pickup_at_ms: at + 10 * MIN - 1_000 }));
+    expect(early.status).toBe(422);
+    expect(early.error).toMatchObject({ code: 'PICKUP_TIME_INVALID', details: { reason: 'too_early', pickup_at_ms: at + 10 * MIN - 1_000, earliest_ms: at + 10 * MIN } });
+    expect(eventCount()).toBe(before);
+    expect((await submit(cashier, takeaway('E2', [item('LE2', FX.naan)], { pickup_at_ms: at + 10 * MIN }))).status).toBe(200);
+  });
+
+  it('[02b #60] day opened 08:00, day end 04:00: a 00:30 pickup at 22:00 and 04:00 accepted, 04:00 + 1 ms after_day_end with latest_ms = businessDayLatestMs; another day end moves it, day_stale_after_hours does not', async () => {
+    const { businessDayLatestMs } = await import('@pos/domain');
+    const opened = localAt(0, 8);
+    const day = await dayFrom(opened);
+    hub.clock.set(localAt(0, 22));
+    const cashier = signIn('S_CASHIER');
+    const { utc_offset_ms } = hubTime(hub.clock);
+    const latest = businessDayLatestMs(day.opened_at, 4, 14_400_000, utc_offset_ms);
+    expect(latest).toBe(localAt(1, 4));
+    expect((await submit(cashier, takeaway('N1', [item('A1', FX.naan)], { pickup_at_ms: localAt(1, 0, 30) }))).status).toBe(200);
+    expect((await submit(cashier, takeaway('N2', [item('A2', FX.naan)], { pickup_at_ms: latest }))).status).toBe(200);
+    const late = await submit(cashier, takeaway('N3', [item('A3', FX.naan)], { pickup_at_ms: latest + 1 }));
+    expect(late.error).toMatchObject({ code: 'PICKUP_TIME_INVALID', details: { reason: 'after_day_end', latest_ms: latest } });
+    // the setting moves the bound (05:00); day_stale_after_hours does not
+    swapBranchConfig({ config: { ...branchConfig()!, business_day_end_local_ms: 5 * H, day_stale_after_hours: 1 }, snapshotHash: 'e'.repeat(64), configVersion: branchConfig()!.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
+    expect((await submit(cashier, takeaway('N4', [item('A4', FX.naan)], { pickup_at_ms: latest + 1 }))).status).toBe(200);
+    const later = await submit(cashier, takeaway('N5', [item('A5', FX.naan)], { pickup_at_ms: localAt(1, 5) + 1 }));
+    expect(later.error).toMatchObject({ details: { reason: 'after_day_end', latest_ms: localAt(1, 5) } });
+  });
+
+  it('[02b #60] latest_ms equals businessDayLatestMs for the six cases of 01a test 218 (opened 08:00, 03:00, 03:59, 04:00, 23:30; end 00:00)', async () => {
+    const { businessDayLatestMs } = await import('@pos/domain');
+    const cases: Array<[number, number, number]> = [
+      [8, 0, 4 * H],
+      [3, 0, 4 * H],
+      [3, 59, 4 * H],
+      [4, 0, 4 * H],
+      [23, 30, 4 * H],
+      [8, 0, 0],
+    ];
+    for (const [hh, mm, end] of cases) {
+      const day = await dayFrom(localAt(0, hh, mm), { ...fixtureMenu(), business_day_end_local_ms: end });
+      const { utc_offset_ms } = hubTime(hub.clock);
+      const r = await submit(signIn('S_CASHIER'), takeaway('X1', [item('X1a', FX.naan)], { pickup_at_ms: day.opened_at + 72 * H }));
+      expect(r.error, `${hh}:${mm}`).toMatchObject({ details: { latest_ms: businessDayLatestMs(day.opened_at, 4, end, utc_offset_ms) } });
+      await hub.close();
+    }
+    hub = await createTestHub(); // afterEach closes it
+  });
+
+  it('[02b #61] queued at T with pickup T + 30 min, replayed at T + 40 min → accepted as given, promise later than the pickup; T + 5 min queued → too_early; the same not queued → too_early', async () => {
+    await dayFrom(localAt(0, 12));
+    const cashier = signIn('S_CASHIER');
+    const T = hub.clock.branchNow();
+    hub.clock.advance(40 * MIN);
+    const r = await submit(cashier, takeaway('Q1', [item('Q1a', FX.naan)], { pickup_at_ms: T + 30 * MIN }), { queuedAt: T });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(placedOf(r).pickup_at_ms).toBe(T + 30 * MIN);
+    expect(pickupRow('Q1')).toBe(T + 30 * MIN);
+    // ⚠️ owner ruling PQ-1 (2026-11-27; 03a v1.2.11 row 02b-R4-2, PK-1, PK-9): the engine stores a passed queued pickup
+    // as null and plans the order as "now"; the order keeps the asked time (above)
+    expect(engine().orders.Q1!.pickup_at_ms).toBeNull();
+    expect(Math.min(...r.result!.groups.map((g) => g.promise_ms))).toBeGreaterThan(T + 30 * MIN);
+    // planned as now: no later than the same naan ordered plainly right after it
+    const plain = await submit(cashier, takeaway('Q1P', [item('Q1Pa', FX.naan)]));
+    expect(Math.max(...r.result!.groups.map((g) => g.promise_ms))).toBeLessThanOrEqual(Math.min(...plain.result!.groups.map((g) => g.promise_ms)));
+    expect(pickupError(await submit(cashier, takeaway('Q2', [item('Q2a', FX.naan)], { pickup_at_ms: T + 5 * MIN }), { queuedAt: T }))).toEqual({ status: 422, code: 'PICKUP_TIME_INVALID', reason: 'too_early' });
+    expect(pickupError(await submit(cashier, takeaway('Q3', [item('Q3a', FX.naan)], { pickup_at_ms: T + 30 * MIN })))).toEqual({ status: 422, code: 'PICKUP_TIME_INVALID', reason: 'too_early' });
+  });
+
+  it('[02b #61] (m-7) a queued pickup for a day closed and reopened before the replay → other_day, nothing appended', async () => {
+    await dayFrom(localAt(0, 8));
+    hub.clock.set(localAt(0, 21));
+    const cashier = signIn('S_CASHIER');
+    const T = hub.clock.branchNow();
+    hub.clock.set(localAt(0, 21, 40));
+    closeDay();
+    hub.clock.set(localAt(0, 21, 45));
+    openDay(hub);
+    hub.clock.set(localAt(0, 21, 50));
+    const before = eventCount();
+    const r = await submit(cashier, takeaway('OD', [item('ODa', FX.naan)], { pickup_at_ms: localAt(0, 21, 30) }), { queuedAt: T });
+    expect(pickupError(r)).toEqual({ status: 422, code: 'PICKUP_TIME_INVALID', reason: 'other_day' });
+    expect(eventCount()).toBe(before);
+  });
+
+  it('[02b #63] an addition copies no pickup from its root; an addition with its own pickup is checked by step 2b', async () => {
+    await dayFrom(localAt(0, 12));
+    const cashier = signIn('S_CASHIER');
+    const at = hub.clock.branchNow();
+    expect((await submit(cashier, takeaway('R1', [item('R1a', FX.naan)], { pickup_at_ms: at + H }))).status).toBe(200);
+    const add = await submit(cashier, takeaway('R2', [item('R2a', FX.naan)], { adds_to_order_id: 'R1' }));
+    expect(add.status).toBe(200);
+    expect(placedOf(add).pickup_at_ms).toBeNull();
+    expect(pickupRow('R1')).toBe(at + H);
+    expect(pickupError(await submit(cashier, takeaway('R3', [item('R3a', FX.naan)], { adds_to_order_id: 'R1', pickup_at_ms: at + MIN })))).toEqual({ status: 422, code: 'PICKUP_TIME_INVALID', reason: 'too_early' });
+    const own = await submit(cashier, takeaway('R4', [item('R4a', FX.naan)], { adds_to_order_id: 'R1', pickup_at_ms: at + 2 * H }));
+    expect(placedOf(own).pickup_at_ms).toBe(at + 2 * H);
+  });
+
+  it('[02b #78] a stale day (open since yesterday 08:00, now 11:00): latest 04:00 today < earliest → any pickup no_time_left; a plain takeaway accepted', async () => {
+    await dayFrom(localAt(0, 8));
+    hub.clock.set(localAt(1, 11));
+    const cashier = signIn('S_CASHIER');
+    const r = await submit(cashier, takeaway('S1', [item('S1a', FX.naan)], { pickup_at_ms: localAt(1, 12) }));
+    expect(r.error).toMatchObject({ code: 'PICKUP_TIME_INVALID', details: { reason: 'no_time_left', earliest_ms: localAt(1, 11) + 10 * MIN, latest_ms: localAt(1, 4) } });
+    expect((await submit(cashier, takeaway('S2', [item('S2a', FX.naan)]))).status).toBe(200);
+  });
+});
+
+// ------------------------------------------------------------------------------------------- token slip (L-ORDERS-1 S-5)
+
+// ⚠️ 02b v1.0.25 §3.2 steps 2b (takeaway.print_slip), 10a, 11 (M-1 (c); 03c v1.0.16 Q-TK-1–Q-TK-3; owner ruling R6: a slip
+// only for pay-later takeaway); test 82; 03c test 65 (SubmitOrder part).
+describe('[02b #82] [03c #65] SubmitOrder takeaway.print_slip (§3.2 step 10a)', () => {
+  const branchId = () => hub.deps.config.provisioned?.branch_id ?? 'branch-1';
+  function routeDefault(): void {
+    const at = hub.clock.branchNow();
+    hub.deps.writer.run((tx) =>
+      tx.append([
+        { stream_type: 'hub', stream_id: branchId(), event_type: 'PrinterSaved', schema_version: 1, payload: { printer_id: 'PR_DEF', name: 'Counter', connection: 'lan', address: '192.168.1.60:9100', paper_width_mm: 80, archived: false }, occurred_at: at, actor_id: null, device_id: 'hub' },
+        { stream_type: 'hub', stream_id: branchId(), event_type: 'BillRouteSet', schema_version: 1, payload: { scope: 'default', ref_id: '', printer_id: 'PR_DEF' }, occurred_at: at, actor_id: null, device_id: 'hub' },
+      ] as EventDraft[]),
+    );
+  }
+  const slips = () =>
+    hub.deps.db.prepare("SELECT order_id, payload FROM print_jobs WHERE kind = 'document' AND json_extract(payload, '$.kind_label') = 'Token slip' ORDER BY rowid").all() as Array<{ order_id: string; payload: string }>;
+  const payLater = { print_slip: true };
+
+  it('[02b #82] a root with print_slip: the slip job in the submit transaction, result slip, + 3 statements; absent / false → slip null, not called, + 0', async () => {
+    await setUp();
+    routeDefault();
+    const cashier = signIn('S_CASHIER');
+    // whole-request counts: the flag path appends inside handle (step 10a), the plain one in the route; the rest is equal
+    const whole = statementCounter(hub.deps.db);
+    const counted = { calls: [] as number[] };
+    const measure = async <T,>(fn: () => Promise<T>): Promise<T> => {
+      whole.reset();
+      const r = await fn();
+      counted.calls.push(whole.count);
+      return r;
+    };
+    const plain = await measure(() => submit(cashier, takeaway('T0', [item('L0', FX.naan)])));
+    const off = await measure(() => submit(cashier, takeaway('T1', [item('L1', FX.naan)], { takeaway: { print_slip: false } })));
+    const on = await measure(() => submit(cashier, takeaway('T2', [item('L2', FX.naan)], { takeaway: payLater })));
+    expect(plain.result!.slip).toBeNull();
+    expect(off.result!.slip).toBeNull();
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(on.result!.slip).toMatchObject({ printed: true, skipped: null });
+    expect(slips().map((j) => j.order_id)).toEqual(['T2']);
+    expect(slips()[0]!.payload).toContain(on.result!.slip!.job_id === null ? 'never' : 'Token');
+    expect(counted.calls[1]).toBe(counted.calls[0]);
+    expect(counted.calls[2]).toBe(counted.calls[0]! + 3);
+    // the batch is the same: OrderPlaced and its ItemAdded, then the result's event ids
+    expect(on.events.map((e) => e.event_type)).toEqual(['OrderPlaced', 'ItemAdded', ...plain.events.slice(2).map((e) => e.event_type)]);
+    // the Ready line comes from the OrderPlaced groups (the latest promise)
+    const { clock12 } = await import('../../src/print/render/jobs');
+    const latest = Math.max(...on.result!.groups.map((g) => g.promise_ms));
+    expect(slips()[0]!.payload).toContain(`Ready around ${clock12(latest, hubTime(hub.clock).utc_offset_ms)}`);
+  });
+
+  it('[02b #82] an addition: the hook runs (+ 4 with the root billed); an unbilled root → slip_held', async () => {
+    await setUp();
+    routeDefault();
+    const cashier = signIn('S_CASHIER');
+    expect((await submit(cashier, takeaway('R1', [item('R1a', FX.naan)]))).status).toBe(200);
+    const whole = statementCounter(hub.deps.db);
+    const counted = { calls: [] as number[] };
+    const measure = async <T,>(fn: () => Promise<T>): Promise<T> => {
+      whole.reset();
+      const r = await fn();
+      counted.calls.push(whole.count);
+      return r;
+    };
+    const plainAdd = await measure(() => submit(cashier, takeaway('R2', [item('R2a', FX.naan)], { adds_to_order_id: 'R1' })));
+    const held = await measure(() => submit(cashier, takeaway('R3', [item('R3a', FX.naan)], { adds_to_order_id: 'R1', takeaway: payLater })));
+    append({ stream_type: 'order', stream_id: 'R1', event_type: 'OrdersBilled', payload: { order_ids: ['R1', 'R2', 'R3'], bill_id: 'BL1' } });
+    const printed = await measure(() => submit(cashier, takeaway('R4', [item('R4a', FX.naan)], { adds_to_order_id: 'R1', takeaway: payLater })));
+    expect(held.result!.slip).toMatchObject({ printed: false, skipped: 'slip_held' });
+    expect(printed.result!.slip).toMatchObject({ printed: true });
+    expect(slips().map((j) => j.order_id)).toEqual(['R1']); // the root's order_id
+    expect(counted.calls[2]).toBe(counted.calls[0]! + 4);
+    void plainAdd;
+  });
+
+  it('[02b #82] a D32 replay returns the stored slip, no second job; print_slip not boolean or on dine-in → 400; a refused order queues no slip', async () => {
+    await setUp();
+    routeDefault();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1', holder_staff_id: 'S_ALI' });
+    const cashier = signIn('S_CASHIER');
+    const first = await submit(cashier, takeaway('D1', [item('D1a', FX.naan)], { takeaway: payLater }), { command_id: 'same' });
+    const again = await submit(cashier, takeaway('D1', [item('D1a', FX.naan)], { takeaway: payLater }), { command_id: 'same' });
+    expect(again.result!.slip).toEqual(first.result!.slip);
+    expect(slips()).toHaveLength(1);
+    const yes = await submit(cashier, takeaway('D2', [item('D2a', FX.naan)], { takeaway: { print_slip: 'yes' } }));
+    expect(yes.error).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(JSON.stringify(yes.error!.details)).toContain('takeaway.print_slip');
+    const dine = await submit(signIn('S_ALI'), dineIn('D3', [item('D3a', FX.naan)], { takeaway: payLater }));
+    expect(dine.status).toBe(400);
+    const refused = await submit(cashier, takeaway('D4', [item('D4a', FX.naan)], { takeaway: payLater, pickup_at_ms: hub.clock.branchNow() + 60_000 }));
+    expect(refused.error?.code).toBe('PICKUP_TIME_INVALID');
+    expect(slips()).toHaveLength(1);
+  });
+
+  it('[03c #65] queued 60 s before acceptance → prints; 180 s → replay_late; the setting off → setting_off; no route → no_printer and the order commits', async () => {
+    await setUp();
+    const cashier = signIn('S_CASHIER');
+    const noRoute = await submit(cashier, takeaway('Q0', [item('Q0a', FX.naan)], { takeaway: payLater }));
+    expect(noRoute.status).toBe(200);
+    expect(noRoute.result!.slip).toMatchObject({ printed: false, skipped: 'no_printer' });
+    expect(orderRow('Q0')).toBeDefined();
+    routeDefault();
+    hub.clock.advance(200_000);
+    const now = hub.clock.branchNow();
+    expect((await submit(cashier, takeaway('Q1', [item('Q1a', FX.naan)], { takeaway: payLater }), { queuedAt: now - 60_000 })).result!.slip).toMatchObject({ printed: true });
+    expect((await submit(cashier, takeaway('Q2', [item('Q2a', FX.naan)], { takeaway: payLater }), { queuedAt: now - 180_000 })).result!.slip).toEqual({ printed: false, job_id: null, skipped: 'replay_late' });
+    const config = branchConfig()!;
+    swapBranchConfig({ config: { ...config, engine_settings: { ...config.engine_settings, takeaway_slip_on_send: false } }, snapshotHash: 'o'.repeat(64), configVersion: config.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
+    expect((await submit(cashier, takeaway('Q3', [item('Q3a', FX.naan)], { takeaway: payLater }))).result!.slip).toMatchObject({ printed: false, skipped: 'setting_off' });
+  });
+});
+
+// ---- 02b-tk L-CLOSE-2: 02b / 03c clause gaps (tests 02b 60, 64, 82; 03c 62, 65) ------------------------------------
+
+describe('[02b #60 #64 #82] [03c #62 #65] SubmitOrder clause gaps', () => {
+  function routeDefault(): void {
+    const at = hub.clock.branchNow();
+    hub.deps.writer.run((tx) =>
+      tx.append([
+        { stream_type: 'hub', stream_id: 'branch-1', event_type: 'PrinterSaved', schema_version: 1, payload: { printer_id: 'PR_DEF', name: 'Counter', connection: 'lan', address: '192.168.1.60:9100', paper_width_mm: 80, archived: false }, occurred_at: at, actor_id: null, device_id: 'hub' },
+        { stream_type: 'hub', stream_id: 'branch-1', event_type: 'BillRouteSet', schema_version: 1, payload: { scope: 'default', ref_id: '', printer_id: 'PR_DEF' }, occurred_at: at, actor_id: null, device_id: 'hub' },
+      ] as EventDraft[]),
+    );
+  }
+  const slipJobs = () => hub.deps.db.prepare("SELECT order_id, payload FROM print_jobs WHERE kind = 'document' AND json_extract(payload, '$.kind_label') = 'Token slip' ORDER BY rowid").all() as Array<{ order_id: string; payload: string }>;
+  const readyLine = (payload: string) => (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text).find((t) => t?.startsWith('Ready around')) ?? null;
+
+  it('[02b #60] pickup_at_ms on parking → 400 at path pickup_at_ms (takeaway_only); after_day_end appends nothing', async () => {
+    await setUp();
+    const cashier = signIn('S_CASHIER');
+    const at = hub.clock.branchNow();
+    const park = await submit(cashier, { order_id: 'K1', order_type: 'parking', parking: { car_number: 'LEB-1', car_type: 'sedan' }, pickup_at_ms: at + 3_600_000, lines: [item('LK', FX.naan)] });
+    expect(park.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'pickup_at_ms', message: 'takeaway_only' }] } });
+    const before = eventCount();
+    const late = await submit(cashier, takeaway('L1', [item('LL', FX.naan)], { pickup_at_ms: at + 72 * 3_600_000 }));
+    expect(late.error).toMatchObject({ code: 'PICKUP_TIME_INVALID', details: { reason: 'after_day_end' } });
+    expect(eventCount()).toBe(before);
+  });
+
+  it('[02b #64] a 14-digit phone (00923001234567) is refused at validation', async () => {
+    await setUp();
+    const r = await submit(signIn('S_CASHIER'), takeaway('P1', [item('LP', FX.naan)], { takeaway: { phone: '00923001234567' } }));
+    expect(r.status).toBe(400);
+    expect(r.error?.code).toBe('VALIDATION_FAILED');
+    expect(JSON.stringify(r.error!.details)).toContain('takeaway.phone');
+  });
+
+  it('[02b #82] the hook runs once per submit (one slip job); a refused submit after the slip check rolls the job back with the order', async () => {
+    await setUp();
+    routeDefault();
+    const cashier = signIn('S_CASHIER');
+    const r = await submit(cashier, takeaway('H1', [item('H1a', FX.naan)], { takeaway: { print_slip: true } }));
+    expect(r.result!.slip).toMatchObject({ printed: true });
+    expect(slipJobs()).toHaveLength(1);
+    // the same order id again: refused (ids in use) — nothing new, the slip job count unchanged
+    const again = await submit(cashier, takeaway('H1', [item('H1b', FX.naan)], { takeaway: { print_slip: true } }));
+    expect(again.status).toBe(409);
+    expect(slipJobs()).toHaveLength(1);
+  });
+
+  it('[03c #62] SubmitOrder with the flag, then PrintTakeawaySlip pay_later → already_printed', async () => {
+    await setUp();
+    routeDefault();
+    const cashier = signIn('S_CASHIER');
+    expect((await submit(cashier, takeaway('D1', [item('D1a', FX.naan)], { takeaway: { print_slip: true } }))).result!.slip).toMatchObject({ printed: true });
+    const res = await hub.app.inject({
+      method: 'POST',
+      url: '/commands/print-takeaway-slip',
+      headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken },
+      payload: { command_id: 'slip-dup', tenant_id: 'tenant-a', branch_id: 'branch-1', command_type: 'PrintTakeawaySlip', payload: { order_id: 'D1', reason: 'pay_later' }, occurred_at: hub.clock.branchNow(), actor_id: cashier.staffId, device_id: cashier.deviceId },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as { data: { result: unknown } }).data.result).toEqual({ printed: false, job_id: null, skipped: 'already_printed' });
+  });
+
+  it('[03c #65] the submit slip\'s Ready line equals a reprint right after commit (same minute)', async () => {
+    await setUp();
+    routeDefault();
+    const cashier = signIn('S_CASHIER');
+    expect((await submit(cashier, takeaway('R1', [item('R1a', FX.naan)], { takeaway: { print_slip: true } }))).result!.slip).toMatchObject({ printed: true });
+    const res = await hub.app.inject({
+      method: 'POST',
+      url: '/commands/print-takeaway-slip',
+      headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken },
+      payload: { command_id: 'slip-re', tenant_id: 'tenant-a', branch_id: 'branch-1', command_type: 'PrintTakeawaySlip', payload: { order_id: 'R1', reason: 'reprint' }, occurred_at: hub.clock.branchNow(), actor_id: cashier.staffId, device_id: cashier.deviceId },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const [onSubmit, reprint] = slipJobs();
+    expect(readyLine(onSubmit!.payload)).not.toBeNull();
+    expect(readyLine(reprint!.payload)).toBe(readyLine(onSubmit!.payload));
   });
 });

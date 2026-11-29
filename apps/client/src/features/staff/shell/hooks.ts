@@ -4,6 +4,9 @@ import type { Device, PageMeta, StaffApi } from '../api';
 import type { OrdersApi } from '../orders/contracts';
 import type { Enqueue, LocalFlags, TablesApi } from '../tables/contracts';
 import type { ShellConfig } from './config';
+import type { ContextSlotStore } from './context-slot';
+import type { RushSlotStore } from './rush-slot';
+import type { BarSlotStore } from './bar-slot';
 import type { LiveBus } from './live';
 import type { Permissions } from './permissions';
 import type { ToastBus } from './toast';
@@ -47,6 +50,17 @@ export interface Shell {
    * Absent outside StaffApp: the sheet navigates to `fallback` itself.
    */
   closeRouteSheet?: (fallback: string) => void;
+  /** 02b-TK TK-SH01: the top bar's context slot the screen on the route fills (and clears); absent outside StaffApp */
+  contextSlot?: ContextSlotStore;
+  /** 02b-TK A2 item 4: the takeaway screen's rush state for the Live / Rush pill; absent outside StaffApp */
+  rush?: RushSlotStore;
+  /** ⚠️ 03b v1.0.17 §8: a row of the screen's own controls in the top bar (the Pass's type tabs); absent outside StaffApp */
+  bar?: BarSlotStore;
+  /**
+   * BUG-5 (02b v1.0.30 §8): read the live state again — the socket reopens in its mode and the hub sends a fresh
+   * catch-up (a session the hub ended closes 4401: "You were signed out"). Absent outside StaffApp.
+   */
+  resync?: () => void;
 }
 
 /**

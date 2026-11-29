@@ -6,6 +6,7 @@ import { setLanguage } from '../../../../i18n';
 import { flush, mount } from '../../../../../test/dom';
 import { ShellContext, type Shell } from '../../shell/hooks';
 import { createLiveBus, type LiveBus } from '../../shell/live';
+import { createPermissions } from '../../shell/permissions';
 import type { LockBannerProps, LockBannerState, SeatingRef, TableMapBody } from '../../tables/contracts';
 import type { Draft, DraftStore, EtaDraft, EtaPreviewBody } from '../contracts';
 import { createMemoryDraftStore } from '../drafts/memory-drafts';
@@ -151,6 +152,8 @@ function harness(): Harness {
           },
           tables: { tableMap: async () => ({ ok: true, data: o.map ?? MAP }) },
           toasts: { show: (x: { text: string }) => toasts.push(x.text) },
+          // 02b-TK C3-1: the takeaway cart reads take-payment (none here: the one Send to kitchen)
+          permissions: createPermissions(null),
           clock: { nowMs: () => T, utcOffsetMs: 5 * HOUR },
           me: { staff_id: 'ST1', name: 'Ali' },
           online: o.online ?? true,
@@ -175,7 +178,7 @@ function harness(): Harness {
 }
 
 const tile = (m: ReturnType<typeof mount>, name: string) => m.container.querySelector<HTMLElement>(`.mi[aria-label="${name}"]`)!;
-const pick = (m: ReturnType<typeof mount>, category: string) => m.click(m.button(category, m.container.querySelector('.cats')!));
+const pick = (m: ReturnType<typeof mount>, category: string) => m.click(m.button(category, m.container.querySelector('.cats, .pills')!));
 const tick = async (ms = 300) => {
   await act(async () => {
     vi.advanceTimersByTime(ms);
@@ -194,6 +197,33 @@ describe('[02b §8 Ordering screen] order screen', () => {
     vi.useRealTimers();
     setLanguage('en');
     document.body.innerHTML = '';
+  });
+
+  it('[03a To 02 #9, 02b-tk C3-3] every tile shows its wait (an estimate) for its order type — takeaway "17 min" (L-CLIENT-6a, frame HomeKiosk), dine-in "about N min"; amber at 20 min; Now for a ready item', async () => {
+    const h = harness();
+    const base = cfg();
+    h.setConfig({ ...base, items: base.items.map((i) => (i.item_id === 'I5' ? { ...i, cook_time_ms: 10 * 60_000 } : i.item_id === 'I4' ? { ...i, is_ready_item: true } : i)) });
+    h.live.frame({ type: 'catch_up', as_of_seq: 1, state: { stations_live: { stations: [{ station_id: 'S1', wait_ms: 4 * 60_000 }] } } });
+    const chip = (m: ReturnType<typeof mount>, name: string) => tile(m, name).querySelector('.tag')!;
+    // takeaway: wait 4 + Naan's cook 10 + takeaway padding 3 = 17; Mutton Karahi 4 + 20 + 3 = 27 (amber)
+    const m = h.render({ order_type: 'takeaway', id: 'D1' });
+    await flush();
+    pick(m, 'Sides');
+    expect(chip(m, 'Naan').textContent).toBe('17 min');
+    expect(chip(m, 'Naan').classList.contains('c-warn')).toBe(false);
+    expect(chip(m, 'Naan').getAttribute('title')).toBe('Estimate — the cart shows the promised time');
+    expect(chip(m, 'Raita').textContent).toBe('Now');
+    expect(chip(m, 'Raita').classList.contains('c-ok')).toBe(true);
+    pick(m, 'Karahi');
+    expect(chip(m, 'Mutton Karahi').textContent).toBe('27 min');
+    expect(chip(m, 'Mutton Karahi').classList.contains('c-warn')).toBe(true);
+    m.unmount();
+    // dine-in: no padding
+    const d = h.render();
+    await flush();
+    pick(d, 'Sides');
+    expect(chip(d, 'Naan').textContent).toBe('about 14 min');
+    d.unmount();
   });
 
   it('[02b §8 Zone items] zone tile "Raita · 6 here"; a tap adds or increments one from_zone line', async () => {
@@ -243,7 +273,7 @@ describe('[02b §8 Ordering screen] order screen', () => {
     m.unmount();
   });
 
-  it('[02b §8 Ordering screen] preview failed / offline → "—", "set when sent"; Send stays on (queues)', async () => {
+  it('[02b §8 Ordering screen] preview failed / offline → "—", "Times show when the hub is back"; Send stays on (queues)', async () => {
     const h = harness();
     const m = h.render({ order_type: 'takeaway', id: 'D1', online: false });
     await flush();
@@ -252,7 +282,7 @@ describe('[02b §8 Ordering screen] order screen', () => {
     await tick();
     expect(h.previews).toHaveLength(0);
     expect(m.container.querySelector('.ln .eta.none')?.textContent).toBe('—');
-    expect(m.text()).toContain('Times will be set when sent');
+    expect(m.text()).toContain('Times show when the hub is back'); // L-CLIENT-6a item 11 (frame HomeOffline): offline says why
     expect(m.button('Send to kitchen').hasAttribute('disabled')).toBe(false);
     m.unmount();
   });
@@ -324,6 +354,8 @@ describe('[02b §8 Ordering screen] order screen', () => {
     expect([...tabs].map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
       ['Menu', 'true'],
       ['Cart 0', 'false'],
+      // 02b-TK C2-1 (frame PhoneQueue): a takeaway phone has the Queue tab too
+      ['Queue', 'false'],
     ]);
     expect(phone.container.querySelector('.sbar .btn--primary')?.textContent).toBe('Send');
     expect(phone.container.querySelector('.cats')).toBeNull();
@@ -338,7 +370,7 @@ describe('[02b §8 Ordering screen] order screen', () => {
     const ur = harness().render({ order_type: 'takeaway', id: 'D3' });
     await flush();
     expect(ur.container.querySelector('.order')?.getAttribute('dir')).toBe('rtl');
-    expect(ur.container.querySelector('.order .osc > .cats')).not.toBeNull(); // the rail is the row's first: on the right in RTL
+    expect(ur.container.querySelector('.order .osc--tk-tablet .pills')).not.toBeNull(); // tablet categories stay in the RTL menu column
     expect([...ur.container.querySelectorAll('.price')].every((p) => p.getAttribute('dir') === 'ltr')).toBe(true);
     expect(ur.container.querySelector('.cart__foot strong')?.getAttribute('dir')).toBe('ltr');
     ur.unmount();
@@ -357,7 +389,7 @@ describe('[02b §8 Ordering screen] order screen', () => {
     m.again();
     await flush();
     expect(m.text()).not.toContain('Your unsent order is back');
-    expect(m.container.querySelector('.ln__q')?.textContent).toBe('7×');
+    expect(m.container.querySelector('.ln .step output')?.textContent).toBe('7'); // L-CLIENT-6a: every takeaway line has its stepper
     m.unmount();
   });
 
@@ -422,11 +454,11 @@ describe('[02b §8 Ordering screen] order screen', () => {
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
     await tick();
-    expect(m.text()).toContain('All ready by');
+    expect(m.text()).toContain('Ready by · Tell the customer');
     expect(m.container.querySelector('.ln .eta')?.textContent).toBe('8:20 PM');
     m.again({ online: false });
-    expect(m.text()).not.toContain('All ready by');
-    expect(m.text()).toContain('Times will be set when sent');
+    expect(m.text()).not.toContain('Ready by · Tell the customer');
+    expect(m.text()).toContain('Times show when the hub is back');
     expect(m.container.querySelector('.ln .eta.none')?.textContent).toBe('—');
     m.unmount();
   });
@@ -450,7 +482,7 @@ describe('[02b §8 Ordering screen] order screen', () => {
     const m = h.render({ order_type: 'takeaway', id: 'D5', store, strict: true });
     await flush();
     expect(m.text()).toContain('Your unsent order is back');
-    expect(m.container.querySelector('.ln__q')?.textContent).toBe('2×');
+    expect(m.container.querySelector('.ln .step output')?.textContent).toBe('2');
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
     await flush();
@@ -469,8 +501,9 @@ describe('[02b §8 Ordering screen] order screen', () => {
     expect(tile(m, 'Naan').textContent).toContain('By weight');
     expect(tile(m, 'Naan').textContent).toContain('/ kg');
     m.click(tile(m, 'Naan')); // a weighed item opens the options sheet (26c)
-    for (const k of ['0', '.', '5']) m.click([...m.container.querySelectorAll<HTMLElement>('.wpad button')].find((b) => b.textContent === k)!);
-    m.click(m.button('Add to order'));
+    // ⚠️ L-CLIENT-6b item 3 (frame ItemSheetKg): the takeaway sheet's weight pad and its primary
+    for (const k of ['0', '.', '5']) m.click([...m.container.querySelectorAll<HTMLElement>('.tk-keypad button')].find((b) => b.textContent === k)!);
+    m.click(m.container.querySelector<HTMLButtonElement>('.tk-sheet__go'));
     // lineTotalMinor(4 000, 500, 'g') = Rs 20 on the line and in the total
     expect(m.container.querySelector('.ln__q')?.textContent).toBe('500 g');
     expect(m.container.querySelector('.ln__p')?.textContent).toBe('Rs 20');
@@ -480,11 +513,15 @@ describe('[02b §8 Ordering screen] order screen', () => {
 
   it('[02b §8 Ordering screen] a menu change removing the open sheet\'s item closes it: "This item changed — pick again"', async () => {
     const h = harness();
+    // 02b-TK A2 item 3 (frame TileStates): a takeaway variant tile adds Half / Full in one tap; a variant that needs a
+    // choice (a required group here) still opens the variants sheet
+    const c = cfg();
+    const spice = { modifier_group_id: 'G9', name: 'Spice', min_choices: 1, max_choices: 1, sort_order: 1, has_plain_options: true, options: [{ option_id: 'OP9', name: 'Mild', price_minor: 0, max_quantity: 1, is_default: false, linked_item_id: null, sort_order: 1 }] };
+    h.setConfig({ ...c, modifier_groups: [spice], items: c.items.map((i) => (i.item_id === 'I3' ? { ...i, modifier_group_ids: ['G9'] } : i)) });
     const m = h.render({ order_type: 'takeaway', id: 'D9' });
     await flush();
-    m.click(tile(m, 'Chicken Karahi')); // the variants sheet
+    m.click(m.button('Chicken Karahi · Full')); // the variants sheet
     expect(m.container.querySelector('.dlg')).not.toBeNull();
-    const c = cfg();
     h.setConfig({ ...c, items: c.items.filter((i) => i.variant_group_id === null) });
     await flush();
     expect(m.container.querySelector('.dlg')).toBeNull();

@@ -122,6 +122,39 @@ export interface OpenOrder {
   placed_by?: { staff_id: string; name: string | null };
   /** H4 (Q-9), dine-in rows; absent until H4 → the map tile whose seating_id = the table_key suffix */
   table_id?: string | null;
+  /**
+   * ⚠️ 02b v1.0.25 §6.16 (R3-M-9), 03b v1.0.16 §3.4, D8 (02b-TK L-CLIENT-2 item 2): takeaway / parking = the whole-bag
+   * ready epoch (`bag_ready_since`), dine-in = the Pass point history; null without one; absent from an older hub
+   */
+  ready_at?: number | null;
+  /** ⚠️ same: the epoch's frozen R8 window; null without an epoch (and for dine-in); absent from an older hub */
+  bag_ready_window_ms?: number | null;
+  /** ⚠️ 02b v1.0.25 §6.16: takeaway / parking `{ state, due_minor }`, dine-in null; absent on a hub before B2-1 */
+  bill?: { state: 'due' | 'paid'; due_minor: number; key?: string | null } | null;
+  /** 02b v1.0.25 §6.16: m = live lines, n = those handed over; absent from an older hub */
+  handed?: { n: number; m: number };
+  /** ⚠️ 02b v1.0.29 §6.16 (owner 2026-11-28 QA-R2, BUG-27): an open unpaid hand-over request holds this row's bill */
+  unpaid_handover_pending?: boolean;
+  /**
+   * 02b v1.0.25 §6.16: at most 6 live root lines (merged by part_of, then by name) and how many more; absent from an
+   * older hub. The rail's sub-line when this device has no copy of the order's lines (BUG-12)
+   */
+  lines_summary?: Array<{ name: string; qty: number }>;
+  lines_more?: number;
+  /** ⚠️ 02b v1.0.25 §6.16 (R3-M-8, D2): an effective unpaid hand-over approval of this order; absent until the hub sends it */
+  unpaid_handover_approved?: boolean;
+  /**
+   * ⚠️ 02b v1.0.25 §6.16 (R3-M-1; D1; 02b-TK L-CLIENT-5 item 1): the pickup the order was placed with (kept after a
+   * boost) and the effective scheduling pickup (`boosted ? null : pickup_at_ms`); absent from an older hub
+   */
+  pickup_at_ms?: number | null;
+  effective_pickup_at_ms?: number | null;
+  /**
+   * ⚠️ 02b v1.0.25 §6.16 (owner ruling BR-1): the engine's current whole-order planned ready time (the latest customer
+   * time, land + the engine's padding as receipts, of the lines not yet ready); null when every live line is ready, the order is not in the engine, or a line has no
+   * land yet; dine-in null. Absent from an older hub.
+   */
+  planned_ready_at_ms?: number | null;
 }
 
 export interface OpenOrdersBody {
@@ -133,7 +166,10 @@ export interface EtaPreviewBody {
   as_of_seq: number;
   groups: Array<{ promise_ms: number; keys: string[] }>;
   /** ⚠️ 02b v1.0.20 §6.14 (STAB-5): `part` (1…n) on each part of a line split per unit, same key */
-  lines: Array<{ key: string; part?: number; eta_ms: number | null; from_stock: boolean; zone_served: boolean; refused?: { code: string; details: Record<string, unknown> } }>;
+  /** ⚠️ 02b v1.0.26 CT-4: `ready_ms` = the customer time (eta_ms + padding); absent from an older hub (then eta_ms is shown) */
+  lines: Array<{ key: string; part?: number; eta_ms: number | null; ready_ms?: number | null; from_stock: boolean; zone_served: boolean; refused?: { code: string; details: Record<string, unknown> } }>;
+  /** ⚠️ 02b v1.0.25 §6.14 (m-8; 02b-TK L-CLIENT-5 item 1): a takeaway draft's pickup range on the hub clock; null for other types */
+  pickup_bounds?: { earliest_ms: number; latest_ms: number } | null;
 }
 
 /** 02b §6.17 (hub ZoneStockBody). */
@@ -180,12 +216,17 @@ export interface SubmitOrderPayload {
   order_type: OrderType;
   table_id?: string;
   seating_id?: string;
-  takeaway?: { customer_name?: string; phone?: string };
+  /** ⚠️ 02b v1.0.25 §3.2 step 2b (03c Q-TK-1): `print_slip` = Send · pay later (the token slip, 03c §3.11) */
+  takeaway?: { customer_name?: string; phone?: string; print_slip?: boolean };
+  /** 02b §6.1 (05 row Q-6): a takeaway addition to this order of the same day; it keeps that order's token */
+  adds_to_order_id?: string;
   parking?: { car_number: string; car_type: CarType; phone?: string };
   order_note?: string;
   /** 02b v1.0.21 §6.1: the order's serve choice for every line without its own */
   serve_mode?: ServeMode;
   lines: SubmitLine[];
+  /** ⚠️ 02b v1.0.25 §6.1, §3.2 step 2b (R4; 02b-TK L-CLIENT-5 item 1): a takeaway's pickup time (hub ms) */
+  pickup_at_ms?: number | null;
 }
 
 /** 02b §3.2 step 11 (hub submit-order.ts SubmitResult). */
@@ -194,6 +235,8 @@ export interface SubmitResult {
   token: number | null;
   groups: Array<{ group_id: string; promise_ms: number; order_item_ids: string[] }>;
   lines: Array<{ order_item_id: string; eta_ms: number | null; from_stock: boolean; zone_served: boolean }>;
+  /** ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): the token slip's outcome; null (or absent on an older hub) without the flag */
+  slip?: { printed: boolean; job_id: string | null; skipped: string | null } | null;
 }
 
 /** 02b §6.14 draft: a SubmitOrder payload without ids; each line, option and deal choice has a temp `key`. */
@@ -205,6 +248,8 @@ export interface EtaDraft {
   parking?: SubmitOrderPayload['parking'];
   order_note?: string;
   serve_mode?: ServeMode;
+  /** ⚠️ 02b v1.0.25 §6.14 (R4; 02b-TK L-CLIENT-5 item 1): a takeaway draft's pickup time */
+  pickup_at_ms?: number | null;
   lines: Array<
     Omit<SubmitLine, 'order_item_id' | 'options' | 'deal_choices'> & {
       key: string;
@@ -216,6 +261,8 @@ export interface EtaDraft {
 
 export interface MarkServedPayload {
   lines: Array<{ order_id: string; order_item_ids: string[] }>;
+  /** ⚠️ 02b v1.0.25 §6.4 (R3-M-4, D2): a staff customer hand-over of takeaway / parking orders (the transactional unpaid check) */
+  customer_handover?: true;
 }
 export interface RemoveItemsPayload {
   order_id: string;
@@ -282,6 +329,8 @@ export interface CatchUpOrder {
   sent_after_reconnect: boolean;
   has_phone: boolean;
   lines: LineView[];
+  /** ⚠️ 02b v1.0.25 §6.16, §6.18 (owner ruling BR-1): as the open-orders row's; absent from an older hub */
+  planned_ready_at_ms?: number | null;
   /** kiosk and the placer only (O17) */
   customer_name?: string | null;
   phone?: string | null;
@@ -312,7 +361,7 @@ export interface QueueEntry {
   seating_id?: string;
   label: string;
   state: 'queued' | 'log';
-  /** why it is in the queue log: the hub's code, or 'reloaded' (Q-2: after a reload every entry goes to the log) */
+  /** why it is in the queue log: the hub's code, or 'reloaded' (Q-2: after a reload every entry but an order goes to the log, 02b v1.0.32 QO-1) */
   log_reason?: string;
   /** of the hub's error `details` with that code, only the refused item / deal id the row names (review #165); never
    *  a name or another person's id */
@@ -345,6 +394,8 @@ export interface Draft {
 export interface DraftStore {
   put(draft: Draft): Promise<void>;
   list(device_id: string, staff_id: string): Promise<Draft[]>;
+  /** 02b-TK C2-5 (R3): every person's drafts of this device (the shared Held list) */
+  listDevice?(device_id: string): Promise<Draft[]>;
   remove(draft_id: string): Promise<void>;
 }
 

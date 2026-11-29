@@ -3,6 +3,9 @@ import type { MessageKey } from './en';
 // S49: Urdu texts, same keys as en.ts; a missing key falls back to English
 // (docs/design/handoff/01a/urdu-todo.md). Source: frames OwnerMenuUrdu and StockUrdu.
 export const ur: Partial<Record<MessageKey, string>> = {
+  // 08b recipes catalogue. Urdu review is tracked in 08b/urdu-todo.md.
+  'owner.nav.recipes': 'ترکیبیں',
+  'menu.no_recipe': 'ترکیب نہیں',
   'owner.title': 'ریسٹورنٹ سیٹ اپ',
   'owner.nav.menu': 'مینیو',
   'owner.nav.floors': 'فلور اور میزیں',
@@ -64,9 +67,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner.nav.choice_groups': 'چوائس گروپ',
   'owner.nav.deals': 'ڈیل',
   'owner.nav.stock_items': 'اسٹاک آئٹم',
-  // 08b §8.1, §8.3: draft Urdu on the Urdu-checked nav and menu page; still on 08b/urdu-todo.md for the native read.
-  'owner.nav.recipes': 'ترکیبیں',
-  'menu.no_recipe': 'ترکیب نہیں',
   'size_groups.title': 'سائز گروپ',
   'size_groups.new': 'نیا سائز گروپ',
   'size_groups.helper': 'سائز گروپ آرڈر اسکرین پر ایک ٹائل ہے۔ ہر سائز ایک پورا آئٹم ہے۔',
@@ -560,20 +560,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner.points.add': 'پوائنٹ شامل کریں',
   'owner.points.new_title': 'پوائنٹ شامل کریں',
   'owner.points.new_body': 'جہاں تیار کھانا حوالے کیا جاتا ہے۔',
-  'owner.points.rename_title': 'پوائنٹ کا نام بدلیں',
-  'owner.points.rename': 'نام بدلیں',
   'owner.points.save': 'پوائنٹ محفوظ کریں',
   'owner.points.name': 'پوائنٹ کا نام',
   'owner.points.sort': 'ترتیب (نمبر؛ چھوٹا پہلے آتا ہے)',
   'owner.points.position_n': 'ترتیب {n}',
   'owner.points.more': 'پوائنٹس کے مزید اختیارات',
   'owner.points.hide_archived': 'آرکائیو پوائنٹس چھپائیں',
-  'owner.points.archive_body': 'اس کے بعد کوئی اسٹیشن یہاں کھانا نہیں بھیج سکے گا۔ بعد میں بحال کر سکتے ہیں۔',
-  'owner.points.blocked_body': '{name} کو ابھی {n} اسٹیشن استعمال کرتے ہیں: {names}۔ پہلے انہیں دوسرے پوائنٹ پر لے جائیں۔',
-  'owner.points.open_stations': 'اسٹیشن کھولیں',
   'owner.stations.timing': 'وقت',
   'owner.stations.timing_body': 'کچن اس اسٹیشن کی منصوبہ بندی کیسے کرتا ہے۔ عام طور پر ڈیفالٹ ٹھیک رہتے ہیں۔',
-  'owner.stations.point': 'کھانا یہاں حوالے کرتا ہے',
   'owner.stations.policy': 'آرڈر کی ترتیب',
   'owner.stations.policy.waada_guard': 'وعدے کا وقت محفوظ رکھیں (ڈیفالٹ)',
   'owner.stations.policy.edf': 'جس کا وعدہ پہلے، وہ پہلے',
@@ -1031,6 +1025,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'menu.search': 'مینو میں تلاش کریں',
   'menu.left': '{n} باقی',
   'menu.slow': '{n} منٹ',
+  'menu.now': 'ابھی',
+  'menu.about': 'تقریباً {n} منٹ',
+  'menu.estimate_hint': 'اندازہ — وعدہ کا وقت کارٹ میں ہے',
   'menu.sold_out': 'ختم',
   'menu.not_counted': 'آج گنا نہیں',
   'menu.not_now': 'ابھی نہیں · {window}',
@@ -1070,6 +1067,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.zone_stock_out.lock': 'زون کا ایک آئٹم ختم ہو گیا',
   // ---- lane A (02a client) ----
   'signin.pin_needs_hub': 'سائن اِن کے لیے ہب چاہیے',
+  'signin.locked_for': 'بہت زیادہ غلط PIN۔ {t} بعد دوبارہ کوشش کریں۔',
+  'signin.device_locked_for': 'اس اسکرین پر بہت زیادہ غلط PIN۔ {t} بعد دوبارہ کوشش کریں۔',
   'pair.wipe_failed': 'اس سکرین کو ری سیٹ نہیں کیا جا سکا۔ مینیجر سے پوچھیں۔',
   'topbar.floor': 'فلور',
   'tabs.tables': 'میزیں',
@@ -1287,6 +1286,17 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.stage.done': 'تیار',
   'pass.stage.handed_over': 'حوالے',
   'pass.mark_ready': 'پیش کرنے کو تیار',
+  'pass.bag_ready': 'بیگ تیار',
+  'pass.pack_next': 'اگلا پیک کریں',
+  'pass.ready_by': 'تیار ہوگا {time}',
+  'pass.filter.label': 'آرڈر دکھائیں',
+  'pass.filter.all': 'سب',
+  'pass.filter.dine_in': 'میز پر',
+  'pass.filter.takeaway': 'ٹیک اوے',
+  'pass.filter.parking': 'پارکنگ',
+  'pass.empty.dine_in': 'پاس پر میز کا کوئی آرڈر نہیں',
+  'pass.empty.takeaway': 'پاس پر ٹیک اوے کا کوئی آرڈر نہیں',
+  'pass.empty.parking': 'پاس پر پارکنگ کا کوئی آرڈر نہیں',
   'pass.ready_pick_title': 'کیا تیار ہے؟',
   'pass.ready_pick_sub': 'نشان لگی چیزیں ویٹر کو تیار کے طور پر جائیں گی۔',
   'pass.ready_pick_warn': 'ابھی پکی نہیں: {items}۔ انہیں تیار کرنے سے کچن اسکرین پر بھی مکمل ہو جائیں گی۔',
@@ -1372,6 +1382,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.hand_over_sub': 'ایک ٹیپ سے یہاں کی ہر تیار لائن حوالے۔',
   // P4 (from PassTakeoverUrdu; pass.screen_back is in docs/design/handoff/03b/urdu-todo.md, lane P)
   'pass.takeover_sub': 'اس کا ناؤ اور اگلا یہاں ہے۔ اسکرین واپس آنے تک یہاں ٹیپ کریں۔',
+  'pass.takeover_no_answer': 'ہب سے جواب نہیں آیا — دوبارہ ٹیپ کریں', // QA BUG-17; Urdu to confirm
+  'pass.takeover_not_fired': 'ابھی کچن کو نہیں بھیجا گیا — پہلے پچھلے راؤنڈ', // QA BUG-17; Urdu to confirm
   // ---- lane A (03b client) ----
   // A1 kitchen screens (from KitchenScreensUrdu; the rest is in docs/design/handoff/03b/urdu-todo.md, lane A)
   'kitchen_screens.stations': 'اسٹیشن',
@@ -1384,6 +1396,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kitchen_screens.use_tablet': 'ٹیبلٹ کو پاس ٹیبلٹ بنائیں',
   'kitchen_screens.play': 'اس ڈیوائس پر چلائیں',
   'admin_03.nav.other_jobs': 'دوسرے کام',
+  'admin_03.login.listed_only': 'یہ اسکرین ہب ایڈمن کے صفحے نہیں کھول سکتی',
+  'admin_03.login.listed_only_body':
+    'یہ سب کے لیے ہے۔ یہ صفحہ اپنے فون پر یا ایسی ڈیوائس پر کھولیں جو "صرف درج لوگ" پر ہو اور اس میں آپ کا نام ہو۔ مینیجر اسے Devices میں بدل سکتا ہے۔',
+  'admin_03.login.recover': 'ایڈمن رسائی واپس لیں',
   // A5 alert cards (written without a frame text: listed under "Needs native review" in 03b/urdu-todo.md)
   'alerts.closed.moved_plain': 'منتقل',
   'alerts.closed.served': 'پیش ہو گیا',
@@ -1492,6 +1508,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.type.parking': 'پارکنگ',
   // ---- 05 client (task 38): frame BillUrdu ----
   'billing.check_bill': 'چیک بل پرنٹ',
+  'billing.already_paid': 'پہلے ادا شدہ', // 05 v1.0.35 §6.3 (R3-M-1; owner 2026-11-26); not in strings-table.md; Urdu to confirm
+  'billing.remaining_payable': 'باقی قابلِ ادائیگی', // 05 v1.0.35 §6.3 (R3-M-1); not in strings-table.md; Urdu to confirm
   // ---- 05 client (task 35): frame BillUrdu ----
   'billing.state.open': 'کھلا',
   'billing.state.partly_paid': 'جزوی ادائیگی',
@@ -1583,4 +1601,614 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.dayclose.order_hint': 'ہر بار ایک رکاوٹ دکھتی ہے۔ ٹھیک کر کے دوبارہ “دن بند کریں” دبائیں۔',
   'billing.dayclose.shifts_sub': 'ہر ایک اس شخص کی شفٹ اندھی گنتی کے ساتھ کھولتا ہے۔',
   'billing.dayclose.close_shift': 'یہ شفٹ بند کریں',
+  // ---- 02b-TK client (batch C1): docs/design/handoff/02b-tk/strings-table.md ----
+  'c.times_day': 'دن شروع ہونے پر وقت دکھے گا',
+  'c.name': 'نام',
+  'c.phone': 'فون',
+  'c.optional': 'اختیاری',
+  'c.name_ph': 'گاہک کا نام',
+  'c.phone_err': '+92 کے بعد 10 ہندسے لکھیں',
+  't.sent': 'بھیج دیا · تیار',
+  't.queued': 'ابھی نہیں گیا — ہب واپس آنے پر ٹوکن ملے گا',
+  'q.waiting_send': 'بھیجنے کا انتظار',
+  'q.waiting_day': 'انتظار — دن شروع نہیں ہوا',
+  // 02b-TK C1-4 (frames ItemSheetEdit, ItemSheet): not in strings-table.md; Urdu to confirm
+  'opt.save': 'تبدیلیاں محفوظ کریں',
+  'opt.more': 'ایک اور {option}',
+  'opt.less': 'ایک کم {option}',
+  'l.title': 'یہ آرڈر نہیں گیا',
+  'l.body': '{n} آئٹم · {money}۔ اس کا کیا کریں؟',
+  'l.hold': 'ہولڈ کریں',
+  'l.discard': 'ختم کریں',
+  'l.stay': 'یہیں رہیں',
+  // ---- 02b-TK client (batch C2): docs/design/handoff/02b-tk/strings-table.md ----
+  'q.search_token': 'ٹوکن نمبر', // not in strings-table.md; Urdu to confirm
+  'q.search': 'ٹوکن، نام یا فون',
+  'q.ready': 'تیار — حوالے کریں',
+  'q.cooking': 'بن رہا ہے',
+  'q.later': 'فون آرڈر — بعد میں',
+  'q.owes': 'حوالے — باقی رقم', // 02b v1.0.29 QA-R2 BUG-7; Urdu to confirm
+  'q.owes_row': 'حوالے — باقی {amount}', // Urdu to confirm
+  'q.collect': 'حوالے کریں',
+  'q.collect_pay': 'پیسے لیں',
+  'q.part': 'کچھ دیا · باقی',
+  'q.paid': 'ادا',
+  'q.due': 'باقی',
+  // ⚠️ 02b v1.0.34 QR4-6 (QA-R4 UX-12)
+  'billing.dayclose.due': 'باقی',
+  'billing.dayclose.udhaar': 'ادھار',
+  'q.held': 'ہولڈ',
+  'q.all': 'سب آرڈر',
+  'q.empty_t': 'ابھی کوئی ٹیک اوے آرڈر نہیں',
+  'q.empty_p': 'بھیجے گئے آرڈر یہاں رہیں گے جب تک گاہک لے نہ جائے۔',
+  'q.failed': 'آرڈر لوڈ نہیں ہوئے',
+  'q.retry': 'دوبارہ کوشش',
+  'q.as_of': 'آخری اپ ڈیٹ',
+  // 02b-TK C2-1 (frame PhoneQueue tab): not in strings-table.md; Urdu to confirm
+  'q.tab': 'قطار',
+  'v.placed': '{t} پر {who} نے لیا',
+  'cd.welcome': 'خوش آمدید', // not in strings-table.md; Urdu to confirm
+  'cd.order': 'آپ کا آرڈر', // not in strings-table.md; Urdu to confirm
+  'cd.total': 'کل', // not in strings-table.md; Urdu to confirm
+  'cd.paid': 'ادا ہو گیا', // not in strings-table.md; Urdu to confirm
+  'cd.change': 'بقایا رقم', // not in strings-table.md; Urdu to confirm
+  'cd.thanks': 'شکریہ! اپنا ٹوکن پرچی پر دیکھیں', // from CustomerDisplay.dc.html; Urdu to confirm
+  'cd.open': 'گاہک کی اسکرین', // not in strings-table.md; Urdu to confirm
+  'c.ready_by': 'تیار ہوگا',
+  'v.ready_at': 'تیار ہوگا',
+  'v.bill': 'بل',
+  'v.waiting': 'انتظار',
+  'v.cooking': 'بن رہا ہے',
+  'v.ready': 'تیار',
+  'v.given': 'دے دیا',
+  'v.collected': 'سب حوالے کریں',
+  'v.give_ready': 'تیار چیزیں ابھی دیں',
+  'v.pay': 'پیسے لیں',
+  'v.add': 'مزید ڈالیں',
+  'v.call': 'فون',
+  't.collected': 'حوالے کر دیا',
+  't.undo': 'واپس کریں',
+  // 02b-TK C2-2 (ruling R2; owner ruling 2026-11-24 #2: Due greys Hand over, no override in the pilot): not in strings-table.md; Urdu to confirm
+  'v.pay_first': 'پہلے پیسے لیں',
+  // Historical R2 copy. OR-7 disabled the client override. Urdu to confirm.
+  'v.override': 'بغیر ادائیگی حوالے کریں · مینیجر',
+  'ctx.adding': 'ٹوکن میں اضافہ',
+  'c.add_to': 'ٹوکن میں ڈالیں',
+  // 02b-TK C2-3 (02b §3.2 step 2 errors; a busy cart): not in strings-table.md; Urdu to confirm
+  'c.add_gone': 'اس ٹوکن میں مزید آئٹم نہیں ڈل سکتے (بند، منسوخ یا دوسرے دن کا) — نیا آرڈر بھیجیں',
+  'c.add_busy': 'پہلے یہ کارٹ بھیجیں یا ہولڈ کریں، پھر ٹوکن میں ڈالیں',
+  'v.remove': 'ہٹائیں / منسوخ',
+  // 02b-TK C2-4 (05 §3.10 refund path; 02b §6.2 / 04 §6.1 errors): not in strings-table.md; Urdu to confirm
+  'v.refund_first': 'ادا ہو چکا: پہلے بل دوبارہ کھولیں (بل ← دوبارہ کھولیں)، پھر یہاں آئٹم ہٹائیں — بل واپسی کی رقم دکھائے گا',
+  'line.err.closed_split': 'یہ آئٹم بل کے ادا شدہ حصے پر ہے — واپسی کیلئے بل دوبارہ کھولیں',
+  'line.err.void_not_allowed': 'یہ آئٹم ابھی void نہیں ہو سکتا — تازہ کر دیا',
+  // 02b-TK C2-5 (frame HeldDrawer "Held … · by Sana"; R3): not in strings-table.md; Urdu to confirm
+  'h.by': '{name} نے',
+  'h.shared': 'اس کاؤنٹر پر سب یہ دیکھتے ہیں۔ میز کے آرڈر اسی کے پاس رہتے ہیں جس نے ہولڈ کیے۔',
+  // ---- 02b-TK client (batch C3): docs/design/handoff/02b-tk/strings-table.md ----
+  'c.send_later': 'بھیجیں · پیسے بعد میں',
+  'c.phone_pay': 'ادائیگی', // PhoneMenu; Urdu to confirm
+  'c.send_pay': 'بھیجیں اور پیسے لیں',
+  'c.queued_pay': 'پیسوں کیلئے ہب چاہیے۔ ابھی بھیجیں، لائیو ہونے پر پیسے لیں۔',
+  'p.title': 'پیسے لیں',
+  'p.due': 'ادا کرنا ہے',
+  'p.given': 'گاہک نے دیے',
+  'p.exact': 'پورے',
+  'p.change': 'بقایا دیں',
+  'p.short': 'کم ہیں',
+  'p.done': 'ادا · رسید پرنٹ',
+  'p.later': 'بعد میں',
+  'p.machine': 'کارڈ مشین سے منظور؟',
+  'p.ref': 'آخری 4 ہندسے / سلپ نمبر',
+  'p.paid_t': 'ادا ہو گیا',
+  'p.change_big': 'بقایا دیں',
+  'p.receipt': 'رسید پرنٹ ہو رہی ہے',
+  'p.next': 'اگلا گاہک',
+  'p.err': 'ادائیگی نہیں ہوئی',
+  'p.err_sub': 'کچھ نہیں کٹا۔ دوبارہ کوشش کریں یا دوسرا طریقہ چنیں۔',
+  'p.offline': 'ہب بند — ابھی ادائیگی درج نہیں ہو سکتی',
+  // 02b-TK C3-1 (frame PayError note; 05 §6.9 / §6.12 refusals): not in strings-table.md; Urdu to confirm
+  'p.err_kitchen': 'بعد میں لینے پر یہ باقی رہے گا — آرڈر کچن میں جا چکا ہے۔',
+  'p.err_day': 'دن شروع نہیں ہوا — پیسے لینے سے پہلے دن شروع کریں',
+  'p.close_err': 'بل بند نہیں ہوا',
+  'p.close_err_sub': 'ادائیگی ہو گئی ہے۔ دوبارہ کوشش کریں، یا بل کھول کر مکمل کریں۔',
+  'p.open_bill': 'بل کھولیں',
+  // 02b-TK C3-2 (05 §6.3 errors on the token view / adding cart): not in strings-table.md; Urdu to confirm
+  'v.check_day': 'دن شروع نہیں ہوا — ابھی چیک بل نہیں',
+  'v.check_denied': 'آپ اس آرڈر کا چیک بل پرنٹ نہیں کر سکتے',
+  // ---- 02b-TK client (A2 batch 1, item 1 shell: frames ShellAnatomy, PersonMenu, DayNotStarted): strings-table.md ----
+  'shell.back': 'واپس',
+  'shell.signed_out_hub': 'آپ سائن آؤٹ ہو گئے۔ دوبارہ سائن اِن کریں۔',
+  'shell.not_allowed.title': 'اجازت نہیں',
+  'shell.not_allowed.body': 'آپ کا رول اس ڈیوائس پر یہ اسکرین استعمال نہیں کر سکتا۔ ضرورت ہو تو مینیجر سے پوچھیں۔',
+  'shell.not_allowed.home': 'میری اسکرین پر جائیں',
+  'shell.me.switch': 'یوزر بدلیں',
+  'shell.me.switch_sub': 'کاؤنٹر کسی اور کو دیں',
+  'shell.me.lock': 'اسکرین لاک کریں',
+  'shell.me.lock_sub': 'آپ کے آرڈر ویسے ہی رہیں گے',
+  'shell.me.shift': 'میری شفٹ',
+  'shell.me.language': 'زبان',
+  'lock.title': 'الرٹس',
+  'lock.sign_in': 'تفصیل دیکھنے کے لیے سائن اِن کریں', // QA-R2 BUG-16; Urdu to confirm
+  'c.pick_late': 'باورچی خانہ {can} تک بنا سکتا ہے، {asked} تک نہیں', // QA-R2 BUG-16; Urdu to confirm
+  'shell.signin.summary': 'منتظر: {parts}', // QA-R2 BUG-26; Urdu to confirm
+  'shell.signin.late': '{n} دیر سے', // QA-R2 BUG-26; Urdu to confirm
+  'shell.signin.new': '{n} نئے', // QA-R2 BUG-26; Urdu to confirm
+  'shell.me.signout': 'سائن آؤٹ',
+  'shell.me.signout_sub': 'نہ بھیجے آرڈر پہلے ہولڈ ہوں گے',
+  'shell.day.closed': 'دن شروع نہیں ہوا — آرڈر نہیں جا سکتے، وقت نہیں دکھ سکتا',
+  'shell.day.start': 'دن شروع کریں',
+  'shell.day.ask': 'مینیجر سے دن شروع کروائیں',
+  'shell.shift.closed': 'شفٹ نہیں کھلی — کیش نہیں لے سکتے',
+  'shell.shift.open': 'میری شفٹ کھولیں',
+  'ctx.new': 'نیا ٹیک اوے',
+  'ctx.token_after': 'ٹوکن بھیجنے کے بعد',
+  // 02b-TK A2 item 1 (frame PersonMenu "Opened 7:02 AM · float Rs 5,000"; the lock screen opened from the menu): not in strings-table.md; Urdu to confirm
+  'shell.me.shift_open': '{time} پر کھلی · فلوٹ {money}',
+  'shell.locked': 'اسکرین لاک ہے',
+  // ---- 02b-TK client (A2 batch 1, item 2 keyboard speed mode: frame KeyboardMode): strings-table.md ----
+  'm.search': 'آئٹم لکھیں — مثلاً 4 نان',
+  'm.keys': 'کیز',
+  // 02b-TK A2 item 2 (frame KeyboardMode hint "4n = 4 × naan · hk = half karahi · Enter add · Esc clear"): not in strings-table.md; Urdu to confirm
+  'm.max_qty': 'زیادہ سے زیادہ {n}', // QA-R2 BUG-24; Urdu to confirm
+  'm.hint_qty': '4 × نان',
+  'm.hint_initials': 'آدھی کڑاہی',
+  'm.hint_add': 'ڈالیں',
+  'm.hint_clear': 'صاف کریں',
+  // ---- 02b-TK client (A2 batch 2, item 3 tiles: frame TileStates): strings-table.md (the sample names / times are placeholders) ----
+  'm.sold_out': 'ختم',
+  'm.not_now': '{time} سے',
+  'm.paused': '{station} رکا ہوا',
+  't.sold_out': '{item} ختم ہے — کچن سے پوچھیں',
+  // 02b-TK A2 item 3 (frame TileStates "tap shows why" for the other reasons): not in strings-table.md; Urdu to confirm
+  't.off_reason': '{item} — {reason}',
+  // ---- 02b-TK client (A2 batch 2, item 4 rush mode: frame HomeRush): strings-table.md ----
+  'shell.rush': 'رش موڈ',
+  'c.who_add': 'نام / فون',
+  // ---- 02b-TK client (A2 batch 2, item 5a Ready by reason: frame CartTimeDelta): strings-table.md (sample → placeholders) ----
+  'c.delta': '{item} سے {n} منٹ بڑھ گئے — {station} اسٹیشن بھرا ہے',
+  // 02b-TK A2 item 5a (a busy band, or no station news): not in strings-table.md; Urdu to confirm
+  'c.delta_busy': '{item} سے {n} منٹ بڑھ گئے — {station} اسٹیشن مصروف ہے',
+  'c.delta_plain': '{item} سے {n} منٹ بڑھ گئے',
+  // ---- 02b-TK client (A2 batch 2, item 5b serve question: frame ServeChoice): strings-table.md (sample "Paye" → {item}) ----
+  'c.serve_q': '{item} ابھی تیار ہیں۔ ابھی دے دیں؟',
+  'c.serve_together': 'سب ایک ساتھ {t}',
+  'c.serve_now': '{item} ابھی، باقی {t}',
+  // 02b-TK A2 item 5b (two or more things ready now): not in strings-table.md; Urdu to confirm
+  'c.serve_q_many': '{item} ابھی تیار ہیں۔ ابھی دے دیں؟',
+  // ---- 02b-TK L-CLIENT-1 item 4 (01a v2.11 §6.9a, test 222): Points page Receives, archive refusal (D7), Default Pass; 03b v1.0.16 §3.8 routing_gaps warnings ----
+  'owner.points.edit': 'ترمیم', // not in strings-table.md; Urdu to confirm
+  'owner.points.edit_title': 'پوائنٹ میں ترمیم', // not in strings-table.md; Urdu to confirm
+  'owner.points.receives': 'کون سے آرڈر لیتا ہے', // not in strings-table.md; Urdu to confirm
+  'owner.points.receives_all': 'تمام آرڈر کی قسمیں', // not in strings-table.md; Urdu to confirm
+  'owner.points.receives_help': 'ہر آئٹم اس پاس پر جاتا ہے جو اس کے آرڈر کی قسم لیتا ہے؛ کوئی نہ ہو تو اسٹیشن کے پاس پر۔', // not in strings-table.md; Urdu to confirm
+  'owner.points.receives_n': 'لیتا ہے: {types}', // not in strings-table.md; Urdu to confirm
+  'owner.points.type.dine_in': 'میز پر', // not in strings-table.md; Urdu to confirm
+  'owner.points.warn.same_position': 'پوائنٹس {names} کی جگہ ایک ہی ہے ({n}) — ہر ایک کو اپنی جگہ دیں', // QA-R2 BUG-8; Urdu to confirm
+  'owner.points.warn.tie': '{type} آرڈر {count} پاس سے ملتے ہیں: {names} — یہ اسٹیشن کے ڈیفالٹ پاس پر جاتے ہیں', // QA-R2 BUG-8; Urdu to confirm
+  'owner.points.warn.gap': '{type} آرڈرز کا کوئی پاس نہیں — یہ اسٹیشن کے ڈیفالٹ پاس پر جاتے ہیں', // QA-R2 BUG-8; Urdu to confirm
+  'owner.points.type.takeaway': 'ٹیک اوے', // not in strings-table.md; Urdu to confirm
+  'owner.points.type.parking': 'پارکنگ', // not in strings-table.md; Urdu to confirm
+  'owner.points.type.delivery': 'ڈیلیوری', // not in strings-table.md; Urdu to confirm
+  'owner.points.delivery_readonly': 'جیسا محفوظ تھا ویسا رہے گا۔ ڈیلیوری کے آرڈر ابھی نہیں لیے جاتے۔', // not in strings-table.md; Urdu to confirm
+  'owner.points.archive_moves_body': 'یہاں انتظار کرنے والے آرڈر اس پاس پر چلے جائیں گے جو انہیں اب لیتا ہے۔ بعد میں بحال کر سکتے ہیں۔', // not in strings-table.md; Urdu to confirm
+  'owner.points.archive_refused': 'پہلے کوئی اور پاس پوائنٹ فعال کریں', // not in strings-table.md; Urdu to confirm
+  'owner.stations.default_pass': 'بنیادی پاس', // not in strings-table.md; Urdu to confirm
+  'owner.stations.default_pass_help': 'جب کوئی پاس آرڈر کی قسم نہ لے، اور برابری کی صورت میں۔', // not in strings-table.md; Urdu to confirm
+  'kitchen_screens.gap.fallback': '{station} کے {type} آرڈرز کا کوئی {type} پاس نہیں — یہ {point} پر جاتے ہیں', // not in strings-table.md; Urdu to confirm
+  'kitchen_screens.gap.tie': '{station} کے {type} آرڈرز {n} پاس سے ملتے ہیں: {points} — یہ {point} پر جاتے ہیں', // not in strings-table.md; Urdu to confirm
+  'kitchen_screens.gap.detail': 'مالک کی ایپ کے پوائنٹس صفحے پر "کون سے آرڈر لیتا ہے" بدلیں، پھر ہب پر تبدیلی آنے کے بعد یہاں دوبارہ لوڈ کریں۔', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-1 item 1 (03b v1.0.16 §3.4 Pickup identity, Readiness, Handed to customer, Bill freshness, Tap and send; §8): Pass pickup cards and the customer hand-over ----
+  'pass.handed_to_customer': 'گاہک کو دے دیا', // not in strings-table.md; Urdu to confirm
+  'pass.take_payment_first': 'پہلے پیسے لیں', // not in strings-table.md; Urdu to confirm
+  'pass.other_items_not_ready': 'اس آرڈر کی باقی چیزیں ابھی تیار نہیں', // not in strings-table.md; Urdu to confirm
+  'pass.handed_undo': '{identifier} گاہک کو دے دیا · واپس کریں', // not in strings-table.md; Urdu to confirm
+  'pass.offline_counter': 'آف لائن — کاؤنٹر پر حوالے کریں', // not in strings-table.md; Urdu to confirm
+  'pass.pickup_at': '{time} پر لینا ہے — کاؤنٹر پر \'گاہک آ گیا\' استعمال کریں', // not in strings-table.md; Urdu to confirm
+  'pass.due': 'باقی — گاہک کاؤنٹر پر ادا کرے گا', // not in strings-table.md; Urdu to confirm
+  'pass.due_amount': 'باقی {amount} — گاہک کاؤنٹر پر ادا کرے گا', // 03b v1.0.17; Urdu to confirm
+  'pass.addition_tag': '(اضافہ)', // 03b v1.0.17; Urdu to confirm
+  'pass.ready_pick_sub_bag': 'نشان والی چیزیں تیار ہو کر بیگ میں جائیں گی۔', // 03b v1.0.17; Urdu to confirm
+  'pass.waiting_counter': 'کاؤنٹر پر انتظار', // 03b v1.0.17; Urdu to confirm
+  'pass.all_done': 'سب تیار', // 03b v1.0.19; Urdu to confirm
+  'pass.phone_order': 'فون آرڈر', // 03b v1.0.17; Urdu to confirm
+  'pass.waiting_bill': 'بل کا انتظار', // not in strings-table.md; Urdu to confirm
+  'pass.pickup_label': 'لینا ہے {time}', // not in strings-table.md; Urdu to confirm
+  'pass.hand_at_counter': 'کاؤنٹر پر حوالے کریں', // not in strings-table.md; Urdu to confirm
+  'orders.err.outside_scope': 'یہ آرڈر آپ کا نہیں', // 02b v1.0.29 QA-R2 BUG-14; Urdu to confirm
+  'pass.outside_scope': 'یہ آرڈر آپ کا نہیں — کاؤنٹر پر حوالے کریں', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.4 Not collected, §3.5 R8 order-level counter alert, §8): amber Pass card and the counter Ready ----
+  'pass.not_collected': '{n} منٹ سے تیار — کوئی نہیں آیا', // not in strings-table.md; Urdu to confirm
+  'alert.ready_to_serve.counter': 'بیگ تیار — کاؤنٹر پر حوالے کریں', // not in strings-table.md; Urdu to confirm
+  'alert.ready_to_serve.counter_escalated': '{n} منٹ سے کوئی نہیں آیا — مینیجر کو بتا دیا', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-2 item 1 (03b v1.0.16 §3.10, §6.16; 01a v2.11 §6.21; D7): the Pass refresh after a point archive, "Moved from", the config status archive refusal ----
+  'pass.point_retired': 'یہ پوائنٹ ختم کر دیا گیا — مینیجر سے کہیں کہ یہ ٹیبلٹ کسی اور پوائنٹ پر لگائیں', // not in strings-table.md; Urdu to confirm
+  'pass.moved_from': '{point} سے منتقل', // not in strings-table.md; Urdu to confirm
+  'admin_stock.problem.archive_refused': 'مینو کی تبدیلی رد ہوئی: پہلے کوئی اور پاس پوائنٹ فعال کریں۔', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-2 item 2 (03b v1.0.16 §3.4 Not collected (R3-M-9), §3.5, D8; frames ReadyTiles, TokenLate): the amber counter Ready tile and the token drawer: strings-table.md (sample 17 → {n}) ----
+  'q.waiting_min': '{n} منٹ · فون',
+  'v.late': '{n} منٹ سے تیار — کوئی نہیں آیا',
+  // ---- 02b-TK L-CLIENT-2 item 4 (02b v1.0.25 §3.7a, §8 OR-7; D2): unpaid hand-over — Ask a manager, waiting / rejected, the request card ----
+  'pass.ask_manager': 'مینیجر سے پوچھیں', // not in strings-table.md; Urdu to confirm
+  'pass.waiting_manager': 'مینیجر کا انتظار…', // not in strings-table.md; Urdu to confirm
+  'pass.manager_rejected': 'مینیجر نے منع کر دیا', // not in strings-table.md; Urdu to confirm
+  'unpaid.already_waiting': 'مینیجر سے پہلے ہی پوچھا جا چکا ہے', // not in strings-table.md; Urdu to confirm
+  'unpaid.withdraw': 'واپس لیں', // not in strings-table.md; Urdu to confirm
+  'unpaid.addition': '(اضافہ)', // not in strings-table.md; Urdu to confirm
+  'unpaid.approved': 'مینیجر نے اجازت دے دی — حوالے کریں', // not in strings-table.md; Urdu to confirm
+  'unpaid.not_needed': 'ابھی کچھ باقی نہیں — حوالے کریں', // not in strings-table.md; Urdu to confirm
+  'unpaid.refused': 'ادائیگی نہیں ہوئی — پہلے پیسے لیں یا مینیجر سے پوچھیں', // not in strings-table.md; Urdu to confirm
+  'unpaid.offline': 'آف لائن — ہب واپس آنے پر مینیجر سے پوچھیں', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.card': '{identifier} بغیر ادائیگی حوالے کریں', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.lock': 'بغیر ادائیگی حوالگی کی درخواست', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.name': 'بغیر ادائیگی حوالگی', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.closed': 'اب ضرورت نہیں — بل یا آرڈر بدل گیا', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.why.due_changed': 'بل بڑھ گیا — دوبارہ پوچھیں', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.why.handed_over': 'پہلے ہی حوالے ہو چکا', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.why.order_cancelled': 'آرڈر منسوخ ہو گیا', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.why.bill_closed': 'بل ادا ہو گیا', // not in strings-table.md; Urdu to confirm
+  'alert.hand_over_unpaid.why.day_closed': 'دن بند ہو گیا', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-3 item 1 (05 v1.0.35 §6.3, §6.3a, §8; 02b v1.0.25 §8 OR-5 / R6; D9): cart / Due check bill — gross and remaining payable, the cart's refusals, Print receipt again ----
+  'billing.check_amounts': 'کل رقم {gross} · باقی قابلِ ادائیگی {due}', // not in strings-table.md; Urdu to confirm
+  'billing.check_not_printed': 'چیک بل پرنٹ نہیں ہوا — {why}', // not in strings-table.md; Urdu to confirm
+  'billing.receipt_again': 'رسید دوبارہ پرنٹ کریں', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-3 item 2 (03c v1.0.16 §3.11, §6.14, §8; 02b v1.0.25 §3.2 steps 2b, 10a, 11 (R6)): the takeaway token slip — Send · pay later's slip result, Print token ----
+  'v.print': 'ٹوکن پرنٹ',
+  'takeaway.slip.printing': 'پرچی پرنٹ ہو رہی ہے', // not in strings-table.md; Urdu to confirm
+  'takeaway.slip.not_printed': 'پرچی پرنٹ نہیں ہوئی — پرچی پرنٹ کریں', // not in strings-table.md; Urdu to confirm
+  'takeaway.slip.no_printer': 'پرچی کا پرنٹر نہیں لگا — ٹوکن اسکرین پر ہے', // not in strings-table.md; Urdu to confirm
+  'takeaway.slip.off': 'ٹوکن پرچی بند ہے', // not in strings-table.md; Urdu to confirm
+  'errors.TAKEAWAY_SLIP_NOT_ALLOWED': 'اس آرڈر کی پرچی نہیں — ادائیگی ہو چکی، منسوخ ہے یا ٹیک اوے نہیں', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-3 01b test 119 R3-M-3 (01b v1.12 B-5, §5.1c): the hand-over-unpaid label and the role editor's out-of-date banner ----
+  'perm.hand-over-unpaid': 'بغیر ادائیگی آرڈر حوالے کرنے کی اجازت دینا', // not in strings-table.md; Urdu to confirm
+  'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
+  'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-4 item 3 (02b v1.0.25 §8; 05 v1.0.35 §6.3a, §8): the takeaway cart footer's own line sum is labelled "Items" ----
+  'cart.items_label': 'آئٹم', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §3.2 step 2b, §6.14, §8 Phone and pickup (R4)): the takeaway cart's pickup chips, its range and refusals, Kitchen times it for ----
+  'c.pickup': 'کب لیں گے',
+  'c.times_pickup_bad': 'تیار ہونے کا وقت دیکھنے کے لیے لینے کا وقت ٹھیک کریں',
+  'c.pick_now': 'ابھی',
+  'c.pick_15': '\u2066+15\u2069 منٹ', // ⚠️ 02b v1.0.33 QR3-3 (QA-R3 BUG-8): "+15" as an LTR isolate (the "+" stays before the number), short enough to show whole
+  'c.pick_30': '\u2066+30\u2069 منٹ', // ⚠️ 02b v1.0.33 QR3-3 (QA-R3 BUG-8): "+15" as an LTR isolate (the "+" stays before the number), short enough to show whole
+  'c.pick_45': '\u2066+45\u2069 منٹ', // ⚠️ 02b v1.0.33 QR3-3 (QA-R3 BUG-8): "+15" as an LTR isolate (the "+" stays before the number), short enough to show whole
+  'c.pick_time': 'وقت…',
+  'c.ready_later': 'کچن اس وقت کیلئے بنائے گا',
+  'c.pick_range': 'لینے کا وقت {from} سے {to} تک', // not in strings-table.md; Urdu to confirm
+  'c.pick_err.passed': 'یہ وقت گزر چکا ہے', // QA-R2 BUG-17; Urdu to confirm
+  'c.pick_err.too_early': 'بہت جلدی — سب سے پہلے {t} پر لے سکتے ہیں', // not in strings-table.md; Urdu to confirm
+  'c.pick_err.after_day_end': 'بہت دیر — دن {t} پر ختم ہوتا ہے', // not in strings-table.md; Urdu to confirm
+  'c.pick_err.other_day': 'یہ وقت کسی اور کاروباری دن کا ہے — آج کا وقت چنیں', // not in strings-table.md; Urdu to confirm
+  'c.pick_err.no_time_left': 'آج لینے کا کوئی وقت باقی نہیں — ابھی چنیں، یا پہلے دن بند کریں', // not in strings-table.md; Urdu to confirm
+  'queue.why.PICKUP_TIME_INVALID': 'لینے کا وقت ممکن نہیں تھا', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-5 item 2 (02b v1.0.25 §6.6, §8 02b-R4-3; 03a v1.2.11 PK-5; D1): Customer is here on a pickup token (BoostOrder) ----
+  'v.here': 'گاہک آ گیا — ابھی بنائیں', // not in strings-table.md; Urdu to confirm
+  'v.here_done': 'کچن اب بنا رہا ہے', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK BR-1 (02b v1.0.25 §6.16): after Customer is here, the planned ready time beside the struck-through promise ----
+  'q.ready_planned': 'تقریباً {t} تک تیار', // not in strings-table.md; Urdu to confirm
+  // ---- 02b-TK L-CLIENT-6a (kiosk home fidelity; strings-table.md) ----
+  'm.min': '{n} منٹ',
+  'c.ready_by_sub': 'گاہک کو بتائیں',
+  'c.counter': 'کاؤنٹر سے',
+  'c.kitchen': 'کچن سے',
+  'c.times_none': 'ہب واپس آنے پر وقت دکھے گا',
+  'c.note_add': 'نوٹ لکھیں',
+  'c.note_edit': 'نوٹ بدلیں',
+  't.print': 'دوبارہ پرنٹ',
+  // ---- 02b-TK L-CLIENT-6b (frames Token*, Pay*, ItemSheet*, DealSheet, HeldDrawer, CustomerDisplay, PersonMenu; Urdu drafts in urdu-todo.md) ----
+  'h.title': 'اس کاؤنٹر پر ہولڈ',
+  'h.resume': 'جاری رکھیں',
+  'h.discard': 'ختم کریں',
+  'h.at': '{time} پر ہولڈ',
+  'h.not_kitchen': 'ہولڈ آرڈر کچن میں نہیں گئے۔ بھیجنے کیلئے جاری رکھیں۔',
+  'h.empty': 'اس کاؤنٹر پر کچھ ہولڈ نہیں',
+  'is.size': 'سائز',
+  'is.pick': '{n} چنیں',
+  'is.up_to': '{n} تک چنیں',
+  'is.any': 'جتنے چاہیں',
+  'is.each': 'فی عدد',
+  'is.weight': 'وزن',
+  'is.steps': '{n} گرام کے حساب سے',
+  'is.weigh_later': 'بعد میں تولیں — قیمت تولنے کے بعد',
+  'is.turned_off': 'کچن نے بند کر دیا',
+  'is.note_ph': 'کچن کیلئے نوٹ ({n})',
+  'is.qty': 'تعداد',
+  'is.save': 'تبدیلیاں محفوظ کریں',
+  'is.min': '{n} منٹ',
+  'is.ready_now': 'ابھی تیار',
+  'is.ready_by': '{t} تک تیار',
+  'is.station_busy': '{station} اسٹیشن مصروف',
+  'is.station_full': '{station} اسٹیشن بھرا ہوا',
+  'is.in_deal': 'اس ڈیل میں',
+  'is.part_pick': '{n}× — ایک چنیں',
+  'c.add_delta': '{token} کا تیار وقت:',
+  'v.late_chip': 'دیر',
+  'v.hurry': 'کچن کو جلدی',
+  'v.print_slip': 'پرچی پرنٹ کریں',
+  'tr.title': 'ٹوکن سے ہٹائیں',
+  'tr.can_remove': 'ہٹایا جا سکتا ہے',
+  'tr.void_mgr': 'void کیلئے مینیجر چاہیے',
+  'tr.void_ok': 'void ہو سکتا ہے',
+  'tr.void_chip': 'Void · منظوری',
+  'tr.void': 'Void',
+  'tr.bill': 'بل {from} سے {to} ہو جائے گا۔ ابھی ادا نہیں ہوا، اس لیے کچھ واپس نہیں۔',
+  'tr.go': '{n} {item} ہٹائیں',
+  'tr.go_n': '{n} آئٹم ہٹائیں',
+  'tr.keep': 'رہنے دیں',
+  'p.card_hint': 'کارڈ کاؤنٹر کی مشین پر لیا جاتا ہے',
+  'shell.manager.title': 'مینیجر ٹولز',
+  'opt.add': 'آرڈر میں ڈالیں',
+  'opt.kitchen_note': 'کچن کیلئے نوٹ',
+  'opt.choose': '{n} چنیں',
+  'opt.up_to': '{n} تک',
+  'opt.choose_missing': '{group} میں {n} چنیں',
+  'menu.not_available': 'دستیاب نہیں',
+  'weight.after_weighing': 'قیمت تولنے کے بعد',
+  'weight.now': 'ابھی وزن لکھیں',
+  'weight.later': 'بعد میں تولیں',
+  'weight.later_note': '“وزن باقی” کے ساتھ ڈال دیا۔ بل سے پہلے کیشیئر یا مینیجر وزن لکھے گا۔',
+  'stage.sent_back': 'واپس بھیجا',
+  'order.toast.boosted': 'کچن کو جلدی کا کہہ دیا',
+  'stage.badge.removed': 'ہٹا دیا',
+  'send.sending': 'کچن کو بھیج رہے ہیں…',
+  'billing.bill.load_failed': 'بل لوڈ نہیں ہوا۔',
+  'billing.closed_empty': 'بند · کچھ بل نہیں · پیسے واپس',
+  'billing.no_printer': 'بل کا پرنٹر نہیں لگا — گاہک کو اسکرین دکھائیں',
+  'billing.total_changed': 'کل رقم {amount} ہو گئی — دیکھ کر دوبارہ بند کریں',
+  // 05 v1.0.37 §9 / §8 (QA-R2): Urdu to confirm
+  'errors.BILL_DUE_CHANGED': 'بل بدل گیا — اب {amount}۔ کچھ نہیں لیا گیا؛ رقم دیکھ کر دوبارہ لیں',
+  'p.bill_changed': 'بل بدل گیا — اب {amount}',
+  'p.split_of': 'حصہ {k} از {n}',
+  'p.split_more': 'اس بل پر {amount} اور',
+  'pad.maybe_in': 'یہ ادائیگی شاید پہلے ہی ہو چکی ہے — دوبارہ لینے سے پہلے ادائیگیاں دیکھیں',
+  'tables.toast.needs_hub': 'ہب چاہیے',
+  'billing.check_sent': 'چیک بل {printer} پر بھیج دیا',
+  'billing.print.reprint_sent': 'دوبارہ پرنٹ {printer} پر بھیج دیا',
+  'errors.INVOICE_NOT_FOUND': 'یہ انوائس نہیں ملی',
+  'contact.title': 'گاہک کا رابطہ',
+  'contact.logged': 'یہ دیکھنا درج ہوتا ہے',
+  'request.find_approver': 'انتظار — مینیجر کو ڈھونڈیں',
+  'order.takeaway': 'ٹیک اوے',
+  'order.parking': 'پارکنگ',
+  'tables.changed': 'یہ میز بدل گئی — تازہ کر دیا',
+  'alerts.screen.dine_in': 'میزیں',
+  'alerts.screen.takeaway': 'ٹیک اوے',
+  'alerts.screen.parking': 'پارکنگ',
+  'alerts.screen.cashier': 'کیش ڈیسک',
+  'alerts.screen.pass': 'پاس',
+  'alerts.screen.manager': 'مینیجر ٹولز',
+  'alerts.device.tablet': 'ٹیبلٹ',
+  'alerts.device.cashier_kiosk': 'کیشیئر کیوسک',
+  'alerts.device.phone': 'فون',
+  'alerts.live': 'لائیو',
+  'alerts.hub_offline': 'ہب بند ہے',
+  // ⚠️ 02b v1.0.32 QO-2 (owner R3-1, BUG-3): the kiosk's own screen when it boots without the hub
+  'offline_boot.title': 'ہب سے رابطہ نہیں ہو رہا',
+  'offline_boot.orders': '{n} آرڈر اس ڈیوائس پر محفوظ ہیں اور ہب واپس آنے پر بھیج دیے جائیں گے',
+  'offline_boot.orders_one': '1 آرڈر اس ڈیوائس پر محفوظ ہے اور ہب واپس آنے پر بھیج دیا جائے گا',
+  'offline_boot.none': 'اس ڈیوائس پر کچھ بھیجنے کے لیے باقی نہیں',
+  'offline_boot.signin': 'ہب کے جواب دیتے ہی سائن ان خود کھل جائے گا۔',
+  'alerts.more_new': '{n} اور نئے',
+  'alerts.open_inbox': 'اِن باکس کھولیں',
+  'alerts.signin.who': 'کون سائن اِن کر رہا ہے؟',
+  'alerts.signin.pick': 'اپنا نام دبائیں، پھر اپنا PIN۔',
+  'alerts.signin.submit': 'سائن اِن',
+  'alerts.signin.pin_for': '{name}، اپنا PIN لکھیں',
+  'alerts.signin.none': 'ابھی یہاں کوئی سائن اِن نہیں کر سکتا۔',
+  'alerts.signin.retry': 'ابھی دوبارہ کوشش کریں',
+  'alerts.signin.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش ہو رہی ہے…',
+  'alerts.signin.active': '{name} اس ڈیوائس پر سائن اِن ہے۔ لینے کیلئے اپنا PIN دوبارہ لکھیں۔',
+  'alerts.sign_out_short': 'سائن آؤٹ',
+  'answer.back': 'واپس',
+  'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
+  'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',
+  'answer.error.failed': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
+  'answer.error.busy': 'مصروف — دوبارہ کوشش کریں۔',
+  'staff.locked': 'لاک',
+  'send.token': 'ٹوکن',
+  'send.sent': 'بھیج دیا',
+  'send.done': 'ہو گیا',
+  'send.new_takeaway': 'نیا ٹیک اوے',
+  'send.not_yet': 'ابھی نہیں گیا',
+  'send.time_updated': 'وقت بدل گیا: {item} {time}',
+  'cart.empty': 'آئٹم ڈالنے کیلئے دبائیں',
+  'cart.items': '{n} آئٹم',
+  'cart.fix_first': 'پہلے {n} آئٹم ٹھیک کریں',
+  'cart.cant_send': '{n} آئٹم نہیں جا سکتا — پہلے ٹھیک کریں',
+  'cart.times_later': 'بھیجنے پر وقت طے ہوگا',
+  'cart.prob.only_left': 'صرف {n} باقی',
+  'cart.prob.station_paused': 'کچن اسٹیشن رکا ہوا ہے',
+  'cart.prob.set_to': '{n} کر دیں',
+  'day.not_started': 'دن شروع نہیں ہوا',
+  'day.start': 'دن شروع کریں',
+  'day.started': 'دن شروع ہو گیا',
+  'day.start_failed': 'دن شروع نہیں ہوا — دوبارہ کوشش کریں',
+  'day.ask_manager': 'مینیجر سے دن شروع کروائیں۔ آپ کا آرڈر محفوظ ہے۔',
+  'menu.here': '{n} یہاں',
+  'draft.back': 'آپ کا نہ بھیجا آرڈر واپس آ گیا',
+  'draft.kept_since': '{time} سے اس اسکرین پر رکھا ہے',
+  'held.title': 'اس اسکرین پر ہولڈ',
+  'held.resume': 'جاری رکھیں',
+  'held.discard': 'ختم کریں',
+  'queue.in_log': 'نہیں گیا — قطار کا لاگ دیکھیں',
+  'queue.title': 'نہیں گیا',
+  'tr.pick': 'جو ہٹانا ہے وہ چنیں',
+  // ---- end L-CLIENT-6b ----
+  // ---- ⚠️ 02b v1.0.33 QR3-3 (owner 2026-11-28 QA-R3, BUG-8): the staff screens' leftover English (PIN pad, queue and
+  // send toasts, alerts, the takeaway rail, Test alert, Devices); Urdu to confirm. Menu names stay data. ----
+  'pin.label': 'PIN',
+  'pin.digits': '{n} ہندسے',
+  'alerts.slip_late': 'تقریباً {n} منٹ دیر',
+  'pin.delete': 'مٹائیں',
+  'pin.submit': 'داخل کریں',
+  'alert.request_result.card': 'درخواست کا جواب آ گیا · {table}',
+  'alert.request_result.lock': 'درخواست کا جواب آ گیا · {table}',
+  'alert.request_result.approved': 'درخواست منظور · {table}',
+  'alert.request_result.rejected': 'درخواست رد · {table}',
+  'alert.request_result.withdrawn': 'آپ نے درخواست واپس لے لی · {table}',
+  'alert.request_result.obsolete': 'درخواست بند · {table}',
+  'alert.request_result.overridden': 'درخواست کا فیصلہ بدل دیا گیا · {table}',
+  'alert.pin_use_failed.card': 'آپ کا PIN {device} پر لکھا گیا اور جواب نہیں گیا',
+  'alert.pin_use_failed.lock': 'آپ کا PIN {device} پر استعمال ہوا',
+  'alert.approval_receipt.card': 'آپ نے درخواست کا جواب دیا · {table} · {requester}',
+  'alert.approval_receipt.lock': 'آپ نے درخواست کا جواب دیا · {table}',
+  'alert.answered_on_requester_device.card': 'آپ نے {table} کی درخواست کا جواب {device} پر دیا',
+  'alert.answered_on_requester_device.lock': 'آپ نے {device} پر درخواست کا جواب دیا',
+  'alert.no_approver.card': 'ابھی کوئی درخواست منظور نہیں کر سکتا',
+  'alert.device_waiting.card': 'ایک ڈیوائس منظوری کی منتظر ہے',
+  'alert.device_waiting.lock': 'ڈیوائس منتظر ہے',
+  'alerts.unknown.request': '{table} · درخواست · {requester}',
+  'alerts.unknown.alert': '{table} · الرٹ · {requester}',
+  'alerts.kind_fallback': 'درخواست',
+  'alerts.closed.rejected': '{name} نے {time} پر رد کیا',
+  'alerts.closed.closed': 'بند',
+  'alerts.open_elsewhere': 'اسے {screen} والی ڈیوائس پر کھولیں',
+  'shell.tab_removed': 'یہ اسکرین اس ڈیوائس سے ہٹا دی گئی',
+  'alerts.empty': 'ابھی آپ کے لیے کچھ نہیں۔',
+  'alerts.for_group': '{name} کے لیے · {n} · کوئی ڈیوائس نہیں',
+  'bind.someone': 'کوئی',
+  'alerts.signin.not_paired': 'یہ ڈیوائس ہب سے جڑی نہیں۔ پہلے جوڑیں۔',
+  'alerts.sign_out': '{name} — سائن آؤٹ',
+  'alerts.device.kds': 'کچن اسکرین',
+  'alerts.empty_sub': 'نئے الرٹ یہاں اور بینر میں آتے ہیں۔',
+  'alerts.offline_since': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔ فہرست {time} کی ہے۔',
+  'alerts.load_more': 'مزید دکھائیں',
+  'alerts.new': 'نیا',
+  'alerts.min': 'منٹ',
+  'alerts.days': '{n} دن',
+  'alerts.replaced': 'یہ صفحہ کسی اور ٹیب یا اسکرین پر کھلا ہے۔',
+  'alerts.use_here': 'یہاں استعمال کریں',
+  'alerts.no_approver_clears': 'کسی منظور کرنے والے کے سائن اِن پر ختم ہو جائے گا',
+  'alerts.closed.day_closed': 'بند: دن بند ہو گیا',
+  'alerts.closed.shift_closed': 'بند: شفٹ بند ہو گئی',
+  'test.send_to': 'کسے بھیجیں',
+  'test.point_off': 'پوائنٹ: پوائنٹ بننے کے بعد دستیاب۔',
+  'test.summary': 'ٹیسٹ الرٹ جائے گا',
+  'test.send': 'ٹیسٹ بھیجیں',
+  'test.after': 'آپ دیکھیں گے کہ یہ کب پہنچا اور کس ڈیوائس پر دیکھا گیا۔',
+  'test.title': 'ٹیسٹ الرٹ بھیجیں',
+  'test.person': 'شخص',
+  'test.team': 'ٹیم',
+  'test.device': 'ڈیوائس',
+  'test.point': 'پوائنٹ',
+  'test.direct': 'براہِ راست ماتحت',
+  'test.whole': 'پوری ٹیم',
+  'test.team_of': '{name} کی ٹیم',
+  'test.this_device': 'یہ ڈیوائس',
+  'test.person_sub': 'ان کی ڈیوائسیں، یا ان کے لیڈ کا ٹیبلٹ اگر ان کی کوئی نہیں',
+  'test.not_found': 'نہیں ملا — فہرست دوبارہ لوڈ کریں۔',
+  'test.denied': 'آپ ٹیسٹ الرٹ نہیں بھیج سکتے۔',
+  'order.dinein_hint': 'ڈائن اِن نقشے پر ٹیبل سے شروع ہوتا ہے۔',
+  'order.takeaway.sub': 'دونوں اختیاری۔ ٹوکن بھیجنے کے بعد ملتا ہے۔',
+  'order.takeaway.name': 'گاہک کا نام',
+  'order.takeaway.phone': 'فون',
+  'order.takeaway.phone_err': '10 سے 13 ہندسے لکھیں',
+  'order.takeaway.skip': 'چھوڑیں',
+  'order.takeaway.next': 'آگے',
+  'order.parking.plate': 'گاڑی کا نمبر',
+  'order.parking.plate_hint': 'ضروری · انگریزی حروف',
+  'order.parking.type': 'گاڑی کی قسم',
+  'order.parking.small': 'چھوٹی گاڑی',
+  'order.parking.sedan': 'سیڈان',
+  'order.parking.large': 'بڑی',
+  'send.not_yet_sub': 'ہب واپس آنے پر چلا جائے گا۔ ٹوکن بھیجنے کے بعد۔',
+  'send.new_parking': 'نئی پارکنگ',
+  'send.queued_sent': 'ٹیک اوے بھیج دیا',
+  'queue.sub': 'جو اس اسکرین نے بھیجنا چاہا اور ہب نے نہیں لیا۔',
+  'queue.signed_out': 'نہیں گیا: {name} سائن آؤٹ ہو گئے تھے',
+  'queue.changed': 'نہیں گیا: ٹیبل بدل چکی تھی',
+  'queue.send_again_as': '{name} کے نام سے دوبارہ بھیجیں',
+  'queue.copy': 'نئے آرڈر میں نقل کریں',
+  'queue.discard': 'ختم کریں',
+  'queue.waiting': '{n} بھیجنے کے منتظر',
+  'order.toast.sent': 'بھیج دیا',
+  'order.toast.queued': 'ابھی نہیں گیا — ہب واپس آنے پر جائے گا',
+  'order.toast.time_updated': 'وقت بدل گیا',
+  'order.toast.served': 'پیش کر دیا',
+  'order.toast.sent_back': 'واپس بھیجا · {time} پر تیار',
+  'order.toast.comp_asked': 'کمپ مانگا — منظوری کا انتظار',
+  'order.toast.refilled': 'دوبارہ بھرا · اب {n}',
+  'order.toast.all_sent': 'سب بھیج دیا',
+  'order.toast.some_not_sent': '{n} نہیں گئے — قطار کا لاگ دیکھیں',
+  'queue.reloaded': 'نہیں گیا: یہ اسکرین دوبارہ شروع ہوئی',
+  'queue.too_old': 'نہیں گیا: بہت دیر انتظار کیا',
+  'queue.refused': 'نہیں گیا: {reason}',
+  'queue.sent_card_sub': '{time} پر قطار میں لگا · ٹوکن پکاریں',
+  'queue.ok': 'ٹھیک ہے',
+  'queue.why.ITEM_SOLD_OUT': '{item} ختم ہو گیا',
+  'queue.why.ITEM_UNAVAILABLE': '{item} دستیاب نہیں',
+  'queue.why.ITEM_OUT_OF_HOURS': '{item} ابھی نہیں ملتا',
+  'queue.why.STATION_PAUSED': 'کچن کا ایک اسٹیشن رکا ہوا ہے',
+  'queue.why.BUSINESS_DAY_NOT_OPEN': 'دن شروع نہیں ہوا',
+  'queue.why.MENU_ITEM_NOT_FOUND': 'ایک آئٹم اب مینیو پر نہیں',
+  'queue.why.DEAL_NOT_FOUND': 'ایک ڈیل اب مینیو پر نہیں',
+  'queue.why.OPTION_CHOICE_INVALID': 'ایک آئٹم کے انتخاب بدل گئے',
+  'queue.why.ORDER_ITEM_ID_IN_USE': 'یہ کسی اور آرڈر سے ٹکرا گیا',
+  'queue.why.ORDER_NOT_FOUND': 'آرڈر اب کھلا نہیں',
+  'queue.why.ORDER_BILLED': 'بل پہلے ہی بند ہو چکا',
+  'queue.why.ITEM_WRONG_STAGE': 'آئٹم پیش کرنے کے لیے تیار نہیں تھا',
+  'queue.why.TABLE_NEEDS_CLEANING': 'ٹیبل صاف ہونی ہے',
+  'queue.why.TABLE_ALREADY_LOCKED': 'ٹیبل پر کوئی اور آرڈر لے رہا ہے',
+  'queue.why.TABLE_NO_ORDERS': 'ٹیبل پر کوئی آرڈر نہیں',
+  'queue.why.TABLE_HAS_OPEN_ORDERS': 'پہلے بل ادا ہونا ہے',
+  'queue.why.PERMISSION_DENIED': 'اس شخص کو اجازت نہیں',
+  'queue.why.VALIDATION_FAILED': 'آرڈر مکمل نہیں تھا',
+  'queue.why.other': 'ہب نے نہیں لیا',
+  'queue.item': 'ایک آئٹم',
+  'queue.copied': 'نقل ہو گیا',
+  'queue.copy_failed': 'نقل اس اسکرین پر نہیں رکھی جا سکی',
+  'orders.abandoned': 'چھوڑا ہوا',
+  'orders.ready': 'تیار {n}/{m}',
+  'orders.promise': 'وعدہ',
+  'orders.from_date': '{date} سے',
+  'orders.no_tap': '{n} گھنٹے سے کچن کا کوئی ٹیپ نہیں',
+  'orders.stage_gap': 'ٹیک اوے کے لیے کچن کے مرحلے ابھی نہیں آتے: لائنیں پیش / پیش نہیں دکھاتی ہیں۔',
+  'orders.served': 'پیش کر دیا',
+  'orders.not_served': 'پیش نہیں ہوا',
+  'billing.report.nav': 'رپورٹیں',
+  'devices.title': 'ڈیوائسیں',
+  'devices.group.waiting': 'منتظر',
+  'devices.group.kitchen': 'کچن',
+  'devices.group.personal': 'ذاتی',
+  'devices.group.counter': 'کاؤنٹر',
+  'devices.group.floor': 'فلور',
+  'devices.group.pass': 'پاس',
+  'devices.group.back_office': 'دفتر',
+  'devices.needs_review': 'جانچ ضروری',
+  'devices.warn.none': 'کوئی ڈیوائس ڈیوائسیں نہیں سنبھال سکتی',
+  'devices.warn.one': 'صرف ایک ڈیوائس ڈیوائسیں سنبھال سکتی ہے — ایک بیک اپ شامل کریں',
+  'devices.hw.tablet': 'ٹیبلٹ',
+  'devices.hw.cashier_kiosk': 'کیشیئر کیوسک',
+  'devices.hw.kds': 'کچن اسکرین',
+  'devices.hw.phone': 'فون',
+  'devices.hw.unknown': 'ڈیوائس',
+  'devices.everyone': 'سب',
+  'devices.approve': 'منظور کریں',
+  'devices.edit': 'بدلیں',
+  'devices.reload': 'دوبارہ لوڈ کریں',
+  'devices.empty': 'ابھی کوئی ڈیوائس نہیں',
+  'devices.load_failed': 'ڈیوائسیں لوڈ نہیں ہو سکیں۔',
+  'devices.save': 'محفوظ کریں',
+  'devices.form.code': 'ڈیوائس پر دکھایا گیا کوڈ',
+  'devices.form.code_hint': 'وہ کوڈ لکھیں جو آپ ڈیوائس پر دیکھ رہے ہیں۔',
+  'devices.form.name': 'نام',
+  'devices.form.hardware': 'ہارڈویئر',
+  'devices.form.access': 'کون سائن اِن کر سکتا ہے',
+  'devices.form.listed': 'چنے ہوئے لوگ',
+  'devices.form.people': 'لوگ',
+  'devices.form.screens': 'اسکرینیں',
+  'devices.form.point': 'پاس پوائنٹ',
+  'devices.form.station': 'اسٹیشن',
+  'devices.form.pick': 'چنیں',
+  'devices.err.generic': 'محفوظ نہیں ہوا۔ خانے دیکھ کر دوبارہ کوشش کریں۔',
+  'devices.err.network': 'ہب تک رسائی نہیں ہوئی۔ دوبارہ کوشش کریں۔',
+  'devices.err.signed_out': 'دوبارہ سائن اِن کریں۔',
+  'devices.err.DEVICE_ACCESS_SELF': 'اس ڈیوائس پر آپ کی رسائی ختم ہو جائے گی',
+  'devices.err.PAIRING_REQUEST_NOT_FOUND': 'اس کوڈ کی کوئی منتظر درخواست نہیں۔',
+  'devices.err.STATION_NOT_FOUND': 'وہ اسٹیشن اب نہیں رہا۔',
+  'devices.err.STAFF_NOT_FOUND': 'ان میں سے ایک شخص اب نہیں رہا۔',
+  'devices.err.POINT_NOT_FOUND': 'وہ پوائنٹ اب نہیں رہا۔',
+  'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
+  'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',
+  // ---- end QA-R3 ----
 };

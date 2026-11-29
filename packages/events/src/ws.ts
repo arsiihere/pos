@@ -1,6 +1,6 @@
 import { SCREEN_KEYS } from '@pos/domain';
 import { z } from 'zod';
-import { AlertCloseReasonSchema, AlertsCatchUpRow, AlertViewSchema, RequestDecisionSchema } from './alerts.js';
+import { AlertCloseReasonSchema, AlertsCatchUpPart, AlertsCatchUpRow, AlertViewSchema, RequestDecisionSchema } from './alerts.js';
 
 const Id = z.string().min(1);
 
@@ -60,6 +60,8 @@ export const WsAlertClosed = z.object({
   reason: AlertCloseReasonSchema,
   decision: RequestDecisionSchema.nullable(),
   by_name: z.string().nullable(),
+  // ⚠️ 01d v1.3.8 (owner 2026-11-28 Q10): the close's note (AlertClosed.note, e.g. due_changed), only when it has one
+  note: z.string().max(60).optional(),
 });
 export type WsAlertClosed = z.infer<typeof WsAlertClosed>;
 
@@ -86,6 +88,9 @@ export const StationPlanLine = z.object({
   // ⚠️ 03a v1.2.10 §3.5.7 PR-8 (STAB-7): on a priority line only (additive): since_ms = priority_at, minutes_late =
   // max(0, ceil((the group's estimate at now − T) / 60 000)).
   priority: LinePrioritySchema.optional(),
+  // ⚠️ 03b v1.0.18 §3.3 (owner 2026-11-28, QA BUG-25): the engine-planned ready time (the line's group target); the
+  // KDS calls a line late only after it. Additive; absent from an older hub.
+  planned_ready_ms: z.number().int().nullable().optional(),
 });
 export type StationPlanLine = z.infer<typeof StationPlanLine>;
 
@@ -129,6 +134,8 @@ export const LineDetailSchema = z.object({
   placed_by_name: z.string().nullable(),
   // ⚠️ 03b v1.0.11 §4.4 (STAB-5): the first part of a split line (02b v1.0.20 §3.2 step 4a); additive, optional
   part_of: Id.nullable().optional(),
+  // ⚠️ 03b v1.0.16 §3.10 D7 (run 3 R3-M-1): "Moved from <old point>" on a line a Pass archive moved; additive, optional
+  moved_from: z.string().optional(),
 });
 
 // 03b §6.16: details for the line ids a commit gained, per station socket set / per point (Pass) socket set.
@@ -136,9 +143,38 @@ export const WsKdsLines = z.object({ type: z.literal('kds_lines'), station_id: I
 export type WsKdsLines = z.infer<typeof WsKdsLines>;
 // ⚠️ Changed by v1.0.8 (owner 2026-11-13, Q-46): a Pass line also carries its serve group and serve mode (engine line), so the Pass
 // computes Ready / HOLD itself; `kds_lines` is unchanged.
+// ⚠️ 03b v1.0.16 §6.15, §6.16 (run 3 R3-B-1, R3-M-5): the order metadata of a Pass card, in point_view and, for an
+// order a commit changed, in `point_lines.orders`: the stable pickup time and boost state (engine memory), and on a
+// pickup card the whole-order readiness and its live station-less lines. The client replaces the order's prior metadata.
+export const PointOrderMetaSchema = z.object({
+  order_id: Id,
+  pickup_at_ms: z.number().int().nullable(),
+  boosted: z.boolean(),
+  pickup_readiness: z.object({ all_engine_lines_done: z.boolean(), station_less_hold_until: z.number().int().nullable() }).nullable(),
+  no_station_lines: z.array(z.object({ order_item_id: Id, item_name: z.string(), units: z.number().int().min(1) })),
+  // ⚠️ 03b v1.0.16 §5, §6.15 (run 3 R3-M-9): the order's R8 epoch (null without one); amber at their sum on hub time
+  bag_ready_since: z.number().int().nullable(),
+  bag_ready_window_ms: z.number().int().nullable(),
+});
+export type PointOrderMeta = z.infer<typeof PointOrderMetaSchema>;
+
+// ⚠️ 03b v1.0.16 §6.15, §6.16 (run 3 R3-M-3): a Pass card station in the `point_view` shape: the point's active default
+// stations and every station a listed line is on (routed ones too).
+export const PointStationSchema = z.object({
+  station_id: Id,
+  name: z.string(),
+  lanes: z.object({ lanes_on: z.number().int().min(1).nullable(), lane_count: z.number().int().min(1) }),
+  dark: z.boolean(),
+  screenless: z.boolean(),
+});
+export type PointStation = z.infer<typeof PointStationSchema>;
+
 export const WsPointLines = z.object({
   type: z.literal('point_lines'),
   point_id: Id,
+  // ⚠️ 03b v1.0.16 §6.16 (run 3 R3-M-3): additive; station upserts the client applies before `lines` (cards only; the
+  // takeover frames keep the effective default); absent from an older hub
+  stations: z.array(PointStationSchema).optional(),
   lines: z.array(
     LineDetailSchema.extend({
       group_id: Id,
@@ -148,8 +184,20 @@ export const WsPointLines = z.object({
       priority: LinePrioritySchema.nullable().optional(),
     }),
   ),
+  // ⚠️ 03b v1.0.16 §6.16 (R3-M-5): additive; may come with an empty `lines`; absent from an older hub
+  orders: z.array(PointOrderMetaSchema).optional(),
 });
 export type WsPointLines = z.infer<typeof WsPointLines>;
+
+// ⚠️ 03b v1.0.16 §6.16 (run 3 R3-M-1): after a routing-affecting config commit (a D7 Pass archive move), the full §6.15
+// point_view body of the socket's point, or null when its point was retired; it replaces the Pass's cards and held
+// ids, superseding frames through as_of_seq.
+export const WsPointViewRefresh = z.object({
+  type: z.literal('point_view_refresh'),
+  as_of_seq: z.number().int(),
+  view: z.record(z.string(), z.unknown()).nullable(),
+});
+export type WsPointViewRefresh = z.infer<typeof WsPointViewRefresh>;
 
 // 03b §6.14: the `kds_station` catch-up body; the takeover frame's `view` (§3.6) is the same body.
 export const KdsStationBody = z.object({
@@ -170,6 +218,8 @@ export const KdsStationBody = z.object({
       // ⚠️ 03b v1.0.13 §3.3 (STAB-6, STAB-7): the stationView line's load_id and priority; additive, absent = null
       load_id: Id.nullable().optional(),
       priority: LinePrioritySchema.nullable().optional(),
+      // ⚠️ 03b v1.0.18 §3.3 (owner 2026-11-28, QA BUG-25): the stationView line's planned_ready_ms; additive
+      planned_ready_ms: z.number().int().nullable().optional(),
     }),
   ),
   details: z.array(LineDetailSchema),
@@ -202,6 +252,9 @@ export const WsDeviceProfile = z.object({
   screens: z.array(z.enum(SCREEN_KEYS)),
   access: z.enum(['everyone', 'listed']),
   point_id: Id.nullable(),
+  // ⚠️ 01d v1.3.7 §6 batch 3 (run 3 R3-M-2): on a staff-session socket only, the session's complete `alerts` catch-up
+  // part against the refreshed profile (counter cards become locks, or back); absent on every other socket.
+  alerts: AlertsCatchUpPart.optional(),
 });
 export type WsDeviceProfile = z.infer<typeof WsDeviceProfile>;
 
@@ -236,6 +289,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsStationPlan,
   WsKdsLines,
   WsPointLines,
+  WsPointViewRefresh,
   WsStationTakeover,
   WsStationNotice,
   WsPrintedLines,

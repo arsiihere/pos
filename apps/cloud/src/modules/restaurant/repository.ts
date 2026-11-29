@@ -83,6 +83,8 @@ export interface PointRow {
   name: string;
   sort_order: number;
   archived_at: number | null;
+  // ⚠️ 01a v2.11 PT-1, PT-2: NULL = 'all'; an explicit set is stored sorted.
+  order_types: OrderType[] | null;
 }
 
 export interface ProgramRow {
@@ -113,7 +115,7 @@ type Raw<T> = { [K in keyof T]: K extends 'archived_at' ? string | null : T[K] }
 const FLOOR_COLUMNS = 'floor_id, name, sort_order, archived_at';
 const TABLE_COLUMNS = 'table_id, floor_id, zone_id, name, seats, sort_order, archived_at';
 const ZONE_COLUMNS = 'zone_id, floor_id, name, sort_order, archived_at';
-const POINT_COLUMNS = 'point_id, name, sort_order, archived_at';
+const POINT_COLUMNS = 'point_id, name, sort_order, archived_at, order_types';
 const STATION_COLUMNS =
   'station_id, name, location_label, station_type, capacity, freshness_window_ms, completion_mode, archived_at, ' +
   'point_id, policy, freeze_ms, min_slack_keep_ms, promise_padding_ms, pressure_window_ms, pressure_amber_bp, ' +
@@ -138,14 +140,19 @@ export interface BranchRow {
   status: 'pending_hub' | 'active';
   hub_last_seen_at: number | null;
   hub_synced_at: number | null;
+  business_day_end_local_ms: number;
+  takeaway_slip_on_send: boolean;
 }
 
 // §6.7b (S58): the caller's branches, by name; v1.3 (01b B19) with the hub's two times.
 export async function selectBranches(repo: TenantScopedRepository): Promise<BranchRow[]> {
   const rows = await repo.query<Omit<BranchRow, 'hub_last_seen_at' | 'hub_synced_at'> & { hub_last_seen_at: string | null; hub_synced_at: string | null }>(
-    `SELECT branch_id, name, status, hub_last_seen_at, hub_synced_at FROM branches
-      WHERE tenant_id = $1 AND branch_id = ANY($2)
-      ORDER BY name, branch_id`,
+    `SELECT b.branch_id, b.name, b.status, b.hub_last_seen_at, b.hub_synced_at,
+            b.business_day_end_local_ms, e.takeaway_slip_on_send
+       FROM branches b
+       JOIN branch_engine_settings e ON e.tenant_id = b.tenant_id AND e.branch_id = b.branch_id
+      WHERE b.tenant_id = $1 AND b.branch_id = ANY($2)
+      ORDER BY b.name, b.branch_id`,
   );
   return rows.map((row) => ({
     ...row,
@@ -564,14 +571,14 @@ export async function selectPoints(repo: TenantScopedRepository, branchId: strin
 // §6.9a: a new point of the branch; undefined when the branch is gone.
 export async function insertPoint(
   repo: TenantScopedRepository,
-  input: { branchId: string; pointId: string; name: string; sortOrder: number; now: number },
+  input: { branchId: string; pointId: string; name: string; sortOrder: number; orderTypes: OrderType[] | null; now: number },
 ): Promise<PointRow | undefined> {
   const rows = await repo.query<Raw<PointRow>>(
-    `INSERT INTO points (tenant_id, branch_id, point_id, name, sort_order, created_at, updated_at)
-     SELECT tenant_id, branch_id, $4, $5, $6, $7, $7 FROM branches
+    `INSERT INTO points (tenant_id, branch_id, point_id, name, sort_order, order_types, created_at, updated_at)
+     SELECT tenant_id, branch_id, $4, $5, $6, $8, $7, $7 FROM branches
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3
      RETURNING ${POINT_COLUMNS}`,
-    [input.branchId, input.pointId, input.name, input.sortOrder, input.now],
+    [input.branchId, input.pointId, input.name, input.sortOrder, input.now, input.orderTypes],
   );
   return rows[0] === undefined ? undefined : withArchivedAt<PointRow>(rows[0]);
 }
@@ -588,23 +595,33 @@ export async function lockPoint(repo: TenantScopedRepository, branchId: string, 
 
 export async function updatePoint(repo: TenantScopedRepository, branchId: string, point: PointRow, now: number): Promise<PointRow> {
   const rows = await repo.query<Raw<PointRow>>(
-    `UPDATE points SET name = $5, sort_order = $6, archived_at = $7, updated_at = $8
+    `UPDATE points SET name = $5, sort_order = $6, archived_at = $7, updated_at = $8, order_types = $9
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3 AND point_id = $4
       RETURNING ${POINT_COLUMNS}`,
-    [branchId, point.point_id, point.name, point.sort_order, point.archived_at, now],
+    [branchId, point.point_id, point.name, point.sort_order, point.archived_at, now, point.order_types],
   );
   return withArchivedAt<PointRow>(rows[0]!);
 }
 
-// Q-v2.1-2: the active stations naming the point (index stations_point). A plain read after the point's lock.
-export async function activeStationIdsAtPoint(repo: TenantScopedRepository, branchId: string, pointId: string): Promise<string[]> {
-  const rows = await repo.query<{ station_id: string }>(
-    `SELECT station_id FROM stations
-      WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3 AND point_id = $4 AND archived_at IS NULL
-      ORDER BY station_id`,
+// ⚠️ 01a v2.11 PT-6, D7 (run 3 R3-B-1), §6.9a: archive transitions of a branch's points are serialised before the
+// target point lock. A transaction-scoped advisory lock keyed by tenant and branch, so the S8 order (branch rows last)
+// is untouched; only archiving PATCHes take it.
+export async function lockPointArchives(repo: TenantScopedRepository, branchId: string): Promise<void> {
+  await repo.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended('point_archive:' || tenant_id || ':' || branch_id, 0)) FROM branches
+      WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
+    [branchId],
+  );
+}
+
+// D7: is another active point left in the branch besides the one being archived? (One read, before the write.)
+export async function anotherActivePoint(repo: TenantScopedRepository, branchId: string, pointId: string): Promise<boolean> {
+  const rows = await repo.query<{ found: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM points
+      WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3 AND point_id <> $4 AND archived_at IS NULL) AS found`,
     [branchId, pointId],
   );
-  return rows.map((row) => row.station_id);
+  return rows[0]!.found;
 }
 
 // §6.9: a locked station's lists, in a statement of their own: run after the lock, it sees what a write it waited for

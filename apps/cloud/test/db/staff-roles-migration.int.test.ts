@@ -216,8 +216,9 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
       'Manager:manager',
       'Order taker:order_taker',
       'Owner:owner',
+      'Pass:pass', // ⚠️ 01b v1.12 §5.1c: 0022 (same migrate run) adds the Pass role; 0005 itself creates none
     ]);
-    expect((await pool.query(`SELECT count(*)::int AS n FROM roles`)).rows).toEqual(rolesBefore.rows);
+    expect((await pool.query(`SELECT count(*)::int - 1 AS n FROM roles`)).rows).toEqual(rolesBefore.rows); // − the 0022 Pass role
     const grantsAfter = await pool.query(
       `SELECT tenant_id, role_id, permission, grant_type, approver_role_id FROM role_permissions ORDER BY role_id, permission`,
     );
@@ -239,10 +240,14 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
     );
     // Listed explicitly (not derived from the migration SQL, which would make the test circular); the test targets the
     // whole migrations dir, so the rows of 0013 (04 B-1) and 0015 (05 B-2, 01b v1.10; own test:
-    // billing-defaults-backfill.int.test.ts) both appear. The fixture's owner / manager roles already hold the new rows.
+    // billing-defaults-backfill.int.test.ts) both appear, and 0019 (01b v1.8.1 Q-23; own test:
+    // cashier-mark-served-migration.int.test.ts). The fixture's owner / manager roles already hold the new rows.
+    // ⚠️ 01b v1.13 (owner 2026-11-28 Q7): + 0024's cashier boost-order (own test: cashier-boost-order-migration.int.test.ts)
     expect(added.rows.map((row) => row.line)).toEqual([
+      'cashier:boost-order:allowed',
       'cashier:close-without-buyer-id:requires_approval',
       'cashier:manage-own-shift:allowed',
+      'cashier:mark-served:allowed',
       'cashier:move-item-to-stock:allowed',
       'cashier:open-cash-drawer:allowed',
       'cashier:record-petty-cash:allowed',
@@ -255,6 +260,10 @@ describe('[01b §5.1] cloud migration 0005_staff_roles.sql', () => {
       'order_taker:move-item-to-stock:allowed',
       'order_taker:take-payment:allowed',
       'order_taker:void-item:requires_approval',
+      // ⚠️ 01b v1.12 §5.1c: 0022 (own test: takeaway-role-grants-migration.int.test.ts) adds the Pass role's three grants
+      'pass:mark-served:allowed',
+      'pass:reprint-ticket:allowed',
+      'pass:run-pass:allowed',
     ]);
     await expect(
       pool.query(

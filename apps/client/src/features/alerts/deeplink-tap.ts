@@ -96,7 +96,11 @@ export const ARRIVAL_MS = 4_000;
 
 /** Rule 2, "cannot check": the existing text of that error ("No connection to the hub", 02b's outside-scope text, …). */
 export function checkErrorText(error: HubError): string {
-  return error.kind === 'network' ? t('answer.error.offline') : t(orderErrorKey(error));
+  if (error.kind === 'network') return t('answer.error.offline');
+  // ⚠️ 02b v1.0.29 §8 (owner 2026-11-28 QA-R2, BUG-14): order-view refuses `outside_scope` only for a takeaway / parking
+  // order (placed by someone else): the order's words, never the table map's "outside your floors"
+  if (error.kind === 'api' && error.code === 'PERMISSION_DENIED' && error.details['reason'] === 'outside_scope') return t('orders.err.outside_scope');
+  return t(orderErrorKey(error));
 }
 
 const OPENED: Record<StaffFocus['kind'], MessageKey> = {
@@ -128,7 +132,8 @@ function findPlace(href: string, focus: StaffFocus, root: ParentNode): HTMLEleme
       return tablePlace(route.table_id, route.seating_id, root); // dl cp5: the tile or the sheet header, per device (§3.13.5)
     }
     case 'order':
-      return q(`[data-order="${cssId(focus.order_id)}"]`);
+      // ⚠️ 03b v1.0.17 §3.4: an addition is on its token's Pass card (`data-orders`)
+      return q(`[data-order="${cssId(focus.order_id)}"], article.pc[data-orders~="${cssId(focus.order_id)}"]`);
     case 'line':
       return q(`[data-line="${cssId(focus.order_item_id)}"]`);
     case 'late':
@@ -207,7 +212,7 @@ export function glowOnArrival(href: string, focus: StaffFocus, label: string, op
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ['data-table', 'data-seating', 'data-order', 'data-line', 'data-alerts', 'data-zone-item', 'data-alert', 'aria-expanded'],
+          attributeFilter: ['data-table', 'data-seating', 'data-order', 'data-orders', 'data-line', 'data-alerts', 'data-zone-item', 'data-alert', 'aria-expanded'],
         });
       });
     const onHash = () => {

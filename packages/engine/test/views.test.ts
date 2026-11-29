@@ -290,6 +290,16 @@ describe('@pos/engine pressure bands (§3.10, D20)', () => {
 });
 
 describe('@pos/engine READY and hold at pass (§3.4, §3 #9, §6.1i)', () => {
+  it('[03a #191] boosting a pickup keeps a waiting drink in whole-order readiness', () => {
+    const k = new Kitchen([SLOT(2)]);
+    k.submit('O1', [{ id: 'food', cook: M }, { id: 'drink', cook: M, mode: 'immediate' }], T0, { pickup: at(60) });
+    k.apply([orderEv('OrderBoosted', 'O1', { order_id: 'O1' }, at(1)), fireEv('S1', ['food', 'drink'], at(1)),
+      startEv('O1', 'food', at(1)), doneEv('O1', 'food', at(2))]);
+    expect(groupReadiness(k.state, 'O1', at(2)).flatMap(g => g.waiting)).toEqual(['drink']);
+    k.apply([startEv('O1', 'drink', at(2)), doneEv('O1', 'drink', at(3))]);
+    expect(groupReadiness(k.state, 'O1', at(3)).flatMap(g => g.waiting)).toEqual([]);
+  });
+
   it('[03a #50] READY = every sync line done; hold for a done line with an undone sibling, immediate lines never held', () => {
     const k = new Kitchen([SLOT(4)]);
     k.submit('O1', [{ id: 'A', cook: 5 * M }, { id: 'B', cook: 10 * M }, { id: 'I', cook: M, mode: 'immediate' }], T0);
@@ -390,7 +400,7 @@ describe('@pos/engine stationView / stationPlan (§6.1h, §3.6.3, D16, D17)', ()
     expect(Object.keys(plan).sort()).toEqual(['lines', 'station_id']);
     expect(ids(plan.lines)).toEqual(['C', 'D', 'E', 'F']);
     expect(plan.lines.map((l) => l.frozen)).toEqual([true, true, false, false]);
-    expect(plan.lines[0]).toEqual({ order_item_id: 'C', order_id: 'O4', fire_ms: at(10), deadline_ms: k.state.lines.C!.deadline_ms, mark: null, frozen: true, load_id: null }); // ⚠️ 03b v1.0.13 §3.3 (STAB-6): + load_id (null on a slot line)
+    expect(plan.lines[0]).toEqual({ order_item_id: 'C', order_id: 'O4', fire_ms: at(10), deadline_ms: k.state.lines.C!.deadline_ms, mark: null, frozen: true, load_id: null, planned_ready_ms: k.state.orders.O4!.groups[k.state.lines.C!.group_id]!.target_land_ms }); // ⚠️ 03b v1.0.13 §3.3 (STAB-6): + load_id (null on a slot line); ⚠️ 03b v1.0.18 (owner 2026-11-28, BUG-25): + planned_ready_ms = the group's T
     expect(stationPlan(k.state, 'NOPE', T0)).toEqual({ station_id: 'NOPE', lines: [] });
     // Same reading as the view.
     const view = stationView(k.state, 'S1', at(8));
@@ -530,6 +540,21 @@ describe('@pos/engine pullEarly (§6.1k, D16 Give me more)', () => {
     expect(ids(stationView(s, 'S1', at(20)).now)).toEqual(['A']);
     expect(liveInterval(s, 'A', at(20))).toEqual({ start: at(20), end: at(25) });
     expect(strip(buildEngineState(k.log))).toEqual(strip(s));
+  });
+
+  // ⚠️ 03b v1.0.22 §3.2, §6.4 P4-3 (owner 2026-11-29 QA-R4): "a boosted line is always pullable first"
+  it('[03b v1.0.22 P4-3] a boosted order\'s line is pulled first, outside max_early_ms and over another line\'s booking', () => {
+    const k = held(0);
+    expect(pullEarly(k.state, 'S1', 1, at(1))).toBeNull(); // plain lines with max_early 0: nothing
+    k.apply([orderEv('OrderBoosted', 'O2', { order_id: 'O2' }, at(1))]);
+    const b = k.state.lines.B!;
+    expect(b.fired_at).toBeNull();
+    const draft = pullEarly(k.state, 'S1', 1, at(1));
+    expect(draft!.payload.order_item_ids).toEqual(['B']);
+    // with room for two, the boosted line still comes first and A does not join (its early window is 0)
+    expect(pullEarly(k.state, 'S1', 5, at(1))!.payload.order_item_ids).toEqual(['B']);
+    const s = k.apply([fromDraft(draft!, at(1))]);
+    expect(s.lines.B).toMatchObject({ fired_at: at(1), mark: 'pulled' });
   });
 
   it('[03a #33] max_early_ms 0: never pulled before its fire; a due line is the tick\'s, not a pull', () => {
@@ -775,5 +800,34 @@ describe('@pos/engine lateStartShift (§3.3, §6.1l, F §4.7 D42)', () => {
     expect(s.stations.F!.loads[load]!.booked).toMatchObject({ start: at(8), end: at(13) });
     expect(s.stations.F!.loads[load]!.fire_ms).toBe(at(8));
     expect(maxUnits(s, 'F', at(3))).toBe(4);
+  });
+});
+
+// ---- 02b-tk L-CLOSE-2: 03a v1.2.11 test 191 open clauses (To 03b #12, M-3) -----------------------------------------
+
+describe('@pos/engine [03a #191] whole-order readiness of a pickup order', () => {
+  it('a drinks-only pickup order is not READY at submit, READY only once the drink is done; its group\'s hold is false; with no pickup the immediate drink holds nothing', () => {
+    const k = new Kitchen([SLOT(2)]);
+    k.submit('O1', [{ id: 'drink', cook: M, mode: 'immediate' }], T0, { pickup: at(60) });
+    const ready = (s: EngineState, t: number) => groupReadiness(s, 'O1', t);
+    expect(ready(k.state, T0).flatMap((g) => g.waiting)).toEqual(['drink']);
+    for (const g of ready(k.state, T0)) expect(g.hold).toBe(false);
+    k.apply([fireEv('S1', ['drink'], at(58)), startEv('O1', 'drink', at(58))]);
+    expect(ready(k.state, at(58)).flatMap((g) => g.waiting)).toEqual(['drink']);
+    k.apply([doneEv('O1', 'drink', at(59))]);
+    expect(ready(k.state, at(59)).flatMap((g) => g.waiting)).toEqual([]);
+    // control: the same order without a pickup
+    const c = new Kitchen([SLOT(2)]);
+    c.submit('O1', [{ id: 'drink', cook: M, mode: 'immediate' }], T0);
+    expect(groupReadiness(c.state, 'O1', T0).flatMap((g) => g.waiting)).toEqual([]);
+  });
+
+  it('a mixed pickup order, not boosted: the food done, the held drink still waits; READY when the drink is done', () => {
+    const k = new Kitchen([SLOT(2)]);
+    k.submit('O1', [{ id: 'food', cook: M }, { id: 'drink', cook: M, mode: 'immediate' }], T0, { pickup: at(60) });
+    k.apply([fireEv('S1', ['food', 'drink'], at(58)), startEv('O1', 'food', at(58)), doneEv('O1', 'food', at(59))]);
+    expect(groupReadiness(k.state, 'O1', at(59)).flatMap((g) => g.waiting)).toEqual(['drink']);
+    k.apply([startEv('O1', 'drink', at(59)), doneEv('O1', 'drink', at(60))]);
+    expect(groupReadiness(k.state, 'O1', at(60)).flatMap((g) => g.waiting)).toEqual([]);
   });
 });

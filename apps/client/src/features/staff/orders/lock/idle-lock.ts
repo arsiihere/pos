@@ -23,6 +23,11 @@ export interface IdleLockOptions {
   lastTapAt?: number;
   /** default true; false = nothing runs (no check, no timer) until `start()` (a React effect starts it, StrictMode) */
   autoStart?: boolean;
+  /**
+   * ⚠️ 03b v1.0.22 §3.4a, 01b v1.15 §6.3a (owner 2026-11-29 QA-R4, R4-1): true while the Pass shows an open bag — the
+   * lock never closes then, and each check moves the idle start to now; the hub holds the session the same way.
+   */
+  held?: () => boolean;
 }
 
 export interface DeviceIdleLock extends IdleLock {
@@ -32,6 +37,10 @@ export interface DeviceIdleLock extends IdleLock {
   start(): void;
   /** stops it for good: no timer, no lock, every tap passes */
   dispose(): void;
+  /** 02b-TK A2 item 1 (frame PersonMenu "Lock screen"): lock now, before the TTL (once started) */
+  lockNow(): void;
+  /** ⚠️ R4-1: the hold changed — released, the idle time counts from now */
+  holdChanged(): void;
 }
 
 const browserTimers: IdleTimers = {
@@ -48,7 +57,15 @@ export function createIdleLock(o: IdleLockOptions): DeviceIdleLock {
   let started = false;
   let timer: unknown = null;
 
-  const expired = () => o.ttlMs <= 0 || o.now() - last >= o.ttlMs;
+  const expired = () => {
+    if (!(o.ttlMs <= 0 || o.now() - last >= o.ttlMs)) return false;
+    // R4-1: held — the idle time starts again now
+    if (o.held?.() === true) {
+      last = o.now();
+      return false;
+    }
+    return true;
+  };
   const clear = () => {
     if (timer !== null) timers.clearTimeout(timer);
     timer = null;
@@ -102,6 +119,14 @@ export function createIdleLock(o: IdleLockOptions): DeviceIdleLock {
     dispose() {
       disposed = true;
       clear();
+    },
+    lockNow() {
+      if (started) lock();
+    },
+    holdChanged() {
+      if (disposed || isLocked) return;
+      last = Math.max(last, o.now());
+      if (started) schedule();
     },
   };
 }

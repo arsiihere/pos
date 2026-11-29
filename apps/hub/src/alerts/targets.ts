@@ -1,5 +1,5 @@
-import { DomainError, type DeviceType, type Permission } from '@pos/domain';
-import type { AlertRaisedPayloadV5, AlertTarget } from '@pos/events';
+import { DomainError, type DeviceType, type Permission, type ScreenKey } from '@pos/domain';
+import type { AlertRaisedPayloadV6, AlertTarget } from '@pos/events';
 import { deviceProfile } from '../auth/device-profile.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 import type { WriterTx } from '../engine-host/writer.js';
@@ -15,9 +15,9 @@ import { cachedPrepare } from './statements.js';
 
 /**
  * §3.2 `request`, as stored (`alerts.request_json` = the AlertRaised payload's request part). ⚠️ Changed by 05
- * (row D-1; G-16): the v5 part, whose `right_mode` may be `holders` (`base_permission` = the holders permission).
+ * (row D-1; G-16): the v5 part, whose `right_mode` may be `holders` (`base_permission` = the holders permission); 01d v1.3.7 §5.4: v6.
  */
-export type AlertRequestPart = NonNullable<AlertRaisedPayloadV5['request']>;
+export type AlertRequestPart = NonNullable<AlertRaisedPayloadV6['request']>;
 
 /** The `alerts` row fields that resolution needs, parsed (task 18 reads it; the tick selects it). */
 export interface AlertRow {
@@ -241,6 +241,7 @@ export function batchReads(
       const step = kind.steps[index];
       if (step === undefined) continue;
       for (const { target } of stepTargets(step, alert)) {
+        if (target.kind === 'screen_devices') continue; // memory over read (5) and the profile map, no resolver
         targets.push(target);
         if (kind.lead_fallback && zone && target.kind === 'table_team') targets.push({ kind: 'zone_order_taker', table_id: target.table_id });
       }
@@ -329,10 +330,27 @@ export function resolveTargets(tx: WriterTx, targets: readonly AlertTarget[]): M
 
 // ------------------------------------------------------------------------------------------ step targets
 
-/** §3.4 / §3.5: the concrete targets of a step for an alert (`raised_target`, step kinds, `from_value`). */
-export function stepTargets(step: StepDef, alert: Pick<AlertRow, 'target' | 'values'>): Array<{ target: AlertTarget; set: RecipientSet }> {
+/**
+ * 01d v1.3.7 §3.4 (03b v1.0.16 D-7): the concrete `screen_devices` target of a step: the gated screen, read from the
+ * alert's stored values (fixed at raise); `null` (the value absent) reaches nobody.
+ */
+export interface ScreenDevicesTarget {
+  kind: 'screen_devices';
+  screen: ScreenKey | null;
+}
+
+/** A concrete step target: a §3.4 target, or the step-only `screen_devices` target. */
+export type StepTargetValue = AlertTarget | ScreenDevicesTarget;
+
+/** §3.4 / §3.5: the concrete targets of a step for an alert (`raised_target`, step kinds, `from_value`, `screen_devices`). */
+export function stepTargets(step: StepDef, alert: Pick<AlertRow, 'target' | 'values'>): Array<{ target: StepTargetValue; set: RecipientSet }> {
   return step.to.map(({ target, set }) => {
     if (target === 'raised_target') return { target: alert.target, set };
+    if (target.kind === 'screen_devices') {
+      // the gate is optional by the startup check: absent (or not a string) → nobody, never an error
+      const value = alert.values[target.screen_from_value];
+      return { target: { kind: 'screen_devices', screen: typeof value === 'string' ? (value as ScreenKey) : null }, set };
+    }
     if (!('from_value' in target)) return { target, set };
     const value = alert.values[target.from_value];
     if (typeof value !== 'string' || value === '') {
@@ -369,15 +387,21 @@ export function resolveStep(step: StepDef, alert: AlertRow, reads: BatchReads, d
   // 01d D-3: `skip_requester` leaves the requester out of every set (answerer entries always skip him, §3.3 rule 5)
   const skipRequester = kindOf(alert.kind)?.skip_requester === true;
   const namedToSelf = alert.request?.right_mode === 'named' && alert.request.receiver_staff_id === alert.requester_staff_id;
+  const kindDef = kindOf(alert.kind);
   for (const { target, set } of stepTargets(step, alert)) {
     const found = resolveTarget(target, alert, reads, directory);
+    // ⚠️ 03b v1.0.16 §6.21 (run 3 verify): a device the kind excludes for this alert gets no row (a local copy: `found`
+    // may be a resolver result shared by other alerts of the batch)
+    const deviceIds = found.device_ids.filter((id) => deviceAllowed(kindDef, alert.values, id));
     for (const staffId of found.staff_ids) {
+      // ⚠️ 01d v1.3.9 §3.4 (QA-R2): a person the kind excludes for this alert gets no row
+      if (!staffAllowed(kindDef, alert.values, staffId, directory)) continue;
       // ⚠️ Changed by 05a (row D-2), 05a §3.9 rule 1 (a): a `named` request whose receiver is its requester (the
       // downgraded raise, "Confirm on your phone") keeps the requester as its one answerer
       if ((set === 'answerer' || skipRequester) && staffId === alert.requester_staff_id && !namedToSelf) continue;
       add(people, staffId, { staff_id: staffId, device_id: null, set });
     }
-    for (const deviceId of found.device_ids) add(devices, deviceId, { staff_id: null, device_id: deviceId, set });
+    for (const deviceId of deviceIds) add(devices, deviceId, { staff_id: null, device_id: deviceId, set });
     // §3.4.2 / D-1 (c): keep the table holder's origin (`owner_staff_id`), read before the presence filter.
     if (target.kind !== 'table_team') continue;
     const owner = resolved(target, reads).owner_staff_id;
@@ -393,7 +417,7 @@ export function resolveStep(step: StepDef, alert: AlertRow, reads: BatchReads, d
   return out;
 }
 
-function resolveTarget(target: AlertTarget, alert: AlertRow, reads: BatchReads, directory: StaffDirectory): ResolvedTarget {
+function resolveTarget(target: StepTargetValue, alert: AlertRow, reads: BatchReads, directory: StaffDirectory): ResolvedTarget {
   const present = (ids: string[]): string[] => ids.filter((id) => isPresent(reads, id));
   const staff = (staff_ids: string[]): ResolvedTarget => ({ staff_ids, device_ids: [] });
   switch (target.kind) {
@@ -438,7 +462,19 @@ function resolveTarget(target: AlertTarget, alert: AlertRow, reads: BatchReads, 
     case 'point':
     case 'zone_order_taker':
       return resolved(target, reads);
+    case 'screen_devices': {
+      // 01d v1.3.7 §3.4: every unrevoked device (read (5)) whose current 05a profile screens include the gated screen
+      // (memory; a `needs_review` profile counts, m-11); devices only, never presence-filtered; 0 statements added.
+      const screen = target.screen;
+      if (screen === null) return { staff_ids: [], device_ids: [] };
+      return { staff_ids: [], device_ids: reads.devices.filter((d) => showsScreen(d.device_id, screen)).map((d) => d.device_id) };
+    }
   }
+}
+
+/** 01d v1.3.7 §3.4 / §3.5: the device's current 05a profile shows `screen` (memory, 0 statements; no profile → false). */
+export function showsScreen(deviceId: string, screen: string): boolean {
+  return deviceProfile(deviceId)?.screens.includes(screen as ScreenKey) === true;
 }
 
 function activePointIds(): ReadonlySet<string> {
@@ -569,6 +605,47 @@ export function isPresent(reads: BatchReads, staffId: string): boolean {
  */
 export function listedDevicesOnly(kind: Pick<AlertKind, 'kind' | 'request'>): boolean {
   return kind.request?.needs_pin === 'always' || kind.kind === 'device_waiting';
+}
+
+/**
+ * ⚠️ 03b v1.0.16 §6.21 (run 3 verify): the one guard around a kind's `excludesDevice` (alerts/kinds.ts): may this alert
+ * reach `deviceId`? Memory only; a throw counts as allowed (the hook never stops delivery elsewhere).
+ */
+export function deviceAllowed(kind: Pick<AlertKind, 'excludesDevice'> | undefined, values: Record<string, unknown>, deviceId: string): boolean {
+  if (kind?.excludesDevice === undefined) return true;
+  try {
+    return !kind.excludesDevice(values, deviceId);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * ⚠️ 01d v1.3.9 §3.4 (owner 2026-11-28 QA-R2): the one guard around a kind's `excludesStaff`: may this alert reach
+ * `staffId`? Memory only; a throw counts as allowed.
+ */
+export function staffAllowed(
+  kind: Pick<AlertKind, 'excludesStaff'> | undefined,
+  values: Record<string, unknown>,
+  staffId: string,
+  directory: StaffDirectory,
+): boolean {
+  if (kind?.excludesStaff === undefined) return true;
+  try {
+    return !kind.excludesStaff(values, staffId, directory);
+  } catch {
+    return true;
+  }
+}
+
+/** The stored `values_json` of an alert row as a record ({} when unreadable). */
+export function valuesOf(valuesJson: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(valuesJson) as unknown;
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }
 
 /**

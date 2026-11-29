@@ -1,14 +1,15 @@
-import { Fragment, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { CALL_KIND, CallCard } from '../staff/tables/cards/CallCard';
 import { HANDOVER_KIND, pendingHandovers } from '../staff/tables/cards/pending-handovers';
 import { forceMoveNotice, handoverCards } from '../staff/tables/cards/ResultBanner';
 import { ShellContext } from '../staff/shell/hooks';
+import { tokenBookOf, type TokenBook } from '../staff/orders/takeaway/book';
 import type { AlertRow } from './store';
 import { FromLine, Ico, Tags, WaitRing, detailLine, tableOf, toneOf } from './ui';
 import { handoverDetailsText, titleText } from './labels';
-import { escalatedWho03b } from './labels-03b';
+import { counterReady03b, escalatedWho03b } from './labels-03b';
 
 // 01d §8.1 B01 (frames BannerUrgent, BannerStack, BannerResult, BannerKiosk, BannerPhone, BannerPortrait, DQ1, DQ3):
 // floating cards at the top-end under the top bar, at most 2 (newest on top), then the maroon "{n} more new ·
@@ -23,11 +24,76 @@ import { escalatedWho03b } from './labels-03b';
 
 export const MAX_BANNERS = 2;
 
+const SLIP_KIND = 'slip_warning';
+const NO_BOOK = { subscribe: () => () => {}, version: () => 0 };
+
+/**
+ * ⚠️ 02b v1.0.33 QR3-5 (owner 2026-11-28 QA-R3, UX): a "Running late" banner names the order, how late and what — its
+ * table, or for a takeaway (no table) its token from this device's book by the alert's order target ("#57"); then
+ * "about N min late" and the late items ("Naan ×2 · Chicken Karahi ×1") from the card's `details`. Null for other kinds.
+ */
+export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): { label: string | null; det: string | null } | null {
+  if (row.kind !== SLIP_KIND) return null;
+  const order_id = row.target?.type === 'order' ? row.target.order_id : null;
+  const token = order_id === null || book === null ? null : (book.get(order_id)?.token ?? null);
+  const d = row.card?.details ?? null;
+  const parts: string[] = [];
+  if (d?.minutes_late != null && d.minutes_late > 0) parts.push(fill(t('alerts.slip_late'), { n: String(d.minutes_late) }));
+  // ⚠️ 02b v1.0.34 QR4-7 (owner 2026-11-29 QA-R4, UX-8): grouped by name, the count first — "4× Naan"
+  if (d?.lines != null && d.lines.length > 0) {
+    const byName = new Map<string, number>();
+    for (const l of d.lines) byName.set(l.name, (byName.get(l.name) ?? 0) + l.quantity);
+    parts.push([...byName].map(([name, n]) => `${n}× ${name}`).join(' · '));
+  }
+  return { label: token === null ? null : `#${token}`, det: parts.length === 0 ? null : parts.join(' · ') };
+}
+
+/**
+ * ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): on the takeaway screen the stack never covers the menu tiles —
+ * while it shows, the menu leaves room under its tiles as deep as the stack reaches into it (its box measured on every
+ * render and resize), so the tile area ends above the stack.
+ */
+function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, count: number): void {
+  useLayoutEffect(() => {
+    const menu = document.querySelector<HTMLElement>('.osc--tk .menu');
+    if (menu === null) return;
+    // measured without the room it set itself (a menu that grows with its padding would otherwise feed back), and
+    // written only when the room changes, so it never re-lays the screen out on its own
+    const fit = () => {
+      const el = stack.current;
+      const set = parseFloat(menu.style.paddingBottom || '0') || 0;
+      let want = 0;
+      if (on && el !== null && el.childElementCount > 0) {
+        const a = el.getBoundingClientRect();
+        const b = menu.getBoundingClientRect();
+        const across = a.left < b.right && a.right > b.left;
+        const into = b.bottom - set - a.top;
+        if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
+      }
+      if (Math.abs(want - set) > 1) menu.style.paddingBottom = want === 0 ? '' : `${want}px`;
+    };
+    fit();
+    // follows the stack's and the menu's sizes (a banner in or out, a resize); not every render (the clock ticks)
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    if (ro !== null) {
+      if (stack.current !== null) ro.observe(stack.current);
+      ro.observe(menu);
+    }
+    window.addEventListener('resize', fit);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', fit);
+      menu.style.paddingBottom = '';
+    };
+  }, [on, stack, count]);
+}
+
 export function Banners({
   banners,
   nowMs,
   lockOnly,
   variant = 'side',
+  counterScreens = [],
   onOpen,
   onOpenInbox,
 }: {
@@ -36,12 +102,20 @@ export function Banners({
   /** F01: lock text only (an always-on screen, or nobody signed in) */
   lockOnly: boolean;
   variant?: 'side' | 'wide' | 'phone';
+  /** 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.5 R8): the device profile's screens; `takeaway` / `parking` = a counter */
+  counterScreens?: readonly string[];
   onOpen: (row: AlertRow) => void;
   onOpenInbox: () => void;
 }) {
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  useMenuRoom(stackRef, variant !== 'phone' && !lockOnly, banners.length);
   useSyncExternalStore(pendingHandovers.subscribe, pendingHandovers.version);
   useSyncExternalStore(forceMoveNotice.subscribe, forceMoveNotice.get);
-  const staffShell = useContext(ShellContext) !== null;
+  const shell = useContext(ShellContext);
+  const staffShell = shell !== null;
+  // ⚠️ 02b v1.0.33 QR3-5: the token of a takeaway "Running late" banner (the page's one book per live bus)
+  const book = shell?.live != null ? tokenBookOf(shell.live) : null;
+  useSyncExternalStore((book ?? NO_BOOK).subscribe, (book ?? NO_BOOK).version);
   const results = banners
     .filter((b) => b.kind === 'request_result')
     .map((b) => `${b.alert_id}\u0000${(b.card ?? b.lock).table_code ?? ''}\u0000${b.raised_at}`)
@@ -52,7 +126,12 @@ export function Banners({
       void pendingHandovers.resultSeen(id!, code === '' || code === undefined ? null : code, at === undefined ? null : Number(at));
     }
   }, [results]);
-  const listed = banners.filter((b) => !(b.kind === 'request_result' && pendingHandovers.isHandoverResult(b.alert_id)));
+  const shown = banners.filter((b) => !(b.kind === 'request_result' && pendingHandovers.isHandoverResult(b.alert_id)));
+  // ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): one Running late banner at a time (the first in the store's
+  // order, the newest); the others wait in the Inbox and count into "{n} more new"
+  const firstSlip = shown.find((b) => b.kind === SLIP_KIND);
+  const listed = shown.filter((b) => b.kind !== SLIP_KIND || b === firstSlip);
+  const slipsHidden = shown.length - listed.length;
   const cards = staffShell && !lockOnly ? handoverCards() : [];
   if (listed.length === 0 && cards.length === 0) return null;
   // 01d §8.1 B01 (DQ3): the store's order is the banner order (newest on top; a reminder or escalation moves a row
@@ -86,32 +165,42 @@ export function Banners({
   }
   for (const c of left) visible.push({ key: c.key, node: c.node });
   // only rows the Inbox lists count into "{n} more new" (displaced and later rows); a hidden handover card waits
-  const more = listed.length - rows.length;
+  const more = listed.length - rows.length + slipsHidden;
 
   const rowNode = (b: AlertRow): ReactNode => {
     const row = lockOnly ? { ...b, card: undefined } : b;
     if (row.kind === CALL_KIND) return <CallCard key={b.alert_id} row={row} onOpen={() => onOpen(b)} />;
     const tone = toneOf(row);
-    const table = tableOf(row);
-    const det = row.kind === HANDOVER_KIND ? handoverDetailsText(row.card?.details) : detailLine(row.card, true);
+    const slip = lockOnly ? null : slipFacts(row, book);
+    const table = tableOf(row) ?? slip?.label ?? null;
+    const det = row.kind === HANDOVER_KIND ? handoverDetailsText(row.card?.details) : slip !== null ? (slip.det === null ? null : <bdi>{slip.det}</bdi>) : detailLine(row.card, true);
     // 01d v1.3 §3.13.7: the zone banner's special navigate('/zones') is replaced by the general tap rule (onOpen),
     // which lands on its row (#/zones?focus=item:…)
     const open = () => onOpen(b);
     const who03b = escalatedWho03b(row, nowMs);
+    // 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.5 R8): the order-level counter Ready on a counter device; amber from 1×
+    const counter = counterReady03b(row, counterScreens, nowMs);
+    const cls = counter === null ? `abn c-${tone}` : `abn abn--counter c-${counter.late ? 'warn' : tone}`;
     return (
-      <div key={b.alert_id} className={`abn c-${tone}${row.family === 'info' ? ' abn--info' : ''}`} role="alert" data-alert={b.alert_id}>
+      <div key={b.alert_id} className={`${cls}${row.family === 'info' ? ' abn--info' : ''}`} role="alert" data-alert={b.alert_id}>
         <WaitRing row={row} nowMs={nowMs} size={56} />
         <div className="ac__body">
           <Tags row={row} />
           <div className="ac__title">
             {table !== null && <span className="tcode tcode--sm">{table}</span>}
-            <b>{titleText(row)}</b>
+            <b>{counter?.title ?? titleText(row)}</b>
           </div>
           {/* IR-22 (frame PassEscalated): an escalated Ready's who line reads "Pass · nobody came for 2 min" */}
-          {who03b === null ? <FromLine row={row} utcOffsetMs={0} time={false} /> : <div className="ac__who">{who03b}</div>}
+          {counter?.line != null ? (
+            <div className="ac__who">{counter.line}</div>
+          ) : who03b === null || counter !== null ? (
+            <FromLine row={row} utcOffsetMs={0} time={false} />
+          ) : (
+            <div className="ac__who">{who03b}</div>
+          )}
           {det !== null && <div className="ac__det">{det}</div>}
         </div>
-        <button type="button" className={`btn btn--tone c-${tone}`} onClick={open}>
+        <button type="button" className={`btn btn--tone c-${counter?.late === true ? 'warn' : tone}`} onClick={open}>
           {t('alerts.open')}
           <Ico name="chev" />
         </button>
@@ -120,7 +209,7 @@ export function Banners({
   };
 
   return (
-    <div className={`abns${variant === 'side' ? '' : ` abns--${variant}`}`}>
+    <div ref={stackRef} className={`abns${variant === 'side' ? '' : ` abns--${variant}`}`}>
       {visible.map((i) => (i.row !== undefined ? rowNode(i.row) : <Fragment key={i.key}>{i.node}</Fragment>))}
       {more > 0 && (
         <div className="abn__more">

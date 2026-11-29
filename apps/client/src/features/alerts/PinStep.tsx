@@ -1,5 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import { PIN_MIN, type HubLink, type PinPad } from './answer';
 import { CloseX, Ico, Msg, type IconName } from './ui';
 
@@ -24,6 +25,7 @@ export function PinKeys({
   onSubmit,
   error,
   narrow = false,
+  guardMs = 0,
 }: {
   length: number;
   disabled: boolean;
@@ -33,7 +35,14 @@ export function PinKeys({
   onSubmit: () => void;
   error: PinError | null;
   narrow?: boolean;
+  /**
+   * ⚠️ 01d v1.3.9 §8.1 (owner 2026-11-28 QA-R2, BUG-13): pointer taps (`detail > 0`) this soon after the pad opened
+   * are ignored — the second tap of a double-tap on Approve lands on a key. Keyboard digits always count.
+   */
+  guardMs?: number;
 }) {
+  const openedAt = useRef(performance.now());
+  const ghost = (e: MouseEvent<HTMLButtonElement>): boolean => guardMs > 0 && e.detail > 0 && performance.now() - openedAt.current < guardMs;
   const onKey = (e: KeyboardEvent) => {
     if (disabled) return;
     if (/^\d$/.test(e.key)) onDigit(e.key);
@@ -48,9 +57,18 @@ export function PinKeys({
   useEffect(() => {
     keysRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
   }, []);
+  // BUG-19: while the pad is off (an answer awaited, a lockout) its buttons are disabled and the browser drops the
+  // focus to <body>, where the pad's key handler never hears the digits: when the pad is on again and the focus is
+  // nowhere (body, or still a disabled button), it moves back into the pad
+  useEffect(() => {
+    if (disabled) return;
+    const at = document.activeElement;
+    const lost = at === null || at === document.body || (at instanceof HTMLButtonElement && at.disabled);
+    if (lost) keysRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
+  }, [disabled]);
   return (
     <>
-      <div className={`pin__dots${!disabled && error?.tone === 'danger' && length === 0 ? ' err' : ''}`} aria-label={`${length} digits`} role="status">
+      <div className={`pin__dots${!disabled && error?.tone === 'danger' && length === 0 ? ' err' : ''}`} aria-label={fill(t('pin.digits'), { n: String(length) })} role="status">
         {Array.from({ length: dots }, (_, i) => (
           <i key={i} className={i < length ? 'f' : ''} />
         ))}
@@ -63,14 +81,14 @@ export function PinKeys({
       )}
       <div ref={keysRef} className={`pin__keys${disabled ? ' off' : ''}${narrow ? ' pin__keys--96' : ''}`} onKeyDown={onKey}>
         {DIGITS.map((d) => (
-          <button key={d} type="button" className="btn" disabled={disabled} onClick={() => onDigit(d)}>
+          <button key={d} type="button" className="btn" disabled={disabled} onClick={(e) => !ghost(e) && onDigit(d)}>
             {d}
           </button>
         ))}
-        <button type="button" className="btn btn--fn" disabled={disabled} onClick={onBack}>
+        <button type="button" className="btn btn--fn" disabled={disabled} onClick={(e) => !ghost(e) && onBack()}>
           {t('pin.delete')}
         </button>
-        <button type="button" className="btn" disabled={disabled} onClick={() => onDigit('0')}>
+        <button type="button" className="btn" disabled={disabled} onClick={(e) => !ghost(e) && onDigit('0')}>
           0
         </button>
         <button type="button" className="btn btn--primary" disabled={disabled || length < PIN_MIN} onClick={onSubmit}>
@@ -137,6 +155,7 @@ export function PinStep({
           onBack={() => pad.back()}
           onSubmit={onSubmit}
           error={offline ? null : error}
+          guardMs={400}
         />
         {help !== null && <p className="pin__help">{help}</p>}
       </div>

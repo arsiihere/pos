@@ -70,6 +70,33 @@ describe('[02b §8 Ordering screen] eta preview', () => {
     expect(h.preview.state()).toEqual({ kind: 'none' });
   });
 
+  it('[02b v1.0.26 CT-2, test 96; owner 2026-11-28 QA BUG-6] re-asks on the tiles\' station-load frames and every 30 s while the cart has a line; nothing for an empty cart', async () => {
+    const h = harness();
+    h.preview.set(draft(1));
+    await h.advance(250);
+    expect(h.calls).toHaveLength(1);
+    for (const type of ['OrderPlaced', 'FireDispatched', 'ItemStarted', 'ItemDone', 'OrderBoosted']) {
+      h.live.frame(ev(h.calls.length + 10, type));
+      await h.advance(250);
+    }
+    expect(h.calls).toHaveLength(6);
+    // no frame for 30 s → one more ask, then every 30 s
+    await h.advance(29_999);
+    expect(h.calls).toHaveLength(6);
+    await h.advance(1);
+    await h.advance(250);
+    expect(h.calls).toHaveLength(7);
+    await h.advance(30_000);
+    await h.advance(250);
+    expect(h.calls).toHaveLength(8);
+    // an empty cart: no timer, no frame refetch
+    h.preview.set(null);
+    await h.advance(90_000);
+    h.live.frame(ev(99, 'OrderPlaced'));
+    await h.advance(250);
+    expect(h.calls).toHaveLength(8);
+  });
+
   it('[02b §8 Ordering screen] "time updated" when a promise moves ≥ 60 s', async () => {
     const promises = [1_000_000, 1_059_999, 1_120_000];
     let i = 0;
@@ -116,5 +143,51 @@ describe('[02b §8 Ordering screen] eta preview', () => {
     await h.advance(0);
     const s = h.preview.state();
     expect(s.kind === 'ok' ? s.body.groups[0]!.promise_ms : null).toBe(2_000_000);
+  });
+
+  it('[02b §6.14; 02b-TK C1-1] 409 BUSINESS_DAY_NOT_OPEN keeps its code: day_not_open; a catch-up with `stock` asks again', async () => {
+    let closed = true;
+    const h = harness({ reply: () => Promise.resolve(closed ? ({ ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } } as HubResult<EtaPreviewBody>) : { ok: true, data: body(1_000_000) }) });
+    h.preview.set(draft(1));
+    await h.advance(250);
+    expect(h.preview.state()).toEqual({ kind: 'day_not_open' });
+    closed = false;
+    h.live.frame({ type: 'catch_up', as_of_seq: 9, state: { stock: { business_day: null, business_day_started_at: null, items: {} } } });
+    await h.advance(250);
+    expect(h.calls).toHaveLength(2);
+    expect(h.preview.state().kind).toBe('ok');
+  });
+
+  it('[02b-TK A2 item 5a, frame CartTimeDelta] Ready by later by ≥ 1 min after a cart change: the line that moved it; the next stable reply clears it', async () => {
+    // A = karahi ×1 (ready 1:42), then ×2 (ready 2:00: +18 min); then N = naan added (ready stays); then a refetch
+    const two = (a: number, b: number | null): EtaPreviewBody => ({
+      as_of_seq: 1,
+      groups: [{ promise_ms: a, keys: ['A'] }, ...(b === null ? [] : [{ promise_ms: b, keys: ['N'] }])],
+      lines: [{ key: 'A', eta_ms: a, from_stock: false, zone_served: false }, ...(b === null ? [] : [{ key: 'N', eta_ms: b, from_stock: false, zone_served: false }])],
+    });
+    const T0 = 1_000 * 60_000;
+    const replies = [two(T0, null), two(T0 + 18 * 60_000, null), two(T0 + 18 * 60_000, T0), two(T0 + 18 * 60_000, T0), two(T0 + 18 * 60_000 + 30_000, T0)];
+    let i = 0;
+    const h = harness({ reply: async () => ({ ok: true, data: replies[i++]! }) });
+    const lines = (a: number, naan: boolean): EtaDraft => ({ order_type: 'takeaway', lines: [{ key: 'A', item_id: 'I1', quantity: a }, ...(naan ? [{ key: 'N', item_id: 'I5', quantity: 1 }] : [])] });
+    const delta = () => (h.preview.state() as { delta?: unknown }).delta;
+    h.preview.set(lines(1, false));
+    await h.advance(250);
+    expect(delta()).toBeNull();
+    h.preview.set(lines(2, false));
+    await h.advance(250);
+    expect(delta()).toEqual({ key: 'A', ms: 18 * 60_000 });
+    // a change that does not move Ready by: cleared
+    h.preview.set(lines(2, true));
+    await h.advance(250);
+    expect(delta()).toBeNull();
+    // a refetch with no cart change names no line
+    h.live.frame(ev(1, 'StockReserved'));
+    await h.advance(250);
+    expect(delta()).toBeNull();
+    // less than a minute later is not a move
+    h.preview.set(lines(3, true));
+    await h.advance(250);
+    expect(delta()).toBeNull();
   });
 });

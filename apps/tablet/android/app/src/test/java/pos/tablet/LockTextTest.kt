@@ -40,12 +40,13 @@ class LockTextTest {
         assertEquals("Test alert", strings.lineOf("test_alert", test, "en"))
         assertEquals("ٹیسٹ الرٹ", strings.lineOf("test_alert", test, "ur"))
         val pin = lock("kind_label_key" to "alert.pin_use_failed.lock", "device_name" to "Till 1")
-        // no Urdu text yet: the English one (client i18n t())
-        assertEquals("Your PIN was used on Till 1", strings.lineOf("pin_use_failed", pin, "ur"))
-        // 05a D-3 kind (info, link devices); client copy not final, no Urdu yet → English
+        // ⚠️ 02b v1.0.33 (owner 2026-11-28 QA-R3, BUG-7/8 Urdu leftovers): both kinds now carry Urdu text
+        assertEquals("Your PIN was used on Till 1", strings.lineOf("pin_use_failed", pin, "en"))
+        assertEquals("آپ کا PIN Till 1 پر استعمال ہوا", strings.lineOf("pin_use_failed", pin, "ur"))
+        // 05a D-3 kind (info, link devices)
         val waiting = lock("kind_label_key" to "alert.device_waiting.lock")
         assertEquals("Device waiting", strings.lineOf("device_waiting", waiting, "en"))
-        assertEquals("Device waiting", strings.lineOf("device_waiting", waiting, "ur"))
+        assertEquals("ڈیوائس منتظر ہے", strings.lineOf("device_waiting", waiting, "ur"))
     }
 
     @Test fun `an unknown language reads English`() {

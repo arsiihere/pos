@@ -13,7 +13,7 @@ export interface DefaultGrant {
 
 export interface DefaultRole {
   default_key: DefaultKey;
-  name: 'Owner' | 'Manager' | 'Cashier' | 'Order taker' | 'Waiter' | 'Cook';
+  name: 'Owner' | 'Manager' | 'Cashier' | 'Order taker' | 'Waiter' | 'Cook' | 'Pass';
   session_idle_ttl_ms: number;
   grants: readonly DefaultGrant[];
 }
@@ -70,6 +70,12 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
       approvedByManager('reopen-bill'),
       approvedByManager('remove-comp'),
       approvedByManager('close-without-buyer-id'),
+      // ⚠️ Changed by 01b v1.8.1 (owner ruling 2026-11-12, Q-23): the kiosk serves its counter takeaways.
+      // Existing tenants get it from 0020_cashier_mark_served.sql (Q-34).
+      allowed('mark-served'),
+      // ⚠️ Changed by 01b v1.13 (owner 2026-11-28 Q7): "Customer is here — cook now" at the counter (was: not boost-order).
+      // Existing tenants get it from 0024_cashier_boost_order.sql.
+      allowed('boost-order'),
     ],
   },
   {
@@ -97,4 +103,15 @@ export const DEFAULT_ROLES: readonly DefaultRole[] = [
   // ⚠️ Changed by 03b v1.0.1 B-1 (01b v1.8): run-pass, and reprint-ticket for the Pass card reprint (03c R-6);
   // overrides M29 / B17 "Cook has no permissions". Existing tenants are re-seeded (R29, G-5: no migration).
   { default_key: 'cook', name: 'Cook', session_idle_ttl_ms: 300_000, grants: [allowed('run-pass'), allowed('reprint-ticket')] },
+  // ⚠️ Changed by 01b v1.12 B-4 (OR-2; owner correction 2026-11-24; 03b v1.0.16 §3.4 "Handed to customer"): the dedicated
+  // person who runs the Pass point (a sign-in role); Cook is unchanged (no mark-served). Existing tenants get it from
+  // 0022_takeaway_role_grants.sql (§5.1c).
+  {
+    default_key: 'pass',
+    name: 'Pass',
+    // ⚠️ Changed by 01b v1.15 (owner 2026-11-29 QA-R4, R4-1): 30 min (was 5); never idle while the Pass has an open bag
+    // (the hub's hold, 03b v1.0.22 §3.4a). Existing tenants: 0025_pass_role_idle.sql.
+    session_idle_ttl_ms: 1_800_000,
+    grants: [allowed('run-pass'), allowed('mark-served'), allowed('reprint-ticket')],
+  },
 ];

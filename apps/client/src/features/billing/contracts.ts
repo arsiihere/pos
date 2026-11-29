@@ -14,6 +14,12 @@ export interface OpenBillRow {
   state: 'projected' | 'open' | 'partly_paid';
   total_default_minor: number;
   paid_minor: number;
+  /** ⚠️ 05 v1.0.35 §6.2 (run 3 R3-B-1, D3): Σ the open splits' balance_minor (each split's total less its own payments) */
+  due_minor: number;
+  /** ⚠️ 05 v1.0.36 §6.2 (QA BUG-16): Σ the open splits' as-paid totals — the row's amount, as the bill page shows it */
+  open_total_minor: number;
+  /** ⚠️ 05 v1.0.36 §6.2 (QA BUG-16): Σ the open splits' net payments — the row's "Paid"; open_total − open_paid = due */
+  open_paid_minor: number;
   check_printed_at: number | null;
   opened_at: number;
   open_minutes: number;
@@ -64,6 +70,8 @@ export interface BillViewSplit {
   payments: BillViewPayment[];
   totals: { cash: Totals; digital: Totals; as_paid: Totals };
   balance_minor: number;
+  /** ⚠️ 05 v1.0.37 §6.1 (QA-R2, R2-1): the split's four dues as the hub computes them (0 on a closed split); absent on an older hub */
+  dues?: SplitDues;
   /** 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
   invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
 }
@@ -80,6 +88,9 @@ export interface BillViewLine {
   added_after_close: boolean;
   /** v1.0.33 §6.1 (STAB-5): the first part of a split line (02b v1.0.20); null / absent (an older hub) = not split */
   part_of?: string | null;
+  /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): units closed splits invoiced of this line, any mode; absent (an older hub) = read the
+   *  closed item plans */
+  closed_units?: number;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -139,6 +150,18 @@ export interface PrintCheckBillResult {
   printed: boolean;
   job_id: string | null;
   printer_name: string | null;
+  /** ⚠️ 05 v1.0.35 §6.3 (R3-M-1): the paper's figures — gross `total_minor` and the remaining payable */
+  totals_default?: Totals;
+  due_minor?: number;
+}
+
+/** ⚠️ 05 v1.0.35 §6.3a (OR-5; R2-m-1, R3-M-1) `PrintCartCheckBill` result: the paper's gross and remaining payable. */
+export interface PrintCartCheckBillResult {
+  printed: boolean;
+  job_id: string | null;
+  printer_name: string | null;
+  totals_default: Totals;
+  due_minor: number;
 }
 
 /** §6.5 `SetSplits` payload (bill_ref + one of the four modes). */
@@ -262,6 +285,10 @@ export interface HandoverCountResult {
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.40 DG-7, B16: over the threshold the giver's variance goes for sign-off, as a close */
+  sign_off: { alert_id: string } | null;
+  /** ⚠️ 05 v1.0.40 DG-7: the receiver's new drawer shift */
+  to_shift_id: string;
 }
 
 /** §6.20 RecordPettyCash: `pending` when the entry waits for a `petty_cash` request (no event yet; the approval writes it). */
@@ -270,10 +297,10 @@ export interface RecordPettyCashResult {
   pending?: { alert_id: string };
 }
 
-/** §6.20 SettlePettyAdvance */
+/** §6.20 SettlePettyAdvance; ⚠️ 05 v1.0.40 DG-3 (D-1): always a `petty_settle` request, settled on its approval. */
 export interface SettlePettyAdvanceResult {
   entry_id: string;
-  shift_id: string;
+  pending: { alert_id: string };
 }
 
 // ---- 05-2 reports (task 42): §6.26 / §6.27 as the hub returns them (apps/hub/src/billing/queries/reports.ts,

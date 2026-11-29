@@ -14,6 +14,7 @@ const HEADER: SnapshotHeader = {
   tax_enabled: false,
   day_stale_after_hours: 16,
   day_min_gap_hours: 4,
+  business_day_end_local_ms: 14_400_000,
 };
 
 describe('buildSnapshot', () => {
@@ -100,6 +101,7 @@ describe('buildSnapshot', () => {
       tax_enabled: false,
       day_stale_after_hours: 16,
       day_min_gap_hours: 4,
+      business_day_end_local_ms: 14_400_000,
       floors: [
         {
           floor_id: 'FL-1',
@@ -112,7 +114,7 @@ describe('buildSnapshot', () => {
           ],
         },
       ],
-      points: [{ point_id: pass, name: 'Pass', sort_order: 0, is_archived: false }],
+      points: [{ point_id: pass, name: 'Pass', sort_order: 0, is_archived: false, order_types: 'all' }], // ⚠️ 01a v2.11 PT-3
       stations: [
         {
           ...engineStation,
@@ -202,6 +204,7 @@ describe('buildSnapshot', () => {
         ready_window_ms: 60000, // 03b A-1
         kds_offline_ms: 30000, // 03b A-1
         show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §5.2a PT-1 (STAB-5)
+        takeaway_slip_on_send: true,
         max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §5.2a MD-2, MD-5 (STAB-7): always sent
       },
       goes_with: [],

@@ -6,7 +6,8 @@ import type { Permissions } from './permissions';
 // the signed-in person holds after the mask (O-16). Never from `device_type` or the screen width: with no profile
 // (a hub that sends none) the offered set of the hardware stands in, once, here.
 
-/** The hash route each screen opens. `parking` is the open-orders list (its New car order); `takeaway` is KioskHome (A-7). */
+/** The hash route each screen opens. `parking` is the open-orders list (its New car order); `takeaway` is the takeaway order
+ *  screen (A-7; 02b-TK C2-1). */
 export const SCREEN_ROUTE: Record<ScreenKey, string> = {
   dine_in: '/tables',
   takeaway: '/takeaway',
@@ -37,6 +38,13 @@ export function screenHeld(key: ScreenKey, p: Permissions): boolean {
       return p.allowed('take-payment');
     case 'manager':
       return MANAGER_PERMISSIONS.some((x) => p.allowed(x));
+    // §3.6 table: the Pass acts with `run-pass` (BUG-18)
+    case 'pass':
+      return p.allowed('run-pass');
+    // ⚠️ 02b v1.0.27 §8 (owner 2026-11-28 Q11): the order-taking screens need `take-order` (a Cook sees neither)
+    case 'takeaway':
+    case 'parking':
+      return p.allowed('take-order');
     default:
       return true;
   }

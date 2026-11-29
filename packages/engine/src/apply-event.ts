@@ -23,14 +23,16 @@ import type {
   StockTransferredOutPayload,
 } from '@pos/events';
 import { addInterval, occupancy, removeInterval, type Underflow } from './profile.js';
-import { applyMoves, capacityFor, flipPlacement, isFifo, isHidden, placeBatchPriority, placementCap, sortUnfired, stationPolicy } from './replan.js';
+import { applyMoves, capacityFor, flipPlacement, heldPickup, isFifo, isHidden, placeBatchPriority, placementCap, sortUnfired, stationPolicy } from './replan.js';
 import { deadlineFor } from './priority.js';
+import { pickupGroupLand } from './pickup.js';
 import { liveInterval } from './live.js';
 import {
   applyPass1,
   boostOrder,
   checkProgram,
   deadlineOf,
+  futurePickup,
   InvalidEvent,
   isEngineLine,
   lineShape,
@@ -314,6 +316,8 @@ function listLines(
       max_delay_ms: null,
       priority_at: null,
       arrived_at: recorded_at,
+      from_point_id: null, // ⚠️ 03a v1.2.11 §3.3 D7: not moved
+      from_point_name: null,
     });
   }
   p.groups.forEach((g, i) => {
@@ -343,7 +347,7 @@ function newOrder(order_id: string, f: OrderFields, groups: readonly OrderGroupP
     table_key: f.table_key,
     table_id: f.table_id,
     follow_up: f.follow_up,
-    pickup_at_ms: f.pickup_at_ms,
+    pickup_at_ms: futurePickup(f.pickup_at_ms, at),
     placed_at: at,
     placed_by: f.placed_by,
     target_land_ms: groups.length === 0 ? at : Math.max(...groups.map((g) => g.target_land_ms)),
@@ -1059,9 +1063,9 @@ function foldStockSet(state: EngineState, event: PosEvent, strict: boolean): Eng
 // on the given stations at recorded_at with no new line (no pivot, nothing pruned), stored as any re-plan (applyPass1).
 // The released lines go back to their full cook (and a batch line to its fresh program, BF-1) here; FIFO stations
 // re-place nothing (AD-14).
-function replanStations(state: EngineState, station_ids: readonly string[], event: PosEvent, o: SequenceOptions): EngineState {
+function replanStations(state: EngineState, station_ids: readonly string[], event: PosEvent, o: SequenceOptions, held = new Set<string>()): EngineState {
   if (station_ids.length === 0) return state;
-  const p1 = pass1P(state, station_ids, [], event.recorded_at, { prune: false, strict: o.strict });
+  const p1 = pass1P(state, station_ids, [], event.recorded_at, { prune: false, strict: o.strict, held });
   return applyPass1(state, p1, event.event_id, o.strict);
 }
 
@@ -1353,6 +1357,37 @@ function foldAlertClosed(state: EngineState, event: PosEvent): EngineState {
 // nothing and keeps priority_land_ms null (m-3). Proposed (implementer) reading: with no waiting line left the delay is
 // measured on the group's live F (its estimate), never below 0.
 // The scope: LinePrioritized is in REPLANS (whole), so the upkeep compares the whole maps.
+// ⚠️ 03a v1.2.11 §3.3 "D7 Pass archive fold" (run 3 reconcile (a); 03b v1.0.16 §6.22): each recorded move sets the
+// named line's point_id, carry_ms and alternates to the recorded destination facts and keeps the source point; stage,
+// fire and bookings are not touched and nothing is re-planned. The facts come from the event only (never from config),
+// so live, snapshot-tail replay and full rebuild agree. A move naming a line the engine does not hold for this order is
+// skipped.
+// The PassPointLinesMoved v1 payload as @pos/events validates it (03b §6.22).
+interface PassPointLinesMovedPayload {
+  order_id: string;
+  moves: Array<{ order_item_id: string; from_point_id: string; from_point_name: string; to_point_id: string; carry_ms: number; alternates: Array<{ station_id: string; carry_ms: number; home: boolean }> }>;
+}
+
+function foldPassPointLinesMoved(state: EngineState, event: PosEvent): EngineState {
+  const p = event.payload as unknown as PassPointLinesMovedPayload;
+  checkStream(event, p.order_id, p.moves[0]?.order_item_id ?? '');
+  let lines: EngineState['lines'] | null = null;
+  for (const m of p.moves) {
+    const line = (lines ?? state.lines)[m.order_item_id];
+    if (line === undefined || line.order_id !== p.order_id) continue;
+    lines ??= { ...state.lines };
+    lines[m.order_item_id] = {
+      ...line,
+      point_id: m.to_point_id,
+      carry_ms: m.carry_ms,
+      alternates: m.alternates.map((a) => ({ ...a })),
+      from_point_id: m.from_point_id,
+      from_point_name: m.from_point_name,
+    };
+  }
+  return lines === null ? state : { ...state, lines };
+}
+
 function foldLinePrioritized(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
   const p = event.payload as unknown as LinePrioritizedPayload;
   const t = event.recorded_at;
@@ -1425,7 +1460,9 @@ function setLand(state: EngineState, order_id: string, group_id: string, land: n
 function provisionalLand(state: EngineState, order_id: string, group_id: string, batch: readonly string[], t: number, strict: boolean): number {
   const order = state.orders[order_id]!;
   const g = order.groups[group_id]!;
-  let P = Math.max(priorityTerms(state, order_id, group_id, t)?.fixed ?? Number.NEGATIVE_INFINITY, order.pickup_at_ms ?? Number.NEGATIVE_INFINITY);
+  // PK-2 (⚠️ 03a v1.2.12, owner 2026-11-28): the pickup floor is p − the group's padding
+  const stationsOfGroup = g.line_ids.flatMap((id) => (state.lines[id] === undefined ? [] : [state.lines[id]!.station_id]));
+  let P = Math.max(priorityTerms(state, order_id, group_id, t)?.fixed ?? Number.NEGATIVE_INFINITY, pickupGroupLand(state, order.boosted ? null : order.pickup_at_ms, stationsOfGroup, order.order_type) ?? Number.NEGATIVE_INFINITY);
   const own = new Set(batch);
   for (const id of g.line_ids) {
     const l = state.lines[id];
@@ -1498,7 +1535,8 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       // §3.8): an order carried over the close that is still late slips afresh by the crossing rule.
       const exited = removeOrders(state, closeExitIds(state), event, o);
       // §3.5.3 (task 12b): the close re-plans every station with an unfired line, once, after its releases.
-      const replanned = replanStations(exited, Object.keys(exited.stations).filter((sid) => exited.stations[sid]!.unfired.length > 0), event, o);
+      const held = new Set(Object.values(exited.lines).filter(l => heldPickup(exited, l) !== null).map(l => l.order_item_id));
+      const replanned = replanStations(exited, Object.keys(exited.stations).filter((sid) => exited.stations[sid]!.unfired.length > 0), event, o, held);
       const slips = Object.keys(replanned.slips).length === 0 ? replanned.slips : {};
       return { ...replanned, business_day: { ...day, closed_at: event.recorded_at }, slips };
     }
@@ -1545,6 +1583,8 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       return foldStationPause(state, event);
     case 'LinePrioritized':
       return foldLinePrioritized(state, event, o);
+    case 'PassPointLinesMoved':
+      return foldPassPointLinesMoved(state, event);
     default:
       replayType satisfies never;
       return state;

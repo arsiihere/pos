@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { wipeDeviceKeys } from '../../api/hub-admin';
 import { createHubClock } from '../../app/hub-clock';
 import { navigate, useHashRoute } from '../../app/router';
-import { language, t } from '../../i18n';
+import { chooseLanguage, language, t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { ALERT_CONSTANTS } from '@pos/domain';
 import { createAnswerSender } from '../alerts/answer';
@@ -16,7 +16,7 @@ import { ShiftScreen } from '../billing/ShiftScreen';
 import { ReportsScreen } from '../billing/ReportsScreen';
 import { DayCloseScreen } from '../billing/DayCloseScreen';
 import { Inbox } from '../alerts/Inbox';
-import { lockText, timeText } from '../alerts/labels';
+import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
 import { createAlertConnection, hubSocketUrl, REPLACED_REASON, type SocketLike } from '../alerts/socket';
@@ -24,20 +24,34 @@ import { webAudioSink, type AudioSink, type ToneContext } from '../alerts/sounds
 import { createAlertStore, type AlertRow, type AlertStore, type Timers } from '../alerts/store';
 import type { WsAlertClosed } from '@pos/events';
 import { TestAlert } from '../alerts/TestAlert';
-import { FamilyPill, Ico, isRequest } from '../alerts/ui';
+import { Ico, isRequest } from '../alerts/ui';
 import { createStaffApi, type Device, type PageMeta, type Resolution, type RosterPerson, type SessionInfo, type SignedIn } from './api';
 import { SignIn } from './SignIn';
 import { createOrdersApi } from './orders/api';
+import { CustomerDisplay } from './orders/customer-display/CustomerDisplay';
+import { DISPLAY_CHANNEL, DISPLAY_ROUTE } from './orders/customer-display/channel';
 import { pendingCompsOf } from './orders/actions/pending-comps';
+import { unpaidRequestsOf } from './orders/unpaid/requests';
 import { LateAlertsContext, type LateAlertRow } from './orders/late/late-groups';
 import { IdleLock } from './orders/lock/IdleLock';
+import { letLeavePass } from './orders/order-screen/leave-pass';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { createEnqueue } from './orders/queue/enqueue';
 import { createShellHooks } from './orders/queue/shell-hooks';
 import { createShellConfig, type BranchConfigReply } from './shell/config';
+import { createContextSlot } from './shell/context-slot';
+import { createRushSlot } from './shell/rush-slot';
+import { createBarSlot } from './shell/bar-slot';
+import { createInputActivity } from './shell/input-activity';
+import { readOwnShift, shiftEvent, type OwnShift } from './shell/own-shift';
+import { ShellBanners } from './shell/ShellBanners';
+import { createDayWatch } from './orders/order-screen/day-open';
+import { startDayMode } from './orders/order-screen/DayNotStarted';
+import { money } from './orders/money';
 import { ShellContext, type Shell } from './shell/hooks';
 import { createLiveBus } from './shell/live';
+import { signInSummary } from './shell/signin-summary';
 import { createPermissions } from './shell/permissions';
 import { pendingVoidsOf } from '../voids/pending';
 import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
@@ -45,6 +59,7 @@ import { ManagerScreen } from './shell/ManagerScreen';
 import { fallbackScreens, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
 import { consumeFocus, matchStaffRoute, routePath, withoutFocus } from './shell/routes';
 import { isSlotRoute, RouteSlot } from './shell/slots';
+import { NotAllowed } from './shell/NotAllowed';
 import { createToastBus, ToastView } from './shell/toast';
 import { createTablesApi } from './tables/api';
 import { HandoverLayer } from './tables/cards/HandoverLayer';
@@ -82,6 +97,10 @@ import { DeviceHealth } from '../native/DeviceHealth';
 // unpair path; the queued-and-sent token card sits at the root (also over the sign-in screen, so a sign-in drain is
 // caught); the idle lock gets the login's TTL and signs the page out; the late cards get every alert row (open and
 // closed); a request_result row is told to the pending-comp store; the map's New order opens 02b's New order sheet.
+// 02b-TK A2 item 1 (frames ShellAnatomy, PersonMenu, DayNotStarted; MAPPING TK-SH01–03): the screen's context slot in
+// the bar, the person chip's menu (Switch user = the name tiles + PIN with takeover, 00 HPA §6.9 M20; Lock = the idle
+// lock now; My shift; Sign out — never one tap), the day / shift banners under the bar on the takeaway screens (the
+// catch-up business day; 05 §6.16 own shift, 404 = none). Leaving the order screen holds its unsent cart (C1-5).
 
 const TICK_MS = 15_000;
 /** 05b M-13: the staff-build check besides every socket (re)connect */
@@ -191,7 +210,15 @@ export interface StaffAppProps {
   reload?: () => void;
 }
 
-export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipeKeys, goToPair, native: nativeProp, staffBuild: staffBuildProp, reload: reloadProp }: StaffAppProps) {
+export function StaffApp(props: StaffAppProps | { device?: undefined; utcOffsetMs?: number }) {
+  const route = useHashRoute();
+  if (route === DISPLAY_ROUTE) {
+    return <CustomerDisplay utcOffsetMs={props.device === undefined ? props.utcOffsetMs ?? 0 : props.meta.utcOffsetMs} />;
+  }
+  return props.device === undefined ? null : <StaffSession {...props} />;
+}
+
+function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKeys, goToPair, native: nativeProp, staffBuild: staffBuildProp, reload: reloadProp }: StaffAppProps) {
   // 05b §4.2: the bridge once per page (undefined → read from the window)
   const [native] = useState<NativeBridge | null>(() => (nativeProp === undefined ? nativeBridge() : nativeProp));
   const [pageBuild] = useState<string | null>(() => (staffBuildProp === undefined ? readStaffBuild() : staffBuildProp));
@@ -241,6 +268,9 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   // 01d v1.3.2 §3.13.3 (#253 review): every alert id seen closed by an alert_closed frame in this session, read
   // synchronously by a tap's state re-read (a request known only from requests-to-answer leaves that list on close)
   const closedSeen = useRef(new Set<string>());
+  // ⚠️ 02b v1.0.30 QK-8 (BUG-26): this sign-in's hub time and whether its summary toast was shown
+  const caughtUp = useRef<ReadonlySet<string> | null>(null);
+  const summaryShown = useRef(false);
 
   const api = useMemo(() => createStaffApi({ device, meta, fetch: hubFetch, onSignedOut: () => signOutRef.current() }), [device, meta, hubFetch]);
   // 02 shell services (W0.6)
@@ -253,18 +283,45 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   apiRef.current = api;
   const pass = useMemo(() => passLiveOf({ live: liveBus, clock: { nowMs: () => clockRef.current.nowMs() }, api: { roster: () => apiRef.current.roster() } }), [liveBus]);
   const toasts = useMemo(() => createToastBus(), []);
+  // 02b-TK TK-SH01: the context slot the screen on the route fills; the day watch for the banner under the bar
+  const contextSlot = useMemo(() => createContextSlot(), []);
+  const ctxValue = useSyncExternalStore(contextSlot.subscribe, contextSlot.get);
+  // 02b-TK A2 item 4 (frame HomeRush): the takeaway screen's rush state; the Live pill is its toggle
+  const rushSlot = useMemo(() => createRushSlot(), []);
+  const rushValue = useSyncExternalStore(rushSlot.subscribe, rushSlot.get);
+  // ⚠️ 03b v1.0.17 §8: the Pass's type tabs in the top bar
+  const barSlot = useMemo(() => createBarSlot(), []);
+  const barValue = useSyncExternalStore(barSlot.subscribe, barSlot.get);
+  const dayWatch = useMemo(() => createDayWatch(liveBus), [liveBus]);
+  useEffect(() => () => dayWatch.dispose(), [dayWatch]);
+  const dayOpen = useSyncExternalStore(dayWatch.subscribe, dayWatch.state);
+  // 02b-TK TK-SH02: Switch user (the name tiles over the signed-in page); Lock screen (each tap a new value)
+  const [switching, setSwitching] = useState(false);
+  const [lockTick, setLockTick] = useState(0);
   const tablesApi = useMemo(() => createTablesApi(api), [api]);
   const ordersApi = useMemo(() => createOrdersApi(api), [api]);
   const localFlags = useMemo(() => createLocalFlags(), []);
   const shellConfig = useMemo(() => createShellConfig({ load: () => api.query<BranchConfigReply | null>('/queries/branch-config'), live: liveBus }), [api, liveBus]);
   useEffect(() => () => shellConfig.dispose(), [shellConfig]);
+  // ⚠️ 01d v1.3.12 DN-2, 05 v1.0.40 DG-14 (B22): request cards read a discount reason as the branch's own label
+  useEffect(() => {
+    const apply = () => setDiscountReasonLabels((shellConfig.snapshot() as { billing?: { discount_reasons?: Array<{ code: string; label: string }> } } | null)?.billing?.discount_reasons ?? null);
+    apply();
+    return shellConfig.subscribe(apply);
+  }, [shellConfig]);
   const store = useMemo(() => createAlertStore({ sink: sink ?? browserSink, timers: timers ?? browserTimers, alwaysOn: device.type === 'cashier_kiosk' }), [sink, timers, device.type]);
   const [replaced, setReplaced] = useState(false);
+  // BUG-12 (00 HPA M46, §6.21; 02b §8): the hub ended the session (socket 4401, or a SESSION_INVALID / SESSION_EXPIRED
+  // reply): the sign-in screen says so until the next sign-in
+  const [endedByHub, setEndedByHub] = useState(false);
   // every alert_closed frame, also for requests the store does not hold (seen only through requests-to-answer)
   const [closes, setCloses] = useState<ReadonlyMap<string, WsAlertClosed>>(new Map());
   // 04 §8 Pending tag (ruling Q1 (a) on #232): a void request raised, answered, withdrawn or closed reaches this page as
   // an 01d `alert` / `alert_closed` frame; the pending-voids store reads its orders again (the page's latest shell)
   const voidShell = useRef<Shell | null>(null);
+  // ⚠️ 02b v1.0.34 QR4-1: the page's unpaid hand-over store (one per live bus), for the alert_closed frames below
+  const unpaidRef = useRef<ReturnType<typeof unpaidRequestsOf> | null>(null);
+  unpaidRef.current = unpaidRequestsOf({ live: liveBus, api });
   const reloadVoids = () => {
     if (voidShell.current !== null) void pendingVoidsOf(voidShell.current).reload();
   };
@@ -275,11 +332,18 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
         store.onAlert(view);
         if (view.kind === 'void_approval' || view.kind === 'request_result') reloadVoids();
       },
+      onCatchUp(rows) {
+        store.onCatchUp(rows);
+        // ⚠️ 02b v1.0.30 QK-8 (BUG-26): the first catch-up after a sign-in is what was waiting; its rows fold into the summary
+        if (caughtUp.current === null) caughtUp.current = new Set(rows.map((r) => r.alert_id));
+      },
       onClosed(frame) {
         closedSeen.current.add(frame.alert_id);
         store.onClosed(frame);
         setCloses((m) => new Map(m).set(frame.alert_id, frame));
         reloadVoids();
+        // ⚠️ 02b v1.0.34 QR4-1 (QA-R4 BUG-1): a closed unpaid hand-over request leaves its waiting card at once
+        unpaidRef.current?.closed(frame.alert_id);
       },
     }),
     [store],
@@ -475,7 +539,9 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
     if (fresh.length === 0) return;
     for (const id of fresh) resultsTold.current.add(id);
     void pendingCompsOf({ orders: ordersApi, live: liveBus }).resultSeen();
-  }, [resultIds, ordersApi, liveBus]);
+    // ⚠️ 02b-TK L-CLIENT-2 item 4 (02b v1.0.25 §3.7a, 01d To 02b): the requester's unpaid hand-over result
+    void unpaidRequestsOf({ live: liveBus, api }).resultSeen();
+  }, [resultIds, ordersApi, liveBus, api]);
 
   // ------------------------------------------------------------------------------------------ session
   /** The session read's permissions (with `masked`) and device profile, for the person `staffId` (a stale reply is dropped). */
@@ -501,14 +567,19 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
 
   const signedIn = async (who: SignedIn) => {
     sessionGen.current += 1;
+    setSwitching(false);
     closedSeen.current.clear();
     seenSent.current.clear();
     dropHandover(); // dl cp6: a held tap read never outlives the session
     const gen = sessionGen.current;
     setReplaced(false);
+    setEndedByHub(false);
     conn.setSession(who.session_token);
     setInboxLoading(true);
     setMe({ staffId: who.staff_id, name: who.display_name, allowed: new Set(), permissions: null, idleTtlMs: who.idle_ttl_ms });
+    // ⚠️ 02b v1.0.30 QK-8 (BUG-26): what was raised before this sign-in folds into one summary toast
+    caughtUp.current = null;
+    summaryShown.current = false;
     // §3.7: a sign-in refreshes the header; the hub's own deadline (session end + 2 h) replaces this one when it sends it
     setBoundName(who.display_name);
     setBindingUntil(clock.nowMs() + ALERT_CONSTANTS.binding_route_idle_ms);
@@ -555,6 +626,7 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
       consumeFocus(); // §3.13.4 (#264 review): no focus of this person's carries into the next sign-in
       setOpened(null);
       setNewOrder(false);
+      setSwitching(false);
       setCloses(new Map());
       setRequests([]);
       setCursor(null);
@@ -567,6 +639,8 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
       }
       else api.drop();
       conn.setSession(null);
+      // BUG-12: nothing of this session's catch-up seeds the next person's screens
+      liveBus.forget();
       // 05b M-13: a newer staff build waited for this sign-out; the logout reaches the hub first (at most 3 s), so a
       // reload never leaves the session open on the hub
       if (updateReadyRef.current) {
@@ -581,9 +655,12 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
         void loggedOut.then(go, go);
       }
     },
-    [api, conn, nativeTimers],
+    [api, conn, nativeTimers, liveBus],
   );
-  signOutRef.current = () => signOut(false);
+  signOutRef.current = () => {
+    if (meRef.current !== null) setEndedByHub(true);
+    signOut(false);
+  };
   // the pairing keys go (the command queue and the drafts stay), the session and the socket end, PairAgain shows
   // review #193: a ref, not the state — a queue revoke and a socket 4403 in the same tick wipe once
   const unpairedRef = useRef(false);
@@ -609,6 +686,7 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
     consumeFocus(); // §3.13.4 (#264 review): no focus of this person's carries into the next sign-in
     setOpened(null);
     setNewOrder(false);
+    setSwitching(false);
     setCloses(new Map());
     setRequests([]);
     setCursor(null);
@@ -638,6 +716,12 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   const sessionRef = useRef(sessionMsg);
   sessionRef.current = sessionMsg;
   const meKey = me?.staffId ?? null;
+  // ⚠️ 00 v1.14 M101 (owner 2026-11-28 Q8; QA BUG-12): while someone is signed in, their taps and keys tell the hub they
+  // are active (GET /queries/activity, at most once per 60 s); watching the screen does not
+  useEffect(() => {
+    if (meKey === null) return;
+    return createInputActivity({ send: () => void api.query('/queries/activity'), now: () => clockRef.current.nowMs(), target: document }).attach();
+  }, [meKey, api]);
   useEffect(() => {
     if (native !== null) void native.setSession(sessionRef.current);
   }, [native, meKey]);
@@ -892,7 +976,9 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   );
   const screens: ScreenKey[] = useMemo(() => (me === null ? [] : visibleScreens(profileScreens, permissions)), [me, profileScreens, permissions]);
   const has = (k: ScreenKey) => screens.includes(k);
-  const tabs = useMemo(() => tabsOf(screens), [screens]);
+  // ⚠️ 02b v1.0.34 QR4-3 (owner 2026-11-29 QA-R4, BUG-3): the tab labels are built for the current language, again on a switch
+  const tabsLang = language();
+  const tabs = useMemo(() => tabsOf(screens), [screens, tabsLang]);
   const showTest = has('manager') && allowed.has('manage-devices');
   // 04 §8 (VU2, R5): the audit log with view-audit-log granted outright (the hub refuses anything else), laptop and tablet
   const showAudit = has('manager') && allowed.has('view-audit-log');
@@ -907,6 +993,22 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   const showReports = has('manager') && allowed.has('view-reports');
   // 05 §8 Day close (task 41, R5): close-business-day, kiosk and tablet (frames at 1920 and 1280)
   const showDayClose = has('manager') && allowed.has('close-business-day');
+  // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
+  // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
+  const gated: Record<string, boolean> = {
+    '/bills': showBills,
+    '/bill': showBills,
+    '/manager': has('manager'),
+    '/reports': showReports,
+    '/day-close': showDayClose,
+    '/audit': showAudit,
+    '/devices': showDevices,
+    '/test-alert': showTest,
+    '/pass': has('pass'),
+    // ⚠️ 02b v1.0.27 §8 (owner 2026-11-28 Q11): taking orders needs take-order
+    '/takeaway': allowed.has('take-order'),
+    '/orders': allowed.has('take-order'),
+  };
   // 03b W0.6: Pass first in the nav on a device whose catch-up has a point_view
   // AD-K12 / W-3: leaving the landing route ends the landing too (a late catch-up never moves a person mid-task)
   useEffect(() => {
@@ -915,8 +1017,9 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   useEffect(() => {
     if (!hasPoint || me === null || !landOnPass.current) return;
     landOnPass.current = false;
-    if (route === '/tables') navigate('/pass'); // only from the landing, never away from a screen the person chose
-  }, [hasPoint, me, route]);
+    // only from the landing, never away from a screen the person chose; never for a person without run-pass (BUG-18)
+    if (route === '/tables' && permissions.allowed('run-pass')) navigate('/pass');
+  }, [hasPoint, me, route, permissions]);
   // 03c §6.12 (Q-66): ONE DismissPrintSkip sender per signed-in session (keyed on its token), never per render, so a
   // send with no answer keeps its command_id for the next tap and a double tap shares one send; a 404 / 409 / 403
   // re-reads the inbox (the card shows its new state).
@@ -973,6 +1076,8 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
       }
       setBack({ from, to: withoutFocus(href), seat });
     }
+    // 02b-TK C1-5: a deep link leaves a takeaway cart without the leave guard (its Back returns to it, #105)
+    letLeavePass(href);
     navigate(href);
   };
   const routeNow = withoutFocus(route);
@@ -1079,7 +1184,7 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
       live ??
       (last === null
         ? null
-        : { ...last, state: 'closed' as const, close_reason: c?.reason ?? last.close_reason, decision: c?.decision ?? last.decision, by_name: c?.by_name ?? last.by_name });
+        : { ...last, state: 'closed' as const, close_reason: c?.reason ?? last.close_reason, decision: c?.decision ?? last.decision, by_name: c?.by_name ?? last.by_name, close_note: c?.note ?? null });
     if (live !== undefined) lastOpened.current = live;
   }
 
@@ -1093,23 +1198,32 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   if (unpaired) {
     page = <PairAgain wipe={wipe} {...(goToPair === undefined ? {} : { go: goToPair })} />;
   } else if (me === null) {
-    // F01 (frames LockKiosk, LockPhone): urgent lines first, then newest first (the store's order); up to 3
-    const openRows = snap.rows.filter((r) => r.state === 'open');
-    const lockRows =
-      device.type === 'cashier_kiosk' || device.type === 'phone'
-        ? [...openRows.filter((r) => r.family === 'urgent'), ...openRows.filter((r) => r.family !== 'urgent')].slice(0, 3)
-        : [];
+    // ⚠️ 01d v1.3.9 §8.1 (owner 2026-11-28 QA-R2, UX): the signed-out sign-in screen shows NO alerts (was F01's lock
+    // panel: up to 3 lock lines, urgent first); alert-mode frames still arrive (sounds, §8.3)
     page = (
       <SignIn
         key={signInKey}
         api={api}
         phone={phone}
-        lockPanel={lockRows.length === 0 ? null : <LockPanel rows={lockRows} utcOffsetMs={offset} />}
+        hubNowMs={() => clockRef.current.nowMs()}
+        lockPanel={
+          endedByHub ? (
+            <div className="warnbar" role="status" data-signed-out="">
+              <Ico name="lock" />
+              {t('shell.signed_out_hub')}
+            </div>
+          ) : null
+        }
         hooks={shellHooks}
         onUnpaired={onUnpaired}
         onSignedIn={(who) => void signedIn(who)}
       />
     );
+  } else if (switching) {
+    // 02b-TK TK-SH02 Switch user: the route's screen goes (its unsent takeaway is held, C1-5); the PIN takes over
+    page = <SignIn api={api} phone={phone} lockPanel={null} hooks={shellHooks} hubNowMs={() => clockRef.current.nowMs()} onUnpaired={onUnpaired} onSignedIn={(who) => void signedIn(who)} onBack={() => setSwitching(false)} />;
+  } else if (me.permissions !== null && (gated[path] === false || (receiptsMatch !== null && !showTest))) {
+    page = <NotAllowed onHome={() => navigate(homeOf(screens))} />;
   } else if (staffRoute.name === 'me') {
     page = (
       <MeTab name={me.name} onSignOut={() => signOut(true)} {...(showShift ? { onShift: () => navigate('/shift') } : {})}>
@@ -1119,7 +1233,7 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   } else if (isSlotRoute(staffRoute)) {
     page = <RouteSlot route={staffRoute} alertRows={snap.rows} onNewOrder={() => setNewOrder(true)} />;
   } else if (path === '/manager' && has('manager')) {
-    page = <ManagerScreen permissions={permissions} onNavigate={navigate} />;
+    page = <ManagerScreen permissions={permissions} day={dayOpen} onNavigate={navigate} />;
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
   } else if (path === '/devices' && showDevices) {
@@ -1128,7 +1242,10 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
     page = <DeviceList key={route} api={devicesApi} openRequestId={devicesQuery.get('r')} openEditId={devicesQuery.get('edit')} />;
   } else if (path === '/shift' && (showShift || (shiftQueryId !== null && allowed.has('close-shift-for-others')))) {
     // task 41: #/shift?shift_id=… opens that shift (day close's Close this shift, close-shift-for-others)
-    page = <ShiftScreen key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} />;
+    // ⚠️ 02b v1.0.30 QK-9: #/shift?back=/takeaway (the banner's Open your shift) returns there once the shift is open
+    const back = new URLSearchParams(route.split('?')[1] ?? '').get('back');
+    const backTo = back !== null && /^\/[a-z0-9/_-]*$/i.test(back) ? back : null;
+    page = <ShiftScreen key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
   } else if (path === '/day-close' && showDayClose) {
     page = (
       <DayCloseScreen
@@ -1182,18 +1299,43 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   const noApprover = me !== null && snap.rows.some((r) => r.kind === 'no_approver' && r.state === 'open');
   const deviceWord = t(`alerts.device.${device.type}`);
   const live =
-    mode === 'none' ? null : up ? (
-      <span className="live">
+    mode === 'none' ? null : up && rushValue !== null ? (
+      // 02b-TK A2 item 4 (frames HomeRush, ShellAnatomy): on the takeaway screen the pill switches rush mode by hand
+      <button type="button" className={rushValue.on ? 'live tk-live tk-live--rush' : 'live tk-live'} aria-pressed={rushValue.on} title={t('shell.rush')} onClick={rushValue.toggle}>
+        <Ico name="wifi" />
+        {rushValue.on ? (
+          <>
+            {t('shell.rush')} ·{' '}
+            <span className="num" dir="ltr">
+              {rushValue.count}
+            </span>
+          </>
+        ) : (
+          t('alerts.live')
+        )}
+      </button>
+    ) : up ? (
+      <span className="live tk-live">
         <Ico name="wifi" />
         {t('alerts.live')}
       </span>
     ) : (
-      <span className="live live--off">
+      <span className="live live--off tk-live--off">
         <Ico name="wifioff" />
         {t('alerts.hub_offline')}
       </span>
     );
+  // ⚠️ 02b v1.0.30 QK-8 (BUG-26): the banners raised before this sign-in → one summary toast (tap → Inbox), not a stack
+  const summary = signInSummary(me === null ? [] : snap.banners, me === null ? null : caughtUp.current);
+  const freshBanners = summary.folded.size === 0 ? snap.banners : snap.banners.filter((b) => !summary.folded.has(b.alert_id));
+  useEffect(() => {
+    if (summary.text === null || summaryShown.current) return;
+    summaryShown.current = true;
+    toasts.show({ text: summary.text, tone: 'warn', action: { label: t('alerts.open_inbox'), run: () => navigate('/inbox') } });
+  }, [summary.text, toasts]);
   const lang = language();
+  // ⚠️ 02b v1.0.30 QK-3: a language picked in the person menu re-renders the page (its root is keyed by the language)
+  const [, setLangTick] = useState(0);
 
   // 02a §8 Top bar (IR-3): the floor control lists the map store's floors with their table counts; the choice is the hash
   // query #/tables?floor=<id> (absent = all). Shown on the map and its sheet (phone: the map draws floor chips itself).
@@ -1234,15 +1376,55 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
       navigate(homeOf(screens));
     }
   }, [screens]);
+  // 02b-TK TK-SH01, TK-SH02: the person's own shift (05 §6.16; 404 = none) for the shift banner and My shift's line,
+  // read for a manage-own-shift holder on sign-in, on arriving at a takeaway screen, on a reconnect and a shift event
+  const takeawayRoute = routeKey === 'takeaway';
+  const shiftReadable = me !== null && allowed.has('manage-own-shift');
+  const [ownShift, setOwnShift] = useState<OwnShift | null>(null);
+  const readShift = useRef<() => void>(() => {});
+  readShift.current = () => {
+    if (!shiftReadable) return setOwnShift(null);
+    const gen = sessionGen.current;
+    void readOwnShift(() => api.query('/queries/shift')).then((v) => {
+      if (gen === sessionGen.current) setOwnShift(v);
+    });
+  };
+  useEffect(() => readShift.current(), [shiftReadable, meKey, takeawayRoute]);
+  useEffect(
+    () =>
+      liveBus.subscribe((msg) => {
+        if (msg.kind === 'reconnect' || (msg.kind === 'event' && shiftEvent(msg.event.event_type))) readShift.current();
+      }),
+    [liveBus],
+  );
+  const shiftSub =
+    ownShift?.kind === 'open'
+      ? fill(t('shell.me.shift_open'), { time: timeText(ownShift.opened_at, offset), money: money(ownShift.float_minor) })
+      : ownShift?.kind === 'none'
+        ? t('shell.shift.closed')
+        : null;
   const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
+  const banners =
+    // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
+    me !== null && opened === null && !switching ? (
+      <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
+    ) : null;
   const body = (
-    <div className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
+    <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
       <TopBar
         phone={phone}
         portrait={portrait}
         brandName={meta.branchName}
         deviceLine={`${meta.branchName} · ${deviceWord}`}
-        bind={device.type === 'tablet' ? <BindingHeader binding={binding} nowMs={clock.nowMs} utcOffsetMs={offset} timers={timers ?? browserTimers} sink={sink ?? browserSink} /> : null}
+        bind={
+          device.type === 'tablet' ? (
+            <BindingHeader binding={binding} nowMs={clock.nowMs} utcOffsetMs={offset} timers={timers ?? browserTimers} sink={sink ?? browserSink} />
+          ) : device.type === 'cashier_kiosk' && me !== null && !switching ? (
+            <button type="button" className="tk-btn tk-btn--chrome cd-open" onClick={() => window.open(`/staff/#${DISPLAY_ROUTE}`, DISPLAY_CHANNEL)}>
+              {t('cd.open')}
+            </button>
+          ) : null
+        }
         floors={floors}
         live={live}
         clock={timeText(nowMs, offset)}
@@ -1252,6 +1434,28 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
         tabs={tabs}
         currentTab={currentTab}
         shift={showShift}
+        context={me !== null && !switching && takeawayRoute ? ctxValue : null}
+        extra={me !== null && !switching ? barValue : null}
+        menu={{
+          onSwitch: () => setSwitching(true),
+          onLock: () => setLockTick((n) => n + 1),
+          shiftSub,
+          // ⚠️ 02b v1.0.30 QK-3 (BUG-16): EN / اردو, kept on the device; the page re-renders now (no sign-out)
+          language: {
+            current: lang,
+            onPick: (next) => {
+              if (next === lang) return;
+              let storage: Storage | null;
+              try {
+                storage = window.localStorage;
+              } catch {
+                storage = null; // blocked storage: this page still switches
+              }
+              chooseLanguage(next, storage);
+              setLangTick((n) => n + 1);
+            },
+          },
+        }}
         title={me === null ? meta.branchName : phoneTitle}
         phoneSub={
           me === null ? (
@@ -1266,6 +1470,16 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
         onNavigate={navigate}
         onSignOut={() => signOut(true)}
       />
+      {/* 02b-TK TK-SH01, TK-SH03: the day / shift banners under the bar, on the takeaway screens */}
+      {me !== null && !switching && takeawayRoute && (
+        <ShellBanners
+          day={dayOpen}
+          startDay={startDayMode(permissions)}
+          place={`${meta.branchName} · ${timeText(nowMs, offset)}`}
+          shift={allowed.has('take-payment') ? ownShift : null}
+          onOpenShift={showShift ? () => navigate(`/shift?back=${encodeURIComponent(path)}`) : null}
+        />
+      )}
       {/* 01d v1.3.3 §3.13.6a: the kiosk Back chip in the alert layer (top-start, above route sheets), not in the top bar */}
       {device.type === 'cashier_kiosk' && back !== null && me !== null && (
         <div className="abk">
@@ -1331,11 +1545,21 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
           </div>
         </div>
       )}
+      {/* ⚠️ 01d v1.3.10 §8.1 B01 (owner 2026-11-28 QA-R3, UX): on a phone the banners sit in the page flow above the
+          screen — an urgent one (it stays until opened) pushes the screen down and never covers Close shift or a row's
+          actions; elsewhere they float as before */}
+      {phone && banners}
+      {/* ⚠️ 01d v1.3.11 §8.1 (owner 2026-11-29 QA-R4, UX-9): on a phone the toast and the queued-sent card sit in the
+          page flow too, never over Close this shift / Carry over N or a row's actions */}
+      {phone && (
+        <div className="phone-flow">
+          <QueuedSentCard />
+          <ToastView bus={toasts} />
+        </div>
+      )}
       {page}
       {phone && me !== null && <PhoneTabs tabs={tabs} current={currentTab} />}
-      {me !== null && opened === null && (
-        <Banners banners={snap.banners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
-      )}
+      {!phone && banners}
       {me !== null && sheetRow !== null &&
         (isRequest(sheetRow) ? (
           <AnswerSheet
@@ -1343,6 +1567,7 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
             row={sheetRow}
             canAnswer={'can_answer' in sheetRow ? sheetRow.can_answer : sheetRow.set === 'answerer' && (sheetRow.answers?.length ?? 0) > 0}
             access={deviceView?.access}
+            deviceId={device.id}
             me={{ staffId: me.staffId, name: me.name }}
             sender={sender}
             link={conn}
@@ -1358,13 +1583,13 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
       {me !== null && (
         <>
           <HandoverLayer />
-          <IdleLock {...(fetch === undefined ? {} : { fetch })} />
+          <IdleLock key={me.staffId} lockNow={lockTick} {...(fetch === undefined ? {} : { fetch })} />
           {newOrder && <NewOrderSheet onClose={() => setNewOrder(false)} />}
         </>
       )}
       {/* IR-7: at the root, above the sign-in screen: a sign-in drain or a reconnect send shows its token here */}
-      <QueuedSentCard />
-      <ToastView bus={toasts} />
+      {!phone && <QueuedSentCard />}
+      {!phone && <ToastView bus={toasts} />}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}
       <LiveRegion />
     </div>
@@ -1389,6 +1614,11 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
     idleTtlMs: me?.idleTtlMs ?? null,
     signOut: () => signOut(false),
     closeRouteSheet,
+    contextSlot,
+    rush: rushSlot,
+    bar: barSlot,
+    // BUG-5 (02b v1.0.30 §8): a fresh catch-up when contact the hub sends this device is missing
+    resync: () => conn.resync(),
   };
   voidShell.current = shell;
   // IR-11: the late cards read every alert row the page holds, open and closed (a slip closed without ItemsReleased)
@@ -1401,22 +1631,3 @@ export function StaffApp({ device, meta, fetch, createSocket, sink, timers, wipe
   );
 }
 
-/** 01d F01 (frames LockKiosk, LockPhone): signed out on a kiosk or phone, up to 3 lock lines, never details. */
-function LockPanel({ rows, utcOffsetMs }: { rows: readonly AlertRow[]; utcOffsetMs: number }) {
-  return (
-    <section className="lockp" aria-label={t('lock.title')}>
-      <div className="lockp__h">
-        <Ico name="bellring" />
-        {t('lock.title')}
-        <small>{t('lock.sign_in')}</small>
-      </div>
-      {rows.map((r) => (
-        <div key={r.alert_id} className="lockp__r">
-          <FamilyPill row={r} />
-          <span>{lockText(r)}</span>
-          <span className="ac__time num">{timeText(r.raised_at, utcOffsetMs)}</span>
-        </div>
-      ))}
-    </section>
-  );
-}

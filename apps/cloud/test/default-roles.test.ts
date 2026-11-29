@@ -20,9 +20,9 @@ const NEW_BILLS = [
 ];
 
 describe('default roles', () => {
-  it('[03b #60] run-pass defaults to Owner, Manager and Cook; Cook also gets reprint-ticket; both allowed at branch scope', () => {
-    expect(holders('run-pass')).toEqual(['owner', 'manager', 'cook']);
-    expect(holders('reprint-ticket')).toEqual(['owner', 'manager', 'cashier', 'cook']);
+  it('[03b #60] run-pass defaults to Owner, Manager and Cook (and Pass, 01b v1.12 B-4); Cook also gets reprint-ticket; both allowed at branch scope', () => {
+    expect(holders('run-pass')).toEqual(['owner', 'manager', 'cook', 'pass']);
+    expect(holders('reprint-ticket')).toEqual(['owner', 'manager', 'cashier', 'cook', 'pass']);
     const cook = DEFAULT_ROLES.find((r) => r.default_key === 'cook')!;
     expect([...cook.grants].sort((a, b) => a.permission.localeCompare(b.permission))).toEqual([
       { permission: 'reprint-ticket', grant_type: 'allowed' },
@@ -41,8 +41,15 @@ describe('default roles', () => {
     expect(holders('manage-stations')).toEqual(['owner', 'manager']);
   });
 
-  it('[01b B-2] mark-served defaults to Owner, Manager, Order taker and Waiter', () => {
-    expect(holders('mark-served')).toEqual(['owner', 'manager', 'order_taker', 'waiter']);
+  it('[01b B-2] mark-served defaults to Owner, Manager, Cashier, Order taker and Waiter (01b v1.8.1 Q-23: Cashier; v1.12 B-4: Pass)', () => {
+    expect(holders('mark-served')).toEqual(['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'pass']);
+  });
+
+  it('[01b v1.8.1; v1.13 owner 2026-11-28 Q7] Cashier gains mark-served and boost-order (allowed, branch)', () => {
+    const cashier = DEFAULT_ROLES.find((r) => r.default_key === 'cashier')!;
+    expect(cashier.grants.find((g) => g.permission === 'mark-served')).toEqual({ permission: 'mark-served', grant_type: 'allowed' }); // scope absent = branch
+    // ⚠️ 01b v1.13 (owner 2026-11-28 Q7): the counter's "Customer is here — cook now"
+    expect(cashier.grants.find((g) => g.permission === 'boost-order')).toEqual({ permission: 'boost-order', grant_type: 'allowed' });
   });
 
   it('[01b B-5] mark-item-returned defaults to Owner, Manager and Order taker', () => {
@@ -62,8 +69,9 @@ describe('default roles', () => {
     expect([...grants('cashier')].sort()).toEqual(
       // 04 B-1 (01b v1.9): + move-item-to-stock, void-item
       // 05 B-2 (01b v1.10): + the billing grants, see #90 below
+      // 01b v1.8.1 Q-23 (H10): + mark-served; 01b v1.13 (owner 2026-11-28 Q7): + boost-order
       [
-        'apply-comp', 'apply-discount', 'clean-table', 'close-without-buyer-id', 'manage-own-shift', 'move-item-to-stock', 'open-cash-drawer',
+        'apply-comp', 'apply-discount', 'boost-order', 'clean-table', 'close-without-buyer-id', 'manage-own-shift', 'mark-served', 'move-item-to-stock', 'open-cash-drawer',
         'record-petty-cash', 'remove-comp', 'remove-service-charge', 'reopen-bill', 'reprint-ticket', 'set-line-weight', 'take-order',
         'take-payment', 'view-customer-contact', 'void-item',
       ].sort(),
@@ -99,7 +107,7 @@ describe('default roles', () => {
     expect(holders('manage-zone-stock')).toEqual(['owner', 'manager']);
     expect(holders('set-line-weight')).toEqual(['owner', 'manager', 'cashier']);
     expect(holders('view-customer-contact')).toEqual(['owner', 'manager', 'cashier', 'order_taker']);
-    expect(holders('boost-order')).toEqual(['owner', 'manager', 'order_taker']);
+    expect(holders('boost-order')).toEqual(['owner', 'manager', 'cashier', 'order_taker']); // 01b v1.13 Q7: + cashier
     for (const role of DEFAULT_ROLES) {
       expect(role.grants.find((g) => g.permission === 'mark-served')?.scope ?? 'branch').toBe('branch');
     }
@@ -175,6 +183,25 @@ describe('default roles', () => {
       for (const g of role.grants) {
         if (g.grant_type === 'requires_approval') expect(ALLOWED_ONLY_PERMISSIONS as readonly string[], g.permission).not.toContain(g.permission);
       }
+    }
+  });
+
+  it('[01b #20, #118] the Pass default role: key pass, 30 min (01b v1.15 R4-1), exactly run-pass, mark-served, reprint-ticket (allowed, branch); Cook unchanged', () => {
+    const pass = DEFAULT_ROLES.find((r) => r.default_key === 'pass')!;
+    expect(pass).toMatchObject({ default_key: 'pass', name: 'Pass', session_idle_ttl_ms: 1_800_000 });
+    expect([...pass.grants].sort((a, b) => a.permission.localeCompare(b.permission))).toEqual([
+      { permission: 'mark-served', grant_type: 'allowed' },
+      { permission: 'reprint-ticket', grant_type: 'allowed' },
+      { permission: 'run-pass', grant_type: 'allowed' },
+    ]);
+    expect([...grants('cook')].sort()).toEqual(['reprint-ticket', 'run-pass']);
+    expect(DEFAULT_ROLES.map((r) => r.default_key)).toEqual(['owner', 'manager', 'cashier', 'order_taker', 'waiter', 'cook', 'pass']);
+  });
+
+  it('[01b #119 seed half] hand-over-unpaid defaults to Owner and Manager only, allowed at branch', () => {
+    expect(holders('hand-over-unpaid')).toEqual(['owner', 'manager']);
+    for (const key of ['owner', 'manager']) {
+      expect(DEFAULT_ROLES.find((r) => r.default_key === key)!.grants.find((g) => g.permission === 'hand-over-unpaid')).toEqual({ permission: 'hand-over-unpaid', grant_type: 'allowed' });
     }
   });
 });

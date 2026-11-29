@@ -46,6 +46,7 @@ export * from './events/alert/AlertRaised.v2.js';
 export * from './events/alert/AlertRaised.v3.js';
 export * from './events/alert/AlertRaised.v4.js';
 export * from './events/alert/AlertRaised.v5.js';
+export * from './events/alert/AlertRaised.v6.js';
 export * from './events/alert/AttemptSent.v1.js';
 export * from './events/alert/EscalationStepped.v1.js';
 export * from './events/alert/StepSkipped.v1.js';
@@ -69,6 +70,8 @@ export * from './events/order/ItemRemoved.v1.js';
 export * from './events/order/ItemVoided.v1.js';
 export * from './events/order/ItemMovedToStock.v1.js';
 export * from './events/order/OrderBoosted.v1.js';
+export * from './events/order/PassBagReadyChanged.v1.js';
+export * from './events/order/PassPointLinesMoved.v1.js';
 export * from './events/order/ItemsReleased.v1.js';
 export * from './events/order/SlipWarned.v1.js';
 export * from './events/order/LinePrioritized.v1.js'; // 03a v1.2.10 §4.2 (STAB-7)
@@ -120,6 +123,11 @@ export * from './events/order/TicketReprinted.v1.js';
 export * from './events/hub/BillRouteSet.v1.js';
 export * from './events/hub/PrinterSaved.v1.js';
 export * from './events/hub/StationOutputSet.v1.js';
+// 02b-TK Tier 1 (L0b): 02b v1.0.25 §6.19
+export * from './events/order/UnpaidHandoverApproved.v1.js';
+export * from './events/order/OpenOrderBillChanged.v1.js';
+// 05 v1.0.35 §6.3a
+export * from './events/hub/CartCheckBillPrinted.v1.js';
 export * from './admin/billing.js';
 export * from './admin/jurisdiction-seeds.js';
 export * from './admin/fiscal-adapters/none.js';
