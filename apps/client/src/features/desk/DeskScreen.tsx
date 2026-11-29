@@ -1,5 +1,8 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
+import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
+import { billingErrorKey, refusalName } from '../billing/errors';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, Rail, rowKey, type RailSeg } from './Rail';
@@ -77,6 +80,12 @@ type FlowToast = { node: ReactNode; tone: 'ok' | 'dark'; btn?: { label: ReactNod
 const errText = (e: HubError, closedName?: string): ReactNode => {
   if (e.kind === 'api' && e.code === 'BILL_NOT_OPEN' && typeof e.details['closed_by_name'] === 'string')
     return dt('desk.paid_elsewhere', { n: String(e.details['closed_by_name']), t: closedName ?? '' });
+  // ⚠️ 05 v1.0.43 DU-12: a refusal says why (desk-build's billing error texts, as the bill screen reads them);
+  // a lost reply or an unknown code says "try again" (the same command id is resent, never twice)
+  if (e.kind === 'api') {
+    const key = billingErrorKey(e.code, e.details, { direction: 'in' });
+    if (key !== 'errors.UNKNOWN') return `${dt('pay.err.title')} · ${fill(t(key), { name: refusalName(e.details) })}`;
+  }
   return `${dt('pay.err.title')} · ${dt('pay.err.retry')}`;
 };
 
