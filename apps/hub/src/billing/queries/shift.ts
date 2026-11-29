@@ -7,15 +7,21 @@
 // taker, read from `bill_payments` inside the takings statement); digital takings are shown (checked against the terminal, story 7 AC5); a handover row
 // shows the expected of its own count only. After the count, expected = the count's (counted − variance).
 // A removed payment leaves an all-zero takings row (task 8's fold): skipped.
-// Statements: 4, fixed whatever the number of payments, petty rows or handovers — the shift (1), its takings (1), its
-// petty rows with `bill_texts.paid_to` (1), its handovers (1). Names from the directory and the settings (in memory).
+// ⚠️ 05 v1.0.41 DB-20 (+ DB-9): `drawer_held_by` (this device's drawer held by another person's open shift — DG-6's
+// refusal shown before the cashier tries), `limits` (the one branch setting each), `drop_prompt` (a drawer shift whose
+// expected cash is above `drawer_drop_limit_minor`; a flag, never the amount — B23). +0 statements: the drawer holder
+// and expected cash are columns of the shift statement; expected cash is read for the flag only, never returned.
+// Statements: 5, fixed whatever the number of payments, petty rows or handovers — the shift (1), its takings (1), its
+// petty rows with `bill_texts.paid_to` (1), its handovers (1), ⚠️ 05 v1.0.41 DB-4 / DB-20 its unverified count (1). Names from the directory and the settings (in memory).
 import { DomainError } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { advanceCapOf, drawerDropLimitOf } from '../commands/petty-cash.js';
 import { hubBilling } from '../defaults.js';
+import { unverifiedOfShift } from './desk-money.js';
 
 export const ShiftQuery = z.object({ shift_id: z.string().min(1).optional() }).strict();
 
@@ -45,12 +51,26 @@ export interface ShiftPetty {
   settled: boolean;
 }
 
+/** ⚠️ 05 v1.0.41 DB-9: the shift's drops to the safe — their own "Cash to safe" line, never a petty (expense) row. */
+export interface ShiftCashToSafe {
+  count: number;
+  amount_minor: number;
+  entries: Array<{ entry_id: string; amount_minor: number; bag_no: string | null; at: number }>;
+}
+
 export interface ShiftHandover {
   at: number;
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
   by_staff_name: string | null;
+}
+
+/** ⚠️ 05 v1.0.41 DB-20: the desk-guard limits, from the branch settings (screens never use a constant). */
+export interface ShiftLimits {
+  petty_cash_limit_minor: number;
+  advance_daily_cap_minor: number;
+  drawer_drop_limit_minor: number;
 }
 
 export interface ShiftView {
@@ -62,11 +82,21 @@ export interface ShiftView {
   float_minor: number;
   takings: ShiftTaking[];
   petty: ShiftPetty[];
+  /** ⚠️ 05 v1.0.41 DB-9 */
+  cash_to_safe: ShiftCashToSafe;
   open_advances_minor: number;
   handovers: ShiftHandover[];
   counted_minor: number | null;
   expected_minor: number | null;
   variance_minor: number | null;
+  /** ⚠️ 05 v1.0.41 DB-4 / DB-20: this shift's live unverified + flagged static QR payments (shown, not a blocker) */
+  unverified: { count: number; amount_minor: number };
+  // ⚠️ 05 v1.0.41 DB-20 (lane C reads, grouped)
+  /** this device's drawer is held by another person's open shift (DG-6), else null */
+  drawer_held_by: { staff_name: string | null } | null;
+  limits: ShiftLimits;
+  /** DB-9: a drawer shift whose expected cash is above the drawer limit — "Cash drop karein"; no amount */
+  drop_prompt: boolean;
 }
 
 interface ShiftRow {
@@ -79,10 +109,17 @@ interface ShiftRow {
   counted_minor: number | null;
   counted_at: number | null;
   variance_minor: number | null;
+  /** DB-9: read for `drop_prompt` only, never returned (B23) */
+  expected_cash_minor: number;
+  /** DB-20: the staff of this device's open drawer shift, if any */
+  device_drawer_staff_id: string | null;
 }
 
-// `expected_cash_minor` is never selected: the view's expected after the count is the count's own.
-const SHIFT = `SELECT shift_id, staff_id, drawer_device_id, opened_at, float_minor, state, counted_minor, counted_at, variance_minor
+// `expected_cash_minor` is never returned: the view's expected after the count is the count's own (⚠️ DB-9: it is read
+// for the drop_prompt flag only).
+const SHIFT = `SELECT shift_id, staff_id, drawer_device_id, opened_at, float_minor, state, counted_minor, counted_at, variance_minor,
+    expected_cash_minor,
+    (SELECT d.staff_id FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'open') AS device_drawer_staff_id
   FROM shifts WHERE (@shift_id IS NOT NULL AND shift_id = @shift_id) OR (@shift_id IS NULL AND staff_id = @staff_id AND state = 'open')`;
 
 interface TakingRow {
@@ -110,7 +147,9 @@ const TAKINGS = `SELECT t.mode_id, t.taken_by_staff_id, t.in_minor, t.out_minor,
 
 interface PettyRow {
   entry_id: string;
-  kind: 'advance' | 'out' | 'in';
+  kind: 'advance' | 'out' | 'in' | 'drop';
+  bag_no: string | null;
+  at: number;
   amount_minor: number;
   category_id: string | null;
   advance_staff_id: string | null;
@@ -118,7 +157,7 @@ interface PettyRow {
   paid_to: string | null;
 }
 
-const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, bt.text AS paid_to
+const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, p.bag_no, p.at, bt.text AS paid_to
   FROM petty_cash p LEFT JOIN bill_texts bt ON bt.subject_id = p.entry_id AND bt.field = 'paid_to'
   WHERE p.shift_id = ? ORDER BY p.at, p.entry_id`;
 
@@ -129,6 +168,8 @@ export interface ShiftViewCtx {
   directory: StaffDirectory;
   config: BranchConfig | null;
   staffId: string | null;
+  /** DB-20: the reading device (its drawer holder) */
+  deviceId?: string | null | undefined;
 }
 
 /** §6.16: the shift view (`shift_id` absent → the caller's open shift). 4 statements. */
@@ -138,7 +179,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
   const own = staffId === null ? ({ grant: 'not_granted' } as const) : directory.resolve(staffId, 'manage-own-shift');
   if (staffId === null || own.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'manage-own-shift', grant: own.grant });
 
-  const shift = db.prepare(SHIFT).get({ shift_id, staff_id: staffId }) as ShiftRow | undefined; // 1
+  const shift = db.prepare(SHIFT).get({ shift_id, staff_id: staffId, device_id: c.deviceId ?? null }) as ShiftRow | undefined; // 1
   if (shift === undefined) throw new DomainError('SHIFT_NOT_FOUND', { shift_id });
   if (shift.staff_id !== staffId && directory.resolve(staffId, 'close-shift-for-others').grant !== 'allowed') {
     throw new DomainError('PERMISSION_DENIED', { permission: 'close-shift-for-others' });
@@ -147,6 +188,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
   const takingRows = db.prepare(TAKINGS).all(shift.shift_id) as TakingRow[]; // 2
   const pettyRows = db.prepare(PETTY).all(shift.shift_id) as PettyRow[]; // 3
   const handoverRows = db.prepare(HANDOVERS).all(shift.shift_id) as Array<{ at: number; counted_minor: number; expected_minor: number; variance_minor: number; by_staff_id: string }>; // 4
+  const unverified = unverifiedOfShift(db, shift.shift_id); // 5 (⚠️ 05 v1.0.41 DB-4, DB-20)
 
   const counted = shift.counted_at !== null;
   const settings = c.config === null ? null : hubBilling(c.config).settings;
@@ -185,9 +227,18 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
   const takings = [...byMode.values()].sort((a, b) => sortOf(a.mode_id) - sortOf(b.mode_id) || (a.mode_id < b.mode_id ? -1 : a.mode_id > b.mode_id ? 1 : 0));
 
   let open_advances_minor = 0;
-  const petty = pettyRows.map((p): ShiftPetty => {
+  // ⚠️ 05 v1.0.41 DB-9: drops are not an expense — their own line (same statement 3)
+  const cash_to_safe: ShiftCashToSafe = { count: 0, amount_minor: 0, entries: [] };
+  for (const p of pettyRows) {
+    if (p.kind !== 'drop') continue;
+    cash_to_safe.count += 1;
+    cash_to_safe.amount_minor += p.amount_minor;
+    cash_to_safe.entries.push({ entry_id: p.entry_id, amount_minor: p.amount_minor, bag_no: p.bag_no, at: p.at });
+  }
+  const petty = pettyRows.flatMap((p): ShiftPetty[] => {
+    if (p.kind === 'drop') return [];
     if (p.kind === 'advance' && p.settled_at === null) open_advances_minor += p.amount_minor;
-    return {
+    return [{
       entry_id: p.entry_id,
       kind: p.kind,
       amount_minor: p.amount_minor,
@@ -195,8 +246,19 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       paid_to: p.paid_to,
       advance_staff_name: nameOf(p.advance_staff_id),
       settled: p.settled_at !== null,
-    };
+    }];
   });
+
+  // DB-20: the one branch setting each (defaults when absent)
+  const currency_code = c.config?.currency_code ?? 'PKR';
+  const limits: ShiftLimits = {
+    petty_cash_limit_minor: settings?.petty_cash_limit_minor ?? 0,
+    advance_daily_cap_minor: advanceCapOf(settings, currency_code),
+    drawer_drop_limit_minor: drawerDropLimitOf(settings, currency_code),
+  };
+  const drawer_held_by =
+    shift.device_drawer_staff_id !== null && shift.device_drawer_staff_id !== staffId ? { staff_name: nameOf(shift.device_drawer_staff_id) } : null;
+  const drop_prompt = shift.drawer_device_id !== null && shift.state === 'open' && shift.expected_cash_minor > limits.drawer_drop_limit_minor;
 
   return {
     shift_id: shift.shift_id,
@@ -207,11 +269,16 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     float_minor: shift.float_minor,
     takings,
     petty,
+    cash_to_safe,
     open_advances_minor,
     handovers: handoverRows.map((h) => ({ at: h.at, counted_minor: h.counted_minor, expected_minor: h.expected_minor, variance_minor: h.variance_minor, by_staff_name: nameOf(h.by_staff_id) })),
     counted_minor: counted ? shift.counted_minor : null,
     expected_minor: counted && shift.counted_minor !== null && shift.variance_minor !== null ? shift.counted_minor - shift.variance_minor : null,
     variance_minor: counted ? shift.variance_minor : null,
+    unverified,
+    drawer_held_by,
+    limits,
+    drop_prompt,
   };
 }
 
@@ -223,7 +290,7 @@ export function registerShiftQuery(app: FastifyInstance): void {
       session: 'required',
       querySchema: ShiftQuery,
       handle(ctx: QueryCtx, q) {
-        const view = shiftView({ db: ctx.db, directory: ctx.directory, config: ctx.branchConfig, staffId: ctx.session?.staff_id ?? null }, q.shift_id ?? null);
+        const view = shiftView({ db: ctx.db, directory: ctx.directory, config: ctx.branchConfig, staffId: ctx.session?.staff_id ?? null, deviceId: ctx.device?.device_id ?? null }, q.shift_id ?? null);
         return { data: view };
       },
     }),

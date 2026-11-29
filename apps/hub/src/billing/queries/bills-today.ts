@@ -1,0 +1,275 @@
+// 05 v1.0.41 DB-11 (owner 2026-11-29 DESK-BUILD, R9, G-3, G-33, R2-5) §6.2b `GET /queries/bills-today?q?&state?&cursor?&limit?`:
+// the paid-today list and search — the closed bills of the open business day and the open bills of §6.2's `openBills`
+// (DG-12's one source, not a fork), newest first; reprint / reopen / refund start from it. `take-payment`, the caller's
+// scope (C8) as open-bills. Statements ≤ 6 whatever the page (4 here): openBills' 3 (not with `state=paid`) + 1 over
+// `bills` (the day's closed bills through `invoices_day`, and the open rows' bill ids) with per-bill payments by mode,
+// live sale invoices, the last taker, the root order and its contact, reopen / reprint / returned counts. `q` is
+// matched in memory (desk-search.ts), then the page is cut (F §6.3 cursor, limit ≤ 50). The phone is never sent: only
+// `phone_last4`.
+import { REPRINT_COUNT_SQL } from '../commands/print-docs.js';
+import { billCodeOf, DomainError } from '@pos/domain';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import type { BillOrderType } from '../commands/ensure-bill.js';
+import { hubBilling } from '../defaults.js';
+import { modeNames } from './bill.js';
+import { DESK_QUERY_MAX, deskQueryMatches } from './desk-search.js';
+import { deskFieldsOf, deskIdentifier, deskScope, deskVisible, openBillsDetail, phoneLast4 } from './open-bills.js';
+
+/**
+ * Reprints of the bill's receipts (receipt print jobs beyond the first per invoice; 03c `bill_print_jobs`). ⚠️ Merge
+ * note: lane E (DB-16, DUPLICATE #n) owns the reprint counter; when it lands, this fragment reads it instead.
+ */
+// ⚠️ 05 v1.0.41 DB-11 wiring (lead, at merge): the reprint count is lane E's DB-16 counter (print-docs.ts, receipts and
+// credit notes beyond the first print of each); the returned amount is Σ `credit_minor` of the bill's DB-12 returns.
+const RETURNED_MINOR_SQL = `COALESCE((SELECT SUM(x.credit_minor) FROM bill_returns x WHERE x.bill_id = b.bill_id), 0)`;
+
+const DETAILS = `
+SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.closed_at, b.reopen_count,
+       s.primary_table_id, s.holder_staff_id,
+       COALESCE((SELECT SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) FROM bill_payments p
+                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL), 0) AS paid_minor,
+       COALESCE((SELECT SUM(i.total_minor) FROM invoices i WHERE i.bill_id = b.bill_id AND i.series = 'sale' AND i.credited_by IS NULL), 0) AS invoiced_minor,
+       (SELECT json_group_array(json_object('mode_id', m.mode_id, 'amount_minor', m.amount)) FROM (
+          SELECT p.mode_id, SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) AS amount FROM bill_payments p
+          WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL GROUP BY p.mode_id ORDER BY MIN(p.added_at), p.mode_id) m) AS methods,
+       (SELECT json_group_array(json_object('invoice_id', i.invoice_id, 'invoice_ref', i.invoice_ref, 'fiscal_number', i.fiscal_number, 'split_no', i.split_no)) FROM (
+          SELECT invoice_id, invoice_ref, fiscal_number, split_no FROM invoices
+          WHERE bill_id = b.bill_id AND series = 'sale' AND credited_by IS NULL ORDER BY split_no, issued_at) i) AS invoices,
+       (SELECT p.taken_by_staff_id FROM bill_payments p WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in'
+          ORDER BY p.added_at DESC, p.payment_id DESC LIMIT 1) AS taken_by,
+       (SELECT json_object('order_id', r.order_id, 'order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'car_type', r.car_type,
+                'business_date', r.business_date)
+          FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) ORDER BY r.placed_at, r.order_id LIMIT 1) AS root,
+       (SELECT r.customer_name FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) AND r.customer_name IS NOT NULL
+          ORDER BY r.placed_at, r.order_id LIMIT 1) AS customer_name,
+       (SELECT r.phone FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) AND r.phone IS NOT NULL
+          ORDER BY r.placed_at, r.order_id LIMIT 1) AS phone,
+       (SELECT json_group_array(DISTINCT r.placed_by) FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id)) AS placed_by,
+       ${REPRINT_COUNT_SQL} AS reprint_count,
+       ${RETURNED_MINOR_SQL} AS returned_minor
+FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
+WHERE b.absorbed_into IS NULL
+  AND ((@closed = 1 AND b.state = 'closed' AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND series = 'sale'))
+       OR b.bill_id IN (SELECT value FROM json_each(@open_ids)))`;
+
+interface DetailRow {
+  bill_id: string;
+  scope: 'seating' | 'key';
+  seating_id: string | null;
+  order_type: BillOrderType;
+  state: 'open' | 'partly_paid' | 'closed';
+  opened_at: number;
+  closed_at: number | null;
+  reopen_count: number;
+  primary_table_id: string | null;
+  holder_staff_id: string | null;
+  paid_minor: number;
+  invoiced_minor: number;
+  methods: string;
+  invoices: string;
+  taken_by: string | null;
+  root: string | null;
+  customer_name: string | null;
+  phone: string | null;
+  placed_by: string;
+  reprint_count: number;
+  returned_minor: number;
+}
+
+export interface BillsTodayInvoice {
+  invoice_id: string;
+  invoice_ref: string;
+  fiscal_number: string | null;
+  split_no: number;
+}
+
+/** §6.2b one row; `bill_id` null for a projected bill (no `bills` row yet), opened by `seating_id` / `order_id`. */
+export interface BillsTodayRow {
+  bill_id: string | null;
+  seating_id: string | null;
+  order_id: string | null;
+  state: 'paid' | 'open';
+  identifier: string;
+  order_type: BillOrderType;
+  table_name: string | null;
+  token: number | null;
+  plate: string | null;
+  customer_first_name: string | null;
+  phone_last4: string | null;
+  opened_at: number;
+  closed_at: number | null;
+  total_minor: number;
+  paid_minor: number;
+  methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
+  invoices: BillsTodayInvoice[];
+  taken_by_name: string | null;
+  reopen_count: number;
+  reprint_count: number;
+  returned_minor: number;
+}
+
+export const BillsTodayQuery = z
+  .object({
+    q: z.string().trim().max(DESK_QUERY_MAX).optional(),
+    state: z.enum(['all', 'paid', 'open']).default('all'),
+    cursor: z.string().optional(),
+    limit: z.coerce.number().int().optional(),
+  })
+  .strict();
+
+const LIMIT_MAX = 50;
+const CursorSchema = z.object({ c: z.number().int().nullable(), o: z.number().int(), k: z.string() }).strict();
+type Cursor = z.infer<typeof CursorSchema>;
+
+const keyOf = (r: BillsTodayRow): string => r.bill_id ?? r.seating_id ?? r.order_id ?? '';
+const cursorOf = (r: BillsTodayRow): Cursor => ({ c: r.closed_at, o: r.opened_at, k: keyOf(r) });
+
+/** Newest first: open rows (no closed_at) first, then closed_at, then opened_at, newest first; the key breaks ties. */
+function compare(a: Cursor, b: Cursor): number {
+  if (a.c !== b.c) {
+    if (a.c === null) return -1;
+    if (b.c === null) return 1;
+    return b.c - a.c;
+  }
+  if (a.o !== b.o) return b.o - a.o;
+  return a.k < b.k ? -1 : a.k > b.k ? 1 : 0;
+}
+
+function decodeCursor(cursor: string | null): Cursor | null {
+  if (cursor === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    parsed = null;
+  }
+  const r = CursorSchema.safeParse(parsed);
+  if (!r.success) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'cursor', message: 'cursor is not valid' }] });
+  return r.data;
+}
+
+const firstName = (name: string | null): string | null => {
+  const first = name?.trim().split(/\s+/)[0] ?? '';
+  return first === '' ? null : first;
+};
+
+export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): { data: { bills: BillsTodayRow[] }; meta: { next_cursor: string | null } } {
+  if (ctx.page.limit > LIMIT_MAX) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'limit', message: `limit must be at most ${LIMIT_MAX}` }] });
+  const config = ctx.branchConfig;
+  const day = ctx.state.business_day?.business_date ?? null;
+  if (config === null || day === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
+  const staffId = ctx.session?.staff_id ?? null;
+  const scope = deskScope(ctx.directory, staffId); // the grant before any read (C8)
+  const billing = hubBilling(config);
+  const exponent = billing.jurisdiction.currency_exponent;
+  const after = decodeCursor(ctx.page.cursor);
+
+  const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null }).bills; // 1–3
+  const openIds = open.map((b) => b.row.bill_id).filter((id): id is string => id !== null);
+  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, day, open_ids: JSON.stringify(openIds) }) as DetailRow[]; // 4
+  const byId = new Map(details.map((d) => [d.bill_id, d]));
+
+  const modeName = modeNames(billing);
+  const nameOf = new Map(config.floors.flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+  const floorOf = new Map(config.floors.flatMap((f) => f.tables.map((t) => [t.table_id, f.floor_id] as const)));
+  const myFloors = staffId === null ? [] : ctx.directory.floorsOf(staffId);
+  const methodsOf = (d: DetailRow | undefined) =>
+    d === undefined ? [] : (JSON.parse(d.methods) as Array<{ mode_id: string; amount_minor: number }>).map((m) => ({ mode_id: m.mode_id, name: modeName.get(m.mode_id) ?? m.mode_id, amount_minor: m.amount_minor }));
+  const invoicesOf = (d: DetailRow | undefined) => (d === undefined ? [] : (JSON.parse(d.invoices) as BillsTodayInvoice[]));
+  const takerOf = (d: DetailRow | undefined) => (d?.taken_by == null ? null : (ctx.directory.get(d.taken_by)?.display_name ?? null));
+  const refsOf = (invoices: readonly BillsTodayInvoice[]) => invoices.flatMap((i) => [i.invoice_ref, ...(i.fiscal_number === null ? [] : [i.fiscal_number])]);
+
+  const rows: BillsTodayRow[] = [];
+  for (const b of open) {
+    const d = b.row.bill_id === null ? undefined : byId.get(b.row.bill_id);
+    const invoices = invoicesOf(d);
+    const total_minor = (d?.invoiced_minor ?? 0) + b.row.total_default_minor;
+    if (q.q !== undefined && q.q !== '' && !deskQueryMatches(q.q, deskFieldsOf(config, b, { refs: refsOf(invoices), total_minor }), exponent)) continue;
+    rows.push({
+      bill_id: b.row.bill_id,
+      seating_id: b.row.seating_id,
+      order_id: b.row.order_id,
+      state: 'open',
+      identifier: b.row.identifier,
+      order_type: b.row.order_type,
+      table_name: b.contact.table_id === null ? null : (nameOf.get(b.contact.table_id) ?? null),
+      token: b.contact.token,
+      plate: b.contact.car_number,
+      customer_first_name: firstName(b.contact.customer_name),
+      phone_last4: b.row.phone_last4,
+      opened_at: b.row.opened_at,
+      closed_at: null,
+      total_minor,
+      paid_minor: b.row.paid_minor,
+      methods: methodsOf(d),
+      invoices,
+      taken_by_name: takerOf(d),
+      reopen_count: d?.reopen_count ?? 0,
+      reprint_count: d?.reprint_count ?? 0,
+      returned_minor: d?.returned_minor ?? 0,
+    });
+  }
+  for (const d of details) {
+    if (d.state !== 'closed') continue;
+    const root = d.root === null ? null : (JSON.parse(d.root) as { order_id: string; order_type: BillOrderType; token: number | null; car_number: string | null; car_type: string | null; business_date: string });
+    const placed_by = JSON.parse(d.placed_by) as string[];
+    const seating = d.primary_table_id === null ? null : { primary_table_id: d.primary_table_id, holder_staff_id: d.holder_staff_id ?? '' };
+    if (!deskVisible({ scope, staffId, myFloors, floorOf }, { order_type: d.order_type, seating, placed_by })) continue;
+    const invoices = invoicesOf(d);
+    const order_id = d.scope === 'key' ? (root?.order_id ?? null) : null;
+    const code = d.seating_id !== null ? billCodeOf({ seating_id: d.seating_id }) : order_id !== null ? billCodeOf({ order_id }) : null;
+    const table_name = d.primary_table_id === null ? null : (nameOf.get(d.primary_table_id) ?? null);
+    const fields = {
+      refs: [...(code === null ? [] : [code]), ...refsOf(invoices)],
+      table_name,
+      token: root?.token ?? null,
+      plate: root?.car_number ?? null,
+      customer_name: d.customer_name,
+      phone: d.phone,
+      total_minor: d.invoiced_minor,
+    };
+    if (q.q !== undefined && q.q !== '' && !deskQueryMatches(q.q, fields, exponent)) continue;
+    rows.push({
+      bill_id: d.bill_id,
+      seating_id: d.seating_id,
+      order_id,
+      state: 'paid',
+      identifier: deskIdentifier({ order_type: d.order_type, table_id: d.primary_table_id, root }, nameOf, day),
+      order_type: d.order_type,
+      table_name,
+      token: fields.token,
+      plate: fields.plate,
+      customer_first_name: firstName(d.customer_name),
+      phone_last4: phoneLast4(d.phone),
+      opened_at: d.opened_at,
+      closed_at: d.closed_at,
+      total_minor: d.invoiced_minor,
+      paid_minor: d.paid_minor,
+      methods: methodsOf(d),
+      invoices,
+      taken_by_name: takerOf(d),
+      reopen_count: d.reopen_count,
+      reprint_count: d.reprint_count,
+      returned_minor: d.returned_minor,
+    });
+  }
+  rows.sort((a, b) => compare(cursorOf(a), cursorOf(b)));
+  const from = after === null ? rows : rows.filter((r) => compare(cursorOf(r), after) > 0);
+  const page = from.slice(0, ctx.page.limit);
+  const more = from.length > ctx.page.limit;
+  return { data: { bills: page }, meta: { next_cursor: more ? Buffer.from(JSON.stringify(cursorOf(page.at(-1)!))).toString('base64url') : null } };
+}
+
+export function registerBillsTodayQuery(app: FastifyInstance): void {
+  queryRegistry(app).register(
+    defineQuery({
+      resource: 'bills-today',
+      sessionKind: 'device',
+      session: 'required',
+      querySchema: BillsTodayQuery,
+      handle: billsToday,
+    }),
+  );
+}

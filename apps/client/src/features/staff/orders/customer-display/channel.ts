@@ -1,4 +1,5 @@
 import type { Language } from '../../../../i18n';
+import type { BillRef, PaymentModeView } from '../../../billing/contracts';
 import type { Cart, CartLine } from '../order-screen/cart';
 
 export const DISPLAY_CHANNEL = 'pos-customer-display';
@@ -18,6 +19,38 @@ export interface DisplayMessage {
   ready_by_ms: number | null;
   change_minor?: number;
   lang: Language;
+}
+
+/**
+ * ⚠️ 05a v1.0.10 CD-1 (05 v1.0.41 DB-1, owner 2026-11-29 DESK-BUILD): the cashier picked a QR / wallet method — the
+ * display shows that mode's QR big, its name and the exact amount (the hub's due at that mode, never computed here).
+ * Cleared by the next `paid` or `idle` message.
+ */
+export interface PayQrDisplayMessage {
+  v: 1;
+  kind: 'pay_qr';
+  bill_ref: BillRef;
+  mode_id: string;
+  mode_name: string;
+  amount_minor: number;
+  /** the hub's `/assets/payment-qr/<mode_id>?v=…` (any device of the branch, 05a CD-2) */
+  qr_url: string;
+  lang: Language;
+}
+
+/** Every message the display channel carries. */
+export type AnyDisplayMessage = DisplayMessage | PayQrDisplayMessage;
+
+/** The QR images the display loads: only the hub's own payment-QR route. */
+export const PAY_QR_PREFIX = '/assets/payment-qr/';
+
+/**
+ * CD-1 builder: the `pay_qr` message for a mode with a QR image; null when the mode has none (the display keeps what it
+ * shows). `amount_minor` = the hub's due at that mode (DB-2 `dues_by_mode`, else the split's `card_due_minor`).
+ */
+export function payQrDisplay(bill_ref: BillRef, mode: Pick<PaymentModeView, 'mode_id' | 'name' | 'qr'>, amount_minor: number, lang: Language): PayQrDisplayMessage | null {
+  if (mode.qr === null) return null;
+  return { v: 1, kind: 'pay_qr', bill_ref, mode_id: mode.mode_id, mode_name: mode.name, amount_minor, qr_url: mode.qr.url, lang };
 }
 
 export function idleDisplay(lang: Language): DisplayMessage {
@@ -66,7 +99,25 @@ function isLine(value: unknown): value is DisplayLine {
     typeof value['name'] === 'string' && whole(value['qty']) && value['qty'] > 0 && amount(value['line_minor']);
 }
 
-export function readDisplayMessage(value: unknown): DisplayMessage | null {
+const BILL_REF_KEYS = ['bill_id', 'seating_id', 'order_id'] as const;
+function isBillRef(value: unknown): value is BillRef {
+  if (!object(value)) return false;
+  const entries = Object.entries(value);
+  return entries.length === 1 && (BILL_REF_KEYS as readonly string[]).includes(entries[0]![0]) && typeof entries[0]![1] === 'string' && entries[0]![1] !== '';
+}
+
+/** CD-1: a `pay_qr` message, exactly its keys; the image only from the hub's payment-QR route. */
+function readPayQr(value: Record<string, unknown>): PayQrDisplayMessage | null {
+  if (!keys(value, ['v', 'kind', 'bill_ref', 'mode_id', 'mode_name', 'amount_minor', 'qr_url', 'lang'])) return null;
+  const { bill_ref, mode_id, mode_name, amount_minor, qr_url, lang } = value;
+  if (lang !== 'en' && lang !== 'ur') return null;
+  if (!isBillRef(bill_ref) || typeof mode_id !== 'string' || mode_id === '' || typeof mode_name !== 'string' || !whole(amount_minor)) return null;
+  if (typeof qr_url !== 'string' || !qr_url.startsWith(PAY_QR_PREFIX) || qr_url.includes('//') || qr_url.length > 300) return null;
+  return { v: 1, kind: 'pay_qr', bill_ref, mode_id, mode_name, amount_minor, qr_url, lang };
+}
+
+export function readDisplayMessage(value: unknown): AnyDisplayMessage | null {
+  if (object(value) && value['v'] === 1 && value['kind'] === 'pay_qr') return readPayQr(value);
   if (!object(value) || !keys(value, ['v', 'kind', 'lines', 'total_minor', 'ready_by_ms', 'change_minor', 'lang'])) return null;
   const { v, kind, lines, total_minor, ready_by_ms, change_minor, lang } = value;
   if (v !== 1 || (lang !== 'en' && lang !== 'ur')) return null;
@@ -77,37 +128,6 @@ export function readDisplayMessage(value: unknown): DisplayMessage | null {
   if (kind === 'cart' && lines.length === 0) return null;
   if (change_minor !== undefined && (kind !== 'paid' || !whole(change_minor))) return null;
   return { v, kind, lines, total_minor, ready_by_ms, lang, ...(change_minor === undefined ? {} : { change_minor }) };
-}
-
-/**
- * ⚠️ 05a v1.0.10 CD-1 (owner 2026-11-29 DESK-BUILD; R1, R2-1, G-21, G-35): the cash desk's QR / wallet payment on the
- * customer display — that mode's owner-uploaded QR big, its name and the exact amount (the hub's due at that mode, 05
- * DB-2 `dues_by_mode`, never computed here). Cleared by the next `paid` ("Shukriya ✓", 05a v1.0.11 CD-3) or `idle`
- * message. The image is the hub's own asset path (same origin) or none.
- */
-export interface PayQrMessage {
-  v: 1;
-  kind: 'pay_qr';
-  bill_ref: { bill_id: string } | { seating_id: string } | { order_id: string };
-  mode_id: string;
-  mode_name: string;
-  amount_minor: number;
-  qr_url: string | null;
-  lang: Language;
-}
-
-const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max;
-
-export function readPayQr(value: unknown): PayQrMessage | null {
-  if (!object(value) || !keys(value, ['v', 'kind', 'bill_ref', 'mode_id', 'mode_name', 'amount_minor', 'qr_url', 'lang'])) return null;
-  const { v, kind, bill_ref, mode_id, mode_name, amount_minor, qr_url, lang } = value;
-  if (v !== 1 || kind !== 'pay_qr' || (lang !== 'en' && lang !== 'ur')) return null;
-  if (!object(bill_ref) || Object.keys(bill_ref).length !== 1) return null;
-  const [refKey, refId] = Object.entries(bill_ref)[0]!;
-  if (!['bill_id', 'seating_id', 'order_id'].includes(refKey) || !text(refId, 64)) return null;
-  if (!text(mode_id, 64) || !text(mode_name, 80) || !whole(amount_minor)) return null;
-  if (qr_url !== null && !(text(qr_url, 512) && /^\/[^/\\]/.test(qr_url))) return null;
-  return { v, kind, bill_ref: { [refKey]: refId } as PayQrMessage['bill_ref'], mode_id, mode_name, amount_minor, qr_url, lang };
 }
 
 /**
@@ -125,12 +145,12 @@ export function isDisplayHello(value: unknown): boolean {
 export function createDisplayPublisher(initialLanguage: Language) {
   const channel = openDisplayChannel();
   let lang = initialLanguage;
-  let pending: DisplayMessage | null = null;
+  let pending: AnyDisplayMessage | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastSent: string | null = null;
-  let last: DisplayMessage | null = null;
+  let last: AnyDisplayMessage | null = null;
 
-  function send(message: DisplayMessage, force = false) {
+  function send(message: AnyDisplayMessage, force = false) {
     const serialized = JSON.stringify(message);
     if (serialized === lastSent && !force) return;
     channel?.postMessage(message);
@@ -149,7 +169,7 @@ export function createDisplayPublisher(initialLanguage: Language) {
     pending = null;
   }
 
-  function publish(message: DisplayMessage) {
+  function publish(message: AnyDisplayMessage) {
     if (channel === null) return;
     const safe = readDisplayMessage(message);
     if (safe === null) return;

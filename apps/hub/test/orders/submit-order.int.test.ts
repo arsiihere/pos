@@ -1321,13 +1321,13 @@ describe('[02b #82] [03c #65] SubmitOrder takeaway.print_slip (§3.2 step 10a)',
     expect(slips().map((j) => j.order_id)).toEqual(['T2']);
     expect(slips()[0]!.payload).toContain(on.result!.slip!.job_id === null ? 'never' : 'Token');
     expect(counted.calls[1]).toBe(counted.calls[0]);
-    expect(counted.calls[2]).toBe(counted.calls[0]! + 3);
+    expect(counted.calls[2]).toBe(counted.calls[0]! + 4); // ⚠️ 03c v1.0.17 SL-7: + the token read (first name, items, total)
     // the batch is the same: OrderPlaced and its ItemAdded, then the result's event ids
     expect(on.events.map((e) => e.event_type)).toEqual(['OrderPlaced', 'ItemAdded', ...plain.events.slice(2).map((e) => e.event_type)]);
     // the Ready line comes from the OrderPlaced groups (the latest promise)
     const { clock12 } = await import('../../src/print/render/jobs');
     const latest = Math.max(...on.result!.groups.map((g) => g.promise_ms));
-    expect(slips()[0]!.payload).toContain(`Ready around ${clock12(latest, hubTime(hub.clock).utc_offset_ms)}`);
+    expect(slips()[0]!.payload).toContain(`Ready ~${clock12(latest, hubTime(hub.clock).utc_offset_ms)}`);
   });
 
   it('[02b #82] an addition: the hook runs (+ 4 with the root billed); an unbilled root → slip_held', async () => {
@@ -1404,7 +1404,7 @@ describe('[02b #60 #64 #82] [03c #62 #65] SubmitOrder clause gaps', () => {
     );
   }
   const slipJobs = () => hub.deps.db.prepare("SELECT order_id, payload FROM print_jobs WHERE kind = 'document' AND json_extract(payload, '$.kind_label') = 'Token slip' ORDER BY rowid").all() as Array<{ order_id: string; payload: string }>;
-  const readyLine = (payload: string) => (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text).find((t) => t?.startsWith('Ready around')) ?? null;
+  const readyLine = (payload: string) => (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text).find((t) => t?.startsWith('Ready ~')) ?? null;
 
   it('[02b #60] pickup_at_ms on parking → 400 at path pickup_at_ms (takeaway_only); after_day_end appends nothing', async () => {
     await setUp();

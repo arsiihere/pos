@@ -61,7 +61,7 @@ function count(e: AuditEvent): Pick<AuditMapped, 'actor_staff_id' | 'amount_mino
 }
 
 /** §6.20: kind, amount, category, ids; never `paid_to` (nor `has_paid_to`, as `has_reference`, H1-20) or a name. */
-function pettyEntry(kind: 'advance' | 'out' | 'in'): (e: AuditEvent) => AuditMapped {
+function pettyEntry(kind: 'advance' | 'out' | 'in' | 'drop'): (e: AuditEvent) => AuditMapped {
   return (e) => ({
     action: 'petty_cash',
     ...shift(e),
@@ -152,6 +152,15 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     detail: { charge: str(e.payload, 'charge'), rate_bp: num(e.payload, 'rate_bp'), source: str(e.payload, 'source'), ...note(e.payload) },
   }),
 
+  // ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (on / off, who, amount) — a money-trail row (DB-15) and a filter
+  ServiceChargeSet: (e) => ({
+    action: 'service_charge',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    amount_minor: num(e.payload, 'amount_minor'),
+    detail: { on: bool(e.payload, 'on'), rate_bp: num(e.payload, 'rate_bp') },
+  }),
+
   // §6.9: mode, amount, shift; no names, no reference (H1-20: `has_reference` is not copied either)
   PaymentAdded: (e) => ({
     action: 'payment_added',
@@ -167,6 +176,8 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
       change_minor: num(e.payload, 'change_minor'),
       shift_id: str(e.payload, 'shift_id'),
       taken_by_staff_id: str(e.payload, 'taken_by_staff_id'),
+      // ⚠️ 05 v1.0.41 DB-12: a return's refund (a money-trail row); absent = not a refund (older rows unchanged)
+      ...(str(e.payload, 'return_id') === null ? {} : { return_id: str(e.payload, 'return_id') }),
     },
   }),
 
@@ -229,6 +240,27 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
       ref_invoice_ref: str(e.payload, 'ref_invoice_ref'),
       payment_class: str(e.payload, 'payment_class'),
       alert_id: str(e.payload, 'alert_id'),
+      // ⚠️ 05 v1.0.41 DB-12: a return's partial credit; absent = a reopen's full credit (older rows unchanged)
+      ...(str(e.payload, 'return_id') === null ? {} : { return_id: str(e.payload, 'return_id') }),
+    },
+  }),
+
+  // ⚠️ 05 v1.0.41 DB-12: the approved return (requester and approver from the event); units, credit and refunds by mode
+  ItemsReturned: (e) => ({
+    action: 'bill_items_returned',
+    ...bill(e),
+    ...approved(e),
+    reason: str(e.payload, 'reason_code'),
+    amount_minor: num(e.payload, 'credit_minor'),
+    detail: {
+      return_id: str(e.payload, 'return_id'),
+      invoice_id: str(e.payload, 'invoice_id'),
+      credit_invoice_id: str(e.payload, 'credit_invoice_id'),
+      lines: Array.isArray(e.payload['lines']) ? e.payload['lines'] : [],
+      refunds: Array.isArray(e.payload['refunds']) ? e.payload['refunds'] : [],
+      alert_id: str(e.payload, 'alert_id'),
+      has_note: str(e.payload, 'note_id') !== null,
+      note_id: str(e.payload, 'note_id'),
     },
   }),
 
@@ -336,6 +368,11 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
   PettyCashAdvanced: pettyEntry('advance'),
   PettyCashOut: pettyEntry('out'),
   PettyCashIn: pettyEntry('in'),
+  // ⚠️ 05 v1.0.41 DB-9: a drop to the safe — the petty_cash action with kind 'drop' and its bag number
+  PettyCashDropped: (e) => {
+    const m = pettyEntry('drop')(e);
+    return { ...m, detail: { ...m.detail, category_id: null, advance_staff_id: null, bag_no: str(e.payload, 'bag_no') } };
+  },
 
   // §6.20 settle: amount = spent + returned (the advance's amount, PETTY_SETTLE_MISMATCH guards it)
   PettyCashSettled: (e) => {
@@ -397,6 +434,31 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
       line_count: num(e.payload, 'line_count'),
       total_default_minor: num(e.payload, 'total_default_minor'),
       device_id: str(e.payload, 'device_id'),
+    },
+  }),
+
+  // ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD): the manager's To verify answer; ids only (never the reference)
+  PaymentVerified: (e) => ({
+    action: 'payment_verified',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    outcome: str(e.payload, 'outcome'),
+    detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id') },
+  }),
+
+  // ⚠️ 05 v1.0.41 DB-5: a card machine's day; subject the day (the hub stream), amounts and the machine id only
+  CardSettlementRecorded: (e) => ({
+    action: 'card_settlement_recorded',
+    ...day(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    amount_minor: num(e.payload, 'machine_total_minor'),
+    detail: {
+      business_date: str(e.payload, 'business_date'),
+      machine_id: str(e.payload, 'machine_id'),
+      pos_total_minor: num(e.payload, 'pos_total_minor'),
+      machine_total_minor: num(e.payload, 'machine_total_minor'),
+      difference_minor: num(e.payload, 'difference_minor'),
+      note_id: str(e.payload, 'note_id'),
     },
   }),
 };

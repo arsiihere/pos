@@ -4,7 +4,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { HubConfig } from '../config/schema.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { slipPrinterRow } from './bill-routes.js';
-import { queueSlipJob, rootOf, slipDoc, slipHeld, slipSettingOn, type TokenOrder } from './commands/print-takeaway-slip.js';
+import { queueSlipJob, rootOf, slipDoc, slipHeld, slipParts, slipSettingOn, TOKEN_SLIP_COLUMNS, type TokenOrder, type TokenOrderSlipPart } from './commands/print-takeaway-slip.js';
 import { customerReadyAt } from './render/ready-at.js';
 
 // 03c v1.0.16 §3.11 trigger 1, §4.2 `queueTakeawaySlipOnSubmit` (task 32; 02b-TK R6; hostile run 1): the Send · pay
@@ -12,7 +12,8 @@ import { customerReadyAt } from './render/ready-at.js';
 // the job commits and rolls back with the order and D32 covers every retransmit. Never throws: the work runs in a
 // SAVEPOINT (better-sqlite3's nested transaction); any error rolls back to it, is logged `print.slip.failed` with
 // ids only, and gives `skipped: 'failed'`. Statements ≤ 3 for a root (printer 1 + job 2), ≤ 4 for an addition (+ the
-// token read). `deps` carries the hub config (branch name) and the logger, which the caller holds.
+// token read). ⚠️ 03c v1.0.17 SL-7 (02b v1.0.36 DO-5): the root reads its token too (customer first name, items,
+// total for the slip), so ≤ 4 for a root as well. `deps` carries the hub config (branch name) and the logger, which the caller holds.
 
 export interface SubmitSlipInput {
   order_id: string;
@@ -46,7 +47,7 @@ export interface SubmitSlipDeps {
 export const slipHookTestHooks: { beforeBuild?: () => void } = {};
 
 // §6.14 step 3's token read (the new order is folded already: this runs after the append). 1 statement.
-const TOKEN_SQL = `SELECT t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms
+const TOKEN_SQL = `SELECT t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, ${TOKEN_SLIP_COLUMNS}
   FROM orders n JOIN orders t ON t.order_type = 'takeaway' AND t.business_date = n.business_date AND t.token = n.token
  WHERE n.order_id = ?`;
 
@@ -84,8 +85,10 @@ export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, 
       if (input.queued_at !== null && input.now - input.queued_at > TAKEAWAY_SLIP_REPLAY_MS) return skip('replay_late');
       let root: TokenOrder = { order_id: input.order_id, placed_at: input.placed_at, billed_at: null, cancelled_at: null, pickup_at_ms: input.pickup_at_ms };
       let earlier: string[] = [];
+      const tokenOrders = (): Array<TokenOrder & TokenOrderSlipPart> => tx.db.prepare(TOKEN_SQL).all(input.order_id) as Array<TokenOrder & TokenOrderSlipPart>;
+      let orders: Array<TokenOrder & TokenOrderSlipPart> | null = null;
       if (input.adds_to_order_id !== null) {
-        const orders = tx.db.prepare(TOKEN_SQL).all(input.order_id) as TokenOrder[];
+        orders = tokenOrders();
         if (slipHeld(orders, input.order_id)) return skip('slip_held');
         root = rootOf(orders);
         earlier = orders.filter((o) => o.order_id !== input.order_id && o.cancelled_at === null).map((o) => o.order_id);
@@ -95,9 +98,15 @@ export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, 
         deps.log.info({ ...ids, root_order_id: root.order_id }, 'print.slip.no_printer');
         return skip('no_printer');
       }
+      // SL-7: a root reads its token here, after the printer (the slip's name, items and total)
+      orders ??= tokenOrders();
+      const parts = slipParts(
+        orders.filter((o) => o.cancelled_at === null && (o.order_id === input.order_id || earlier.includes(o.order_id))),
+        root.order_id,
+      );
       slipHookTestHooks.beforeBuild?.();
       const ready_at = readyAtSubmit(tx.state as EngineState, earlier, input.groups, root.pickup_at_ms);
-      const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ready_at }, printer.paper_width_mm, deps.log);
+      const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ready_at, parts }, printer.paper_width_mm, deps.log);
       const { job_id } = queueSlipJob(tx, printer.printer_id, doc, root.order_id);
       return { printed: true, job_id, skipped: null };
     })();

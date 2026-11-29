@@ -69,7 +69,7 @@ async function repro(): Promise<string> {
   expect(view0.splits.map((s) => s.totals.as_paid.total_minor)).toEqual([1_300, 1_300, 1_400]);
   ok(await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 3, mode_id: 'cash', direction: 'in', amount_minor: 1_400, tendered_minor: 2_000 }));
   ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: ref, split_no: 3, expected_total_minor: 1_400 }));
-  ok(await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 1_300, reference: '9999' }));
+  ok(await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 1_300, reference: '999999' })); // ⚠️ 05 v1.0.41 DB-3: a card code is 6 letters or digits
   ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: ref, split_no: 1, expected_total_minor: 1_300 }));
   return root;
 }

@@ -14,6 +14,7 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'BillOpened', stream: 'bill', build: builders.aBillOpened },
   { type: 'ChargeApplied', stream: 'bill', build: builders.aChargeApplied },
   { type: 'ChargeRemoved', stream: 'bill', build: builders.aChargeRemoved },
+  { type: 'ServiceChargeSet', stream: 'bill', build: builders.aServiceChargeSet }, // ⚠️ 05 v1.0.41 DB-6
   { type: 'CheckBillPrinted', stream: 'bill', build: builders.aCheckBillPrinted },
   { type: 'BillSplitsSet', stream: 'bill', build: builders.aBillSplitsSet },
   { type: 'DiscountFrozen', stream: 'bill', build: builders.aDiscountFrozen },
@@ -28,6 +29,7 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'FiscalNumberAssigned', stream: 'bill', build: builders.aFiscalNumberAssigned },
   { type: 'FiscalSubmitRejected', stream: 'bill', build: builders.aFiscalSubmitRejected },
   { type: 'BillClosedEmpty', stream: 'bill', build: builders.aBillClosedEmpty },
+  { type: 'ItemsReturned', stream: 'bill', build: builders.anItemsReturned }, // 05 v1.0.41 DB-12
   { type: 'ShiftOpened', stream: 'shift', build: builders.aShiftOpened },
   { type: 'ShiftCounted', stream: 'shift', build: builders.aShiftCounted },
   { type: 'ShiftCountSkipped', stream: 'shift', build: builders.aShiftCountSkipped },
@@ -38,9 +40,14 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'PettyCashSettled', stream: 'shift', build: builders.aPettyCashSettled },
   { type: 'PettyCashOut', stream: 'shift', build: builders.aPettyCashOut },
   { type: 'PettyCashIn', stream: 'shift', build: builders.aPettyCashIn },
+  // ⚠️ 05 v1.0.41 DB-9
+  { type: 'PettyCashDropped', stream: 'shift', build: builders.aPettyCashDropped },
   { type: 'DrawerOpened', stream: 'shift', build: builders.aDrawerOpened },
   { type: 'ZReportIssued', stream: 'hub', build: builders.aZReportIssued },
   { type: 'FiscalTokenSet', stream: 'hub', build: builders.aFiscalTokenSet },
+  // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD)
+  { type: 'PaymentVerified', stream: 'bill', build: builders.aPaymentVerified },
+  { type: 'CardSettlementRecorded', stream: 'hub', build: builders.aCardSettlementRecorded },
 ];
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
@@ -73,6 +80,9 @@ const ALLOWED_NAME_KEYS: Record<string, string[]> = {
     'report.petty_cash[].category_name',
     'report.brought_forward[].mode_name',
     'report.carried_forward[].mode_name',
+    // ⚠️ 05 v1.0.41 DB-4, DB-5: the mode and card machine names the Z embeds (G-9)
+    'report.unverified.entries[].mode_name',
+    'report.card_settlement[].name',
   ],
   FiscalTokenSet: ['name'],
 };
@@ -81,15 +91,17 @@ const ALLOWED_NAME_KEYS: Record<string, string[]> = {
 // flag / id keys below and the per-event name keys above are let through.
 const FORBIDDEN_IN_KEY = ['buyer_tax_id', 'tax_id', 'token', 'pin', 'name', 'phone', 'note', 'paid_to', 'reference', 'customer', 'text', 'ntn', 'cnic'];
 const ALLOWED_KEYS = new Set(['has_note', 'note_id', 'has_buyer_id', 'has_paid_to', 'has_reference']);
+// ⚠️ 05 v1.0.41 DB-10: the blind count by notes — `notes` is note counts per denomination (integers), not text
+const ALLOWED_COUNT_KEYS: Record<string, string[]> = { ShiftCounted: ['notes'], HandoverCounted: ['notes'] };
 const forbiddenIn = (type: string, path: string): string[] => {
   const leaf = path.split('.').at(-1)!.replace(/\[\]|\{\}/g, '');
-  if (ALLOWED_KEYS.has(leaf) || (ALLOWED_NAME_KEYS[type] ?? []).includes(path)) return [];
+  if (ALLOWED_KEYS.has(leaf) || (ALLOWED_NAME_KEYS[type] ?? []).includes(path) || (ALLOWED_COUNT_KEYS[type] ?? []).includes(path)) return [];
   return FORBIDDEN_IN_KEY.filter((f) => leaf.includes(f));
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 30 events, all schema_version 1, on the bill / shift / hub streams', () => {
-    expect(EVENTS).toHaveLength(30);
+  it('[05 §6.29] 35 events (⚠️ 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1, on the bill / shift / hub streams', () => {
+    expect(EVENTS).toHaveLength(35);
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);
@@ -113,6 +125,29 @@ describe('05 events (§6.29)', () => {
       expect(schema(type).safeParse(payload).success, type).toBe(true);
       expect(schema(type).safeParse({ ...payload, extra: 1 }).success, type).toBe(false);
     }
+  });
+
+  it('[05 v1.0.41 DB-10, #65v] ShiftCounted / HandoverCounted: optional notes by denomination (integers ≥ 0, strict)', () => {
+    const notes = { n5000: 2, n1000: 3, n500: 1, n100: 4, n50: 1, n20: 2, n10: 3, coins_minor: 1_250 };
+    for (const type of ['ShiftCounted', 'HandoverCounted']) {
+      const p = payloadOf(type);
+      expect(schema(type).safeParse(p).success, type).toBe(true);
+      expect(schema(type).safeParse({ ...p, notes }).success, type).toBe(true);
+      expect(schema(type).safeParse({ ...p, notes: { ...notes, n10: -1 } }).success, type).toBe(false);
+      expect(schema(type).safeParse({ ...p, notes: { ...notes, n10: 1.5 } }).success, type).toBe(false);
+      expect(schema(type).safeParse({ ...p, notes: { ...notes, n2: 1 } }).success, type).toBe(false);
+      const short: Partial<typeof notes> = { ...notes };
+      delete short.coins_minor;
+      expect(schema(type).safeParse({ ...p, notes: short }).success, type).toBe(false);
+    }
+  });
+
+  it('[05 v1.0.41 DB-9, #65t] PettyCashDropped: no category, recipient or paid-to; bag_no ≤ 20 or null', () => {
+    const p = payloadOf('PettyCashDropped');
+    const s = schema('PettyCashDropped');
+    expect(s.safeParse({ ...p, bag_no: null }).success).toBe(true);
+    expect(s.safeParse({ ...p, bag_no: 'x'.repeat(21) }).success).toBe(false);
+    for (const k of ['category_id', 'advance_staff_id', 'has_paid_to']) expect(s.safeParse({ ...p, [k]: null }).success, k).toBe(false);
   });
 
   it('[05 §6.29, B19, H16-5] every event: no staff or buyer name field exists, and no free-text field', () => {
@@ -201,6 +236,17 @@ describe('05 events (§6.29)', () => {
     expect(s.safeParse({ ...p, direction: 'out' }).success).toBe(false);
     expect(s.safeParse({ ...p, tendered_minor: 1, change_minor: -(p.amount_minor as number) + 1 }).success).toBe(false);
     expect(s.safeParse({ ...p, amount_minor: 0 }).success).toBe(false);
+  });
+
+  it('[05 v1.0.41 DB-27] PaymentAdded.tax_rate_bp: optional (R29 additive), 0 … 10 000 basis points', () => {
+    const p = payloadOf('PaymentAdded');
+    const s = schema('PaymentAdded');
+    expect(s.safeParse(p).success, 'an older payment has none').toBe(true);
+    expect(s.safeParse({ ...p, tax_rate_bp: 1_600 }).success).toBe(true);
+    expect(s.safeParse({ ...p, tax_rate_bp: 0 }).success).toBe(true);
+    expect(s.safeParse({ ...p, tax_rate_bp: 10_001 }).success).toBe(false);
+    expect(s.safeParse({ ...p, tax_rate_bp: 4.5 }).success).toBe(false);
+    expect(s.safeParse({ ...p, tax_rate_bp: null }).success).toBe(false);
   });
 
   it('[05 R-8 / G-1] InvoiceIssued (and its credit) refuses fiscal.required: true with adapter none', () => {
@@ -441,5 +487,20 @@ describe('05 events (§6.29)', () => {
     const p = { order_ids: ['O1'], business_date: '2025-10-20', reason_code: 'other', has_note: false, note_id: null };
     expect(s.safeParse(p).success).toBe(true);
     expect(s.safeParse({ ...p, business_date: 'yesterday' }).success).toBe(false);
+  });
+
+  it('[05 v1.0.41 DB-12, R29] PaymentAdded.return_id optional, only on an out; InvoiceCredited.return_id optional; ItemsReturned strict, ≥ 1 line, reason in RETURN_REASONS', () => {
+    const pay = payloadOf('PaymentAdded');
+    expect(schema('PaymentAdded').safeParse(pay).success).toBe(true);
+    expect(schema('PaymentAdded').safeParse({ ...pay, direction: 'out', tendered_minor: null, change_minor: null, return_id: 'R1' }).success).toBe(true);
+    expect(schema('PaymentAdded').safeParse({ ...pay, direction: 'in', tendered_minor: null, change_minor: null, return_id: 'R1' }).success).toBe(false);
+    const credit = payloadOf('InvoiceCredited');
+    expect(schema('InvoiceCredited').safeParse(credit).success).toBe(true);
+    expect(schema('InvoiceCredited').safeParse({ ...credit, return_id: 'R1' }).success).toBe(true);
+    const ret = payloadOf('ItemsReturned');
+    expect(schema('ItemsReturned').safeParse(ret).success).toBe(true);
+    expect(schema('ItemsReturned').safeParse({ ...ret, lines: [] }).success).toBe(false);
+    expect(schema('ItemsReturned').safeParse({ ...ret, reason_code: 'wrong_item_billed' }).success).toBe(false);
+    expect(schema('ItemsReturned').safeParse({ ...ret, refunds: [{ mode_id: 'cash', amount_minor: 0 }] }).success).toBe(false);
   });
 });

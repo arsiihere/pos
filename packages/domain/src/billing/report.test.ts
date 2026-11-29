@@ -356,6 +356,21 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     expect(r.carried_over).toEqual([{ label: '#12', carried_in: true }]);
   });
 
+  it('[05 v1.0.41 DB-9, #65u] drops are not petty cash: their own "Cash to safe" count and sum; none → 0', () => {
+    const r = buildReport(
+      input({
+        petty: [
+          { category_name: 'Vegetables', kind: 'out', amount_minor: 120_000 },
+          { category_name: 'drop', kind: 'drop', amount_minor: 5_000_000 },
+          { category_name: 'drop', kind: 'drop', amount_minor: 2_500_000 },
+        ],
+      }),
+    );
+    expect(r.petty_cash).toEqual([{ category_name: 'Vegetables', kind: 'out', amount_minor: 120_000 }]);
+    expect(r.cash_to_safe).toEqual({ count: 2, amount_minor: 7_500_000 });
+    expect(buildReport(input()).cash_to_safe).toEqual({ count: 0, amount_minor: 0 });
+  });
+
   it('[#63b, #66, R-83 (5)] brought / carried forward by mode and shift staff; Σ takings = Z net + CF − BF', () => {
     // day 1: split 1 paid 500 and closed (invoice 500), split 2 paid 200 on the open split, bill carried
     const day1 = buildReport(

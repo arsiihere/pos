@@ -1,16 +1,30 @@
 import { mapText, type Doc, type DocBlock } from '@pos/domain';
 
-const TOKEN_RU = 'Aap ka token: {token}';
-const PAY_RU = 'Paise counter par dein';
+// 03c §3.11: the takeaway token slip. ⚠️ 03c v1.0.17 SL-7, 02b v1.0.36 DO-5 (owner 2026-11-29 DESK-BUILD, R2-9, G-36,
+// R12; README P14): as `golden/token-*.txt` — the restaurant name (bold) and the **restaurant's** phone (receipt
+// settings), the customer's first name only, the inverse 1×2 `TAKEAWAY - PAY AT COUNTER` bar (2×2 `TAKEAWAY - PAID`),
+// `TOKEN` and the number once, 6×6 on 80 mm / 5×5 on 58 mm, `Ready ~time` 2×2 / 1×2, the items / total / time line, the
+// bill code QR (05 DB-14) and the scan line. There is no customer phone field in this input, ever (R2-9). No trailing
+// feed (SL-2).
 
-interface TakeawaySlipInput {
+export interface TakeawaySlipInput {
   reprint: boolean;
   branch_name: string;
+  /** DO-5: the restaurant's phone from the receipt settings; null = no phone line */
+  restaurant_phone: string | null;
+  /** DO-5: the first word of the order's `customer_name`, ≤ 16 characters; null = no name line */
+  customer_first_name: string | null;
   token: number;
   ready_at_text: string | null;
-  status_url: null; // Tier 1 injects a statusLink that returns null.
+  /** the token's live item lines */
+  item_count: number;
+  /** "Rs 1,210": the token's items */
+  total_text: string;
   placed_at_text: string;
-  date_text: string;
+  /** 05 DB-14 `billCodeOf`: the only QR on the slip */
+  bill_code: string;
+  /** a paid token (`by` = the method, "card"); null = pay at the counter */
+  paid: { by: string | null } | null;
 }
 
 export function printableBranchName(name: string): string | null {
@@ -21,30 +35,40 @@ export function printableBranchName(name: string): string | null {
   return unmapped * 2 > letters.length ? null : mapText(trimmed);
 }
 
-/** 03c §3.11: the Tier 1 takeaway token slip. */
+/** DO-5: the first word of a customer name, ≤ 16 characters; null when none. */
+export function customerFirstName(customer_name: string | null): string | null {
+  const first = customer_name?.trim().split(/\s+/)[0] ?? '';
+  return first === '' ? null : first.slice(0, 16);
+}
+
+/** 03c §3.11, SL-7: the token slip. */
 export function buildTakeawaySlipDoc(input: TakeawaySlipInput, width_cols: 32 | 48): Doc {
-  const { reprint, token, ready_at_text, placed_at_text, date_text } = input;
+  const { token, ready_at_text, placed_at_text, paid } = input;
   const name = printableBranchName(input.branch_name);
+  const big = width_cols === 48 ? 6 : 5;
+  const items = `${input.item_count} ${input.item_count === 1 ? 'item' : 'items'}`;
   const blocks: DocBlock[] = [];
-  if (reprint) blocks.push({ text: 'REPRINT', align: 'center', bold: true });
-  if (name !== null) blocks.push({ text: name, align: 'center', bold: true });
+  if (input.reprint) blocks.push({ text: 'REPRINT', align: 'center', bold: true });
+  if (name !== null) blocks.push({ text: name.toUpperCase(), align: 'center', bold: true });
+  if (input.restaurant_phone !== null && input.restaurant_phone.trim() !== '') blocks.push({ text: input.restaurant_phone, align: 'center' });
+  if (input.customer_first_name !== null) blocks.push({ text: input.customer_first_name, align: 'center' });
   blocks.push(
-    { text: 'TAKEAWAY', align: 'center' },
-    { text: '='.repeat(width_cols), align: 'center' },
+    paid === null
+      ? { text: 'TAKEAWAY - PAY AT COUNTER', h: 2, bold: true, inverse: true, align: 'center' }
+      : { text: 'TAKEAWAY - PAID', w: 2, h: 2, bold: true, inverse: true, align: 'center' },
     { text: 'TOKEN', align: 'center', bold: true },
-    { text: String(token), size: 2, align: 'center', bold: true },
-    { text: TOKEN_RU.replace('{token}', String(token)), align: 'center' },
+    { text: String(token), w: big, h: big, align: 'center', bold: true },
   );
   if (ready_at_text !== null) {
-    blocks.push({ text: `Ready around ${ready_at_text}`, align: 'center', bold: true });
+    blocks.push({ text: `Ready ~${ready_at_text}`, align: 'center', bold: true, ...(width_cols === 48 ? { w: 2 as const } : {}), h: 2 });
   }
   blocks.push(
-    { rule: true },
-    { text: 'PAY AT THE COUNTER', align: 'center', bold: true },
-    { text: PAY_RU, align: 'center' },
-    { rule: true },
-    { text: `#${token}  ${placed_at_text}  ${date_text}`, align: 'center' },
-    { feed: 1 },
+    {
+      text: paid === null ? `${items} - ${input.total_text} - ${placed_at_text}` : `${items} - paid${paid.by === null ? '' : ` by ${paid.by}`} - ${placed_at_text}`,
+      align: 'center',
+    },
+    { qr: input.bill_code },
+    { text: paid === null ? 'Pay at the counter: show this to scan' : 'Show this slip at the pickup window.', align: 'center' },
     { cut: true },
   );
   return { width_cols, blocks };

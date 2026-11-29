@@ -13,6 +13,7 @@ import {
   type ComputeBillResult,
   type ComputeDiscount,
   type ComputeLine,
+  type ComputeMode,
   type ComputePayment,
   type ComputePlan,
   type ComputeRules,
@@ -32,7 +33,8 @@ import { documentJobsStatus } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
-import { billingAt, openBillOf, type BillHead, type BillRef } from '../commands/ensure-bill.js';
+import { billingAt, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
+import { undoUntil, type UndoBill } from '../commands/payment-undo.js';
 import type { HubBilling } from '../defaults.js';
 
 type PaymentClass = 'cash' | 'digital';
@@ -42,7 +44,8 @@ export interface Totals {
   subtotal_minor: number;
   discount_minor: number;
   service_charge_minor: number;
-  taxes: Array<{ tax_profile_id: string; tax_code: string; label: string; payment_class: PaymentClass; rate_bp: number; base_minor: number; tax_minor: number; rate_ref: string | null }>;
+  // ⚠️ 05 v1.0.41 DB-2 (3): a mixed (pro rata) split's rows carry their group's `mode_ids`
+  taxes: Array<{ tax_profile_id: string; tax_code: string; label: string; payment_class: PaymentClass; rate_bp: number; base_minor: number; tax_minor: number; rate_ref: string | null; mode_ids?: string[] }>;
   rounding_minor: number;
   total_minor: number;
 }
@@ -57,7 +60,7 @@ export interface BillBlock {
 }
 
 /** §3.14: the 05 request kinds whose subject is the bill (open_requests, rule 4). */
-export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment
+export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment', 'return_items'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment; ⚠️ v1.0.41 DB-12: + return_items
 
 export interface BillViewPayment {
   payment_id: string;
@@ -72,6 +75,11 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** ⚠️ 05 v1.0.29 (R-90): the taker's staff id, so the client decides "own payment" for RemovePayment by id (§6.10). */
   taken_by_staff_id: string;
+  /**
+   * ⚠️ 05 v1.0.41 DB-19 (G-37 (2), R2-4): `added_at + REMOVE_PAYMENT_UNDO_MS` while the DG-5 direct undo holds for the
+   * reader (payment-undo.ts `undoUntil`, the function RemovePayment uses; hub clock), else null. 0 statements.
+   */
+  undo_until: number | null;
 }
 
 export interface SplitDues {
@@ -96,6 +104,8 @@ export interface BillViewSplit {
    * same computeBill result); the screen sends the one its amount is held to as `expected_due_minor`. 0 on a closed split.
    */
   dues: SplitDues;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode with a rate, its due and refund due (`AddPayment.expected_due_minor`). */
+  dues_by_mode: Array<{ mode_id: string; due_minor: number; refund_due_minor: number }>;
   /** ⚠️ 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
   invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
 }
@@ -122,11 +132,18 @@ export interface BillView {
     /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): Σ the units closed splits invoiced of this line (any mode: an equal / amount close
      *  invoices a share of every unit), so live − closed_units is what an item plan may still place (§3.8) */
     closed_units: number;
+    /** ⚠️ 05 v1.0.41 DB-12, DB-25: units returned from the bill's invoices — they stay returned (struck, base 0, never
+     *  billable or voidable), also on a reopened bill (a reopen never brings them back) */
+    returned_units: number;
   }>;
+  /** ⚠️ 05 v1.0.41 DB-12: the returns of a CLOSED bill, oldest first (else []) */
+  returns: BillViewReturn[];
   service_charge: { rate_bp: number; removed: boolean };
   discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
   splits: BillViewSplit[];
   totals_default: Totals;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode, the open part's due at it; null while the mode's rate is not set. */
+  totals_by_mode: Array<{ mode_id: string; class: PaymentClass; tax_rate_bp: number | null; total_minor: number | null }>;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
   blocks: BillBlock[];
   open_requests: Array<{ kind: string; alert_id: string }>;
@@ -138,7 +155,35 @@ export interface BillView {
   as_of_seq: number;
 }
 
+/** ⚠️ 05 v1.0.41 DB-12: one return of a closed bill (`refunded` once RecordReturnRefund wrote its payments). */
+export interface BillViewReturn {
+  return_id: string;
+  credit_invoice_ref: string;
+  credit_minor: number;
+  refunds: Array<{ mode_id: string; amount_minor: number }>;
+  refunded: boolean;
+  at: number;
+}
+
 // ------------------------------------------------------------------------------------------------ reads
+
+// ⚠️ 05 v1.0.41 DB-12: a closed bill's returns with their credit's ref. 1 statement. (The returned units per line come
+// with SPLITS_OF_BILL's `returned_json`, DB-25.)
+const RETURNS_OF_BILL = `
+SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at
+FROM bill_returns r
+JOIN invoices c ON c.invoice_id = r.credit_invoice_id
+WHERE r.bill_id = ?
+ORDER BY r.returned_at, r.return_id`;
+
+interface ReturnRow {
+  return_id: string;
+  credit_invoice_ref: string;
+  credit_minor: number;
+  refunds_json: string;
+  refunded_at: number | null;
+  returned_at: number;
+}
 
 export interface BillOrder {
   order_id: string;
@@ -172,6 +217,21 @@ export function ordersOfBillParams(head: BillHead): { bill_id: string | null; ow
 }
 
 /**
+ * ⚠️ 05 v1.0.41 DB-25: every unit returned from bill `billIdExpr`'s invoices, `[{ order_item_id, units }]` (one row per
+ * return line; `returnedUnitsOf` sums them). The same for every split row of a bill. A subquery column, so no read of
+ * its own.
+ */
+export const RETURNED_JSON = (billIdExpr: string): string => `(SELECT json_group_array(json_object('order_item_id', rl.order_item_id, 'units', rl.units))
+     FROM bill_returns rr JOIN bill_return_lines rl ON rl.return_id = rr.return_id WHERE rr.bill_id = ${billIdExpr})`;
+
+/** ⚠️ 05 v1.0.41 DB-12, DB-25: Σ returned units per line from a `json_group_array` of `{ order_item_id, units }`. */
+export function returnedUnitsOf(json: string | null | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of JSON.parse(json ?? '[]') as Array<{ order_item_id: string; units: number }>) out.set(r.order_item_id, (out.get(r.order_item_id) ?? 0) + r.units);
+  return out;
+}
+
+/**
  * The bill's splits with their live payments (reference from the hub-only payment_references), item-plan rows (by
  * order_item_id), closed units and — for a closed split — its current sale invoice with the fiscal row's state:
  * 1 statement whatever the counts. Shared by the bill view and the bill commands (task 12 plan fix: one reading).
@@ -180,7 +240,8 @@ export const SPLITS_OF_BILL = `
 SELECT s.split_no, s.state, s.plan_json, s.invoice_id,
   (SELECT json_group_array(json_object('payment_id', p.payment_id, 'mode_id', p.mode_id, 'payment_class', p.payment_class,
             'direction', p.direction, 'amount_minor', p.amount_minor, 'tendered_minor', p.tendered_minor,
-            'has_reference', p.has_reference, 'taken_by_staff_id', p.taken_by_staff_id, 'reference', r.reference))
+            'has_reference', p.has_reference, 'taken_by_staff_id', p.taken_by_staff_id, 'reference', r.reference,
+            'tax_rate_bp', p.tax_rate_bp, 'added_at', p.added_at))
      FROM (SELECT * FROM bill_payments WHERE bill_id = s.bill_id AND split_no = s.split_no AND removed_at IS NULL
            ORDER BY added_at, payment_id) p
      LEFT JOIN payment_references r ON r.payment_id = p.payment_id) AS payments_json,
@@ -189,6 +250,7 @@ SELECT s.split_no, s.state, s.plan_json, s.invoice_id,
            ORDER BY order_item_id) l) AS plan_lines_json,
   (SELECT json_group_array(json_object('order_item_id', c.order_item_id, 'units', c.units, 'share_minor', c.share_minor))
      FROM closed_split_units c WHERE c.bill_id = s.bill_id AND c.split_no = s.split_no) AS closed_json,
+  ${RETURNED_JSON('s.bill_id')} AS returned_json,
   i.invoice_ref, i.subtotal_minor AS inv_subtotal_minor, i.discount_minor AS inv_discount_minor,
   i.service_charge_minor AS inv_service_charge_minor, i.rounding_minor AS inv_rounding_minor, i.total_minor AS inv_total_minor,
   i.fiscal_number, i.doc_json, f.state AS fiscal_state
@@ -211,6 +273,8 @@ export interface SplitRow {
   payments_json: string;
   plan_lines_json: string;
   closed_json: string;
+  /** ⚠️ 05 v1.0.41 DB-25: the bill's returned units (RETURNED_JSON), the same on every row */
+  returned_json: string;
   invoice_ref: string | null;
   inv_subtotal_minor: number | null;
   inv_discount_minor: number | null;
@@ -231,6 +295,7 @@ export const ONE_OPEN_SPLIT: SplitRow = {
   payments_json: '[]',
   plan_lines_json: '[]',
   closed_json: '[]',
+  returned_json: '[]',
   invoice_ref: null,
   inv_subtotal_minor: null,
   inv_discount_minor: null,
@@ -253,6 +318,11 @@ export interface PaymentRow {
   has_reference: number;
   taken_by_staff_id: string;
   reference: string | null;
+  /** ⚠️ 05 v1.0.41 DB-27: the mode's rate when the payment was taken; null on an older payment. Absent in a row
+   *  built in memory (the mode's current rate). */
+  tax_rate_bp?: number | null;
+  /** ⚠️ 05 v1.0.41 DB-19: `bill_payments.added_at` (the hub's recorded_at of PaymentAdded), for `undo_until` */
+  added_at: number;
 }
 
 // ------------------------------------------------------------------------------------------------ scope
@@ -330,6 +400,7 @@ export function toTotals(t: ComputeTotals): Totals {
       base_minor: x.base_minor,
       tax_minor: x.tax_minor,
       rate_ref: x.rate_ref,
+      ...(x.mode_ids === undefined ? {} : { mode_ids: [...x.mode_ids] }),
     })),
     rounding_minor: t.rounding_minor,
     total_minor: t.total_minor,
@@ -353,18 +424,35 @@ export interface OpenLineInput {
 }
 
 /**
+ * ⚠️ 05 v1.0.41 DB-25: a line with `returned` of its live units returned — the units and base still billable (base for
+ * the units left, `base × left / live` half up, as the return's recompute shares a line; all returned → base 0). Pure.
+ */
+export function unreturned(live_units: number, base_minor: number, returned: number): { units: number; base_minor: number } {
+  if (returned <= 0) return { units: live_units, base_minor };
+  const units = Math.max(0, live_units - returned);
+  if (units === 0 || live_units <= 0) return { units: 0, base_minor: 0 };
+  return { units, base_minor: Number((2n * BigInt(base_minor) * BigInt(units) + BigInt(live_units)) / (2n * BigInt(live_units))) };
+}
+
+/**
  * The compute lines of a bill's open part (H2-2), shared by the bill view and open-bills (H6-18: same lines, same
  * order, so the same discount spread): per line, units − its closed units and base − its closed shares, each clamped
  * at 0; a line with no live unit, or nothing left open, is left out. `unit_price_minor` from LineView (G-14; null
- * while a weight is pending → 0). Pure.
+ * while a weight is pending → 0). ⚠️ 05 v1.0.41 DB-25: `returned` units are taken off first (`unreturned`) — a reopen
+ * never brings them back. Pure.
  */
-export function openComputeLines(lines: readonly OpenLineInput[], closed: ReadonlyMap<string, { units: number; share: number }>): ComputeLine[] {
+export function openComputeLines(
+  lines: readonly OpenLineInput[],
+  closed: ReadonlyMap<string, { units: number; share: number }>,
+  returned: ReadonlyMap<string, number> = new Map(),
+): ComputeLine[] {
   const out: ComputeLine[] = [];
   for (const l of lines) {
     if (l.live_units <= 0) continue;
     const c = closed.get(l.order_item_id) ?? { units: 0, share: 0 };
-    const units = Math.max(0, l.live_units - c.units);
-    const base = Math.max(0, l.base_minor - c.share);
+    const r = unreturned(l.live_units, l.base_minor, returned.get(l.order_item_id) ?? 0);
+    const units = Math.max(0, r.units - c.units);
+    const base = Math.max(0, r.base_minor - c.share);
     if (units === 0 && base === 0) continue;
     out.push({ order_item_id: l.order_item_id, line_kind: l.line_kind, units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: base, tax_profile_id: l.tax_profile_id });
   }
@@ -406,6 +494,8 @@ export interface BillComputeBase {
   input: Omit<ComputeBillInput, 'plan' | 'payments'>;
   refundOf: Map<string, number>;
   closedUnits: Map<string, { units: number; share: number }>;
+  /** ⚠️ 05 v1.0.41 DB-25: the bill's returned units per line (SPLITS_OF_BILL's `returned_json`) */
+  returnedUnits: Map<string, number>;
   /** Σ the closed splits' current invoices' discount */
   closedDiscount: number;
 }
@@ -423,10 +513,13 @@ export function billComputeBase(o: {
   lines: readonly LineView[];
   voids: ReadonlyMap<string, readonly PendingVoid[]>;
   splits: readonly SplitRow[];
+  /** ⚠️ 05 v1.0.41 DB-25: the returned units when `splits` does not carry them (a caller without SPLITS_OF_BILL) */
+  returned?: Map<string, number>;
 }): BillComputeBase {
   const { head, billing } = o;
   const refundOf = refundsOf(o.voids);
   const closedUnits = closedUnitsOf(o.splits);
+  const returnedUnits = o.returned ?? returnedUnitsOf(o.splits[0]?.returned_json);
   const closedDiscount = o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_discount_minor ?? 0) : 0), 0);
   const discount: ComputeDiscount | null =
     head.discount === null
@@ -441,6 +534,7 @@ export function billComputeBase(o: {
   return {
     refundOf,
     closedUnits,
+    returnedUnits,
     closedDiscount,
     input: {
       business_date: head.business_date,
@@ -449,18 +543,38 @@ export function billComputeBase(o: {
       lines: openComputeLines(
         o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l, refundOf.get(l.order_item_id) ?? 0), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor })),
         closedUnits,
+        returnedUnits,
       ),
       discount,
       service_charge: { rate_bp: sc.rate_bp, removed: sc.removed, tax_profile_id: billing.settings.service_charge_tax_profile_id },
+      modes: computeModes(billing),
       // §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder is rounded with the closed splits' rounding
       closed_rounding_minor: o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_rounding_minor ?? 0) : 0), 0),
     },
   };
 }
 
-/** §6.1 `service_charge`: the bill's (B8), or for a projected bill the order type's rate now. */
+/** ⚠️ 05 v1.0.41 DB-2: the settings' payment modes (all, by sort_order) with their tax rates, as compute reads them. */
+export function computeModes(billing: HubBilling): ComputeMode[] {
+  return [...billing.settings.payment_modes]
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((m) => ({ mode_id: m.mode_id, kind: m.kind, payment_class: m.payment_class, tax_rate_bp: m.tax_rate_bp ?? null, is_active: m.is_active }));
+}
+
+/** One live payment of SPLITS_OF_BILL as compute reads it (⚠️ 05 v1.0.41 DB-2: with its mode, for its rate). */
+export const computePayment = (split_no: number, x: PaymentRow): ComputePayment => ({
+  split_no,
+  mode_id: x.mode_id,
+  payment_class: x.payment_class,
+  direction: x.direction,
+  amount_minor: x.amount_minor,
+  tendered_minor: x.tendered_minor,
+  tax_rate_bp: x.tax_rate_bp ?? null, // ⚠️ 05 v1.0.41 DB-27: the payment's own rate
+});
+
+/** §6.1 `service_charge`: the bill's (B8), or for a projected bill the rate it would open with now (⚠️ 05 v1.0.41 DB-6). */
 export function scOf(head: BillHead, billing: HubBilling): { rate_bp: number; removed: boolean } {
-  return head.bill_id === null ? { rate_bp: billing.settings.service_charge_bp[head.order_type], removed: false } : { rate_bp: head.sc_bp, removed: head.sc_removed };
+  return head.bill_id === null ? { rate_bp: openingScBp(billing, head.order_type), removed: false } : { rate_bp: head.sc_bp, removed: head.sc_removed };
 }
 
 /** The payment-mode names of the settings (for `paymentView`). */
@@ -468,8 +582,15 @@ export function modeNames(billing: HubBilling): Map<string, string> {
   return new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
 }
 
+/** ⚠️ 05 v1.0.41 DB-19: who reads the view, the hub clock and the bill facts the undo rule needs. */
+export interface PaymentUndoCtx {
+  reader: string | null;
+  now: number;
+  bill: UndoBill;
+}
+
 /** §6.1 payment entry; `reference` only with the full view (H2-20); names from settings and directory in memory. */
-export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, string>; directory: StaffDirectory; full: boolean }): BillViewPayment {
+export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, string>; directory: StaffDirectory; full: boolean; undo: PaymentUndoCtx }): BillViewPayment {
   return {
     payment_id: p.payment_id,
     mode_id: p.mode_id,
@@ -482,6 +603,7 @@ export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, st
     ...(o.full ? { reference: p.reference } : {}),
     taken_by_name: o.directory.get(p.taken_by_staff_id)?.display_name ?? null,
     taken_by_staff_id: p.taken_by_staff_id,
+    undo_until: undoUntil(p, o.undo.bill, o.undo.reader, o.undo.now),
   };
 }
 
@@ -496,6 +618,7 @@ export function closedSplitView(s: SplitRow, splitMode: BillHead['split_mode'], 
     totals: { cash: t, digital: t, as_paid: t },
     balance_minor: 0,
     dues: NO_DUES,
+    dues_by_mode: [],
     // the joined invoice row matched `s.invoice_id` (SPLITS_OF_BILL), so it is set whenever `invoice_ref` is (R-90)
     invoice: s.invoice_ref === null || s.invoice_id === null ? null : { invoice_id: s.invoice_id, invoice_ref: s.invoice_ref, fiscal_number: s.fiscal_number, fiscal_state: s.fiscal_state },
   };
@@ -527,9 +650,11 @@ export interface BillViewCtx {
   openDay: string | null;
   /** the permissions that may read the bill, first = the one that gives the full view */
   permissions: readonly ('take-payment' | 'take-order')[];
+  /** ⚠️ 05 v1.0.41 DB-19: the hub clock now (`payments[].undo_until`) */
+  now: number;
 }
 
-/** §6.1: the bill view of `ref`, ≤ 9 statements. */
+/** §6.1: the bill view of `ref`, ≤ 9 statements (⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns). */
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
   requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
@@ -551,12 +676,22 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const open = head.bill_id === null ? [] : alerts.listOpen(db, { subject: { stream_type: 'bill', stream_id: head.bill_id } }); // 6
   const jobs = db.prepare(PRINT_JOBS).all({ bill_id: head.bill_id, ref_id: head.seating_id ?? head.bill_key }) as Array<{ job_id: string; doc_kind: string }>; // 7
   const jobStatus = documentJobsStatus(db, jobs.map((j) => j.job_id)); // 8
+  // ⚠️ 05 v1.0.41 DB-12: a CLOSED bill's returns (+1)
+  const returnRows = head.bill_id !== null && head.state === 'closed' ? (db.prepare(RETURNS_OF_BILL).all(head.bill_id) as ReturnRow[]) : []; // 9
+  const returns: BillViewReturn[] = returnRows.map((r) => ({
+    return_id: r.return_id,
+    credit_invoice_ref: r.credit_invoice_ref,
+    credit_minor: r.credit_minor,
+    refunds: JSON.parse(r.refunds_json) as BillViewReturn['refunds'],
+    refunded: r.refunded_at !== null,
+    at: r.returned_at,
+  }));
 
   const { billing, rules: atDay } = billingAt(config, head.business_date);
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
-  const { refundOf, closedDiscount, closedUnits } = base;
+  const { refundOf, closedDiscount, closedUnits, returnedUnits } = base;
   const rules = base.input.rules;
 
   // pending voids: a tag on every touched line (§3.1, #4)
@@ -572,14 +707,14 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   if (openSplits.length > 0) {
     const plan = planOf(head, openSplits);
     const payments: ComputePayment[] = openSplits.flatMap((s) =>
-      (paymentsOf.get(s.split_no) ?? []).map((p) => ({ split_no: s.split_no, payment_class: p.payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: p.tendered_minor })),
+      (paymentsOf.get(s.split_no) ?? []).map((p) => computePayment(s.split_no, p)),
     );
     result = computeBill({ ...base.input, plan, payments });
   }
   const unresolved = new Set((result?.lines ?? []).filter((l) => l.tags.includes('tax_unresolved')).map((l) => l.order_item_id));
 
   // splits of the view
-  const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full' };
+  const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full', undo: { reader: c.staffId, now: c.now, bill: head } };
   const viewSplits: BillViewSplit[] = splits.map((s) => {
     const payments = (paymentsOf.get(s.split_no) ?? []).map((p) => paymentView(p, pv));
     if (s.state === 'closed') return closedSplitView(s, head.split_mode, payments);
@@ -592,6 +727,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       totals: { cash: toTotals(r.totals.cash), digital: toTotals(r.totals.digital), as_paid: toTotals(r.totals.as_paid) },
       balance_minor: r.balance_minor,
       dues: splitDues(r),
+      dues_by_mode: r.dues_by_mode,
       invoice: null,
     };
   });
@@ -627,7 +763,8 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       name: l.name,
       options: l.options,
       units: l.live_units,
-      base_minor: lineBase(l, refundOf.get(l.order_item_id) ?? 0),
+      // ⚠️ 05 v1.0.41 DB-25: the base of the units not returned (a returned unit is struck, base 0)
+      base_minor: unreturned(l.live_units, lineBase(l, refundOf.get(l.order_item_id) ?? 0), returnedUnits.get(l.order_item_id) ?? 0).base_minor,
       tax_profile_id: l.tax_profile_id,
       tags: [
         ...(l.comped_units > 0 ? (['comp'] as const) : []),
@@ -638,7 +775,9 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,
       closed_units: closedUnits.get(l.order_item_id)?.units ?? 0,
+      returned_units: returnedUnits.get(l.order_item_id) ?? 0,
     })),
+    returns,
     service_charge: sc,
     discount:
       head.discount === null
@@ -646,6 +785,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
         : { kind: head.discount.kind, value: head.discount.value, reason_code: head.discount.reason_code, frozen_minor: head.discount.frozen_minor, discount_minor: closedDiscount + (result?.discount_minor ?? 0) },
     splits: viewSplits,
     totals_default: totalsDefault,
+    totals_by_mode: result?.totals_by_mode ?? computeModes(billing).filter((m) => m.is_active).map((m) => ({ mode_id: m.mode_id, class: m.payment_class, tax_rate_bp: m.tax_rate_bp, total_minor: m.tax_rate_bp === null ? null : 0 })),
     buyer,
     blocks,
     open_requests: openRequests,
@@ -710,10 +850,34 @@ export function invoiceTotals(s: SplitRow): Totals {
       base_minor: x.base_minor,
       tax_minor: x.tax_minor,
       rate_ref: x.rate_ref ?? null,
+      ...(x.mode_ids === undefined ? {} : { mode_ids: [...x.mode_ids] }),
     })),
     rounding_minor: s.inv_rounding_minor as number,
     total_minor: s.inv_total_minor as number,
   };
+}
+
+/**
+ * §3.3 rules 2, 3, 3a of the R-29 `blocks` (pending void, pending weight, unresolved tax), in rule order. ⚠️ 05 v1.0.41
+ * DB-13: also the cash-desk queue's pre-check (`OpenBillRow.block_reasons`), so the two never disagree. `voidIds`: the
+ * bill's lines with a pending void, in bill order; `weightIds`: its lines whose weight is pending. In memory.
+ */
+export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: ReadonlySet<string>; result: Pick<ComputeBillResult, 'splits'> | null }): BillBlock[] {
+  const out: BillBlock[] = [];
+  // 2: pending voids on the bill's orders (≤ 40 ids)
+  if (o.voidIds.length > 0) out.push({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: o.voidIds.slice(0, 40) } });
+  const splits = o.result?.splits ?? [];
+  // 3: a pending weight on a line of the split
+  for (const s of splits) {
+    const ids = s.lines.filter((l) => l.units > 0 && o.weightIds.has(l.order_item_id)).map((l) => l.order_item_id);
+    if (ids.length > 0) out.push({ reason: 'weight_pending', split_no: s.split_no, details: { reason: 'weight_pending', order_item_ids: ids.slice(0, 40) } });
+  }
+  // 3a: compute's per-split tax_unresolved (may hold 'service_charge', R-1)
+  for (const s of splits) {
+    const ids = s.blocks.filter((b) => b.reason === 'tax_unresolved').flatMap((b) => b.ids);
+    if (ids.length > 0) out.push({ reason: 'tax_unresolved', split_no: s.split_no, details: { reason: 'tax_unresolved', order_item_ids: [...new Set(ids)].slice(0, 40) } });
+  }
+  return out;
 }
 
 /**
@@ -734,22 +898,12 @@ function blocksOf(o: {
 }): BillBlock[] {
   const { head, result } = o;
   if (head.state === 'closed' || head.absorbed) return [{ reason: 'bill_not_open', split_no: null, details: { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : head.state } }];
-  const out: BillBlock[] = [];
-  // 2: pending voids on the bill's orders (≤ 40 ids)
-  const voidIds = o.lines.map((l) => l.order_item_id).filter((id) => o.pendingIds.has(id));
-  if (voidIds.length > 0) out.push({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: voidIds.slice(0, 40) } });
+  const out: BillBlock[] = precheckBlocks({
+    voidIds: o.lines.map((l) => l.order_item_id).filter((id) => o.pendingIds.has(id)),
+    weightIds: new Set(o.lines.filter((l) => l.line_total_minor === null).map((l) => l.order_item_id)),
+    result,
+  });
   const splits = result?.splits ?? [];
-  // 3: a pending weight on a line of the split
-  const weightIds = new Set(o.lines.filter((l) => l.line_total_minor === null).map((l) => l.order_item_id));
-  for (const s of splits) {
-    const ids = s.lines.filter((l) => l.units > 0 && weightIds.has(l.order_item_id)).map((l) => l.order_item_id);
-    if (ids.length > 0) out.push({ reason: 'weight_pending', split_no: s.split_no, details: { reason: 'weight_pending', order_item_ids: ids.slice(0, 40) } });
-  }
-  // 3a: compute's per-split tax_unresolved (may hold 'service_charge', R-1)
-  for (const s of splits) {
-    const ids = s.blocks.filter((b) => b.reason === 'tax_unresolved').flatMap((b) => b.ids);
-    if (ids.length > 0) out.push({ reason: 'tax_unresolved', split_no: s.split_no, details: { reason: 'tax_unresolved', order_item_ids: [...new Set(ids)].slice(0, 40) } });
-  }
   // 4: an open discount request on the bill
   const discountReq = o.openRequests.find((r) => r.kind === 'discount');
   if (discountReq !== undefined) out.push({ reason: 'discount_pending', split_no: null, details: { alert_id: discountReq.alert_id } });
@@ -796,6 +950,7 @@ export function registerBillQuery(app: FastifyInstance): void {
             staffId: ctx.session?.staff_id ?? null,
             openDay: ctx.state.business_day?.business_date ?? null,
             permissions: ['take-payment', 'take-order'],
+            now: ctx.now,
           },
           refOf(q),
         );

@@ -9,7 +9,7 @@
 // orders of the bill (1), orderLines (1), pendingVoids (1), the payment_references insert (1, with a reference only).
 // RemovePayment ≤ 2: the payment with its bill, split, shift, seating and order placers (1), the bill_texts note (1,
 // with a note only).
-import { computeBill, DomainError, type ComputeBillResult, type ComputePayment } from '@pos/domain';
+import { computeBill, DomainError, refundRateParts, type ComputeBillResult, type ComputePayment } from '@pos/domain';
 import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemoved, PaymentRemovedPayload, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -36,10 +36,16 @@ import {
   toTotals,
   type PaymentRow,
   type SplitRow,
+  computePayment,
 } from '../queries/bill.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
+import { undoUntil } from './payment-undo.js';
+
+// ⚠️ 05 v1.0.41 DB-19: the undo rule lives in payment-undo.ts (shared with the bill view); re-exported here
+export { REMOVE_PAYMENT_UNDO_MS } from './payment-undo.js';
 
 /** H16-13: money caps scaled for any currency. */
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -63,6 +69,8 @@ export const AddPaymentPayload = z
     // ⚠️ 05 v1.0.40 DG-8 (owner 2026-11-29 DESK-QA, B4): the cashier confirmed a tender whose change is above the largest
     // note (TENDER_CONFIRM_REQUIRED otherwise).
     tender_confirmed: z.literal(true).optional(),
+    // ⚠️ 05 v1.0.41 DB-5: the counter card machine of a card-kind payment (payment-desk.ts)
+    card_machine_id: z.string().min(1).optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -111,6 +119,8 @@ export const AddPayment = defineCommand({
     const { billing, rules: atDay } = billingAt(config, head.business_date);
     const mode = billing.settings.payment_modes.find((m) => m.mode_id === p.mode_id && m.is_active);
     if (mode === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: p.mode_id });
+    // ⚠️ 05 v1.0.41 DB-2 (5): a mode with no tax rate takes no payment (in or out) — before every money check
+    if (mode.tax_rate_bp === undefined) throw new DomainError('PAYMENT_MODE_TAX_NOT_SET', { mode_id: mode.mode_id });
     const payment_class = mode.payment_class;
     if (p.tendered_minor !== undefined && payment_class !== 'cash') {
       throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'tendered_minor', message: 'tendered only on a cash in' }] });
@@ -124,7 +134,11 @@ export const AddPayment = defineCommand({
     if (fiscalized && !mode.authority_codes.some((c) => c.adapter_key === adapter_key)) {
       throw new DomainError('PAYMENT_MODE_NOT_FISCAL', { mode_id: mode.mode_id, adapter_key });
     }
-    if (mode.reference_required && p.reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
+    // ⚠️ 05 v1.0.41 DB-3 / DB-4 / DB-5 (payment-desk.ts): the reference trimmed (upper-cased on a card mode) and held to
+    // its pattern after PAYMENT_REFERENCE_REQUIRED; the card machine; the To verify state
+    const reference = normalizedReference(mode, p.reference);
+    if (mode.reference_required && reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
+    const desk = deskPaymentFacts(mode, billing.settings, { direction: p.direction, reference, card_machine_id: p.card_machine_id });
 
     // the money shift (B11; ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only — never the device's drawer shift of
     // another person; cash at another person's drawer is refused)
@@ -141,33 +155,22 @@ export const AddPayment = defineCommand({
     const openRows = splits.filter((s) => s.state === 'open');
     const plan = planOf(head, openRows);
     const existing: ComputePayment[] = openRows.flatMap((s) =>
-      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
     );
     const before = splitOf(computeBill({ ...base, plan, payments: existing }), p.split_no);
 
     // ⚠️ 05 v1.0.37 §6.9 (R2-1): a stale screen (the bill changed since it was read) is refused before any amount rule;
     // nothing written. A resend with the same command_id replays the stored reply and never reaches here (00 pipeline).
-    const seen =
-      p.direction === 'in'
-        ? payment_class === 'digital'
-          ? before.card_due_minor
-          : before.cash_due_minor
-        : payment_class === 'digital'
-          ? before.card_refund_due_minor
-          : before.cash_refund_due_minor;
+    // ⚠️ 05 v1.0.41 DB-2 (3), (4): the dues are per mode (pro rata) — this mode's due / refund due
+    const modeDue = before.dues_by_mode.find((d) => d.mode_id === mode.mode_id) ?? { due_minor: 0, refund_due_minor: 0 };
+    const seen = p.direction === 'in' ? modeDue.due_minor : modeDue.refund_due_minor;
     if (p.expected_due_minor !== seen) throw new DomainError('BILL_DUE_CHANGED', { split_no: p.split_no, expected_minor: p.expected_due_minor, due_minor: seen });
 
     // §3.5 (7), H16-3, H17-1: an in only while B > 0 and ≤ its due field; an out ≤ its type's refund due
     const rounding = base.rules.rounding;
     const stepRule = rounding.applies_to === 'cash' && rounding.step_minor !== null && payment_class === 'cash';
-    if (p.direction === 'in') {
-      if (before.balance_minor <= 0) throw exceeds(0);
-      const due = payment_class === 'digital' ? before.card_due_minor : before.cash_due_minor;
-      if (p.amount_minor > due) throw exceeds(due);
-    } else {
-      const due = payment_class === 'digital' ? before.card_refund_due_minor : before.cash_refund_due_minor;
-      if (p.amount_minor > due) throw exceeds(due);
-    }
+    if (p.direction === 'in' && before.balance_minor <= 0) throw exceeds(0);
+    if (p.amount_minor > seen) throw exceeds(seen);
     if (stepRule && p.amount_minor % (rounding.step_minor as number) !== 0) throw new DomainError('PAYMENT_CASH_STEP', { step_minor: rounding.step_minor });
     // ⚠️ 05 v1.0.40 DG-8 (B4): "Cash given" far above the due (more than one whole largest note of change) is a typo
     // until the cashier confirms it; nothing written.
@@ -180,28 +183,43 @@ export const AddPayment = defineCommand({
     // C8: the scope last
     billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
 
-    const payment_id = ctx.ids.next();
     const tendered = p.tendered_minor ?? null;
-    const payload = PaymentAddedPayload.parse({
-      payment_id,
-      bill_id,
-      split_no: p.split_no,
-      mode_id: mode.mode_id,
-      payment_class,
-      direction: p.direction,
-      amount_minor: p.amount_minor,
-      tendered_minor: tendered,
-      change_minor: tendered === null ? null : tendered - p.amount_minor,
-      has_reference: p.reference !== undefined,
-      taken_by_staff_id: staff_id,
-      shift_id,
+    // ⚠️ 05 v1.0.41 DB-27: an `in` freezes the mode's rate on the payment. ⚠️ DB-34 (lead ruling 3): an `out` reverses
+    // the tax of the payment(s) it refunds — the original `in`s' frozen rates, oldest first; spread over several rates it
+    // is one PaymentAdded per rate (same reference, same shift).
+    const parts =
+      p.direction === 'in'
+        ? [{ tax_rate_bp: mode.tax_rate_bp, amount_minor: p.amount_minor }]
+        : refundRateParts(existing.filter((x) => x.split_no === p.split_no).map((x) => ({ mode_id: x.mode_id ?? '', direction: x.direction, amount_minor: x.amount_minor, tax_rate_bp: x.tax_rate_bp ?? null })), mode.mode_id, p.amount_minor, mode.tax_rate_bp);
+    const mineAll: ComputePayment[] = [];
+    let payment_id = '';
+    parts.forEach((part, i) => {
+      const id = ctx.ids.next();
+      if (i === 0) payment_id = id;
+      const payload = PaymentAddedPayload.parse({
+        payment_id: id,
+        bill_id,
+        split_no: p.split_no,
+        mode_id: mode.mode_id,
+        payment_class,
+        direction: p.direction,
+        amount_minor: part.amount_minor,
+        tendered_minor: tendered,
+        change_minor: tendered === null ? null : tendered - part.amount_minor,
+        has_reference: reference !== undefined,
+        taken_by_staff_id: staff_id,
+        shift_id,
+        ...(desk.verify_state === null ? {} : { verify_state: desk.verify_state }),
+        ...(desk.card_machine_id === null ? {} : { card_machine_id: desk.card_machine_id }),
+        tax_rate_bp: part.tax_rate_bp,
+      });
+      if (reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(id, reference); // 7
+      events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
+      mineAll.push({ split_no: p.split_no, mode_id: mode.mode_id, tax_rate_bp: part.tax_rate_bp, payment_class, direction: p.direction, amount_minor: part.amount_minor, tendered_minor: tendered });
     });
-    if (p.reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(payment_id, p.reference); // 7
-    events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
 
     // the result: the split recomputed with this payment (pure; nothing re-read)
-    const mine: ComputePayment = { split_no: p.split_no, payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: tendered };
-    const whole = computeBill({ ...base, plan, payments: [...existing, mine] });
+    const whole = computeBill({ ...base, plan, payments: [...existing, ...mineAll] });
     const after = splitOf(whole, p.split_no);
     // §6.9 / §3.10 (H7-3, H8-4; task 19 plan fix): an `out` that leaves a bill row whose every order is cancelled with
     // every split balance 0 also appends BillClosedEmpty (task 17's drafts). Statements (R-73, owner ruling, 05 v1.0.20):
@@ -224,6 +242,7 @@ export const AddPayment = defineCommand({
         cash_due_minor: after.cash_due_minor,
         card_refund_due_minor: after.card_refund_due_minor,
         cash_refund_due_minor: after.cash_refund_due_minor,
+        dues_by_mode: after.dues_by_mode, // ⚠️ 05 v1.0.41 DB-2 (4)
         rounding_minor: after.rounding_minor,
         change_due_minor: tendered === null ? 0 : tendered - p.amount_minor,
       },
@@ -303,9 +322,6 @@ LEFT JOIN shifts sh ON sh.shift_id = p.shift_id
 LEFT JOIN seatings st ON st.seating_id = b.seating_id
 WHERE p.payment_id = ?`;
 
-/** ⚠️ 05 v1.0.40 DG-5 (owner 2026-11-29 DESK-QA, D-2): the undo window of a cash payment, hub clock. */
-export const REMOVE_PAYMENT_UNDO_MS = 120_000;
-
 /** §6.10's state checks, on the command and again in the `remove_payment` apply (DG-5). 0 statements. */
 function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): PaymentOfRow {
   if (row === undefined || row.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id });
@@ -319,19 +335,11 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
 }
 
 /**
- * DG-5: a direct removal only for an undo — a cash `in` the caller took, on a bill never closed (`reopen_count = 0`,
- * not CLOSED; the split is open, so the bill is OPEN or PARTLY_PAID), within REMOVE_PAYMENT_UNDO_MS of its
- * `added_at` (the hub's `recorded_at` of PaymentAdded). Everything else asks a manager.
+ * DG-5: a direct removal only for an undo — `undoUntil` (payment-undo.ts, ⚠️ 05 v1.0.41 DB-19: the same function the
+ * bill view's `payments[].undo_until` reads). Everything else asks a manager.
  */
 function isUndo(row: PaymentOfRow, staff_id: string, now: number): boolean {
-  return (
-    row.payment_class === 'cash' &&
-    row.direction === 'in' &&
-    row.taken_by_staff_id === staff_id &&
-    row.reopen_count === 0 &&
-    row.bill_state !== 'closed' &&
-    now - row.added_at <= REMOVE_PAYMENT_UNDO_MS
-  );
+  return undoUntil(row, { reopen_count: row.reopen_count, state: row.bill_state }, staff_id, now) !== null;
 }
 
 function removedDraft(

@@ -1,3 +1,4 @@
+import { phoneNationalDigits, phoneQueryMatches } from '@pos/domain';
 import type { OpenOrder } from '../contracts';
 import type { BillRow } from '../unpaid/candidate';
 import { allServed, anyServed, summaryOf, type BookOrder } from './book';
@@ -235,8 +236,6 @@ export function buildQueue(orders: readonly KnownOrder[], nowMs = -Infinity): Qu
   };
 }
 
-const digits = (s: string) => s.replace(/\D/g, '');
-
 /**
  * R3: the rail's search, on this device only — a token ("53", "5" → 53, 54…), a customer name (any part, any case),
  * or the last 4 digits of the phone ("4567"). Empty → everything.
@@ -250,24 +249,12 @@ export function matchesQuery(q: QueueToken, query: string): boolean {
   return (q.customer_name ?? '').toLowerCase().includes(text);
 }
 
-/** ⚠️ 02b v1.0.35 DO-1: a Pakistani number's national part — "+92 300 1234567" / "923001234567" / "03001234567" → "3001234567". */
-export function nationalDigits(text: string): string {
-  const d = digits(text);
-  if (d.startsWith('92') && d.length >= 12) return d.slice(2);
-  if (d.startsWith('0')) return d.slice(1);
-  return d;
-}
-
 /**
- * ⚠️ 02b v1.0.35 DO-1 (B8): a query of ≥ 4 digits finds a phone whose last 4 its national number ends with; one of
- * ≥ 7 digits must also be the end of the stored number (never another phone with the same last 4). 1–3 digits: no
- * phone match (a token search).
+ * ⚠️ 02b v1.0.35 DO-1 (B8), ⚠️ 02b v1.0.36 DO-4: the phone key lives in `@pos/domain` (`phoneQueryMatches`), one rule
+ * with the cash desk's searches. This device holds the full number, so a query of ≥ 7 digits must also end it.
  */
-export function phoneMatches(phone: string | null, query: string): boolean {
+function phoneMatches(phone: string | null, query: string): boolean {
   if (phone === null) return false;
-  const qn = nationalDigits(query);
-  if (qn.length < 4) return false;
-  const pn = nationalDigits(phone);
-  if (pn.length < 4 || !qn.endsWith(pn.slice(-4))) return false;
-  return qn.length < 7 || pn.endsWith(qn);
+  const national = phoneNationalDigits(phone);
+  return phoneQueryMatches(query, { last4: national.length < 4 ? '' : national.slice(-4), national });
 }

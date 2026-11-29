@@ -1,5 +1,5 @@
 import type { Language } from '../../../i18n';
-import { idleDisplay, isDisplayHello, openDisplayChannel, type DisplayMessage, type PayQrMessage } from '../../staff/orders/customer-display/channel';
+import { idleDisplay, isDisplayHello, openDisplayChannel, payQrDisplay, type DisplayMessage, type PayQrDisplayMessage } from '../../staff/orders/customer-display/channel';
 import type { DeskData, PaymentModeRow } from '../data/types';
 
 // ⚠️ 05a v1.0.10 CD-1, v1.0.11 CD-2, CD-3 (lane U4; frames CustomerDisplayQR, CustomerDisplayThanks): the desk's QR /
@@ -17,8 +17,8 @@ export interface DeskDisplay {
 
 export function createDeskDisplay(o: { modes: () => readonly PaymentModeRow[]; lang: () => Language }): DeskDisplay {
   const channel = openDisplayChannel();
-  let shown: PayQrMessage | null = null;
-  const send = (m: PayQrMessage | DisplayMessage) => channel?.postMessage(m);
+  let shown: PayQrDisplayMessage | null = null;
+  const send = (m: PayQrDisplayMessage | DisplayMessage) => channel?.postMessage(m);
   // BUG-11's hello: a display that opens late gets the QR it should show
   channel?.addEventListener('message', (e: MessageEvent<unknown>) => {
     if (isDisplayHello(e.data) && shown !== null) send(shown);
@@ -32,7 +32,10 @@ export function createDeskDisplay(o: { modes: () => readonly PaymentModeRow[]; l
     payQr(p) {
       const mode = p === null ? undefined : o.modes().find((m) => m.mode_id === p.mode_id);
       if (p === null || mode === undefined) return clear();
-      shown = { v: 1, kind: 'pay_qr', bill_ref: p.bill_ref, mode_id: p.mode_id, mode_name: mode.name, amount_minor: p.amount_minor, qr_url: mode.qr?.url ?? null, lang: o.lang() };
+      // 05a v1.0.10 CD-1 (desk-build's builder): a mode with no uploaded QR puts nothing on the display
+      const msg = payQrDisplay(p.bill_ref, { mode_id: mode.mode_id, name: mode.name, qr: mode.qr }, p.amount_minor, o.lang());
+      if (msg === null) return clear();
+      shown = msg;
       send(shown);
     },
     closed() {

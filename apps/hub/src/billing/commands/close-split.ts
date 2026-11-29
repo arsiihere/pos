@@ -29,6 +29,7 @@ import {
   type ComputeSplitInput,
   type ComputeSplitLine,
   type DocFiscalState,
+  type DocPayment,
   type FiscalSnapshot,
 } from '@pos/domain';
 import {
@@ -55,7 +56,7 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { orderLines } from '../../orders/exports.js';
-import { customerReadyTimes } from '../print/ready-times.js';
+import { receiptLabels } from '../print/ready-times.js';
 import type { EngineState } from '@pos/engine';
 import { billPrinterFor, printDocument } from '../../print/api.js';
 import { registerDocumentFiller } from '../../print/worker.js';
@@ -77,6 +78,7 @@ import {
   SPLITS_OF_BILL,
   type PaymentRow,
   type SplitRow,
+  computePayment,
 } from '../queries/bill.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 
@@ -245,8 +247,10 @@ function closeSplitCommand(log: Log) {
       // step 2: orders, lines, pending voids, open requests
       const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id: created ? null : bill_id }) as Array<{
         order_id: string;
+        order_type: 'dine_in' | 'takeaway' | 'parking';
         placed_by: string;
         token: number | null;
+        car_number: string | null;
       }>; // 3
       const order_ids = orders.map((o) => o.order_id);
       // §6.12 step 3 (H7-3; integrator ruling S-1 (a): built here, `emptyCloseDrafts` reused by task 19): a bill whose
@@ -258,7 +262,7 @@ function closeSplitCommand(log: Log) {
         const { input: emptyBase } = billComputeBase({ head, billing, rules: atDay, lines: [], voids: new Map(), splits });
         const openRows = splits.filter((s) => s.state === 'open');
         const moneyOf = openRows.flatMap((s) =>
-          (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+          (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
         );
         const r = computeBill({ ...emptyBase, plan: planOf(head, openRows), payments: moneyOf });
         const due = r.splits.find((s) => s.balance_minor !== 0);
@@ -276,11 +280,11 @@ function closeSplitCommand(log: Log) {
       const lineById = new Map(lines.map((l) => [l.order_item_id, l]));
 
       // step 4 (computed before the rules that need it; pure): the open plan, then this split
-      const { input: base } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
+      const { input: base, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
       const openRows = splits.filter((s) => s.state === 'open');
       const paymentsOf = new Map(openRows.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
       const computePayments: ComputePayment[] = openRows.flatMap((s) =>
-        (paymentsOf.get(s.split_no) ?? []).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+        (paymentsOf.get(s.split_no) ?? []).map((x) => computePayment(s.split_no, x)),
       );
       const bill = computeBill({ ...base, plan: planOf(head, openRows), payments: computePayments });
       const mine = bill.splits.find((s) => s.split_no === p.split_no);
@@ -337,11 +341,11 @@ function closeSplitCommand(log: Log) {
       billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
 
       // the split's invoice lines (J-2, R-17): compute's lines of this split; amount / equal splits invoice the line's
-      // live units (H1-27: the whole line freezes at each such close)
+      // live units (H1-27: the whole line freezes at each such close); ⚠️ 05 v1.0.41 DB-25: less its returned units
       const wholeUnits = head.split_mode === 'amount' || head.split_mode === 'equal';
       const splitLines: ComputeSplitLine[] = mine.lines
         .filter((l) => l.units > 0 || l.base_minor > 0)
-        .map((l) => (wholeUnits ? { ...l, units: lineById.get(l.order_item_id)?.live_units ?? l.units } : l));
+        .map((l) => (wholeUnits ? { ...l, units: Math.max(0, (lineById.get(l.order_item_id)?.live_units ?? l.units) - (returnedUnits.get(l.order_item_id) ?? 0)) } : l));
       const splitInput: ComputeSplitInput = {
         split_no: p.split_no,
         business_date: head.business_date,
@@ -350,6 +354,7 @@ function closeSplitCommand(log: Log) {
         lines: splitLines,
         service_charge: base.service_charge,
         payments: computePayments.filter((x) => x.split_no === p.split_no),
+        ...(base.modes === undefined ? {} : { modes: base.modes }), // ⚠️ 05 v1.0.41 DB-2: the payments' rates
         // §3.8 (owner ruling 2026-11-28): the split's total as the bill allocated it
         total_targets: mine.total_targets,
       };
@@ -591,7 +596,7 @@ function printReceipt(
     payments: readonly PaymentRow[];
     /** R-92: the change due now (`changeSinceReopen`), not `invoice.change_minor` (Σ) — a Reprint prints the same. */
     change_minor: number;
-    orders: ReadonlyArray<{ token: number | null }>;
+    orders: ReadonlyArray<{ order_type: 'dine_in' | 'takeaway' | 'parking'; placed_by: string; token: number | null; car_number: string | null }>;
     buyer: { type_label: string; last4: string } | null;
     staff_id: string;
   },
@@ -604,25 +609,27 @@ function printReceipt(
   let doc;
   try {
     const modeName = new Map(o.billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
-    const table = o.head.seating === null ? null : (o.config.floors.flatMap((f) => f.tables).find((t) => t.table_id === o.head.seating!.primary_table_id)?.name ?? o.head.seating.primary_table_id);
-    const token = o.orders[0]?.token ?? null;
+    const utc_offset_ms = hubTime(ctx.clock).utc_offset_ms;
+    // ⚠️ 03c v1.0.17 SL-4 (05 v1.0.41 DB-17): the type line, the waiter beside the cashier, the takeaway token block
+    const labels = receiptLabels(
+      { head: o.head, config: o.config, orders: o.orders, state: ctx.state as EngineState, invoice: o.invoice, utc_offset_ms },
+      (staff_id) => ctx.directory.get(staff_id)?.display_name ?? null,
+    );
     doc = buildReceiptDoc(
       {
         invoice: o.invoice,
-        payments: o.payments.map((x) => ({ mode_name: modeName.get(x.mode_id) ?? x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor })),
+        payments: o.payments.map((x) => docPayment(x, modeName)),
         change_minor: o.change_minor,
         cashier_name: ctx.directory.get(o.staff_id)?.display_name ?? null,
-        order_label: o.head.scope === 'key' && token !== null ? `#${token}` : null,
-        bill_label: table,
+        ...labels,
         fiscal: docFiscalState(o.row_state),
         buyer: o.buyer,
-        is_reprint: false,
-        ready_times: customerReadyTimes(ctx.state as EngineState, o.invoice, hubTime(ctx.clock).utc_offset_ms), // v1.0.33 §3.16 (STAB-5)
+        duplicate: null,
       },
       {
         width_cols: o.paper_width_mm === 58 ? 32 : 48,
         currency_exponent: o.billing.jurisdiction.currency_exponent,
-        utc_offset_ms: hubTime(ctx.clock).utc_offset_ms,
+        utc_offset_ms,
         branch_name: ctx.config.provisioned?.branch_name ?? '',
         template: o.billing.settings.receipt,
       },
@@ -635,6 +642,24 @@ function printReceipt(
   const { job_id } = printDocument(ctx.tx, o.printer_id, doc, { kind_label: 'Receipt' }); // 2
   ctx.tx.db.prepare(`INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, ref_id, created_at) VALUES (?, ?, 'receipt', ?, ?)`).run(job_id, o.bill_id, o.invoice.invoice_id, ctx.clock.branchNow()); // 1
   return { job_id, printer_name: o.printer_name };
+}
+
+/**
+ * ⚠️ 05 v1.0.41 DB-17 (README P6): a payment as the receipt prints it — its mode name, the cash tendered (`Cash
+ * given`), a non-cash reference (the card approval code). Shared with the reprint (print-docs.ts).
+ */
+export function docPayment(
+  x: { mode_id: string; payment_class: 'cash' | 'digital'; direction: 'in' | 'out'; amount_minor: number; tendered_minor: number | null; reference?: string | null },
+  modeName: ReadonlyMap<string, string>,
+): DocPayment {
+  return {
+    mode_name: modeName.get(x.mode_id) ?? x.mode_id,
+    payment_class: x.payment_class,
+    direction: x.direction,
+    amount_minor: x.amount_minor,
+    tendered_minor: x.tendered_minor,
+    reference: x.payment_class === 'digital' ? (x.reference ?? null) : null,
+  };
 }
 
 /** 4b: the outbox row's state as the Doc takes it (the close writes only `pending` / `not_required`). */

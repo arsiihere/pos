@@ -122,7 +122,7 @@ describe('[03c §6.4] POST /admin/print/test (c19)', () => {
     expect(head()).toEqual({ sent: 1, acked_at: null, cancelled_at: null });
     const r = await post('/admin/print/test', { printer_id: 'PR1' });
     expect(r).toEqual({ status: 200, body: { data: { printed: true, status: 'clean', error: null } } });
-    expect(p.received().toString('latin1')).toContain('TEST PRINT');
+    expect(p.received().toString('latin1')).toContain('PRINTER TEST - run once at setup'); // ⚠️ 03c v1.0.17 SL-8: the golden test slip
     expect(head()).toEqual({ sent: 1, acked_at: null, cancelled_at: null });
     expect(runtime('PR1')).toMatchObject({ supports_status: 1, last_status: 'clean' });
     expect(hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs WHERE kind = 'test'`).pluck().get()).toBe(0);
@@ -172,7 +172,7 @@ describe('[03c §6.4] POST /admin/print/test (c19)', () => {
     printer('PU1', 'usb', pty.path);
     const r = await post('/admin/print/test', { printer_id: 'PU1' });
     expect(r.body).toEqual({ data: { printed: true, status: 'clean', error: null } });
-    expect((await pty.received()).toString('latin1')).toContain('TEST PRINT');
+    expect((await pty.received()).toString('latin1')).toContain('PRINTER TEST - run once at setup'); // ⚠️ 03c v1.0.17 SL-8: the golden test slip
     expect(runtime('PU1')).toMatchObject({ supports_status: 1, last_status: 'clean' });
   });
 
@@ -183,7 +183,7 @@ describe('[03c §6.4] POST /admin/print/test (c19)', () => {
     writeFileSync(file, '');
     printer('PU1', 'usb', file);
     expect((await post('/admin/print/test', { printer_id: 'PU1' })).body).toEqual({ data: { printed: true, status: 'unknown', error: null } });
-    expect(readFileSync(file).toString('latin1')).toContain('TEST PRINT');
+    expect(readFileSync(file).toString('latin1')).toContain('PRINTER TEST - run once at setup'); // ⚠️ 03c v1.0.17 SL-8: the golden test slip
     expect(runtime('PU1')).toMatchObject({ supports_status: 0 });
     printer('PU2', 'usb', join(dir, 'missing'));
     expect((await post('/admin/print/test', { printer_id: 'PU2' })).body).toEqual({ data: { printed: false, status: 'unknown', error: 'write_failed:ENOENT' } });

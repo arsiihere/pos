@@ -37,6 +37,10 @@ function row(over: Partial<OpenBillRow> & { identifier: string }): OpenBillRow {
     flagged: false,
     partly_paid: false,
     has_open_request: false,
+    // ⚠️ 05 v1.0.41 DB-11, DB-13
+    phone_last4: null,
+    asked_at: null,
+    block_reasons: [],
     ...over,
   };
 }

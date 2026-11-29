@@ -4,6 +4,7 @@
 // 4a / 4b's `buildCheckBillDoc` and queued with 03c's `printDocument` (R8: a printer outage never blocks the caller).
 // ⚠️ R-30 (row T-4, §6.4a): a dine-in print on a seating that is not CLOSED also appends 02a `TableMarksChanged`.
 import {
+  billCodeOf,
   buildCheckBillDoc,
   computeBill,
   DomainError,
@@ -13,6 +14,7 @@ import {
   type ComputePayment,
   type Doc,
   type DocLine,
+  type DocModeTotal,
   type DocTaxRow,
 } from '@pos/domain';
 import { CheckBillPrinted, CheckBillPrintedPayload, draftOf, TableMarksChanged, TableMarksChangedPayload, type BranchConfig, type EventDraft } from '@pos/events';
@@ -43,9 +45,12 @@ import {
   type PaymentRow,
   type SplitRow,
   type Totals,
+  computePayment,
 } from '../queries/bill.js';
 import type { HubBilling } from '../defaults.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { tableLabel } from '../../kds/details.js';
+import { kitchenBarText } from '../../print/render/jobs.js';
 
 export const PrintCheckBillPayload = z.object({ bill_ref: BillRef, printer_id: z.string().min(1).optional() }).strict();
 
@@ -124,7 +129,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
   const byId = new Map<string, LineView>(lines.map((l) => [l.order_item_id, l]));
   const { input } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
   const payments: ComputePayment[] = openSplits.flatMap((s) =>
-    (JSON.parse(s.payments_json) as PaymentRow[]).map((p) => ({ split_no: s.split_no, payment_class: p.payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: p.tendered_minor })),
+    (JSON.parse(s.payments_json) as PaymentRow[]).map((p) => computePayment(s.split_no, p)),
   );
   const result: ComputeBillResult = computeBill({ ...input, plan: planOf(head, openSplits), payments });
 
@@ -152,6 +157,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       lines: input.lines.map((l) => ({ ...l, discount_minor: share.get(l.order_item_id) ?? 0 })),
       service_charge: input.service_charge,
       payments: [],
+      ...(input.modes === undefined ? {} : { modes: input.modes }), // ⚠️ 05 v1.0.41 DB-2: the cash mode's rate
     });
     const charge = spread.service_charge;
     if (charge !== null) {
@@ -173,7 +179,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       part_of: byId.get(l.order_item_id)?.part_of ?? null, // 05 v1.0.33 §3.16 (STAB-5): grouped by the Doc
     }));
   const doc_input: Omit<CheckBillDocInput, 'printed_at'> = {
-    identifier: identifierOf(head, config, orders, business_date),
+    identifier: checkBillIdentifier(head, config, orders, business_date),
     lines: docLines,
     subtotal_minor: t.subtotal_minor,
     discount_minor: t.discount_minor,
@@ -184,6 +190,10 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
     paid_minor,
     due_minor,
     digital_total_minor: result.totals_default_digital.total_minor,
+    // the gross per method (nothing paid; pure, 0 statements) — "Already paid" / "Remaining payable" print the rest
+    totals_by_mode: checkBillTotalsByMode(payments.length === 0 ? result.totals_by_mode : computeBill({ ...input, plan: planOf(head, openSplits), payments: [] }).totals_by_mode, billing),
+    bill_code: checkBillCode(head, orders),
+    currency_code: billing.jurisdiction.currency_code,
     prices_include_tax: input.rules.prices_include_tax,
     service_charge_taxes,
   };
@@ -201,6 +211,49 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
         { width_cols: o.width_cols, utc_offset_ms: o.utc_offset_ms, branch_name: o.branch_name, ...doc_money },
       ),
   };
+}
+
+/**
+ * ⚠️ 03c v1.0.17 SL-6 (05 v1.0.41 DB-17): the check bill's type line — `TABLE 7`, `TAKEAWAY #57` (+ its date when not
+ * the open day), `PARKING LEA-4471` (the kitchen bar's rule). Config in memory.
+ */
+export function checkBillIdentifier(head: BillHead, config: BranchConfig, orders: readonly BillOrder[], today: string | null): string {
+  if (head.scope === 'seating') {
+    const table = head.seating?.primary_table_id ?? '';
+    return kitchenBarText({ kind: 'table', label: tableLabel(config.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table) });
+  }
+  const root = orders[0];
+  if (root !== undefined && root.order_type === 'parking') return kitchenBarText({ kind: 'parking', car_number: root.car_number ?? '', car_type: 'sedan' });
+  if (root === undefined) return identifierOf(head, config, orders, today);
+  return kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date });
+}
+
+/** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6, DB-2 (4): the totals by method on the check bill, from the hub's totals_by_mode. */
+export function checkBillTotalsByMode(
+  totals: ReadonlyArray<{ mode_id: string; class: 'cash' | 'digital'; tax_rate_bp: number | null; total_minor: number | null }>,
+  billing: Pick<HubBilling, 'settings'>,
+): DocModeTotal[] {
+  // ⚠️ 05 v1.0.41 DB-2 (4) wiring (lead, at merge): the hub's own totals_by_mode — one printed row per distinct total
+  // (methods at the same rate print once, under the first one's name); the default (cash) row first and without a rate
+  const nameOf = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
+  const rows: DocModeTotal[] = [];
+  const seen = new Set<string>();
+  const ordered = [...totals.filter((t) => t.class === 'cash'), ...totals.filter((t) => t.class !== 'cash')];
+  for (const t of ordered) {
+    if (t.total_minor === null) continue; // a method with no rate set takes no payment (DB-2 (5))
+    const key = `${t.total_minor}|${t.tax_rate_bp}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ name: nameOf.get(t.mode_id) ?? t.mode_id, rate_bp: rows.length === 0 ? null : t.tax_rate_bp, total_minor: t.total_minor });
+  }
+  return rows;
+}
+
+/** ⚠️ 05 v1.0.41 DB-14, 03c v1.0.17 SL-6: the bill code QR — the seating (dine-in), else the key's root order; null with neither. */
+export function checkBillCode(head: BillHead, orders: readonly BillOrder[]): string | null {
+  if (head.scope === 'seating') return head.seating === null ? null : billCodeOf({ seating_id: head.seating.seating_id });
+  const root = orders[0];
+  return root === undefined ? null : billCodeOf({ order_id: root.order_id });
 }
 
 /** §3.16, row P-1: a dine-in bill's table zone and floor (branch config in memory, 0 statements). */

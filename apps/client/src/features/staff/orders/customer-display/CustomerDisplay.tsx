@@ -4,7 +4,8 @@ import { ur } from '../../../../i18n/ur';
 import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import { MONEY_DIR, money } from '../money';
-import { DISPLAY_HELLO, idleDisplay, openDisplayChannel, readDisplayMessage, readPayQr, type PayQrMessage } from './channel';
+import { readDeviceKey } from '../../../../api/hub-admin';
+import { DISPLAY_HELLO, idleDisplay, openDisplayChannel, readDisplayMessage, type AnyDisplayMessage, type PayQrDisplayMessage } from './channel';
 import { DESK_STRINGS, type DeskKey } from '../../../desk/strings.gen';
 import { Ico as DeskIco } from '../../../desk/parts';
 import '../../../desk/devices/display-styles';
@@ -26,13 +27,44 @@ function Amount({ minor, className = '' }: { minor: number | null; className?: s
   return <bdi className={className} dir={MONEY_DIR}>{minor === null ? '—' : money(minor)}</bdi>;
 }
 
-/** ⚠️ 05a v1.0.11 CD-3: how long "Shukriya ✓" stays before the display goes idle ("a few seconds") */
+/**
+ * ⚠️ 05a v1.0.10 CD-1 / CD-2: the QR image of a `pay_qr` message, fetched with this device's token (the route serves any
+ * device of the branch) and shown from a blob URL; null until it loads (or when it cannot).
+ */
+function useQrImage(url: string | null): string | null {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    setSrc(null);
+    if (url === null || typeof fetch !== 'function' || typeof URL.createObjectURL !== 'function') return;
+    let gone = false;
+    let made: string | null = null;
+    void (async () => {
+      try {
+        const token = await readDeviceKey('token');
+        const res = await fetch(url, { headers: token === null ? {} : { Authorization: `Bearer ${token}` } });
+        if (!res.ok || gone) return;
+        made = URL.createObjectURL(await res.blob());
+        if (gone) URL.revokeObjectURL(made);
+        else setSrc(made);
+      } catch {
+        // no image: the method name and the amount still show
+      }
+    })();
+    return () => {
+      gone = true;
+      if (made !== null) URL.revokeObjectURL(made);
+    };
+  }, [url]);
+  return src;
+}
+
+/** ⚠️ 05a v1.0.11 CD-3 (owner 2026-11-29 DESK-UI): how long "Shukriya ✓" stays before the display goes idle */
 export const THANKS_MS = 6_000;
 
 /** the hand-off's bilingual line "English · اردو" of a desk string (strings-table.md) */
 function DeskBilingual({ k }: { k: DeskKey }) {
-  const [en, ur] = DESK_STRINGS[k];
-  return <>{en} · <bdi lang="ur" dir="rtl">{ur}</bdi></>;
+  const [en, urText] = DESK_STRINGS[k];
+  return <>{en} · <bdi lang="ur" dir="rtl">{urText}</bdi></>;
 }
 
 const WALLETS: DeskKey[] = ['qr.w.easypaisa', 'qr.w.jazzcash', 'qr.w.bank', 'qr.w.raast'];
@@ -44,15 +76,15 @@ function ModeName({ name }: { name: string }) {
 }
 
 /** ⚠️ 05a v1.0.11 CD-2 (frame CustomerDisplayQR): that mode's QR big, its name, "Scan and pay", the exact amount */
-function PayQrView({ qr }: { qr: PayQrMessage }) {
+function PayQrView({ qr, src }: { qr: PayQrDisplayMessage; src: string | null }) {
   return (
-    <>
+    <div className="cd-qr">
       <div className="cd-u4-mode">
         <DeskIco n="qr" />
         <ModeName name={qr.mode_name} />
       </div>
       <div className="cd-u4-scan">{DESK_STRINGS['cd.scan'][0]}</div>
-      <div className="tk-qr-img cd-u4-qr">{qr.qr_url !== null && <img src={qr.qr_url} alt="" />}</div>
+      <div className="tk-qr-img cd-u4-qr">{src !== null && <img className="cd-qr-img" src={src} alt={qr.mode_name} />}</div>
       <Amount minor={qr.amount_minor} className="cd-u4-big" />
       <div className="cd-u4-exact">
         <DeskBilingual k="cd.exact" />
@@ -63,7 +95,7 @@ function PayQrView({ qr }: { qr: PayQrMessage }) {
           <DeskBilingual k="cd.any" />
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -87,11 +119,11 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
   const [offset] = useState(() => utcOffsetMs ??
     (Number(document.querySelector<HTMLMetaElement>('meta[name="pos-hub-utc-offset-ms"]')?.content) || 0));
   const [branch] = useState(() => document.querySelector<HTMLMetaElement>('meta[name="pos-branch-name"]')?.content ?? '');
-  const [message, setMessage] = useState(() => idleDisplay('en'));
-  // ⚠️ 05a v1.0.10 CD-1: the QR of a desk payment over the screen; the `paid` that clears it is "Shukriya ✓" (CD-3)
-  const [qr, setQr] = useState<PayQrMessage | null>(null);
+  const [message, setMessage] = useState<AnyDisplayMessage>(() => idleDisplay('en'));
+  const qrSrc = useQrImage(message.kind === 'pay_qr' ? message.qr_url : null);
+  // ⚠️ 05a v1.0.11 CD-3: the `paid` that ends a QR payment is "Shukriya ✓" for THANKS_MS, then idle
   const [thanks, setThanks] = useState<{ minor: number | null } | null>(null);
-  const qrRef = useRef<PayQrMessage | null>(null);
+  const lastKind = useRef<AnyDisplayMessage['kind']>('idle');
   const thanksTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(thanksTimer.current), []);
 
@@ -99,21 +131,12 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
     const channel = openDisplayChannel();
     if (channel === null) return;
     channel.addEventListener('message', (event: MessageEvent<unknown>) => {
-      const pay = readPayQr(event.data);
-      if (pay !== null) {
-        clearTimeout(thanksTimer.current);
-        qrRef.current = pay;
-        setQr(pay);
-        setThanks(null);
-        return;
-      }
       const next = readDisplayMessage(event.data);
       if (next === null) return;
-      const hadQr = qrRef.current !== null;
-      qrRef.current = null;
-      setQr(null);
       clearTimeout(thanksTimer.current);
-      if (next.kind === 'paid' && hadQr) {
+      const afterQr = lastKind.current === 'pay_qr';
+      lastKind.current = next.kind;
+      if (next.kind === 'paid' && afterQr) {
         setThanks({ minor: next.total_minor });
         thanksTimer.current = setTimeout(() => {
           setThanks(null);
@@ -146,15 +169,13 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
         </section>
       )}
       <section className={message.kind === 'cart' ? 'cd-r' : 'cd-r cd-centered'} aria-live="polite">
-        {qr !== null && <PayQrView qr={qr} />}
-        {qr === null && thanks !== null && <ThanksView minor={thanks.minor} />}
-        {qr === null && thanks === null && (
-        <>
         <header className="cd-header">
           {/* frame CustomerDisplay "AC": the name's initials (the hub serves the branch name only; the restaurant's name is an owner-data gap) */}
           {branch !== '' && <span className="cd-mark" aria-label={branch}>{monogram(branch)}</span>}
         </header>
-        {message.kind === 'idle' && <h1 className="cd-big"><Bilingual label="cd.welcome" /></h1>}
+        {thanks === null && message.kind === 'idle' && <h1 className="cd-big"><Bilingual label="cd.welcome" /></h1>}
+        {thanks !== null && <ThanksView minor={thanks.minor} />}
+        {thanks === null && message.kind === 'pay_qr' && <PayQrView qr={message} src={qrSrc} />}
         {message.kind === 'cart' && (
           <>
             <div className="cd-label"><Bilingual label="cd.total" /></div>
@@ -168,7 +189,7 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
             </div>
           </>
         )}
-        {message.kind === 'paid' && (
+        {thanks === null && message.kind === 'paid' && (
           <div className="cd-paid">
             <h1 className="cd-big"><Ico name="check" /> <Bilingual label="cd.paid" /></h1>
             <div className="cd-label"><Bilingual label="cd.total" /> <Amount minor={message.total_minor} /></div>
@@ -179,8 +200,6 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
         )}
         {/* frame CustomerDisplay: the thanks line is Urdu only (the English "Thank you!" was extra) */}
         <footer className="cd-footer"><bdi lang="ur" dir="rtl">{ur['cd.thanks']}</bdi></footer>
-        </>
-        )}
       </section>
     </main>
   );

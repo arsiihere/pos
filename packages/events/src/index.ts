@@ -47,6 +47,7 @@ export * from './events/alert/AlertRaised.v3.js';
 export * from './events/alert/AlertRaised.v4.js';
 export * from './events/alert/AlertRaised.v5.js';
 export * from './events/alert/AlertRaised.v6.js';
+export * from './events/alert/AlertRaised.v7.js'; // 01d v1.3.13 DN-4
 export * from './events/alert/AttemptSent.v1.js';
 export * from './events/alert/EscalationStepped.v1.js';
 export * from './events/alert/StepSkipped.v1.js';
@@ -137,12 +138,16 @@ export * from './admin/fiscal-adapters/pra.js';
 export * from './events/bill/BillOpened.v1.js';
 export * from './events/bill/ChargeApplied.v1.js';
 export * from './events/bill/ChargeRemoved.v1.js';
+export * from './events/bill/ServiceChargeSet.v1.js'; // ⚠️ 05 v1.0.41 DB-6
 export * from './events/bill/CheckBillPrinted.v1.js';
 export * from './events/bill/BillSplitsSet.v1.js';
 export * from './events/bill/DiscountFrozen.v1.js';
 export * from './events/bill/DiscountApplied.v1.js';
 export * from './events/bill/DiscountRemoved.v1.js';
 export * from './events/bill/PaymentAdded.v1.js';
+// ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD)
+export * from './events/bill/PaymentVerified.v1.js';
+export * from './events/hub/CardSettlementRecorded.v1.js';
 export * from './events/bill/PaymentRemoved.v1.js';
 export * from './events/bill/BuyerIdWaived.v1.js';
 export * from './events/bill/InvoiceIssued.v1.js';
@@ -151,8 +156,10 @@ export * from './events/bill/InvoiceCredited.v1.js';
 export * from './events/bill/FiscalNumberAssigned.v1.js';
 export * from './events/bill/FiscalSubmitRejected.v1.js';
 export * from './events/bill/BillClosedEmpty.v1.js';
+export * from './events/bill/ItemsReturned.v1.js'; // 05 v1.0.41 DB-12
 export * from './events/shift/ShiftOpened.v1.js';
 export * from './events/shift/ShiftCounted.v1.js';
+export { CashNotes } from './events/shift/count.js';
 export * from './events/shift/ShiftCountSkipped.v1.js';
 export * from './events/shift/HandoverCounted.v1.js';
 export * from './events/shift/ShiftClosed.v1.js';
@@ -161,6 +168,7 @@ export * from './events/shift/PettyCashAdvanced.v1.js';
 export * from './events/shift/PettyCashSettled.v1.js';
 export * from './events/shift/PettyCashOut.v1.js';
 export * from './events/shift/PettyCashIn.v1.js';
+export * from './events/shift/PettyCashDropped.v1.js';
 export * from './events/shift/DrawerOpened.v1.js';
 export * from './events/hub/ZReportIssued.v1.js';
 export * from './events/hub/FiscalTokenSet.v1.js';

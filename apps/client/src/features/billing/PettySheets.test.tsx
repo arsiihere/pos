@@ -37,6 +37,11 @@ function view(over: Partial<ShiftView> = {}): ShiftView {
     counted_minor: null,
     expected_minor: null,
     variance_minor: null,
+    // ⚠️ 05 v1.0.41 DB-9, DB-20
+    cash_to_safe: { count: 0, amount_minor: 0, entries: [] },
+    drawer_held_by: null,
+    limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 },
+    drop_prompt: false,
     ...over,
   };
 }
