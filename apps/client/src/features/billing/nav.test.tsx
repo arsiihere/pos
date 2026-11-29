@@ -184,6 +184,14 @@ describe('[05 §8 Reports; task 42] Reports in the staff nav (R5)', () => {
     expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('reports');
   });
 
+  it('[02b v1.0.37 SH-3; build-shots A-17] Manager tools home fills the bar\'s context slot ("Manager tools")', async () => {
+    PERMS = { 'view-reports': { grant: 'allowed', scope: 'branch' } };
+    await signedIn();
+    window.location.hash = '#/manager';
+    await flush(10);
+    expect(m.container.querySelector('header.top .tk-ctx b')?.textContent).toBe('Manager tools');
+  });
+
   it('without view-reports: no Today so far tool, and #/reports mounts nothing', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
