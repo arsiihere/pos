@@ -9,3 +9,19 @@
 
 /* ---------- tablet (TabletDesk: style="flex:none; padding:0 0 12px" around the pay bar) ---------- */
 .dk-u4-bar { flex: none; padding: 0 0 12px; }
+
+/* ---------- customer display (05a v1.0.11 CD-2 CustomerDisplayQR, CD-3 CustomerDisplayThanks; frames_more.py cd_qr /
+   cd_thanks inline styles; the frame's `.cd-r .big` 96px and `.cd-r .ur` rules) ---------- */
+.cd-r .cd-u4-mode { display: flex; align-items: center; gap: 10px; font-size: 30px; font-weight: 800; }
+.cd-r .cd-u4-mode .ico { width: 30px; height: 30px; }
+.cd-r .cd-u4-scan { font-size: 26px; font-weight: 700; }
+.cd-r .tk-qr-img.cd-u4-qr { box-sizing: border-box; width: 420px; height: 420px; padding: 0; background: #fff; border-radius: 24px; box-shadow: none; display: grid; place-items: center; }
+.cd-r .cd-u4-qr img { width: 360px; height: 360px; object-fit: contain; image-rendering: pixelated; }
+.cd-r .cd-u4-big, .cd-r .cd-u4-thanks { font: 800 96px/1 var(--font-sans); }
+.cd-r .cd-u4-exact { font-size: 24px; font-weight: 700; }
+.cd-r .cd-u4-any { font-size: 22px; }
+.cd-r .cd-u4-ok { width: 180px; height: 180px; border-radius: 50%; background: var(--ok-fill); display: grid; place-items: center; color: #fff; }
+.cd-r .cd-u4-ok .ico { width: 110px; height: 110px; color: #fff; }
+.cd-r .cd-u4-ur { display: block; font-family: var(--font-urdu); font-size: 36px; line-height: 1.6; }
+.cd-r .cd-u4-paid { font: 800 48px/1 var(--font-sans); }
+.cd-r .cd-u4-sub { font-size: 26px; font-weight: 700; }
