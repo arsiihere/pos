@@ -4668,6 +4668,30 @@ export const en = {
   'p.card_hint': 'The card is taken on the counter machine',
   'tr.pick': 'Choose what to remove',
   // ---- end L-CLIENT-6b ----
+  // ---- 05 v1.0.41 DESK-BUILD lane A1 (DB-1, DB-3, DB-4, DB-5; 05a CD-1) ----
+  'errors.PAYMENT_REFERENCE_INVALID': "That reference doesn't look right — check it",
+  'errors.PAYMENT_REFERENCE_INVALID_card': 'The card code is 6 letters or digits',
+  'errors.PAYMENT_NOT_VERIFIABLE.removed': 'This payment was removed',
+  'errors.PAYMENT_NOT_VERIFIABLE.not_to_verify': 'Only QR / wallet payments are checked here',
+  'errors.PERMISSION_DENIED.own_payment': 'Someone else must check your own payment',
+  'billing.pay.card_machine_pick': 'Pick the card machine',
+  'billing.pay.card_machine_unknown': 'This card machine is not set up',
+  'billing.pay.qr_wallet': 'QR / wallet',
+  'billing.wallet.easypaisa': 'Easypaisa',
+  'billing.wallet.jazzcash': 'JazzCash',
+  'billing.wallet.bank_raast': 'Bank / Raast',
+  'billing.verify.title': 'To verify',
+  'billing.verify.unverified': 'Not checked yet',
+  'billing.verify.flagged': 'Flagged',
+  'billing.verify.verified': 'Verified',
+  'billing.verify.count': '{count} not checked · {amount}',
+  'billing.card_settlement.title': 'Card machine total',
+  'billing.card_settlement.not_entered': 'Not entered',
+  'billing.card_settlement.difference': 'Card difference',
+  'cd.pay_qr': 'Scan to pay',
+  'audit.action.payment_verified': 'QR payment checked',
+  'audit.action.card_settlement_recorded': 'Card machine total entered',
+  // ---- end lane A1 ----
 } as const;
 
 export type MessageKey = keyof typeof en;

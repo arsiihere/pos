@@ -51,7 +51,8 @@ export function registerBillingSettingsRoutes(app: FastifyInstance, deps: Billin
   );
 
   // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2 (owner 2026-11-29 DESK-BUILD): the static QR image of a payment mode (owner
-  // session, as the billing page). PUT stores / replaces it, DELETE removes it (204), GET returns the bytes (preview).
+  // session, as the billing page). PUT stores / replaces it, DELETE removes it (200 `{ removed }`: the owner app's
+  // client reads a JSON body on every answer), GET returns the bytes (preview).
   const qrUrl = '/v1/admin/branches/:branch_id/payment-modes/:mode_id/qr-image';
   routes.put(qrUrl, { config: { tenantScope: 'jwt' }, schema: { params: QrParams, body: QrBody, response: { 200: QrResponse } } }, async (request, reply) => {
     deps.testHooks?.handlerStart?.(`PUT ${qrUrl}`);
@@ -60,8 +61,8 @@ export function registerBillingSettingsRoutes(app: FastifyInstance, deps: Billin
   });
   routes.delete(qrUrl, { config: { tenantScope: 'jwt' }, schema: { params: QrParams } }, async (request, reply) => {
     deps.testHooks?.handlerStart?.(`DELETE ${qrUrl}`);
-    await removeQrImage(deps, ownerRequest(app, request), request.params.branch_id, request.params.mode_id);
-    return reply.code(204).send();
+    const removed = await removeQrImage(deps, ownerRequest(app, request), request.params.branch_id, request.params.mode_id);
+    return reply.send({ data: { mode_id: request.params.mode_id, removed } });
   });
   routes.get(qrUrl, { config: { tenantScope: 'jwt' }, schema: { params: QrParams } }, async (request, reply) => {
     deps.testHooks?.handlerStart?.(`GET ${qrUrl}`);

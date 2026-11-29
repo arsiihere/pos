@@ -513,7 +513,7 @@ describe('[05 v1.0.41 DB-1; 01a v2.13 BD-2] payment mode QR image', () => {
     expect(res.statusCode, res.body).toBe(200);
   };
 
-  it('PUT stores the image (sha256, type, size), bumps the branch; GET returns the bytes; DELETE removes it', async () => {
+  it('PUT stores the image (sha256, type, size), bumps the branch; GET returns the bytes; DELETE removes it (200 { removed })', async () => {
     const t = await tenant('PKR', `qr${run.slice(0, 2)}`);
     await withWallet(t);
     const before = await configVersion(t.branchId);
@@ -534,7 +534,8 @@ describe('[05 v1.0.41 DB-1; 01a v2.13 BD-2] payment mode QR image', () => {
     const again = await putQr(t, 'ep', { content_type: 'image/jpeg', data_base64: JPEG.toString('base64') });
     expect(again.json().data.qr_image.content_type).toBe('image/jpeg');
     const del = await app.inject({ method: 'DELETE', url: qrUrl(t.branchId, 'ep'), headers: auth(t) });
-    expect(del.statusCode).toBe(204);
+    expect(del.statusCode).toBe(200);
+    expect(del.json().data).toEqual({ mode_id: 'ep', removed: true });
     expect(await configVersion(t.branchId)).toBe(before + 3);
     const gone = await app.inject({ method: 'GET', url: qrUrl(t.branchId, 'ep'), headers: auth(t) });
     expect(gone.statusCode).toBe(404);

@@ -6,6 +6,7 @@ import type {
   BillPrint,
   BillRef,
   BillView,
+  CardSettlementRow,
   CloseBusinessDayResult,
   CloseShiftResult,
   CloseSplitResult,
@@ -14,6 +15,8 @@ import type {
   HandoverCountResult,
   OpenBillsBody,
   OpenShiftResult,
+  PaymentModesBody,
+  RecordCardSettlementResult,
   ReopenResult,
   RecordPettyCashResult,
   SettlePettyAdvanceResult,
@@ -23,6 +26,9 @@ import type {
   SetSplitsResult,
   SheetResult,
   ShiftView,
+  ToVerifyRow,
+  VerifyPaymentResult,
+  VerifyState,
   XReportView,
   ZReportView,
 } from './contracts';
@@ -59,7 +65,8 @@ export interface BillingApi {
   bill(ref: BillRef): Promise<HubResult<BillView>>;
   /** §6.9: one payment on a split (dues, rounding and change come back). */
   /** §6.9; ⚠️ v1.0.37 (R2-1): `expected_due_minor` = the due field the amount is held to, as the screen shows it */
-  addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true }): Promise<HubResult<AddPaymentResult>>;
+  /** ⚠️ 05 v1.0.41 DB-5: `card_machine_id` on a card payment (required when the branch has more than one active machine) */
+  addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true; card_machine_id?: string }): Promise<HubResult<AddPaymentResult>>;
   /** §6.12: close a split; `expected_total_minor` = the total the screen showed (rule 7). */
   closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } } }): Promise<HubResult<CloseSplitResult>>;
   /** §6.13 (`reopen-bill`, approvable): reopen a CLOSED / PARTLY_PAID bill — a credit per closed split's sale invoice. */
@@ -112,6 +119,16 @@ export interface BillingApi {
   recordPettyCash(payload: { kind: 'advance' | 'out' | 'in'; amount_minor: number; category_id: string; paid_to?: string; advance_staff_id?: string; note?: string }): Promise<HubResult<RecordPettyCashResult>>;
   /** §6.20: spent + returned = the advance (the hub checks); ⚠️ 05 v1.0.40 DG-3: always a request; the returned cash lands on the caller's shift. */
   settlePettyAdvance(payload: { entry_id: string; spent_minor: number; returned_minor: number; note?: string }): Promise<HubResult<SettlePettyAdvanceResult>>;
+  /** ⚠️ 05 v1.0.41 DB-1 (`take-payment`): the active payment modes (wallet, code rule, QR) and the card machines. */
+  paymentModes(): Promise<HubResult<PaymentModesBody>>;
+  /** ⚠️ 05 v1.0.41 DB-4: the To verify list (a manager: every row; a cashier: own shift's), oldest first, a page of 50. */
+  toVerify(o?: { business_date?: string; state?: VerifyState | 'all'; cursor?: string | null }): Promise<HubResult<{ data: { payments: ToVerifyRow[] }; next_cursor: string | null }>>;
+  /** ⚠️ 05 v1.0.41 DB-4 (`close-shift-for-others`; never one's own payment): tick a QR / wallet payment verified or flag it. */
+  verifyPayment(payload: { payment_id: string; outcome: 'verified' | 'flagged'; note?: string }): Promise<HubResult<VerifyPaymentResult>>;
+  /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`): POS card total vs the typed machine total, per machine. */
+  cardSettlement(business_date?: string): Promise<HubResult<CardSettlementRow[]>>;
+  /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`; day open): the machine's settlement total; re-recording replaces it. */
+  recordCardSettlement(payload: { machine_id: string; machine_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
 }
 
 // One map for every billing api instance of the page (each screen builds its own over the shell's transport): a resend
@@ -175,6 +192,19 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     retryFiscalNow: () => command<{ pending_count: number }>('RetryFiscalNow', {}),
     recordPettyCash: (payload) => command<RecordPettyCashResult>('RecordPettyCash', payload),
     settlePettyAdvance: (payload) => command<SettlePettyAdvanceResult>('SettlePettyAdvance', payload),
+    // ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5 (lane A1)
+    paymentModes: () => staff.query<PaymentModesBody>('/queries/payment-modes'),
+    toVerify: (o = {}) => {
+      const qs = new URLSearchParams({ limit: '50' });
+      if (o.business_date !== undefined) qs.set('business_date', o.business_date);
+      if (o.state !== undefined) qs.set('state', o.state);
+      if (o.cursor !== undefined && o.cursor !== null) qs.set('cursor', o.cursor);
+      return staff.page<{ payments: ToVerifyRow[] }>(`/queries/to-verify?${qs.toString()}`);
+    },
+    verifyPayment: (payload) => command<VerifyPaymentResult>('VerifyPayment', payload),
+    cardSettlement: (business_date) =>
+      staff.query<CardSettlementRow[]>(business_date === undefined ? '/queries/card-settlement' : `/queries/card-settlement?business_date=${encodeURIComponent(business_date)}`),
+    recordCardSettlement: (payload) => command<RecordCardSettlementResult>('RecordCardSettlement', payload),
     openBills: (floor_id) =>
       staff.query<OpenBillsBody>(floor_id === undefined ? '/queries/open-bills' : `/queries/open-bills?floor_id=${encodeURIComponent(floor_id)}`),
   };

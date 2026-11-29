@@ -342,12 +342,14 @@ export async function putQrImage(
 }
 
 /** BD-2 `DELETE …/qr-image`: 404 branch → 404 mode; removes the image (bump only when there was one). */
-export async function removeQrImage(deps: BillingSettingsDeps, req: BillingOwnerRequest, branchId: string, modeId: string): Promise<void> {
+export async function removeQrImage(deps: BillingSettingsDeps, req: BillingOwnerRequest, branchId: string, modeId: string): Promise<boolean> {
   assertBranchAllowed(req.tenant, branchId);
-  await inTransaction(deps.pool, async (client) => {
+  return inTransaction(deps.pool, async (client) => {
     const repo = new TenantLevelRepository(req.tenant, client);
     requireSavedMode(await selectBilling(repo, branchId, { lock: true }), branchId, modeId);
-    if (await deleteQrImage(repo, branchId, modeId)) await bumpConfigVersion(repo, { kind: 'branch', branchId });
+    const removed = await deleteQrImage(repo, branchId, modeId);
+    if (removed) await bumpConfigVersion(repo, { kind: 'branch', branchId });
+    return removed;
   });
 }
 

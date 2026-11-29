@@ -104,7 +104,8 @@ export const BILLING_KIND_KEYS_05_2 = [
 ] as const satisfies readonly MessageKey[];
 
 /** §9 codes whose `details.reason` picks the text (`errors.<code>.<reason>`). */
-const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED']);
+// ⚠️ 05 v1.0.41 DB-4: + PAYMENT_NOT_VERIFIABLE { reason: 'removed' | 'not_to_verify' }
+const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED', 'PAYMENT_NOT_VERIFIABLE']);
 
 const has = (key: string): key is MessageKey => key in en;
 
@@ -137,12 +138,51 @@ export function billingErrorKey(
     return 'errors.UNKNOWN';
   }
   if (code === 'BILL_NOT_OPEN' && details['state'] === 'cancelled') return 'errors.BILL_NOT_OPEN_cancelled';
+  // ⚠️ 05 v1.0.41 DB-3: the card default pattern reads the card code rule; an owner's own pattern the general text
+  if (code === 'PAYMENT_REFERENCE_INVALID') return details['pattern'] === CARD_CODE_PATTERN ? 'errors.PAYMENT_REFERENCE_INVALID_card' : 'errors.PAYMENT_REFERENCE_INVALID';
+  // ⚠️ 05 v1.0.41 DB-5: AddPayment's card machine (`VALIDATION_FAILED` / `CONFIG_REFERENCE_INVALID { field }`)
+  if (details['field'] === 'card_machine_id' || details['field'] === 'machine_id') {
+    if (code === 'VALIDATION_FAILED') return 'billing.pay.card_machine_pick';
+    if (code === 'CONFIG_REFERENCE_INVALID') return 'billing.pay.card_machine_unknown';
+  }
   if (code === 'BILL_HAS_PAYMENTS' && !Array.isArray(details['split_nos'])) return 'errors.BILL_HAS_PAYMENTS_tables';
   if (code === 'PAYMENT_EXCEEDS_BALANCE' && details['balance_minor'] === 0 && ctx.direction !== undefined) {
     return ctx.direction === 'in' ? 'errors.PAYMENT_EXCEEDS_BALANCE_zero_in' : 'errors.PAYMENT_EXCEEDS_BALANCE_zero_out';
   }
   return errorKey(code);
 }
+
+/** ⚠️ 05 v1.0.41 DB-3: the card approval code rule when the mode names no pattern (the hub's default). */
+export const CARD_CODE_PATTERN = '^[A-Z0-9]{6}$';
+
+/** ⚠️ 05 v1.0.41 (owner 2026-11-29 DESK-BUILD, DB-1, DB-3, DB-4, DB-5; 05a CD-1): lane A1's keys. */
+export const BILLING_KEYS_05_41_A1 = [
+  'errors.PAYMENT_REFERENCE_INVALID',
+  'errors.PAYMENT_REFERENCE_INVALID_card',
+  'errors.PAYMENT_NOT_VERIFIABLE.removed',
+  'errors.PAYMENT_NOT_VERIFIABLE.not_to_verify',
+  'errors.PERMISSION_DENIED.own_payment',
+  'billing.pay.card_machine_pick',
+  'billing.pay.card_machine_unknown',
+  'billing.pay.qr_wallet',
+  'billing.wallet.easypaisa',
+  'billing.wallet.jazzcash',
+  'billing.wallet.bank_raast',
+  'billing.verify.title',
+  'billing.verify.unverified',
+  'billing.verify.flagged',
+  'billing.verify.verified',
+  'billing.verify.count',
+  'billing.card_settlement.title',
+  'billing.card_settlement.not_entered',
+  'billing.card_settlement.difference',
+  'cd.pay_qr',
+  'audit.action.payment_verified',
+  'audit.action.card_settlement_recorded',
+] as const satisfies readonly MessageKey[];
+
+/** ⚠️ 05 v1.0.41 DB-1: a wallet's name key (the QR / wallet picker). */
+export const walletKey = (wallet: 'easypaisa' | 'jazzcash' | 'bank_raast'): MessageKey => `billing.wallet.${wallet}`;
 
 /** ⚠️ 05 v1.0.40 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-9, DG-11; 01d v1.3.12 DN-3): lane C's keys. */
 export const BILLING_KEYS_05_40_C = [

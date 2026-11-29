@@ -254,6 +254,8 @@ export interface ShiftView {
   counted_minor: number | null;
   expected_minor: number | null;
   variance_minor: number | null;
+  /** ⚠️ 05 v1.0.41 DB-4 / DB-20: this shift's live unverified + flagged QR / wallet payments (shown, not a blocker) */
+  unverified?: { count: number; amount_minor: number };
 }
 
 /** §6.15 */
@@ -360,3 +362,80 @@ export interface CloseBusinessDayResult {
 
 /** §6.13 ReopenBill result: the mode the hub decided (§3.10) and the credit notes it issued, or the request raised. */
 export type ReopenResult = { reopened: { mode: 'full' | 'corrections'; credits: Array<{ invoice_ref: string; total_minor: number }> } } | { pending: { alert_id: string } };
+
+// ---- ⚠️ 05 v1.0.41 (owner 2026-11-29 DESK-BUILD) lane A1: payment modes, static QR, To verify, card settlement
+// (DB-1, DB-3, DB-4, DB-5, DB-22) as the hub returns them (apps/hub/src/billing/queries/desk-money.ts,
+// commands/desk-money.ts).
+
+export type Wallet = 'easypaisa' | 'jazzcash' | 'bank_raast';
+export type PaymentModeKind = 'cash' | 'card' | 'wallet' | 'online' | 'other' | 'static_qr';
+
+/** DB-1 `GET /queries/payment-modes` row: active modes by `sort_order`. */
+export interface PaymentModeView {
+  mode_id: string;
+  name: string;
+  kind: PaymentModeKind;
+  payment_class: 'cash' | 'digital';
+  /** set on a `static_qr` mode only */
+  wallet: Wallet | null;
+  reference_required: boolean;
+  /** DB-3: the effective pattern (a card mode's default `^[A-Z0-9]{6}$`), null = any text */
+  reference_pattern: string | null;
+  /** DB-2: null = not set (the hub refuses payment on it) */
+  tax_rate_bp: number | null;
+  tax_set: boolean;
+  /** `url` = `/assets/payment-qr/<mode_id>?v=<sha256 first 12>` (any device of the branch, 05a CD-2) */
+  qr: { url: string; sha256: string } | null;
+}
+
+/** DB-1 / DB-5: the modes and the branch's active card machines (the card machine picker when more than one). */
+export interface PaymentModesBody {
+  modes: PaymentModeView[];
+  card_machines: Array<{ machine_id: string; name: string }>;
+}
+
+export type VerifyState = 'unverified' | 'flagged' | 'verified';
+
+/** DB-4 `GET /queries/to-verify` row. */
+export interface ToVerifyRow {
+  payment_id: string;
+  bill_id: string;
+  identifier: string;
+  mode_id: string;
+  mode_name: string;
+  wallet: Wallet | null;
+  amount_minor: number;
+  reference: string | null;
+  taken_by_name: string | null;
+  recorded_at: number;
+  state: VerifyState;
+  by_name: string | null;
+  at: number | null;
+}
+
+/** DB-4 `VerifyPayment` result (`changed: false` = the same answer again, nothing written). */
+export interface VerifyPaymentResult {
+  payment_id: string;
+  outcome: 'verified' | 'flagged';
+  changed: boolean;
+}
+
+/** DB-5 `GET /queries/card-settlement` row (machine total null = "Not entered"; flagged = difference ≠ 0). */
+export interface CardSettlementRow {
+  machine_id: string;
+  name: string;
+  pos_total_minor: number;
+  machine_total_minor: number | null;
+  difference_minor: number | null;
+  flagged: boolean;
+}
+
+/** DB-5 `RecordCardSettlement` result. */
+export interface RecordCardSettlementResult {
+  business_date: string;
+  machine_id: string;
+  pos_total_minor: number;
+  machine_total_minor: number;
+  difference_minor: number;
+  flagged: boolean;
+}

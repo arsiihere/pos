@@ -2208,4 +2208,28 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
   'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',
   // ---- end QA-R3 ----
+  // ---- 05 v1.0.41 DESK-BUILD lane A1 (draft Urdu; docs/plans/05-urdu-todo.md) ----
+  'errors.PAYMENT_REFERENCE_INVALID': 'یہ ریفرنس درست نہیں لگتا — دوبارہ دیکھیں',
+  'errors.PAYMENT_REFERENCE_INVALID_card': 'کارڈ کوڈ 6 حروف یا ہندسوں کا ہوتا ہے',
+  'errors.PAYMENT_NOT_VERIFIABLE.removed': 'یہ ادائیگی ہٹا دی گئی تھی',
+  'errors.PAYMENT_NOT_VERIFIABLE.not_to_verify': 'یہاں صرف QR / والیٹ ادائیگیاں چیک ہوتی ہیں',
+  'errors.PERMISSION_DENIED.own_payment': 'اپنی ادائیگی کوئی اور چیک کرے',
+  'billing.pay.card_machine_pick': 'کارڈ مشین چنیں',
+  'billing.pay.card_machine_unknown': 'یہ کارڈ مشین سیٹ نہیں ہے',
+  'billing.pay.qr_wallet': 'QR / والیٹ',
+  'billing.wallet.easypaisa': 'ایزی پیسہ',
+  'billing.wallet.jazzcash': 'جاز کیش',
+  'billing.wallet.bank_raast': 'بینک / راست',
+  'billing.verify.title': 'تصدیق باقی',
+  'billing.verify.unverified': 'ابھی چیک نہیں ہوئی',
+  'billing.verify.flagged': 'مشکوک',
+  'billing.verify.verified': 'تصدیق شدہ',
+  'billing.verify.count': '{count} چیک نہیں ہوئیں · {amount}',
+  'billing.card_settlement.title': 'کارڈ مشین کا ٹوٹل',
+  'billing.card_settlement.not_entered': 'درج نہیں',
+  'billing.card_settlement.difference': 'کارڈ کا فرق',
+  'cd.pay_qr': 'ادائیگی کے لیے اسکین کریں',
+  'audit.action.payment_verified': 'QR ادائیگی چیک ہوئی',
+  'audit.action.card_settlement_recorded': 'کارڈ مشین کا ٹوٹل درج ہوا',
+  // ---- end lane A1 ----
 };
