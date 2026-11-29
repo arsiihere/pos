@@ -23,7 +23,8 @@ vi.mock('./BillScreen', async (orig) => ({
   BillScreen: ({ billRef }: { billRef: unknown }) => <div data-probe="bill" data-ref={JSON.stringify(billRef)} />,
 }));
 
-vi.mock('./ShiftScreen', () => ({ ShiftScreen: ({ shiftId }: { shiftId?: string }) => <div data-probe="shift" data-id={shiftId ?? ''} /> }));
+// ⚠️ 05 v1.0.42 DU-20: #/shift mounts the shift route (the redrawn My shift, today's ShiftScreen for the rest)
+vi.mock('../desk/shift/ShiftRoute', () => ({ ShiftRoute: ({ shiftId }: { shiftId?: string }) => <div data-probe="shift" data-id={shiftId ?? ''} /> }));
 vi.mock('./ReportsScreen', () => ({ ReportsScreen: () => <div data-probe="reports" /> }));
 vi.mock('./DayCloseScreen', () => ({ DayCloseScreen: () => <div data-probe="dayclose" /> }));
 

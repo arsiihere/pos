@@ -10,7 +10,7 @@ import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
 import { Banners } from '../alerts/Banner';
 import { BindingHeader } from '../alerts/BindingHeader';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
-import { ShiftScreen } from '../billing/ShiftScreen';
+import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ReportsScreen } from '../billing/ReportsScreen';
 import { DayCloseScreen } from '../billing/DayCloseScreen';
 import { Inbox } from '../alerts/Inbox';
@@ -1249,7 +1249,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // ⚠️ 02b v1.0.30 QK-9: #/shift?back=/takeaway (the banner's Open your shift) returns there once the shift is open
     const back = new URLSearchParams(route.split('?')[1] ?? '').get('back');
     const backTo = back !== null && /^\/[a-z0-9/_-]*$/i.test(back) ? back : null;
-    page = <ShiftScreen key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
+    // ⚠️ 05 v1.0.42 DU-20 (owner 2026-11-29 DESK-UI): my open shift is counted on the redrawn screens (ShiftRoute)
+    page = <ShiftRoute key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
   } else if (path === '/day-close' && showDayClose) {
     page = (
       <DayCloseScreen

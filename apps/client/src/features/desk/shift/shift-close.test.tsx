@@ -1,0 +1,210 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { flush, mount, type Mounted } from '../../../../test/dom';
+import { setLanguage } from '../../../i18n';
+import { ShiftClose, type ShiftCloseProps } from './ShiftClose';
+import { createShiftFixture, FIXTURE_THRESHOLD_MINOR, FRAME_NOTES, type ShiftFixture } from '../data/manager-fixture';
+
+// 05 v1.0.42 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; CHANGES §4
+// row Shift): the blind count by notes (DB-10), the confirm before CountShift (DG-13), the Cash difference with its
+// reason above the threshold (D-13, G-13), the handover to the next cashier (DG-7), on the PHASE 1 fixture.
+
+const PKT = 5 * 3_600_000;
+let m: Mounted;
+let data: ShiftFixture;
+let done: ReturnType<typeof vi.fn<(how: string) => void>>;
+beforeEach(() => {
+  m = mount();
+  done = vi.fn<(how: string) => void>();
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
+
+async function screen(over: Partial<ShiftCloseProps> = {}) {
+  data = createShiftFixture();
+  m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={done} {...over} />);
+  await flush(8);
+}
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+const press = async (key: string) => {
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+  await flush(2);
+};
+const type = async (s: string) => {
+  for (const k of s) await press(k);
+};
+/** the frame's count through the keys: each row picked, its count typed */
+async function countFrame() {
+  const rows = $$('.dk-cnt');
+  const counts = [FRAME_NOTES.n5000, FRAME_NOTES.n1000, FRAME_NOTES.n500, FRAME_NOTES.n100, FRAME_NOTES.n50, FRAME_NOTES.n20, FRAME_NOTES.n10];
+  for (const [i, n] of counts.entries()) {
+    m.click(rows[i]);
+    await type(String(n));
+  }
+  m.click(rows[7]);
+  await type('70');
+}
+
+describe('[05 v1.0.42 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', () => {
+  it('note rows Rs 5,000 … Rs 10 and Coins; this shift (card, cash hidden, petty, advances, wallet to verify); my shift', async () => {
+    await screen();
+    expect($('.dk-h h1')!.textContent).toBe('Count the drawer');
+    expect($$('.dk-cnt .note').map((n) => n.textContent)).toEqual(['Rs 5,000', 'Rs 1,000', 'Rs 500', 'Rs 100', 'Rs 50', 'Rs 20', 'Rs 10', 'Coins']);
+    const side = $$('.dk-side .dk-card')[0]!;
+    expect($$('.dk-side .dk-card')[0]!.querySelector('h2')!.textContent).toBe('This shift');
+    expect([...side.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual([
+      'CardRs 48,200',
+      'Cashcounted at close',
+      'Petty cash out−Rs 400',
+      'Advances not settledRs 1,000',
+      'Wallet payments to verify3 to verify · Rs 8,420',
+    ]);
+    expect($$('.dk-side .dk-card')[1]!.textContent).toBe('My shiftSince 12:45 PM · Counter 1 drawer · started with Rs 5,000');
+    expect(m.button('Hand over to next cashier')).toBeTruthy();
+  });
+
+  it('typing into the picked row, + and −, the counted sum; no expected figure anywhere before the count (B23)', async () => {
+    await screen();
+    await countFrame();
+    expect($('.dk-sum .money')!.textContent).toBe('Rs 54,500');
+    expect($$('.dk-cnt')[3]!.querySelector('.money')!.textContent).toBe('Rs 4,700');
+    m.click($$('.dk-cnt')[3]!.querySelectorAll('button')[1]);
+    expect($$('.dk-cnt')[3]!.querySelector('.n')!.textContent).toBe('48');
+    m.click($$('.dk-cnt')[3]!.querySelectorAll('button')[0]);
+    expect($$('.dk-cnt')[3]!.querySelector('.n')!.textContent).toBe('47');
+    expect($('.dk-cnt.is-sel .note')!.textContent).toBe('Rs 100');
+    expect(m.container.innerHTML).not.toContain('55,050');
+  });
+
+  it('Backspace takes the last digit off; ↓ moves to the next row', async () => {
+    await screen();
+    await type('42');
+    await press('Backspace');
+    expect($$('.dk-cnt')[0]!.querySelector('.n')!.textContent).toBe('4');
+    await press('ArrowDown');
+    expect($('.dk-cnt.is-sel .note')!.textContent).toBe('Rs 1,000');
+  });
+});
+
+describe('[05 v1.0.40 DG-13; B15] Count done asks first (frame ShiftCloseConfirm)', () => {
+  it('Enter → "Close your shift with Rs 54,500 counted?"; Count again sends nothing; Yes → CountShift with the notes', async () => {
+    await screen();
+    await countFrame();
+    await press('Enter');
+    expect($('.tk-dlg h2')!.textContent).toBe('Close your shift with Rs 54,500 counted?');
+    expect($('.tk-dlg p')!.textContent).toBe('After this you can’t take money until you open a new shift.');
+    expect($$('.tk-dlg__acts button').map((b) => b.textContent)).toEqual(['Count again', 'Yes, close shift']);
+    m.click(m.button('Count again'));
+    expect($('.tk-dlg')).toBeNull();
+    expect(data.calls).toEqual([]);
+    m.click(m.button('Count done — show the difference'));
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect(data.calls).toEqual([{ kind: 'CountShift', payload: { shift_id: 'SH-SANA', counted_minor: 5_450_000, notes: FRAME_NOTES } }]);
+  });
+
+  it('offline: Count done is off and opens nothing (B12)', async () => {
+    await screen({ online: false });
+    expect(m.button('Count done — show the difference').getAttribute('aria-disabled')).toBe('true');
+    await press('Enter');
+    expect($('.tk-dlg')).toBeNull();
+  });
+});
+
+describe('[05 v1.0.42 DU-20; D-13] Cash difference (frame ShiftCloseResult)', () => {
+  async function closed() {
+    await screen();
+    await countFrame();
+    await press('Enter');
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+  }
+
+  it('counted · should be · short; the cash now shown; a reason needed above the threshold, then sent with the note', async () => {
+    await closed();
+    expect($('.dk-h h1')!.textContent).toBe('Cash difference');
+    expect($('.dk-h p')!.textContent).toBe('A manager signs off this difference on their phone.');
+    expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
+    expect($('.dk-diff .is-short')).not.toBeNull();
+    expect($('.dk-fld label')!.textContent).toBe('Why is cash short? (needed above Rs 500)');
+    expect($$('.dk-reasons button').map((b) => b.textContent)).toEqual(['Wrong change given', 'Petty cash not written', 'Card entered as cash', 'Don’t know', 'Count again']);
+    expect($$('.dk-side .dk-kv')[1]!.textContent).toBe('CashRs 55,050');
+    const send = m.button('Close shift · send to manager');
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    m.click(send);
+    expect(done).not.toHaveBeenCalled();
+    m.click(m.button('Wrong change given'));
+    const note = $('.dk-fld input')! as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, 'Gave 1000 instead of 500 at T6');
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    m.click(m.button('Close shift · send to manager'));
+    await flush(4);
+    expect(data.calls.at(-1)).toEqual({ kind: 'ExplainDifference', payload: { shift_id: 'SH-SANA', reason: 'change', note: 'Gave 1000 instead of 500 at T6' } });
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('within the threshold: Extra, no reason asked; Close', async () => {
+    await screen();
+    await countFrame();
+    m.click($$('.dk-cnt')[1]!.querySelectorAll('button')[1]!); // one more Rs 1,000: Rs 55,500 → Extra Rs 450
+    await press('Enter');
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect($$('.dk-diff > div')[2]!.textContent).toBe('Cash difference · ExtraRs 450');
+    expect($('.dk-diff .is-short')).toBeNull();
+    expect($('.dk-reasons')).toBeNull();
+    m.click(m.button('Close'));
+    expect(done).toHaveBeenCalled();
+  });
+});
+
+describe('[05 v1.0.40 DG-7; D-13] Hand over the drawer (frame ShiftHandover)', () => {
+  it('next cashier from the roster (never me or the shift’s person); the same count; confirm with the name; HandoverCount', async () => {
+    await screen();
+    m.click(m.button('Hand over to next cashier'));
+    await flush(4);
+    expect($('.dk-h h1')!.textContent).toBe('Hand over the drawer');
+    expect($$('.dk-fld .dk-reasons button').map((b) => b.textContent)).toEqual(['Ali', 'Nadia', 'Kamran']);
+    expect(m.button('Pick who takes over').getAttribute('aria-disabled')).toBe('true');
+    m.click(m.button('Ali'));
+    await countFrame();
+    m.click(m.button('Hand over to Ali'));
+    expect($('.tk-dlg h2')!.textContent).toBe('Hand over to Ali with Rs 54,500 counted?');
+    m.click(m.button('Yes, hand over'));
+    await flush(6);
+    expect(data.calls).toEqual([{ kind: 'HandoverCount', payload: { shift_id: 'SH-SANA', counted_minor: 5_450_000, notes: FRAME_NOTES, to_staff_id: 'S-ALI' } }]);
+    expect($('.dk-h h1')!.textContent).toBe('Cash difference');
+  });
+});
+
+describe('[05 §6.18] close without counting (skip-blind-count only)', () => {
+  it('without the grant: no button; with it: the confirm → CloseShift skip_count', async () => {
+    await screen();
+    expect(m.buttons().some((b) => b.textContent === 'Close without counting')).toBe(false);
+    m.unmount();
+    m = mount();
+    await screen({ canSkip: true });
+    m.click(m.button('Close without counting'));
+    expect($('.tk-dlg h2')!.textContent).toBe('Close without counting');
+    m.click($$('.tk-dlg__acts button')[1]!);
+    await flush(6);
+    expect(data.calls).toEqual([{ kind: 'CloseShift', payload: { shift_id: 'SH-SANA', skip_count: true } }]);
+    expect(done).toHaveBeenCalled();
+  });
+});
+
+describe('[05 v1.0.42 DU-29] Urdu RTL (frame ShiftCloseUrdu)', () => {
+  it('the drawn texts from the Urdu table; money stays LTR', async () => {
+    setLanguage('ur');
+    await screen();
+    expect($('.dk-h h1')!.textContent).toBe('دراز گنیں');
+    expect($$('.dk-cnt .note')[7]!.textContent).toBe('سکے');
+    expect($('.dk-sum span')!.textContent).toBe('گنا گیا');
+    expect($('.dk-sum .money')!.getAttribute('dir')).toBe('ltr');
+  });
+});
