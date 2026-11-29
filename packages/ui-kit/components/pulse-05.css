@@ -546,9 +546,3 @@
 .b5-res > div b { font-size: 32px; }
 .b5-res > div.var { flex-wrap: wrap; }
 .b5-res > div.var > span:last-child { flex-basis: 100%; text-align: end; margin-top: -4px; }
-/* ⚠️ 02b v1.0.34 QR4-6 (owner 2026-11-29 QA-R4, UX-12): a not-paid row's name (masked), Due / Udhaar and a carried date */
-.b5-br .b5-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: 14px; }
-.b5-br .b5-facts__nm { font-weight: 700; unicode-bidi: isolate; }
-.b5-br .b5-mark { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; font-weight: 750; font-size: 13px; background: var(--danger-tint, #fde8e8); color: var(--danger, #a11); }
-.b5-br .b5-mark--udhaar { background: var(--warn-tint, #fff3d6); color: var(--warn, #8a5a00); }
-.b5-br .b5-facts__from { color: var(--warn, #8a5a00); font-weight: 700; }
