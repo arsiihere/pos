@@ -51,3 +51,7 @@
 .dk-u4-phone .dk-u4-bill { font-size: 20px; }
 .dk-u4-phone .ph-amt.dk-u4-amt30 { font-size: 30px; margin-inline-start: auto; }
 .dk-u4-phone .dk-u4-ref { font-size: 16px; }
+/* the frame's pulse-tk.css `.tk-ibtn` (the staff kit's 02b-TK port scopes it to its own top bar) */
+.ph-top2 .tk-ibtn { border-radius: var(--radius-md); border: 0; background: var(--chrome-raise); color: var(--on-chrome); display: grid; place-items: center; }
+/* TabletPayAtTable: the tendered field is the box; the input inside draws no second ring */
+.dk-root--tablet .tk-tendered input:focus, .dk-root--tablet .tk-tendered input:focus-visible { outline: none; box-shadow: none; }
