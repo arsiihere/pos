@@ -431,3 +431,56 @@ describe('[05 v1.0.42 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     expect(txt('.dk-paid')).toContain('کریڈٹ نوٹ پرنٹ');
   });
 });
+
+describe('[05 v1.0.42 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB-19)', () => {
+  it('a part-paid bill lists its payments: own cash undoes for 2 min, the card asks a manager (MixedPay)', async () => {
+    await desk({ flows: 'mixed' });
+    await open('T7');
+    await press('/');
+    expect(txt('.dk-pay .tk-sec')).toBe('Payments on this bill');
+    const rows = $$('.dk-pay .dk-person--done');
+    expect(rows.map((r) => r.querySelector('b')!.textContent)).toEqual(['Card · code 48K29', 'Cash']);
+    expect(rows.map((r) => r.querySelector('small')!.textContent)).toEqual(['Sana · 2:02 PM', 'Sana · 2:03 PM']);
+    expect(rows.map((r) => r.querySelector('.money')!.textContent)).toEqual(['Rs 3,000', 'Rs 1,000']);
+    expect(rows.map((r) => r.querySelector('button')!.textContent)).toEqual(['Fix code', 'Undo · 1:22 left']);
+    expect(rows[0]!.querySelector('.tk-chip--warn')).not.toBeNull();
+    expect(txt('.dk-pay .tk-hint')).toContain('Your own cash payment in the last 2 minutes undoes at once. Anything else needs a manager.');
+    expect(txt('.dk-due .money')).toBe('Rs 2,310');
+    await tap('Exact', '.tk-notes');
+    await tap('Undo', '.dk-pay .dk-person--done');
+    expect($$('.dk-pay .dk-person--done').length).toBe(1);
+    expect(txt('.tk-tendered .money')).toBe('Rs 0');
+  });
+
+  it('after 2 minutes the cash payment needs a manager too', async () => {
+    await desk({ flows: 'mixed' });
+    await open('T7');
+    await press('/');
+    clock += 83_000;
+    await flush(4);
+    m.click($$('.tk-notes button')[0]); // a render on the new clock
+    await flush(4);
+    expect($$('.dk-pay .dk-person--done')[1]!.querySelector('button')!.textContent).toBe('Ask a manager to change it');
+  });
+
+  it('Fix code: typed vs correct code, a manager says yes, the payment is taken again with the right code (FixCardCode)', async () => {
+    const fx = await desk({ flows: 'mixed' });
+    await open('T7');
+    await press('/');
+    await tap('Fix code', '.dk-pay');
+    expect(txt('.tk-dlg h2')).toBe('Fix the card code');
+    expect(txt('.tk-dlg p')).toBe('Changing a card payment of Rs 3,000 needs a manager. The payment stays on the bill until they say yes.');
+    expect(txt('.tk-dlg .dk-ref--err b')).toBe('48K29');
+    for (const k of '48k291') await press(k);
+    expect(txt('.tk-dlg .dk-ref:not(.dk-ref--err) b')).toBe('48K291');
+    expect(txt('.tk-dlg .dk-wait')).toContain('A manager approves on their own phone.');
+    await tap('Ask a manager to change it', '.tk-dlg__acts');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['remove_payment']);
+    expect(txt('.tk-dlg .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    fx.approve();
+    await frame();
+    expect($('.tk-dlg')).toBeNull();
+    const b = await fx.bill({ seating_id: 'seat-T7' });
+    expect(b.ok && b.data.splits[0]!.payments.map((x) => x.reference)).toEqual([null, '48K291']);
+  });
+});

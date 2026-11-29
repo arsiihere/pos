@@ -14,7 +14,8 @@ import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
 import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
 import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
-import { asFlowBill } from './data/flows-types';
+import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
+import { FixCodeDialog, PaymentsList } from './flows/Payments';
 import type { BillsTodayRow } from './data/types';
 import './styles';
 import './flows/styles';
@@ -56,9 +57,9 @@ export interface DeskScreenProps {
 type Done = { method: DeskMethod; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: 'ok' | 'failed'; at: number };
 type Dialog = { kind: 'cashok'; gave: number; due: number; change: number } | { kind: 'declined' } | null;
 /** lane U2: the flow sheet / dialog over the desk */
-type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { kind: 'return' } | null;
+type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { kind: 'return' } | { kind: 'fixcode'; payment: FlowPayment } | null;
 /** lane U2: a request this desk raised and waits on (the sheet's waiting card) */
-type FlowWait = { kind: 'reopen' | 'return'; alert_id: string; at: number } | null;
+type FlowWait = { kind: 'reopen' | 'return' | 'fixcode'; alert_id: string; at: number; fix?: { amount: number; code: string } } | null;
 /** lane U2: a toast of a flow (frames DiscountWaiting dark with Open, DiscountApproved green) */
 type FlowToast = { node: ReactNode; tone: 'ok' | 'dark'; btn?: { label: ReactNode; on: () => void } } | null;
 
@@ -326,7 +327,21 @@ export function DeskScreen(p: DeskScreenProps) {
   };
   const split = bill !== null && isSplit(bill);
   const personNo = bill === null ? null : (openSplit(bill)?.split_no ?? null);
-  const splitTop = split && bill !== null ? <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} /> : undefined;
+  const paidIn = bill === null || split ? [] : paymentsOf(bill).filter((x) => x.direction === 'in' && (openSplit(bill)?.payments as FlowPayment[] | undefined)?.includes(x));
+  const splitTop =
+    split && bill !== null ? (
+      <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} />
+    ) : p.flows !== undefined && paidIn.length > 0 && paidRow === null ? (
+      <PaymentsList
+        payments={paidIn}
+        meId={p.flows.me()?.staff_id ?? null}
+        now={now}
+        clock={clock}
+        onUndo={(x) => void undoPayment(x)}
+        onAsk={(x) => void undoPayment(x)}
+        onFix={(x) => (setFlowWait(null), setFlow({ kind: 'fixcode', payment: x }))}
+      />
+    ) : undefined;
   const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
   const splitPaid =
     split && personNo !== null ? (
@@ -370,6 +385,47 @@ export function DeskScreen(p: DeskScreenProps) {
     await refreshPaid();
   };
   const raised = (kind: 'reopen' | 'return', alert_id: string) => setFlowWait({ kind, alert_id, at: p.now() });
+  // DU-18: payments on a part-paid bill — Undo (own cash < 2 min), otherwise a manager (DG-5)
+  const curRef = (): BillRef | null => (bill === null ? null : bill.bill_id !== null ? { bill_id: bill.bill_id } : refOf({ bill_id: null, seating_id: selKey, order_id: null }));
+  const undoPayment = async (x: FlowPayment, reason: 'other' | 'wrong_amount' = 'other') => {
+    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: reason });
+    if (!r.ok) return setErr(errText(r.error));
+    // DG-9: after a removal the amount, cash given and change reset
+    setGave(null);
+    setNoteSel(null);
+    if (r.data.pending !== undefined)
+      showToast({
+        node: (
+          <>
+            <Ico n="shield" /> {dt('disc.needs')}
+          </>
+        ),
+        tone: 'dark',
+      });
+    await reread();
+  };
+  const doFix = async (x: FlowPayment, code: string) => {
+    setFlowBusy(true);
+    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: 'other', note: `card code ${x.reference ?? ''} → ${code}` });
+    setFlowBusy(false);
+    if (!r.ok) return setErr(errText(r.error));
+    if (r.data.pending !== undefined) return setFlowWait({ kind: 'fixcode', alert_id: r.data.pending.alert_id, at: p.now(), fix: { amount: x.amount_minor, code } });
+    await refix({ amount: x.amount_minor, code });
+  };
+  /** the card payment taken again with the right code, once the old one is gone */
+  const refix = async (fix: { amount: number; code: string }) => {
+    const ref = curRef();
+    if (ref === null || cardMode === null) return;
+    const b = await data.bill(ref);
+    if (!b.ok) return;
+    const s = openSplit(b.data);
+    const dueCard = dueAt(b.data, cardMode) ?? 0;
+    if (s === null) return;
+    const add = await data.addPayment({ bill_ref: ref, split_no: s.split_no, mode_id: cardMode.mode_id, direction: 'in', amount_minor: Math.min(fix.amount, dueCard), expected_due_minor: dueCard, reference: fix.code });
+    if (!add.ok) setErr(errText(add.error));
+    setFlow(null);
+    await reread();
+  };
   const doReopen = async (reason: string, note: string) => {
     if (p.flows === undefined || paidRow === null) return;
     setFlowBusy(true);
@@ -400,8 +456,10 @@ export function DeskScreen(p: DeskScreenProps) {
     if (p.flows === undefined || flowWait === null) return;
     const r = await p.flows.request(flowWait.alert_id);
     if (!r.ok || r.data.state === 'pending') return;
+    const w = flowWait;
     setFlowWait(null);
     if (r.data.state === 'rejected' || r.data.state === 'withdrawn') return;
+    if (w.kind === 'fixcode' && w.fix) return void refix(w.fix);
     setFlow(null);
     await rereadPaid();
   };
@@ -1040,6 +1098,16 @@ export function DeskScreen(p: DeskScreenProps) {
           err={flowErr}
           onClose={() => setFlow(null)}
           onAsk={(a) => void doReturn(a)}
+          onWithdraw={() => void withdraw()}
+        />
+      )}
+      {flow?.kind === 'fixcode' && (
+        <FixCodeDialog
+          payment={flow.payment}
+          busy={flowBusy}
+          waitingMin={flowWait?.kind === 'fixcode' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          onClose={() => setFlow(null)}
+          onAsk={(code) => void doFix(flow.payment, code)}
           onWithdraw={() => void withdraw()}
         />
       )}
