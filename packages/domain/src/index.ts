@@ -14,5 +14,6 @@ export * from './print-render.js';
 export * from './voids.js';
 export * from './audit.js';
 export * from './currency.js';
+export * from './phone.js';
 export * from './billing/index.js';
 export * from './inventory/index.js';
