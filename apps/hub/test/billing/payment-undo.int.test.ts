@@ -114,19 +114,22 @@ describe('[05 v1.0.41 DB-19 #65am] payments[].undo_until — the undo countdown'
     expect(undoUntil(p, { reopen_count: 0, state: 'closed' }, 'S1', 1_000)).toBeNull();
   });
 
-  it('0 extra statements: the bill view stays at its bound with payments on the bill', async () => {
+  it('0 extra statements: the opened bill view reads the same count with one payment or three (within the undo or not)', async () => {
     await start();
     const cashier = await drawer(STAFF.cashier, 'Kiosk A');
     const { seating_id } = dineInTwoRounds(hub);
+    await pay(cashier, seating_id, 'cash', 10_000); // opens the bill
+    const counter = statementCounter(hub.deps.readDb); // queries read through readDb (bill-query pattern)
     await view(cashier, seating_id);
-    const counter = statementCounter(hub.deps.db);
-    await view(cashier, seating_id);
-    const withNone = counter.count;
+    const withOne = counter.count;
     await pay(cashier, seating_id, 'cash', 10_000);
+    hub.clock.advance(REMOVE_PAYMENT_UNDO_MS + 1);
     await pay(cashier, seating_id, 'cash', 10_000);
     counter.reset();
-    await view(cashier, seating_id);
-    expect(counter.count).toBe(withNone);
+    const v = await view(cashier, seating_id);
+    expect(v.splits[0]!.payments.map((p) => p.undo_until === null)).toEqual([true, true, false]);
+    expect(withOne).toBeGreaterThan(0);
+    expect(counter.count).toBe(withOne);
   });
 });
 
