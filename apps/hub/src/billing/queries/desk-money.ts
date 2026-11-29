@@ -342,15 +342,18 @@ function cardSettlementRows(settings: BillingSettings, rows: readonly DeskDayRow
 
 export const CardSettlementQuery = z.object({ business_date: BusinessDate.optional() }).strict();
 
+/** ⚠️ 05 v1.0.47 QA-4 (F40): a card-settlement read row names its machine (`machine_name` = the settings' name). */
+export type CardSettlementRow = ReportCardSettlement & { machine_name: string };
+
 /** DB-5 `GET /queries/card-settlement`: `close-shift-for-others` (allowed). 1 statement (0 when refused). */
-export function cardSettlement(ctx: QueryCtx, q: z.infer<typeof CardSettlementQuery>): ReportCardSettlement[] {
+export function cardSettlement(ctx: QueryCtx, q: z.infer<typeof CardSettlementQuery>): CardSettlementRow[] {
   const staffId = ctx.session?.staff_id ?? null;
   if (!isManager(ctx.directory, staffId)) throw new DomainError('PERMISSION_DENIED', { permission: 'close-shift-for-others' });
   const open = ctx.state.business_day;
   const day = q.business_date ?? open?.business_date ?? null;
   if (day === null || ctx.branchConfig === null) return [];
   const opened_at = open !== null && open.business_date === day ? open.opened_at : null;
-  return deskReport(ctx.db, ctx.branchConfig, { day, opened_at }).card_settlement;
+  return deskReport(ctx.db, ctx.branchConfig, { day, opened_at }).card_settlement.map((r) => ({ ...r, machine_name: r.name }));
 }
 
 // ------------------------------------------------------------------------------------------------ registration
