@@ -71,7 +71,8 @@ async function signIn(fetch: (u: string, i?: RequestInit) => Promise<Response>) 
   await flush(8);
 }
 
-const auditButton = () => m.buttons().find((b) => b.textContent === 'Audit log') ?? null;
+// ⚠️ 05 v1.0.43 DU-21: on Manager tools the audit log is the Activity log tool
+const auditButton = () => m.buttons().find((b) => b.textContent === 'Activity log') ?? null;
 
 describe('[04 §8; R5] staff nav: Audit log', () => {
   it('shows "Audit log" only with view-audit-log allowed; it opens the audit screen, which reads audit-log', async () => {

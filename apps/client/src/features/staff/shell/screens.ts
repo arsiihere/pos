@@ -68,6 +68,8 @@ export interface TabItem {
   label: string;
   /** a downgraded grant: shown, with the hint "Confirm on your phone" */
   hint: string | null;
+  /** ⚠️ 02b v1.0.37 SH-1: a count on the tab (the Cash desk's bills waiting); absent / null = none */
+  count?: number | null;
 }
 
 export function tabsOf(screens: readonly ScreenKey[]): TabItem[] {
@@ -93,6 +95,14 @@ export function screenOfPath(path: string, orderType?: string): ScreenKey | null
   if (['/manager', '/reports', '/day-close', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
   return null;
 }
+
+/** 02b v1.0.37 SH-3: the desk lane's routes that fill the context slot besides the Takeaway and Cash desk tabs — My
+ *  shift ("My shift · Shift since …") and Manager tools ("Manager tools · Day … · open") (build-shots A-17). */
+const DESK_CONTEXT_ROUTES = ['/shift', '/manager', '/reports', '/days', '/trail', '/to-verify', '/day-close'];
+
+/** whether the top bar shows the context slot on this route (the screen there fills it; elsewhere the brand block) */
+export const fillsContext = (path: string, routeKey: ScreenKey | 'me' | null): boolean =>
+  routeKey === 'takeaway' || routeKey === 'cashier' || DESK_CONTEXT_ROUTES.includes(path);
 
 const LAST_TAB_KEY = 'pos.staff.last_tab';
 

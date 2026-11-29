@@ -1,0 +1,454 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { HubError } from '../../../api/hub-admin';
+import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import type { CountShiftResult, HandoverCountResult } from '../../billing/contracts';
+import { billingErrorKey } from '../../billing/errors';
+import { Chip, Ico, Kbd, Money, Num, Rs, Tm, off } from '../parts';
+import { DtText, dt, type DeskKey } from '../i18n';
+import { clockText, COUNT_NOTES, minorOf, money } from '../format';
+import type { DeskShift } from '../data/types';
+import { DIFF_REASONS, type DiffReason, type ShiftData, type ShiftNotes } from '../data/manager-types';
+import '../manager/styles';
+
+// 05 v1.0.43 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; gen/
+// frames_flows.py `count_grid`, `shift_side`, frames_r2.py `shift_close_confirm`): My shift on the kiosk / tablet.
+// The blind count by notes (05 v1.0.41 DB-10: Rs 5,000 … Rs 10 counts and the coins as an amount; the Σ is the count,
+// B23: no expected figure before it), Count done asks "Close your shift with Rs X counted?" (05 v1.0.40 DG-13), then
+// CountShift reveals the Cash difference (D-13): a reason is needed when the hub sends it for sign-off (above
+// `variance_threshold_minor`), sent with the note (G-13). Hand over (DG-7) counts the same way for the next cashier
+// and asks "Hand over to {name} with Rs X counted?". Close without counting (§6.18) stays for skip-blind-count holders.
+
+const NOTE_KEY = { 5000: 'n5000', 1000: 'n1000', 500: 'n500', 100: 'n100', 50: 'n50', 20: 'n20', 10: 'n10' } as const;
+const REASON_KEY: Record<DiffReason, DeskKey> = {
+  change: 'shift.r.change',
+  petty: 'shift.r.petty',
+  card_as_cash: 'shift.r.card_as_cash',
+  unknown: 'shift.r.unknown',
+  count_again: 'shift.r.count_again',
+};
+/** the rows of the count: the notes, then Coins (index 7) */
+const ROWS = COUNT_NOTES.length + 1;
+const MAX_COUNT = 99_999;
+
+export interface ShiftCloseProps {
+  data: ShiftData;
+  online: boolean;
+  utcOffsetMs: number;
+  /** 05 §3.11 `variance_threshold_minor` (the "needed above" line) */
+  thresholdMinor: number;
+  /** skip-blind-count granted */
+  canSkip: boolean;
+  /** the signed-in person: never offered as the next cashier */
+  meName: string | null;
+  /** the shift is closed (counted, handed over or skipped) and the screen is done */
+  onDone: (how: 'counted' | 'handed' | 'skipped') => void;
+  /** no own open shift (404 SHIFT_NOT_FOUND) */
+  onNone?: () => void;
+}
+
+type Result = { kind: 'counted'; r: CountShiftResult } | { kind: 'handed'; r: HandoverCountResult; to: string };
+
+function notesOf(counts: readonly number[], coins: number): ShiftNotes {
+  const n = Object.fromEntries(COUNT_NOTES.map((v, i) => [NOTE_KEY[v], counts[i] ?? 0])) as Omit<ShiftNotes, 'coins_minor'>;
+  return { ...n, coins_minor: minorOf(coins) };
+}
+
+export function ShiftClose(p: ShiftCloseProps) {
+  const { data } = p;
+  const [shift, setShift] = useState<DeskShift | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [mode, setMode] = useState<'count' | 'handover'>('count');
+  const [counts, setCounts] = useState<number[]>(() => COUNT_NOTES.map(() => 0));
+  const [coins, setCoins] = useState(0);
+  const [sel, setSel] = useState(0);
+  const [dialog, setDialog] = useState<'confirm' | 'skip' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [people, setPeople] = useState<Array<{ staff_id: string; display_name: string }> | null>(null);
+  const [to, setTo] = useState<string | null>(null);
+  const [skipNote, setSkipNote] = useState('');
+
+  const load = useCallback(async () => {
+    const r = await data.shift();
+    if (r.ok) {
+      setShift(r.data);
+      setFailed(false);
+    } else if (r.error.kind === 'api' && r.error.code === 'SHIFT_NOT_FOUND') p.onNone?.();
+    else setFailed(true);
+  }, [data, p.onNone]);
+  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    if (mode !== 'handover' || people !== null) return;
+    void data.roster().then((r) => setPeople(r.ok ? r.data : []));
+  }, [mode, people, data]);
+
+  const countedMajor = COUNT_NOTES.reduce((a, v, i) => a + v * (counts[i] ?? 0), 0) + coins;
+  const counted = minorOf(countedMajor);
+  const receivers = (people ?? []).filter((x) => x.display_name !== p.meName && x.display_name !== shift?.staff_name);
+  const toName = receivers.find((x) => x.staff_id === to)?.display_name ?? null;
+  const ready = shift !== null && p.online && !busy && (mode === 'count' || to !== null);
+
+  // keys: digits type into the picked row, Backspace, ↑ ↓, Enter = Count done; Esc closes a dialog / the handover
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  keyRef.current = (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    if (result !== null) return;
+    if (dialog !== null) {
+      if (e.key === 'Escape') setDialog(null);
+      return;
+    }
+    if (/^\d$/.test(e.key)) {
+      const d = Number(e.key);
+      if (sel === COUNT_NOTES.length) setCoins((c) => Math.min(MAX_COUNT, c * 10 + d));
+      else setCounts((cs) => cs.map((c, i) => (i === sel ? Math.min(MAX_COUNT, c * 10 + d) : c)));
+    } else if (e.key === 'Backspace') {
+      if (sel === COUNT_NOTES.length) setCoins((c) => Math.floor(c / 10));
+      else setCounts((cs) => cs.map((c, i) => (i === sel ? Math.floor(c / 10) : c)));
+    } else if (e.key === 'ArrowDown') setSel((s) => Math.min(ROWS - 1, s + 1));
+    else if (e.key === 'ArrowUp') setSel((s) => Math.max(0, s - 1));
+    else if (e.key === 'Enter') {
+      if (ready) setDialog('confirm');
+    } else if (e.key === 'Escape' && mode === 'handover') setMode('count');
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keyRef.current(e);
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+
+  const send = async () => {
+    if (shift === null || busy || !p.online) return;
+    setBusy(true);
+    setErr(null);
+    const notes = notesOf(counts, coins);
+    if (mode === 'handover') {
+      if (to === null) return setBusy(false);
+      const r = await data.handoverCount({ shift_id: shift.shift_id, counted_minor: counted, notes, to_staff_id: to });
+      setBusy(false);
+      setDialog(null);
+      if (!r.ok) return setErr(errText(r.error));
+      setResult({ kind: 'handed', r: r.data, to: toName ?? '' });
+    } else {
+      const r = await data.countShift({ shift_id: shift.shift_id, counted_minor: counted, notes });
+      setBusy(false);
+      setDialog(null);
+      if (!r.ok) return setErr(errText(r.error));
+      setResult({ kind: 'counted', r: r.data });
+    }
+  };
+  const skip = async () => {
+    if (shift === null || busy || !p.online) return;
+    setBusy(true);
+    const note = skipNote.trim();
+    const r = await data.skipCount({ shift_id: shift.shift_id, ...(note === '' ? {} : { note }) });
+    setBusy(false);
+    setDialog(null);
+    if (!r.ok) return setErr(errText(r.error));
+    p.onDone('skipped');
+  };
+
+  if (shift === null)
+    return (
+      <div className="dk-root dk-root--kiosk">
+        <main className="dk-page">
+          <div className="dk-main">
+            {failed && (
+              <div className="tk-banner tk-banner--warn dk-x-r14" role="alert">
+                <Ico n="warn" />
+                <span>{dt('desk.failed')}</span>
+                <button type="button" className="tk-btn dk-x-offdo" onClick={() => void load()}>
+                  {dt('desk.retry')}
+                </button>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+
+  if (result !== null) return <ShiftResult {...p} shift={shift} result={result} counted={counted} />;
+
+  const grid = (
+    <div className="dk-count">
+      {COUNT_NOTES.map((v, i) => (
+        <div key={v} className={i === sel ? 'dk-cnt is-sel' : 'dk-cnt'} onClick={() => setSel(i)}>
+          <span className="note" dir="ltr">
+            {money(minorOf(v))}
+          </span>
+          <button type="button" aria-label="−" onClick={() => setCounts((cs) => cs.map((c, j) => (j === i ? Math.max(0, c - 1) : c)))}>
+            <Ico n="minus" />
+          </button>
+          <span className="n" dir="ltr">
+            {counts[i] ?? 0}
+          </span>
+          <button type="button" aria-label="+" onClick={() => setCounts((cs) => cs.map((c, j) => (j === i ? Math.min(MAX_COUNT, c + 1) : c)))}>
+            <Ico n="plus" />
+          </button>
+          <Money m={minorOf(v * (counts[i] ?? 0))} />
+        </div>
+      ))}
+      <div className={sel === COUNT_NOTES.length ? 'dk-cnt is-sel' : 'dk-cnt'} onClick={() => setSel(COUNT_NOTES.length)}>
+        <span className="note">{dt('shift.coins')}</span>
+        <span />
+        <span className="n dk-u3-coins" dir="ltr">
+          {money(minorOf(coins))}
+        </span>
+        <span />
+        <Money m={minorOf(coins)} />
+      </div>
+    </div>
+  );
+  const sum = (
+    <div className="dk-sum">
+      <span>{dt('shift.counted')}</span>
+      <Money m={counted} />
+    </div>
+  );
+  const errLine = err !== null && (
+    <div className="tk-banner tk-banner--warn dk-x-r14" role="alert">
+      <Ico n="warn" />
+      <span>{err}</span>
+    </div>
+  );
+  const main =
+    mode === 'handover' ? (
+      <>
+        <div className="dk-h">
+          <div>
+            <h1>{dt('shift.handover_t')}</h1>
+            <p>{dt('shift.handover_p')}</p>
+          </div>
+        </div>
+        <div className="dk-fld">
+          <label>{dt('shift.handover_to')}</label>
+          <div className="dk-reasons">
+            {receivers.map((x) => (
+              <button key={x.staff_id} type="button" className={x.staff_id === to ? 'is-sel' : ''} onClick={() => setTo(x.staff_id)}>
+                {x.display_name}
+              </button>
+            ))}
+          </div>
+        </div>
+        {grid}
+        {sum}
+        {errLine}
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && setDialog('confirm')}>
+          <Ico n="switch" />
+          {toName === null ? t('billing.shift.pick_receiver') : dt('shift.handover_btn', { n: toName })}
+        </button>
+      </>
+    ) : (
+      <>
+        <div className="dk-h">
+          <div>
+            <h1>{dt('shift.close_t')}</h1>
+            <p>{dt('shift.close_p')}</p>
+          </div>
+          {p.canSkip && (
+            <button type="button" className="tk-btn tk-btn--lg dk-u3-auto" onClick={() => setDialog('skip')}>
+              {t('billing.shift.skip')}
+            </button>
+          )}
+          {shift.is_drawer && (
+            <button type="button" className="tk-btn tk-btn--lg" onClick={() => setMode('handover')}>
+              <Ico n="user" />
+              {dt('shift.handover')}
+            </button>
+          )}
+        </div>
+        {grid}
+        {sum}
+        {errLine}
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && setDialog('confirm')}>
+          {dt('shift.count_done')} <Kbd k="Enter" />
+        </button>
+      </>
+    );
+  const side = (
+    <>
+      <ShiftSide shift={shift} cash={null} />
+      {mode === 'count' && (
+        <div className="dk-card">
+          <h2>
+            <Ico n="info" />
+            {dt('shift.mine')}
+          </h2>
+          <p>
+            <DtText k="shift.since" v={{ t: <Tm>{clockText(shift.opened_at, p.utcOffsetMs)}</Tm>, n: <Rs m={shift.float_minor} /> }} />
+          </p>
+        </div>
+      )}
+    </>
+  );
+  return (
+    <div className="dk-root dk-root--kiosk" data-shift-state="open">
+      <main className="dk-page">
+        <div className="dk-main">{main}</div>
+        <div className="dk-side">{side}</div>
+      </main>
+      {dialog !== null && <div className="tk-scrim" onClick={() => setDialog(null)} />}
+      {dialog === 'confirm' && (
+        <div className="tk-dlg dk-u3-dlg680" role="dialog">
+          <h2>{mode === 'handover' ? fill(t('billing.shift.confirm_handover'), { name: toName ?? '', amount: money(counted) }) : dt('shiftok.title', { n: money(counted) })}</h2>
+          <p>{dt('shiftok.p')}</p>
+          <div className="tk-dlg__acts">
+            <button type="button" className="tk-btn tk-btn--lg" onClick={() => setDialog(null)}>
+              {dt('shiftok.no')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online)} onClick={() => void send()}>
+              <Ico n="lock" />
+              {mode === 'handover' ? t('billing.shift.confirm_handover_yes') : dt('shiftok.yes')}
+            </button>
+          </div>
+        </div>
+      )}
+      {dialog === 'skip' && (
+        <div className="tk-dlg dk-u3-dlg680" role="dialog">
+          <h2>{t('billing.shift.skip')}</h2>
+          <p>{t('billing.shift.skip_what')}</p>
+          <div className="dk-fld">
+            <label>{dt('common.note')}</label>
+            <div className="dk-in">
+              <input className="dk-u3-note" dir="auto" maxLength={200} value={skipNote} onChange={(e) => setSkipNote(e.currentTarget.value)} />
+            </div>
+          </div>
+          <div className="tk-dlg__acts">
+            <button type="button" className="tk-btn tk-btn--lg" onClick={() => setDialog(null)}>
+              {dt('common.cancel')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online)} onClick={() => void skip()}>
+              {t('billing.shift.skip')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** gen/frames_flows.py `shift_side`: this shift's card, wallet payments to verify (DB-4); cash hidden until counted (B23) */
+export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | null }) {
+  const card = shift.takings.filter((x) => x.payment_class === 'digital').reduce((a, x) => a + (x.in_minor ?? 0) - (x.out_minor ?? 0), 0);
+  const petty = shift.petty.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount_minor, 0);
+  const rows: Array<[string, ReactNode]> = [
+    [dt('shift.card'), <Money m={card} />],
+    [dt('shift.cash'), cash === null ? <span className="muted dk-u3-hidden">{dt('desk.take.cash_hidden')}</span> : <Money m={cash} />],
+    [dt('shift.petty'), <Money m={-petty} />],
+    [dt('shift.advances'), <Money m={shift.open_advances_minor} />],
+    [
+      dt('ver.shift'),
+      <Chip tone="warn" icon="qr">
+        <DtText k="ver.total" v={{ n: <Num>{shift.unverified.count}</Num>, m: <Rs m={shift.unverified.amount_minor} /> }} />
+      </Chip>,
+    ],
+  ];
+  return (
+    <div className="dk-card">
+      <h2>
+        <Ico n="cash" />
+        {dt('shift.takings')}
+      </h2>
+      {rows.map(([a, b], i) => (
+        <div key={i} className="dk-kv">
+          {a}
+          {b}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** frame ShiftCloseResult: counted · should be · the difference; the reason when the hub sends it for sign-off */
+function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; counted: number }) {
+  const r = p.result.r;
+  const counted = p.result.kind === 'handed' ? p.result.r.counted_minor : p.counted;
+  const v = r.variance_minor;
+  const signOff = r.sign_off !== null;
+  const [reason, setReason] = useState<DiffReason | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ready = !signOff || (reason !== null && !busy);
+  const finish = async () => {
+    if (!ready) return;
+    if (signOff && reason !== null) {
+      setBusy(true);
+      const n = note.trim();
+      await p.data.explainDifference({ shift_id: p.shift.shift_id, reason, ...(n === '' ? {} : { note: n }) });
+      setBusy(false);
+    }
+    p.onDone(p.result.kind);
+  };
+  return (
+    <div className="dk-root dk-root--kiosk">
+      <main className="dk-page">
+        <div className="dk-main">
+          <div className="dk-h">
+            <div>
+              <h1>{dt('shift.diff')}</h1>
+              <p>{dt('shift.signoff')}</p>
+            </div>
+          </div>
+          <div className="dk-diff">
+            <div>
+              <small>{dt('shift.counted')}</small>
+              <Money m={counted} />
+            </div>
+            <div>
+              <small>{dt('shift.expected')}</small>
+              <Money m={r.expected_minor} />
+            </div>
+            <div className={v < 0 ? 'is-short' : undefined}>
+              <small>
+                {dt('shift.diff')}
+                {v !== 0 && ` · ${dt(v < 0 ? 'shift.short' : 'shift.over')}`}
+              </small>
+              <Money m={v} />
+            </div>
+          </div>
+          {signOff && (
+            <>
+              <div className="dk-fld">
+                <label>
+                  <DtText k="shift.why" v={{ n: <Rs m={p.thresholdMinor} /> }} />
+                </label>
+                <div className="dk-reasons dk-reasons--3">
+                  {DIFF_REASONS.map((k) => (
+                    <button key={k} type="button" className={k === reason ? 'is-sel' : ''} onClick={() => setReason(k)}>
+                      {dt(REASON_KEY[k])}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="dk-fld">
+                <label>{dt('common.note')}</label>
+                <div className="dk-in">
+                  <input className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+                </div>
+              </div>
+            </>
+          )}
+          <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => void finish()}>
+            {signOff && <Ico n="shield" />}
+            {signOff ? dt('shift.close_btn') : dt('common.close')}
+          </button>
+        </div>
+        <div className="dk-side">
+          <ShiftSide shift={p.shift} cash={r.expected_minor} />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function errText(e: HubError): string {
+  if (e.kind === 'signed_out') return t('billing.shift.signed_out');
+  if (e.kind !== 'api') return t('tables.toast.needs_hub');
+  if (e.code === 'BUSINESS_DAY_NOT_OPEN') return t('billing.shift.day_not_open');
+  if (e.code === 'PERMISSION_DENIED' && e.details['reason'] === 'skip_not_granted') return t('errors.PERMISSION_DENIED.skip_not_granted');
+  return t(billingErrorKey(e.code, e.details));
+}

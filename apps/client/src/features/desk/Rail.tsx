@@ -1,0 +1,308 @@
+import type { ReactNode } from 'react';
+import { dt, DtText } from './i18n';
+import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
+import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
+import type { DeskRow } from './data/types';
+import type { DeskIcon } from './icons.gen';
+
+// 05 v1.0.43 DU-2 – DU-5 (frames DeskHome, DeskRush, DeskSearch, DeskSearchPhone, DeskEmpty, DeskError, DeskOffline):
+// the rail — search, To pay / Paid today, the grouped rows, the takings strip and the tools dock (gen/core.py `rail`).
+
+export const TYPE_ICON: Record<string, DeskIcon> = { dine_in: 'tables', takeaway: 'bag', parking: 'car', delivery: 'bike' };
+
+export const rowKey = (r: Pick<DeskRow, 'bill_id' | 'seating_id' | 'order_id'>) => r.seating_id ?? r.order_id ?? r.bill_id ?? '';
+
+/** "Table 7" / "Family 2" / "Token 50" / "Car LEA 4471" */
+export function RowTitle({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier' | 'place_name'> }) {
+  if (r.order_type === 'dine_in')
+    return r.place_name !== null ? <>{r.place_name}</> : <DtText k="bill.table" v={{ n: <Num>{placeNumber(r.identifier)}</Num> }} />;
+  if (r.order_type === 'takeaway') return <DtText k="bill.token" v={{ n: <Num>{shownId(r.identifier)}</Num> }} />;
+  return <DtText k="bill.car" v={{ n: <Num>{shownId(r.identifier)}</Num> }} />;
+}
+
+export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }) {
+  return (
+    <span className={`dk-id${isPlate(r) ? ' dk-id--plate' : ''}${isLongId(r.identifier) ? ' dk-id--long' : ''}`} dir="ltr">
+      {shownId(r.identifier)}
+    </span>
+  );
+}
+
+/** the hub writes a token "#12" and a parking key "PARKING LEA 4471 SEDAN" (open-bills `deskIdentifier`); the desk badge
+ *  and title show "12" and the plate "LEA 4471" (frames DeskHome, PaidToday; build-shots A-4) */
+export const shownId = (identifier: string) => plateOf(identifier).replace(/^#/, '');
+/** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is (the
+ *  manager screens keep a token's "#66", frame TodaySoFar) */
+export const plateOf = (identifier: string) => identifier.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
+
+function AgeText({ kind, min }: { kind: AgeKind; min: number }) {
+  if (min === 0) return <>{dt('desk.just_now')}</>;
+  const k = kind === 'asked' ? 'desk.asked' : kind === 'counter' ? 'desk.at_counter' : 'desk.open_for';
+  return <DtText k={k} v={{ n: <Num>{min}</Num> }} />;
+}
+
+export interface RowExtras {
+  /** the card machine holds this bill: "On card machine 0:42" */
+  cardTimer?: string | null;
+  /** lane U2: minutes since this desk asked a manager (the waiting chip); absent = the row's age */
+  waitedMin?: number;
+  extraChip?: ReactNode;
+}
+
+export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
+  const age = ageOf(r, now);
+  const chips: ReactNode[] = [];
+  if (partPaid(r)) chips.push(<Chip key="p" tone="info" icon="split">{dt('desk.badge.partly')}</Chip>);
+  if (extras?.cardTimer)
+    chips.push(
+      <Chip key="c" tone="info" icon="card">
+        {dt('desk.badge.card')} <Num>{extras.cardTimer}</Num>
+      </Chip>,
+    );
+  if (r.has_open_request)
+    chips.push(
+      <Chip key="w" tone="info" icon="clock">
+        {dt('desk.badge.waiting')} · <Num>{`${extras?.waitedMin ?? age.min}′`}</Num>
+      </Chip>,
+    );
+  if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{dt('desk.badge.approved')}</Chip>);
+  if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
+  else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
+  if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
+  if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);
+  const cls = `dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}${r.has_open_request ? ' dk-row--wait' : ''}${quiet ? ' dk-row--quiet' : ''}`;
+  return (
+    <button type="button" className={cls} onClick={onPick} data-row={rowKey(r)}>
+      <IdBadge r={r} />
+      <span className="dk-row__m">
+        <b>
+          <RowTitle r={r} />
+          {r.who_name !== null && <> · {r.who_name}</>}
+        </b>
+        <small>
+          <Ico n={TYPE_ICON[r.order_type] ?? 'bill'} />
+          {dt(`desk.type.${r.order_type}`)} · <span className={ageClass(age)}><AgeText {...age} /></span>
+        </small>
+        {chips.length > 0 && (
+          <span className="row dk-x-gap6">
+            {chips}
+          </span>
+        )}
+      </span>
+      <span className="dk-row__r">
+        <Money m={r.due_minor} />
+        {partPaid(r) && !dense && (
+          <small>
+            {dt('bill.paid_part')} <Rs m={r.paid_minor} />
+          </small>
+        )}
+        {dense && chips[0]}
+      </span>
+    </button>
+  );
+}
+
+export type RailMode = 'normal' | 'empty' | 'error' | 'offline' | 'loading';
+export type RailSeg = 'pay' | 'paid';
+
+export interface RailProps {
+  rows: readonly DeskRow[];
+  /** search results (null = no search typed) */
+  search: { q: string; hits: readonly DeskRow[]; phone: string | null; paidToday?: ReactNode } | null;
+  mode: RailMode;
+  rush: boolean;
+  now: number;
+  asOf: string | null;
+  selKey: string | null;
+  seg: RailSeg;
+  paidCount: number | null;
+  /** the Paid today list (U2), drawn under the segment */
+  paidList?: ReactNode;
+  cardOn: { key: string; timer: string } | null;
+  takings: { card_minor: number | null; bills: number | null; due_minor: number };
+  onPick: (r: DeskRow) => void;
+  onSeg: (s: RailSeg) => void;
+  onRetry: () => void;
+  onSearchFocus: () => void;
+  onTool: (tool: 'drawer' | 'petty' | 'shift') => void;
+  showAllRush: boolean;
+  onMore: () => void;
+  /** lane U2: row key → minutes since this desk asked a manager */
+  waitedMin?: Record<string, number>;
+}
+
+const RUSH_ROWS = 13;
+
+export function Rail(p: RailProps) {
+  const groups = groupRows(p.rows);
+  // D-2: a bill whose discount was just approved is back at the top of Waiting to pay
+  groups.asked = [...groups.asked.filter((r) => r.approved), ...groups.asked.filter((r) => !r.approved)];
+  const ex = (r: DeskRow): RowExtras => ({ cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null, ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}) });
+  const row = (r: DeskRow, o: { quiet?: boolean; dense?: boolean; extraChip?: ReactNode } = {}) => (
+    <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
+  );
+
+  let body: ReactNode;
+  if (p.seg === 'paid' && p.paidList !== undefined) body = p.paidList;
+  else if (p.mode === 'error')
+    body = (
+      <div className="tk-empty dk-x-pt110">
+        <div className="tk-empty__ic dk-x-icdanger">
+          <Ico n="warn" />
+        </div>
+        <b>{dt('desk.failed')}</b>
+        {p.asOf !== null && <p><DtText k="desk.as_of" v={{ t: <Tm>{p.asOf}</Tm> }} /></p>}
+        <button type="button" className="tk-btn tk-btn--lg" onClick={p.onRetry}>
+          <Ico n="repeat" />
+          {dt('desk.retry')}
+        </button>
+      </div>
+    );
+  else if (p.mode === 'empty' || (p.mode === 'normal' && p.rows.length === 0))
+    body = (
+      <div className="tk-empty dk-x-pt120">
+        <div className="tk-empty__ic">
+          <Ico n="bill" />
+        </div>
+        <b>{dt('desk.empty_t')}</b>
+        <p>{dt('desk.empty_p')}</p>
+      </div>
+    );
+  else if (p.search !== null) {
+    const s = p.search;
+    body = (
+      <>
+        {s.phone !== null ? (
+          <Sec icon="phone" count={s.hits.length}>
+            <DtText k="desk.found_phone" v={{ n: <Num>{s.phone}</Num> }} />
+          </Sec>
+        ) : (
+          <Sec icon="search">
+            <DtText k="desk.found" v={{ n: <Num>{s.hits.length}</Num> }} />
+          </Sec>
+        )}
+        {s.hits.length === 0 && <div className="tk-hint">{dt('desk.nothing')}</div>}
+        {s.hits.map((r) => row(r, { extraChip: s.phone !== null ? <Chip icon="phone">{`•••• ${s.phone}`}</Chip> : undefined }))}
+        {s.paidToday}
+        <div className="tk-hint">
+          <Ico n="info" cls="ico ico--sm" />
+          {s.phone !== null ? (
+            dt('desk.phone_hint')
+          ) : (
+            <>
+              <Kbd k="Enter" /> {dt('desk.keys.open')} · <Kbd k="↓" /> <Kbd k="↑" />
+            </>
+          )}
+        </div>
+      </>
+    );
+  } else if (p.rush) {
+    const all = [...groups.asked, ...groups.manager];
+    const shown = p.showAllRush ? all : all.slice(0, RUSH_ROWS);
+    body = (
+      <>
+        <Sec icon="clock" count={groups.asked.length} tone="danger">
+          {dt('desk.g.asked')}
+        </Sec>
+        {shown.map((r) => row(r, { dense: true }))}
+        {!p.showAllRush && all.length > RUSH_ROWS && (
+          <button type="button" className="tk-sec dk-x-bare" onClick={p.onMore}>
+            <span className="tk-sec__end">
+              <DtText k="desk.g.more" v={{ n: <Num>{all.length - RUSH_ROWS}</Num> }} /> ↓
+            </span>
+          </button>
+        )}
+      </>
+    );
+  } else
+    body = (
+      <>
+        {p.mode === 'offline' && p.asOf !== null && (
+          <div className="tk-hint dk-x-icdanger">
+            <Ico n="wifioff" cls="ico ico--sm" />
+            <DtText k="desk.as_of" v={{ t: <Tm>{p.asOf}</Tm> }} />
+          </div>
+        )}
+        <Sec icon="clock" count={groups.asked.length} tone="danger">
+          {dt('desk.g.asked')}
+        </Sec>
+        {groups.asked.map((r) => row(r))}
+        {groups.manager.length > 0 && (
+          <>
+            <Sec icon="shield" count={groups.manager.length} tone="info">
+              {dt('desk.g.manager')}
+            </Sec>
+            {groups.manager.map((r) => row(r))}
+          </>
+        )}
+        {groups.eating.length > 0 && (
+          <>
+            <Sec icon="tables" count={groups.eating.length}>
+              {dt('desk.g.not_asked')}
+            </Sec>
+            {groups.eating.map((r) => row(r, { quiet: true }))}
+          </>
+        )}
+      </>
+    );
+
+  return (
+    <aside className="dk-rail">
+      <div className="dk-rail__top">
+        <div className="tk-search is-focus" onClick={p.onSearchFocus} role="search">
+          <Ico n="search" />
+          {p.search !== null && p.search.q !== '' ? (
+            <>
+              <span className="dk-x-typed" dir="ltr" data-q>
+                {p.search.q}
+              </span>
+              <span className="dk-x-caret" />
+            </>
+          ) : (
+            dt('desk.search')
+          )}
+          <Kbd k="Esc" />
+        </div>
+        <div className="dk-seg">
+          <button type="button" className={p.seg === 'pay' ? 'is-sel' : ''} onClick={() => p.onSeg('pay')}>
+            {dt('desk.to_pay')}
+            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : groups.asked.length}</span>
+          </button>
+          <button type="button" className={p.seg === 'paid' ? 'is-sel' : ''} onClick={() => p.onSeg('paid')}>
+            {dt('desk.paid_today')}
+            <span className="tk-chip  num">{p.paidCount ?? 0}</span>
+          </button>
+        </div>
+      </div>
+      <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>{body}</div>
+      <div className="dk-take">
+        <div>
+          <small>{dt('desk.take.card')}</small>
+          {p.takings.card_minor === null ? <span className="money">—</span> : <Money m={p.takings.card_minor} />}
+        </div>
+        <div>
+          <small>{dt('desk.take.bills')}</small>
+          <Num>{p.takings.bills ?? '—'}</Num>
+        </div>
+        <div>
+          <small>{dt('desk.take.due')}</small>
+          <Money m={p.takings.due_minor} />
+        </div>
+      </div>
+      <div className="dk-dock">
+        <button type="button" className="tk-btn" onClick={() => p.onTool('drawer')}>
+          <Ico n="drawer" />
+          {dt('desk.tool.drawer')}
+        </button>
+        <button type="button" className="tk-btn" onClick={() => p.onTool('petty')}>
+          <Ico n="cash" />
+          {dt('desk.tool.petty')}
+        </button>
+        <button type="button" className="tk-btn" onClick={() => p.onTool('shift')}>
+          <Ico n="user" />
+          {dt('desk.tool.shift')}
+        </button>
+      </div>
+    </aside>
+  );
+}

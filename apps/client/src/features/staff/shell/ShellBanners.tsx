@@ -21,9 +21,11 @@ export interface ShellBannersProps {
   shift: OwnShift | null;
   /** null: no My shift screen for this person */
   onOpenShift: (() => void) | null;
+  /** ⚠️ 02b v1.0.37 SH-2: the day banner's text on this route (the Cash desk's "bills can’t be paid"); absent = shell.day.closed */
+  dayText?: string;
 }
 
-export function ShellBanners({ day, startDay, place, shift, onOpenShift }: ShellBannersProps) {
+export function ShellBanners({ day, startDay, place, shift, onOpenShift, dayText }: ShellBannersProps) {
   const dayBanner = day === 'closed';
   const shiftBanner = shift?.kind === 'none';
   if (!dayBanner && !shiftBanner) return null;
@@ -32,7 +34,7 @@ export function ShellBanners({ day, startDay, place, shift, onOpenShift }: Shell
       {dayBanner && (
         <div className="tk-banner tk-banner--warn" role="status">
           <Ico name="warn" />
-          <span>{t('shell.day.closed')}</span>
+          <span>{dayText ?? t('shell.day.closed')}</span>
           {place !== null && <span className="muted">· {place}</span>}
           {startDay !== null ? (
             <StartDay mode={startDay} staffClass="tk-btn tk-btn--primary" linkClass="tk-btn tk-btn--primary" />

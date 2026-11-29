@@ -125,7 +125,7 @@ export function TopBar(p: TopBarProps) {
         {p.context != null ? (
           <div className="tk-ctx">
             <span className="tk-ctx__ic">
-              <TabGlyph screen="takeaway" />
+              <TabGlyph screen={p.context.screen ?? 'takeaway'} />
             </span>
             <div>
               <b>
@@ -156,6 +156,8 @@ export function TopBar(p: TopBarProps) {
                 <TabGlyph screen={tab.key} />
                 {tab.label}
                 {tab.hint !== null && <small className="hint">{tab.hint}</small>}
+                {/* ⚠️ 02b v1.0.37 SH-1: the Cash desk tab's waiting count, shown on the other tabs */}
+                {tab.count != null && tab.count > 0 && p.currentTab !== tab.key && <span className="tk-count num">{tab.count}</span>}
               </a>
             ))}
           </nav>

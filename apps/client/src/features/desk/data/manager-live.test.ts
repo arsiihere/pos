@@ -1,0 +1,375 @@
+import type { ReportDocInput } from '@pos/domain';
+import { describe, expect, it, vi } from 'vitest';
+import type { HubResult } from '../../../api/hub-admin';
+import type { AuditEntryView, AuditPage, AuditQuery } from '../../audit/api';
+import type { BillingTransport } from '../../billing/api';
+import type { CardSettlementRow, MoneyFlagRow, OpenBillRow, ShiftView, ToVerifyRow, XReportView, ZReportView } from '../../billing/contracts';
+import { liveManager, liveShift, type TrailSource } from './manager-live';
+
+// 05 v1.0.43 DU-20 – DU-24 (PHASE 2): My shift and Manager tools over desk-build's billing api (05 v1.0.41) on a
+// scripted transport — each former FIXTURE default now reads (or sends) the hub's own row: DB-10 notes, DB-4 To verify,
+// DB-5 / DB-28 card settlement, DB-15 money flags, DB-20 / DB-9 shift fields; G-5 from real reads only, G-4 from the
+// 04 audit log, G-13 honestly unsaved.
+
+const ok = <T>(data: T): HubResult<T> => ({ ok: true, data });
+const NOTES = { n5000: 4, n1000: 23, n500: 11, n100: 47, n50: 18, n20: 12, n10: 9, coins_minor: 7_000 };
+
+/** a scripted transport: reads answer by path (exact, else by the path before `?`), commands by type */
+function transport(reads: Record<string, unknown>, commands: Record<string, HubResult<unknown>> = {}) {
+  const answer = (path: string): HubResult<never> => {
+    const v = Object.hasOwn(reads, path) ? reads[path] : reads[path.split('?')[0]!];
+    if (v === undefined) return { ok: false, error: { kind: 'api', status: 404, code: 'NOT_SCRIPTED', details: { path } } };
+    return (typeof v === 'object' && v !== null && 'ok' in v ? v : ok(v)) as HubResult<never>;
+  };
+  const query = vi.fn(async (path: string) => answer(path));
+  const page = vi.fn(async (path: string) => answer(path));
+  const command = vi.fn<(type: string, payload: unknown, opts?: { commandId?: string }) => Promise<HubResult<never>>>(async (type) => (commands[type] ?? ok({})) as HubResult<never>);
+  return { t: { query, page, command } as unknown as BillingTransport, query, page, command };
+}
+
+const SHIFT: ShiftView = {
+  shift_id: 'SH1',
+  staff_name: 'Sana',
+  state: 'open',
+  is_drawer: true,
+  opened_at: 1_000,
+  float_minor: 500_000,
+  takings: [
+    { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
+    { mode_id: 'card', mode_name: 'Card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
+  ],
+  petty: [],
+  open_advances_minor: 0,
+  handovers: [],
+  counted_minor: null,
+  expected_minor: null,
+  variance_minor: null,
+  unverified: { count: 3, amount_minor: 842_000 },
+  cash_to_safe: { count: 1, amount_minor: 5_000_000, entries: [] },
+  drawer_held_by: { staff_name: 'Ali' },
+  limits: { petty_cash_limit_minor: 300_000, advance_daily_cap_minor: 200_000, drawer_drop_limit_minor: 8_000_000 },
+  drop_prompt: true,
+};
+
+function report(over: Partial<ReportDocInput> = {}): ReportDocInput {
+  return {
+    kind: 'x',
+    z_no: null,
+    business_date: '2026-11-28',
+    issued_at: 5_000_000,
+    currency_code: 'PKR',
+    sales: { invoice_count: 2, gross_minor: 0, discounts: { count: 1, value_minor: 100, by_reason: [], entries: [] }, service_charge_minor: 0, net_minor: 0, taxes: [], rounding_minor: 0, total_minor: 0 },
+    credits: { count: 0, value_minor: 0, by_reason: [] },
+    net_after_credits_minor: 10_000,
+    payments_by_mode: [
+      { mode_name: 'Cash', in_minor: 9_000, out_minor: 0, change_minor: 1_000 },
+      { mode_name: 'Card', in_minor: 2_000, out_minor: 0, change_minor: 0 },
+    ],
+    comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+    voids: [],
+    reopens: { count: 0, value_minor: 0, entries: [] },
+    petty_cash: [],
+    open_advances: [],
+    shifts: [{ staff_id: 'S-ALI', float_minor: 0, expected_minor: 1, counted_minor: 1, variance_minor: -55_000, skipped: false, signoff_state: 'pending' }],
+    variance_signoffs: [],
+    pending_signoffs: [{ shift_date: '2026-11-28', staff_id: 'S-ALI', amount_minor: -55_000 }],
+    takings_by_taker: [],
+    full_refunds: { count: 0, value_minor: 0 },
+    fiscal: { pending: 3, acked: 10, rejected: 0, not_required: 0 },
+    bills: { count: 2, average_minor: 5_000 },
+    open_bills: [],
+    carried_over: [],
+    brought_forward: [],
+    carried_forward: [],
+    ...over,
+  };
+}
+const X = (over: Partial<ReportDocInput> = {}): XReportView => ({ report: report(over), staff_names: { 'S-ALI': 'Ali' } });
+
+const openRow = (over: Partial<OpenBillRow>): OpenBillRow => ({
+  bill_id: null,
+  seating_id: null,
+  order_id: null,
+  identifier: 'T3',
+  order_type: 'dine_in',
+  state: 'open',
+  total_default_minor: 0,
+  paid_minor: 0,
+  due_minor: 0,
+  open_total_minor: 0,
+  open_paid_minor: 0,
+  check_printed_at: null,
+  opened_at: 0,
+  open_minutes: 0,
+  flagged: false,
+  partly_paid: false,
+  has_open_request: false,
+  phone_last4: null,
+  asked_at: null,
+  block_reasons: [],
+  ...over,
+});
+const CARD: CardSettlementRow[] = [{ machine_id: 'card', name: 'Card machine', pos_total_minor: 4_820_000, machine_total_minor: null, difference_minor: null, flagged: false }];
+const VER: ToVerifyRow = {
+  payment_id: 'P-1',
+  bill_id: 'B-1',
+  identifier: 'T7',
+  mode_id: 'qr_easypaisa',
+  mode_name: 'Easypaisa',
+  wallet: 'easypaisa',
+  amount_minor: 599_600,
+  reference: 'TID 7041',
+  taken_by_name: 'Sana',
+  recorded_at: 1,
+  state: 'unverified',
+  by_name: null,
+  at: null,
+};
+const modes = () => [
+  { name: 'Cash', kind: 'cash' },
+  { name: 'Card', kind: 'card' },
+];
+
+describe('[05 v1.0.43 DU-20; 05 v1.0.41 DB-4, DB-9, DB-10, DB-20] My shift on the hub', () => {
+  it('the shift view as desk-build gives it (drawer_held_by, limits, drop_prompt, unverified, cash_to_safe); U-4 bills = Σ payments', async () => {
+    const { t, query } = transport({ '/queries/shift': SHIFT });
+    const r = await liveShift({ transport: t }).shift();
+    expect(query.mock.calls).toEqual([['/queries/shift']]);
+    expect(r).toEqual({ ok: true, data: { ...SHIFT, bills_count: 132 } });
+  });
+
+  it('an older shift view without `unverified` reads none; 404 SHIFT_NOT_FOUND passes through', async () => {
+    const { unverified: _u, ...older } = SHIFT;
+    void _u;
+    const a = await liveShift({ transport: transport({ '/queries/shift': older }).t }).shift();
+    expect(a.ok && a.data.unverified).toEqual({ count: 0, amount_minor: 0 });
+    const none = await liveShift({ transport: transport({ '/queries/shift': { ok: false, error: { kind: 'api', status: 404, code: 'SHIFT_NOT_FOUND', details: {} } } }).t }).shift();
+    expect(none).toEqual({ ok: false, error: { kind: 'api', status: 404, code: 'SHIFT_NOT_FOUND', details: {} } });
+  });
+
+  it('[DB-10] CountShift and HandoverCount send the notes (the hub computes the amount); CloseShift skips the count', async () => {
+    const { t, command } = transport({});
+    const s = liveShift({ transport: t });
+    await s.countShift({ shift_id: 'SH1', counted_minor: 5_450_000, notes: NOTES });
+    await s.handoverCount({ shift_id: 'SH1', counted_minor: 5_450_000, notes: NOTES, to_staff_id: 'S-ALI' });
+    await s.skipCount({ shift_id: 'SH1', note: 'left early' });
+    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['CountShift', { shift_id: 'SH1', notes: NOTES }],
+      ['HandoverCount', { shift_id: 'SH1', notes: NOTES, to_staff_id: 'S-ALI' }],
+      ['CloseShift', { shift_id: 'SH1', skip_count: true, note: 'left early' }],
+    ]);
+  });
+
+  it('[G-13] the difference reason is never claimed saved and nothing is sent (spec question U3-Q1)', async () => {
+    const { t, command, query } = transport({});
+    expect(await liveShift({ transport: t }).explainDifference({ shift_id: 'SH1', reason: 'change' })).toEqual({ ok: true, data: { saved: false } });
+    expect(command).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('the roster comes from the shell; none given = nobody', async () => {
+    const { t } = transport({});
+    expect(await liveShift({ transport: t }).roster()).toEqual({ ok: true, data: [] });
+    const roster = async () => ok([{ staff_id: 'S-ALI', display_name: 'Ali' }]);
+    expect(await liveShift({ transport: t, roster }).roster()).toEqual({ ok: true, data: [{ staff_id: 'S-ALI', display_name: 'Ali' }] });
+  });
+});
+
+describe('[05 v1.0.43 DU-23; 05 v1.0.41 DB-4, DB-15] To verify and money flags on the hub', () => {
+  it('[DB-4] toVerify reads a page of to-verify by state; the rows as given', async () => {
+    const { t, page } = transport({ '/queries/to-verify': { data: { payments: [VER] }, next_cursor: null } });
+    const m = liveManager({ transport: t, modes });
+    expect(await m.toVerify('unverified')).toEqual({ ok: true, data: [VER] });
+    expect(await m.toVerify('all')).toEqual({ ok: true, data: [VER] });
+    expect(page.mock.calls).toEqual([['/queries/to-verify?limit=50&state=unverified'], ['/queries/to-verify?limit=50&state=all']]);
+  });
+
+  it('[DB-4] VerifyPayment as given; `changed` back; a refusal passes through', async () => {
+    const { t, command } = transport({}, { VerifyPayment: ok({ payment_id: 'P-1', outcome: 'flagged', changed: true }) });
+    const m = liveManager({ transport: t, modes });
+    expect(await m.verifyPayment({ payment_id: 'P-1', outcome: 'flagged' })).toEqual({ ok: true, data: { changed: true } });
+    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([['VerifyPayment', { payment_id: 'P-1', outcome: 'flagged' }]]);
+    const refused = { ok: false as const, error: { kind: 'api' as const, status: 409, code: 'PAYMENT_NOT_VERIFIABLE', details: { reason: 'own_payment' } } };
+    const n = liveManager({ transport: transport({}, { VerifyPayment: refused }).t, modes });
+    expect(await n.verifyPayment({ payment_id: 'P-1', outcome: 'verified' })).toEqual(refused);
+  });
+
+  it('[DB-15] money flags as given (nullable staff fields kept)', async () => {
+    const flags: MoneyFlagRow[] = [{ flag: 'large_tender', at: 1, bill_id: null, identifier: null, staff_id: null, staff_name: null, amount_minor: null, detail: 'tender_multiple' }];
+    const { t, query } = transport({ '/queries/money-flags': flags });
+    expect(await liveManager({ transport: t, modes }).moneyFlags()).toEqual({ ok: true, data: flags });
+    expect(query.mock.calls).toEqual([['/queries/money-flags']]);
+  });
+});
+
+describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close check from real reads only', () => {
+  const reads = (over: Record<string, unknown> = {}) => ({
+    '/queries/x-report': X({ unverified: { count: 4, amount_minor: 900_000, entries: [] } }),
+    '/queries/card-settlement': CARD,
+    '/queries/open-bills': {
+      bills: [openRow({ order_id: 'O-66', identifier: '#66', order_type: 'takeaway', due_minor: 70_000, open_minutes: 6 }), openRow({ seating_id: 'SE-3', identifier: 'T3', due_minor: 510_400, open_minutes: 34 })],
+      as_of_seq: 1,
+    },
+    ...over,
+  });
+
+  it('X pending sign-offs, PRA waiting and DB-4 unverified; DB-5 machines; §6.2 bills unconfirmed; no shift or void row made up; 3 reads', async () => {
+    const { t, query, page } = transport(reads());
+    const r = await liveManager({ transport: t, modes }).dayCheck();
+    expect(r).toEqual({
+      ok: true,
+      data: {
+        voids: { count: 0, rows: [] },
+        shifts: [],
+        diffs: [{ shift_id: 'pending-0', staff_name: 'Ali', amount_minor: -55_000, reason: null }],
+        unbilled: [
+          { order_ids: ['O-66'], identifier: '#66', due_minor: 70_000, open_minutes: 6, confirmed: false },
+          { order_ids: [], identifier: 'T3', due_minor: 510_400, open_minutes: 34, confirmed: false },
+        ],
+        card: CARD,
+        verify: { count: 4, amount_minor: 900_000 },
+        fiscal_pending: 3,
+      },
+    });
+    expect(query.mock.calls.map((c) => c[0]).sort()).toEqual(['/queries/card-settlement', '/queries/open-bills', '/queries/x-report']);
+    expect(page).not.toHaveBeenCalled();
+  });
+
+  it('an X without the DB-4 block: the count from to-verify (unverified)', async () => {
+    const { t, page } = transport(reads({ '/queries/x-report': X(), '/queries/to-verify': { data: { payments: [VER, { ...VER, payment_id: 'P-2', amount_minor: 400 }] }, next_cursor: null } }));
+    const r = await liveManager({ transport: t, modes }).dayCheck();
+    expect(r.ok && r.data.verify).toEqual({ count: 2, amount_minor: 600_000 });
+    expect(page.mock.calls).toEqual([['/queries/to-verify?limit=50&state=unverified']]);
+  });
+
+  it('card-settlement unreadable: the X block stands in; open bills unreadable: no unbilled rows; the X failing fails the check', async () => {
+    const fail = { ok: false, error: { kind: 'network' } };
+    const xCard = [{ ...CARD[0]!, machine_total_minor: 4_820_000, difference_minor: 0 }];
+    const a = await liveManager({ transport: transport(reads({ '/queries/x-report': X({ card_settlement: xCard, unverified: { count: 0, amount_minor: 0, entries: [] } }), '/queries/card-settlement': fail, '/queries/open-bills': fail })).t, modes }).dayCheck();
+    expect(a.ok && [a.data.card, a.data.unbilled]).toEqual([xCard, []]);
+    const b = await liveManager({ transport: transport(reads({ '/queries/x-report': fail })).t, modes }).dayCheck();
+    expect(b).toEqual(fail);
+  });
+
+  it('[DB-5 / DB-28] RecordCardSettlement with its note; the 400 { field: note } passes through', async () => {
+    const refused = { ok: false as const, error: { kind: 'api' as const, status: 400, code: 'VALIDATION_FAILED', details: { field: 'note' } } };
+    const { t, command } = transport({}, { RecordCardSettlement: refused });
+    const m = liveManager({ transport: t, modes });
+    expect(await m.recordCardSettlement({ machine_id: 'card', machine_total_minor: 4_760_000 })).toEqual(refused);
+    await m.recordCardSettlement({ machine_id: 'card', machine_total_minor: 4_760_000, note: 'tip on card' });
+    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['RecordCardSettlement', { machine_id: 'card', machine_total_minor: 4_760_000 }],
+      ['RecordCardSettlement', { machine_id: 'card', machine_total_minor: 4_760_000, note: 'tip on card' }],
+    ]);
+  });
+});
+
+describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () => {
+  const PKT = 5 * 3_600_000;
+  const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
+  const entry = (over: Partial<AuditEntryView>): AuditEntryView => ({
+    seq: 1,
+    event_id: 'E1',
+    recorded_at: NOW - 60_000,
+    action: 'discount_applied',
+    actor_staff_id: 'S-SANA',
+    approver_staff_id: 'S-IMRAN',
+    method: 'pin',
+    device_id: 'D-KIOSK',
+    subject_type: 'bill',
+    subject_id: 'B-T7',
+    order_id: null,
+    table_code: 'T7',
+    table_id: 'TB-7',
+    reason: 'regular',
+    outcome: null,
+    amount_minor: 57_100,
+    detail_json: '{}',
+    actor_name: 'Sana',
+    approver_name: 'Imran',
+    table_name: 'T7',
+    ...over,
+  });
+  function source(pages: AuditPage[], allowed = true) {
+    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () => ok(pages.shift() ?? { entries: [], next_cursor: null }));
+    const trail: TrailSource = { log, allowed: () => allowed, now: () => NOW, utcOffsetMs: () => PKT };
+    return { log, trail };
+  }
+
+  it('today’s hub day, the money actions only, every page; kinds, bill, amount, reason key, asked / approved; devices "—" (null)', async () => {
+    const { log, trail } = source([
+      {
+        entries: [
+          entry({}),
+          entry({ event_id: 'E2', recorded_at: NOW - 30_000, action: 'payment_removed', approver_staff_id: 'S-SANA', approver_name: 'Sana', reason: 'wrong_mode', amount_minor: 273_000 }),
+          entry({ event_id: 'E3', action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, approver_staff_id: null, approver_name: null, detail_json: '{"kind":"out"}' }),
+        ],
+        next_cursor: 'C2',
+      },
+      {
+        entries: [
+          entry({ event_id: 'E4', recorded_at: NOW - 90_000, action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, amount_minor: 100_000, detail_json: '{"kind":"advance"}' }),
+          entry({ event_id: 'E5', recorded_at: NOW - 120_000, action: 'bill_reopened', reason: 'customer_left', approver_staff_id: null, approver_name: null }),
+        ],
+        next_cursor: null,
+      },
+    ]);
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    const from = Date.UTC(2026, 10, 28) - PKT;
+    expect(log.mock.calls.map((c) => [c[0].from, c[0].to, c[0].staff_id, c[1]])).toEqual([
+      [from, from + 86_400_000, null, null],
+      [from, from + 86_400_000, null, 'C2'],
+    ]);
+    expect(log.mock.calls[0]![0].actions).toContain('discount_applied');
+    expect(r).toEqual({
+      ok: true,
+      data: [
+        { id: 'E2', at: NOW - 30_000, kind: 'payment', bill_id: 'B-T7', bill: 'T7', amount_minor: 273_000, reason: 'reopen.r.wrong_mode', asked: { name: 'Sana', device: null }, approved: null },
+        { id: 'E1', at: NOW - 60_000, kind: 'discount', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'disc.r.regular', asked: { name: 'Sana', device: null }, approved: { name: 'Imran', device: null } },
+        { id: 'E4', at: NOW - 90_000, kind: 'advance', bill_id: null, bill: null, amount_minor: 100_000, reason: '', asked: { name: 'Sana', device: null }, approved: { name: 'Imran', device: null } },
+        { id: 'E5', at: NOW - 120_000, kind: 'reopen', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'customer_left', asked: { name: 'Sana', device: null }, approved: null },
+      ],
+    });
+  });
+
+  it('without view-audit-log (or no source): the trail’s empty state, nothing read, never a made-up row', async () => {
+    const { log, trail } = source([{ entries: [entry({})], next_cursor: null }], false);
+    expect(await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail()).toEqual({ ok: true, data: [] });
+    expect(log).not.toHaveBeenCalled();
+    expect(await liveManager({ transport: transport({}).t, modes }).moneyTrail()).toEqual({ ok: true, data: [] });
+  });
+
+  it('a failed audit read is a failed trail (the screen’s retry), not an empty one', async () => {
+    const trail: TrailSource = { log: async () => ({ ok: false, error: { kind: 'network' } }), allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
+    expect(await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail()).toEqual({ ok: false, error: { kind: 'network' } });
+  });
+});
+
+describe('[05 v1.0.43 DU-21, DU-22] Today so far and Closed days on the hub', () => {
+  it('Closed days: Z rows by kind of mode, the latest of a date; "Closed by" "—" (the Z names no closer)', async () => {
+    const z = (date: string, z_no: number): ZReportView => ({ business_date: date, z_no, report: report({ kind: 'z', z_no }), staff_names: {}, print: { job_id: 'J', state: 'failed', printer_name: null } });
+    const { t } = transport({ '/queries/z-reports': { data: { reports: [z('2026-11-27', 3), z('2026-11-27', 2)] }, next_cursor: 'N' } });
+    const r = await liveManager({ transport: t, modes }).closedDays(null);
+    expect(r).toEqual({
+      ok: true,
+      data: {
+        rows: [
+          { business_date: '2026-11-27', z_no: 3, net_minor: 10_000, cash_minor: 8_000, card_minor: 2_000, diff_minor: -55_000, closed_by: null, print: 'failed', latest: true },
+          { business_date: '2026-11-27', z_no: 2, net_minor: 10_000, cash_minor: 8_000, card_minor: 2_000, diff_minor: -55_000, closed_by: null, print: 'failed', latest: false },
+        ],
+        next_cursor: 'N',
+      },
+    });
+  });
+
+  it('Today so far: the X with §6.2’s open bills (DG-12)', async () => {
+    const { t } = transport({ '/queries/x-report': X(), '/queries/open-bills': { bills: [openRow({ identifier: 'T3', due_minor: 510_400, opened_at: 7, flagged: true })], as_of_seq: 1 } });
+    const r = await liveManager({ transport: t, modes }).today();
+    expect(r.ok && [r.data.net_minor, r.data.card_minor, r.data.open, r.data.shifts]).toEqual([
+      10_000,
+      2_000,
+      { due_minor: 510_400, rows: [{ identifier: 'T3', opened_at: 7, flagged: true }] },
+      [{ name: 'Ali', opened_at: null, closed_at: null, open: false, variance_minor: -55_000 }],
+    ]);
+  });
+});
