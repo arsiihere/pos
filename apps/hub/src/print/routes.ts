@@ -1,4 +1,4 @@
-import { DomainError, type Doc } from '@pos/domain';
+import { DomainError } from '@pos/domain';
 import { fork } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,11 +8,10 @@ import { deviceProfile } from '../auth/device-profile.js';
 import { currentDirectory } from '../auth/guards.js';
 import type { HubDeps } from '../server.js';
 import { encodeDoc } from './escpos.js';
-import { clock12 } from './render/jobs.js';
+import { buildPrinterTestDoc } from './render/test-slip.js';
 import { createPrintStatus, parseStatus, readLanStatus, recoverSuspects, type PrinterStatus, type PrintStatus } from './status.js';
 import { nodeTimers, sendLan, type PrintTimers } from './transport/lan.js';
 import { usbBusy } from './transport/usb.js';
-import { hubTime } from '../lib/hub-time.js';
 
 // 03c §6.4, §6.5, §3.10 (task c19): the hub admin print routes (admin session; `manage-devices` checked in the handler).
 // - POST /admin/print/test { printer_id } — outside the FIFO (its own LAN connection / its own USB child, never the
@@ -94,19 +93,6 @@ export async function lanTestPrint(address: string, bytes: Uint8Array, o: { time
   return sent.ok ? { printed: true, status, error: null } : { printed: false, status, error: sent.detail === null ? sent.error : `${sent.error}:${sent.detail}` };
 }
 
-function testDoc(p: PrinterRow, at: number, utc_offset_ms: number): Doc {
-  return {
-    blocks: [
-      { text: 'TEST PRINT', size: 2, bold: true, align: 'center' },
-      { text: p.name, align: 'center' },
-      { text: clock12(at, utc_offset_ms), align: 'center' },
-      { rule: true },
-      { text: `${p.connection.toUpperCase()}  ${p.paper_width_mm} mm` },
-      { cut: true },
-    ],
-  };
-}
-
 function requireManageDevices(app: FastifyInstance, request: FastifyRequest): void {
   const staffId = request.session?.staff_id ?? null;
   // 05a §3.3a (B-1): resolved through the session's view; the 403 keeps its details (N-6).
@@ -145,9 +131,9 @@ export function registerPrintRoutes(app: FastifyInstance, deps: HubDeps, o: Prin
       .prepare('SELECT printer_id, name, connection, address, paper_width_mm FROM printers WHERE printer_id = ? AND archived_at IS NULL')
       .get(body.data.printer_id) as PrinterRow | undefined;
     if (p === undefined) throw new DomainError('PRINTER_NOT_FOUND', { printer_id: body.data.printer_id });
-    const at = deps.clock.branchNow();
     const width = p.paper_width_mm === 58 ? 32 : 48;
-    const bytes = encodeDoc(testDoc(p, at, hubTime(deps.clock).utc_offset_ms), width);
+    // ⚠️ 03c v1.0.17 SL-8 (R14, README P2 / P11): the golden printer test slip (`golden/printer-test.*.txt`)
+    const bytes = encodeDoc(buildPrinterTestDoc(width), width);
     // usblp allows one open (c19 review): while the worker's child uses the device, the test reports `busy` and never
     // opens it; otherwise its own child prints and reads back (a worker job starting meanwhile fails EBUSY and retries)
     const result: TestPrintResult =

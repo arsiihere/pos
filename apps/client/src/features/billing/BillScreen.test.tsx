@@ -1402,7 +1402,8 @@ describe('[05 §8 Reopen, §6.13; #37k] reopen a closed bill', () => {
     await flush();
     expect(v.container.querySelector('.dlg__t h2')?.textContent).toBe('Reopen bill');
     expect(v.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Invoice AC1-S000123');
-    expect([...v.container.querySelectorAll('.dlg .b5-chip')].map((c) => c.textContent)).toEqual(['Wrong item billed', 'Wrong payment type', 'Customer returned an item', 'Price error', 'Other']);
+    // ⚠️ 05 v1.0.41 DB-28: BILL_REOPEN_REASONS gains payment_not_received ("Not received")
+    expect([...v.container.querySelectorAll('.dlg .b5-chip')].map((c) => c.textContent)).toEqual(['Wrong item billed', 'Wrong payment type', 'Customer returned an item', 'Price error', 'Payment not received', 'Other']);
     expect(v.text()).toContain('Each paid split gets a credit note. Payments stay. Close again to issue new invoices.');
     expect(primary(v).textContent).toBe('Pick a reason');
     v.click(chip(v, 'Other'));

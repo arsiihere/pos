@@ -1698,6 +1698,10 @@ export const en = {
   'alerts.kind_fallback': 'request',
   'alerts.table': 'T{code}',
   'alerts.amount': 'Rs {amount}',
+  // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, lane D1): the discount request card
+  'alert.details.discount_of_total': 'Rs {amount} off Rs {total} ({percent}%)',
+  // ⚠️ 05 v1.0.41 DB-6 (lane D1): SetServiceCharge on a bill that is not dine-in
+  'errors.VALIDATION_FAILED.not_dine_in': 'Service charge is only for dine-in bills.',
   'alerts.minutes_late': '≈ {n} min late', // 03a §3.8 slip_warning card, AD-37 (3): minutes against the engine target
   'alerts.months': 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec',
   // 01d design hand-off CHANGES §5
@@ -2866,6 +2870,7 @@ export const en = {
   'printers.status.unknown': 'Status unknown',
   'printers.no_status': "This printer doesn't report status",
   'printers.usb_note': "USB printers can't tell the hub when they run out of paper. LAN printers with status are recommended.",
+  'printers.top_margin_help': "Blank paper above the first line? Turn on the printer's top-margin reduction (auto back-feed) once in its setup tool. Epson: memory switch 'paper reduction: upper margin'. The test print shows what is left.",
   'printers.waiting': '{n} waiting',
   'printers.suspect': '{n} may not have printed — they reprint by themselves when the printer is ready',
   'printers.last_printed': 'last printed {time}',
@@ -3158,6 +3163,8 @@ export const en = {
   'audit.action.discount_removed': 'Discount removed',
   'audit.action.service_charge_applied': 'Service charge applied',
   'audit.action.service_charge_removed': 'Service charge removed',
+  // ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (on / off); Urdu draft in ur.ts, docs/plans/05-urdu-todo.md (D1)
+  'audit.action.service_charge': 'Service charge on / off',
   'audit.action.payment_added': 'Payment added',
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.buyer_id_waived': 'Buyer ID waived',
@@ -3173,6 +3180,8 @@ export const en = {
   'audit.action.unpaid_handover_requested': 'Unpaid hand-over asked', // 04 v1.0.9 §3.6 (02b TK-16)
   'audit.action.unpaid_handover_answered': 'Unpaid hand-over answered',
   'audit.action.unpaid_handover_approved': 'Unpaid hand-over approved',
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
+  'audit.action.bill_items_returned': 'Items returned from a paid bill',
   'audit.action.shift_opened': 'Shift opened',
   'audit.action.shift_counted': 'Shift counted',
   'audit.action.shift_count_skipped': 'Shift count skipped',
@@ -3466,6 +3475,11 @@ export const en = {
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
   'billing.service_help': 'A percentage added to the bill, 0 to 30. Leave 0 for none.',
+  // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
+  'billing.service_default': 'Dine-in bills start with',
+  'billing.service_default_off': 'No service charge (cashier adds it)',
+  'billing.service_default_on': 'Service charge on',
+  'billing.service_default_help': 'The cashier can add or remove the charge on a dine-in bill with one tap.',
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
   'billing.order.parking': 'Parking',
@@ -3480,6 +3494,9 @@ export const en = {
   // ⚠️ 05 v1.0.40 DG-4 (owner 2026-11-29 DESK-QA, D-1)
   'billing.advance_cap': 'Daily advance limit per person',
   'billing.advance_cap_help': 'All advances to one person in a business day, added up. Leave blank for Rs 5,000. Every advance also needs a manager.',
+  // ⚠️ 05 v1.0.41 DB-9, 01a v2.13 BD-3: the drawer limit for the cash-drop prompt
+  'billing.drawer_drop': 'Drawer limit for a cash drop',
+  'billing.drawer_drop_help': 'Above this the cashier is asked to drop cash to the safe. Leave blank for Rs 100,000. Every drop needs a manager.',
   'billing.open_bill': 'Flag a bill left open for',
   'billing.open_bill_help': 'Minutes.',
   'billing.receipt': 'Receipt',
@@ -3514,9 +3531,14 @@ export const en = {
   'billing.default_pos': 'Default POS ID',
   'billing.fiscalize': 'Report {type} bills',
   'billing.payment_modes': 'Payment modes',
-  'billing.payment_modes_help': 'Kept as they are. They are not changed on this page.',
+  'billing.payment_modes_help': 'Cash and card are kept as they are. QR / wallet methods are set here.', // ⚠️ 01a v2.13 BD-1
   'billing.mode_active': 'on',
   'billing.mode_off': 'off',
+  // ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): the rate per payment mode
+  'billing.mode_tax_rate': 'Tax rate %',
+  'billing.mode_tax_rate_unset': 'Set the tax rate — this payment type cannot take payments until it has one.',
+  'billing.err.tax_rate': 'Type a percent from 0 to 100, like 16 or 5.5.',
+  'billing.field.tax_rates': 'Tax rate of a payment type',
   'billing.adapter_settings': 'Fiscal settings',
   'billing.rates': 'Rates',
   'billing.tax_categories': 'Tax categories',
@@ -3562,12 +3584,22 @@ export const en = {
   'errors.INVOICE_NOT_FOUND': "This invoice can't be found",
   'errors.PAYMENT_NOT_FOUND': 'This payment was already removed',
   'errors.PAYMENT_MODE_NOT_FOUND': 'This payment type was removed — pick another',
+  // ⚠️ 05 v1.0.41 DB-2 (5): a payment type with no tax rate set
+  'errors.PAYMENT_MODE_TAX_NOT_SET': 'This payment type has no tax rate yet — ask the owner to set it, or pick another',
   'errors.BILL_NOT_OPEN': 'This bill is already closed',
   'errors.BILL_NOT_OPEN_cancelled': 'This order was cancelled',
   'errors.BILL_CLOSE_BLOCKED': "Can't close yet: {reasons}",
   'errors.DISCOUNT_PENDING': 'A discount is waiting for approval',
   // ⚠️ 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-11)
   'errors.REMOVE_PAYMENT_PENDING': 'A manager is already asked to remove this payment',
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
+  'errors.RETURN_PENDING': 'A manager is already asked about a return on this bill',
+  'errors.RETURN_UNITS_EXCEEDED': 'Only {units} of this item can be returned',
+  'errors.INVOICE_NOT_RETURNABLE.credited': "This bill was already credited — there is nothing to return",
+  'errors.INVOICE_NOT_RETURNABLE.bill_open': "This bill is not paid yet — change the items on the bill instead",
+  'errors.INVOICE_NOT_RETURNABLE.nothing_left': 'Everything on this bill was already returned',
+  'errors.RETURN_REFUNDED': 'The money for this return was already given back',
+  'errors.RETURN_NOT_FOUND': "This return can't be found — go back to the bill",
   'errors.TENDER_CONFIRM_REQUIRED': 'Cash given is far above the amount — check it',
   'errors.DISCOUNT_APPROVED': 'A discount is already approved on this bill — remove it first to ask again',
   // 05 v1.0.12 R-58: the remove_service_charge approval's re-check (no brief copy; lane text, urdu-todo row added)
@@ -3625,6 +3657,10 @@ export const en = {
   'alert.remove_payment.name': 'Remove payment',
   'alert.remove_payment.card': 'Remove payment · {identifier} · {amount} · {reason}',
   'alert.remove_payment.lock': '{table} · Remove payment · {requester}',
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
+  'alert.return_items.name': 'Return items',
+  'alert.return_items.card': 'Return · {identifier} · give back {amount} · {reason}',
+  'alert.return_items.lock': '{table} · Return items · {requester}',
   'alert.close_without_buyer_id.card': 'Close without buyer details · {identifier} · {amount}',
   'alert.close_without_buyer_id.lock': '{table} · No buyer details · {requester}',
   'alert.fiscal_outbox_stuck.name': 'Fiscal records stuck',
@@ -3867,6 +3903,8 @@ export const en = {
   'alert.petty_cash.name': 'Petty cash',
   'alert.petty_cash.card': 'Petty cash · {amount} · {reason}',
   'alert.petty_cash.lock': 'Petty cash · {requester}',
+  // ⚠️ 05 v1.0.41 DB-31 (DB-9): the drop request card's reason
+  'alert.petty_cash.reason.drop': 'Cash to safe',
   // ⚠️ 05 v1.0.40 DG-3, 01d v1.3.12 DN-3
   'alert.petty_settle.name': 'Settle advance',
   'alert.petty_settle.card': 'Settle advance · spent {amount}',
@@ -3992,6 +4030,19 @@ export const en = {
   'billing.petty.kind_advance': 'Advance',
   'billing.petty.kind_out': 'Cash out',
   'billing.petty.kind_in': 'Cash in',
+  // ⚠️ 05 v1.0.41 DESK-BUILD lane C (DB-9 drop, DB-10 count by notes, DB-18 advances, DB-20 drawer)
+  'billing.petty.kind_drop': 'Cash to safe',
+  'billing.drop.title': 'Cash to safe',
+  'billing.drop.bag_no': 'Bag no.',
+  'billing.drop.prompt': 'Drawer is full — drop cash to the safe',
+  'billing.drop.waiting': 'Sent — waiting for a manager to confirm the drop',
+  'billing.shift.cash_to_safe': 'Cash to safe',
+  'billing.shift.drawer_held_by': "This drawer is in {name}'s shift",
+  'billing.count.by_notes': 'Count by notes',
+  'billing.count.note_value': 'Rs {value}',
+  'billing.count.coins': 'Coins',
+  'billing.advances.left_today': '{left} left today of {cap}',
+  'errors.VALIDATION_FAILED.counted_minor': "The notes don't add up to the amount typed — count again",
   'billing.petty.amount': 'Amount',
   'billing.petty.limit': 'Up to {limit} is recorded at once',
   'billing.petty.who': 'Who takes it',
@@ -4072,6 +4123,12 @@ export const en = {
   'billing.report.credit_reason.customer_returned_item': 'Customer returned an item',
   'billing.report.credit_reason.price_error': 'Price error',
   'billing.report.credit_reason.other': 'Other',
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
+  'billing.return_reason.cold': 'Cold',
+  'billing.return_reason.wrong_item': 'Wrong item',
+  'billing.return_reason.quality': 'Quality',
+  'billing.return_reason.late': 'Late',
+  'billing.return_reason.other': 'Other',
   'billing.report.full_refunds': 'Full refunds · {count}',
   'billing.report.payments': 'Payments by mode',
   'billing.report.mode_in': '{mode} · in',
@@ -4671,6 +4728,60 @@ export const en = {
   'p.card_hint': 'The card is taken on the counter machine',
   'tr.pick': 'Choose what to remove',
   // ---- end L-CLIENT-6b ----
+  // ---- 05 v1.0.41 DESK-BUILD lane A1 (DB-1, DB-3, DB-4, DB-5; 05a CD-1) ----
+  'errors.PAYMENT_REFERENCE_INVALID': "That reference doesn't look right — check it",
+  'errors.PAYMENT_REFERENCE_INVALID_card': 'The card code is 6 letters or digits',
+  'errors.PAYMENT_NOT_VERIFIABLE.removed': 'This payment was removed',
+  'errors.PAYMENT_NOT_VERIFIABLE.not_to_verify': 'Only QR / wallet payments are checked here',
+  'errors.PERMISSION_DENIED.own_payment': 'Someone else must check your own payment',
+  'billing.pay.card_machine_pick': 'Pick the card machine',
+  'billing.pay.card_machine_unknown': 'This card machine is not set up',
+  'billing.pay.qr_wallet': 'QR / wallet',
+  'billing.wallet.easypaisa': 'Easypaisa',
+  'billing.wallet.jazzcash': 'JazzCash',
+  'billing.wallet.bank_raast': 'Bank / Raast',
+  'billing.verify.title': 'To verify',
+  'billing.verify.unverified': 'Not checked yet',
+  'billing.verify.flagged': 'Flagged',
+  'billing.verify.verified': 'Verified',
+  'billing.verify.count': '{count} not checked · {amount}',
+  'billing.card_settlement.title': 'Card machine total',
+  'billing.card_settlement.not_entered': 'Not entered',
+  'billing.card_settlement.difference': 'Card difference',
+  'cd.pay_qr': 'Scan to pay',
+  'audit.action.payment_verified': 'QR payment checked',
+  'audit.action.card_settlement_recorded': 'Card machine total entered',
+  'billing.card_rule': 'Code: 6 letters or digits',
+  'billing.qr_mode_name': 'QR / wallet method',
+  'billing.qr_wallet': 'App',
+  'billing.qr_on': '{name} on',
+  'billing.qr_add': 'Add {name} (QR / wallet)',
+  'billing.qr_save_first': 'Save first, then add its QR image',
+  'billing.qr_image': 'QR image',
+  'billing.qr_none': 'No QR image yet',
+  'billing.qr_upload': 'Upload the QR image of {name}',
+  'billing.qr_remove': 'Remove QR image',
+  'billing.card_machines': 'Card machines',
+  'billing.card_machines_help': 'The counter card machines. None listed = one "Card machine".',
+  'billing.card_machine_name': 'Machine name',
+  'billing.card_machine_add': 'Add card machine',
+  'billing.field.qr_modes': 'QR / wallet methods',
+  'billing.field.machines': 'Card machines',
+  // ⚠️ 05 v1.0.41 DB-28 (round 2): the card settlement blocks the day close; a difference needs a note; "Not received"
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing': '{count} card machines have no total entered — enter them first',
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one': '1 card machine has no total entered — enter it first',
+  'billing.card_settlement.note_required': 'Write why the card total is different',
+  'billing.report.credit_reason.payment_not_received': 'Payment not received',
+  // ---- end lane A1 ----
+  // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): desk lookup strings ----
+  'errors.BILL_CODE_NOT_FOUND': 'No bill for this code — scan again or search',
+  'billing.precheck.void_pending': 'Void waiting for approval',
+  'billing.precheck.weight_pending': 'Weight needed',
+  'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',
+  'billing.precheck.mode_tax_not_set': 'Cash tax rate not set — ask the owner',
+  'billing.precheck.fiscal_not_ready': 'Tax office link not ready — ask the owner',
+  'billing.phone_last4': '•••• {last4}',
+  // ---- end lane B ----
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { currencyExponent, DomainError } from '@pos/domain';
 import {
   billingSettingsDocument,
@@ -23,7 +24,18 @@ import type { IdGen } from '../../lib/ids.js';
 import type { CloudTestHooks } from '../../server.js';
 import { assertBranchAllowed } from '../restaurant/service.js';
 import { billingSettingsVersion, plainDocument as plain } from './versions.js';
-import { selectBilling, selectJurisdictions, selectSnapshotBilling, selectTaxClasses, upsertBilling } from './repository.js';
+import {
+  deleteQrImage,
+  selectBilling,
+  selectJurisdictions,
+  selectQrImage,
+  selectSnapshotBilling,
+  selectSnapshotQrImages,
+  selectTaxClasses,
+  upsertBilling,
+  upsertQrImage,
+  type StoredQrImage,
+} from './repository.js';
 
 // 05 §4.5 rows A-1 (3)–(5), A-2 (01a v2.6 §5.2b, §6.25, §6.26): the branch billing settings document, the read-only
 // jurisdiction catalog and the snapshot `billing` key. A branch with no saved document has the default document
@@ -171,6 +183,8 @@ export async function buildBillingSnapshot(
   const stored = await selectSnapshotBilling(repo, o.branchId);
   if (stored === undefined || stored.document === null) return undefined;
   const settings = stored.document;
+  // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: the modes' QR images, + 1 statement (only when a document is saved)
+  const qrImages = new Map((await selectSnapshotQrImages(repo, o.branchId)).map((q) => [q.mode_id, q]));
   const j = stored.jurisdiction;
   if (j === null) throw new Error(`jurisdiction ${settings.jurisdiction_id} missing from the catalog`);
   const rules = j.rules.map((r) => ({
@@ -243,6 +257,10 @@ export async function buildBillingSnapshot(
   });
   return {
     ...settings,
+    payment_modes: settings.payment_modes.map((m) => {
+      const q = qrImages.get(m.mode_id);
+      return { ...m, qr_image: q === undefined ? null : { sha256: q.sha256, content_type: q.content_type, data_base64: q.data_base64 } };
+    }),
     jurisdiction: {
       jurisdiction_id: j.jurisdiction_id,
       adapter_key: j.adapter_key,
@@ -254,3 +272,93 @@ export async function buildBillingSnapshot(
   };
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------
+// ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2 (owner 2026-11-29 DESK-BUILD, R1): the static QR image of a payment mode.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const QR_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export type QrImageType = (typeof QR_IMAGE_TYPES)[number];
+/** BD-2: the decoded image is at most 256 KiB. */
+export const QR_IMAGE_MAX_BYTES = 256 * 1024;
+
+const BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/** The magic bytes of each accepted type: PNG `89 50 4E 47 0D 0A 1A 0A`, JPEG `FF D8 FF`, WebP `RIFF····WEBP`. */
+export function matchesImageType(data: Buffer, type: QrImageType): boolean {
+  if (type === 'image/png') return data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (type === 'image/jpeg') return data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+  return data.length >= 12 && data.subarray(0, 4).toString('latin1') === 'RIFF' && data.subarray(8, 12).toString('latin1') === 'WEBP';
+}
+
+const badImage = (message: string) =>
+  new DomainError('VALIDATION_FAILED', { field: 'data_base64', issues: [{ path: 'data_base64', message }] });
+
+/** BD-2 body checks (400 before any read, C4 step 1): base64, 1 … 256 KiB decoded, the magic bytes of `content_type`. */
+export function decodeQrImage(body: { content_type: QrImageType; data_base64: string }): Buffer {
+  if (!BASE64_RE.test(body.data_base64)) throw badImage('not base64');
+  const data = Buffer.from(body.data_base64, 'base64');
+  if (data.length === 0 || data.length > QR_IMAGE_MAX_BYTES) throw badImage(`at most ${QR_IMAGE_MAX_BYTES} bytes`);
+  if (!matchesImageType(data, body.content_type)) throw badImage(`not a ${body.content_type} image`);
+  return data;
+}
+
+export interface QrImageWire {
+  mode_id: string;
+  sha256: string;
+  content_type: QrImageType;
+  size_bytes: number;
+}
+
+/** The mode must be in the branch's saved document, else 404 PAYMENT_MODE_NOT_FOUND (no document = no mode). */
+function requireSavedMode(stored: { document: BillingSettings | null } | undefined, branchId: string, modeId: string): void {
+  if (stored === undefined) throw new DomainError('BRANCH_NOT_FOUND', { branch_id: branchId });
+  if (stored.document === null || !stored.document.payment_modes.some((m) => m.mode_id === modeId)) {
+    throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: modeId });
+  }
+}
+
+/**
+ * BD-2 `PUT …/payment-modes/:mode_id/qr-image`: 400 body (decodeQrImage) → 404 branch → 404 mode → upsert and the branch
+ * bump (S8; the hub's next poll carries it in the snapshot). 4 statements in the transaction (branch lock, upsert, bump).
+ */
+export async function putQrImage(
+  deps: BillingSettingsDeps,
+  req: BillingOwnerRequest,
+  branchId: string,
+  modeId: string,
+  body: { content_type: QrImageType; data_base64: string },
+): Promise<{ qr_image: QrImageWire }> {
+  const data = decodeQrImage(body);
+  assertBranchAllowed(req.tenant, branchId);
+  return inTransaction(deps.pool, async (client) => {
+    const repo = new TenantLevelRepository(req.tenant, client);
+    requireSavedMode(await selectBilling(repo, branchId, { lock: true }), branchId, modeId);
+    const sha256 = createHash('sha256').update(data).digest('hex');
+    await upsertQrImage(repo, branchId, { mode_id: modeId, sha256, content_type: body.content_type, data }, deps.clock.branchNow());
+    await bumpConfigVersion(repo, { kind: 'branch', branchId });
+    return { qr_image: { mode_id: modeId, sha256, content_type: body.content_type, size_bytes: data.length } };
+  });
+}
+
+/** BD-2 `DELETE …/qr-image`: 404 branch → 404 mode; removes the image (bump only when there was one). */
+export async function removeQrImage(deps: BillingSettingsDeps, req: BillingOwnerRequest, branchId: string, modeId: string): Promise<boolean> {
+  assertBranchAllowed(req.tenant, branchId);
+  return inTransaction(deps.pool, async (client) => {
+    const repo = new TenantLevelRepository(req.tenant, client);
+    requireSavedMode(await selectBilling(repo, branchId, { lock: true }), branchId, modeId);
+    const removed = await deleteQrImage(repo, branchId, modeId);
+    if (removed) await bumpConfigVersion(repo, { kind: 'branch', branchId });
+    return removed;
+  });
+}
+
+/** BD-2 `GET …/qr-image` (owner preview): 404 branch → 404 mode → 404 PAYMENT_MODE_NOT_FOUND when no image. 2 statements. */
+export async function getQrImage(deps: BillingSettingsDeps, tenant: TenantContext, branchId: string, modeId: string): Promise<StoredQrImage> {
+  assertBranchAllowed(tenant, branchId);
+  const repo = new TenantLevelRepository(tenant, deps.pool);
+  requireSavedMode(await selectBilling(repo, branchId, { lock: false }), branchId, modeId);
+  const image = await selectQrImage(repo, branchId, modeId);
+  if (image === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: modeId });
+  return image;
+}

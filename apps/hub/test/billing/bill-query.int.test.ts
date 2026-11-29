@@ -71,6 +71,7 @@ function billingDoc(o: { sc_bp?: number; threshold_minor?: number | null; prices
   return SnapshotBillingSchema.parse({
     ...pk.settings,
     service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 1_000 },
+    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
     payment_modes: [...pk.settings.payment_modes, { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] }],
     jurisdiction: {
       ...pk.jurisdiction,
@@ -559,7 +560,8 @@ describe('[05 §6.1] GET /queries/bill', () => {
     expect(v40.splits[0].invoice?.invoice_id).toBe(forty.invoice_id);
     expect(v40.splits[0].payments.every((x) => x.taken_by_staff_id === STAFF.cashier)).toBe(true);
     const at40 = await handlerStatements(cashier, 'bill', { bill_id: forty.bill_id });
-    expect(at1).toBe(5); // as before R-90: a closed bill with no print job (documentJobsStatus reads nothing); both fields ride the splits statement
+    // ⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns (lines[].returned_units, returns[]); was 5
+    expect(at1).toBe(6); // as before R-90: a closed bill with no print job (documentJobsStatus reads nothing); both fields ride the splits statement
     expect(at40).toBe(at1);
   });
 
@@ -842,7 +844,8 @@ describe('[05 §6.1, §6.2] review round 1', () => {
     expect(r.error?.code).toBe('PERMISSION_DENIED');
   });
 
-  it('[05 §6.2, H6-9] two check bills printed at different times: the later print comes first', async () => {
+  // ⚠️ 05 v1.0.41 DB-13 replaces H6-9's "newest check bill first": the bill asked for first (oldest asked-at) comes first
+  it('[05 §6.2, H6-9; v1.0.41 DB-13] two check bills printed at different times: the earlier print (waiting longest) comes first', async () => {
     await start();
     const a = dineInTwoRounds(hub, { prefix: 'QA' });
     const b = dineInTwoRounds(hub, { prefix: 'QB', table_id: VX.tables.T5 });
@@ -852,8 +855,8 @@ describe('[05 §6.1, §6.2] review round 1', () => {
     print(billB);
     print(billA); // later
     const rows = await list();
-    expect(rows.map((r) => r.bill_id)).toEqual([billA, billB]);
-    expect(rows[0]!.check_printed_at!).toBeGreaterThan(rows[1]!.check_printed_at!);
+    expect(rows.map((r) => r.bill_id)).toEqual([billB, billA]);
+    expect(rows[0]!.check_printed_at!).toBeLessThan(rows[1]!.check_printed_at!);
   });
 
   it('[05 §6.1, §6.2] my_floors: a seating on the caller\'s floor (not held) is covered; a key bill only when he placed an order', async () => {

@@ -264,6 +264,7 @@ describe('[05 §5] shifts projection', () => {
         'PettyCashSettled',
         'PettyCashOut',
         'PettyCashIn',
+        'PettyCashDropped', // ⚠️ 05 v1.0.41 DB-9
         'DrawerOpened',
         'PaymentAdded',
         'PaymentRemoved',

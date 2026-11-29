@@ -5,7 +5,7 @@ import {
   type AlertDetails,
   type AlertDisplay,
   type AlertLinkTarget,
-  type AlertRaisedPayloadV6,
+  type AlertRaisedPayloadV7,
   type AlertTarget,
   type EventDraft,
   type PosEvent,
@@ -56,7 +56,13 @@ export interface RaiseInput {
   details?: AlertDetails;
   dedupe_key: string;
   requester_staff_id?: string | null;
-  request?: { approver_role_ids?: string[]; receiver_staff_id?: string };
+  /**
+   * ⚠️ 05 v1.0.41 DB-28 (G-23): `holders: true` stores an `approval` kind's request as `holders` of its own permission
+   * (the range permission, else the base one) — the shape the downgraded raise stores when no listed device reaches the
+   * requester — whatever the requester's grant: a request raised for a person by another command (VerifyPayment's
+   * "Not received" reopen), answered by a different holder.
+   */
+  request?: { approver_role_ids?: string[]; receiver_staff_id?: string; holders?: true };
   /**
    * 01d §3.10 (v1.0 #2, R2): the seat a personal notice is hidden from (`AlertRaised.hidden_from`): the
    * session and device that sent the answer or the PIN. Omitted or null → not hidden. Internal to 01d's
@@ -152,6 +158,10 @@ function requestPart(kind: AlertKind, input: RaiseInput, downgraded: Downgraded 
   const request = kind.request;
   if (request === null) return null;
   const base = { answers: [...request.answers], needs_pin: request.needs_pin };
+  if (request.right.mode === 'approval' && input.request?.holders === true) {
+    const permission = request.right.range_permission ?? request.right.base_permission;
+    return { ...base, right_mode: 'holders', base_permission: permission, range_permission: null, approver_role_ids: [], receiver_staff_id: null };
+  }
   if (request.right.mode === 'approval' && downgraded !== null) {
     // ⚠️ Changed by 05a (row D-2), 05a §3.9 rule 1, A-2: the kind's own request (same kind, values, details, steps) with
     // the stored right in place of `approval`; AlertRaised v5's right modes, no event version change.
@@ -188,7 +198,7 @@ interface Pending {
   kind: AlertKind;
   input: RaiseInput;
   row: AlertRow;
-  payload: AlertRaisedPayloadV6;
+  payload: AlertRaisedPayloadV7;
   /** the G1-9d candidate: the kind's first escalation step, for approval kinds */
   escalation: number | null;
 }
@@ -269,9 +279,9 @@ function raiseMany(ctx: AlertCtx, inputs: readonly RaiseInput[]): RaiseResult[] 
     // §6.1 (4), (5)
     const alert_id = tx.ids.next();
     const requester = input.requester_staff_id ?? null;
-    const request = requestPart(kind, input, downgradedFor(kind, requester));
+    const request = requestPart(kind, input, input.request?.holders === true ? null : downgradedFor(kind, requester));
     const valuesOut = values.data as Record<string, unknown>;
-    const payload: AlertRaisedPayloadV6 = {
+    const payload: AlertRaisedPayloadV7 = {
       alert_id,
       kind: kind.kind,
       family: kind.family,

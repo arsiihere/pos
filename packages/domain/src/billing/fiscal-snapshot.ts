@@ -149,6 +149,8 @@ export type FiscalInvoiceTax = {
   base_minor: number;
   tax_minor: number;
   rate_ref: string | null;
+  /** ⚠️ 05 v1.0.41 DB-2 (3): on a mixed (pro rata) invoice, the modes of the row's (class, rate) group. */
+  mode_ids?: string[];
 };
 
 type FiscalInvoiceCommon = {

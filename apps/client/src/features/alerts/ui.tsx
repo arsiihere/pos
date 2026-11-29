@@ -6,7 +6,7 @@ import { fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
-import { closedText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
+import { closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
 import { helpText03b, is03bKind, printSkipAction, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
@@ -340,7 +340,10 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
       </bdi>,
     );
   }
-  if (withAmount && d.amount !== undefined) parts.push(<span key="a" className="num">{amountText(d.amount)}</span>);
+  // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): a discount card reads "Rs 286 off Rs 6,624 (4.3%)" (one line, no restyle)
+  const ofTotal = discountOfTotalText(d);
+  if (ofTotal !== null) parts.push(<span key="t" className="num">{ofTotal}</span>);
+  else if (withAmount && d.amount !== undefined) parts.push(<span key="a" className="num">{amountText(d.amount)}</span>);
   const reason = withAmount ? null : reasonText(d.reason, card);
   if (reason !== null) parts.push(<bdi key="r">“{reason}”</bdi>);
   if (parts.length === 0) return null;

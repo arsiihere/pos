@@ -1,0 +1,153 @@
+# 05 cash desk build — Urdu to confirm
+
+Draft Urdu added by the 05 v1.0.41 DESK-BUILD lanes (owner 2026-11-29). Each key is in `apps/client/src/i18n/en.ts` and, as a draft, in `ur.ts`; the owner / translator confirms or replaces the Urdu.
+
+## Lane A1 — payment modes, static QR, To verify, card settlement (05 v1.0.41 DB-1, DB-3, DB-4, DB-5; 05a v1.0.10 CD-1)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.PAYMENT_REFERENCE_INVALID` | That reference doesn't look right — check it | یہ ریفرنس درست نہیں لگتا — دوبارہ دیکھیں |
+| `errors.PAYMENT_REFERENCE_INVALID_card` | The card code is 6 letters or digits | کارڈ کوڈ 6 حروف یا ہندسوں کا ہوتا ہے |
+| `errors.PAYMENT_NOT_VERIFIABLE.removed` | This payment was removed | یہ ادائیگی ہٹا دی گئی تھی |
+| `errors.PAYMENT_NOT_VERIFIABLE.not_to_verify` | Only QR / wallet payments are checked here | یہاں صرف QR / والیٹ ادائیگیاں چیک ہوتی ہیں |
+| `errors.PERMISSION_DENIED.own_payment` | Someone else must check your own payment | اپنی ادائیگی کوئی اور چیک کرے |
+| `billing.pay.card_machine_pick` | Pick the card machine | کارڈ مشین چنیں |
+| `billing.pay.card_machine_unknown` | This card machine is not set up | یہ کارڈ مشین سیٹ نہیں ہے |
+| `billing.pay.qr_wallet` | QR / wallet | QR / والیٹ |
+| `billing.wallet.easypaisa` | Easypaisa | ایزی پیسہ |
+| `billing.wallet.jazzcash` | JazzCash | جاز کیش |
+| `billing.wallet.bank_raast` | Bank / Raast | بینک / راست |
+| `billing.verify.title` | To verify | تصدیق باقی |
+| `billing.verify.unverified` | Not checked yet | ابھی چیک نہیں ہوئی |
+| `billing.verify.flagged` | Flagged | مشکوک |
+| `billing.verify.verified` | Verified | تصدیق شدہ |
+| `billing.verify.count` | {count} not checked · {amount} | {count} چیک نہیں ہوئیں · {amount} |
+| `billing.card_settlement.title` | Card machine total | کارڈ مشین کا ٹوٹل |
+| `billing.card_settlement.not_entered` | Not entered | درج نہیں |
+| `billing.card_settlement.difference` | Card difference | کارڈ کا فرق |
+| `cd.pay_qr` | Scan to pay | ادائیگی کے لیے اسکین کریں |
+| `audit.action.payment_verified` | QR payment checked | QR ادائیگی چیک ہوئی |
+| `audit.action.card_settlement_recorded` | Card machine total entered | کارڈ مشین کا ٹوٹل درج ہوا |
+| `billing.card_rule` | Code: 6 letters or digits | کوڈ: 6 حروف یا ہندسے |
+| `billing.qr_mode_name` | QR / wallet method | QR / والیٹ طریقہ |
+| `billing.qr_wallet` | App | ایپ |
+| `billing.qr_on` | {name} on | {name} آن |
+| `billing.qr_add` | Add {name} (QR / wallet) | {name} شامل کریں (QR / والیٹ) |
+| `billing.qr_save_first` | Save first, then add its QR image | پہلے محفوظ کریں، پھر اس کی QR تصویر لگائیں |
+| `billing.qr_image` | QR image | QR تصویر |
+| `billing.qr_none` | No QR image yet | ابھی کوئی QR تصویر نہیں |
+| `billing.qr_upload` | Upload the QR image of {name} | {name} کی QR تصویر اپ لوڈ کریں |
+| `billing.qr_remove` | Remove QR image | QR تصویر ہٹائیں |
+| `billing.card_machines` | Card machines | کارڈ مشینیں |
+| `billing.card_machines_help` | The counter card machines. None listed = one "Card machine". | کاؤنٹر کی کارڈ مشینیں۔ کوئی نہ ہو تو ایک "کارڈ مشین"۔ |
+| `billing.card_machine_name` | Machine name | مشین کا نام |
+| `billing.card_machine_add` | Add card machine | کارڈ مشین شامل کریں |
+| `billing.field.qr_modes` | QR / wallet methods | QR / والیٹ طریقے |
+| `billing.field.machines` | Card machines | کارڈ مشینیں |
+
+## Lane A1 round 2 — card settlement blocks the day close, "Not received" (05 v1.0.41 DB-28)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.DAY_CLOSE_BLOCKED.card_settlement_missing` | {count} card machines have no total entered — enter them first | {count} کارڈ مشینوں کا ٹوٹل درج نہیں — پہلے درج کریں |
+| `errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one` | 1 card machine has no total entered — enter it first | 1 کارڈ مشین کا ٹوٹل درج نہیں — پہلے درج کریں |
+| `billing.card_settlement.note_required` | Write why the card total is different | لکھیں کہ کارڈ کا ٹوٹل کیوں مختلف ہے |
+| `billing.report.credit_reason.payment_not_received` | Payment not received | ادائیگی نہیں ملی |
+
+Each lane appends its own section. Urdu texts are drafts until reviewed.
+
+## Lane A2 — tax rule (05 v1.0.41 DB-2, 01a v2.13 BD-1)
+
+| Key | English | Urdu draft |
+|-----|---------|------------|
+| `errors.PAYMENT_MODE_TAX_NOT_SET` | This payment type has no tax rate yet — ask the owner to set it, or pick another | اس ادائیگی کے طریقے کا ٹیکس ریٹ ابھی نہیں لگا — مالک سے لگوائیں، یا کوئی اور طریقہ چنیں |
+| `billing.mode_tax_rate` | Tax rate % | ٹیکس ریٹ % |
+| `billing.mode_tax_rate_unset` | Set the tax rate — this payment type cannot take payments until it has one. | ٹیکس ریٹ لگائیں — اس کے بغیر یہ طریقہ ادائیگی نہیں لے سکتا۔ |
+| `billing.err.tax_rate` | Type a percent from 0 to 100, like 16 or 5.5. | 0 سے 100 تک فیصد لکھیں، جیسے 16 یا 5.5۔ |
+| `billing.field.tax_rates` | Tax rate of a payment type | ادائیگی کے طریقے کا ٹیکس ریٹ |
+
+Each lane appends its own section. Urdu texts are drafts in `apps/client/src/i18n/ur.ts` until a reviewer confirms them.
+
+## Lane D1 (05 v1.0.41 DB-6, DB-7, DB-15, DB-22)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `audit.action.service_charge` | Service charge on / off | سروس چارج آن / آف |
+| `billing.service_default` | Dine-in bills start with | ڈائن اِن بل کی شروعات |
+| `billing.service_default_off` | No service charge (cashier adds it) | سروس چارج نہیں (کیشیئر لگائے گا) |
+| `billing.service_default_on` | Service charge on | سروس چارج لگا ہوا |
+| `billing.service_default_help` | The cashier can add or remove the charge on a dine-in bill with one tap. | کیشیئر ایک ٹیپ سے ڈائن اِن بل پر سروس چارج لگا یا ہٹا سکتا ہے۔ |
+| `alert.details.discount_of_total` | Rs {amount} off Rs {total} ({percent}%) | Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%) |
+| `errors.VALIDATION_FAILED.not_dine_in` | Service charge is only for dine-in bills. | سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔ |
+
+## Lane D2 — return / refund from a closed bill (05 v1.0.41 DB-12, DB-22)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `audit.action.bill_items_returned` | Items returned from a paid bill | ادا شدہ بل سے اشیاء واپس |
+| `errors.RETURN_PENDING` | A manager is already asked about a return on this bill | اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے |
+| `errors.RETURN_UNITS_EXCEEDED` | Only {units} of this item can be returned | اس آئٹم کے صرف {units} واپس ہو سکتے ہیں |
+| `errors.INVOICE_NOT_RETURNABLE.credited` | This bill was already credited — there is nothing to return | اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں |
+| `errors.INVOICE_NOT_RETURNABLE.bill_open` | This bill is not paid yet — change the items on the bill instead | یہ بل ابھی ادا نہیں ہوا — بل پر ہی آئٹم بدلیں |
+| `errors.INVOICE_NOT_RETURNABLE.nothing_left` | Everything on this bill was already returned | اس بل کی ہر چیز پہلے ہی واپس ہو چکی ہے |
+| `errors.RETURN_REFUNDED` | The money for this return was already given back | اس واپسی کے پیسے پہلے ہی واپس دیے جا چکے ہیں |
+| `errors.RETURN_NOT_FOUND` | This return can't be found — go back to the bill | یہ واپسی نہیں ملی — بل پر واپس جائیں |
+| `alert.return_items.name` | Return items | اشیاء واپسی |
+| `alert.return_items.card` | Return · {identifier} · give back {amount} · {reason} | واپسی · {identifier} · {amount} واپس · {reason} |
+| `alert.return_items.lock` | {table} · Return items · {requester} | {table} · اشیاء واپسی · {requester} |
+| `billing.return_reason.cold` | Cold | ٹھنڈا |
+| `billing.return_reason.wrong_item` | Wrong item | غلط آئٹم |
+| `billing.return_reason.quality` | Quality | معیار |
+| `billing.return_reason.late` | Late | دیر سے |
+| `billing.return_reason.other` | Other | دیگر |
+
+Draft Urdu for the cash-desk backend lanes' new user-visible strings. Each lane appends its own section. The English
+is in `apps/client/src/i18n/en.ts`, the draft in `apps/client/src/i18n/ur.ts`; a native reader checks each line.
+
+## Lane B — lookup (bills-today, desk queue, scan-to-open, phone key)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `errors.BILL_CODE_NOT_FOUND` | No bill for this code — scan again or search | اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں |
+| `billing.precheck.void_pending` | Void waiting for approval | ووئڈ منظوری کا انتظار |
+| `billing.precheck.weight_pending` | Weight needed | وزن درکار |
+| `billing.precheck.tax_unresolved` | Tax not set — ask the owner | ٹیکس مقرر نہیں — مالک سے پوچھیں |
+| `billing.precheck.mode_tax_not_set` | Cash tax rate not set — ask the owner | نقد کا ٹیکس ریٹ مقرر نہیں — مالک سے پوچھیں |
+| `billing.precheck.fiscal_not_ready` | Tax office link not ready — ask the owner | ٹیکس دفتر سے رابطہ تیار نہیں — مالک سے پوچھیں |
+| `billing.phone_last4` | •••• {last4} | •••• {last4} |
+
+Each lane appends its own section. Drafts are in `apps/client/src/i18n/ur.ts`; the owner's reviewer confirms or corrects them.
+
+## Lane C — drawer (DB-9, DB-10, DB-18, DB-20; 01a BD-3)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `billing.petty.kind_drop` | Cash to safe | سیف میں نقد |
+| `billing.drop.title` | Cash to safe | سیف میں نقد |
+| `billing.drop.bag_no` | Bag no. | بیگ نمبر |
+| `billing.drop.prompt` | Drawer is full — drop cash to the safe | دراز بھر گیا ہے — کیش ڈراپ کریں |
+| `billing.drop.waiting` | Sent — waiting for a manager to confirm the drop | بھیج دیا — مینیجر کی تصدیق کا انتظار ہے |
+| `billing.shift.cash_to_safe` | Cash to safe | سیف میں نقد |
+| `billing.shift.drawer_held_by` | This drawer is in {name}'s shift | یہ دراز {name} کی شفٹ میں ہے |
+| `billing.count.by_notes` | Count by notes | نوٹ گن کر |
+| `billing.count.note_value` | Rs {value} | Rs {value} |
+| `billing.count.coins` | Coins | سکے |
+| `billing.advances.left_today` | {left} left today of {cap} | آج {cap} میں سے {left} باقی |
+| `errors.VALIDATION_FAILED.counted_minor` | The notes don't add up to the amount typed — count again | نوٹوں کا جوڑ لکھی ہوئی رقم سے مختلف ہے — دوبارہ گنیں |
+| `billing.drawer_drop` | Drawer limit for a cash drop | کیش ڈراپ کے لیے دراز کی حد |
+| `billing.drawer_drop_help` | Above this the cashier is asked to drop cash to the safe. Leave blank for Rs 100,000. Every drop needs a manager. | اس سے زیادہ ہونے پر کیشیئر سے سیف میں نقد رکھنے کو کہا جاتا ہے۔ خالی چھوڑیں تو Rs 100,000۔ ہر ڈراپ کے لیے مینیجر کی منظوری چاہیے۔ |
+
+## Lane C — round 2 (DB-31)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `alert.petty_cash.reason.drop` | Cash to safe | سیف میں نقد |
+
+Urdu drafts added by the 05 desk-build lanes (owner 2026-11-29 DESK-BUILD). Each lane appends its own heading; a native
+reader checks each draft before the pilot.
+
+## Lane E — slips (03c v1.0.17 SL-2)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `printers.top_margin_help` | Blank paper above the first line? Turn on the printer's top-margin reduction (auto back-feed) once in its setup tool. Epson: memory switch 'paper reduction: upper margin'. The test print shows what is left. | پہلی لائن سے اوپر خالی کاغذ؟ پرنٹر کے سیٹ اپ ٹول میں ایک بار ٹاپ مارجن کم کرنے (آٹو بیک فیڈ) کی سیٹنگ آن کریں۔ Epson: memory switch "paper reduction: upper margin"۔ ٹیسٹ پرنٹ دکھاتا ہے کتنا بچا۔ |

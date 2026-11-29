@@ -1,0 +1,378 @@
+// ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5, DB-20 (owner 2026-11-29 DESK-BUILD; R1 – R3): the cash-desk money reads.
+// - `GET /queries/payment-modes` (DB-1; `take-payment`, any grant; 0 statements — branch-config memory): the active modes
+//   by `sort_order` with their wallet, effective reference pattern, tax rate (DB-2's field, read when present) and QR.
+//   Reply `data: { modes: [rows], card_machines: [{ machine_id, name }] }` (lane decision: the spec row names only the
+//   mode rows; the DB-5 picker needs the active machines and the staff transport's query() returns `data` only).
+// - `GET /queries/to-verify?business_date?&state=…` (DB-4; `close-shift-for-others` allowed = every row, else
+//   `take-payment` = the caller's own shifts' rows; default today and `unverified`; F §6.3 cursor, limit ≤ 100):
+//   2 statements — the page (1) and the key bills' root orders for the identifier (1).
+// - `GET /queries/card-settlement?business_date?` (DB-5; `close-shift-for-others` allowed): 1 statement (≤ 2).
+// - shared with the shift view (DB-20) and the X / Z (DB-4, DB-5): `unverifiedOfShift` (1 statement) and `deskReport`
+//   (the day's unverified list + card settlement in 1 statement).
+// "Unverified" in a count = a live `static_qr` `in` (verify_state set) with no answer or a `flagged` one.
+import { DomainError, type ReportCardSettlement, type ReportUnverified } from '@pos/domain';
+import type { BillingSettings, BranchConfig } from '@pos/events';
+import type Database from 'better-sqlite3';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { StaffDirectory } from '../../auth/staff-directory.js';
+import { tableLabel } from '../../kds/details.js';
+import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { cardMachinesOf, effectivePattern } from '../commands/payment-desk.js';
+import { hubBilling } from '../defaults.js';
+
+type Mode = BillingSettings['payment_modes'][number];
+
+// ------------------------------------------------------------------------------------------------ payment-modes
+
+export interface PaymentModeView {
+  mode_id: string;
+  name: string;
+  kind: Mode['kind'];
+  payment_class: Mode['payment_class'];
+  wallet: NonNullable<Mode['wallet']> | null;
+  reference_required: boolean;
+  /** DB-3: the effective pattern (the mode's, else the card default, else null) */
+  reference_pattern: string | null;
+  /** DB-2: the mode's rate (lane A2's field); null = not set */
+  tax_rate_bp: number | null;
+  tax_set: boolean;
+  qr: { url: string; sha256: string } | null;
+}
+
+/** DB-1: the QR image of an active mode, from the snapshot's `billing` key (absent = none). */
+export function qrImageOf(config: BranchConfig, mode_id: string): { sha256: string; content_type: string; data_base64: string } | null {
+  return config.billing?.payment_modes.find((m) => m.mode_id === mode_id && m.is_active)?.qr_image ?? null;
+}
+
+export const paymentQrUrl = (mode_id: string, sha256: string): string => `/assets/payment-qr/${encodeURIComponent(mode_id)}?v=${sha256.slice(0, 12)}`;
+
+/** DB-1: 0 statements. */
+export function paymentModes(config: BranchConfig): { modes: PaymentModeView[]; card_machines: Array<{ machine_id: string; name: string }> } {
+  const settings = hubBilling(config).settings;
+  const modes = settings.payment_modes
+    .filter((m) => m.is_active)
+    .sort((a, b) => a.sort_order - b.sort_order || (a.mode_id < b.mode_id ? -1 : a.mode_id > b.mode_id ? 1 : 0))
+    .map((m): PaymentModeView => {
+      const rate = (m as { tax_rate_bp?: number }).tax_rate_bp;
+      const qr = qrImageOf(config, m.mode_id);
+      return {
+        mode_id: m.mode_id,
+        name: m.name,
+        kind: m.kind,
+        payment_class: m.payment_class,
+        wallet: m.wallet ?? null,
+        reference_required: m.reference_required,
+        reference_pattern: effectivePattern(m),
+        tax_rate_bp: rate ?? null,
+        tax_set: rate !== undefined,
+        qr: qr === null ? null : { url: paymentQrUrl(m.mode_id, qr.sha256), sha256: qr.sha256 },
+      };
+    });
+  const card_machines = cardMachinesOf(settings).filter((x) => x.is_active).map((x) => ({ machine_id: x.machine_id, name: x.name }));
+  return { modes, card_machines };
+}
+
+function requireTakePayment(directory: StaffDirectory, staffId: string | null): void {
+  const grant = staffId === null ? 'not_granted' : directory.resolve(staffId, 'take-payment').grant;
+  if (grant !== 'allowed' && grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant });
+}
+
+const isManager = (directory: StaffDirectory, staffId: string | null): boolean =>
+  staffId !== null && directory.resolve(staffId, 'close-shift-for-others').grant === 'allowed';
+
+// ------------------------------------------------------------------------------------------------ to-verify
+
+export const TO_VERIFY_STATES = ['unverified', 'flagged', 'verified', 'all'] as const;
+const BusinessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const ToVerifyQuery = z
+  .object({
+    business_date: BusinessDate.optional(),
+    state: z.enum(TO_VERIFY_STATES).optional(),
+    cursor: z.string().optional(),
+    limit: z.coerce.number().int().optional(),
+  })
+  .strict();
+
+export interface ToVerifyRow {
+  payment_id: string;
+  bill_id: string;
+  identifier: string;
+  mode_id: string;
+  mode_name: string;
+  wallet: NonNullable<Mode['wallet']> | null;
+  amount_minor: number;
+  /** the hub-only reference text (H1-20: never in an event; shown to the verifier) */
+  reference: string | null;
+  taken_by_name: string | null;
+  recorded_at: number;
+  state: 'unverified' | 'flagged' | 'verified';
+  by_name: string | null;
+  at: number | null;
+}
+
+// 1. The page: the day's live static QR `in` payments in `state`, oldest first, after the cursor; the bill's scope,
+// its seating's table and its key; the reference; the answer.
+const TO_VERIFY = `
+SELECT bp.payment_id, bp.bill_id, bp.mode_id, bp.amount_minor, bp.taken_by_staff_id, bp.added_at,
+       r.reference, pv.outcome, pv.by_staff_id, pv.at,
+       b.scope, b.table_key, st.primary_table_id
+  FROM bill_payments bp
+  JOIN shifts s ON s.shift_id = bp.shift_id
+  JOIN bills b ON b.bill_id = bp.bill_id
+  LEFT JOIN seatings st ON st.seating_id = b.seating_id
+  LEFT JOIN payment_references r ON r.payment_id = bp.payment_id
+  LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
+ WHERE bp.verify_state IS NOT NULL AND bp.removed_at IS NULL AND s.business_date = @day
+   AND (@own IS NULL OR s.staff_id = @own)
+   AND (@state = 'all' OR (@state = 'unverified' AND pv.outcome IS NULL) OR pv.outcome = @state)
+   AND (@after_at IS NULL OR bp.added_at > @after_at OR (bp.added_at = @after_at AND bp.payment_id > @after_id))
+ ORDER BY bp.added_at, bp.payment_id
+ LIMIT @limit`;
+interface ToVerifySqlRow {
+  payment_id: string;
+  bill_id: string;
+  mode_id: string;
+  amount_minor: number;
+  taken_by_staff_id: string;
+  added_at: number;
+  reference: string | null;
+  outcome: 'verified' | 'flagged' | null;
+  by_staff_id: string | null;
+  at: number | null;
+  scope: 'seating' | 'key';
+  table_key: string | null;
+  primary_table_id: string | null;
+}
+
+// 2. The root order (earliest placed) of each key bill on the page: token / date / plate for the identifier (§6.2).
+const ROOTS = `
+SELECT k.value AS bill_key,
+       (SELECT json_object('order_type', o.order_type, 'token', o.token, 'business_date', o.business_date,
+               'car_number', o.car_number, 'car_type', o.car_type)
+          FROM orders o WHERE o.bill_key = k.value ORDER BY o.placed_at, o.order_id LIMIT 1) AS root
+  FROM json_each(?) k`;
+
+const ToVerifyCursor = z.object({ a: z.number().int(), p: z.string() }).strict();
+
+function decodeCursor(cursor: string | null): { a: number; p: string } | null {
+  if (cursor === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    parsed = null;
+  }
+  const r = ToVerifyCursor.safeParse(parsed);
+  if (!r.success) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'cursor', message: 'cursor is not valid' }] });
+  return r.data;
+}
+
+/** DB-4: the To verify list. 2 statements (0 when refused or with no business day). */
+export function toVerify(ctx: QueryCtx, q: z.infer<typeof ToVerifyQuery>): { data: { payments: ToVerifyRow[] }; meta: { next_cursor: string | null } } {
+  const staffId = ctx.session?.staff_id ?? null;
+  const manager = isManager(ctx.directory, staffId);
+  if (!manager) requireTakePayment(ctx.directory, staffId);
+  if (ctx.page.limit > 100) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'limit', message: 'limit must be at most 100' }] });
+  const after = decodeCursor(ctx.page.cursor);
+  const day = q.business_date ?? ctx.state.business_day?.business_date ?? null;
+  if (day === null || ctx.branchConfig === null) return { data: { payments: [] }, meta: { next_cursor: null } };
+  const rows = ctx.db.prepare(TO_VERIFY).all({
+    day,
+    own: manager ? null : staffId,
+    state: q.state ?? 'unverified',
+    after_at: after?.a ?? null,
+    after_id: after?.p ?? null,
+    limit: ctx.page.limit + 1,
+  }) as ToVerifySqlRow[]; // 1
+  const page = rows.slice(0, ctx.page.limit);
+  const keys = [...new Set(page.filter((r) => r.scope === 'key' && r.table_key !== null).map((r) => r.table_key as string))];
+  const roots = new Map(
+    keys.length === 0
+      ? []
+      : (ctx.db.prepare(ROOTS).all(JSON.stringify(keys)) as Array<{ bill_key: string; root: string | null }>).map((r) => [r.bill_key, r.root === null ? null : (JSON.parse(r.root) as RootFacts)]),
+  ); // 2
+  const config = ctx.branchConfig;
+  const modes = new Map(hubBilling(config).settings.payment_modes.map((m) => [m.mode_id, m]));
+  const tables = new Map(config.floors.flatMap((f) => f.tables).map((t) => [t.table_id, t.name]));
+  const today = ctx.state.business_day?.business_date ?? null;
+  const nameOf = (id: string | null) => (id === null ? null : (ctx.directory.get(id)?.display_name ?? null));
+  const payments = page.map((r): ToVerifyRow => {
+    const mode = modes.get(r.mode_id);
+    return {
+      payment_id: r.payment_id,
+      bill_id: r.bill_id,
+      identifier: identifier(r, tables, r.table_key === null ? null : (roots.get(r.table_key) ?? null), today),
+      mode_id: r.mode_id,
+      mode_name: mode?.name ?? r.mode_id,
+      wallet: mode?.wallet ?? null,
+      amount_minor: r.amount_minor,
+      reference: r.reference,
+      taken_by_name: nameOf(r.taken_by_staff_id),
+      recorded_at: r.added_at,
+      state: r.outcome ?? 'unverified',
+      by_name: nameOf(r.by_staff_id),
+      at: r.at,
+    };
+  });
+  const last = page.at(-1);
+  const next_cursor = rows.length > ctx.page.limit && last !== undefined ? Buffer.from(JSON.stringify({ a: last.added_at, p: last.payment_id })).toString('base64url') : null;
+  return { data: { payments }, meta: { next_cursor } };
+}
+
+interface RootFacts {
+  order_type: string;
+  token: number | null;
+  business_date: string | null;
+  car_number: string | null;
+  car_type: string | null;
+}
+
+/** §6.2's identifier: the table, `#token` (+ date when not today) or `PARKING <plate> <TYPE>`. 0 statements. */
+function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root: RootFacts | null, today: string | null): string {
+  if (r.scope === 'seating') {
+    const t = r.primary_table_id ?? '';
+    return tableLabel(tables.get(t) ?? t).slice(0, 40);
+  }
+  if (root === null) return '';
+  if (root.order_type === 'parking') return `PARKING ${root.car_number ?? ''} ${(root.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);
+  return (root.business_date === today ? `#${root.token ?? 0}` : `#${root.token ?? 0} ${root.business_date ?? ''}`).slice(0, 40);
+}
+
+// ------------------------------------------------------------------------------------------------ unverified counts
+
+const LIVE_UNVERIFIED = `bp.verify_state IS NOT NULL AND bp.removed_at IS NULL AND (pv.outcome IS NULL OR pv.outcome = 'flagged')`;
+
+const SHIFT_UNVERIFIED = `
+SELECT COUNT(*) AS count, COALESCE(SUM(bp.amount_minor), 0) AS amount_minor
+  FROM bill_payments bp LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
+ WHERE bp.shift_id = ? AND ${LIVE_UNVERIFIED}`;
+
+/** DB-4 / DB-20: the shift's live unverified + flagged static QR payments. 1 statement. */
+export function unverifiedOfShift(db: Database.Database, shift_id: string): { count: number; amount_minor: number } {
+  return db.prepare(SHIFT_UNVERIFIED).get(shift_id) as { count: number; amount_minor: number };
+}
+
+// ------------------------------------------------------------------------------------------------ card settlement
+
+/** DB-5: the payments of the day session (R-85: a date may hold two; `opened_at` null = every shift of the date). */
+const DAY_SHIFT = `s.business_date = @day AND (@opened_at IS NULL OR s.opened_at >= @opened_at)`;
+
+const CARD_TOTALS = `
+SELECT COALESCE(bp.card_machine_id, @fallback) AS machine_id,
+       SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp.amount_minor END) AS pos_total_minor
+  FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id
+ WHERE bp.removed_at IS NULL AND bp.mode_id IN (SELECT value FROM json_each(@card_modes)) AND ${DAY_SHIFT}
+ GROUP BY 1`;
+
+export interface CardDay {
+  day: string;
+  opened_at: number | null;
+}
+
+function cardParams(settings: BillingSettings, d: CardDay) {
+  const machines = cardMachinesOf(settings);
+  return {
+    day: d.day,
+    opened_at: d.opened_at,
+    card_modes: JSON.stringify(settings.payment_modes.filter((m) => m.kind === 'card').map((m) => m.mode_id)),
+    // a card payment recorded before 0030 names no machine: it is the branch's first active machine's
+    fallback: (machines.find((m) => m.is_active) ?? machines[0])?.machine_id ?? null,
+  };
+}
+
+/** DB-5: Σ net card-kind payments of the day on one machine. 1 statement. */
+export function posCardTotal(db: Database.Database, settings: BillingSettings, d: CardDay, machine_id: string): number {
+  const rows = db.prepare(CARD_TOTALS).all(cardParams(settings, d)) as Array<{ machine_id: string | null; pos_total_minor: number }>;
+  return rows.find((r) => r.machine_id === machine_id)?.pos_total_minor ?? 0;
+}
+
+// The day's unverified list (src 'unv') + the card totals per machine (src 'pos') + the typed settlements (src 'set'),
+// one statement for the X / Z and the card-settlement query.
+const DESK_DAY = `
+SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id AS c, bp.amount_minor AS n, COALESCE(pv.outcome, 'unverified') AS d
+  FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
+ WHERE ${LIVE_UNVERIFIED} AND ${DAY_SHIFT}
+UNION ALL
+SELECT 'pos', machine_id, NULL, NULL, pos_total_minor, NULL FROM (${CARD_TOTALS})
+UNION ALL
+SELECT 'set', machine_id, NULL, NULL, machine_total_minor, NULL FROM card_settlements WHERE business_date = @day`;
+interface DeskDayRow {
+  src: 'unv' | 'pos' | 'set';
+  a: string | null;
+  b: string | null;
+  c: string | null;
+  n: number;
+  d: 'unverified' | 'flagged' | null;
+}
+
+/** DB-4 / DB-5: the X / Z blocks of one day session. 1 statement. */
+export function deskReport(db: Database.Database, config: BranchConfig, d: CardDay): { unverified: ReportUnverified; card_settlement: ReportCardSettlement[] } {
+  const settings = hubBilling(config).settings;
+  const rows = db.prepare(DESK_DAY).all(cardParams(settings, d)) as DeskDayRow[]; // 1
+  const modeName = new Map(settings.payment_modes.map((m) => [m.mode_id, m.name]));
+  const entries = rows
+    .filter((r) => r.src === 'unv')
+    .map((r) => ({ payment_id: r.a!, mode_name: modeName.get(r.b!) ?? r.b!, amount_minor: r.n, taken_by_staff_id: r.c!, state: r.d === 'flagged' ? ('flagged' as const) : ('unverified' as const) }))
+    .sort((x, y) => (x.payment_id < y.payment_id ? -1 : x.payment_id > y.payment_id ? 1 : 0));
+  return {
+    unverified: { count: entries.length, amount_minor: entries.reduce((s, e) => s + e.amount_minor, 0), entries },
+    card_settlement: cardSettlementRows(settings, rows),
+  };
+}
+
+/**
+ * Every active machine (when the branch takes cards), and any machine with payments or a settlement; "Not entered" =
+ * machine total null.
+ */
+function cardSettlementRows(settings: BillingSettings, rows: readonly DeskDayRow[]): ReportCardSettlement[] {
+  const pos = new Map(rows.filter((r) => r.src === 'pos' && r.a !== null).map((r) => [r.a!, r.n]));
+  const typed = new Map(rows.filter((r) => r.src === 'set').map((r) => [r.a!, r.n]));
+  // a branch with no active card mode lists only a machine that has payments or a settlement
+  const takesCards = settings.payment_modes.some((m) => m.kind === 'card' && m.is_active);
+  return cardMachinesOf(settings)
+    .filter((m) => (m.is_active && takesCards) || pos.has(m.machine_id) || typed.has(m.machine_id))
+    .map((m) => {
+      const pos_total_minor = pos.get(m.machine_id) ?? 0;
+      const machine_total_minor = typed.get(m.machine_id) ?? null;
+      const difference_minor = machine_total_minor === null ? null : machine_total_minor - pos_total_minor;
+      return { machine_id: m.machine_id, name: m.name, pos_total_minor, machine_total_minor, difference_minor, flagged: difference_minor !== null && difference_minor !== 0 };
+    });
+}
+
+export const CardSettlementQuery = z.object({ business_date: BusinessDate.optional() }).strict();
+
+/** DB-5 `GET /queries/card-settlement`: `close-shift-for-others` (allowed). 1 statement (0 when refused). */
+export function cardSettlement(ctx: QueryCtx, q: z.infer<typeof CardSettlementQuery>): ReportCardSettlement[] {
+  const staffId = ctx.session?.staff_id ?? null;
+  if (!isManager(ctx.directory, staffId)) throw new DomainError('PERMISSION_DENIED', { permission: 'close-shift-for-others' });
+  const open = ctx.state.business_day;
+  const day = q.business_date ?? open?.business_date ?? null;
+  if (day === null || ctx.branchConfig === null) return [];
+  const opened_at = open !== null && open.business_date === day ? open.opened_at : null;
+  return deskReport(ctx.db, ctx.branchConfig, { day, opened_at }).card_settlement;
+}
+
+// ------------------------------------------------------------------------------------------------ registration
+
+export function registerDeskMoneyQueries(app: FastifyInstance): void {
+  const registry = queryRegistry(app);
+  registry.register(
+    defineQuery({
+      resource: 'payment-modes',
+      sessionKind: 'device',
+      session: 'required',
+      querySchema: z.object({}).strict(),
+      handle(ctx) {
+        requireTakePayment(ctx.directory, ctx.session?.staff_id ?? null);
+        if (ctx.branchConfig === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
+        return { data: paymentModes(ctx.branchConfig) };
+      },
+    }),
+  );
+  registry.register(defineQuery({ resource: 'to-verify', sessionKind: 'device', session: 'required', querySchema: ToVerifyQuery, handle: (ctx, q) => toVerify(ctx, q) }));
+  registry.register(
+    defineQuery({ resource: 'card-settlement', sessionKind: 'device', session: 'required', querySchema: CardSettlementQuery, handle: (ctx, q) => ({ data: cardSettlement(ctx, q) }) }),
+  );
+}
+

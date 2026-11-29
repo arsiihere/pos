@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page, type WebSocketRoute } 
 import { escapeRe, menuTile, railEntry, rushOff, shiftOpen, signInOn, takeawayTab, type Lang } from './02b-support';
 import { adminCommand } from './03b-support';
 import { t1Held, t1Items, t1Key } from './t1-fixture';
-import { apiSession, capture, closeAll, hub, hubAdvance, hubNow, passCard, passTablet, runId, LANGS, queueEntry, screen, t1Hub, tr } from './t1-support';
+import { apiSession, type ApiSession, capture, closeAll, hub, hubAdvance, hubNow, passCard, passTablet, runId, LANGS, queueEntry, screen, t1Hub, tr } from './t1-support';
 
 // L-E2E-T1 rows #26 / #27 — the owner's dry-run checklist, day close, on a hub of its own (playwright.dayclose.config.ts:
 // the e2e global setup without the other flows' orders, so the day can close). The Owner at the cashier kiosk:
@@ -26,6 +26,19 @@ interface OrderEvent {
 }
 
 /** Opens the token's entry whose drawer offers Take payment (the Due one of same-token entries). */
+/**
+ * ⚠️ 05 v1.0.41 DB-28: the card settlement blocks the day close — every active card machine's total is entered first
+ * (the T1 branch has a card mode; the POS total itself, so no difference and no note).
+ */
+async function settleCards(api: ApiSession): Promise<void> {
+  const rows = await api.query<Array<{ machine_id: string; pos_total_minor: number; machine_total_minor: number | null }>>('card-settlement');
+  for (const r of rows) {
+    if (r.machine_total_minor !== null) continue;
+    const typed = await api.command('RecordCardSettlement', { machine_id: r.machine_id, machine_total_minor: Math.max(0, r.pos_total_minor) });
+    expect(typed.status, JSON.stringify(typed.body.error)).toBe(200);
+  }
+}
+
 async function openDue(page: Page, lang: Lang, token: string): Promise<void> {
   const pay = page.locator('section.tk-drawer').getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'v.pay'))}`) });
   // the order placed a moment ago reaches the queue by its live frame: look again until its entry is there
@@ -100,6 +113,8 @@ for (const lang of LANGS) {
       const shift_id = shift.shift?.shift_id ?? shift.shift_id!;
       const closed = await api.command('CloseShift', { shift_id, skip_count: true, note: 'e2e dry run: count skipped' });
       expect(closed.status, JSON.stringify(closed.body.error)).toBe(200);
+      // ⚠️ 05 v1.0.41 DB-28 (lead answer 4): every active card machine has its typed total before the day closes
+      await settleCards(api);
       await page.evaluate(() => (window.location.hash = '#/day-close'));
       await page.getByRole('button', { name: tr(lang, 'billing.dayclose.close') }).click();
       await expect(page.getByText(tr(lang, 'billing.dayclose.done')).first()).toBeVisible({ timeout: 20_000 });
@@ -182,6 +197,7 @@ for (const lang of LANGS) {
       const unbilled = open.filter((o) => o.bill?.state !== 'paid').map((o) => o.order_id);
       if (unbilled.length > 0) expect((await api.command('CarryOverOrders', { order_ids: unbilled, reason_code: 'customer_will_pay_later' })).status).toBe(200);
       if (shift_id !== undefined) await api.command('CloseShift', { shift_id, skip_count: true, note: 'e2e: count skipped' });
+      await settleCards(api);
       const closed = await api.command('CloseBusinessDay', {});
       expect(closed.status, JSON.stringify(closed.body.error)).toBe(200);
       // the next calendar day: a new business date; the paid pickup is still open with its from_date (DC-2)
@@ -270,7 +286,8 @@ for (const lang of LANGS)
         const open = (await api.query<{ orders: Array<{ order_id: string; token: number | null; business_date: string; bill: { state: string } | null }> }>('open-orders?order_type=all')).orders;
         const unbilled = open.filter((o) => o.bill?.state !== 'paid').map((o) => o.order_id);
         if (unbilled.length > 0) expect((await api.command('CarryOverOrders', { order_ids: unbilled, reason_code: 'customer_will_pay_later' })).status).toBe(200);
-        const closed = await api.command('CloseBusinessDay', {});
+        await settleCards(api);
+      const closed = await api.command('CloseBusinessDay', {});
         expect(closed.status, JSON.stringify(closed.body.error)).toBe(200);
         expect(closed.body.data?.result).toMatchObject({ changed: true });
         const carried = open.find((o) => o.order_id === carried_id)!;

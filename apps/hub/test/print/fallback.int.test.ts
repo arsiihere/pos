@@ -159,7 +159,7 @@ describe('[03c §3.4] paper fallback (c17)', () => {
     const t = scripted();
     const w = worker(t, fb);
     w.pass();
-    expect(t.sends[0]).toContain('1 x Naan');
+    expect(t.sends[0]).toContain('1 x NAAN');
     t.settle(OK);
     await turns();
     expect(hub.deps.db.prepare('SELECT sent_printer_id FROM print_jobs WHERE job_id = ?').pluck().get(a)).toBe('PR1');
