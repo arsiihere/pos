@@ -317,8 +317,10 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
       has_reference: false,
       taken_by_staff_id: STAFF.cashier,
       shift_id: a.shift_id,
+      tax_rate_bp: 1_600, // ⚠️ 05 v1.0.41 DB-27: the mode's rate, frozen on the payment
     });
-    expect(dues(r1)).toEqual({ balance_minor: 126_800, card_due_minor: 126_800, cash_due_minor: 126_800, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 0, change_due_minor: 70_000 });
+    // ⚠️ 05 v1.0.41 DB-2 (3): the card due is pro rata — (1 − 4,300 / 5,568) × 5,040 = 1,147.76 → 1,148.00 (was 1,268.00)
+    expect(dues(r1)).toEqual({ balance_minor: 126_800, card_due_minor: 114_800, cash_due_minor: 126_800, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 0, change_due_minor: 70_000 });
 
     // a cash amount above cash_due → refused with that due
     const over = await addPayment(b.who, { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 126_801 });
@@ -355,18 +357,28 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
     const card = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 50_000 });
     expect(card.status, JSON.stringify(card.error)).toBe(200);
     expect(added(card)).toMatchObject({ payment_class: 'digital', tendered_minor: null, change_minor: null });
-    // now digital: total 1,323.00, balance 823.00; cash due at 16 % = 1,462.00 − 500.00
-    expect(dues(card)).toEqual({ balance_minor: 82_300, card_due_minor: 82_300, cash_due_minor: 96_200, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 0, change_due_minor: 0 });
+    // now digital: total 1,323.00, balance 823.00; ⚠️ 05 v1.0.41 DB-2 (3): the cash due is the unpaid fraction of the
+    // cash total — (1 − 500 / 1,323) × 1,462.00 = 909.47 → 909.00 (was 1,462.00 − 500.00 at higher_rate)
+    expect(dues(card)).toEqual({ balance_minor: 82_300, card_due_minor: 82_300, cash_due_minor: 90_900, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 0, change_due_minor: 0 });
     expect(card.result!['totals']).toMatchObject({ as_paid: { total_minor: 132_300, taxes: [{ payment_class: 'digital', rate_bp: 500, tax_minor: 6_300 }] } });
 
-    const tooMuch = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 96_201 });
-    expect(tooMuch.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 96_200 } });
+    const tooMuch = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 90_901 });
+    expect(tooMuch.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 90_900 } });
 
-    // 962.00 > the 823.00 balance, ≤ cash due: accepted; the split is mixed → cash rates on the whole (higher_rate)
-    const cash = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 96_200, tendered_minor: 100_000 });
+    // 909.00 > the 823.00 balance, ≤ cash due: accepted; the split is mixed → each part at its own rate (DB-2 (3) pro rata)
+    const cash = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 90_900, tendered_minor: 100_000 });
     expect(cash.status, JSON.stringify(cash.error)).toBe(200);
-    expect(dues(cash)).toEqual({ balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 40, change_due_minor: 3_800 });
-    expect(cash.result!['totals']).toMatchObject({ as_paid: { total_minor: 146_200, rounding_minor: 40, taxes: [{ payment_class: 'cash', rate_bp: 1_600, tax_minor: 20_160 }] } });
+    expect(dues(cash)).toEqual({ balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: -21, change_due_minor: 9_100 });
+    expect(cash.result!['totals']).toMatchObject({
+      as_paid: {
+        total_minor: 140_900,
+        rounding_minor: -21,
+        taxes: [
+          { payment_class: 'cash', rate_bp: 1_600, base_minor: 78_366, tax_minor: 12_539 },
+          { payment_class: 'digital', rate_bp: 500, base_minor: 47_634, tax_minor: 2_382 },
+        ],
+      },
+    });
 
     // H17-1: a paid split takes no further in, whatever the mode
     for (const mode_id of ['cash', 'card']) {
@@ -374,8 +386,8 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
       expect(more.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 0 } });
     }
     const v = await view(a.who, ref);
-    expect(v.splits[0]).toMatchObject({ balance_minor: 0, totals: { as_paid: { total_minor: 146_200 } } });
-    expect(shiftRow(a.shift_id)).toBe(96_200);
+    expect(v.splits[0]).toMatchObject({ balance_minor: 0, totals: { as_paid: { total_minor: 140_900 } } });
+    expect(shiftRow(a.shift_id)).toBe(90_900);
   });
 
   it('[05 #22] a card above card_due → PAYMENT_EXCEEDS_BALANCE; reference required → PAYMENT_REFERENCE_REQUIRED', async () => {
@@ -1139,10 +1151,10 @@ describe('[05 #23] property: payments, change and shifts', () => {
         const paid = live.reduce((x, p) => x + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
         expect(s.balance_minor).toBe(s.totals.as_paid.total_minor - paid);
         if (s.balance_minor === 0) expect(paid).toBe(s.totals.as_paid.total_minor);
-        // the dues for the next step: from the bill view's two class totals (B ≤ 0 → nothing due, H17-1)
-        const hasCash = live.some((p) => p.payment_class === 'cash' && p.direction === 'in');
-        cashDue = s.balance_minor <= 0 ? 0 : Math.max(0, s.totals.cash.total_minor - paid);
-        cardDue = s.balance_minor <= 0 ? 0 : Math.max(0, (hasCash ? s.totals.cash.total_minor : s.totals.digital.total_minor) - paid);
+        // the dues for the next step: ⚠️ 05 v1.0.41 DB-2 (4) the bill view's per-mode dues (B ≤ 0 → nothing due, H17-1)
+        const modeDue = (mode_id: string) => s.dues_by_mode.find((d) => d.mode_id === mode_id)?.due_minor ?? 0;
+        cashDue = modeDue('cash');
+        cardDue = modeDue('card');
       }
     } catch (e) {
       console.error(`[05 #23] failing seed ${seed}`);

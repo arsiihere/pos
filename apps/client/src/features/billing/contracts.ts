@@ -42,9 +42,25 @@ export interface Totals {
   subtotal_minor: number;
   discount_minor: number;
   service_charge_minor: number;
-  taxes: Array<{ tax_profile_id: string; tax_code: string; label: string; payment_class: 'cash' | 'digital'; rate_bp: number; base_minor: number; tax_minor: number; rate_ref: string | null }>;
+  /** ⚠️ 05 v1.0.41 DB-2 (3): one row per (profile, tax, rate group); a mixed split's rows name their group's `mode_ids` */
+  taxes: Array<{ tax_profile_id: string; tax_code: string; label: string; payment_class: 'cash' | 'digital'; rate_bp: number; base_minor: number; tax_minor: number; rate_ref: string | null; mode_ids?: string[] }>;
   rounding_minor: number;
   total_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-2 (4): one payment mode's due and refund due on a split (`AddPayment.expected_due_minor`). */
+export interface ModeDue {
+  mode_id: string;
+  due_minor: number;
+  refund_due_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-2 (4): the open part's due at one active mode; `tax_rate_bp` / `total_minor` null = no rate set. */
+export interface TotalByMode {
+  mode_id: string;
+  class: 'cash' | 'digital';
+  tax_rate_bp: number | null;
+  total_minor: number | null;
 }
 
 export interface BillViewPayment {
@@ -72,6 +88,8 @@ export interface BillViewSplit {
   balance_minor: number;
   /** ⚠️ 05 v1.0.37 §6.1 (QA-R2, R2-1): the split's four dues as the hub computes them (0 on a closed split); absent on an older hub */
   dues?: SplitDues;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode with a rate (the hub computes them; pro rata on a mixed split); absent on an older hub */
+  dues_by_mode?: ModeDue[];
   /** 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
   invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
 }
@@ -114,6 +132,8 @@ export interface BillView {
   service_charge: { rate_bp: number; removed: boolean };
   discount: BillDiscount | null;
   totals_default: Totals;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode, the open part's due at that mode (the desk shows only these); absent on an older hub */
+  totals_by_mode?: TotalByMode[];
   open_requests: Array<{ kind: string; alert_id: string }>;
   prints: BillPrint[];
   /** §6.1 / R-29: one entry per §3.3 rule that would refuse a close now, pinned `reason`, the §9 error's `details` */
@@ -187,8 +207,17 @@ export interface AddPaymentResult {
   cash_due_minor: number;
   card_refund_due_minor: number;
   cash_refund_due_minor: number;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): the split's dues per mode after this payment; absent on an older hub */
+  dues_by_mode?: ModeDue[];
   rounding_minor: number;
   change_due_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-2 (4): the due `AddPayment` holds a payment on `mode_id` to (`expected_due_minor`); null = not listed. */
+export function modeDueOf(split: Pick<BillViewSplit, 'dues_by_mode'>, mode_id: string, direction: 'in' | 'out'): number | null {
+  const d = split.dues_by_mode?.find((x) => x.mode_id === mode_id);
+  if (d === undefined) return null;
+  return direction === 'in' ? d.due_minor : d.refund_due_minor;
 }
 
 /** §3.5 (7) the four due fields of a split (from the latest `AddPayment` result, or derived where the view allows). */

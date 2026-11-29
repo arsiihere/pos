@@ -16,6 +16,8 @@ import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { append, appendOrder, FX, openDay, openSeating } from '../kds/fixtures';
+import { BILLING_EVENT_TYPES } from '../../src/billing/projections/billing';
+import { INVOICE_TAXES_MIGRATION, undoInvoiceTaxes0033 } from '../db/invoice-taxes-0033';
 
 // 02b v1.0.25 §5 (R1, R3, R4, R9; run 2 R2-M-6; run 3 R3-M-1, R3-M-8; verify V-04; plan B1-2), test 65: hub migration
 // 0029_orders_takeaway adds the eight takeaway / approval columns, the group tracking cutoff and three indexes, and
@@ -66,6 +68,7 @@ function someOrders(hub: TestHub): { pickup: string; plain: string; pickupAt: nu
 
 /** Back to a pre-0029 hub: the columns and indexes gone, 0029 not applied. */
 function toPre0029(db: Database.Database): void {
+  undoInvoiceTaxes0033(db); // ⚠️ 05 v1.0.41 DB-26: 0033 runs after it (undone first)
   dropBillingDesk0030(db); // ⚠️ 05 v1.0.41 DB-23: 0030 runs after it
   db.exec(NEW_INDEXES.map((i) => `DROP INDEX ${i};`).join(' '));
   for (const c of NEW_ORDER_COLUMNS) db.exec(`ALTER TABLE orders DROP COLUMN ${c}`);
@@ -142,7 +145,7 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     toPre0029(copy);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql']) // ⚠️ 05 v1.0.41 DB-23: + 0030;
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), 'forward-only checkpoints kept').toBe(maxSeq);
     copy.close();
@@ -155,7 +158,8 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     expect(lineRows(db)).toEqual(liveLines);
     const countOf = (types: readonly string[]) => db.prepare('SELECT COUNT(*) FROM events WHERE event_type IN (SELECT value FROM json_each(?))').pluck().get(JSON.stringify(types)) as number;
     const started = db.prepare("SELECT payload FROM events WHERE event_type = 'HubStarted' ORDER BY seq DESC LIMIT 1").pluck().get() as string;
-    expect((JSON.parse(started) as { events_replayed: number }).events_replayed, 'only orders replays').toBe(countOf(ORDERS_EVENT_TYPES));
+    // ⚠️ 05 v1.0.41 DB-26: 0030 (re-applied after 0029 here) deletes the billing checkpoint too, so billing replays as well
+    expect((JSON.parse(started) as { events_replayed: number }).events_replayed, 'only orders and billing replay').toBe(countOf(ORDERS_EVENT_TYPES) + countOf(BILLING_EVENT_TYPES));
   });
 });
 

@@ -508,7 +508,7 @@ describe('[05 v1.0.41 DB-1; 01a v2.13 BD-2] payment mode QR image', () => {
     app.inject({ method: 'PUT', url: qrUrl(branchId, modeId), headers: auth(t), payload: body as object });
   const withWallet = async (t: Tenant) => {
     const b = await current(t);
-    const ep = { mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 2, authority_codes: [], wallet: 'easypaisa' } as const;
+    const ep = { mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr' as const, payment_class: 'digital' as const, reference_required: true, is_active: true, sort_order: 2, authority_codes: [], wallet: 'easypaisa' as const };
     const res = await put(t, bodyOf(b, { payment_modes: [...b.payment_modes, ep] }));
     expect(res.statusCode, res.body).toBe(200);
   };

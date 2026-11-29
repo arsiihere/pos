@@ -5,6 +5,7 @@ import { allocateDealMinor, childQuantity, lineTotalMinor } from '@pos/domain';
 import { checkOrderable, dayDraws, openDayStartMs, planOrder, reserveStock, type EngineState, type ProposedLine, type ProposedOrder } from '@pos/engine';
 import { isStockTracked, type BranchConfig, type ConfigItem, type EventDraft, type ItemAddedPayload, type PosEvent } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
+import { hubBilling } from '../../src/billing/defaults';
 import type { WriterTx } from '../../src/engine-host/writer';
 import { branchConfig, runBranchConfigHooks, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
@@ -134,8 +135,23 @@ const draft = (stream_type: EventDraft['stream_type'], stream_id: string, event_
  * Applies `menu` (default fixtureMenu()) as a config apply does (hooks in the writer, then the swap: EngineConfigApplied),
  * sets each `stock` entry with StockSet, and opens the business day with OpenBusinessDay's BusinessDayOpened.
  */
+/**
+ * ⚠️ 05 v1.0.41 DB-2 / DB-24: a payment mode with no `tax_rate_bp` takes no payment, so the fixture branch gets one
+ * on every mode that has none — its class's old rate (the first tax profile's seq-1 row for that class), so every
+ * existing number is unchanged (DB-2 (2)). A branch on the built-in defaults gets them as a snapshot `billing` key
+ * (the same document, profiles and rules `hubBilling` builds). A mode that already says its rate keeps it.
+ */
+export function withModeTaxRates(config: BranchConfig): BranchConfig {
+  const hb = hubBilling(config);
+  const seq1 = hb.tax_profiles[0]?.taxes.find((t) => t.seq === 1);
+  const rateOf = (cls: 'cash' | 'digital'): number =>
+    [...(seq1?.rates ?? [])].filter((r) => r.payment_class === cls).sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1))[0]?.rate_bp ?? 0;
+  const billing = config.billing ?? { ...hb.settings, jurisdiction: hb.jurisdiction, tax_profiles: hb.tax_profiles.map((p) => ({ tax_class_id: p.tax_profile_id, taxes: p.taxes.map((x) => ({ ...x, rates: [...x.rates] })) })) };
+  return { ...config, billing: { ...billing, payment_modes: billing.payment_modes.map((m) => (m.tax_rate_bp !== undefined ? m : { ...m, tax_rate_bp: rateOf(m.payment_class) })) } };
+}
+
 export function openDay(hub: TestHub, o: { menu?: BranchConfig; stock?: Record<string, number> } = {}): { business_date: string; opened_at: number } {
-  const menu = o.menu ?? fixtureMenu();
+  const menu = withModeTaxRates(o.menu ?? fixtureMenu());
   hub.deps.writer.run((tx) => runBranchConfigHooks(branchConfig(), menu, tx));
   swapBranchConfig({ config: menu, snapshotHash: 'f'.repeat(64), configVersion: menu.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
   const now = hub.clock.branchNow();

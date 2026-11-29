@@ -127,7 +127,8 @@ describe('Pakistan regression (05 #11, v0.6.2 §6.31)', () => {
     expect(s.cash_due_minor).toBe(662_400);
   });
 
-  it('[05 #11] PK-PB all card: 5 % → 5,996.00 closes; mixed card 3,000 + cash 3,624 → 6,624.00', () => {
+  // ⚠️ 05 v1.0.41 DB-2 (3): the mixed case is re-stated for pro rata (was higher_rate: cash 3,624 → 6,624.00)
+  it('[05 #11] PK-PB all card: 5 % → 5,996.00 closes; mixed card 3,000 + cash 3,310 → 6,310.00 (pro rata)', () => {
     const allCard = only(bill({ payments: [card(599_600)] }));
     expect(allCard.payment_class).toBe('digital');
     expect(money(allCard.totals.as_paid)).toEqual(PK_REGRESSION.pk_pb.digital);
@@ -380,18 +381,25 @@ describe('tax arithmetic (05 #11, #11b, #12, #13, #13b, #14)', () => {
 });
 
 describe('payment class, dues and refunds (05 #15 compute half, #20b)', () => {
-  it('[05 #15 compute half] higher_rate: card 3,000 + cash 3,624 on Rs 5,710 → 16 % on the whole → 6,624.00, any payment order', () => {
-    for (const pays of [[card(300_000), cash(362_400)], [cash(362_400), card(300_000)]]) {
+  // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata (was higher_rate: 16 % on the whole → 6,624.00)
+  it('[05 #15 compute half] pro rata: card 3,000 + cash 3,310 on Rs 5,710 → each part at its own rate → 6,310.00, any payment order', () => {
+    for (const pays of [[card(300_000), cash(331_000)], [cash(331_000), card(300_000)]]) {
       const s = only(bill({ payments: pays }));
       expect(s.payment_class).toBe('cash');
-      expect(s.mixed_rule).toBe('higher_rate');
-      expect(s.totals.as_paid.taxes[0]).toMatchObject({ payment_class: 'cash', rate_bp: 1600, tax_minor: 91_360 });
-      expect(s.totals.as_paid.total_minor).toBe(662_400);
+      // w_cash = 3,310 / 6,624, w_card = 3,000 / 5,996: the net 5,710 apportioned 2,853.19 / 2,856.81
+      expect(s.totals.as_paid.taxes.map((t) => [t.payment_class, t.rate_bp, t.base_minor, t.tax_minor])).toEqual([
+        ['cash', 1600, 285_319, 45_651],
+        ['digital', 500, 285_681, 14_284],
+      ]);
+      expect(s.totals.as_paid.exact_total_minor).toBe(630_935);
+      expect(s.totals.as_paid.rounding_minor).toBe(65);
+      expect(s.totals.as_paid.total_minor).toBe(631_000);
       expect(s.balance_minor).toBe(0);
     }
   });
 
-  it('[05 #15 compute half] unpaid: card_due 5,996.00, cash_due 6,624.00; after card 3,000: cash due 3,624.00, card due 2,996.00', () => {
+  // ⚠️ 05 v1.0.41 DB-2 (3): the cross-class dues are re-stated for pro rata (were 3,624.00 / 3,000.00 at higher_rate)
+  it('[05 #15 compute half] unpaid: card_due 5,996.00, cash_due 6,624.00; after card 3,000: cash due 3,310.00, card due 2,996.00', () => {
     expect(dues(only(bill()))).toEqual({
       balance_minor: 662_400,
       card_due_minor: 599_600,
@@ -401,11 +409,13 @@ describe('payment class, dues and refunds (05 #15 compute half, #20b)', () => {
     });
     const afterCard = only(bill({ payments: [card(300_000)] }));
     expect(afterCard.payment_class).toBe('digital');
-    expect(afterCard.cash_due_minor).toBe(362_400);
+    // (1 − 3,000 / 5,996) × 6,624.00 = 3,309.79 → Rs 1 nearest
+    expect(afterCard.cash_due_minor).toBe(331_000);
     expect(afterCard.card_due_minor).toBe(299_600);
-    // after cash 3,624 first, the card due is at the cash rates (the split is cash)
+    // after cash 3,624 first: (1 − 3,624 / 6,624) × 5,996.00 = 2,715.58 → 2,716.00
     const afterCash = only(bill({ payments: [cash(362_400)] }));
-    expect(afterCash.card_due_minor).toBe(300_000);
+    expect(afterCash.card_due_minor).toBe(271_600);
+    expect(afterCash.cash_due_minor).toBe(300_000);
   });
 
   it('[05 #15 compute half] all card 5 % → 5,996.00; then cash_due 0 (no due while balance ≤ 0); a cash refund on a card bill has no due', () => {
@@ -460,11 +470,11 @@ describe('payment class, dues and refunds (05 #15 compute half, #20b)', () => {
   });
 
   it('[05 #20b] no-change reopen → refund 0, the same tax and total', () => {
-    // the original close: mixed card 3,000 + cash 3,624 (class cash); the reopen carries both payments, no line change
+    // the original close: mixed card 3,000 + cash 3,310 (DB-2 (3) pro rata); the reopen carries both payments, no line change
     const unpaid = only(bill({ payments: [card(300_000)] }));
     const closed = only(bill({ payments: [card(300_000), cash(unpaid.cash_due_minor)] }));
     expect(closed.balance_minor).toBe(0);
-    const reopened = only(bill({ payments: [card(300_000), cash(362_400)] }));
+    const reopened = only(bill({ payments: [card(300_000), cash(331_000)] }));
     expect(reopened.totals.as_paid).toEqual(closed.totals.as_paid);
     expect(dues(reopened)).toEqual({ balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0 });
   });
@@ -482,12 +492,18 @@ describe('payment class, dues and refunds (05 #15 compute half, #20b)', () => {
     expect(mixed.balance_minor).toBe(0);
   });
 
-  it("[05 #20b] mixed card 10.00 + cash 2.00 on 12.02 (cash step 5), reopen to 7.01 → total 7.00 → refund 5.00, card ≤ 10.00, cash ≤ 2.00", () => {
+  // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata (was: total 7.00, refund 5.00)
+  it("[05 #20b] mixed card 10.00 + cash 2.00 on 12.02 (cash step 5), reopen to 7.01 → F − 1 = 0.712 → refund card ≤ 4.99, cash ≤ 2.00", () => {
     const s = only(bill({ rules: cashStepRules(), tax_profiles: [], lines: [line('A', 701, null)], payments: [card(1000), cash(200)] }));
-    expect(s.totals.as_paid.total_minor).toBe(700);
-    expect(s.balance_minor).toBe(-500);
-    expect(s.card_refund_due_minor).toBe(500);
+    // F = 10.00 / 7.01 + 2.00 / 7.00; (F − 1) × 7.01 = 4.9929 → 4.99; (F − 1) × 7.00 = 4.9857 → 4.99 (cash: the step)
+    expect(s.card_refund_due_minor).toBe(499);
     expect(s.cash_refund_due_minor).toBe(200);
+    expect(s.balance_minor).toBe(-499);
+    expect(s.totals.as_paid.total_minor).toBe(701);
+    // card 4.99 back → F' − 1 under one cash step: paid
+    const back = only(bill({ rules: cashStepRules(), tax_profiles: [], lines: [line('A', 701, null)], payments: [card(1000), cash(200), out('digital', 499)] }));
+    expect(back.balance_minor).toBe(0);
+    expect(back.totals.as_paid.total_minor).toBe(701);
   });
 
   it("[05 #20b] 'cash' step 5: an unpaid 13.99 check bill prints 14.00; a 0.02 split closes at 0 with no payment (rounding −0.02)", () => {
@@ -501,28 +517,24 @@ describe('payment class, dues and refunds (05 #15 compute half, #20b)', () => {
     expect(dues(tiny)).toEqual({ balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0 });
   });
 
-  it("[05 #20b] exponent 0, step 5 'up', cash total 12 050 (exact 12 049): card 33 first → cash due 12 015 (rounded down); cash 12 015 + card 2 closes", () => {
+  // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata — the cash due is `rnd_k` of the unpaid fraction (the rule's own
+  // mode, here 'up'), and a due paid as shown closes the split (was: cash due floored to 12 015, then card 2)
+  it("[05 #20b] exponent 0, step 5 'up', cash total 12 050 (exact 12 049): card 33 first → cash due 12 020 (rounded up); cash 12 020 closes", () => {
     const rules = cashStepRules({ currency_exponent: 0, rounding: { step_minor: 5, mode: 'up', applies_to: 'cash' } });
     const lines = [line('A', 12_049, null)];
     expect(only(bill({ rules, tax_profiles: [], lines })).totals.cash.total_minor).toBe(12_050);
     const afterCard = only(bill({ rules, tax_profiles: [], lines, payments: [card(33)] }));
-    expect(afterCard.cash_due_minor).toBe(12_015);
-    const afterBoth = only(bill({ rules, tax_profiles: [], lines, payments: [card(33), cash(12_015)] }));
-    expect(afterBoth.balance_minor).toBe(2);
-    expect(afterBoth.card_due_minor).toBe(2);
-    const closed = only(bill({ rules, tax_profiles: [], lines, payments: [card(33), cash(12_015), card(2)] }));
+    // (1 − 33 / 12 049) × 12 050 = 12 016.997 → up to the step
+    expect(afterCard.cash_due_minor).toBe(12_020);
+    const closed = only(bill({ rules, tax_profiles: [], lines, payments: [card(33), cash(12_020)] }));
+    // overpaid by 3.0 at the cash rate: under one step, the rounding
     expect(closed.balance_minor).toBe(0);
-    // a cash refund due off the step is shown rounded down
-    const refund = only(bill({ rules, tax_profiles: [], lines: [line('A', 12_000, null)], payments: [card(33), cash(12_015), card(2)] }));
-    expect(refund.balance_minor).toBe(-50);
-    expect(refund.cash_refund_due_minor).toBe(50);
-    const offStep = only(bill({ rules, tax_profiles: [], lines: [line('A', 11_998, null)], payments: [card(33), cash(12_015), card(2)] }));
-    expect(offStep.totals.as_paid.total_minor).toBe(12_000);
-    expect(offStep.cash_refund_due_minor).toBe(50);
-    // paid 12 048 (card 33 + cash 12 015), new total 12 000 → owed back 48: cash refund due 45 (step), card up to 33
-    const odd = only(bill({ rules, tax_profiles: [], lines: [line('A', 12_000, null)], payments: [card(33), cash(12_015)] }));
-    expect(odd.balance_minor).toBe(-48);
-    expect(odd.cash_refund_due_minor).toBe(45);
+    expect(closed.totals.as_paid.total_minor).toBe(12_053);
+    expect(closed.totals.as_paid.rounding_minor).toBe(4);
+    // reopen to 12 000: (F − 1) × 12 000 = 53 → a cash refund due off the step is shown rounded down; card up to 33
+    const odd = only(bill({ rules, tax_profiles: [], lines: [line('A', 12_000, null)], payments: [card(33), cash(12_020)] }));
+    expect(odd.balance_minor).toBe(-53);
+    expect(odd.cash_refund_due_minor).toBe(50);
     expect(odd.card_refund_due_minor).toBe(33);
   });
 

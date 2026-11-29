@@ -23,6 +23,7 @@ import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-conf
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { fakeClock } from '../print/fixtures';
+import { withModeTaxRates } from '../orders/fixtures';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { fakeAdapter, type FakeAdapter } from './fiscal/fake-adapter';
 import {
@@ -183,7 +184,7 @@ function menu(billing: SnapshotBilling): BranchConfig {
 /** A new billing document on the applied config (the menu and everything else kept). */
 function reconfigure(o: DocOptions): void {
   const cur = currentConfigEntry()!;
-  swapBranchConfig({ ...cur, config: { ...cur.config, billing: billingDoc(o) } });
+  swapBranchConfig({ ...cur, config: withModeTaxRates({ ...cur.config, billing: billingDoc(o) }) }); // DB-24: modes keep their class rates
 }
 
 const STOCK = { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 };
@@ -608,17 +609,21 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     expect(jobDoc((r.result!['receipt'] as { job_id: string }).job_id).blocks).not.toContainEqual({ drawer: true });
   });
 
-  it('[05 G-27] card + cash on one split: invoice payment_class mixed, taxed at the cash rate (higher_rate)', async () => {
+  // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata (was: the cash rate on the whole, 1,462.00)
+  it('[05 G-27] card + cash on one split: invoice payment_class mixed, each part taxed at its own rate (pro rata)', async () => {
     await start();
     const t = dineInTwoRounds(hub, { prefix: 'M' });
     const ref = { seating_id: t.seating_id };
     await pay(cashier.who, ref, 1, 'card', 50_000);
-    await pay(cashier.who, ref, 1, 'cash', 96_200);
-    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200 });
+    await pay(cashier.who, ref, 1, 'cash', 90_900); // (1 − 500 / 1,323) × 1,462 = 909.47 → 909.00
+    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 140_900 });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     const inv = invoiceOf(r);
-    expect(inv).toMatchObject({ payment_class: 'mixed', total_minor: 146_200 });
-    expect((inv['taxes'] as Array<{ payment_class: string; rate_bp: number }>).map((x) => [x.payment_class, x.rate_bp])).toEqual([['cash', 1_600]]);
+    expect(inv).toMatchObject({ payment_class: 'mixed', total_minor: 140_900 });
+    expect((inv['taxes'] as Array<{ payment_class: string; rate_bp: number; mode_ids?: string[] }>).map((x) => [x.payment_class, x.rate_bp, x.mode_ids])).toEqual([
+      ['cash', 1_600, ['cash']],
+      ['digital', 500, ['card']],
+    ]);
     expect(db().prepare('SELECT payment_class FROM invoices').pluck().get()).toBe('mixed');
   });
 

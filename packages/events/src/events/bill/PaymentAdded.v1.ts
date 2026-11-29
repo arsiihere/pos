@@ -1,7 +1,7 @@
 import { PAYMENT_CLASSES } from '@pos/domain';
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { PositiveMinor, SplitNo } from './parts.js';
+import { PositiveMinor, RateBp, SplitNo } from './parts.js';
 
 // 05 §6.9, §6.29 (stream bill), H1-2, H1-20, B11: `has_reference` only — the reference text is in the hub-only
 // `payment_references`, never here. `tendered_minor` only on a cash `in` (H2-28); `change_minor` = tendered − amount
@@ -25,6 +25,9 @@ export const PaymentAddedPayload = z
     verify_state: z.literal('unverified').optional(),
     // ⚠️ 05 v1.0.41 DB-5 (R3; R29 additive): the counter card machine of a `card`-kind payment; absent on other kinds.
     card_machine_id: z.string().min(1).optional(),
+    /** ⚠️ 05 v1.0.41 DB-27: the mode's `tax_rate_bp` when the payment was taken (R29 additive; absent on older
+     *  payments = the mode's current rate). */
+    tax_rate_bp: RateBp.optional(),
   })
   .strict()
   .refine(

@@ -72,6 +72,9 @@ export const PaymentModeSchema = z.object({
   // ⚠️ 05 v1.0.41 DB-3 / BD-1: a JavaScript regex source the reference must match (anchored by the owner); absent = the
   // `card` default CARD_REFERENCE_PATTERN_DEFAULT on a card mode, else none. Must compile (A-2 below).
   reference_pattern: z.string().min(1).max(60).optional(),
+  // ⚠️ 01a v2.13 BD-1 / 05 v1.0.41 DB-2 (TAX RULE): the mode's tax rate in basis points (R29 additive, stored JSONB);
+  // absent = not set — the hub refuses payments on the mode (PAYMENT_MODE_TAX_NOT_SET).
+  tax_rate_bp: Int.min(0).max(10_000).optional(),
 });
 export type PaymentModeSettings = z.infer<typeof PaymentModeSchema>;
 const PaymentMode = PaymentModeSchema;

@@ -28,6 +28,8 @@ import {
   validationErrors,
   parsePercentBp,
   WALLETS,
+  needsTaxRate,
+  taxRateField,
   type Draft,
   type Wallet,
   type ErrorKey,
@@ -234,6 +236,13 @@ function BillingForm({
       </label>
     );
   };
+  // ⚠️ 01a v2.13 BD-1: a QR mode's index in the saved list (form-state `build`: stored modes keep their place, new ones follow)
+  const qrIndex = (modeId: string): number => {
+    const at = stored.payment_modes.findIndex((m) => m.mode_id === modeId);
+    if (at !== -1) return at;
+    const added = draft.qr_modes.filter((q) => !stored.payment_modes.some((m) => m.mode_id === q.mode_id));
+    return stored.payment_modes.length + added.findIndex((q) => q.mode_id === modeId);
+  };
   const text = (name: string, label: string, value: string, onChange: (v: string) => void, help?: string, mono = false) =>
     field(name, label, <input className={`pos-input${mono ? ' pos-input--mono' : ''}`} name={name} value={value} onChange={(e) => onChange(e.target.value)} />, help);
 
@@ -369,11 +378,13 @@ function BillingForm({
             <p>{t('billing.payment_modes_help')}</p>
           </div>
           <ul>
-            {stored.payment_modes.filter((m) => m.kind !== 'static_qr').map((m) => (
+            {stored.payment_modes.map((m, i) => ({ m, i })).filter(({ m }) => m.kind !== 'static_qr').map(({ m, i }) => (
               <li key={m.mode_id}>
                 {m.name} <span>{m.is_active ? t('billing.mode_active') : t('billing.mode_off')}</span>
                 {/* ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-3): the card code rule, read-only */}
                 {m.kind === 'card' && <span className="pos-field__help"> · {m.reference_pattern === undefined || m.reference_pattern === CARD_CODE_RULE ? t('billing.card_rule') : m.reference_pattern}</span>}
+                {/* ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): the mode's own tax rate; an active mode without one takes no payment */}
+                {text(taxRateField(i), t('billing.mode_tax_rate'), draft.tax_rates[m.mode_id] ?? '', (v) => set({ tax_rates: { ...draft.tax_rates, [m.mode_id]: v } }), needsTaxRate(m, draft.tax_rates[m.mode_id]) ? t('billing.mode_tax_rate_unset') : undefined)}
               </li>
             ))}
           </ul>
@@ -392,6 +403,8 @@ function BillingForm({
                   ))}
                 </select>,
               )}
+              {/* ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): each wallet method has its own tax rate */}
+              {text(taxRateField(qrIndex(q.mode_id)), t('billing.mode_tax_rate'), draft.tax_rates[q.mode_id] ?? '', (v) => set({ tax_rates: { ...draft.tax_rates, [q.mode_id]: v } }), needsTaxRate(q, draft.tax_rates[q.mode_id]) ? t('billing.mode_tax_rate_unset') : undefined)}
               <Switch checked={q.is_active} name={fill(t('billing.qr_on'), { name: q.name })} label={t('billing.mode_active')} onChange={(on) => set({ qr_modes: draft.qr_modes.map((x, j) => (j === i ? { ...x, is_active: on } : x)) })} />
               {stored.payment_modes.some((m) => m.mode_id === q.mode_id) ? <QrImageField api={api} branchId={branchId} modeId={q.mode_id} name={q.name} /> : <span className="pos-field__help">{t('billing.qr_save_first')}</span>}
             </div>

@@ -93,8 +93,8 @@ export function line(order_item_id: string, base_minor: number, tax_profile_id: 
 
 /**
  * Pakistan regression (#11): v0.6.2 §6.31, Table 7, Rs 5,710 of food (one profile, one tax). Values in paisa.
- * v0.6.2's §3.6 worked examples were `pro_rata` cases (declared class shares); `pro_rata` is out of v1.0 (§26), so
- * the regression keeps §6.31 (check bill, all card, `higher_rate` mixed) and the named v1.0 cases built on it.
+ * v0.6.2's §3.6 worked examples were `pro_rata` cases (declared class shares); the regression keeps §6.31 (check
+ * bill, all card) and the named cases built on it; the mixed case is 05 v1.0.41 DB-2 (3) pro rata.
  */
 export const PK_REGRESSION = {
   net_minor: 571_000,
@@ -102,7 +102,9 @@ export const PK_REGRESSION = {
   pk_pb: {
     cash: { tax_minor: 91_360, exact_total_minor: 662_360, rounding_minor: 40, total_minor: 662_400 },
     digital: { tax_minor: 28_550, exact_total_minor: 599_550, rounding_minor: 50, total_minor: 599_600 },
-    mixed_card_then_cash: { card_minor: 300_000, cash_minor: 362_400, total_minor: 662_400 },
+    // ⚠️ 05 v1.0.41 DB-2 (3) pro rata (was higher_rate: cash 3,624 → 6,624.00): after card 3,000 the cash due is
+    // (1 − 3,000 / 5,996) × 6,624.00 = 3,309.79 → 3,310.00
+    mixed_card_then_cash: { card_minor: 300_000, cash_minor: 331_000, total_minor: 631_000 },
   },
   // v0.6.2 adapter `none` (v1.0 seed `PK`): one tax at the tax class rate_bp (1 600) for both classes, Rs 1 rounding.
   pk_rate_bp_1600: {

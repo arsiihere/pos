@@ -17,7 +17,7 @@ import { tableLabel } from '../../kds/details.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { billingAt, type BillDiscountState, type BillOrderType, type BillRounding } from '../commands/ensure-bill.js';
 import type { HubBilling } from '../defaults.js';
-import { BILL_REQUEST_KINDS, openComputeLines, planOf } from './bill.js';
+import { BILL_REQUEST_KINDS, computeModes, openComputeLines, planOf } from './bill.js';
 
 // 02b §3.4 billed_minor per line (the same expression as orders/exports.ts BILLED, which 02b does not export), with the
 // §3.1 base rules on top: a deal part and a return line 0, never below 0. Pinned against the bill view by the tests.
@@ -54,7 +54,7 @@ export const OPEN_SPLIT_COLUMNS = `(SELECT COUNT(*) FROM bill_splits s WHERE s.b
             'plan_lines_json', json((SELECT json_group_array(json_object('order_item_id', pl.order_item_id, 'units', pl.units))
                                   FROM (SELECT order_item_id, units FROM bill_split_lines
                                         WHERE bill_id = s.bill_id AND split_no = s.split_no ORDER BY order_item_id) pl)),
-            'payments', json((SELECT json_group_array(json_object('c', p.payment_class, 'd', p.direction, 'a', p.amount_minor, 't', p.tendered_minor))
+            'payments', json((SELECT json_group_array(json_object('m', p.mode_id, 'c', p.payment_class, 'd', p.direction, 'a', p.amount_minor, 't', p.tendered_minor, 'r', p.tax_rate_bp))
                                 FROM bill_payments p WHERE p.bill_id = s.bill_id AND p.split_no = s.split_no AND p.removed_at IS NULL))))
      FROM (SELECT * FROM bill_splits WHERE bill_id = b.bill_id AND state = 'open' ORDER BY split_no) s) AS open_splits`;
 
@@ -376,7 +376,7 @@ interface OpenSplit {
   split_no: number;
   plan_json: string | null;
   plan_lines_json: Array<{ order_item_id: string; units: number }>;
-  payments: Array<{ c: 'cash' | 'digital'; d: 'in' | 'out'; a: number; t: number | null }>;
+  payments: Array<{ m: string; c: 'cash' | 'digital'; d: 'in' | 'out'; a: number; t: number | null; r?: number | null }>; // ⚠️ 05 v1.0.41 DB-27: r = the payment's rate
 }
 
 /**
@@ -418,7 +418,7 @@ export function openPart(
   const sc = b === null ? { rate_bp: billing.settings.service_charge_bp[x.order_type], removed: false } : { rate_bp: b.sc_bp, removed: b.sc_removed === 1 };
   const open: OpenSplit[] = b === null || b.split_count === 0 ? [{ split_no: 1, plan_json: null, plan_lines_json: [], payments: [] }] : (JSON.parse(b.open_splits) as OpenSplit[]);
   if (open.length === 0) return { total_default_minor: 0, due_minor: 0, open_total_minor: 0, open_paid_minor: 0 };
-  const payments: ComputePayment[] = open.flatMap((s) => s.payments.map((p) => ({ split_no: s.split_no, payment_class: p.c, direction: p.d, amount_minor: p.a, tendered_minor: p.t })));
+  const payments: ComputePayment[] = open.flatMap((s) => s.payments.map((p) => ({ split_no: s.split_no, mode_id: p.m, payment_class: p.c, direction: p.d, amount_minor: p.a, tendered_minor: p.t, tax_rate_bp: p.r ?? null })));
   const result = computeBill({
     business_date,
     rules,
@@ -431,6 +431,7 @@ export function openPart(
       open.map((s) => ({ split_no: s.split_no, plan_json: s.plan_json, plan_lines_json: JSON.stringify(s.plan_lines_json) })),
     ),
     payments,
+    modes: computeModes(billing), // ⚠️ 05 v1.0.41 DB-2: the modes' rates
     closed_rounding_minor: b === null ? 0 : b.closed_rounding,
   });
   const sum = (f: (s: (typeof result.splits)[number]) => number) => result.splits.reduce((a, s) => a + f(s), 0);

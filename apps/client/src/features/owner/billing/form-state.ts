@@ -30,6 +30,8 @@ export interface Draft {
   integration_status: 'integrated' | 'not_integrated';
   default_pos_id: string;
   fiscalize: Record<OrderType, boolean>;
+  /** ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): "Tax rate %" per payment mode, by mode_id; blank = not set */
+  tax_rates: Record<string, string>;
   /** ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-1): the QR / wallet (`static_qr`) modes, edited here; every other mode is kept */
   qr_modes: QrModeDraft[];
   /** ⚠️ 01a v2.13 BD-3 (05 v1.0.41 DB-5): the counter card machines; none = the one default machine */
@@ -118,8 +120,15 @@ export function toDraft(doc: BillingDocument): Draft {
       .filter((m) => m.kind === 'static_qr')
       .map((m) => ({ mode_id: m.mode_id, name: m.name, wallet: m.wallet ?? 'easypaisa', is_active: m.is_active })),
     machines: (doc.card_machines ?? []).map((m) => ({ ...m })),
+    tax_rates: Object.fromEntries(doc.payment_modes.map((m) => [m.mode_id, m.tax_rate_bp === undefined ? '' : percent(m.tax_rate_bp)])),
   };
 }
+
+/** ⚠️ 01a v2.13 BD-1: the input name of a payment mode's tax rate (the cloud's A-2 path). */
+export const taxRateField = (index: number): string => `payment_modes.${index}.tax_rate_bp`;
+/** BD-1: an active mode with no rate takes no payment (05 DB-2 (5)) — the page marks it "Set the tax rate". */
+export const needsTaxRate = (m: { is_active: boolean }, text: string | undefined): boolean => m.is_active && (text ?? '').trim() === '';
+export const TAX_RATE_MAX_BP = 10_000;
 
 // The A-1 (3) service charge: 0 – 30 % in whole basis points (two decimals).
 const PERCENT_RE = /^(\d+)(?:\.(\d{1,2}))?$/;
@@ -150,6 +159,7 @@ export type ErrorKey =
   | 'currency_mismatch'
   | 'profile_missing'
   | 'integration_status'
+  | 'tax_rate'
   | 'invalid';
 
 export type FieldErrors = Record<string, ErrorKey>;
@@ -181,6 +191,7 @@ export function fieldFor(path: string): string | null {
   const direct = FIELD_NAMES.find((name) => path === name || path.startsWith(`${name}.`));
   // ⚠️ 01a v2.13 BD-3: `card_machines.N.<key>` lands on that machine's row
   const machine = /^card_machines\.(\d+)/.exec(path);
+  if (direct === undefined && /^payment_modes\.\d+\.tax_rate_bp$/.test(path)) return path; // BD-1: the mode's rate input
   return direct ?? (machine === null ? null : `card_machines.${machine[1]}`);
 }
 
@@ -234,16 +245,29 @@ export function build(draft: Draft, base: BillingDocument): Built {
   draft.machines.forEach((m, i) => {
     if (m.name.trim() === '') errors[`card_machines.${i}`] = 'invalid';
   });
+  const qrById = new Map(qrModes.map((m) => [m.mode_id, m]));
+  const composed = [
+    ...base.payment_modes.filter((m) => m.kind !== 'static_qr' || qrById.has(m.mode_id)).map((m) => qrById.get(m.mode_id) ?? m),
+    ...qrModes.filter((m) => !base.payment_modes.some((b) => b.mode_id === m.mode_id)),
+  ];
+  // BD-1: a mode's "Tax rate %" (0 – 100, stored as bp); blank leaves the rate not set
+  const payment_modes = composed.map((m, i) => {
+    const rest = { ...m };
+    delete rest.tax_rate_bp;
+    const typed = (draft.tax_rates[m.mode_id] ?? '').trim();
+    if (typed === '') return rest;
+    const bp = parsePercentBp(typed);
+    if (bp === null || bp > TAX_RATE_MAX_BP) {
+      errors[taxRateField(i)] = 'tax_rate';
+      return rest;
+    }
+    return { ...rest, tax_rate_bp: bp };
+  });
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const document = documentOf(base);
   delete document.advance_daily_cap_minor;
   delete document.card_machines;
-  const qrById = new Map(qrModes.map((m) => [m.mode_id, m]));
-  const payment_modes = [
-    ...base.payment_modes.filter((m) => m.kind !== 'static_qr' || qrById.has(m.mode_id)).map((m) => qrById.get(m.mode_id) ?? m),
-    ...qrModes.filter((m) => !base.payment_modes.some((b) => b.mode_id === m.mode_id)),
-  ];
   const machines = draft.machines.map((m) => ({ machine_id: m.machine_id, name: m.name.trim(), is_active: m.is_active }));
   // A registration the page shows is replaced by the typed number (blank removes it); the others stay as loaded.
   const registrations: BillingDocument['receipt']['tax_registrations'] = [];
@@ -262,12 +286,12 @@ export function build(draft: Draft, base: BillingDocument): Built {
     body: {
       ...document,
       jurisdiction_id: draft.jurisdiction_id,
+      payment_modes,
       service_charge_bp: service,
       max_discount_pct: maxDiscount,
       variance_threshold_minor: variance,
       petty_cash_limit_minor: petty,
       ...(advanceCap === undefined ? {} : { advance_daily_cap_minor: advanceCap }),
-      payment_modes,
       ...(machines.length === 0 && base.card_machines === undefined ? {} : { card_machines: machines }),
       open_bill_flag_minutes: openBill,
       receipt: {

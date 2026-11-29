@@ -43,6 +43,7 @@ import {
   type PaymentRow,
   type SplitRow,
   type Totals,
+  computePayment,
 } from '../queries/bill.js';
 import type { HubBilling } from '../defaults.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
@@ -124,7 +125,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
   const byId = new Map<string, LineView>(lines.map((l) => [l.order_item_id, l]));
   const { input } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
   const payments: ComputePayment[] = openSplits.flatMap((s) =>
-    (JSON.parse(s.payments_json) as PaymentRow[]).map((p) => ({ split_no: s.split_no, payment_class: p.payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: p.tendered_minor })),
+    (JSON.parse(s.payments_json) as PaymentRow[]).map((p) => computePayment(s.split_no, p)),
   );
   const result: ComputeBillResult = computeBill({ ...input, plan: planOf(head, openSplits), payments });
 
@@ -152,6 +153,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       lines: input.lines.map((l) => ({ ...l, discount_minor: share.get(l.order_item_id) ?? 0 })),
       service_charge: input.service_charge,
       payments: [],
+      ...(input.modes === undefined ? {} : { modes: input.modes }), // ⚠️ 05 v1.0.41 DB-2: the cash mode's rate
     });
     const charge = spread.service_charge;
     if (charge !== null) {
