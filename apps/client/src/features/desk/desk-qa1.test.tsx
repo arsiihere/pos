@@ -5,6 +5,7 @@ import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
+import { BILL_LIST_FRAMES } from '../billing/frames';
 
 // 05 v1.0.47 QA-20 – QA-29 (desk part): the hostile Chrome QA round 1 findings on the cash desk
 // (docs/reviews/05-desk-qa1.md), each test the report's steps on the PHASE 1 fixture adapter.
@@ -528,5 +529,43 @@ describe('[05 v1.0.47 QA-29, F29] the wallet done screen names the app', () => {
     await flush(10);
     expect($('.dk-done__hero')!.textContent).toBe('Paid · Rs 5,996 · Easypaisa');
     expect($('.dk-facts')!.textContent).toContain('Easypaisa · TID7041');
+  });
+});
+
+describe('[05 v1.0.47 QA-29, F22] a bill that changes while it is open refreshes the amount and the change on screen', () => {
+  it('T7 on cash, Rs 10,000 typed; a manager adds a Rs 500 item on their phone (a bill frame): To pay and the change follow', async () => {
+    let live: (() => void) | null = null;
+    const data = await desk('normal', { subscribeLive: (cb) => ((live = cb), () => undefined) });
+    await open('T7');
+    await press('/');
+    for (const k of '10000') await press(k);
+    expect($('.dk-due .money')!.textContent).toBe('Rs 6,624');
+    expect($('.tk-change .money')!.textContent).toBe('Rs 3,376');
+    data.internals().find({ seating_id: 'seat-T7' })!.lines.push([1, 'Kheer', 500]);
+    act(() => live?.());
+    await flush(10);
+    expect($('.dk-due .money')!.textContent).toBe('Rs 7,204');
+    expect($('.tk-change .money')!.textContent).toBe('Rs 2,796');
+  });
+});
+
+describe('[05 v1.0.47 QA-29, F38] To pay and Paid today follow the hub without a reload', () => {
+  it('a bill reopened on another counter shows up in To pay (a bill frame, or going back to the To pay segment)', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'paid_today' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click($$('.dk-seg button')[1]);
+    await flush(8);
+    expect($$('.dk-list .dk-row .dk-id').map((x) => x.textContent)).toContain('T7');
+    // reopened elsewhere; this desk got no frame (the socket was down a moment)
+    data.internals().find({ seating_id: 'seat-T7' })!.closed = false;
+    m.click($$('.dk-seg button')[0]);
+    await flush(8);
+    expect($$('.dk-row .dk-id').map((x) => x.textContent)).toContain('T7');
+  });
+
+  it('the card-machine frames re-read the lists too (QA-10 CardPaymentStarted / CardPaymentCleared)', () => {
+    expect(BILL_LIST_FRAMES.has('CardPaymentStarted')).toBe(true);
+    expect(BILL_LIST_FRAMES.has('CardPaymentCleared')).toBe(true);
   });
 });

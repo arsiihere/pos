@@ -671,12 +671,19 @@ export function DeskScreen(p: DeskScreenProps) {
     if (changed) await loadRows();
   };
   onLive.current = () => {
+    // ⚠️ 05 v1.0.47 QA-29 (F22): the open bill is read again — To pay, the tiles and the change follow the hub at once
+    if (bill !== null && done === null && !sending) void reread();
     void checkWait();
     void checkDiscounts();
     if (done !== null && done.printed.state === 'ok') void checkReceipt(done.ref);
     if (seg === 'paid') void refreshPaid();
   };
   useEffect(() => {
+    // ⚠️ 05 v1.0.47 QA-29 (F38): the lists also follow the hub every 15 s (a frame lost while the socket was down)
+    if (tick > 0 && tick % 15 === 0 && !offline) {
+      void loadRows();
+      if (seg === 'paid') void refreshPaid();
+    }
     if (flowWait !== null && tick % 5 === 0) void checkWait();
     if (discWait.current.size > 0 && tick % 5 === 0) void checkDiscounts();
   }, [tick]);
@@ -1489,7 +1496,11 @@ export function DeskScreen(p: DeskScreenProps) {
             selAmount={bill !== null && method !== null && done === null && paidRow === null && !split ? fullDue : null}
             takings={takings}
             onPick={(r) => void openBill(refOf(r), rowKey(r))}
-            onSeg={setSeg}
+            onSeg={(x) => {
+              // ⚠️ 05 v1.0.47 QA-29 (F38): each segment reads the hub again when it is shown
+              setSeg(x);
+              if (x === 'pay') void loadRows();
+            }}
             onRetry={() => void loadRows()}
             onSearchFocus={() => undefined}
             onTool={tool}
