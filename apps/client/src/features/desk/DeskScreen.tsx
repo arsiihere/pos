@@ -11,7 +11,9 @@ import { dueAt, groupRows, modeOf, openSplit, referenceOk, searchRows, walletMod
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillRef } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
+import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
 import './styles';
+import './flows/styles';
 
 // 05 v1.0.42 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
 // DeskPayCard, DeskCardBadCode, DeskCardBusy, DeskBlocked, DeskTotalChanged, DeskRush, DeskSearch, DeskSearchPhone,
@@ -49,6 +51,8 @@ export interface DeskScreenProps {
 
 type Done = { method: DeskMethod; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: 'ok' | 'failed'; at: number };
 type Dialog = { kind: 'cashok'; gave: number; due: number; change: number } | { kind: 'declined' } | null;
+/** lane U2: the flow sheet / dialog over the desk */
+type Flow = { kind: 'split' } | null;
 
 const errText = (e: HubError, closedName?: string): ReactNode => {
   if (e.kind === 'api' && e.code === 'BILL_NOT_OPEN' && typeof e.details['closed_by_name'] === 'string')
@@ -91,6 +95,8 @@ export function DeskScreen(p: DeskScreenProps) {
   const [floatAmt, setFloatAmt] = useState<number>(500_000);
   const [floatChip, setFloatChip] = useState<'empty' | 5000 | 10000 | null>(5000);
   const [tick, setTick] = useState(0);
+  const [flow, setFlow] = useState<Flow>(null);
+  const [flowBusy, setFlowBusy] = useState(false);
   const now = p.now();
   void tick;
 
@@ -216,6 +222,36 @@ export function DeskScreen(p: DeskScreenProps) {
     } else data.showPayQr(null);
   };
 
+  // ---- lane U2: the flows (split, discount, more, …)
+  const actOn = (a: 'split' | 'discount' | 'more') => {
+    if (bill === null || offline) return;
+    if (p.flows === undefined) return p.onAct?.(a, bill);
+    if (a === 'split') setFlow({ kind: 'split' });
+  };
+  const doSplit = async (payload: Parameters<FlowsData['setSplits']>[0]) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    const r = await p.flows.setSplits(payload);
+    setFlowBusy(false);
+    if (!r.ok) {
+      setErr(errText(r.error));
+      return;
+    }
+    setFlow(null);
+    resetPay();
+    await reread();
+  };
+  const split = bill !== null && isSplit(bill);
+  const personNo = bill === null ? null : (openSplit(bill)?.split_no ?? null);
+  const splitTop = split && bill !== null ? <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} /> : undefined;
+  const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
+  const splitPaid =
+    split && personNo !== null ? (
+      <>
+        {dt('pay.paid')} · <DtText k="split.person" v={{ n: <Num>{personNo}</Num> }} />
+      </>
+    ) : undefined;
+
   // ---- pay
   const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager].find((r) => rowKey(r) !== selKey) ?? null;
   const pay = async (o: { confirmed?: boolean } = {}) => {
@@ -282,6 +318,23 @@ export function DeskScreen(p: DeskScreenProps) {
       return;
     }
     const c = close.data;
+    // lane U2 (DU-15): a split person paid — the bill stays open; the next person's card is current
+    if (c.bill_state !== 'closed') {
+      resetPay();
+      data.showPayQr(null);
+      if (lane?.key === selKey) setLane(null);
+      void reread();
+      void loadRows();
+      if (add.data.change_due_minor > 0) {
+        setToast(
+          <>
+            <Ico n="cash" /> {dt('pay.change')} <Rs m={add.data.change_due_minor} />
+          </>,
+        );
+        setTimeout(() => setToast(null), 6000);
+      }
+      return;
+    }
     const closedFiscal = 'empty' in c ? null : null;
     setDone({
       method: method!,
@@ -376,7 +429,7 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       case 'split':
       case 'round_off':
-        if (bill !== null) p.onAct?.(a.kind === 'split' ? 'split' : 'discount', bill);
+        if (bill !== null) actOn(a.kind === 'split' ? 'split' : 'discount');
         return;
       case 'print_again':
         if (done !== null && bill?.splits[0]?.invoice) void data.printBillDocument({ doc: 'receipt', ref_id: bill.splits[0].invoice.invoice_id });
@@ -396,9 +449,16 @@ export function DeskScreen(p: DeskScreenProps) {
   // the key clock is the page clock (`now`), the same one a bill's open time is taken from (600 ms lock, D-6)
   const ctxRef = useRef({ phase, openedAt, now: p.now });
   ctxRef.current = { phase, openedAt, now: p.now };
+  const flowRef = useRef<Flow>(flow);
+  flowRef.current = flow;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // lane U2: a flow sheet / dialog owns the keys (its fields type; Esc closes it)
+      if (flowRef.current !== null) {
+        if (e.key === 'Escape') setFlow(null);
+        return;
+      }
       const c = ctxRef.current;
       const out = keys.current.feed(e.key, c.now(), { phase: c.phase, billOpenedAt: c.openedAt });
       if (out.length > 0 || e.key === 'P' || e.key === 'p') e.preventDefault();
@@ -506,7 +566,7 @@ export function DeskScreen(p: DeskScreenProps) {
       />
     );
   } else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger onPick={pickMethod} />;
-  else if (method === null) payCol = <PayPick totals={totals} disabled={offline || shift === 'none'} why={offline ? 'pay.why.offline' : whyKey} whyDanger={offline} onPick={pickMethod} />;
+  else if (method === null) payCol = <PayPick totals={totals} disabled={offline || shift === 'none'} why={offline ? 'pay.why.offline' : whyKey} whyDanger={offline} onPick={pickMethod} top={splitTop} footTop={splitFoot} />;
   else if (method === 'cash')
     payCol = (
       <PayCash
@@ -530,6 +590,9 @@ export function DeskScreen(p: DeskScreenProps) {
         }}
         onPad={onCashPad}
         onPaid={() => void pay()}
+        top={splitTop}
+        footTop={splitFoot}
+        paidLabel={splitPaid}
       />
     );
   else if (method === 'card')
@@ -552,6 +615,10 @@ export function DeskScreen(p: DeskScreenProps) {
           setBill(null);
         }}
         onPaid={() => void pay()}
+        top={splitTop}
+        footTop={splitFoot}
+        paidLabel={splitPaid}
+        split={split}
       />
     );
   else
@@ -580,10 +647,10 @@ export function DeskScreen(p: DeskScreenProps) {
       <IdleCol />
     ) : (
       <BillCol
-        bill={bill}
+        bill={split ? wholeBill(bill) : bill}
         method={method ?? done?.method ?? null}
         methodRate={methodMode?.tax_rate_bp ?? null}
-        methodDue={done !== null ? done.paid : method !== null ? due : null}
+        methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : null}
         rates={rates}
         acts={done === null}
         actsDisabled={offline}
@@ -593,6 +660,10 @@ export function DeskScreen(p: DeskScreenProps) {
           done !== null ? (
             <Chip tone="ok" icon="check">
               <DtText k="done.paid" v={{ n: <Rs m={done.paid} /> }} />
+            </Chip>
+          ) : split && bill.splits.some((x) => x.state === 'closed') ? (
+            <Chip tone="info" icon="split">
+              {dt('desk.badge.partly')}
             </Chip>
           ) : (
             headChip
@@ -618,7 +689,7 @@ export function DeskScreen(p: DeskScreenProps) {
         }
         onAct={(a) => {
           if (a === 'check') void data.printCheckBill({ bill_ref: bill.bill_id !== null ? { bill_id: bill.bill_id } : { seating_id: selKey ?? '' } });
-          else p.onAct?.(a, bill);
+          else actOn(a);
         }}
       />
     );
@@ -664,6 +735,7 @@ export function DeskScreen(p: DeskScreenProps) {
           <DtText k="scan.opened" v={{ n: <Num>{scanFlash}</Num> }} />
         </div>
       )}
+      {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} />}
       {dialog !== null && <div className="tk-scrim" onClick={() => setDialog(null)} />}
       {dialog?.kind === 'cashok' && (
         <div className="tk-dlg dk-dlg--720" role="dialog">

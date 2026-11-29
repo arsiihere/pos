@@ -103,11 +103,12 @@ export function PayShell({ body, foot }: { body: ReactNode; foot: ReactNode }) {
   );
 }
 
-export function PayPick({ totals, disabled, why, whyDanger, onPick }: { totals: MethodTotals; disabled: boolean; why: DeskKey | null; whyDanger?: boolean; onPick: (m: DeskMethod) => void }) {
+export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop }: { totals: MethodTotals; disabled: boolean; why: DeskKey | null; whyDanger?: boolean; onPick: (m: DeskMethod) => void; top?: ReactNode; footTop?: ReactNode }) {
   return (
     <PayShell
       body={
         <>
+          {top}
           <h2 className="dk-q">{dt('pay.how')}</h2>
           <Methods sel={null} totals={totals} disabled={disabled} onPick={onPick} />
           <div className="tk-hint">
@@ -122,6 +123,7 @@ export function PayPick({ totals, disabled, why, whyDanger, onPick }: { totals: 
       }
       foot={
         <>
+          {footTop}
           {why !== null && <Why k={why} danger={whyDanger} />}
           <PaidBtn label={dt('pay.pick_first')} disabled onClick={() => undefined} kbd={false} />
         </>
@@ -157,6 +159,12 @@ export interface CashProps {
   onGave: (minor: number) => void;
   onPad: (k: string) => void;
   onPaid: () => void;
+  /** lane U2: the payments on a bill (MixedPay) / the people of a split (SplitPay) above the panel */
+  top?: ReactNode;
+  /** lane U2: "2 people left · Rs 4,206 · Change split" above Paid (SplitPay) */
+  footTop?: ReactNode;
+  /** lane U2: "Paid · Person 2" */
+  paidLabel?: ReactNode;
 }
 
 export function PayCash(p: CashProps) {
@@ -183,6 +191,7 @@ export function PayCash(p: CashProps) {
       body={
         <>
           {p.err !== null && <Err>{p.err}</Err>}
+          {p.top}
           <Methods sel="cash" totals={p.totals} compact onPick={p.onMethod} />
           <Due due={p.due} />
           <div className="tk-notes">{noteBtns}</div>
@@ -239,11 +248,12 @@ export function PayCash(p: CashProps) {
       }
       foot={
         <>
+          {p.footTop}
           {p.why !== null && <Why k={p.why} danger={p.whyDanger} />}
           {short ? (
             <PaidBtn label={<DtText k="pay.short_btn" v={{ n: <Rs m={p.due - p.gave!} /> }} />} disabled onClick={() => undefined} icon={null} kbd={false} />
           ) : (
-            <PaidBtn label={dt('pay.paid')} disabled={p.why !== null || p.doneDisabled || p.busy || p.gave === null} onClick={p.onPaid} />
+            <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.why !== null || p.doneDisabled || p.busy || p.gave === null} onClick={p.onPaid} />
           )}
         </>
       }
@@ -266,6 +276,12 @@ export interface CardProps {
   onDeclined: () => void;
   onWait: () => void;
   onPaid: () => void;
+  /** lane U2 (SplitPay): the people above, "n people left" above Paid, "Paid · Person n"; the split panel drops the
+   *  To pay row, the lane's line and the code hint as the frame does */
+  top?: ReactNode;
+  footTop?: ReactNode;
+  paidLabel?: ReactNode;
+  split?: boolean;
 }
 
 export function PayCard(p: CardProps) {
@@ -306,15 +322,16 @@ export function PayCard(p: CardProps) {
       body={
         <>
           {p.err !== null && <Err>{p.err}</Err>}
+          {p.top}
           <Methods sel="card" totals={p.totals} compact onPick={p.onMethod} />
-          <Due due={p.due} />
+          {p.split !== true && <Due due={p.due} />}
           <div className="dk-lane dk-lane--on">
             <div className="dk-lane__h">
               <Ico n="card" />
-              {dt('card.on')}
+              {p.split === true ? <span>{dt('card.on')}</span> : dt('card.on')}
               <span className="num">{p.laneTimer}</span>
             </div>
-            <p>{dt('card.on_p')}</p>
+            {p.split !== true && <p>{dt('card.on_p')}</p>}
           </div>
           <div className="dk-fld">
             <label>{dt('card.code')}</label>
@@ -327,20 +344,25 @@ export function PayCard(p: CardProps) {
               </b>
               <span className="cur" />
             </div>
-            <small className="muted dk-x-hint15">
-              {p.codeBad ? dt('card.code_bad').replace('5', String(n)) : dt('card.code_hint')}
-            </small>
+            {(p.split !== true || p.codeBad) && (
+              <small className="muted dk-x-hint15">
+                {p.codeBad ? dt('card.code_bad').replace('5', String(n)) : dt('card.code_hint')}
+              </small>
+            )}
           </div>
           <Pad alpha onKey={p.onPad} />
         </>
       }
       foot={
         <>
-          <button type="button" className="tk-btn tk-btn--lg dk-x-stretch" onClick={p.onDeclined}>
-            <Ico n="x" />
-            {dt('card.failed')}
-          </button>
-          <PaidBtn label={dt('pay.paid')} disabled={p.codeBad || n === 0 || p.sending} onClick={p.onPaid} />
+          {p.footTop}
+          {p.split !== true && (
+            <button type="button" className="tk-btn tk-btn--lg dk-x-stretch" onClick={p.onDeclined}>
+              <Ico n="x" />
+              {dt('card.failed')}
+            </button>
+          )}
+          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.codeBad || n === 0 || p.sending} onClick={p.onPaid} />
         </>
       }
     />
