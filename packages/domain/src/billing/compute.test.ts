@@ -269,9 +269,9 @@ describe('tax arithmetic (05 #11, #11b, #12, #13, #13b, #14)', () => {
       ['LEVY', 1372, 27],
     ]);
     expect(s.totals.digital.exact_total_minor).toBe(1399);
-    expect(s.totals.digital.total_minor).toBe(1399); // card: no rounding under 'cash'
+    expect(s.totals.digital.total_minor).toBe(1400); // ⚠️ 05 v1.0.47 R-Q1: the card total rounds too under 'cash' (was 1399)
     expect(s.cash_due_minor).toBe(1400);
-    expect(s.card_due_minor).toBe(1399);
+    expect(s.card_due_minor).toBe(1400); // ⚠️ 05 v1.0.47 R-Q1 (was 1399)
   });
 
   it('[05 #12] a deal is taxed under its own profile on its whole billed amount; a deal part never; an option child under its own', () => {
@@ -479,12 +479,14 @@ describe('payment class, dues and refunds (05 #15 compute half, #20b)', () => {
     expect(dues(reopened)).toEqual({ balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0 });
   });
 
-  it("[05 #20b] applies_to 'cash' step 5: card-only 12.02 → R 0; card 10.00 + cash 2.00 → R −0.02, total 12.00", () => {
+  // ⚠️ 05 v1.0.47 R-Q1 (F2): re-stated — every method's total is whole steps, card-only too (was R 0, total 12.02)
+  it("[05 #20b] applies_to 'cash' step 5: card-only 12.02 → R −0.02, card due 12.00; card 10.00 + cash 2.00 → R −0.02, total 12.00", () => {
     const rules = cashStepRules();
     const lines = [line('A', 1202, null)];
-    const cardOnly = only(bill({ rules, tax_profiles: [], lines, payments: [card(1202)] }));
-    expect(cardOnly.totals.as_paid.rounding_minor).toBe(0);
-    expect(cardOnly.totals.as_paid.total_minor).toBe(1202);
+    expect(only(bill({ rules, tax_profiles: [], lines })).card_due_minor).toBe(1200);
+    const cardOnly = only(bill({ rules, tax_profiles: [], lines, payments: [card(1200)] }));
+    expect(cardOnly.totals.as_paid.rounding_minor).toBe(-2);
+    expect(cardOnly.totals.as_paid.total_minor).toBe(1200);
     expect(cardOnly.balance_minor).toBe(0);
     const mixed = only(bill({ rules, tax_profiles: [], lines, payments: [card(1000), cash(200)] }));
     expect(mixed.totals.as_paid.rounding_minor).toBe(-2);
@@ -493,17 +495,18 @@ describe('payment class, dues and refunds (05 #15 compute half, #20b)', () => {
   });
 
   // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata (was: total 7.00, refund 5.00)
-  it("[05 #20b] mixed card 10.00 + cash 2.00 on 12.02 (cash step 5), reopen to 7.01 → F − 1 = 0.712 → refund card ≤ 4.99, cash ≤ 2.00", () => {
+  // ⚠️ 05 v1.0.47 R-Q1: re-stated — the card group rounds to the step too (7.01 → 7.00): refund card 5.00 (was 4.99)
+  it("[05 #20b] mixed card 10.00 + cash 2.00 on 12.02 (cash step 5), reopen to 7.01 → both groups 7.00 → refund card ≤ 5.00, cash ≤ 2.00", () => {
     const s = only(bill({ rules: cashStepRules(), tax_profiles: [], lines: [line('A', 701, null)], payments: [card(1000), cash(200)] }));
-    // F = 10.00 / 7.01 + 2.00 / 7.00; (F − 1) × 7.01 = 4.9929 → 4.99; (F − 1) × 7.00 = 4.9857 → 4.99 (cash: the step)
-    expect(s.card_refund_due_minor).toBe(499);
+    // F = 10.00 / 7.00 + 2.00 / 7.00; (F − 1) × 7.00 = 5.00 (both groups rounded to the step)
+    expect(s.card_refund_due_minor).toBe(500);
     expect(s.cash_refund_due_minor).toBe(200);
-    expect(s.balance_minor).toBe(-499);
-    expect(s.totals.as_paid.total_minor).toBe(701);
-    // card 4.99 back → F' − 1 under one cash step: paid
-    const back = only(bill({ rules: cashStepRules(), tax_profiles: [], lines: [line('A', 701, null)], payments: [card(1000), cash(200), out('digital', 499)] }));
+    expect(s.balance_minor).toBe(-500);
+    expect(s.totals.as_paid.total_minor).toBe(700);
+    // card 5.00 back → paid
+    const back = only(bill({ rules: cashStepRules(), tax_profiles: [], lines: [line('A', 701, null)], payments: [card(1000), cash(200), out('digital', 500)] }));
     expect(back.balance_minor).toBe(0);
-    expect(back.totals.as_paid.total_minor).toBe(701);
+    expect(back.totals.as_paid.total_minor).toBe(700);
   });
 
   it("[05 #20b] 'cash' step 5: an unpaid 13.99 check bill prints 14.00; a 0.02 split closes at 0 with no payment (rounding −0.02)", () => {
@@ -1165,13 +1168,14 @@ describe('check bill digital total (05 §6.3, §3.5 (5) / (7), B17; P0.19d, 05-g
     expect(r.totals_default_digital).toEqual(paidByCard.totals.as_paid);
   });
 
-  it('[05 P0.G G-25] frozen rounding rule: applies_to cash → the digital total is not rounded; all → it is', () => {
+  // ⚠️ 05 v1.0.47 R-Q1: re-stated — the digital total rounds under 'cash' too (was: not rounded, 599 553)
+  it('[05 P0.G G-25] frozen rounding rule: the digital total is rounded under applies_to cash and all alike', () => {
     const lines = [line('L1', 571_003, 'restaurant')];
     // cash 16 %: 91 360.48 → 91 360, G 662 363; digital 5 %: 28 550.15 → 28 550, G 599 553; step 5 nearest
     // (the default cashStepRules has applies_to: 'cash')
     const onlyCash = computeBill(bill({ lines, rules: cashStepRules() }));
     expect(money(onlyCash.totals_default)).toEqual({ tax_minor: 91_360, exact_total_minor: 662_363, rounding_minor: 2, total_minor: 662_365 });
-    expect(money(onlyCash.totals_default_digital)).toEqual({ tax_minor: 28_550, exact_total_minor: 599_553, rounding_minor: 0, total_minor: 599_553 });
+    expect(money(onlyCash.totals_default_digital)).toEqual({ tax_minor: 28_550, exact_total_minor: 599_553, rounding_minor: 2, total_minor: 599_555 });
     const all = computeBill(bill({ lines, rules: cashStepRules({ rounding: { step_minor: 5, mode: 'nearest', applies_to: 'all' } }) }));
     expect(money(all.totals_default)).toEqual(money(onlyCash.totals_default));
     expect(money(all.totals_default_digital)).toEqual({ tax_minor: 28_550, exact_total_minor: 599_553, rounding_minor: 2, total_minor: 599_555 });
@@ -1229,8 +1233,12 @@ describe('check bill digital total (05 §6.3, §3.5 (5) / (7), B17; P0.19d, 05-g
       ['digital', 'VAT'],
       ['digital', 'LEVY'],
     ]);
-    expect(r.totals_default_digital.total_minor).not.toBe(r.totals_default.total_minor);
-    expect(r.totals_default_digital.rounding_minor).toBe(0); // applies_to 'cash': the digital total is never rounded
+    // ⚠️ 05 v1.0.47 R-Q1: the digital total rounds under 'cash' too (was: 14.68 unrounded, ≠ the cash 14.70); inclusive
+    // prices give both classes G = 14.68 (the menu amounts), so both round to 14.70
+    expect(r.totals_default_digital.exact_total_minor).toBe(1_468);
+    expect(r.totals_default_digital.total_minor).toBe(1_470);
+    expect(r.totals_default.total_minor).toBe(1_470);
+    expect(r.totals_default_digital.rounding_minor).toBe(2);
   });
 
   it('[05 P0.G G-25] same digital and cash rates → the two totals are equal (the check bill prints one line, §6.3)', () => {

@@ -146,7 +146,7 @@ describe('[05 §6.25 guard] day close refused while shifts are open, a sign-off 
     const opened_at = (hub.deps.db.prepare('SELECT opened_at FROM shifts WHERE shift_id = ?').pluck().get(managerShift) as number);
     expect(r2.error).toEqual({
       code: 'DAY_CLOSE_BLOCKED',
-      details: { reason: 'shift_open', shifts: [{ shift_id: managerShift, staff_name: 'Manager', opened_at, is_drawer: false }], count: 1 },
+      details: { reason: 'shift_open', shifts: [{ shift_id: managerShift, staff_name: 'Manager', opened_at, is_drawer: false, drawer_name: null }], count: 1 }, // ⚠️ 05 v1.0.47 QA-3: + drawer_name
     });
 
     expect((await post(hub, manager, 'count-shift', 'CountShift', { shift_id: managerShift, counted_minor: FLOAT })).status).toBe(200);

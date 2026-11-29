@@ -58,11 +58,12 @@ export function bindDayClose(o: { clock: Clock; warn: WarnLog }): void {
 
 // ------------------------------------------------------------------------------------------------ guard reads
 
-// §3.13 'shift_open': `{ shift_id, staff_name, opened_at, is_drawer }`, oldest first. Names from `staff_names` (never
-// stored with the shift, H16-5). 1 statement.
+// §3.13 'shift_open': `{ shift_id, staff_name, opened_at, is_drawer, drawer_name }`, oldest first. Names from
+// `staff_names` (never stored with the shift, H16-5); ⚠️ 05 v1.0.47 QA-3 (F39): `drawer_name` = the drawer device's own
+// name (null when not a drawer shift). 1 statement.
 const OPEN_SHIFTS = `SELECT s.shift_id, n.display_name AS staff_name, s.opened_at, s.drawer_device_id IS NOT NULL AS is_drawer,
-       COUNT(*) OVER () AS count
-  FROM shifts s LEFT JOIN staff_names n ON n.staff_id = s.staff_id
+       d.device_name AS drawer_name, COUNT(*) OVER () AS count
+  FROM shifts s LEFT JOIN staff_names n ON n.staff_id = s.staff_id LEFT JOIN devices d ON d.device_id = s.drawer_device_id
   WHERE s.state = 'open'
   ORDER BY s.opened_at, s.shift_id
   LIMIT ${DAY_CLOSE_LISTED}`;
@@ -126,6 +127,7 @@ interface ShiftRow {
   staff_name: string | null;
   opened_at: number;
   is_drawer: number;
+  drawer_name: string | null;
   count: number;
 }
 
@@ -204,7 +206,7 @@ export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state
       code: 'DAY_CLOSE_BLOCKED',
       details: {
         reason: 'shift_open',
-        shifts: open.map((r) => ({ shift_id: r.shift_id, staff_name: r.staff_name, opened_at: r.opened_at, is_drawer: r.is_drawer === 1 })),
+        shifts: open.map((r) => ({ shift_id: r.shift_id, staff_name: r.staff_name, opened_at: r.opened_at, is_drawer: r.is_drawer === 1, drawer_name: r.drawer_name })),
         count: open[0]!.count,
       },
     };
