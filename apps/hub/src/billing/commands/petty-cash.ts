@@ -162,6 +162,7 @@ SELECT
   (SELECT kind FROM petty_cash WHERE entry_id = @entry_id) AS kind,
   (SELECT amount_minor FROM petty_cash WHERE entry_id = @entry_id) AS amount_minor,
   (SELECT settled_at FROM petty_cash WHERE entry_id = @entry_id) AS settled_at,
+  (SELECT advance_staff_id FROM petty_cash WHERE entry_id = @entry_id) AS advance_staff_id,
   ${MONEY_SHIFT_COLUMNS},
   (SELECT alert_id FROM alerts WHERE kind = 'petty_settle' AND state = 'open' AND dedupe_key = 'petty_settle:' || @entry_id)
     AS pending_alert_id`;
@@ -170,6 +171,8 @@ interface SettleRow extends MoneyShiftColumns {
   kind: string | null;
   amount_minor: number | null;
   settled_at: number | null;
+  /** ⚠️ 05 v1.0.47 QA-7 (01d DN-8): the advance's holder, the settle request's beneficiary */
+  advance_staff_id: string | null;
   /** ⚠️ 05 v1.0.40 DG-3: the advance's open `petty_settle` request */
   pending_alert_id: string | null;
 }
@@ -371,9 +374,21 @@ function recordPettyCash(
   if (needsRequest) {
     // §3.14, H3-5, R-48: values carry the entry without text; details in AlertDetailsBase keys (H2-6)
     const values: PettyCashValues = { ...entry };
+    // ⚠️ 05 v1.0.47 QA-7 (F31): the advance card names its recipient (`identifier`, the directory's display name,
+    // ≤ 40) and reads `reason: 'advance'` ("Advance · {name} · {amount}")
+    const recipient =
+      entry.advance_staff_id === null
+        ? null
+        : (ctx.directory.get(entry.advance_staff_id)?.display_name ?? null);
     const details: BillRequestDetails = {
       amount: p.amount_minor,
-      reason: p.kind === 'drop' ? 'drop' : (p.category_id as string),
+      reason:
+        p.kind === 'drop'
+          ? 'drop'
+          : p.kind === 'advance'
+            ? 'advance'
+            : (p.category_id as string),
+      ...(recipient === null ? {} : { identifier: recipient.slice(0, 40) }),
     };
     const display: AlertDisplay = {
       kind_label_key: LABELS.lock,
@@ -391,7 +406,11 @@ function recordPettyCash(
       display,
       dedupe_key: `petty:${command_id}`,
       requester_staff_id: staff_id,
-      request: {},
+      // ⚠️ 05 v1.0.47 QA-7 (R-Q5, 01d DN-8): the advance's recipient never answers it
+      request:
+        entry.advance_staff_id === null
+          ? {}
+          : { beneficiary_staff_id: entry.advance_staff_id },
     });
     // The dedupe key is per command_id, and a retransmit is replayed by the pipeline before the handler runs, so a
     // dedupe hit cannot happen here; were it ever to, no second text is written for the open request.
@@ -546,7 +565,11 @@ function settlePettyAdvance(
     display,
     dedupe_key: `petty_settle:${p.entry_id}`,
     requester_staff_id: staff_id,
-    request: {},
+    // ⚠️ 05 v1.0.47 QA-7 (R-Q5, 01d DN-8): the advance's holder never answers its settle
+    request:
+      r.advance_staff_id === null
+        ? {}
+        : { beneficiary_staff_id: r.advance_staff_id },
   });
   return {
     events: raised.events,

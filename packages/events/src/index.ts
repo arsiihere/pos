@@ -49,6 +49,7 @@ export * from './events/alert/AlertRaised.v5.js';
 export * from './events/alert/AlertRaised.v6.js';
 export * from './events/alert/AlertRaised.v7.js'; // 01d v1.3.13 DN-4
 export * from './events/alert/AlertRaised.v8.js'; // 01d v1.3.14 DN-7
+export * from './events/alert/AlertRaised.v9.js'; // 01d v1.3.15 DN-8
 export * from './events/alert/AttemptSent.v1.js';
 export * from './events/alert/EscalationStepped.v1.js';
 export * from './events/alert/StepSkipped.v1.js';

@@ -5,7 +5,7 @@ import {
   type AlertDetails,
   type AlertDisplay,
   type AlertLinkTarget,
-  type AlertRaisedPayloadV8,
+  type AlertRaisedPayloadV9,
   type AlertTarget,
   type EventDraft,
   type PosEvent,
@@ -62,7 +62,7 @@ export interface RaiseInput {
    * requester — whatever the requester's grant: a request raised for a person by another command (VerifyPayment's
    * "Not received" reopen), answered by a different holder.
    */
-  request?: { approver_role_ids?: string[]; receiver_staff_id?: string; holders?: true };
+  request?: { approver_role_ids?: string[]; receiver_staff_id?: string; holders?: true; beneficiary_staff_id?: string };
   /**
    * 01d §3.10 (v1.0 #2, R2): the seat a personal notice is hidden from (`AlertRaised.hidden_from`): the
    * session and device that sent the answer or the PIN. Omitted or null → not hidden. Internal to 01d's
@@ -153,8 +153,18 @@ function listedDeviceConnected(ws: WsHub, staffId: string): boolean {
 /** The downgraded raise's stored right (05a §3.9 rule 1): `named` to this person, or (null) `holders`. Chosen once, at raise. */
 type Downgraded = { named: string | null };
 
-/** §6.1 (5): the request part as stored (`AlertRaised.request`). */
+/**
+ * §6.1 (5): the request part as stored (`AlertRaised.request`). ⚠️ 01d v1.3.15 DN-8 (05 v1.0.47 R-Q5): the input's
+ * `beneficiary_staff_id` (the person the request's money goes to) is stored with the part whatever its right mode;
+ * absent → no key (AlertRaised v9, optional).
+ */
 function requestPart(kind: AlertKind, input: RaiseInput, downgraded: Downgraded | null): AlertRequestPart | null {
+  const part = requestPartOf(kind, input, downgraded);
+  const beneficiary = input.request?.beneficiary_staff_id;
+  return part === null || beneficiary === undefined ? part : { ...part, beneficiary_staff_id: beneficiary };
+}
+
+function requestPartOf(kind: AlertKind, input: RaiseInput, downgraded: Downgraded | null): AlertRequestPart | null {
   const request = kind.request;
   if (request === null) return null;
   const base = { answers: [...request.answers], needs_pin: request.needs_pin };
@@ -198,7 +208,7 @@ interface Pending {
   kind: AlertKind;
   input: RaiseInput;
   row: AlertRow;
-  payload: AlertRaisedPayloadV8;
+  payload: AlertRaisedPayloadV9;
   /** the G1-9d candidate: the kind's first escalation step, for approval kinds */
   escalation: number | null;
 }
@@ -281,7 +291,7 @@ function raiseMany(ctx: AlertCtx, inputs: readonly RaiseInput[]): RaiseResult[] 
     const requester = input.requester_staff_id ?? null;
     const request = requestPart(kind, input, input.request?.holders === true ? null : downgradedFor(kind, requester));
     const valuesOut = values.data as Record<string, unknown>;
-    const payload: AlertRaisedPayloadV8 = {
+    const payload: AlertRaisedPayloadV9 = {
       alert_id,
       kind: kind.kind,
       family: kind.family,
