@@ -198,3 +198,14 @@ Owner rulings "owner 2026-11-29 DESK-BUILD" for the cash-desk **backend** build 
 4. Unverified wallet payments warn, never block, carry to the next day. Card settlement IS a day-close blocker for every active machine; a difference needs a reason, not zero. "Not received" raises the reopen request with reason `payment_not_received` (DB-28).
 5. Golden rule "date and time when they fit" confirmed; goldens fixed on `origin/lane-05-desk/design` @ `9dc3139d` (DB-29).
 6. `VALIDATION_FAILED` is 400; the cash drop is its own event `PettyCashDropped` (DB-30).
+
+**Lead rulings on the integration decisions (2026-11-29 12:25; 05 v1.0.41 DB-32 – DB-36, 01d v1.3.13 DN-6):**
+
+1. Golden 58 mm: the rule is right; the generator is fixed at `682b8b74`; all 30 goldens match exactly (DB-32).
+2. Reopen after a rate change: taken payments keep their frozen rate; new payments after the reopen use the current rate (DB-33).
+3. Refund rate: a refund takes the ORIGINAL payment's frozen rate, never today's; split over several payments, each one's own rate (DB-34).
+4. Invoice-tax key with `rate_bp`: accepted (DB-35).
+5. Settlement blocker only for branches with an active card method: accepted (DB-35).
+6. Optional `holders` flag in `alerts.raise`: accepted, with its 01d row and an alerts-suite test (DB-36, 01d DN-6).
+
+Spec fold (lead, same date): 01b v1.17 = v1.16 + v1.15 QA-R4; 01d v1.3.13 = v1.3.12 + v1.3.11 QA-R4 + DN-4 – DN-6; 02b v1.0.36 = v1.0.35 + v1.0.34 QA-R4 + DO-4, DO-5.
