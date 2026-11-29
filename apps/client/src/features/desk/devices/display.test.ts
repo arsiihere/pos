@@ -46,13 +46,18 @@ describe('[05a v1.0.10 CD-1] the desk → customer display bridge', () => {
     d.close();
   });
 
-  it('a mode without an uploaded image: qr_url null; a mode the desk does not know: nothing sent', () => {
-    const d = createDeskDisplay({ modes: () => [{ ...FIXTURE_MODES[2]!, qr: null }], lang: () => 'en' });
+  // 05a v1.0.10 CD-1 (desk-build's `payQrDisplay`: "a mode with no image builds none"): no `pay_qr` without an image
+  it('a mode without an uploaded image: no pay_qr (a shown QR is cleared to idle); a mode the desk does not know: nothing sent', () => {
+    const d = createDeskDisplay({ modes: () => [FIXTURE_MODES[2]!, { ...FIXTURE_MODES[3]!, qr: null }], lang: () => 'en' });
+    d.payQr({ bill_ref: ref, mode_id: 'jazzcash', amount_minor: 100 });
+    expect(seen).toEqual([]);
     d.payQr({ bill_ref: ref, mode_id: 'easypaisa', amount_minor: 100 });
-    expect((seen[0] as { qr_url: unknown }).qr_url).toBeNull();
-    d.payQr({ bill_ref: ref, mode_id: 'unknown', amount_minor: 100 });
+    expect((seen[0] as { kind: string }).kind).toBe('pay_qr');
+    d.payQr({ bill_ref: ref, mode_id: 'jazzcash', amount_minor: 100 });
     expect(seen).toHaveLength(2);
     expect((seen[1] as { kind: string }).kind).toBe('idle');
+    d.payQr({ bill_ref: ref, mode_id: 'unknown', amount_minor: 100 });
+    expect(seen).toHaveLength(2);
     d.close();
   });
 
