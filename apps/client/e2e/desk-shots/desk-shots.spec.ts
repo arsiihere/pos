@@ -1,10 +1,7 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { test } from '@playwright/test';
 import type { Lang } from '../02b-support';
-import { hub, signInOn } from '../02b-support';
-import { frameQrPng, lunch, Scene, settle, shoot, SHOTS, type LunchOptions } from './desk-scene';
-import type { DeskDemo } from '../shots/demo-setup';
+import { settle } from './desk-scene';
+import { cash, fail500, hubOffline, key, keys, KIOSK, onPayment, openRow, runFrames, T7, token, typed, type Frame } from './desk-run';
 
 // 05-DESK build shots, U1 desk core (05 v1.0.43 DU-1 – DU-14, DU-27; owner proof, never the gate), PHASE 2: every
 // frame drawn by the running client on the REAL api (data/live.ts) of a demo hub of its own whose bills are seeded
@@ -12,95 +9,6 @@ import type { DeskDemo } from '../shots/demo-setup';
 // docs/design/handoff/05-desk/build-shots/<Frame>.png at 1920 × 1080 with the pixel difference against
 // design/screens/<Frame>.png (results-<lang>.json → REPORT.md). Run after the client build:
 //   cd apps/client && TZ=Asia/Karachi npx playwright test -c playwright.desk-shots.config.ts desk-shots.spec --trace off
-
-type Step = (page: Page, s: Scene) => Promise<void>;
-interface Frame {
-  name: string;
-  lunch?: LunchOptions;
-  desk?: DeskDemo & { qr?: boolean };
-  /** set-up after the lunch, before the person signs in */
-  seed?: (s: Scene) => Promise<void>;
-  /** the receipt printer (default on: the Paid screen says it printed) */
-  printer?: boolean;
-  /** the hub socket goes through the test (`hubLink`), so a step can drop it */
-  link?: boolean;
-  steps?: Step;
-}
-
-const key = async (page: Page, k: string) => {
-  await page.keyboard.press(k);
-  await settle(page, 60);
-};
-const keys = async (page: Page, s: string) => {
-  for (const ch of s) await key(page, ch);
-};
-const rowOf = (page: Page, id: string) => page.locator('.dk-row').filter({ has: page.locator('.dk-id', { hasText: new RegExp(`^#?${id.replace(/[+]/g, '\\+')}$`) }) }).first();
-export const openRow = async (page: Page, id: string) => {
-  await rowOf(page, id).click();
-  await settle(page, 750); // past the 600 ms key lock
-};
-const note = (page: Page, label: string) => page.locator('.tk-notes button', { hasText: label }).first().click();
-
-const T7 =
-  (extra?: Step): Step =>
-  async (page, s) => {
-    await openRow(page, 'T7');
-    if (extra) await extra(page, s);
-  };
-const cash =
-  (gave: string, o: { enter?: boolean } = {}): Step =>
-  async (page) => {
-    await key(page, '/');
-    await note(page, gave);
-    if (o.enter) {
-      await key(page, 'Enter');
-      await settle(page, 900);
-    }
-  };
-const typed =
-  (digits: string, o: { enter?: boolean } = {}): Step =>
-  async (page) => {
-    await key(page, '/');
-    await keys(page, digits);
-    if (o.enter) await key(page, 'Enter');
-  };
-const token = (s: Scene, k: string) => String(s.bills[k]!.token);
-
-/** the page's hub sockets, held by the test (Playwright routeWebSocket) so the link can drop */
-const link = { open: [] as Array<{ close(): Promise<void> }>, down: false };
-async function hubLink(ctx: BrowserContext) {
-  link.open = [];
-  link.down = false;
-  await ctx.routeWebSocket(/.*/, (ws) => {
-    if (link.down) return void ws.close();
-    ws.connectToServer();
-    link.open.push(ws);
-  });
-}
-/** the hub goes away: its sockets close, new ones are refused, and the page's requests fail */
-const hubOffline: Step = async (page) => {
-  link.down = true;
-  await page.context().setOffline(true);
-  for (const ws of link.open) await ws.close().catch(() => undefined);
-  await settle(page, 3_000);
-};
-const fail500 = (r: Route) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'INTERNAL', message: 'INTERNAL', details: {} } }) });
-
-/** the desk's AddPayment held while `before` changes the bill on another device (the hub then answers the real refusal) */
-const onPayment =
-  (before: (s: Scene) => Promise<void>): Step =>
-  async (page, s) => {
-    let done = false;
-    await page.route('**/commands/add-payment', async (route) => {
-      if (!done) {
-        done = true;
-        await before(s).catch((e: unknown) => console.warn(`set-up on the payment: ${(e as Error).message.split('\n')[0]}`));
-      }
-      const res = await route.fetch();
-      if (process.env['POS_DESK_DEBUG'] !== undefined) console.log(`add-payment → ${res.status()} ${await res.text()}`);
-      await route.fulfill({ response: res });
-    });
-  };
 
 const FRAMES_EN: Frame[] = [
   { name: 'DeskNoShift', lunch: { shift: false }, steps: T7() },
@@ -181,38 +89,10 @@ const FRAMES_UR: Frame[] = [
   { name: 'DeskPayQRUrdu', desk: { qr: true }, steps: T7(async (p) => (await key(p, '-'), await keys(p, 'TID 7041 3392 18'))) },
 ];
 
-const only = process.env['POS_DESK_FRAMES']?.split(',') ?? null;
-
 for (const lang of ['en', 'ur'] as const satisfies readonly Lang[]) {
   test(`05-DESK U1 build shots (${lang})`, async ({ browser, request }) => {
     test.setTimeout(1_800_000);
-    const results: Record<string, string> = {};
-    const qrPng = await frameQrPng(browser);
-    for (const f of (lang === 'en' ? FRAMES_EN : FRAMES_UR).filter((x) => only === null || only.includes(x.name))) {
-      const s = await Scene.start(request, { ...(f.desk?.dropLimitMinor === undefined ? {} : { dropLimitMinor: f.desk.dropLimitMinor }), ...(f.desk?.qr === true ? { qrPng } : {}) });
-      const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-GB', timezoneId: 'Asia/Karachi' });
-      try {
-        if (f.link === true) await hubLink(ctx);
-        if (f.printer !== false) s.receiptPrinter();
-        await lunch(s, f.lunch);
-        if (f.seed) await f.seed(s);
-        const page = await ctx.newPage();
-        await signInOn(page, hub().kiosk, lang, 'Sana');
-        await page.evaluate(() => (window.location.hash = '#/bills'));
-        await expect(page.locator('.dk-root')).toBeVisible({ timeout: 15_000 });
-        await settle(page, 1_200);
-        if (f.steps) await f.steps(page, s);
-        // the shell's sign-in toasts leave before a capture
-        await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
-        results[f.name] = await shoot(browser, page, f.name, { ref: f.name === 'Main' ? 'DeskPayCash' : f.name, bar: true });
-      } catch (e) {
-        results[f.name] = `failed: ${(e as Error).message.split('\n')[0]}`;
-      } finally {
-        await ctx.close();
-        await s.close();
-      }
-    }
-    if (only === null) writeFileSync(join(SHOTS, `results-${lang}.json`), JSON.stringify(results, null, 2) + '\n');
-    else console.log(JSON.stringify(results, null, 2));
+    const frames = (lang === 'en' ? FRAMES_EN : FRAMES_UR).map((frame) => ({ frame: frame.name === 'Main' ? { ...frame, ref: 'DeskPayCash' } : frame, dev: KIOSK }));
+    await runFrames(browser, request, lang, frames, `results-${lang}.json`);
   });
 }

@@ -70,13 +70,15 @@ type Person = DirectoryInput['staff'][number];
  */
 function deskDirectory(base: DirectoryInput, owner: Person, mgr: Person): DirectoryInput {
   const asks = new Set(['void-item', 'apply-discount', 'apply-refund', 'mark-item-returned', 'reopen-bill']);
+  // a cashier counts her drawer (no "Close without counting") and closes no one else's shift
+  const not = new Set(['manage-roles', 'skip-blind-count', 'close-shift-for-others']);
   const all = base.roles.find((r) => r.role_id === 'R_OWNER')!.permissions;
   const desk = {
     role_id: 'R_DESK',
     name: 'Cashier',
     session_idle_ttl_ms: 3_600_000,
     permissions: all
-      .filter((p) => p.permission !== 'manage-roles')
+      .filter((p) => !not.has(p.permission))
       .map((p) => (asks.has(p.permission) ? { ...p, grant_type: 'requires_approval' as const, approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR', 'R_OWNER'] } : p)),
   };
   return {
@@ -328,6 +330,8 @@ function deskMenu(base: BranchConfig, o: DeskDemo): BranchConfig {
   const tables = DESK.tables.map((name, i) => ({ table_id: deskTableId(name), name, seats: name === 'Family 2' ? 8 : 4, sort_order: i, zone_id: null }));
   return {
     ...base,
+    // the frames close the day at 2:04 PM on a day opened at 12:50 (DayCloseDone)
+    day_min_gap_hours: 1,
     tax_enabled: true,
     tax_classes: [{ tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
     billing: SnapshotBillingSchema.parse(billing),
@@ -365,6 +369,8 @@ export async function startDemo(o: { desk?: DeskDemo } = {}): Promise<DemoHub> {
   const localMidnight = Math.floor((now_ms + utc_offset_ms) / day) * day - utc_offset_ms;
   let target = localMidnight + (12 * 60 + 50) * 60_000;
   if (target <= now_ms) target += day;
+  // the desk frames' day: Saturday 28 Nov 2026, 12:50 PKT (gen/core.py; the 02b-TK shots keep the next 12:50)
+  if (o.desk !== undefined) target = Math.max(target, Date.UTC(2026, 10, 28, 7, 50));
   hub.clock.advance(target - now_ms);
   await seedDirectory(hub, await directory(o.desk !== undefined));
   openDay(hub, { menu: demoMenu(o.desk), stock: { K_TIKKA: 0, K_GRAVY: 0 } });

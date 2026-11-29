@@ -109,6 +109,8 @@ export interface Bill {
  *  his void and discount wait for a manager), Zain (another counter person). */
 export class Scene {
   readonly bills: Record<string, Bill> = {};
+  /** the cash each person's shift holds (float + cash taken), for a count without a difference */
+  readonly drawer = new Map<string, number>([['S_OWNER', 0]]);
   owner!: Session;
   cashier!: Session;
   private n = 0;
@@ -134,7 +136,42 @@ export class Scene {
   }
 
   device(name: string, type: 'tablet' | 'cashier_kiosk' | 'phone' = 'tablet', owner?: string) {
-    return pairDevice(this.hub, { type, name, ...(owner === undefined ? {} : { ownerStaffId: owner }), profile: { access: 'everyone', screens: ['takeaway', 'parking', 'dine_in', 'cashier', 'manager'] } });
+    const screens = ['takeaway', 'parking', 'dine_in', 'cashier', 'manager'] as const;
+    const profile = owner === undefined ? { access: 'everyone' as const, screens: [...screens] } : { access: 'listed' as const, staff_ids: [owner], screens: [...screens] };
+    return pairDevice(this.hub, { type, name, ...(owner === undefined ? {} : { ownerStaffId: owner }), profile });
+  }
+
+  /** Sana's own session on Counter 1 (her drawer): payments in her shift, then signed out */
+  async asSana<T>(run: (sana: Session) => Promise<T>): Promise<T> {
+    const sana = await session(this.request, this.demo, 'S_SANA', this.kioskDevice());
+    try {
+      return await run(sana);
+    } finally {
+      await sana.close();
+    }
+  }
+
+  private imranPhone: { token: string; deviceId: string } | null = null;
+
+  /** Imran (manager) answers every open request he can, on his own listed phone with his PIN (01d §6.2) */
+  async approveAll(only: RegExp = /./, o: { decision?: 'approve' | 'reject'; newest?: boolean } = {}): Promise<number> {
+    const decision = o.decision ?? 'approve';
+    this.imranPhone ??= this.device('Imran phone', 'phone', 'S_IMRAN');
+    const imran = await session(this.request, this.demo, 'S_IMRAN', this.imranPhone);
+    try {
+      const { requests } = await imran.query<{ requests: Array<{ alert_id: string; state?: string | null; can_answer: boolean; answers?: string[]; kind?: string; raised_at?: number }> }>('requests-to-answer');
+      let n = 0;
+      const mine = requests.filter((x) => x.can_answer && (x.state ?? 'open') === 'open' && only.test(x.kind ?? '')).sort((a, b) => (b.raised_at ?? 0) - (a.raised_at ?? 0));
+      for (const r of o.newest === true ? mine.slice(0, 1) : mine) {
+        const d = decision === 'approve' ? ((r.answers ?? []).includes('accept') ? 'accept' : 'approve') : (r.answers ?? []).includes('decline') ? 'decline' : 'reject';
+        await imran.ok('AnswerRequest', { alert_id: r.alert_id, decision: d, method: 'pin', pin: '1234' });
+        n += 1;
+      }
+      if (process.env['POS_DESK_DEBUG'] !== undefined) console.log(`Imran answered ${n} of ${requests.length}: ${JSON.stringify(requests.map((x) => [x.kind, x.can_answer]))}`);
+      return n;
+    } finally {
+      await imran.close();
+    }
   }
 
   /** the hub's local clock moved forward to h:m (never back) */
@@ -244,15 +281,22 @@ export class Scene {
     const paid = s.payments.reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
     const left = due - paid;
     const amount = amount_minor === 'all' ? left : amount_minor;
-    await who.ok('AddPayment', {
-      bill_ref: this.bills[key]!.ref,
-      split_no: s.split_no,
-      mode_id,
-      direction: 'in',
-      amount_minor: amount,
-      expected_due_minor: left,
-      ...(mode_id === 'cash' ? { tendered_minor: amount } : { reference: o.reference ?? 'A1B2C3', ...(mode_id === 'card' ? { card_machine_id: 'CM_1' } : {}) }),
-    });
+    const add = (amount_minor: number, expected_due_minor: number) =>
+      who.command('AddPayment', {
+        bill_ref: this.bills[key]!.ref,
+        split_no: s.split_no,
+        mode_id,
+        direction: 'in',
+        amount_minor,
+        expected_due_minor,
+        ...(mode_id === 'cash' ? { tendered_minor: amount_minor } : { reference: o.reference ?? 'A1B2C3', ...(mode_id === 'card' ? { card_machine_id: 'CM_1' } : {}) }),
+      });
+    let r = await add(amount, left);
+    // a part-paid split's due at this mode is the hub's (DB-2: each payment's tax at its own mode): take it as said
+    const due_now = (r.body.error?.details as { due_minor?: number } | undefined)?.due_minor;
+    if (r.status === 409 && r.body.error?.code === 'BILL_DUE_CHANGED' && due_now !== undefined) r = await add(amount_minor === 'all' ? due_now : amount, due_now);
+    expect(r.status, `AddPayment (${who.staff_id}): ${JSON.stringify(r.body.error)}`).toBeLessThan(300);
+    if (mode_id === 'cash') this.drawer.set(who.staff_id, (this.drawer.get(who.staff_id) ?? 0) + (amount_minor === 'all' && due_now !== undefined && r.status < 300 ? due_now : amount));
     if (o.close === true || amount_minor === 'all') {
       const after = await this.bill(key);
       const open = after.splits.find((x) => x.split_no === s.split_no)!;
@@ -289,6 +333,15 @@ export class Scene {
     await this.cashier.ok('VoidItems', { order_id: b.order_id, reason_code: 'customer_changed_mind', lines: [{ order_item_id: b.lines[item_id]!, units, disposition: 'wastage' }] });
   }
 
+  /** a line taken off by the Owner (the table's waiter side, allowed): voided once made, else removed (02b) */
+  async voidLine(key: string, item_id: string, units = 1): Promise<void> {
+    const b = this.bills[key]!;
+    const line = { order_item_id: b.lines[item_id]!, units };
+    const v = await this.owner.command('VoidItems', { order_id: b.order_id, reason_code: 'quality', lines: [{ ...line, disposition: 'wastage' }] });
+    if (v.body.error?.code === 'ITEM_WRONG_STAGE') await this.owner.ok('RemoveItems', { order_id: b.order_id, ...(b.seating_id === null ? {} : { seating_id: b.seating_id }), lines: [line] });
+    else expect(v.status, `VoidItems: ${JSON.stringify(v.body.error)}`).toBeLessThan(300);
+  }
+
   /** a discount by the cashier: waits for a manager (01d discount request) */
   async discountWaiting(key: string, kind: 'amount' | 'percent', value: number, reason_code = 'regular_customer'): Promise<void> {
     await this.cashier.ok('ApplyDiscount', { bill_ref: this.bills[key]!.ref, kind, value, reason_code });
@@ -299,6 +352,29 @@ export class Scene {
     const s = await session(this.request, this.demo, staff_id, device);
     await s.ok('OpenShift', { float_minor, as_drawer });
     await s.close();
+    this.drawer.set(staff_id, float_minor);
+  }
+
+  /** Imran closes the business day (its Z report) and opens the next one */
+  async closeDay(): Promise<void> {
+    const imran = await session(this.request, this.demo, 'S_IMRAN', this.device('Imran tablet 2'));
+    try {
+      const closed = await imran.ok('CloseBusinessDay', {});
+      expect(closed['changed'], `CloseBusinessDay: ${JSON.stringify(closed)}`).toBe(true);
+      await imran.ok('OpenBusinessDay', {});
+    } finally {
+      await imran.close();
+    }
+  }
+
+  /** the Owner's and Sana's shifts counted (CountShift) with exactly the cash they hold: no difference */
+  async closeShifts(): Promise<void> {
+    const count = async (who: Session) => {
+      const shift = await who.query<{ shift_id: string; state: string }>('shift');
+      if (shift.state === 'open') await who.ok('CountShift', { shift_id: shift.shift_id, counted_minor: this.drawer.get(who.staff_id) ?? 0 });
+    };
+    await count(this.owner);
+    await this.asSana(count);
   }
 
   /** a receipt printer on the default bill route (the owner's Printers page; the receipt prints there) */
@@ -344,6 +420,8 @@ export interface LunchOptions {
   /** Sana's own shift (12:51, as drawer of Counter 1 with Rs 5,000); false = DeskNoShift; 'other_drawer' = Zain holds
    *  Counter 1's drawer and Sana's shift is open without it (DeskDrawerOther) */
   shift?: boolean | 'other_drawer';
+  /** the void (T2) and the discount (Family 2) waiting for a manager (default true) */
+  requests?: boolean;
   /** a takeaway with the phone 0300 123 8812 sent at 2:04, and one paid at 1:30 (DeskSearchPhone) */
   phone?: boolean;
   /** the rows besides T7 (DeskHome's eight); false = T7 alone */
@@ -352,6 +430,10 @@ export interface LunchOptions {
   t7?: boolean;
   /** the rush: 17 more rows asked (DeskRush) */
   rush?: boolean;
+  /** Paid today (PaidToday): six bills paid by Sana between 1:51 and 2:02 PM, and T7 paid in cash by Sana at 2:04;
+   *  'reopened' = then reopened (Sana asks, Imran approves) and its Paye voided; 'returned' = its Paye returned
+   *  (Sana asks, Imran approves), the money not given back yet */
+  paid?: boolean | 'reopened' | 'returned';
 }
 
 /**
@@ -389,6 +471,7 @@ export async function lunch(s: Scene, o: LunchOptions = {}): Promise<void> {
     await s.key('50', [[seekh6, 1], [raita, 1], [naan, 1]], { name: 'Usman' });
     s.at(13, 45);
     await s.key('LEA', [[seekh6, 1], [lassi, 1], [salad, 1]], { plate: 'LEA 4471' });
+    if (o.paid !== undefined && o.paid !== false) await paidBills(s);
     s.at(13, 50);
     await s.askBill('T4+T5');
     // part paid (frame: "Already paid Rs 1,462", due Rs 2,192): the first of two item splits paid in cash and closed
@@ -414,20 +497,62 @@ export async function lunch(s: Scene, o: LunchOptions = {}): Promise<void> {
     await s.askBill('T11');
     s.at(14, 0);
     await s.askBill('F2');
-    await s.discountWaiting('F2', 'amount', 50_000);
+    if (o.requests !== false) await s.discountWaiting('F2', 'amount', 50_000);
     s.at(14, 1);
     await s.askBill('T2');
-    await s.voidWaiting('T2', seekh6);
+    if (o.requests !== false) await s.voidWaiting('T2', seekh6);
     s.at(14, 3);
     await s.key('61', [[lassi, 2], [softDrink, 1]], { name: 'Ali' });
     await s.ready('61');
   }
   if (o.rush === true) await rushRows(s);
+  if (o.paid !== undefined && o.paid !== false) await paidToday(s, o.paid);
   if (o.phone === true) {
     s.at(14, 4);
     await s.key('PH', [[seekh6, 1], [softDrink, 2]], { name: 'Kamran', phone: '0300 1238812' });
   }
   s.at(14, 4);
+}
+
+/** the frames' Paid today (gen/frames_flows.py PAID): six bills seated and paid by Sana in her shift, 1:46 – 1:49 PM */
+async function paidBills(s: Scene): Promise<void> {
+  const { karahiFull: k, seekh6: sk, naan: n, raita: r, softDrink: sd, lassi: l } = DESK;
+  await s.dineIn('T1', ['T1'], [[k, 1], [sk, 2], [n, 4]]);
+  await s.dineIn('T10', ['T10'], [[k, 1], [r, 2], [sd, 3], [n, 2]]);
+  await s.dineIn('T3', ['T3'], [[sk, 2], [n, 4], [sd, 2]]);
+  await s.key('47', [[l, 2], [sd, 1]], { name: 'Ali' });
+  await s.key('LEB', [[sk, 1], [sd, 1]], { plate: 'LEB 118' });
+  await s.key('48', [[sk, 1], [r, 1]], { name: 'Kamran' });
+  await s.asSana(async (sana) => {
+    s.at(13, 46);
+    await s.pay('T1', 'card', 'all', { who: sana, reference: 'K71Q20' });
+    await s.pay('T3', 'cash', 'all', { who: sana });
+    s.at(13, 47);
+    await s.pay('47', 'cash', 'all', { who: sana });
+    await s.pay('LEB', 'cash', 'all', { who: sana });
+    s.at(13, 48);
+    await s.pay('T10', 'card', 'all', { who: sana, reference: 'P20X44' });
+    s.at(13, 49);
+    await s.pay('48', 'card', 'all', { who: sana, reference: 'Z93M10' });
+  });
+}
+
+/** T7 paid in cash by Sana at 2:04 (Paid today's top row); then reopened or an item returned */
+async function paidToday(s: Scene, how: true | 'reopened' | 'returned'): Promise<void> {
+  s.at(14, 4);
+  await s.asSana((sana) => s.pay('T7', 'cash', 'all', { who: sana }));
+  if (how === 'reopened') {
+    const bill = await s.bill<{ bill_id: string }>('T7');
+    await s.asSana((sana) => sana.ok('ReopenBill', { bill_id: bill.bill_id, reason_code: 'customer_returned_item', note: 'Paye returned — too cold' }));
+    await s.approveAll(/reopen/);
+    await s.voidLine('T7', DESK.paye);
+  }
+  if (how === 'returned') {
+    const bill = await s.bill<{ splits: Array<{ invoice: { invoice_id: string } | null }>; lines: Array<{ order_item_id: string; name: string }> }>('T7');
+    const paye = bill.lines.find((x) => x.name === 'Paye')!;
+    await s.asSana((sana) => sana.ok('ReturnFromInvoice', { invoice_id: bill.splits[0]!.invoice!.invoice_id, lines: [{ order_item_id: paye.order_item_id, units: 1 }], reason_code: 'cold' }));
+    await s.approveAll(/return/);
+  }
 }
 
 /** DeskRush: 17 more rows asked between 1:30 and 2:03 (tables T1, T3, T6, T8, T10, T12 – T15 and eight tokens) */

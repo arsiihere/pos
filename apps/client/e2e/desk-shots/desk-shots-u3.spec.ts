@@ -1,35 +1,19 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
 import type { Lang } from '../02b-support';
-import { signInOn, hub } from '../02b-support';
-import { advanceHub } from '../shots/shots-support';
-import type {} from '../../src/features/desk/manager/fixture-switch'; // window.__POS_DESK_U3_FIXTURE__
+import { settle } from './desk-scene';
+import { hubOffline, key, KIOSK, runFrames, type Frame, type Step } from './desk-run';
 
-// 05-DESK build shots, lane U3 (05 v1.0.43 DU-20 – DU-24; owner proof, never the gate): My shift and Manager tools
-// drawn by the running client on the demo hub (e2e/shots/demo-setup.ts: Sana, owner role, at Counter 1), their data
-// from the PHASE 1 fixture (window.__POS_DESK_U3_FIXTURE__ → data/manager-fixture.ts), saved to
-// docs/design/handoff/05-desk/build-shots/<Frame>.png with the pixel difference against design/screens/<Frame>.png
-// (results-u3-<lang>.json). Run after the client build:
+// 05-DESK build shots, lane U3 (05 v1.0.43 DU-20 – DU-24; owner proof, never the gate), PHASE 2: My shift and Manager
+// tools drawn by the running client on a demo hub per frame (desk-run.ts) — My shift: Sana at Counter 1 with her drawer
+// shift; Manager tools: the manager Imran at Counter 1 (the frames' person) —
+// the frames' lunch seeded through the hub's commands (desk-scene.ts), card / QR payments of her shift waiting to be
+// verified (MoneyTrail, ToVerify); Close the day on a hub whose bills are all paid and shifts counted (DayCloseReady /
+// DayCloseDone close the real day). Saved to docs/design/handoff/05-desk/build-shots/<Frame>.png with the pixel
+// difference against design/screens/<Frame>.png (results-u3-<lang>.json). Run after the client build:
 //   cd apps/client && TZ=Asia/Karachi npx playwright test -c playwright.desk-shots.config.ts desk-shots-u3 --trace off
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const HANDOFF = process.env['POS_DESK_HANDOFF'] ?? join(HERE, '../../../../docs/design/handoff/05-desk');
-const SHOTS = join(HERE, '../../../../docs/design/handoff/05-desk/build-shots');
-const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT, the frames' clock
-
-type Step = (page: Page) => Promise<void>;
-interface Frame {
-  name: string;
-  route: string;
-  scenario?: 'normal' | 'ready' | 'offline';
-  steps?: Step;
-}
-
-const settle = (page: Page, ms = 350) => page.waitForTimeout(ms);
-const key = async (page: Page, k: string) => {
-  await page.keyboard.press(k);
+const k = async (page: Page, ch: string) => {
+  await page.keyboard.press(ch);
   await settle(page, 40);
 };
 /** the frame's count (gen/frames_flows.py NOTES): each row picked, its count typed; then `sel` picked */
@@ -39,16 +23,17 @@ const count =
     const rows = page.locator('.dk-cnt');
     const counts = ['4', '23', '11', '47', '18', '12', '9', '70'];
     for (const [i, n] of counts.entries()) {
+      if (i >= (await rows.count())) break;
       await rows.nth(i).click();
-      for (const ch of n) await key(page, ch);
+      for (const ch of n) await k(page, ch);
     }
     await rows.nth(sel).click();
   };
-const closeShift: Step = async (page) => {
-  await count(3)(page);
+const closeShift: Step = async (page, s) => {
+  await count(3)(page, s);
   await key(page, 'Enter');
   await page.locator('.tk-dlg__acts .tk-btn--primary').click();
-  await settle(page, 500);
+  await settle(page, 900);
   await page.locator('.dk-reasons button').first().click();
   await page.locator('.dk-fld input').fill('Gave 1000 instead of 500 at T6, I think');
 };
@@ -56,112 +41,84 @@ const typeClose: Step = async (page) => {
   await page.locator('#dk-close-word').fill('CLOSE');
 };
 
+/** Sana took card and QR payments in her shift (T9 by card, T11 by Easypaisa), paid Rs 400 of petty cash out and gave
+ *  Bilal a Rs 1,000 advance (approved by Imran): This shift / To verify / the money trail have rows; Imran's own shift
+ *  (no drawer) is open, as a manager at the counter */
+const takings = async (s: Parameters<NonNullable<Frame['seed']>>[0]) => {
+  await s.asSana(async (sana) => {
+    await s.pay('T9', 'card', 'all', { who: sana, reference: '48K291' });
+    await s.pay('T11', 'easypaisa', 'all', { who: sana, reference: 'TID 7041 3392 18' });
+    await s.pay('50', 'cash', 'all', { who: sana });
+    await sana.ok('RecordPettyCash', { kind: 'out', amount_minor: 40_000, category_id: 'supplies', paid_to: 'Ice factory boy' });
+    await sana.ok('RecordPettyCash', { kind: 'advance', amount_minor: 100_000, category_id: 'staff_advance', advance_staff_id: 'S_BILAL' });
+  });
+  await s.approveAll(/petty/);
+  await s.openShift('S_IMRAN', s.device('Imran tablet'), 0, false);
+};
+
+/** the day ready to close: every bill paid by Sana (no open bill), every shift counted, both card machines settled */
+const dayReady = async (s: Parameters<NonNullable<Frame['seed']>>[0]) => {
+  await s.asSana(async (sana) => {
+    await s.pay('T7', 'cash', 'all', { who: sana });
+  });
+  await s.closeShifts();
+  // the day-close guard wants every counter card machine settled (DB-5 / DB-28): no card payments today, Rs 0 each
+  for (const machine_id of ['CM_1', 'CM_2']) await s.owner.ok('RecordCardSettlement', { machine_id, machine_total_minor: 0, note: 'No card sales' });
+};
+
 const FRAMES_EN: Frame[] = [
-  { name: 'ShiftClose', route: '/shift', steps: count(3) },
-  { name: 'ShiftCloseConfirm', route: '/shift', steps: async (p) => (await count(3)(p), await key(p, 'Enter')) },
-  { name: 'ShiftCloseResult', route: '/shift', steps: closeShift },
+  { name: 'ShiftClose', route: '/shift', seed: takings, steps: count(3) },
+  { name: 'ShiftCloseConfirm', route: '/shift', seed: takings, steps: async (p, s) => (await count(3)(p, s), await key(p, 'Enter')) },
+  { name: 'ShiftCloseResult', route: '/shift', seed: takings, steps: closeShift },
   {
     name: 'ShiftHandover',
     route: '/shift',
-    steps: async (p) => {
+    seed: takings,
+    steps: async (p, s) => {
       await p.locator('.dk-h .tk-btn--lg').last().click();
       await settle(p, 400);
       await p.locator('.dk-fld .dk-reasons button').first().click();
-      await count(1)(p);
+      await count(1)(p, s);
     },
   },
-  { name: 'ManagerHome', route: '/manager' },
-  { name: 'ManagerOffline', route: '/manager', scenario: 'offline' },
-  { name: 'TodaySoFar', route: '/reports' },
-  { name: 'ClosedDays', route: '/days' },
-  { name: 'MoneyTrail', route: '/trail' },
-  { name: 'ToVerify', route: '/to-verify' },
-  { name: 'DayCloseChecklist', route: '/day-close' },
-  { name: 'DayCloseReady', route: '/day-close', scenario: 'ready', steps: typeClose },
-  { name: 'DayCloseDone', route: '/day-close', scenario: 'ready', steps: async (p) => (await typeClose(p), await p.locator('.dk-zone .tk-btn--danger').click(), await settle(p, 600)) },
+  { name: 'ManagerHome', person: 'Imran', route: '/manager', seed: takings },
+  { name: 'ManagerOffline', person: 'Imran', route: '/manager', seed: takings, link: true, steps: hubOffline },
+  { name: 'TodaySoFar', person: 'Imran', route: '/reports', seed: takings },
+  {
+    name: 'ClosedDays',
+    person: 'Imran',
+    route: '/days',
+    // a closed day on the list: the lunch paid and counted, Imran closes the day (CloseBusinessDay, its Z report) and
+    // the next day opens (OpenBusinessDay)
+    lunch: { rows: false },
+    seed: async (s) => {
+      await dayReady(s);
+      await s.closeDay();
+    },
+  },
+  { name: 'MoneyTrail', person: 'Imran', route: '/trail', seed: takings },
+  { name: 'ToVerify', person: 'Imran', route: '/to-verify', seed: takings },
+  { name: 'DayCloseChecklist', person: 'Imran', route: '/day-close', seed: takings },
+  { name: 'DayCloseReady', person: 'Imran', route: '/day-close', lunch: { rows: false }, seed: dayReady, steps: typeClose },
+  {
+    name: 'DayCloseDone',
+    person: 'Imran',
+    route: '/day-close',
+    lunch: { rows: false },
+    seed: dayReady,
+    steps: async (p, s) => (await typeClose(p, s), await p.locator('.dk-zone .tk-btn--danger').click(), await settle(p, 1_500)),
+  },
 ];
 
 const FRAMES_UR: Frame[] = [
-  { name: 'ShiftCloseUrdu', route: '/shift', steps: count(3) },
-  { name: 'ManagerHomeUrdu', route: '/manager' },
-  { name: 'DayCloseUrdu', route: '/day-close' },
+  { name: 'ShiftCloseUrdu', route: '/shift', seed: takings, steps: count(3) },
+  { name: 'ManagerHomeUrdu', person: 'Imran', route: '/manager', seed: takings },
+  { name: 'DayCloseUrdu', person: 'Imran', route: '/day-close', seed: takings },
 ];
 
-/** the share of pixels whose largest channel difference is over 24 (0 – 100), as desk-shots.spec.ts */
-async function diffPct(browser: Browser, a: string, b: string): Promise<number> {
-  const page = await browser.newPage();
-  try {
-    const da = `data:image/png;base64,${readFileSync(a).toString('base64')}`;
-    const db = `data:image/png;base64,${readFileSync(b).toString('base64')}`;
-    return await page.evaluate(
-      async ([x, y]) => {
-        const load = (src: string) =>
-          new Promise<HTMLImageElement>((res, rej) => {
-            const i = new Image();
-            i.onload = () => res(i);
-            i.onerror = rej;
-            i.src = src;
-          });
-        const [ia, ib] = await Promise.all([load(x!), load(y!)]);
-        const w = Math.min(ia.width, ib.width);
-        const h = Math.min(ia.height, ib.height);
-        const px = (img: HTMLImageElement) => {
-          const c = document.createElement('canvas');
-          c.width = w;
-          c.height = h;
-          const g = c.getContext('2d')!;
-          g.drawImage(img, 0, 0, w, h);
-          return g.getImageData(0, 0, w, h).data;
-        };
-        const pa = px(ia);
-        const pb = px(ib);
-        let bad = 0;
-        for (let i = 0; i < pa.length; i += 4) {
-          const d = Math.max(Math.abs(pa[i]! - pb[i]!), Math.abs(pa[i + 1]! - pb[i + 1]!), Math.abs(pa[i + 2]! - pb[i + 2]!));
-          if (d > 24) bad += 1;
-        }
-        return Math.round((bad / (w * h)) * 10_000) / 100;
-      },
-      [da, db] as const,
-    );
-  } finally {
-    await page.close();
-  }
-}
-
-async function frameAt(page: Page, f: Frame) {
-  await page.evaluate(([scenario, now]) => {
-    window.__POS_DESK_U3_FIXTURE__ = { scenario: scenario as never, now: Number(now) };
-    window.location.hash = '#/inbox';
-  }, [f.scenario ?? 'normal', String(NOW)] as const);
-  await settle(page, 300);
-  await page.evaluate((r) => (window.location.hash = `#${r}`), f.route);
-  await expect(page.locator('.dk-root')).toBeVisible({ timeout: 15_000 });
-  await settle(page, 700);
-  if (f.steps) await f.steps(page);
-  await page.mouse.move(0, 0);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await settle(page);
-}
-
 for (const lang of ['en', 'ur'] as const satisfies readonly Lang[]) {
-  test(`05-DESK U3 build shots (${lang})`, async ({ page, browser }) => {
-    test.setTimeout(600_000);
-    mkdirSync(SHOTS, { recursive: true });
-    if (lang === 'en') await advanceHub(74 * 60_000); // 12:50 → 2:04 PM, the frames' clock
-    await page.addInitScript(([now]) => (window.__POS_DESK_U3_FIXTURE__ = { scenario: 'normal', now: Number(now) }), [String(NOW)] as const);
-    await signInOn(page, hub().kiosk, lang, 'Sana');
-    const results: Record<string, number | string> = {};
-    for (const f of lang === 'en' ? FRAMES_EN : FRAMES_UR) {
-      try {
-        await frameAt(page, f);
-        const out = join(SHOTS, `${f.name}.png`);
-        await page.screenshot({ path: out });
-        results[f.name] = await diffPct(browser, out, join(HANDOFF, 'design/screens', `${f.name}.png`));
-      } catch (e) {
-        results[f.name] = `failed: ${(e as Error).message.split('\n')[0]}`;
-      }
-    }
-    writeFileSync(join(SHOTS, `results-u3-${lang}.json`), JSON.stringify(results, null, 2) + '\n');
+  test(`05-DESK U3 build shots (${lang})`, async ({ browser, request }) => {
+    test.setTimeout(1_800_000);
+    await runFrames(browser, request, lang, (lang === 'en' ? FRAMES_EN : FRAMES_UR).map((frame) => ({ frame, dev: KIOSK })), `results-u3-${lang}.json`);
   });
 }
