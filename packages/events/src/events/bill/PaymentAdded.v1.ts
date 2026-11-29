@@ -1,7 +1,7 @@
 import { PAYMENT_CLASSES } from '@pos/domain';
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { PositiveMinor, SplitNo } from './parts.js';
+import { PositiveMinor, RateBp, SplitNo } from './parts.js';
 
 // 05 §6.9, §6.29 (stream bill), H1-2, H1-20, B11: `has_reference` only — the reference text is in the hub-only
 // `payment_references`, never here. `tendered_minor` only on a cash `in` (H2-28); `change_minor` = tendered − amount
@@ -20,6 +20,9 @@ export const PaymentAddedPayload = z
     has_reference: z.boolean(),
     taken_by_staff_id: z.string(),
     shift_id: z.string(),
+    /** ⚠️ 05 v1.0.41 DB-27: the mode's `tax_rate_bp` when the payment was taken (R29 additive; absent on older
+     *  payments = the mode's current rate). */
+    tax_rate_bp: RateBp.optional(),
   })
   .strict()
   .refine(

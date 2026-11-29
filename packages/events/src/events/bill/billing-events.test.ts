@@ -203,6 +203,17 @@ describe('05 events (§6.29)', () => {
     expect(s.safeParse({ ...p, amount_minor: 0 }).success).toBe(false);
   });
 
+  it('[05 v1.0.41 DB-27] PaymentAdded.tax_rate_bp: optional (R29 additive), 0 … 10 000 basis points', () => {
+    const p = payloadOf('PaymentAdded');
+    const s = schema('PaymentAdded');
+    expect(s.safeParse(p).success, 'an older payment has none').toBe(true);
+    expect(s.safeParse({ ...p, tax_rate_bp: 1_600 }).success).toBe(true);
+    expect(s.safeParse({ ...p, tax_rate_bp: 0 }).success).toBe(true);
+    expect(s.safeParse({ ...p, tax_rate_bp: 10_001 }).success).toBe(false);
+    expect(s.safeParse({ ...p, tax_rate_bp: 4.5 }).success).toBe(false);
+    expect(s.safeParse({ ...p, tax_rate_bp: null }).success).toBe(false);
+  });
+
   it('[05 R-8 / G-1] InvoiceIssued (and its credit) refuses fiscal.required: true with adapter none', () => {
     for (const type of ['InvoiceIssued', 'InvoiceCredited']) {
       const p = payloadOf(type) as { fiscal: Record<string, unknown> };
