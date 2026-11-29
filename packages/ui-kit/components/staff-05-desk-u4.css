@@ -1,4 +1,4 @@
-/* 05-DESK other devices (05 v1.0.42 DU-25, DU-26; 05a v1.0.11 CD-2, CD-3; lane U4): the inline styles of the approved
+/* 05-DESK other devices (05 v1.0.43 DU-25, DU-26; 05a v1.0.11 CD-2, CD-3; lane U4): the inline styles of the approved
    frames (docs/design/handoff/05-desk/gen/frames_desk.py TabletDesk / TabletPayAtTable, frames_mgr.py Phone*,
    frames_more.py CustomerDisplay* / PhoneToVerify on origin/lane-05-desk/design @ 682b8b74) as classes — S35 d: no
    style attribute in the client. Builds on staff-05-desk.css (dk-, ph-) and the 02b-TK kit (tk-, cd-); tokens only, no

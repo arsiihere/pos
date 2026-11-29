@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDeskKeys, KEY_LOCK_MS, SCAN_FLUSH_MS, type DeskKeyContext } from './keymap';
 
-// 05 v1.0.42 DU-14 (CHANGES §2, OA-3): the kiosk numpad-first key map.
+// 05 v1.0.43 DU-14 (CHANGES §2, OA-3): the kiosk numpad-first key map.
 
 const ctx = (o: Partial<DeskKeyContext> = {}): DeskKeyContext => ({ phase: 'idle', billOpenedAt: null, ...o });
 
@@ -17,7 +17,7 @@ function feedAll(keys: string[], c: DeskKeyContext, start = 10_000) {
   return out;
 }
 
-describe('[05 v1.0.42 DU-14] desk key map', () => {
+describe('[05 v1.0.43 DU-14] desk key map', () => {
   it('digits type into search and Enter opens the top match', () => {
     expect(feedAll(['7', 'Enter'], ctx())).toEqual([{ kind: 'search_type', ch: '7' }, { kind: 'search_open' }]);
   });

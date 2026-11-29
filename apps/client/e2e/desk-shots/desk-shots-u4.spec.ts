@@ -8,7 +8,7 @@ import { advanceHub } from '../shots/shots-support';
 import type {} from '../../src/features/desk/DeskRoute'; // window.__POS_DESK_FIXTURE__
 import type {} from '../../src/features/desk/devices/PhoneRoute'; // window.__POS_DESK_U4_FIXTURE__
 
-// 05-DESK build shots, lane U4 (05 v1.0.42 DU-25, DU-26; 05a v1.0.11 CD-2, CD-3; owner proof, never the gate): the
+// 05-DESK build shots, lane U4 (05 v1.0.43 DU-25, DU-26; 05a v1.0.11 CD-2, CD-3; owner proof, never the gate): the
 // other devices drawn by the running client on the demo hub (e2e/shots/demo-setup.ts) — the tablet desk at 1280 × 800
 // (Counter tablet, Sana), the approver's phone at 390 × 844 (Sana's phone), the customer display at 1920 × 1080 — their
 // data from the PHASE 1 fixtures (window.__POS_DESK_FIXTURE__ → data/fixture.ts, window.__POS_DESK_U4_FIXTURE__ →

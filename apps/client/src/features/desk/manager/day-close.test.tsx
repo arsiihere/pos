@@ -6,7 +6,7 @@ import { createManagerFixture, type ManagerFixture } from '../data/manager-fixtu
 import type { ManagerData } from '../data/manager-types';
 import { DayClose, type DayCloseProps } from './DayClose';
 
-// 05 v1.0.42 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; CHANGES D-14, D-22, D-25;
+// 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; CHANGES D-14, D-22, D-25;
 // GAPS G-5): every blocker at once with its fix in place, the card settlement row per machine (05 v1.0.41 DB-5 /
 // DB-28, a blocker), wallet payments to verify and PRA as warnings; Close the day only when all are green, then type
 // CLOSE. A guard the check did not show (the hub's 409 DAY_CLOSE_BLOCKED, its guard order) turns its row red.
@@ -43,7 +43,7 @@ function typeInto(el: HTMLInputElement, value: string) {
 }
 const checks = () => $$('.dk-check').map((c) => [c.className.replace('dk-check dk-check--', ''), c.querySelector('b')!.textContent, c.querySelector('small')?.textContent ?? null]);
 
-describe('[05 v1.0.42 DU-24; D-14] every blocker at once (frame DayCloseChecklist)', () => {
+describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklist)', () => {
   it('the seven rows in order with their state; Close the day off with the count; today so far beside', async () => {
     await screen();
     expect($('.dk-h h1')!.textContent).toBe('Close the day · 28 Nov');
@@ -110,7 +110,7 @@ describe('[05 v1.0.42 DU-24; D-14] every blocker at once (frame DayCloseChecklis
   });
 });
 
-describe('[05 v1.0.42 DU-24; D-14] all green → type CLOSE (frames DayCloseReady, DayCloseDone)', () => {
+describe('[05 v1.0.43 DU-24; D-14] all green → type CLOSE (frames DayCloseReady, DayCloseDone)', () => {
   it('the End of day zone; the button only after CLOSE; CloseBusinessDay; Day closed with its report no.; print again', async () => {
     data.setScenario('ready');
     await screen();
@@ -173,7 +173,7 @@ describe('[05 v1.0.42 DU-24; D-14] all green → type CLOSE (frames DayCloseRead
   });
 });
 
-describe('[05 v1.0.42 DU-29] Urdu RTL (frame DayCloseUrdu)', () => {
+describe('[05 v1.0.43 DU-29] Urdu RTL (frame DayCloseUrdu)', () => {
   it('the drawn texts from the Urdu table', async () => {
     setLanguage('ur');
     await screen();

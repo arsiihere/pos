@@ -2,7 +2,7 @@ import type { Totals } from '../billing/contracts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill, DeskRow, PaymentModeRow } from './data/types';
 
-// 05 v1.0.42 DU-2, DU-3, DU-6, DU-8: the desk's pure reads of what the hub (or the PHASE 1 fixture) returns — grouping,
+// 05 v1.0.43 DU-2, DU-3, DU-6, DU-8: the desk's pure reads of what the hub (or the PHASE 1 fixture) returns — grouping,
 // ages, search, the totals of a method. No money is computed here beyond picking the hub's figures.
 
 const MIN = 60_000;

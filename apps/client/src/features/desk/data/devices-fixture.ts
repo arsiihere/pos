@@ -1,7 +1,7 @@
 import { createAnswerSender, type HubLink } from '../../alerts/answer';
 import type { PhoneAnswering, PhoneRequest } from './devices-types';
 
-// PHASE 1 ONLY (05 v1.0.42 DU-25, lane U4): the approver's phone on the frames' data (gen/frames_mgr.py `phone_card`,
+// PHASE 1 ONLY (05 v1.0.43 DU-25, lane U4): the approver's phone on the frames' data (gen/frames_mgr.py `phone_card`,
 // `phone_var`; 2:04 PM PKT): Sana asks a 10 % discount on Table 7, Ali's shift closed Rs 550 short. Answers go through
 // today's 01d AnswerRequest sender (alerts/answer.ts) over a fake hub reply — the PIN `1234` answers, any other is
 // `PIN_INVALID`, `0000` locks out — so the screen runs the real PIN path. PHASE 2 deletes this file.

@@ -2,7 +2,7 @@ import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { alertText, reasonText } from '../../alerts/labels';
 import type { PhoneRequest } from './devices-types';
 
-// PHASE 1 (05 v1.0.42 DU-25, lane U4): the approver's phone on today's hub — a 01d request row (`GET
+// PHASE 1 (05 v1.0.43 DU-25, lane U4): the approver's phone on today's hub — a 01d request row (`GET
 // /queries/requests-to-answer`, live through the shell's alert store) as the phone card. What the row does not carry yet
 // is null and its line is not drawn, each marked with its row: 01d v1.3.13 DN-4 (05 DB-7) `total` / `percent_bp`, GAPS
 // G-4 (the requester's discounts today), the shift view's counted / expected. PHASE 2 reads them from the row.

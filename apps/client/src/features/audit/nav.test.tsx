@@ -71,7 +71,7 @@ async function signIn(fetch: (u: string, i?: RequestInit) => Promise<Response>) 
   await flush(8);
 }
 
-// ⚠️ 05 v1.0.42 DU-21: on Manager tools the audit log is the Activity log tool
+// ⚠️ 05 v1.0.43 DU-21: on Manager tools the audit log is the Activity log tool
 const auditButton = () => m.buttons().find((b) => b.textContent === 'Activity log') ?? null;
 
 describe('[04 §8; R5] staff nav: Audit log', () => {

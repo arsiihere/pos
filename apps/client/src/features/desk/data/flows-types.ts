@@ -1,7 +1,7 @@
 import type { RecordPettyCashResult, ReopenResult, SetSplitsPayload, SetSplitsResult, SettlePettyAdvanceResult } from '../../billing/contracts';
 import type { DeskBill, DeskData, DeskPayment, HubResult } from './types';
 
-// 05 v1.0.42 DU-4, DU-15 – DU-19 (lane U2, desk flows): what the split / discount / paid today / reopen / return /
+// 05 v1.0.43 DU-4, DU-15 – DU-19 (lane U2, desk flows): what the split / discount / paid today / reopen / return /
 // payments-on-a-bill / petty / advance / drawer / drop screens call beyond DeskData. Typed from 05 v1.0.41 rows DB-6,
 // DB-7, DB-9, DB-11, DB-12, DB-18 – DB-20 and 05 v1.0.40 DG-1 – DG-5 (lane-05/desk-build), plus today's billing api
 // (SetSplits, ReopenBill, RecordPettyCash, SettlePettyAdvance, WithdrawRequest). PHASE 1: the fixture

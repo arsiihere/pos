@@ -1,6 +1,6 @@
 import type { AnswerOutcome, AnswerSender, HubLink } from '../../alerts/answer';
 
-// 05 v1.0.42 DU-25 (lane U4; CHANGES D-16, DG-14): what the approver's own phone draws for a 01d request — the bill,
+// 05 v1.0.43 DU-25 (lane U4; CHANGES D-16, DG-14): what the approver's own phone draws for a 01d request — the bill,
 // before → after, the reason label, % of the bill, who asked from which device, that person's discounts today. The
 // 01d request row gives the kind, the amount, the reason, the identifier, the requester and the device name; the rest
 // (01d v1.3.13 DN-4 `total` / `percent_bp`, GAPS G-4 requester's discounts today, the shift view's counted / expected)

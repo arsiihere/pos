@@ -5,7 +5,7 @@ import { mmss } from '../format';
 import type { FlowPayment } from '../data/flows-types';
 import { AskCard, Dlg, Shield, Waiting } from './parts';
 
-// 05 v1.0.42 DU-18 (frames MixedPay, FixCardCode; gen/frames_flows.py `pay_rows`, `fix_code`): the payments already on
+// 05 v1.0.43 DU-18 (frames MixedPay, FixCardCode; gen/frames_flows.py `pay_rows`, `fix_code`): the payments already on
 // a part-paid bill, above the pay panel. The cashier's own cash payment on a never-closed bill undoes at once for 2
 // minutes ("Undo · 1:22 left", 05 v1.0.41 DB-19 `undo_until`); anything else — a card, an older or someone else's
 // payment — asks a manager (05 v1.0.40 DG-5). Fixing a card code = remove + add through a manager.

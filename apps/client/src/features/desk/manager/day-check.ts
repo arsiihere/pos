@@ -1,7 +1,7 @@
 import type { DeskKey } from '../i18n';
 import type { DayCheck } from '../data/manager-types';
 
-// 05 v1.0.42 DU-24 (CHANGES D-14, D-22, D-25; GAPS G-5): the day-close checklist rows in the frames' order — void
+// 05 v1.0.43 DU-24 (CHANGES D-14, D-22, D-25; GAPS G-5): the day-close checklist rows in the frames' order — void
 // requests, open shifts, cash differences to sign off, orders not paid, card machine settlement (a blocker, 05 v1.0.41
 // DB-28), wallet payments to verify (warn, never a blocker, DB-4), PRA invoices (warn). Close the day turns on only
 // when no row is red; Manager home's "{n} things to finish first" is the same count.

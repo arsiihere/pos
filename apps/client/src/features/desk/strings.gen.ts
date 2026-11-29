@@ -1,6 +1,6 @@
 // GENERATED from docs/design/handoff/05-desk/gen/strings.py (origin/lane-05-desk/design @ 682b8b74; strings-table.md):
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
-// tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.42 DU-29).
+// tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
   "shell.tab.takeaway": ["Takeaway", "ٹیک اوے"],
   "shell.tab.parking": ["Parking", "پارکنگ"],

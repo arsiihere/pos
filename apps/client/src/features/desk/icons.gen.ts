@@ -1,5 +1,5 @@
 // GENERATED from docs/design/handoff/05-desk/gen/icons.py (origin/lane-05-desk/design @ 682b8b74): the frames' 24 × 24
-// stroke icons, path for path, so the desk draws the same glyphs as the approved frames (05 v1.0.42 DU-1).
+// stroke icons, path for path, so the desk draws the same glyphs as the approved frames (05 v1.0.43 DU-1).
 export const DESK_ICONS = {
   "back": ["M15 5l-7 7 7 7"],
   "fwd": ["M9 5l7 7-7 7"],

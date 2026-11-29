@@ -6,7 +6,7 @@ import { ManagerHome, type ManagerHomeProps } from './ManagerHome';
 import { TodaySoFar } from './TodaySoFar';
 import { ClosedDays } from './ClosedDays';
 
-// 05 v1.0.42 DU-21, DU-22, DU-27, DU-28 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline, TodaySoFar, ClosedDays;
+// 05 v1.0.43 DU-21, DU-22, DU-27, DU-28 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline, TodaySoFar, ClosedDays;
 // CHANGES §4 row Manager tools): KPIs, the tools, requests waiting ("approve on your own phone"), the red End of day
 // zone; Today so far (was X) lists every open bill (DG-12); Closed days (was Z); plain words only (DU-28).
 
@@ -35,7 +35,7 @@ async function home(over: Partial<ManagerHomeProps> = {}) {
   await flush(8);
 }
 
-describe('[05 v1.0.42 DU-21] Manager tools (frame ManagerHome)', () => {
+describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
   it('title, day line, four KPIs', async () => {
     await home();
     expect($('.dk-h h1')!.textContent).toBe('Manager tools');
@@ -87,7 +87,7 @@ describe('[05 v1.0.42 DU-21] Manager tools (frame ManagerHome)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-27] hub offline (frame ManagerOffline)', () => {
+describe('[05 v1.0.43 DU-27] hub offline (frame ManagerOffline)', () => {
   it('the offline banner with the as-of time; Close the day off (B12); the rest still shows', async () => {
     await home({ online: false });
     expect($('.tk-banner--danger')!.textContent).toBe('Hub offline — no money can be taken. Bills show as of 2:04 PM.Tell the customer to wait a minute. Nothing is lost.');
@@ -98,7 +98,7 @@ describe('[05 v1.0.42 DU-27] hub offline (frame ManagerOffline)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-29] Urdu RTL (frame ManagerHomeUrdu)', () => {
+describe('[05 v1.0.43 DU-29] Urdu RTL (frame ManagerHomeUrdu)', () => {
   it('the drawn texts from the Urdu table; money stays LTR', async () => {
     setLanguage('ur');
     await home();
@@ -109,7 +109,7 @@ describe('[05 v1.0.42 DU-29] Urdu RTL (frame ManagerHomeUrdu)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
+describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
   async function today(online = true) {
     m.render(<TodaySoFar data={data} online={online} now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />);
     await flush(8);
@@ -156,7 +156,7 @@ describe('[05 v1.0.42 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-22] Closed days (frame ClosedDays)', () => {
+describe('[05 v1.0.43 DU-22] Closed days (frame ClosedDays)', () => {
   async function days() {
     m.render(<ClosedDays data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />);
     await flush(8);

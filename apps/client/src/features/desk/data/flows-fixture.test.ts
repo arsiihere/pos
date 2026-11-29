@@ -7,7 +7,7 @@ import { createFlowsFixture } from './flows-fixture';
 const NOW = Date.UTC(2026, 10, 28, 9, 4);
 const T7 = { seating_id: 'seat-T7' };
 
-describe('[05 v1.0.42 DU-15] split (§3.8 / v1.0.36 shares)', () => {
+describe('[05 v1.0.43 DU-15] split (§3.8 / v1.0.36 shares)', () => {
   it('equal 3 on T7: cash 2,208 each; card 1,998 + 1,998 + 2,000 (the last takes the remainder)', async () => {
     const fx = createFlowsFixture({ now: NOW });
     const r = await fx.setSplits({ bill_ref: T7, mode: 'equal', n: 3 });
@@ -20,7 +20,7 @@ describe('[05 v1.0.42 DU-15] split (§3.8 / v1.0.36 shares)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-16] discount (OA-7, DB-7)', () => {
+describe('[05 v1.0.43 DU-16] discount (OA-7, DB-7)', () => {
   it('every discount is a request; the approval applies it and marks the row Approved', async () => {
     const fx = createFlowsFixture({ now: NOW });
     const r = await fx.applyDiscount({ bill_ref: T7, kind: 'percent', value: 1000, reason_code: 'regular' });
@@ -35,7 +35,7 @@ describe('[05 v1.0.42 DU-16] discount (OA-7, DB-7)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-4] paid today (DB-11)', () => {
+describe('[05 v1.0.43 DU-4] paid today (DB-11)', () => {
   it('newest first; search by invoice no., amount, name', async () => {
     const fx = createFlowsFixture({ now: NOW, flows: 'paid_today' });
     const all = await fx.billsToday({ state: 'paid' });
@@ -45,7 +45,7 @@ describe('[05 v1.0.42 DU-4] paid today (DB-11)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-17] return (DB-12)', () => {
+describe('[05 v1.0.43 DU-17] return (DB-12)', () => {
   it('one approval; 1 Paye off T7 → credit Rs 1,682, refunded once', async () => {
     const fx = createFlowsFixture({ now: NOW, flows: 'paid_today' });
     const b = await fx.bill(T7);
@@ -65,7 +65,7 @@ describe('[05 v1.0.42 DU-17] return (DB-12)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-19] advances (DG-1, DG-2, DG-4, DB-18)', () => {
+describe('[05 v1.0.43 DU-19] advances (DG-1, DG-2, DG-4, DB-18)', () => {
   it('never to yourself; the cap counts every entry; every advance asks', async () => {
     const fx = createFlowsFixture({ now: NOW });
     const self = await fx.recordPettyCash({ kind: 'advance', amount_minor: 10_000, advance_staff_id: 'staff-sana' });
@@ -79,7 +79,7 @@ describe('[05 v1.0.42 DU-19] advances (DG-1, DG-2, DG-4, DB-18)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-18] payments on a bill (DG-5, DB-19)', () => {
+describe('[05 v1.0.43 DU-18] payments on a bill (DG-5, DB-19)', () => {
   it('own cash within 2 min undoes at once; the card payment asks a manager', async () => {
     const fx = createFlowsFixture({ now: NOW, flows: 'mixed' });
     const b = await fx.bill(T7);

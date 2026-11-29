@@ -11,7 +11,7 @@ import { checkRows, type CheckRow } from './day-check';
 import { dayLabel, errText, LoadFailed, MgrRoot, printToast, zLabel } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
-// 05 v1.0.42 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
+// 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
 // with its fix in place — Close this shift (own → My shift, another's → that shift, R5 exits), Answer (Requests),
 // Carry to tomorrow (CarryOverOrders), the card machine's settlement total typed per machine (05 v1.0.41 DB-5 /

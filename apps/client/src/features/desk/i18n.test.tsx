@@ -7,7 +7,7 @@ import { breakdown, money, moneyDec, quickNotes, rs } from './format';
 
 afterEach(() => setLanguage('en'));
 
-describe('[05 v1.0.42 DU-29] desk strings', () => {
+describe('[05 v1.0.43 DU-29] desk strings', () => {
   it('every key has en and ur', () => {
     for (const [k, [en, ur]] of Object.entries(DESK_STRINGS)) {
       expect(en.trim(), k).not.toBe('');
@@ -34,7 +34,7 @@ describe('[05 v1.0.42 DU-29] desk strings', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-9] money on the desk', () => {
+describe('[05 v1.0.43 DU-9] money on the desk', () => {
   it('whole rupees, comma-grouped, Rs, minus sign', () => {
     expect(money(662_400)).toBe('Rs 6,624');
     expect(money(-28_600)).toBe('−Rs 286');

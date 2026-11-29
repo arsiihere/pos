@@ -7,7 +7,7 @@ import { fakeTimers, recordingSink } from '../../alerts/test-fakes';
 import type { Device, PageMeta } from '../../staff/api';
 import { StaffApp } from '../../staff/StaffApp';
 
-// 05 v1.0.42 DU-25 (lane U4): the phone routes inside the staff shell — `#/approve` draws the 01d requests this person
+// 05 v1.0.43 DU-25 (lane U4): the phone routes inside the staff shell — `#/approve` draws the 01d requests this person
 // can answer as the phone cards (today's request row; DB-7 / G-4 lines not drawn while the hub has no field) and
 // answers through the shell's own AnswerRequest sender; `#/to-verify` on a phone is the card list (PhoneToVerify).
 
@@ -110,7 +110,7 @@ async function signedIn(): Promise<FakeSocket[]> {
   return sockets;
 }
 
-describe('[05 v1.0.42 DU-25] the phone routes in the staff shell', () => {
+describe('[05 v1.0.43 DU-25] the phone routes in the staff shell', () => {
   it('#/approve: the hub’s request as the phone card; Approve → PIN → AnswerRequest with the PIN', async () => {
     const restore = narrow();
     try {

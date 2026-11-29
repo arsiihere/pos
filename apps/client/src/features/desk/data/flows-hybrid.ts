@@ -2,7 +2,7 @@ import { billingApi, type BillingTransport } from '../../billing/api';
 import type { HubResult } from './types';
 import type { DeskMe, FlowsData, RequestAnswer } from './flows-types';
 
-// PHASE 1 (lane U2, 05 v1.0.42 DU-4, DU-15 – DU-19): the desk flows on today's hub. Every command that exists goes
+// PHASE 1 (lane U2, 05 v1.0.43 DU-4, DU-15 – DU-19): the desk flows on today's hub. Every command that exists goes
 // through the shell's one transport (billing/api.ts, unchanged): SetSplits, WithdrawRequest, ReopenBill, RecordPettyCash,
 // SettlePettyAdvance. What lane-05/desk-build adds (DB-9 drop, DB-12 return, G-17 drawer, G-18 customer screen) answers
 // from the FIXTURE defaults below, each marked with its row; PHASE 2 replaces this file with desk-build's api.

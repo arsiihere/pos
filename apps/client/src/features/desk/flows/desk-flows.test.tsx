@@ -6,7 +6,7 @@ import { DeskScreen, type DeskScreenProps } from '../DeskScreen';
 import type { FixtureScenario } from '../data/fixture';
 import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from '../data/flows-fixture';
 
-// lane U2 — 05 v1.0.42 DU-4, DU-15 – DU-19, DU-27 – DU-29: every state the flows frames draw (CHANGES §4 rows Split,
+// lane U2 — 05 v1.0.43 DU-4, DU-15 – DU-19, DU-27 – DU-29: every state the flows frames draw (CHANGES §4 rows Split,
 // Discount + approval, Paid today / reopen / give back, Mixed / card code, Petty / drawer, Return, Advances), on the
 // PHASE 1 flows fixture (frames' data: 2:04 PM, Sana on the drawer, T7 Bilal Rs 6,624 / 5,996), English and Urdu.
 
@@ -84,7 +84,7 @@ const frame = async () => {
   await flush(10);
 };
 
-describe('[05 v1.0.42 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)', () => {
+describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)', () => {
   it('S opens the sheet: Equal shares, one tap per count, each person cash · card from the bill (SplitSheet)', async () => {
     await desk();
     await open('T7');
@@ -170,7 +170,7 @@ describe('[05 v1.0.42 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
   });
 });
 
-describe('[05 v1.0.42 DU-16] discount + approval (DiscountSheet, DiscountWaiting, DiscountApproved, DiscountUrdu; OA-7)', () => {
+describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting, DiscountApproved, DiscountUrdu; OA-7)', () => {
   const ask10 = async () => {
     await tap('Discount', '.dk-acts');
     await tap('Percent', '.tk-sheet .dk-seg');
@@ -254,7 +254,7 @@ describe('[05 v1.0.42 DU-16] discount + approval (DiscountSheet, DiscountWaiting
   });
 });
 
-describe('[05 v1.0.42 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () => {
+describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () => {
   const paidSeg = async () => {
     await tap('Paid today', '.dk-seg');
     await flush(8);
@@ -311,7 +311,7 @@ describe('[05 v1.0.42 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
   });
 });
 
-describe('[05 v1.0.42 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)', () => {
+describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)', () => {
   it('reason → asks a manager; the waiting card with Take back (ReopenSheet)', async () => {
     const fx = await desk({ flows: 'paid_today' });
     await tap('Paid today', '.dk-seg');
@@ -362,7 +362,7 @@ describe('[05 v1.0.42 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
   });
 });
 
-describe('[05 v1.0.42 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, ReturnGiveBackUrdu; DB-12)', () => {
+describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, ReturnGiveBackUrdu; DB-12)', () => {
   const returnPaye = async (fx: FlowsFixtureDesk) => {
     await tap('Paid today', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
@@ -432,7 +432,7 @@ describe('[05 v1.0.42 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
   });
 });
 
-describe('[05 v1.0.42 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB-19)', () => {
+describe('[05 v1.0.43 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB-19)', () => {
   it('a part-paid bill lists its payments: own cash undoes for 2 min, the card asks a manager (MixedPay)', async () => {
     await desk({ flows: 'mixed' });
     await open('T7');
@@ -485,7 +485,7 @@ describe('[05 v1.0.42 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB
   });
 });
 
-describe('[05 v1.0.42 DU-19] petty cash, advance, drawer, cash drop (PettySheet, PettyWaiting, PettyAdvance, AdvanceSettle, DrawerOpen, CashDropSheet)', () => {
+describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet, PettyWaiting, PettyAdvance, AdvanceSettle, DrawerOpen, CashDropSheet)', () => {
   const petty = async () => {
     await tap('Petty cash', '.dk-dock');
     await flush(6);
@@ -600,7 +600,7 @@ describe('[05 v1.0.42 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
   });
 });
 
-describe('[05 v1.0.42 DU-6] More on a bill (CHANGES §1: service charge, customer screen, CNIC / NTN, undo a free item)', () => {
+describe('[05 v1.0.43 DU-6] More on a bill (CHANGES §1: service charge, customer screen, CNIC / NTN, undo a free item)', () => {
   it('More lists the bill’s extra actions; service charge and the customer screen work from it', async () => {
     const fx = await desk();
     await open('T7');
@@ -622,7 +622,7 @@ describe('[05 v1.0.42 DU-6] More on a bill (CHANGES §1: service charge, custome
   });
 });
 
-describe('[05 v1.0.42 DU-3] phone search shows today’s paid bill too (DeskSearchPhone)', () => {
+describe('[05 v1.0.43 DU-3] phone search shows today’s paid bill too (DeskSearchPhone)', () => {
   it('"8812" finds the open bill and the paid one, masked', async () => {
     await desk({ scenario: 'search', flows: 'paid_today' });
     for (const k of '8812') await press(k);

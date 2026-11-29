@@ -4,7 +4,7 @@ import { adminCommand } from './03b-support';
 import { t1Held, t1Items, t1Key } from './t1-fixture';
 import { DESK_STRINGS, type DeskKey } from '../src/features/desk/strings.gen';
 
-/** a desk string (05 v1.0.42 DU-29 table) as a pattern: its {slots} match any text */
+/** a desk string (05 v1.0.43 DU-29 table) as a pattern: its {slots} match any text */
 const deskRe = (lang: Lang, key: DeskKey) => new RegExp(`^${DESK_STRINGS[key][lang === 'ur' ? 1 : 0].split(/\{\w+\}/).map(escapeRe).join('.+')}$`);
 import { apiSession, capture, closeAll, hub, hubAdvance, hubNow, passCard, passTablet, runId, LANGS, queueEntry, screen, t1Hub, tr } from './t1-support';
 
@@ -104,7 +104,7 @@ for (const lang of LANGS) {
       const shift_id = shift.shift?.shift_id ?? shift.shift_id!;
       const closed = await api.command('CloseShift', { shift_id, skip_count: true, note: 'e2e dry run: count skipped' });
       expect(closed.status, JSON.stringify(closed.body.error)).toBe(200);
-      // ⚠️ 05 v1.0.42 DU-24 (owner 2026-11-29 DESK-UI): Close the day is a checklist; all green → type CLOSE → Close day
+      // ⚠️ 05 v1.0.43 DU-24 (owner 2026-11-29 DESK-UI): Close the day is a checklist; all green → type CLOSE → Close day
       await page.evaluate(() => (window.location.hash = '#/day-close'));
       const word = page.locator('#dk-close-word');
       await expect(word).toBeVisible({ timeout: 20_000 });

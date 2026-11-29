@@ -8,7 +8,7 @@ import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-typ
 import { blockers } from './day-check';
 import { dayLabel, LoadFailed, MgrRoot } from './parts';
 
-// 05 v1.0.42 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
+// 05 v1.0.43 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
 // the end of day apart. Four KPIs (X §6.26 + §6.2 open bills, DG-12), the tools (Today so far · Money trail · Shifts ·
 // Closed days · To verify · Activity log, each only with its permission — 05a C-1; Devices and Test alert as before),
 // the requests waiting with "approve on your own phone" (the kiosk is shared), and the red End of day zone with the

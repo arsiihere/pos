@@ -1,6 +1,6 @@
 # 05-DESK build shots — U1 desk core (PHASE 1)
 
-The running client (`#/bills`, 05 v1.0.42 DU-1 – DU-14) on the 02b-TK demo hub (`apps/client/e2e/shots/demo-setup.ts`,
+The running client (`#/bills`, 05 v1.0.43 DU-1 – DU-14) on the 02b-TK demo hub (`apps/client/e2e/shots/demo-setup.ts`,
 Sana at Counter 1, hub clock moved to 2:04 PM). The desk's data come from the **PHASE 1 fixture** scenario of each frame
 (`apps/client/src/features/desk/data/fixture.ts`, the frames' own data from `gen/core.py`); the shell (top bar, tabs,
 banners) is the real one. Rebuild with:

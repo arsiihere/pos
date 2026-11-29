@@ -5,7 +5,7 @@ import { setLanguage } from '../../../i18n';
 import { DeskScreen } from '../DeskScreen';
 import { createFixtureDesk, type FixtureScenario } from '../data/fixture';
 
-// 05 v1.0.42 DU-26 (frames TabletDesk, TabletPayAtTable; CHANGES D-17): the tablet desk — rail 430 px + bill, no pay
+// 05 v1.0.43 DU-26 (frames TabletDesk, TabletPayAtTable; CHANGES D-17): the tablet desk — rail 430 px + bill, no pay
 // column, no dock / takings strip; "How are they paying? · cash / card" under the bill; paying at the table is the
 // bill + a full pay column (no rail), keypad hidden: "Customer gave" is a number field, so the tablet keyboard pops.
 
@@ -46,7 +46,7 @@ const gave = async (text: string) => {
   await flush(4);
 };
 
-describe('[05 v1.0.42 DU-26] TabletDesk: rail + bill, pay as a bar', () => {
+describe('[05 v1.0.43 DU-26] TabletDesk: rail + bill, pay as a bar', () => {
   it('the tablet root, the rail, no pay column before a bill', async () => {
     await tablet();
     expect($('.dk-root--tablet')).not.toBeNull();
@@ -77,7 +77,7 @@ describe('[05 v1.0.42 DU-26] TabletDesk: rail + bill, pay as a bar', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-26] TabletPayAtTable: bill + a full pay column, keypad hidden', () => {
+describe('[05 v1.0.43 DU-26] TabletPayAtTable: bill + a full pay column, keypad hidden', () => {
   it('the bar opens the pay column in place of the rail; Back returns to the rail', async () => {
     await tablet();
     await open('T7');

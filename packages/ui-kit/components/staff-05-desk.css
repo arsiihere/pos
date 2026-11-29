@@ -1,4 +1,4 @@
-/* 05-DESK cash desk (05 v1.0.42 DU-1 – DU-30): a port of docs/design/handoff/05-desk/design/pulse-desk.css
+/* 05-DESK cash desk (05 v1.0.43 DU-1 – DU-30): a port of docs/design/handoff/05-desk/design/pulse-desk.css
    (origin/lane-05-desk/design @ 682b8b74). Frame-only rules are mapped: .fr--tablet → .dk-root--tablet, .fr--phone →
    .dk-root--phone (the desk root sets them from the device). The three pulse-tk.css rules the staff kit's 02b-TK port
    does not carry (tk-dlg, tk-banner--danger, tk-qr-img) and the frame utilities (scoped to .dk-root) follow the port.
@@ -512,7 +512,7 @@
 .dk-x-typed { color: var(--ink); font-weight: 800; font-size: 20px; }
 .dk-x-caret { width: 2px; height: 26px; background: var(--ink); }
 
-/* ---------- the desk inside the staff shell (05 v1.0.42 DU-1): the columns fill the page under the bar ---------- */
+/* ---------- the desk inside the staff shell (05 v1.0.43 DU-1): the columns fill the page under the bar ---------- */
 .dk-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 .dk-list { overflow-y: auto; scrollbar-width: none; }
 

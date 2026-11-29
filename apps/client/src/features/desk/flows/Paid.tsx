@@ -9,7 +9,7 @@ import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-type
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
 
-// 05 v1.0.42 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
+// 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
 // ReturnGiveBack, ReturnGiveBackUrdu; gen/frames_flows.py `paid_rows`, `paid_panel`, `reopen_*`; frames_r2.py
 // `return_*`): today's paid bills (DB-11), a picked one's facts and actions, Reopen (a manager says yes; payments stay;
 // a lower total shows Give back in notes) and Return an item (DB-12: steppers from 0, whole bill, reason chips, the

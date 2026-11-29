@@ -5,7 +5,7 @@ import { ageClass, ageOf, groupRows, isLongId, isPlate, placeNumber, type AgeKin
 import type { DeskRow } from './data/types';
 import type { DeskIcon } from './icons.gen';
 
-// 05 v1.0.42 DU-2 – DU-5 (frames DeskHome, DeskRush, DeskSearch, DeskSearchPhone, DeskEmpty, DeskError, DeskOffline):
+// 05 v1.0.43 DU-2 – DU-5 (frames DeskHome, DeskRush, DeskSearch, DeskSearchPhone, DeskEmpty, DeskError, DeskOffline):
 // the rail — search, To pay / Paid today, the grouped rows, the takings strip and the tools dock (gen/core.py `rail`).
 
 export const TYPE_ICON: Record<string, DeskIcon> = { dine_in: 'tables', takeaway: 'bag', parking: 'car', delivery: 'bike' };

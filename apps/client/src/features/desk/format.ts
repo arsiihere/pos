@@ -1,4 +1,4 @@
-// 05 v1.0.42 DU-9 (CHANGES §2): money on the desk — always LTR, comma-grouped, "Rs", whole rupees; tax and rounding
+// 05 v1.0.43 DU-9 (CHANGES §2): money on the desk — always LTR, comma-grouped, "Rs", whole rupees; tax and rounding
 // lines show paisa. Amounts arrive in minor units (PKR exponent 2, kept by the hub); the note helpers work in rupees.
 
 const EXP = 2;

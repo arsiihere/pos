@@ -5,7 +5,7 @@ import { createManagerFixture, type ManagerFixture } from '../data/manager-fixtu
 import { MoneyTrail } from './MoneyTrail';
 import { ToVerify } from './ToVerify';
 
-// 05 v1.0.42 DU-23 (frames MoneyTrail, ToVerify; CHANGES D-15, D-22, D-26; CHANGES §4 row To verify): the money trail
+// 05 v1.0.43 DU-23 (frames MoneyTrail, ToVerify; CHANGES D-15, D-22, D-26; CHANGES §4 row To verify): the money trail
 // with its flags (05 v1.0.41 DB-15) and filters by kind (incl. Service charge, Flags); To verify (DB-4) with Matched /
 // Not received (VerifyPayment, DB-28: "Not received" raises the reopen request on the hub).
 
@@ -29,7 +29,7 @@ const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
 const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
 const cells = (tr: HTMLElement) => [...tr.querySelectorAll('td')].map((c) => c.textContent);
 
-describe('[05 v1.0.42 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => {
+describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => {
   async function trail(online = true) {
     m.render(<MoneyTrail data={data} online={online} now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />);
     await flush(8);
@@ -66,7 +66,7 @@ describe('[05 v1.0.42 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
   });
 });
 
-describe('[05 v1.0.42 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
+describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
   async function verify(online = true) {
     m.render(<ToVerify data={data} online={online} now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />);
     await flush(8);

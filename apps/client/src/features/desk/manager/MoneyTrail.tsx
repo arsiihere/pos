@@ -8,7 +8,7 @@ import type { TrailKind, TrailRow } from '../data/manager-types';
 import { Back, LoadFailed, MgrRoot } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
-// 05 v1.0.42 DU-23 (frame MoneyTrail; gen/frames_mgr.py `trail`; CHANGES D-15, D-26): every money change of the day —
+// 05 v1.0.43 DU-23 (frame MoneyTrail; gen/frames_mgr.py `trail`; CHANGES D-15, D-26): every money change of the day —
 // time · what · bill · amount · reason · asked by (device) · approved by (device) — with its flags (05 v1.0.41 DB-15
 // `money-flags`: after the bill printed, many reopens, large cash given, payment removed, refund) under "what",
 // filters by kind (All · Flags · … · Service charge · …) and totals by person. The rows are GAPS G-4's read (no 05 row

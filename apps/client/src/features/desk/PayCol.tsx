@@ -6,7 +6,7 @@ import { pct } from './BillCol';
 import type { DeskMethod } from './keymap';
 import type { PaymentModeRow } from './data/types';
 
-// 05 v1.0.42 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskCardBusy, DeskPayQR,
+// 05 v1.0.43 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskCardBusy, DeskPayQR,
 // DeskPaid, DeskPrintFailed, DeskNoShift): the pay column (gen/core.py `methods`, `notes`, `pad`, `pay_pick`,
 // `pay_cash`, `pay_card`, `pay_done`; frames_more.py `pay_qr`). Every amount is the hub's (or the PHASE 1 fixture's).
 

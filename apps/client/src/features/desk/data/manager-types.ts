@@ -2,7 +2,7 @@ import type { HubResult } from '../../../api/hub-admin';
 import type { CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
-// 05 v1.0.42 DU-20 – DU-24 (lane U3, shift + Manager tools): what My shift and Manager tools read and write. The
+// 05 v1.0.43 DU-20 – DU-24 (lane U3, shift + Manager tools): what My shift and Manager tools read and write. The
 // existing 05 shapes (billing/contracts.ts) plus lane-05/desk-build's 05 v1.0.41 rows DB-4, DB-5 / DB-28, DB-10,
 // DB-15, DB-20 and GAPS G-5 (day-close check) / G-4 (money trail) / G-13 (difference reason), typed here from that
 // text. PHASE 1: the new parts come from the FIXTURE adapter (manager-fixture.ts) or the FIXTURE defaults of the

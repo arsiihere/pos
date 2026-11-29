@@ -3,7 +3,7 @@ import type { ZReportView } from '../../billing/contracts';
 import type { ByMode, ClosedDayRow, DayCheck, ManagerData, ShiftData, TodayView } from './manager-types';
 import type { DeskShift, HubResult } from './types';
 
-// PHASE 1 (05 v1.0.42 DU-20 – DU-24): My shift and Manager tools on today's hub. Every read and command that exists goes
+// PHASE 1 (05 v1.0.43 DU-20 – DU-24): My shift and Manager tools on today's hub. Every read and command that exists goes
 // to the hub through the shell's one transport (billing/api.ts, unchanged); the 05 v1.0.41 fields and endpoints
 // lane-05/desk-build adds come from the FIXTURE defaults below, each marked with its DB row (or GAPS row). PHASE 2
 // replaces this file with desk-build's api.

@@ -5,7 +5,7 @@ import type { AdvancesToday } from '../data/types';
 import type { DrawerReason, PettyPayload } from '../data/flows-types';
 import { AskCard, Dlg, minorOfText, Reasons, SegLocal, Sheet, Waiting, WaitingFoot } from './parts';
 
-// 05 v1.0.42 DU-19 (frames PettySheet, PettyWaiting, PettyAdvance, AdvanceSettle, DrawerOpen, CashDropSheet;
+// 05 v1.0.43 DU-19 (frames PettySheet, PettyWaiting, PettyAdvance, AdvanceSettle, DrawerOpen, CashDropSheet;
 // gen/frames_flows.py `petty_*`, `drawer`; frames_r2.py `petty_advance`, `advance_settle`; frames_more.py `drop_sheet`):
 // petty cash out / in up to the branch limit at once (R2-7, `limits.petty_cash_limit_minor`, DB-20), above it a
 // manager; a staff advance never to yourself, the cap line live (`advances-today`, DB-18), always a manager (DG-1 –

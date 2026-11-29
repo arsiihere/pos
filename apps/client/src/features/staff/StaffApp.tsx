@@ -997,7 +997,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const showReports = has('manager') && allowed.has('view-reports');
   // 05 §8 Day close (task 41, R5): close-business-day, kiosk and tablet (frames at 1920 and 1280)
   const showDayClose = has('manager') && allowed.has('close-business-day');
-  // ⚠️ 05 v1.0.42 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
+  // ⚠️ 05 v1.0.43 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
   const showVerify = has('manager') && allowed.has('close-shift-for-others');
   // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
   // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
@@ -1007,7 +1007,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/manager': has('manager'),
     '/reports': showReports,
     '/day-close': showDayClose,
-    // ⚠️ 05 v1.0.42 DU-22, DU-23: Closed days and Money trail with view-reports (DB-15); To verify (DB-4)
+    // ⚠️ 05 v1.0.43 DU-22, DU-23: Closed days and Money trail with view-reports (DB-15); To verify (DB-4)
     '/days': showReports,
     '/trail': showReports,
     '/to-verify': showVerify,
@@ -1245,7 +1245,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   } else if (isSlotRoute(staffRoute)) {
     page = <RouteSlot route={staffRoute} alertRows={snap.rows} onNewOrder={() => setNewOrder(true)} />;
   } else if (path === '/manager' && has('manager')) {
-    // ⚠️ 05 v1.0.42 DU-21 (owner 2026-11-29 DESK-UI): Manager tools — KPIs, tools, requests, End of day
+    // ⚠️ 05 v1.0.43 DU-21 (owner 2026-11-29 DESK-UI): Manager tools — KPIs, tools, requests, End of day
     page = (
       <ManagerRoute
         screen="home"
@@ -1267,10 +1267,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // ⚠️ 02b v1.0.30 QK-9: #/shift?back=/takeaway (the banner's Open your shift) returns there once the shift is open
     const back = new URLSearchParams(route.split('?')[1] ?? '').get('back');
     const backTo = back !== null && /^\/[a-z0-9/_-]*$/i.test(back) ? back : null;
-    // ⚠️ 05 v1.0.42 DU-20 (owner 2026-11-29 DESK-UI): my open shift is counted on the redrawn screens (ShiftRoute)
+    // ⚠️ 05 v1.0.43 DU-20 (owner 2026-11-29 DESK-UI): my open shift is counted on the redrawn screens (ShiftRoute)
     page = <ShiftRoute key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
   } else if (path === '/day-close' && showDayClose) {
-    // ⚠️ 05 v1.0.42 DU-24 (owner 2026-11-29 DESK-UI): Close the day — every blocker at once, type CLOSE
+    // ⚠️ 05 v1.0.43 DU-24 (owner 2026-11-29 DESK-UI): Close the day — every blocker at once, type CLOSE
     page = (
       <ManagerRoute
         screen="day-close"
@@ -1279,21 +1279,21 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       />
     );
   } else if (path === '/reports' && showReports) {
-    // ⚠️ 05 v1.0.42 DU-22: Today so far (was X); Closed days (was Z) at #/days
+    // ⚠️ 05 v1.0.43 DU-22: Today so far (was X); Closed days (was Z) at #/days
     page = <ManagerRoute screen="today" onNavigate={navigate} />;
   } else if (path === '/days' && showReports) {
     page = <ManagerRoute screen="days" onNavigate={navigate} />;
   } else if (path === '/trail' && showReports) {
-    // ⚠️ 05 v1.0.42 DU-23: Money trail; To verify
+    // ⚠️ 05 v1.0.43 DU-23: Money trail; To verify
     page = <ManagerRoute screen="trail" onNavigate={navigate} />;
   } else if (path === '/to-verify' && showVerify) {
-    // ⚠️ 05 v1.0.42 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
+    // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
     page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
   } else if (path === '/approve') {
-    // ⚠️ 05 v1.0.42 DU-25 (lane U4, frames PhoneApprove*): the 01d request answer screen on the approver's own phone
+    // ⚠️ 05 v1.0.43 DU-25 (lane U4, frames PhoneApprove*): the 01d request answer screen on the approver's own phone
     page = <PhoneRoute screen="approve" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} />;
   } else if (path === '/bills' && showBills) {
-    // ⚠️ 05 v1.0.42 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
+    // ⚠️ 05 v1.0.43 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
     page = <DeskRoute dayOpen={dayOpen === 'open' ? true : dayOpen === 'closed' ? false : null} onTool={() => navigate('/shift?back=/bills')} />;
   } else if (path === '/bill' && showBills && billRefOfSearch(route.split('?')[1] ?? '') !== null) {
     // 05 §8 Bill screen (task 35): #/bill?bill_id=…|seating_id=…|order_id=…

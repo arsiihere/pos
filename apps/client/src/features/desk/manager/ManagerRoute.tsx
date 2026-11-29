@@ -17,7 +17,7 @@ import { ToVerify } from './ToVerify';
 import { u3Fixture } from './fixture-switch';
 import { dayLabel } from './parts';
 
-// 05 v1.0.42 DU-21 – DU-24 / 02b v1.0.37 SH-3: the Manager tools routes inside the staff shell — `#/manager` (home),
+// 05 v1.0.43 DU-21 – DU-24 / 02b v1.0.37 SH-3: the Manager tools routes inside the staff shell — `#/manager` (home),
 // `#/reports` (Today so far), `#/days` (Closed days), `#/trail` (Money trail), `#/to-verify` (To verify),
 // `#/day-close` (Close the day) — over the shell's one transport (hybrid adapter: today's hub + the PHASE 1 FIXTURE
 // for the 05 v1.0.41 reads), with the context slot "Manager tools · Day {d} · open". The 05a permission gates stay

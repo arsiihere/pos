@@ -5,7 +5,7 @@ import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureScenario } from './data/fixture';
 
-// 05 v1.0.42 DU-1 – DU-14, DU-27: every state of CHANGES §4 for the desk home / bill / pay (empty, normal, rush,
+// 05 v1.0.43 DU-1 – DU-14, DU-27: every state of CHANGES §4 for the desk home / bill / pay (empty, normal, rush,
 // offline, error, waiting, Urdu) on the PHASE 1 fixture adapter (frames' data: 2:04 PM, T7 Bilal Rs 6,624 / 5,996).
 
 const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
@@ -41,7 +41,7 @@ const open = async (id: string) => {
   clock += 700; // past the 600 ms key lock
 };
 
-describe('[05 v1.0.42 DU-2] rail · To pay (DeskHome)', () => {
+describe('[05 v1.0.43 DU-2] rail · To pay (DeskHome)', () => {
   it('groups: waiting to pay oldest first, then waiting for a manager, then still eating', async () => {
     await desk();
     expect($$('.tk-sec').map((s) => s.textContent)).toEqual(['Waiting to pay · longest first8', 'Waiting for a manager1', 'Still eating · no bill asked1']);
@@ -86,7 +86,7 @@ describe('[05 v1.0.42 DU-2] rail · To pay (DeskHome)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
+describe('[05 v1.0.43 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
   it('opens T7: header, actions, lines, tax by method, one-tap service charge row', async () => {
     await desk();
     await open('T7');
@@ -115,7 +115,7 @@ describe('[05 v1.0.42 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid, DeskCashConfirm)', () => {
+describe('[05 v1.0.43 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid, DeskCashConfirm)', () => {
   it('notes, live change in notes, big-note hint, round-the-change helper', async () => {
     await desk();
     await open('T7');
@@ -189,7 +189,7 @@ describe('[05 v1.0.42 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid
   });
 });
 
-describe('[05 v1.0.42 DU-10] card (DeskPayCard, DeskCardBadCode, DeskCardBusy, CardDeclinedCheck)', () => {
+describe('[05 v1.0.43 DU-10] card (DeskPayCard, DeskCardBadCode, DeskCardBusy, CardDeclinedCheck)', () => {
   it('on the machine, 6-character code with letters, upper-cased', async () => {
     await desk();
     await open('T7');
@@ -229,7 +229,7 @@ describe('[05 v1.0.42 DU-10] card (DeskPayCard, DeskCardBadCode, DeskCardBusy, C
   });
 });
 
-describe('[05 v1.0.42 DU-11] QR / wallet (DeskPayQR)', () => {
+describe('[05 v1.0.43 DU-11] QR / wallet (DeskPayQR)', () => {
   it('pick the app, its QR goes to the customer screen, reference required, then To verify', async () => {
     const data = await desk('normal', { qrImage: () => <svg data-qr /> });
     await open('T7');
@@ -247,7 +247,7 @@ describe('[05 v1.0.42 DU-11] QR / wallet (DeskPayQR)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-3] search (DeskSearch, DeskSearchPhone)', () => {
+describe('[05 v1.0.43 DU-3] search (DeskSearch, DeskSearchPhone)', () => {
   it('digits type into search; "7" finds T7, LEA 4471, 57; Enter opens the top match', async () => {
     await desk('search');
     await press('7');
@@ -269,7 +269,7 @@ describe('[05 v1.0.42 DU-3] search (DeskSearch, DeskSearchPhone)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-27] empty · rush · offline · error states', () => {
+describe('[05 v1.0.43 DU-27] empty · rush · offline · error states', () => {
   it('empty (DeskEmpty)', async () => {
     await desk('empty');
     expect($('.tk-empty')!.textContent).toContain('No bills to pay');
@@ -304,7 +304,7 @@ describe('[05 v1.0.42 DU-27] empty · rush · offline · error states', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-6, DU-12, DU-13] guards and errors', () => {
+describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
   it('void waiting: Paid off with the reason (DeskBlocked)', async () => {
     await desk();
     await open('T2');
@@ -393,7 +393,7 @@ describe('[05 v1.0.42 DU-6, DU-12, DU-13] guards and errors', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-29] Urdu RTL (DeskUrdu)', () => {
+describe('[05 v1.0.43 DU-29] Urdu RTL (DeskUrdu)', () => {
   it('every desk string from the Urdu table; money stays LTR', async () => {
     setLanguage('ur');
     await desk();

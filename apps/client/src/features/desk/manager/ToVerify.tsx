@@ -7,7 +7,7 @@ import type { ToVerifyRow } from '../data/types';
 import { Back, errText, LoadFailed, MgrRoot } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
-// 05 v1.0.42 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
+// 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
 // on the QR (05 v1.0.41 DB-4 `GET /queries/to-verify`): time, bill, wallet, reference, amount, who took it, state;
 // Matched (`VerifyPayment { verified }`) or Not received (`{ flagged }`, which raises the reopen request — DB-28) on
 // the ones waiting. Unticked ones carry to tomorrow (never a day-close blocker). Offline: nothing sent (B12).

@@ -10,7 +10,7 @@ import { RowTitle } from '../Rail';
 import type { PhoneAnswering, PhoneBill, PhoneRequest } from '../data/devices-types';
 import './styles';
 
-// 05 v1.0.42 DU-25, DU-27, DU-29 (lane U4; CHANGES D-16, DG-14; frames PhoneApprove, PhoneApprovePin, PhoneVariance,
+// 05 v1.0.43 DU-25, DU-27, DU-29 (lane U4; CHANGES D-16, DG-14; frames PhoneApprove, PhoneApprovePin, PhoneVariance,
 // PhoneApproveUrdu; gen/frames_mgr.py `ptop`, `phone_card`, `phone_var`): the 01d request answer screen on the
 // approver's own phone, redrawn — the oldest request as the full card (the bill, before → after, reason · % of the bill,
 // who asked from which device, that person's discounts today), the others as one-line cards under it. The hub behaviour

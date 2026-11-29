@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
-// 05-DESK build shots (05 v1.0.42; owner proof, never the gate): the desk frames on the 02b-TK demo hub
+// 05-DESK build shots (05 v1.0.43; owner proof, never the gate): the desk frames on the 02b-TK demo hub
 // (e2e/shots/demo-setup.ts), saved to docs/design/handoff/05-desk/build-shots/. After the client build:
 //   cd apps/client && TZ=Asia/Karachi npx playwright test -c playwright.desk-shots.config.ts --trace off
 // POS_DESK_HANDOFF points at a checkout of docs/design/handoff/05-desk (origin/lane-05-desk/design) for the diffs.

@@ -11,9 +11,9 @@ import { StaffApp } from '../staff/StaffApp';
 vi.mock('../staff/orders/takeaway/TakeawayHome', () => ({ TakeawayHome: () => <div data-probe="takeaway-home" /> }));
 
 // 05 §8 "Cashier screen" (plan §3.1 task 34; brief §3.1.1 Entry): the staff nav's "Bills" (R5: shown with
-// `take-payment`) and #/bills mount the cash desk (⚠️ 05 v1.0.42 DU-1); without the grant neither shows. Probes here.
+// `take-payment`) and #/bills mount the cash desk (⚠️ 05 v1.0.43 DU-1); without the grant neither shows. Probes here.
 
-// ⚠️ 05 v1.0.42 DU-1 (owner 2026-11-29 DESK-UI): #/bills mounts the cash desk (rail · bill · pay); a probe here.
+// ⚠️ 05 v1.0.43 DU-1 (owner 2026-11-29 DESK-UI): #/bills mounts the cash desk (rail · bill · pay); a probe here.
 vi.mock('../desk/DeskRoute', () => ({
   DeskRoute: () => <div data-probe="desk" />,
   useDeskCount: () => null,
@@ -23,9 +23,9 @@ vi.mock('./BillScreen', async (orig) => ({
   BillScreen: ({ billRef }: { billRef: unknown }) => <div data-probe="bill" data-ref={JSON.stringify(billRef)} />,
 }));
 
-// ⚠️ 05 v1.0.42 DU-20: #/shift mounts the shift route (the redrawn My shift, today's ShiftScreen for the rest)
+// ⚠️ 05 v1.0.43 DU-20: #/shift mounts the shift route (the redrawn My shift, today's ShiftScreen for the rest)
 vi.mock('../desk/shift/ShiftRoute', () => ({ ShiftRoute: ({ shiftId }: { shiftId?: string }) => <div data-probe="shift" data-id={shiftId ?? ''} /> }));
-// ⚠️ 05 v1.0.42 DU-21, DU-22, DU-24: Manager tools draws the home; its screens are probes here (Today so far was
+// ⚠️ 05 v1.0.43 DU-21, DU-22, DU-24: Manager tools draws the home; its screens are probes here (Today so far was
 // Reports / X, Close the day was Day close)
 vi.mock('../desk/manager/ManagerRoute', async (orig) => {
   const real = await orig<typeof import('../desk/manager/ManagerRoute')>();
@@ -130,7 +130,7 @@ async function at(hash: string): Promise<Element | null> {
 }
 
 describe('[05 §8 Cashier screen] Bills in the staff nav (R5)', () => {
-  it('with take-payment: the Cash desk tab opens #/bills, which mounts the cash desk (05 v1.0.42 DU-1)', async () => {
+  it('with take-payment: the Cash desk tab opens #/bills, which mounts the cash desk (05 v1.0.43 DU-1)', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
     await openCashDesk();
@@ -176,7 +176,7 @@ describe('[05 §8 Shift; task 39] My shift in the staff nav (R5)', () => {
 });
 
 describe('[05 §8 Reports; task 42] Reports in the staff nav (R5)', () => {
-  it('with view-reports: the manager screen Today so far tool (05 v1.0.42 DU-22, was Reports) opens #/reports, which mounts the reports screen', async () => {
+  it('with view-reports: the manager screen Today so far tool (05 v1.0.43 DU-22, was Reports) opens #/reports, which mounts the reports screen', async () => {
     PERMS = { 'view-reports': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
     await atManager('Today so far');
@@ -193,7 +193,7 @@ describe('[05 §8 Reports; task 42] Reports in the staff nav (R5)', () => {
 });
 
 describe('[05 §8 Day close; task 41] Close day in the staff nav (R5)', () => {
-  it('with close-business-day: the manager screen Close the day… button (05 v1.0.42 DU-21) opens #/day-close, which mounts the day-close screen', async () => {
+  it('with close-business-day: the manager screen Close the day… button (05 v1.0.43 DU-21) opens #/day-close, which mounts the day-close screen', async () => {
     PERMS = { 'close-business-day': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
     await atManager('Close the day…');

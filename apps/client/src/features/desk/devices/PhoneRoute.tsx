@@ -12,7 +12,7 @@ import type { PhoneRequest } from '../data/devices-types';
 import { PhoneApprovals } from './PhoneApprovals';
 import { PhoneToVerify } from './PhoneToVerify';
 
-// 05 v1.0.42 DU-25 (lane U4): the approver's phone routes inside the staff shell — `#/approve` (the 01d requests this
+// 05 v1.0.43 DU-25 (lane U4): the approver's phone routes inside the staff shell — `#/approve` (the 01d requests this
 // person can answer, redrawn as the phone cards; answers through the shell's own AnswerRequest sender and hub socket)
 // and, on a phone, `#/to-verify` (To verify as cards). Data: today's 01d request rows (hybrid) + the PHASE 1 FIXTURE.
 //

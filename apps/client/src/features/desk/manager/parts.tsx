@@ -8,7 +8,7 @@ import { clockText } from '../format';
 import type { HubResult } from '../data/types';
 import './styles';
 
-// 05 v1.0.42 DU-21 – DU-24, DU-27: the Manager tools pieces every screen shares — the root, the "← Manager tools"
+// 05 v1.0.43 DU-21 – DU-24, DU-27: the Manager tools pieces every screen shares — the root, the "← Manager tools"
 // back button (gen/frames_mgr.py `back`), the offline banner (core.py `banner('offline')`: money actions off, lists
 // "as of"), the load-error line, the day label ("28 Nov") and the print / refusal toasts.
 

@@ -2,7 +2,7 @@ import type { CloseBusinessDayResult, CountShiftResult, HandoverCountResult } fr
 import type { CardSettlementRow, DeskShift, HubResult, MoneyFlagRow, ToVerifyRow } from './types';
 import type { ClosedDayRow, DayCheck, ManagerData, ManagerRequest, ShiftData, ShiftNotes, TodayView, TrailRow } from './manager-types';
 
-// PHASE 1 FIXTURE ADAPTER for My shift and Manager tools (05 v1.0.42 DU-20 – DU-24; deleted in PHASE 2 with the other
+// PHASE 1 FIXTURE ADAPTER for My shift and Manager tools (05 v1.0.43 DU-20 – DU-24; deleted in PHASE 2 with the other
 // fixtures). The frames' data (`docs/design/handoff/05-desk/gen/frames_mgr.py`, `frames_flows.py`, `frames_more.py`:
 // a desi grill at lunch, 2:04 PM, 28 Nov, Sana on the Counter 1 drawer, Imran the manager), answered the way 05 v1.0.41
 // says the hub will. Every default stands for a DB row the hub does not give yet: FIXTURE DB-n.

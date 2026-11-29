@@ -12,7 +12,7 @@ import type {
   SheetResult,
 } from '../../billing/contracts';
 
-// 05 v1.0.42 DU-1 – DU-30: what the cash desk reads and writes. The existing 05 shapes (billing/contracts.ts) plus the
+// 05 v1.0.43 DU-1 – DU-30: what the cash desk reads and writes. The existing 05 shapes (billing/contracts.ts) plus the
 // fields and endpoints of lane-05/desk-build's 05 v1.0.41 rows DB-1 – DB-20, typed here from that spec text. In PHASE 1
 // the new parts come from the FIXTURE adapter (data/fixture.ts); PHASE 2 swaps it for desk-build's billing api and
 // deletes this file's duplicates of their contract types.

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { DESK_ICONS, type DeskIcon } from './icons.gen';
 import { money, moneyDec } from './format';
 
-// 05 v1.0.42 DU-1: the frames' small pieces (gen/core.py `ico`, `money`, `num`, `tm`, `chip`, `kbd`, `sec`) as React,
+// 05 v1.0.43 DU-1: the frames' small pieces (gen/core.py `ico`, `money`, `num`, `tm`, `chip`, `kbd`, `sec`) as React,
 // the same classes and DOM, so the desk renders what the approved frames draw.
 
 export function Ico({ n, cls = 'ico' }: { n: DeskIcon; cls?: string }) {

@@ -6,7 +6,7 @@ import { clockText } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
 import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
 
-// 05 v1.0.42 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
+// 05 v1.0.43 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
 // (DU-28) — four KPIs, money by how it was paid (change given on cash), discounts · free items · voids · reopens with
 // "See who gave them" (Money trail), EVERY open bill with its open time and "Open too long" (05 v1.0.40 DG-12: §6.2's
 // rows, the Cash desk's), the shifts with their cash difference, petty cash, PRA. Print = PrintReport { x_report }.

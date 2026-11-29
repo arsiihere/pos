@@ -1,4 +1,4 @@
-// 05 v1.0.42 DU-14 (CHANGES §2, OA-3; TAPS numpad note): the cash desk's keys, numpad first. A pure state machine: the
+// 05 v1.0.43 DU-14 (CHANGES §2, OA-3; TAPS numpad note): the cash desk's keys, numpad first. A pure state machine: the
 // desk feeds every keydown (`KeyboardEvent.key`) with the hub-clock-free page time and its phase, and gets the actions.
 //   idle / bill : digits type into search, Enter opens the top match, Esc clears the search
 //   bill        : `/` cash · `*` card · `−` QR / wallet · S split · R round-off (asks a manager) · P print again

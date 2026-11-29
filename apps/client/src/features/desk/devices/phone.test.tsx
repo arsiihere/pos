@@ -9,7 +9,7 @@ import { createManagerFixture } from '../data/manager-fixture';
 import { PhoneApprovals } from './PhoneApprovals';
 import { PhoneToVerify } from './PhoneToVerify';
 
-// 05 v1.0.42 DU-25, DU-27, DU-29 (lane U4; CHANGES D-16, DG-14; frames PhoneApprove, PhoneApprovePin, PhoneVariance,
+// 05 v1.0.43 DU-25, DU-27, DU-29 (lane U4; CHANGES D-16, DG-14; frames PhoneApprove, PhoneApprovePin, PhoneVariance,
 // PhoneToVerify, PhoneApproveUrdu): the approver's own phone on the PHASE 1 fixture (frames' data, 2:04 PM PKT); the
 // answers go through today's 01d AnswerRequest sender (PIN in the pad, cleared after every reply).
 
@@ -53,7 +53,7 @@ const approvePin = async () => {
   await flush(8);
 };
 
-describe('[05 v1.0.42 DU-25] PhoneApprove: the request card on the approver’s phone', () => {
+describe('[05 v1.0.43 DU-25] PhoneApprove: the request card on the approver’s phone', () => {
   it('top bar: Back, "Requests · 2 waiting", the tray with the inbox count', async () => {
     const { onBack, onInbox } = await phone();
     expect($('.dk-root--phone')).not.toBeNull();
@@ -99,7 +99,7 @@ describe('[05 v1.0.42 DU-25] PhoneApprove: the request card on the approver’s 
   });
 });
 
-describe('[05 v1.0.42 DU-25] PhoneApprovePin: approve with the approver’s own PIN (01d AnswerRequest, PIN in the pad)', () => {
+describe('[05 v1.0.43 DU-25] PhoneApprovePin: approve with the approver’s own PIN (01d AnswerRequest, PIN in the pad)', () => {
   it('Approve opens the PIN: "Your PIN to approve", 4 dots, the 3 × 4 keypad (empty key, 0, ⌫); nothing sent yet', async () => {
     const { fx } = await phone();
     m.click(m.button('Approve'));
@@ -170,7 +170,7 @@ describe('[05 v1.0.42 DU-25] PhoneApprovePin: approve with the approver’s own 
   });
 });
 
-describe('[05 v1.0.42 DU-25] PhoneVariance: sign off a cash difference', () => {
+describe('[05 v1.0.43 DU-25] PhoneVariance: sign off a cash difference', () => {
   it('the cash difference card: chip, "Cash difference · Ali", − Rs 550, counted / should be, reason, the note; Dispute / Sign off', async () => {
     await phone();
     m.click($('.dk-u4-mini'));
@@ -203,7 +203,7 @@ describe('[05 v1.0.42 DU-25] PhoneVariance: sign off a cash difference', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-27] states: offline, Urdu', () => {
+describe('[05 v1.0.43 DU-27] states: offline, Urdu', () => {
   it('offline: Approve / Say no off, the offline line, nothing sent (B03)', async () => {
     const { fx } = await phone();
     act(() => fx.setUp(false));
@@ -229,7 +229,7 @@ describe('[05 v1.0.42 DU-27] states: offline, Urdu', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-25] today’s 01d request row as the phone card (PHASE 1 hybrid)', () => {
+describe('[05 v1.0.43 DU-25] today’s 01d request row as the phone card (PHASE 1 hybrid)', () => {
   const view = (over: Partial<RequestView> = {}): RequestView =>
     ({
       alert_id: 'A1',
@@ -278,7 +278,7 @@ describe('[05 v1.0.42 DU-25] today’s 01d request row as the phone card (PHASE 
   });
 });
 
-describe('[05 v1.0.42 DU-25] PhoneToVerify: the manager ticks wallet payments on the phone', () => {
+describe('[05 v1.0.43 DU-25] PhoneToVerify: the manager ticks wallet payments on the phone', () => {
   async function verify(online = true) {
     const data = createManagerFixture();
     m.render(<PhoneToVerify data={data} online={online} utcOffsetMs={PKT} onInbox={() => undefined} toast={() => undefined} />);

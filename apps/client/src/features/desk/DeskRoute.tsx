@@ -18,7 +18,7 @@ import { groupRows } from './model';
 import { clockText } from './format';
 import { dt } from './i18n';
 
-// 05 v1.0.42 DU-1 / 02b v1.0.37 SH-1, SH-3: the Cash desk route (`#/bills`) inside the staff shell — the desk over the
+// 05 v1.0.43 DU-1 / 02b v1.0.37 SH-1, SH-3: the Cash desk route (`#/bills`) inside the staff shell — the desk over the
 // shell's one transport (hybrid adapter: today's hub + the PHASE 1 fixture for the 05 v1.0.41 fields), its context
 // slot "Cash desk · Shift since {t} · drawer", and live re-reads on every bill frame.
 //

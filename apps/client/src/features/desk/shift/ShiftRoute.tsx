@@ -15,7 +15,7 @@ import type { ShiftData } from '../data/manager-types';
 import { ShiftClose } from './ShiftClose';
 import { u3Fixture } from '../manager/fixture-switch';
 
-// 05 v1.0.42 DU-20 / 02b v1.0.37 SH-3: My shift (`#/shift`) inside the staff shell. The own open shift on the kiosk or
+// 05 v1.0.43 DU-20 / 02b v1.0.37 SH-3: My shift (`#/shift`) inside the staff shell. The own open shift on the kiosk or
 // tablet is counted on the redrawn screens (ShiftClose …); everything the frames do not redraw keeps today's
 // ShiftScreen (CHANGES §8 "Shifts reuses today's ShiftScreen with shift_id"): another person's shift (`shift_id`), no
 // open shift (the open form — the desk itself opens one, DU-13), the phone / portrait layout, and the Petty cash /

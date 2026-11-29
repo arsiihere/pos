@@ -1,7 +1,7 @@
 import type { AddPaymentResult, BillRef, Totals } from '../../billing/contracts';
 import type { AddPaymentPayload, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from './types';
 
-// PHASE 1 FIXTURE ADAPTER (05 v1.0.42; deleted in PHASE 2 when lane-05/desk-build's api is merged): an in-memory desk
+// PHASE 1 FIXTURE ADAPTER (05 v1.0.43; deleted in PHASE 2 when lane-05/desk-build's api is merged): an in-memory desk
 // shaped like the approved frames (`docs/design/handoff/05-desk/gen/core.py` data: a desi grill at lunch, 2:04 PM,
 // Sana on the drawer). It answers every DeskData call the way 05 v1.0.41 says the hub will (DB-1 – DB-20), so each
 // state of CHANGES §4 can be driven in a test and shot for the build-shots. The money is computed here only because

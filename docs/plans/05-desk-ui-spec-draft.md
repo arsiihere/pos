@@ -1,6 +1,8 @@
 # 05-DESK UI — spec draft (owner 2026-11-29 DESK-UI)
 
-Draft text for three spec versions, kept here until `lane-05/desk-build` (05 v1.0.41, 02b v1.0.36, 05a v1.0.10) is merged
+Draft text for three spec versions — **05 v1.0.43**, 02b v1.0.37, 05a v1.0.11 (lead's assignment; 05 renumbered from v1.0.42
+on 2026-11-29: v1.0.42 is `lane-05/desk-build-fix1`, row DB-37 mixed-return rounding) — kept here until
+`lane-05/desk-build` (05 v1.0.41, 02b v1.0.36, 05a v1.0.10) and `lane-05/desk-build-fix1` (05 v1.0.42) are merged
 into `module-02b-tk`. At that merge (lead's PHASE 2) each section below becomes the new spec file on top of desk-build's
 version, folding its rows in, with the changelog line "owner 2026-11-29 DESK-UI" and 'Changed by' markers (README R34).
 
@@ -12,12 +14,15 @@ packages or billing api / contract file changes in this lane).
 
 ---
 
-## A. 05 Billing v1.0.42 — §8 UI rows for the cash desk
+## A. 05 Billing v1.0.43 — §8 UI rows for the cash desk
 
-⚠️ Changed by v1.0.42 (owner 2026-11-29 DESK-UI). The cash-desk **screens** for the 05-DESK redesign. Rows DU-1 – DU-30
+⚠️ Changed by v1.0.43 (owner 2026-11-29 DESK-UI). The cash-desk **screens** for the 05-DESK redesign. Rows DU-1 – DU-30
 are binding over every older §8 text they name (the v1.0.x Cashier screen / Bill screen / Shift / Day close / Reports
-rows); where an older §8 text disagrees, this table wins. Behaviour of the hub is unchanged (v1.0.41 rows). No new error
-code. Built on v1.0.41.
+rows); where an older §8 text disagrees, this table wins. Behaviour of the hub is unchanged (v1.0.41 rows and v1.0.42
+DB-37). No new error code. Built on **v1.0.42** (which carries v1.0.41 DB-1 – DB-31 and DB-37); the spec file folds the
+v1.0.42 DB-37 row in unchanged. DB-37 for the screens: every return / give-back amount the desk shows is the hub's
+(ReturnFromInvoice / bill view `returns[]`); the Return sheet's live money-back figure is a preview until the hub
+answers, and the hub's figure (DB-37 rounding on a mixed card + cash return) replaces it (DU-17).
 
 | Row | Screen (frames) | Rule |
 |---|---|---|
@@ -52,7 +57,7 @@ code. Built on v1.0.41.
 | DU-29 | Strings | Every string by key, en + ur from `strings-table.md`; gaps in `docs/plans/05-urdu-todo.md` (urdu-todo). Item names stay English (owner data). |
 | DU-30 | Not in the pilot | RiderSettle (LATER, R2-13); HostileReview (a review sheet); thermal slips (desk-build R14). |
 
-### urdu-todo (05 v1.0.42)
+### urdu-todo (05 v1.0.43)
 
 Rows for any desk string without an Urdu text in `strings-table.md` go to `docs/plans/05-urdu-todo.md` under
 "05-DESK UI (owner 2026-11-29 DESK-UI)". Every one of the 527 hand-off keys has en + ur. Texts the screens need that
@@ -89,7 +94,7 @@ the hand-off has no key for (to add, en + ur, at PHASE 2):
 | Row | Rule |
 |---|---|
 | SH-1 | **Cash desk tab count**: the Cash desk tab carries the number of bills waiting to pay (rail *Waiting to pay* + *Waiting for a manager*) as a `tk-count`, shown while another tab is current (never on the desk itself). |
-| SH-2 | **Banners on every tab**: the day / shift banners (TK-SH03) show under the top bar on every screen tab (Takeaway, Parking, Dine in, Cash desk, Manager tools, Pass), not only the takeaway routes; never on the inbox / requests (TK-SH03 unchanged there). The Hub offline banner of the cash desk is the desk's own (05 v1.0.42 DU-27). |
+| SH-2 | **Banners on every tab**: the day / shift banners (TK-SH03) show under the top bar on every screen tab (Takeaway, Parking, Dine in, Cash desk, Manager tools, Pass), not only the takeaway routes; never on the inbox / requests (TK-SH03 unchanged there). The Hub offline banner of the cash desk is the desk's own (05 v1.0.43 DU-27). |
 | SH-4 | **Day banner wording on the Cash desk**: "Day not started — bills can’t be paid" (`shell.day.closed` of the 05-DESK table); the takeaway screens keep theirs. |
 | SH-3 | **Context slot on the desk**: "Cash desk · Shift since {t} · drawer" (or "No shift open"); Manager tools: "Manager tools · Day {d} · open". |
 

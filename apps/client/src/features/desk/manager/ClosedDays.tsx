@@ -7,7 +7,7 @@ import type { ClosedDayRow } from '../data/manager-types';
 import { Back, dayLabel, LoadFailed, MgrRoot, printToast, zLabel } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
-// 05 v1.0.42 DU-22 (frame ClosedDays, "was Z reports"; gen/frames_mgr.py `closed_days`): one row per closed day —
+// 05 v1.0.43 DU-22 (frame ClosedDays, "was Z reports"; gen/frames_mgr.py `closed_days`): one row per closed day —
 // day, report no., sales, cash, card, cash difference, closed by, printed (§6.26 R-85 / R-93, newest first, cursor
 // pages). A tap picks a day; its Printed cell prints it again (§6.22 PrintReport { z_report, ref_id: date }; R-87:
 // only the latest report of a date).

@@ -3,7 +3,7 @@ import { dt, DtText, type DeskKey } from '../i18n';
 import { Ico, Num } from '../parts';
 import './styles';
 
-// 05 v1.0.42 DU-15 – DU-19 (lane U2): the flows' shared pieces — gen/core.py `scrim`, `sheet`, `dlg`, `toast`,
+// 05 v1.0.43 DU-15 – DU-19 (lane U2): the flows' shared pieces — gen/core.py `scrim`, `sheet`, `dlg`, `toast`,
 // `reasons`, frames_flows.py `seg_local` and the waiting card (`dk-wait`) — the same classes and DOM as the frames.
 
 export type SheetWidth = 780 | 820 | 880 | 900 | 980;

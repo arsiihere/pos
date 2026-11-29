@@ -5,7 +5,7 @@ import { setLanguage } from '../../../i18n';
 import { ShiftClose, type ShiftCloseProps } from './ShiftClose';
 import { createShiftFixture, FIXTURE_THRESHOLD_MINOR, FRAME_NOTES, type ShiftFixture } from '../data/manager-fixture';
 
-// 05 v1.0.42 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; CHANGES §4
+// 05 v1.0.43 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; CHANGES §4
 // row Shift): the blind count by notes (DB-10), the confirm before CountShift (DG-13), the Cash difference with its
 // reason above the threshold (D-13, G-13), the handover to the next cashier (DG-7), on the PHASE 1 fixture.
 
@@ -48,7 +48,7 @@ async function countFrame() {
   await type('70');
 }
 
-describe('[05 v1.0.42 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', () => {
+describe('[05 v1.0.43 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', () => {
   it('note rows Rs 5,000 … Rs 10 and Coins; this shift (card, cash hidden, petty, advances, wallet to verify); my shift', async () => {
     await screen();
     expect($('.dk-h h1')!.textContent).toBe('Count the drawer');
@@ -114,7 +114,7 @@ describe('[05 v1.0.40 DG-13; B15] Count done asks first (frame ShiftCloseConfirm
   });
 });
 
-describe('[05 v1.0.42 DU-20; D-13] Cash difference (frame ShiftCloseResult)', () => {
+describe('[05 v1.0.43 DU-20; D-13] Cash difference (frame ShiftCloseResult)', () => {
   async function closed() {
     await screen();
     await countFrame();
@@ -198,7 +198,7 @@ describe('[05 §6.18] close without counting (skip-blind-count only)', () => {
   });
 });
 
-describe('[05 v1.0.42 DU-29] Urdu RTL (frame ShiftCloseUrdu)', () => {
+describe('[05 v1.0.43 DU-29] Urdu RTL (frame ShiftCloseUrdu)', () => {
   it('the drawn texts from the Urdu table; money stays LTR', async () => {
     setLanguage('ur');
     await screen();

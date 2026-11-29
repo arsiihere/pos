@@ -7,7 +7,7 @@ import { signInOn, hub } from '../02b-support';
 import { advanceHub } from '../shots/shots-support';
 import type {} from '../../src/features/desk/manager/fixture-switch'; // window.__POS_DESK_U3_FIXTURE__
 
-// 05-DESK build shots, lane U3 (05 v1.0.42 DU-20 – DU-24; owner proof, never the gate): My shift and Manager tools
+// 05-DESK build shots, lane U3 (05 v1.0.43 DU-20 – DU-24; owner proof, never the gate): My shift and Manager tools
 // drawn by the running client on the demo hub (e2e/shots/demo-setup.ts: Sana, owner role, at Counter 1), their data
 // from the PHASE 1 fixture (window.__POS_DESK_U3_FIXTURE__ → data/manager-fixture.ts), saved to
 // docs/design/handoff/05-desk/build-shots/<Frame>.png with the pixel difference against design/screens/<Frame>.png

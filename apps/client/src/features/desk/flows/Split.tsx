@@ -7,7 +7,7 @@ import type { DeskMethod } from '../keymap';
 import type { DeskBill, DeskSplit, PaymentModeRow } from '../data/types';
 import { SegLocal, Sheet } from './parts';
 
-// 05 v1.0.42 DU-15 (frames SplitSheet, SplitItems, SplitPay, SplitUrdu; gen/frames_flows.py `split_*`): Split in one
+// 05 v1.0.43 DU-15 (frames SplitSheet, SplitItems, SplitPay, SplitUrdu; gen/frames_flows.py `split_*`): Split in one
 // tap — Equal (chips 2 – 6) · By items (a person number per line, unpaid units only, DG-10) · By amount; then the
 // people in turn, each with their own method and Paid. Amounts on the person cards are the hub's split totals; the
 // sheet's preview before "Split into n" shares the hub's bill totals by the v1.0.36 rule (whole rupees, the last

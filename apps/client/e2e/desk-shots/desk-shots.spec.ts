@@ -6,7 +6,7 @@ import type { Lang } from '../02b-support';
 import { shiftOpen, signInOn, hub } from '../02b-support';
 import { advanceHub } from '../shots/shots-support';
 
-// 05-DESK build shots (05 v1.0.42; owner proof, never the gate): every U1 frame drawn by the running client on the
+// 05-DESK build shots (05 v1.0.43; owner proof, never the gate): every U1 frame drawn by the running client on the
 // demo hub (e2e/shots/demo-setup.ts: Sana at Counter 1), the desk's data from the PHASE 1 fixture scenario of the frame
 // (window.__POS_DESK_FIXTURE__), saved to docs/design/handoff/05-desk/build-shots/<Frame>.png at the frame's size, with
 // the pixel difference against design/screens/<Frame>.png (results-<lang>.json → REPORT.md). Run after the client build:

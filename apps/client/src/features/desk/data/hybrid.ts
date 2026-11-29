@@ -3,7 +3,7 @@ import type { BillView, OpenBillRow, ShiftView } from '../../billing/contracts';
 import { FIXTURE_MODES } from './fixture';
 import type { DeskBill, DeskData, DeskRow, DeskShift, HubResult, PaymentModeRow } from './types';
 
-// PHASE 1 (05 v1.0.42): the desk on today's hub. Every endpoint that exists goes to the hub through the shell's one
+// PHASE 1 (05 v1.0.43): the desk on today's hub. Every endpoint that exists goes to the hub through the shell's one
 // transport (billing/api.ts, unchanged); the 05 v1.0.41 fields and endpoints lane-05/desk-build adds come from the
 // FIXTURE defaults below, each marked with its DB row. PHASE 2 replaces this file with desk-build's api.
 

@@ -7,7 +7,7 @@ import { itemCount, totalsFor } from './model';
 import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
 
-// 05 v1.0.42 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
+// 05 v1.0.43 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
 // header, actions, lines, the totals of the picked method with the one-tap service charge row, the fiscal line; and
 // the idle column (gen/core.py `bill_head`, `bill_acts`, `ln`, `totals`, `fisc`, `idle_col`).
 

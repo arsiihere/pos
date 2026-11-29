@@ -3,7 +3,7 @@ import { createFixtureDesk, FIXTURE_MODES, type FBill, type FixtureDesk, type Fi
 import type { AddPaymentPayload, AdvancesToday, BillsTodayRow, DeskBill, DeskPayment, DeskSplit, HubResult } from './types';
 import type { ApprovalFacts, DeskMe, FlowBill, FlowPayment, FlowRequestKind, FlowReturn, FlowsData, PettyPayload, RequestAnswer } from './flows-types';
 
-// PHASE 1 FIXTURE (lane U2, 05 v1.0.42 DU-4, DU-15 – DU-19; deleted in PHASE 2 with fixture.ts): the flows on the same
+// PHASE 1 FIXTURE (lane U2, 05 v1.0.43 DU-4, DU-15 – DU-19; deleted in PHASE 2 with fixture.ts): the flows on the same
 // in-memory desk as fixture.ts (frames' data, 2:04 PM, Sana on the drawer). It answers the flow calls the way 05
 // v1.0.41 / v1.0.40 say the hub will — every discount, reopen, return, advance, settle, drop and non-undo payment
 // removal is a request a manager answers on their phone (`approve` / `reject` here stand in for that phone). Each

@@ -6,7 +6,7 @@ import type { Lang } from '../02b-support';
 import { shiftOpen, signInOn, hub } from '../02b-support';
 import { advanceHub } from '../shots/shots-support';
 
-// 05-DESK build shots, lane U2 (05 v1.0.42 DU-4, DU-15 – DU-19; owner proof, never the gate): the desk-flows frames
+// 05-DESK build shots, lane U2 (05 v1.0.43 DU-4, DU-15 – DU-19; owner proof, never the gate): the desk-flows frames
 // drawn by the running client on the demo hub, the data from the PHASE 1 flows fixture
 // (window.__POS_DESK_FIXTURE__ { scenario, now, flows }; the manager's phone = window.__POS_DESK_FX__.approve), saved
 // to docs/design/handoff/05-desk/build-shots/<Frame>.png with the pixel difference against design/screens/<Frame>.png

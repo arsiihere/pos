@@ -275,7 +275,7 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
       window.location.hash = '#/manager';
     });
     await flush();
-    // ⚠️ 05 v1.0.42 DU-21: Manager tools' items are its tools and the End of day button
+    // ⚠️ 05 v1.0.43 DU-21: Manager tools' items are its tools and the End of day button
     const items = () => [...m.container.querySelectorAll('main.dk-page .dk-tool b, main.dk-page .dk-zone button')].map((b) => b.textContent);
     const wideManager = items();
     m.unmount();

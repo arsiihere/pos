@@ -7,7 +7,7 @@ import { totalsFor } from '../model';
 import type { DeskBill } from '../data/types';
 import { minorOfText, Reasons, SegLocal, Sheet } from './parts';
 
-// 05 v1.0.42 DU-16 (frames DiscountSheet, DiscountUrdu; gen/frames_flows.py `disc_body`): the round-off preset on top
+// 05 v1.0.43 DU-16 (frames DiscountSheet, DiscountUrdu; gen/frames_flows.py `disc_body`): the round-off preset on top
 // ("Round down to Rs 6,600 · Rs 24 off", R), then amount / percent, reason chips and the new total in cash. Every
 // discount asks a manager (OA-7, 05 v1.0.41 DB-7) — the round-off preset too. The "− Rs 571" and the new total are a
 // preview from the hub's cash totals of the bill; the hub's figures replace them once the manager says yes.

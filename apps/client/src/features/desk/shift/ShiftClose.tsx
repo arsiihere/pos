@@ -11,7 +11,7 @@ import type { DeskShift } from '../data/types';
 import { DIFF_REASONS, type DiffReason, type ShiftData, type ShiftNotes } from '../data/manager-types';
 import '../manager/styles';
 
-// 05 v1.0.42 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; gen/
+// 05 v1.0.43 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; gen/
 // frames_flows.py `count_grid`, `shift_side`, frames_r2.py `shift_close_confirm`): My shift on the kiosk / tablet.
 // The blind count by notes (05 v1.0.41 DB-10: Rs 5,000 … Rs 10 counts and the coins as an amount; the Σ is the count,
 // B23: no expected figure before it), Count done asks "Close your shift with Rs X counted?" (05 v1.0.40 DG-13), then
