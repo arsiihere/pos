@@ -109,7 +109,7 @@
   "mm": "58",
   "kind": "after",
   "title": "Receipt \u00b7 takeaway paid first, card (token on top, one slip)",
-  "paper_mm": 121
+  "paper_mm": 118
  },
  {
   "name": "receipt-pra-pending",
