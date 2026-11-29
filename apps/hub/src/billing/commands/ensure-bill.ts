@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { computeRulesAt, hubBilling, type HubBilling } from '../defaults.js';
+import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 
 /** §6 `bill_ref`: exactly one of `{ bill_id }`, `{ seating_id }`, `{ order_id }`. */
 export const BillRef = z.union([
@@ -62,7 +63,16 @@ export interface BillHead {
   /** R-29: `bill_discount_lines` of the bill, read in the same statement */
   discount_line_ids: string[];
   /** 02a seating of a dine-in bill (read-only); null for scope `key` or an unknown seating */
-  seating: { seating_id: string; state: string; holder_staff_id: string; primary_table_id: string; bill_requested_at: number | null; opened_at: number } | null;
+  seating: {
+    seating_id: string;
+    state: string;
+    holder_staff_id: string;
+    primary_table_id: string;
+    bill_requested_at: number | null;
+    opened_at: number;
+    /** ⚠️ 05 v1.0.44 DB-40: the seating's tables in seating_tables order (a merge: the primary first); absent = the primary alone */
+    table_ids?: string[];
+  } | null;
   /** the order a `{ order_id }` ref named */
   /** ⚠️ 05 v1.0.35 §6.3a (run 3 R3-M-2): `business_date` for the addition guards, in the same read */
   ref_order: { order_id: string; order_type: BillOrderType; cancelled: boolean; placed_by: string; business_date: string } | null;
@@ -105,6 +115,8 @@ interface OpenBillRow {
   s_state: string | null;
   s_holder: string | null;
   s_primary_table_id: string | null;
+  /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON of the seating */
+  s_table_ids: string | null;
   s_bill_requested_at: number | null;
   s_opened_at: number | null;
   billing_date: string | null;
@@ -164,6 +176,7 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
        s.seating_id AS s_id, s.state AS s_state, s.holder_staff_id AS s_holder, s.primary_table_id AS s_primary_table_id,
        s.bill_requested_at AS s_bill_requested_at, s.opened_at AS s_opened_at,
+       ${SEATING_TABLES_JSON('s.seating_id')} AS s_table_ids,
        (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date,
        (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
        (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'business_date', r.business_date)
@@ -214,6 +227,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
           state: r.s_state as string,
           holder_staff_id: r.s_holder as string,
           primary_table_id: r.s_primary_table_id as string,
+          table_ids: seatingTableIds(r.s_table_ids, r.s_primary_table_id as string),
           bill_requested_at: r.s_bill_requested_at,
           opened_at: r.s_opened_at as number,
         };

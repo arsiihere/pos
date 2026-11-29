@@ -1,5 +1,6 @@
-import { en, errorKey, type MessageKey } from '../../i18n/en';
+import { en, errorKey, fill, type MessageKey } from '../../i18n/en';
 import { t } from '../../i18n';
+import { timeText } from '../alerts/labels';
 import { RETURN_REASONS, type ReturnReason } from '@pos/domain';
 
 // 05 §8 "Errors" / §9 (plan §3.1 task 43a): the texts of 05-1's §9 codes and the labels of 05-1's alert kinds
@@ -143,6 +144,8 @@ export function billingErrorKey(
   // ⚠️ 05 v1.0.41 DB-10: a count by notes whose typed amount differs from the notes' sum
   if (code === 'VALIDATION_FAILED' && details['field'] === 'counted_minor') return 'errors.VALIDATION_FAILED.counted_minor';
   if (code === 'BILL_NOT_OPEN' && details['state'] === 'cancelled') return 'errors.BILL_NOT_OPEN_cancelled';
+  // ⚠️ 05 v1.0.44 DB-39: paid elsewhere — who closed it, when, on which device (all three known)
+  if (code === 'BILL_NOT_OPEN' && closerOf(details) !== null) return 'errors.BILL_NOT_OPEN_paid_by';
   // ⚠️ 05 v1.0.41 DB-3: the card default pattern reads the card code rule; an owner's own pattern the general text
   if (code === 'PAYMENT_REFERENCE_INVALID') return details['pattern'] === CARD_CODE_PATTERN ? 'errors.PAYMENT_REFERENCE_INVALID_card' : 'errors.PAYMENT_REFERENCE_INVALID';
   // ⚠️ 05 v1.0.41 DB-5: AddPayment's card machine (`VALIDATION_FAILED` / `CONFIG_REFERENCE_INVALID { field }`)
@@ -158,6 +161,26 @@ export function billingErrorKey(
   }
   return errorKey(code);
 }
+
+/** ⚠️ 05 v1.0.44 DB-39: the closer in a `BILL_NOT_OPEN` (AddPayment / CloseSplit) or `BillView.closed_by`; null unless all known. */
+function closerOf(details: Record<string, unknown>): { name: string; at: number; device: string } | null {
+  const name = details['by_staff_name'];
+  const at = details['at'];
+  const device = details['device_name'];
+  return typeof name === 'string' && typeof at === 'number' && typeof device === 'string' ? { name, at, device } : null;
+}
+
+/**
+ * ⚠️ 05 v1.0.44 DB-39 (owner 2026-11-29 DESK-BUILD fix 2, item 2): "{name} paid this at {time} on {device}" for a
+ * paid-elsewhere refusal's details or a closed bill's `closed_by` (hub clock, `timeText`); null when not all known.
+ */
+export function paidElsewhereText(details: Record<string, unknown>, utcOffsetMs: number): string | null {
+  const c = closerOf(details);
+  return c === null ? null : fill(t('errors.BILL_NOT_OPEN_paid_by'), { name: c.name, time: timeText(c.at, utcOffsetMs), device: c.device });
+}
+
+/** ⚠️ 05 v1.0.44 (owner 2026-11-29 DESK-BUILD fix 2, DB-39): the fix-2 keys. */
+export const BILLING_KEYS_05_44 = ['errors.BILL_NOT_OPEN_paid_by'] as const satisfies readonly MessageKey[];
 
 /** ⚠️ 05 v1.0.41 DB-3: the card approval code rule when the mode names no pattern (the hub's default). */
 export const CARD_CODE_PATTERN = '^[A-Z0-9]{6}$';

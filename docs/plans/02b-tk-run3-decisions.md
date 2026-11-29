@@ -231,3 +231,8 @@ Owner rulings "owner 2026-11-29 DESK-BUILD" for the cash-desk **backend** build 
 6. Optional `holders` flag in `alerts.raise`: accepted, with its 01d row and an alerts-suite test (DB-36, 01d DN-6).
 
 Spec fold (lead, same date): 01b v1.17 = v1.16 + v1.15 QA-R4; 01d v1.3.13 = v1.3.12 + v1.3.11 QA-R4 + DN-4 – DN-6; 02b v1.0.36 = v1.0.35 + v1.0.34 QA-R4 + DO-4, DO-5.
+
+**Lead rulings on DESK-BUILD fix 2 (2026-11-29; 05 v1.0.44 DB-40, DB-41; lane `lane-05/desk-build-fix2`):**
+
+1. A waiting void does not lower the total (DB-41): the open-bills row and the bill are the same number while a void waits. The order is **void requested → approved → money paid back → close** (`AddPayment` `out` writes `BillClosedEmpty`, no request `alert_id`). This **supersedes 05 H7-3 (v0.6.1) and test #44k's old "natural order"** (pay back before the approval).
+2. The merged-table identifier keeps the spaces, "T4 + T5" (DB-40): it matches the slips (03c SL-8 "TABLE 4 + 5") and the kitchen bar.

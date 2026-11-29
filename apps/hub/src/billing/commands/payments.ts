@@ -26,6 +26,8 @@ import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemovePaymentValues } from '../kinds/values.js';
 import {
   billAccess,
+  billNotOpen,
+  closedByOf,
   billComputeBase,
   billLines,
   ONE_OPEN_SPLIT,
@@ -38,6 +40,7 @@ import {
   type SplitRow,
   computePayment,
 } from '../queries/bill.js';
+import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
@@ -88,9 +91,13 @@ export const LARGEST_NOTE_MAJOR = 5_000;
 
 const exceeds = (balance_minor: number) => new DomainError('PAYMENT_EXCEEDS_BALANCE', { balance_minor });
 
-/** The bill / split refusal (§9 `{ bill_id, state }`): a closed or absorbed bill, a closed or unknown split → 'closed'. */
-function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitClosed: boolean): DomainError {
-  return new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state });
+/**
+ * The bill / split refusal (§9 `{ bill_id, state }`): a closed or absorbed bill, a closed or unknown split → 'closed'.
+ * ⚠️ 05 v1.0.44 DB-39: with who closed it, when and on which device (`closedByOf` over `splits`; none for absorbed).
+ */
+function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitClosed: boolean, splits: readonly SplitRow[] = [], directory?: Pick<StaffDirectory, 'get'>, split_no?: number): DomainError {
+  const closer = head.absorbed || directory === undefined ? null : closedByOf(splits, directory, split_no);
+  return billNotOpen(head.bill_id, head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state, closer);
 }
 
 export const AddPayment = defineCommand({
@@ -103,9 +110,11 @@ export const AddPayment = defineCommand({
     const staff_id = ctx.actor.staffId;
     if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
     const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
-    if (head.state === 'closed' || head.absorbed) throw notOpen(head, false);
-    const bill_id = head.bill_id as string;
     const db = ctx.tx.db;
+    // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
+    if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
+    if (head.absorbed) throw notOpen(head, false);
+    const bill_id = head.bill_id as string;
     const config = branchConfig();
     if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
 
@@ -113,7 +122,7 @@ export const AddPayment = defineCommand({
     const rows = created ? [] : (db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]); // 2
     const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
     const split = splits.find((s) => s.split_no === p.split_no);
-    if (split === undefined || split.state !== 'open') throw notOpen(head, true);
+    if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
 
     // mode active in settings → tender only on a cash in (H2-28)
     const { billing, rules: atDay } = billingAt(config, head.business_date);
@@ -327,7 +336,8 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
   if (row === undefined || row.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id });
   const absorbed = row.absorbed_into !== null;
   if (absorbed || row.bill_state === 'closed' || row.split_state !== 'open') {
-    throw notOpen({ bill_id: row.bill_id, absorbed, state: row.bill_state }, true);
+    // §9 `{ bill_id, state }` (DB-39's who / when / device is AddPayment's and CloseSplit's only)
+    throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: absorbed ? 'absorbed' : 'closed' });
   }
   // H1-9, owner R4: a payment on a closed shift is never removed (money back is an `out` on today's shift)
   if (row.shift_state !== 'open') throw new DomainError('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' });
