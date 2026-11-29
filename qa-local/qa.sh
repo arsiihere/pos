@@ -166,6 +166,7 @@ cmd_scenario() {
   else
     tsx_ "$QA/src/scenario.ts" fresh
   fi
+  tsx_ "$QA/src/setup.ts" usb-route
   tsx_ "$QA/src/sheet.ts"
 }
 

@@ -23,6 +23,9 @@ export const PORTS = {
   kitchenPrinter: 9302,
 } as const;
 
+/** the real USB thermal printer (QA_USB_PRINTER=off: none; another /dev/usb/lpN: that one) */
+export const USB_PRINTER = process.env['QA_USB_PRINTER'] ?? '/dev/usb/lp0';
+
 export const DB = { name: 'pos_qa', base: 'pos_qa_base', url: `postgres://pos:pos@127.0.0.1:5433/pos_qa` } as const;
 
 export function lanIp(): string {
@@ -113,7 +116,8 @@ export interface SetupState {
   /** station name → station_id */
   stations: Record<string, string>;
   point_id: string;
-  printers: { counter: string; kitchen: string };
+  /** usb: the real USB thermal printer the bills print on, when one was found at set-up (null = bills go to the fake counter printer) */
+  printers: { counter: string; kitchen: string; usb?: string | null };
   card_machines: { id: string; name: string }[];
 }
 export const SETUP_FILE = join(STATE, 'setup.json');

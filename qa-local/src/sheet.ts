@@ -24,6 +24,7 @@ p(`  ${OWNER.name.padEnd(8)} Owner        ${OWNER.pin}`);
 const ROLE: Record<string, string> = { manager: 'Manager', cashier: 'Cashier', order_taker: 'Order taker' };
 for (const x of PEOPLE) p(`  ${x.name.padEnd(8)} ${ROLE[x.role]!.padEnd(12)} ${x.pin}`);
 p();
+p(st.printers.usb != null ? 'PRINTER: bills you print now come out on the USB thermal printer (the scenario\'s seeded history went to text only)' : 'PRINTER: no USB thermal printer at set-up: bills go to text only');
 p(`SLIPS: ${SLIPS}/  (one .txt per printed slip: <time>-<n>-<type>-<bill>.txt)`);
 p('SETTINGS: Cash 16% · Card / Easypaisa / JazzCash / Bank-Raast 5% · cash rounded to Rs 1 · service charge 5% (default off)');
 p('          petty limit Rs 5,000 · advance cap Rs 5,000/person/day · drawer limit Rs 100,000 (qa.sh drawer-limit 20000)');

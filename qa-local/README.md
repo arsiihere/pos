@@ -64,6 +64,12 @@ It clears when Imran or Nadia signs in.
 
 ## Slips
 
+**Real printer:** if a USB thermal printer is at `/dev/usb/lp0` when `qa.sh setup` runs, it is saved as "USB thermal".
+Every bill you print **during QA** (receipt, check bill, token slip, credit note, day / shift report) comes out on it,
+and a text copy lands here (`…-USB.txt`). The scenario's own seeded history prints to text only, to save paper.
+Kitchen tickets stay text. `QA_USB_PRINTER=off qa-local/qa.sh setup` turns it off; `QA_USB_PRINTER=/dev/usb/lp1` picks another.
+
+
 Each printed slip lands as text in `qa-local/slips/`, one file per slip, named `<HHMMSS>-<n>-<type>-<bill>.txt`.
 Types: `Receipt`, `Check-bill`, `Token-slip`, `kitchen-ticket-<station>`, `Credit-note`, day / shift reports. Example:
 `223654-001-Receipt-TABLE-1-QAS000001.txt`. Two fake LAN printers do this: Counter printer `:9301` (bills, receipts,

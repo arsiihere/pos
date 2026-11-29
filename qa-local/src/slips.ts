@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { PORTS, SLIPS, setupState, sleep } from './env';
+import { renderText, type Doc } from '../../packages/domain/src/print-render';
 import { hubSqlite } from './hubdb';
 
 // QA-only slip printers: two fake ESC/POS LAN printers (Counter 9301, Kitchen 9302) the hub prints to like real ones
@@ -139,4 +140,36 @@ function printer(name: string, port: number, printer_id: string) {
 }
 
 printer('counter', PORTS.counterPrinter, st.printers.counter);
+
+/** the bills the USB thermal printer printed: a text copy of each (the hub's own renderText of the job's Doc) */
+async function usbCopies(printer_id: string): Promise<void> {
+  let after = 0;
+  for (;;) {
+    try {
+      const db = hubSqlite();
+      try {
+        const rows = db
+          .prepare(`SELECT rowid AS rid, payload FROM print_jobs WHERE kind = 'document' AND sent_printer_id = ? AND acked_at IS NOT NULL AND rowid > ? ORDER BY rowid`)
+          .all(printer_id, after) as Array<{ rid: number; payload: string }>;
+        for (const r of rows) {
+          after = r.rid;
+          const p = JSON.parse(r.payload) as { doc: Doc; kind_label?: string };
+          const text = renderText(p.doc, p.doc.width_cols ?? 48);
+          const now = new Date();
+          const hhmmss = [now.getHours(), now.getMinutes(), now.getSeconds()].map((x) => String(x).padStart(2, '0')).join('');
+          count += 1;
+          const file = `${hhmmss}-${String(count).padStart(3, '0')}-${safe(p.kind_label ?? 'document')}-${safe(billFromText(text))}-USB.txt`;
+          writeFileSync(join(SLIPS, file), text.endsWith('\n') ? text : text + '\n');
+          console.log(`usb: ${file}`);
+        }
+      } finally {
+        db.close();
+      }
+    } catch (e) {
+      console.warn(`usb copies: ${(e as Error).message}`);
+    }
+    await sleep(1_000);
+  }
+}
+if (st.printers.usb != null) void usbCopies(st.printers.usb);
 printer('kitchen', PORTS.kitchenPrinter, st.printers.kitchen);

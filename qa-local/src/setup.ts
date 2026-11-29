@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // eslint-disable-next-line no-restricted-imports -- QA dev CLI like apps/cloud/src/cli/seed-demo.ts: the tenant and its branch code are born outside the owner API (M56)
 import { SystemContext } from '../../apps/cloud/src/cli/system-context';
@@ -11,7 +11,7 @@ import { ulidGen } from '../../apps/cloud/src/lib/ids';
 import { cryptoSecrets } from '../../apps/cloud/src/lib/secrets';
 import { ApiError, Cloud, HubAdmin, type HubCtx } from './api';
 import { hubSqlite } from './hubdb';
-import { DB, DEVICES, lanIp, OWNER, PEOPLE, PORTS, readJson, RESTAURANT, SETUP_FILE, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
+import { DB, DEVICES, lanIp, USB_PRINTER, OWNER, PEOPLE, PORTS, readJson, RESTAURANT, SETUP_FILE, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
 import { CATEGORIES, FLOORS, ITEMS, STATIONS, VARIANT_GROUPS } from './menu';
 
 // QA-only set-up, in three steps run by qa.sh around the process starts:
@@ -262,8 +262,14 @@ async function devices(): Promise<void> {
   const kitchenId = 'PR_QA_KITCHEN';
   await admin.command('SavePrinter', { printer_id: counterId, name: 'Counter printer', connection: 'lan', address: `${ip}:${PORTS.counterPrinter}`, paper_width_mm: 80 });
   await admin.command('SavePrinter', { printer_id: kitchenId, name: 'Kitchen printer', connection: 'lan', address: `${ip}:${PORTS.kitchenPrinter}`, paper_width_mm: 80 });
+  // a real USB thermal printer on this laptop takes every bill (receipt, check bill, token slip, credit note, report)
+  const usbId = USB_PRINTER !== 'off' && existsSync(USB_PRINTER) ? 'PR_QA_USB' : null;
+  if (usbId !== null) await admin.command('SavePrinter', { printer_id: usbId, name: 'USB thermal', connection: 'usb', address: USB_PRINTER, paper_width_mm: 80 });
+  // the baseline routes bills to the fake counter printer, so a scenario's seeded history costs no paper; `usb-route`
+  // (qa.sh, after the scenario) moves them to the USB printer
   await admin.command('SetBillRoute', { scope: 'default', ref_id: '', printer_id: counterId });
   await admin.command('SetBillRoute', { scope: 'report', ref_id: '', printer_id: counterId });
+  console.log(usbId === null ? 'no USB thermal printer found: bills stay on the fake counter printer' : `USB thermal printer ${USB_PRINTER} saved`);
   for (const [name, station_id] of Object.entries(st.stations!)) {
     // Karahi has the kitchen screen and prints too; every other station prints its tickets
     await admin.command('SetStationOutput', { station_id, mode: name === 'Karahi' ? 'both' : 'printer', printer_id: kitchenId, show_taker: true, show_order_id: true });
@@ -280,11 +286,23 @@ async function devices(): Promise<void> {
     tables: st.tables!,
     stations: st.stations!,
     point_id,
-    printers: { counter: counterId, kitchen: kitchenId },
+    printers: { counter: counterId, kitchen: kitchenId, usb: usbId },
     card_machines: st.card_machines!,
   };
   writeJson(SETUP_FILE, state);
   console.log('hub set up: devices paired, printers routed');
+}
+
+/** after a scenario: every bill from now on prints on the USB thermal printer (hub admin, Counter 2, Arsalan) */
+async function usbRoute(): Promise<void> {
+  const st = readJson<SetupState>(SETUP_FILE);
+  if (st.printers.usb == null) return;
+  const d = st.devices['counter2']!;
+  const admin = await HubAdmin.onDevice({ base: hubBase, tenant_id: st.tenant_id, branch_id: st.branch_id }, { token: d.token, device_id: d.device_id }, st.owner_staff_id, OWNER.pin);
+  await admin.command('SetBillRoute', { scope: 'default', ref_id: '', printer_id: st.printers.usb });
+  await admin.command('SetBillRoute', { scope: 'report', ref_id: '', printer_id: st.printers.usb });
+  await admin.logout();
+  console.log('bills now print on the USB thermal printer (a text copy of each lands in qa-local/slips/ too)');
 }
 
 async function drawerLimit(rs: number): Promise<void> {
@@ -296,7 +314,7 @@ async function drawerLimit(rs: number): Promise<void> {
 }
 
 const step = process.argv[2];
-const run = step === 'cloud' ? seedCloud() : step === 'register' ? register() : step === 'devices' ? devices() : step === 'drawer-limit' ? drawerLimit(Number(process.argv[3])) : Promise.reject(new Error(`unknown step ${step}`));
+const run = step === 'cloud' ? seedCloud() : step === 'register' ? register() : step === 'devices' ? devices() : step === 'usb-route' ? usbRoute() : step === 'drawer-limit' ? drawerLimit(Number(process.argv[3])) : Promise.reject(new Error(`unknown step ${step}`));
 run.catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);
