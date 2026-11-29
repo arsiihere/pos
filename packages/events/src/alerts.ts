@@ -97,9 +97,21 @@ export const AlertDetailsBaseV4 = AlertDetailsBaseV3.extend({
 // ⚠️ Changed by 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, owner R5): + total (the bill total the request is about, minor)
 // and percent_bp (0 … 10 000) for 05's discount card "Rs {amount} off Rs {total} ({percent}%)"; AlertRaised v7.
 // Kinds use AlertDetailsBase.pick(...).
-export const AlertDetailsBase = AlertDetailsBaseV4.extend({
+// ⚠️ Changed by 01d v1.3.14 DN-7 (05 v1.0.46 DB-43, DB-44): frozen as V5, so AlertRaised v7 keeps the shape it was stored
+// with (F D46).
+export const AlertDetailsBaseV5 = AlertDetailsBaseV4.extend({
   total: int.min(0).optional(), // minor units, D47
   percent_bp: int.min(0).max(10_000).optional(),
+});
+// ⚠️ Changed by 01d v1.3.14 DN-7 (05 v1.0.46 DB-43, DB-44; lead 2026-11-29 DESK fix 3): + the requester's discounts
+// today (minor, count) for 05's discount card, and counted / expected (minor) for 05's shift_variance card (the reason
+// and the note are not alert details: 05 v1.0.46 DB-44 ExplainDifference, the note in bill_texts, H3-5); AlertRaised v8.
+// Kinds use AlertDetailsBase.pick(...).
+export const AlertDetailsBase = AlertDetailsBaseV5.extend({
+  requester_discounts_today_minor: int.min(0).optional(), // minor units, D47
+  requester_discounts_today_count: int.min(0).optional(),
+  counted_minor: int.min(0).optional(), // minor units, D47
+  expected_minor: int.optional(), // minor units, D47; may be below 0 (more paid out than the float, §3.7)
 });
 export type AlertDetails = z.infer<typeof AlertDetailsBase>;
 

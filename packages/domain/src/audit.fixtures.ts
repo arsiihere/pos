@@ -19,6 +19,8 @@ export const FROM_05 = [
   'payment_verified', 'card_settlement_recorded',
   // 05 v1.0.41 DB-12: mapped through billing's registerAuditAction
   'bill_items_returned',
+  // ⚠️ 05 v1.0.46 DB-44: billing's registerAuditAction (ShiftDifferenceExplained)
+  'shift_difference_explained',
 ];
 
 export const ENV_ACTOR = 'st-env';

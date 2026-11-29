@@ -1305,6 +1305,20 @@ export function aShiftVarianceSignedOff(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.46 DB-44: the counter's explanation of the variance request; the note's text only in bill_texts. */
+export function aShiftDifferenceExplained(overrides?: Overrides): PosEvent {
+  return build(
+    shift('ShiftDifferenceExplained', {
+      shift_id: SHIFT_ID,
+      alert_id: VARIANCE_ALERT_ID,
+      reason_code: 'petty',
+      note_id: NOTE_ID,
+      has_note: true,
+    }),
+    overrides,
+  );
+}
+
 function petty(eventType: string, o: Record<string, unknown>): PosEvent {
   return shift(eventType, {
     entry_id: ENTRY_ID,

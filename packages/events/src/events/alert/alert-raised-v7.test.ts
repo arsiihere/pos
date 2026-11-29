@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { AlertDetailsBase, AlertDetailsBaseV4 } from '../../alerts.js';
+import { AlertDetailsBaseV4, AlertDetailsBaseV5 as AlertDetailsBase } from '../../alerts.js'; // ⚠️ 01d v1.3.14 DN-7: v7 = the frozen V5
 import { latestVersion, parseEvent } from '../../index.js';
 import { payloadSchema } from '../../registry.js';
 
@@ -20,9 +20,9 @@ function detailKeys(version: number): string[] {
 
 describe('[01d v1.3.13 DN-4, 05 DB-7] AlertRaised v7: details + total, percent_bp', () => {
   it('[DN-4] the latest is v7; AlertDetailsBase = the frozen V4 + total + percent_bp', () => {
-    expect(latestVersion('AlertRaised')).toBe(7);
+    expect(latestVersion('AlertRaised')).toBeGreaterThanOrEqual(7); // ⚠️ 01d v1.3.14 DN-7: v8 is the latest (alert-raised-v8.test.ts)
     expect(Object.keys(AlertDetailsBase.shape).sort()).toEqual([...Object.keys(AlertDetailsBaseV4.shape), 'total', 'percent_bp'].sort());
-    expect(detailKeys(7)).toEqual(Object.keys(AlertDetailsBase.shape).sort());
+    expect(detailKeys(7)).toEqual(Object.keys(AlertDetailsBase.shape).sort()); // v7 over the frozen V5
     for (const v of [4, 5, 6]) expect(detailKeys(v), `v${v}`).toEqual(Object.keys(AlertDetailsBaseV4.shape).sort());
     expect(detailKeys(4)).not.toContain('total');
   });
@@ -31,7 +31,7 @@ describe('[01d v1.3.13 DN-4, 05 DB-7] AlertRaised v7: details + total, percent_b
     const v6 = fixture('AlertRaised.v6.json');
     const withDetails = { ...v6, payload: { ...(v6.payload as Record<string, unknown>), details: { amount: 28_600, reason: 'regular_customer', disposition: 'void.disposition.moved' } } };
     const up = parseEvent(withDetails);
-    expect(up.schema_version).toBe(7);
+    expect(up.schema_version).toBe(8); // ⚠️ 01d v1.3.14 DN-7: a stored v6 upcasts through v7 to the latest, v8
     expect(up.payload).toEqual(withDetails.payload);
     const v7 = fixture('AlertRaised.v7.json');
     const details = { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular_customer', identifier: 'T4' };

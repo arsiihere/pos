@@ -1,4 +1,4 @@
-import type { AfterPrintAct, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
+import type { AfterPrintAct, DiffReason, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -181,6 +181,11 @@ export interface BillViewReturn {
   refunds: Array<{ mode_id: string; amount_minor: number }>;
   refunded: boolean;
   at: number;
+  /** ⚠️ 05 v1.0.46 DB-45: why (the reason code) and who approved it — name, time, the answer's device (null unknown) */
+  reason_code?: string;
+  approved_by_name?: string | null;
+  approved_at?: number;
+  approver_device_name?: string | null;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -460,6 +465,32 @@ export interface CountShiftResult {
   variance_minor: number;
   sign_off: { alert_id: string } | null;
   closed_requests: string[];
+}
+
+/** ⚠️ 05 v1.0.46 DB-44 `ExplainDifference` payload: the counter's reason for a pending difference; `note` ≤ 200. */
+export interface ExplainDifferencePayload {
+  shift_id: string;
+  reason_code: DiffReason;
+  note?: string;
+}
+
+/** ⚠️ 05 v1.0.46 DB-44 `ExplainDifference` result. */
+export interface ExplainDifferenceResult {
+  shift_id: string;
+  alert_id: string;
+  reason_code: DiffReason;
+  has_note: boolean;
+}
+
+/**
+ * ⚠️ 05 v1.0.46 DB-44 `GET /queries/variance-reason?alert_id` (`close-shift-for-others` or the counter): the latest
+ * explanation of the `shift_variance` request; null until the counter explains.
+ */
+export interface VarianceReason {
+  alert_id: string;
+  shift_id: string;
+  reason_code: DiffReason | null;
+  note: string | null;
 }
 
 /** §6.18 (R-78: `closed_requests`, `open_advances`; never blocking, no `pending`) */

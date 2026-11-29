@@ -3188,6 +3188,7 @@ export const en = {
   'audit.action.handover_counted': 'Handover counted',
   'audit.action.shift_closed': 'Shift closed',
   'audit.action.shift_variance_signed_off': 'Shift variance signed off',
+  'audit.action.shift_difference_explained': 'Shift difference explained', // ⚠️ 05 v1.0.46 DB-44
   'audit.action.petty_cash': 'Petty cash',
   'audit.action.drawer_opened': 'Drawer opened',
   'audit.action.orders_carried_over': 'Orders carried over',

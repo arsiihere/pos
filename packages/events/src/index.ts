@@ -48,6 +48,7 @@ export * from './events/alert/AlertRaised.v4.js';
 export * from './events/alert/AlertRaised.v5.js';
 export * from './events/alert/AlertRaised.v6.js';
 export * from './events/alert/AlertRaised.v7.js'; // 01d v1.3.13 DN-4
+export * from './events/alert/AlertRaised.v8.js'; // 01d v1.3.14 DN-7
 export * from './events/alert/AttemptSent.v1.js';
 export * from './events/alert/EscalationStepped.v1.js';
 export * from './events/alert/StepSkipped.v1.js';
@@ -164,6 +165,7 @@ export * from './events/shift/ShiftCountSkipped.v1.js';
 export * from './events/shift/HandoverCounted.v1.js';
 export * from './events/shift/ShiftClosed.v1.js';
 export * from './events/shift/ShiftVarianceSignedOff.v1.js';
+export * from './events/shift/ShiftDifferenceExplained.v1.js'; // 05 v1.0.46 DB-44
 export * from './events/shift/PettyCashAdvanced.v1.js';
 export * from './events/shift/PettyCashSettled.v1.js';
 export * from './events/shift/PettyCashOut.v1.js';
