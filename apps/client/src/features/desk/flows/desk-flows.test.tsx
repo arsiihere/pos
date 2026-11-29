@@ -253,3 +253,181 @@ describe('[05 v1.0.42 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     expect($('.dk-round b .num')!.getAttribute('dir')).toBe('ltr');
   });
 });
+
+describe('[05 v1.0.42 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () => {
+  const paidSeg = async () => {
+    await tap('Paid today', '.dk-seg');
+    await flush(8);
+  };
+
+  it('the segment lists today’s paid bills: invoice no., time · who, amount, method (PaidToday)', async () => {
+    await desk({ flows: 'paid_today' });
+    await paidSeg();
+    expect(txt('.dk-list .tk-sec')).toBe('Paid today132');
+    const rows = $$('.dk-list .dk-row');
+    expect(rows.map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7', '48', 'T10', 'LEB 118', '47', 'T5', 'T1']);
+    expect(rows[0]!.querySelector('.dk-row__m b')!.textContent).toBe('AC1-S000419');
+    expect(rows[0]!.querySelector('.dk-row__m small')!.textContent).toBe('2:04 PM · Sana');
+    expect(rows[0]!.querySelector('.dk-row__r')!.textContent).toBe('Rs 6,624Cash');
+    expect(rows[1]!.querySelector('.dk-row__r')!.textContent).toBe('Rs 1,210Card');
+    expect(rows[3]!.querySelector('.dk-id--plate')).not.toBeNull();
+  });
+
+  it('a picked paid bill: the paid bill and Print again · Return an item · Reopen · Show on customer screen', async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    await paidSeg();
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    expect($$('.dk-list .dk-row')[0]!.classList.contains('is-sel')).toBe(true);
+    expect(txt('.dk-bh h1')).toBe('Table 7');
+    expect($('.dk-acts')).toBeNull();
+    expect(txt('.dk-bh__m')).toContain('Paid · Rs 6,624');
+    expect(txt('.dk-tot__r--big')).toBe('Total in cashRs 6,624');
+    expect(txt('.dk-done__hero')).toBe('Paid · Rs 6,624');
+    expect($$('.dk-pay .dk-facts dt').map((d) => d.textContent)).toEqual(['Bill no.', 'PRA invoice', 'Paid at', 'Taken by', 'Paid by', '']);
+    expect(txt('.dk-pay .dk-facts')).toContain('Cash Rs 6,624 · Customer gave Rs 10,000 · Give change Rs 3,376');
+    expect($$('.dk-pay__f button').map((b) => b.textContent)).toEqual(['Print again (DUPLICATE #2) P', 'Return an item', 'Reopen', 'Show bill on customer screen']);
+    clock += 700; // past the 600 ms key lock
+    await press('P');
+    clock += 100; // past the scanner wait (a held P)
+    await press('Shift');
+    await flush(8);
+    expect(txt('.dk-pay__f button')).toBe('Print again (DUPLICATE #3) P');
+    await tap('Show bill on customer screen', '.dk-pay__f');
+    expect(fx.lastScreen()).toBe('bill-seat-T7');
+  });
+
+  it('search in Paid today by bill no.: "419" finds one (PaidTodaySearch)', async () => {
+    await desk({ flows: 'paid_today' });
+    await paidSeg();
+    for (const k of '419') await press(k);
+    await flush(8);
+    expect(txt('[data-q]')).toBe('419');
+    expect(txt('.dk-list .tk-sec')).toBe('1 found');
+    expect($$('.dk-list .dk-row').map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7']);
+    await press('Enter');
+    await flush(8);
+    expect(txt('.dk-done__hero')).toBe('Paid · Rs 6,624');
+  });
+});
+
+describe('[05 v1.0.42 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)', () => {
+  it('reason → asks a manager; the waiting card with Take back (ReopenSheet)', async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    await tap('Paid today', '.dk-seg');
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    await tap('Reopen', '.dk-pay__f');
+    expect(txt('.tk-sheet__h h2')).toBe('Reopen bill AC1-S000419');
+    expect(txt('.tk-sheet__h small')).toBe('Table 7 · Bilal');
+    expect(txt('.tk-sheet .dk-x-p17')).toBe('The paid bill is cancelled with a credit note. Payments stay on the bill — nothing is paid twice.');
+    expect($$('.tk-sheet .dk-reasons button').map((b) => b.textContent)).toEqual(['Wrong item billed', 'Wrong cash / card', 'Customer returned an item', 'Price wrong', 'Other']);
+    await tap('Customer returned an item', '.tk-sheet .dk-reasons');
+    await type($('.tk-sheet .dk-in input') as HTMLInputElement, 'Paye returned — too cold');
+    await tap('Ask a manager to reopen', '.tk-sheet__f');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['reopen']);
+    expect(txt('.tk-sheet .dk-wait')).toBe('0′Sent to Imran (manager) · 0 minA manager approves on their own phone. You can take other bills meanwhile.Take back');
+    expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);
+    await tap('Take back', '.tk-sheet .dk-wait');
+    expect(fx.openRequests()).toEqual([]);
+    expect($('.tk-sheet .dk-wait')).toBeNull();
+  });
+
+  it('approved: the reopened bill costs less — Give back in notes, credit note, who approved; Gave back closes it (ReopenGiveBack)', async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    await tap('Paid today', '.dk-seg');
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    await tap('Reopen', '.dk-pay__f');
+    await tap('Customer returned an item', '.tk-sheet .dk-reasons');
+    await tap('Ask a manager to reopen', '.tk-sheet__f');
+    fx.approve();
+    fx.removeLine('T7', 'Paye');
+    clock += 5_000;
+    await frame();
+    expect($('.tk-sheet')).toBeNull();
+    expect(txt('.dk-bh__m')).toContain('Reopened');
+    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye']);
+    expect(txt('.dk-lines__h')).toContain('14 items');
+    expect(txt('.dk-pay .tk-banner')).toBe('New total Rs 4,942 · already paid Rs 6,624');
+    expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
+    expect(txt('.dk-pay .dk-give')).toBe('Give: 1 × 1,0001 × 5001 × 1001 × 501 × 201 × 101 × 2');
+    expect(txt('.dk-pay .dk-facts')).toContain('AC1-C000031');
+    expect(txt('.dk-pay .dk-facts')).toContain('Imran · Imran’s phone · 2:04 PM');
+    expect($('.dk-list .dk-row.is-sel')!.textContent).toContain('Reopened');
+    expect(txt('.dk-paid')).toBe('Gave back · print Enter');
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect(txt('.dk-done__hero')).toBe('Paid · Rs 4,942');
+  });
+});
+
+describe('[05 v1.0.42 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, ReturnGiveBackUrdu; DB-12)', () => {
+  const returnPaye = async (fx: FlowsFixtureDesk) => {
+    await tap('Paid today', '.dk-seg');
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    await tap('Return an item', '.dk-pay__f');
+    const paye = $$('.tk-sheet .dk-ln').find((l) => l.querySelector('.n')!.textContent === 'Paye')!;
+    m.click(paye.querySelectorAll('button')[1]!);
+    await flush(4);
+    await tap('Cold / not fresh', '.tk-sheet .dk-reasons');
+    await tap('Ask a manager', '.tk-sheet__f');
+    return fx;
+  };
+
+  it('steppers per line start at 0, whole bill, reason chips, money back live, one approval (ReturnItemSheet)', async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    await tap('Paid today', '.dk-seg');
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    await tap('Return an item', '.dk-pay__f');
+    expect(txt('.tk-sheet__h h2')).toBe('Return from bill AC1-S000419');
+    expect(txt('.tk-sheet__h small')).toBe('Table 7 · Bilal · Cash Rs 6,624');
+    expect(txt('.tk-sheet .dk-u2-head')).toBe('What came back?Whole bill (refund all)');
+    const lines = $$('.tk-sheet .dk-ln');
+    expect(lines.map((l) => l.querySelector('.dk-u2-n')!.textContent)).toEqual(['0', '0', '0', '0', '0', '0']);
+    expect($('[data-ret-ask]')!.getAttribute('aria-disabled')).toBe('true');
+    m.click(lines[4]!.querySelectorAll('button')[1]!);
+    await flush(4);
+    expect(lines[4]!.classList.contains('dk-u2-on')).toBe(true);
+    expect(txt('.tk-sheet .dk-kv--b')).toBe('Money back · Paid by cash → give back cashRs 1,682');
+    expect($$('.tk-sheet .dk-reasons button').map((b) => b.textContent)).toEqual(['Cold / not fresh', 'Wrong item served', 'Taste / quality', 'Took too long', 'Other']);
+    await tap('Cold / not fresh', '.tk-sheet .dk-reasons');
+    await tap('Ask a manager', '.tk-sheet__f');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['return_items']);
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);
+  });
+
+  it('approved: the returned line struck, Give back Rs 1,682 in notes, credit note; Gave back prints it (ReturnGiveBack)', async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    await returnPaye(fx);
+    fx.approve();
+    clock += 5_000;
+    await frame();
+    expect($('.tk-sheet')).toBeNull();
+    expect(txt('.dk-bh__m')).toContain('Returns');
+    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye']);
+    expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
+    expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624']);
+    expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
+    expect(txt('.dk-pay .dk-facts')).toContain('Cold / not fresh · 1 × Paye');
+    expect(txt('.dk-paid')).toBe('Gave back Rs 1,682 · print credit note Enter');
+    await press('Enter');
+    await flush(12);
+    expect(txt('.dk-done__hero')).toBe('Paid · Rs 4,942');
+  });
+
+  it('Urdu (ReturnGiveBackUrdu)', async () => {
+    setLanguage('ur');
+    const fx = await desk({ flows: 'returned' });
+    void fx;
+    await tap('آج ادا شدہ', '.dk-seg');
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    expect(txt('.dk-pay .tk-change--short span')).toBe('واپس دیں');
+    expect($('.dk-pay .tk-change--short .money')!.getAttribute('dir')).toBe('ltr');
+    expect(txt('.dk-paid')).toContain('کریڈٹ نوٹ پرنٹ');
+  });
+});
