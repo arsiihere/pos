@@ -33,7 +33,9 @@ import {
   type BillViewSplit,
   type PaymentRow,
   type SplitRow,
- splitDues } from '../queries/bill.js';
+  splitDues,
+  computePayment,
+} from '../queries/bill.js';
 import { billingAt, BillRef, ensureBill } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
@@ -189,7 +191,7 @@ export const SetSplits = defineCommand({
     // the result: the bill view's `splits`, recomputed under the new plan (pure; nothing re-read)
     const plan = computePlanOf(payload);
     const payments: ComputePayment[] = nos.flatMap((n) =>
-      (paymentsOf.get(n) ?? []).map((x) => ({ split_no: n, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (paymentsOf.get(n) ?? []).map((x) => computePayment(n, x)),
     );
     const result = computeBill({ ...computeBase, plan, payments });
     const pv = { modeName: modeNames(billing), directory: ctx.directory, full: access === 'full' };

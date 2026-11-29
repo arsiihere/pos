@@ -510,10 +510,11 @@ describe('[05 §6.13, §3.10, #37] ReopenBill (direct) — credits, OrdersUnbill
     const credit = ofType(r, 'InvoiceCredited')[0]!.payload as { taxes: Array<{ rate_bp: number; tax_minor: number }>; total_minor: number };
     expect(credit.taxes.map((x) => [x.rate_bp, x.tax_minor])).toEqual([[1_600, 960]]);
     expect(credit.total_minor).toBe(7_000);
-    // Rs 60.00 + 17 % 10.20 = 70.20 → Rs 70.00: no difference at Rs 1 rounding; the tax row is today's
+    // ⚠️ 05 v1.0.41 DB-27: the carried cash payment was taken at 16 % and keeps that rate (a rate change moves only the
+    // payments taken after it), so the re-issued invoice is at 16 % again (was today's 17 %: 1,020)
     const re = ok(await close(cashier, { bill_id: t.bill_id }, 1, 7_000));
     const sale = re.events.find((e) => e.event_type === 'InvoiceIssued')!.payload as { taxes: Array<{ rate_bp: number; tax_minor: number }> };
-    expect(sale.taxes.map((x) => [x.rate_bp, x.tax_minor])).toEqual([[1_700, 1_020]]);
+    expect(sale.taxes.map((x) => [x.rate_bp, x.tax_minor])).toEqual([[1_600, 960]]);
   });
 
   it('[05 #78, J-1, H9-6] an original under the fake adapter, credited after the branch switched back to PK: the credit keeps the original snapshot, jurisdiction and adapter; its outbox row waits behind the original', async () => {

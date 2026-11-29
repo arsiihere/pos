@@ -77,6 +77,7 @@ import {
   SPLITS_OF_BILL,
   type PaymentRow,
   type SplitRow,
+  computePayment,
 } from '../queries/bill.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 
@@ -258,7 +259,7 @@ function closeSplitCommand(log: Log) {
         const { input: emptyBase } = billComputeBase({ head, billing, rules: atDay, lines: [], voids: new Map(), splits });
         const openRows = splits.filter((s) => s.state === 'open');
         const moneyOf = openRows.flatMap((s) =>
-          (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+          (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
         );
         const r = computeBill({ ...emptyBase, plan: planOf(head, openRows), payments: moneyOf });
         const due = r.splits.find((s) => s.balance_minor !== 0);
@@ -280,7 +281,7 @@ function closeSplitCommand(log: Log) {
       const openRows = splits.filter((s) => s.state === 'open');
       const paymentsOf = new Map(openRows.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
       const computePayments: ComputePayment[] = openRows.flatMap((s) =>
-        (paymentsOf.get(s.split_no) ?? []).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+        (paymentsOf.get(s.split_no) ?? []).map((x) => computePayment(s.split_no, x)),
       );
       const bill = computeBill({ ...base, plan: planOf(head, openRows), payments: computePayments });
       const mine = bill.splits.find((s) => s.split_no === p.split_no);

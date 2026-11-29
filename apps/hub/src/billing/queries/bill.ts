@@ -186,7 +186,8 @@ export const SPLITS_OF_BILL = `
 SELECT s.split_no, s.state, s.plan_json, s.invoice_id,
   (SELECT json_group_array(json_object('payment_id', p.payment_id, 'mode_id', p.mode_id, 'payment_class', p.payment_class,
             'direction', p.direction, 'amount_minor', p.amount_minor, 'tendered_minor', p.tendered_minor,
-            'has_reference', p.has_reference, 'taken_by_staff_id', p.taken_by_staff_id, 'reference', r.reference))
+            'has_reference', p.has_reference, 'taken_by_staff_id', p.taken_by_staff_id, 'reference', r.reference,
+            'tax_rate_bp', p.tax_rate_bp))
      FROM (SELECT * FROM bill_payments WHERE bill_id = s.bill_id AND split_no = s.split_no AND removed_at IS NULL
            ORDER BY added_at, payment_id) p
      LEFT JOIN payment_references r ON r.payment_id = p.payment_id) AS payments_json,
@@ -259,6 +260,9 @@ export interface PaymentRow {
   has_reference: number;
   taken_by_staff_id: string;
   reference: string | null;
+  /** ⚠️ 05 v1.0.41 DB-27: the mode's rate when the payment was taken; null on an older payment. Absent in a row
+   *  built in memory (the mode's current rate). */
+  tax_rate_bp?: number | null;
 }
 
 // ------------------------------------------------------------------------------------------------ scope
@@ -481,6 +485,7 @@ export const computePayment = (split_no: number, x: PaymentRow): ComputePayment 
   direction: x.direction,
   amount_minor: x.amount_minor,
   tendered_minor: x.tendered_minor,
+  tax_rate_bp: x.tax_rate_bp ?? null, // ⚠️ 05 v1.0.41 DB-27: the payment's own rate
 });
 
 /** §6.1 `service_charge`: the bill's (B8), or for a projected bill the order type's rate now. */

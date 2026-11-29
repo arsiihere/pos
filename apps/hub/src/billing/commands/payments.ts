@@ -36,6 +36,7 @@ import {
   toTotals,
   type PaymentRow,
   type SplitRow,
+  computePayment,
 } from '../queries/bill.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
@@ -143,7 +144,7 @@ export const AddPayment = defineCommand({
     const openRows = splits.filter((s) => s.state === 'open');
     const plan = planOf(head, openRows);
     const existing: ComputePayment[] = openRows.flatMap((s) =>
-      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
     );
     const before = splitOf(computeBill({ ...base, plan, payments: existing }), p.split_no);
 
@@ -186,12 +187,13 @@ export const AddPayment = defineCommand({
       has_reference: p.reference !== undefined,
       taken_by_staff_id: staff_id,
       shift_id,
+      tax_rate_bp: mode.tax_rate_bp, // ⚠️ 05 v1.0.41 DB-27: frozen on the payment
     });
     if (p.reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(payment_id, p.reference); // 7
     events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
 
     // the result: the split recomputed with this payment (pure; nothing re-read)
-    const mine: ComputePayment = { split_no: p.split_no, mode_id: mode.mode_id, payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: tendered };
+    const mine: ComputePayment = { split_no: p.split_no, mode_id: mode.mode_id, tax_rate_bp: mode.tax_rate_bp, payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: tendered };
     const whole = computeBill({ ...base, plan, payments: [...existing, mine] });
     const after = splitOf(whole, p.split_no);
     // §6.9 / §3.10 (H7-3, H8-4; task 19 plan fix): an `out` that leaves a bill row whose every order is cancelled with

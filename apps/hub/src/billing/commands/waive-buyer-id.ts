@@ -30,7 +30,7 @@ import { pendingVoids } from '../../voids/exports.js';
 import { ruleInForce } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, CloseWithoutBuyerIdValues } from '../kinds/values.js';
-import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow } from '../queries/bill.js';
+import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow, computePayment } from '../queries/bill.js';
 import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
@@ -89,7 +89,7 @@ function buyerRule(ctx: CommandCtx, head: BillHead): { required: boolean; net_mi
   let openNet = 0;
   if (openRows.length > 0) {
     const payments: ComputePayment[] = openRows.flatMap((s) =>
-      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, mode_id: x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
     );
     const t = computeBill({ ...input, plan: planOf(head, openRows), payments }).totals_default;
     openNet = t.subtotal_minor - t.discount_minor;

@@ -316,6 +316,7 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
       has_reference: false,
       taken_by_staff_id: STAFF.cashier,
       shift_id: a.shift_id,
+      tax_rate_bp: 1_600, // ⚠️ 05 v1.0.41 DB-27: the mode's rate, frozen on the payment
     });
     // ⚠️ 05 v1.0.41 DB-2 (3): the card due is pro rata — (1 − 4,300 / 5,568) × 5,040 = 1,147.76 → 1,148.00 (was 1,268.00)
     expect(dues(r1)).toEqual({ balance_minor: 126_800, card_due_minor: 114_800, cash_due_minor: 126_800, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 0, change_due_minor: 70_000 });

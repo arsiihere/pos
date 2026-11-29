@@ -54,7 +54,7 @@ export const OPEN_SPLIT_COLUMNS = `(SELECT COUNT(*) FROM bill_splits s WHERE s.b
             'plan_lines_json', json((SELECT json_group_array(json_object('order_item_id', pl.order_item_id, 'units', pl.units))
                                   FROM (SELECT order_item_id, units FROM bill_split_lines
                                         WHERE bill_id = s.bill_id AND split_no = s.split_no ORDER BY order_item_id) pl)),
-            'payments', json((SELECT json_group_array(json_object('m', p.mode_id, 'c', p.payment_class, 'd', p.direction, 'a', p.amount_minor, 't', p.tendered_minor))
+            'payments', json((SELECT json_group_array(json_object('m', p.mode_id, 'c', p.payment_class, 'd', p.direction, 'a', p.amount_minor, 't', p.tendered_minor, 'r', p.tax_rate_bp))
                                 FROM bill_payments p WHERE p.bill_id = s.bill_id AND p.split_no = s.split_no AND p.removed_at IS NULL))))
      FROM (SELECT * FROM bill_splits WHERE bill_id = b.bill_id AND state = 'open' ORDER BY split_no) s) AS open_splits`;
 
@@ -376,7 +376,7 @@ interface OpenSplit {
   split_no: number;
   plan_json: string | null;
   plan_lines_json: Array<{ order_item_id: string; units: number }>;
-  payments: Array<{ m: string; c: 'cash' | 'digital'; d: 'in' | 'out'; a: number; t: number | null }>;
+  payments: Array<{ m: string; c: 'cash' | 'digital'; d: 'in' | 'out'; a: number; t: number | null; r?: number | null }>; // ⚠️ 05 v1.0.41 DB-27: r = the payment's rate
 }
 
 /**
@@ -418,7 +418,7 @@ export function openPart(
   const sc = b === null ? { rate_bp: billing.settings.service_charge_bp[x.order_type], removed: false } : { rate_bp: b.sc_bp, removed: b.sc_removed === 1 };
   const open: OpenSplit[] = b === null || b.split_count === 0 ? [{ split_no: 1, plan_json: null, plan_lines_json: [], payments: [] }] : (JSON.parse(b.open_splits) as OpenSplit[]);
   if (open.length === 0) return { total_default_minor: 0, due_minor: 0, open_total_minor: 0, open_paid_minor: 0 };
-  const payments: ComputePayment[] = open.flatMap((s) => s.payments.map((p) => ({ split_no: s.split_no, mode_id: p.m, payment_class: p.c, direction: p.d, amount_minor: p.a, tendered_minor: p.t })));
+  const payments: ComputePayment[] = open.flatMap((s) => s.payments.map((p) => ({ split_no: s.split_no, mode_id: p.m, payment_class: p.c, direction: p.d, amount_minor: p.a, tendered_minor: p.t, tax_rate_bp: p.r ?? null })));
   const result = computeBill({
     business_date,
     rules,

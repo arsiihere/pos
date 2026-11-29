@@ -166,8 +166,8 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       const p = event.payload as PaymentAddedPayload;
       tx.prepare(
         `INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, tendered_minor,
-           has_reference, taken_by_staff_id, shift_id, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           has_reference, taken_by_staff_id, shift_id, added_at, tax_rate_bp)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         p.payment_id,
         p.bill_id,
@@ -181,6 +181,7 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
         p.taken_by_staff_id,
         p.shift_id,
         at,
+        p.tax_rate_bp ?? null, // ⚠️ 05 v1.0.41 DB-27: the mode's rate when taken; NULL on an older payment
       );
       return;
     }
@@ -389,18 +390,23 @@ function insertInvoice(tx: Database.Database, p: InvoiceIssuedPayload | InvoiceC
     p.closed_by,
     JSON.stringify(doc),
   );
-  // ⚠️ 05 v1.0.41 DB-2 (3): a mixed invoice may carry two groups of one class at different rates (card 5 %, a wallet
-  // 4 %); the table's key is (profile, tax, class), so such rows are summed into one (the event keeps every row)
+  // ⚠️ 05 v1.0.41 DB-26: one row per (profile, tax, mode group, rate) — the group is the row's sorted mode_ids, or its
+  // class for a row with none (pre-v1.0.41, or a one-rate invoice); rows are never summed (card 5 % and a wallet 4 %
+  // are two rows; one mode before and after a rate change, DB-27, two rows at two rates)
+  const taxes = p.taxes.map((t) => ({ ...t, mode_group: modeGroupOf(t) }));
   tx.prepare(
-    `INSERT INTO invoice_taxes (invoice_id, tax_profile_id, tax_code, payment_class, seq, compound, label, rate_bp, base_minor, tax_minor, rate_ref)
+    `INSERT INTO invoice_taxes (invoice_id, tax_profile_id, tax_code, payment_class, mode_group, seq, compound, label, rate_bp, base_minor, tax_minor, rate_ref)
      SELECT ?, json_extract(value, '$.tax_profile_id'), json_extract(value, '$.tax_code'), json_extract(value, '$.payment_class'),
-            json_extract(value, '$.seq'), json_extract(value, '$.compound'), json_extract(value, '$.label'),
+            json_extract(value, '$.mode_group'), json_extract(value, '$.seq'), json_extract(value, '$.compound'), json_extract(value, '$.label'),
             json_extract(value, '$.rate_bp'), json_extract(value, '$.base_minor'), json_extract(value, '$.tax_minor'),
             json_extract(value, '$.rate_ref')
-     FROM json_each(?) WHERE true
-     ON CONFLICT (invoice_id, tax_profile_id, tax_code, payment_class) DO UPDATE SET
-       base_minor = base_minor + excluded.base_minor, tax_minor = tax_minor + excluded.tax_minor`,
-  ).run(p.invoice_id, JSON.stringify(p.taxes));
+     FROM json_each(?)`,
+  ).run(p.invoice_id, JSON.stringify(taxes));
+}
+
+/** ⚠️ 05 v1.0.41 DB-26: `invoice_taxes.mode_group` — the sorted `mode_ids` joined by ',', or the row's class. */
+export function modeGroupOf(t: { payment_class: string; mode_ids?: readonly string[] | undefined }): string {
+  return t.mode_ids === undefined || t.mode_ids.length === 0 ? t.payment_class : [...t.mode_ids].sort().join(',');
 }
 
 /**

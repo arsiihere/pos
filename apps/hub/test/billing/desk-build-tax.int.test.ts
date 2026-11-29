@@ -4,14 +4,26 @@
 // (profile, tax, group) with `mode_ids`). Real commands over HTTP through the hub's writer and the real folds.
 // Table 7 (karahi 1,200 + naan 30 + naan 30 = 1,260.00 net): cash 16 % → 1,462.00, card 5 % → 1,323.00, JazzCash 4 %
 // → 1,310.00 (Rs 1 nearest, all).
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
+import { openDb } from '../../src/db/connection';
+import { runMigrations } from '../../src/db/migrate';
+import { boot } from '../../src/lib/boot';
+import { fixedClock, T } from '../../src/lib/clock';
 import type { BillView } from '../../src/billing/queries/bill';
 import type { CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { INVOICE_TAXES_MIGRATION, undoInvoiceTaxes0030 } from '../db/invoice-taxes-0030';
 import { statementCounter } from '../helpers/statement-counter';
+import { offlineCloud } from '../helpers/stub-cloud';
+import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { appendOrder, drawerDevice, FX, openSeating, post, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
@@ -98,10 +110,10 @@ async function start(): Promise<Who> {
 }
 
 let seatNo = 0;
-function table7(): { seating_id: string } {
+function table7(table_id: string = VX.tables.T4): { seating_id: string } {
   seatNo += 1;
   const seating_id = `SEAT_T${seatNo}`;
-  openSeating(hub, { table_id: VX.tables.T4, seating_id });
+  openSeating(hub, { table_id, seating_id });
   appendOrder(hub, {
     order_type: 'dine_in',
     seating_id,
@@ -246,3 +258,172 @@ describe('[05 v1.0.41 DB-2 (3), (4)] AddPayment against its mode’s due; the pr
     expect(inv.rounding_minor).toBe(0);
   });
 });
+
+type IssuedTaxes = { total_minor: number; taxes: Array<{ payment_class: string; rate_bp: number; base_minor: number; tax_minor: number; mode_ids?: string[] }> };
+const storedTaxes = () =>
+  hub.deps.db.prepare('SELECT payment_class, mode_group, rate_bp, base_minor, tax_minor FROM invoice_taxes ORDER BY mode_group, rate_bp').all() as Array<{ payment_class: string; mode_group: string; rate_bp: number; base_minor: number; tax_minor: number }>;
+
+describe('[05 v1.0.41 DB-26] invoice_taxes keyed per payment mode group', () => {
+  it('[05 #65ap] card 5 % + JazzCash 4 % on one bill → two digital rows (card / jazzcash), never summed; the stored rows = the event rows', async () => {
+    const who = await start();
+    const t = table7();
+    const card = await pay(who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 60_000, expected_due_minor: 132_300 });
+    expect(card.status, JSON.stringify(card.error)).toBe(200);
+    // (1 − 600 / 1,323) × 1,310 = 715.90 → 716.00
+    const jazz = await pay(who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'jazzcash', amount_minor: 71_600, expected_due_minor: 71_600 });
+    expect(jazz.status, JSON.stringify(jazz.error)).toBe(200);
+    expect(jazz.result!['balance_minor']).toBe(0);
+    const close = await post(hub, who, 'close-split', 'CloseSplit', { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 131_600 });
+    expect(close.status, JSON.stringify(close.error)).toBe(200);
+    const inv = close.events.find((e) => e.event_type === 'InvoiceIssued')!.payload as IssuedTaxes;
+    expect(inv.taxes.map((x) => [x.payment_class, x.rate_bp, x.mode_ids])).toEqual([
+      ['digital', 400, ['jazzcash']],
+      ['digital', 500, ['card']],
+    ]);
+    const stored = storedTaxes();
+    expect(stored.map((r) => [r.payment_class, r.mode_group, r.rate_bp])).toEqual([
+      ['digital', 'card', 500],
+      ['digital', 'jazzcash', 400],
+    ]);
+    for (const row of inv.taxes) {
+      expect(stored.find((r) => r.mode_group === row.mode_ids!.join(',') && r.rate_bp === row.rate_bp)).toMatchObject({ base_minor: row.base_minor, tax_minor: row.tax_minor });
+    }
+  });
+
+  it('[05 #65ap] a one-rate invoice (no mode_ids) is keyed by its class', async () => {
+    const who = await start();
+    const t = table7();
+    expect((await pay(who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 132_300, expected_due_minor: 132_300 })).status).toBe(200);
+    expect((await post(hub, who, 'close-split', 'CloseSplit', { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 132_300 })).status).toBe(200);
+    expect(storedTaxes()).toEqual([{ payment_class: 'digital', mode_group: 'digital', rate_bp: 500, base_minor: 126_000, tax_minor: 6_300 }]);
+  });
+});
+
+describe('[05 v1.0.41 DB-27] the rate frozen per payment', () => {
+  it('[05 #65aq] card 600 at 5 %, then the card rate set to 4 %: the earlier payment keeps 5 % (its tax and the other dues do not move); the next card payment is at 4 %', async () => {
+    const who = await start();
+    const t = table7();
+    const card = await pay(who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 60_000, expected_due_minor: 132_300 });
+    expect(card.status, JSON.stringify(card.error)).toBe(200);
+    expect((card.events.find((e) => e.event_type === 'PaymentAdded')!.payload as { tax_rate_bp?: number }).tax_rate_bp).toBe(500);
+    expect(hub.deps.db.prepare('SELECT tax_rate_bp FROM bill_payments').pluck().all()).toEqual([500]);
+    const before = await view(who, t.seating_id);
+
+    swapModes((m) => (m.mode_id === 'card' ? { ...m, tax_rate_bp: 400 } : m));
+    const after = await view(who, t.seating_id);
+    const dueOf = (v: BillView, mode_id: string) => v.splits[0]!.dues_by_mode.find((d) => d.mode_id === mode_id);
+    expect(dueOf(after, 'cash')).toEqual(dueOf(before, 'cash')); // 799.00, still from 600 at 5 %
+    expect(dueOf(after, 'jazzcash')).toEqual(dueOf(before, 'jazzcash')); // 716.00
+    expect(after.splits[0]!.balance_minor).toBe(before.splits[0]!.balance_minor);
+    // the card's own due is now at 4 %: (1 − 600 / 1,323) × 1,310 → 716.00
+    expect(dueOf(after, 'card')).toEqual({ mode_id: 'card', due_minor: 71_600, refund_due_minor: 0 });
+
+    const next = await pay(who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 71_600, expected_due_minor: 71_600 });
+    expect(next.status, JSON.stringify(next.error)).toBe(200);
+    expect((next.events.find((e) => e.event_type === 'PaymentAdded')!.payload as { tax_rate_bp?: number }).tax_rate_bp).toBe(400);
+    expect(next.result!['balance_minor']).toBe(0);
+    const close = await post(hub, who, 'close-split', 'CloseSplit', { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 131_600 });
+    expect(close.status, JSON.stringify(close.error)).toBe(200);
+    const inv = close.events.find((e) => e.event_type === 'InvoiceIssued')!.payload as IssuedTaxes;
+    expect(inv.taxes.map((x) => [x.payment_class, x.rate_bp, x.mode_ids])).toEqual([
+      ['digital', 400, ['card']],
+      ['digital', 500, ['card']],
+    ]);
+    // the 5 % group is the earlier payment's: the net 1,260.00 apportioned by 600 / 1,323 : 716 / 1,310 → 571.38 at 5 %
+    // (28.57) and 688.62 at 4 % (27.54); re-priced at 4 % it would be one 4 % row
+    expect(inv.taxes.map((x) => [x.rate_bp, x.base_minor, x.tax_minor])).toEqual([
+      [400, 68_862, 2_754],
+      [500, 57_138, 2_857],
+    ]);
+    // one mode at two rates: two rows (DB-26 key carries the rate)
+    expect(storedTaxes().map((r) => [r.mode_group, r.rate_bp])).toEqual([
+      ['card', 400],
+      ['card', 500],
+    ]);
+  });
+
+  it('[05 #65aq] an older payment with no stored rate is priced at the mode’s current rate', async () => {
+    const who = await start();
+    const t = table7();
+    expect((await pay(who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 60_000, expected_due_minor: 132_300 })).status).toBe(200);
+    hub.deps.db.prepare('UPDATE bill_payments SET tax_rate_bp = NULL').run(); // as a pre-v1.0.41 payment folds
+    swapModes((m) => (m.mode_id === 'card' ? { ...m, tax_rate_bp: 400 } : m));
+    const v = await view(who, t.seating_id);
+    // 600 now read at 4 % (1,310.00): the card due is 1,310 − 600 = 710.00
+    expect(v.splits[0]!.dues_by_mode.find((d) => d.mode_id === 'card')).toEqual({ mode_id: 'card', due_minor: 71_000, refund_due_minor: 0 });
+  });
+});
+
+describe('[05 v1.0.41 DB-26, DB-27] migration 0030 (0033 at merge) refolds billing', () => {
+  const cleanups: Array<() => void | Promise<void>> = [];
+  afterEach(async () => {
+    for (const c of cleanups.splice(0).reverse()) await c();
+  });
+
+  it('[05 #65ap, #65aq] a real boot() over a pre-0030 database (rows summed by class, no payment rate) refolds billing from seq 0: invoice_taxes per mode group and rate, bill_payments.tax_rate_bp from PaymentAdded — equal to the live fold', async () => {
+    const who = await start();
+    const t = table7();
+    const t2 = table7(VX.tables.T5);
+    for (const seating_id of [t.seating_id, t2.seating_id]) {
+      expect((await pay(who, { bill_ref: { seating_id }, mode_id: 'card', amount_minor: 60_000, expected_due_minor: 132_300 })).status).toBe(200);
+    }
+    swapModes((m) => (m.mode_id === 'card' ? { ...m, tax_rate_bp: 400 } : m));
+    expect((await pay(who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 71_600, expected_due_minor: 71_600 })).status).toBe(200);
+    const jazz = await pay(who, { bill_ref: { seating_id: t2.seating_id }, mode_id: 'jazzcash', amount_minor: 71_600, expected_due_minor: 71_600 });
+    expect(jazz.status, JSON.stringify(jazz.error)).toBe(200);
+    for (const seating_id of [t.seating_id, t2.seating_id]) {
+      const close = await post(hub, who, 'close-split', 'CloseSplit', { bill_ref: { seating_id }, split_no: 1, expected_total_minor: 131_600 });
+      expect(close.status, JSON.stringify(close.error)).toBe(200);
+    }
+    const TAXES = 'SELECT * FROM invoice_taxes ORDER BY invoice_id, mode_group, rate_bp';
+    const PAYMENTS = 'SELECT payment_id, mode_id, tax_rate_bp FROM bill_payments ORDER BY payment_id';
+    const liveTaxes = hub.deps.db.prepare(TAXES).all() as Array<{ mode_group: string; rate_bp: number }>;
+    const livePayments = hub.deps.db.prepare(PAYMENTS).all();
+    expect(liveTaxes.map((r) => [r.mode_group, r.rate_bp]).sort()).toEqual([['card', 400], ['card', 500], ['card', 500], ['jazzcash', 400]].sort());
+    expect((livePayments as Array<{ tax_rate_bp: number }>).map((p) => p.tax_rate_bp).sort()).toEqual([400, 400, 500, 500]);
+    const lastRecordedAt = hub.deps.db.prepare('SELECT MAX(recorded_at) FROM events').pluck().get() as number;
+
+    const cfg = writeConfig();
+    cleanups.push(cfg.cleanup);
+    const file = join(cfg.dataDir, 'hub.sqlite');
+    hub.deps.db.prepare('VACUUM INTO ?').run(file);
+    const copy = openDb(file);
+    undoInvoiceTaxes0030(copy);
+    copy.prepare('DELETE FROM migration_checksums WHERE version >= 30').run();
+    copy.pragma('user_version = 29');
+    expect(copy.prepare('SELECT COUNT(*) FROM invoice_taxes').pluck().get(), 'the old key summed each invoice’s two digital rows into one').toBe(2);
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([INVOICE_TAXES_MIGRATION]);
+    copy.close();
+
+    const booted = await boot({ configPath: cfg.path, wallNow: () => lastRecordedAt + 60_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
+    cleanups.push(() => booted.stop());
+    expect(booted.deps.db.prepare(TAXES).all()).toEqual(liveTaxes);
+    expect(booted.deps.db.prepare(PAYMENTS).all()).toEqual(livePayments);
+  });
+});
+
+const migrations = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
+const quiet = (): Writable => new Writable({ write: (_chunk, _enc, done) => done() });
+
+function writeConfig(): { path: string; dataDir: string; cleanup: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), 'pos-0030-'));
+  const dataDir = join(dir, 'data');
+  const backupDir = join(dir, 'backup');
+  mkdirSync(dataDir);
+  mkdirSync(backupDir);
+  const path = join(dir, 'config.json');
+  writeFileSync(
+    path,
+    JSON.stringify({
+      cloud_base_url: 'https://cloud.example',
+      http_port: 3000,
+      data_dir: dataDir,
+      backup_dir: backupDir,
+      min_client_version: '1.0.0',
+      backup_encryption_key: Buffer.alloc(32, 7).toString('base64'),
+      advertised_host: '192.168.10.2',
+      provisioned: { tenant_id: 'tenant-a', branch_id: 'branch-1', branch_name: 'Main', branch_api_key: 'test-branch-api-key' },
+    }),
+  );
+  return { path, dataDir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
