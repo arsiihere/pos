@@ -112,6 +112,16 @@ describe('[05 v1.0.43 DU-2, DU-6] liveDesk', () => {
 describe('[05 v1.0.43 DU-17, DU-19] liveFlows', () => {
   const flows = (t: BillingTransport) => liveFlows({ transport: t, me: () => null, roster: async () => ({ ok: true, data: { staff: [] } }), settings: () => null });
 
+  it('05 v1.0.45 DU-39: an answered request’s time is raised_at + waiting_ms (01d §6.8 my-requests has no answered_at)', async () => {
+    const row = { alert_id: 'A7', kind: 'return_items', state: 'approved', close_reason: 'answered', decision: 'approve', answerer_name: 'Imran', raised_at: 1_000_000, waiting_ms: 65_000 };
+    const { t } = transport({ '/queries/my-requests': { requests: [row] } });
+    const r = await flows(t).request('A7');
+    expect(r).toEqual({ ok: true, data: { alert_id: 'A7', kind: 'return_items', state: 'approved', raised_at: 1_000_000, answerer_name: 'Imran', answer_device_name: null, answered_at: 1_065_000 } });
+    // a pending request has no answer time
+    const { t: t2 } = transport({ '/queries/my-requests': { requests: [{ ...row, state: 'pending', answerer_name: null, waiting_ms: 5_000 }] } });
+    expect(((await flows(t2).request('A7')) as { data: { answered_at: number | null } }).data.answered_at).toBeNull();
+  });
+
   it('a cash drop is RecordPettyCash { kind: drop, bag_no } (DB-9)', async () => {
     const { t, calls } = transport({ 'cmd:RecordPettyCash': { entry_id: 'E1', pending: { alert_id: 'A1' } } });
     await flows(t).recordPettyCash({ kind: 'drop', amount_minor: 5_000_000, bag_no: '12' });

@@ -41,7 +41,7 @@ const FRAMES_EN: Frame[] = [
     }),
   },
   // the merged T4 + T5 is "T4" on the hub (open-bills identifier = the primary table)
-  { name: 'DeskRush', lunch: { rush: true }, steps: async (p, s) => (await openRow(p, 'T4'), await cash('Rs 2,500')(p, s)) },
+  { name: 'DeskRush', lunch: { rush: true }, steps: async (p, s) => (await openRow(p, 'T4 + T5'), await cash('Rs 2,500')(p, s)) },
   { name: 'DeskSearch', steps: T7(async (p) => keys(p, '7')) },
   {
     name: 'DeskSearchPhone',
@@ -84,7 +84,7 @@ const FRAMES_EN: Frame[] = [
 
 const FRAMES_UR: Frame[] = [
   { name: 'DeskUrdu', steps: T7(cash('Rs 10,000')) },
-  { name: 'DeskRushUrdu', lunch: { rush: true }, steps: async (p, s) => (await openRow(p, 'T4'), await cash('Rs 2,500')(p, s)) },
+  { name: 'DeskRushUrdu', lunch: { rush: true }, steps: async (p, s) => (await openRow(p, 'T4 + T5'), await cash('Rs 2,500')(p, s)) },
   { name: 'DeskCardUrdu', steps: T7(async (p) => (await key(p, '*'), await keys(p, '48K291'))) },
   { name: 'DeskPayQRUrdu', desk: { qr: true }, steps: T7(async (p) => (await key(p, '-'), await keys(p, 'TID 7041 3392 18'))) },
 ];

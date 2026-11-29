@@ -31,6 +31,9 @@ export interface Frame {
   root?: string;
   /** the person who signs in (default the device's: Sana) */
   person?: string;
+  /** ⚠️ 05 v1.0.45 DU-40: sign in on a Counter 1 kiosk listed for this staff id (a listed-only grant such as
+   *  `view-audit-log` is masked on an `everyone` device, 05a §3.3a) */
+  listedKioskOf?: string;
   steps?: Step;
 }
 
@@ -150,7 +153,9 @@ export async function runFrame(browser: Browser, request: APIRequestContext, lan
     if (f.seed) await f.seed(s);
     const page = await ctx.newPage();
     const own = dev.phoneOf === undefined ? null : s.device(`${dev.phoneOf} phone`, 'phone', dev.phoneOf);
-    await signInOn(page, own === null ? hub()[dev.device] : { token: own.token, device_id: own.deviceId, device_type: 'phone' }, lang, f.person ?? dev.person ?? 'Sana');
+    const kiosk = f.listedKioskOf === undefined ? null : s.device('Counter 1', 'cashier_kiosk', f.listedKioskOf);
+    const on = kiosk !== null ? { token: kiosk.token, device_id: kiosk.deviceId, device_type: 'cashier_kiosk' as const } : own === null ? hub()[dev.device] : { token: own.token, device_id: own.deviceId, device_type: 'phone' as const };
+    await signInOn(page, on, lang, f.person ?? dev.person ?? 'Sana');
     await page.evaluate((r) => (window.location.hash = `#${r}`), f.route ?? '/bills');
     await expect(page.locator(f.root ?? '.dk-root').first()).toBeVisible({ timeout: 15_000 });
     await settle(page, 1_200);

@@ -382,7 +382,7 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     await frame();
     expect($('.tk-sheet')).toBeNull();
     expect(txt('.dk-bh__m')).toContain('Reopened');
-    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye']);
+    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
     expect(txt('.dk-lines__h')).toContain('14 items');
     expect(txt('.dk-pay .tk-banner')).toBe('New total Rs 4,942 · already paid Rs 6,624');
     expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
@@ -455,7 +455,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     await frame();
     expect($('.tk-sheet')).toBeNull();
     expect(txt('.dk-bh__m')).toContain('Returns');
-    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye']);
+    expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
     expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
     expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624']);
     expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
@@ -464,6 +464,23 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     await press('Enter');
     await flush(12);
     expect(txt('.dk-done__hero')).toBe('Paid · Rs 4,942');
+  });
+
+  it('05 v1.0.45 DU-39 (U-6): the hub returns[] has no why / approver — the desk shows its own ask and the 01d answer', async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    // the real hub's DB-12 returns[]: no reason_code, lines or approved
+    const hubBill = fx.bill.bind(fx);
+    fx.bill = async (ref) => {
+      const r = await hubBill(ref);
+      return r.ok ? { ok: true, data: { ...r.data, returns: r.data.returns.map(({ return_id, credit_invoice_ref, credit_minor, refunds, refunded, at }) => ({ return_id, credit_invoice_ref, credit_minor, refunds, refunded, at })) } } : r;
+    };
+    await returnPaye(fx);
+    fx.approve();
+    clock += 5_000;
+    await frame();
+    expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
+    expect(txt('.dk-pay .dk-facts')).toContain('Imran');
+    expect(txt('.dk-pay .dk-facts')).toContain('Cold / not fresh · 1 × Paye');
   });
 
   it('Urdu (ReturnGiveBackUrdu)', async () => {
