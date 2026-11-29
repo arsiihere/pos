@@ -243,6 +243,7 @@ describe('[01d v1.2.5 §3.5 / §6.2 (8b), D-2] request.result_also_to (01d #67)'
       close_reason: 'answered',
       decision: 'reject',
       by_staff_id: MGR,
+      by_name: 'Manager', // ⚠️ 01d v1.3.15 (05 v1.0.47 F32): the answerer by name
       link: null, // ⚠️ 01d v1.3 §3.10 note (dl h3): the request's place; the fake kind has no link
     });
     // a raise of 01d's own: its alert_id is not the request's, so checkAlertIds would have refused it (500)

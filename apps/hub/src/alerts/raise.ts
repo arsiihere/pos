@@ -503,7 +503,7 @@ export function storedRequestLink(kind: string, values_json: string): AlertLinkT
  */
 export function requestResultInput(
   request: ResultOf,
-  outcome: { close_reason: RequestResultValues['close_reason']; decision: RequestDecision | null; by_staff_id: string | null; note?: string | null },
+  outcome: { close_reason: RequestResultValues['close_reason']; decision: RequestDecision | null; by_staff_id: string | null; by_name?: string | null; note?: string | null },
   // 01d v1.2.5 D-2 (G-8): the `result_also_to` raise's target and dedupe key (default: the requester, `request_result:<id>`)
   overrides: { target?: AlertTarget; dedupe_key?: string } = {},
 ): RaiseInput {
@@ -513,6 +513,7 @@ export function requestResultInput(
     close_reason: outcome.close_reason,
     decision: outcome.decision,
     by_staff_id: outcome.by_staff_id,
+    by_name: outcome.by_name ?? null, // ⚠️ 01d v1.3.15 (05 F32): who answered, by name
     link: request.link, // 01d v1.3 §3.10 note: the request's place
   };
   const note = outcome.note ?? null;
@@ -569,6 +570,8 @@ function closeMany(ctx: AlertCtx, items: readonly CloseItem[]): EventDraft[] {
 
   const env = envelopeOf(ctx);
   const by = env.actor_id;
+  // ⚠️ 01d v1.3.15 (05 F32): the closer's name for the request_result (memory, no statement)
+  const closerDirectory = (): StaffDirectory => envOf(tx).directory();
   const closes: Array<{ id: string; closed: EventDraft; result: number | null }> = [];
   const results: RaiseInput[] = [];
   for (const item of wanted) {
@@ -592,7 +595,7 @@ function closeMany(ctx: AlertCtx, items: readonly CloseItem[]): EventDraft[] {
             // 01d v1.3 §3.13.1 (M4): guarded; a throw never aborts the merge / split / bill / clean that closes it
             link: storedRequestLink(row.kind, row.values_json),
           },
-          { close_reason: item.reason, decision: null, by_staff_id: by, note: item.note ?? null },
+          { close_reason: item.reason, decision: null, by_staff_id: by, by_name: by === null ? null : (closerDirectory().get(by)?.display_name ?? null), note: item.note ?? null },
         ),
       );
     }

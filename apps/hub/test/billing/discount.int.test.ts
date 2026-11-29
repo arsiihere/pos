@@ -609,6 +609,21 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     expect(v.totals_default.discount_minor).toBe(0);
   });
 
+  it('[05 v1.0.47 F32; 01d v1.3.15] the result toast names the answerer: the Manager approves the Cashier\'s discount → the Cashier\'s request_result view carries by_name "Manager" next to outcome', async () => {
+    await start();
+    const { alert_id } = await asked({ kind: 'amount', value: 20_000 });
+    expect((await answer(hub, manager, alert_id, 'approve')).status).toBe(200);
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/alerts-inbox', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json() as { data: { alerts?: Array<Record<string, unknown>>; rows?: Array<Record<string, unknown>> } & Record<string, unknown> };
+    const rows = (Object.values(body.data).find(Array.isArray) ?? []) as Array<Record<string, unknown>>;
+    const result = rows.find((r) => r['kind'] === 'request_result')!;
+    expect(result).toMatchObject({ outcome: 'approved', by_name: 'Manager' });
+    // stored with the result's values (the directory name at the answer)
+    const values = hub.deps.db.prepare(`SELECT values_json FROM alerts WHERE kind = 'request_result'`).pluck().get() as string;
+    expect(JSON.parse(values)).toMatchObject({ by_staff_id: STAFF.manager, by_name: 'Manager' });
+  });
+
   it('[05 v1.0.41 DB-7 #65r; 05 v1.0.47 QA-15, F20] an amount discount: details total = the bill total before it, percent_bp = round_half_up(amount × 10 000 / the pre-tax base); the card survives the append', async () => {
     await start();
     const { bill_id, alert_id } = await asked({ kind: 'amount', value: 20_000 });
