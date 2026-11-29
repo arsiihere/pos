@@ -121,13 +121,14 @@ const LABELS = { lock: 'alert.petty_cash.lock' } as const;
 // advance requests for them; 0 when `@recipient` is NULL (not an advance). A sub-select of the one read.
 const ADVANCE_RECORDED = `(SELECT COALESCE(SUM(pc.amount_minor), 0) FROM petty_cash pc JOIN shifts sh ON sh.shift_id = pc.shift_id
     WHERE pc.kind = 'advance' AND pc.advance_staff_id = @recipient AND sh.business_date = @today)`;
-const ADVANCE_USED = `(CASE WHEN @recipient IS NULL THEN 0 ELSE ${ADVANCE_RECORDED} +
+// ⚠️ 05 v1.0.41 DB-18: exported — GET /queries/advances-today reads `used_minor` with this very sub-select (one Σ).
+export const ADVANCE_USED = `(CASE WHEN @recipient IS NULL THEN 0 ELSE ${ADVANCE_RECORDED} +
   (SELECT COALESCE(SUM(json_extract(a.values_json, '$.amount_minor')), 0) FROM alerts a
     WHERE a.kind = 'petty_cash' AND a.state = 'open' AND json_extract(a.values_json, '$.kind') = 'advance'
       AND json_extract(a.values_json, '$.advance_staff_id') = @recipient) END)`;
 
 /** ⚠️ 05 v1.0.40 DG-4: the branch cap, else 5 000 major units of the branch currency. */
-function advanceCapOf(settings: { advance_daily_cap_minor?: number | undefined } | null, currency_code: string): number {
+export function advanceCapOf(settings: { advance_daily_cap_minor?: number | undefined } | null, currency_code: string): number {
   return settings?.advance_daily_cap_minor ?? ADVANCE_DAILY_CAP_MAJOR * 10 ** currencyExponent(currency_code);
 }
 

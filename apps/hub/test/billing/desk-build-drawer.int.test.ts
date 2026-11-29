@@ -7,7 +7,8 @@ import { hubBilling } from '../../src/billing/defaults';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
-import { answer, drawerDevice, post, signIn, signInOn, STAFF, startBilling, type Reply, type Who } from './fixtures';
+import { startVoids } from '../voids/fixtures';
+import { answer, billingDirectory, drawerDevice, post, signIn, signInOn, STAFF, startBilling, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 let cashier: Who;
@@ -228,5 +229,74 @@ describe('[05 v1.0.41 DB-10, #65v] blind count by notes', () => {
     expect(eventsOf('HandoverCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES })]);
     expect(eventsOf('ShiftCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES })]);
     expect(eventsOf('ShiftOpened').at(-1)).toMatchObject({ staff_id: STAFF.manager, float_minor: NOTES_MINOR });
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ DB-18
+
+interface AdvancesToday {
+  staff_id: string;
+  used_minor: number;
+  cap_minor: number;
+  left_minor: number;
+  open_requests: number;
+  open_advances: Array<{ entry_id: string; amount_minor: number; recorded_at: number; recipient_name: string | null }>;
+}
+
+describe('[05 v1.0.41 DB-18, #65al] GET /queries/advances-today', () => {
+  const advanceTo = (who: Who, staff: string, amount_minor: number) => record(who, { kind: 'advance', amount_minor, category_id: 'staff_advance', advance_staff_id: staff });
+
+  it('[#65al] used = recorded advances of the day + open requests (the DG-4 Σ); left = cap − used; open_advances = the person’s unsettled advances; 2 statements', async () => {
+    await start(1_000_000);
+    const a1 = await advanceTo(cashier, STAFF.orderTaker, 100_000);
+    expect((await answer(hub, manager, pendingOf(a1), 'approve')).status).toBe(200);
+    hub.clock.advance(1_000);
+    const a2 = await advanceTo(cashier, STAFF.orderTaker, 50_000); // open request
+    expect(a2.status).toBe(200);
+    // someone else's advance does not count
+    expect((await answer(hub, manager, pendingOf(await advanceTo(cashier, STAFF.manager, 70_000)), 'approve')).status).toBe(200);
+
+    const counter = statementCounter(db());
+    counter.reset();
+    const r = await get<AdvancesToday>(cashier, `/queries/advances-today?staff_id=${STAFF.orderTaker}`);
+    const statements = counter.count;
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.data).toEqual({
+      staff_id: STAFF.orderTaker,
+      used_minor: 150_000,
+      cap_minor: 500_000, // DG-4 default Rs 5,000
+      left_minor: 350_000,
+      open_requests: 1,
+      open_advances: [{ entry_id: a1.result!['entry_id'], amount_minor: 100_000, recorded_at: expect.any(Number), recipient_name: 'Order taker' }],
+    });
+    expect(statements).toBe(2);
+
+    // the same Σ as the DG-4 check: the cap refusal reports the same used_minor
+    const over = await advanceTo(cashier, STAFF.orderTaker, 350_001);
+    expect(over.error).toEqual({ code: 'PETTY_ADVANCE_CAP', details: { cap_minor: 500_000, used_minor: 150_000, left_minor: 350_000 } });
+  });
+
+  it('[#65al] the branch cap; left never below 0; a settled advance leaves open_advances but still counts in used', async () => {
+    await start(1_000_000);
+    const a1 = await advanceTo(cashier, STAFF.orderTaker, 100_000);
+    expect((await answer(hub, manager, pendingOf(a1), 'approve')).status).toBe(200);
+    const s = await post(hub, cashier, 'settle-petty-advance', 'SettlePettyAdvance', { entry_id: a1.result!['entry_id'], spent_minor: 100_000, returned_minor: 0 });
+    expect((await answer(hub, manager, pendingOf(s), 'approve')).status).toBe(200);
+    setBilling({ advance_daily_cap_minor: 60_000 });
+    const r = await get<AdvancesToday>(cashier, `/queries/advances-today?staff_id=${STAFF.orderTaker}`);
+    expect(r.data).toMatchObject({ used_minor: 100_000, cap_minor: 60_000, left_minor: 0, open_requests: 0, open_advances: [] });
+  });
+
+  it('[#65al] permission: record-petty-cash or take-payment (an Order taker denied both → 403; with take-payment for own tables → 200); unknown staff → 422; no staff_id → 400', async () => {
+    const directory = await billingDirectory();
+    hub = await startVoids({ directory: { ...directory, staff: directory.staff.map((s) => (s.staff_id === STAFF.orderTaker ? { ...s, denied_permissions: ['take-payment', 'record-petty-cash'] } : s)) } });
+    cashier = signIn(hub, STAFF.cashier);
+    expect((await get<AdvancesToday>(signIn(hub, STAFF.manager), `/queries/advances-today?staff_id=${STAFF.cashier}`)).status).toBe(200);
+    const waiter = signIn(hub, STAFF.orderTaker);
+    const denied = await get<AdvancesToday>(waiter, `/queries/advances-today?staff_id=${STAFF.cashier}`);
+    expect(denied.status).toBe(403);
+    expect(denied.error).toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect((await get<AdvancesToday>(cashier, `/queries/advances-today?staff_id=NOPE`)).error).toMatchObject({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'staff_id', reason: 'not_found' } });
+    expect((await get<AdvancesToday>(cashier, `/queries/advances-today`)).status).toBe(400);
   });
 });

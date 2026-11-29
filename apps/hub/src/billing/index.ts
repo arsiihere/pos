@@ -59,6 +59,7 @@ import { registerBillPrintersQuery } from './queries/bill-printers.js'; // task 
 import { registerOpenBillsQuery } from './queries/open-bills.js';
 import { registerReportQueries } from './queries/reports.js'; // task 26b
 import { registerShiftQuery } from './queries/shift.js';
+import { registerAdvancesTodayQuery } from './queries/advances-today.js'; // 05 v1.0.41 DB-18
 
 // 05 wiring entry (§6.30, task 7; H6-14: every later task adds only its own registration lines here, under its marker).
 // Audit actions and alert kinds register at module load (P0.15, P0.7, G-20); projections in registerHubProjections
@@ -75,6 +76,8 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   // task 15 (§6.15, §6.16): OpenShift and the blind shift view
   registerOpenShift(app);
   registerShiftQuery(app);
+  // ⚠️ 05 v1.0.41 DB-18: the desk-guard read for advances
+  registerAdvancesTodayQuery(app);
   // task 12 (§6.5): SetSplits
   registerSetSplits(app);
   // task 14 (§6.8)
