@@ -269,3 +269,4 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.my_request_wait` | waiting {n} min | {n} منٹ سے منتظر |
 | `billing.desk.take_back` | Take back | واپس لیں |
 | `billing.desk.r_miscounted` | I may have miscounted | شاید گنتی میں غلطی ہوئی |
+| `alerts.result_by` | by {name} | از {name} |

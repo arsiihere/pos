@@ -301,8 +301,18 @@ function requesterOf(row: { kind?: string; lock: AlertLock; card?: AlertCard | u
 export function FromLine({ row, utcOffsetMs, time = true, children }: { row: RowLike; utcOffsetMs: number; time?: boolean; children?: ReactNode }) {
   const name = requesterOf(row);
   const [before, after = ''] = t('alerts.from').split('{name}');
+  // ⚠️ 05 v1.0.47 QA-28 (F32; 01d v1.3.15): a result names who answered (the hub's by_name), never the reader
+  const by = row.kind === 'request_result' ? ((row as { by_name?: string | null }).by_name ?? null) : null;
+  const [byBefore, byAfter = ''] = t('alerts.result_by').split('{name}');
   return (
     <div className="ac__who">
+      {by !== null && by !== '' && (
+        <>
+          {byBefore}
+          <b>{by}</b>
+          {byAfter}
+        </>
+      )}
       {name !== null && (
         <>
           {before}
@@ -312,7 +322,7 @@ export function FromLine({ row, utcOffsetMs, time = true, children }: { row: Row
       )}
       {time && (
         <>
-          {name !== null && ' · '}
+          {(name !== null || (by !== null && by !== '')) && ' · '}
           <span className="num">{timeText(row.raised_at, utcOffsetMs)}</span>
         </>
       )}

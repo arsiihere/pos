@@ -147,6 +147,22 @@ describe('[02a §8, 02b §3.9] Banners for the 02 kinds (23b)', () => {
     expect(b.querySelector('.ac__title b')!.textContent).toBe('Request approved');
     expect(b.textContent).not.toContain('Sana');
   });
+
+  it('[05 v1.0.47 QA-28, F32; 01d v1.3.15] a result banner names the ANSWERER from the hub (by_name): "by Imran"', () => {
+    const result = row({
+      alert_id: 'RR4',
+      kind: 'request_result',
+      family: 'info',
+      outcome: 'approved',
+      by_name: 'Imran',
+      lock: { kind_label_key: 'alert.request_result.lock', table_code: '12', point_code: null, requester_name: 'Sana' },
+    } as Parameters<typeof row>[0]);
+    m = mount();
+    m.render(<Banners banners={[result]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    const b = m.container.querySelector('.abn')!;
+    expect(b.querySelector('.ac__who')!.textContent).toBe('by Imran');
+    expect(b.textContent).not.toContain('Sana');
+  });
 });
 
 

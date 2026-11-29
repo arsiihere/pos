@@ -503,6 +503,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.family.info': 'اطلاع',
   'alerts.family.silent': 'رسید',
   'alerts.minutes_late': '≈ {n} منٹ دیر', // 03a §3.8, AD-37 (3); draft, needs native review (01d urdu-todo)
+  'alerts.result_by': 'از {name}', // ⚠️ 05 v1.0.47 QA-28 (F32): draft, docs/plans/05-urdu-todo.md
   'alerts.from': 'از {name}',
   'alerts.waiting': '{n} منٹ سے انتظار',
   'alerts.tag.reminder': 'یاد دہانی',

@@ -1709,6 +1709,7 @@ export const en = {
   'alerts.family.action': 'Action',
   'alerts.family.info': 'Info',
   'alerts.family.silent': 'Receipt',
+  'alerts.result_by': 'by {name}', // ⚠️ 05 v1.0.47 QA-28 (F32)
   'alerts.from': 'from {name}',
   'alerts.waiting': 'waiting {n} min',
   'alerts.tag.reminder': 'Reminder',
