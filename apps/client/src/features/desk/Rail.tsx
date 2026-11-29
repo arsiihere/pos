@@ -30,7 +30,10 @@ export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }
 
 /** the hub writes a token "#12" and a parking key "PARKING LEA 4471 SEDAN" (open-bills `deskIdentifier`); the desk badge
  *  and title show "12" and the plate "LEA 4471" (frames DeskHome, PaidToday; build-shots A-4) */
-export const shownId = (identifier: string) => identifier.replace(/^#/, '').replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
+export const shownId = (identifier: string) => plateOf(identifier).replace(/^#/, '');
+/** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is (the
+ *  manager screens keep a token's "#66", frame TodaySoFar) */
+export const plateOf = (identifier: string) => identifier.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
 
 function AgeText({ kind, min }: { kind: AgeKind; min: number }) {
   if (min === 0) return <>{dt('desk.just_now')}</>;

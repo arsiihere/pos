@@ -131,6 +131,18 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     expect(cards[4]!.textContent).toBe('PRA129 sent · 3 waiting · 0 refused');
   });
 
+  it('a parking key in Open now draws its plate, not the hub\'s label (DU-32, build-shots A-4)', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, open: { ...r.data.open, rows: r.data.open.rows.map((x, i) => (i === 1 ? { ...x, identifier: 'PARKING LEA 4471 SEDAN' } : x)) } } } : r;
+    };
+    await today();
+    const open = [...$$('.dk-card')[2]!.querySelectorAll('.dk-kv b')].map((b) => b.textContent);
+    expect(open[1]).toBe('LEA 4471');
+    expect(open[2]).toBe('#66');
+  });
+
   it('Print → PrintReport x_report, "Sent to Office printer"; See who gave them → Money trail; back → Manager tools', async () => {
     await today();
     m.click(m.button('Print'));
