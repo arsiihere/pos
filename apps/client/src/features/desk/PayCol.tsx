@@ -199,7 +199,19 @@ export function PayCash(p: CashProps) {
             <span>
               {dt('pay.gave')} <Kbd k="type" />
             </span>
-            {p.gave !== null ? (
+            {!p.showPad ? (
+              // lane U4 (DU-26, frame TabletPayAtTable): keypad hidden — a number field, so the tablet keyboard pops
+              <input
+                className="money"
+                dir="ltr"
+                inputMode="numeric"
+                aria-label={dt('pay.gave')}
+                placeholder="Rs 0"
+                value={p.gave === null ? '' : `Rs ${majorOf(p.gave).toLocaleString('en-US')}`}
+                onKeyDown={(e) => e.stopPropagation()}
+                onChange={(e) => p.onGave(minorOf(Number(e.target.value.replace(/\D/g, '').slice(0, 7))))}
+              />
+            ) : p.gave !== null ? (
               <Money m={p.gave} />
             ) : (
               <span className="money dk-x-faint" dir="ltr">

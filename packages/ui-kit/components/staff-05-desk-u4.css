@@ -1,0 +1,11 @@
+/* 05-DESK other devices (05 v1.0.42 DU-25, DU-26; 05a v1.0.11 CD-2, CD-3; lane U4): the inline styles of the approved
+   frames (docs/design/handoff/05-desk/gen/frames_desk.py TabletDesk / TabletPayAtTable, frames_mgr.py Phone*,
+   frames_more.py CustomerDisplay* / PhoneToVerify on origin/lane-05-desk/design @ 682b8b74) as classes — S35 d: no
+   style attribute in the client. Builds on staff-05-desk.css (dk-, ph-) and the 02b-TK kit (tk-, cd-); tokens only, no
+   new token. A NEW file only (owner 2026-11-29). */
+
+/* RTL: back arrows turn (the frames' `ico flip`) */
+[dir="rtl"] .dk-root .ico.flip { transform: scaleX(-1); }
+
+/* ---------- tablet (TabletDesk: style="flex:none; padding:0 0 12px" around the pay bar) ---------- */
+.dk-u4-bar { flex: none; padding: 0 0 12px; }
