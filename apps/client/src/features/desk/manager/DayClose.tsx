@@ -17,10 +17,11 @@ import type { ReportProps } from './TodaySoFar';
 // Carry to tomorrow (CarryOverOrders), the card machine's settlement total typed per machine (05 v1.0.41 DB-5 /
 // DB-28: a blocker; Enter records it) — wallet payments to verify and PRA as warnings (never blockers, DB-4).
 // "Close the day · {n} to fix" stays off while a row is red; all green → the End of day zone: type CLOSE, then
-// CloseBusinessDay. A guard the check did not show (the hub answers 409 DAY_CLOSE_BLOCKED in its guard order — today's
-// hub has no check, so in PHASE 1 this is how open shifts, voids and unbilled orders appear) turns its row red with the
-// hub's list (billing/DayCloseScreen `blockedOf`). After the close: the day's report number (R-85, newest z_no),
-// Closed days and Print again.
+// CloseBusinessDay. A guard the check did not show (the hub answers 409 DAY_CLOSE_BLOCKED in its guard order — no 05
+// read lists open shifts, void requests or the hub's own unbilled orders, G-5) turns its row red with the hub's list
+// (billing/DayCloseScreen `blockedOf`); `card_settlement_missing` (DB-28) reads the machines again. A card difference
+// needs its reason before Enter records it (DB-28, `note`). After the close: the day's report number (R-85, newest
+// z_no), Closed days and Print again.
 
 export interface DayCloseExits {
   closeShift: boolean;
@@ -92,7 +93,9 @@ export function DayClose(p: DayCloseProps) {
         if (b.reason === 'void_pending') setHub((h) => ({ ...h, voids: { count: b.count, rows: b.rows } }));
         else if (b.reason === 'shift_open') setHub((h) => ({ ...h, shifts: b.rows.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name, opened_at: s.at, is_drawer: s.is_drawer })) }));
         else if (b.reason === 'variance_pending') setHub((h) => ({ ...h, diffs: b.rows.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name, amount_minor: 0, reason: null })) }));
-        else if (b.reason === 'unbilled_orders') setHub((h) => ({ ...h, unbilled: b.rows.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.total_minor, open_minutes: o.open_minutes })) }));
+        else if (b.reason === 'unbilled_orders') setHub((h) => ({ ...h, unbilled: b.rows.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.total_minor, open_minutes: o.open_minutes, confirmed: true })) }));
+        // DB-28: a machine's total is missing after all — read the machines again (their rows turn red)
+        else if (r.error.details['reason'] === 'card_settlement_missing') await load();
         else setMsg(t('billing.dayclose.blocked_generic'));
       } else setMsg(errText(r.error));
       return;
@@ -141,7 +144,7 @@ export function DayClose(p: DayCloseProps) {
 
   const tm = (ms: number) => <Tm>{clockText(ms, p.utcOffsetMs)}</Tm>;
   const sub = (r: CheckRow): ReactNode => {
-    if (check === null || r.state !== 'bad') return null;
+    if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn'))) return null;
     if (r.id === 'voids')
       return (
         p.exits.requests && (
@@ -208,21 +211,30 @@ export function DayClose(p: DayCloseProps) {
                 </span>
               </span>
             ))}
-            <button type="button" className="tk-btn dk-u3-auto" {...off(!p.online)} onClick={() => p.online && setCarry(true)}>
-              <Ico n="cal" />
-              {dt('close.fix.carry')}
-            </button>
+            {r.state === 'bad' && (
+              <button type="button" className="tk-btn dk-u3-auto" {...off(!p.online)} onClick={() => p.online && setCarry(true)}>
+                <Ico n="cal" />
+                {dt('close.fix.carry')}
+              </button>
+            )}
           </div>
         </div>
       );
     if (r.id === 'card')
       return check.card
         .filter((c) => c.machine_total_minor === null)
-        .map((c) => <CardRow key={c.machine_id} pos={c.pos_total_minor} online={p.online} onSave={async (total) => {
-          const res = await data.recordCardSettlement({ machine_id: c.machine_id, machine_total_minor: total });
-          if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
-          await load();
-        }} />);
+        .map((c) => (
+          <CardRow
+            key={c.machine_id}
+            pos={c.pos_total_minor}
+            online={p.online}
+            onSave={async (total, note) => {
+              const res = await data.recordCardSettlement({ machine_id: c.machine_id, machine_total_minor: total, ...(note === '' ? {} : { note }) });
+              if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
+              await load();
+            }}
+          />
+        ));
     return null;
   };
 
@@ -311,11 +323,12 @@ export function DayClose(p: DayCloseProps) {
       </main>
       {carry && check !== null && (
         <CarryDialog
-          n={check.unbilled.length}
+          n={check.unbilled.filter((o) => o.confirmed).length}
           online={p.online}
           onClose={() => setCarry(false)}
           onCarry={async (reason_code, note) => {
-            const order_ids = check.unbilled.flatMap((o) => o.order_ids);
+            // the hub's own list only: §6.2 rows name at most a bill's root order
+            const order_ids = check.unbilled.filter((o) => o.confirmed).flatMap((o) => o.order_ids);
             const r = await data.carryOver({ order_ids, reason_code, ...(note === '' ? {} : { note }) });
             if (!r.ok) return errText(r.error);
             setCarry(false);
@@ -351,11 +364,21 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
   );
 }
 
-/** DB-5 / DB-28: one machine — the POS card total, the machine's total typed (short / extra shown live), Enter records it */
-function CardRow({ pos, online, onSave }: { pos: number; online: boolean; onSave: (total_minor: number) => Promise<void> }) {
+/**
+ * DB-5 / DB-28: one machine — the POS card total, the machine's total typed (short / extra shown live), Enter records
+ * it; a difference needs its reason first (the note field opens with it; Enter without one asks for it).
+ */
+function CardRow({ pos, online, onSave }: { pos: number; online: boolean; onSave: (total_minor: number, note: string) => Promise<void> }) {
   const [text, setText] = useState('');
+  const [note, setNote] = useState('');
+  const [why, setWhy] = useState(false);
   const typed = /^\d{1,9}$/.test(text) ? minorOf(Number(text)) : null;
   const diff = typed === null ? null : typed - pos;
+  const save = () => {
+    if (typed === null || !online) return;
+    if (diff !== 0 && note.trim() === '') return setWhy(true);
+    void onSave(typed, diff === 0 ? '' : note.trim());
+  };
   return (
     <div className="dk-sub">
       <div>
@@ -370,7 +393,7 @@ function CardRow({ pos, online, onSave }: { pos: number; online: boolean; onSave
             value={text}
             onChange={(e) => setText(e.currentTarget.value.replace(/[^\d]/g, ''))}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && typed !== null && online) void onSave(typed);
+              if (e.key === 'Enter') save();
             }}
           />
         </span>
@@ -380,6 +403,32 @@ function CardRow({ pos, online, onSave }: { pos: number; online: boolean; onSave
           </Chip>
         )}
       </div>
+      {diff !== null && diff !== 0 && (
+        <div className="dk-fld">
+          <label>{t('billing.sheet.note')}</label>
+          <div className="dk-in">
+            <input
+              className="dk-u3-note"
+              dir="auto"
+              maxLength={200}
+              aria-label={t('billing.sheet.note')}
+              value={note}
+              onChange={(e) => {
+                setNote(e.currentTarget.value);
+                setWhy(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') save();
+              }}
+            />
+          </div>
+          {why && (
+            <span className="dk-u3-msg" role="alert">
+              {t('billing.sheet.write_why')}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
-import { createManagerFixture, FIXTURE_REQUESTS, type ManagerFixture } from '../data/manager-fixture';
+import { createManagerFixture, FIXTURE_REQUESTS, type ManagerFixture } from '../testing/manager-fake';
 import { ManagerHome, type ManagerHomeProps } from './ManagerHome';
 import { TodaySoFar } from './TodaySoFar';
 import { ClosedDays } from './ClosedDays';

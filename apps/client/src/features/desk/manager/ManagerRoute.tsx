@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { alertText, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
 import type { BillingTransport } from '../../billing/api';
 import { useShell } from '../../staff/shell/hooks';
 import { dt } from '../i18n';
-import { createManagerFixture, FIXTURE_REQUESTS } from '../data/manager-fixture';
-import { hybridManager } from '../data/manager-hybrid';
+import { liveManager } from '../data/manager-live';
 import type { ManagerData, ManagerRequest } from '../data/manager-types';
 import { ClosedDays } from './ClosedDays';
 import { DayClose, type DayCloseExits } from './DayClose';
@@ -14,14 +13,13 @@ import { ManagerHome, type ManagerCan } from './ManagerHome';
 import { MoneyTrail } from './MoneyTrail';
 import { TodaySoFar } from './TodaySoFar';
 import { ToVerify } from './ToVerify';
-import { u3Fixture } from './fixture-switch';
 import { dayLabel } from './parts';
 
 // 05 v1.0.43 DU-21 – DU-24 / 02b v1.0.37 SH-3: the Manager tools routes inside the staff shell — `#/manager` (home),
 // `#/reports` (Today so far), `#/days` (Closed days), `#/trail` (Money trail), `#/to-verify` (To verify),
-// `#/day-close` (Close the day) — over the shell's one transport (hybrid adapter: today's hub + the PHASE 1 FIXTURE
-// for the 05 v1.0.41 reads), with the context slot "Manager tools · Day {d} · open". The 05a permission gates stay
-// in StaffApp (`gated`); this file only draws.
+// `#/day-close` (Close the day) — over the shell's one transport (data/manager-live.ts: desk-build's billing api,
+// 05 v1.0.41; the Money trail from the 04 audit log when the person holds `view-audit-log`), with the context slot
+// "Manager tools · Day {d} · open". The 05a permission gates stay in StaffApp (`gated`); this file only draws.
 
 export type ManagerScreenName = 'home' | 'today' | 'days' | 'trail' | 'verify' | 'day-close';
 
@@ -52,18 +50,19 @@ function requestOf(v: RequestView): ManagerRequest {
 
 export function ManagerRoute(p: ManagerRouteProps) {
   const shell = useShell();
-  const fx = u3Fixture();
-  const fxStart = useRef(Date.now());
-  const now = useCallback(() => (fx === undefined ? shell.clock.nowMs() : fx.now + (Date.now() - fxStart.current)), [fx, shell.clock]);
+  const now = useCallback(() => shell.clock.nowMs(), [shell.clock]);
   const data: ManagerData = useMemo(
     () =>
-      fx !== undefined
-        ? createManagerFixture({ scenario: fx.scenario === 'offline' ? 'normal' : fx.scenario })
-        : hybridManager({ transport: shell.api as unknown as BillingTransport, modes: () => activeModes(shell.config.snapshot()).map((m) => ({ name: m.name, kind: m.kind })) }),
-    [fx, shell.api, shell.config],
+      liveManager({
+        transport: shell.api as unknown as BillingTransport,
+        modes: () => activeModes(shell.config.snapshot()).map((m) => ({ name: m.name, kind: m.kind })),
+        // G-4: the 04 audit log; without view-audit-log the trail stays empty (never a made-up row)
+        trail: { log: (q, c, l) => shell.api.auditLog(q, c, l), allowed: () => shell.permissions.allowed('view-audit-log'), now: () => shell.clock.nowMs(), utcOffsetMs: () => shell.clock.utcOffsetMs },
+      }),
+    [shell.api, shell.config, shell.permissions, shell.clock],
   );
-  const online = fx !== undefined ? fx.scenario !== 'offline' : shell.online;
-  const offset = fx !== undefined ? 5 * 3_600_000 : shell.clock.utcOffsetMs;
+  const online = shell.online;
+  const offset = shell.clock.utcOffsetMs;
   const toast = useCallback((m: { text: string; tone: 'ok' | 'warn' }) => shell.toasts.show(m), [shell.toasts]);
 
   // SH-3: "Manager tools · Day {d} · open"
@@ -96,7 +95,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
       return (
         <ManagerHome
           {...common}
-          requests={fx !== undefined ? FIXTURE_REQUESTS : (p.requests ?? []).filter((v) => v.state === 'open' && v.can_answer).map(requestOf)}
+          requests={(p.requests ?? []).filter((v) => v.state === 'open' && v.can_answer).map(requestOf)}
           can={p.can ?? { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
           dayOpen={p.dayOpen ?? 'unknown'}
           {...(p.startDay === undefined ? {} : { startDay: p.startDay })}
