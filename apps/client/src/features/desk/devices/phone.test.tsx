@@ -287,7 +287,10 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     await flush(2);
     const card = $('.ph-b > .ph-card')!;
     expect(card.textContent).not.toContain('→');
-    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).toMatch(/ · 4\.32%$/);
+    // ⚠️ 05 v1.0.45 DU-38: the bill before the discount and its % from the row (DB-7 "Rs 286 off Rs 6,624 (4.3%)");
+    // the total after the discount is on no row (DU-38 gap list), so no "Bill → " line; the % is not repeated on Reason
+    expect(card.querySelector('[data-disc-of]')!.textContent).toBe('Rs 286 off Rs 6,624 (4.3%)');
+    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).not.toContain('%');
     expect(card.textContent).not.toContain('discounts today');
   });
 

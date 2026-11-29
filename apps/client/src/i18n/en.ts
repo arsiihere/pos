@@ -4728,6 +4728,8 @@ export const en = {
   'p.card_hint': 'The card is taken on the counter machine',
   'tr.pick': 'Choose what to remove',
   // ---- end L-CLIENT-6b ----
+  // ---- 05 v1.0.45 DESK-UI round 2 (DU-37) ----
+  'billing.desk.returned_units': '{n} returned',
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',
   // ---- 05 v1.0.41 DESK-BUILD lane A1 (DB-1, DB-3, DB-4, DB-5; 05a CD-1) ----

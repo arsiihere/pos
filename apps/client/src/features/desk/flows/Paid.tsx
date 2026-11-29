@@ -501,7 +501,8 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
                 </span>,
               ],
               ...(ret.approved ? ([[dt('trail.col.ok'), <Approver key="a" a={ret.approved} clock={clock} />]] as Array<[ReactNode, ReactNode]>) : []),
-              [dt('disc.reason'), `${returnReasonLabel(ret.reason_code)}${what ? ` · ${what}` : ''}`],
+              // ⚠️ 05 v1.0.45 DU-39: Why? only when known (the hub's returns[] carries no reason; this desk's own ask does)
+              ...(ret.reason_code !== undefined ? ([[dt('disc.reason'), `${returnReasonLabel(ret.reason_code)}${what ? ` · ${what}` : ''}`]] as Array<[ReactNode, ReactNode]>) : []),
             ]}
           />
         </>

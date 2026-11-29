@@ -23,6 +23,7 @@ export type FixtureScenario =
   | 'drawer_other'
   | 'drop_prompt'
   | 'paid_elsewhere'
+  | 'paid_elsewhere_unknown'
   | 'total_changed'
   | 'print_failed'
   | 'no_printer'
@@ -421,7 +422,9 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     async addPayment(p: AddPaymentPayload) {
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      if (scenario === 'paid_elsewhere') return fail(409, 'BILL_NOT_OPEN', { closed_by_name: 'Ali', closed_at: now - 1 * MIN });
+      // 05 v1.0.44 DB-39: the hub's refusal names who closed it, when and on which device
+      if (scenario === 'paid_elsewhere') return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed', by_staff_name: 'Ali', at: now - 1 * MIN, device_name: 'Counter 2' });
+      if (scenario === 'paid_elsewhere_unknown') return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed', by_staff_name: null, at: null, device_name: null });
       if (scenario === 'error') return fail(500, 'INTERNAL');
       const mode = FIXTURE_MODES.find((m) => m.mode_id === p.mode_id);
       if (mode === undefined) return fail(404, 'PAYMENT_MODE_NOT_FOUND');

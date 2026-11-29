@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
@@ -210,5 +211,51 @@ describe('[05 v1.0.43 DU-6, DU-15; 05 v1.0.33 STAB-5] part lines (A-3)', () => {
     await flush(2);
     m.click($('[data-ret-ask]'));
     expect(asked).toEqual([{ lines: [{ order_item_id: `${naan}-p2`, units: 1 }, { order_item_id: `${naan}-p3`, units: 1 }], reason_code: 'cold' }]);
+  });
+});
+
+describe('[05 v1.0.45 DU-35 – DU-37] the desk on 05 v1.0.44 (DB-39 – DB-42)', () => {
+  const press = async (key: string) => {
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+    await flush(6);
+  };
+
+  it("DU-35: already paid and the refusal names no one: the closed bill view's closed_by says who, when and where", async () => {
+    const data = await desk({ bill: (b) => (b.identifier === 'T7' ? { ...b, closed_by: { by_staff_name: 'Sana', at: NOW - 2 * 60_000, device_name: 'Counter 1' } } : b) });
+    await open('T7');
+    await press('/');
+    for (const k of '10000') await press(k);
+    (data as unknown as { setScenario(s: string): void }).setScenario('paid_elsewhere_unknown');
+    await press('Enter');
+    await flush(6);
+    expect($('.tk-banner--danger')!.textContent).toBe('Sana paid this at 2:02 PM on Counter 1');
+  });
+
+  it('DU-36 (DB-40): a merged seating shows the hub identifier as given: "T4 + T5" on the badge, "Table 4 + 5" as the title', async () => {
+    await desk({ row: (r) => (r.identifier === 'T4+T5' ? { ...r, identifier: 'T4 + T5' } : r) });
+    const row = $$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T4 + T5');
+    expect(row).toBeTruthy();
+    expect(row!.textContent).toContain('Table 4 + 5');
+  });
+
+  it('DU-37 (DB-41): a waiting void keeps the line at its price, marked, and the row carries the Void waiting chip', async () => {
+    await desk({
+      row: (r) => (r.identifier === 'T7' ? { ...r, block_reasons: ['void_pending'] } : r),
+      bill: (b) => (b.identifier === 'T7' ? { ...b, lines: b.lines.map((l, i) => (i === 0 ? { ...l, tags: [...l.tags, 'pending_void'] } : l)) } : b),
+    });
+    expect(rowOf('T7').textContent).toContain('Void waiting');
+    await open('T7');
+    const first = $$('.dk-ln')[0]!;
+    expect(first.textContent).toContain('Void waiting');
+    expect(first.textContent).not.toContain('Rs 0');
+  });
+
+  it('DU-37 (DB-42): a returned line keeps its invoiced price with the returned units beside it', async () => {
+    await desk({ bill: (b) => (b.identifier === 'T7' ? { ...b, lines: b.lines.map((l, i) => (i === 0 ? { ...l, returned_units: 1 } : l)) } : b) });
+    await open('T7');
+    const first = $$('.dk-ln')[0]!;
+    expect(first.classList.contains('dk-ln--off')).toBe(true);
+    expect(first.textContent).toContain('1 returned');
+    expect(first.textContent).not.toContain('Rs 0');
   });
 });

@@ -96,7 +96,8 @@ const FRAMES_EN: Frame[] = [
       await s.closeDay();
     },
   },
-  { name: 'MoneyTrail', person: 'Imran', route: '/trail', seed: takings },
+  // ⚠️ 05 v1.0.45 DU-40: Imran reads the audit log; the lunch's waiting discount and void are approved, so the trail has the frame's rows
+  { name: 'MoneyTrail', person: 'Imran', listedKioskOf: 'S_IMRAN', route: '/trail', seed: async (s) => (await takings(s), await s.approveAll(/discount|void/)) },
   { name: 'ToVerify', person: 'Imran', route: '/to-verify', seed: takings },
   { name: 'DayCloseChecklist', person: 'Imran', route: '/day-close', seed: takings },
   { name: 'DayCloseReady', person: 'Imran', route: '/day-close', lunch: { rows: false }, seed: dayReady, steps: typeClose },
