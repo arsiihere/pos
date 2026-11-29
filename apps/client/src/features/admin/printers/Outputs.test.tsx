@@ -50,7 +50,8 @@ describe('station outputs (03c-S02, D04) and warnings (03c-B01)', () => {
     await flush();
     expect(row('Tandoor').textContent).toContain('Screen, paper if the screen is off');
     expect(row('Tandoor').textContent).toContain('Tandoor printer');
-    expect(row('Tandoor').textContent).toContain('taker · order no.');
+    expect(row('Tandoor').textContent).toContain('taker');
+    expect(row('Tandoor').textContent).not.toContain('order no.');
     expect(row('Fryer').textContent).toContain('Screen and paper');
     expect(row('Cold').textContent).toContain('Paper only');
     expect(row('Karahi').textContent).toContain('Screen only');
@@ -97,6 +98,23 @@ describe('station outputs (03c-S02, D04) and warnings (03c-B01)', () => {
     m.click(m.button('Save', dialog()));
     await flush();
     expect(hub.commands('SetStationOutput').at(-1)).toEqual({ station_id: 'S-T', mode: 'screen', printer_id: null, show_taker: true, show_order_id: true });
+  });
+
+  it('[05 v1.0.43 DU-31; 03c v1.0.17 SL-8] the editor has no order-number switch and its preview never shows an order id; the stored value goes back unchanged', async () => {
+    const hub = setup({ 'POST /admin/commands/set-station-output': result({ station_output: {} }) });
+    await flush();
+    m.click(m.button('Edit', row('Cold')));
+    await flush();
+    expect(m.buttons().some((b) => (b.textContent ?? '').includes('Show order number on the ticket'))).toBe(false);
+    expect(dialog().textContent).not.toContain('Show order number on the ticket');
+    expect(dialog().querySelector('.paper')?.textContent).not.toMatch(/#[0-9A-Z]{4,}/);
+    // the taker switch still changes the preview's who line
+    expect(dialog().querySelector('.paper')?.textContent).toContain('Hamza');
+    m.click(m.button('Show order taker on the ticket', dialog()));
+    expect(dialog().querySelector('.paper')?.textContent).not.toContain('Hamza');
+    m.click(m.button('Save', dialog()));
+    await flush();
+    expect(hub.commands('SetStationOutput').at(-1)).toEqual({ station_id: 'S-C', mode: 'printer', printer_id: 'P2', show_taker: false, show_order_id: true });
   });
 
   it('[03c §6.3] a refused output (404 PRINTER_NOT_FOUND) stays in the dialog with its words', async () => {
@@ -187,7 +205,8 @@ describe('station outputs (03c-S02, D04) and warnings (03c-B01)', () => {
     expect(dialog().textContent).toContain('The hub cannot be reached');
     m.click(m.button('Save', dialog()));
     await flush();
-    m.click(m.button('Show order number on the ticket', dialog()));
+    // a changed payload (⚠️ 05 v1.0.43 DU-31: the taker switch; the order-number one is gone)
+    m.click(m.button('Show order taker on the ticket', dialog()));
     m.click(m.button('Save', dialog()));
     await flush();
     const ids = hub.calls.filter((c) => c.path === '/admin/commands/set-station-output').map((c) => c.body?.['command_id']);

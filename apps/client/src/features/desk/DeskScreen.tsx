@@ -1,0 +1,1428 @@
+import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { HubError } from '../../api/hub-admin';
+import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
+import { billingErrorKey, refusalName } from '../billing/errors';
+import { dt, DtText, type DeskKey } from './i18n';
+import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
+import { BillRow, Rail, rowKey, shownId, type RailSeg } from './Rail';
+import { BillCol, IdleCol } from './BillCol';
+import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTotals, type ReceiptState } from './PayCol';
+import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
+import { clockText, majorOf, minorOf, mmss, money } from './format';
+import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
+import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
+import type { BillRef } from '../billing/contracts';
+import type { FlowsData } from './data/flows-types';
+import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
+import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
+import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
+import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
+import { FixCodeDialog, PaymentsList } from './flows/Payments';
+import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
+import { Dlg } from './flows/parts';
+import { RowTitle } from './Rail';
+import type { PettyPayload, DrawerReason } from './data/flows-types';
+import type { DeskTodayRow } from './data/types';
+import './styles';
+import './flows/styles';
+import './devices/styles';
+
+// 05 v1.0.43 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
+// DeskPayCard, DeskCardBadCode, DeskCardBusy, DeskBlocked, DeskTotalChanged, DeskRush, DeskSearch, DeskSearchPhone,
+// DeskOffline, DeskError, DeskNoShift, DeskNoDay, DeskEmpty, DeskPayQR, DeskServiceCharge, DeskScanOpened, DeskCashDrop,
+// DeskCashConfirm, DeskDrawerOther, DeskPaidElsewhere, CardDeclinedCheck, Desk*Urdu): the cash desk — one screen,
+// rail · bill · pay, no page change while paying. Every figure is what DeskData returns (the hub; in PHASE 1 the
+// fixture for the 05 v1.0.41 fields).
+
+export interface DeskScreenProps {
+  data: DeskData;
+  /** lane U2: the desk flows (split, discount, paid today, reopen, return, petty, drawer, drop); absent = those actions off */
+  flows?: FlowsData;
+  online: boolean;
+  /** catch-up `stock.business_day` (null = not known yet) */
+  dayOpen: boolean | null;
+  /** page time (tests pass a clock) */
+  now: () => number;
+  utcOffsetMs: number;
+  /** the device's drawer name ("Counter 1") */
+  drawerName: string;
+  /** the shell's Rush (05a / 02b-TK rush slot) */
+  rush?: boolean;
+  /** `#/bill?…` opens the desk with this bill picked (01d deep links) */
+  openRef?: BillRef | null;
+  /** a bill frame on the socket: re-read (BILL_LIST_FRAMES) — the desk subscribes through this */
+  subscribeLive?: (onChange: () => void) => () => void;
+  onTool?: (tool: 'drawer' | 'petty' | 'shift') => void;
+  onAct?: (a: 'split' | 'discount' | 'more', bill: DeskBill) => void;
+  /** the waiting count for the shell's Cash desk tab (02b v1.0.37 SH-1) */
+  onCount?: (n: number) => void;
+  /** the QR image of a static-QR mode (05a / DB-1 `qr.url`) */
+  qrImage?: (mode: PaymentModeRow) => ReactNode;
+  tablet?: boolean;
+}
+
+type Done = { method: DeskMethod; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
+type Dialog = { kind: 'cashok'; gave: number; due: number; change: number } | { kind: 'declined' } | null;
+/** lane U2: the flow sheet / dialog over the desk */
+type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { kind: 'return' } | { kind: 'fixcode'; payment: FlowPayment }
+  | { kind: 'petty' }
+  | { kind: 'settle'; a: { entry_id: string; amount_minor: number; recorded_at: number; name: string } }
+  | { kind: 'drawer' }
+  | { kind: 'drop' }
+  | { kind: 'more' }
+  | null;
+/** lane U2: a request this desk raised and waits on (the sheet's waiting card) */
+type FlowWait = { kind: 'reopen' | 'return' | 'fixcode' | 'petty' | 'settle' | 'drop'; alert_id: string; at: number; fix?: { amount: number; code: string } } | null;
+/** lane U2: a toast of a flow (frames DiscountWaiting dark with Open, DiscountApproved green) */
+type FlowToast = { node: ReactNode; tone: 'ok' | 'dark'; btn?: { label: ReactNode; on: () => void } } | null;
+
+const errText = (e: HubError, closedName?: string): ReactNode => {
+  if (e.kind === 'api' && e.code === 'BILL_NOT_OPEN' && typeof e.details['closed_by_name'] === 'string')
+    return dt('desk.paid_elsewhere', { n: String(e.details['closed_by_name']), t: closedName ?? '' });
+  // ⚠️ 05 v1.0.43 DU-12: a refusal says why (desk-build's billing error texts, as the bill screen reads them);
+  // a lost reply or an unknown code says "try again" (the same command id is resent, never twice)
+  if (e.kind === 'api') {
+    const key = billingErrorKey(e.code, e.details, { direction: 'in' });
+    if (key !== 'errors.UNKNOWN') return `${dt('pay.err.title')} · ${fill(t(key), { name: refusalName(e.details) })}`;
+  }
+  return `${dt('pay.err.title')} · ${dt('pay.err.retry')}`;
+};
+
+const refOf = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
+  r.seating_id !== null ? { seating_id: r.seating_id } : r.order_id !== null ? { order_id: r.order_id } : { bill_id: r.bill_id! };
+
+export function DeskScreen(p: DeskScreenProps) {
+  const { data } = p;
+  const [rows, setRows] = useState<DeskRow[]>([]);
+  const [read, setRead] = useState<'loading' | 'ok' | 'error' | 'offline'>('loading');
+  const [readAt, setReadAt] = useState<number | null>(null);
+  const [modes, setModes] = useState<PaymentModeRow[]>([]);
+  const [shift, setShift] = useState<DeskShift | 'none' | null>(null);
+  const [seg, setSeg] = useState<RailSeg>('pay');
+  const [q, setQ] = useState('');
+  const [selKey, setSelKey] = useState<string | null>(null);
+  // the ref the bill was opened with (seating / key / bill): commands on a bill with no id yet send it as it came
+  const [openRefState, setOpenRef] = useState<BillRef | null>(null);
+  const [bill, setBill] = useState<DeskBill | null>(null);
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
+  const [method, setMethod] = useState<DeskMethod | null>(null);
+  const [gave, setGave] = useState<number | null>(null);
+  const [noteSel, setNoteSel] = useState<'exact' | number | null>(null);
+  const [code, setCode] = useState('');
+  const [wallet, setWallet] = useState<string | null>(null);
+  const [reference, setReference] = useState('');
+  const [err, setErr] = useState<ReactNode | null>(null);
+  const [blockPaid, setBlockPaid] = useState(false);
+  const [headChip, setHeadChip] = useState<ReactNode | null>(null);
+  const [sending, setSending] = useState(false);
+  const [done, setDone] = useState<Done | null>(null);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [lane, setLane] = useState<{ key: string; identifier: string; since: number } | null>(null);
+  const [toast, setToast] = useState<ReactNode | null>(null);
+  // lane U4 (DU-26, frame TabletPayAtTable): the tablet pays at the table — bill + a full pay column, no rail
+  const [atTable, setAtTable] = useState(false);
+  const [scanFlash, setScanFlash] = useState<string | null>(null);
+  const [drawerOther, setDrawerOther] = useState<string | null>(null);
+  const [showAllRush, setShowAllRush] = useState(false);
+  const [floatAmt, setFloatAmt] = useState<number>(500_000);
+  const [floatChip, setFloatChip] = useState<'empty' | 5000 | 10000 | null>(5000);
+  const [tick, setTick] = useState(0);
+  const [flow, setFlow] = useState<Flow>(null);
+  const [flowBusy, setFlowBusy] = useState(false);
+  const [flowErr, setFlowErr] = useState<ReactNode | null>(null);
+  const [flowToast, setFlowToast] = useState<FlowToast>(null);
+  /** row key → when this desk asked a manager (the "Waiting for manager · n′" chip) */
+  const [askedAt, setAskedAt] = useState<Record<string, number>>({});
+  const approvedSeen = useRef<Set<string>>(new Set());
+  // D-2 / DU-16 (build-shots A-14): the hub's rail rows carry no "approved"; this desk follows the 01d answer of its own
+  // discount requests (row key → the request) and marks the row approved when the manager said yes
+  const discWait = useRef<Map<string, { alert_id: string; ref: BillRef }>>(new Map());
+  const approvedKeys = useRef<Set<string>>(new Set());
+  const [paidRows, setPaidRows] = useState<DeskTodayRow[] | null>(null);
+  const [paidRow, setPaidRow] = useState<DeskTodayRow | null>(null);
+  const [flowWait, setFlowWait] = useState<FlowWait>(null);
+  const onLive = useRef<() => void>(() => undefined);
+  const [people, setPeople] = useState<Array<{ staff_id: string; name: string }> | null>(null);
+  const [phonePaid, setPhonePaid] = useState<DeskTodayRow[]>([]);
+  const now = p.now();
+  void tick;
+
+  const clock = useCallback((ms: number) => clockText(ms, p.utcOffsetMs), [p.utcOffsetMs]);
+
+  // ---- reads
+  const loadRows = useCallback(async () => {
+    const r = await data.openBills();
+    if (r.ok) {
+      setRows(r.data.bills.map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
+      setRead('ok');
+      setReadAt(r.data.read_at);
+    } else setRead(r.error.kind === 'network' ? 'offline' : 'error');
+  }, [data]);
+  const loadShift = useCallback(async () => {
+    const r = await data.shift();
+    if (r.ok) {
+      setShift(r.data);
+      setDrawerOther(r.data.drawer_held_by?.staff_name ?? null);
+    } else if (r.error.kind === 'api' && r.error.code === 'SHIFT_NOT_FOUND') setShift('none');
+  }, [data]);
+  useEffect(() => {
+    void loadRows();
+    void loadShift();
+    void data.paymentModes().then((r) => r.ok && setModes(r.data));
+  }, [data, loadRows, loadShift]);
+  useEffect(
+    () =>
+      p.subscribeLive?.(() => {
+        void loadRows();
+        onLive.current();
+      }) ?? undefined,
+    [p.subscribeLive, loadRows],
+  );
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // D-2: a discount approved on the manager's phone — the row is back on top with "Approved" and a toast
+  useEffect(() => {
+    const now2 = rows.filter((r) => r.approved).map((r) => rowKey(r));
+    const fresh = rows.filter((r) => r.approved && !approvedSeen.current.has(rowKey(r)));
+    approvedSeen.current = new Set(now2);
+    for (const r of fresh) {
+      void data.bill(refOf(r)).then((b) => {
+        if (!b.ok) return;
+        const off = b.data.discount?.discount_minor ?? 0;
+        showToast({
+          node: (
+            <>
+              <Ico n="check" /> <DtText k="disc.approved" v={{ n: <Rs m={off} />, b: <Num>{shownId(r.identifier)}</Num> }} />
+            </>
+          ),
+          tone: 'ok',
+        });
+        if (rowKey(r) === selKey) setBill(b.data);
+      });
+    }
+  }, [rows]);
+
+  const offline = !p.online || read === 'offline';
+  const groups = useMemo(() => groupRows(rows), [rows]);
+  const waitingCount = groups.asked.length + groups.manager.length;
+  useEffect(() => {
+    p.onCount?.(waitingCount);
+  }, [waitingCount, p.onCount]);
+  const rush = p.rush === true || groups.asked.length >= 12;
+
+  const search = useMemo(() => (q === '' ? null : { q, ...searchRows(rows, q) }), [q, rows]);
+
+  // ---- open a bill
+  const resetPay = () => {
+    setMethod(null);
+    setGave(null);
+    setNoteSel(null);
+    setCode('');
+    setReference('');
+    setErr(null);
+    setBlockPaid(false);
+    setHeadChip(null);
+    setDialog(null);
+  };
+  const openBill = useCallback(
+    async (ref: BillRef, key: string) => {
+      const r = await data.bill(ref);
+      if (!r.ok) return;
+      setSelKey(key);
+      setOpenRef(ref);
+      setBill(r.data);
+      setPaidRow(null);
+      setOpenedAt(p.now());
+      setDone(null);
+      resetPay();
+      setQ('');
+    },
+    [data, p],
+  );
+  /** §6 bill_ref of the open bill: its id once it has one, else the ref it was opened with (a takeaway / parking key
+   *  is an `order_id`, never a seating) */
+  const refNow = (b: DeskBill): BillRef => (b.bill_id !== null ? { bill_id: b.bill_id } : (openRefState ?? { bill_id: '' }));
+  const reread = useCallback(async () => {
+    if (bill === null) return;
+    const r = await data.bill(refNow(bill));
+    if (r.ok) setBill(r.data);
+  }, [bill, data, selKey, openRefState]);
+  // a deep link opens its bill once per ref (the ref object may be new on every render)
+  const openKey = p.openRef ? JSON.stringify(p.openRef) : null;
+  useEffect(() => {
+    if (openKey === null) return;
+    const ref = JSON.parse(openKey) as BillRef;
+    void openBill(ref, Object.values(ref)[0] as string);
+  }, [openKey]);
+
+  // ---- money of the picked bill
+  const cashMode = modeOf(modes, 'cash');
+  const cardMode = modeOf(modes, 'card');
+  const wallets = walletModes(modes);
+  const qrMode = modeOf(modes, 'qr', wallet);
+  const totals: MethodTotals | null =
+    bill === null
+      ? null
+      : {
+          cash: { due: dueAt(bill, cashMode), rate: cashMode?.tax_rate_bp ?? null, ...(drawerOther !== null ? { off: dt('drawerof.cash_off') } : {}) },
+          card: { due: dueAt(bill, cardMode), rate: cardMode?.tax_rate_bp ?? null },
+          qr: wallets.length === 0 ? null : { due: dueAt(bill, qrMode), rate: qrMode?.tax_rate_bp ?? null },
+        };
+  const methodMode = method === null ? null : modeOf(modes, method, wallet);
+  const due = bill === null || methodMode === null ? 0 : (dueAt(bill, methodMode) ?? 0);
+  const rates = [...new Set(modes.map((m) => m.tax_rate_bp).filter((x): x is number => x !== null))].sort((a, b) => b - a);
+  const block = bill?.blocks[0]?.reason ?? null;
+  const whyKey: DeskKey | null = offline
+    ? 'pay.why.offline'
+    : shift === 'none'
+      ? 'pay.why.shift'
+      : block === 'void_pending'
+        ? 'pay.why.void'
+        : block === 'discount_pending' || (bill?.open_requests.some((r) => r.kind === 'discount') ?? false)
+          ? 'pay.why.discount'
+          : null;
+
+  const phase: DeskPhase = done !== null ? 'paid' : bill === null ? 'idle' : method === null ? 'bill' : method;
+
+  const pickMethod = (m: DeskMethod) => {
+    if (bill === null || offline || p.dayOpen === false) return;
+    if (paidRow !== null && bill.state === 'closed') return;
+    if (m === 'cash' && drawerOther !== null) return;
+    setMethod(m);
+    setErr(null);
+    setBlockPaid(false);
+    if (m === 'card' && (lane === null || lane.key === selKey)) setLane({ key: selKey ?? '', identifier: bill.identifier, since: lane?.since ?? p.now() });
+    if (m !== 'card' && lane?.key === selKey) setLane(null);
+    if (m === 'qr') {
+      const w = wallet ?? wallets[0]?.mode_id ?? null;
+      setWallet(w);
+      const wm = wallets.find((x) => x.mode_id === w);
+      if (wm) data.showPayQr({ bill_ref: refNow(bill), mode_id: wm.mode_id, amount_minor: dueAt(bill, wm) ?? 0 });
+    } else data.showPayQr(null);
+  };
+
+  // ---- lane U2: the flows (split, discount, more, …)
+  const actOn = (a: 'split' | 'discount' | 'more') => {
+    if (bill === null || offline) return;
+    if (p.flows === undefined) return p.onAct?.(a, bill);
+    setFlowErr(null);
+    if (a === 'split') setFlow({ kind: 'split' });
+    if (a === 'discount') setFlow({ kind: 'discount' });
+    if (a === 'more') setFlow({ kind: 'more' });
+  };
+  const showToast = (t: FlowToast, ms = 6000) => {
+    setFlowToast(t);
+    setTimeout(() => setFlowToast((x) => (x === t ? null : x)), ms);
+  };
+  // D-2: the bill steps aside into "Waiting for a manager", the next bill opens, a toast offers it back
+  const doDiscount = async (a: DiscountAsk) => {
+    if (p.flows === undefined || bill === null) return;
+    const ref = refNow(bill);
+    setFlowBusy(true);
+    const r = await data.applyDiscount({ bill_ref: ref, ...a });
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    setFlow(null);
+    if (!('pending' in r.data)) return void reread();
+    const key = selKey ?? '';
+    const asked = { ref, key, identifier: bill.identifier };
+    discWait.current.set(key, { alert_id: r.data.pending.alert_id, ref });
+    setAskedAt((x) => ({ ...x, [key]: p.now() }));
+    const n = nextRow();
+    setBill(null);
+    setSelKey(null);
+    resetPay();
+    if (n !== null) void openBill(refOf(n), rowKey(n));
+    void loadRows();
+    showToast({
+      node: (
+        <>
+          <Ico n="shield" /> <DtText k="disc.moved" v={{ n: <Num>{shownId(asked.identifier)}</Num> }} />
+        </>
+      ),
+      tone: 'dark',
+      btn: { label: dt('disc.open'), on: () => (setFlowToast(null), void openBill(asked.ref, asked.key)) },
+    });
+  };
+  const doSplit = async (payload: Parameters<FlowsData['setSplits']>[0]) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    const r = await p.flows.setSplits(payload);
+    setFlowBusy(false);
+    if (!r.ok) {
+      setErr(errText(r.error));
+      return;
+    }
+    setFlow(null);
+    resetPay();
+    await reread();
+  };
+  const split = bill !== null && isSplit(bill);
+  const personNo = bill === null ? null : (openSplit(bill)?.split_no ?? null);
+  const paidIn = bill === null || split ? [] : paymentsOf(bill).filter((x) => x.direction === 'in' && (openSplit(bill)?.payments as FlowPayment[] | undefined)?.includes(x));
+  const splitTop =
+    split && bill !== null ? (
+      <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} />
+    ) : p.flows !== undefined && paidIn.length > 0 && paidRow === null ? (
+      <PaymentsList
+        payments={paidIn}
+        meId={p.flows.me()?.staff_id ?? null}
+        now={now}
+        clock={clock}
+        onUndo={(x) => void undoPayment(x)}
+        onAsk={(x) => void undoPayment(x)}
+        onFix={(x) => (setFlowWait(null), setFlow({ kind: 'fixcode', payment: x }))}
+      />
+    ) : undefined;
+  const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
+  const splitPaid =
+    split && personNo !== null ? (
+      <>
+        {dt('pay.paid')} · <DtText k="split.person" v={{ n: <Num>{personNo}</Num> }} />
+      </>
+    ) : undefined;
+
+  // ---- lane U2: Paid today (DB-11), reopen, return (DB-12)
+  const refreshPaid = useCallback(async () => {
+    if (p.flows === undefined) return;
+    const r = await data.billsToday({ state: 'paid', ...(q !== '' ? { q } : {}) });
+    if (!r.ok) return;
+    setPaidRows(r.data.data);
+    setPaidRow((x) => (x === null ? null : (r.data.data.find((y) => y.bill_id === x.bill_id) ?? x)));
+  }, [data, q, p.flows]);
+  useEffect(() => {
+    if (seg === 'paid') void refreshPaid();
+  }, [seg, q, refreshPaid]);
+  const openPaid = async (r: DeskTodayRow) => {
+    const b = await data.bill({ bill_id: r.bill_id });
+    if (!b.ok) return;
+    setBill(b.data);
+    setSelKey(`paid:${r.bill_id}`);
+    setPaidRow(r);
+    setOpenedAt(p.now());
+    setDone(null);
+    resetPay();
+    setQ('');
+  };
+  const rereadPaid = async () => {
+    if (paidRow === null) return;
+    const b = await data.bill({ bill_id: paidRow.bill_id });
+    if (b.ok) setBill(b.data);
+    await refreshPaid();
+  };
+  const reprint = async () => {
+    const inv = paidRow?.invoices[0];
+    if (inv === undefined) return;
+    await data.printBillDocument({ doc: 'receipt', ref_id: inv.invoice_id });
+    await refreshPaid();
+  };
+  const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string) => setFlowWait({ kind, alert_id, at: p.now() });
+  // DU-19: the dock's Petty cash / Open drawer, the drop banner
+  const tool = (t: 'drawer' | 'petty' | 'shift') => {
+    if (p.flows === undefined || t === 'shift') return p.onTool?.(t);
+    if (offline) return; // DU-27: money actions off, nothing queued
+    setFlowErr(null);
+    setFlowWait(null);
+    if (t === 'drawer') return setFlow({ kind: 'drawer' });
+    setFlow({ kind: 'petty' });
+    if (people === null) void p.flows.people().then((r) => r.ok && setPeople(r.data));
+  };
+  const doPetty = async (x: PettyPayload) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    setFlowErr(null);
+    const r = await p.flows.recordPettyCash(x);
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    if (r.data.pending !== undefined) return raised(x.kind === 'drop' ? 'drop' : 'petty', r.data.pending.alert_id);
+    setFlow(null);
+    void loadShift();
+  };
+  const doSettle = async (x: { entry_id: string; returned_minor: number; spent_minor: number; note?: string }) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    setFlowErr(null);
+    const r = await p.flows.settlePettyAdvance(x);
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    raised('settle', r.data.pending.alert_id);
+  };
+  const doDrawer = async (reason_code: DrawerReason) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    const r = await p.flows.openCashDrawer({ reason_code });
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    setFlow(null);
+  };
+  // DU-18: payments on a part-paid bill — Undo (own cash < 2 min), otherwise a manager (DG-5)
+  const curRef = (): BillRef | null => (bill === null ? null : refNow(bill));
+  const undoPayment = async (x: FlowPayment, reason: 'other' | 'wrong_amount' = 'other') => {
+    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: reason });
+    if (!r.ok) return setErr(errText(r.error));
+    // DG-9: after a removal the amount, cash given and change reset
+    setGave(null);
+    setNoteSel(null);
+    if (r.data.pending !== undefined)
+      showToast({
+        node: (
+          <>
+            <Ico n="shield" /> {dt('disc.needs')}
+          </>
+        ),
+        tone: 'dark',
+      });
+    await reread();
+  };
+  const doFix = async (x: FlowPayment, code: string) => {
+    setFlowBusy(true);
+    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: 'other', note: `card code ${x.reference ?? ''} → ${code}` });
+    setFlowBusy(false);
+    if (!r.ok) return setErr(errText(r.error));
+    if (r.data.pending !== undefined) return setFlowWait({ kind: 'fixcode', alert_id: r.data.pending.alert_id, at: p.now(), fix: { amount: x.amount_minor, code } });
+    await refix({ amount: x.amount_minor, code });
+  };
+  /** the card payment taken again with the right code, once the old one is gone */
+  const refix = async (fix: { amount: number; code: string }) => {
+    const ref = curRef();
+    if (ref === null || cardMode === null) return;
+    const b = await data.bill(ref);
+    if (!b.ok) return;
+    const s = openSplit(b.data);
+    const dueCard = dueAt(b.data, cardMode) ?? 0;
+    if (s === null) return;
+    const add = await data.addPayment({ bill_ref: ref, split_no: s.split_no, mode_id: cardMode.mode_id, direction: 'in', amount_minor: Math.min(fix.amount, dueCard), expected_due_minor: dueCard, reference: fix.code });
+    if (!add.ok) setErr(errText(add.error));
+    setFlow(null);
+    await reread();
+  };
+  const doReopen = async (reason: string, note: string) => {
+    if (p.flows === undefined || paidRow === null) return;
+    setFlowBusy(true);
+    const r = await p.flows.reopenBill({ bill_id: paidRow.bill_id, reason_code: reason, ...(note ? { note } : {}) });
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    if ('pending' in r.data) return raised('reopen', r.data.pending.alert_id);
+    setFlow(null);
+    await rereadPaid();
+  };
+  const doReturn = async (a: ReturnAsk) => {
+    if (p.flows === undefined || paidRow === null) return;
+    const inv = paidRow.invoices[0];
+    if (inv === undefined) return;
+    setFlowBusy(true);
+    const r = await p.flows.returnFromInvoice({ invoice_id: inv.invoice_id, ...a });
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    raised('return', r.data.pending.alert_id);
+  };
+  const withdraw = async () => {
+    if (p.flows === undefined || flowWait === null) return;
+    const r = await p.flows.withdrawRequest(flowWait.alert_id);
+    if (r.ok) setFlowWait(null);
+  };
+  // the manager answered on their phone: re-read (a live frame, or every 5 s while a request waits)
+  const checkWait = async () => {
+    if (p.flows === undefined || flowWait === null) return;
+    const r = await p.flows.request(flowWait.alert_id);
+    if (!r.ok || r.data.state === 'pending') return;
+    const w = flowWait;
+    setFlowWait(null);
+    if (r.data.state === 'rejected' || r.data.state === 'withdrawn') return;
+    if (w.kind === 'fixcode' && w.fix) return void refix(w.fix);
+    setFlow(null);
+    if (w.kind === 'petty' || w.kind === 'settle' || w.kind === 'drop') return void loadShift();
+    await rereadPaid();
+  };
+  /** A-14: the answers to this desk's discount requests — yes marks the row approved (a request no longer listed is
+   *  answered: the bill's discount with no discount request open says yes) */
+  const checkDiscounts = async () => {
+    if (p.flows === undefined || discWait.current.size === 0) return;
+    let changed = false;
+    for (const [key, w] of [...discWait.current]) {
+      const r = await p.flows.request(w.alert_id);
+      if (!r.ok || r.data.state === 'pending') continue;
+      discWait.current.delete(key);
+      let yes = r.data.state === 'approved';
+      if (r.data.state === 'closed') {
+        const b = await data.bill(w.ref);
+        yes = b.ok && b.data.discount !== null && !b.data.open_requests.some((x) => x.kind === 'discount');
+      }
+      if (yes) {
+        approvedKeys.current.add(key);
+        changed = true;
+      }
+    }
+    if (changed) await loadRows();
+  };
+  onLive.current = () => {
+    void checkWait();
+    void checkDiscounts();
+    if (done !== null && done.printed.state === 'ok') void checkReceipt(done.ref);
+    if (seg === 'paid') void refreshPaid();
+  };
+  useEffect(() => {
+    if (flowWait !== null && tick % 5 === 0) void checkWait();
+    if (discWait.current.size > 0 && tick % 5 === 0) void checkDiscounts();
+  }, [tick]);
+  const giveBack = async (refund: number) => {
+    if (bill === null || bill.bill_id === null) return;
+    const s = openSplit(bill);
+    if (s === null || cashMode === null) return;
+    setFlowBusy(true);
+    setFlowErr(null);
+    const add = await data.addPayment({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, mode_id: cashMode.mode_id, direction: 'out', amount_minor: refund, expected_due_minor: refund });
+    if (!add.ok) {
+      setFlowBusy(false);
+      return setFlowErr(errText(add.error));
+    }
+    const close = await data.closeSplit({ bill_ref: { bill_id: bill.bill_id }, split_no: s.split_no, expected_total_minor: add.data.totals.as_paid.total_minor });
+    setFlowBusy(false);
+    if (!close.ok) return setFlowErr(errText(close.error));
+    if (paidRow !== null) return void (await rereadPaid());
+    // opened from To pay (A-15): the bill is closed again — it leaves the rail
+    setBill(null);
+    setSelKey(null);
+    resetPay();
+    await loadRows();
+  };
+  const giveReturn = async (return_id: string, creditRef: string) => {
+    if (p.flows === undefined) return;
+    setFlowBusy(true);
+    setFlowErr(null);
+    const r = await p.flows.recordReturnRefund({ return_id });
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    void data.printBillDocument({ doc: 'credit_note', ref_id: creditRef });
+    await rereadPaid();
+  };
+  const fBill = bill === null ? null : asFlowBill(bill);
+  /** More → Service charge on / off: the same one-tap command as the totals row (DB-6) */
+  const toggleService = async () => {
+    const ref = curRef();
+    if (ref === null || bill === null) return;
+    const on = bill.service_charge.removed || bill.service_charge.rate_bp === 0 || totalsFor(bill, 'cash').service_charge_minor === 0;
+    const r = await data.setServiceCharge({ bill_ref: ref, on });
+    if (r.ok) void reread();
+  };
+  const pendingReturn = fBill?.state === 'closed' ? (fBill.returns.find((x) => !x.refunded) ?? null) : null;
+  // DU-17 (build-shots A-15): a reopened bill is open again — from Paid today, or from To pay where the hub lists it
+  const reopenedOpen = fBill !== null && fBill.state !== 'closed' && (paidRow !== null || fBill.reopen_count > 0);
+  const refundDue = reopenedOpen ? (openSplit(fBill!)?.dues?.cash_refund_due_minor ?? 0) : 0;
+  const giveRef = useRef<(() => void) | null>(null);
+  giveRef.current =
+    flow !== null
+      ? null
+      : paidRow !== null && pendingReturn !== null
+        ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_ref)
+        : refundDue > 0
+          ? () => void giveBack(refundDue)
+          : null;
+  const paidMethod = methodOf(bill?.splits.flatMap((x) => x.payments).find((x) => x.direction === 'in')?.mode_id);
+
+  // DU-3 / D-31: a phone search also lists today's paid bills of that phone (DB-11 `q`)
+  const phone = search?.phone ?? null;
+  useEffect(() => {
+    if (phone === null || p.flows === undefined) return setPhonePaid([]);
+    let live = true;
+    void data.billsToday({ q: phone, state: 'paid' }).then((r) => live && setPhonePaid(r.ok ? r.data.data : []));
+    return () => void (live = false);
+  }, [phone, data, p.flows]);
+  const searchShown =
+    search === null || phone === null || phonePaid.length === 0
+      ? search
+      : {
+          ...search,
+          paidToday: (
+            <>
+              <Sec icon="checkc" count={phonePaid.length} tone="ok">
+                {dt('desk.paid_today')}
+              </Sec>
+              {phonePaid.map((r) => (
+                <BillRow
+                  key={r.bill_id}
+                  r={{ bill_id: r.bill_id, seating_id: null, order_id: null, identifier: r.identifier, order_type: r.order_type, state: 'open', total_default_minor: r.total_minor, paid_minor: 0, due_minor: r.total_minor, open_total_minor: r.total_minor, open_paid_minor: 0, check_printed_at: null, opened_at: r.closed_at ?? now, open_minutes: 0, flagged: false, partly_paid: false, has_open_request: false, asked_at: null, block_reasons: [], phone_last4: r.phone_last4, who_name: r.customer_first_name, place_name: null, ready: false, approved: false }}
+                  now={now}
+                  sel={paidRow?.bill_id === r.bill_id}
+                  quiet
+                  extras={{
+                    extraChip: (
+                      <Chip tone={r.methods[0]?.mode_id === 'cash' ? '' : 'info'} icon={r.methods[0]?.mode_id === 'cash' ? 'cash' : 'card'}>
+                        {r.methods[0]?.mode_id === 'cash' ? dt('pay.cash') : r.methods[0]?.mode_id === 'card' ? dt('pay.card') : (r.methods[0]?.name ?? '')}
+                        {r.closed_at !== null && <> · {clock(r.closed_at).replace(/ [AP]M$/, '')}</>}
+                      </Chip>
+                    ),
+                  }}
+                  onPick={() => void openPaid(r)}
+                />
+              ))}
+            </>
+          ),
+        };
+
+  // ---- pay
+  const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager].find((r) => rowKey(r) !== selKey) ?? null;
+  const pay = async (o: { confirmed?: boolean } = {}) => {
+    if (bill === null || methodMode === null || sending || whyKey !== null || blockPaid) return;
+    const split = openSplit(bill);
+    if (split === null) return;
+    const ref: BillRef = refNow(bill);
+    if (method === 'cash' && (gave === null || gave < due)) return;
+    if (method === 'card' && !referenceOk(methodMode, code)) return;
+    if (method === 'qr' && reference.trim() === '') return;
+    if (method === 'cash' && !o.confirmed && gave! - due > minorOf(5000)) {
+      setDialog({ kind: 'cashok', gave: gave!, due, change: gave! - due });
+      return;
+    }
+    setSending(true);
+    setErr(null);
+    const add = await data.addPayment({
+      bill_ref: ref,
+      split_no: split.split_no,
+      mode_id: methodMode.mode_id,
+      direction: 'in',
+      amount_minor: due,
+      expected_due_minor: due,
+      ...(method === 'cash' ? { tendered_minor: gave! } : {}),
+      ...(method === 'card' ? { reference: code } : method === 'qr' ? { reference } : {}),
+      ...(o.confirmed ? { tender_confirmed: true as const } : {}),
+    });
+    if (!add.ok) {
+      setSending(false);
+      const e = add.error;
+      if (e.kind === 'api' && e.code === 'TENDER_CONFIRM_REQUIRED') return setDialog({ kind: 'cashok', gave: gave!, due, change: gave! - due });
+      if (e.kind === 'api' && (e.code === 'BILL_DUE_CHANGED' || e.code === 'BILL_TOTAL_CHANGED')) {
+        const n = Number(e.details['due_minor'] ?? e.details['total_minor'] ?? 0);
+        // DU-32 (A-9): the hub's figure in the neutral text — the hub gives no reason (a void, an added item, …)
+        setErr(fill(t('errors.BILL_DUE_CHANGED'), { amount: money(n) }));
+        setBlockPaid(true);
+        void reread();
+        return;
+      }
+      if (e.kind === 'api' && e.code === 'SHIFT_NOT_OPEN' && e.details['reason'] === 'drawer_of_other') {
+        setDrawerOther(String(e.details['staff_name'] ?? ''));
+        setMethod(null);
+        return;
+      }
+      if (e.kind === 'api' && e.code === 'BILL_NOT_OPEN') {
+        const at = typeof e.details['closed_at'] === 'number' ? clock(e.details['closed_at']) : '';
+        setErr(errText(e, at));
+        setBlockPaid(true);
+        setHeadChip(
+          <Chip tone="ok" icon="check">
+            <DtText k="done.paid" v={{ n: <Rs m={due} /> }} />
+          </Chip>,
+        );
+        void loadRows();
+        return;
+      }
+      if (e.kind === 'api' && e.code === 'PAYMENT_REFERENCE_INVALID') return;
+      setErr(errText(e));
+      return;
+    }
+    const close = await data.closeSplit({ bill_ref: ref, split_no: split.split_no, expected_total_minor: add.data.totals.as_paid.total_minor });
+    setSending(false);
+    if (!close.ok) {
+      setErr(errText(close.error));
+      return;
+    }
+    const c = close.data;
+    // lane U2 (DU-15): a split person paid — the bill stays open; the next person's card is current
+    if (c.bill_state !== 'closed') {
+      resetPay();
+      data.showPayQr(null);
+      if (lane?.key === selKey) setLane(null);
+      void reread();
+      void loadRows();
+      if (add.data.change_due_minor > 0) {
+        setToast(
+          <>
+            <Ico n="cash" /> {dt('pay.change')} <Rs m={add.data.change_due_minor} />
+          </>,
+        );
+        setTimeout(() => setToast(null), 6000);
+      }
+      return;
+    }
+    const closedFiscal = 'empty' in c ? null : null;
+    setDone({
+      method: method!,
+      paid: due,
+      gave: method === 'cash' ? gave : null,
+      change: add.data.change_due_minor,
+      invoiceRef: 'empty' in c ? '' : c.invoice_ref,
+      fiscal: closedFiscal,
+      code: method === 'card' ? code : method === 'qr' ? reference : null,
+      // DU-32 (A-12): the hub's print state — no printer on the route, else printing until a failed job says otherwise
+      printed: 'empty' in c || c.receipt.printer_name !== null ? { state: 'ok' } : { state: 'none' },
+      at: p.now(),
+      ref,
+    });
+    if (!('empty' in c) && c.receipt.printer_name !== null) void checkReceipt(ref);
+    if (lane?.key === selKey) setLane(null);
+    data.showPayQr(null);
+    void loadRows();
+    void loadShift();
+  };
+
+  /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print" */
+  const checkReceipt = async (ref: BillRef) => {
+    const b = await data.bill(ref);
+    if (!b.ok) return;
+    const job = b.data.prints.filter((x) => x.doc_kind === 'receipt').at(-1);
+    if (job === undefined || job.state !== 'failed') return;
+    setDone((d) => (d !== null && d.printed.state === 'ok' && d.ref === ref ? { ...d, printed: { state: 'failed', error: job.last_error, printer: job.printer_name } } : d));
+  };
+
+  const goNext = () => {
+    const n = nextRow();
+    setAtTable(false);
+    setDone(null);
+    setBill(null);
+    setSelKey(null);
+    resetPay();
+    if (n !== null) void openBill(refOf(n), rowKey(n));
+  };
+  // D-6: exact / card / QR → next bill after 3 s; never by itself while change is due
+  useEffect(() => {
+    if (done === null || done.change > 0) return;
+    const id = setTimeout(goNext, 3000);
+    return () => clearTimeout(id);
+  }, [done]);
+
+  // ---- pad / keys
+  const typeGave = (ch: string) => {
+    setNoteSel(null);
+    setGave((g) => {
+      const s = `${g === null ? '' : String(majorOf(g))}${ch}`.replace(/^0+(?=\d)/, '');
+      return s.length > 7 ? g : minorOf(Number(s));
+    });
+  };
+  const backGave = () => setGave((g) => (g === null ? null : String(majorOf(g)).length <= 1 ? null : minorOf(Number(String(majorOf(g)).slice(0, -1)))));
+  const typeCode = (ch: string) => setCode((c) => (c.length >= 6 ? c : `${c}${ch.toUpperCase()}`));
+  const onCashPad = (k: string) => (k === '⌫' ? backGave() : k === '00' ? (typeGave('0'), typeGave('0')) : typeGave(k));
+  const onCardPad = (k: string) => (k === '⌫' ? setCode((c) => c.slice(0, -1)) : k === 'A–Z' ? undefined : typeCode(k));
+
+  const keys = useRef(createDeskKeys());
+  const act = useRef<(a: DeskKeyAction) => void>(() => undefined);
+  act.current = (a) => {
+    switch (a.kind) {
+      case 'search_type':
+        if (seg !== 'paid' || p.flows === undefined) setSeg('pay');
+        setQ((x) => x + a.ch);
+        return;
+      case 'search_back':
+        setQ((x) => x.slice(0, -1));
+        return;
+      case 'search_clear':
+        setQ('');
+        return;
+      case 'search_open': {
+        if (q === '' && giveRef.current !== null) return giveRef.current();
+        if (seg === 'paid' && p.flows !== undefined) {
+          const first = paidRows?.[0];
+          if (first) void openPaid(first);
+          return;
+        }
+        const top = search?.hits[0];
+        if (top) void openBill(refOf(top), rowKey(top));
+        return;
+      }
+      case 'method':
+        pickMethod(a.method);
+        return;
+      case 'gave_digit':
+        typeGave(a.ch);
+        return;
+      case 'gave_back':
+        backGave();
+        return;
+      case 'code_char':
+        typeCode(a.ch);
+        return;
+      case 'code_back':
+        setCode((c) => c.slice(0, -1));
+        return;
+      case 'ref_char':
+        setReference((r) => (r.length >= 60 ? r : r + a.ch));
+        return;
+      case 'ref_back':
+        setReference((r) => r.slice(0, -1));
+        return;
+      case 'paid':
+        void pay();
+        return;
+      case 'next':
+        goNext();
+        return;
+      case 'split':
+      case 'round_off':
+        if (bill !== null) actOn(a.kind === 'split' ? 'split' : 'discount');
+        return;
+      case 'print_again':
+        if (paidRow !== null) return void reprint();
+        if (done !== null && bill?.splits[0]?.invoice) void data.printBillDocument({ doc: 'receipt', ref_id: bill.splits[0].invoice.invoice_id });
+        return;
+      case 'scan':
+        void data.billByCode(a.code).then((r) => {
+          if (!r.ok) return;
+          setScanFlash(r.data.identifier);
+          void openBill(r.data.bill_ref, Object.values(r.data.bill_ref)[0] as string);
+          setTimeout(() => setScanFlash(null), 2000);
+        });
+        return;
+      case 'search_move':
+        return;
+    }
+  };
+  // the key clock is the page clock (`now`), the same one a bill's open time is taken from (600 ms lock, D-6)
+  const ctxRef = useRef({ phase, openedAt, now: p.now });
+  ctxRef.current = { phase, openedAt, now: p.now };
+  const flowRef = useRef<Flow>(flow);
+  flowRef.current = flow;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // lane U2: a flow sheet / dialog owns the keys (its fields type; Esc closes it)
+      if (flowRef.current !== null) {
+        if (e.key === 'Escape') setFlow(null);
+        return;
+      }
+      const c = ctxRef.current;
+      const out = keys.current.feed(e.key, c.now(), { phase: c.phase, billOpenedAt: c.openedAt });
+      if (out.length > 0 || e.key === 'P' || e.key === 'p') e.preventDefault();
+      for (const a of out) act.current(a);
+    };
+    const id = setInterval(() => {
+      for (const a of keys.current.flush(ctxRef.current.now())) act.current(a);
+    }, SCAN_FLUSH_MS);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      clearInterval(id);
+    };
+  }, []);
+
+  // ---- render
+  const takings = {
+    card_minor: shift !== null && shift !== 'none' ? shift.takings.filter((x) => x.payment_class === 'digital').reduce((a, x) => a + (x.in_minor ?? 0), 0) : null,
+    bills: shift !== null && shift !== 'none' ? shift.bills_count : null,
+    due_minor: rows.reduce((a, r) => a + r.due_minor, 0),
+  };
+  const railMode = read === 'error' ? 'error' : read === 'offline' || !p.online ? 'offline' : read === 'loading' ? 'loading' : rows.length === 0 ? 'empty' : 'normal';
+  const asOf = readAt === null ? null : clock(readAt);
+
+  let pre: ReactNode = null;
+  if (offline)
+    pre = (
+      <div className="tk-banner tk-banner--danger">
+        <Ico n="wifioff" />
+        <span>
+          <DtText k="shell.offline.banner" v={{ t: <Tm>{asOf ?? ''}</Tm> }} />
+        </span>
+        <span className="dk-x-offdo">{dt('shell.offline.do')}</span>
+      </div>
+    );
+  else if (drawerOther !== null)
+    pre = (
+      <div className="tk-banner tk-banner--warn">
+        <Ico n="drawer" />
+        <span>{dt('drawerof.banner', { n: drawerOther })}</span>
+        <button type="button" className="tk-btn">
+          <Ico n="switch" />
+          {dt('drawerof.handover', { n: drawerOther })}
+        </button>
+      </div>
+    );
+  else if (shift !== null && shift !== 'none' && shift.drop_prompt)
+    pre = (
+      <div className="tk-banner tk-banner--warn">
+        <Ico n="drawer" />
+        <span>{dt('drop.banner')}</span>
+        {flow?.kind !== 'drop' && (
+          <button type="button" className="tk-btn tk-btn--primary" onClick={() => (p.flows ? (setFlowErr(null), setFlowWait(null), setFlow({ kind: 'drop' })) : p.onTool?.('drawer'))}>
+            <Ico n="lock" />
+            {dt('drop.btn')}
+          </button>
+        )}
+      </div>
+    );
+
+  const laneTimer = lane === null ? '0:00' : mmss(now - lane.since);
+  const cardBusy = lane !== null && lane.key !== selKey ? { identifier: lane.identifier, timer: laneTimer } : null;
+  const codeBad = method === 'card' && methodMode !== null && code.length > 0 && code.length < 6 ? true : method === 'card' && methodMode !== null && code.length === 6 && !referenceOk(methodMode, code);
+
+  let payCol: ReactNode;
+  if (paidRow !== null && fBill !== null && pendingReturn !== null)
+    payCol = <ReturnGivePanel bill={fBill} ret={pendingReturn} clock={clock} busy={flowBusy} err={flowErr} onGive={() => giveRef.current?.()} />;
+  else if (paidRow !== null && fBill !== null && fBill.state === 'closed')
+    payCol = (
+      <PaidPanel
+        bill={fBill}
+        row={paidRow}
+        clock={clock}
+        offline={offline}
+        onReprint={() => void reprint()}
+        onReturn={() => (setFlowErr(null), setFlow({ kind: 'return' }))}
+        onReopen={() => (setFlowErr(null), setFlow({ kind: 'reopen' }))}
+        onScreen={p.flows?.showBillOnScreen === undefined ? null : () => p.flows?.showBillOnScreen?.(paidRow.bill_id)}
+      />
+    );
+  else if (reopenedOpen && refundDue > 0) {
+    const s = openSplit(fBill!)!;
+    const paidIn = s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
+    payCol = (
+      <GiveBackPanel
+        bill={fBill!}
+        totals={{ cash: { due: s.totals.cash.total_minor, rate: cashMode?.tax_rate_bp ?? null }, card: { due: s.totals.digital.total_minor, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length === 0 ? null : { due: s.totals.digital.total_minor, rate: qrMode?.tax_rate_bp ?? null } }}
+        newTotal={s.totals.cash.total_minor}
+        paid={paidIn}
+        refund={refundDue}
+        clock={clock}
+        busy={flowBusy}
+        err={flowErr}
+        onGive={() => giveRef.current?.()}
+      />
+    );
+  } else if (shift === 'none' && p.dayOpen !== false)
+    payCol = (
+      <OpenShiftCard
+        amount={floatAmt}
+        chip={floatChip}
+        drawerName={p.drawerName}
+        sending={sending}
+        onChip={(c) => {
+          setFloatChip(c);
+          setFloatAmt(c === 'empty' ? 0 : minorOf(c));
+        }}
+        onPad={(k) => {
+          setFloatChip(null);
+          setFloatAmt((a) => (k === '⌫' ? minorOf(Math.floor(majorOf(a) / 10)) : minorOf(Number(`${majorOf(a)}${k === '00' ? '00' : k}`.slice(0, 7)))));
+        }}
+        onOpen={async () => {
+          setSending(true);
+          const r = await data.openShift({ float_minor: floatAmt, as_drawer: true });
+          setSending(false);
+          if (r.ok) void loadShift();
+        }}
+      />
+    );
+  else if (done !== null) {
+    const n = nextRow();
+    payCol = (
+      <PayDone
+        method={done.method}
+        paid={done.paid}
+        gave={done.gave}
+        change={done.change}
+        invoiceRef={done.invoiceRef}
+        fiscalNumber={bill?.splits[0]?.invoice?.fiscal_number ?? done.fiscal}
+        code={done.code}
+        printed={done.printed}
+        next={n?.identifier ?? null}
+        waitChange
+        nextIn={Math.max(0, 3 - Math.floor((now - done.at) / 1000))}
+        onPrintTo={() => undefined}
+        onReprint={() => act.current({ kind: 'print_again' })}
+        onNext={goNext}
+      />
+    );
+  } else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger onPick={pickMethod} />;
+  else if (method === null) payCol = <PayPick totals={totals} disabled={offline || shift === 'none' || p.dayOpen === false} why={offline ? 'pay.why.offline' : whyKey} whyDanger={offline} onPick={pickMethod} top={splitTop} footTop={splitFoot} />;
+  else if (method === 'cash')
+    payCol = (
+      <PayCash
+        totals={totals}
+        due={due}
+        gave={gave}
+        noteSel={noteSel}
+        why={whyKey}
+        err={err}
+        busy={sending}
+        doneDisabled={blockPaid}
+        showPad={p.tablet !== true}
+        onMethod={pickMethod}
+        onNote={(n) => {
+          setNoteSel(n);
+          setGave(n === 'exact' ? due : minorOf(n));
+        }}
+        onGave={(m) => {
+          setNoteSel(null);
+          setGave(m);
+        }}
+        onPad={onCashPad}
+        onPaid={() => void pay()}
+        top={splitTop}
+        footTop={splitFoot}
+        paidLabel={splitPaid}
+      />
+    );
+  else if (method === 'card')
+    payCol = (
+      <PayCard
+        totals={totals}
+        due={due}
+        busy={cardBusy}
+        laneTimer={laneTimer}
+        code={code}
+        codeBad={codeBad}
+        err={err}
+        sending={sending}
+        onMethod={pickMethod}
+        onPad={onCardPad}
+        onDeclined={() => setDialog({ kind: 'declined' })}
+        onWait={() => {
+          setMethod(null);
+          setSelKey(null);
+          setBill(null);
+        }}
+        onPaid={() => void pay()}
+        top={splitTop}
+        footTop={splitFoot}
+        paidLabel={splitPaid}
+        split={split}
+      />
+    );
+  else
+    payCol = (
+      <PayQr
+        totals={totals}
+        due={due}
+        wallets={wallets}
+        wallet={wallet}
+        reference={reference}
+        qrImage={qrMode !== null ? (p.qrImage?.(qrMode) ?? null) : null}
+        err={err}
+        sending={sending}
+        onMethod={pickMethod}
+        onWallet={(id) => {
+          setWallet(id);
+          const wm = wallets.find((x) => x.mode_id === id);
+          if (wm && bill) data.showPayQr({ bill_ref: refNow(bill), mode_id: id, amount_minor: dueAt(bill, wm) ?? 0 });
+        }}
+        onPaid={() => void pay()}
+      />
+    );
+
+  // lane U4 (DU-26, frames TabletDesk, TabletPayAtTable): a tablet shows no pay column until it pays at the table
+  const tabletPaying = p.tablet === true && (atTable || method !== null || done !== null);
+  if (p.tablet === true && !tabletPaying && isValidElement(payCol) && payCol.type === PayPick) payCol = null;
+  const payOff = offline || shift === 'none' || p.dayOpen === false;
+  const tabletFoot =
+    p.tablet !== true || done !== null || paidRow !== null || totals === null ? undefined : tabletPaying ? (
+      <div className="dk-u4-bar">
+        <button
+          type="button"
+          className="tk-btn tk-btn--lg tk-btn--block"
+          onClick={() => {
+            setAtTable(false);
+            resetPay();
+            data.showPayQr(null);
+          }}
+        >
+          <Ico n="back" cls="ico flip" />
+          {dt('common.back')}
+        </button>
+      </div>
+    ) : (
+      <div className="dk-u4-bar">
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--ok" {...off(payOff)} onClick={() => !payOff && setAtTable(true)}>
+          <Ico n="cash" />
+          {dt('pay.how')} · <Money m={totals.cash.due ?? 0} /> / <Money m={totals.card.due ?? 0} />
+        </button>
+      </div>
+    );
+  const billCol =
+    bill === null ? (
+      <IdleCol />
+    ) : (
+      <BillCol
+        bill={split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill}
+        {...(p.flows ? { discountLabel: (c: string) => reasonLabel(c, p.flows!.discountReasons()) } : {})}
+        method={method ?? done?.method ?? (paidRow !== null ? paidMethod : null)}
+        methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
+        methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : paidRow !== null ? (openSplit(bill) ?? bill.splits[0])!.totals[paidMethod === 'cash' ? 'cash' : 'digital'].total_minor : null}
+        rates={rates}
+        acts={done === null && paidRow === null}
+        actsDisabled={offline}
+        {...(tabletFoot !== undefined ? { footer: tabletFoot } : {})}
+        fiscalWaiting={null}
+        clock={clock}
+        headChip={
+          done !== null ? (
+            <Chip tone="ok" icon="check">
+              <DtText k="done.paid" v={{ n: <Rs m={done.paid} /> }} />
+            </Chip>
+          ) : paidRow !== null && fBill !== null && fBill.returns.length > 0 ? (
+            <Chip tone="warn" icon="undo">
+              {dt('trail.f.returns')}
+            </Chip>
+          ) : reopenedOpen ? (
+            <Chip tone="warn" icon="undo">
+              {dt('paid.reopened')}
+            </Chip>
+          ) : paidRow !== null ? (
+            <Chip tone="ok" icon="check">
+              <DtText k="done.paid" v={{ n: <Rs m={paidRow.paid_minor} /> }} />
+            </Chip>
+          ) : rows.some((r) => r.approved && rowKey(r) === selKey) ? (
+            <Chip tone="ok" icon="check">
+              {dt('desk.badge.approved')}
+            </Chip>
+          ) : (split && bill.splits.some((x) => x.state === 'closed')) || paidOn(bill) > 0 ? (
+            <Chip tone="info" icon="split">
+              {dt('desk.badge.partly')}
+            </Chip>
+          ) : (
+            headChip
+          )
+        }
+        onServiceCharge={
+          offline || done !== null || paidRow !== null
+            ? null
+            : async (on) => {
+                const r = await data.setServiceCharge({ bill_ref: refNow(bill), on });
+                if (r.ok) {
+                  void reread();
+                  if (on) {
+                    setToast(
+                      <>
+                        <Ico n="check" /> <DtText k="svc.added" v={{ n: <Num>{shownId(bill.identifier)}</Num> }} />
+                      </>,
+                    );
+                    setTimeout(() => setToast(null), 4000);
+                  }
+                }
+              }
+        }
+        onAct={(a) => {
+          if (a === 'check') void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+          else actOn(a);
+        }}
+      />
+    );
+
+  return (
+    <div className={`dk-root dk-root--${p.tablet ? 'tablet' : 'kiosk'}`} data-desk-phase={phase}>
+      {pre}
+      <main className="dk-body">
+        {!tabletPaying && (
+          <Rail
+            rows={rows}
+            search={searchShown}
+            mode={railMode === 'loading' ? 'normal' : railMode}
+            rush={rush}
+            now={now}
+            asOf={asOf}
+            selKey={done !== null ? null : selKey}
+            seg={seg}
+            paidCount={shift !== null && shift !== 'none' ? shift.bills_count : null}
+            {...(p.flows !== undefined
+              ? {
+                  paidList: (
+                    <PaidList
+                      rows={paidRows}
+                      q={q}
+                      count={shift !== null && shift !== 'none' ? shift.bills_count : null}
+                      selId={paidRow?.bill_id ?? null}
+                      reopenedIds={new Set(reopenedOpen && paidRow ? [paidRow.bill_id] : [])}
+                      clock={clock}
+                      onPick={(r) => void openPaid(r)}
+                    />
+                  ),
+                }
+              : {})}
+            cardOn={lane === null ? null : { key: lane.key, timer: laneTimer }}
+            takings={takings}
+            onPick={(r) => void openBill(refOf(r), rowKey(r))}
+            onSeg={setSeg}
+            onRetry={() => void loadRows()}
+            onSearchFocus={() => undefined}
+            onTool={tool}
+            waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
+            showAllRush={showAllRush}
+            onMore={() => setShowAllRush(true)}
+          />
+        )}
+        {billCol}
+        {payCol}
+      </main>
+      {toast !== null && (
+        <div className="tk-toast tk-toast--ok dk-x-toast">
+          <span className="grow">{toast}</span>
+          <button type="button" className="tk-btn" onClick={() => bill && void data.setServiceCharge({ bill_ref: { bill_id: bill.bill_id ?? '' }, on: false }).then(() => (setToast(null), void reread()))}>
+            {dt('bill.svc_remove')}
+          </button>
+        </div>
+      )}
+      {scanFlash !== null && (
+        <div className="dk-scanflash">
+          <Ico n="qr" />
+          <DtText k="scan.opened" v={{ n: <Num>{scanFlash}</Num> }} />
+        </div>
+      )}
+      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} />}
+      {flowToast !== null && (
+        <div className={flowToast.tone === 'ok' ? 'tk-toast tk-toast--ok dk-x-toast' : 'tk-toast dk-u2-toast'} role="status">
+          <span className="grow">{flowToast.node}</span>
+          {flowToast.btn && (
+            <button type="button" className="tk-btn" onClick={flowToast.btn.on}>
+              {flowToast.btn.label}
+            </button>
+          )}
+        </div>
+      )}
+      {flow?.kind === 'reopen' && bill !== null && paidRow !== null && (
+        <ReopenSheet
+          bill={bill}
+          invoiceRef={paidRow.invoices[0]?.invoice_ref ?? ''}
+          waitingMin={flowWait?.kind === 'reopen' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          busy={flowBusy}
+          err={flowErr}
+          onClose={() => setFlow(null)}
+          onAsk={(r, n) => void doReopen(r, n)}
+          onWithdraw={() => void withdraw()}
+        />
+      )}
+      {flow?.kind === 'return' && bill !== null && paidRow !== null && (
+        <ReturnSheet
+          bill={bill}
+          invoiceRef={paidRow.invoices[0]?.invoice_ref ?? ''}
+          paidMethod={paidMethod}
+          waitingMin={flowWait?.kind === 'return' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          busy={flowBusy}
+          err={flowErr}
+          onClose={() => setFlow(null)}
+          onAsk={(a) => void doReturn(a)}
+          onWithdraw={() => void withdraw()}
+        />
+      )}
+      {flow?.kind === 'fixcode' && (
+        <FixCodeDialog
+          payment={flow.payment}
+          busy={flowBusy}
+          waitingMin={flowWait?.kind === 'fixcode' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          onClose={() => setFlow(null)}
+          onAsk={(code) => void doFix(flow.payment, code)}
+          onWithdraw={() => void withdraw()}
+        />
+      )}
+      {(flow?.kind === 'petty' || flow?.kind === 'drop') && shift !== null && shift !== 'none' && p.flows !== undefined
+        ? (() => {
+            const sub = <DtText k="shift.since" v={{ t: <Tm>{clock(shift.opened_at)}</Tm>, n: <Rs m={shift.float_minor} /> }} />;
+            const waitMin = (k: 'petty' | 'drop') => (flowWait !== null && flowWait.kind === k ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null);
+            return flow.kind === 'drop' ? (
+              <DropSheet sub={sub} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
+            ) : (
+              <PettySheet
+                sub={sub}
+                limit={shift.limits.petty_cash_limit_minor}
+                categories={p.flows.pettyCategories()}
+                people={people}
+                meId={p.flows.me()?.staff_id ?? null}
+                advances={async (id) => {
+                  const r = await data.advancesToday(id);
+                  return r.ok ? r.data : null;
+                }}
+                waitingMin={waitMin('petty')}
+                busy={flowBusy}
+                err={flowErr}
+                onClose={() => setFlow(null)}
+                onRecord={(x) => void doPetty(x)}
+                onWithdraw={() => void withdraw()}
+                onSettle={(a) => (setFlowErr(null), setFlowWait(null), setFlow({ kind: 'settle', a }))}
+              />
+            );
+          })()
+        : null}
+      {flow?.kind === 'settle' && (
+        <SettleSheet
+          a={flow.a}
+          clock={clock}
+          waitingMin={flowWait?.kind === 'settle' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          busy={flowBusy}
+          err={flowErr}
+          onClose={() => setFlow(null)}
+          onAsk={(x) => void doSettle(x)}
+          onWithdraw={() => void withdraw()}
+        />
+      )}
+      {flow?.kind === 'more' && bill !== null && (
+        <Dlg title={dt('bill.act.more')} p={<RowTitle r={bill} />} onClose={() => setFlow(null)} acts={null}>
+          <div className="col">
+            {bill.order_type === 'dine_in' && (
+              <button type="button" className="tk-mi" onClick={() => (setFlow(null), void toggleService())}>
+                <Ico n="percent" />
+                {dt('bill.more.service')}
+              </button>
+            )}
+            {p.flows?.showBillOnScreen !== undefined && (
+              <button type="button" className="tk-mi" onClick={() => (setFlow(null), bill.bill_id !== null && p.flows?.showBillOnScreen?.(bill.bill_id))}>
+                <Ico n="eye" />
+                {dt('bill.more.screen')}
+              </button>
+            )}
+            {/* CHANGES §8: the buyer CNIC / NTN sheet and Undo a free item stay today's 05 screens (not redrawn, not this lane) */}
+            <button type="button" className="tk-mi" aria-disabled="true">
+              <Ico n="user" />
+              {dt('bill.more.buyer')}
+            </button>
+            <button type="button" className="tk-mi" aria-disabled="true">
+              <Ico n="gift" />
+              {dt('bill.more.comp')}
+            </button>
+          </div>
+        </Dlg>
+      )}
+      {flow?.kind === 'drawer' && <DrawerDialog busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onOpen={(r) => void doDrawer(r)} />}
+      {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} />}
+      {dialog !== null && <div className="tk-scrim" onClick={() => setDialog(null)} />}
+      {dialog?.kind === 'cashok' && (
+        <div className="tk-dlg dk-dlg--720" role="dialog">
+          <h2>{dt('cashok.title')}</h2>
+          <p>
+            <DtText k="cashok.p" v={{ g: <Rs m={dialog.gave} />, d: <Rs m={dialog.due} />, c: <Rs m={dialog.change} /> }} />
+          </p>
+          <div className="tk-dlg__acts">
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" onClick={() => (setDialog(null), setGave(null))}>
+              <Ico n="edit" />
+              {dt('cashok.fix')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--lg" onClick={() => (setDialog(null), void pay({ confirmed: true }))}>
+              <DtText k="cashok.yes" v={{ c: <Rs m={dialog.change} /> }} />
+            </button>
+          </div>
+        </div>
+      )}
+      {dialog?.kind === 'declined' && (
+        <div className="tk-dlg dk-dlg--700" role="dialog">
+          <h2>{dt('card.failed')}?</h2>
+          <p>{dt('card.declined_q')}</p>
+          <div className="tk-dlg__acts">
+            <button
+              type="button"
+              className="tk-btn tk-btn--lg"
+              onClick={() => {
+                setDialog(null);
+                setMethod(null);
+                setCode('');
+                if (lane?.key === selKey) setLane(null);
+              }}
+            >
+              <Ico n="x" />
+              {dt('card.failed')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" onClick={() => setDialog(null)}>
+              <Ico n="check" />
+              {dt('card.code')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

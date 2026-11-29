@@ -9,12 +9,10 @@ import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
 import { Banners } from '../alerts/Banner';
 import { BindingHeader } from '../alerts/BindingHeader';
-import { billQuery } from '../billing/api';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
-import { OpenBills } from '../billing/OpenBills';
-import { ShiftScreen } from '../billing/ShiftScreen';
-import { ReportsScreen } from '../billing/ReportsScreen';
-import { DayCloseScreen } from '../billing/DayCloseScreen';
+import { ShiftRoute } from '../desk/shift/ShiftRoute';
+import { ManagerRoute } from '../desk/manager/ManagerRoute';
+import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
@@ -55,8 +53,8 @@ import { signInSummary } from './shell/signin-summary';
 import { createPermissions } from './shell/permissions';
 import { pendingVoidsOf } from '../voids/pending';
 import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
-import { ManagerScreen } from './shell/ManagerScreen';
-import { fallbackScreens, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
+import { StartDayButton } from './orders/order-screen/DayNotStarted';
+import { fallbackScreens, fillsContext, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
 import { consumeFocus, matchStaffRoute, routePath, withoutFocus } from './shell/routes';
 import { isSlotRoute, RouteSlot } from './shell/slots';
 import { NotAllowed } from './shell/NotAllowed';
@@ -83,6 +81,9 @@ import { PrintSkipContext, type PrintSkipCtx } from '../alerts/ui';
 import { passLiveOf } from '../pass/live';
 import { deviceContextOf, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice, staffBuildAction, type NativeBridge, type NativeState, type RevokeNoticeKey } from '../native/bridge';
 import { DeviceHealth } from '../native/DeviceHealth';
+import { DeskRoute, useDeskCount } from '../desk/DeskRoute';
+import { dt } from '../desk/i18n';
+import type { BillingTransport } from '../billing/api';
 
 // 01d task 41: the hub-served staff entry /staff/ (spec §8.1; hand-off PROMPT "Staff entry shell"). Maroon 80 px
 // top bar: brand block (mark, branch, device; the third line is the B05 slot, task 42), the segmented nav
@@ -987,12 +988,17 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const devicesApi = useMemo(() => createDevicesApi(api), [api]);
   // 05 §8 Cashier screen (task 34, R5): the open-bills list with take-payment, kiosk and tablet
   const showBills = has('cashier') && allowed.has('take-payment');
+  // ⚠️ 02b v1.0.37 SH-1 (owner 2026-11-29 DESK-UI): the Cash desk tab carries the bills waiting, read on every tab
+  const deskCount = useDeskCount({ enabled: showBills, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
+  const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: deskCount } : tab)), [tabs, deskCount]);
   // 05 §8 Shift (task 39, R5): My shift with manage-own-shift granted outright (the hub's registry grant), every device
   const showShift = allowed.has('manage-own-shift');
   // 05 §8 Reports (task 42, R5): X and the Z list with view-reports, kiosk and tablet (frames at 1920 and 1280)
   const showReports = has('manager') && allowed.has('view-reports');
   // 05 §8 Day close (task 41, R5): close-business-day, kiosk and tablet (frames at 1920 and 1280)
   const showDayClose = has('manager') && allowed.has('close-business-day');
+  // ⚠️ 05 v1.0.43 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
+  const showVerify = has('manager') && allowed.has('close-shift-for-others');
   // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
   // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
   const gated: Record<string, boolean> = {
@@ -1001,6 +1007,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/manager': has('manager'),
     '/reports': showReports,
     '/day-close': showDayClose,
+    // ⚠️ 05 v1.0.43 DU-22, DU-23: Closed days and Money trail with view-reports (DB-15); To verify (DB-4)
+    '/days': showReports,
+    '/trail': showReports,
+    '/to-verify': showVerify,
     '/audit': showAudit,
     '/devices': showDevices,
     '/test-alert': showTest,
@@ -1099,6 +1109,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (path === '/shift') return showShift ? rec.from : null;
     if (path === '/reports') return showReports ? rec.from : null;
     if (path === '/day-close') return showDayClose ? rec.from : null;
+    if (path === '/days' || path === '/trail') return showReports ? rec.from : null;
+    if (path === '/to-verify') return showVerify ? rec.from : null;
     if (path === '/requests') return showRequests ? rec.from : null;
     if (path === '/test-alert') return showTest ? rec.from : null;
     if (/^\/receipts\/[^/]+$/.test(path)) return showTest ? rec.from : null;
@@ -1233,7 +1245,17 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   } else if (isSlotRoute(staffRoute)) {
     page = <RouteSlot route={staffRoute} alertRows={snap.rows} onNewOrder={() => setNewOrder(true)} />;
   } else if (path === '/manager' && has('manager')) {
-    page = <ManagerScreen permissions={permissions} day={dayOpen} onNavigate={navigate} />;
+    // ⚠️ 05 v1.0.43 DU-21 (owner 2026-11-29 DESK-UI): Manager tools — KPIs, tools, requests, End of day
+    page = (
+      <ManagerRoute
+        screen="home"
+        onNavigate={navigate}
+        dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
+        requests={views}
+        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose }}
+        {...(allowed.has('close-business-day') ? { startDay: <StartDayButton className="tk-btn tk-btn--lg dk-u3-zonebtn" /> } : {})}
+      />
+    );
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
   } else if (path === '/devices' && showDevices) {
@@ -1245,18 +1267,34 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // ⚠️ 02b v1.0.30 QK-9: #/shift?back=/takeaway (the banner's Open your shift) returns there once the shift is open
     const back = new URLSearchParams(route.split('?')[1] ?? '').get('back');
     const backTo = back !== null && /^\/[a-z0-9/_-]*$/i.test(back) ? back : null;
-    page = <ShiftScreen key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
+    // ⚠️ 05 v1.0.43 DU-20 (owner 2026-11-29 DESK-UI): my open shift is counted on the redrawn screens (ShiftRoute)
+    page = <ShiftRoute key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
   } else if (path === '/day-close' && showDayClose) {
+    // ⚠️ 05 v1.0.43 DU-24 (owner 2026-11-29 DESK-UI): Close the day — every blocker at once, type CLOSE
     page = (
-      <DayCloseScreen
+      <ManagerRoute
+        screen="day-close"
         onNavigate={navigate}
         exits={{ closeShift: allowed.has('close-shift-for-others'), ownShift: showShift, bill: showBills, requests: showRequests, reports: showReports }}
       />
     );
   } else if (path === '/reports' && showReports) {
-    page = <ReportsScreen />;
+    // ⚠️ 05 v1.0.43 DU-22: Today so far (was X); Closed days (was Z) at #/days
+    page = <ManagerRoute screen="today" onNavigate={navigate} />;
+  } else if (path === '/days' && showReports) {
+    page = <ManagerRoute screen="days" onNavigate={navigate} />;
+  } else if (path === '/trail' && showReports) {
+    // ⚠️ 05 v1.0.43 DU-23: Money trail; To verify
+    page = <ManagerRoute screen="trail" onNavigate={navigate} />;
+  } else if (path === '/to-verify' && showVerify) {
+    // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
+    page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
+  } else if (path === '/approve') {
+    // ⚠️ 05 v1.0.43 DU-25 (lane U4, frames PhoneApprove*): the 01d request answer screen on the approver's own phone
+    page = <PhoneRoute screen="approve" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} />;
   } else if (path === '/bills' && showBills) {
-    page = <OpenBills onOpen={(ref) => navigate(`/bill?${billQuery(ref)}`)} />;
+    // ⚠️ 05 v1.0.43 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
+    page = <DeskRoute dayOpen={dayOpen === 'open' ? true : dayOpen === 'closed' ? false : null} onTool={() => navigate('/shift?back=/bills')} />;
   } else if (path === '/bill' && showBills && billRefOfSearch(route.split('?')[1] ?? '') !== null) {
     // 05 §8 Bill screen (task 35): #/bill?bill_id=…|seating_id=…|order_id=…
     page = <BillScreen key={route} billRef={billRefOfSearch(route.split('?')[1] ?? '')!} onBack={() => navigate('/bills')} />;
@@ -1431,10 +1469,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         person={me === null ? null : { name: me.name }}
         requests={showRequests ? answerable : null}
         inbox={snap.unseen}
-        tabs={tabs}
+        tabs={tabsCounted}
         currentTab={currentTab}
         shift={showShift}
-        context={me !== null && !switching && takeawayRoute ? ctxValue : null}
+        context={me !== null && !switching && fillsContext(path, routeKey) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
           onSwitch: () => setSwitching(true),
@@ -1470,9 +1508,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onNavigate={navigate}
         onSignOut={() => signOut(true)}
       />
-      {/* 02b-TK TK-SH01, TK-SH03: the day / shift banners under the bar, on the takeaway screens */}
-      {me !== null && !switching && takeawayRoute && (
+      {/* 02b-TK TK-SH01, TK-SH03; ⚠️ 02b v1.0.37 SH-2 (owner 2026-11-29 DESK-UI): the day / shift banners under the bar,
+          on every screen tab (not the inbox / requests) */}
+      {me !== null && !switching && routeScreen !== null && (
         <ShellBanners
+          {...(routeKey === 'cashier' ? { dayText: dt('shell.day.closed') } : {})}
           day={dayOpen}
           startDay={startDayMode(permissions)}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}

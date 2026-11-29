@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import type { BillingTransport } from '../../billing/api';
+import { liveDesk } from './live';
+import { liveFlows } from './flows-live';
+
+// 05 v1.0.43 DU-1 – DU-19 (PHASE 2): the desk's live adapters map lane-05/desk-build's api (05 v1.0.41) as it answers —
+// no made-up value; the UI gaps (U-1 – U-4) are derived from what the hub gives, else empty.
+
+type Call = { kind: 'query' | 'command'; path: string; payload?: unknown };
+
+function transport(answers: Record<string, unknown>): { t: BillingTransport; calls: Call[] } {
+  const calls: Call[] = [];
+  const t: BillingTransport = {
+    async query<T>(path: string) {
+      calls.push({ kind: 'query', path });
+      const key = Object.keys(answers).find((k) => path.startsWith(k));
+      return key === undefined ? { ok: false, error: { kind: 'api', status: 404, code: 'NOT_FOUND', details: {} } } : { ok: true, data: answers[key] as T };
+    },
+    async page<T>(path: string) {
+      calls.push({ kind: 'query', path });
+      const key = Object.keys(answers).find((k) => path.startsWith(k));
+      return { ok: true, data: (key === undefined ? { data: [], next_cursor: null } : answers[key]) as { data: T; next_cursor: string | null } };
+    },
+    async command<T>(path: string, payload: unknown) {
+      calls.push({ kind: 'command', path, payload });
+      return { ok: true, data: (answers[`cmd:${path}`] ?? {}) as T };
+    },
+  };
+  return { t, calls };
+}
+
+const row = (o: Record<string, unknown>) => ({
+  bill_id: 'B7',
+  seating_id: 'S7',
+  order_id: null,
+  identifier: 'T7',
+  order_type: 'dine_in',
+  state: 'open',
+  total_default_minor: 662_400,
+  paid_minor: 0,
+  due_minor: 662_400,
+  open_total_minor: 662_400,
+  open_paid_minor: 0,
+  check_printed_at: 100,
+  opened_at: 50,
+  open_minutes: 9,
+  flagged: false,
+  partly_paid: false,
+  has_open_request: false,
+  phone_last4: null,
+  asked_at: 90,
+  block_reasons: [],
+  ...o,
+});
+
+const view = {
+  bill_id: 'B7',
+  state: 'open',
+  order_type: 'dine_in',
+  identifier: 'T7',
+  lines: [],
+  splits: [{ split_no: 1, state: 'open', plan: null, payments: [{ payment_id: 'P1', mode_id: 'cash', mode_name: 'Cash', direction: 'in', amount_minor: 100, tendered_minor: null, change_minor: 0, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S', undo_until: 999 }], totals: {}, balance_minor: 0, invoice: null }],
+  currency: { code: 'PKR', exponent: 2 },
+  as_of_seq: 1,
+  service_charge: { rate_bp: 500, removed: true },
+  discount: null,
+  totals_default: {},
+  totals_by_mode: [{ mode_id: 'cash', class: 'cash', tax_rate_bp: 1600, total_minor: 662_400 }],
+  open_requests: [],
+  prints: [],
+  blocks: [],
+  reopen_count: 0,
+  check_printed_at: 100,
+  buyer: { required: false, threshold_minor: null, waived: false },
+};
+
+describe('[05 v1.0.43 DU-2, DU-6] liveDesk', () => {
+  it('rows keep the hub fields (DB-11, DB-13); a named seating shows its name, a numbered table none (U-2)', async () => {
+    const { t } = transport({ '/queries/open-bills': { bills: [row({}), row({ bill_id: 'BF', seating_id: 'SF', identifier: 'Family 2' })], as_of_seq: 3 } });
+    const r = await liveDesk({ transport: t, now: () => 7 }).openBills();
+    expect(r.ok && r.data.bills.map((b) => [b.asked_at, b.place_name, b.who_name, b.ready])).toEqual([
+      [90, null, null, false],
+      [90, 'Family 2', null, false],
+    ]);
+    expect(r.ok && r.data.read_at).toBe(7);
+  });
+
+  it('the bill view takes asked-at from the last rail read; undo_until and totals_by_mode as the hub sends them', async () => {
+    const { t } = transport({ '/queries/open-bills': { bills: [row({})], as_of_seq: 1 }, '/queries/bill': view });
+    const desk = liveDesk({ transport: t, now: () => 0 });
+    await desk.openBills();
+    const b = await desk.bill({ seating_id: 'S7' });
+    expect(b.ok && b.data.asked_at).toBe(90);
+    expect(b.ok && b.data.splits[0]!.payments[0]!.undo_until).toBe(999);
+    expect(b.ok && b.data.totals_by_mode).toEqual(view.totals_by_mode);
+    expect(b.ok && b.data.returns).toEqual([]);
+  });
+
+  it('payment modes are the hub list (DB-1); Paid today drops rows with no bill yet (DB-11)', async () => {
+    const { t } = transport({
+      '/queries/payment-modes': { modes: [{ mode_id: 'ep', kind: 'static_qr' }], card_machines: [] },
+      '/queries/bills-today': { data: { bills: [{ bill_id: 'B1', state: 'paid' }, { bill_id: null, state: 'open' }] }, next_cursor: null },
+    });
+    const desk = liveDesk({ transport: t, now: () => 0 });
+    const m = await desk.paymentModes();
+    expect(m.ok && m.data.map((x) => x.mode_id)).toEqual(['ep']);
+    const p = await desk.billsToday({ state: 'paid' });
+    expect(p.ok && p.data.data.map((x) => x.bill_id)).toEqual(['B1']);
+  });
+});
+
+describe('[05 v1.0.43 DU-17, DU-19] liveFlows', () => {
+  const flows = (t: BillingTransport) => liveFlows({ transport: t, me: () => null, roster: async () => ({ ok: true, data: { staff: [] } }), settings: () => null });
+
+  it('a cash drop is RecordPettyCash { kind: drop, bag_no } (DB-9)', async () => {
+    const { t, calls } = transport({ 'cmd:RecordPettyCash': { entry_id: 'E1', pending: { alert_id: 'A1' } } });
+    await flows(t).recordPettyCash({ kind: 'drop', amount_minor: 5_000_000, bag_no: '12' });
+    expect(calls.at(-1)).toMatchObject({ kind: 'command', path: 'RecordPettyCash', payload: { kind: 'drop', amount_minor: 5_000_000, bag_no: '12' } });
+  });
+
+  it('open drawer sends the hub command OpenCashDrawer (G-17)', async () => {
+    const { t, calls } = transport({});
+    const r = await flows(t).openCashDrawer({ reason_code: 'check_cash' });
+    expect(r).toEqual({ ok: true, data: { opened: true } });
+    expect(calls.at(-1)).toMatchObject({ kind: 'command', path: 'OpenCashDrawer', payload: { reason_code: 'check_cash' } });
+  });
+
+  it('the refund answer maps payments to refunds (DB-12)', async () => {
+    const { t } = transport({ 'cmd:RecordReturnRefund': { return_id: 'R1', payments: [{ payment_id: 'P9', mode_id: 'cash', amount_minor: 168_200 }] } });
+    const r = await flows(t).recordReturnRefund({ return_id: 'R1' });
+    expect(r).toEqual({ ok: true, data: { return_id: 'R1', refunds: [{ mode_id: 'cash', amount_minor: 168_200 }] } });
+  });
+
+  it('no customer-screen bill action without a 05a message (G-18)', () => {
+    const { t } = transport({});
+    expect(flows(t).showBillOnScreen).toBeUndefined();
+  });
+});

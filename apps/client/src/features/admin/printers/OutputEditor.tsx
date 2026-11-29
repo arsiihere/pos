@@ -24,11 +24,11 @@ const HELP_KEY: Record<OutputOption, MessageKey> = {
 
 /**
  * The preview of this station's ticket head (brief §5.2 sample A: the station name, the identifier, the meta line the
- * two toggles change, one line), at the chosen printer's width. The sample order is the brief's; the hub prints the
- * real one (03c §3.3).
+ * taker toggle changes, one line), at the chosen printer's width. The sample order is the brief's; the hub prints the
+ * real one (03c §3.3). ⚠️ 05 v1.0.43 DU-31 (03c v1.0.17 SL-8): the ticket prints no internal id — never an order id here.
  */
-export function ticketSample(station: string, columns: number, toggles: { show_taker: boolean; show_order_id: boolean }): PaperLineSpec[] {
-  const meta = ['DINE-IN', toggles.show_taker ? 'Hamza' : null, toggles.show_order_id ? '#7F3K2Q' : null].filter((p) => p !== null).join('  ');
+export function ticketSample(station: string, columns: number, toggles: { show_taker: boolean }): PaperLineSpec[] {
+  const meta = ['DINE-IN', toggles.show_taker ? 'Hamza' : null].filter((p) => p !== null).join('  ');
   return [
     { text: station.toUpperCase(), bold: true },
     { text: '='.repeat(columns) },
@@ -59,7 +59,8 @@ export function OutputEditor({
   const [option, setOption] = useState<OutputOption>(optionOf(output));
   const [printerId, setPrinterId] = useState<string | null>(printers.some((p) => p.printer_id === output.printer_id) ? output.printer_id : null);
   const [showTaker, setShowTaker] = useState(output.show_taker);
-  const [showOrderId, setShowOrderId] = useState(output.show_order_id);
+  // ⚠️ 05 v1.0.43 DU-31: no switch (SL-8: nothing prints); the stored value goes back unchanged
+  const showOrderId = output.show_order_id;
   const [needPrinter, setNeedPrinter] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -131,11 +132,10 @@ export function OutputEditor({
           </label>
           <div className="ad-stack">
             <Switch checked={showTaker} label={t('outputs.show_taker')} onChange={setShowTaker} />
-            <Switch checked={showOrderId} label={t('outputs.show_order_id')} onChange={setShowOrderId} />
           </div>
           <div className="paperw">
             <span className="paperw__l">{fill(t('paper.preview'), { width: String(width) })}</span>
-            <PaperPreview width={width} lines={ticketSample(name, width === 58 ? 32 : 48, { show_taker: showTaker, show_order_id: showOrderId })} />
+            <PaperPreview width={width} lines={ticketSample(name, width === 58 ? 32 : 48, { show_taker: showTaker })} />
           </div>
         </>
       )}

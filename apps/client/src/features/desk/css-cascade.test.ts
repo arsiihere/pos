@@ -1,0 +1,58 @@
+// S35 f keeps node:* out of the browser code; this test reads the desk's CSS sources (vitest serves a `.css?raw` import
+// empty), so it reads the files from disk
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
+import { describe, expect, it } from 'vitest';
+
+// 05 v1.0.43 DU-27 (build-shots A-8): the desk's danger banners are red whatever order the bundle puts the 02b-TK
+// layer in. staff-02b-tk.css sets `.tk-banner { background: var(--info-tint) }` (one class); a desk danger rule of the
+// same weight loses to it when that file comes later, and the banner drew blue (DeskOffline, DeskError, …).
+
+const DIR = join(__dirname, '../../../../../packages/ui-kit/components');
+const read = (f: string) => readFileSync(join(DIR, f), 'utf8');
+const desk = read('staff-05-desk.css');
+const FILES: Record<string, string> = Object.fromEntries(['staff-05-desk.css', 'staff-05-desk-u2.css', 'staff-05-desk-u3.css', 'staff-05-desk-u4.css'].map((f) => [f, read(f)]));
+
+/** the class-level weight of a selector (classes, attributes, pseudo-classes); `:where(…)` weighs nothing */
+function classWeight(sel: string): number {
+  const s = sel.replace(/:where\([^)]*\)/g, '');
+  return (s.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g) ?? []).length;
+}
+
+function rulesWith(cls: string): Array<{ file: string; selector: string }> {
+  const out: Array<{ file: string; selector: string }> = [];
+  for (const [f, src] of Object.entries(FILES)) {
+    const css = src.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const m of css.matchAll(/([^{}]+)\{[^}]*\}/g))
+      for (const sel of m[1]!.split(',').map((x) => x.trim()))
+        if (sel.includes(cls) && /background/.test(m[0])) out.push({ file: f, selector: sel });
+  }
+  return out;
+}
+
+describe('[05 v1.0.43 DU-27] desk banner colours outrank the 02b-TK .tk-banner', () => {
+  it('every danger-banner background rule weighs more than one class (A-8)', () => {
+    const rules = rulesWith('tk-banner--danger');
+    expect(rules.length).toBeGreaterThan(0);
+    for (const r of rules) expect(classWeight(r.selector), `${r.file}: ${r.selector}`).toBeGreaterThan(1);
+  });
+});
+
+describe('[05 v1.0.43 DU-33] alert cards on the kiosk desk stand over the rail\'s foot (A-21)', () => {
+  it('the side stack (.abns, not phone / wide) moves to the rail\'s start and bottom while the kiosk desk shows; the pay column is free', () => {
+    const css = desk.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.includes(':has(.dk-root--kiosk)') && m[1]!.includes('.abns:not(.abns--phone):not(.abns--wide)'));
+    expect(rule, 'rule').toBeDefined();
+    const decl = rule![2]!;
+    expect(decl).toMatch(/inset-inline-end:\s*auto/);
+    expect(decl).toMatch(/inset-inline-start:\s*\d+px/);
+    expect(decl).toMatch(/top:\s*auto/);
+    expect(decl).toMatch(/bottom:\s*\d+px/);
+    // narrower than the 540 px rail
+    expect(Number(/width:\s*(\d+)px/.exec(decl)![1])).toBeLessThanOrEqual(508);
+    // outranks pulse-staff.css `:where(.pu) .abns` (one class)
+    expect(classWeight(rule![1]!.trim())).toBeGreaterThan(1);
+  });
+});

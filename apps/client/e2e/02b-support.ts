@@ -114,7 +114,8 @@ export async function shiftOpen(page: Page, lang: Lang): Promise<void> {
   const title = page.getByText(tr(lang, 'billing.shift.open_title'));
   // the shift screen reads the person's shift first: wait for its answer — the open form, or the open shift's state
   // chip — before deciding (a check while it still loads skipped opening, and the payment later got SHIFT_NOT_OPEN)
-  const isOpen = page.locator('.b5-bh .st.c-ok');
+  // ⚠️ 05 v1.0.43 DU-20: my open shift is counted on the redrawn screen (data-shift-state=open); the classic screen's chip on a phone / portrait
+  const isOpen = page.locator('.b5-bh .st.c-ok, [data-shift-state="open"]');
   await expect(title.or(isOpen).first()).toBeVisible({ timeout: 15_000 });
   if (await title.isVisible()) {
     await page.locator('.b5-card input').first().fill('0');

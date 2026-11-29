@@ -1,0 +1,176 @@
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Chip, Ico, Money, Tm } from '../parts';
+import { dt, type DeskKey } from '../i18n';
+import { clockText } from '../format';
+import { DESK_STRINGS } from '../strings.gen';
+import type { MoneyFlagRow } from '../data/types';
+import type { TrailKind, TrailRow } from '../data/manager-types';
+import { Back, LoadFailed, MgrRoot } from './parts';
+import type { ReportProps } from './TodaySoFar';
+
+// 05 v1.0.43 DU-23 (frame MoneyTrail; gen/frames_mgr.py `trail`; CHANGES D-15, D-26): every money change of the day —
+// time · what · bill · amount · reason · asked by (device) · approved by (device) — with its flags (05 v1.0.41 DB-15
+// `money-flags`: after the bill printed, many reopens, large cash given, payment removed, refund) under "what",
+// filters by kind (All · Flags · … · Service charge · …) and totals by person. The rows are GAPS G-4's read (no 05 row
+// yet: FIXTURE in PHASE 1); a flag joins its row by bill and time.
+
+type Filter = 'all' | 'flags' | TrailKind;
+const FILTERS: Array<[Filter, DeskKey]> = [
+  ['all', 'trail.all'],
+  ['flags', 'trail.flags'],
+  ['discount', 'trail.k.discount'],
+  ['free', 'trail.k.free'],
+  ['void', 'trail.k.void'],
+  ['reopen', 'trail.k.reopen'],
+  ['return', 'trail.f.returns'],
+  ['payment', 'trail.k.payment'],
+  ['service', 'trail.k.service'],
+  ['advance', 'trail.f.advances'],
+  ['diff', 'trail.k.diff'],
+  ['drawer', 'trail.k.drawer'],
+];
+const KIND_KEY: Record<TrailKind, DeskKey> = {
+  discount: 'trail.k.discount',
+  free: 'trail.k.free',
+  void: 'trail.k.void',
+  reopen: 'trail.k.reopen',
+  payment: 'trail.k.payment',
+  service: 'trail.k.service',
+  diff: 'trail.k.diff',
+  drawer: 'trail.k.drawer',
+  return: 'trail.f.returns',
+  advance: 'trail.f.advances',
+};
+const FLAG_KEY: Record<MoneyFlagRow['flag'], DeskKey> = {
+  after_print: 'trail.f.after_print',
+  many_reopens: 'trail.f.reopens',
+  large_tender: 'trail.f.big_given',
+  payment_removed: 'trail.f.removed',
+  refund: 'trail.f.returns',
+};
+const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
+
+export function MoneyTrail(p: ReportProps) {
+  const { data } = p;
+  const [rows, setRows] = useState<TrailRow[] | null>(null);
+  const [flags, setFlags] = useState<MoneyFlagRow[]>([]);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [failed, setFailed] = useState(false);
+  const [asOf, setAsOf] = useState<number | null>(null);
+  const load = useCallback(async () => {
+    const [r, f] = await Promise.all([data.moneyTrail(), data.moneyFlags()]);
+    setFailed(!r.ok);
+    if (r.ok) {
+      setRows(r.data);
+      setAsOf(p.now());
+    }
+    setFlags(f.ok ? f.data : []);
+  }, [data, p.now]);
+  useEffect(() => void load(), [load]);
+
+  const flagsOf = useMemo(() => {
+    const m = new Map<string, MoneyFlagRow[]>();
+    for (const f of flags) {
+      const row = (rows ?? []).find((r) => r.bill_id !== null && r.bill_id === f.bill_id && r.at === f.at);
+      if (row !== undefined) m.set(row.id, [...(m.get(row.id) ?? []), f]);
+    }
+    return m;
+  }, [flags, rows]);
+  const shown = (rows ?? []).filter((r) => (filter === 'all' ? true : filter === 'flags' ? flagsOf.has(r.id) : r.kind === filter));
+  const byPerson = useMemo(() => {
+    const m = new Map<string, { n: number; sum: number }>();
+    for (const r of rows ?? []) {
+      const x = m.get(r.asked.name) ?? { n: 0, sum: 0 };
+      m.set(r.asked.name, { n: x.n + 1, sum: x.sum + (r.amount_minor ?? 0) });
+    }
+    // most entries first (the frame's order), then the day's order
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
+  }, [rows]);
+
+  return (
+    <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
+      <main className="dk-page">
+        <div className="dk-main">
+          <div className="dk-h">
+            <Back onNavigate={p.onNavigate} />
+            <div>
+              <h1>{dt('trail.title')}</h1>
+              <p>{dt('trail.sub')}</p>
+            </div>
+          </div>
+          {failed && <LoadFailed onRetry={() => void load()} />}
+          <div className="dk-filters">
+            {FILTERS.map(([f, k]) => (
+              <button key={f} type="button" className={f === filter ? 'is-sel' : ''} onClick={() => setFilter(f)}>
+                {dt(k)}
+              </button>
+            ))}
+          </div>
+          <div className="dk-u3-scroll">
+            <table className="dk-tbl">
+              <thead>
+                <tr>
+                  {(['trail.col.time', 'trail.col.what', 'trail.col.bill', 'trail.col.amount', 'trail.col.reason', 'trail.col.asked', 'trail.col.ok'] as const).map((k) => (
+                    <th key={k}>{dt(k)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Tm>{clockText(r.at, p.utcOffsetMs)}</Tm>
+                    </td>
+                    <td>
+                      <b>{dt(KIND_KEY[r.kind])}</b>
+                      {(flagsOf.get(r.id) ?? []).map((f, i) => (
+                        <Fragment key={i}>
+                          <br />
+                          <span className="dk-flag">⚑ {dt(FLAG_KEY[f.flag])}</span>
+                        </Fragment>
+                      ))}
+                    </td>
+                    <td dir="ltr">{r.bill ?? '—'}</td>
+                    <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
+                    <td>{isKey(r.reason) ? dt(r.reason) : r.reason}</td>
+                    <td>
+                      <span className="who">
+                        <b>{r.asked.name}</b>
+                        <small>{r.asked.device}</small>
+                      </span>
+                    </td>
+                    <td>
+                      {r.approved !== null ? (
+                        <span className="who">
+                          <b>{r.approved.name}</b>
+                          <small>{r.approved.device}</small>
+                        </span>
+                      ) : (
+                        <Chip>{dt('trail.self')}</Chip>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div className="dk-side dk-u3-side420">
+          <div className="dk-card">
+            <h2>
+              <Ico n="user" />
+              {dt('trail.by_person')}
+            </h2>
+            {byPerson.map(([name, x]) => (
+              <div key={name} className="dk-kv">
+                {name}
+                <small>· {x.n}</small>
+                <Money m={x.sum} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </main>
+    </MgrRoot>
+  );
+}
