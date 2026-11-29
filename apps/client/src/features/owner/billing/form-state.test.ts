@@ -22,6 +22,18 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(build(draft, doc)).toEqual({ ok: false, errors: { advance_daily_cap_minor: 'money' } });
   });
 
+  it('[05 v1.0.41 DB-9, 01a v2.13 BD-3] the drawer limit for a cash drop: blank keeps the default (no key); a typed amount is saved in paisa; bad text is a money error', () => {
+    const draft = toDraft(doc);
+    expect(draft.drawer_drop).toBe('');
+    draft.drawer_drop = '50,000';
+    expect(build(draft, doc)).toMatchObject({ ok: true, body: { drawer_drop_limit_minor: 5_000_000 } });
+    expect(toDraft({ ...doc, drawer_drop_limit_minor: 300_000 }).drawer_drop).toBe(toDraft({ ...doc, petty_cash_limit_minor: 300_000 }).petty);
+    const blank = build({ ...toDraft({ ...doc, drawer_drop_limit_minor: 300_000 }), drawer_drop: '' }, { ...doc, drawer_drop_limit_minor: 300_000 });
+    expect(blank.ok && 'drawer_drop_limit_minor' in blank.body).toBe(false);
+    draft.drawer_drop = 'abc';
+    expect(build(draft, doc)).toEqual({ ok: false, errors: { drawer_drop_limit_minor: 'money' } });
+  });
+
   it('percent parses to basis points with at most 2 decimals; 30 is the top', () => {
     expect(parsePercentBp('5')).toBe(500);
     expect(parsePercentBp('2.5')).toBe(250);

@@ -136,6 +136,8 @@ export function billingErrorKey(
     if (code === 'DAY_CLOSE_BLOCKED') return one === '' ? 'admin_stock.errors.DAY_CLOSE_BLOCKED' : 'admin_stock.errors.DAY_CLOSE_BLOCKED_one';
     return 'errors.UNKNOWN';
   }
+  // ⚠️ 05 v1.0.41 DB-10: a count by notes whose typed amount differs from the notes' sum
+  if (code === 'VALIDATION_FAILED' && details['field'] === 'counted_minor') return 'errors.VALIDATION_FAILED.counted_minor';
   if (code === 'BILL_NOT_OPEN' && details['state'] === 'cancelled') return 'errors.BILL_NOT_OPEN_cancelled';
   if (code === 'BILL_HAS_PAYMENTS' && !Array.isArray(details['split_nos'])) return 'errors.BILL_HAS_PAYMENTS_tables';
   if (code === 'PAYMENT_EXCEEDS_BALANCE' && details['balance_minor'] === 0 && ctx.direction !== undefined) {
@@ -157,4 +159,22 @@ export const BILLING_KEYS_05_40_C = [
   'pad.tender_yes',
   'pad.tender_fix',
   'billing.discount.approved',
+] as const satisfies readonly MessageKey[];
+
+/** ⚠️ 05 v1.0.41 DESK-BUILD lane C (DB-9, DB-10, DB-18, DB-20; 01a v2.13 BD-3): the drawer keys (Urdu drafts in ur.ts). */
+export const BILLING_KEYS_05_41_C = [
+  'billing.petty.kind_drop',
+  'billing.drop.title',
+  'billing.drop.bag_no',
+  'billing.drop.prompt',
+  'billing.drop.waiting',
+  'billing.shift.cash_to_safe',
+  'billing.shift.drawer_held_by',
+  'billing.count.by_notes',
+  'billing.count.note_value',
+  'billing.count.coins',
+  'billing.advances.left_today',
+  'errors.VALIDATION_FAILED.counted_minor',
+  'billing.drawer_drop',
+  'billing.drawer_drop_help',
 ] as const satisfies readonly MessageKey[];

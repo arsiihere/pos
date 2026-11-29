@@ -3,6 +3,9 @@ import { newUlid } from '../../app/ulid';
 import type { EtaDraft } from '../staff/orders/contracts';
 import type {
   AddPaymentResult,
+  AdvancesToday,
+  CountedOrNotes,
+  RecordPettyCashPayload,
   BillPrint,
   BillRef,
   BillView,
@@ -87,11 +90,11 @@ export interface BillingApi {
   /** §6.15: open the caller's shift with its starting cash; `as_drawer` takes this device's drawer. */
   openShift(payload: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;
   /** §6.17: the blind count, which also closes the shift (the drawer is free at once). */
-  countShift(payload: { shift_id: string; counted_minor: number; note?: string }): Promise<HubResult<CountShiftResult>>;
+  countShift(payload: { shift_id: string; note?: string } & CountedOrNotes): Promise<HubResult<CountShiftResult>>;
   /** §6.18: close without a count (`skip-blind-count`). */
   closeShift(payload: { shift_id: string; skip_count: true; note?: string }): Promise<HubResult<CloseShiftResult>>;
   /** §6.19 (⚠️ 05 v1.0.40 DG-7): count the drawer and hand it to `to_staff_id` — the giver's shift closes, theirs opens. */
-  handoverCount(payload: { shift_id: string; counted_minor: number; to_staff_id: string }): Promise<HubResult<HandoverCountResult>>;
+  handoverCount(payload: { shift_id: string; to_staff_id: string } & CountedOrNotes): Promise<HubResult<HandoverCountResult>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
   xReport(): Promise<HubResult<XReportView>>;
   /** §6.26 (R-85): the Z list, newest `z_no` first, 20 a page; `cursor` from the previous page. */
@@ -109,7 +112,9 @@ export interface BillingApi {
   /** §6.28 (`close-business-day`): resend the pending invoices now (a rejected one is not resent). */
   retryFiscalNow(): Promise<HubResult<{ pending_count: number }>>;
   /** §6.20 (approvable): an advance / cash out / cash in on the caller's money shift; `{ pending }` when a request was raised. */
-  recordPettyCash(payload: { kind: 'advance' | 'out' | 'in'; amount_minor: number; category_id: string; paid_to?: string; advance_staff_id?: string; note?: string }): Promise<HubResult<RecordPettyCashResult>>;
+  recordPettyCash(payload: RecordPettyCashPayload): Promise<HubResult<RecordPettyCashResult>>;
+  /** ⚠️ 05 v1.0.41 DB-18: a person's daily advance cap used / left and their unsettled advances. */
+  advancesToday(staff_id: string): Promise<HubResult<AdvancesToday>>;
   /** §6.20: spent + returned = the advance (the hub checks); ⚠️ 05 v1.0.40 DG-3: always a request; the returned cash lands on the caller's shift. */
   settlePettyAdvance(payload: { entry_id: string; spent_minor: number; returned_minor: number; note?: string }): Promise<HubResult<SettlePettyAdvanceResult>>;
 }
@@ -174,6 +179,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     fiscalStatus: () => staff.query<FiscalStatusView>('/queries/fiscal-status'),
     retryFiscalNow: () => command<{ pending_count: number }>('RetryFiscalNow', {}),
     recordPettyCash: (payload) => command<RecordPettyCashResult>('RecordPettyCash', payload),
+    advancesToday: (staff_id) => staff.query<AdvancesToday>(`/queries/advances-today?staff_id=${encodeURIComponent(staff_id)}`),
     settlePettyAdvance: (payload) => command<SettlePettyAdvanceResult>('SettlePettyAdvance', payload),
     openBills: (floor_id) =>
       staff.query<OpenBillsBody>(floor_id === undefined ? '/queries/open-bills' : `/queries/open-bills?floor_id=${encodeURIComponent(floor_id)}`),

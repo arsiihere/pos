@@ -239,6 +239,54 @@ export interface ShiftHandover {
   by_staff_name: string | null;
 }
 
+// ---- ⚠️ 05 v1.0.41 DESK-BUILD lane C (DB-9, DB-10, DB-18, DB-20): the drawer reads and commands.
+
+/** DB-9: the shift's drops to the safe — their own "Cash to safe" line, never a petty (expense) row. */
+export interface ShiftCashToSafe {
+  count: number;
+  amount_minor: number;
+  entries: Array<{ entry_id: string; amount_minor: number; bag_no: string | null; at: number }>;
+}
+
+/** DB-20: the desk-guard limits from the branch settings (a screen never uses a constant). */
+export interface ShiftLimits {
+  petty_cash_limit_minor: number;
+  advance_daily_cap_minor: number;
+  drawer_drop_limit_minor: number;
+}
+
+/** DB-10: the blind count by notes — how many of each note (`CASH_DENOMINATIONS_MAJOR`), the coins as an amount. */
+export interface CashNotes {
+  n5000: number;
+  n1000: number;
+  n500: number;
+  n100: number;
+  n50: number;
+  n20: number;
+  n10: number;
+  coins_minor: number;
+}
+
+/** DB-18 `GET /queries/advances-today?staff_id` (record-petty-cash or take-payment). */
+export interface AdvancesToday {
+  staff_id: string;
+  /** the DG-4 Σ: recorded advances of the business day + the open advance requests */
+  used_minor: number;
+  cap_minor: number;
+  left_minor: number;
+  open_requests: number;
+  /** that person's unsettled advances, any day (the settle sheet) */
+  open_advances: Array<{ entry_id: string; amount_minor: number; recorded_at: number; recipient_name: string | null }>;
+}
+
+/** §6.20 `RecordPettyCash` payload; DB-9: a drop has no category, recipient or paid-to, and may carry `bag_no` (≤ 20). */
+export type RecordPettyCashPayload =
+  | { kind: 'advance' | 'out' | 'in'; amount_minor: number; category_id: string; paid_to?: string; advance_staff_id?: string; note?: string }
+  | { kind: 'drop'; amount_minor: number; bag_no?: string; note?: string };
+
+/** §6.17 / §6.19 count: `counted_minor`, or DB-10 `notes` (the hub computes the amount; both sent must agree). */
+export type CountedOrNotes = { counted_minor: number; notes?: CashNotes } | { counted_minor?: number; notes: CashNotes };
+
 /** §6.16 `GET /queries/shift?shift_id?` (absent → the caller's open shift; none → 404 SHIFT_NOT_FOUND). */
 export interface ShiftView {
   shift_id: string;
@@ -254,6 +302,14 @@ export interface ShiftView {
   counted_minor: number | null;
   expected_minor: number | null;
   variance_minor: number | null;
+  /** ⚠️ 05 v1.0.41 DB-9 */
+  cash_to_safe: ShiftCashToSafe;
+  /** ⚠️ 05 v1.0.41 DB-20: this device's drawer is held by another person's open shift (DG-6), else null */
+  drawer_held_by: { staff_name: string | null } | null;
+  /** ⚠️ 05 v1.0.41 DB-20 */
+  limits: ShiftLimits;
+  /** ⚠️ 05 v1.0.41 DB-9: "Cash drop karein" — the drawer is above the branch limit; never an amount (B23) */
+  drop_prompt: boolean;
 }
 
 /** §6.15 */
