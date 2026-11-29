@@ -219,13 +219,25 @@ const RECEIPTS: Record<string, { input: () => ReceiptDocInput; template?: Partia
 };
 
 /**
- * Spec conflict (reported to the lead): `receipt-card-takeaway.80` prints `TAKEAWAY #57 … 2:04 PM` (the time alone)
- * although the date fits, while `receipt-takeaway-cash.80` prints the date for the same width and type, and SL-4 says
- * "type + date / time". The renderer keeps one rule (date + time when they fit, else the time); this one golden line is
- * compared against that rule instead. Every other line of every golden is compared as is.
+ * 05 v1.0.41 DB-29 conflict (reported to the lead): the rule "date and time when they fit, else the time" is binding.
+ * The design fix 9dc3139d made `receipt-card-takeaway.80` follow it (date + time fit at 48 columns, compared as is now),
+ * but its `.58` golden wraps the head line (`TAKEAWAY` / `#57  28 Nov 2026  2:04 PM`) although the date does not fit,
+ * while `receipt-takeaway-cash.58` (same width, same `TAKEAWAY #nn` length) prints the time alone. One rule cannot give
+ * both; the renderer keeps the binding rule, so only these two golden lines are compared against that rule's one line.
  */
-const KNOWN_DEVIATION: Record<string, [from: string, to: string]> = {
-  'receipt-card-takeaway.80': [` B...|TAKEAWAY #57${' '.repeat(29)}2:04 PM|`, ` B...|TAKEAWAY #57${' '.repeat(16)}28 Nov 2026  2:04 PM|`],
+const KNOWN_DEVIATION: Record<string, { from: string[]; to: string[] }> = {
+  'receipt-card-takeaway.58': {
+    from: [` B...|TAKEAWAY${' '.repeat(24)}|`, ` B...|#57${' '.repeat(9)}28 Nov 2026  2:04 PM|`],
+    to: [` B...|TAKEAWAY #57${' '.repeat(13)}2:04 PM|`],
+  },
+};
+
+const withDeviation = (expected: string[], key: string): string[] => {
+  const dev = KNOWN_DEVIATION[key];
+  if (dev === undefined) return expected;
+  const i = expected.findIndex((_, k) => dev.from.every((f, j) => expected[k + j] === f));
+  if (i < 0) throw new Error(`${key}: the known deviation is no longer in the golden — drop it`);
+  return [...expected.slice(0, i), ...dev.to, ...expected.slice(i + dev.from.length)];
 };
 
 describe('[05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5] receipts = the golden renders', () => {
@@ -234,8 +246,7 @@ describe('[05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5] receipts = the golde
       it(`[SL-4] ${name}.${mm}`, () => {
         const doc = buildReceiptDoc(r.input(), docCtx(cols, r.template));
         const { actual, expected } = goldenLines(doc, cols, `${name}.${mm}`);
-        const dev = KNOWN_DEVIATION[`${name}.${mm}`];
-        expect(actual).toEqual(dev === undefined ? expected : expected.map((l) => (l === dev[0] ? dev[1] : l)));
+        expect(actual).toEqual(withDeviation(expected, `${name}.${mm}`));
         expect(qrPayloads(doc, cols)).toEqual(r.qr);
       });
     }

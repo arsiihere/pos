@@ -8,7 +8,8 @@
  B...| Ready ~2:20 PM - show this at  |
  B...|             pickup             |
  ....|--------------------------------|
- B...|TAKEAWAY #57             2:04 PM|
+ B...|TAKEAWAY                        |
+ B...|#57         28 Nov 2026  2:04 PM|
  ....|Bill AC1-S000420            Sana|
  ....|--------------------------------|
  ....| 1 Chicken Biryani           650|
