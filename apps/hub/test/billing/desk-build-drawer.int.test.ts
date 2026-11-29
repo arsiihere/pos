@@ -176,3 +176,57 @@ describe('[05 v1.0.41 DB-9, #65u] Cash to safe on the shift view and X; not an e
     expect(x.data.report.petty_cash.map((p) => p.kind)).toEqual(['out']);
   });
 });
+
+// ------------------------------------------------------------------------------------------------ DB-10
+
+const NOTES = { n5000: 1, n1000: 2, n500: 1, n100: 3, n50: 0, n20: 1, n10: 2, coins_minor: 700 };
+/** Σ: 5 000 + 2 000 + 500 + 300 + 20 + 20 = 7 840 rupees = 784 000 paisa, + 700 coins */
+const NOTES_MINOR = 784_700;
+
+describe('[05 v1.0.41 DB-10, #65v] blind count by notes', () => {
+  it('[#65v] CountShift { notes } without counted_minor: counted = Σ notes; ShiftCounted carries notes; expected / variance returned after the write', async () => {
+    await start(780_000);
+    const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toMatchObject({ shift_id: drawerShift, expected_minor: 780_000, variance_minor: NOTES_MINOR - 780_000 });
+    expect(eventsOf('ShiftCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES, expected_minor: 780_000 })]);
+  });
+
+  it('[#65v] counted_minor equal to Σ notes → accepted; a differing counted_minor → VALIDATION_FAILED { field: counted_minor }, nothing written, no amount in the refusal', async () => {
+    await start(780_000);
+    const bad = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, counted_minor: NOTES_MINOR + 1 });
+    expect(bad.status).toBe(400);
+    expect(bad.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'counted_minor' } });
+    expect(eventsOf('ShiftCounted')).toEqual([]);
+    const ok = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, counted_minor: NOTES_MINOR });
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+  });
+
+  it('[#65v] shape: neither counted_minor nor notes → 400; a negative or fractional count → 400; an unknown note → 400; a plain counted_minor still works (no notes key on the event)', async () => {
+    await start(10_000);
+    for (const payload of [
+      { shift_id: drawerShift },
+      { shift_id: drawerShift, notes: { ...NOTES, n10: -1 } },
+      { shift_id: drawerShift, notes: { ...NOTES, n100: 1.5 } },
+      { shift_id: drawerShift, notes: { ...NOTES, n2: 1 } },
+    ]) {
+      const r = await post(hub, cashier, 'count-shift', 'CountShift', payload);
+      expect(r.status, JSON.stringify(payload)).toBe(400);
+    }
+    const plain = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, counted_minor: 10_000 });
+    expect(plain.status, JSON.stringify(plain.error)).toBe(200);
+    expect('notes' in eventsOf('ShiftCounted')[0]!).toBe(false);
+  });
+
+  it('[#65v] HandoverCount { notes, to_staff_id }: the handover and the count carry notes; the receiver’s float = Σ notes; a differing counted_minor → VALIDATION_FAILED', async () => {
+    await start(780_000);
+    const bad = await post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: drawerShift, notes: NOTES, counted_minor: 1, to_staff_id: STAFF.manager });
+    expect(bad.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'counted_minor' } });
+    const r = await post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: drawerShift, notes: NOTES, to_staff_id: STAFF.manager });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toMatchObject({ counted_minor: NOTES_MINOR, expected_minor: 780_000, variance_minor: NOTES_MINOR - 780_000 });
+    expect(eventsOf('HandoverCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES })]);
+    expect(eventsOf('ShiftCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES })]);
+    expect(eventsOf('ShiftOpened').at(-1)).toMatchObject({ staff_id: STAFF.manager, float_minor: NOTES_MINOR });
+  });
+});
