@@ -169,10 +169,12 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
         </section>
       )}
       <section className={message.kind === 'cart' ? 'cd-r' : 'cd-r cd-centered'} aria-live="polite">
+        {thanks === null && message.kind !== 'pay_qr' && (
         <header className="cd-header">
           {/* frame CustomerDisplay "AC": the name's initials (the hub serves the branch name only; the restaurant's name is an owner-data gap) */}
           {branch !== '' && <span className="cd-mark" aria-label={branch}>{monogram(branch)}</span>}
         </header>
+        )}
         {thanks === null && message.kind === 'idle' && <h1 className="cd-big"><Bilingual label="cd.welcome" /></h1>}
         {thanks !== null && <ThanksView minor={thanks.minor} />}
         {thanks === null && message.kind === 'pay_qr' && <PayQrView qr={message} src={qrSrc} />}
@@ -199,7 +201,8 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
           </div>
         )}
         {/* frame CustomerDisplay: the thanks line is Urdu only (the English "Thank you!" was extra) */}
-        <footer className="cd-footer"><bdi lang="ur" dir="rtl">{ur['cd.thanks']}</bdi></footer>
+        {/* ⚠️ 05a v1.0.11 CD-2, CD-3: the QR and Shukriya screens draw no header / footer (frames) */}
+        {thanks === null && message.kind !== 'pay_qr' && <footer className="cd-footer"><bdi lang="ur" dir="rtl">{ur['cd.thanks']}</bdi></footer>}
       </section>
     </main>
   );
