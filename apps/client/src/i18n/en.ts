@@ -3514,7 +3514,7 @@ export const en = {
   'billing.default_pos': 'Default POS ID',
   'billing.fiscalize': 'Report {type} bills',
   'billing.payment_modes': 'Payment modes',
-  'billing.payment_modes_help': 'Kept as they are. They are not changed on this page.',
+  'billing.payment_modes_help': 'Cash and card are kept as they are. QR / wallet methods are set here.', // ⚠️ 01a v2.13 BD-1
   'billing.mode_active': 'on',
   'billing.mode_off': 'off',
   'billing.adapter_settings': 'Fiscal settings',
@@ -4691,6 +4691,22 @@ export const en = {
   'cd.pay_qr': 'Scan to pay',
   'audit.action.payment_verified': 'QR payment checked',
   'audit.action.card_settlement_recorded': 'Card machine total entered',
+  'billing.card_rule': 'Code: 6 letters or digits',
+  'billing.qr_mode_name': 'QR / wallet method',
+  'billing.qr_wallet': 'App',
+  'billing.qr_on': '{name} on',
+  'billing.qr_add': 'Add {name} (QR / wallet)',
+  'billing.qr_save_first': 'Save first, then add its QR image',
+  'billing.qr_image': 'QR image',
+  'billing.qr_none': 'No QR image yet',
+  'billing.qr_upload': 'Upload the QR image of {name}',
+  'billing.qr_remove': 'Remove QR image',
+  'billing.card_machines': 'Card machines',
+  'billing.card_machines_help': 'The counter card machines. None listed = one "Card machine".',
+  'billing.card_machine_name': 'Machine name',
+  'billing.card_machine_add': 'Add card machine',
+  'billing.field.qr_modes': 'QR / wallet methods',
+  'billing.field.machines': 'Card machines',
   // ---- end lane A1 ----
 } as const;
 

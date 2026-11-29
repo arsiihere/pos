@@ -1,6 +1,6 @@
 import { defaultBillingSettings } from '@pos/events';
 import { describe, expect, it } from 'vitest';
-import { build, documentOf, fieldFor, parsePercentBp, referenceError, toDraft, validationErrors } from './form-state';
+import { addMachine, addQrMode, build, documentOf, fieldFor, parsePercentBp, referenceError, toDraft, validationErrors } from './form-state';
 
 const doc = { ...defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 }), branch_id: 'B1', version: 'v1' };
 
@@ -44,5 +44,33 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(referenceError({ field: 'jurisdiction_id', reason: 'profile_missing' }).key).toBe('profile_missing');
     expect(referenceError({ field: 'fiscal.adapter_settings.PRA', reason: 'invalid' }).field).toBeNull();
     expect(validationErrors({ issues: [{ path: 'service_charge_bp.dine_in' }, { path: 'nope' }] })).toEqual({ 'service_charge_bp.dine_in': 'service_range' });
+  });
+
+  it('[01a v2.13 BD-1] a QR / wallet method: added as static_qr (digital, reference required) after the stored modes; its wallet and on / off edited; a blank name is refused', () => {
+    let draft = addQrMode(toDraft(doc), doc, 'easypaisa', 'Easypaisa');
+    draft = addQrMode(draft, doc, 'easypaisa', 'Easypaisa 2');
+    expect(draft.qr_modes.map((m) => m.mode_id)).toEqual(['easypaisa', 'easypaisa_2']);
+    draft.qr_modes[1] = { ...draft.qr_modes[1]!, wallet: 'jazzcash', name: 'JazzCash', is_active: false };
+    const built = build(draft, doc);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.body.payment_modes.map((m) => m.mode_id)).toEqual(['cash', 'easypaisa', 'easypaisa_2']);
+    expect(built.body.payment_modes[1]).toEqual({ mode_id: 'easypaisa', name: 'Easypaisa', kind: 'static_qr', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 1, authority_codes: [], wallet: 'easypaisa' });
+    expect(built.body.payment_modes[2]).toMatchObject({ wallet: 'jazzcash', is_active: false, sort_order: 2 });
+    // a stored QR mode keeps its place, sort order and codes
+    const saved = { ...doc, payment_modes: built.body.payment_modes };
+    expect(build(toDraft(saved), saved)).toEqual({ ok: true, body: documentOf(saved) });
+    draft.qr_modes[0] = { ...draft.qr_modes[0]!, name: ' ' };
+    expect(build(draft, doc)).toEqual({ ok: false, errors: { 'qr_modes.0': 'invalid' } });
+  });
+
+  it('[01a v2.13 BD-3] card machines: none = no key (the default machine); added ones are saved; a blank name is refused; a cloud path lands on its row', () => {
+    let draft = addMachine(toDraft(doc), 'HBL');
+    draft = addMachine(draft, 'MCB');
+    expect(build(draft, doc)).toMatchObject({ ok: true, body: { card_machines: [{ machine_id: 'machine_1', name: 'HBL', is_active: true }, { machine_id: 'machine_2', name: 'MCB', is_active: true }] } });
+    expect(build(addMachine(toDraft(doc), ''), doc)).toEqual({ ok: false, errors: { 'card_machines.0': 'invalid' } });
+    expect(fieldFor('card_machines.1.machine_id')).toBe('card_machines.1');
+    const untouched = build(toDraft(doc), doc);
+    expect(untouched.ok && 'card_machines' in untouched.body).toBe(false);
   });
 });

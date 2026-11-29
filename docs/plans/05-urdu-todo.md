@@ -28,3 +28,19 @@ Draft Urdu added by the 05 v1.0.41 DESK-BUILD lanes (owner 2026-11-29). Each key
 | `cd.pay_qr` | Scan to pay | ادائیگی کے لیے اسکین کریں |
 | `audit.action.payment_verified` | QR payment checked | QR ادائیگی چیک ہوئی |
 | `audit.action.card_settlement_recorded` | Card machine total entered | کارڈ مشین کا ٹوٹل درج ہوا |
+| `billing.card_rule` | Code: 6 letters or digits | کوڈ: 6 حروف یا ہندسے |
+| `billing.qr_mode_name` | QR / wallet method | QR / والیٹ طریقہ |
+| `billing.qr_wallet` | App | ایپ |
+| `billing.qr_on` | {name} on | {name} آن |
+| `billing.qr_add` | Add {name} (QR / wallet) | {name} شامل کریں (QR / والیٹ) |
+| `billing.qr_save_first` | Save first, then add its QR image | پہلے محفوظ کریں، پھر اس کی QR تصویر لگائیں |
+| `billing.qr_image` | QR image | QR تصویر |
+| `billing.qr_none` | No QR image yet | ابھی کوئی QR تصویر نہیں |
+| `billing.qr_upload` | Upload the QR image of {name} | {name} کی QR تصویر اپ لوڈ کریں |
+| `billing.qr_remove` | Remove QR image | QR تصویر ہٹائیں |
+| `billing.card_machines` | Card machines | کارڈ مشینیں |
+| `billing.card_machines_help` | The counter card machines. None listed = one "Card machine". | کاؤنٹر کی کارڈ مشینیں۔ کوئی نہ ہو تو ایک "کارڈ مشین"۔ |
+| `billing.card_machine_name` | Machine name | مشین کا نام |
+| `billing.card_machine_add` | Add card machine | کارڈ مشین شامل کریں |
+| `billing.field.qr_modes` | QR / wallet methods | QR / والیٹ طریقے |
+| `billing.field.machines` | Card machines | کارڈ مشینیں |
