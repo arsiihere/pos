@@ -113,7 +113,8 @@ export interface FlowsData {
   /** billing settings `discount_reasons` */
   discountReasons(): Array<{ code: string; label: string }>;
   /** G-18 "Show bill on customer screen" (no 05a row yet) */
-  showBillOnScreen(bill_id: string): void;
+  /** G-18: a bill on the customer screen — no 05a message yet; absent = the desk does not offer it */
+  showBillOnScreen?: (bill_id: string) => void;
 }
 
 export type DeskFlowsData = DeskData & FlowsData;

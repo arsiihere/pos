@@ -4,7 +4,7 @@ import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
 import { RowTitle, shownId } from '../Rail';
 import { PayShell, Methods, type MethodTotals } from '../PayCol';
 import { breakdown, majorOf } from '../format';
-import type { BillsTodayRow, DeskBill } from '../data/types';
+import type { DeskTodayRow, DeskBill } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
@@ -29,7 +29,7 @@ function MethodChip({ m }: { m: { mode_id: string; name: string } }) {
 }
 
 /** frames_flows.py `paid_rows`: one paid bill in the rail */
-export function PaidRow({ r, sel, reopened, clock, onPick }: { r: BillsTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void }) {
+export function PaidRow({ r, sel, reopened, clock, onPick }: { r: DeskTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void }) {
   const methods = [...new Map(r.methods.map((m) => [m.mode_id, m])).values()];
   return (
     <button type="button" className={`dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}`} onClick={onPick} data-paid-row={r.bill_id}>
@@ -63,7 +63,7 @@ export function PaidRow({ r, sel, reopened, clock, onPick }: { r: BillsTodayRow;
 }
 
 /** the rail body of the Paid today segment (or its search) */
-export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick }: { rows: BillsTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: BillsTodayRow) => void }) {
+export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void }) {
   return (
     <>
       {q !== '' ? (
@@ -109,7 +109,7 @@ const Approver = ({ a, clock }: { a: ApprovalFacts; clock: (ms: number) => strin
 );
 
 /** frames_flows.py `paid_panel`: the paid bill's facts and its actions */
-export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onScreen, offline }: { bill: DeskBill; row: BillsTodayRow; clock: (ms: number) => string; onReprint: () => void; onReturn: () => void; onReopen: () => void; onScreen: () => void; offline: boolean }) {
+export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onScreen, offline }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean }) {
   const ins = bill.splits.flatMap((s) => s.payments).filter((p) => p.direction === 'in');
   const inv = row.invoices[0];
   const how: ReactNode[] = ins.map((p) =>
@@ -177,10 +177,13 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
             {dt('paid.reopen')}
             <Shield />
           </button>
-          <button type="button" className="tk-btn tk-btn--lg tk-btn--block" onClick={onScreen}>
-            <Ico n="eye" />
-            {dt('bill.more.screen')}
-          </button>
+          {/* G-18: shown only where a customer-screen bill message exists (none in 05a yet) */}
+          {onScreen !== null && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--block" onClick={onScreen}>
+              <Ico n="eye" />
+              {dt('bill.more.screen')}
+            </button>
+          )}
         </>
       }
     />

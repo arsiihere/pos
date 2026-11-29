@@ -20,7 +20,7 @@ import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty'
 import { Dlg } from './flows/parts';
 import { RowTitle } from './Rail';
 import type { PettyPayload, DrawerReason } from './data/flows-types';
-import type { BillsTodayRow } from './data/types';
+import type { DeskTodayRow } from './data/types';
 import './styles';
 import './flows/styles';
 import './devices/styles';
@@ -124,12 +124,12 @@ export function DeskScreen(p: DeskScreenProps) {
   /** row key → when this desk asked a manager (the "Waiting for manager · n′" chip) */
   const [askedAt, setAskedAt] = useState<Record<string, number>>({});
   const approvedSeen = useRef<Set<string>>(new Set());
-  const [paidRows, setPaidRows] = useState<BillsTodayRow[] | null>(null);
-  const [paidRow, setPaidRow] = useState<BillsTodayRow | null>(null);
+  const [paidRows, setPaidRows] = useState<DeskTodayRow[] | null>(null);
+  const [paidRow, setPaidRow] = useState<DeskTodayRow | null>(null);
   const [flowWait, setFlowWait] = useState<FlowWait>(null);
   const onLive = useRef<() => void>(() => undefined);
   const [people, setPeople] = useState<Array<{ staff_id: string; name: string }> | null>(null);
-  const [phonePaid, setPhonePaid] = useState<BillsTodayRow[]>([]);
+  const [phonePaid, setPhonePaid] = useState<DeskTodayRow[]>([]);
   const now = p.now();
   void tick;
 
@@ -377,7 +377,7 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (seg === 'paid') void refreshPaid();
   }, [seg, q, refreshPaid]);
-  const openPaid = async (r: BillsTodayRow) => {
+  const openPaid = async (r: DeskTodayRow) => {
     const b = await data.bill({ bill_id: r.bill_id });
     if (!b.ok) return;
     setBill(b.data);
@@ -906,7 +906,7 @@ export function DeskScreen(p: DeskScreenProps) {
         onReprint={() => void reprint()}
         onReturn={() => (setFlowErr(null), setFlow({ kind: 'return' }))}
         onReopen={() => (setFlowErr(null), setFlow({ kind: 'reopen' }))}
-        onScreen={() => p.flows?.showBillOnScreen(paidRow.bill_id)}
+        onScreen={p.flows?.showBillOnScreen === undefined ? null : () => p.flows?.showBillOnScreen?.(paidRow.bill_id)}
       />
     );
   else if (reopenedOpen && refundDue > 0) {
@@ -1297,10 +1297,12 @@ export function DeskScreen(p: DeskScreenProps) {
                 {dt('bill.more.service')}
               </button>
             )}
-            <button type="button" className="tk-mi" onClick={() => (setFlow(null), bill.bill_id !== null && p.flows?.showBillOnScreen(bill.bill_id))}>
-              <Ico n="eye" />
-              {dt('bill.more.screen')}
-            </button>
+            {p.flows?.showBillOnScreen !== undefined && (
+              <button type="button" className="tk-mi" onClick={() => (setFlow(null), bill.bill_id !== null && p.flows?.showBillOnScreen?.(bill.bill_id))}>
+                <Ico n="eye" />
+                {dt('bill.more.screen')}
+              </button>
+            )}
             {/* CHANGES §8: the buyer CNIC / NTN sheet and Undo a free item stay today's 05 screens (not redrawn, not this lane) */}
             <button type="button" className="tk-mi" aria-disabled="true">
               <Ico n="user" />

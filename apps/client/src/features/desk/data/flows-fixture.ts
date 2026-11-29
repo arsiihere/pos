@@ -1,6 +1,6 @@
 import type { BillViewSplit, SetSplitsPayload, Totals } from '../../billing/contracts';
 import { createFixtureDesk, FIXTURE_MODES, type FBill, type FixtureDesk, type FixtureOptions } from './fixture';
-import type { AddPaymentPayload, AdvancesToday, BillsTodayRow, DeskBill, DeskPayment, DeskSplit, HubResult } from './types';
+import type { AddPaymentPayload, AdvancesToday, DeskTodayRow, DeskBill, DeskPayment, DeskSplit, HubResult } from './types';
 import type { ApprovalFacts, DeskMe, FlowBill, FlowPayment, FlowRequestKind, FlowReturn, FlowsData, PettyPayload, RequestAnswer } from './flows-types';
 
 // PHASE 1 FIXTURE (lane U2, 05 v1.0.43 DU-4, DU-15 – DU-19; deleted in PHASE 2 with fixture.ts): the flows on the same
@@ -369,7 +369,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
     async billsToday(q) {
       const text = (q.q ?? '').trim().toLowerCase();
       const digits = text.replace(/\D/g, '');
-      const rows: BillsTodayRow[] = [...I.bills.values()]
+      const rows: DeskTodayRow[] = [...I.bills.values()]
         .filter((b) => b.invoice !== null && (q.state !== 'open' || !b.closed))
         .map((b) => {
           const v = view(b);

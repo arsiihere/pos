@@ -129,7 +129,7 @@ export function PettySheet(p: PettyProps) {
         {adv?.open_advances.map((a) => (
           <div key={a.entry_id} className="dk-kv">
             {dt('adv.open')} · {a.recipient_name} <Rs m={a.amount_minor} />
-            <button type="button" className="tk-btn dk-x-h48" onClick={() => p.onSettle({ entry_id: a.entry_id, amount_minor: a.amount_minor, recorded_at: a.recorded_at, name: a.recipient_name })}>
+            <button type="button" className="tk-btn dk-x-h48" onClick={() => p.onSettle({ entry_id: a.entry_id, amount_minor: a.amount_minor, recorded_at: a.recorded_at, name: a.recipient_name ?? '' })}>
               {dt('adv.settle')}
             </button>
           </div>

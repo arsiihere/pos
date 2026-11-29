@@ -2,12 +2,12 @@ import { billingApi, type BillingTransport } from '../../billing/api';
 import type { HubResult } from './types';
 import type { DeskMe, FlowsData, RequestAnswer } from './flows-types';
 
-// PHASE 1 (lane U2, 05 v1.0.43 DU-4, DU-15 – DU-19): the desk flows on today's hub. Every command that exists goes
-// through the shell's one transport (billing/api.ts, unchanged): SetSplits, WithdrawRequest, ReopenBill, RecordPettyCash,
-// SettlePettyAdvance. What lane-05/desk-build adds (DB-9 drop, DB-12 return, G-17 drawer, G-18 customer screen) answers
-// from the FIXTURE defaults below, each marked with its row; PHASE 2 replaces this file with desk-build's api.
+// 05 v1.0.43 DU-4, DU-15 – DU-19 (PHASE 2): the desk flows over the hub — lane-05/desk-build's billing api (05 v1.0.41:
+// DB-9 drop, DB-12 return / refund) and the hub's OpenCashDrawer (G-17: the command exists, the api file has no call, so
+// it goes on the shell's transport as the api would send it). No made-up answers: a bill on the customer screen (G-18)
+// has no 05a message, so the desk does not offer it (`showBillOnScreen` absent).
 
-export interface FlowsHybridDeps {
+export interface FlowsLiveDeps {
   transport: BillingTransport;
   /** the shell's signed-in person */
   me: () => DeskMe | null;
@@ -34,11 +34,9 @@ const DEFAULT_REASONS = [
   { code: 'other', label: 'Other' },
 ];
 
-const missing = <T>(code: string): Promise<HubResult<T>> => Promise.resolve({ ok: false, error: { kind: 'api', status: 404, code, details: {} } });
-
 const asState = (s: unknown): RequestAnswer['state'] => (s === 'pending' || s === 'approved' || s === 'rejected' || s === 'withdrawn' ? s : 'closed');
 
-export function hybridFlows(d: FlowsHybridDeps): FlowsData {
+export function liveFlows(d: FlowsLiveDeps): FlowsData {
   const api = billingApi(d.transport);
   return {
     me: d.me,
@@ -66,14 +64,24 @@ export function hybridFlows(d: FlowsHybridDeps): FlowsData {
       };
     },
     reopenBill: (p) => api.reopenBill(p),
-    returnFromInvoice: () => missing('NOT_FOUND'), // FIXTURE DB-12: ReturnFromInvoice is not on today's hub
-    recordReturnRefund: () => missing('NOT_FOUND'), // FIXTURE DB-12: RecordReturnRefund is not on today's hub
+    async returnFromInvoice(p) {
+      const r = await api.returnFromInvoice(p);
+      return r.ok ? { ok: true, data: { pending: r.data.pending } } : r;
+    },
+    async recordReturnRefund(p) {
+      const r = await api.recordReturnRefund(p);
+      return r.ok ? { ok: true, data: { return_id: r.data.return_id, refunds: r.data.payments.map((x) => ({ mode_id: x.mode_id, amount_minor: x.amount_minor })) } } : r;
+    },
     async recordPettyCash(p) {
-      if (p.kind === 'drop') return missing('NOT_FOUND'); // FIXTURE DB-9: no `drop` kind on today's hub
+      if (p.kind === 'drop') return api.recordPettyCash({ kind: 'drop', amount_minor: p.amount_minor, ...(p.bag_no ? { bag_no: p.bag_no } : {}), ...(p.note ? { note: p.note } : {}) });
       return api.recordPettyCash({ kind: p.kind, amount_minor: p.amount_minor, category_id: p.category_id ?? 'other', ...(p.paid_to ? { paid_to: p.paid_to } : {}), ...(p.advance_staff_id ? { advance_staff_id: p.advance_staff_id } : {}), ...(p.note ? { note: p.note } : {}) });
     },
     settlePettyAdvance: (p) => api.settlePettyAdvance(p),
-    openCashDrawer: () => missing('NOT_FOUND'), // FIXTURE G-17: OpenCashDrawer is not on today's hub
+    // G-17: the hub's OpenCashDrawer { reason_code, note } (no api call in billing/api.ts)
+    async openCashDrawer(p) {
+      const r = await d.transport.command<unknown>('OpenCashDrawer', { reason_code: p.reason_code, ...(p.note ? { note: p.note } : {}) });
+      return r.ok ? { ok: true, data: { opened: true } } : r;
+    },
     async people() {
       const r = await d.roster();
       return r.ok ? { ok: true, data: r.data.staff.map((s) => ({ staff_id: s.staff_id, name: s.display_name })) } : r;
@@ -87,6 +95,5 @@ export function hybridFlows(d: FlowsHybridDeps): FlowsData {
       const list = d.settings()?.discount_reasons;
       return Array.isArray(list) ? (list as Array<{ code: string; label: string }>) : DEFAULT_REASONS;
     },
-    showBillOnScreen: () => undefined, // FIXTURE G-18: no customer-screen bill message yet (05a)
   };
 }
