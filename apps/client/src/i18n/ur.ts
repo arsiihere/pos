@@ -1580,6 +1580,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.petty.kind_in': 'نقد اندر',
   // ⚠️ 05 v1.0.41 DESK-BUILD lane C — draft, review in docs/plans/05-urdu-todo.md
   'billing.petty.kind_drop': 'سیف میں نقد',
+  // ⚠️ 05 v1.0.41 DB-31
+  'alert.petty_cash.reason.drop': 'سیف میں نقد',
   'billing.drop.title': 'سیف میں نقد',
   'billing.drop.bag_no': 'بیگ نمبر',
   'billing.drop.prompt': 'دراز بھر گیا ہے — کیش ڈراپ کریں',

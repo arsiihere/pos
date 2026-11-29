@@ -3870,6 +3870,8 @@ export const en = {
   'alert.petty_cash.name': 'Petty cash',
   'alert.petty_cash.card': 'Petty cash · {amount} · {reason}',
   'alert.petty_cash.lock': 'Petty cash · {requester}',
+  // ⚠️ 05 v1.0.41 DB-31 (DB-9): the drop request card's reason
+  'alert.petty_cash.reason.drop': 'Cash to safe',
   // ⚠️ 05 v1.0.40 DG-3, 01d v1.3.12 DN-3
   'alert.petty_settle.name': 'Settle advance',
   'alert.petty_settle.card': 'Settle advance · spent {amount}',

@@ -20,3 +20,9 @@ Each lane appends its own section. Drafts are in `apps/client/src/i18n/ur.ts`; t
 | `errors.VALIDATION_FAILED.counted_minor` | The notes don't add up to the amount typed — count again | نوٹوں کا جوڑ لکھی ہوئی رقم سے مختلف ہے — دوبارہ گنیں |
 | `billing.drawer_drop` | Drawer limit for a cash drop | کیش ڈراپ کے لیے دراز کی حد |
 | `billing.drawer_drop_help` | Above this the cashier is asked to drop cash to the safe. Leave blank for Rs 100,000. Every drop needs a manager. | اس سے زیادہ ہونے پر کیشیئر سے سیف میں نقد رکھنے کو کہا جاتا ہے۔ خالی چھوڑیں تو Rs 100,000۔ ہر ڈراپ کے لیے مینیجر کی منظوری چاہیے۔ |
+
+## Lane C — round 2 (DB-31)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `alert.petty_cash.reason.drop` | Cash to safe | سیف میں نقد |
