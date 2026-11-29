@@ -2,8 +2,8 @@
    (origin/lane-05-desk/design @ 682b8b74). Frame-only rules are mapped: .fr--tablet → .dk-root--tablet, .fr--phone →
    .dk-root--phone (the desk root sets them from the device). The three pulse-tk.css rules the staff kit's 02b-TK port
    does not carry (tk-dlg, tk-banner--danger, tk-qr-img) and the frame utilities (scoped to .dk-root) follow the port.
-   Tokens only; no new token. Kept in the feature folder while packages/* belong to lane-05/desk-build (PHASE 2 moves
-   it to packages/ui-kit/components/staff-05-desk.css). */
+   Tokens only; no new token. A NEW file only (owner 2026-11-29: lane-05/desk-ui touches no other packages/* file while
+   lane-05/desk-build owns them); loaded by the desk screens (apps/client/src/features/desk/styles.ts). */
 
 
 /* ---------- order-type colours (stripe + id badge); the only new colour use, all from tokens ---------- */

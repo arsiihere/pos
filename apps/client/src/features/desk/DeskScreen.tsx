@@ -10,7 +10,7 @@ import { clockText, majorOf, minorOf, mmss } from './format';
 import { dueAt, groupRows, modeOf, openSplit, referenceOk, searchRows, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillRef } from '../billing/contracts';
-import './desk.css';
+import './styles';
 
 // 05 v1.0.42 DU-1 – DU-14, DU-27 (frames Main = DeskPayCash, DeskHome, DeskBill, DeskPayCash*, DeskPaid, DeskPrintFailed,
 // DeskPayCard, DeskCardBadCode, DeskCardBusy, DeskBlocked, DeskTotalChanged, DeskRush, DeskSearch, DeskSearchPhone,

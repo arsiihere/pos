@@ -1,0 +1,3 @@
+// 05 v1.0.42 DU-1: the cash desk layer (dk-), loaded by the desk screens as the takeaway screens load the 02b-TK layer
+// (features/staff/orders/takeaway/styles.ts). Not in app/ui-kit-staff.ts: its tests pin staff-02-additions.css last.
+import '../../../../../packages/ui-kit/components/staff-05-desk.css';
