@@ -1,4 +1,5 @@
 import type { BillingDocument, PutBillingBody } from '../../../api/cloud-admin';
+import { SERVICE_CHARGE_DEFAULT, type ServiceChargeDefault } from '@pos/events';
 import { formatRupees, parseRupees } from '../money';
 
 // 01a v2.7.1 §8.1 (05 row A-1 (6)): the Billing page's draft. The owner edits text; this module turns it into the
@@ -13,6 +14,8 @@ export type ShowKey = (typeof SHOW_KEYS)[number];
 export interface Draft {
   jurisdiction_id: string;
   service: Record<OrderType, string>;
+  /** ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3: a new dine-in bill opens with the service charge on ('on_dine_in') or off */
+  service_default: ServiceChargeDefault;
   max_discount_pct: string;
   variance: string;
   petty: string;
@@ -38,6 +41,7 @@ export function toDraft(doc: BillingDocument): Draft {
   return {
     jurisdiction_id: doc.jurisdiction_id,
     service: Object.fromEntries(ORDER_TYPES.map((o) => [o, percent(doc.service_charge_bp[o])])) as Record<OrderType, string>,
+    service_default: doc.service_charge_default ?? SERVICE_CHARGE_DEFAULT,
     max_discount_pct: String(doc.max_discount_pct),
     variance: formatRupees(doc.variance_threshold_minor),
     petty: formatRupees(doc.petty_cash_limit_minor),
@@ -96,6 +100,7 @@ export const REGISTRATION_PREFIX = 'receipt.tax_registrations.';
 const FIELD_NAMES: readonly string[] = [
   'jurisdiction_id',
   ...SERVICE_FIELDS,
+  'service_charge_default',
   'max_discount_pct',
   'variance_threshold_minor',
   'petty_cash_limit_minor',
@@ -166,6 +171,9 @@ export function build(draft: Draft, base: BillingDocument): Built {
 
   const document = documentOf(base);
   delete document.advance_daily_cap_minor;
+  // DB-6: absent = 'off'; the key is written once the owner picks 'on_dine_in' (or the loaded document had it)
+  const keepDefault = draft.service_default !== SERVICE_CHARGE_DEFAULT || base.service_charge_default !== undefined;
+  delete document.service_charge_default;
   // A registration the page shows is replaced by the typed number (blank removes it); the others stay as loaded.
   const registrations: BillingDocument['receipt']['tax_registrations'] = [];
   const seen = new Set<string>();
@@ -184,6 +192,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
       ...document,
       jurisdiction_id: draft.jurisdiction_id,
       service_charge_bp: service,
+      ...(keepDefault ? { service_charge_default: draft.service_default } : {}),
       max_discount_pct: maxDiscount,
       variance_threshold_minor: variance,
       petty_cash_limit_minor: petty,

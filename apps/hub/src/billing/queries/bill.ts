@@ -32,7 +32,7 @@ import { documentJobsStatus } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
-import { billingAt, openBillOf, type BillHead, type BillRef } from '../commands/ensure-bill.js';
+import { billingAt, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
 import type { HubBilling } from '../defaults.js';
 
 type PaymentClass = 'cash' | 'digital';
@@ -458,9 +458,9 @@ export function billComputeBase(o: {
   };
 }
 
-/** §6.1 `service_charge`: the bill's (B8), or for a projected bill the order type's rate now. */
+/** §6.1 `service_charge`: the bill's (B8), or for a projected bill the rate it would open with now (⚠️ 05 v1.0.41 DB-6). */
 export function scOf(head: BillHead, billing: HubBilling): { rate_bp: number; removed: boolean } {
-  return head.bill_id === null ? { rate_bp: billing.settings.service_charge_bp[head.order_type], removed: false } : { rate_bp: head.sc_bp, removed: head.sc_removed };
+  return head.bill_id === null ? { rate_bp: openingScBp(billing, head.order_type), removed: false } : { rate_bp: head.sc_bp, removed: head.sc_removed };
 }
 
 /** The payment-mode names of the settings (for `paymentView`). */

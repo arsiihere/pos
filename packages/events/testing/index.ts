@@ -947,6 +947,14 @@ export function aChargeApplied(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (off here, as a cashier's tap). */
+export function aServiceChargeSet(overrides?: Overrides): PosEvent {
+  return build(
+    bill('ServiceChargeSet', { bill_id: BILL_ID, on: false, rate_bp: 1000, amount_minor: 12_600, by_staff_id: CASHIER_ID, device_id: 'D_DESK' }),
+    overrides,
+  );
+}
+
 export function aChargeRemoved(overrides?: Overrides): PosEvent {
   return build(
     bill('ChargeRemoved', {

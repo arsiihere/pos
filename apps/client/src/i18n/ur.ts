@@ -2208,4 +2208,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
   'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',
   // ---- end QA-R3 ----
+  // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
+  'audit.action.service_charge': 'سروس چارج آن / آف',
+  'billing.service_default': 'ڈائن اِن بل کی شروعات',
+  'billing.service_default_off': 'سروس چارج نہیں (کیشیئر لگائے گا)',
+  'billing.service_default_on': 'سروس چارج لگا ہوا',
+  'billing.service_default_help': 'کیشیئر ایک ٹیپ سے ڈائن اِن بل پر سروس چارج لگا یا ہٹا سکتا ہے۔',
+  // ---- end lane D1 ----
 };

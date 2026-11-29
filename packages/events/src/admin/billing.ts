@@ -133,6 +133,12 @@ const RateOverride = z.object({
   notification_ref: z.string().nullable(),
 });
 
+/** ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3: whether a new dine-in bill opens with the service charge on. */
+export const SERVICE_CHARGE_DEFAULTS = ['off', 'on_dine_in'] as const;
+export type ServiceChargeDefault = (typeof SERVICE_CHARGE_DEFAULTS)[number];
+/** ⚠️ 05 v1.0.41 DB-6: absent `service_charge_default` = 'off'. */
+export const SERVICE_CHARGE_DEFAULT: ServiceChargeDefault = 'off';
+
 const documentShape = {
   jurisdiction_id: Id,
   // owner overrides; absent = the jurisdiction's
@@ -143,6 +149,9 @@ const documentShape = {
   payment_modes: z.array(PaymentMode).superRefine(uniqueBy((m) => m.mode_id, 'mode_id')),
   service_charge_bp: ByOrderType(ServiceChargeBp),
   service_charge_tax_profile_id: Id.nullable(),
+  // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (owner 2026-11-29 DESK-BUILD, R4): a new dine-in bill opens with the charge on
+  // only when 'on_dine_in'; absent = 'off' (SERVICE_CHARGE_DEFAULT); R29 additive in the stored JSONB document
+  service_charge_default: z.enum(SERVICE_CHARGE_DEFAULTS).optional(),
   discount_reasons: z.array(DiscountReason).superRefine(uniqueBy((r) => r.code, 'code')),
   max_discount_pct: Int,
   variance_threshold_minor: Int,

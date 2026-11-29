@@ -22,6 +22,20 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(build(draft, doc)).toEqual({ ok: false, errors: { advance_daily_cap_minor: 'money' } });
   });
 
+  it('[05 v1.0.41 DB-6, 01a v2.13 BD-3] the dine-in service charge default: absent reads off and stays absent; on_dine_in is saved; a loaded key is kept', () => {
+    const draft = toDraft(doc);
+    expect(draft.service_default).toBe('off');
+    const untouched = build(draft, doc);
+    expect(untouched.ok && 'service_charge_default' in untouched.body).toBe(false);
+    draft.service_default = 'on_dine_in';
+    expect(build(draft, doc)).toMatchObject({ ok: true, body: { service_charge_default: 'on_dine_in' } });
+    const loaded = { ...doc, service_charge_default: 'on_dine_in' as const };
+    expect(toDraft(loaded).service_default).toBe('on_dine_in');
+    expect(build({ ...toDraft(loaded), service_default: 'off' }, loaded)).toMatchObject({ ok: true, body: { service_charge_default: 'off' } });
+    expect(build(toDraft(loaded), loaded)).toEqual({ ok: true, body: documentOf(loaded) });
+    expect(fieldFor('service_charge_default')).toBe('service_charge_default');
+  });
+
   it('percent parses to basis points with at most 2 decimals; 30 is the top', () => {
     expect(parsePercentBp('5')).toBe(500);
     expect(parsePercentBp('2.5')).toBe(250);

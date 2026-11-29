@@ -284,6 +284,7 @@ describe('[05 §5] billing projection', () => {
         'BillOpened',
         'ChargeApplied',
         'ChargeRemoved',
+        'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
         'CheckBillPrinted',
         'BillSplitsSet',
         'DiscountApplied',

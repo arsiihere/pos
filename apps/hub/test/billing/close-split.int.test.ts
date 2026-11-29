@@ -126,6 +126,7 @@ function billingDoc(o: DocOptions = {}): SnapshotBilling {
     jurisdiction_id,
     payment_modes: [{ ...cash, authority_codes: code('1') }, digital('card', 'Card', 1, code('2')), digital('voucher', 'Voucher', 2, [])],
     service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 0 },
+    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
     service_charge_tax_profile_id: o.sc_profile === undefined ? null : o.sc_profile,
     receipt: { ...pk.settings.receipt, invoice_prefix: o.prefix ?? '', tax_registrations: adapter === 'none' ? [] : [{ code: 'NTN', number: '1234567' }] },
     fiscal: {

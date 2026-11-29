@@ -3158,6 +3158,8 @@ export const en = {
   'audit.action.discount_removed': 'Discount removed',
   'audit.action.service_charge_applied': 'Service charge applied',
   'audit.action.service_charge_removed': 'Service charge removed',
+  // ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (on / off); Urdu draft in ur.ts, docs/plans/05-urdu-todo.md (D1)
+  'audit.action.service_charge': 'Service charge on / off',
   'audit.action.payment_added': 'Payment added',
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.buyer_id_waived': 'Buyer ID waived',
@@ -3466,6 +3468,11 @@ export const en = {
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
   'billing.service_help': 'A percentage added to the bill, 0 to 30. Leave 0 for none.',
+  // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
+  'billing.service_default': 'Dine-in bills start with',
+  'billing.service_default_off': 'No service charge (cashier adds it)',
+  'billing.service_default_on': 'Service charge on',
+  'billing.service_default_help': 'The cashier can add or remove the charge on a dine-in bill with one tap.',
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
   'billing.order.parking': 'Parking',
