@@ -317,6 +317,18 @@ describe('[05 §9] billing codes', () => {
     expect(statusOf('DISCOUNT_APPROVED')).toBe(409);
   });
 
+  it('[05 v1.0.41 §9, DB-23] the desk-build codes', () => {
+    expect(statusOf('PAYMENT_MODE_TAX_NOT_SET')).toBe(409);
+    expect(statusOf('PAYMENT_REFERENCE_INVALID')).toBe(422);
+    expect(statusOf('PAYMENT_NOT_VERIFIABLE')).toBe(409);
+    expect(statusOf('RETURN_PENDING')).toBe(409);
+    expect(statusOf('RETURN_UNITS_EXCEEDED')).toBe(422);
+    expect(statusOf('INVOICE_NOT_RETURNABLE')).toBe(409);
+    expect(statusOf('RETURN_REFUNDED')).toBe(409);
+    expect(statusOf('RETURN_NOT_FOUND')).toBe(404);
+    expect(statusOf('BILL_CODE_NOT_FOUND')).toBe(404);
+  });
+
   it('[05a §9] DEVICE_ACCESS_DENIED is 403 and DEVICE_ACCESS_SELF is 422; DEVICE_NOT_OWNED stays', () => {
     expect(statusOf('DEVICE_ACCESS_DENIED')).toBe(403);
     expect(statusOf('DEVICE_ACCESS_SELF')).toBe(422);

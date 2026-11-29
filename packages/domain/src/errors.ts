@@ -180,6 +180,16 @@ export const ErrorCatalogue = {
   PETTY_ADVANCE_SELF: { status: 422 },
   PETTY_ADVANCE_CAP: { status: 422 },
   PETTY_SETTLE_PENDING: { status: 409 },
+  // 05 v1.0.41 §9 (owner 2026-11-29 DESK-BUILD; DB-2, DB-3, DB-4, DB-12, DB-14, DB-23)
+  PAYMENT_MODE_TAX_NOT_SET: { status: 409 },
+  PAYMENT_REFERENCE_INVALID: { status: 422 },
+  PAYMENT_NOT_VERIFIABLE: { status: 409 },
+  RETURN_PENDING: { status: 409 },
+  RETURN_UNITS_EXCEEDED: { status: 422 },
+  INVOICE_NOT_RETURNABLE: { status: 409 },
+  RETURN_REFUNDED: { status: 409 },
+  RETURN_NOT_FOUND: { status: 404 },
+  BILL_CODE_NOT_FOUND: { status: 404 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;
