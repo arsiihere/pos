@@ -389,3 +389,51 @@ describe('[05 v1.0.47 QA-24, F21] while a void waits the desk shows the bill as 
     expect(first.classList.contains('dk-ln--off')).toBe(false);
   });
 });
+
+describe('[05 v1.0.47 QA-9, F9] the open-shift card names this device’s own drawer; SHIFT_ALREADY_OPEN names who holds it', () => {
+  it('Counter 2 (the hub names the device on the 404): "Use this drawer (Counter 2)", never Counter 1', async () => {
+    const data = createFixtureDesk({ scenario: 'no_shift', now: NOW });
+    data.shift = async () => ({ ok: false, error: { kind: 'api', status: 404, code: 'SHIFT_NOT_FOUND', details: { device_name: 'Counter 2' } } });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName={null} />);
+    await flush(8);
+    expect($('.dk-x-chk')!.textContent).toBe(' Use this drawer (Counter 2)');
+    expect($('.dk-pay')!.textContent).not.toContain('Counter 1');
+  });
+
+  it('no device name known: "Use this device’s drawer", never a made-up name', async () => {
+    await desk('no_shift', { drawerName: null });
+    expect($('.dk-x-chk')!.textContent).toBe(' Use this device’s drawer');
+  });
+
+  it('Ali opens on the drawer Sana’s shift holds: "Sana’s shift is open on this drawer", the card stays', async () => {
+    const data = createFixtureDesk({ scenario: 'no_shift', now: NOW });
+    data.openShift = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_ALREADY_OPEN', details: { drawer_device_id: 'dev-c1', staff_name: 'Sana' } } });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName={null} />);
+    await flush(8);
+    m.click(m.button('Open shift with'));
+    await flush(8);
+    expect($('.dk-pay [role="alert"]')!.textContent).toBe('Sana’s shift is open on this drawer');
+    expect($('.dk-q')!.textContent).toBe('Open your shift to start taking money');
+  });
+});
+
+describe('[05 v1.0.47 QA-29, F47] a new shift suggests the last counted amount', () => {
+  it('the hub gives the drawer’s last count (17,000): the starting cash is Rs 17,000 with a "Last counted" chip', async () => {
+    const data = createFixtureDesk({ scenario: 'no_shift', now: NOW });
+    data.shift = async () => ({ ok: false, error: { kind: 'api', status: 404, code: 'SHIFT_NOT_FOUND', details: { last_counted_minor: 1_700_000 } } });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    expect($('.dk-in .money')!.textContent).toBe('Rs 17,000');
+    expect($('.dk-chips .is-sel')!.textContent).toBe('Last counted Rs 17,000');
+    const opens: number[] = [];
+    data.openShift = async (x) => (opens.push(x.float_minor), { ok: true, data: { shift_id: 's', opened_at: NOW } });
+    m.click(m.button('Open shift with'));
+    await flush(8);
+    expect(opens).toEqual([1_700_000]);
+  });
+
+  it('no last count known: Rs 5,000 as before', async () => {
+    await desk('no_shift');
+    expect($('.dk-chips .is-sel')!.textContent).toBe('Rs 5,000');
+  });
+});

@@ -667,10 +667,15 @@ export function PayDone(p: DoneProps) {
 
 export interface OpenShiftProps {
   amount: number;
-  chip: 'empty' | 5000 | 10000 | null;
-  drawerName: string;
+  chip: 'empty' | 5000 | 10000 | 'last' | null;
+  /** ⚠️ 05 v1.0.47 QA-9: this device's own drawer name; null = not known (no name is made up) */
+  drawerName: string | null;
   sending: boolean;
-  onChip: (c: 'empty' | 5000 | 10000) => void;
+  /** ⚠️ 05 v1.0.47 QA-29 (F47): the drawer's last counted cash (the hub's), offered first; null = not known */
+  last?: number | null;
+  /** ⚠️ 05 v1.0.47 QA-9: OpenShift refused (SHIFT_ALREADY_OPEN: "{name}'s shift is open on this drawer") */
+  err?: ReactNode | null;
+  onChip: (c: 'empty' | 5000 | 10000 | 'last') => void;
   onPad: (k: string) => void;
   onOpen: () => void;
 }
@@ -679,6 +684,7 @@ export function OpenShiftCard(p: OpenShiftProps) {
   return (
     <section className="dk-pay">
       <div className="dk-pay__b">
+        {p.err != null && <Err>{p.err}</Err>}
         <h2 className="dk-q">{dt('shift.open_t')}</h2>
         <p className="muted dk-x-p17">
           {dt('shift.open_p')}
@@ -691,6 +697,11 @@ export function OpenShiftCard(p: OpenShiftProps) {
           </div>
         </div>
         <div className="dk-chips">
+          {p.last != null && (
+            <button type="button" className={p.chip === 'last' ? 'is-sel' : ''} onClick={() => p.onChip('last')}>
+              <TText k="billing.desk.last_counted" v={{ amount: <Rs m={p.last} /> }} />
+            </button>
+          )}
           <button type="button" className={p.chip === 'empty' ? 'is-sel' : ''} onClick={() => p.onChip('empty')}>
             {dt('shift.empty_drawer')}
           </button>
@@ -702,7 +713,7 @@ export function OpenShiftCard(p: OpenShiftProps) {
           </button>
         </div>
         <label className="row dk-x-chk">
-          <Ico n="checkc" /> {dt('shift.this_drawer').replace('Counter 1', p.drawerName)}
+          <Ico n="checkc" /> {p.drawerName !== null ? fill(t('billing.desk.use_drawer'), { name: p.drawerName }) : t('billing.desk.use_drawer_here')}
         </label>
         <Pad onKey={p.onPad} />
       </div>

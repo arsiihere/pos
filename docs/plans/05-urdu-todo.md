@@ -234,3 +234,8 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.mixed_next` | Take {amount} by {method} first | پہلے {amount} {method} سے لیں |
 | `billing.desk.mixed_part_paid` | Paid {amount} · then the rest by {method} | {amount} ادا · پھر باقی {method} سے |
 | `void.pending.still_counted` | {amount} void waiting · still on the bill until a manager approves | {amount} ووئڈ زیرِ التوا · منیجر کی منظوری تک بل میں شامل |
+| `billing.desk.use_drawer` | Use this drawer ({name}) | یہ دراز استعمال کریں ({name}) |
+| `billing.desk.use_drawer_here` | Use this device’s drawer | اس ڈیوائس کا دراز استعمال کریں |
+| `billing.desk.shift_already_open` | {name}’s shift is open on this drawer | اس دراز پر {name} کی شفٹ کھلی ہے |
+| `billing.desk.shift_already_open_anon` | Another shift is open on this drawer | اس دراز پر ایک اور شفٹ کھلی ہے |
+| `billing.desk.last_counted` | Last counted {amount} | آخری گنتی {amount} |

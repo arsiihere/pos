@@ -45,8 +45,9 @@ export interface DeskScreenProps {
   /** page time (tests pass a clock) */
   now: () => number;
   utcOffsetMs: number;
-  /** the device's drawer name ("Counter 1") */
-  drawerName: string;
+  /** the device's drawer name ("Counter 1"); ⚠️ 05 v1.0.47 QA-9: null = not known on the client (the hub's shift read
+   *  names it: the shift view's `drawer_device_name`, the 404's `device_name`) */
+  drawerName: string | null;
   /** the shell's Rush (05a / 02b-TK rush slot) */
   rush?: boolean;
   /** `#/bill?…` opens the desk with this bill picked (01d deep links) */
@@ -169,7 +170,11 @@ export function DeskScreen(p: DeskScreenProps) {
   const [drawerOther, setDrawerOther] = useState<string | null>(null);
   const [showAllRush, setShowAllRush] = useState(false);
   const [floatAmt, setFloatAmt] = useState<number>(500_000);
-  const [floatChip, setFloatChip] = useState<'empty' | 5000 | 10000 | null>(5000);
+  const [floatChip, setFloatChip] = useState<'empty' | 5000 | 10000 | 'last' | null>(5000);
+  // ⚠️ 05 v1.0.47 QA-9 / QA-29 (F9, F47): what the hub's "no shift" says about this device's drawer — its name and the
+  // last counted cash (both optional details of 404 SHIFT_NOT_FOUND); the refusal of OpenShift (SHIFT_ALREADY_OPEN)
+  const [noShift, setNoShift] = useState<{ device_name: string | null; last_counted_minor: number | null }>({ device_name: null, last_counted_minor: null });
+  const [openErr, setOpenErr] = useState<ReactNode | null>(null);
   const [tick, setTick] = useState(0);
   const [flow, setFlow] = useState<Flow>(null);
   const [flowBusy, setFlowBusy] = useState(false);
@@ -194,7 +199,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const clock = useCallback((ms: number) => clockText(ms, p.utcOffsetMs), [p.utcOffsetMs]);
   // ⚠️ 05 v1.0.47 QA-9 / QA-23: this device's name — the shift view's drawer device when the hub gives it, else the
   // route's
-  const deviceName = (shift !== null && shift !== 'none' ? shift.drawer_device_name : null) ?? p.drawerName;
+  const deviceName = (shift !== null && shift !== 'none' ? shift.drawer_device_name : noShift.device_name) ?? p.drawerName;
   const deviceRef = useRef(deviceName);
   deviceRef.current = deviceName;
 
@@ -212,7 +217,16 @@ export function DeskScreen(p: DeskScreenProps) {
     if (r.ok) {
       setShift(r.data);
       setDrawerOther(r.data.drawer_held_by?.staff_name ?? null);
-    } else if (r.error.kind === 'api' && r.error.code === 'SHIFT_NOT_FOUND') setShift('none');
+    } else if (r.error.kind === 'api' && r.error.code === 'SHIFT_NOT_FOUND') {
+      setShift('none');
+      const dn = r.error.details['device_name'];
+      const last = r.error.details['last_counted_minor'];
+      setNoShift({ device_name: typeof dn === 'string' && dn !== '' ? dn : null, last_counted_minor: typeof last === 'number' && last >= 0 ? last : null });
+      if (typeof last === 'number' && last >= 0) {
+        setFloatAmt(last);
+        setFloatChip('last');
+      }
+    }
   }, [data]);
   useEffect(() => {
     void loadRows();
@@ -1145,11 +1159,13 @@ export function DeskScreen(p: DeskScreenProps) {
       <OpenShiftCard
         amount={floatAmt}
         chip={floatChip}
-        drawerName={p.drawerName}
+        drawerName={deviceName}
         sending={sending}
+        last={noShift.last_counted_minor}
+        err={openErr}
         onChip={(c) => {
           setFloatChip(c);
-          setFloatAmt(c === 'empty' ? 0 : minorOf(c));
+          setFloatAmt(c === 'empty' ? 0 : c === 'last' ? (noShift.last_counted_minor ?? 0) : minorOf(c));
         }}
         onPad={(k) => {
           setFloatChip(null);
@@ -1157,9 +1173,16 @@ export function DeskScreen(p: DeskScreenProps) {
         }}
         onOpen={async () => {
           setSending(true);
+          setOpenErr(null);
           const r = await data.openShift({ float_minor: floatAmt, as_drawer: true });
           setSending(false);
-          if (r.ok) void loadShift();
+          if (r.ok) return void loadShift();
+          // QA-9 (DG-6): one drawer, one open shift — say whose
+          const e = r.error;
+          if (e.kind === 'api' && e.code === 'SHIFT_ALREADY_OPEN') {
+            const who = e.details['staff_name'];
+            setOpenErr(typeof who === 'string' && who !== '' ? fill(t('billing.desk.shift_already_open'), { name: who }) : t('billing.desk.shift_already_open_anon'));
+          } else setOpenErr(errText(e));
         }}
       />
     );

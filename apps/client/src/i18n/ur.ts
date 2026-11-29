@@ -2274,6 +2274,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.mixed_rest': 'یہ حصہ آنے کے بعد باقی رقم اپنے ٹیکس پر بنے گی۔',
   'billing.desk.mixed_next': 'پہلے {amount} {method} سے لیں',
   'billing.desk.mixed_part_paid': '{amount} ادا · پھر باقی {method} سے',
+  'billing.desk.use_drawer': 'یہ دراز استعمال کریں ({name})',
+  'billing.desk.use_drawer_here': 'اس ڈیوائس کا دراز استعمال کریں',
+  'billing.desk.shift_already_open': 'اس دراز پر {name} کی شفٹ کھلی ہے',
+  'billing.desk.shift_already_open_anon': 'اس دراز پر ایک اور شفٹ کھلی ہے',
+  'billing.desk.last_counted': 'آخری گنتی {amount}',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',
