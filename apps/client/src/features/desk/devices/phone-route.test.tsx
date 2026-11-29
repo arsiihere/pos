@@ -152,6 +152,8 @@ describe('[05 v1.0.43 DU-25] the phone routes in the staff shell', () => {
     const restore = narrow();
     try {
       await signedIn();
+      // the phone's home (Manager tools, 05 v1.0.43 DU-21) reads To verify for its own row; count this screen's reads only
+      verifyAsked = [];
       act(() => void (window.location.hash = '#/to-verify'));
       await flush(6);
       expect(m.container.querySelector('.dk-u4-phone[data-phone="verify"] .ph-top2 b')!.textContent).toBe('To verify');

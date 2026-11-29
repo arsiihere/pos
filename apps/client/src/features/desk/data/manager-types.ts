@@ -6,7 +6,7 @@ import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './
 // contracts (05 v1.0.41 DB-4, DB-5 / DB-28, DB-10, DB-15, DB-20; billing/contracts.ts) and the screens' own views of
 // GAPS G-5 (day-close check) / G-4 (money trail, from the 04 audit log) / G-13 (difference reason), which no 05 row
 // reads in one query. The live adapter is data/manager-live.ts; the in-memory fake for tests is
-// desk/testing/manager-fake.ts (test code only).
+// the test-only manager fake (test code only).
 
 export type { HubResult };
 
