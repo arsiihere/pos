@@ -313,7 +313,7 @@ describe('[05 v1.0.41 DB-18, #65al] GET /queries/advances-today', () => {
 describe('[05 v1.0.41 DB-20, DB-9, #65an] the shift view: drawer_held_by, limits, drop_prompt', () => {
   it('[#65an] limits from the branch settings (defaults: petty Rs 5,000, advance cap Rs 5,000, drawer Rs 100,000), then the owner’s values; no extra statement', async () => {
     await start();
-    expect(await handlerStatements(cashier, '/queries/shift')).toBe(4); // §6.16's 4, + 0 (DB-20 reads ride in the shift statement)
+    expect(await handlerStatements(cashier, '/queries/shift')).toBe(5); // §6.16's 4, + 1 DB-4 unverified (lane A1), + 0 (DB-20 reads ride in the shift statement)
     const v = await shiftView(cashier);
     expect(v.limits).toEqual({ petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 });
     expect(v.drawer_held_by).toBeNull();

@@ -354,13 +354,13 @@ describe('[05 v1.0.41 DB-27] the rate frozen per payment', () => {
   });
 });
 
-describe('[05 v1.0.41 DB-26, DB-27] migration 0030 (0033 at merge) refolds billing', () => {
+describe('[05 v1.0.41 DB-26, DB-27] migration 0033 refolds billing', () => {
   const cleanups: Array<() => void | Promise<void>> = [];
   afterEach(async () => {
     for (const c of cleanups.splice(0).reverse()) await c();
   });
 
-  it('[05 #65ap, #65aq] a real boot() over a pre-0030 database (rows summed by class, no payment rate) refolds billing from seq 0: invoice_taxes per mode group and rate, bill_payments.tax_rate_bp from PaymentAdded — equal to the live fold', async () => {
+  it('[05 #65ap, #65aq] a real boot() over a pre-0033 database (rows summed by class, no payment rate) refolds billing from seq 0: invoice_taxes per mode group and rate, bill_payments.tax_rate_bp from PaymentAdded — equal to the live fold', async () => {
     const who = await start();
     const t = table7();
     const t2 = table7(VX.tables.T5);
@@ -389,8 +389,8 @@ describe('[05 v1.0.41 DB-26, DB-27] migration 0030 (0033 at merge) refolds billi
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     undoInvoiceTaxes0033(copy);
-    copy.prepare('DELETE FROM migration_checksums WHERE version >= 30').run();
-    copy.pragma('user_version = 29');
+    copy.prepare('DELETE FROM migration_checksums WHERE version >= 33').run(); // ⚠️ at merge: 0033 (was 0030 on lane A2)
+    copy.pragma('user_version = 32');
     expect(copy.prepare('SELECT COUNT(*) FROM invoice_taxes').pluck().get(), 'the old key summed each invoice’s two digital rows into one').toBe(2);
     expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([INVOICE_TAXES_MIGRATION]);
     copy.close();
