@@ -117,7 +117,7 @@ describe('[05 v1.0.43 DU-6, DU-32] check bill printed (A-6)', () => {
 function parted(b: DeskBill): DeskBill {
   return {
     ...b,
-    lines: b.lines.flatMap((l) =>
+    lines: b.lines.flatMap((l): DeskBill['lines'] =>
       l.units === 1 ? [{ ...l, part_of: null }] : Array.from({ length: l.units }, (_, i) => ({ ...l, order_item_id: i === 0 ? l.order_item_id : `${l.order_item_id}-p${i + 1}`, units: 1, base_minor: l.base_minor / l.units, part_of: l.order_item_id })),
     ),
   };
