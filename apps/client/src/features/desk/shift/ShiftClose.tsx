@@ -286,7 +286,7 @@ export function ShiftClose(p: ShiftCloseProps) {
     </>
   );
   return (
-    <div className="dk-root dk-root--kiosk">
+    <div className="dk-root dk-root--kiosk" data-shift-state="open">
       <main className="dk-page">
         <div className="dk-main">{main}</div>
         <div className="dk-side">{side}</div>
