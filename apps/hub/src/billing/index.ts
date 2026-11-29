@@ -28,7 +28,9 @@ import { billLineGuard, billMergeGuard } from './lanes/guards.js'; // task 24
 import { registerLineGuard } from '../orders/line-guard.js'; // task 24
 import { registerMergeGuard } from '../tables/merge-guard.js'; // task 24
 // task 14 (§6.8, §3.14): RemoveServiceCharge / ApplyServiceCharge; the module load registers the remove_service_charge apply
-import { closeRetiredServiceChargeRequests, registerServiceCharge } from './commands/service-charge.js';
+import { registerServiceCharge } from './commands/service-charge.js';
+// ⚠️ 05 v1.0.41 DB-6: boot (lib/boot.ts) closes the retired remove_service_charge requests at hub start
+export { closeRetiredServiceChargeRequests } from './commands/service-charge.js';
 // task 20 (§6.14, §3.14): RemoveComp; the module load registers the remove_comp apply
 import { registerRemoveComp } from './commands/remove-comp.js';
 // task 18 (§6.11, §3.14): WaiveBuyerId; the module load registers the close_without_buyer_id apply
@@ -362,8 +364,6 @@ registerFiscalWorkerSeams(fiscalWorkerSeams);
  * Call once per boot; stop before re-boot.
  */
 export function startBillingWorkers(deps: HubDeps, log: FiscalWorkerLog): () => void {
-  // ⚠️ 05 v1.0.41 DB-6: the retired `remove_service_charge` requests close `obsolete` at hub start (1 statement + 01d)
-  closeRetiredServiceChargeRequests(deps.writer, deps.clock.branchNow());
   const s = seams;
   if (s === null) return () => undefined;
   return startFiscalWorker({
