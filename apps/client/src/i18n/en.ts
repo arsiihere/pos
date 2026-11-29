@@ -3179,6 +3179,8 @@ export const en = {
   'audit.action.unpaid_handover_requested': 'Unpaid hand-over asked', // 04 v1.0.9 §3.6 (02b TK-16)
   'audit.action.unpaid_handover_answered': 'Unpaid hand-over answered',
   'audit.action.unpaid_handover_approved': 'Unpaid hand-over approved',
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
+  'audit.action.bill_items_returned': 'Items returned from a paid bill',
   'audit.action.shift_opened': 'Shift opened',
   'audit.action.shift_counted': 'Shift counted',
   'audit.action.shift_count_skipped': 'Shift count skipped',
@@ -3586,6 +3588,14 @@ export const en = {
   'errors.DISCOUNT_PENDING': 'A discount is waiting for approval',
   // ⚠️ 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-11)
   'errors.REMOVE_PAYMENT_PENDING': 'A manager is already asked to remove this payment',
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
+  'errors.RETURN_PENDING': 'A manager is already asked about a return on this bill',
+  'errors.RETURN_UNITS_EXCEEDED': 'Only {units} of this item can be returned',
+  'errors.INVOICE_NOT_RETURNABLE.credited': "This bill was already credited — there is nothing to return",
+  'errors.INVOICE_NOT_RETURNABLE.bill_open': "This bill is not paid yet — change the items on the bill instead",
+  'errors.INVOICE_NOT_RETURNABLE.nothing_left': 'Everything on this bill was already returned',
+  'errors.RETURN_REFUNDED': 'The money for this return was already given back',
+  'errors.RETURN_NOT_FOUND': "This return can't be found — go back to the bill",
   'errors.TENDER_CONFIRM_REQUIRED': 'Cash given is far above the amount — check it',
   'errors.DISCOUNT_APPROVED': 'A discount is already approved on this bill — remove it first to ask again',
   // 05 v1.0.12 R-58: the remove_service_charge approval's re-check (no brief copy; lane text, urdu-todo row added)
@@ -3643,6 +3653,10 @@ export const en = {
   'alert.remove_payment.name': 'Remove payment',
   'alert.remove_payment.card': 'Remove payment · {identifier} · {amount} · {reason}',
   'alert.remove_payment.lock': '{table} · Remove payment · {requester}',
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
+  'alert.return_items.name': 'Return items',
+  'alert.return_items.card': 'Return · {identifier} · give back {amount} · {reason}',
+  'alert.return_items.lock': '{table} · Return items · {requester}',
   'alert.close_without_buyer_id.card': 'Close without buyer details · {identifier} · {amount}',
   'alert.close_without_buyer_id.lock': '{table} · No buyer details · {requester}',
   'alert.fiscal_outbox_stuck.name': 'Fiscal records stuck',
@@ -4090,6 +4104,12 @@ export const en = {
   'billing.report.credit_reason.customer_returned_item': 'Customer returned an item',
   'billing.report.credit_reason.price_error': 'Price error',
   'billing.report.credit_reason.other': 'Other',
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
+  'billing.return_reason.cold': 'Cold',
+  'billing.return_reason.wrong_item': 'Wrong item',
+  'billing.return_reason.quality': 'Quality',
+  'billing.return_reason.late': 'Late',
+  'billing.return_reason.other': 'Other',
   'billing.report.full_refunds': 'Full refunds · {count}',
   'billing.report.payments': 'Payments by mode',
   'billing.report.mode_in': '{mode} · in',

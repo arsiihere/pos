@@ -39,6 +39,8 @@ describe('AUDIT_ACTIONS', () => {
         'cart_check_bill_printed', 'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved',
         // ⚠️ 05 v1.0.41 DB-4, DB-5
         'payment_verified', 'card_settlement_recorded',
+        // 05 v1.0.41 DB-12
+        'bill_items_returned',
       ].sort(),
     );
   });

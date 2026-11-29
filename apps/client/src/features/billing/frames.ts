@@ -25,6 +25,7 @@ const BILL_FRAMES = [
   'FiscalSubmitRejected',
   'BillReopened',
   'BillClosedEmpty',
+  'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
 ] as const;
 
 const TABLE_FRAMES = [

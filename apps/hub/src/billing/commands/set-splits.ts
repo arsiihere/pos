@@ -148,7 +148,7 @@ export const SetSplits = defineCommand({
 
     const lines = billLines(order_ids, byOrder);
     const { billing, rules: atDay } = billingAt(config, head.business_date);
-    const { input: computeBase, closedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
+    const { input: computeBase, closedUnits, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
     const closedNos = new Set(splits.filter((s) => s.state === 'closed').map((s) => s.split_no));
     const openRows = splits.filter((s) => s.state === 'open');
     const paymentsOf = new Map(splits.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
@@ -159,7 +159,8 @@ export const SetSplits = defineCommand({
     if (planned.some((s) => closedNos.has(s.split_no))) throw invalid('split_closed');
     const lineOf = new Map(lines.map((l) => [l.order_item_id, l]));
     if (p.mode === 'items') {
-      const openUnits = new Map(lines.map((l) => [l.order_item_id, Math.max(0, l.live_units - (closedUnits.get(l.order_item_id)?.units ?? 0))]));
+      // ⚠️ 05 v1.0.41 DB-25: returned units are never placed again
+      const openUnits = new Map(lines.map((l) => [l.order_item_id, Math.max(0, l.live_units - (returnedUnits.get(l.order_item_id) ?? 0) - (closedUnits.get(l.order_item_id)?.units ?? 0))]));
       checkItemPlan(lines, openUnits, planned.map((s) => ({ split_no: s.split_no, lines: s.lines ?? [] })));
     }
     if (p.mode === 'amount') {

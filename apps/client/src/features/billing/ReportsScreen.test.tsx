@@ -197,6 +197,19 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
     expect(rows(v, 'Sales')[8]!.className).toContain('rnd');
   });
 
+  it('[05 v1.0.41 DB-31, DB-12] a return\'s credit reads its return reason by its label (Urdu draft too), never the code', async () => {
+    const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 100_000 }, { reason_code: 'wrong_item', count: 1, value_minor: 100_000 }, { reason_code: 'late', count: 1, value_minor: 100_000 }] };
+    const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));
+    expect(rowText(v, 'Sales').slice(10, 14)).toEqual(['Credits · 3−3,000.00', 'Cold · 1−1,000.00', 'Wrong item · 1−1,000.00', 'Late · 1−1,000.00']);
+    v.unmount();
+    m = null;
+    setLanguage('ur');
+    const u = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));
+    const text = [...u.container.querySelectorAll('.b5-rr')].map((r) => r.textContent).join('|');
+    for (const k of ['cold', 'wrong_item', 'late'] as const) expect(text).toContain(ur[`billing.return_reason.${k}`]);
+    expect(text).not.toContain('wrong_item');
+  });
+
   it('Payments by mode (in / back / change given), takings by person; shifts with their state (uncounted: no expected); fiscal; open bills; petty; comps, voids, reopens', async () => {
     const v = await show(setup());
     expect(rowText(v, 'Payments by mode')).toEqual([

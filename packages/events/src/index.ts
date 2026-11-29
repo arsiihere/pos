@@ -156,6 +156,7 @@ export * from './events/bill/InvoiceCredited.v1.js';
 export * from './events/bill/FiscalNumberAssigned.v1.js';
 export * from './events/bill/FiscalSubmitRejected.v1.js';
 export * from './events/bill/BillClosedEmpty.v1.js';
+export * from './events/bill/ItemsReturned.v1.js'; // 05 v1.0.41 DB-12
 export * from './events/shift/ShiftOpened.v1.js';
 export * from './events/shift/ShiftCounted.v1.js';
 export * from './events/shift/ShiftCountSkipped.v1.js';

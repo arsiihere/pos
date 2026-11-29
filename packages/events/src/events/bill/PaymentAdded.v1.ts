@@ -28,6 +28,8 @@ export const PaymentAddedPayload = z
     /** ⚠️ 05 v1.0.41 DB-27: the mode's `tax_rate_bp` when the payment was taken (R29 additive; absent on older
      *  payments = the mode's current rate). */
     tax_rate_bp: RateBp.optional(),
+    /** ⚠️ 05 v1.0.41 DB-12 (R29 additive): an `out` that gives back a return's money (`RecordReturnRefund`); absent = not a refund */
+    return_id: z.string().optional(),
   })
   .strict()
   .refine(
@@ -36,7 +38,8 @@ export const PaymentAddedPayload = z
         ? p.change_minor === null
         : p.payment_class === 'cash' && p.direction === 'in' && p.change_minor === p.tendered_minor - p.amount_minor,
     { message: 'tendered / change only on a cash in; change = tendered − amount', path: ['change_minor'] },
-  );
+  )
+  .refine((p) => p.return_id === undefined || p.direction === 'out', { message: 'return_id only on an out (DB-12)', path: ['return_id'] });
 export type PaymentAddedPayload = z.infer<typeof PaymentAddedPayload>;
 
 export const PaymentAdded = defineEvent({ eventType: 'PaymentAdded', version: 1, payload: PaymentAddedPayload });

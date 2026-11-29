@@ -4,6 +4,7 @@ import {
   COMP_REMOVE_REASONS,
   DISCOUNT_KINDS,
   PETTY_KINDS,
+  RETURN_REASONS,
 } from '@pos/domain';
 import { AlertDetailsBase } from '@pos/events';
 import { z } from 'zod';
@@ -26,6 +27,8 @@ export const BILL_REQUEST_KINDS = [
   'petty_settle',
   // ⚠️ 05 v1.0.40 DG-5 (owner 2026-11-29 DESK-QA, D-2)
   'remove_payment',
+  // ⚠️ 05 v1.0.41 DB-12 (R10, R2-3), 01d v1.3.13 DN-5: a return / refund from a closed bill
+  'return_items',
 ] as const;
 export type BillRequestKind = (typeof BILL_REQUEST_KINDS)[number];
 
@@ -145,6 +148,25 @@ export const RemovePaymentValues = z.object({
 });
 export type RemovePaymentValues = z.infer<typeof RemovePaymentValues>;
 
+/**
+ * ⚠️ 05 v1.0.41 DB-12: `{ invoice_id, bill_id, lines, reason_code, has_note, note_id, credit_minor }` + `return_id` and
+ * `credit_invoice_id`, ULIDs minted at raise (inferred, R-66 precedent: `apply` mints nothing, 01d AD-91). `lines` are
+ * resolved at raise ('all' → every line with units left); `credit_minor` is the credit as computed at raise (the
+ * approve recomputes it).
+ */
+export const ReturnItemsValues = z.object({
+  return_id: Id,
+  credit_invoice_id: Id,
+  invoice_id: Id,
+  bill_id: Id,
+  lines: z.array(z.object({ order_item_id: Id, units: z.number().int().min(1) })).min(1),
+  reason_code: z.enum(RETURN_REASONS),
+  has_note: z.boolean(),
+  note_id: NoteId,
+  credit_minor: z.number().int().min(0),
+});
+export type ReturnItemsValues = z.infer<typeof ReturnItemsValues>;
+
 /** §3.14 / H8-9: the counted shift; `note_id` / `has_note` = CountShift's. */
 export const ShiftVarianceValues = z.object({
   shift_id: Id,
@@ -188,4 +210,5 @@ export interface BillRequestKindTypes {
   shift_variance: { values: ShiftVarianceValues; details: ShiftVarianceDetails };
   petty_settle: { values: PettySettleValues; details: BillRequestDetails };
   remove_payment: { values: RemovePaymentValues; details: BillRequestDetails };
+  return_items: { values: ReturnItemsValues; details: BillRequestDetails };
 }

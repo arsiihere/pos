@@ -61,6 +61,7 @@ const builderNames = [
   'aFiscalNumberAssigned',
   'aFiscalSubmitRejected',
   'aBillClosedEmpty',
+  'anItemsReturned', // 05 v1.0.41 DB-12
   'aShiftOpened',
   'aShiftCounted',
   'aShiftCountSkipped',

@@ -1,0 +1,269 @@
+// 05 v1.0.41 DB-12 (R10, R2-3, REFUND RULE): the return / refund arithmetic from a closed bill's sale invoice. Pure.
+// ONE function recomputes an invoice with returned units removed — `invoiceAfterReturn` — from THAT invoice's frozen
+// inputs only (its recorded tax rows give the profiles, rates and class; its lines their base and discount share; its
+// fiscal snapshot the rounding rule; the bill's service-charge rate), never today's settings (B5, H9-6). Everything
+// else here (the credit part of one return, the remaining live part a reopen credits) is a difference of two results
+// of that one function, so the parts telescope: Σ credits + what is left = the original total.
+// Lane note (DB-2, per-mode rate / pro rata): the rate and class are read in `profilesOf` / `classOf` only.
+import { apportionMinor, computeSplit, spreadLineTaxes, type ComputeSplitLine, type ComputeTaxProfile } from './compute.js';
+import type { PAYMENT_CLASSES, ROUNDING_APPLIES_TO, ROUNDING_METHODS } from './types.js';
+
+type PaymentClass = (typeof PAYMENT_CLASSES)[number];
+
+/** 05 v1.0.41 DB-12: why a return is made (`other` needs a note). */
+export const RETURN_REASONS = ['cold', 'wrong_item', 'quality', 'late', 'other'] as const;
+export type ReturnReason = (typeof RETURN_REASONS)[number];
+
+/** One tax of one line or of the service charge, as the invoice records it (`InvoiceIssued.lines[].taxes`). */
+export interface InvoicePartLineTax {
+  tax_code: string;
+  payment_class: PaymentClass;
+  rate_bp: number;
+  base_minor: number;
+  tax_minor: number;
+}
+
+/** One invoice line (`InvoiceIssued.lines[]`). */
+export interface InvoicePartLine {
+  order_item_id: string;
+  item_id: string | null;
+  name: string;
+  units: number;
+  unit_price_minor: number;
+  base_minor: number;
+  discount_minor: number;
+  tax_profile_id: string | null;
+  fiscal_category: string | null;
+  taxes: InvoicePartLineTax[];
+  part_of?: string;
+}
+
+/** One invoice tax row (`InvoiceIssued.taxes[]`). */
+export interface InvoicePartTax {
+  tax_profile_id: string;
+  tax_code: string;
+  label: string;
+  seq: number;
+  compound: boolean;
+  payment_class: PaymentClass;
+  rate_bp: number;
+  base_minor: number;
+  tax_minor: number;
+  rate_ref: string | null;
+}
+
+/** The money part of an invoice: the whole invoice, what is left of it, or one return's credit. */
+export interface InvoicePart {
+  lines: InvoicePartLine[];
+  service_charge: { amount_minor: number; tax_profile_id: string | null; taxes: InvoicePartLineTax[] } | null;
+  subtotal_minor: number;
+  discount_minor: number;
+  service_charge_minor: number;
+  taxes: InvoicePartTax[];
+  rounding_minor: number;
+  total_minor: number;
+}
+
+/** A sale invoice's frozen inputs (its event / `doc_json`, its fiscal snapshot's rounding, the bill's charge rate). */
+export interface ReturnInvoiceInput extends InvoicePart {
+  business_date: string;
+  prices_include_tax: boolean;
+  /** the invoice's class (`invoices.payment_class`) */
+  payment_class: PaymentClass | 'mixed';
+  rounding: { step_minor: number | null; mode: (typeof ROUNDING_METHODS)[number]; applies_to: (typeof ROUNDING_APPLIES_TO)[number] };
+  currency_exponent: number;
+  /** the bill's service-charge rate (`bills.sc_bp`) — read only when the invoice carries a charge */
+  service_charge_bp: number;
+}
+
+/** Units returned per `order_item_id`. */
+export type ReturnedUnits = ReadonlyMap<string, number>;
+
+const DATE_FLOOR = '0001-01-01';
+
+/** The class the invoice was taxed at: its own, a mixed one at `higher_rate` (cash, §3.6 v1.0). DB-2 adapts here. */
+function classOf(inv: ReturnInvoiceInput): PaymentClass {
+  return inv.payment_class === 'digital' ? 'digital' : 'cash';
+}
+
+/** The tax profiles the invoice was taxed under, rebuilt from its recorded rows (rate per class = the row's rate). */
+function profilesOf(inv: ReturnInvoiceInput, k: PaymentClass): ComputeTaxProfile[] {
+  const byProfile = new Map<string, Map<string, InvoicePartTax>>();
+  for (const row of inv.taxes) {
+    const taxes = byProfile.get(row.tax_profile_id) ?? new Map<string, InvoicePartTax>();
+    const had = taxes.get(row.tax_code);
+    if (had === undefined || (had.payment_class !== k && row.payment_class === k)) taxes.set(row.tax_code, row);
+    byProfile.set(row.tax_profile_id, taxes);
+  }
+  return [...byProfile.entries()].map(([tax_profile_id, taxes]) => ({
+    tax_profile_id,
+    taxes: [...taxes.values()].map((t) => ({
+      seq: t.seq,
+      tax_code: t.tax_code,
+      label: t.label,
+      compound: t.compound,
+      rates: (['cash', 'digital'] as const).map((payment_class) => ({ payment_class, integration_status: 'integrated' as const, effective_from: DATE_FLOOR, rate_bp: t.rate_bp, ref: t.rate_ref })),
+    })),
+  }));
+}
+
+function halfUp(num: bigint, den: bigint): bigint {
+  return (2n * num + den) / (2n * den);
+}
+
+/** `x × left / units`, half up (a line's base or discount share for the units left). */
+function shareOf(x: number, left: number, units: number): number {
+  if (left === units) return x;
+  if (left === 0) return 0;
+  return Number(halfUp(BigInt(x) * BigInt(left), BigInt(units)));
+}
+
+function checkReturned(inv: Pick<ReturnInvoiceInput, 'lines'>, returned: ReturnedUnits): void {
+  for (const [id, r] of returned) {
+    const line = inv.lines.find((l) => l.order_item_id === id);
+    if (line === undefined) throw new Error(`invoiceAfterReturn: ${id} is not on the invoice`);
+    if (!Number.isSafeInteger(r) || r < 0 || r > line.units) throw new Error(`invoiceAfterReturn: ${r} units of ${id} (of ${line.units})`);
+  }
+}
+
+/**
+ * DB-12: the invoice with `returned` units removed, recomputed from its frozen inputs — each line's base and discount
+ * share kept for the units left (half up), the same profiles, rates, class, price mode, service-charge rate and
+ * rounding rule (the split rounded alone, §3.5 (7)). No unit returned → the invoice as recorded (nothing recomputed).
+ * Throws on a line not on the invoice or more units than it has.
+ */
+export function invoiceAfterReturn(inv: ReturnInvoiceInput, returned: ReturnedUnits): InvoicePart {
+  checkReturned(inv, returned);
+  if ([...returned.values()].every((r) => r === 0)) {
+    const { lines, service_charge, subtotal_minor, discount_minor, service_charge_minor, taxes, rounding_minor, total_minor } = inv;
+    return { lines, service_charge, subtotal_minor, discount_minor, service_charge_minor, taxes, rounding_minor, total_minor };
+  }
+  const k = classOf(inv);
+  const left: InvoicePartLine[] = [];
+  for (const l of inv.lines) {
+    const units = l.units - (returned.get(l.order_item_id) ?? 0);
+    if (units <= 0) continue;
+    const base_minor = shareOf(l.base_minor, units, l.units);
+    const discount_minor = Math.min(base_minor, shareOf(l.discount_minor, units, l.units));
+    left.push({ ...l, units, base_minor, discount_minor, taxes: [] });
+  }
+  const computeLines: ComputeSplitLine[] = left.map((l) => ({
+    order_item_id: l.order_item_id,
+    line_kind: 'item',
+    units: l.units,
+    unit_price_minor: l.unit_price_minor,
+    base_minor: l.base_minor,
+    discount_minor: l.discount_minor,
+    tax_profile_id: l.tax_profile_id,
+  }));
+  const sc = inv.service_charge === null ? null : { rate_bp: inv.service_charge_bp, removed: false, tax_profile_id: inv.service_charge.tax_profile_id };
+  const input = {
+    split_no: 1,
+    business_date: inv.business_date,
+    rules: {
+      tax_enabled: inv.taxes.length > 0,
+      prices_include_tax: inv.prices_include_tax,
+      rounding: { ...inv.rounding },
+      mixed_class_rule: 'higher_rate' as const,
+      integration_status: 'integrated' as const,
+      currency_exponent: inv.currency_exponent,
+    },
+    tax_profiles: profilesOf(inv, k),
+    lines: computeLines,
+    service_charge: sc,
+    payments: [{ split_no: 1, payment_class: k, direction: 'in' as const, amount_minor: 1 }],
+  };
+  const totals = computeSplit(input).totals[k];
+  const spread = spreadLineTaxes(input);
+  spread.lines.forEach((s, i) => {
+    (left[i] as InvoicePartLine).taxes = s.taxes;
+  });
+  return {
+    lines: left,
+    service_charge: spread.service_charge,
+    subtotal_minor: totals.subtotal_minor,
+    discount_minor: totals.discount_minor,
+    service_charge_minor: totals.service_charge_minor,
+    taxes: totals.taxes.map((t) => ({
+      tax_profile_id: t.tax_profile_id,
+      tax_code: t.tax_code,
+      label: t.label,
+      seq: t.seq,
+      compound: t.compound,
+      payment_class: t.payment_class,
+      rate_bp: t.rate_bp,
+      base_minor: t.base_minor,
+      tax_minor: t.tax_minor,
+      rate_ref: t.rate_ref,
+    })),
+    rounding_minor: totals.rounding_minor,
+    total_minor: totals.total_minor,
+  };
+}
+
+const minus0 = (a: number, b: number): number => Math.max(0, a - b);
+
+function taxDiff(before: readonly InvoicePartLineTax[], after: readonly InvoicePartLineTax[]): InvoicePartLineTax[] {
+  return before.map((t) => {
+    const a = after.find((x) => x.tax_code === t.tax_code && x.payment_class === t.payment_class);
+    return { ...t, base_minor: t.base_minor - (a?.base_minor ?? 0), tax_minor: minus0(t.tax_minor, a?.tax_minor ?? 0) };
+  });
+}
+
+/**
+ * DB-12: one return's credit part — what is left after the `prior` returns minus what is left after `prior` + `now`:
+ * the returned lines (their `now` units; base, discount share and taxes as differences), the charge's part, the tax
+ * rows' parts and `total_minor` = T(before) − T(after) (the credit). Pure.
+ */
+export function returnedPart(inv: ReturnInvoiceInput, prior: ReturnedUnits, now: ReturnedUnits): InvoicePart {
+  const both = new Map(prior);
+  for (const [id, r] of now) both.set(id, (both.get(id) ?? 0) + r);
+  const before = invoiceAfterReturn(inv, prior);
+  const after = invoiceAfterReturn(inv, both);
+  const lines: InvoicePartLine[] = [];
+  for (const b of before.lines) {
+    const r = now.get(b.order_item_id) ?? 0;
+    if (r === 0) continue;
+    const a = after.lines.find((l) => l.order_item_id === b.order_item_id);
+    lines.push({
+      ...b,
+      units: r,
+      base_minor: b.base_minor - (a?.base_minor ?? 0),
+      discount_minor: minus0(b.discount_minor, a?.discount_minor ?? 0),
+      taxes: taxDiff(b.taxes, a?.taxes ?? []),
+    });
+  }
+  const scAmount = (before.service_charge?.amount_minor ?? 0) - (after.service_charge?.amount_minor ?? 0);
+  const service_charge =
+    before.service_charge === null || scAmount <= 0
+      ? null
+      : { amount_minor: scAmount, tax_profile_id: before.service_charge.tax_profile_id, taxes: taxDiff(before.service_charge.taxes, after.service_charge?.taxes ?? []) };
+  const taxes = before.taxes.map((t) => {
+    const a = after.taxes.find((x) => x.tax_profile_id === t.tax_profile_id && x.tax_code === t.tax_code && x.payment_class === t.payment_class);
+    return { ...t, base_minor: t.base_minor - (a?.base_minor ?? 0), tax_minor: minus0(t.tax_minor, a?.tax_minor ?? 0) };
+  });
+  return {
+    lines,
+    service_charge,
+    subtotal_minor: minus0(before.subtotal_minor, after.subtotal_minor),
+    discount_minor: minus0(before.discount_minor, after.discount_minor),
+    service_charge_minor: minus0(before.service_charge_minor, after.service_charge_minor),
+    taxes,
+    rounding_minor: before.rounding_minor - after.rounding_minor,
+    total_minor: minus0(before.total_minor, after.total_minor),
+  };
+}
+
+/**
+ * DB-12 REFUND RULE: the credit apportioned over the invoice's net payments by mode (`apportionMinor`, ties to the
+ * earlier mode); a mode whose net is ≤ 0 takes nothing; parts of 0 are left out. A cash bill → all cash; card /
+ * wallet → the same mode.
+ */
+export function refundsByMode(credit_minor: number, payments: ReadonlyArray<{ mode_id: string; direction: 'in' | 'out'; amount_minor: number }>): Array<{ mode_id: string; amount_minor: number }> {
+  const net = new Map<string, number>();
+  for (const p of payments) net.set(p.mode_id, (net.get(p.mode_id) ?? 0) + (p.direction === 'in' ? p.amount_minor : -p.amount_minor));
+  const modes = [...net.entries()].filter(([, n]) => n > 0);
+  if (modes.length === 0 || credit_minor <= 0) return [];
+  const shares = apportionMinor(credit_minor, modes.map(([, n]) => n));
+  return modes.map(([mode_id], i) => ({ mode_id, amount_minor: shares[i] as number })).filter((r) => r.amount_minor > 0);
+}

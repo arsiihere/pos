@@ -69,6 +69,8 @@ function someOrders(hub: TestHub): { pickup: string; plain: string; pickupAt: nu
 /** Back to a pre-0029 hub: the columns and indexes gone, 0029 not applied. */
 function toPre0029(db: Database.Database): void {
   undoInvoiceTaxes0033(db); // ⚠️ 05 v1.0.41 DB-26: 0033 runs after it (undone first)
+  // ⚠️ 05 v1.0.41 DB-12: 0031 runs after it
+  db.exec('DROP TABLE IF EXISTS bill_return_lines; DROP TABLE IF EXISTS bill_returns; ALTER TABLE bill_payments DROP COLUMN return_id');
   dropBillingDesk0030(db); // ⚠️ 05 v1.0.41 DB-23: 0030 runs after it
   db.exec(NEW_INDEXES.map((i) => `DROP INDEX ${i};`).join(' '));
   for (const c of NEW_ORDER_COLUMNS) db.exec(`ALTER TABLE orders DROP COLUMN ${c}`);

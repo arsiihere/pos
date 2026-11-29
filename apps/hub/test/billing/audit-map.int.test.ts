@@ -122,6 +122,8 @@ const RAISE: Record<BillRequestKind, Pick<RaiseInput, 'subject' | 'values' | 'de
   petty_settle: { subject: { stream_type: 'shift', stream_id: 'SH1' }, values: { entry_id: 'E1', shift_id: 'SH1', spent_minor: 490_000, returned_minor: 0, has_note: false, note_id: null }, details: { amount: 490_000, reason: 'settle' }, dedupe_key: 'petty_settle:E1' },
   // ⚠️ 05 v1.0.40 DG-5
   remove_payment: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { payment_id: 'P1', bill_id: 'B1', split_no: 1, reason_code: 'wrong_mode', has_note: false }, details: { amount: 30_000, reason: 'wrong_mode', identifier: 'T4' }, dedupe_key: 'remove_payment:P1' },
+  // ⚠️ 05 v1.0.41 DB-12
+  return_items: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { return_id: 'R1', credit_invoice_id: 'C1', invoice_id: 'I1', bill_id: 'B1', lines: [{ order_item_id: 'L1', units: 1 }], reason_code: 'cold', has_note: false, note_id: null, credit_minor: 168_200 }, details: { amount: 168_200, reason: 'cold', identifier: 'T7' }, dedupe_key: 'return_items:I1' },
 };
 
 const APPROVAL_GRANT: Partial<Record<BillRequestKind, string>> = {

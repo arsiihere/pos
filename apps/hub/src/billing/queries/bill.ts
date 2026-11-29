@@ -60,7 +60,7 @@ export interface BillBlock {
 }
 
 /** §3.14: the 05 request kinds whose subject is the bill (open_requests, rule 4). */
-export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment
+export const BILL_REQUEST_KINDS = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'remove_payment', 'return_items'] as const; // ⚠️ 05 v1.0.40 DG-5: + remove_payment; ⚠️ v1.0.41 DB-12: + return_items
 
 export interface BillViewPayment {
   payment_id: string;
@@ -132,7 +132,12 @@ export interface BillView {
     /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): Σ the units closed splits invoiced of this line (any mode: an equal / amount close
      *  invoices a share of every unit), so live − closed_units is what an item plan may still place (§3.8) */
     closed_units: number;
+    /** ⚠️ 05 v1.0.41 DB-12, DB-25: units returned from the bill's invoices — they stay returned (struck, base 0, never
+     *  billable or voidable), also on a reopened bill (a reopen never brings them back) */
+    returned_units: number;
   }>;
+  /** ⚠️ 05 v1.0.41 DB-12: the returns of a CLOSED bill, oldest first (else []) */
+  returns: BillViewReturn[];
   service_charge: { rate_bp: number; removed: boolean };
   discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
   splits: BillViewSplit[];
@@ -150,7 +155,35 @@ export interface BillView {
   as_of_seq: number;
 }
 
+/** ⚠️ 05 v1.0.41 DB-12: one return of a closed bill (`refunded` once RecordReturnRefund wrote its payments). */
+export interface BillViewReturn {
+  return_id: string;
+  credit_invoice_ref: string;
+  credit_minor: number;
+  refunds: Array<{ mode_id: string; amount_minor: number }>;
+  refunded: boolean;
+  at: number;
+}
+
 // ------------------------------------------------------------------------------------------------ reads
+
+// ⚠️ 05 v1.0.41 DB-12: a closed bill's returns with their credit's ref. 1 statement. (The returned units per line come
+// with SPLITS_OF_BILL's `returned_json`, DB-25.)
+const RETURNS_OF_BILL = `
+SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at
+FROM bill_returns r
+JOIN invoices c ON c.invoice_id = r.credit_invoice_id
+WHERE r.bill_id = ?
+ORDER BY r.returned_at, r.return_id`;
+
+interface ReturnRow {
+  return_id: string;
+  credit_invoice_ref: string;
+  credit_minor: number;
+  refunds_json: string;
+  refunded_at: number | null;
+  returned_at: number;
+}
 
 export interface BillOrder {
   order_id: string;
@@ -184,6 +217,21 @@ export function ordersOfBillParams(head: BillHead): { bill_id: string | null; ow
 }
 
 /**
+ * ⚠️ 05 v1.0.41 DB-25: every unit returned from bill `billIdExpr`'s invoices, `[{ order_item_id, units }]` (one row per
+ * return line; `returnedUnitsOf` sums them). The same for every split row of a bill. A subquery column, so no read of
+ * its own.
+ */
+export const RETURNED_JSON = (billIdExpr: string): string => `(SELECT json_group_array(json_object('order_item_id', rl.order_item_id, 'units', rl.units))
+     FROM bill_returns rr JOIN bill_return_lines rl ON rl.return_id = rr.return_id WHERE rr.bill_id = ${billIdExpr})`;
+
+/** ⚠️ 05 v1.0.41 DB-12, DB-25: Σ returned units per line from a `json_group_array` of `{ order_item_id, units }`. */
+export function returnedUnitsOf(json: string | null | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of JSON.parse(json ?? '[]') as Array<{ order_item_id: string; units: number }>) out.set(r.order_item_id, (out.get(r.order_item_id) ?? 0) + r.units);
+  return out;
+}
+
+/**
  * The bill's splits with their live payments (reference from the hub-only payment_references), item-plan rows (by
  * order_item_id), closed units and — for a closed split — its current sale invoice with the fiscal row's state:
  * 1 statement whatever the counts. Shared by the bill view and the bill commands (task 12 plan fix: one reading).
@@ -202,6 +250,7 @@ SELECT s.split_no, s.state, s.plan_json, s.invoice_id,
            ORDER BY order_item_id) l) AS plan_lines_json,
   (SELECT json_group_array(json_object('order_item_id', c.order_item_id, 'units', c.units, 'share_minor', c.share_minor))
      FROM closed_split_units c WHERE c.bill_id = s.bill_id AND c.split_no = s.split_no) AS closed_json,
+  ${RETURNED_JSON('s.bill_id')} AS returned_json,
   i.invoice_ref, i.subtotal_minor AS inv_subtotal_minor, i.discount_minor AS inv_discount_minor,
   i.service_charge_minor AS inv_service_charge_minor, i.rounding_minor AS inv_rounding_minor, i.total_minor AS inv_total_minor,
   i.fiscal_number, i.doc_json, f.state AS fiscal_state
@@ -224,6 +273,8 @@ export interface SplitRow {
   payments_json: string;
   plan_lines_json: string;
   closed_json: string;
+  /** ⚠️ 05 v1.0.41 DB-25: the bill's returned units (RETURNED_JSON), the same on every row */
+  returned_json: string;
   invoice_ref: string | null;
   inv_subtotal_minor: number | null;
   inv_discount_minor: number | null;
@@ -244,6 +295,7 @@ export const ONE_OPEN_SPLIT: SplitRow = {
   payments_json: '[]',
   plan_lines_json: '[]',
   closed_json: '[]',
+  returned_json: '[]',
   invoice_ref: null,
   inv_subtotal_minor: null,
   inv_discount_minor: null,
@@ -372,18 +424,35 @@ export interface OpenLineInput {
 }
 
 /**
+ * ⚠️ 05 v1.0.41 DB-25: a line with `returned` of its live units returned — the units and base still billable (base for
+ * the units left, `base × left / live` half up, as the return's recompute shares a line; all returned → base 0). Pure.
+ */
+export function unreturned(live_units: number, base_minor: number, returned: number): { units: number; base_minor: number } {
+  if (returned <= 0) return { units: live_units, base_minor };
+  const units = Math.max(0, live_units - returned);
+  if (units === 0 || live_units <= 0) return { units: 0, base_minor: 0 };
+  return { units, base_minor: Number((2n * BigInt(base_minor) * BigInt(units) + BigInt(live_units)) / (2n * BigInt(live_units))) };
+}
+
+/**
  * The compute lines of a bill's open part (H2-2), shared by the bill view and open-bills (H6-18: same lines, same
  * order, so the same discount spread): per line, units − its closed units and base − its closed shares, each clamped
  * at 0; a line with no live unit, or nothing left open, is left out. `unit_price_minor` from LineView (G-14; null
- * while a weight is pending → 0). Pure.
+ * while a weight is pending → 0). ⚠️ 05 v1.0.41 DB-25: `returned` units are taken off first (`unreturned`) — a reopen
+ * never brings them back. Pure.
  */
-export function openComputeLines(lines: readonly OpenLineInput[], closed: ReadonlyMap<string, { units: number; share: number }>): ComputeLine[] {
+export function openComputeLines(
+  lines: readonly OpenLineInput[],
+  closed: ReadonlyMap<string, { units: number; share: number }>,
+  returned: ReadonlyMap<string, number> = new Map(),
+): ComputeLine[] {
   const out: ComputeLine[] = [];
   for (const l of lines) {
     if (l.live_units <= 0) continue;
     const c = closed.get(l.order_item_id) ?? { units: 0, share: 0 };
-    const units = Math.max(0, l.live_units - c.units);
-    const base = Math.max(0, l.base_minor - c.share);
+    const r = unreturned(l.live_units, l.base_minor, returned.get(l.order_item_id) ?? 0);
+    const units = Math.max(0, r.units - c.units);
+    const base = Math.max(0, r.base_minor - c.share);
     if (units === 0 && base === 0) continue;
     out.push({ order_item_id: l.order_item_id, line_kind: l.line_kind, units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: base, tax_profile_id: l.tax_profile_id });
   }
@@ -425,6 +494,8 @@ export interface BillComputeBase {
   input: Omit<ComputeBillInput, 'plan' | 'payments'>;
   refundOf: Map<string, number>;
   closedUnits: Map<string, { units: number; share: number }>;
+  /** ⚠️ 05 v1.0.41 DB-25: the bill's returned units per line (SPLITS_OF_BILL's `returned_json`) */
+  returnedUnits: Map<string, number>;
   /** Σ the closed splits' current invoices' discount */
   closedDiscount: number;
 }
@@ -442,10 +513,13 @@ export function billComputeBase(o: {
   lines: readonly LineView[];
   voids: ReadonlyMap<string, readonly PendingVoid[]>;
   splits: readonly SplitRow[];
+  /** ⚠️ 05 v1.0.41 DB-25: the returned units when `splits` does not carry them (a caller without SPLITS_OF_BILL) */
+  returned?: Map<string, number>;
 }): BillComputeBase {
   const { head, billing } = o;
   const refundOf = refundsOf(o.voids);
   const closedUnits = closedUnitsOf(o.splits);
+  const returnedUnits = o.returned ?? returnedUnitsOf(o.splits[0]?.returned_json);
   const closedDiscount = o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_discount_minor ?? 0) : 0), 0);
   const discount: ComputeDiscount | null =
     head.discount === null
@@ -460,6 +534,7 @@ export function billComputeBase(o: {
   return {
     refundOf,
     closedUnits,
+    returnedUnits,
     closedDiscount,
     input: {
       business_date: head.business_date,
@@ -468,6 +543,7 @@ export function billComputeBase(o: {
       lines: openComputeLines(
         o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l, refundOf.get(l.order_item_id) ?? 0), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor })),
         closedUnits,
+        returnedUnits,
       ),
       discount,
       service_charge: { rate_bp: sc.rate_bp, removed: sc.removed, tax_profile_id: billing.settings.service_charge_tax_profile_id },
@@ -578,7 +654,7 @@ export interface BillViewCtx {
   now: number;
 }
 
-/** §6.1: the bill view of `ref`, ≤ 9 statements. */
+/** §6.1: the bill view of `ref`, ≤ 9 statements (⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns). */
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
   requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
@@ -600,12 +676,22 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const open = head.bill_id === null ? [] : alerts.listOpen(db, { subject: { stream_type: 'bill', stream_id: head.bill_id } }); // 6
   const jobs = db.prepare(PRINT_JOBS).all({ bill_id: head.bill_id, ref_id: head.seating_id ?? head.bill_key }) as Array<{ job_id: string; doc_kind: string }>; // 7
   const jobStatus = documentJobsStatus(db, jobs.map((j) => j.job_id)); // 8
+  // ⚠️ 05 v1.0.41 DB-12: a CLOSED bill's returns (+1)
+  const returnRows = head.bill_id !== null && head.state === 'closed' ? (db.prepare(RETURNS_OF_BILL).all(head.bill_id) as ReturnRow[]) : []; // 9
+  const returns: BillViewReturn[] = returnRows.map((r) => ({
+    return_id: r.return_id,
+    credit_invoice_ref: r.credit_invoice_ref,
+    credit_minor: r.credit_minor,
+    refunds: JSON.parse(r.refunds_json) as BillViewReturn['refunds'],
+    refunded: r.refunded_at !== null,
+    at: r.returned_at,
+  }));
 
   const { billing, rules: atDay } = billingAt(config, head.business_date);
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
-  const { refundOf, closedDiscount, closedUnits } = base;
+  const { refundOf, closedDiscount, closedUnits, returnedUnits } = base;
   const rules = base.input.rules;
 
   // pending voids: a tag on every touched line (§3.1, #4)
@@ -677,7 +763,8 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       name: l.name,
       options: l.options,
       units: l.live_units,
-      base_minor: lineBase(l, refundOf.get(l.order_item_id) ?? 0),
+      // ⚠️ 05 v1.0.41 DB-25: the base of the units not returned (a returned unit is struck, base 0)
+      base_minor: unreturned(l.live_units, lineBase(l, refundOf.get(l.order_item_id) ?? 0), returnedUnits.get(l.order_item_id) ?? 0).base_minor,
       tax_profile_id: l.tax_profile_id,
       tags: [
         ...(l.comped_units > 0 ? (['comp'] as const) : []),
@@ -688,7 +775,9 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,
       closed_units: closedUnits.get(l.order_item_id)?.units ?? 0,
+      returned_units: returnedUnits.get(l.order_item_id) ?? 0,
     })),
+    returns,
     service_charge: sc,
     discount:
       head.discount === null

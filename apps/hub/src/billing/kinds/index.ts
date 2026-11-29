@@ -14,6 +14,7 @@ import {
   RemovePaymentValues,
   RemoveServiceChargeValues,
   ReopenBillValues,
+  ReturnItemsValues,
   ShiftVarianceDetails,
   ShiftVarianceValues,
   type BillRequestKind,
@@ -35,7 +36,7 @@ function requestKind<K extends BillRequestKind>(def: {
   kind: K;
   subject: 'bill' | 'order' | 'shift';
   right: AlertRight;
-  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues;
+  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues | typeof ReturnItemsValues;
   details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
@@ -92,6 +93,12 @@ export const SHIFT_VARIANCE = requestKind({ kind: 'shift_variance', subject: 'sh
 
 /** ⚠️ 05 v1.0.40 DG-5 (D-2): `RemovePayment` beyond the undo; holders of close-shift-for-others; dedupe `remove_payment:<payment_id>`. */
 export const REMOVE_PAYMENT = requestKind({ kind: 'remove_payment', subject: 'bill', right: holders, values_schema: RemovePaymentValues, details_schema: BillRequestDetails });
+
+/**
+ * ⚠️ 05 v1.0.41 DB-12, 01d v1.3.13 DN-5: `ReturnFromInvoice` always asks; holders of `reopen-bill` (never the
+ * requester), answered on the manager's own device; dedupe `return_items:<invoice_id>`.
+ */
+export const RETURN_ITEMS = requestKind({ kind: 'return_items', subject: 'bill', right: { mode: 'holders', permission: 'reopen-bill' }, values_schema: ReturnItemsValues, details_schema: BillRequestDetails, answer_elsewhere: true });
 
 /**
  * §3.15, H1-18, row D-1: the action alert to the managers while a fiscal outbox row is stuck; raised and re-raised by

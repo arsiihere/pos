@@ -15,6 +15,12 @@ export const InvoiceCreditedPayload = z
     ref_invoice_id: z.string(),
     ref_invoice_ref: z.string().min(1),
     alert_id: z.string().nullable(),
+    /**
+     * ⚠️ 05 v1.0.41 DB-12 (R29 additive): a return's partial credit — `lines` are then only the returned units (each
+     * with its base, discount share and taxes), the tax rows and `total_minor` that part's, and the original stays a
+     * live sale invoice; absent = the full original credited (a reopen), as before.
+     */
+    return_id: z.string().optional(),
   })
   .strict()
   .refine(buyerFlagsConsistent, buyerFlagsMessage()) satisfies z.ZodType<FiscalCreditInvoiceFields>;

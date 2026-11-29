@@ -31,7 +31,7 @@ import { pendingVoids } from '../../voids/exports.js';
 import { hubBilling } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { DiscountRequestDetails, DiscountValues } from '../kinds/values.js';
-import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, toTotals, type Totals } from '../queries/bill.js';
+import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, RETURNED_JSON, returnedUnitsOf, toTotals, type Totals } from '../queries/bill.js';
 import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
@@ -138,12 +138,15 @@ function priceOf(ctx: CommandCtx, head: BillHead, created: boolean, d: { kind: '
   const voids = pendingVoids(db, order_ids); // 1
   const { billing, rules } = billingAt(config, head.business_date);
   const withDiscount: BillHead = { ...head, discount: { kind: d.kind, value: d.value, reason_code: '', alert_id: null, frozen_minor: null } };
+  // ⚠️ 05 v1.0.41 DB-25: a reopened bill's returned units stay out of the discounted amount (+1 for a reopened bill only:
+  // a return needs a CLOSED bill, so a bill never reopened has none)
+  const returned = !created && head.bill_id !== null && head.reopen_count > 0 ? returnedUnitsOf(db.prepare(`SELECT ${RETURNED_JSON('?')}`).pluck().get(head.bill_id) as string) : new Map<string, number>();
   const lines = billLines(order_ids, byOrder);
   const plan = { mode: 'none' as const, split_no: ONE_OPEN_SPLIT.split_no };
-  const { input } = billComputeBase({ head: withDiscount, billing, rules, lines, voids, splits: [ONE_OPEN_SPLIT] });
+  const { input } = billComputeBase({ head: withDiscount, billing, rules, lines, voids, splits: [ONE_OPEN_SPLIT], returned });
   const result = computeBill({ ...input, plan, payments: [] });
   // ⚠️ 05 v1.0.41 DB-7: the same bill without a discount (pure, 0 statements)
-  const before = computeBill({ ...billComputeBase({ head: { ...head, discount: null }, billing, rules, lines, voids, splits: [ONE_OPEN_SPLIT] }).input, plan, payments: [] });
+  const before = computeBill({ ...billComputeBase({ head: { ...head, discount: null }, billing, rules, lines, voids, splits: [ONE_OPEN_SPLIT], returned }).input, plan, payments: [] });
   // the compute caps its spread at S; an amount above it is caught here by comparing the asked value
   const s = BigInt(result.totals_default.subtotal_minor);
   const amount = d.kind === 'amount' ? BigInt(d.value) : BigInt(result.discount_minor);

@@ -1,4 +1,4 @@
-import type { AfterPrintAct, MoneyFlag, ReportDocInput } from '@pos/domain';
+import type { AfterPrintAct, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -114,6 +114,19 @@ export interface BillViewLine {
   /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): units closed splits invoiced of this line, any mode; absent (an older hub) = read the
    *  closed item plans */
   closed_units?: number;
+  /** ⚠️ 05 v1.0.41 §6.1 (DB-12): units returned from the bill's live sale invoices (a CLOSED bill); absent (an older hub) = 0 */
+  returned_units?: number;
+}
+
+/** ⚠️ 05 v1.0.41 §6.1 (DB-12): one return of a CLOSED bill; `refunded` once RecordReturnRefund gave the money back. */
+export interface BillViewReturn {
+  return_id: string;
+  credit_invoice_ref: string;
+  credit_minor: number;
+  /** the credit by the invoice's payment modes: what RecordReturnRefund pays out, one payment per mode */
+  refunds: Array<{ mode_id: string; amount_minor: number }>;
+  refunded: boolean;
+  at: number;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -147,6 +160,8 @@ export interface BillView {
   reopen_count: number;
   check_printed_at: number | null;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
+  /** ⚠️ 05 v1.0.41 §6.1 (DB-12): a CLOSED bill's returns, oldest first; absent (an older hub) = none */
+  returns?: BillViewReturn[];
 }
 
 /** §6.1 pinned block reasons in §3.3 rule order (R-29). */
@@ -411,6 +426,33 @@ export interface CloseBusinessDayResult {
   closed_at: number | null;
   changed: boolean;
   reason?: 'not_open' | 'opened_recently';
+}
+
+/** ⚠️ 05 v1.0.41 §6.13b (DB-12): units of a sale invoice, or 'all' (everything left); `other` needs a note. */
+export interface ReturnFromInvoicePayload {
+  invoice_id: string;
+  lines: Array<{ order_item_id: string; units: number }> | 'all';
+  reason_code: ReturnReason;
+  note?: string;
+}
+
+/** ⚠️ 05 v1.0.41 §6.13b (DB-12): always a manager request (`return_items`); the credit as computed when asked. */
+export interface ReturnFromInvoiceResult {
+  pending: { alert_id: string };
+  return_id: string;
+  credit_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 §6.13c (DB-12): a reference per non-cash refund mode (card: the 6-character approval code, DB-3). */
+export interface RecordReturnRefundPayload {
+  return_id: string;
+  refs?: Array<{ mode_id: string; reference: string }>;
+}
+
+/** ⚠️ 05 v1.0.41 §6.13c (DB-12): one payment out per refund mode, from the caller's own shift. */
+export interface RecordReturnRefundResult {
+  return_id: string;
+  payments: Array<{ payment_id: string; mode_id: string; amount_minor: number }>;
 }
 
 /** §6.13 ReopenBill result: the mode the hub decided (§3.10) and the credit notes it issued, or the request raised. */

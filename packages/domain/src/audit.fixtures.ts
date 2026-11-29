@@ -17,6 +17,8 @@ export const FROM_05 = [
   'cart_check_bill_printed', 'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved',
   // ⚠️ 05 v1.0.41 DB-4, DB-5: billing's registerAuditAction (PaymentVerified, CardSettlementRecorded)
   'payment_verified', 'card_settlement_recorded',
+  // 05 v1.0.41 DB-12: mapped through billing's registerAuditAction
+  'bill_items_returned',
 ];
 
 export const ENV_ACTOR = 'st-env';

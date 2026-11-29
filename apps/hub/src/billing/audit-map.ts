@@ -176,6 +176,8 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
       change_minor: num(e.payload, 'change_minor'),
       shift_id: str(e.payload, 'shift_id'),
       taken_by_staff_id: str(e.payload, 'taken_by_staff_id'),
+      // ⚠️ 05 v1.0.41 DB-12: a return's refund (a money-trail row); absent = not a refund (older rows unchanged)
+      ...(str(e.payload, 'return_id') === null ? {} : { return_id: str(e.payload, 'return_id') }),
     },
   }),
 
@@ -238,6 +240,27 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
       ref_invoice_ref: str(e.payload, 'ref_invoice_ref'),
       payment_class: str(e.payload, 'payment_class'),
       alert_id: str(e.payload, 'alert_id'),
+      // ⚠️ 05 v1.0.41 DB-12: a return's partial credit; absent = a reopen's full credit (older rows unchanged)
+      ...(str(e.payload, 'return_id') === null ? {} : { return_id: str(e.payload, 'return_id') }),
+    },
+  }),
+
+  // ⚠️ 05 v1.0.41 DB-12: the approved return (requester and approver from the event); units, credit and refunds by mode
+  ItemsReturned: (e) => ({
+    action: 'bill_items_returned',
+    ...bill(e),
+    ...approved(e),
+    reason: str(e.payload, 'reason_code'),
+    amount_minor: num(e.payload, 'credit_minor'),
+    detail: {
+      return_id: str(e.payload, 'return_id'),
+      invoice_id: str(e.payload, 'invoice_id'),
+      credit_invoice_id: str(e.payload, 'credit_invoice_id'),
+      lines: Array.isArray(e.payload['lines']) ? e.payload['lines'] : [],
+      refunds: Array.isArray(e.payload['refunds']) ? e.payload['refunds'] : [],
+      alert_id: str(e.payload, 'alert_id'),
+      has_note: str(e.payload, 'note_id') !== null,
+      note_id: str(e.payload, 'note_id'),
     },
   }),
 

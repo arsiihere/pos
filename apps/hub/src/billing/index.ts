@@ -43,6 +43,8 @@ import { registerPettyCash } from './commands/petty-cash.js';
 import { registerShiftClose } from './commands/shift-close.js';
 // task 19 (§6.13, §3.10): ReopenBill and the order-cancelled hook; the module load registers the reopen_bill apply
 import { registerReopenBill } from './commands/reopen-bill.js';
+// ⚠️ 05 v1.0.41 DB-12: ReturnFromInvoice / RecordReturnRefund; the module load registers the return_items apply
+import { registerReturnItems } from './commands/return-items.js';
 // task 25 (§6.24, §6.25, B25): CarryOverOrders and 05's day-close guard (after 04's)
 import { registerCarryOverOrders } from './commands/carry-over.js';
 import { registerDayCloseAppender, registerDayCloseGuard } from '../commands/close-business-day.js';
@@ -127,6 +129,8 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerLineGuard(billLineGuard);
   // task 19 (§6.13, §3.10, row Q-7)
   registerReopenBill(app);
+  // ⚠️ 05 v1.0.41 DB-12 (R10, R2-3): returns / refunds from a closed bill
+  registerReturnItems(app);
   // task 26b (§6.26): the X and Z queries (the ZReportIssued print fold is in print/folds.ts)
   registerReportQueries(app);
   registerMoneyFlagsQuery(app); // ⚠️ 05 v1.0.41 DB-15
@@ -181,6 +185,7 @@ export const BILL_STREAM: readonly string[] = [
   'FiscalSubmitRejected',
   'BillClosedEmpty',
   'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4
+  'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
 ];
 
 /** §6.29: the `shift`-stream events (@pos/events/src/events/shift/). */

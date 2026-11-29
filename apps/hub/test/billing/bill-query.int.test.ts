@@ -560,7 +560,8 @@ describe('[05 §6.1] GET /queries/bill', () => {
     expect(v40.splits[0].invoice?.invoice_id).toBe(forty.invoice_id);
     expect(v40.splits[0].payments.every((x) => x.taken_by_staff_id === STAFF.cashier)).toBe(true);
     const at40 = await handlerStatements(cashier, 'bill', { bill_id: forty.bill_id });
-    expect(at1).toBe(5); // as before R-90: a closed bill with no print job (documentJobsStatus reads nothing); both fields ride the splits statement
+    // ⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns (lines[].returned_units, returns[]); was 5
+    expect(at1).toBe(6); // as before R-90: a closed bill with no print job (documentJobsStatus reads nothing); both fields ride the splits statement
     expect(at40).toBe(at1);
   });
 

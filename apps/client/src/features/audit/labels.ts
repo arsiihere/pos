@@ -92,6 +92,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   unpaid_handover_requested: { group: 'bills_payments', tone: 'brand', icon: 'hourglass' },
   unpaid_handover_answered: { group: 'bills_payments', tone: 'info', icon: 'shield' },
   unpaid_handover_approved: { group: 'bills_payments', tone: 'warn', icon: 'check' },
+  bill_items_returned: { group: 'bills_payments', tone: 'danger', icon: 'undo' }, // 05 v1.0.41 DB-12
   // Shifts and cash (05 row V-3, R-28)
   shift_opened: { group: 'shifts_cash', tone: 'ok', icon: 'clock' },
   shift_counted: { group: 'shifts_cash', tone: 'info', icon: 'check' },

@@ -70,6 +70,7 @@ function toPre0016(db: Database.Database): void {
   db.exec('DROP TABLE device_people; DROP TABLE device_profiles; ALTER TABLE pair_requests DROP COLUMN hardware_hint'); // 0027 (05a §5.1) runs after it; its devices rebuild needs no undo
   db.exec('DROP TABLE pass_bag_ready; ALTER TABLE pass_orders DROP COLUMN ready_explicit'); // 0028 (03b v1.0.16 §5, R3-M-9) runs after it
   db.exec('DROP INDEX orders_open_takeaway_paid; DROP INDEX orders_phone; DROP INDEX orders_placed'); // 0029 (02b v1.0.25 §5) runs after it
+  undo0031(db); // 0031 (05 v1.0.41 DB-12) runs after it; 0030 is a no-op placeholder
   db.exec('ALTER TABLE orders DROP COLUMN pickup_at_ms');
   db.exec('ALTER TABLE orders DROP COLUMN pickup_boosted');
   db.exec('ALTER TABLE orders DROP COLUMN phone_key');
@@ -212,4 +213,10 @@ function writeConfig(): { path: string; dataDir: string; cleanup: () => void } {
     }),
   );
   return { path, dataDir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** ⚠️ 05 v1.0.41 DB-12: undo 0031 (its tables; `bill_payments.return_id` unless 0023's table is already gone). */
+function undo0031(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS bill_return_lines; DROP TABLE IF EXISTS bill_returns');
+  if ((db.pragma('table_info(bill_payments)') as Array<{ name: string }>).some((c) => c.name === 'return_id')) db.exec('ALTER TABLE bill_payments DROP COLUMN return_id');
 }
