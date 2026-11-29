@@ -200,12 +200,13 @@ function proRataAfterReturn(inv: ReturnInvoiceInput, returned: ReturnedUnits, gr
       : { ...first.service_charge, taxes: parts.flatMap(({ g, part }) => (part.service_charge?.taxes ?? []).map((t) => scaleTax(g, t))) };
   const taxes = parts.flatMap(({ g, part }) => part.taxes.map((t) => scaleTax(g, t)));
   // ⚠️ 05 v1.0.42 DB-37: the remainder Σ w_g × T_g(after) (an exact rational) is rounded with the invoice's own frozen
-  // rule, as a one-group invoice's is; step NULL (or 'cash' with no cash group) = half up to the minor unit. The
+  // rule, as a one-group invoice's is; step NULL = half up to the minor unit (⚠️ 05 v1.0.47 R-Q1: every class rounds,
+  // 'cash' with no cash group too). The
   // rounding (against Σ w_g × (T_g − R_g), the amount before any rounding) is in rounding_minor.
   const exact = { num: parts.reduce((a, { g, part }) => a + g.weight * BigInt(part.total_minor), 0n), den: W === 0n ? 1n : W };
   const beforeRounding = scaled((p) => p.total_minor - p.rounding_minor);
   const r = inv.rounding;
-  const rounds = r.step_minor !== null && (r.applies_to === 'all' || groups.some((g) => g.payment_class === 'cash'));
+  const rounds = r.step_minor !== null;
   const total_minor = W === 0n ? 0 : rounds ? roundToStep(exact.num, exact.den, r.step_minor as number, r.mode) : Number(halfUp(exact.num, exact.den));
   return {
     lines,
