@@ -33,3 +33,20 @@ describe('[05 v1.0.43 DU-27] desk banner colours outrank the 02b-TK .tk-banner',
     for (const r of rules) expect(classWeight(r.selector), `${r.file}: ${r.selector}`).toBeGreaterThan(1);
   });
 });
+
+describe('[05 v1.0.43 DU-33] alert cards on the kiosk desk stand over the rail\'s foot (A-21)', () => {
+  it('the side stack (.abns, not phone / wide) moves to the rail\'s start and bottom while the kiosk desk shows; the pay column is free', () => {
+    const css = readFileSync(join(DIR, 'staff-05-desk.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.includes(':has(.dk-root--kiosk)') && m[1]!.includes('.abns:not(.abns--phone):not(.abns--wide)'));
+    expect(rule, 'rule').toBeDefined();
+    const decl = rule![2]!;
+    expect(decl).toMatch(/inset-inline-end:\s*auto/);
+    expect(decl).toMatch(/inset-inline-start:\s*\d+px/);
+    expect(decl).toMatch(/top:\s*auto/);
+    expect(decl).toMatch(/bottom:\s*\d+px/);
+    // narrower than the 540 px rail
+    expect(Number(/width:\s*(\d+)px/.exec(decl)![1])).toBeLessThanOrEqual(508);
+    // outranks pulse-staff.css `:where(.pu) .abns` (one class)
+    expect(classWeight(rule![1]!.trim())).toBeGreaterThan(1);
+  });
+});

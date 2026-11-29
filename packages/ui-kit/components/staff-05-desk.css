@@ -529,3 +529,7 @@
 .dk-root .tk-dlg { position: fixed; }
 .dk-root .dk-reasons button, .dk-root .dk-chips button { justify-content: center; text-align: center; }
 .dk-qrbox .qr .dk-qr-img { display: block; width: 112px; height: 112px; object-fit: contain; }
+
+/* 05 v1.0.43 DU-33 (build-shots A-21): on the kiosk desk the shell's side stack of 01d alert cards stands over the rail's
+   foot (above the takings strip and the dock), never over the pay column */
+.pu:has(.dk-root--kiosk) .abns:not(.abns--phone):not(.abns--wide) { top: auto; bottom: 156px; inset-inline-start: 16px; inset-inline-end: auto; width: 508px; }
