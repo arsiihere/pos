@@ -3,8 +3,8 @@ import { billCodeOf, parseBillCode } from './bill-code.js';
 
 describe('[05 v1.0.41 DB-14] bill code', () => {
   it('dine-in = S + the last 8 of the seating id; key bill = K + the last 8 of the root order id', () => {
-    expect(billCodeOf({ seating_id: '01JBF3Q90A1B2C3D4E5F6G7H8M' })).toBe('POSB:SF6G7H8M');
-    expect(billCodeOf({ order_id: '01JBF3Q90A1B2C3D4E5F6G7H8K' })).toBe('POSB:KF6G7H8K');
+    expect(billCodeOf({ seating_id: '01JBF3Q90A1B2C3D4E5F6G7H8M' })).toBe('POSB:S5F6G7H8M');
+    expect(billCodeOf({ order_id: '01JBF3Q90A1B2C3D4E5F6G7H8K' })).toBe('POSB:K5F6G7H8K');
   });
   it('upper-cases short ids', () => {
     expect(billCodeOf({ seating_id: 'seat1' })).toBe('POSB:SSEAT1');
