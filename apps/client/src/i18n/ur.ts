@@ -2285,4 +2285,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.return_reason.quality': 'معیار',
   'billing.return_reason.late': 'دیر سے',
   'billing.return_reason.other': 'دیگر',
+  // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): draft, see docs/plans/05-urdu-todo.md ----
+  'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
+  'billing.precheck.void_pending': 'ووئڈ منظوری کا انتظار',
+  'billing.precheck.weight_pending': 'وزن درکار',
+  'billing.precheck.tax_unresolved': 'ٹیکس مقرر نہیں — مالک سے پوچھیں',
+  'billing.precheck.mode_tax_not_set': 'نقد کا ٹیکس ریٹ مقرر نہیں — مالک سے پوچھیں',
+  'billing.precheck.fiscal_not_ready': 'ٹیکس دفتر سے رابطہ تیار نہیں — مالک سے پوچھیں',
+  'billing.phone_last4': '•••• {last4}',
+  // ---- end lane B ----
 };

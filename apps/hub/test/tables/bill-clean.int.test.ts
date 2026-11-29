@@ -265,6 +265,24 @@ describe('RequestBill (02a §6.12, §3.13)', () => {
     expect(seating('S1')).toMatchObject({ state: 'ORDERED', bill_requested_at: null });
   });
 
+  it('[02a v1.1.12 BR-1] a second RequestBill on a BILL_REQUESTED seating keeps the first bill_requested_at (the desk queue asked-at, 05 DB-13)', async () => {
+    const ali = signIn('S_ALI');
+    const zain = signIn('S_ZAIN');
+    append(opened('T1', 'S1'), placed('O1', 'S1'));
+    const first = await call(ali, 'RequestBill', { table_id: 'T1', seating_id: 'S1' });
+    expect(first.result).toEqual({ requested: true });
+    const askedAt = seating('S1').bill_requested_at;
+    expect(askedAt).toBe(hub.clock.branchNow());
+
+    hub.clock.advance(5 * 60_000);
+    const before = eventCount();
+    const again = await call(zain, 'RequestBill', { table_id: 'T1', seating_id: 'S1' });
+    expect(again.status).toBe(200);
+    expect(again.result).toEqual({ requested: false });
+    expect(eventCount()).toBe(before);
+    expect(seating('S1')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: askedAt });
+  });
+
   it('[02a #31 command] FOOD_ON_TABLE → BillRequested; a call naming a joined table drafts on the primary', async () => {
     const ali = signIn('S_ALI');
     append(opened('T1', 'S1'), placed('O1', 'S1'), foodServed('O1'));

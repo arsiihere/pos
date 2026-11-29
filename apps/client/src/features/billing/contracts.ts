@@ -26,11 +26,63 @@ export interface OpenBillRow {
   flagged: boolean;
   partly_paid: boolean;
   has_open_request: boolean;
+  /** ⚠️ 05 v1.0.41 DB-11 (G-33, R2-5): the takeaway / parking key's phone, last 4 digits only (never the number) */
+  phone_last4: string | null;
+  /** ⚠️ 05 v1.0.41 DB-13: when the bill was asked for (tablet Bill, check bill, or the key all ready); null = not asked */
+  asked_at: number | null;
+  /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
+  block_reasons: DeskPrecheckReason[];
 }
+
+/** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
+export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready';
 
 export interface OpenBillsBody {
   bills: OpenBillRow[];
   as_of_seq: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-11 §6.2b `GET /queries/bills-today` one row (newest first; `bill_id` null for a projected bill). */
+export interface BillsTodayRow {
+  bill_id: string | null;
+  seating_id: string | null;
+  order_id: string | null;
+  state: 'paid' | 'open';
+  identifier: string;
+  order_type: BillOrderType;
+  table_name: string | null;
+  token: number | null;
+  plate: string | null;
+  customer_first_name: string | null;
+  /** last 4 digits only; the desk never gets the number */
+  phone_last4: string | null;
+  opened_at: number;
+  closed_at: number | null;
+  total_minor: number;
+  paid_minor: number;
+  methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number }>;
+  taken_by_name: string | null;
+  reopen_count: number;
+  reprint_count: number;
+  returned_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-11: the bills-today filters (`q` ≤ 40: bill code / invoice ref / fiscal no., table, token, plate, name, phone, amount). */
+export interface BillsTodayParams {
+  q?: string;
+  state?: 'all' | 'paid' | 'open';
+  cursor?: string | null;
+  /** at most 50 */
+  limit?: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-14 §6.1c `GET /queries/bill-by-code`: the bill a scanned code names. */
+export interface BillByCodeResult {
+  bill_ref: { seating_id: string } | { order_id: string };
+  bill_id: string | null;
+  state: 'projected' | 'open' | 'partly_paid' | 'closed';
+  identifier: string;
 }
 
 /** 05 §6 header: a command or the bill query names its bill by one of these. */

@@ -4751,6 +4751,15 @@ export const en = {
   'billing.card_settlement.note_required': 'Write why the card total is different',
   'billing.report.credit_reason.payment_not_received': 'Payment not received',
   // ---- end lane A1 ----
+  // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): desk lookup strings ----
+  'errors.BILL_CODE_NOT_FOUND': 'No bill for this code — scan again or search',
+  'billing.precheck.void_pending': 'Void waiting for approval',
+  'billing.precheck.weight_pending': 'Weight needed',
+  'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',
+  'billing.precheck.mode_tax_not_set': 'Cash tax rate not set — ask the owner',
+  'billing.precheck.fiscal_not_ready': 'Tax office link not ready — ask the owner',
+  'billing.phone_last4': '•••• {last4}',
+  // ---- end lane B ----
 } as const;
 
 export type MessageKey = keyof typeof en;

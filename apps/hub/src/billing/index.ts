@@ -61,6 +61,8 @@ import { covers, registerBillQuery } from './queries/bill.js';
 import { billTileMarks } from './tile-marks.js';
 import { registerBillPrintersQuery } from './queries/bill-printers.js'; // task 27
 import { registerOpenBillsQuery } from './queries/open-bills.js';
+import { registerBillByCodeQuery } from './queries/bill-by-code.js';
+import { registerBillsTodayQuery } from './queries/bills-today.js';
 import { registerReportQueries } from './queries/reports.js'; // task 26b
 import { registerMoneyFlagsQuery } from './queries/money-flags.js'; // ⚠️ 05 v1.0.41 DB-15
 import { registerShiftQuery } from './queries/shift.js';
@@ -81,6 +83,8 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   // task 10 (§6.1, §6.2): the bill view and the open-bills list (ensure bill is a helper of the bill commands)
   registerBillQuery(app);
   registerOpenBillsQuery(app);
+  registerBillsTodayQuery(app); // 05 v1.0.41 DB-11
+  registerBillByCodeQuery(app); // 05 v1.0.41 DB-14
   // task 15 (§6.15, §6.16): OpenShift and the blind shift view
   registerOpenShift(app);
   registerShiftQuery(app);
