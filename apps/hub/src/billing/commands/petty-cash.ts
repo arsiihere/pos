@@ -24,6 +24,7 @@
 import { currencyExponent, DomainError, PETTY_KINDS } from '@pos/domain';
 import {
   ADVANCE_DAILY_CAP_MAJOR,
+  DRAWER_DROP_LIMIT_MAJOR,
   draftOf,
   PettyCashAdvanced,
   PettyCashAdvancedPayload,
@@ -130,6 +131,11 @@ export const ADVANCE_USED = `(CASE WHEN @recipient IS NULL THEN 0 ELSE ${ADVANCE
 /** ⚠️ 05 v1.0.40 DG-4: the branch cap, else 5 000 major units of the branch currency. */
 export function advanceCapOf(settings: { advance_daily_cap_minor?: number | undefined } | null, currency_code: string): number {
   return settings?.advance_daily_cap_minor ?? ADVANCE_DAILY_CAP_MAJOR * 10 ** currencyExponent(currency_code);
+}
+
+/** ⚠️ 05 v1.0.41 DB-9 / DB-20: the branch's drawer limit for the cash-drop prompt, else 100 000 major units. */
+export function drawerDropLimitOf(settings: { drawer_drop_limit_minor?: number | undefined } | null, currency_code: string): number {
+  return settings?.drawer_drop_limit_minor ?? DRAWER_DROP_LIMIT_MAJOR * 10 ** currencyExponent(currency_code);
 }
 
 function capError(cap_minor: number, used_minor: number): DomainError {

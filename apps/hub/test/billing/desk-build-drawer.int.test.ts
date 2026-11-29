@@ -59,8 +59,6 @@ const drop = (who: Who, amount_minor: number, extra: Record<string, unknown> = {
 const pendingOf = (r: Reply): string => (r.result!['pending'] as { alert_id: string }).alert_id;
 const expectedOf = (shift_id: string) => db().prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(shift_id) as number;
 const eventsOf = (type: string) => (db().prepare('SELECT payload FROM events WHERE event_type = ? ORDER BY seq').pluck().all(type) as string[]).map((p) => JSON.parse(p) as Record<string, unknown>);
-const cashIn = (who: Who, order_id: string, amount_minor: number): Promise<Reply> =>
-  post(hub, who, 'add-payment', 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor });
 
 interface ShiftViewData {
   shift_id: string;
@@ -71,6 +69,18 @@ interface ShiftViewData {
   drawer_held_by: { staff_name: string | null } | null;
   limits: { petty_cash_limit_minor: number; advance_daily_cap_minor: number; drawer_drop_limit_minor: number };
 }
+/** The query handler's own statements on the read connection: the request minus a probe that fails at Zod (auth / session only). */
+async function handlerStatements(who: Who, url: string): Promise<number> {
+  const counter = statementCounter(hub.deps.readDb);
+  const before = counter.count;
+  const probe = await get(who, `${url}${url.includes('?') ? '&' : '?'}__zod_fail=1`);
+  expect(probe.status).toBe(400);
+  const mid = counter.count;
+  const real = await get(who, url);
+  expect(real.status, JSON.stringify(real.error)).toBe(200);
+  return counter.count - mid - (mid - before);
+}
+
 const shiftView = async (who: Who, shift_id?: string): Promise<ShiftViewData> => {
   const r = await get<ShiftViewData>(who, `/queries/shift${shift_id === undefined ? '' : `?shift_id=${shift_id}`}`);
   expect(r.status, JSON.stringify(r.error)).toBe(200);
@@ -256,10 +266,8 @@ describe('[05 v1.0.41 DB-18, #65al] GET /queries/advances-today', () => {
     // someone else's advance does not count
     expect((await answer(hub, manager, pendingOf(await advanceTo(cashier, STAFF.manager, 70_000)), 'approve')).status).toBe(200);
 
-    const counter = statementCounter(db());
-    counter.reset();
+    expect(await handlerStatements(cashier, `/queries/advances-today?staff_id=${STAFF.orderTaker}`)).toBe(2);
     const r = await get<AdvancesToday>(cashier, `/queries/advances-today?staff_id=${STAFF.orderTaker}`);
-    const statements = counter.count;
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.data).toEqual({
       staff_id: STAFF.orderTaker,
@@ -269,7 +277,6 @@ describe('[05 v1.0.41 DB-18, #65al] GET /queries/advances-today', () => {
       open_requests: 1,
       open_advances: [{ entry_id: a1.result!['entry_id'], amount_minor: 100_000, recorded_at: expect.any(Number), recipient_name: 'Order taker' }],
     });
-    expect(statements).toBe(2);
 
     // the same Σ as the DG-4 check: the cap refusal reports the same used_minor
     const over = await advanceTo(cashier, STAFF.orderTaker, 350_001);
@@ -298,5 +305,47 @@ describe('[05 v1.0.41 DB-18, #65al] GET /queries/advances-today', () => {
     expect(denied.error).toMatchObject({ code: 'PERMISSION_DENIED' });
     expect((await get<AdvancesToday>(cashier, `/queries/advances-today?staff_id=NOPE`)).error).toMatchObject({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'staff_id', reason: 'not_found' } });
     expect((await get<AdvancesToday>(cashier, `/queries/advances-today`)).status).toBe(400);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ DB-20
+
+describe('[05 v1.0.41 DB-20, DB-9, #65an] the shift view: drawer_held_by, limits, drop_prompt', () => {
+  it('[#65an] limits from the branch settings (defaults: petty Rs 5,000, advance cap Rs 5,000, drawer Rs 100,000), then the owner’s values; no extra statement', async () => {
+    await start();
+    expect(await handlerStatements(cashier, '/queries/shift')).toBe(4); // §6.16's 4, + 0 (DB-20 reads ride in the shift statement)
+    const v = await shiftView(cashier);
+    expect(v.limits).toEqual({ petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 });
+    expect(v.drawer_held_by).toBeNull();
+    setBilling({ petty_cash_limit_minor: 100_000, advance_daily_cap_minor: 200_000, drawer_drop_limit_minor: 3_000_000 });
+    expect((await shiftView(cashier)).limits).toEqual({ petty_cash_limit_minor: 100_000, advance_daily_cap_minor: 200_000, drawer_drop_limit_minor: 3_000_000 });
+  });
+
+  it('[#65an, DB-9] drop_prompt: a drawer shift whose expected cash is above the limit (no amount shown); a drop brings it back under; a non-drawer shift never prompts', async () => {
+    await start(2_000_000);
+    setBilling({ drawer_drop_limit_minor: 2_000_000 });
+    expect((await shiftView(cashier)).drop_prompt).toBe(false); // expected 2 000 000 = the limit: not above
+    setBilling({ drawer_drop_limit_minor: 1_999_999 });
+    const v = await shiftView(cashier);
+    expect(v.drop_prompt).toBe(true);
+    expect(v.expected_minor).toBeNull(); // B23: the prompt carries no amount
+    await approvedDrop(1_000_000);
+    expect((await shiftView(cashier)).drop_prompt).toBe(false);
+
+    const own = await post(hub, manager, 'open-shift', 'OpenShift', { float_minor: 9_000_000, as_drawer: false });
+    expect(own.status).toBe(200);
+    expect((await shiftView(manager)).drop_prompt).toBe(false);
+  });
+
+  it('[#65an, DG-6] drawer_held_by: on the cashier’s kiosk the manager’s own shift view names the cashier; the cashier’s own view and a tablet show null', async () => {
+    await start();
+    expect((await shiftView(cashier)).drawer_held_by).toBeNull();
+    const tablet = await post(hub, manager, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: false });
+    expect(tablet.status).toBe(200);
+    expect((await shiftView(manager)).drawer_held_by).toBeNull();
+    const onKiosk = switchUser(cashier, STAFF.manager);
+    expect((await shiftView(onKiosk)).drawer_held_by).toEqual({ staff_name: 'Cashier' });
+    // the manager viewing the cashier's shift from the kiosk: still another person's drawer for him
+    expect((await shiftView(onKiosk, drawerShift)).drawer_held_by).toEqual({ staff_name: 'Cashier' });
   });
 });

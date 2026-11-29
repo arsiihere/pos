@@ -113,7 +113,10 @@ function blindViolations(view: ShiftView): string[] {
         digital ||
         path[path.length - 1] === 'payments_count' ||
         /^petty\.\d+\.amount_minor$/.test(p) ||
-        path[0] === 'handovers';
+        path[0] === 'handovers' ||
+        // ⚠️ 05 v1.0.41 DB-9: the drops to the safe (amounts the cashier typed, like petty rows); DB-20: the branch's limits
+        path[0] === 'cash_to_safe' ||
+        path[0] === 'limits';
       if (!permitted) bad.push(`${p}=${value}`);
       return;
     }
