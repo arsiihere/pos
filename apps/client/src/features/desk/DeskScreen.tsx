@@ -11,7 +11,7 @@ import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTo
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
-import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
+import type { CardMachine, DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
@@ -97,6 +97,25 @@ const errText = (e: HubError): ReactNode => {
   return `${dt('pay.err.title')} · ${dt('pay.err.retry')}`;
 };
 
+/** ⚠️ 05 v1.0.47 QA-20 (F1): the card machine this device last took a card on (a per-device convenience; the hub
+ *  checks the id) */
+const MACHINE_KEY = 'pos.desk.card_machine';
+const readMachine = (): string | null => {
+  try {
+    return localStorage.getItem(MACHINE_KEY);
+  } catch {
+    return null;
+  }
+};
+const keepMachine = (id: string) => {
+  try {
+    localStorage.setItem(MACHINE_KEY, id);
+  } catch {
+    /* no storage: picked again next time */
+  }
+};
+const isMachineRefusal = (e: HubError) => e.kind === 'api' && (e.code === 'VALIDATION_FAILED' || e.code === 'CONFIG_REFERENCE_INVALID') && e.details['field'] === 'card_machine_id';
+
 const refOf = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
   r.seating_id !== null ? { seating_id: r.seating_id } : r.order_id !== null ? { order_id: r.order_id } : { bill_id: r.bill_id! };
 
@@ -106,6 +125,9 @@ export function DeskScreen(p: DeskScreenProps) {
   const [read, setRead] = useState<'loading' | 'ok' | 'error' | 'offline'>('loading');
   const [readAt, setReadAt] = useState<number | null>(null);
   const [modes, setModes] = useState<PaymentModeRow[]>([]);
+  // ⚠️ 05 v1.0.47 QA-20 (F1): the branch's card machines (null = not read) and the one this device picked
+  const [machines, setMachines] = useState<CardMachine[] | null>(null);
+  const [machinePick, setMachinePick] = useState<string | null>(() => readMachine());
   const [shift, setShift] = useState<DeskShift | 'none' | null>(null);
   const [seg, setSeg] = useState<RailSeg>('pay');
   const [q, setQ] = useState('');
@@ -178,6 +200,7 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadRows();
     void loadShift();
     void data.paymentModes().then((r) => r.ok && setModes(r.data));
+    void data.cardMachines().then((r) => r.ok && setMachines(r.data));
   }, [data, loadRows, loadShift]);
   useEffect(
     () =>
@@ -281,6 +304,16 @@ export function DeskScreen(p: DeskScreenProps) {
           qr: wallets.length === 0 ? null : { due: dueAt(bill, qrMode), rate: qrMode?.tax_rate_bp ?? null },
         };
   const methodMode = method === null ? null : modeOf(modes, method, wallet);
+  // QA-20 (F1): one machine → that one, sent without asking; more than one → this device's pick (the picker is on
+  // screen until there is one); none known → none sent (the hub's one default machine, DB-5)
+  const machineId: string | null =
+    machines === null || machines.length === 0 ? null : machines.length === 1 ? machines[0]!.machine_id : machines.some((x) => x.machine_id === machinePick) ? machinePick : null;
+  const machineAsk = machines !== null && machines.length > 1;
+  const pickMachine = (id: string) => {
+    setMachinePick(id);
+    keepMachine(id);
+    setErr(null);
+  };
   const due = bill === null || methodMode === null ? 0 : (dueAt(bill, methodMode) ?? 0);
   const rates = [...new Set(modes.map((m) => m.tax_rate_bp).filter((x): x is number => x !== null))].sort((a, b) => b - a);
   const block = bill?.blocks[0]?.reason ?? null;
@@ -681,6 +714,7 @@ export function DeskScreen(p: DeskScreenProps) {
     const ref: BillRef = refNow(bill);
     if (method === 'cash' && (gave === null || gave < due)) return;
     if (method === 'card' && !referenceOk(methodMode, code)) return;
+    if (method === 'card' && machineAsk && machineId === null) return;
     if (method === 'qr' && reference.trim() === '') return;
     if (method === 'cash' && !o.confirmed && gave! - due > minorOf(5000)) {
       setDialog({ kind: 'cashok', gave: gave!, due, change: gave! - due });
@@ -697,6 +731,7 @@ export function DeskScreen(p: DeskScreenProps) {
       expected_due_minor: due,
       ...(method === 'cash' ? { tendered_minor: gave! } : {}),
       ...(method === 'card' ? { reference: code } : method === 'qr' ? { reference } : {}),
+      ...(method === 'card' && machineId !== null ? { card_machine_id: machineId } : {}),
       ...(o.confirmed ? { tender_confirmed: true as const } : {}),
     });
     if (!add.ok) {
@@ -735,6 +770,16 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       }
       if (e.kind === 'api' && e.code === 'PAYMENT_REFERENCE_INVALID') return;
+      if (isMachineRefusal(e)) {
+        // QA-20: the machines changed since the desk read them — read them again; "Pick the card machine" only with the
+        // picker on screen
+        setMachinePick(null);
+        const again = await data.cardMachines();
+        const list = again.ok ? again.data : [];
+        setMachines(list);
+        setErr(list.length > 1 ? errText(e) : `${dt('pay.err.title')} · ${dt('pay.err.retry')}`);
+        return;
+      }
       setErr(errText(e));
       return;
     }
@@ -1099,6 +1144,7 @@ export function DeskScreen(p: DeskScreenProps) {
         footTop={splitFoot}
         paidLabel={splitPaid}
         split={split}
+        machines={machineAsk ? { list: machines!, sel: machineId, onPick: pickMachine } : null}
       />
     );
   else

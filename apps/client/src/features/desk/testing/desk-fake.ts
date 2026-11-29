@@ -1,7 +1,7 @@
 import type { AddPaymentResult, BillRef, DeskPrecheckReason, Totals } from '../../billing/contracts';
 
 const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready'];
-import type { AddPaymentPayload, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from '../data/types';
+import type { AddPaymentPayload, CardMachine, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from '../data/types';
 
 // PHASE 1 FIXTURE ADAPTER (05 v1.0.43; deleted in PHASE 2 when lane-05/desk-build's api is merged): an in-memory desk
 // shaped like the approved frames (`docs/design/handoff/05-desk/gen/core.py` data: a desi grill at lunch, 2:04 PM,
@@ -33,6 +33,10 @@ export interface FixtureOptions {
   scenario?: FixtureScenario;
   /** page time of "2:04 PM" */
   now?: number;
+  /** ⚠️ 05 v1.0.47 QA-20: the branch's active card machines (default: the one DB-5 default machine) */
+  cardMachines?: CardMachine[];
+  /** the device the desk runs on (the `card_on_machine` marker's `device_name`) */
+  deviceName?: string;
 }
 
 /** sales tax per method (DB-2): cash 16 %, card 5 %, wallets 5 % (the owner's example until the accountant confirms) */
@@ -140,6 +144,10 @@ export interface FixtureDesk extends DeskData {
   lastPayQr(): Parameters<DeskData['showPayQr']>[0];
   /** U2 (data/flows-fixture.ts) builds the flow answers on the same in-memory bills */
   internals(): FixtureInternals;
+  /** ⚠️ 05 v1.0.47 QA-20 – QA-23: every command the desk sent, in order (type + payload) */
+  sent(): Array<{ type: string; payload: unknown }>;
+  /** ⚠️ 05 v1.0.47 QA-23: set a bill's `card_on_machine` as the hub would after a StartCardPayment (a reload test) */
+  setCardOnMachine(bill_id: string, m: { device_name: string; by_staff_name: string | null; since: number } | null): void;
 }
 
 /** the fixture's in-memory bills and its money rules, for the flows fixture (U2) only */
@@ -161,6 +169,10 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   let invoiceNo = 419;
   let payNo = 0;
   let payQr: Parameters<DeskData['showPayQr']>[0] = null;
+  const machines: CardMachine[] = o.cardMachines ?? [{ machine_id: 'card', name: 'Card machine' }];
+  const deviceName = o.deviceName ?? 'Counter 1';
+  const log: Array<{ type: string; payload: unknown }> = [];
+  const cardOn = new Map<string, { device_name: string; by_staff_name: string | null; since: number }>();
 
   const bills = new Map<string, FBill>();
   const seed = (s: Seed) => {
@@ -265,6 +277,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
         total_minor: Math.max(0, (m.payment_class === 'cash' ? cash : digital).total_minor - paid),
       })),
       returns: [],
+      card_on_machine: cardOn.get(b.bill_id) ?? null,
       asked_at: b.asked_at,
       waiter_name: s.type === 'dine_in' ? s.who : null,
       place_name: s.place && !/^\d/.test(s.place) ? s.place : null,
@@ -338,6 +351,11 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       now = ms;
     },
     lastPayQr: () => payQr,
+    sent: () => [...log],
+    setCardOnMachine(bill_id, m) {
+      if (m === null) cardOn.delete(bill_id);
+      else cardOn.set(bill_id, m);
+    },
     internals: () => ({
       bills,
       viewOf,
@@ -364,6 +382,24 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     },
     async paymentModes() {
       return ok(FIXTURE_MODES);
+    },
+    async cardMachines() {
+      return ok(machines.map((x) => ({ ...x })));
+    },
+    async startCardPayment(p) {
+      log.push({ type: 'StartCardPayment', payload: p });
+      const b = find(p.bill_ref);
+      if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
+      if (!machines.some((x) => x.machine_id === p.card_machine_id)) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'card_machine_id' });
+      cardOn.set(b.bill_id, { device_name: deviceName, by_staff_name: 'Sana', since: now });
+      return ok({ bill_id: b.bill_id });
+    },
+    async cancelCardPayment(p) {
+      log.push({ type: 'CancelCardPayment', payload: p });
+      const b = find(p.bill_ref);
+      if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
+      cardOn.delete(b.bill_id);
+      return ok({ bill_id: b.bill_id });
     },
     async shift() {
       if (scenario === 'no_shift') return fail(404, 'SHIFT_NOT_FOUND');
@@ -420,6 +456,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     },
 
     async addPayment(p: AddPaymentPayload) {
+      log.push({ type: 'AddPayment', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
       // 05 v1.0.44 DB-39: the hub's refusal names who closed it, when and on which device
@@ -429,6 +466,11 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       const mode = FIXTURE_MODES.find((m) => m.mode_id === p.mode_id);
       if (mode === undefined) return fail(404, 'PAYMENT_MODE_NOT_FOUND');
       if (mode.payment_class === 'cash' && scenario === 'drawer_other') return fail(409, 'SHIFT_NOT_OPEN', { reason: 'drawer_of_other', staff_name: 'Ali' });
+      // DB-5: a card payment names its machine when the branch has more than one; an unknown one is refused
+      if (p.amount_minor < 1) return fail(400, 'VALIDATION_FAILED', { field: 'amount_minor' });
+      if (mode.kind === 'card' && p.card_machine_id === undefined && machines.length > 1) return fail(400, 'VALIDATION_FAILED', { field: 'card_machine_id', issues: [] });
+      if (mode.kind === 'card' && p.card_machine_id !== undefined && !machines.some((x) => x.machine_id === p.card_machine_id)) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'card_machine_id' });
+      if (mode.kind !== 'card' && p.card_machine_id !== undefined) return fail(400, 'VALIDATION_FAILED', { field: 'card_machine_id', issues: [] });
       if (mode.reference_required && (p.reference ?? '').trim() === '') return fail(422, 'PAYMENT_REFERENCE_REQUIRED');
       if (mode.reference_pattern !== null && p.reference !== undefined && !new RegExp(mode.reference_pattern).test(p.reference.trim().toUpperCase()))
         return fail(422, 'PAYMENT_REFERENCE_INVALID', { pattern: mode.reference_pattern });
@@ -440,6 +482,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       const pay = payment(b, p.mode_id, p.amount_minor, tendered, 'Sana', now);
       pay.reference = p.reference === undefined ? null : mode.kind === 'card' ? p.reference.trim().toUpperCase() : p.reference.trim();
       b.payments.push(pay);
+      if (mode.kind === 'card') cardOn.delete(b.bill_id); // QA-10: AddPayment of that split clears the marker
       const v = viewOf(b);
       const res: AddPaymentResult = {
         bill_id: b.bill_id,
@@ -457,6 +500,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       return ok(res);
     },
     async closeSplit(p) {
+      log.push({ type: 'CloseSplit', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
       const v = viewOf(b);

@@ -17,6 +17,7 @@ import type {
   PaymentModeView,
   ShiftView,
   SheetResult,
+  StartCardPaymentPayload,
   ToVerifyRow,
   TotalByMode,
 } from '../../billing/contracts';
@@ -102,11 +103,19 @@ export type AddPaymentPayload = {
   card_machine_id?: string;
 };
 
+/** DB-5 an active card machine of the branch */
+export interface CardMachine {
+  machine_id: string;
+  name: string;
+}
+
 /** Everything the desk screens call. One instance per desk (built over the shell's transport). */
 export interface DeskData {
   openBills(): Promise<HubResult<OpenBillsDesk>>;
   bill(ref: BillRef): Promise<HubResult<DeskBill>>;
   paymentModes(): Promise<HubResult<PaymentModeRow[]>>;
+  /** ⚠️ 05 v1.0.47 QA-20 (F1; DB-5): the branch's active card machines (`payment-modes` `card_machines`) */
+  cardMachines(): Promise<HubResult<CardMachine[]>>;
   /** 404 SHIFT_NOT_FOUND = no own open shift */
   shift(): Promise<HubResult<DeskShift>>;
   billsToday(o: { q?: string; state?: 'all' | 'paid' | 'open'; cursor?: string | null }): Promise<HubResult<{ data: DeskTodayRow[]; next_cursor: string | null }>>;
@@ -125,6 +134,10 @@ export interface DeskData {
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   openShift(p: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card lane started on this device's machine (bill view `card_on_machine`) */
+  startCardPayment(p: StartCardPaymentPayload): Promise<HubResult<unknown>>;
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged — the marker cleared */
+  cancelCardPayment(p: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
   /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */
   showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
 }

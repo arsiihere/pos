@@ -297,6 +297,25 @@ export interface CardProps {
   footTop?: ReactNode;
   paidLabel?: ReactNode;
   split?: boolean;
+  /** ⚠️ 05 v1.0.47 QA-20 (F1): the branch's card machines when there is more than one (the picker, on screen before
+   *  Paid; Paid waits for a pick); null = one machine (sent without asking) */
+  machines?: { list: Array<{ machine_id: string; name: string }>; sel: string | null; onPick: (machine_id: string) => void } | null;
+}
+
+/** ⚠️ 05 v1.0.47 QA-20 (F1): which card machine the card is on */
+function MachinePick({ m }: { m: NonNullable<CardProps['machines']> }) {
+  return (
+    <div className="dk-machines" data-machines>
+      <label>{t('billing.pay.card_machine_pick')}</label>
+      <div className={`dk-reasons${m.list.length === 2 ? ' dk-reasons--2' : ''}`}>
+        {m.list.map((x) => (
+          <button key={x.machine_id} type="button" className={x.machine_id === m.sel ? 'is-sel' : ''} aria-pressed={x.machine_id === m.sel} onClick={() => m.onPick(x.machine_id)}>
+            {x.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function PayCard(p: CardProps) {
@@ -348,6 +367,7 @@ export function PayCard(p: CardProps) {
             </div>
             {p.split !== true && <p>{dt('card.on_p')}</p>}
           </div>
+          {p.machines != null && <MachinePick m={p.machines} />}
           <div className="dk-fld">
             <label>{dt('card.code')}</label>
             <div className={p.codeBad ? 'dk-ref dk-ref--err' : 'dk-ref'}>
@@ -377,7 +397,7 @@ export function PayCard(p: CardProps) {
               {dt('card.failed')}
             </button>
           )}
-          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.codeBad || n === 0 || p.sending} onClick={p.onPaid} />
+          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.codeBad || n === 0 || p.sending || (p.machines != null && p.machines.sel === null)} onClick={p.onPaid} />
         </>
       }
     />

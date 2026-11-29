@@ -1,0 +1,8 @@
+/* 05 v1.0.47 QA-20 – QA-29 (desk QA round 1, lane-05/qa1-client-desk): the cash desk's fixes — the card machine
+   picker (QA-20), the mixed-pay panel (QA-26), and the minors' layout rules (QA-29). Loaded by features/desk/styles.ts
+   after staff-05-desk.css. */
+
+/* QA-20 (F1): the card machine picker, on screen before Paid when the branch has more than one machine */
+.dk-machines { display: flex; flex-direction: column; gap: 8px; }
+.dk-machines > label { font-weight: 700; font-size: 16px; }
+.dk-machines .dk-reasons button.is-sel { border-color: var(--accent); background: var(--accent-tint); }

@@ -224,6 +224,23 @@ export interface BillView {
   /** ⚠️ 05 v1.0.44 §6.1 (DB-39): who closed a CLOSED bill, when, on which device (null fields = unknown); null while not
    *  closed; absent (an older hub) = unknown. The paid-elsewhere text: errors.ts `paidElsewhereText` */
   closed_by?: BillClosedBy | null;
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): a card payment started on a card machine (StartCardPayment) and not yet added or
+   *  cancelled — which device, who, since when; null = none; absent (an older hub) = not known */
+  card_on_machine?: CardOnMachine | null;
+}
+
+/** ⚠️ 05 v1.0.47 QA-10: the bill view's card-on-the-machine marker (lives on the hub, survives a reload). */
+export interface CardOnMachine {
+  device_name: string;
+  by_staff_name: string | null;
+  since: number;
+}
+
+/** ⚠️ 05 v1.0.47 QA-10: `StartCardPayment` — the card lane started on this device's card machine. */
+export interface StartCardPaymentPayload {
+  bill_ref: BillRef;
+  split_no?: number;
+  card_machine_id: string;
 }
 
 /** ⚠️ 05 v1.0.44 DB-39: a closer — also the extra details of AddPayment / CloseSplit's `409 BILL_NOT_OPEN`. */
@@ -449,6 +466,8 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** ⚠️ 05 v1.0.41 DB-9: "Cash drop karein" — the drawer is above the branch limit; never an amount (B23) */
   drop_prompt: boolean;
+  /** ⚠️ 05 v1.0.47 QA-9 (F9): the drawer named by its own device ("Counter 2"); absent (an older hub) = not known */
+  drawer_device_name?: string | null;
 }
 
 /** §6.15 */
