@@ -41,6 +41,20 @@ const paidT7: Step = async (p) => {
   await nth(p, '.dk-list .dk-row', 0);
   await settle(p, 750);
 };
+/** ⚠️ 05 v1.0.45 DU-39 (U-6): the return asked at THIS desk (Paye, "Cold / not fresh"), Imran approves on his phone
+ *  (the hub's AnswerRequest), and the desk's give-back shows why and who from its own ask and the 01d answer */
+const returnByDesk: Step = async (p, s) => {
+  await paidT7(p, s);
+  await nth(p, '.dk-pay__f .tk-btn', 1); // Return an item
+  await settle(p, 500);
+  await p.locator('.tk-sheet .dk-ln').nth(4).locator('button').nth(1).click();
+  await nth(p, '.tk-sheet .dk-reasons button', 0);
+  await p.locator('[data-ret-ask]').click();
+  await settle(p, 800);
+  await s.approveAll(/return/);
+  await p.locator('.dk-pay .dk-why').waitFor({ state: 'visible', timeout: 15_000 });
+  await settle(p, 600);
+};
 const petty: Step = async (p) => {
   await nth(p, '.dk-dock .tk-btn', 1);
   await settle(p, 400);
@@ -116,7 +130,7 @@ const FRAMES_EN: Frame[] = [
       await settle(p, 900);
     },
   },
-  { name: 'ReturnGiveBack', lunch: { paid: 'returned' }, steps: paidT7 },
+  { name: 'ReturnGiveBack', lunch: { paid: true }, steps: returnByDesk },
   { name: 'MixedPay', seed: mixedSeed, steps: async (p) => (await openRow(p, 'T7'), await key(p, '/'), await nth(p, '.tk-notes button', 0)) },
   {
     name: 'FixCardCode',
@@ -197,7 +211,7 @@ const FRAMES_EN: Frame[] = [
 const FRAMES_UR: Frame[] = [
   { name: 'SplitUrdu', steps: splitPay },
   { name: 'DiscountUrdu', steps: discount10 },
-  { name: 'ReturnGiveBackUrdu', lunch: { paid: 'returned' }, steps: paidT7 },
+  { name: 'ReturnGiveBackUrdu', lunch: { paid: true }, steps: returnByDesk },
 ];
 
 for (const lang of ['en', 'ur'] as const satisfies readonly Lang[]) {
