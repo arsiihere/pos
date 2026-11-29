@@ -4757,6 +4757,7 @@ export const en = {
   'billing.desk.my_requests': 'Your requests waiting',
   'billing.desk.my_request_wait': 'waiting {n} min',
   'billing.desk.take_back': 'Take back',
+  'billing.desk.r_miscounted': 'I may have miscounted',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',

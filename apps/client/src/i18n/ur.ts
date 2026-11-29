@@ -2283,6 +2283,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.my_requests': 'آپ کی درخواستیں منتظر',
   'billing.desk.my_request_wait': '{n} منٹ سے منتظر',
   'billing.desk.take_back': 'واپس لیں',
+  'billing.desk.r_miscounted': 'شاید گنتی میں غلطی ہوئی',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',
