@@ -46,7 +46,7 @@ export interface DeskScreenProps {
   now: () => number;
   utcOffsetMs: number;
   /** the device's drawer name ("Counter 1"); ⚠️ 05 v1.0.47 QA-9: null = not known on the client (the hub's shift read
-   *  names it: the shift view's `drawer_device_name`, the 404's `device_name`) */
+   *  names it: the shift view's `drawer_name`, the 404's `device_name`) */
   drawerName: string | null;
   /** the shell's Rush (05a / 02b-TK rush slot) */
   rush?: boolean;
@@ -173,7 +173,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const [floatAmt, setFloatAmt] = useState<number>(500_000);
   const [floatChip, setFloatChip] = useState<'empty' | 5000 | 10000 | 'last' | null>(5000);
   // ⚠️ 05 v1.0.47 QA-9 / QA-29 (F9, F47): what the hub's "no shift" says about this device's drawer — its name and the
-  // last counted cash (both optional details of 404 SHIFT_NOT_FOUND); the refusal of OpenShift (SHIFT_ALREADY_OPEN)
+  // last counted cash (both optional details of 404 SHIFT_NOT_FOUND); the refusal of OpenShift (409 DRAWER_IN_USE)
   const [noShift, setNoShift] = useState<{ device_name: string | null; last_counted_minor: number | null }>({ device_name: null, last_counted_minor: null });
   const [openErr, setOpenErr] = useState<ReactNode | null>(null);
   const [tick, setTick] = useState(0);
@@ -207,7 +207,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const clock = useCallback((ms: number) => clockText(ms, p.utcOffsetMs), [p.utcOffsetMs]);
   // ⚠️ 05 v1.0.47 QA-9 / QA-23: this device's name — the shift view's drawer device when the hub gives it, else the
   // route's
-  const deviceName = (shift !== null && shift !== 'none' ? shift.drawer_device_name : noShift.device_name) ?? p.drawerName;
+  const deviceName = (shift !== null && shift !== 'none' ? shift.drawer_name : noShift.device_name) ?? p.drawerName;
   const deviceRef = useRef(deviceName);
   deviceRef.current = deviceName;
 
@@ -1238,9 +1238,9 @@ export function DeskScreen(p: DeskScreenProps) {
             }
             return void loadShift();
           }
-          // QA-9 (DG-6): one drawer, one open shift — say whose
+          // QA-9 (DG-6): one drawer, one open shift — say whose (409 DRAWER_IN_USE { shift_id, staff_name, drawer_device_id })
           const e = r.error;
-          if (e.kind === 'api' && e.code === 'SHIFT_ALREADY_OPEN') {
+          if (e.kind === 'api' && e.code === 'DRAWER_IN_USE') {
             const who = e.details['staff_name'];
             setOpenErr(typeof who === 'string' && who !== '' ? fill(t('billing.desk.shift_already_open'), { name: who }) : t('billing.desk.shift_already_open_anon'));
           } else setOpenErr(errText(e));

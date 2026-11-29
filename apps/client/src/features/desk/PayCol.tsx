@@ -678,7 +678,7 @@ export interface OpenShiftProps {
   sending: boolean;
   /** ⚠️ 05 v1.0.47 QA-29 (F47): the drawer's last counted cash (the hub's), offered first; null = not known */
   last?: number | null;
-  /** ⚠️ 05 v1.0.47 QA-9: OpenShift refused (SHIFT_ALREADY_OPEN: "{name}'s shift is open on this drawer") */
+  /** ⚠️ 05 v1.0.47 QA-9: OpenShift refused (DRAWER_IN_USE: "{name}'s shift is open on this drawer") */
   err?: ReactNode | null;
   onChip: (c: 'empty' | 5000 | 10000 | 'last') => void;
   onPad: (k: string) => void;

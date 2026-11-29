@@ -391,7 +391,7 @@ describe('[05 v1.0.47 QA-24, F21] while a void waits the desk shows the bill as 
   });
 });
 
-describe('[05 v1.0.47 QA-9, F9] the open-shift card names this device’s own drawer; SHIFT_ALREADY_OPEN names who holds it', () => {
+describe('[05 v1.0.47 QA-9, F9] the open-shift card names this device’s own drawer; DRAWER_IN_USE names who holds it', () => {
   it('Counter 2 (the hub names the device on the 404): "Use this drawer (Counter 2)", never Counter 1', async () => {
     const data = createFixtureDesk({ scenario: 'no_shift', now: NOW });
     data.shift = async () => ({ ok: false, error: { kind: 'api', status: 404, code: 'SHIFT_NOT_FOUND', details: { device_name: 'Counter 2' } } });
@@ -401,6 +401,21 @@ describe('[05 v1.0.47 QA-9, F9] the open-shift card names this device’s own dr
     expect($('.dk-pay')!.textContent).not.toContain('Counter 1');
   });
 
+  it('with a shift open, this device is the shift view’s drawer_name: Counter 2’s card on its machine asks after a reload', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.shift.bind(data);
+    data.shift = async () => {
+      const r = await real();
+      if (r.ok) r.data.drawer_name = 'Counter 2';
+      return r;
+    };
+    data.setCardOnMachine('bill-seat-T7', { device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 60_000 });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName={null} />);
+    await flush(8);
+    await open('T7');
+    expect($('.tk-dlg h2')!.textContent).toBe('Was the card charged?');
+  });
+
   it('no device name known: "Use this device’s drawer", never a made-up name', async () => {
     await desk('no_shift', { drawerName: null });
     expect($('.dk-x-chk')!.textContent).toBe(' Use this device’s drawer');
@@ -408,7 +423,7 @@ describe('[05 v1.0.47 QA-9, F9] the open-shift card names this device’s own dr
 
   it('Ali opens on the drawer Sana’s shift holds: "Sana’s shift is open on this drawer", the card stays', async () => {
     const data = createFixtureDesk({ scenario: 'no_shift', now: NOW });
-    data.openShift = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_ALREADY_OPEN', details: { drawer_device_id: 'dev-c1', staff_name: 'Sana' } } });
+    data.openShift = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'DRAWER_IN_USE', details: { shift_id: 'SH-SANA', staff_name: 'Sana', drawer_device_id: 'dev-c1' } } });
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName={null} />);
     await flush(8);
     m.click(m.button('Open shift with'));

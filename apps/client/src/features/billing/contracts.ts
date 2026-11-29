@@ -466,8 +466,8 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** ⚠️ 05 v1.0.41 DB-9: "Cash drop karein" — the drawer is above the branch limit; never an amount (B23) */
   drop_prompt: boolean;
-  /** ⚠️ 05 v1.0.47 QA-9 (F9): the drawer named by its own device ("Counter 2"); absent (an older hub) = not known */
-  drawer_device_name?: string | null;
+  /** ⚠️ 05 v1.0.47 QA-9 (F9): the drawer device's own name ("Counter 2" on Counter 2); absent (an older hub) = not known */
+  drawer_name?: string | null;
 }
 
 /** §6.15 */
