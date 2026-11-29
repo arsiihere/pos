@@ -9,7 +9,7 @@ import { BillRow, Rail, rowKey, shownId, type RailSeg } from './Rail';
 import { BillCol, IdleCol } from './BillCol';
 import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTotals } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
-import { clockText, majorOf, minorOf, mmss } from './format';
+import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillRef } from '../billing/contracts';
@@ -662,7 +662,8 @@ export function DeskScreen(p: DeskScreenProps) {
       if (e.kind === 'api' && e.code === 'TENDER_CONFIRM_REQUIRED') return setDialog({ kind: 'cashok', gave: gave!, due, change: gave! - due });
       if (e.kind === 'api' && (e.code === 'BILL_DUE_CHANGED' || e.code === 'BILL_TOTAL_CHANGED')) {
         const n = Number(e.details['due_minor'] ?? e.details['total_minor'] ?? 0);
-        setErr(<DtText k="pay.total_changed" v={{ n: <Rs m={n} /> }} />);
+        // DU-32 (A-9): the hub's figure in the neutral text — the hub gives no reason (a void, an added item, …)
+        setErr(fill(t('errors.BILL_DUE_CHANGED'), { amount: money(n) }));
         setBlockPaid(true);
         void reread();
         return;

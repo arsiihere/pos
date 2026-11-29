@@ -320,7 +320,9 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
     for (const k of '10000') await press(k);
     data.setScenario('total_changed');
     await press('Enter');
-    expect($('.tk-banner--danger')!.textContent).toContain('The bill changed while you were here');
+    // DU-32 (A-9): the hub's new figure in a neutral text — never "a void was approved" when the hub gave no reason
+    expect($('.tk-banner--danger')!.textContent).toBe('Bill changed — now Rs 6,910. Nothing was taken; check the amount and take it again');
+    expect($('.tk-banner--danger')!.textContent).not.toContain('void');
     expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
   });
 
