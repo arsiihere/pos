@@ -72,7 +72,9 @@ export function BillCol(p: BillColProps) {
                 <DtText k="bill.asked_at" v={{ t: <Tm>{p.clock(b.asked_at)}</Tm> }} />
               </span>
             )}
-            {b.check_printed_at !== null && (
+            {/* DU-32 (A-6): the bill view's check_printed_at also carries the seating's bill_requested_at; "printed" only
+                with a check-bill job that printed / is printing */}
+            {b.check_printed_at !== null && b.prints.some((x) => x.doc_kind === 'check' && x.state !== 'failed' && x.state !== 'cancelled') && (
               <span>
                 <Ico n="print" />
                 <DtText k="bill.check_printed" v={{ t: <Tm>{p.clock(b.check_printed_at)}</Tm> }} />

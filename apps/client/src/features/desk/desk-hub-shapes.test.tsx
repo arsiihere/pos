@@ -95,6 +95,24 @@ describe('[05 v1.0.43 DU-2] parking key label (A-4)', () => {
   });
 });
 
+describe('[05 v1.0.43 DU-6, DU-32] check bill printed (A-6)', () => {
+  it('a table asked by the tablet Bill (check_printed_at = the asked time, no check job): "Bill asked" only', async () => {
+    await desk({ bill: (b) => ({ ...b, check_printed_at: b.asked_at, prints: [] }) });
+    await open('T11');
+    expect($('.dk-bh__m')!.textContent).toContain('Bill asked 1:58 PM');
+    expect($('.dk-bh__m')!.textContent).not.toContain('Check bill printed');
+  });
+
+  it('a check bill that printed (a check job in prints[]): "Check bill printed {t}"; a failed one is not "printed"', async () => {
+    const job = (state: string) => ({ job_id: 'j1', doc_kind: 'check', state, printer_name: 'Counter printer', last_error: null });
+    await desk({ bill: (b) => ({ ...b, prints: b.identifier === 'T7' ? [job('printed')] : b.identifier === 'T9' ? [job('failed')] : [] }) });
+    await open('T7');
+    expect($('.dk-bh__m')!.textContent).toContain('Check bill printed 1:55 PM');
+    await open('T9');
+    expect($('.dk-bh__m')!.textContent).not.toContain('Check bill printed');
+  });
+});
+
 /** the hub's STAB-5 parts (02b v1.0.20): a piece line of n is n one-unit lines sharing `part_of` (the first part's id) */
 function parted(b: DeskBill): DeskBill {
   return {
