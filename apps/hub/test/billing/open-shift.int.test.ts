@@ -334,7 +334,8 @@ describe('[05 §6.15] OpenShift', () => {
     const manager = takeover(cashier, STAFF.manager);
     const taken = await openShift(manager, { float_minor: 0, as_drawer: true });
     expect(taken.status).toBe(409);
-    expect(taken.error).toEqual({ code: 'DRAWER_IN_USE', details: { shift_id: held.result!['shift_id'], staff_name: 'Cashier' } });
+    // ⚠️ 05 v1.0.47 QA-9 (F9): + drawer_device_id
+    expect(taken.error).toEqual({ code: 'DRAWER_IN_USE', details: { shift_id: held.result!['shift_id'], staff_name: 'Cashier', drawer_device_id: device.deviceId } });
     // a takeover on the kiosk (§3.11): the manager's own shift, no drawer
     const own = await openShift(manager, { float_minor: 0, as_drawer: false });
     expect(own.status, JSON.stringify(own.error)).toBe(200);
