@@ -1,5 +1,6 @@
 import { en, errorKey, type MessageKey } from '../../i18n/en';
 import { t } from '../../i18n';
+import { RETURN_REASONS, type ReturnReason } from '@pos/domain';
 
 // 05 §8 "Errors" / §9 (plan §3.1 task 43a): the texts of 05-1's §9 codes and the labels of 05-1's alert kinds
 // (§3.14, §3.15). 05-2's codes (petty cash, Z, day close, skip count) and kinds (petty_cash, shift_variance) are 43b's.
@@ -104,7 +105,7 @@ export const BILLING_KIND_KEYS_05_2 = [
 ] as const satisfies readonly MessageKey[];
 
 /** §9 codes whose `details.reason` picks the text (`errors.<code>.<reason>`). */
-const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED']);
+const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED', 'INVOICE_NOT_RETURNABLE']); // ⚠️ 05 v1.0.41 DB-12: + INVOICE_NOT_RETURNABLE
 
 const has = (key: string): key is MessageKey => key in en;
 
@@ -158,3 +159,36 @@ export const BILLING_KEYS_05_40_C = [
   'pad.tender_fix',
   'billing.discount.approved',
 ] as const satisfies readonly MessageKey[];
+
+/** ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): the return / refund keys — §9 codes, the kind's labels, the reason labels. */
+export const BILLING_KEYS_05_41_D2 = [
+  'errors.RETURN_PENDING',
+  'errors.RETURN_UNITS_EXCEEDED',
+  'errors.INVOICE_NOT_RETURNABLE.credited',
+  'errors.INVOICE_NOT_RETURNABLE.bill_open',
+  'errors.INVOICE_NOT_RETURNABLE.nothing_left',
+  'errors.RETURN_REFUNDED',
+  'errors.RETURN_NOT_FOUND',
+  'alert.return_items.name',
+  'alert.return_items.card',
+  'alert.return_items.lock',
+  'billing.return_reason.cold',
+  'billing.return_reason.wrong_item',
+  'billing.return_reason.quality',
+  'billing.return_reason.late',
+  'billing.return_reason.other',
+  'audit.action.bill_items_returned',
+] as const satisfies readonly MessageKey[];
+
+/** ⚠️ 05 v1.0.41 DB-12: the label key of a return reason (`RETURN_REASONS`). */
+export function returnReasonKey(reason: ReturnReason): MessageKey {
+  return `billing.return_reason.${reason}` as const;
+}
+
+/** ⚠️ 05 v1.0.41 DB-12: the return reasons in their pick order (the hub's list). */
+export const RETURN_REASON_CODES: readonly ReturnReason[] = RETURN_REASONS;
+
+/** ⚠️ 05 v1.0.41 DB-12: the `{units}` a RETURN_UNITS_EXCEEDED text shows (`returnable_units`). */
+export function returnableUnits(details: Record<string, unknown>): number {
+  return typeof details['returnable_units'] === 'number' ? details['returnable_units'] : 0;
+}

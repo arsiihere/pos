@@ -2208,4 +2208,21 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
   'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',
   // ---- end QA-R3 ----
+  // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): Urdu drafts, listed in docs/plans/05-urdu-todo.md for review
+  'audit.action.bill_items_returned': 'ادا شدہ بل سے اشیاء واپس',
+  'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
+  'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
+  'errors.INVOICE_NOT_RETURNABLE.credited': 'اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں',
+  'errors.INVOICE_NOT_RETURNABLE.bill_open': 'یہ بل ابھی ادا نہیں ہوا — بل پر ہی آئٹم بدلیں',
+  'errors.INVOICE_NOT_RETURNABLE.nothing_left': 'اس بل کی ہر چیز پہلے ہی واپس ہو چکی ہے',
+  'errors.RETURN_REFUNDED': 'اس واپسی کے پیسے پہلے ہی واپس دیے جا چکے ہیں',
+  'errors.RETURN_NOT_FOUND': 'یہ واپسی نہیں ملی — بل پر واپس جائیں',
+  'alert.return_items.name': 'اشیاء واپسی',
+  'alert.return_items.card': 'واپسی · {identifier} · {amount} واپس · {reason}',
+  'alert.return_items.lock': '{table} · اشیاء واپسی · {requester}',
+  'billing.return_reason.cold': 'ٹھنڈا',
+  'billing.return_reason.wrong_item': 'غلط آئٹم',
+  'billing.return_reason.quality': 'معیار',
+  'billing.return_reason.late': 'دیر سے',
+  'billing.return_reason.other': 'دیگر',
 };
