@@ -1358,6 +1358,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'printers.status.unknown': 'حالت معلوم نہیں',
   'printers.no_status': 'یہ پرنٹر حالت نہیں بتاتا',
   'printers.usb_note': 'USB پرنٹر کاغذ ختم ہونے کا نہیں بتا سکتے۔ LAN پرنٹر بہتر ہیں۔',
+  'printers.top_margin_help': 'پہلی لائن سے اوپر خالی کاغذ؟ پرنٹر کے سیٹ اپ ٹول میں ایک بار ٹاپ مارجن کم کرنے (آٹو بیک فیڈ) کی سیٹنگ آن کریں۔ Epson: memory switch "paper reduction: upper margin"۔ ٹیسٹ پرنٹ دکھاتا ہے کتنا بچا۔',
   'printers.waiting': '{n} انتظار میں',
   'printers.last_printed': 'آخری پرنٹ {time}',
   'printers.checked': 'چیک {time}',

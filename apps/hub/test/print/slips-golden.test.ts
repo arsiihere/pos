@@ -1,5 +1,6 @@
 import { buildCheckBillDoc, buildReceiptDoc, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
+import { encodeDoc, JOB_START } from '../../src/print/escpos.js';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket.js';
 import { buildTakeawaySlipDoc, type TakeawaySlipInput } from '../../src/print/render/takeaway-slip.js';
 import { buildPrinterTestDoc, TEST_SLIP_QR } from '../../src/print/render/test-slip.js';
@@ -271,6 +272,33 @@ describe('[05 v1.0.41 DB-17; 03c v1.0.17 SL-6] check bill = the golden render', 
       const { actual, expected } = goldenLines(doc, cols, `check-bill.${mm}`);
       expect(actual).toEqual(expected);
       expect(qrPayloads(doc, cols), 'the bill code is the only QR (DB-14)').toEqual(['POSB:7F3K21Q9']);
+    });
+  }
+});
+
+// ⚠️ 03c v1.0.17 SL-1, SL-2 (README P1, P2): every slip's bytes start with the job start, and nothing feeds before the
+// cut: the last printed line's LF, then GS V 66 0 (then the drawer kick on a cash receipt) — no blank line, no ESC d.
+describe('[03c v1.0.17 SL-1, SL-2] the bytes of every golden slip', () => {
+  const LF = 0x0a;
+  const CUT = [0x1d, 0x56, 66, 0];
+  const docs = (cols: 32 | 48) => [
+    ...Object.values(RECEIPTS).map((r) => buildReceiptDoc(r.input(), docCtx(cols, r.template))),
+    ...Object.values(KITCHEN).map((k) => buildKitchenTicketDoc(k(cols), cols)),
+    buildTakeawaySlipDoc(TOKEN, cols),
+    buildPrinterTestDoc(cols),
+  ];
+  for (const [cols, mm] of WIDTHS) {
+    it(`[SL-2] ${mm} mm: JOB_START first; one LF then the cut; no feed block`, () => {
+      for (const doc of docs(cols)) {
+        const bytes = [...encodeDoc(doc, cols)];
+        expect(bytes.slice(0, JOB_START.length)).toEqual([...JOB_START]);
+        const at = bytes.findIndex((_, i) => CUT.every((b, k) => bytes[i + k] === b));
+        expect(at).toBeGreaterThan(0);
+        expect(bytes.slice(at - 2, at)).not.toEqual([LF, LF]);
+        expect(bytes.slice(at + 4).filter((b) => b === LF)).toEqual([]);
+        expect(doc.blocks.some((b) => 'feed' in b)).toBe(false);
+        expect(doc.blocks.filter((b) => 'text' in b)[0]).toBeDefined(); // something prints on line 1
+      }
     });
   }
 });

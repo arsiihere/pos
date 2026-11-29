@@ -605,6 +605,20 @@ describe('X / Z report', () => {
     expect(joined(z)).not.toContain('hidden');
   });
 
+  it('[03c v1.0.17 SL-2] no document ends with a feed: the cut alone (receipt + its drawer kick after it)', () => {
+    const credit = { ...sale(), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'AC1C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'AC1S000123' };
+    const all = [
+      buildReportDoc(report(), names, ctx()),
+      buildReceiptDoc(receiptInput(), ctx()),
+      buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx()),
+    ];
+    for (const doc of all) {
+      expect(doc.blocks.some((b) => 'feed' in b)).toBe(false);
+      expect(doc.blocks.at(-1)).toEqual({ cut: true });
+    }
+    expect(buildReceiptDoc(receiptInput({ payments: [cash(599_600)] }), ctx()).blocks.slice(-2)).toEqual([{ cut: true }, { drawer: true }]);
+  });
+
   it('[05 §6.26] fiscal counts and voids by disposition', () => {
     const doc = buildReportDoc(report(), names, ctx());
     expect(lineWith(doc, 'Pending')).toContain('1');
