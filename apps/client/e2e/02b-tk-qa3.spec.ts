@@ -106,11 +106,14 @@ test('[QA-R3 BUG-21/24; 02b v1.0.33 QR3-4] "/" in the phone field focuses the it
     const phone = page.locator('.cust input[name="phone"]');
     // the kiosk folds Name / phone into one button until it is tapped
     const who = page.locator('.cart .cust--compact').getByRole('button', { name: tr(lang, 'c.who_add') });
+    // QA-R4: the click is inside the retry — rush mode (many open tokens on the shared hub) may fold the row again
+    // just after it was unfolded
     await expect(async () => {
       if ((await phone.count()) === 0) await who.click({ timeout: 1_000 });
       await expect(phone).toBeVisible({ timeout: 1_000 });
+      await phone.click({ timeout: 1_000 });
+      await expect(phone).toBeFocused({ timeout: 1_000 });
     }).toPass();
-    await phone.click();
     await page.keyboard.type('0300');
     await page.keyboard.press('/');
     const search = page.locator('.menu input[type="search"]');

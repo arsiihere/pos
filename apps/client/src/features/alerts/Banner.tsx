@@ -53,30 +53,39 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
  * while it shows, the menu leaves room under its tiles as deep as the stack reaches into it (its box measured on every
  * render and resize), so the tile area ends above the stack.
  */
-function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean): void {
+function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, count: number): void {
   useLayoutEffect(() => {
     const menu = document.querySelector<HTMLElement>('.osc--tk .menu');
     if (menu === null) return;
+    // measured without the room it set itself (a menu that grows with its padding would otherwise feed back), and
+    // written only when the room changes, so it never re-lays the screen out on its own
     const fit = () => {
       const el = stack.current;
-      menu.style.paddingBottom = '';
-      if (!on || el === null || el.childElementCount === 0) return;
-      const a = el.getBoundingClientRect();
-      const b = menu.getBoundingClientRect();
-      const across = a.left < b.right && a.right > b.left;
-      const into = b.bottom - a.top;
-      if (across && into > 0 && a.top > b.top) menu.style.paddingBottom = `${Math.ceil(into) + 8}px`;
+      const set = parseFloat(menu.style.paddingBottom || '0') || 0;
+      let want = 0;
+      if (on && el !== null && el.childElementCount > 0) {
+        const a = el.getBoundingClientRect();
+        const b = menu.getBoundingClientRect();
+        const across = a.left < b.right && a.right > b.left;
+        const into = b.bottom - set - a.top;
+        if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
+      }
+      if (Math.abs(want - set) > 1) menu.style.paddingBottom = want === 0 ? '' : `${want}px`;
     };
     fit();
+    // follows the stack's and the menu's sizes (a banner in or out, a resize); not every render (the clock ticks)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
-    if (ro !== null && stack.current !== null) ro.observe(stack.current);
+    if (ro !== null) {
+      if (stack.current !== null) ro.observe(stack.current);
+      ro.observe(menu);
+    }
     window.addEventListener('resize', fit);
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', fit);
       menu.style.paddingBottom = '';
     };
-  });
+  }, [on, stack, count]);
 }
 
 export function Banners({
@@ -99,7 +108,7 @@ export function Banners({
   onOpenInbox: () => void;
 }) {
   const stackRef = useRef<HTMLDivElement | null>(null);
-  useMenuRoom(stackRef, variant !== 'phone' && !lockOnly);
+  useMenuRoom(stackRef, variant !== 'phone' && !lockOnly, banners.length);
   useSyncExternalStore(pendingHandovers.subscribe, pendingHandovers.version);
   useSyncExternalStore(forceMoveNotice.subscribe, forceMoveNotice.get);
   const shell = useContext(ShellContext);
