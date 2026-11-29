@@ -106,7 +106,7 @@ export interface DayCheck {
    * ⚠️ 05 v1.0.47 QA-3 (F39): the day's open shifts from the hub (the X's shifts not counted and not skipped; the
    * X names no shift id: `shift_id` null until a 409 DAY_CLOSE_BLOCKED `shift_open` gives the hub's own list)
    */
-  shifts: Array<{ shift_id: string | null; staff_name: string; opened_at: number | null; is_drawer: boolean }>;
+  shifts: Array<{ shift_id: string | null; staff_name: string; opened_at: number | null; is_drawer: boolean; drawer_name?: string | null }>;
   diffs: Array<{ shift_id: string; staff_name: string; amount_minor: number; reason: DiffReason | null }>;
   /**
    * bills still needing money. `confirmed` = the hub's own day-close list (409 DAY_CLOSE_BLOCKED `unbilled_orders`,

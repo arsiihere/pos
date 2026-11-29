@@ -170,6 +170,19 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(m.text()).not.toContain('All counted');
   });
 
+  it('[05 v1.0.47 QA-3, F39] the hub’s open_shifts rows name the drawer; another person’s shift opens by its id', async () => {
+    const base = await data.dayCheck();
+    const open: ManagerData = {
+      ...data,
+      dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, shifts: [{ shift_id: 'SH-ALI', staff_name: 'Ali', opened_at: null, is_drawer: true, drawer_name: 'Counter 2' }] } } : base),
+    };
+    await screen({ with: open, meName: 'Imran' });
+    const sub = $$('.dk-sub').find((s) => s.textContent!.includes('Ali'))!;
+    expect(sub.querySelector(':scope > div')!.textContent).toBe('Ali · Counter 2Close this shift');
+    m.click(m.button('Close this shift', sub));
+    expect(nav).toHaveBeenLastCalledWith('/shift?shift_id=SH-ALI');
+  });
+
   it('[05 v1.0.47 QA-13, F42] a day whose invoices PRA does not need: "Not needed", never "All sent" or "sending"', async () => {
     data.setScenario('ready');
     const base = await data.dayCheck();

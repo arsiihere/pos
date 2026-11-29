@@ -169,6 +169,7 @@ export function DayClose(p: DayCloseProps) {
             return (
               <div key={id ?? `${s.staff_name}-${i}`}>
                 {s.staff_name}
+                {s.drawer_name != null && s.drawer_name !== '' && ` · ${s.drawer_name}`}
                 {s.opened_at !== null && (
                   <>
                     {' · '}

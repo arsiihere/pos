@@ -62,7 +62,7 @@ function report(over: Partial<ReportDocInput> = {}): ReportDocInput {
     credits: { count: 0, value_minor: 0, by_reason: [] },
     net_after_credits_minor: 10_000,
     payments_by_mode: [
-      { mode_name: 'Cash', in_minor: 9_000, out_minor: 0, change_minor: 1_000 },
+      { mode_name: 'Cash', in_minor: 8_000, out_minor: 0, change_minor: 1_000 }, // ⚠️ 05 v1.0.47 F8: `in` is net of change (was 9_000, read as 9_000 − 1_000)
       { mode_name: 'Card', in_minor: 2_000, out_minor: 0, change_minor: 0 },
     ],
     comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
@@ -251,6 +251,22 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
       { shift_id: null, staff_name: 'Sana', opened_at: null, is_drawer: false },
     ]);
     expect(query).toHaveBeenCalledTimes(3);
+  });
+
+  it('[05 v1.0.47 QA-3, F39] the X’s open_shifts (the hub’s list) block with names, ids and drawers', async () => {
+    const x = X({ unverified: { count: 0, amount_minor: 0, entries: [] } });
+    const withOpen: XReportView = {
+      ...x,
+      open_shifts: [
+        { shift_id: 'SH-ALI', staff_name: 'Ali', opened_at: 100, is_drawer: true, drawer_device_id: 'D-C2', drawer_name: 'Counter 2' },
+        { shift_id: 'SH-SANA', staff_name: null, opened_at: 200, is_drawer: false, drawer_device_id: null, drawer_name: null },
+      ],
+    };
+    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': withOpen })).t, modes }).dayCheck();
+    expect(r.ok && r.data.shifts).toEqual([
+      { shift_id: 'SH-ALI', staff_name: 'Ali', opened_at: 100, is_drawer: true, drawer_name: 'Counter 2' },
+      { shift_id: 'SH-SANA', staff_name: '—', opened_at: 200, is_drawer: false, drawer_name: null },
+    ]);
   });
 
   it('[05 v1.0.47 QA-13, F42] every invoice not_required (none sent / waiting / refused): fiscal_not_needed', async () => {
@@ -447,6 +463,22 @@ describe('[05 v1.0.43 DU-21, DU-22] Today so far and Closed days on the hub', ()
         next_cursor: 'N',
       },
     });
+  });
+
+  it('[05 v1.0.47 QA-1, F8] the cash line is in − out (the X’s in is already net of change): Token 7 1,462 paid with 2,000 given → cash +1,462 (never +924); Σ lines = the total', async () => {
+    const before = X({ net_after_credits_minor: 1_000_000, payments_by_mode: [{ mode_name: 'Cash', in_minor: 800_000, out_minor: 0, change_minor: 100_000 }, { mode_name: 'Card', in_minor: 200_000, out_minor: 0, change_minor: 0 }] });
+    const after = X({ net_after_credits_minor: 1_146_200, payments_by_mode: [{ mode_name: 'Cash', in_minor: 946_200, out_minor: 0, change_minor: 153_800 }, { mode_name: 'Card', in_minor: 200_000, out_minor: 0, change_minor: 0 }] });
+    const read = async (x: XReportView) => {
+      const r = await liveManager({ transport: transport({ '/queries/x-report': x, '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+      if (!r.ok) throw new Error('read');
+      return r.data;
+    };
+    const a = await read(before);
+    const b = await read(after);
+    const cash = (v: typeof a) => v.by_mode.find((m) => m.kind === 'cash')!.net_minor;
+    expect(cash(b) - cash(a)).toBe(146_200);
+    expect(b.by_mode.find((m) => m.kind === 'cash')!.change_minor).toBe(153_800); // shown as "change given", not subtracted
+    expect(b.by_mode.reduce((s, m) => s + m.net_minor, 0)).toBe(b.net_minor);
   });
 
   it('Today so far: the X with §6.2’s open bills (DG-12)', async () => {

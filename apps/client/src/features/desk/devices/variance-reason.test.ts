@@ -14,6 +14,7 @@ const card = (over: Partial<PhoneRequest>): PhoneRequest => ({
   raised_at: 0,
   title: '',
   bill: null,
+  item: null,
   amount_minor: -55_000,
   total_minor: null,
   after_minor: null,

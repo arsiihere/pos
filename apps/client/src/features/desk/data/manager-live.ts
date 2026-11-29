@@ -67,7 +67,7 @@ const kindOf = (name: string, modes: ReadonlyArray<{ name: string; kind: string 
 
 function closedRow(z: ZReportView, latest: boolean, modes: ReadonlyArray<{ name: string; kind: string }>): ClosedDayRow {
   const r = z.report;
-  const net = (kind: ByMode['kind']) => r.payments_by_mode.filter((p) => kindOf(p.mode_name, modes) === kind).reduce((a, p) => a + p.in_minor - p.out_minor - p.change_minor, 0);
+  const net = (kind: ByMode['kind']) => r.payments_by_mode.filter((p) => kindOf(p.mode_name, modes) === kind).reduce((a, p) => a + p.in_minor - p.out_minor, 0); // ⚠️ 05 v1.0.47 QA-1 (F8): `in` is already net of change
   const st = z.print?.state;
   return {
     business_date: z.business_date,
@@ -160,7 +160,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     const r = x.data.report;
     const names = x.data.staff_names;
     const modes = d.modes();
-    const by_mode: ByMode[] = r.payments_by_mode.map((p) => ({ mode_name: p.mode_name, kind: kindOf(p.mode_name, modes), net_minor: p.in_minor - p.out_minor - p.change_minor, change_minor: p.change_minor, count: null }));
+    const by_mode: ByMode[] = r.payments_by_mode.map((p) => ({ mode_name: p.mode_name, kind: kindOf(p.mode_name, modes), net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null }));
     const rows = open.ok
       ? open.data.bills.map((b) => ({ identifier: b.identifier, opened_at: b.opened_at, flagged: b.flagged }))
       : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));
@@ -253,9 +253,13 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       const check: DayCheck = {
         voids: { count: 0, rows: [] },
         // ⚠️ 05 v1.0.47 QA-3 (F39): every open shift blocks with its person (never "All counted" while one is open)
-        shifts: r.shifts
-          .filter((s) => s.counted_minor === null && !s.skipped)
-          .map((s) => ({ shift_id: null, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, opened_at: null, is_drawer: false })),
+        // the hub's own list (X `open_shifts`, with ids and drawers); an older X: its shifts not counted and not skipped
+        shifts:
+          x.data.open_shifts !== undefined
+            ? x.data.open_shifts.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name ?? '—', opened_at: s.opened_at, is_drawer: s.is_drawer, drawer_name: s.drawer_name }))
+            : r.shifts
+                .filter((s) => s.counted_minor === null && !s.skipped)
+                .map((s) => ({ shift_id: null, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, opened_at: null, is_drawer: false })),
         diffs: r.pending_signoffs.map((s, i) => ({ shift_id: `pending-${i}`, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, amount_minor: s.amount_minor, reason: null })),
         unbilled: open.ok
           ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
