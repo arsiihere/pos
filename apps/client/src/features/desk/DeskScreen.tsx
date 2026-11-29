@@ -712,29 +712,34 @@ export function DeskScreen(p: DeskScreenProps) {
     const split = openSplit(bill);
     if (split === null) return;
     const ref: BillRef = refNow(bill);
-    if (method === 'cash' && (gave === null || gave < due)) return;
-    if (method === 'card' && !referenceOk(methodMode, code)) return;
+    // ⚠️ 05 v1.0.47 QA-2 (F37): nothing left to pay (a reopened bill whose money already covers it) — Paid closes the
+    // split with CloseSplit alone; never an AddPayment of Rs 0 (the hub refuses it)
+    const zero = due === 0;
+    if (method === 'cash' && !zero && (gave === null || gave < due)) return;
+    if (method === 'card' && !zero && !referenceOk(methodMode, code)) return;
     if (method === 'card' && machineAsk && machineId === null) return;
     if (method === 'qr' && reference.trim() === '') return;
-    if (method === 'cash' && !o.confirmed && gave! - due > minorOf(5000)) {
+    if (method === 'cash' && !zero && !o.confirmed && gave! - due > minorOf(5000)) {
       setDialog({ kind: 'cashok', gave: gave!, due, change: gave! - due });
       return;
     }
     setSending(true);
     setErr(null);
-    const add = await data.addPayment({
-      bill_ref: ref,
-      split_no: split.split_no,
-      mode_id: methodMode.mode_id,
-      direction: 'in',
-      amount_minor: due,
-      expected_due_minor: due,
-      ...(method === 'cash' ? { tendered_minor: gave! } : {}),
-      ...(method === 'card' ? { reference: code } : method === 'qr' ? { reference } : {}),
-      ...(method === 'card' && machineId !== null ? { card_machine_id: machineId } : {}),
-      ...(o.confirmed ? { tender_confirmed: true as const } : {}),
-    });
-    if (!add.ok) {
+    const add = zero
+      ? null
+      : await data.addPayment({
+          bill_ref: ref,
+          split_no: split.split_no,
+          mode_id: methodMode.mode_id,
+          direction: 'in',
+          amount_minor: due,
+          expected_due_minor: due,
+          ...(method === 'cash' ? { tendered_minor: gave! } : {}),
+          ...(method === 'card' ? { reference: code } : method === 'qr' ? { reference } : {}),
+          ...(method === 'card' && machineId !== null ? { card_machine_id: machineId } : {}),
+          ...(o.confirmed ? { tender_confirmed: true as const } : {}),
+        });
+    if (add !== null && !add.ok) {
       setSending(false);
       const e = add.error;
       if (e.kind === 'api' && e.code === 'TENDER_CONFIRM_REQUIRED') return setDialog({ kind: 'cashok', gave: gave!, due, change: gave! - due });
@@ -783,7 +788,8 @@ export function DeskScreen(p: DeskScreenProps) {
       setErr(errText(e));
       return;
     }
-    const close = await data.closeSplit({ bill_ref: ref, split_no: split.split_no, expected_total_minor: add.data.totals.as_paid.total_minor });
+    const changeDue = add === null ? 0 : add.data.change_due_minor;
+    const close = await data.closeSplit({ bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor });
     setSending(false);
     if (!close.ok) {
       setErr(errText(close.error));
@@ -797,10 +803,10 @@ export function DeskScreen(p: DeskScreenProps) {
       if (lane?.key === selKey) setLane(null);
       void reread();
       void loadRows();
-      if (add.data.change_due_minor > 0) {
+      if (changeDue > 0) {
         setToast(
           <>
-            <Ico n="cash" /> {dt('pay.change')} <Rs m={add.data.change_due_minor} />
+            <Ico n="cash" /> {dt('pay.change')} <Rs m={changeDue} />
           </>,
         );
         setTimeout(() => setToast(null), 6000);
@@ -812,7 +818,7 @@ export function DeskScreen(p: DeskScreenProps) {
       method: method!,
       paid: due,
       gave: method === 'cash' ? gave : null,
-      change: add.data.change_due_minor,
+      change: changeDue,
       invoiceRef: 'empty' in c ? '' : c.invoice_ref,
       fiscal: closedFiscal,
       code: method === 'card' ? code : method === 'qr' ? reference : null,

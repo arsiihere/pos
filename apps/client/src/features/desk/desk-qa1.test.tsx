@@ -4,6 +4,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
+import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 
 // 05 v1.0.47 QA-20 – QA-29 (desk part): the hostile Chrome QA round 1 findings on the cash desk
 // (docs/reviews/05-desk-qa1.md), each test the report's steps on the PHASE 1 fixture adapter.
@@ -116,5 +117,31 @@ describe('[05 v1.0.47 QA-20, F1] a card payment sends the device’s card machin
     await flush(10);
     expect(adds(data)[1]).toMatchObject({ card_machine_id: 'm-c1' });
     expect($('.dk-done')).not.toBeNull();
+  });
+});
+
+async function flowsDesk(flows: FlowsScenario, over: Partial<DeskScreenProps> = {}) {
+  const data = createFlowsFixture({ scenario: 'normal', now: clock, flows });
+  m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" {...over} />);
+  await flush(8);
+  return data;
+}
+
+describe('[05 v1.0.47 QA-2, F37] a reopened bill whose due is Rs 0 closes with CloseSplit', () => {
+  it('return given back → reopen → due Rs 0 → Cash → Exact → Paid closes it; no AddPayment of 0', async () => {
+    const data = await flowsDesk('returned_reopened');
+    await open('T7');
+    expect($('.dk-bh__m')!.textContent).toContain('Reopened');
+    await press('/');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 0');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect(data.sent().filter((x) => x.type === 'AddPayment')).toEqual([]);
+    expect(data.sent().filter((x) => x.type === 'CloseSplit').map((x) => x.payload)).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, split_no: 1, expected_total_minor: 494_200 }]);
+    expect($('.dk-pay .tk-banner--danger')).toBeNull();
+    expect($('.dk-done__hero')!.textContent).toContain('Paid · Rs 0');
+    expect($$('.dk-row .dk-id').map((x) => x.textContent)).not.toContain('T7');
   });
 });
