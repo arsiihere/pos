@@ -151,6 +151,7 @@ export * from './events/bill/PaymentAdded.v1.js';
 export * from './events/bill/PaymentVerified.v1.js';
 export * from './events/hub/CardSettlementRecorded.v1.js';
 export * from './events/bill/PaymentRemoved.v1.js';
+export * from './events/bill/PaymentRemoved.v2.js'; // 05 v1.0.47 R-Q4
 export * from './events/bill/BuyerIdWaived.v1.js';
 export * from './events/bill/InvoiceIssued.v1.js';
 export * from './events/bill/BillReopened.v1.js';

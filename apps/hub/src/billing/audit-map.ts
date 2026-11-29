@@ -186,10 +186,13 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     },
   }),
 
+  // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): a "Not received" removal is its own action, `payment_not_received`, the
+  // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row
   PaymentRemoved: (e) => ({
-    action: 'payment_removed',
+    action: str(e.payload, 'reason_code') === 'payment_not_received' ? 'payment_not_received' : 'payment_removed',
     ...bill(e),
-    reason: str(e.payload, 'reason_code'),
+    ...(str(e.payload, 'reason_code') === 'payment_not_received' ? { actor_staff_id: e.actor_id } : {}),
+    reason: str(e.payload, 'not_received_reason') ?? str(e.payload, 'reason_code'),
     amount_minor: num(e.payload, 'amount_minor'),
     detail: {
       payment_id: str(e.payload, 'payment_id'),

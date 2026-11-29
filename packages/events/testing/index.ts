@@ -1050,7 +1050,8 @@ export function aPaymentAdded(overrides?: Overrides): PosEvent {
 export function aPaymentRemoved(overrides?: Overrides): PosEvent {
   return build(
     // R-44: the removed payment's facts, equal to aPaymentAdded's (`change_minor` 0 when it had no tender).
-    bill('PaymentRemoved', {
+    // ⚠️ 05 v1.0.47 R-Q4: at the latest version, v2 (reason_code + payment_not_received; the v1 payload unchanged)
+    { ...bill('PaymentRemoved', {
       payment_id: PAYMENT_ID,
       bill_id: BILL_ID,
       split_no: 1,
@@ -1063,7 +1064,7 @@ export function aPaymentRemoved(overrides?: Overrides): PosEvent {
       amount_minor: 695_500,
       change_minor: 4_500,
       taken_by_staff_id: CASHIER_ID,
-    }),
+    }), schema_version: 2 },
     overrides,
   );
 }

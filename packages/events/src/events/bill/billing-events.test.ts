@@ -52,6 +52,9 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'CardSettlementRecorded', stream: 'hub', build: builders.aCardSettlementRecorded },
 ];
 
+// ⚠️ 05 v1.0.47 R-Q4: the 05 events past v1 (their builders and .latest.json are at that version; the v1 fixture upcasts)
+const LATEST: Record<string, number> = { PaymentRemoved: 2 };
+
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as PosEvent;
 const schema = (type: string) => payloadSchema(type, 1);
@@ -102,13 +105,13 @@ const forbiddenIn = (type: string, path: string): string[] => {
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 36 events (⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1, on the bill / shift / hub streams', () => {
+  it('[05 §6.29] 36 events (⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1 (⚠️ 05 v1.0.47 R-Q4: PaymentRemoved 2), on the bill / shift / hub streams', () => {
     expect(EVENTS).toHaveLength(36);
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);
       expect(event.stream_type, type).toBe(stream);
-      expect(event.schema_version, type).toBe(1);
+      expect(event.schema_version, type).toBe(LATEST[type] ?? 1);
     }
   });
 
@@ -119,6 +122,18 @@ describe('05 events (§6.29)', () => {
       expect(parseEvent(fixture(`${type}.v1.json`)), type).toEqual(built);
       expect(fixture(`${type}.latest.json`), type).toEqual(built);
     }
+  });
+
+  it('[05 v1.0.47 R-Q4, QA-6, F27] PaymentRemoved v2: reason_code + payment_not_received (D46: v1 refuses it); a v1 payload upcasts unchanged', () => {
+    const p = payloadOf('PaymentRemoved');
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, reason_code: 'payment_not_received', not_received_reason: 'not_in_account' }).success).toBe(true);
+    // the verifier's reason is there exactly on a not-received removal
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, reason_code: 'payment_not_received' }).success).toBe(false);
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, not_received_reason: 'other' }).success).toBe(false);
+    expect(schema('PaymentRemoved').safeParse({ ...p, reason_code: 'payment_not_received' }).success).toBe(false);
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, extra: 1 }).success).toBe(false);
+    const v1 = fixture('PaymentRemoved.v1.json');
+    expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 2 });
   });
 
   it('[05 §6.29] every event: .strict() — an extra field is refused', () => {

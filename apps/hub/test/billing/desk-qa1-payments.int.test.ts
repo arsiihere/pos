@@ -1,0 +1,212 @@
+// 05 v1.0.47 (lead + owner 2026-11-29 DESK QA round 1): R-Q4 / row QA-6 (F27, F28, F33, F48) "Not received" and R-Q3 /
+// row QA-8 (F26) one wallet reference per mode per business day. The PK built-in document of desk-build-a1 (cash, card,
+// Easypaisa and JazzCash static QR, 'tc-food' cash 16 % / digital 5 %); four karahis = 4,800.00 net, 5,040.00 by a
+// digital mode. Real commands over HTTP through the hub's writer and the real `billing` / `shifts` / `audit` folds.
+import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { hubBilling } from '../../src/billing/defaults';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import type { TestHub } from '../helpers/test-hub';
+import { openDay, voidsMenu } from '../voids/fixtures';
+import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+
+let hub: TestHub;
+
+afterEach(async () => {
+  swapBranchConfig(null);
+  await hub?.close();
+  hub = undefined as unknown as TestHub;
+});
+
+function billingDoc(): SnapshotBilling {
+  const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
+  const cash = pk.settings.payment_modes[0]!;
+  const digital = { payment_class: 'digital' as const, reference_required: true, is_active: true, authority_codes: [], qr_image: null, tax_rate_bp: 500 };
+  return {
+    ...pk.settings,
+    payment_modes: [
+      { ...cash, qr_image: null, tax_rate_bp: 1_600 },
+      { ...digital, mode_id: 'card', name: 'Card', kind: 'card', sort_order: 1 },
+      { ...digital, mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr', wallet: 'easypaisa', sort_order: 3 },
+      { ...digital, mode_id: 'jc', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 2 },
+    ],
+    jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest', rounding_applies_to: 'all', buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
+    tax_profiles: [
+      {
+        tax_class_id: 'tc-food',
+        taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: [...rateBpRates(1_600).filter((x) => x.payment_class === 'cash'), ...rateBpRates(500).filter((x) => x.payment_class === 'digital')] }],
+      },
+    ],
+  } as unknown as SnapshotBilling;
+}
+
+function menu(billing: SnapshotBilling): BranchConfig {
+  const m = voidsMenu();
+  return {
+    ...m,
+    tax_enabled: true,
+    tax_classes: [{ tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
+    items: m.items.map((i) => (i.item_id === FX.piece || i.item_id === FX.naan ? { ...i, tax_class_id: 'tc-food' } : i)),
+    billing,
+  };
+}
+
+async function start(): Promise<void> {
+  hub = await startBilling({ open: false });
+  openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+}
+
+const ok = (r: Reply): Reply => {
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  return r;
+};
+
+async function read<T>(who: Who, url: string): Promise<T> {
+  const res = await hub.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+  expect(res.statusCode, res.body).toBe(200);
+  return (res.json() as { data: T }).data;
+}
+
+async function drawer(staffId: string, name: string): Promise<{ who: Who; shift_id: string }> {
+  const who = signInOn(hub, staffId, drawerDevice(hub, name));
+  const r = ok(await post(hub, who, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+  return { who, shift_id: r.result!['shift_id'] as string };
+}
+
+let seatNo = 0;
+/** Four karahis on a table: 5,040.00 by a digital mode. */
+function fourKarahi(table_id: string = VX.tables.T4): { seating_id: string } {
+  seatNo += 1;
+  const seating_id = `SEAT_QA1_${seatNo}`;
+  openSeating(hub, { table_id, seating_id });
+  appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: `KQ1_${seatNo}`, item_id: FX.piece, quantity: 4 }] });
+  return { seating_id };
+}
+
+const DIGITAL_TOTAL = 504_000;
+/** The open-bills row's due is at the default (cash) class: the whole bill unpaid = 5,568.00. */
+const CASH_DUE = 556_800;
+const pay = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'add-payment', 'AddPayment', { split_no: 1, direction: 'in', ...payload });
+const verify = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'verify-payment', 'VerifyPayment', payload);
+const db = () => hub.deps.db;
+const billOf = (payment_id: string) => db().prepare('SELECT bill_id FROM bill_payments WHERE payment_id = ?').pluck().get(payment_id) as string;
+
+// ================================================================================================= R-Q4 / QA-6
+
+describe('[05 v1.0.47 R-Q4, QA-6] "Not received" removes the payment, reopens the closed bill, drops it from every total', () => {
+  /** Token 8 in the report: the cashier's drawer takes the whole bill by Easypaisa, the bill closes. */
+  async function closedByEasypaisa() {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const m = signIn(hub, STAFF.manager);
+    const t = fourKarahi();
+    const paid = ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: DIGITAL_TOTAL, reference: 'TID888001' }));
+    const payment_id = paid.result!['payment_id'] as string;
+    const bill_id = billOf(payment_id);
+    ok(await post(hub, a.who, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
+    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
+    return { a, m, payment_id, bill_id };
+  }
+
+  const epTaken = async (who: Who) =>
+    (await read<{ takings: Array<{ mode_id: string; in_minor: number | null; payments_count: number }> }>(who, '/queries/shift')).takings.find((t) => t.mode_id === 'ep') ?? null;
+  const xEasypaisa = async (who: Who) =>
+    (await read<{ report: { payments_by_mode: Array<{ mode_name: string; in_minor: number }>; unverified: { count: number; amount_minor: number } } }>(who, '/queries/x-report')).report;
+
+  it('[05 v1.0.47 QA-6, F27] "Token 8 not received → To pay, totals drop, trail row": one transaction — reopen (corrections, credit note) + PaymentRemoved payment_not_received; back in To pay with the amount due; the shift / X / To verify drop it; one trail row', async () => {
+    const { a, m, payment_id, bill_id } = await closedByEasypaisa();
+    expect((await epTaken(a.who))?.in_minor).toBe(DIGITAL_TOTAL);
+    const before = await xEasypaisa(m);
+    expect(before.payments_by_mode.find((p) => p.mode_name === 'Easypaisa')?.in_minor).toBe(DIGITAL_TOTAL);
+    expect(before.unverified).toMatchObject({ count: 1, amount_minor: DIGITAL_TOTAL });
+
+    const r = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
+    expect(r.result).toEqual({ payment_id, outcome: 'not_received', changed: true });
+    expect(r.events.map((e) => e.event_type)).toEqual(['BillReopened', 'InvoiceCredited', 'OrdersUnbilled', 'TableMarksChanged', 'PaymentRemoved']);
+    expect(r.events[0]!.payload).toMatchObject({ bill_id, mode: 'corrections', reason_code: 'payment_not_received', requester_staff_id: STAFF.manager, approver_staff_id: null });
+    const removed = r.events.at(-1)!;
+    expect(db().prepare(`SELECT schema_version FROM events WHERE event_type = 'PaymentRemoved'`).pluck().get()).toBe(2);
+    expect(removed.payload).toMatchObject({ payment_id, reason_code: 'payment_not_received', not_received_reason: 'not_in_account', amount_minor: DIGITAL_TOTAL, has_note: false, approver_staff_id: null });
+    // no second request (the DB-28 reopen request is not raised)
+    expect(r.events.map((e) => e.event_type)).not.toContain('AlertRaised');
+
+    // back in To pay with that amount due
+    const open = await read<{ bills: Array<{ bill_id: string | null; due_minor: number }> }>(a.who, '/queries/open-bills');
+    expect(open.bills.find((b) => b.bill_id === bill_id)?.due_minor).toBe(CASH_DUE);
+    // the shift's wallet line, the X and To verify drop it
+    expect((await epTaken(a.who))?.in_minor ?? 0).toBe(0);
+    const after = await xEasypaisa(m);
+    expect(after.payments_by_mode.find((p) => p.mode_name === 'Easypaisa')?.in_minor ?? 0).toBe(0);
+    expect(after.unverified).toMatchObject({ count: 0, amount_minor: 0 });
+    const toVerify = await read<{ payments: Array<{ payment_id: string }> }>(m, '/queries/to-verify?state=all');
+    expect(toVerify.payments.map((p) => p.payment_id)).not.toContain(payment_id);
+
+    // one trail row: payment_not_received, the verifier, the reason, the amount (the reopen keeps its own bill_reopened row)
+    const rows = db().prepare(`SELECT action, actor_staff_id, reason, amount_minor FROM audit_entries WHERE action IN ('payment_not_received', 'payment_removed') ORDER BY seq`).all();
+    expect(rows).toEqual([{ action: 'payment_not_received', actor_staff_id: STAFF.manager, reason: 'not_in_account', amount_minor: DIGITAL_TOTAL }]);
+  });
+
+  it('[05 v1.0.47 QA-6, F28] the reason is required (400 VALIDATION_FAILED, nothing written); other needs a note (kept in bill_texts under the payment)', async () => {
+    const { m, payment_id, bill_id } = await closedByEasypaisa();
+    const seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get();
+    const bare = await verify(m, { payment_id, outcome: 'not_received' });
+    expect(bare.status).toBe(400);
+    expect(bare.error?.code).toBe('VALIDATION_FAILED');
+    expect((await verify(m, { payment_id, outcome: 'not_received', reason_code: 'other' })).status).toBe(400);
+    expect((await verify(m, { payment_id, outcome: 'verified', reason_code: 'other', note: 'x' })).status).toBe(400);
+    expect(db().prepare('SELECT MAX(seq) FROM events').pluck().get()).toBe(seq);
+    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
+    ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'other', note: 'customer showed a fake screen' }));
+    expect(db().prepare('SELECT text FROM bill_texts WHERE subject_id = ?').pluck().get(payment_id)).toBe('customer showed a fake screen');
+    // the payment is gone: a second answer is refused as removed
+    expect((await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' })).error).toEqual({ code: 'PAYMENT_NOT_VERIFIABLE', details: { reason: 'removed' } });
+  });
+
+  it('[05 v1.0.47 QA-6] on an open bill: only the removal (no reopen); the due comes back; the taker still cannot answer their own payment', async () => {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const m = signIn(hub, STAFF.manager);
+    const t = fourKarahi();
+    const part = ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 200_000, reference: 'TID888002' }));
+    const payment_id = part.result!['payment_id'] as string;
+    expect((await verify(a.who, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' })).status).toBe(403);
+    const r = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
+    expect(r.events.map((e) => e.event_type)).toEqual(['PaymentRemoved']);
+    const open = await read<{ bills: Array<{ bill_id: string | null; due_minor: number }> }>(a.who, '/queries/open-bills');
+    expect(open.bills.find((b) => b.bill_id === billOf(payment_id))?.due_minor).toBe(CASH_DUE);
+  });
+});
+
+// ================================================================================================= R-Q3 / QA-8
+
+describe('[05 v1.0.47 R-Q3, QA-8, F26] a wallet reference is unique per mode per business day', () => {
+  it('[05 v1.0.47 QA-8, F26] "TID777001 twice → 409": Token 8 and LEA 4471 both by Easypaisa TID777001 → the second refused, naming the bill that holds it; nothing written', async () => {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const t = fourKarahi();
+    ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 100_000, reference: 'TID777001' }));
+    const token = takeawayOrder(hub, { token: 8 });
+    const seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get();
+    const second = await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'ep', amount_minor: 1_000, reference: ' TID777001 ' });
+    expect(second.status).toBe(409);
+    expect(second.error).toEqual({ code: 'PAYMENT_REFERENCE_DUPLICATE', details: { mode_id: 'ep', identifier: 'T4' } });
+    expect(db().prepare('SELECT MAX(seq) FROM events').pluck().get()).toBe(seq);
+    // another mode with the same text, and a card approval code, are not checked
+    ok(await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'jc', amount_minor: 1_000, reference: 'TID777001' }));
+  });
+
+  it('[05 v1.0.47 QA-8] the refusal names a token bill as "#N"; a removed payment frees its reference; card codes may repeat', async () => {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const m = signIn(hub, STAFF.manager);
+    const token = takeawayOrder(hub, { token: 8 });
+    const first = ok(await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'ep', amount_minor: 1_000, reference: 'TID777002' }));
+    const t = fourKarahi();
+    const dup = await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 10_000, reference: 'TID777002' });
+    expect(dup.error).toEqual({ code: 'PAYMENT_REFERENCE_DUPLICATE', details: { mode_id: 'ep', identifier: `#${token.token}` } });
+    ok(await verify(m, { payment_id: first.result!['payment_id'], outcome: 'not_received', reason_code: 'not_in_account' }));
+    ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 10_000, reference: 'TID777002' }));
+    ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 10_000, reference: 'ABC123' }));
+    ok(await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'card', amount_minor: 500, reference: 'ABC123' }));
+  });
+});

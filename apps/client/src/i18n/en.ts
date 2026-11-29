@@ -3167,6 +3167,7 @@ export const en = {
   'audit.action.service_charge': 'Service charge on / off',
   'audit.action.payment_added': 'Payment added',
   'audit.action.payment_removed': 'Payment removed',
+  'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_reopened': 'Bill reopened',
@@ -4780,6 +4781,8 @@ export const en = {
   // ---- end lane A1 ----
   // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): desk lookup strings ----
   'errors.BILL_CODE_NOT_FOUND': 'No bill for this code — scan again or search',
+  // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): the new error code needs its text (the error coverage test)
+  'errors.PAYMENT_REFERENCE_DUPLICATE': 'This reference was already used today — check it',
   'billing.precheck.void_pending': 'Void waiting for approval',
   'billing.precheck.weight_pending': 'Weight needed',
   'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',

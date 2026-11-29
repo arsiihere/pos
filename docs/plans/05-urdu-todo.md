@@ -214,3 +214,10 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.sc.reason.staff_meal` | Staff meal | عملے کا کھانا |
 | `billing.sc.reason.other` | Other | دیگر |
 | `audit.action.shift_difference_explained` | Shift difference explained | شفٹ کے فرق کی وجہ بتائی گئی |
+
+## 05 v1.0.47 DESK QA round 1 — hub approvals sub-lane (R-Q3, R-Q4)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.PAYMENT_REFERENCE_DUPLICATE` | This reference was already used today — check it | یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں |
+| `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
