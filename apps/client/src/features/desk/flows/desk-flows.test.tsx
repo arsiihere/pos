@@ -16,7 +16,6 @@ const PKT = 5 * 3_600_000;
 let m: Mounted;
 let clock = NOW;
 let live: (() => void) | null = null;
-void live;
 beforeEach(() => {
   m = mount();
   clock = NOW;
@@ -70,6 +69,21 @@ const tap = async (label: string, within = '') => {
   m.click(btn(label, within));
   await flush(8);
 };
+const type = async (el: HTMLInputElement | null, value: string) => {
+  if (el === null) throw new Error('no input');
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await flush(4);
+};
+/** a live bill frame (the manager answered on their phone) */
+const frame = async () => {
+  act(() => live?.());
+  await flush(10);
+};
+
 describe('[05 v1.0.42 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)', () => {
   it('S opens the sheet: Equal shares, one tap per count, each person cash · card from the bill (SplitSheet)', async () => {
     await desk();
@@ -153,5 +167,89 @@ describe('[05 v1.0.42 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     await flush(10);
     expect(txt('.dk-pay .dk-person.is-sel small')).toBe('ابھی ادا کر رہا ہے');
     expect($('.dk-pay .dk-person .money')!.getAttribute('dir')).toBe('ltr');
+  });
+});
+
+describe('[05 v1.0.42 DU-16] discount + approval (DiscountSheet, DiscountWaiting, DiscountApproved, DiscountUrdu; OA-7)', () => {
+  const ask10 = async () => {
+    await tap('Discount', '.dk-acts');
+    await tap('Percent', '.tk-sheet .dk-seg');
+    await type($('.tk-sheet .dk-in input') as HTMLInputElement, '10');
+    await tap('Regular customer', '.tk-sheet .dk-reasons');
+  };
+
+  it('round-off preset on top, then amount / percent, reason chips, new total; every discount asks a manager (DiscountSheet)', async () => {
+    await desk();
+    await open('T7');
+    await tap('Discount', '.dk-acts');
+    expect(txt('.tk-sheet__h h2')).toBe('Discount');
+    expect(txt('.tk-sheet__h small')).toBe('Table 7 · Bilal · Total in cash Rs 6,624');
+    expect(txt('.dk-round b')).toBe('Round down to Rs 6,600');
+    expect(txt('.dk-round small')).toBe('Rs 24 off · a manager approves every discount');
+    expect(txt('.dk-round button')).toBe('Ask R');
+    expect(txt('.tk-sheet .tk-sec')).toBe('or a bigger discount');
+    await tap('Percent', '.tk-sheet .dk-seg');
+    await type($('.tk-sheet .dk-in input') as HTMLInputElement, '10');
+    expect(txt('.tk-sheet .dk-in .muted')).toBe('− Rs 571');
+    expect($$('.tk-sheet .dk-reasons button').map((b) => b.textContent)).toEqual(['Regular customer', 'Staff', 'Owner guest', 'Complaint', 'Round off', 'Other']);
+    expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBe('true');
+    await tap('Regular customer', '.tk-sheet .dk-reasons');
+    expect(txt('.tk-sheet .dk-kv--b')).toBe('New total in cashRs 5,961');
+    expect(txt('.tk-sheet__f')).toBe('A manager approves on their own phone. You can take other bills meanwhile.Ask a manager');
+    expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('asked: the bill steps aside into "Waiting for a manager", the next bill opens, a toast offers it back (DiscountWaiting)', async () => {
+    const fx = await desk();
+    await open('T7');
+    await ask10();
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    expect($('.tk-sheet')).toBeNull();
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['discount']);
+    expect(txt('.dk-bh h1')).toBe('Table 4 + 5');
+    expect(txt('.tk-toast')).toBe(' T7 moved to “Waiting for a manager”. Next bill opened.Open');
+    const t7 = $$('.dk-row--wait').find((r) => (r.textContent ?? '').includes('Table 7'));
+    expect(t7!.textContent).toContain('Waiting for manager · 0′');
+    await tap('Open', '.tk-toast');
+    expect(txt('.dk-bh h1')).toBe('Table 7');
+  });
+
+  it('approved on the manager’s phone: back on top with "Approved", the new total and a toast (DiscountApproved)', async () => {
+    const fx = await desk();
+    await open('T7');
+    await ask10();
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    fx.approve();
+    await frame();
+    expect($$('.dk-row .dk-id')[0]!.textContent).toBe('T7');
+    expect($$('.dk-row')[0]!.textContent).toContain('Approved');
+    expect($$('.dk-row')[0]!.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,961');
+    expect(txt('.tk-toast')).toBe(' Imran approved Rs 571 off on T7 — it’s back at the top');
+    await open('T7');
+    expect(txt('.dk-bh__m')).toContain('Approved');
+    expect(txt('.dk-tot__r--minus')).toBe('Discount · Regular customer−Rs 571');
+    expect($$('.dk-method')[0]!.querySelector('.money')!.textContent).toBe('Rs 5,961');
+  });
+
+  it('R asks the round-off preset in one tap', async () => {
+    const fx = await desk();
+    await open('T7');
+    await press('R');
+    expect(txt('.tk-sheet__h h2')).toBe('Discount');
+    await press('R');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['discount']);
+    expect($('.tk-sheet')).toBeNull();
+  });
+
+  it('Urdu (DiscountUrdu)', async () => {
+    setLanguage('ur');
+    await desk();
+    await open('T7');
+    await tap('رعایت', '.dk-acts');
+    expect(txt('.tk-sheet__h h2')).toBe('رعایت');
+    expect(txt('.tk-sheet .tk-sec')).toBe('یا بڑی رعایت');
+    expect($('.dk-round b .num')!.getAttribute('dir')).toBe('ltr');
   });
 });

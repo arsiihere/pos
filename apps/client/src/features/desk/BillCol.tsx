@@ -34,6 +34,8 @@ export interface BillColProps {
   onServiceCharge?: ((on: boolean) => void) | null;
   onAct: (a: 'split' | 'discount' | 'check' | 'more') => void;
   footer?: ReactNode;
+  /** lane U2: the discount reason's label (settings `discount_reasons`); absent = the code */
+  discountLabel?: (code: string) => string;
 }
 
 export function BillCol(p: BillColProps) {
@@ -135,7 +137,7 @@ export function BillCol(p: BillColProps) {
         </div>
         {t.discount_minor > 0 && (
           <div className="dk-tot__r dk-tot__r--minus">
-            {dt('bill.discount', { r: b.discount?.reason_code ?? '' })}
+            {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
             <Money m={-t.discount_minor} />
           </div>
         )}

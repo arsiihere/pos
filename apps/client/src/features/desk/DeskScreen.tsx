@@ -12,6 +12,7 @@ import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './d
 import type { BillRef } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
+import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
 import './styles';
 import './flows/styles';
 
@@ -52,7 +53,9 @@ export interface DeskScreenProps {
 type Done = { method: DeskMethod; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; code: string | null; printed: 'ok' | 'failed'; at: number };
 type Dialog = { kind: 'cashok'; gave: number; due: number; change: number } | { kind: 'declined' } | null;
 /** lane U2: the flow sheet / dialog over the desk */
-type Flow = { kind: 'split' } | null;
+type Flow = { kind: 'split' } | { kind: 'discount' } | null;
+/** lane U2: a toast of a flow (frames DiscountWaiting dark with Open, DiscountApproved green) */
+type FlowToast = { node: ReactNode; tone: 'ok' | 'dark'; btn?: { label: ReactNode; on: () => void } } | null;
 
 const errText = (e: HubError, closedName?: string): ReactNode => {
   if (e.kind === 'api' && e.code === 'BILL_NOT_OPEN' && typeof e.details['closed_by_name'] === 'string')
@@ -97,6 +100,11 @@ export function DeskScreen(p: DeskScreenProps) {
   const [tick, setTick] = useState(0);
   const [flow, setFlow] = useState<Flow>(null);
   const [flowBusy, setFlowBusy] = useState(false);
+  const [flowErr, setFlowErr] = useState<ReactNode | null>(null);
+  const [flowToast, setFlowToast] = useState<FlowToast>(null);
+  /** row key → when this desk asked a manager (the "Waiting for manager · n′" chip) */
+  const [askedAt, setAskedAt] = useState<Record<string, number>>({});
+  const approvedSeen = useRef<Set<string>>(new Set());
   const now = p.now();
   void tick;
 
@@ -128,6 +136,28 @@ export function DeskScreen(p: DeskScreenProps) {
     const id = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // D-2: a discount approved on the manager's phone — the row is back on top with "Approved" and a toast
+  useEffect(() => {
+    const now2 = rows.filter((r) => r.approved).map((r) => rowKey(r));
+    const fresh = rows.filter((r) => r.approved && !approvedSeen.current.has(rowKey(r)));
+    approvedSeen.current = new Set(now2);
+    for (const r of fresh) {
+      void data.bill(refOf(r)).then((b) => {
+        if (!b.ok) return;
+        const off = b.data.discount?.discount_minor ?? 0;
+        showToast({
+          node: (
+            <>
+              <Ico n="check" /> <DtText k="disc.approved" v={{ n: <Rs m={off} />, b: <Num>{r.identifier}</Num> }} />
+            </>
+          ),
+          tone: 'ok',
+        });
+        if (rowKey(r) === selKey) setBill(b.data);
+      });
+    }
+  }, [rows]);
 
   const offline = !p.online || read === 'offline';
   const groups = useMemo(() => groupRows(rows), [rows]);
@@ -226,7 +256,42 @@ export function DeskScreen(p: DeskScreenProps) {
   const actOn = (a: 'split' | 'discount' | 'more') => {
     if (bill === null || offline) return;
     if (p.flows === undefined) return p.onAct?.(a, bill);
+    setFlowErr(null);
     if (a === 'split') setFlow({ kind: 'split' });
+    if (a === 'discount') setFlow({ kind: 'discount' });
+  };
+  const showToast = (t: FlowToast, ms = 6000) => {
+    setFlowToast(t);
+    setTimeout(() => setFlowToast((x) => (x === t ? null : x)), ms);
+  };
+  // D-2: the bill steps aside into "Waiting for a manager", the next bill opens, a toast offers it back
+  const doDiscount = async (a: DiscountAsk) => {
+    if (p.flows === undefined || bill === null) return;
+    const ref = bill.bill_id !== null ? { bill_id: bill.bill_id } : refOf({ bill_id: null, seating_id: selKey, order_id: null });
+    setFlowBusy(true);
+    const r = await data.applyDiscount({ bill_ref: ref, ...a });
+    setFlowBusy(false);
+    if (!r.ok) return setFlowErr(errText(r.error));
+    setFlow(null);
+    if (!('pending' in r.data)) return void reread();
+    const key = selKey ?? '';
+    const asked = { ref, key, identifier: bill.identifier };
+    setAskedAt((x) => ({ ...x, [key]: p.now() }));
+    const n = nextRow();
+    setBill(null);
+    setSelKey(null);
+    resetPay();
+    if (n !== null) void openBill(refOf(n), rowKey(n));
+    void loadRows();
+    showToast({
+      node: (
+        <>
+          <Ico n="shield" /> <DtText k="disc.moved" v={{ n: <Num>{asked.identifier}</Num> }} />
+        </>
+      ),
+      tone: 'dark',
+      btn: { label: dt('disc.open'), on: () => (setFlowToast(null), void openBill(asked.ref, asked.key)) },
+    });
   };
   const doSplit = async (payload: Parameters<FlowsData['setSplits']>[0]) => {
     if (p.flows === undefined) return;
@@ -648,6 +713,7 @@ export function DeskScreen(p: DeskScreenProps) {
     ) : (
       <BillCol
         bill={split ? wholeBill(bill) : bill}
+        {...(p.flows ? { discountLabel: (c: string) => reasonLabel(c, p.flows!.discountReasons()) } : {})}
         method={method ?? done?.method ?? null}
         methodRate={methodMode?.tax_rate_bp ?? null}
         methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : null}
@@ -660,6 +726,10 @@ export function DeskScreen(p: DeskScreenProps) {
           done !== null ? (
             <Chip tone="ok" icon="check">
               <DtText k="done.paid" v={{ n: <Rs m={done.paid} /> }} />
+            </Chip>
+          ) : rows.some((r) => r.approved && rowKey(r) === selKey) ? (
+            <Chip tone="ok" icon="check">
+              {dt('desk.badge.approved')}
             </Chip>
           ) : split && bill.splits.some((x) => x.state === 'closed') ? (
             <Chip tone="info" icon="split">
@@ -715,6 +785,7 @@ export function DeskScreen(p: DeskScreenProps) {
           onRetry={() => void loadRows()}
           onSearchFocus={() => undefined}
           onTool={(t) => p.onTool?.(t)}
+          waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
           showAllRush={showAllRush}
           onMore={() => setShowAllRush(true)}
         />
@@ -733,6 +804,17 @@ export function DeskScreen(p: DeskScreenProps) {
         <div className="dk-scanflash">
           <Ico n="qr" />
           <DtText k="scan.opened" v={{ n: <Num>{scanFlash}</Num> }} />
+        </div>
+      )}
+      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} />}
+      {flowToast !== null && (
+        <div className={flowToast.tone === 'ok' ? 'tk-toast tk-toast--ok dk-x-toast' : 'tk-toast dk-u2-toast'} role="status">
+          <span className="grow">{flowToast.node}</span>
+          {flowToast.btn && (
+            <button type="button" className="tk-btn" onClick={flowToast.btn.on}>
+              {flowToast.btn.label}
+            </button>
+          )}
         </div>
       )}
       {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} />}
