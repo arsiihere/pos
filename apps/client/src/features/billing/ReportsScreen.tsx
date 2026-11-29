@@ -11,7 +11,7 @@ import { dayText, shortDayText } from '../audit/days';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
 import type { ZPrintView, ZReportView } from './contracts';
-import { billingErrorKey } from './errors';
+import { billingErrorKey, RETURN_REASON_CODES, returnReasonKey } from './errors';
 import { BIco } from './icons';
 import { amountText, billMoney, durationText, rateText, signedAmountText } from './money';
 import './styles';
@@ -317,6 +317,14 @@ function useDiscountLabels(code: string): Map<string, string> {
 }
 
 const CREDIT_REASONS = new Set(['wrong_item_billed', 'wrong_payment_mode', 'customer_returned_item', 'price_error', 'other']);
+// ⚠️ 05 v1.0.41 DB-31, DB-12: a return's partial credit counts under its return reason (RETURN_REASONS)
+const RETURN_REASON_SET = new Set<string>(RETURN_REASON_CODES);
+/** A credit's reason as staff read it: a reopen reason, else a return reason, else the hub's code as is. */
+function creditReasonText(code: string): string {
+  if (CREDIT_REASONS.has(code)) return t(`billing.report.credit_reason.${code}` as MessageKey);
+  if (RETURN_REASON_SET.has(code)) return t(returnReasonKey(code as (typeof RETURN_REASON_CODES)[number]));
+  return code;
+}
 const VOID_KEYS: Record<string, MessageKey> = {
   wastage: 'void.disposition.wastage',
   staff_meal: 'void.disposition.staff_meal',
@@ -420,7 +428,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             <Row cls="b" k={t('billing.report.total')} v={amt(r.sales.total_minor)} />
             <Row k={fill(t('billing.report.credits'), { count: String(r.credits.count) })} v={neg(r.credits.value_minor)} />
             {r.credits.by_reason.map((c) => (
-              <Row key={c.reason_code} cls="ind" k={`${CREDIT_REASONS.has(c.reason_code) ? t(`billing.report.credit_reason.${c.reason_code}` as MessageKey) : c.reason_code} · ${c.count}`} v={neg(c.value_minor)} />
+              <Row key={c.reason_code} cls="ind" k={`${creditReasonText(c.reason_code)} · ${c.count}`} v={neg(c.value_minor)} />
             ))}
             {r.full_refunds.count > 0 && <Row cls="ind" k={fill(t('billing.report.full_refunds'), { count: String(r.full_refunds.count) })} v={neg(r.full_refunds.value_minor)} />}
             <Row cls="b" k={t('billing.report.net_after_credits')} v={amt(r.net_after_credits_minor)} />
