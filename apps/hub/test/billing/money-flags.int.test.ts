@@ -83,8 +83,11 @@ describe('[05 v1.0.41 DB-15 #65ah] after_print', () => {
 
     printCheck(bill_id);
     hub.clock.advance(1_000);
-    const off = await tap(cashier, bill_id, false);
+    // ⚠️ 05 v1.0.47 R-Q2 (QA-5): after the check bill a Cashier's removal asks a manager; the Manager (holds
+    // remove-service-charge) removes directly — that one-tap removal is the flagged act
+    const off = await tap(manager, bill_id, false);
     expect(off.status).toBe(200);
+    expect(off.result).toMatchObject({ changed: true });
     const disc = await post(hub, manager, 'apply-discount', 'ApplyDiscount', { bill_ref: { bill_id }, kind: 'amount', value: 10_000, reason_code: 'regular_customer' });
     expect(disc.status, JSON.stringify(disc.error)).toBe(200);
     voidLine(hub, order_id, 'DI1_N', 1);
@@ -94,7 +97,7 @@ describe('[05 v1.0.41 DB-15 #65ah] after_print', () => {
     expect(r.status).toBe(200);
     const after = r.data.filter((f) => f.flag === 'after_print');
     expect(after.map((f) => f.detail)).toEqual(['service_charge_off', 'discount', 'void', 'reopen']);
-    expect(after[0]).toEqual({ flag: 'after_print', at: expect.any(Number), bill_id, identifier: 'T4', staff_id: STAFF.cashier, staff_name: nameOf(STAFF.cashier) ?? null, amount_minor: 12_600, detail: 'service_charge_off' });
+    expect(after[0]).toEqual({ flag: 'after_print', at: expect.any(Number), bill_id, identifier: 'T4', staff_id: STAFF.manager, staff_name: nameOf(STAFF.manager) ?? null, amount_minor: 12_600, detail: 'service_charge_off' });
     expect(after[1]).toMatchObject({ bill_id, staff_id: STAFF.manager, amount_minor: 10_000 });
     expect(after[2]).toMatchObject({ bill_id, identifier: 'T4' });
     expect(after[3]).toMatchObject({ bill_id, staff_id: STAFF.manager, amount_minor: null });
@@ -158,7 +161,7 @@ describe('[05 v1.0.41 DB-15] the query', () => {
     const { bill_id } = await openedBill();
     printCheck(bill_id);
     for (let i = 0; i < 3; i += 1) {
-      await tap(cashier, bill_id, false);
+      await tap(manager, bill_id, false); // ⚠️ 05 v1.0.47 R-Q2: after the check bill the holder removes directly
       await tap(cashier, bill_id, true);
     }
     const counter = statementCounter(hub.deps.readDb); // queries read through readDb (bill-query pattern)

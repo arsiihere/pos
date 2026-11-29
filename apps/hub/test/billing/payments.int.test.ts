@@ -623,7 +623,9 @@ describe('[05 B30, H1-20, H-4, H16-7] AddPayment — the reference stays in paym
 });
 
 describe('[05 §6.9] AddPayment — statements and retransmit', () => {
-  it('[05 #91 add-payment] ≤ 7 statements, fixed at 1 and at 40 lines: projected bill 5, open bill 6, with a reference 7', async () => {
+  // ⚠️ 05 v1.0.47 R-Q3 (QA-8): a non-card `in` with a reference reads the duplicate check (+1): 7 → 8; each bill takes its
+  // own reference (the same one twice in a day is now refused)
+  it('[05 #91 add-payment] ≤ 8 statements, fixed at 1 and at 40 lines: projected bill 5, open bill 6, with a reference 8 (05 v1.0.47 R-Q3)', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const counts: number[][] = [];
@@ -631,7 +633,7 @@ describe('[05 §6.9] AddPayment — statements and retransmit', () => {
       const s = seated(Array.from({ length: n }, (_, i) => ({ order_item_id: `S${n}_${i}`, item_id: FX.naan })), { table_id: n === 1 ? VX.tables.T6 : VX.tables.T7 });
       const ref = { seating_id: s.seating_id };
       const row: number[] = [];
-      for (const extra of [{ mode_id: 'cash' }, { mode_id: 'cash' }, { mode_id: 'wallet', reference: secret('REF-STMT-0001') }]) {
+      for (const extra of [{ mode_id: 'cash' }, { mode_id: 'cash' }, { mode_id: 'wallet', reference: secret(`REF-STMT-${n}`) }]) {
         const r = await addPayment(a.who, { bill_ref: ref, split_no: 1, direction: 'in', amount_minor: 100, ...extra });
         expect(r.status, JSON.stringify(r.error)).toBe(200);
         row.push(handled['add-payment']!);
@@ -639,8 +641,8 @@ describe('[05 §6.9] AddPayment — statements and retransmit', () => {
       counts.push(row);
     }
     expect(counts).toEqual([
-      [5, 6, 7],
-      [5, 6, 7],
+      [5, 6, 8],
+      [5, 6, 8],
     ]);
   });
 
