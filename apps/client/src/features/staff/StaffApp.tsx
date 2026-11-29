@@ -12,6 +12,7 @@ import { BindingHeader } from '../alerts/BindingHeader';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
+import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
@@ -1286,7 +1287,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // ⚠️ 05 v1.0.42 DU-23: Money trail; To verify
     page = <ManagerRoute screen="trail" onNavigate={navigate} />;
   } else if (path === '/to-verify' && showVerify) {
-    page = <ManagerRoute screen="verify" onNavigate={navigate} />;
+    // ⚠️ 05 v1.0.42 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
+    page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
+  } else if (path === '/approve') {
+    // ⚠️ 05 v1.0.42 DU-25 (lane U4, frames PhoneApprove*): the 01d request answer screen on the approver's own phone
+    page = <PhoneRoute screen="approve" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} />;
   } else if (path === '/bills' && showBills) {
     // ⚠️ 05 v1.0.42 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
     page = <DeskRoute dayOpen={dayOpen === 'open' ? true : dayOpen === 'closed' ? false : null} onTool={() => navigate('/shift?back=/bills')} />;
