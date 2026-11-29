@@ -347,21 +347,22 @@ describe('[05 spike-0a] (a) jurisdiction PK, adapter none', () => {
   it('[05 spike-0a] (a) buildReceiptDoc shows the rounding line outside the tax row and NO fiscal block', () => {
     const payments: DocPayment[] = [{ mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 662_400 }];
     const doc = buildReceiptDoc(
-      { invoice, payments, change_minor: split.change_minor, cashier_name: 'Ali', order_label: null, bill_label: 'T7', fiscal: { state: 'not_required' }, buyer: null, is_reprint: false },
+      { invoice, payments, change_minor: split.change_minor, cashier_name: 'Ali', type_label: 'TABLE 7', waiter_name: null, fiscal: { state: 'not_required' }, buyer: null, duplicate: null },
       CTX,
     );
     const text = docText(doc);
     const lines = text.split('\n');
-    expect(lines).toContain(row('Subtotal', '5,710.00'));
-    expect(lines).toContain(row('Sales tax 16% cash', '913.60'));
-    expect(lines).toContain(row('Rounding adjustment', '0.40'));
-    expect(lines).toContain(row('TOTAL PKR', '6,624.00'));
-    expect(lines).toContain(row('Change', '376.00'));
+// ⚠️ 05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5: the golden receipt layout (whole rupees, Items, the tax row's method, TOTAL 2×2, Cash given, the PENDING bar, DUPLICATE #n)
+    expect(lines).toContain(row('Items', '5,710'));
+    expect(lines).toContain(row('Sales tax 16% (cash)', '913.60'));
+    expect(lines).toContain(row('Rounding', '+0.40'));
+    expect(lines).toContain(`TOTAL${' '.repeat(11)}Rs 6,624`);
+    expect(lines).toContain(row('Change', '376'));
     // the rounding line is its own line, after the tax row and before the total (§3.5 (7), §25)
-    expect(lines.indexOf(row('Rounding adjustment', '0.40'))).toBeGreaterThan(lines.indexOf(row('Sales tax 16% cash', '913.60')));
-    expect(lines.indexOf(row('Rounding adjustment', '0.40'))).toBeLessThan(lines.indexOf(row('TOTAL PKR', '6,624.00')));
+    expect(lines.indexOf(row('Rounding', '+0.40'))).toBeGreaterThan(lines.indexOf(row('Sales tax 16% (cash)', '913.60')));
+    expect(lines.indexOf(row('Rounding', '+0.40'))).toBeLessThan(lines.indexOf(`TOTAL${' '.repeat(11)}Rs 6,624`));
     // B21 / §3.15: not fiscalized → no fiscal block at all
-    expect(text).not.toMatch(/fiscal/i);
+    expect(text).not.toMatch(/fiscal|NUMBER/i);
     expect(doc.blocks).toContainEqual({ drawer: true });
   });
 
@@ -414,17 +415,18 @@ describe('[05 spike-0a] (b) test jurisdiction with the fake adapter (strict_per_
   const docPayments: DocPayment[] = [{ mode_name: 'Card', payment_class: 'digital', direction: 'in', amount_minor: 599_600 }];
   const receipt = (fiscal_number: string | null, is_reprint: boolean): Doc =>
     buildReceiptDoc(
-      { invoice, payments: docPayments, change_minor: split.change_minor, cashier_name: null, order_label: null, bill_label: 'T7', fiscal: fiscal_number === null ? { state: 'pending' } : { state: 'acked', fiscal_number, qr_payload: null }, buyer: null, is_reprint },
+      { invoice, payments: docPayments, change_minor: split.change_minor, cashier_name: null, type_label: 'TABLE 7', waiter_name: null, fiscal: fiscal_number === null ? { state: 'pending' } : { state: 'acked', fiscal_number, qr_payload: null }, buyer: null, duplicate: is_reprint ? { n: 2, by_name: 'Cashier', at: 0 } : null },
       CTX,
     );
   /** The money lines of the all-card receipt (§6.31 step 2), as docs.ts prints them. */
   const expectCardAmounts = (text: string): void => {
     const lines = text.split('\n');
-    expect(lines).toContain(row('Subtotal', '5,710.00'));
-    expect(lines).toContain(row('Sales tax on services 5% card', '285.50'));
-    expect(lines).toContain(row('Rounding adjustment', '0.50'));
-    expect(lines).toContain(row('TOTAL PKR', '5,996.00'));
-    expect(lines).toContain(row('Card', '5,996.00'));
+// ⚠️ 05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5: the golden receipt layout (whole rupees, Items, the tax row's method, TOTAL 2×2, Cash given, the PENDING bar, DUPLICATE #n)
+    expect(lines).toContain(row('Items', '5,710'));
+    expect(lines).toContain(row('Sales tax on services 5% (card)', '285.50'));
+    expect(lines).toContain(row('Rounding', '+0.50'));
+    expect(lines).toContain(`TOTAL${' '.repeat(11)}Rs 5,996`);
+    expect(lines).toContain(row('Card', '5,996'));
   };
 
   /**
@@ -515,7 +517,7 @@ describe('[05 spike-0a] (b) test jurisdiction with the fake adapter (strict_per_
     const closeDoc = receipt(null, false);
     const atClose = docText(closeDoc);
     expectCardAmounts(atClose);
-    expect(atClose).toContain('FISCAL NUMBER PENDING');
+    expect(atClose).toContain('FAKE NUMBER PENDING');
     expect(atClose).not.toContain('TEST fiscal no.');
     // §6.31 step 2 / §3.16: an all-card split opens no drawer
     expect(closeDoc.blocks).not.toContainEqual({ drawer: true });
@@ -601,9 +603,9 @@ describe('[05 spike-0a] (b) test jurisdiction with the fake adapter (strict_per_
     const reprintDoc = receipt(number, true);
     const reprint = docText(reprintDoc);
     expectCardAmounts(reprint);
-    expect(reprint).toContain('** REPRINT **');
+    expect(reprint).toContain('DUPLICATE #2');
     expect(reprint.split('\n')).toContain(row('TEST fiscal no.', 'FN-000777'));
-    expect(reprint).not.toContain('FISCAL NUMBER PENDING');
+    expect(reprint).not.toContain('NUMBER PENDING');
     expect(reprintDoc.blocks).not.toContainEqual({ drawer: true });
 
     // privacy (B22, §7 Secrets): the token reaches the adapter only — never a log line, a Doc or the outbox row

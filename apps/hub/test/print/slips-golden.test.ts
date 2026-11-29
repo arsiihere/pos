@@ -1,3 +1,4 @@
+import { buildCheckBillDoc, buildReceiptDoc, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket.js';
 import { buildTakeawaySlipDoc, type TakeawaySlipInput } from '../../src/print/render/takeaway-slip.js';
@@ -88,4 +89,188 @@ describe('[03c v1.0.17 SL-7, 02b v1.0.36 DO-5] token slips = the golden renders'
     expect(JSON.stringify(doc)).not.toContain('0300');
     expect(JSON.stringify(doc)).toContain('042 3500 0000');
   });
+});
+
+// ⚠️ 05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5, SL-6: the 05 documents (@pos/domain docs.ts) for the golden data
+// (slips/gen/slips.py): ARIF CHATKHARA, Table 7 Rs 6,624, takeaway #13 / #57, PRA 1A2B3C4D5E6F0419.
+const PKT = 5 * 3_600_000;
+const at = (h: number, m: number): number => Date.UTC(2026, 10, 28, h - 5, m);
+const PRA_NO = '1A2B3C4D5E6F0419';
+const PRA_QR = `https://e.pra.punjab.gov.pk/v/${PRA_NO}`;
+
+const docCtx = (cols: 32 | 48, over: Partial<DocContext['template']> = {}): DocContext => ({
+  width_cols: cols,
+  currency_exponent: 2,
+  utc_offset_ms: PKT,
+  branch_name: 'Arif Chatkhara',
+  template: {
+    header_lines: [],
+    footer_lines: ['Shukriya! Phir aaiye - Thank you'],
+    show: { tax_reg_no: true, address: true, phone: true, cashier: true, order_no: true, bill_no: true },
+    address: 'Main Blvd, Lake City, Lahore',
+    phone: '042 3500 0000',
+    ...over,
+  },
+});
+
+const fiscal: FiscalSnapshot = {
+  adapter_key: 'PRA',
+  pos_id: '1',
+  required: true,
+  capabilities: { ordering: 'none', credit: true },
+  credit_support: 'credit_invoice',
+  rounding: { step_minor: 100, mode: 'nearest', applies_to: 'all' },
+  receipt: {
+    fiscal_number_label: 'PRA invoice',
+    tax_reg_labels: [
+      { code: 'NTN', label: 'NTN' },
+      { code: 'PRA', label: 'PRA' },
+    ],
+    show_qr: true,
+    qr_url_template: 'https://e.pra.punjab.gov.pk/v/{fiscal_number}',
+    buyer_id_on_receipt: false,
+  },
+  seller_registrations: [
+    { code: 'NTN', number: '0000000-0' },
+    { code: 'PRA', number: '0000000-0' },
+  ],
+  payment_codes: [],
+};
+
+type Line = [units: number, name: string, rupees: number];
+const T7: Line[] = [[1, 'Chicken Karahi Full', 2200], [1, 'Seekh Kabab (6)', 900], [6, 'Naan', 360], [2, 'Raita', 240], [1, 'Paye', 1450], [4, 'Soft drink', 560]];
+const TK: Line[] = [[1, 'Chicken Biryani', 650], [4, 'Naan', 240], [2, 'Kulcha', 200], [1, 'Raita', 120]];
+const TB: Line[] = [...TK, [1, 'Mutton Karahi Half', 1550]];
+
+function invoiceOf(o: { ref: string; issued_at: number; order_type: 'dine_in' | 'takeaway'; lines: Line[]; tax: { rate_bp: number; cls: 'cash' | 'digital'; minor: number }; rounding: number; inclusive?: boolean }): FiscalSaleInvoiceFields {
+  const subtotal = o.lines.reduce((n, l) => n + l[2] * 100, 0);
+  return {
+    series: 'sale',
+    invoice_id: `inv-${o.ref}`,
+    invoice_ref: o.ref,
+    issued_at: o.issued_at,
+    order_type: o.order_type,
+    jurisdiction_id: 'PK-PB',
+    currency_code: 'PKR',
+    prices_include_tax: o.inclusive ?? false,
+    lines: o.lines.map(([units, name, rupees], i) => ({
+      order_item_id: `oi${i}`, item_id: `it${i}`, name, units, unit_price_minor: (rupees * 100) / units, base_minor: rupees * 100,
+      discount_minor: 0, tax_profile_id: 'tp1', fiscal_category: 'restaurant_service', taxes: [],
+    })),
+    service_charge: null,
+    subtotal_minor: subtotal,
+    discount_minor: 0,
+    taxes: [{ tax_profile_id: 'tp1', tax_code: 'PST', label: 'Sales tax', seq: 1, compound: false, payment_class: o.tax.cls, rate_bp: o.tax.rate_bp, base_minor: subtotal, tax_minor: o.tax.minor, rate_ref: null }],
+    rounding_minor: o.rounding,
+    total_minor: (o.inclusive === true ? subtotal : subtotal + o.tax.minor) + o.rounding,
+    payment_ids: ['p1'],
+    buyer_id_refused: false,
+    fiscal,
+  };
+}
+
+const dineIn = invoiceOf({ ref: 'AC1-S000419', issued_at: at(14, 4), order_type: 'dine_in', lines: T7, tax: { rate_bp: 1600, cls: 'cash', minor: 91_360 }, rounding: 40 });
+const ACKED = { state: 'acked', fiscal_number: PRA_NO, qr_payload: null } as const;
+const cashDineIn = (over: Partial<ReceiptDocInput> = {}): ReceiptDocInput => ({
+  invoice: dineIn,
+  payments: [{ mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 662_400, tendered_minor: 1_000_000 }],
+  change_minor: 337_600,
+  cashier_name: 'Sana',
+  type_label: 'TABLE 7',
+  waiter_name: 'Bilal',
+  fiscal: ACKED,
+  buyer: null,
+  duplicate: null,
+  ...over,
+});
+const cardTakeaway = (): ReceiptDocInput => ({
+  invoice: invoiceOf({ ref: 'AC1-S000420', issued_at: at(14, 4), order_type: 'takeaway', lines: TK, tax: { rate_bp: 500, cls: 'digital', minor: 6_050 }, rounding: -50 }),
+  payments: [{ mode_name: 'Card', payment_class: 'digital', direction: 'in', amount_minor: 127_000, reference: '482913' }],
+  change_minor: 0,
+  cashier_name: 'Sana',
+  type_label: 'TAKEAWAY #57',
+  waiter_name: null,
+  fiscal: ACKED,
+  buyer: null,
+  duplicate: null,
+  token_block: { token: 57, ready_text: '2:20 PM' },
+});
+const takeawayCash = (): ReceiptDocInput => ({
+  invoice: invoiceOf({ ref: 'AC1-S000007', issued_at: at(13, 22), order_type: 'takeaway', lines: TB, tax: { rate_bp: 1600, cls: 'cash', minor: 38_069 }, rounding: 0, inclusive: true }),
+  payments: [{ mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 276_000, tendered_minor: 400_000 }],
+  change_minor: 124_000,
+  cashier_name: 'Sana',
+  type_label: 'TAKEAWAY #13',
+  waiter_name: null,
+  fiscal: ACKED,
+  buyer: null,
+  duplicate: null,
+  token_block: { token: 13, ready_text: '2:16 PM' },
+});
+
+const RECEIPTS: Record<string, { input: () => ReceiptDocInput; template?: Partial<DocContext['template']>; qr: string[] }> = {
+  'receipt-cash-dine-in': { input: () => cashDineIn(), qr: [PRA_QR] },
+  'receipt-with-logo': { input: () => cashDineIn(), template: { logo: true }, qr: [PRA_QR] },
+  'receipt-pra-pending': { input: () => cashDineIn({ fiscal: { state: 'pending' } }), qr: [] },
+  'receipt-duplicate': { input: () => cashDineIn({ duplicate: { n: 2, by_name: 'Sana', at: at(14, 31) } }), qr: [PRA_QR] },
+  'receipt-card-takeaway': { input: cardTakeaway, qr: [PRA_QR] },
+  'receipt-takeaway-cash': { input: takeawayCash, qr: [PRA_QR] },
+};
+
+/**
+ * Spec conflict (reported to the lead): `receipt-card-takeaway.80` prints `TAKEAWAY #57 … 2:04 PM` (the time alone)
+ * although the date fits, while `receipt-takeaway-cash.80` prints the date for the same width and type, and SL-4 says
+ * "type + date / time". The renderer keeps one rule (date + time when they fit, else the time); this one golden line is
+ * compared against that rule instead. Every other line of every golden is compared as is.
+ */
+const KNOWN_DEVIATION: Record<string, [from: string, to: string]> = {
+  'receipt-card-takeaway.80': [` B...|TAKEAWAY #57${' '.repeat(29)}2:04 PM|`, ` B...|TAKEAWAY #57${' '.repeat(16)}28 Nov 2026  2:04 PM|`],
+};
+
+describe('[05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5] receipts = the golden renders', () => {
+  for (const [cols, mm] of WIDTHS) {
+    for (const [name, r] of Object.entries(RECEIPTS)) {
+      it(`[SL-4] ${name}.${mm}`, () => {
+        const doc = buildReceiptDoc(r.input(), docCtx(cols, r.template));
+        const { actual, expected } = goldenLines(doc, cols, `${name}.${mm}`);
+        const dev = KNOWN_DEVIATION[`${name}.${mm}`];
+        expect(actual).toEqual(dev === undefined ? expected : expected.map((l) => (l === dev[0] ? dev[1] : l)));
+        expect(qrPayloads(doc, cols)).toEqual(r.qr);
+      });
+    }
+  }
+});
+
+describe('[05 v1.0.41 DB-17; 03c v1.0.17 SL-6] check bill = the golden render', () => {
+  const input = (): CheckBillDocInput => ({
+    identifier: 'TABLE 7',
+    who: 'Bilal - 4 guests',
+    printed_at: at(14, 1),
+    lines: T7.map(([units, name, rupees]) => ({ name, units, unit_price_minor: (rupees * 100) / units, amount_minor: rupees * 100 })),
+    subtotal_minor: 571_000,
+    discount_minor: 0,
+    service_charge_minor: 0,
+    taxes: [{ label: 'Sales tax', rate_bp: 1600, payment_class: 'cash', tax_minor: 91_360 }],
+    rounding_minor: 40,
+    cash_total_minor: 662_400,
+    paid_minor: 0,
+    due_minor: 662_400,
+    digital_total_minor: 599_600,
+    totals_by_mode: [
+      { name: 'Cash', rate_bp: null, total_minor: 662_400 },
+      { name: 'Card', rate_bp: 500, total_minor: 599_600 },
+    ],
+    bill_code: 'POSB:7F3K21Q9',
+    currency_code: 'PKR',
+    prices_include_tax: false,
+    service_charge_taxes: [],
+  });
+  for (const [cols, mm] of WIDTHS) {
+    it(`[SL-6] check-bill.${mm}`, () => {
+      const doc = buildCheckBillDoc(input(), docCtx(cols));
+      const { actual, expected } = goldenLines(doc, cols, `check-bill.${mm}`);
+      expect(actual).toEqual(expected);
+      expect(qrPayloads(doc, cols), 'the bill code is the only QR (DB-14)').toEqual(['POSB:7F3K21Q9']);
+    });
+  }
 });

@@ -1,4 +1,5 @@
 import type { Doc, DocBlock } from '../print.js';
+import { kvBlocks } from '../print-layout.js';
 import type {
   FiscalCreditInvoiceFields,
   FiscalInvoiceFields,
@@ -59,12 +60,22 @@ export function formatRateBp(rate_bp: number): string {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "19 Nov 2026 1:22 PM", branch-local. */
-function dateTime(at: number, utc_offset_ms: number): string {
+/** "1:22 PM", branch-local. */
+function clockText(at: number, utc_offset_ms: number): string {
   const d = new Date(at + utc_offset_ms);
   const h = d.getUTCHours();
-  const clock = `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} ${clock}`;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** "19 Nov 2026", branch-local. */
+function dayText(at: number, utc_offset_ms: number): string {
+  const d = new Date(at + utc_offset_ms);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** "19 Nov 2026 1:22 PM", branch-local. */
+function dateTime(at: number, utc_offset_ms: number): string {
+  return `${dayText(at, utc_offset_ms)} ${clockText(at, utc_offset_ms)}`;
 }
 
 const CLASS_LABEL: Record<PaymentClass, string> = { cash: 'cash', digital: 'card' };
@@ -78,6 +89,8 @@ export interface DocTemplate {
   show: { tax_reg_no: boolean; address: boolean; phone: boolean; cashier: boolean; order_no: boolean; bill_no: boolean };
   address: string | null;
   phone: string | null;
+  /** ⚠️ 03c v1.0.17 SL-3: print the printer-stored logo on top (`FS p 1 0`); absent = off (the default) */
+  logo?: boolean;
 }
 
 export interface DocContext {
@@ -127,6 +140,10 @@ export interface DocPayment {
   payment_class: PaymentClass;
   direction: 'in' | 'out';
   amount_minor: number;
+  /** ⚠️ 05 v1.0.41 DB-17 (README P6): a cash `in`'s tendered amount ("Cash given"); absent / null = the amount */
+  tendered_minor?: number | null;
+  /** ⚠️ DB-17: a non-cash payment's reference (the card approval code); absent / null = none */
+  reference?: string | null;
 }
 
 /**
@@ -158,7 +175,7 @@ const QR_MAX_CODE_POINTS = 400;
 
 // ------------------------------------------------------------------------------------------------------ helpers
 
-/** `left` and `right` on one line of `cols`, else `left` then `right` right-aligned (03c's ticket layout). */
+/** `left` and `right` on one line of `cols`, else `left` then `right` right-aligned (03c's ticket layout; the X / Z). */
 function spread(left: string, right: string, cols: number, bold = false): DocBlock[] {
   const b = bold ? { bold: true } : {};
   if (left.length + 1 + right.length <= cols) return [{ text: left + ' '.repeat(cols - left.length - right.length) + right, ...b }];
@@ -166,6 +183,12 @@ function spread(left: string, right: string, cols: number, bold = false): DocBlo
 }
 
 const center = (text: string, bold = false): DocBlock => ({ text, align: 'center', ...(bold ? { bold: true } : {}) });
+
+/** SL-3: an inverse bar, full width, bold, centred. */
+const bar = (text: string, size: 1 | 2 = 2, h: 1 | 2 = size): DocBlock => ({ text, w: size, h, bold: true, inverse: true, align: 'center' });
+
+/** ⚠️ 03c v1.0.17 SL-4 – SL-6: the golden KV line (left, right right-aligned on `cols / w`). */
+const kv = (left: string, right: string, cols: number, o: { bold?: boolean; w?: 1 | 2; h?: 1 | 2 } = {}): DocBlock[] => kvBlocks(left, right, cols, o);
 
 interface Vars {
   branch_name: string;
@@ -195,9 +218,10 @@ function ownerLines(lines: readonly string[], vars: Vars): DocBlock[] {
   return lines.map((line) => center(substitute(line, vars)));
 }
 
-function registrationLines(invoice: FiscalInvoiceFields): string[] {
+/** SL-4: a registration as printed — "NTN 0000000-0" (its label from the invoice snapshot). */
+function registrationTexts(invoice: FiscalInvoiceFields): string[] {
   const labels = new Map(invoice.fiscal.receipt.tax_reg_labels.map((l) => [l.code, l.label]));
-  return invoice.fiscal.seller_registrations.map((r) => `${labels.get(r.code) ?? r.code}: ${r.number}`);
+  return invoice.fiscal.seller_registrations.map((r) => `${labels.get(r.code) ?? r.code} ${r.number}`);
 }
 
 /** #34: one row per (label, rate, payment class), in first-seen order. */
@@ -214,14 +238,20 @@ function taxRows(taxes: ReadonlyArray<Pick<FiscalInvoiceTax, 'label' | 'rate_bp'
 
 interface Money {
   cols: number;
-  m: (minor: number) => string;
+  /** SL-4: whole rupees; the decimals only when the value has them */
+  m: (minor: number, o?: { signed?: boolean }) => string;
+  /** "Rs 6,624" */
+  total: (minor: number) => string;
 }
 
+function moneyOf(ctx: DocContext, currency_code: string): Money {
+  const m = (v: number, o: { signed?: boolean } = {}) => formatMoney(v, ctx.currency_exponent, o);
+  return { cols: ctx.width_cols, m, total: (v) => `${currencyText(currency_code)} ${m(v)}` };
+}
+
+/** SL-4: one row per (grouped) line — ` 6 Naan   360` — the units right-aligned in 2 columns, the line's amount. */
 function lineBlocks(lines: readonly DocLine[], { cols, m }: Money): DocBlock[] {
-  return groupDocLines(lines).flatMap((l) => [
-    ...spread(l.name, m(l.amount_minor), cols),
-    ...(l.units !== 1 ? [{ text: `  ${l.units} x ${m(l.unit_price_minor)}` }] : []),
-  ]);
+  return groupDocLines(lines).flatMap((l) => kv(`${String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols));
 }
 
 interface Totals {
@@ -235,7 +265,10 @@ interface Totals {
 }
 
 const rowKey = (x: Pick<DocTaxRow, 'label' | 'rate_bp' | 'payment_class'>) => JSON.stringify([x.label, x.rate_bp, x.payment_class]);
-const rowLabel = (x: DocTaxRow) => `${x.label} ${formatRateBp(x.rate_bp)} ${CLASS_LABEL[x.payment_class]}`;
+/** SL-4: "Sales tax 16% (cash)" — one tax row per rate with its method. */
+const rowLabel = (x: DocTaxRow) => `${x.label} ${formatRateBp(x.rate_bp)} (${CLASS_LABEL[x.payment_class]})`;
+/** "Sales tax" → "sales tax"; an acronym ("PST") stays. */
+const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 /**
  * G-24, §3.5 (6): with inclusive prices a tax row is the lines' included part plus the charge's added part. The
@@ -253,27 +286,27 @@ function includedRows(t: Totals): DocTaxRow[] {
 }
 
 /**
- * Subtotal, discount, service charge, tax rows, then the rounding line outside every tax row (§25). Inclusive
- * prices (G-24): only the charge's taxes are added here (the charge is never tax-inclusive, §3.5 (4)); the rest is
- * inside the menu prices and prints after the total as a memo ({@link memoBlocks}), so the lines add up.
+ * ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4 (README P5): `Items` only when a line sits between it and the total —
+ * discount, service charge, an added tax row, rounding (`o.rounding: false` on the check bill, SL-6 golden) — then
+ * those lines. Inclusive prices (G-24): only the charge's taxes are added here (the charge is never tax-inclusive,
+ * §3.5 (4)); the rest is inside the menu prices and prints under the total as the `incl.` memo ({@link memoBlocks}).
  */
-function totalBlocks(t: Totals, { cols, m }: Money): DocBlock[] {
+function totalBlocks(t: Totals, money: Money, o: { rounding: boolean } = { rounding: true }): DocBlock[] {
+  const { cols, m } = money;
   const added = t.inclusive === null ? t.taxes : taxRows(t.inclusive.service_charge_taxes);
   const suffix = t.inclusive === null ? '' : ' on service charge';
-  return [
-    ...spread('Subtotal', m(t.subtotal_minor), cols),
-    ...(t.discount_minor !== 0 ? spread('Discount', m(-t.discount_minor), cols) : []),
-    ...(t.service_charge_minor !== 0 ? spread('Service charge', m(t.service_charge_minor), cols) : []),
-    ...added.flatMap((x) => spread(rowLabel(x) + suffix, m(x.tax_minor), cols)),
-    ...(t.rounding_minor !== 0 ? spread('Rounding adjustment', m(t.rounding_minor), cols) : []),
+  const between: DocBlock[] = [
+    ...(t.discount_minor !== 0 ? kv('Discount', m(-t.discount_minor), cols) : []),
+    ...(t.service_charge_minor !== 0 ? kv('Service charge', m(t.service_charge_minor), cols) : []),
+    ...added.flatMap((x) => kv(rowLabel(x) + suffix, m(x.tax_minor), cols)),
+    ...(o.rounding && t.rounding_minor !== 0 ? kv('Rounding', m(t.rounding_minor, { signed: true }), cols) : []),
   ];
+  return between.length === 0 ? [] : [...kv('Items', m(t.subtotal_minor), cols), ...between];
 }
 
-/** G-24: the memo of the tax inside inclusive menu prices (not added again); nothing with exclusive prices. */
+/** G-24, SL-4: the memo of the tax inside inclusive menu prices — "incl. sales tax 16% (cash)  380.69"; none exclusive. */
 function memoBlocks(t: Totals, { cols, m }: Money): DocBlock[] {
-  const rows = includedRows(t);
-  if (rows.length === 0) return [];
-  return [{ text: 'Tax included in prices' }, ...rows.flatMap((x) => spread(`  ${rowLabel(x)}`, m(x.tax_minor), cols))];
+  return includedRows(t).flatMap((x) => kv(`incl. ${lowerFirst(rowLabel(x))}`, m(x.tax_minor), cols));
 }
 
 /**
@@ -290,39 +323,76 @@ function qrPayload(receipt: FiscalInvoiceFields['fiscal']['receipt'], fiscal_num
 }
 
 /**
- * B21, R-11 / G-2: the fiscal block of a fiscalized invoice — "FISCAL NUMBER PENDING" before the answer, the number
- * with the snapshot's label (+ the QR block, its module size left to the printer, R-26) once acked, "FISCAL NUMBER
- * NOT ISSUED" when rejected; nothing when the invoice is not fiscalized.
+ * B21, R-11 / G-2; ⚠️ 03c v1.0.17 SL-4 (README P8): the fiscal block of a fiscalized invoice. Acked: the number with
+ * the snapshot's label bold (`PRA invoice  1A2B…`; on 58 mm the number on its own centred line), the QR (module size
+ * the printer's default, 4 / 3) and "Scan to verify on PRA" (left out on a receipt with the token block on top, the
+ * golden takeaway receipts). Pending: the inverse `PRA NUMBER PENDING` bar and "ask for a reprint". Rejected: the
+ * inverse `PRA NUMBER NOT ISSUED` bar. The authority is the snapshot's adapter key. Nothing when not fiscalized.
  */
-function fiscalBlocks(invoice: FiscalInvoiceFields, fiscal: DocFiscalState, cols: number): DocBlock[] {
+function fiscalBlocks(invoice: FiscalInvoiceFields, fiscal: DocFiscalState, cols: number, o: { scan_line: boolean }): DocBlock[] {
   const fiscalized = isFiscalized(invoice.fiscal);
   if (fiscalized === (fiscal.state === 'not_required')) {
     throw new RangeError(`fiscal state ${fiscal.state} does not match the invoice snapshot (fiscalized: ${String(fiscalized)})`);
   }
+  const authority = invoice.fiscal.adapter_key.toUpperCase();
   switch (fiscal.state) {
     case 'not_required':
       return [];
     case 'pending':
-      return [{ rule: true }, center('FISCAL NUMBER PENDING', true)];
+      return [
+        bar(`${authority} NUMBER PENDING`, 1),
+        center(`Sent to ${authority} when the link is back.`),
+        center('Ask for a reprint to get the number'),
+        center('and QR. This bill is valid.'),
+      ];
     case 'rejected':
-      return [{ rule: true }, center('FISCAL NUMBER NOT ISSUED', true)];
+      return [bar(`${authority} NUMBER NOT ISSUED`, 1)];
     case 'acked': {
       const { receipt } = invoice.fiscal;
+      const label = receipt.fiscal_number_label ?? `${authority} invoice`;
       const qr = qrPayload(receipt, fiscal.fiscal_number, fiscal.qr_payload);
       return [
-        { rule: true },
-        ...spread(receipt.fiscal_number_label ?? 'Fiscal no.', fiscal.fiscal_number, cols, true),
-        ...(qr === null ? [] : [{ qr }]),
+        ...(cols === 48 ? kv(label, fiscal.fiscal_number, cols, { bold: true }) : [{ text: label, bold: true }, center(fiscal.fiscal_number, true)]),
+        ...(qr === null ? [] : [{ qr }, ...(o.scan_line ? [center(`Scan to verify on ${authority}`)] : [])]),
       ];
     }
   }
 }
 
-const reprint = (is_reprint: boolean): DocBlock[] => (is_reprint ? [center('** REPRINT **', true)] : []);
+/** ⚠️ 05 v1.0.41 DB-16, 03c v1.0.17 SL-5: a reprint — the document's copy number, who reprinted it and when. */
+export interface DocDuplicate {
+  /** 1 + the document's earlier print jobs */
+  n: number;
+  by_name: string;
+  at: number;
+}
 
-const END: DocBlock[] = [{ feed: 3 }, { cut: true }];
+/** SL-5 (G-28, O18): the inverse 2×2 `DUPLICATE #n` bar and "Reprinted by {name} - {h:mm AM}" (replaces `** REPRINT **`). */
+const duplicateBlocks = (d: DocDuplicate | null, utc_offset_ms: number): DocBlock[] =>
+  d === null ? [] : [bar(`DUPLICATE #${d.n}`), center(`Reprinted by ${d.by_name} - ${clockText(d.at, utc_offset_ms)}`, true)];
+
+/** ⚠️ 03c v1.0.17 SL-2 (README P1): no document ends with a feed — the cut `GS V 66 0` feeds to the cutter itself. */
+const END: DocBlock[] = [{ cut: true }];
+
+/** SL-4: the restaurant block — the logo (printer-stored, only when the template asks), the name 2×2, owner lines. */
+function nameBlocks(ctx: DocContext, vars: Vars, o: { w: 1 | 2; h: 1 | 2 }): DocBlock[] {
+  return [
+    ...(ctx.template.logo === true ? [{ logo: true } as const] : []),
+    ...(ctx.branch_name.trim() === '' ? [] : [{ text: ctx.branch_name.toUpperCase(), w: o.w, h: o.h, bold: true, align: 'center' } as const]),
+    ...ownerLines(ctx.template.header_lines, vars),
+  ];
+}
 
 // ---------------------------------------------------------------------------------------------------- check bill
+
+/** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6: a total by payment method (05 DB-2 `totals_by_mode`), the default first. */
+export interface DocModeTotal {
+  /** the payment mode's name ("Cash", "Card") */
+  name: string;
+  /** the method's tax rate, printed "(tax 5%)" on the non-default rows; null = not shown */
+  rate_bp: number | null;
+  total_minor: number;
+}
 
 /**
  * B17, §6.3: the live bill at the default payment class (cash) — the hub maps `computeBill`'s totals onto it
@@ -330,8 +400,10 @@ const END: DocBlock[] = [{ feed: 3 }, { cut: true }];
  * `digital_total_minor` the total if paid by card / digital (printed when it differs).
  */
 export interface CheckBillDocInput {
-  /** 03b identifier text, e.g. "T7", "#12". */
+  /** 03b identifier text, e.g. "T7", "#12"; ⚠️ SL-6: printed as given ("TABLE 7") */
   identifier: string;
+  /** ⚠️ SL-6: "Bilal - 4 guests" (the waiter, the guests); null = no line */
+  who?: string | null;
   printed_at: number;
   lines: readonly DocLine[];
   subtotal_minor: number;
@@ -353,15 +425,36 @@ export interface CheckBillDocInput {
   due_minor: number;
   /** G-25: `computeBill`'s `totals_default_digital.total_minor` (P0.19d). */
   digital_total_minor: number | null;
+  /**
+   * ⚠️ 05 v1.0.41 DB-17, SL-6: the totals by method, the default (cash) first — 2×2 `CASH  Rs 6,624`, then `By card
+   * (tax 5%)  Rs 5,996` bold. Absent → `[cash_total_minor as Cash, digital_total_minor as Card when it differs]`.
+   */
+  totals_by_mode?: readonly DocModeTotal[];
+  /** ⚠️ SL-6: the bill code (05 DB-14 `billCodeOf`), the slip's only QR; null / absent = none (a cart, OR-5) */
+  bill_code?: string | null;
+  /** ⚠️ SL-6: the currency code for "Rs"; absent = PKR */
+  currency_code?: string;
   /** The bill's frozen price mode (G-24). */
   prices_include_tax: boolean;
   /** G-24, inclusive prices: the charge's own tax rows at the cash class (`spreadLineTaxes`, P0.19c); else unused. */
   service_charge_taxes: readonly DocTaxRow[];
 }
 
+/** SL-6: the inverse bar that names the check bill (03c §3.11). */
+export const CHECK_BILL_BAR = 'CHECK BILL - NOT A RECEIPT';
+
+/** SL-6: the totals by method the check bill prints (the input's own, else the two class totals). */
+export function checkBillModeTotals(input: Pick<CheckBillDocInput, 'totals_by_mode' | 'cash_total_minor' | 'digital_total_minor'>): DocModeTotal[] {
+  if (input.totals_by_mode !== undefined && input.totals_by_mode.length > 0) return [...input.totals_by_mode];
+  return [
+    { name: 'Cash', rate_bp: null, total_minor: input.cash_total_minor },
+    ...(input.digital_total_minor !== null && input.digital_total_minor !== input.cash_total_minor ? [{ name: 'Card', rate_bp: null, total_minor: input.digital_total_minor }] : []),
+  ];
+}
+
 export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Doc {
   const cols = ctx.width_cols;
-  const money: Money = { cols, m: (v) => formatMinor(v, ctx.currency_exponent) };
+  const money = moneyOf(ctx, input.currency_code ?? 'PKR');
   const date = dateTime(input.printed_at, ctx.utc_offset_ms);
   // never an invoice or fiscal number on a check bill (B17): {bill_no} and {tax_reg_no} stay empty
   const vars: Vars = {
@@ -378,32 +471,39 @@ export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Do
     taxes: taxRows(input.taxes),
     inclusive: input.prices_include_tax ? { service_charge_taxes: input.service_charge_taxes } : null,
   };
+  const [first, ...others] = checkBillModeTotals(input);
+  const big = cols === 48 ? ({ w: 2, h: 2 } as const) : ({ h: 2 } as const);
+  const code = input.bill_code ?? null;
   const blocks: DocBlock[] = [
-    ...ownerLines(ctx.template.header_lines, vars),
-    center('PROVISIONAL - NOT A TAX INVOICE', true),
-    ...spread(input.identifier, date, cols),
+    ...nameBlocks(ctx, vars, { w: 2, h: 1 }),
+    bar(CHECK_BILL_BAR, 1),
+    ...kv(input.identifier, clockText(input.printed_at, ctx.utc_offset_ms), cols, { bold: true, ...big }),
+    ...(input.who === undefined || input.who === null || input.who === '' ? [] : [{ text: input.who }]),
     { rule: true },
     ...lineBlocks(input.lines, money),
     { rule: true },
-    ...totalBlocks(totals, money),
-    // "Total if paid in cash" is the gross total (the open remainder at the default class), printed once
-    ...spread('Total if paid in cash', money.m(input.cash_total_minor), cols, true),
-    ...(input.digital_total_minor !== null && input.digital_total_minor !== input.cash_total_minor
-      ? spread('Total if paid by card', money.m(input.digital_total_minor), cols)
-      : []),
+    // SL-6 golden: no rounding line on the check bill (each method's total is already rounded)
+    ...totalBlocks(totals, money, { rounding: false }),
+    ...(first === undefined ? [] : kv(first.name.toUpperCase(), money.total(first.total_minor), cols, { bold: true, w: 2, h: 2 })),
+    ...others.flatMap((x) => kv(`By ${x.name.toLowerCase()}${x.rate_bp === null ? '' : ` (tax ${formatRateBp(x.rate_bp)})`}`, money.total(x.total_minor), cols, { bold: true })),
     // ⚠️ run 3 (R3-M-1, D3; owner 2026-11-26): only once something is paid — what was paid, then what is left to pay
-    ...(input.paid_minor > 0
-      ? [...spread('Already paid', money.m(input.paid_minor), cols), ...spread('Remaining payable', money.m(input.due_minor), cols, true)]
-      : []),
+    ...(input.paid_minor > 0 ? [...kv('Already paid', money.m(input.paid_minor), cols), ...kv('Remaining payable', money.total(input.due_minor), cols, { bold: true })] : []),
     ...memoBlocks(totals, money),
     { rule: true },
-    ...ownerLines(ctx.template.footer_lines, vars),
+    ...(code === null ? [] : [{ qr: code } as const, center('Pay at the counter: show this to scan', true)]),
     ...END,
   ];
   return { width_cols: cols, blocks };
 }
 
 // -------------------------------------------------------------------------------------------------------- receipt
+
+/** ⚠️ 03c v1.0.17 SL-4 (README P7, layout rule 10): the token block on top of a paid-first takeaway receipt. */
+export interface DocTokenBlock {
+  token: number;
+  /** "2:16 PM": the one ready time (no per-item times); null = none */
+  ready_text: string | null;
+}
 
 export interface ReceiptDocInput {
   /** The `InvoiceIssued` fields (5a); labels, registrations and fiscal fields from its snapshot (H9-6). */
@@ -412,10 +512,13 @@ export interface ReceiptDocInput {
   payments: readonly DocPayment[];
   change_minor: number;
   cashier_name: string | null;
-  /** The order identifier (show toggle `order_no`). */
-  order_label: string | null;
-  /** The bill / split identifier (show toggle `bill_no`). */
-  bill_label: string | null;
+  /**
+   * ⚠️ 03c v1.0.17 SL-4: the order type line, bold — "TABLE 7", "TAKEAWAY #57", "PARKING LEA-4471" — with the date and
+   * time beside it (the time alone when both do not fit). Null = the date / time alone.
+   */
+  type_label: string | null;
+  /** ⚠️ SL-4: the dine-in waiter beside the cashier ("Bilal - Sana"); null = the cashier alone */
+  waiter_name: string | null;
   /** R-11: the outbox state; the number and QR payload from `FiscalNumberAssigned` once acked. */
   fiscal: DocFiscalState;
   /**
@@ -423,22 +526,24 @@ export interface ReceiptDocInput {
    * `buyer_id_on_receipt` is true. Null without a buyer (or a waiver).
    */
   buyer: DocBuyerMask | null;
-  is_reprint: boolean;
-  /**
-   * 05 v1.0.33 §3.16 (STAB-5): the customer ready-time lines ("Ready ~2:40 PM", "Karahi: 4 ready ~2:20 PM · 1 ready
-   * ~2:40 PM"), printed after the payments; empty / absent = none (another order type, the setting off, nothing left).
-   */
-  ready_times?: readonly string[];
+  /** ⚠️ 05 v1.0.41 DB-16, SL-5: a reprint (the `DUPLICATE #n` bar); null = the first print */
+  duplicate: DocDuplicate | null;
+  /** ⚠️ SL-4: a takeaway receipt's token block (`TOKEN 57 - PAID`, Ready ~time); null = none */
+  token_block?: DocTokenBlock | null;
 }
 
+/**
+ * SL-4 header: the restaurant (name 2×2, owner lines, address, phone, the registrations on one line — receipt
+ * settings, their `show` toggles), [the token block], rule, the type + date / time (bold), `Bill <ref>` and the names.
+ */
 function headerBlocks(
   invoice: FiscalInvoiceFields,
   ctx: DocContext,
-  extra: { cashier_name: string | null; order_label: string | null; bill_label: string | null },
+  extra: { cashier_name: string | null; type_label: string | null; waiter_name: string | null; bill_word: string; token_block: DocTokenBlock | null },
 ): { blocks: DocBlock[]; vars: Vars } {
   const { show, address, phone } = ctx.template;
   const cols = ctx.width_cols;
-  const regs = registrationLines(invoice);
+  const regs = registrationTexts(invoice);
   const date = dateTime(invoice.issued_at, ctx.utc_offset_ms);
   const vars: Vars = {
     branch_name: ctx.branch_name,
@@ -449,16 +554,31 @@ function headerBlocks(
     date,
     cashier: extra.cashier_name ?? '',
   };
+  const tb = extra.token_block;
+  const when = dayText(invoice.issued_at, ctx.utc_offset_ms) + '  ' + clockText(invoice.issued_at, ctx.utc_offset_ms);
+  const time = clockText(invoice.issued_at, ctx.utc_offset_ms);
+  const typeLine =
+    extra.type_label === null
+      ? [{ text: when, bold: true }]
+      : extra.type_label.length + 1 + when.length <= cols
+        ? kv(extra.type_label, when, cols, { bold: true })
+        : kv(extra.type_label, time, cols, { bold: true });
+  const names = [extra.waiter_name, show.cashier ? extra.cashier_name : null].filter((x): x is string => x !== null && x !== '').join(' - ');
+  const billLeft = show.bill_no ? `${extra.bill_word} ${invoice.invoice_ref}` : '';
   const blocks: DocBlock[] = [
-    ...ownerLines(ctx.template.header_lines, vars),
-    ...(show.address && address !== null ? [center(address)] : []),
-    ...(show.phone && phone !== null ? [center(phone)] : []),
-    ...(show.tax_reg_no ? regs.map((r) => center(r)) : []),
+    ...nameBlocks(ctx, vars, { w: 2, h: 2 }),
+    ...(show.address && address !== null && address.trim() !== '' ? [center(address)] : []),
+    ...(show.phone && phone !== null && phone.trim() !== '' ? [center(phone)] : []),
+    ...(show.tax_reg_no && regs.length > 0 ? [center(regs.join('   '))] : []),
+    ...(tb === null
+      ? []
+      : [
+          bar(cols === 48 ? `TOKEN ${tb.token} - PAID` : `#${tb.token} PAID`),
+          center(tb.ready_text === null ? 'Show this at pickup' : `Ready ~${tb.ready_text} - show this at pickup`, true),
+        ]),
     { rule: true },
-    { text: date },
-    ...(show.order_no && extra.order_label !== null ? spread('Order', extra.order_label, cols) : []),
-    ...(show.bill_no && extra.bill_label !== null ? spread('Bill', extra.bill_label, cols) : []),
-    ...(show.cashier && extra.cashier_name !== null ? spread('Closed by', extra.cashier_name, cols) : []),
+    ...typeLine,
+    ...(billLeft === '' && names === '' ? [] : kv(billLeft, names, cols)),
   ];
   return { blocks, vars };
 }
@@ -498,34 +618,45 @@ function buyerBlocks(invoice: FiscalSaleInvoiceFields, buyer: DocBuyerMask | nul
 const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
   invoice.lines.map((l) => ({ name: l.name, units: l.units, unit_price_minor: l.unit_price_minor, amount_minor: l.base_minor, part_of: l.part_of ?? null }));
 
+/**
+ * ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4 (README P6): the payments — a cash `in` with its tendered amount as
+ * `Cash given  10,000`, a non-cash `in` as its amount and `Approval code` (its reference), a refund `out` as
+ * `<mode> refund`; then `Change` bold.
+ */
+function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { cols, m }: Money): DocBlock[] {
+  return [
+    ...payments.flatMap((p) => {
+      if (p.direction === 'out') return kv(`${p.mode_name} refund`, m(-p.amount_minor), cols);
+      if (p.payment_class === 'cash') return kv(`${p.mode_name} given`, m(p.tendered_minor ?? p.amount_minor), cols);
+      return [...kv(p.mode_name, m(p.amount_minor), cols), ...(p.reference === undefined || p.reference === null || p.reference === '' ? [] : kv('Approval code', p.reference, cols))];
+    }),
+    ...(change_minor !== 0 ? kv('Change', m(change_minor), cols, { bold: true }) : []),
+  ];
+}
+
 export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const { invoice } = input;
   const cols = ctx.width_cols;
-  const money: Money = { cols, m: (v) => formatMinor(v, ctx.currency_exponent) };
-  const head = headerBlocks(invoice, ctx, input);
+  const money = moneyOf(ctx, invoice.currency_code);
+  const token_block = input.token_block ?? null;
+  const head = headerBlocks(invoice, ctx, { ...input, bill_word: 'Bill', token_block });
   const cashMoved = input.payments.some((p) => p.payment_class === 'cash');
   const totals = invoiceTotals(invoice);
+  const fiscal = fiscalBlocks(invoice, input.fiscal, cols, { scan_line: token_block === null });
   const blocks: DocBlock[] = [
-    ...reprint(input.is_reprint),
+    ...duplicateBlocks(input.duplicate, ctx.utc_offset_ms),
     ...head.blocks,
-    ...spread('Invoice', invoice.invoice_ref, cols, true),
     ...buyerBlocks(invoice, input.buyer),
     { rule: true },
     ...lineBlocks(invoiceLines(invoice), money),
     { rule: true },
     ...totalBlocks(totals, money),
-    ...spread(`TOTAL ${invoice.currency_code}`, money.m(invoice.total_minor), cols, true),
+    ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
     { rule: true },
-    ...input.payments.flatMap((p) =>
-      p.direction === 'in'
-        ? spread(p.mode_name, money.m(p.amount_minor), cols)
-        : spread(`${p.mode_name} refund`, money.m(-p.amount_minor), cols),
-    ),
-    ...(input.change_minor !== 0 ? spread('Change', money.m(input.change_minor), cols) : []),
-    ...fiscalBlocks(invoice, input.fiscal, cols),
-    ...((input.ready_times ?? []).length > 0 ? [{ rule: true } as const, ...(input.ready_times ?? []).map((text): DocBlock => ({ text, bold: true }))] : []),
+    ...paymentBlocks(input.payments, input.change_minor, money),
     { rule: true },
+    ...fiscal,
     ...ownerLines(ctx.template.footer_lines, head.vars),
     ...END,
     // §3.16: the drawer opens when the split had a cash in or out payment
@@ -543,31 +674,33 @@ export interface CreditNoteDocInput {
   buyer_id: DocBuyerMask | null;
   /** R-11: as {@link ReceiptDocInput.fiscal} (the credit's own outbox row and number). */
   fiscal: DocFiscalState;
-  is_reprint: boolean;
+  /** ⚠️ 05 v1.0.41 DB-16, SL-5: a reprint (the `DUPLICATE #n` bar); null = the first print */
+  duplicate: DocDuplicate | null;
   cashier_name: string | null;
 }
 
+/** ⚠️ 05 v1.0.41 DB-17: the credit note in the receipt's layout — the inverse `CREDIT NOTE` bar, the refs, TOTAL CREDIT 2×2. */
 export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): Doc {
   const { invoice } = input;
   const cols = ctx.width_cols;
-  const money: Money = { cols, m: (v) => formatMinor(v, ctx.currency_exponent) };
-  const head = headerBlocks(invoice, ctx, { cashier_name: input.cashier_name, order_label: null, bill_label: null });
+  const money = moneyOf(ctx, invoice.currency_code);
+  const head = headerBlocks(invoice, ctx, { cashier_name: input.cashier_name, type_label: null, waiter_name: null, bill_word: 'Credit note', token_block: null });
   const totals = invoiceTotals(invoice);
   const blocks: DocBlock[] = [
-    ...reprint(input.is_reprint),
-    ...head.blocks,
-    center('CREDIT NOTE', true),
-    ...spread('Credit note', invoice.invoice_ref, cols, true),
-    ...spread('Against invoice', invoice.ref_invoice_ref, cols),
+    ...duplicateBlocks(input.duplicate, ctx.utc_offset_ms),
+    ...head.blocks.slice(0, head.blocks.findIndex((b) => 'rule' in b)),
+    bar('CREDIT NOTE'),
+    ...head.blocks.slice(head.blocks.findIndex((b) => 'rule' in b)),
+    ...kv('Against invoice', invoice.ref_invoice_ref, cols),
     ...(input.buyer_id !== null ? [{ text: `${input.buyer_id.type_label}: ****${input.buyer_id.last4.slice(-4)}` }] : []),
     { rule: true },
     ...lineBlocks(invoiceLines(invoice), money),
     { rule: true },
     ...totalBlocks(totals, money),
-    ...spread(`TOTAL CREDIT ${invoice.currency_code}`, money.m(invoice.total_minor), cols, true),
+    ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
-    ...fiscalBlocks(invoice, input.fiscal, cols),
     { rule: true },
+    ...fiscalBlocks(invoice, input.fiscal, cols, { scan_line: true }),
     ...ownerLines(ctx.template.footer_lines, head.vars),
     ...END,
   ];

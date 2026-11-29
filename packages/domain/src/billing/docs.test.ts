@@ -7,6 +7,7 @@ import {
   buildReportDoc,
   formatMinor,
   formatRateBp,
+  CHECK_BILL_BAR,
   type CheckBillDocInput,
   type DocContext,
   type ReportDocInput,
@@ -143,18 +144,22 @@ const acked = (fiscal_number: string, qr_payload: string | null = null) => ({ st
 const card = { mode_name: 'Card', payment_class: 'digital', direction: 'in', amount_minor: 599_600 } as const;
 const cash = (amount_minor: number) => ({ mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor }) as const;
 
+// ⚠️ 05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5 (owner 2026-11-29 DESK-BUILD, R14): the golden layouts (whole
+// rupees, `Items`, "PST 5% (card)", TOTAL 2×2, `Cash given` / `Change`, the inverse bars, `DUPLICATE #n`); the exact
+// layouts are pinned by apps/hub/test/print/slips-golden.test.ts. These tests keep the money and fiscal rules.
 const receiptInput = (over: Partial<Parameters<typeof buildReceiptDoc>[0]> = {}): Parameters<typeof buildReceiptDoc>[0] => ({
   invoice: sale(),
   payments: [card],
   change_minor: 0,
   cashier_name: 'Bilal',
-  order_label: 'T7',
-  bill_label: 'T7 split 1',
+  type_label: 'T7',
+  waiter_name: null,
   fiscal: NOT_REQUIRED,
   buyer: null,
-  is_reprint: false,
+  duplicate: null,
   ...over,
 });
+const DUP = { n: 2, by_name: 'Sana', at: ISSUED_AT } as const;
 
 describe('formatters', () => {
   it('[05 F-6] formatMinor uses the currency exponent, groups thousands, keeps the sign', () => {
@@ -202,21 +207,22 @@ describe('check bill (B17)', () => {
 
   it('[05 #59 doc half] banner, no invoice number, fiscal number or QR, the cash total and the digital-rate line', () => {
     const doc = buildCheckBillDoc(checkBill(), ctx());
-    expect(texts(doc)).toContain('PROVISIONAL - NOT A TAX INVOICE');
-    const all = texts(doc).filter((t) => t !== 'PROVISIONAL - NOT A TAX INVOICE').join('\n');
+    // ⚠️ SL-6: the inverse CHECK BILL bar, CASH 2×2 and "By card", no rounding line (each total is rounded)
+    expect(texts(doc)).toContain(CHECK_BILL_BAR);
+    const all = texts(doc).join('\n');
     expect(all).not.toMatch(/invoice|fiscal|AC1S/i);
     expect(all).not.toContain('QR');
-    expect(lineWith(doc, 'Total if paid in cash')).toContain('6,624.00');
-    expect(lineWith(doc, 'Total if paid by card')).toContain('5,996.00');
-    expect(lineWith(doc, 'PST 16% cash')).toContain('913.60');
-    expect(lineWith(doc, 'Rounding')).toContain('0.40');
+    expect(lineWith(doc, 'CASH')).toContain('Rs 6,624');
+    expect(lineWith(doc, 'By card')).toContain('Rs 5,996');
+    expect(lineWith(doc, 'PST 16% (cash)')).toContain('913.60');
+    expect(lineWith(doc, 'Rounding')).toBeUndefined();
     expect(hasDrawer(doc)).toBe(false);
     expect(has(doc, (b) => 'cut' in b)).toBe(true);
   });
 
   it('[05 #59 doc half] the digital-rate line is left out when the digital total is the same or absent', () => {
-    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: 662_400 }), ctx()), 'Total if paid by card')).toBeUndefined();
-    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: null }), ctx()), 'Total if paid by card')).toBeUndefined();
+    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: 662_400 }), ctx()), 'By card')).toBeUndefined();
+    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: null }), ctx()), 'By card')).toBeUndefined();
   });
 
   it('[05 #59 doc half] {bill_no} in a header line never prints a number on the check bill', () => {
@@ -227,8 +233,8 @@ describe('check bill (B17)', () => {
 
   it('[05 #59 doc half] shows discount and service charge when present', () => {
     const doc = buildCheckBillDoc(checkBill({ discount_minor: 50_000, service_charge_minor: 25_000 }), ctx());
-    expect(lineWith(doc, 'Discount')).toContain('-500.00');
-    expect(lineWith(doc, 'Service charge')).toContain('250.00');
+    expect(lineWith(doc, 'Discount')).toContain('-500');
+    expect(lineWith(doc, 'Service charge')).toContain('250');
   });
 
   it('[05 #59 doc half] one tax row per (label, rate, class) on the check bill too', () => {
@@ -242,21 +248,21 @@ describe('check bill (B17)', () => {
   // ⚠️ 05 v1.0.35 §6.3 (run 3 R3-M-1, D3; owner 2026-11-26: no duplicate figure). "Total if paid in cash" is the gross total.
   it('[05 §6.3, R3-M-1] nothing paid → one total line: no "Already paid", no "Remaining payable", no second gross line', () => {
     const out = texts(buildCheckBillDoc(checkBill({ cash_total_minor: 100_000, digital_total_minor: null, paid_minor: 0, due_minor: 100_000 }), ctx()));
-    expect(out.filter((t) => t.includes('1,000.00'))).toEqual([expect.stringMatching(/^Total if paid in cash +1,000\.00$/)]);
+    expect(out.filter((t) => t.includes('1,000'))).toEqual([expect.stringMatching(/^CASH +Rs 1,000$/)]);
     expect(out.some((t) => /Already paid|Remaining payable|Gross total/.test(t))).toBe(false);
   });
 
   it('[05 §6.3, R3-M-1, D3] Rs 600 of Rs 1,000 paid → the total, then "Already paid 600", then "Remaining payable 400"', () => {
     const doc = buildCheckBillDoc(checkBill({ cash_total_minor: 100_000, digital_total_minor: null, paid_minor: 60_000, due_minor: 40_000 }), ctx());
     const out = texts(doc);
-    const total = out.findIndex((t) => /^Total if paid in cash +1,000\.00$/.test(t));
-    const paid = out.findIndex((t) => /^Already paid +600\.00$/.test(t));
-    const left = out.findIndex((t) => /^Remaining payable +400\.00$/.test(t));
+    const total = out.findIndex((t) => /^CASH +Rs 1,000$/.test(t));
+    const paid = out.findIndex((t) => /^Already paid +600$/.test(t));
+    const left = out.findIndex((t) => /^Remaining payable +Rs 400$/.test(t));
     expect([total >= 0, paid > total, left === paid + 1]).toEqual([true, true, true]);
-    expect(out.filter((t) => t.includes('1,000.00'))).toHaveLength(1); // the gross figure prints once
+    expect(out.filter((t) => t.includes('1,000'))).toHaveLength(1); // the gross figure prints once
     expect(lineWith(doc, 'Gross total')).toBeUndefined();
     // a reopened bill with a lower total keeps a negative remainder
-    expect(lineWith(buildCheckBillDoc(checkBill({ paid_minor: 70_000, due_minor: -25_000 }), ctx()), 'Remaining payable')).toContain('-250.00');
+    expect(lineWith(buildCheckBillDoc(checkBill({ paid_minor: 70_000, due_minor: -25_000 }), ctx()), 'Remaining payable')).toContain('-250');
   });
 
   // 05 v1.0.33 §3.16 (STAB-5)
@@ -264,30 +270,28 @@ describe('check bill (B17)', () => {
     const part = (n: number) => ({ name: 'Karahi', units: 1, unit_price_minor: 115_000, amount_minor: 115_000, part_of: n > 0 ? 'K' : null });
     const lines = [part(1), part(2), part(3), part(4), part(5), { name: 'Karahi', units: 1, unit_price_minor: 115_000, amount_minor: 115_000, part_of: null }, { name: 'Karahi', units: 1, unit_price_minor: 115_000, amount_minor: 115_000 }];
     const out = texts(buildCheckBillDoc(checkBill({ lines }), ctx()));
-    const rows = out.filter((x) => x.startsWith('Karahi'));
-    expect(rows).toEqual([expect.stringMatching(/^Karahi +5,750\.00$/), expect.stringMatching(/^Karahi +1,150\.00$/), expect.stringMatching(/^Karahi +1,150\.00$/)]);
-    expect(out.filter((x) => x === '  5 x 1,150.00')).toHaveLength(1);
+    // ⚠️ SL-4 / SL-6: one row per line with its units in front (" 5 Karahi  5,750"), no unit-price line
+    const rows = out.filter((x) => x.includes('Karahi'));
+    expect(rows).toEqual([expect.stringMatching(/^ 5 Karahi +5,750$/), expect.stringMatching(/^ 1 Karahi +1,150$/), expect.stringMatching(/^ 1 Karahi +1,150$/)]);
   });
 });
 
 describe('receipt (#34, #20, #61 doc halves)', () => {
   it('[05 #34 doc half] number, lines, tax row, rounding, total, payments, registration, header / footer', () => {
     const doc = buildReceiptDoc(receiptInput(), ctx());
-    expect(lineWith(doc, 'Invoice')).toContain('AC1S000123');
-    expect(lineWith(doc, 'Chicken Karahi Full')).toContain('3,800.00');
-    expect(lineWith(doc, 'Naan')).toContain('1,910.00');
-    expect(texts(doc).some((t) => t.includes('10 x 191.00'))).toBe(true);
-    expect(lineWith(doc, 'Subtotal')).toContain('5,710.00');
-    expect(lineWith(doc, 'PST 5% card')).toContain('285.50');
-    expect(lineWith(doc, 'TOTAL')).toContain('5,996.00');
-    expect(lineWith(doc, 'Card')).toContain('5,996.00');
-    expect(texts(doc)).toContain('NTN: 1234567-8');
+    expect(lineWith(doc, 'Bill AC1S000123')).toContain('Bilal');
+    expect(lineWith(doc, 'Chicken Karahi Full')).toMatch(/^ 1 Chicken Karahi Full +3,800$/);
+    expect(lineWith(doc, 'Naan')).toMatch(/^10 Naan +1,910$/);
+    expect(lineWith(doc, 'Items')).toContain('5,710');
+    expect(lineWith(doc, 'PST 5% (card)')).toContain('285.50');
+    expect(lineWith(doc, 'TOTAL')).toContain('Rs 5,996');
+    expect(lineWith(doc, 'Card')).toContain('5,996');
+    expect(texts(doc)).toContain('NTN 1234567-8');
+    expect(texts(doc)).toContain('ARIF CHATKHARA LAKE CITY');
     expect(texts(doc)).toContain('Arif Chatkhara Lake City');
     expect(texts(doc)).toContain('Thank you');
     expect(texts(doc)).toContain('Lake City, Lahore');
-    expect(lineWith(doc, 'Closed by')).toContain('Bilal');
-    expect(lineWith(doc, 'Order')).toContain('T7');
-    expect(lineWith(doc, '19 Nov 2026')).toContain('1:22 PM');
+    expect(lineWith(doc, 'T7')).toContain('19 Nov 2026  1:22 PM');
     expect(lineWith(doc, 'Discount')).toBeUndefined();
     expect(lineWith(doc, 'Change')).toBeUndefined();
   });
@@ -296,9 +300,9 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
     const doc = buildReceiptDoc(receiptInput(), ctx());
     const t = texts(doc);
     const taxAt = t.findIndex((x) => x.startsWith('PST'));
-    const roundAt = t.findIndex((x) => x.startsWith('Rounding adjustment'));
+    const roundAt = t.findIndex((x) => x.startsWith('Rounding'));
     const totalAt = t.findIndex((x) => x.startsWith('TOTAL'));
-    expect(t[roundAt]).toContain('0.50');
+    expect(t[roundAt]).toContain('+0.50');
     expect(t[taxAt]).toContain('285.50');
     expect(taxAt).toBeLessThan(roundAt);
     expect(roundAt).toBeLessThan(totalAt);
@@ -323,10 +327,11 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
     const pst = texts(doc).filter((x) => x.startsWith('PST'));
     expect(pst).toHaveLength(1);
     expect(pst[0]).toContain('285.50');
-    expect(lineWith(doc, 'FED 1% card')).toContain('10.00');
+    expect(lineWith(doc, 'FED 1% (card)')).toMatch(/ 10$/);
   });
 
-  it('[05 #34 doc half H9-5] every seller registration prints on its own line with its label', () => {
+  // ⚠️ SL-4: the registrations on one line ("NTN 1234567-8   Sales tax reg. 32-…"), wrapped when too long
+  it('[05 #34 doc half H9-5, SL-4] every seller registration prints with its label, on one line', () => {
     const invoice = sale({
       fiscal: snapshot({
         receipt: { ...snapshot().receipt, tax_reg_labels: [{ code: 'NTN', label: 'NTN' }, { code: 'STRN', label: 'Sales tax reg.' }] },
@@ -337,8 +342,7 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
       }),
     });
     const doc = buildReceiptDoc(receiptInput({ invoice }), ctx());
-    expect(texts(doc)).toContain('NTN: 1234567-8');
-    expect(texts(doc)).toContain('Sales tax reg.: 32-77-8761-123-45');
+    expect(texts(doc)).toContain('NTN 1234567-8   Sales tax reg. 32-77-8761-123-45');
   });
 
   it('[05 B29] {tax_reg_no} in a header line expands to every registration; variables are substituted', () => {
@@ -355,15 +359,15 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
       show: { tax_reg_no: false, address: false, phone: false, cashier: false, order_no: false, bill_no: false },
     };
     const doc = buildReceiptDoc(receiptInput({ invoice }), ctx(48, template));
-    expect(texts(doc)).toContain('NTN: 1');
+    expect(texts(doc)).toContain('NTN 1');
     // a value is never re-read as a replacement pattern or a variable
     const odd = sale({ fiscal: snapshot({ seller_registrations: [{ code: 'NTN', number: "$& $' {cashier}" }] }) });
-    expect(texts(buildReceiptDoc(receiptInput({ invoice: odd }), ctx(48, template)))).toContain("NTN: $& $' {cashier}");
+    expect(texts(buildReceiptDoc(receiptInput({ invoice: odd }), ctx(48, template)))).toContain("NTN $& $' {cashier}");
     // a code with no label in the snapshot prints its code
-    expect(texts(doc)).toContain('XX: 2');
+    expect(texts(doc)).toContain('XX 2');
     expect(texts(doc)).toContain('Lake City, Lahore / 042-1111111');
     expect(texts(doc)).toContain('Bill AC1S000123 19 Nov 2026 1:22 PM Bilal');
-    expect(lineWith(doc, 'Closed by')).toBeUndefined();
+    expect(lineWith(doc, 'Bill AC1S000123 ')).toBe('Bill AC1S000123 19 Nov 2026 1:22 PM Bilal'); // show.bill_no / cashier off: no Bill line
   });
 
   it('[05 B29] show toggles hide address, phone, registrations, cashier, order and bill lines', () => {
@@ -374,8 +378,8 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
     expect(all).not.toContain('042-1111111');
     expect(all).not.toContain('1234567-8');
     expect(all).not.toContain('Bilal');
-    expect(all).not.toContain('T7 split 1');
-    expect(lineWith(doc, 'Invoice')).toContain('AC1S000123');
+    expect(all).not.toContain('AC1S000123');
+    expect(lineWith(doc, 'T7')).toContain('1:22 PM');
   });
 
   it('[05 #34 doc half] discount, service charge, cash payment, change and the drawer block', () => {
@@ -387,10 +391,14 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
       receiptInput({ invoice, payments: [cash(700_000)], change_minor: 100_400 }),
       ctx(),
     );
-    expect(lineWith(doc, 'Discount')).toContain('-100.00');
-    expect(lineWith(doc, 'Service charge')).toContain('200.00');
-    expect(texts(doc).find((t) => /^Cash\s/.test(t))).toContain('7,000.00');
-    expect(lineWith(doc, 'Change')).toContain('1,004.00');
+    expect(lineWith(doc, 'Discount')).toContain('-100');
+    expect(lineWith(doc, 'Service charge')).toContain('200');
+    expect(lineWith(doc, 'Cash given'), 'no tendered amount → the amount').toMatch(/ 7,000$/);
+    expect(lineWith(doc, 'Change')).toMatch(/ 1,004$/);
+    // README P6: the tendered amount, then the change (bold)
+    const given = buildReceiptDoc(receiptInput({ invoice, payments: [{ ...cash(700_000), tendered_minor: 1_000_000 }], change_minor: 400_400 }), ctx());
+    expect(lineWith(given, 'Cash given')).toMatch(/ 10,000$/);
+    expect(given.blocks.find((b) => 'text' in b && b.text.startsWith('Change'))).toMatchObject({ bold: true });
     expect(hasDrawer(doc)).toBe(true);
   });
 
@@ -400,7 +408,7 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
     const out = { mode_name: 'Cash', payment_class: 'cash', direction: 'out', amount_minor: 500 } as const;
     const doc = buildReceiptDoc(receiptInput({ payments: [card, out] }), ctx());
     expect(hasDrawer(doc)).toBe(true);
-    expect(lineWith(doc, 'Cash refund')).toContain('-5.00');
+    expect(lineWith(doc, 'Cash refund')).toMatch(/ -5$/);
   });
 
   it('[05 #34 doc half B21] fiscalized and unanswered → FISCAL NUMBER PENDING; not fiscalized → no fiscal block', () => {
@@ -408,43 +416,50 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
       fiscal: snapshot({ adapter_key: 'PRA', pos_id: 'P1', required: true, receipt: { ...snapshot().receipt, fiscal_number_label: 'PRA invoice no.' } }),
     });
     const pending = buildReceiptDoc(receiptInput({ invoice: fiscalized, fiscal: PENDING }), ctx());
-    expect(texts(pending)).toContain('FISCAL NUMBER PENDING');
+    // ⚠️ SL-4 (README P8): the inverse "PRA NUMBER PENDING" bar and "ask for a reprint"
+    expect(pending.blocks).toContainEqual({ text: 'PRA NUMBER PENDING', w: 1, h: 1, bold: true, inverse: true, align: 'center' });
+    expect(texts(pending)).toContain('Ask for a reprint to get the number');
     expect(joined(pending)).not.toContain('PRA invoice no.');
     const plain = buildReceiptDoc(receiptInput(), ctx());
-    expect(joined(plain)).not.toContain('FISCAL');
+    expect(joined(plain)).not.toContain('NUMBER');
   });
 
   it('[05 P0.19a §3.1, §3.15, §6.12 step 7, G-1] fiscal block only when fiscalized: required + adapter none → none; required + a real adapter → PENDING', () => {
     // §3.15 "Not fiscalized (adapter none …)": the receipt has no fiscal block, whatever `required` says.
     const noneRequired = sale({ fiscal: snapshot({ adapter_key: 'none', required: true }) });
     const plain = buildReceiptDoc(receiptInput({ invoice: noneRequired }), ctx());
-    expect(joined(plain)).not.toContain('FISCAL');
+    expect(joined(plain)).not.toContain('NUMBER');
     // R-11: a fiscal state that disagrees with the snapshot is a caller bug, refused (outbox and docs agree, P0.19a)
     expect(() => buildReceiptDoc(receiptInput({ invoice: noneRequired, fiscal: acked('N9') }), ctx())).toThrow(RangeError);
     const noneCredit = { ...noneRequired, series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'AC1C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'AC1S000123' };
-    expect(joined(buildCreditNoteDoc({ invoice: noneCredit, buyer_id: null, fiscal: NOT_REQUIRED, is_reprint: false, cashier_name: null }, ctx()))).not.toContain('FISCAL');
+    expect(joined(buildCreditNoteDoc({ invoice: noneCredit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx()))).not.toContain('NUMBER');
     // A required snapshot under a real (test) adapter is fiscalized: PENDING until the answer.
     const testRequired = sale({ fiscal: snapshot({ adapter_key: TEST_ADAPTER, pos_id: 'P1', required: true }) });
-    expect(texts(buildReceiptDoc(receiptInput({ invoice: testRequired, fiscal: PENDING }), ctx()))).toContain('FISCAL NUMBER PENDING');
+    expect(texts(buildReceiptDoc(receiptInput({ invoice: testRequired, fiscal: PENDING }), ctx()))).toContain('TEST NUMBER PENDING');
     // Not required under a real adapter (fiscalize: false order type): no block.
     const testNotRequired = sale({ fiscal: snapshot({ adapter_key: TEST_ADAPTER, pos_id: 'P1', required: false }) });
-    expect(joined(buildReceiptDoc(receiptInput({ invoice: testNotRequired }), ctx()))).not.toContain('FISCAL');
+    expect(joined(buildReceiptDoc(receiptInput({ invoice: testNotRequired }), ctx()))).not.toContain('NUMBER');
   });
 
-  it('[05 #61 doc half] a reprint after the answer shows REPRINT and the fiscal number with its label; before it, PENDING', () => {
+  it('[05 #61 doc half, DB-16] a reprint after the answer shows DUPLICATE #n and the fiscal number with its label; before it, PENDING', () => {
     const fiscalized = sale({
       fiscal: snapshot({ adapter_key: 'PRA', pos_id: 'P1', required: true, receipt: { ...snapshot().receipt, fiscal_number_label: 'PRA invoice no.' } }),
     });
-    const before = buildReceiptDoc(receiptInput({ invoice: fiscalized, fiscal: PENDING, is_reprint: true }), ctx());
-    expect(texts(before)).toContain('** REPRINT **');
-    expect(texts(before)).toContain('FISCAL NUMBER PENDING');
-    const after = buildReceiptDoc(receiptInput({ invoice: fiscalized, is_reprint: true, fiscal: acked('1234ABC') }), ctx());
+    const before = buildReceiptDoc(receiptInput({ invoice: fiscalized, fiscal: PENDING, duplicate: DUP }), ctx());
+    // ⚠️ SL-5: the inverse 2×2 DUPLICATE #n bar and who / when, first (replaces ** REPRINT **)
+    expect(before.blocks.slice(0, 2)).toEqual([
+      { text: 'DUPLICATE #2', w: 2, h: 2, bold: true, inverse: true, align: 'center' },
+      { text: 'Reprinted by Sana - 1:22 PM', align: 'center', bold: true },
+    ]);
+    expect(joined(before)).not.toContain('REPRINT');
+    expect(texts(before)).toContain('PRA NUMBER PENDING');
+    const after = buildReceiptDoc(receiptInput({ invoice: fiscalized, duplicate: DUP, fiscal: acked('1234ABC') }), ctx());
     expect(lineWith(after, 'PRA invoice no.')).toContain('1234ABC');
     expect(joined(after)).not.toContain('PENDING');
     // no label in the snapshot → a neutral label
     const unlabelled = sale({ fiscal: snapshot({ adapter_key: TEST_ADAPTER, pos_id: 'P1', required: true }) });
     expect(lineWith(buildReceiptDoc(receiptInput({ invoice: unlabelled, fiscal: acked('N9') }), ctx()), 'N9')).toBe(
-      lineWith(buildReceiptDoc(receiptInput({ invoice: unlabelled, fiscal: acked('N9') }), ctx()), 'Fiscal no.'),
+      lineWith(buildReceiptDoc(receiptInput({ invoice: unlabelled, fiscal: acked('N9') }), ctx()), 'TEST invoice'),
     );
     // a fiscal number never prints on an invoice that is not fiscalized: the builder refuses the state (R-11)
     expect(() => buildReceiptDoc(receiptInput({ fiscal: acked('N9') }), ctx())).toThrow(RangeError);
@@ -459,22 +474,22 @@ describe('credit note', () => {
 
   it('[05 §3.16 Q-3] credit note: title, its number, the original, amounts, and the last 4 of a buyer ID only', () => {
     const doc = buildCreditNoteDoc(
-      { invoice: credit(), buyer_id: { type_label: 'CNIC', last4: '4567' }, fiscal: NOT_REQUIRED, is_reprint: false, cashier_name: null },
+      { invoice: credit(), buyer_id: { type_label: 'CNIC', last4: '4567' }, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null },
       ctx(),
     );
     expect(texts(doc)).toContain('CREDIT NOTE');
     expect(lineWith(doc, 'Credit note')).toContain('AC1C000007');
     expect(lineWith(doc, 'Against invoice')).toContain('AC1S000123');
-    expect(lineWith(doc, 'PST 5% card')).toContain('285.50');
-    expect(lineWith(doc, 'Rounding')).toContain('0.50');
-    expect(lineWith(doc, 'TOTAL CREDIT')).toContain('5,996.00');
+    expect(lineWith(doc, 'PST 5% (card)')).toContain('285.50');
+    expect(lineWith(doc, 'Rounding')).toContain('+0.50');
+    expect(lineWith(doc, 'TOTAL CREDIT')).toContain('Rs 5,996');
     expect(lineWith(doc, 'CNIC')).toBe('CNIC: ****4567');
     expect(hasDrawer(doc)).toBe(false);
   });
 
   it('[05 §3.16 Q-3] a longer value passed as last4 still prints 4 characters only', () => {
     const doc = buildCreditNoteDoc(
-      { invoice: credit(), buyer_id: { type_label: 'CNIC', last4: '3520212345671' }, fiscal: NOT_REQUIRED, is_reprint: false, cashier_name: null },
+      { invoice: credit(), buyer_id: { type_label: 'CNIC', last4: '3520212345671' }, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null },
       ctx(),
     );
     expect(joined(doc)).not.toContain('352021234');
@@ -483,11 +498,11 @@ describe('credit note', () => {
 
   it('[05 B21] fiscalized credit: PENDING before the answer, the number after; no buyer line without a buyer', () => {
     const invoice = credit({ fiscal: snapshot({ adapter_key: TEST_ADAPTER, pos_id: 'P1', required: true, receipt: { ...snapshot().receipt, fiscal_number_label: 'PRA invoice no.' } }) });
-    const before = buildCreditNoteDoc({ invoice, buyer_id: null, fiscal: PENDING, is_reprint: false, cashier_name: null }, ctx());
-    expect(texts(before)).toContain('FISCAL NUMBER PENDING');
-    const after = buildCreditNoteDoc({ invoice, buyer_id: null, fiscal: acked('C55'), is_reprint: true, cashier_name: null }, ctx());
+    const before = buildCreditNoteDoc({ invoice, buyer_id: null, fiscal: PENDING, duplicate: null, cashier_name: null }, ctx());
+    expect(texts(before)).toContain('TEST NUMBER PENDING');
+    const after = buildCreditNoteDoc({ invoice, buyer_id: null, fiscal: acked('C55'), duplicate: { ...DUP, n: 3 }, cashier_name: null }, ctx());
     expect(lineWith(after, 'PRA invoice no.')).toContain('C55');
-    expect(texts(after)).toContain('** REPRINT **');
+    expect(texts(after)[0]).toBe('DUPLICATE #3'); // ⚠️ SL-5
     expect(joined(after)).not.toContain('****');
   });
 });
@@ -630,13 +645,13 @@ describe('32 and 48 columns', () => {
     }
   });
 
-  it('[05 §3.16] a label too long for one line puts the amount on its own right-aligned line', () => {
+  it('[05 §3.16, SL-4] a label too long for one line wraps beside its amount', () => {
     const longName = 'Special Mutton Karahi With Extra Butter Half Kg';
     const invoice = sale({ lines: [{ ...sale().lines[0]!, name: longName }] });
     const doc = buildReceiptDoc(receiptInput({ invoice }), ctx(32));
-    const i = doc.blocks.findIndex((b) => 'text' in b && b.text === longName);
-    expect(i).toBeGreaterThanOrEqual(0);
-    expect(doc.blocks[i + 1]).toEqual({ text: '3,800.00', align: 'right' });
+    // ⚠️ SL-4 (golden KV): the label wraps beside the amount, which ends its last line
+    const i = doc.blocks.findIndex((b) => 'text' in b && b.text.startsWith(' 1 Special Mutton'));
+    expect(texts({ blocks: doc.blocks.slice(i, i + 2) })).toEqual([' 1 Special Mutton Karahi', `With Extra Butter Half Kg${' '.repeat(2)}3,800`]);
   });
 });
 
@@ -661,19 +676,19 @@ const qrBlocks = (doc: Doc) => doc.blocks.filter((b): b is Extract<DocBlock, { q
 
 describe('[05 4b] fiscal state (R-11 / G-2, B21, §3.16, §6.22)', () => {
   it('[05 #61 QR half, R-11] rejected → "FISCAL NUMBER NOT ISSUED" on the receipt and its reprint; never PENDING, no number, no QR', () => {
-    for (const is_reprint of [false, true]) {
-      const doc = buildReceiptDoc(receiptInput({ invoice: qrSale(TEMPLATE), fiscal: REJECTED, is_reprint }), ctx());
-      expect(texts(doc)).toContain('FISCAL NUMBER NOT ISSUED');
+    for (const duplicate of [null, DUP]) {
+      const doc = buildReceiptDoc(receiptInput({ invoice: qrSale(TEMPLATE), fiscal: REJECTED, duplicate }), ctx());
+      expect(texts(doc)).toContain('TEST NUMBER NOT ISSUED');
       expect(joined(doc)).not.toContain('PENDING');
       expect(joined(doc)).not.toContain('PRA invoice no.');
       expect(qrBlocks(doc)).toEqual([]);
-      expect(texts(doc).includes('** REPRINT **')).toBe(is_reprint);
+      expect(texts(doc).includes('DUPLICATE #2')).toBe(duplicate !== null);
     }
   });
 
   it('[05 #61 QR half, R-11] pending → PENDING and no QR, even when the snapshot asks for one', () => {
     const doc = buildReceiptDoc(receiptInput({ invoice: qrSale(TEMPLATE), fiscal: PENDING }), ctx());
-    expect(texts(doc)).toContain('FISCAL NUMBER PENDING');
+    expect(texts(doc)).toContain('TEST NUMBER PENDING');
     expect(joined(doc)).not.toContain('NOT ISSUED');
     expect(qrBlocks(doc)).toEqual([]);
   });
@@ -688,9 +703,9 @@ describe('[05 4b] fiscal state (R-11 / G-2, B21, §3.16, §6.22)', () => {
 
   it('[05 #78, R-11] the credit note follows the same states: rejected → NOT ISSUED, acked → number + QR', () => {
     const invoice = { ...qrSale(TEMPLATE), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'AC1C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'AC1S000123' };
-    const base = { invoice, buyer_id: null, is_reprint: false, cashier_name: null };
+    const base = { invoice, buyer_id: null, duplicate: null, cashier_name: null };
     const rejected = buildCreditNoteDoc({ ...base, fiscal: REJECTED }, ctx());
-    expect(texts(rejected)).toContain('FISCAL NUMBER NOT ISSUED');
+    expect(texts(rejected)).toContain('TEST NUMBER NOT ISSUED');
     expect(joined(rejected)).not.toContain('PENDING');
     const ok = buildCreditNoteDoc({ ...base, fiscal: acked('C55') }, ctx());
     expect(texts(ok)).toContain(row('PRA invoice no.', 'C55'));
@@ -701,8 +716,8 @@ describe('[05 4b] fiscal state (R-11 / G-2, B21, §3.16, §6.22)', () => {
 
 describe('[05 4b] QR block (row P-3; B21, §6.22, A3, R-26)', () => {
   it('[05 #61 QR half] acked: the fiscal number line, then the QR block from the snapshot template; no size (the printer decides, R-26)', () => {
-    for (const is_reprint of [false, true]) {
-      const doc = buildReceiptDoc(receiptInput({ invoice: qrSale(TEMPLATE), fiscal: acked('FN-000777'), is_reprint }), ctx());
+    for (const duplicate of [null, DUP]) {
+      const doc = buildReceiptDoc(receiptInput({ invoice: qrSale(TEMPLATE), fiscal: acked('FN-000777'), duplicate }), ctx());
       const at = doc.blocks.findIndex((b) => 'qr' in b);
       expect(doc.blocks[at]).toEqual({ qr: 'https://verify.test/inv?n=FN-000777' });
       expect(doc.blocks[at - 1]).toEqual({ text: row('PRA invoice no.', 'FN-000777'), bold: true });
@@ -748,15 +763,15 @@ describe('[05 4b] QR block (row P-3; B21, §6.22, A3, R-26)', () => {
     const doc = buildReceiptDoc(receiptInput({ invoice: qrSale(TEMPLATE), fiscal: acked('FN-000777') }), ctx(48));
     const out = renderText(doc, 48).split('\n');
     const at = out.indexOf(row('PRA invoice no.', 'FN-000777', 48));
-    expect(out.slice(at - 1, at + 2)).toEqual(['-'.repeat(48), row('PRA invoice no.', 'FN-000777', 48), '[QR] https://verify.test/inv?n=FN-000777']);
+    expect(out.slice(at - 1, at + 3)).toEqual(['-'.repeat(48), row('PRA invoice no.', 'FN-000777', 48), '[QR] https://verify.test/inv?n=FN-000777', `${' '.repeat(13)}Scan to verify on TEST`]);
   });
 
-  it('[05 #61 QR half, row P-3] renderText at 32 columns: the `[QR] <payload>` line wraps at 32, the long word broken', () => {
+  it('[05 #61 QR half, row P-3, SL-4] renderText at 32 columns: the label, the number on its own line, the `[QR] <payload>` line wrapped at 32', () => {
     const doc = buildReceiptDoc(receiptInput({ invoice: qrSale(TEMPLATE), fiscal: acked('FN-000777') }), ctx(32));
     const out = renderText(doc, 48).split('\n'); // doc.width_cols (32) wins
     const qrLine = '[QR] https://verify.test/inv?n=FN-000777';
-    const at = out.indexOf(row('PRA invoice no.', 'FN-000777', 32));
-    expect(out.slice(at - 1, at + 3)).toEqual(['-'.repeat(32), row('PRA invoice no.', 'FN-000777', 32), qrLine.slice(0, 32), qrLine.slice(32)]);
+    const at = out.indexOf('PRA invoice no.');
+    expect(out.slice(at - 1, at + 4)).toEqual(['-'.repeat(32), 'PRA invoice no.', `${' '.repeat(11)}FN-000777`, qrLine.slice(0, 32), qrLine.slice(32)]);
     for (const l of out) expect(l.length).toBeLessThanOrEqual(32);
   });
 
@@ -806,14 +821,14 @@ describe('[05 4b] buyer fill block (row P-5; B19, §6.12 step 7, §6.22)', () =>
     expect(fills).toEqual([{ fill: 'buyer_id', ref: 'inv1', last4: 'CNIC: ****1234' }]);
     // right after the invoice number line, before the item lines
     const at = doc.blocks.findIndex((b) => 'fill' in b);
-    expect(doc.blocks[at - 1]).toEqual({ text: row('Invoice', 'AC1S000123'), bold: true });
+    expect(doc.blocks[at - 1]).toEqual({ text: row('Bill AC1S000123', 'Bilal') });
     expect(renderText(doc, 48).split('\n')).toContain('CNIC: ****1234');
   });
 
   it('[05 B19] the full ID never enters the Doc: a full value passed as last4 is cut to its last 4 (scan: Doc JSON, renderText 48 / 32)', () => {
-    for (const is_reprint of [false, true]) {
+    for (const duplicate of [null, DUP]) {
       const doc = buildReceiptDoc(
-        receiptInput({ invoice: buyerOn(true), fiscal: PENDING, is_reprint, buyer: { type_label: 'CNIC', last4: FULL_ID } }),
+        receiptInput({ invoice: buyerOn(true), fiscal: PENDING, duplicate, buyer: { type_label: 'CNIC', last4: FULL_ID } }),
         ctx(),
       );
       expect(doc.blocks.filter((b) => 'fill' in b)).toEqual([{ fill: 'buyer_id', ref: 'inv1', last4: 'CNIC: ****1234' }]);
@@ -833,7 +848,7 @@ describe('[05 4b] buyer fill block (row P-5; B19, §6.12 step 7, §6.22)', () =>
 
   it('[05 Q-3] the credit note keeps the last 4 as plain text, never a fill block', () => {
     const invoice = { ...buyerOn(true), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'AC1C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'AC1S000123' };
-    const doc = buildCreditNoteDoc({ invoice, buyer_id: { type_label: 'CNIC', last4: FULL_ID }, fiscal: PENDING, is_reprint: false, cashier_name: null }, ctx());
+    const doc = buildCreditNoteDoc({ invoice, buyer_id: { type_label: 'CNIC', last4: FULL_ID }, fiscal: PENDING, duplicate: null, cashier_name: null }, ctx());
     expect(doc.blocks.some((b) => 'fill' in b)).toBe(false);
     expect(leaksOf(FULL_ID, doc)).toEqual([]);
   });
@@ -888,11 +903,11 @@ describe('[05 4b] inclusive prices: the memo tax block (G-24)', () => {
     expect(spread.service_charge!.taxes[0]!.tax_minor).toBeGreaterThan(0);
     const out = texts(buildReceiptDoc(receiptInput({ invoice: inclusive }), ctx()));
     const get = (prefix: string) => out.filter((l) => l.startsWith(prefix));
-    const total = amount(get('TOTAL PKR')[0]!);
-    const tot = out.indexOf(get('TOTAL PKR')[0]!);
+    const total = amount(get('TOTAL')[0]!);
+    const tot = out.indexOf(get('TOTAL')[0]!);
     const above = out.slice(0, tot);
     const sum =
-      amount(above.find((l) => l.startsWith('Subtotal'))!) +
+      amount(above.find((l) => l.startsWith('Items'))!) +
       amount(above.find((l) => l.startsWith('Discount'))!) +
       amount(above.find((l) => l.startsWith('Service charge '))!) +
       above.filter((l) => l.includes('on service charge')).reduce((a, l) => a + amount(l), 0) +
@@ -900,10 +915,9 @@ describe('[05 4b] inclusive prices: the memo tax block (G-24)', () => {
     expect(sum).toBe(total);
     expect(total).toBe(t.total_minor);
     // no full tax row above TOTAL (it is inside the menu prices); the memo below TOTAL holds the lines' part
-    expect(above.some((l) => /^PST 16% cash\s+[\d,.]+$/.test(l))).toBe(false);
-    const memoAt = out.indexOf('Tax included in prices');
-    expect(memoAt).toBeGreaterThan(tot);
-    const memo = out.slice(memoAt + 1).filter((l) => l.startsWith('  PST 16% cash'));
+    expect(above.some((l) => /^PST 16% \(cash\)\s+[\d,.]+$/.test(l))).toBe(false);
+    // ⚠️ SL-4 (README P5): the memo is one "incl." line per row under TOTAL
+    const memo = out.slice(tot + 1).filter((l) => l.startsWith('incl. PST 16% (cash)'));
     expect(memo).toHaveLength(1);
     const scTax = spread.service_charge!.taxes.reduce((a, x) => a + x.tax_minor, 0);
     // memo + the charge's taxes = the invoice's tax rows (Σ printed tax = Σ invoice tax rows, §3.5 (8))
@@ -912,8 +926,8 @@ describe('[05 4b] inclusive prices: the memo tax block (G-24)', () => {
 
   it('[05 P0.G G-24] exclusive prices are unchanged: full tax rows above TOTAL, no memo block', () => {
     const out = texts(buildReceiptDoc(receiptInput(), ctx()));
-    expect(out).not.toContain('Tax included in prices');
-    expect(out).toContain(row('PST 5% card', '285.50'));
+    expect(out.some((l) => l.startsWith('incl.'))).toBe(false);
+    expect(out).toContain(row('PST 5% (card)', '285.50'));
   });
 
   it('[05 P0.G G-24] the check bill too: inclusive → the charge\'s taxes above the total, the rest as a memo', () => {
@@ -938,16 +952,16 @@ describe('[05 4b] inclusive prices: the memo tax block (G-24)', () => {
       ctx(),
     );
     const out = texts(doc);
-    const tot = out.findIndex((l) => l.startsWith('Total if paid in cash'));
+    const tot = out.findIndex((l) => l.startsWith('CASH'));
     const above = out.slice(0, tot);
     const sum =
-      amount(above.find((l) => l.startsWith('Subtotal'))!) +
+      amount(above.find((l) => l.startsWith('Items'))!) +
       amount(above.find((l) => l.startsWith('Discount'))!) +
       amount(above.find((l) => l.startsWith('Service charge '))!) +
       above.filter((l) => l.includes('on service charge')).reduce((a, l) => a + amount(l), 0) +
       above.filter((l) => l.startsWith('Rounding')).reduce((a, l) => a + amount(l), 0);
-    expect(sum).toBe(amount(out[tot]!));
-    expect(out.indexOf('Tax included in prices')).toBeGreaterThan(tot);
+    expect(sum + t.rounding_minor, 'the check bill prints no rounding line (SL-6)').toBe(amount(out[tot]!));
+    expect(out.findIndex((l) => l.startsWith('incl.'))).toBeGreaterThan(tot);
   });
 });
 
@@ -983,7 +997,7 @@ describe('[05 4b] check bill digital line from totals_default_digital (G-25, P0.
       },
       ctx(),
     );
-    expect(texts(doc)).toContain(row('Total if paid in cash', '6,624.00'));
-    expect(texts(doc)).toContain(row('Total if paid by card', '5,996.00'));
+    expect(texts(doc)).toContain(row('CASH', 'Rs 6,624', 24 as 48)); // 2×2: 24 characters on 80 mm
+    expect(texts(doc)).toContain(row('By card', 'Rs 5,996'));
   });
 });
