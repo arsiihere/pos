@@ -10,6 +10,7 @@ import { runMigrations } from '../../src/db/migrate';
 import { boot } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { ORDERS_EVENT_TYPES } from '../../src/orders/projection';
+import { dropBillingDesk0030 } from '../db/billing-0023';
 import { freshDb } from '../helpers/db';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
@@ -65,10 +66,11 @@ function someOrders(hub: TestHub): { pickup: string; plain: string; pickupAt: nu
 
 /** Back to a pre-0029 hub: the columns and indexes gone, 0029 not applied. */
 function toPre0029(db: Database.Database): void {
+  dropBillingDesk0030(db); // ⚠️ 05 v1.0.41 DB-23: 0030 runs after it
   db.exec(NEW_INDEXES.map((i) => `DROP INDEX ${i};`).join(' '));
   for (const c of NEW_ORDER_COLUMNS) db.exec(`ALTER TABLE orders DROP COLUMN ${c}`);
   for (const c of NEW_LINE_COLUMNS) db.exec(`ALTER TABLE order_lines DROP COLUMN ${c}`);
-  db.prepare('DELETE FROM migration_checksums WHERE version >= 29').run();
+  db.prepare('DELETE FROM migration_checksums WHERE version >= 29').run(); // ⚠️ 05 v1.0.41: 0030's row too
   db.pragma('user_version = 28');
 }
 
@@ -140,7 +142,7 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     toPre0029(copy);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION]);
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql']) // ⚠️ 05 v1.0.41 DB-23: + 0030;
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), 'forward-only checkpoints kept').toBe(maxSeq);
     copy.close();

@@ -19,8 +19,10 @@ import type {
   ItemVoidedPayload,
   OrdersBilledPayload,
   OrdersCarriedOverPayload,
+  CardSettlementRecordedPayload,
   PaymentAddedPayload,
   PaymentRemovedPayload,
+  PaymentVerifiedPayload,
   PosEvent,
   SeatingSplitPayload,
   TablesMergedPayload,
@@ -52,6 +54,8 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'DiscountFrozen', // R-41 / G-38: the only writer of discount_json.frozen_minor
   'PaymentAdded',
   'PaymentRemoved',
+  'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4
+  'CardSettlementRecorded', // ⚠️ 05 v1.0.41 DB-5 (hub stream)
   'BuyerIdWaived',
   'InvoiceIssued',
   'BillReopened',
@@ -85,6 +89,8 @@ const BILLING_TABLES = [
   'carried_orders',
   'z_reports',
   'billing_day',
+  'payment_verifications', // ⚠️ 05 v1.0.41 DB-4 (0030)
+  'card_settlements', // ⚠️ 05 v1.0.41 DB-5 (0030)
 ] as const;
 
 /** §5: the `billing` projection. */
@@ -166,8 +172,8 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       const p = event.payload as PaymentAddedPayload;
       tx.prepare(
         `INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, tendered_minor,
-           has_reference, taken_by_staff_id, shift_id, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           has_reference, taken_by_staff_id, shift_id, added_at, card_machine_id, verify_state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         p.payment_id,
         p.bill_id,
@@ -181,7 +187,31 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
         p.taken_by_staff_id,
         p.shift_id,
         at,
+        // ⚠️ 05 v1.0.41 DB-4, DB-5 (0030): absent on older events
+        p.card_machine_id ?? null,
+        p.verify_state ?? null,
       );
+      return;
+    }
+    case 'PaymentVerified': {
+      // ⚠️ 05 v1.0.41 DB-4: the latest answer replaces an earlier one
+      const p = event.payload as PaymentVerifiedPayload;
+      tx.prepare(
+        `INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at, note_id) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (payment_id) DO UPDATE SET outcome = excluded.outcome, by_staff_id = excluded.by_staff_id, at = excluded.at, note_id = excluded.note_id`,
+      ).run(p.payment_id, p.outcome, p.by_staff_id, at, p.note_id);
+      return;
+    }
+    case 'CardSettlementRecorded': {
+      // ⚠️ 05 v1.0.41 DB-5: re-recording before the close replaces it
+      const p = event.payload as CardSettlementRecordedPayload;
+      tx.prepare(
+        `INSERT INTO card_settlements (business_date, machine_id, pos_total_minor, machine_total_minor, difference_minor, by_staff_id, at, note_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (business_date, machine_id) DO UPDATE SET pos_total_minor = excluded.pos_total_minor,
+           machine_total_minor = excluded.machine_total_minor, difference_minor = excluded.difference_minor,
+           by_staff_id = excluded.by_staff_id, at = excluded.at, note_id = excluded.note_id`,
+      ).run(p.business_date, p.machine_id, p.pos_total_minor, p.machine_total_minor, p.difference_minor, p.by_staff_id, at, p.note_id);
       return;
     }
     case 'PaymentRemoved': {

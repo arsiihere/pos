@@ -17,5 +17,18 @@ export function billingTables(): string[] {
 
 /** Drops 0023's tables (the rewind tests then delete its checksum row and lower user_version themselves). */
 export function dropBilling0023(db: Database.Database): void {
+  // ⚠️ 05 v1.0.41 DB-23: 0030 runs after it (its bill_payments columns and index go with the table)
+  dropBillingDesk0030Tables(db);
   for (const table of billingTables()) db.exec(`DROP TABLE ${table}`);
+}
+
+/** ⚠️ 05 v1.0.41 DB-23: the two tables 0030_billing_desk creates. */
+export function dropBillingDesk0030Tables(db: Database.Database): void {
+  db.exec('DROP TABLE payment_verifications; DROP TABLE card_settlements');
+}
+
+/** ⚠️ 05 v1.0.41 DB-23: every 0030_billing_desk object (a rewind to before 0030 that keeps 0023's tables). */
+export function dropBillingDesk0030(db: Database.Database): void {
+  dropBillingDesk0030Tables(db);
+  db.exec('DROP INDEX bill_payments_to_verify; ALTER TABLE bill_payments DROP COLUMN card_machine_id; ALTER TABLE bill_payments DROP COLUMN verify_state');
 }
