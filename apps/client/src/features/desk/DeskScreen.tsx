@@ -5,7 +5,7 @@ import { fill } from '../../i18n/en';
 import { billingErrorKey, refusalName } from '../billing/errors';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
-import { BillRow, Rail, rowKey, type RailSeg } from './Rail';
+import { BillRow, Rail, rowKey, shownId, type RailSeg } from './Rail';
 import { BillCol, IdleCol } from './BillCol';
 import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTotals } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
@@ -192,7 +192,7 @@ export function DeskScreen(p: DeskScreenProps) {
         showToast({
           node: (
             <>
-              <Ico n="check" /> <DtText k="disc.approved" v={{ n: <Rs m={off} />, b: <Num>{r.identifier}</Num> }} />
+              <Ico n="check" /> <DtText k="disc.approved" v={{ n: <Rs m={off} />, b: <Num>{shownId(r.identifier)}</Num> }} />
             </>
           ),
           tone: 'ok',
@@ -336,7 +336,7 @@ export function DeskScreen(p: DeskScreenProps) {
     showToast({
       node: (
         <>
-          <Ico n="shield" /> <DtText k="disc.moved" v={{ n: <Num>{asked.identifier}</Num> }} />
+          <Ico n="shield" /> <DtText k="disc.moved" v={{ n: <Num>{shownId(asked.identifier)}</Num> }} />
         </>
       ),
       tone: 'dark',
@@ -1143,7 +1143,7 @@ export function DeskScreen(p: DeskScreenProps) {
                   if (on) {
                     setToast(
                       <>
-                        <Ico n="check" /> <DtText k="svc.added" v={{ n: <Num>{bill.identifier}</Num> }} />
+                        <Ico n="check" /> <DtText k="svc.added" v={{ n: <Num>{shownId(bill.identifier)}</Num> }} />
                       </>,
                     );
                     setTimeout(() => setToast(null), 4000);

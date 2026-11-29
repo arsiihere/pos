@@ -3,6 +3,7 @@ import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Rs } from './parts';
 import { breakdown, majorOf, minorOf, quickNotes, roundChange } from './format';
 import { pct } from './BillCol';
+import { shownId } from './Rail';
 import type { DeskMethod } from './keymap';
 import type { PaymentModeRow } from './data/types';
 
@@ -298,7 +299,7 @@ export interface CardProps {
 
 export function PayCard(p: CardProps) {
   if (p.busy !== null) {
-    const busyText = <DtText k="card.busy" v={{ n: <Num>{p.busy.identifier}</Num>, t: <Num>{p.busy.timer}</Num> }} />;
+    const busyText = <DtText k="card.busy" v={{ n: <Num>{shownId(p.busy.identifier)}</Num>, t: <Num>{p.busy.timer}</Num> }} />;
     return (
       <PayShell
         body={

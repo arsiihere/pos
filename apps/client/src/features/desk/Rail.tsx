@@ -17,7 +17,7 @@ export function RowTitle({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier' |
   if (r.order_type === 'dine_in')
     return r.place_name !== null ? <>{r.place_name}</> : <DtText k="bill.table" v={{ n: <Num>{placeNumber(r.identifier)}</Num> }} />;
   if (r.order_type === 'takeaway') return <DtText k="bill.token" v={{ n: <Num>{shownId(r.identifier)}</Num> }} />;
-  return <DtText k="bill.car" v={{ n: <Num>{r.identifier}</Num> }} />;
+  return <DtText k="bill.car" v={{ n: <Num>{shownId(r.identifier)}</Num> }} />;
 }
 
 export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }) {
@@ -28,8 +28,9 @@ export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }
   );
 }
 
-/** the hub writes a token "#12"; the desk badge and title show "12" (frames) */
-export const shownId = (identifier: string) => identifier.replace(/^#/, '');
+/** the hub writes a token "#12" and a parking key "PARKING LEA 4471 SEDAN" (open-bills `deskIdentifier`); the desk badge
+ *  and title show "12" and the plate "LEA 4471" (frames DeskHome, PaidToday; build-shots A-4) */
+export const shownId = (identifier: string) => identifier.replace(/^#/, '').replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
 
 function AgeText({ kind, min }: { kind: AgeKind; min: number }) {
   if (min === 0) return <>{dt('desk.just_now')}</>;

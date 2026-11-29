@@ -77,3 +77,20 @@ describe('[05 v1.0.43 DU-2] rail row on the real hub (A-1, A-2)', () => {
     expect($('.dk-bh__m')!.textContent).not.toContain('Part paid');
   });
 });
+
+describe('[05 v1.0.43 DU-2] parking key label (A-4)', () => {
+  const plate = (id: string) => `PARKING ${id} SEDAN`;
+  const hubPlate: Shape = {
+    row: (r) => (r.order_type === 'parking' ? { ...r, identifier: plate(r.identifier) } : r),
+    bill: (b) => (b.order_type === 'parking' ? { ...b, identifier: plate(b.identifier) } : b),
+  };
+  it('the hub\'s "PARKING LEA 4471 SEDAN" draws the plate the frames show: badge "LEA 4471", title "Car LEA 4471"', async () => {
+    await desk(hubPlate);
+    const row = $$('.dk-row').find((r) => r.classList.contains('dk-t--parking'))!;
+    expect(row.querySelector('.dk-id')!.textContent).toBe('LEA 4471');
+    expect(row.querySelector('.dk-row__m b')!.textContent).toBe('Car LEA 4471 · Corolla');
+    await open('LEA 4471');
+    expect($('.dk-bh .dk-id')!.textContent).toBe('LEA 4471');
+    expect($('.dk-bh h1')!.textContent).toBe('Car LEA 4471');
+  });
+});
