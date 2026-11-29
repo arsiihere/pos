@@ -23,9 +23,17 @@ vi.mock('./BillScreen', async (orig) => ({
   BillScreen: ({ billRef }: { billRef: unknown }) => <div data-probe="bill" data-ref={JSON.stringify(billRef)} />,
 }));
 
-vi.mock('./ShiftScreen', () => ({ ShiftScreen: ({ shiftId }: { shiftId?: string }) => <div data-probe="shift" data-id={shiftId ?? ''} /> }));
-vi.mock('./ReportsScreen', () => ({ ReportsScreen: () => <div data-probe="reports" /> }));
-vi.mock('./DayCloseScreen', () => ({ DayCloseScreen: () => <div data-probe="dayclose" /> }));
+// ⚠️ 05 v1.0.42 DU-20: #/shift mounts the shift route (the redrawn My shift, today's ShiftScreen for the rest)
+vi.mock('../desk/shift/ShiftRoute', () => ({ ShiftRoute: ({ shiftId }: { shiftId?: string }) => <div data-probe="shift" data-id={shiftId ?? ''} /> }));
+// ⚠️ 05 v1.0.42 DU-21, DU-22, DU-24: Manager tools draws the home; its screens are probes here (Today so far was
+// Reports / X, Close the day was Day close)
+vi.mock('../desk/manager/ManagerRoute', async (orig) => {
+  const real = await orig<typeof import('../desk/manager/ManagerRoute')>();
+  return {
+    ManagerRoute: (p: Parameters<typeof real.ManagerRoute>[0]) =>
+      p.screen === 'home' ? <real.ManagerRoute {...p} /> : <div data-probe={p.screen === 'today' ? 'reports' : p.screen === 'day-close' ? 'dayclose' : p.screen} />,
+  };
+});
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -168,35 +176,35 @@ describe('[05 §8 Shift; task 39] My shift in the staff nav (R5)', () => {
 });
 
 describe('[05 §8 Reports; task 42] Reports in the staff nav (R5)', () => {
-  it('with view-reports: the manager screen Reports button opens #/reports, which mounts the reports screen', async () => {
+  it('with view-reports: the manager screen Today so far tool (05 v1.0.42 DU-22, was Reports) opens #/reports, which mounts the reports screen', async () => {
     PERMS = { 'view-reports': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
-    await atManager('Reports');
+    await atManager('Today so far');
     expect(window.location.hash).toBe('#/reports');
     expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('reports');
   });
 
-  it('without view-reports: no Reports button, and #/reports mounts nothing', async () => {
+  it('without view-reports: no Today so far tool, and #/reports mounts nothing', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
-    expect(m.buttons().some((b) => b.textContent === 'Reports')).toBe(false);
+    expect(m.buttons().some((b) => (b.textContent ?? '').includes('Today so far'))).toBe(false);
     expect(await at('#/reports')).toBeNull();
   });
 });
 
 describe('[05 §8 Day close; task 41] Close day in the staff nav (R5)', () => {
-  it('with close-business-day: the manager screen Close day button opens #/day-close, which mounts the day-close screen', async () => {
+  it('with close-business-day: the manager screen Close the day… button (05 v1.0.42 DU-21) opens #/day-close, which mounts the day-close screen', async () => {
     PERMS = { 'close-business-day': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
-    await atManager('Close day');
+    await atManager('Close the day…');
     expect(window.location.hash).toBe('#/day-close');
     expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('dayclose');
   });
 
-  it('without close-business-day: no Close day button, and #/day-close mounts nothing', async () => {
+  it('without close-business-day: no Close the day… button, and #/day-close mounts nothing', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
-    expect(m.buttons().some((b) => b.textContent === 'Close day')).toBe(false);
+    expect(m.buttons().some((b) => b.textContent === 'Close the day…')).toBe(false);
     expect(await at('#/day-close')).toBeNull();
   });
 
