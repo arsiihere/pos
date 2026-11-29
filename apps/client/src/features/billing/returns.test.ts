@@ -2,6 +2,7 @@ import { RETURN_REASONS } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { en } from '../../i18n/en';
 import { ur } from '../../i18n/ur';
+import { reasonText } from '../alerts/labels';
 import { billingApi, type BillingTransport } from './api';
 import { BILLING_KEYS_05_41_D2, billingErrorKey, RETURN_REASON_CODES, returnableUnits, returnReasonKey } from './errors';
 
@@ -57,6 +58,11 @@ describe('[05 v1.0.41 DB-12, DB-22] return / refund contract layer', () => {
   it('a label per RETURN_REASONS code, in the hub\'s order', () => {
     expect(RETURN_REASON_CODES).toEqual(['cold', 'wrong_item', 'quality', 'late', 'other']);
     expect(RETURN_REASONS.map((r) => EN[returnReasonKey(r)])).toEqual(['Cold', 'Wrong item', 'Quality', 'Late', 'Other']);
+  });
+
+  it('the return_items request card reads the reason label, not the code', () => {
+    expect(reasonText('cold', { kind_label_key: 'alert.return_items.card' })).toBe('Cold');
+    expect(reasonText('wrong_item', { kind_label_key: 'alert.return_items.lock' })).toBe('Wrong item');
   });
 
   it('every key is in en and has an Urdu draft with the same placeholders', () => {
