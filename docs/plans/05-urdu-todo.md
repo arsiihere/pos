@@ -192,3 +192,25 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | Key | English | Urdu (draft) |
 |---|---|---|
 | `billing.desk.returned_units` | {n} returned | {n} واپس |
+
+## DESK fix 3 — Money trail reason labels (05 v1.0.46 DU-43)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `billing.comp_remove.reason.comped_by_mistake` | Comped by mistake | غلطی سے مفت کیا |
+| `billing.comp_remove.reason.wrong_line` | Wrong line | غلط آئٹم |
+| `billing.comp_remove.reason.other` | Other | دیگر |
+| `billing.pay_remove.reason.wrong_mode` | Wrong payment type | غلط ادائیگی کی قسم |
+| `billing.pay_remove.reason.wrong_amount` | Wrong amount | غلط رقم |
+| `billing.pay_remove.reason.customer_changed` | Customer changed their mind | گاہک نے ارادہ بدل لیا |
+| `billing.pay_remove.reason.other` | Other | دیگر |
+| `billing.report.credit_reason.wrong_item_billed` | Wrong item billed | غلط آئٹم بل میں |
+| `billing.report.credit_reason.wrong_payment_mode` | Wrong payment type | غلط ادائیگی کی قسم |
+| `billing.report.credit_reason.customer_returned_item` | Customer returned an item | گاہک نے آئٹم واپس کیا |
+| `billing.report.credit_reason.price_error` | Price error | قیمت غلط |
+| `billing.report.credit_reason.other` | Other | دیگر |
+| `billing.sc.reason.customer_request` | Customer asked | گاہک نے کہا |
+| `billing.sc.reason.service_complaint` | Service complaint | سروس کی شکایت |
+| `billing.sc.reason.staff_meal` | Staff meal | عملے کا کھانا |
+| `billing.sc.reason.other` | Other | دیگر |
+| `audit.action.shift_difference_explained` | Shift difference explained | شفٹ کے فرق کی وجہ بتائی گئی |

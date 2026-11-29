@@ -13,8 +13,10 @@ import { minorOfText, Reasons, SegLocal, Sheet } from './parts';
 // preview from the hub's cash totals of the bill; the hub's figures replace them once the manager says yes.
 
 /** settings `discount_reasons` codes → the hand-off keys (any other code shows its own label, owner data) */
-const REASON_KEY: Record<string, DeskKey> = {
+export const REASON_KEY: Record<string, DeskKey> = {
   regular: 'disc.r.regular',
+  regular_customer: 'disc.r.regular', // ⚠️ 05 v1.0.46 DU-43: the hub's seed codes
+  staff_meal: 'disc.r.staff',
   staff: 'disc.r.staff',
   owner: 'disc.r.owner',
   owner_guest: 'disc.r.owner',

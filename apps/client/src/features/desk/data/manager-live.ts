@@ -1,3 +1,5 @@
+import { en } from '../../../i18n/en';
+import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import type { ZReportView } from '../../billing/contracts';
@@ -49,7 +51,11 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
     handoverCount: (p) => api.handoverCount({ shift_id: p.shift_id, notes: p.notes, to_staff_id: p.to_staff_id }),
     skipCount: (p) => api.closeShift({ shift_id: p.shift_id, skip_count: true, ...(p.note === undefined ? {} : { note: p.note }) }),
     // G-13: no hub field carries the reason of a difference after the count (spec question U3-Q1) — never claimed saved
-    explainDifference: async () => ok({ saved: false }),
+    // ⚠️ 05 v1.0.46 DB-44 (G-13 closed): the reason and note are the hub's (ExplainDifference; the note in bill_texts)
+    explainDifference: async (p) => {
+      const r = await api.explainDifference({ shift_id: p.shift_id, reason_code: p.reason, ...(p.note !== undefined ? { note: p.note } : {}) });
+      return r.ok ? ok({ saved: true }) : r;
+    },
     roster: () => (d.roster ?? (async () => ok([])))(),
   };
 }
@@ -96,6 +102,16 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
 };
 /** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
 const REASON_PREFIX: Partial<Record<TrailKind, string>> = { discount: 'disc.r.', free: 'disc.r.', reopen: 'reopen.r.', payment: 'reopen.r.', void: 'reopen.r.', drawer: 'drawer.r.', diff: 'shift.r.', return: 'ret.r.' };
+/** ⚠️ 05 v1.0.46 DU-43: the shared label keys of the hub's reason codes per audit action (en + ur) */
+const MSG_PREFIX: Readonly<Record<string, string>> = {
+  item_voided: 'audit.reason.',
+  bill_reopened: 'billing.report.credit_reason.',
+  payment_removed: 'billing.pay_remove.reason.',
+  service_charge_removed: 'billing.sc.reason.',
+  comp_removed: 'billing.comp_remove.reason.',
+  bill_items_returned: 'billing.return_reason.',
+  item_returned: 'billing.return_reason.',
+};
 /** a trail read stops after this many pages (≈ 1,000 entries): a day of one branch */
 const TRAIL_PAGES = 5;
 
@@ -115,6 +131,9 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   if (e.action === 'petty_cash' && detailOf(e)['kind'] !== 'advance') return null;
   const prefix = REASON_PREFIX[kind];
   const key = e.reason === null || prefix === undefined ? null : `${prefix}${e.reason}`;
+  // ⚠️ 05 v1.0.46 DU-43 (R2-1): no hand-off key → the discount seed alias, else the shared billing / audit label key
+  const alias = e.reason !== null && (kind === 'discount' || kind === 'free') ? (DISCOUNT_REASON_KEY[e.reason] ?? null) : null;
+  const shared = e.reason === null || MSG_PREFIX[e.action] === undefined ? null : `${MSG_PREFIX[e.action]}${e.reason}`;
   const isBill = e.subject_type === 'bill';
   return {
     id: e.event_id,
@@ -123,7 +142,7 @@ function trailRow(e: AuditEntryView): TrailRow | null {
     bill_id: isBill ? e.subject_id : null,
     bill: e.table_name ?? e.table_code ?? null,
     amount_minor: e.amount_minor,
-    reason: key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : (e.reason ?? ''),
+    reason: key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     asked: { name: e.actor_name ?? '—', device: null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
   };

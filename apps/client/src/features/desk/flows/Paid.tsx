@@ -456,7 +456,9 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
 /** ReturnGiveBack: approved — give the money back, the credit note prints */
 export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill: DeskBill; ret: FlowReturn; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
   const paid = bill.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
-  const what = (ret.lines ?? [])
+  // ⚠️ 05 v1.0.46 DU-42: the hub's return names no lines; with one return on the bill, its lines are the returned units
+  const lines = ret.lines ?? ((bill.returns ?? []).length === 1 ? bill.lines.filter((l) => (l.returned_units ?? 0) > 0).map((l) => ({ order_item_id: l.order_item_id, units: l.returned_units! })) : []);
+  const what = lines
     .map((l) => {
       const line = bill.lines.find((x) => x.order_item_id === l.order_item_id);
       return line ? `${l.units} × ${line.name}` : null;

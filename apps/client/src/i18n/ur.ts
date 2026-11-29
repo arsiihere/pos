@@ -2239,6 +2239,23 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
   'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',
   // ---- end QA-R3 ----
+  // ---- 05 v1.0.46 DESK fix 3 (DU-43: the Money trail's reason labels; draft Urdu, docs/plans/05-urdu-todo.md) ----
+  'billing.comp_remove.reason.comped_by_mistake': 'غلطی سے مفت کیا',
+  'billing.comp_remove.reason.wrong_line': 'غلط آئٹم',
+  'billing.comp_remove.reason.other': 'دیگر',
+  'billing.pay_remove.reason.wrong_mode': 'غلط ادائیگی کی قسم',
+  'billing.pay_remove.reason.wrong_amount': 'غلط رقم',
+  'billing.pay_remove.reason.customer_changed': 'گاہک نے ارادہ بدل لیا',
+  'billing.pay_remove.reason.other': 'دیگر',
+  'billing.report.credit_reason.wrong_item_billed': 'غلط آئٹم بل میں',
+  'billing.report.credit_reason.wrong_payment_mode': 'غلط ادائیگی کی قسم',
+  'billing.report.credit_reason.customer_returned_item': 'گاہک نے آئٹم واپس کیا',
+  'billing.report.credit_reason.price_error': 'قیمت غلط',
+  'billing.report.credit_reason.other': 'دیگر',
+  'billing.sc.reason.customer_request': 'گاہک نے کہا',
+  'billing.sc.reason.service_complaint': 'سروس کی شکایت',
+  'billing.sc.reason.staff_meal': 'عملے کا کھانا',
+  'billing.sc.reason.other': 'دیگر',
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.returned_units': '{n} واپس',
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
@@ -2299,6 +2316,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end lane D1 ----
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): Urdu drafts, listed in docs/plans/05-urdu-todo.md for review
   'audit.action.bill_items_returned': 'ادا شدہ بل سے اشیاء واپس',
+  // ⚠️ 05 v1.0.46 DB-44: Urdu draft (for the 05 Urdu review list)
+  'audit.action.shift_difference_explained': 'شفٹ کے فرق کی وجہ بتائی گئی',
   'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
   'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
   'errors.INVOICE_NOT_RETURNABLE.credited': 'اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں',

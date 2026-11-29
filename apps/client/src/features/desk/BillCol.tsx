@@ -126,7 +126,7 @@ export function BillCol(p: BillColProps) {
                 {l.units}×
               </span>
               <span className="n">
-                {l.name}
+                <span className="dk-ln__name">{l.name}</span>
                 {l.tags.includes('comp') && <Chip tone="ok" icon="gift">{dt('bill.tag.comp')}</Chip>}
                 {l.tags.includes('pending_void') && <Chip tone="warn" icon="warn">{dt('bill.tag.void')}</Chip>}
                 {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}

@@ -160,11 +160,10 @@ describe('[05 v1.0.43 DU-20; 05 v1.0.41 DB-4, DB-9, DB-10, DB-20] My shift on th
     ]);
   });
 
-  it('[G-13] the difference reason is never claimed saved and nothing is sent (spec question U3-Q1)', async () => {
-    const { t, command, query } = transport({});
-    expect(await liveShift({ transport: t }).explainDifference({ shift_id: 'SH1', reason: 'change' })).toEqual({ ok: true, data: { saved: false } });
-    expect(command).not.toHaveBeenCalled();
-    expect(query).not.toHaveBeenCalled();
+  it('05 v1.0.46 DB-44 (G-13 closed): the difference reason and note go to ExplainDifference; saved once the hub took it', async () => {
+    const { t, command } = transport({}, { ExplainDifference: { ok: true, data: { shift_id: 'SH1', alert_id: 'A1', reason_code: 'change', has_note: true } } });
+    expect(await liveShift({ transport: t }).explainDifference({ shift_id: 'SH1', reason: 'change', note: 'gave 1000 for 500' })).toEqual({ ok: true, data: { saved: true } });
+    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([['ExplainDifference', { shift_id: 'SH1', reason_code: 'change', note: 'gave 1000 for 500' }]]);
   });
 
   it('the roster comes from the shell; none given = nobody', async () => {
@@ -329,6 +328,34 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
         { id: 'E4', at: NOW - 90_000, kind: 'advance', bill_id: null, bill: null, amount_minor: 100_000, reason: '', asked: { name: 'Sana', device: null }, approved: { name: 'Imran', device: null } },
         { id: 'E5', at: NOW - 120_000, kind: 'reopen', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'customer_left', asked: { name: 'Sana', device: null }, approved: null },
       ],
+    });
+  });
+
+  it('05 v1.0.46 DU-43 (R2-1): the hub’s reason codes are i18n label keys (desk key, else the shared billing / audit label), never the raw code', async () => {
+    const { trail } = source([
+      {
+        entries: [
+          entry({ event_id: 'A', reason: 'regular_customer' }),
+          entry({ event_id: 'B', action: 'item_voided', reason: 'customer_changed_mind', table_code: 'T2', table_name: null }),
+          entry({ event_id: 'C', action: 'bill_reopened', reason: 'customer_returned_item' }),
+          entry({ event_id: 'D', action: 'payment_removed', reason: 'wrong_amount' }),
+          entry({ event_id: 'E', action: 'service_charge_removed', reason: 'staff_meal' }),
+          entry({ event_id: 'F', action: 'bill_items_returned', reason: 'cold' }),
+          entry({ event_id: 'G', action: 'discount_applied', reason: 'festival' }),
+        ],
+        next_cursor: null,
+      },
+    ]);
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    const by = Object.fromEntries((r.ok ? r.data : []).map((x) => [x.id, [x.reason, x.bill]]));
+    expect(by).toEqual({
+      A: ['disc.r.regular', 'T7'],
+      B: ['audit.reason.customer_changed_mind', 'T2'],
+      C: ['billing.report.credit_reason.customer_returned_item', 'T7'],
+      D: ['billing.pay_remove.reason.wrong_amount', 'T7'],
+      E: ['billing.sc.reason.staff_meal', 'T7'],
+      F: ['ret.r.cold', 'T7'],
+      G: ['festival', 'T7'], // an owner's own code with no label key: the code (the settings label is the owner's text)
     });
   });
 
