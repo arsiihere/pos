@@ -30,8 +30,8 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { hubBilling } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
-import type { BillRequestDetails, DiscountValues } from '../kinds/values.js';
-import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, toTotals, type Totals } from '../queries/bill.js';
+import type { DiscountRequestDetails, DiscountValues } from '../kinds/values.js';
+import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, RETURNED_JSON, returnedUnitsOf, toTotals, type Totals } from '../queries/bill.js';
 import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
@@ -119,6 +119,8 @@ interface Priced {
   amount_minor: number;
   /** the whole bill's default-class totals with this discount (§6.6 `applied`) */
   totals: Totals;
+  /** ⚠️ 05 v1.0.41 DB-7: the whole bill's default-class total before any discount (the request card's `total`) */
+  total_before_minor: number;
 }
 
 /**
@@ -136,8 +138,15 @@ function priceOf(ctx: CommandCtx, head: BillHead, created: boolean, d: { kind: '
   const voids = pendingVoids(db, order_ids); // 1
   const { billing, rules } = billingAt(config, head.business_date);
   const withDiscount: BillHead = { ...head, discount: { kind: d.kind, value: d.value, reason_code: '', alert_id: null, frozen_minor: null } };
-  const { input } = billComputeBase({ head: withDiscount, billing, rules, lines: billLines(order_ids, byOrder), voids, splits: [ONE_OPEN_SPLIT] });
-  const result = computeBill({ ...input, plan: { mode: 'none', split_no: ONE_OPEN_SPLIT.split_no }, payments: [] });
+  // ⚠️ 05 v1.0.41 DB-25: a reopened bill's returned units stay out of the discounted amount (+1 for a reopened bill only:
+  // a return needs a CLOSED bill, so a bill never reopened has none)
+  const returned = !created && head.bill_id !== null && head.reopen_count > 0 ? returnedUnitsOf(db.prepare(`SELECT ${RETURNED_JSON('?')}`).pluck().get(head.bill_id) as string) : new Map<string, number>();
+  const lines = billLines(order_ids, byOrder);
+  const plan = { mode: 'none' as const, split_no: ONE_OPEN_SPLIT.split_no };
+  const { input } = billComputeBase({ head: withDiscount, billing, rules, lines, voids, splits: [ONE_OPEN_SPLIT], returned });
+  const result = computeBill({ ...input, plan, payments: [] });
+  // ⚠️ 05 v1.0.41 DB-7: the same bill without a discount (pure, 0 statements)
+  const before = computeBill({ ...billComputeBase({ head: { ...head, discount: null }, billing, rules, lines, voids, splits: [ONE_OPEN_SPLIT], returned }).input, plan, payments: [] });
   // the compute caps its spread at S; an amount above it is caught here by comparing the asked value
   const s = BigInt(result.totals_default.subtotal_minor);
   const amount = d.kind === 'amount' ? BigInt(d.value) : BigInt(result.discount_minor);
@@ -145,7 +154,14 @@ function priceOf(ctx: CommandCtx, head: BillHead, created: boolean, d: { kind: '
   const maxMinor = max < s ? max : s;
   if (amount > maxMinor) throw new DomainError('DISCOUNT_TOO_LARGE', { max_minor: Number(maxMinor) });
   if (amount === 0n) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'value', message: 'the discount comes to 0 minor units on this bill' }] });
-  return { amount_minor: Number(amount), totals: toTotals(result.totals_default) };
+  return { amount_minor: Number(amount), totals: toTotals(result.totals_default), total_before_minor: before.totals_default.total_minor };
+}
+
+/** ⚠️ 05 v1.0.41 DB-7: round_half_up(discount × 10 000 / total), capped 0 … 10 000; a zero total gives 0. */
+export function percentBpOf(amount_minor: number, total_minor: number): number {
+  if (total_minor <= 0) return 0;
+  const bp = (BigInt(amount_minor) * 20_000n + BigInt(total_minor)) / (2n * BigInt(total_minor));
+  return Number(bp > 10_000n ? 10_000n : bp < 0n ? 0n : bp);
 }
 
 function appliedDraft(ctx: CommandCtx, p: DiscountAppliedPayload): EventDraft {
@@ -173,7 +189,14 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
     // §3.14: values ids / codes / amounts only (H3-5, H4-4); details in AlertDetailsBase keys (H2-6)
     const values: DiscountValues = { bill_id, kind: p.kind, value: p.value, reason_code: p.reason_code, note_id: note.note_id, has_note: note.has_note };
     const table_code = tableCodeOf(head);
-    const details: BillRequestDetails = { amount: priced.amount_minor, reason: p.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
+    // ⚠️ 05 v1.0.41 DB-7 (owner R5): the manager's card shows the bill total, the discount and its percent
+    const details: DiscountRequestDetails = {
+      amount: priced.amount_minor,
+      total: priced.total_before_minor,
+      percent_bp: p.kind === 'percent' ? p.value : percentBpOf(priced.amount_minor, priced.total_before_minor),
+      reason: p.reason_code,
+      ...requestIdentifier(head, table_code), // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
+    };
     const display: AlertDisplay = { kind_label_key: LABELS.lock, table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'discount',
@@ -214,7 +237,7 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
  * fits (recomputed now) — else throws and the answer is refused; then `DiscountApplied` with the request's values, its
  * requester, this alert's id and the answerer as approver (01d: never `actor_id`). Reject → [] (0 statements).
  */
-export function applyDiscountRequest(ctx: AlertApplyCtx<DiscountValues, BillRequestDetails>, answer: AnswerFacts): EventDraft[] {
+export function applyDiscountRequest(ctx: AlertApplyCtx<DiscountValues, DiscountRequestDetails>, answer: AnswerFacts): EventDraft[] {
   if (answer.decision !== 'approve') return [];
   const v = ctx.alert.values;
   const requester = ctx.alert.requester_staff_id;

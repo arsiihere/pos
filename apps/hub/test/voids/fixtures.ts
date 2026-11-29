@@ -10,7 +10,6 @@ import type { CommandCtx } from '../../src/commands/registry';
 import type { LineView } from '../../src/orders/contracts';
 import { orderLines } from '../../src/orders/exports';
 import { planVoid } from '../../src/orders/ledger';
-import { hubBilling } from '../../src/billing/defaults';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import { currentTableOf } from '../../src/tables/reads';
 import { VOID_KIND } from '../../src/voids/contracts';
@@ -524,14 +523,11 @@ export async function seenDue(hub: TestHub, who: Who, payload: Record<string, un
   const qs = new URLSearchParams(Object.entries(ref).filter(([, v]) => typeof v === 'string')).toString();
   const res = await hub.app.inject({ method: 'GET', url: `/queries/bill?${qs}`, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
   if (res.statusCode !== 200) return 0;
-  const view = (res.json() as { data: { splits: Array<{ split_no: number; dues?: Record<string, number> }> } }).data;
-  const dues = view.splits.find((s) => s.split_no === payload['split_no'])?.dues;
-  if (dues === undefined) return 0;
-  const cfg = branchConfig();
-  const modes = cfg === null ? [] : hubBilling(cfg).settings.payment_modes;
-  const cls = modes.find((m) => m.mode_id === payload['mode_id'])?.payment_class ?? (payload['mode_id'] === 'cash' ? 'cash' : 'digital');
-  const out = payload['direction'] === 'out';
-  return (cls === 'cash' ? (out ? dues['cash_refund_due_minor'] : dues['cash_due_minor']) : out ? dues['card_refund_due_minor'] : dues['card_due_minor']) ?? 0;
+  // ⚠️ 05 v1.0.41 DB-2 (4): the due of the payment's own mode (dues_by_mode)
+  const view = (res.json() as { data: { splits: Array<{ split_no: number; dues_by_mode?: Array<{ mode_id: string; due_minor: number; refund_due_minor: number }> }> } }).data;
+  const due = view.splits.find((s) => s.split_no === payload['split_no'])?.dues_by_mode?.find((d) => d.mode_id === payload['mode_id']);
+  if (due === undefined) return 0;
+  return payload['direction'] === 'out' ? due.refund_due_minor : due.due_minor;
 }
 
 /** POST /commands/<path> as `who`; the reply's events read back from the store in seq order. */

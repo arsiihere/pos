@@ -165,3 +165,69 @@ Owner rulings "owner 2026-11-29 DESK-QA" on the Chrome QA of the cash desk (buil
 | B10 | X "Open now" from the one open-bills source | 05 DG-12 |
 | B15 / B16 | Count and close asks to confirm; a handover shortage goes for sign-off like a close shortage | 05 DG-13, DG-7 |
 | B22 / B23 | Request cards: reason label, bill total and %, bill / token number; "Escalated" only after the escalation time | 05 DG-14, 01d DN-2 |
+
+## Cash desk build rulings (2026-11-29)
+
+Owner rulings "owner 2026-11-29 DESK-BUILD" for the cash-desk **backend** build (lane `lane-05/desk-build`, on `lane-05/desk-guard` @ `25db0cd4`). Design hand-off `docs/design/handoff/05-desk` on `origin/lane-05-desk/design` @ `99a7d32f` (`CHANGES.md` §0b, `GAPS.md` G-30 – G-38, `slips/`). Hub, events, domain, API contracts, client api / contract layer, printing and owner-app data fields only; staff screens are built after the owner approves the frames.
+
+| # | Ruling | Spec |
+|---|---|---|
+| R1 | **Payment methods (pilot):** Cash; Card (counter machine, reference required); Easypaisa; JazzCash; Bank transfer / Raast — all manual with a required reference. Each non-cash method can carry a static QR image uploaded by the owner (owner app → payment methods); when the cashier picks that method the QR is on the customer display (big) and the cashier screen (small). Replaces "Raast parked" for manual static QR only; Paymob SoftPOS and integrated Raast stay parked. | 05 DB-1, 01a BD-1 / BD-2, 05a CD-1 / CD-2 |
+| R2 | **To verify:** every Easypaisa / JazzCash / bank / Raast payment lands in "to verify" (reference, amount, who, when); a manager ticks each verified or flags it; shift close / day close show unverified ones. Without R2, R1 must not ship. | 05 DB-4 |
+| R3 | **Card settlement:** once a day per card machine at day close — POS card total vs the machine's settlement total typed by the manager; difference flagged. | 05 DB-5, 01a BD-3 |
+| R4 | **Service charge:** optional; the cashier adds / removes it with one tap on a dine-in bill (no approval), always logged with who. | 05 DB-6 |
+| R5 | **Discounts:** cashier allowance zero — every discount needs a manager; preset reasons kept; the manager's card shows bill total, discount amount and % (alert schema version bump). | 05 DB-7, 01d DN-4 |
+| R6 | No tips feature. Every bill prints (no "receipt chahiye?"). | 05 DB-8 |
+| R7 | **Cash drop to safe:** petty kind `drop` on the cashier's own shift, counted in expected drawer; branch drawer limit (default Rs 100,000) → "Cash drop karein" prompt flag, no amount shown. | 05 DB-9 |
+| R8 | **Shift close blind count by notes** (5000, 1000, 500, 100, 50, 20, 10, coins) before the expected amount; difference after submit; sign-off rules unchanged. | 05 DB-10 |
+| R9 | **Paid-today list + search** (bill no., invoice no., table, token, customer name, phone last 4 / 0300… / +92…, plate, amount); reprint / reopen / refund start from it; reprints counted, printed `DUPLICATE #n`, logged with who. | 05 DB-11, DB-16 |
+| R10 | **Refund / void from a closed bill** — void an item / the whole bill or refund part, with manager approval, producing a credit note; the bill returns to a correct state. Follow 04 / 05; extend only where missing. | 05 DB-12 |
+| R11 | **Bill-request queue:** tablet "Bill" → top of the desk queue with the time asked; pre-checked (totals, tax, fiscal readiness); open bills returns requested-at, sorted waiting longest first. | 05 DB-13, 02a BR-1 |
+| R12 | **Scan-to-open:** token slips and check bills carry a short bill code as QR; an endpoint resolves a scanned code (USB scanner types code + Enter). | 05 DB-14, 03c SL-6 / SL-7 |
+| R13 | **Money trail flags:** discount / void / reopen / remove-payment after the bill was printed, many reopens by one person in a day, large "cash given" overrides — computed and listed. | 05 DB-15 |
+| R14 | **Slips:** text-mode ESC/POS per the golden renders (exact); top feed fixed (+ printer top-margin note), `TAKEA"AY` glyph bug (code page), whole rupees, Cash given / Change, PRA invoice + QR, restaurant details from receipt settings, kitchen inverse order-type bar + double-size items + ready-by, token huge number. | 05 DB-17, 03c SL-1 – SL-9 |
+| R2-1 | Payment buttons are 3: Cash · Card · QR / wallet; inside QR / wallet the app is picked; the customer display shows that app's QR; reference required; goes to To verify. | 05 DB-1, DB-4, 05a CD-1 |
+| R2-2 | Service charge one tap = R4; retires the `remove_service_charge` approval (05 R-58 – R-61). | 05 DB-6 |
+| R2-3 | Return / refund from a closed bill (lines or whole bill) with ONE manager approval = R10; reopen only for "the bill itself was wrong". | 05 DB-12 |
+| R2-4 | Remove payment = DG-5 as built; the UI shows the own-cash undo as a countdown. | 05 DB-19 |
+| R2-5 | Phone masked everywhere on the desk (•••• 8812); the full number never goes to the desk. | 05 DB-11, 02b DO-4 |
+| R2-6 | No tips; "take Rs 24 more" only rounds change (a bigger tendered). | 05 DB-8 |
+| R2-7 | Petty out / in limit = one setting `petty_cash_limit_minor`. | 05 DB-20 |
+| R2-8 | Advances = DG-1 – DG-4 as built; the UI needs the G-37 read. | 05 DB-18 |
+| R2-9 | The token slip never prints the customer's phone — restaurant phone only. | 03c SL-7, 02b DO-5 |
+| R2-10 | Card approval code exactly 6 characters, A–Z 0–9. | 05 DB-3 |
+| R2-11 | Tax per payment method is an owner setting, never hard-coded (TAX RULE). | 05 DB-2, 01a BD-1 |
+| R2-12 | Cash drop with manager confirm — kept as drawn. | 05 DB-9 |
+| R2-13 | Rider settlement / delivery is LATER — not in this lane. | 05 DB-21 |
+| TAX RULE | Rate per payment mode (`tax_rate_bp` on the mode); the hub computes every total; the bill view returns `totals_by_mode[]`; invoices carry the method's rate; a mixed payment is taxed pro rata per part; a mode with no rate cannot take payment (`409 PAYMENT_MODE_TAX_NOT_SET`). Pilot: Cash 16 %, Card 5 %, wallets 5 % until the accountant confirms. | 05 DB-2 |
+| REFUND RULE | A return on a card / wallet bill is refunded in the same method (payment out, reference required); a cash bill gets cash back; every refund is a money-trail row. | 05 DB-12, DB-15 |
+
+**Lead decisions taken while writing the rows (owner may overrule):**
+
+- **DB-2 rate scope:** the mode's rate replaces the rate of the **first tax of every taxed profile**; a profile whose rate row for that class is 0 stays exempt; compound taxes (seq ≥ 2, none in Pakistan) keep their rows. One rate per method, as ruled.
+- **DB-2 pro rata:** a "paid fraction" model — each payment pays `amount / T(its rate)` of the split; dues per method are the unpaid fraction of that method's total; at close the bases are apportioned over the methods by fraction and each part is taxed at its own rate. A single-method bill gives exactly today's numbers.
+- **DB-4 / DB-5:** unverified payments and missing / differing card settlements are **shown, not blocking** shift or day close (the rulings say "shows" / "flagged"). Automatic reopen on "Not received" (G-23) is Later.
+- **DB-6:** the old `RemoveServiceCharge` / `ApplyServiceCharge` commands stay as aliases of the new one-tap rule; dine-in bills start with the charge **off** unless the branch sets `service_charge_default: 'on_dine_in'`.
+- **DB-12:** the return is two steps — the approval issues the credit note; the cashier then records the money given back (`RecordReturnRefund`) from their own shift, so a card / wallet reversal can carry its reference. The bill stays CLOSED.
+- **DB-14:** the bill code is derived from the seating / root-order id (no new table): `POSB:S…` / `POSB:K…`.
+- **DB-15:** flag thresholds are constants for now (3 reopens, 10× tender, the DG-8 largest note).
+
+**Lead answers to the build decisions (2026-11-29, binding; 05 v1.0.41 DB-25 – DB-31):**
+
+1. Reopen after a return: returned units stay out — shown struck, not billable, not voidable; a reopen never brings them back (DB-25).
+2. Two digital methods with different rates: the invoice-tax projection is keyed per payment mode; migration 0033 (DB-26).
+3. The tax rate is frozen on each payment; a rate change affects only later payments (DB-27).
+4. Unverified wallet payments warn, never block, carry to the next day. Card settlement IS a day-close blocker for every active machine; a difference needs a reason, not zero. "Not received" raises the reopen request with reason `payment_not_received` (DB-28).
+5. Golden rule "date and time when they fit" confirmed; goldens fixed on `origin/lane-05-desk/design` @ `9dc3139d` (DB-29).
+6. `VALIDATION_FAILED` is 400; the cash drop is its own event `PettyCashDropped` (DB-30).
+
+**Lead rulings on the integration decisions (2026-11-29 12:25; 05 v1.0.41 DB-32 – DB-36, 01d v1.3.13 DN-6):**
+
+1. Golden 58 mm: the rule is right; the generator is fixed at `682b8b74`; all 30 goldens match exactly (DB-32).
+2. Reopen after a rate change: taken payments keep their frozen rate; new payments after the reopen use the current rate (DB-33).
+3. Refund rate: a refund takes the ORIGINAL payment's frozen rate, never today's; split over several payments, each one's own rate (DB-34).
+4. Invoice-tax key with `rate_bp`: accepted (DB-35).
+5. Settlement blocker only for branches with an active card method: accepted (DB-35).
+6. Optional `holders` flag in `alerts.raise`: accepted, with its 01d row and an alerts-suite test (DB-36, 01d DN-6).
+
+Spec fold (lead, same date): 01b v1.17 = v1.16 + v1.15 QA-R4; 01d v1.3.13 = v1.3.12 + v1.3.11 QA-R4 + DN-4 – DN-6; 02b v1.0.36 = v1.0.35 + v1.0.34 QA-R4 + DO-4, DO-5.

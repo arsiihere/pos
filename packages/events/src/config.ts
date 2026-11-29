@@ -9,7 +9,7 @@ import {
   type MenuLineItem,
 } from '@pos/domain';
 import { z } from 'zod';
-import { BillingSettings } from './admin/billing.js';
+import { BillingSettings, PaymentModeSchema } from './admin/billing.js';
 import { DirectorySchema } from './directory.js';
 
 // 01a §4.3 (Changed by 03a v1.0, 02a v1.0 A-1, 02b v1.0 A-1), 01c §4.6 (V12): the branch config snapshot is schema 4.
@@ -385,7 +385,20 @@ export const SnapshotBillingRuleSchema = z.object({
   ref: z.string().nullable(),
 });
 
+/**
+ * ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2 (owner 2026-11-29 DESK-BUILD): a mode's static QR image (the cloud's
+ * `payment_mode_qr_images` row; bytes as base64). Not in the settings document: the snapshot builder adds it per mode.
+ */
+export const SnapshotQrImageSchema = z.object({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  content_type: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+  data_base64: z.string().min(1),
+});
+export type SnapshotQrImage = z.infer<typeof SnapshotQrImageSchema>;
+
 export const SnapshotBillingSchema = BillingSettings.extend({
+  // ⚠️ 05 v1.0.41 DB-1 (R29): per mode `qr_image` (absent on an older snapshot = null)
+  payment_modes: z.array(PaymentModeSchema.extend({ qr_image: SnapshotQrImageSchema.nullable().optional() })),
   jurisdiction: z.object({
     jurisdiction_id: z.string(),
     adapter_key: z.string(),

@@ -1,0 +1,11 @@
+# Kitchen ticket · FIRST (table eating) · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+ B22I|▓▓▓▓▓▓▓▓ＴＡＢＬＥ▓▓７▓▓▓▓▓▓▓▓▓▓|
+ B..I|▓▓▓FIRST▓-▓TABLE▓7▓IS▓EATING▓▓▓▓|
+ B...|TANDOOR                  1:58 PM|
+ B12.|READY BY                 2:00 PM|
+ ....|Bilal                           |
+ ....|================================|
+ B12.|6 x NAAN                        |
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

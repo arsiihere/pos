@@ -1,4 +1,4 @@
-import type { ReportDocInput } from '@pos/domain';
+import type { AfterPrintAct, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -26,11 +26,63 @@ export interface OpenBillRow {
   flagged: boolean;
   partly_paid: boolean;
   has_open_request: boolean;
+  /** ⚠️ 05 v1.0.41 DB-11 (G-33, R2-5): the takeaway / parking key's phone, last 4 digits only (never the number) */
+  phone_last4: string | null;
+  /** ⚠️ 05 v1.0.41 DB-13: when the bill was asked for (tablet Bill, check bill, or the key all ready); null = not asked */
+  asked_at: number | null;
+  /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
+  block_reasons: DeskPrecheckReason[];
 }
+
+/** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
+export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready';
 
 export interface OpenBillsBody {
   bills: OpenBillRow[];
   as_of_seq: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-11 §6.2b `GET /queries/bills-today` one row (newest first; `bill_id` null for a projected bill). */
+export interface BillsTodayRow {
+  bill_id: string | null;
+  seating_id: string | null;
+  order_id: string | null;
+  state: 'paid' | 'open';
+  identifier: string;
+  order_type: BillOrderType;
+  table_name: string | null;
+  token: number | null;
+  plate: string | null;
+  customer_first_name: string | null;
+  /** last 4 digits only; the desk never gets the number */
+  phone_last4: string | null;
+  opened_at: number;
+  closed_at: number | null;
+  total_minor: number;
+  paid_minor: number;
+  methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number }>;
+  taken_by_name: string | null;
+  reopen_count: number;
+  reprint_count: number;
+  returned_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-11: the bills-today filters (`q` ≤ 40: bill code / invoice ref / fiscal no., table, token, plate, name, phone, amount). */
+export interface BillsTodayParams {
+  q?: string;
+  state?: 'all' | 'paid' | 'open';
+  cursor?: string | null;
+  /** at most 50 */
+  limit?: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-14 §6.1c `GET /queries/bill-by-code`: the bill a scanned code names. */
+export interface BillByCodeResult {
+  bill_ref: { seating_id: string } | { order_id: string };
+  bill_id: string | null;
+  state: 'projected' | 'open' | 'partly_paid' | 'closed';
+  identifier: string;
 }
 
 /** 05 §6 header: a command or the bill query names its bill by one of these. */
@@ -42,9 +94,25 @@ export interface Totals {
   subtotal_minor: number;
   discount_minor: number;
   service_charge_minor: number;
-  taxes: Array<{ tax_profile_id: string; tax_code: string; label: string; payment_class: 'cash' | 'digital'; rate_bp: number; base_minor: number; tax_minor: number; rate_ref: string | null }>;
+  /** ⚠️ 05 v1.0.41 DB-2 (3): one row per (profile, tax, rate group); a mixed split's rows name their group's `mode_ids` */
+  taxes: Array<{ tax_profile_id: string; tax_code: string; label: string; payment_class: 'cash' | 'digital'; rate_bp: number; base_minor: number; tax_minor: number; rate_ref: string | null; mode_ids?: string[] }>;
   rounding_minor: number;
   total_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-2 (4): one payment mode's due and refund due on a split (`AddPayment.expected_due_minor`). */
+export interface ModeDue {
+  mode_id: string;
+  due_minor: number;
+  refund_due_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-2 (4): the open part's due at one active mode; `tax_rate_bp` / `total_minor` null = no rate set. */
+export interface TotalByMode {
+  mode_id: string;
+  class: 'cash' | 'digital';
+  tax_rate_bp: number | null;
+  total_minor: number | null;
 }
 
 export interface BillViewPayment {
@@ -59,6 +127,11 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** 05 v1.0.29 (R-90): decides "own payment" for RemovePayment by id (§6.10), never by name. */
   taken_by_staff_id: string;
+  /**
+   * ⚠️ 05 v1.0.41 DB-19 (R2-4): the end of the reader's own cash undo (hub clock, ms) — the countdown; null = no direct
+   * undo (RemovePayment asks a manager). Always sent by a v1.0.41 hub; optional for older replies.
+   */
+  undo_until?: number | null;
 }
 
 export type SplitPlan = null | { lines: Array<{ order_item_id: string; units: number }> } | { share_minor: number } | { n: number; k: number };
@@ -72,6 +145,8 @@ export interface BillViewSplit {
   balance_minor: number;
   /** ⚠️ 05 v1.0.37 §6.1 (QA-R2, R2-1): the split's four dues as the hub computes them (0 on a closed split); absent on an older hub */
   dues?: SplitDues;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode with a rate (the hub computes them; pro rata on a mixed split); absent on an older hub */
+  dues_by_mode?: ModeDue[];
   /** 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
   invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
 }
@@ -91,6 +166,19 @@ export interface BillViewLine {
   /** ⚠️ 05 v1.0.40 §6.1 (DG-10, B6): units closed splits invoiced of this line, any mode; absent (an older hub) = read the
    *  closed item plans */
   closed_units?: number;
+  /** ⚠️ 05 v1.0.41 §6.1 (DB-12): units returned from the bill's live sale invoices (a CLOSED bill); absent (an older hub) = 0 */
+  returned_units?: number;
+}
+
+/** ⚠️ 05 v1.0.41 §6.1 (DB-12): one return of a CLOSED bill; `refunded` once RecordReturnRefund gave the money back. */
+export interface BillViewReturn {
+  return_id: string;
+  credit_invoice_ref: string;
+  credit_minor: number;
+  /** the credit by the invoice's payment modes: what RecordReturnRefund pays out, one payment per mode */
+  refunds: Array<{ mode_id: string; amount_minor: number }>;
+  refunded: boolean;
+  at: number;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -114,6 +202,8 @@ export interface BillView {
   service_charge: { rate_bp: number; removed: boolean };
   discount: BillDiscount | null;
   totals_default: Totals;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode, the open part's due at that mode (the desk shows only these); absent on an older hub */
+  totals_by_mode?: TotalByMode[];
   open_requests: Array<{ kind: string; alert_id: string }>;
   prints: BillPrint[];
   /** §6.1 / R-29: one entry per §3.3 rule that would refuse a close now, pinned `reason`, the §9 error's `details` */
@@ -122,6 +212,8 @@ export interface BillView {
   reopen_count: number;
   check_printed_at: number | null;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
+  /** ⚠️ 05 v1.0.41 §6.1 (DB-12): a CLOSED bill's returns, oldest first; absent (an older hub) = none */
+  returns?: BillViewReturn[];
 }
 
 /** §6.1 pinned block reasons in §3.3 rule order (R-29). */
@@ -133,6 +225,25 @@ export interface BillBlock {
 }
 
 /** §6.6 / §6.8 answers: applied, unchanged, or held for approval (R-59: an open request answers the same way). */
+/** ⚠️ 05 v1.0.41 DB-6: SetServiceCharge's answer (never a request; the screen re-reads the bill, owner R-60). */
+export interface SetServiceChargeResult {
+  bill_id: string;
+  changed: boolean;
+}
+
+/** ⚠️ 05 v1.0.41 DB-15: one row of `GET /queries/money-flags` (oldest first). */
+export interface MoneyFlagRow {
+  flag: MoneyFlag;
+  at: number;
+  bill_id: string | null;
+  identifier: string | null;
+  staff_id: string | null;
+  staff_name: string | null;
+  amount_minor: number | null;
+  /** after_print: the act; many_reopens: the count; large_tender: 'change_over_largest_note' | 'tender_multiple'; payment_removed / refund: the mode id */
+  detail: AfterPrintAct | 'change_over_largest_note' | 'tender_multiple' | string | number | null;
+}
+
 export type SheetResult = { applied: Totals } | { bill_id: string; changed: boolean } | { bill_id: string; pending: { alert_id: string } };
 
 /** §6.1 `prints[]` (03c `documentJobsStatus`): a bill document's print job. */
@@ -187,8 +298,17 @@ export interface AddPaymentResult {
   cash_due_minor: number;
   card_refund_due_minor: number;
   cash_refund_due_minor: number;
+  /** ⚠️ 05 v1.0.41 DB-2 (4): the split's dues per mode after this payment; absent on an older hub */
+  dues_by_mode?: ModeDue[];
   rounding_minor: number;
   change_due_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 DB-2 (4): the due `AddPayment` holds a payment on `mode_id` to (`expected_due_minor`); null = not listed. */
+export function modeDueOf(split: Pick<BillViewSplit, 'dues_by_mode'>, mode_id: string, direction: 'in' | 'out'): number | null {
+  const d = split.dues_by_mode?.find((x) => x.mode_id === mode_id);
+  if (d === undefined) return null;
+  return direction === 'in' ? d.due_minor : d.refund_due_minor;
 }
 
 /** §3.5 (7) the four due fields of a split (from the latest `AddPayment` result, or derived where the view allows). */
@@ -239,6 +359,54 @@ export interface ShiftHandover {
   by_staff_name: string | null;
 }
 
+// ---- ⚠️ 05 v1.0.41 DESK-BUILD lane C (DB-9, DB-10, DB-18, DB-20): the drawer reads and commands.
+
+/** DB-9: the shift's drops to the safe — their own "Cash to safe" line, never a petty (expense) row. */
+export interface ShiftCashToSafe {
+  count: number;
+  amount_minor: number;
+  entries: Array<{ entry_id: string; amount_minor: number; bag_no: string | null; at: number }>;
+}
+
+/** DB-20: the desk-guard limits from the branch settings (a screen never uses a constant). */
+export interface ShiftLimits {
+  petty_cash_limit_minor: number;
+  advance_daily_cap_minor: number;
+  drawer_drop_limit_minor: number;
+}
+
+/** DB-10: the blind count by notes — how many of each note (`CASH_DENOMINATIONS_MAJOR`), the coins as an amount. */
+export interface CashNotes {
+  n5000: number;
+  n1000: number;
+  n500: number;
+  n100: number;
+  n50: number;
+  n20: number;
+  n10: number;
+  coins_minor: number;
+}
+
+/** DB-18 `GET /queries/advances-today?staff_id` (record-petty-cash or take-payment). */
+export interface AdvancesToday {
+  staff_id: string;
+  /** the DG-4 Σ: recorded advances of the business day + the open advance requests */
+  used_minor: number;
+  cap_minor: number;
+  left_minor: number;
+  open_requests: number;
+  /** that person's unsettled advances, any day (the settle sheet) */
+  open_advances: Array<{ entry_id: string; amount_minor: number; recorded_at: number; recipient_name: string | null }>;
+}
+
+/** §6.20 `RecordPettyCash` payload; DB-9: a drop has no category, recipient or paid-to, and may carry `bag_no` (≤ 20). */
+export type RecordPettyCashPayload =
+  | { kind: 'advance' | 'out' | 'in'; amount_minor: number; category_id: string; paid_to?: string; advance_staff_id?: string; note?: string }
+  | { kind: 'drop'; amount_minor: number; bag_no?: string; note?: string };
+
+/** §6.17 / §6.19 count: `counted_minor`, or DB-10 `notes` (the hub computes the amount; both sent must agree). */
+export type CountedOrNotes = { counted_minor: number; notes?: CashNotes } | { counted_minor?: number; notes: CashNotes };
+
 /** §6.16 `GET /queries/shift?shift_id?` (absent → the caller's open shift; none → 404 SHIFT_NOT_FOUND). */
 export interface ShiftView {
   shift_id: string;
@@ -254,6 +422,16 @@ export interface ShiftView {
   counted_minor: number | null;
   expected_minor: number | null;
   variance_minor: number | null;
+  /** ⚠️ 05 v1.0.41 DB-4 / DB-20: this shift's live unverified + flagged QR / wallet payments (shown, not a blocker) */
+  unverified?: { count: number; amount_minor: number };
+  /** ⚠️ 05 v1.0.41 DB-9 */
+  cash_to_safe: ShiftCashToSafe;
+  /** ⚠️ 05 v1.0.41 DB-20: this device's drawer is held by another person's open shift (DG-6), else null */
+  drawer_held_by: { staff_name: string | null } | null;
+  /** ⚠️ 05 v1.0.41 DB-20 */
+  limits: ShiftLimits;
+  /** ⚠️ 05 v1.0.41 DB-9: "Cash drop karein" — the drawer is above the branch limit; never an amount (B23) */
+  drop_prompt: boolean;
 }
 
 /** §6.15 */
@@ -358,5 +536,109 @@ export interface CloseBusinessDayResult {
   reason?: 'not_open' | 'opened_recently';
 }
 
+/** ⚠️ 05 v1.0.41 §6.13b (DB-12): units of a sale invoice, or 'all' (everything left); `other` needs a note. */
+export interface ReturnFromInvoicePayload {
+  invoice_id: string;
+  lines: Array<{ order_item_id: string; units: number }> | 'all';
+  reason_code: ReturnReason;
+  note?: string;
+}
+
+/** ⚠️ 05 v1.0.41 §6.13b (DB-12): always a manager request (`return_items`); the credit as computed when asked. */
+export interface ReturnFromInvoiceResult {
+  pending: { alert_id: string };
+  return_id: string;
+  credit_minor: number;
+}
+
+/** ⚠️ 05 v1.0.41 §6.13c (DB-12): a reference per non-cash refund mode (card: the 6-character approval code, DB-3). */
+export interface RecordReturnRefundPayload {
+  return_id: string;
+  refs?: Array<{ mode_id: string; reference: string }>;
+}
+
+/** ⚠️ 05 v1.0.41 §6.13c (DB-12): one payment out per refund mode, from the caller's own shift. */
+export interface RecordReturnRefundResult {
+  return_id: string;
+  payments: Array<{ payment_id: string; mode_id: string; amount_minor: number }>;
+}
+
 /** §6.13 ReopenBill result: the mode the hub decided (§3.10) and the credit notes it issued, or the request raised. */
 export type ReopenResult = { reopened: { mode: 'full' | 'corrections'; credits: Array<{ invoice_ref: string; total_minor: number }> } } | { pending: { alert_id: string } };
+
+// ---- ⚠️ 05 v1.0.41 (owner 2026-11-29 DESK-BUILD) lane A1: payment modes, static QR, To verify, card settlement
+// (DB-1, DB-3, DB-4, DB-5, DB-22) as the hub returns them (apps/hub/src/billing/queries/desk-money.ts,
+// commands/desk-money.ts).
+
+export type Wallet = 'easypaisa' | 'jazzcash' | 'bank_raast';
+export type PaymentModeKind = 'cash' | 'card' | 'wallet' | 'online' | 'other' | 'static_qr';
+
+/** DB-1 `GET /queries/payment-modes` row: active modes by `sort_order`. */
+export interface PaymentModeView {
+  mode_id: string;
+  name: string;
+  kind: PaymentModeKind;
+  payment_class: 'cash' | 'digital';
+  /** set on a `static_qr` mode only */
+  wallet: Wallet | null;
+  reference_required: boolean;
+  /** DB-3: the effective pattern (a card mode's default `^[A-Z0-9]{6}$`), null = any text */
+  reference_pattern: string | null;
+  /** DB-2: null = not set (the hub refuses payment on it) */
+  tax_rate_bp: number | null;
+  tax_set: boolean;
+  /** `url` = `/assets/payment-qr/<mode_id>?v=<sha256 first 12>` (any device of the branch, 05a CD-2) */
+  qr: { url: string; sha256: string } | null;
+}
+
+/** DB-1 / DB-5: the modes and the branch's active card machines (the card machine picker when more than one). */
+export interface PaymentModesBody {
+  modes: PaymentModeView[];
+  card_machines: Array<{ machine_id: string; name: string }>;
+}
+
+export type VerifyState = 'unverified' | 'flagged' | 'verified';
+
+/** DB-4 `GET /queries/to-verify` row. */
+export interface ToVerifyRow {
+  payment_id: string;
+  bill_id: string;
+  identifier: string;
+  mode_id: string;
+  mode_name: string;
+  wallet: Wallet | null;
+  amount_minor: number;
+  reference: string | null;
+  taken_by_name: string | null;
+  recorded_at: number;
+  state: VerifyState;
+  by_name: string | null;
+  at: number | null;
+}
+
+/** DB-4 `VerifyPayment` result (`changed: false` = the same answer again, nothing written). */
+export interface VerifyPaymentResult {
+  payment_id: string;
+  outcome: 'verified' | 'flagged';
+  changed: boolean;
+}
+
+/** DB-5 `GET /queries/card-settlement` row (machine total null = "Not entered"; flagged = difference ≠ 0). */
+export interface CardSettlementRow {
+  machine_id: string;
+  name: string;
+  pos_total_minor: number;
+  machine_total_minor: number | null;
+  difference_minor: number | null;
+  flagged: boolean;
+}
+
+/** DB-5 `RecordCardSettlement` result. */
+export interface RecordCardSettlementResult {
+  business_date: string;
+  machine_id: string;
+  pos_total_minor: number;
+  machine_total_minor: number;
+  difference_minor: number;
+  flagged: boolean;
+}

@@ -74,6 +74,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   discount_removed: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
   service_charge_applied: { group: 'bills_payments', tone: 'info', icon: 'check' },
   service_charge_removed: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
+  service_charge: { group: 'bills_payments', tone: 'info', icon: 'check' }, // ⚠️ 05 v1.0.41 DB-6
   payment_added: { group: 'bills_payments', tone: 'ok', icon: 'check' },
   payment_removed: { group: 'bills_payments', tone: 'danger', icon: 'trashx' },
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
@@ -91,6 +92,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   unpaid_handover_requested: { group: 'bills_payments', tone: 'brand', icon: 'hourglass' },
   unpaid_handover_answered: { group: 'bills_payments', tone: 'info', icon: 'shield' },
   unpaid_handover_approved: { group: 'bills_payments', tone: 'warn', icon: 'check' },
+  bill_items_returned: { group: 'bills_payments', tone: 'danger', icon: 'undo' }, // 05 v1.0.41 DB-12
   // Shifts and cash (05 row V-3, R-28)
   shift_opened: { group: 'shifts_cash', tone: 'ok', icon: 'clock' },
   shift_counted: { group: 'shifts_cash', tone: 'info', icon: 'check' },
@@ -102,6 +104,9 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   drawer_opened: { group: 'shifts_cash', tone: 'warn', icon: 'box' },
   orders_carried_over: { group: 'shifts_cash', tone: 'info', icon: 'cal' },
   z_report_issued: { group: 'shifts_cash', tone: 'ok', icon: 'list' },
+  // ⚠️ 05 v1.0.41 DB-4, DB-5
+  payment_verified: { group: 'bills_payments', tone: 'info', icon: 'shield' },
+  card_settlement_recorded: { group: 'shifts_cash', tone: 'info', icon: 'list' },
 };
 
 /** The actions of a group, in AUDIT_ACTIONS order except the two drawn groups (frame order). */

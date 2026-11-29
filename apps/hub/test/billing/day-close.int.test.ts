@@ -508,7 +508,7 @@ describe('[05 §6.25 appender] the close closes open requests obsolete and write
     expect(eventsOf('ZReportIssued')).toHaveLength(1);
   });
 
-  it('[05 §6.25 bound] 05 adds ≤ 11 statements to the close (guard 3 + appender 8), whatever the number of requests, orders or invoices; 01d closeMany excluded', async () => {
+  it('[05 §6.25 bound] 05 adds ≤ 12 statements to the close (guard 3 + appender 9; ⚠️ 05 v1.0.41 DB-4 / DB-5: + 1), whatever the number of requests, orders or invoices; 01d closeMany excluded', async () => {
     const { cashier } = await start();
     const measureAppender = () => {
       const day = state().business_day!;
@@ -549,14 +549,14 @@ describe('[05 §6.25 appender] the close closes open requests obsolete and write
       }
       throw new Error('no rollback');
     };
-    expect(n()).toBe(8);
+    expect(n()).toBe(9); // ⚠️ 05 v1.0.41 DB-4 / DB-5: + the Z's unverified and card settlement statement
     openRequests(cashier);
     for (let i = 0; i < 5; i += 1) {
       const { order_id } = takeawayOrder(hub, { prefix: `B${i}` });
       billOrders([order_id]);
     }
-    expect(n()).toBe(8);
-    expect(guardNow().statements + 8).toBeLessThanOrEqual(11);
+    expect(n()).toBe(9); // ⚠️ 05 v1.0.41 DB-4 / DB-5
+    expect(guardNow().statements + 9).toBeLessThanOrEqual(12); // ⚠️ 05 v1.0.41 DB-4 / DB-5: bound 11 → 12
   });
 });
 

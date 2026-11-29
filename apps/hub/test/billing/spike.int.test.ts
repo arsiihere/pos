@@ -522,14 +522,15 @@ describe('[05 spike] (a) jurisdiction PK (adapter none): one close transaction, 
     expect(queued.kind_label).toBe('Receipt');
     const text = docText(queued.doc);
     const lines = text.split('\n');
-    expect(lines).toContain(row48('Subtotal', '1,260.00'));
-    expect(lines).toContain(row48('Sales tax 16% cash', '201.60'));
-    expect(lines).toContain(row48('Rounding adjustment', '0.40'));
-    expect(lines).toContain(row48('TOTAL PKR', '1,462.00'));
-    expect(lines).toContain(row48('Change', '38.00'));
+// ⚠️ 05 v1.0.41 DB-16, DB-17; 03c v1.0.17 SL-4, SL-5: the golden receipt layout (whole rupees, Items, the tax row's method, TOTAL 2×2, Cash given, the PENDING bar, DUPLICATE #n)
+    expect(lines).toContain(row48('Items', '1,260'));
+    expect(lines).toContain(row48('Sales tax 16% (cash)', '201.60'));
+    expect(lines).toContain(row48('Rounding', '+0.40'));
+    expect(lines).toContain(`TOTAL${' '.repeat(11)}Rs 1,462`);
+    expect(lines).toContain(row48('Change', '38'));
     expect(text).toContain(r.invoice_ref);
     // B21 / §3.15: not fiscalized → no fiscal block at all; a cash payment opens the drawer (§3.16)
-    expect(text).not.toMatch(/fiscal/i);
+    expect(text).not.toMatch(/fiscal|NUMBER/i);
     expect(queued.doc.blocks).toContainEqual({ drawer: true });
   });
 });
@@ -567,7 +568,7 @@ describe('[05 spike] (b) test jurisdiction on the fake adapter: pending row → 
 
     // the receipt printed at close, before any answer (§6.12 step 7, B21): pending block, no drawer (all card)
     const atClose = jobDoc(r.receipt.job_id!).doc;
-    expect(docText(atClose)).toContain('FISCAL NUMBER PENDING');
+    expect(docText(atClose)).toContain('FAKE NUMBER PENDING');
     expect(docText(atClose)).not.toContain('TEST fiscal no.');
     expect(atClose.blocks).not.toContainEqual({ drawer: true });
 
@@ -621,19 +622,19 @@ describe('[05 spike] (b) test jurisdiction on the fake adapter: pending row → 
         payments: [{ mode_name: 'Card', payment_class: 'digital', direction: 'in', amount_minor: 132_300 }],
         change_minor: 0,
         cashier_name: null,
-        order_label: null,
-        bill_label: b.table_id,
+        type_label: null,
+        waiter_name: null,
         fiscal: { state: 'acked', fiscal_number: db().prepare('SELECT fiscal_number FROM invoices WHERE invoice_id = ?').pluck().get(r.invoice_id) as string, qr_payload: null },
         buyer: null,
-        is_reprint: true,
+        duplicate: { n: 2, by_name: 'Cashier', at: 0 },
       },
       docContext(hubBilling(branchConfig()!)),
     );
     const text = docText(reprint);
-    expect(text).toContain('** REPRINT **');
+    expect(text).toContain('DUPLICATE #2');
     expect(text.split('\n')).toContain(row48('TEST fiscal no.', 'FN-000777'));
-    expect(text).not.toContain('FISCAL NUMBER PENDING');
-    expect(text.split('\n')).toContain(row48('TOTAL PKR', '1,323.00'));
+    expect(text).not.toContain('NUMBER PENDING');
+    expect(text.split('\n')).toContain(`TOTAL${' '.repeat(11)}Rs 1,323`);
 
     // privacy (B22): the token reaches the adapter only — never the worker log, the hub log, a Doc, or any table row
     // (every events stream, print_jobs, the outbox, …) other than fiscal_credentials

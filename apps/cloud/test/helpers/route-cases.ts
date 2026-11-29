@@ -229,6 +229,13 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
     url: `/v1/admin/branches/${ids.branchId}/billing`,
     payload: { expected_version: 'v', ...defaultBillingSettings({ currency_code: 'PKR', currency_exponent: 2 }) },
   }),
+  // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: the static QR image of a payment mode (a valid PNG, so the branch guard answers)
+  'PUT /v1/admin/branches/:branch_id/payment-modes/:mode_id/qr-image': (ids) => ({
+    url: `/v1/admin/branches/${ids.branchId}/payment-modes/cash/qr-image`,
+    payload: { content_type: 'image/png', data_base64: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('qr')]).toString('base64') },
+  }),
+  'GET /v1/admin/branches/:branch_id/payment-modes/:mode_id/qr-image': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/payment-modes/cash/qr-image` }),
+  'DELETE /v1/admin/branches/:branch_id/payment-modes/:mode_id/qr-image': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/payment-modes/cash/qr-image` }),
   'GET /v1/admin/jurisdictions': () => ({ url: '/v1/admin/jurisdictions?jurisdiction_id=PK' }),
   'GET /v1/admin/branches/:branch_id/responsibilities': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/responsibilities` }),
   'GET /v1/admin/branches/:branch_id/team-tree': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/team-tree` }),

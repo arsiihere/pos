@@ -75,7 +75,7 @@ describe('[03c §3.4, §3.8] the worker started by startPrintWorker runs the pap
     stops.push(startPrintWorker(hub.deps, { error: (_o, msg) => errors.push(msg ?? '') }));
     const ticket = hub.deps.db.prepare(`SELECT ticket_id FROM ticket_lines WHERE order_item_id = 'A1'`).pluck().get() as string;
     await until(() => hub.deps.db.prepare('SELECT acked_at FROM print_jobs WHERE job_id = ?').pluck().get(`${ticket}:kitchen`) != null);
-    await until(() => printer.received().toString('latin1').includes('3 x Naan'));
+    await until(() => printer.received().toString('latin1').includes('3 x NAAN'));
     await until(() => ws.messages.some((m) => (m as { type?: string }).type === 'printed_lines'));
     const frames = ws.messages.filter((m) => (m as { type?: string }).type === 'printed_lines').map((m) => WsPrintedLines.parse(m));
     expect(frames).toEqual([{ type: 'printed_lines', station_id: FX.station, order_item_ids: ['A1'] }]);

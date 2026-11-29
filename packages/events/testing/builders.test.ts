@@ -46,6 +46,7 @@ const builderNames = [
   'aBillOpened',
   'aChargeApplied',
   'aChargeRemoved',
+  'aServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
   'aCheckBillPrinted',
   'aBillSplitsSet',
   'aDiscountFrozen',
@@ -60,6 +61,7 @@ const builderNames = [
   'aFiscalNumberAssigned',
   'aFiscalSubmitRejected',
   'aBillClosedEmpty',
+  'anItemsReturned', // 05 v1.0.41 DB-12
   'aShiftOpened',
   'aShiftCounted',
   'aShiftCountSkipped',
@@ -70,9 +72,12 @@ const builderNames = [
   'aPettyCashSettled',
   'aPettyCashOut',
   'aPettyCashIn',
+  'aPettyCashDropped',
   'aDrawerOpened',
   'aZReportIssued',
   'aFiscalTokenSet',
+  'aPaymentVerified',
+  'aCardSettlementRecorded',
 ] as const;
 
 describe('builders', () => {

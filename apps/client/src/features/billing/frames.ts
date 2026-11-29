@@ -10,6 +10,7 @@ const BILL_FRAMES = [
   'BillOpened',
   'ChargeApplied',
   'ChargeRemoved',
+  'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountApplied',
@@ -24,6 +25,8 @@ const BILL_FRAMES = [
   'FiscalSubmitRejected',
   'BillReopened',
   'BillClosedEmpty',
+  'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
+  'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4 (a To verify answer changes the bill's payment row)
 ] as const;
 
 const TABLE_FRAMES = [

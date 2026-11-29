@@ -1,4 +1,4 @@
-import { ALERT_CONSTANTS, BILL_REOPEN_REASONS, CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { ALERT_CONSTANTS, BILL_REOPEN_REASONS, CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
 import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
@@ -133,6 +133,8 @@ const KIND_REASONS: ReadonlyArray<{ prefix: string; codes: readonly string[]; ke
   { prefix: 'alert.reopen_bill.', codes: BILL_REOPEN_REASONS, key: (c) => `billing.report.credit_reason.${c}` as MessageKey },
   { prefix: 'alert.remove_service_charge.', codes: CHARGE_REMOVE_REASONS, key: (c) => `billing.sc.reason.${c}` as MessageKey },
   { prefix: 'alert.remove_comp.', codes: COMP_REMOVE_REASONS, key: (c) => `billing.comp_remove.reason.${c}` as MessageKey },
+  // ⚠️ 05 v1.0.41 DB-12: a return's reason reads its billing.return_reason.* label
+  { prefix: 'alert.return_items.', codes: RETURN_REASONS, key: (c) => `billing.return_reason.${c}` as MessageKey },
 ];
 
 /**
@@ -159,6 +161,8 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   if (card?.kind_label_key.startsWith('alert.discount.') === true) return discountReasonLabels.get(reason) ?? reason;
   // the requester's request_result of an unpaid hand-over carries the closer's note (01d §3.13.2 rule 5)
   if (card?.kind_label_key.startsWith('alert.hand_over_unpaid.') === true) return handOverUnpaidNoteText(reason) ?? reason;
+  // ⚠️ 05 v1.0.41 DB-31 (DB-9): a petty request for a drop carries the reason `drop` → "Cash to safe"
+  if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'drop') return t('alert.petty_cash.reason.drop');
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
@@ -175,6 +179,21 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   return note === null || note === '' ? words : fill(t('audit.reason.with_note'), { reason: words, note });
 }
 
+/** ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): the percent of a request card, one decimal at most ("4.3", "10"). */
+export function percentText(percent_bp: number): string {
+  return String(Math.round(percent_bp / 10) / 10);
+}
+
+/**
+ * ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): "Rs 286 off Rs 6,624 (4.3%)" when the card carries both `amount` and `total`
+ * (05's discount card); null otherwise. `percent_bp` absent → computed from the two.
+ */
+export function discountOfTotalText(details: Pick<AlertDetails, 'amount' | 'total' | 'percent_bp'> | null | undefined): string | null {
+  if (details?.amount === undefined || details.total === undefined) return null;
+  const bp = details.percent_bp ?? (details.total > 0 ? Math.round((details.amount * 10_000) / details.total) : 0);
+  return fill(t('alert.details.discount_of_total'), { amount: shownRupees(details.amount), total: shownRupees(details.total), percent: percentText(bp) });
+}
+
 /** §3.12 card only: "Chicken Karahi — Full ×1 · Rs 2,200 · “Customer changed mind”". */
 export function detailsText(details: AlertDetails | null | undefined, card?: { kind_label_key: string } | null): string | null {
   if (details === null || details === undefined) return null;
@@ -182,7 +201,9 @@ export function detailsText(details: AlertDetails | null | undefined, card?: { k
   // 03a §3.8 slip_warning (AD-37 (3)): "≈ N min late", against the engine target
   if (details.minutes_late !== undefined) parts.push(fill(t('alerts.minutes_late'), { n: String(details.minutes_late) }));
   if (details.item !== undefined) parts.push(details.quantity !== undefined ? `${details.item} ×${details.quantity}` : details.item);
-  if (details.amount !== undefined) parts.push(fill(t('alerts.amount'), { amount: shownRupees(details.amount) }));
+  const ofTotal = discountOfTotalText(details); // ⚠️ 01d v1.3.13 DN-4: the discount card's one line
+  if (ofTotal !== null) parts.push(ofTotal);
+  else if (details.amount !== undefined) parts.push(fill(t('alerts.amount'), { amount: shownRupees(details.amount) }));
   const reason = reasonText(details.reason, card);
   if (reason !== null) parts.push(`“${reason}”`);
   return parts.length === 0 ? null : parts.join(' · ');

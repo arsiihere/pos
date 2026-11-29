@@ -33,7 +33,7 @@ import { registerOrdersProjection } from '../orders/index.js';
 import { registerKdsProjections } from '../kds/index.js';
 import { registerPrintProjections } from '../print/index.js';
 import { registerAuditProjections } from '../audit/index.js';
-import { registerBillingProjections, startBillingWorkers } from '../billing/index.js';
+import { closeRetiredServiceChargeRequests, registerBillingProjections, startBillingWorkers } from '../billing/index.js';
 import { startPrintWorker } from '../print/boot.js';
 import { registerTablesProjection } from '../tables/index.js';
 import { publisherFor } from '../ws/server.js';
@@ -254,6 +254,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     const stopPrint = startPrintWorker(deps, app.log);
     // 05 §3.15, 00 row H-3 (P0.18, G-21): the billing workers start after listen, beside the print worker; the
     // fiscal worker runs only once 29b has registered its seams (startBillingWorkers starts nothing until then).
+    // ⚠️ 05 v1.0.41 DB-6: the retired `remove_service_charge` requests close `obsolete` at hub start (1 read + 01d)
+    closeRetiredServiceChargeRequests(deps.writer, deps.clock.branchNow());
     const stopBilling = startBillingWorkers(deps, app.log);
     beat.stop = () => {
       stopConfirm();

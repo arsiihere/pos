@@ -131,3 +131,58 @@ export async function selectSnapshotBilling(
   );
   return rows[0];
 }
+
+// ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: the static QR images (payment_mode_qr_images, cloud migration 0025).
+
+export interface StoredQrImage {
+  mode_id: string;
+  sha256: string;
+  content_type: 'image/png' | 'image/jpeg' | 'image/webp';
+  data: Buffer;
+}
+
+/** One mode's image, or undefined. 1 statement. */
+export async function selectQrImage(db: TenantSql, branchId: string, modeId: string): Promise<StoredQrImage | undefined> {
+  const rows = await db.query<StoredQrImage>(
+    `SELECT mode_id, sha256, content_type, data FROM payment_mode_qr_images WHERE tenant_id = $1 AND branch_id = $2 AND mode_id = $3`,
+    [branchId, modeId],
+  );
+  return rows[0];
+}
+
+/** Insert or replace a mode's image. 1 statement. */
+export async function upsertQrImage(
+  db: TenantSql,
+  branchId: string,
+  image: { mode_id: string; sha256: string; content_type: string; data: Buffer },
+  now: number,
+): Promise<void> {
+  await db.query(
+    `INSERT INTO payment_mode_qr_images (tenant_id, branch_id, mode_id, sha256, content_type, data, updated_at)
+     SELECT tenant_id, branch_id, $3, $4, $5, $6, $7 FROM branches WHERE tenant_id = $1 AND branch_id = $2
+     ON CONFLICT (branch_id, mode_id)
+     DO UPDATE SET sha256 = EXCLUDED.sha256, content_type = EXCLUDED.content_type, data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+    [branchId, image.mode_id, image.sha256, image.content_type, image.data, now],
+  );
+}
+
+/** Remove a mode's image; true when there was one. 1 statement. */
+export async function deleteQrImage(db: TenantSql, branchId: string, modeId: string): Promise<boolean> {
+  const rows = await db.query<{ mode_id: string }>(
+    `DELETE FROM payment_mode_qr_images WHERE tenant_id = $1 AND branch_id = $2 AND mode_id = $3 RETURNING mode_id`,
+    [branchId, modeId],
+  );
+  return rows.length > 0;
+}
+
+/** Every image of the branch, bytes as base64 (no line breaks), for the snapshot. 1 statement. */
+export async function selectSnapshotQrImages(
+  db: TenantSql,
+  branchId: string,
+): Promise<Array<{ mode_id: string; sha256: string; content_type: 'image/png' | 'image/jpeg' | 'image/webp'; data_base64: string }>> {
+  return db.query(
+    `SELECT mode_id, sha256, content_type, translate(encode(data, 'base64'), chr(10), '') AS data_base64
+       FROM payment_mode_qr_images WHERE tenant_id = $1 AND branch_id = $2 ORDER BY mode_id COLLATE "C"`,
+    [branchId],
+  );
+}

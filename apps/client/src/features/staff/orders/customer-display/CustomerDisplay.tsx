@@ -4,7 +4,8 @@ import { ur } from '../../../../i18n/ur';
 import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import { MONEY_DIR, money } from '../money';
-import { DISPLAY_HELLO, idleDisplay, openDisplayChannel, readDisplayMessage } from './channel';
+import { readDeviceKey } from '../../../../api/hub-admin';
+import { DISPLAY_HELLO, idleDisplay, openDisplayChannel, readDisplayMessage, type AnyDisplayMessage } from './channel';
 import { monogram } from '../sheets/TkSheetParts';
 
 function Bilingual({ label }: { label: MessageKey }) {
@@ -23,12 +24,44 @@ function Amount({ minor, className = '' }: { minor: number | null; className?: s
   return <bdi className={className} dir={MONEY_DIR}>{minor === null ? '—' : money(minor)}</bdi>;
 }
 
+/**
+ * ⚠️ 05a v1.0.10 CD-1 / CD-2: the QR image of a `pay_qr` message, fetched with this device's token (the route serves any
+ * device of the branch) and shown from a blob URL; null until it loads (or when it cannot).
+ */
+function useQrImage(url: string | null): string | null {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    setSrc(null);
+    if (url === null || typeof fetch !== 'function' || typeof URL.createObjectURL !== 'function') return;
+    let gone = false;
+    let made: string | null = null;
+    void (async () => {
+      try {
+        const token = await readDeviceKey('token');
+        const res = await fetch(url, { headers: token === null ? {} : { Authorization: `Bearer ${token}` } });
+        if (!res.ok || gone) return;
+        made = URL.createObjectURL(await res.blob());
+        if (gone) URL.revokeObjectURL(made);
+        else setSrc(made);
+      } catch {
+        // no image: the method name and the amount still show
+      }
+    })();
+    return () => {
+      gone = true;
+      if (made !== null) URL.revokeObjectURL(made);
+    };
+  }, [url]);
+  return src;
+}
+
 export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) {
   // Both values are already in the staff HTML. Opening the display does not start a staff session.
   const [offset] = useState(() => utcOffsetMs ??
     (Number(document.querySelector<HTMLMetaElement>('meta[name="pos-hub-utc-offset-ms"]')?.content) || 0));
   const [branch] = useState(() => document.querySelector<HTMLMetaElement>('meta[name="pos-branch-name"]')?.content ?? '');
-  const [message, setMessage] = useState(() => idleDisplay('en'));
+  const [message, setMessage] = useState<AnyDisplayMessage>(() => idleDisplay('en'));
+  const qrSrc = useQrImage(message.kind === 'pay_qr' ? message.qr_url : null);
 
   useEffect(() => {
     const channel = openDisplayChannel();
@@ -64,6 +97,13 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
           {branch !== '' && <span className="cd-mark" aria-label={branch}>{monogram(branch)}</span>}
         </header>
         {message.kind === 'idle' && <h1 className="cd-big"><Bilingual label="cd.welcome" /></h1>}
+        {message.kind === 'pay_qr' && (
+          <div className="cd-qr">
+            <div className="cd-label"><Bilingual label="cd.pay_qr" /> · <bdi>{message.mode_name}</bdi></div>
+            {qrSrc !== null && <img className="cd-qr-img" src={qrSrc} alt={message.mode_name} />}
+            <Amount minor={message.amount_minor} className="cd-big" />
+          </div>
+        )}
         {message.kind === 'cart' && (
           <>
             <div className="cd-label"><Bilingual label="cd.total" /></div>

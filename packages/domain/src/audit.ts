@@ -131,6 +131,8 @@ export const AUDIT_ACTIONS = [
   'discount_removed',
   'service_charge_removed',
   'service_charge_applied',
+  // ⚠️ 05 v1.0.41 DB-6: the one-tap SetServiceCharge (on / off)
+  'service_charge',
   'payment_added',
   'payment_removed',
   'buyer_id_waived',
@@ -161,6 +163,11 @@ export const AUDIT_ACTIONS = [
   'unpaid_handover_requested',
   'unpaid_handover_answered',
   'unpaid_handover_approved',
+  // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD): To verify answers and card settlements, mapped by billing
+  'payment_verified',
+  'card_settlement_recorded',
+  // ⚠️ 05 v1.0.41 DB-12: a return from a closed bill (ItemsReturned, through billing's registerAuditAction)
+  'bill_items_returned',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
