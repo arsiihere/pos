@@ -236,3 +236,11 @@ Spec fold (lead, same date): 01b v1.17 = v1.16 + v1.15 QA-R4; 01d v1.3.13 = v1.3
 
 1. A waiting void does not lower the total (DB-41): the open-bills row and the bill are the same number while a void waits. The order is **void requested → approved → money paid back → close** (`AddPayment` `out` writes `BillClosedEmpty`, no request `alert_id`). This **supersedes 05 H7-3 (v0.6.1) and test #44k's old "natural order"** (pay back before the approval).
 2. The merged-table identifier keeps the spaces, "T4 + T5" (DB-40): it matches the slips (03c SL-8 "TABLE 4 + 5") and the kitchen bar.
+
+**DESK QA round 1 — lead + owner rulings (2026-11-29; 05 v1.0.47, 01d v1.3.15 DN-8; lane `lane-05/desk-qa1-fix`; report `docs/reviews/05-desk-qa1.md`):**
+
+- **R-Q1.** Every payment method's total is rounded to whole rupees with the bill's frozen rounding rule, like cash. No paisa in any total, any due, the card / wallet amount sent, the settlement or the report. (F2, F53, F11)
+- **R-Q2.** Service charge: adding it stays one tap. REMOVING it after the check bill was printed needs a manager (the `remove_service_charge` request comes back for that case only). (F15)
+- **R-Q3.** A wallet reference can't repeat for the same mode on the same business day: `409 PAYMENT_REFERENCE_DUPLICATE`. (F26)
+- **R-Q4.** "Not received" asks to confirm with a reason, writes a money-trail row, and the bill goes back to To pay; the wallet amount leaves every total. (F27, F28, F33, F48)
+- **R-Q5.** Nobody approves a request where they are the requester OR the recipient (advance, settle, any money to a person). Hub-enforced, 01d (v1.3.15 DN-8). (F30)
