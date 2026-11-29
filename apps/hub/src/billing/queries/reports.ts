@@ -14,7 +14,8 @@
 //   6 carried forward (live payments on open splits now), brought forward (the last earlier Z's carried forward: nothing
 //     moves money between a close and the next open) and the carried orders of the day and of the previous day;
 //   7–9 open bills (X only): §6.2's openBills, branch-wide (⚠️ 05 v1.0.40 DG-12, B10: one source with the Cash desk);
-//   10 the staff names of every staff id in the report, from `staff_names` (X only; H16-5: names at render only).
+//   10 ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement (desk-money.ts deskReport);
+//   11 the staff names of every staff id in the report, from `staff_names` (X only; H16-5: names at render only).
 // The Z build (`loadReportInput` with kind 'z', task 25's appender, §6.25 ≤ 6) runs statements 1–6 only.
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
@@ -29,6 +30,7 @@ import { tableLabel } from '../../kds/details.js';
 import type { DocumentJobState } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
+import { deskReport } from './desk-money.js';
 import { openBills } from './open-bills.js';
 
 type Warn = (w: ReportWarning) => void;
@@ -428,6 +430,7 @@ export function reportStaffIds(r: ReportDocInput): string[] {
     add(e.approver_staff_id);
   }
   for (const x of [...r.open_advances, ...r.shifts, ...r.pending_signoffs, ...r.takings_by_taker, ...r.brought_forward, ...r.carried_forward]) add(x.staff_id);
+  for (const u of r.unverified?.entries ?? []) add(u.taken_by_staff_id); // ⚠️ 05 v1.0.41 DB-4
   for (const v of r.variance_signoffs) {
     add(v.staff_id);
     add(v.approver_staff_id);
@@ -472,14 +475,16 @@ function requireViewReports(directory: StaffDirectory, staffId: string | null): 
   if (grant !== 'allowed' && grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'view-reports', grant });
 }
 
-/** §6.26 X: the open day through `buildReport`. 10 statements (⚠️ 05 v1.0.40 DG-12: was 8); 0 when refused. */
+/** §6.26 X: the open day through `buildReport`. 11 statements (⚠️ 05 v1.0.41 DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused. */
 export function xReport(ctx: QueryCtx, warn?: Warn): XReportView {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null || ctx.branchConfig === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const input = loadReportInput(ctx.db, ctx.branchConfig, { kind: 'x', z_no: null, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.now }); // 1–9
-  const report = buildReport(input, warn === undefined ? undefined : { warn });
-  return { report, staff_names: staffNamesOf(ctx.db, reportStaffIds(report)) }; // 10
+  // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement (1 statement)
+  const desk = deskReport(ctx.db, ctx.branchConfig, { day: day.business_date, opened_at: day.opened_at }); // 10
+  const report: ReportDocInput = { ...buildReport(input, warn === undefined ? undefined : { warn }), ...desk };
+  return { report, staff_names: staffNamesOf(ctx.db, reportStaffIds(report)) }; // 11
 }
 
 export const XReportQuery = z.object({}).strict();

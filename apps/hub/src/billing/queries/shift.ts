@@ -7,8 +7,8 @@
 // taker, read from `bill_payments` inside the takings statement); digital takings are shown (checked against the terminal, story 7 AC5); a handover row
 // shows the expected of its own count only. After the count, expected = the count's (counted − variance).
 // A removed payment leaves an all-zero takings row (task 8's fold): skipped.
-// Statements: 4, fixed whatever the number of payments, petty rows or handovers — the shift (1), its takings (1), its
-// petty rows with `bill_texts.paid_to` (1), its handovers (1). Names from the directory and the settings (in memory).
+// Statements: 5, fixed whatever the number of payments, petty rows or handovers — the shift (1), its takings (1), its
+// petty rows with `bill_texts.paid_to` (1), its handovers (1), ⚠️ 05 v1.0.41 DB-4 / DB-20 its unverified count (1). Names from the directory and the settings (in memory).
 import { DomainError } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
+import { unverifiedOfShift } from './desk-money.js';
 
 export const ShiftQuery = z.object({ shift_id: z.string().min(1).optional() }).strict();
 
@@ -67,6 +68,8 @@ export interface ShiftView {
   counted_minor: number | null;
   expected_minor: number | null;
   variance_minor: number | null;
+  /** ⚠️ 05 v1.0.41 DB-4 / DB-20: this shift's live unverified + flagged static QR payments (shown, not a blocker) */
+  unverified: { count: number; amount_minor: number };
 }
 
 interface ShiftRow {
@@ -147,6 +150,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
   const takingRows = db.prepare(TAKINGS).all(shift.shift_id) as TakingRow[]; // 2
   const pettyRows = db.prepare(PETTY).all(shift.shift_id) as PettyRow[]; // 3
   const handoverRows = db.prepare(HANDOVERS).all(shift.shift_id) as Array<{ at: number; counted_minor: number; expected_minor: number; variance_minor: number; by_staff_id: string }>; // 4
+  const unverified = unverifiedOfShift(db, shift.shift_id); // 5 (⚠️ 05 v1.0.41 DB-4, DB-20)
 
   const counted = shift.counted_at !== null;
   const settings = c.config === null ? null : hubBilling(c.config).settings;
@@ -212,6 +216,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     counted_minor: counted ? shift.counted_minor : null,
     expected_minor: counted && shift.counted_minor !== null && shift.variance_minor !== null ? shift.counted_minor - shift.variance_minor : null,
     variance_minor: counted ? shift.variance_minor : null,
+    unverified,
   };
 }
 

@@ -399,6 +399,31 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
       device_id: str(e.payload, 'device_id'),
     },
   }),
+
+  // ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD): the manager's To verify answer; ids only (never the reference)
+  PaymentVerified: (e) => ({
+    action: 'payment_verified',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    outcome: str(e.payload, 'outcome'),
+    detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id') },
+  }),
+
+  // ⚠️ 05 v1.0.41 DB-5: a card machine's day; subject the day (the hub stream), amounts and the machine id only
+  CardSettlementRecorded: (e) => ({
+    action: 'card_settlement_recorded',
+    ...day(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    amount_minor: num(e.payload, 'machine_total_minor'),
+    detail: {
+      business_date: str(e.payload, 'business_date'),
+      machine_id: str(e.payload, 'machine_id'),
+      pos_total_minor: num(e.payload, 'pos_total_minor'),
+      machine_total_minor: num(e.payload, 'machine_total_minor'),
+      difference_minor: num(e.payload, 'difference_minor'),
+      note_id: str(e.payload, 'note_id'),
+    },
+  }),
 };
 
 for (const [event_type, map] of Object.entries(MAPS)) registerAuditAction(event_type, map);

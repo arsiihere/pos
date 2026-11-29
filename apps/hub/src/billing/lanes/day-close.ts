@@ -12,7 +12,8 @@
 // 01a then appends 03a's releases and BusinessDayClosed.
 // Statements (01d's closeMany / raiseMany excluded: their own bound): the guard ≤ 5 (⚠️ v1.0.37; it stops at its first hit); the
 // appender 8 — open requests (1, `alerts.listOpen`), Z number (1), buildReport's facts through 26b's loadReportInput
-// (6, its Z statements 1–6). Bound ≤ 13 (v1.0.37; v1.0.18 was 11): 5 + 8 = 13.
+// (6, its Z statements 1–6); ⚠️ 05 v1.0.41 DB-4 / DB-5: + 1 (the Z's unverified and card settlement) = 9.
+// Bound ≤ 14 (v1.0.41; v1.0.37 was 13; v1.0.18 was 11): 5 + 9 = 14.
 import { buildReport, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
@@ -27,6 +28,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { voidIdentifier } from '../../voids/identifier.js';
 import { BILL_REQUEST_KINDS, HAND_OVER_UNPAID_KIND } from '../kinds/values.js';
 import { keyBalances, seatingBalances } from '../queries/key-balances.js';
+import { deskReport } from '../queries/desk-money.js';
 import { loadReportInput } from '../queries/reports.js';
 
 /** §3.13: at most this many rows listed per reason; `count` is all of them. */
@@ -235,7 +237,7 @@ const Z_NO = `SELECT COALESCE(MAX(z_no), 0) + 1 FROM z_reports`;
 
 /**
  * §6.25 05 appender (row A-4): `AlertClosed` (obsolete, `day_closed`) for the open 05 and 02b comp / hand_over_unpaid requests, then
- * `ZReportIssued`. buildReport's warnings (R-84 (2)) are logged with ids only and never block. 8 statements.
+ * `ZReportIssued`. buildReport's warnings (R-84 (2)) are logged with ids only and never block. 9 statements (⚠️ 05 v1.0.41 DB-4, DB-5: + 1).
  */
 export const billingDayCloseAppender: DayCloseAppender = (ctx: CommandCtx): EventDraft[] => {
   const open = alerts.listOpen(ctx.tx.db, {}).filter((a) => CLOSED_AT_DAY_CLOSE.has(a.kind)); // 1
@@ -252,10 +254,14 @@ export const billingDayCloseAppender: DayCloseAppender = (ctx: CommandCtx): Even
   const z_no = ctx.tx.db.prepare(Z_NO).pluck().get() as number; // 2
   // 26b's loader, in this transaction: its Z statements 1–6 (§6.25 buildReport ≤ 6)
   const input = loadReportInput(ctx.tx.db, config, { kind: 'z', z_no, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.clock.branchNow() }); // 3–8
-  const report = buildReport(input, {
-    // R-84 (2): ids only (the reopen and the missing credit), never an amount or a name
-    warn: (w) => warnLog?.({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'z report: reopen credit missing'),
-  });
+  const report = {
+    ...buildReport(input, {
+      // R-84 (2): ids only (the reopen and the missing credit), never an amount or a name
+      warn: (w) => warnLog?.({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'z report: reopen credit missing'),
+    }),
+    // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement, frozen at the close (1)
+    ...deskReport(ctx.tx.db, config, { day: day.business_date, opened_at: day.opened_at }), // 9
+  };
   const payload = ZReportIssuedPayload.parse({ business_date: day.business_date, z_no, report });
   const issued = draftOf(ZReportIssued, {
     stream_type: 'hub',

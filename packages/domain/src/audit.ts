@@ -161,6 +161,9 @@ export const AUDIT_ACTIONS = [
   'unpaid_handover_requested',
   'unpaid_handover_answered',
   'unpaid_handover_approved',
+  // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD): To verify answers and card settlements, mapped by billing
+  'payment_verified',
+  'card_settlement_recorded',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

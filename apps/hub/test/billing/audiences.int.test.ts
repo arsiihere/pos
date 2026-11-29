@@ -117,9 +117,10 @@ describe('[05 §6.30, #91b] startup wiring check', () => {
       readdirSync(`${ROOT}${dir}`)
         .filter((f) => /^[A-Z]\w+\.v1\.ts$/.test(f))
         .map((f) => f.replace('.v1.ts', ''));
-    const expected = [...files('bill'), ...files('shift'), 'OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted'];
+    // ⚠️ 05 v1.0.41 DB-23: + PaymentVerified (bill folder) and the hub event CardSettlementRecorded
+    const expected = [...files('bill'), ...files('shift'), 'OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded'];
     expect([...FIVE_EVENT_TYPES].sort()).toEqual(expected.sort());
-    expect(FIVE_EVENT_TYPES).toHaveLength(32);
+    expect(FIVE_EVENT_TYPES).toHaveLength(34);
     // each audience list holds exactly its stream's event folder (a moved event never gets the wrong audience)
     expect([...BILL_STREAM].sort()).toEqual(files('bill').sort());
     expect([...SHIFT_STREAM].sort()).toEqual(files('shift').sort());
