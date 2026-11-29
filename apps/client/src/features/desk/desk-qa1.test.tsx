@@ -317,3 +317,60 @@ describe('[05 v1.0.47 QA-27, F35] with focus in a text input keys type into it; 
     expect($('.tk-sheet')).not.toBeNull();
   });
 });
+
+describe('[05 v1.0.47 QA-26, F34] "Part cash, part card" opens the mixed-pay panel: an amount for the first method, the rest by the second', () => {
+  const padType = async (digits: string) => {
+    for (const d of digits) {
+      m.click($$('.dk-mixed .dk-pad button').find((b) => b.textContent === d));
+      await flush(2);
+    }
+  };
+
+  it('T7 (cash 6,624 · card 5,996): Rs 4,000 cash first, then the rest by card; the bill closes on the second', async () => {
+    const data = await desk();
+    await open('T7');
+    m.click(m.button('Part cash, part card'));
+    await flush(4);
+    expect($('.dk-mixed')).not.toBeNull();
+    expect($('.dk-mixed [data-first] .is-sel')!.textContent).toBe('Cash');
+    expect($('.dk-mixed [data-then] .is-sel')!.textContent).toBe('Card');
+    expect($('.dk-mixed [data-next]')!.getAttribute('aria-disabled')).toBe('true');
+    await padType('4000');
+    expect($('.dk-mixed .dk-due .money')!.textContent).toBe('Rs 4,000');
+    expect($('.dk-mixed [data-next]')!.textContent).toBe('Take Rs 4,000 by cash first');
+    m.click($('.dk-mixed [data-next]'));
+    await flush(6);
+    // the first part: the cash panel at Rs 4,000
+    expect($('.dk-method.is-sel')!.textContent).toContain('Cash');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 4,000');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    expect($('.dk-paid')!.textContent).toContain('Paid Rs 4,000 · then the rest by card');
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'StartCardPayment']);
+    expect(adds(data)[0]).toMatchObject({ mode_id: 'cash', amount_minor: 400_000, expected_due_minor: 662_400, tendered_minor: 400_000 });
+    // the rest by card: the card panel at the hub's card due of what is left
+    expect($('.dk-method.is-sel')!.textContent).toContain('Card');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 1,996');
+    for (const k of 'QA1234') await press(k);
+    await press('Enter');
+    await flush(12);
+    expect(adds(data)[1]).toMatchObject({ mode_id: 'card', amount_minor: 199_600 });
+    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'StartCardPayment', 'AddPayment', 'CloseSplit']);
+    expect($('.dk-done')).not.toBeNull();
+  });
+
+  it('an amount not under the first method’s due cannot go on (that is not a part)', async () => {
+    await desk();
+    await open('T7');
+    m.click(m.button('Part cash, part card'));
+    await flush(4);
+    await padType('6624');
+    expect($('.dk-mixed [data-next]')!.getAttribute('aria-disabled')).toBe('true');
+    m.click(m.button('Back'));
+    await flush(4);
+    expect($('.dk-mixed')).toBeNull();
+    expect($('.dk-q')!.textContent).toBe('How are they paying?');
+  });
+});

@@ -4739,6 +4739,13 @@ export const en = {
   'billing.desk.card_charged_p_anon': 'This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else.',
   'billing.desk.card_charged_yes': 'Yes, it was charged',
   'billing.desk.card_charged_no': 'No, not charged',
+  'billing.desk.mixed_first': 'First, this part by',
+  'billing.desk.mixed_amount': 'Amount of this part',
+  'billing.desk.mixed_of': 'of {amount} by {method}',
+  'billing.desk.mixed_then': 'Then the rest by',
+  'billing.desk.mixed_rest': 'The rest is worked out at its own tax once this part is in.',
+  'billing.desk.mixed_next': 'Take {amount} by {method} first',
+  'billing.desk.mixed_part_paid': 'Paid {amount} · then the rest by {method}',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',

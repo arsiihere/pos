@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { dt, DtText, type DeskKey } from './i18n';
+import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Rs } from './parts';
 import { breakdown, majorOf, minorOf, quickNotes, roundChange } from './format';
 import { pct } from './BillCol';
@@ -106,7 +106,7 @@ export function PayShell({ body, foot }: { body: ReactNode; foot: ReactNode }) {
   );
 }
 
-export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop }: { totals: MethodTotals; disabled: boolean; why: DeskKey | null; whyDanger?: boolean; onPick: (m: DeskMethod) => void; top?: ReactNode; footTop?: ReactNode }) {
+export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop, onMixed }: { totals: MethodTotals; disabled: boolean; why: DeskKey | null; whyDanger?: boolean; onPick: (m: DeskMethod) => void; top?: ReactNode; footTop?: ReactNode; onMixed?: () => void }) {
   return (
     <PayShell
       body={
@@ -118,7 +118,7 @@ export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop
             <Ico n="info" cls="ico ico--sm" />
             {dt('pay.say')}
           </div>
-          <button type="button" className="tk-btn tk-btn--quiet dk-x-start" {...off(disabled)}>
+          <button type="button" className="tk-btn tk-btn--quiet dk-x-start" {...off(disabled || onMixed === undefined)} onClick={() => !disabled && onMixed?.()}>
             <Ico n="split" />
             {dt('pay.mixed')}
           </button>
@@ -132,6 +132,89 @@ export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop
         </>
       }
     />
+  );
+}
+
+/** ⚠️ 05 v1.0.47 QA-26 (F34, frame MixedPay): part one way, the rest another — the first method and its amount, then
+ *  the method of the rest. The amount is taken first (AddPayment of that part, the bill stays open), then the second
+ *  method's panel pays what the hub says is left. */
+export interface MixedProps {
+  totals: MethodTotals;
+  first: DeskMethod;
+  then: DeskMethod;
+  /** minor; null = nothing typed */
+  amount: number | null;
+  onFirst: (m: DeskMethod) => void;
+  onThen: (m: DeskMethod) => void;
+  onPad: (k: string) => void;
+  onBack: () => void;
+  onNext: () => void;
+}
+
+export function PayMixed(p: MixedProps) {
+  const items: DeskMethod[] = p.totals.qr === null ? ['cash', 'card'] : ['cash', 'card', 'qr'];
+  const dueOf = (m: DeskMethod) => (m === 'qr' ? (p.totals.qr?.due ?? null) : p.totals[m].due);
+  const firstDue = dueOf(p.first);
+  const ok = p.amount !== null && p.amount > 0 && firstDue !== null && p.amount < firstDue;
+  const name = (m: DeskMethod) => dt(METHOD[m].lab);
+  const chips = (sel: DeskMethod, on: (m: DeskMethod) => void, skip: DeskMethod | null) => (
+    <div className={`dk-reasons${items.length - (skip === null ? 0 : 1) === 2 ? ' dk-reasons--2' : ''}`}>
+      {items
+        .filter((m) => m !== skip)
+        .map((m) => (
+          <button key={m} type="button" className={m === sel ? 'is-sel' : ''} aria-pressed={m === sel} {...off(dueOf(m) === null)} onClick={() => dueOf(m) !== null && on(m)}>
+            {name(m)}
+          </button>
+        ))}
+    </div>
+  );
+  return (
+    <section className="dk-pay dk-mixed">
+      <div className="dk-pay__b">
+        <h2 className="dk-q">{dt('pay.mixed')}</h2>
+        <div className="dk-fld" data-first>
+          <label>{t('billing.desk.mixed_first')}</label>
+          {chips(p.first, p.onFirst, null)}
+        </div>
+        <div className="dk-due">
+          <span>
+            {t('billing.desk.mixed_amount')}
+            {firstDue !== null && (
+              <small>
+                <TText k="billing.desk.mixed_of" v={{ amount: <Rs m={firstDue} />, method: name(p.first) }} />
+              </small>
+            )}
+          </span>
+          {p.amount === null ? (
+            <span className="money dk-x-faint" dir="ltr">
+              Rs 0
+            </span>
+          ) : (
+            <Money m={p.amount} />
+          )}
+        </div>
+        <div className="dk-fld" data-then>
+          <label>{t('billing.desk.mixed_then')}</label>
+          {chips(p.then, p.onThen, p.first)}
+        </div>
+        <div className="tk-hint">
+          <Ico n="info" cls="ico ico--sm" />
+          {t('billing.desk.mixed_rest')}
+        </div>
+        <Pad onKey={p.onPad} />
+      </div>
+      <div className="dk-pay__f">
+        <div className="row">
+          <button type="button" className="tk-btn tk-btn--lg" onClick={p.onBack}>
+            <Ico n="back" cls="ico flip" />
+            {dt('common.back')}
+          </button>
+          <button type="button" className="tk-btn tk-btn--xl tk-btn--ok grow" {...off(!ok)} onClick={() => ok && p.onNext()} data-next>
+            <TText k="billing.desk.mixed_next" v={{ amount: <Rs m={p.amount ?? 0} />, method: name(p.first).toLowerCase() }} />
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 

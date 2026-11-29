@@ -2266,6 +2266,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.card_charged_p_anon': 'یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
   'billing.desk.card_charged_yes': 'ہاں، پیسے کٹ گئے',
   'billing.desk.card_charged_no': 'نہیں، نہیں کٹے',
+  'billing.desk.mixed_first': 'پہلے یہ حصہ',
+  'billing.desk.mixed_amount': 'اس حصے کی رقم',
+  'billing.desk.mixed_of': '{method} سے {amount} میں سے',
+  'billing.desk.mixed_then': 'پھر باقی',
+  'billing.desk.mixed_rest': 'یہ حصہ آنے کے بعد باقی رقم اپنے ٹیکس پر بنے گی۔',
+  'billing.desk.mixed_next': 'پہلے {amount} {method} سے لیں',
+  'billing.desk.mixed_part_paid': '{amount} ادا · پھر باقی {method} سے',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',

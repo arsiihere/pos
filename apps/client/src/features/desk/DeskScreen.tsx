@@ -7,7 +7,7 @@ import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, Rail, rowKey, shownId, type RailSeg } from './Rail';
 import { BillCol, IdleCol } from './BillCol';
-import { OpenShiftCard, PayCard, PayCash, PayDone, PayPick, PayQr, type MethodTotals, type ReceiptState } from './PayCol';
+import { OpenShiftCard, PayCard, PayCash, PayDone, PayMixed, PayPick, PayQr, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
@@ -153,6 +153,10 @@ export function DeskScreen(p: DeskScreenProps) {
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  // ⚠️ 05 v1.0.47 QA-26 (F34): the mixed-pay panel (first method, its amount, the method of the rest), and the part
+  // being taken now (the first method's panel pays `amount`, then the second method's panel is current)
+  const [mixed, setMixed] = useState<{ first: DeskMethod; then: DeskMethod; amount: number | null } | null>(null);
+  const [part, setPart] = useState<{ amount: number; then: DeskMethod } | null>(null);
   const [lane, setLane] = useState<{ key: string; identifier: string; since: number } | null>(null);
   const laneRef = useRef(lane);
   laneRef.current = lane;
@@ -272,6 +276,8 @@ export function DeskScreen(p: DeskScreenProps) {
     setBlockPaid(false);
     setHeadChip(null);
     setDialog(null);
+    setMixed(null);
+    setPart(null);
   };
   const openBill = useCallback(
     async (ref: BillRef, key: string) => {
@@ -348,7 +354,9 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!cardStarted.current.delete(key)) return;
     void data.cancelCardPayment({ bill_ref: refNow(b) });
   };
-  const due = bill === null || methodMode === null ? 0 : (dueAt(bill, methodMode) ?? 0);
+  const fullDue = bill === null || methodMode === null ? 0 : (dueAt(bill, methodMode) ?? 0);
+  // QA-26: while a part of a mixed payment is taken, the method's panel takes that part (held to the full due)
+  const due = part !== null && part.amount < fullDue ? part.amount : fullDue;
   const rates = [...new Set(modes.map((m) => m.tax_rate_bp).filter((x): x is number => x !== null))].sort((a, b) => b - a);
   const block = bill?.blocks[0]?.reason ?? null;
   const whyKey: DeskKey | null = offline
@@ -385,6 +393,9 @@ export function DeskScreen(p: DeskScreenProps) {
       if (wm) data.showPayQr({ bill_ref: refNow(bill), mode_id: wm.mode_id, amount_minor: dueAt(bill, wm) ?? 0 });
     } else data.showPayQr(null);
   };
+
+  const pickMethodRef = useRef(pickMethod);
+  pickMethodRef.current = pickMethod;
 
   // ---- lane U2: the flows (split, discount, more, …)
   const actOn = (a: 'split' | 'discount' | 'more') => {
@@ -460,12 +471,16 @@ export function DeskScreen(p: DeskScreenProps) {
       />
     ) : undefined;
   const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
+  // QA-26: the first part of a mixed payment says what comes next
+  const partPaid =
+    part !== null && due < fullDue ? <TText k="billing.desk.mixed_part_paid" v={{ amount: <Rs m={due} />, method: dt(part.then === 'cash' ? 'pay.cash' : part.then === 'card' ? 'pay.card' : 'pay.qr').toLowerCase() }} /> : undefined;
   const splitPaid =
-    split && personNo !== null ? (
+    partPaid ??
+    (split && personNo !== null ? (
       <>
         {dt('pay.paid')} · <DtText k="split.person" v={{ n: <Num>{personNo}</Num> }} />
       </>
-    ) : undefined;
+    ) : undefined);
 
   // ---- lane U2: Paid today (DB-11), reopen, return (DB-12)
   const refreshPaid = useCallback(async () => {
@@ -773,7 +788,7 @@ export function DeskScreen(p: DeskScreenProps) {
           mode_id: methodMode.mode_id,
           direction: 'in',
           amount_minor: due,
-          expected_due_minor: due,
+          expected_due_minor: fullDue,
           ...(method === 'cash' ? { tendered_minor: gave! } : {}),
           ...(method === 'card' ? { reference: code } : method === 'qr' ? { reference } : {}),
           ...(method === 'card' && machineId !== null ? { card_machine_id: machineId } : {}),
@@ -829,6 +844,27 @@ export function DeskScreen(p: DeskScreenProps) {
       return;
     }
     const changeDue = add === null ? 0 : add.data.change_due_minor;
+    if (part !== null && add !== null && due < fullDue) {
+      // QA-26: the first part is in; the bill stays open and the second method pays the rest (no close yet)
+      const then = part.then;
+      setSending(false);
+      resetPay();
+      data.showPayQr(null);
+      if (lane?.key === selKey) setLane(null);
+      if (changeDue > 0) {
+        setToast(
+          <>
+            <Ico n="cash" /> {dt('pay.change')} <Rs m={changeDue} />
+          </>,
+        );
+        setTimeout(() => setToast(null), 6000);
+      }
+      const r = await data.bill(ref);
+      if (r.ok) setBill(r.data);
+      void loadRows();
+      pickMethodRef.current(then);
+      return;
+    }
     if (method === 'card') cardStarted.current.delete(selKey ?? '');
     const close = await data.closeSplit({ bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor });
     setSending(false);
@@ -1148,7 +1184,46 @@ export function DeskScreen(p: DeskScreenProps) {
       />
     );
   } else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger onPick={pickMethod} />;
-  else if (method === null) payCol = <PayPick totals={totals} disabled={offline || shift === 'none' || p.dayOpen === false} why={offline ? 'pay.why.offline' : whyKey} whyDanger={offline} onPick={pickMethod} top={splitTop} footTop={splitFoot} />;
+  else if (mixed !== null && method === null)
+    payCol = (
+      <PayMixed
+        totals={totals}
+        first={mixed.first}
+        then={mixed.then}
+        amount={mixed.amount}
+        onFirst={(m) => setMixed((x) => (x === null ? x : { ...x, first: m, then: x.then === m ? (m === 'cash' ? 'card' : 'cash') : x.then }))}
+        onThen={(m) => setMixed((x) => (x === null ? x : { ...x, then: m }))}
+        onPad={(k) =>
+          setMixed((x) => {
+            if (x === null) return x;
+            const s0 = x.amount === null ? '' : String(majorOf(x.amount));
+            const s1 = k === '⌫' ? s0.slice(0, -1) : `${s0}${k === '00' ? '00' : k}`.replace(/^0+(?=\d)/, '').slice(0, 7);
+            return { ...x, amount: s1 === '' ? null : minorOf(Number(s1)) };
+          })
+        }
+        onBack={() => setMixed(null)}
+        onNext={() => {
+          const x = mixed;
+          if (x.amount === null) return;
+          setMixed(null);
+          pickMethod(x.first);
+          setPart({ amount: x.amount, then: x.then });
+        }}
+      />
+    );
+  else if (method === null)
+    payCol = (
+      <PayPick
+        totals={totals}
+        disabled={offline || shift === 'none' || p.dayOpen === false}
+        why={offline ? 'pay.why.offline' : whyKey}
+        whyDanger={offline}
+        onPick={pickMethod}
+        top={splitTop}
+        footTop={splitFoot}
+        {...(split || reopenedOpen ? {} : { onMixed: () => (resetPay(), setMixed({ first: 'cash', then: 'card', amount: null })) })}
+      />
+    );
   else if (method === 'cash')
     payCol = (
       <PayCash

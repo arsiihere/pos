@@ -226,3 +226,10 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.card_charged_p_anon` | This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else. | یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔ |
 | `billing.desk.card_charged_yes` | Yes, it was charged | ہاں، پیسے کٹ گئے |
 | `billing.desk.card_charged_no` | No, not charged | نہیں، نہیں کٹے |
+| `billing.desk.mixed_first` | First, this part by | پہلے یہ حصہ |
+| `billing.desk.mixed_amount` | Amount of this part | اس حصے کی رقم |
+| `billing.desk.mixed_of` | of {amount} by {method} | {method} سے {amount} میں سے |
+| `billing.desk.mixed_then` | Then the rest by | پھر باقی |
+| `billing.desk.mixed_rest` | The rest is worked out at its own tax once this part is in. | یہ حصہ آنے کے بعد باقی رقم اپنے ٹیکس پر بنے گی۔ |
+| `billing.desk.mixed_next` | Take {amount} by {method} first | پہلے {amount} {method} سے لیں |
+| `billing.desk.mixed_part_paid` | Paid {amount} · then the rest by {method} | {amount} ادا · پھر باقی {method} سے |
