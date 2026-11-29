@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent,
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { createPinPad, PIN_MIN, type AnswerOutcome, type PinPad } from '../../alerts/answer';
+import { discountOfTotalText } from '../../alerts/labels';
 import { pct } from '../BillCol';
 import { clockText, money } from '../format';
 import { dt, DtText } from '../i18n';
@@ -126,6 +127,10 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
         {r.note !== null && <div className="dk-kv dk-u4-small dk-u4-last">“{r.note}”</div>}
       </>
     );
+  const beforeOnly =
+    isDiscount(r) && r.after_minor === null && r.amount_minor !== null && r.total_minor !== null
+      ? discountOfTotalText({ amount: r.amount_minor, total: r.total_minor, ...(r.percent_bp !== null ? { percent_bp: r.percent_bp } : {}) })
+      : null;
   return (
     <>
       <CardHead r={r} clock={clock} />
@@ -140,12 +145,18 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           <DtText k="appr.bill_total" v={{ n: <Rs m={r.total_minor} />, m: <Rs m={r.after_minor} /> }} />
         </div>
       )}
+      {/* ⚠️ 05 v1.0.45 DU-38 (05 v1.0.41 DB-7): no after-discount total on the row — the bill before the discount and the % */}
+      {beforeOnly && (
+        <div className="dk-kv" data-disc-of="">
+          {beforeOnly}
+        </div>
+      )}
       {r.reason !== null && (
         <div className="dk-kv">
           {dt('appr.reason')}
           <b className="dk-u4-end">
             {r.reason}
-            {r.percent_bp !== null && ` · ${pct(r.percent_bp)}`}
+            {r.percent_bp !== null && beforeOnly === null && ` · ${pct(r.percent_bp)}`}
           </b>
         </div>
       )}
