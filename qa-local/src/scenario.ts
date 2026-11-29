@@ -168,6 +168,8 @@ async function main(): Promise<void> {
   for (const [label, tables, lines0, mode, machine] of paidPlan) {
     const lines = lines0.filter(([, q]) => q > 0);
     const b = tables !== null ? await dineIn(label, tables, lines, bilal) : label.startsWith('L') ? await key(label, lines, { plate: label }, sana) : await key(label, lines, { name: 'Walk-in' }, sana);
+    // 05-desk QA1 F24: a paid-today bill's food was made (its slips done), so 03a never sends "running late" for it
+    await ready(b).catch(() => undefined);
     await payAll(b, mode, { ...(machine === undefined ? {} : { machine }), reference: mode === 'card' ? `C${String(paidToday.length).padStart(5, '0')}` : `W${paidToday.length}00001` });
     b.state = `paid today (${mode}${machine === undefined ? '' : `, ${machine}`})`;
     paidToday.push(b);
@@ -199,6 +201,7 @@ async function main(): Promise<void> {
   const toVerify: Bill[] = [];
   for (const [label, lines, mode] of verify) {
     const b = await key(label, lines, { name: 'Wallet customer' }, sana);
+    await ready(b).catch(() => undefined); // F24: made before paid
     await payAll(b, mode, { reference: `TX${toVerify.length + 1}000${toVerify.length + 7}` });
     b.state = `paid by ${mode} — To verify`;
     toVerify.push(b);
