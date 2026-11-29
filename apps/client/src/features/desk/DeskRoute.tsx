@@ -26,6 +26,8 @@ import { dt } from './i18n';
 declare global {
   interface Window {
     __POS_DESK_FIXTURE__?: { scenario: FixtureScenario; now: number; open?: string; flows?: FlowsScenario };
+    /** PHASE 1 build shots only (lane U2): the manager's phone of the flows fixture — say yes, then a live bill frame */
+    __POS_DESK_FX__?: { approve(alert_id?: string): void };
   }
 }
 
@@ -48,9 +50,16 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
   const fxStart = useRef(Date.now());
   const now = useCallback(() => (fx === undefined ? shell.clock.nowMs() : fx.now + (Date.now() - fxStart.current)), [fx, shell.clock]);
   // lane U2: the flows (split, discount, paid today, reopen, return, petty, drawer, drop) on the same adapter
+  const fxLive = useRef(new Set<() => void>());
   const [data, flows]: [DeskData, FlowsData] = useMemo(() => {
     if (fx !== undefined) {
       const f = createFlowsFixture({ scenario: fx.scenario, now: fx.now, ...(fx.flows ? { flows: fx.flows } : {}) });
+      window.__POS_DESK_FX__ = {
+        approve: (id) => {
+          f.approve(id);
+          for (const cb of fxLive.current) cb();
+        },
+      };
       return [f, f];
     }
     const transport = shell.api as unknown as BillingTransport;
@@ -84,7 +93,17 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
   }, [shell.contextSlot, shiftSub]);
 
   const rush = useSyncExternalStore(shell.rush?.subscribe ?? noSubscribe, () => shell.rush?.get()?.on === true);
-  const subscribe = useMemo(() => subscribeBills(shell.live), [shell.live]);
+  const subscribe = useMemo(() => {
+    const bills = subscribeBills(shell.live);
+    return (cb: () => void) => {
+      const off = bills(cb);
+      fxLive.current.add(cb);
+      return () => {
+        off();
+        fxLive.current.delete(cb);
+      };
+    };
+  }, [shell.live]);
 
   return (
     <DeskScreen
