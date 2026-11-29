@@ -34,10 +34,12 @@
       "Bash(git push origin module-02p)",
       "Bash(git push origin module-02p-engine)"
     ],
+    "ask": [
+      "Bash(git merge:*)"
+    ],
     "deny": [
       "Bash(git reset:*)",
       "Bash(git checkout main:*)",
-      "Bash(git merge:*)",
       "Bash(git rebase:*)",
       "Bash(rm -rf:*)",
       "Bash(sudo:*)",
