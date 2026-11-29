@@ -65,6 +65,9 @@ const PaymentMode = z.object({
   is_active: z.boolean(),
   sort_order: Int,
   authority_codes: z.array(AuthorityCode).superRefine(uniqueBy((c) => c.adapter_key, 'adapter_key')),
+  // ⚠️ 01a v2.13 BD-1 / 05 v1.0.41 DB-2 (TAX RULE): the mode's tax rate in basis points (R29 additive, stored JSONB);
+  // absent = not set — the hub refuses payments on the mode (PAYMENT_MODE_TAX_NOT_SET).
+  tax_rate_bp: Int.min(0).max(10_000).optional(),
 });
 
 const ByOrderType = <T extends z.ZodType>(value: T) =>
