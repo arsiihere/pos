@@ -22,7 +22,7 @@ import { dt } from './i18n';
 
 declare global {
   interface Window {
-    __POS_DESK_FIXTURE__?: { scenario: FixtureScenario; now: number };
+    __POS_DESK_FIXTURE__?: { scenario: FixtureScenario; now: number; open?: string };
   }
 }
 
@@ -83,7 +83,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
       // the device's name is not on the client (02b-TK build-shots PersonMenu note): the frames' drawer name stands in
       drawerName="Counter 1"
       rush={rush}
-      openRef={openRef ?? null}
+      openRef={openRef ?? (fx?.open !== undefined ? { seating_id: `seat-${fx.open.replace(/\W+/g, '')}` } : null)}
       subscribeLive={subscribe}
       tablet={shell.device.type === 'tablet'}
       {...(onTool ? { onTool } : {})}

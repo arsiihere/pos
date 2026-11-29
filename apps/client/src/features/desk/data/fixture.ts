@@ -320,7 +320,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     lastPayQr: () => payQr,
     async openBills() {
       if (scenario === 'error') return fail(500, 'INTERNAL');
-      if (scenario === 'offline') return { ok: false, error: { kind: 'network' } };
+      // 'offline': the last read is shown "as of" (the desk is told the socket is down)
       const rows = [...bills.values()].filter((b) => !b.closed).map(rowOf);
       return ok({ bills: rows, as_of_seq: 1, read_at: now });
     },
@@ -387,6 +387,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
       if (scenario === 'paid_elsewhere') return fail(409, 'BILL_NOT_OPEN', { closed_by_name: 'Ali', closed_at: now - 1 * MIN });
+      if (scenario === 'error') return fail(500, 'INTERNAL');
       const mode = FIXTURE_MODES.find((m) => m.mode_id === p.mode_id);
       if (mode === undefined) return fail(404, 'PAYMENT_MODE_NOT_FOUND');
       if (mode.payment_class === 'cash' && scenario === 'drawer_other') return fail(409, 'SHIFT_NOT_OPEN', { reason: 'drawer_of_other', staff_name: 'Ali' });

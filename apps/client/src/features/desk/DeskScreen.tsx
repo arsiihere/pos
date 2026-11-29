@@ -160,9 +160,13 @@ export function DeskScreen(p: DeskScreenProps) {
     const r = await data.bill(bill.bill_id !== null ? { bill_id: bill.bill_id } : { seating_id: selKey ?? '' });
     if (r.ok) setBill(r.data);
   }, [bill, data, selKey]);
+  // a deep link opens its bill once per ref (the ref object may be new on every render)
+  const openKey = p.openRef ? JSON.stringify(p.openRef) : null;
   useEffect(() => {
-    if (p.openRef) void openBill(p.openRef, Object.values(p.openRef)[0] as string);
-  }, [p.openRef, openBill]);
+    if (openKey === null) return;
+    const ref = JSON.parse(openKey) as BillRef;
+    void openBill(ref, Object.values(ref)[0] as string);
+  }, [openKey]);
 
   // ---- money of the picked bill
   const cashMode = modeOf(modes, 'cash');
