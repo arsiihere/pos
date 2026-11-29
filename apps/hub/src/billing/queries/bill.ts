@@ -717,6 +717,29 @@ export function invoiceTotals(s: SplitRow): Totals {
 }
 
 /**
+ * §3.3 rules 2, 3, 3a of the R-29 `blocks` (pending void, pending weight, unresolved tax), in rule order. ⚠️ 05 v1.0.41
+ * DB-13: also the cash-desk queue's pre-check (`OpenBillRow.block_reasons`), so the two never disagree. `voidIds`: the
+ * bill's lines with a pending void, in bill order; `weightIds`: its lines whose weight is pending. In memory.
+ */
+export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: ReadonlySet<string>; result: Pick<ComputeBillResult, 'splits'> | null }): BillBlock[] {
+  const out: BillBlock[] = [];
+  // 2: pending voids on the bill's orders (≤ 40 ids)
+  if (o.voidIds.length > 0) out.push({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: o.voidIds.slice(0, 40) } });
+  const splits = o.result?.splits ?? [];
+  // 3: a pending weight on a line of the split
+  for (const s of splits) {
+    const ids = s.lines.filter((l) => l.units > 0 && o.weightIds.has(l.order_item_id)).map((l) => l.order_item_id);
+    if (ids.length > 0) out.push({ reason: 'weight_pending', split_no: s.split_no, details: { reason: 'weight_pending', order_item_ids: ids.slice(0, 40) } });
+  }
+  // 3a: compute's per-split tax_unresolved (may hold 'service_charge', R-1)
+  for (const s of splits) {
+    const ids = s.blocks.filter((b) => b.reason === 'tax_unresolved').flatMap((b) => b.ids);
+    if (ids.length > 0) out.push({ reason: 'tax_unresolved', split_no: s.split_no, details: { reason: 'tax_unresolved', order_item_ids: [...new Set(ids)].slice(0, 40) } });
+  }
+  return out;
+}
+
+/**
  * R-29 (§6.1 table): one entry per §3.3 rule that would refuse `CloseSplit` now — bill rules once (`split_no: null`),
  * split rules per open split — ordered by rule, then split_no; `details` = the §9 error's. A CLOSED or absorbed bill
  * shows rule 1 only (the close stops there). Rules 5, 7, 9 never appear. In memory.
@@ -734,22 +757,12 @@ function blocksOf(o: {
 }): BillBlock[] {
   const { head, result } = o;
   if (head.state === 'closed' || head.absorbed) return [{ reason: 'bill_not_open', split_no: null, details: { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : head.state } }];
-  const out: BillBlock[] = [];
-  // 2: pending voids on the bill's orders (≤ 40 ids)
-  const voidIds = o.lines.map((l) => l.order_item_id).filter((id) => o.pendingIds.has(id));
-  if (voidIds.length > 0) out.push({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: voidIds.slice(0, 40) } });
+  const out: BillBlock[] = precheckBlocks({
+    voidIds: o.lines.map((l) => l.order_item_id).filter((id) => o.pendingIds.has(id)),
+    weightIds: new Set(o.lines.filter((l) => l.line_total_minor === null).map((l) => l.order_item_id)),
+    result,
+  });
   const splits = result?.splits ?? [];
-  // 3: a pending weight on a line of the split
-  const weightIds = new Set(o.lines.filter((l) => l.line_total_minor === null).map((l) => l.order_item_id));
-  for (const s of splits) {
-    const ids = s.lines.filter((l) => l.units > 0 && weightIds.has(l.order_item_id)).map((l) => l.order_item_id);
-    if (ids.length > 0) out.push({ reason: 'weight_pending', split_no: s.split_no, details: { reason: 'weight_pending', order_item_ids: ids.slice(0, 40) } });
-  }
-  // 3a: compute's per-split tax_unresolved (may hold 'service_charge', R-1)
-  for (const s of splits) {
-    const ids = s.blocks.filter((b) => b.reason === 'tax_unresolved').flatMap((b) => b.ids);
-    if (ids.length > 0) out.push({ reason: 'tax_unresolved', split_no: s.split_no, details: { reason: 'tax_unresolved', order_item_ids: [...new Set(ids)].slice(0, 40) } });
-  }
   // 4: an open discount request on the bill
   const discountReq = o.openRequests.find((r) => r.kind === 'discount');
   if (discountReq !== undefined) out.push({ reason: 'discount_pending', split_no: null, details: { alert_id: discountReq.alert_id } });
