@@ -34,7 +34,7 @@ import { createProjectionRegistry } from '../../src/projections/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { seedDirectory, type TestHub } from '../helpers/test-hub';
-import { openDay, voidsMenu } from '../voids/fixtures';
+import { openDay, toStage, voidsMenu } from '../voids/fixtures';
 import { DEFAULT_ROLES } from '../../../cloud/src/modules/staff-roles/default-roles';
 import { answer, appendOrder, billingDirectory, FX, openSeating, post, raiseVoid, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
@@ -379,10 +379,17 @@ describe('[05 §6.6, B7, #16] ApplyDiscount — direct (grant allowed)', () => {
     expect(ok.events.at(-1)!.payload).toMatchObject({ amount_minor: 20_000 });
   });
 
-  it('[05 §3.1, §3.5 (2)] S is the bill’s line bases: a pending void’s refund is out of S (the cap follows it)', async () => {
+  // ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29 DESK-BUILD fix 2, item 4): a WAITING void is not applied — its line stays in S
+  // (was: "a pending void's refund is out of S"); an approved void takes it out (the cap follows it)
+  it('[05 §3.1, §3.5 (2); DB-41] S is the bill’s line bases: a waiting void’s line stays in S; an approved void takes it out (the cap follows it)', async () => {
     await start();
     const { seating_id, order_id } = seated([...TWO_BIG]);
-    raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'B', units: 1 });
+    toStage(hub, order_id, ['B'], 'cooking');
+    const v = raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'B', units: 1 });
+    const waiting = await apply(manager, { bill_ref: { seating_id }, kind: 'amount', value: 200_001, reason_code: 'staff' });
+    expect(waiting.status).toBe(422);
+    expect(waiting.error).toEqual({ code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 200_000 } });
+    expect((await answer(hub, manager, v.alert_id, 'approve')).status).toBe(200);
     const r = await apply(manager, { bill_ref: { seating_id }, kind: 'amount', value: 100_001, reason_code: 'staff' });
     expect(r.status).toBe(422);
     expect(r.error).toEqual({ code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 100_000 } });
@@ -718,7 +725,10 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
   it('[05 §3.14] re-check on approve: the amount no longer fits (a line voided meanwhile) → 422 DISCOUNT_TOO_LARGE { max_minor }', async () => {
     await start();
     const { order_id, alert_id } = await asked({ kind: 'amount', value: 150_000 });
-    raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'B', units: 1 });
+    // ⚠️ 05 v1.0.44 DB-41: a waiting void changes nothing until approved — the void is approved meanwhile
+    toStage(hub, order_id, ['B'], 'cooking');
+    const v = raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'B', units: 1 });
+    expect((await answer(hub, manager, v.alert_id, 'approve')).status).toBe(200);
     const a = await answer(hub, manager, alert_id, 'approve');
     expect(a.status).toBe(422);
     expect(a.error).toEqual({ code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 100_000 } });

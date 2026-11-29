@@ -495,7 +495,10 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
     closeInTest(bill_id, [{ order_item_id: 'K1', base_minor: 120_000 }], [r.result!['payment_id'] as string]);
     const after = await addPayment(a.who, { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 100 });
     expect(after.status).toBe(409);
-    expect(after.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed' } });
+    // ⚠️ 05 v1.0.44 DB-39: + who / when / device of the close (the in-test close: its invoice's closer, a fixture device)
+    const inv = hub.deps.db.prepare(`SELECT closed_by, issued_at FROM invoices WHERE invoice_id = 'INV_P1'`).get() as { closed_by: string; issued_at: number };
+    const name = (hub.deps.db.prepare('SELECT display_name FROM staff WHERE staff_id = ?').pluck().get(inv.closed_by) as string | undefined) ?? null;
+    expect(after.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed', by_staff_name: name, at: inv.issued_at, device_name: null } });
   });
 
   // ⚠️ 05 v1.0.40 DG-6 (owner 2026-11-29 DESK-QA, D-3; B2): the drawer-takeover rule (#48, §3.11, README :183) is

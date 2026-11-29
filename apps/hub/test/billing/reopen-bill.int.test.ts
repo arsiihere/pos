@@ -782,19 +782,26 @@ describe('[05 §3.10, H6-6, H7-3, H8-4, row Q-7] BillClosedEmpty — AddPayment 
     expect(one('SELECT state FROM seatings WHERE seating_id = ?', s.seating_id)).toBe('NEEDS_CLEANING');
   });
 
-  it('[05 #44k, row Q-7] full takeaway return in the natural order: void requested, money paid back, the manager approves the void → BillClosedEmpty with the void request’s alert_id', async () => {
+  // ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29 DESK-BUILD fix 2, item 4): a WAITING void is not applied, so no money goes back
+  // before the approval (was: "money paid back, then the manager approves"): the void approved → the bill is −Rs 70.00 →
+  // the pay-back empties it (AddPayment out writes BillClosedEmpty, H7-3 (a), no request alert_id)
+  it('[05 #44k, row Q-7; DB-41] full takeaway return: void requested — nothing to give back while it waits; approved → money paid back → BillClosedEmpty', async () => {
     await start();
     const t = await closedTakeaway('VD');
     ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'customer_returned_item' }));
     toStage(hub, t.order_id, [t.line], 'cooking');
     const v = raiseVoid(hub, { requester: taker, order_id: t.order_id, order_item_id: t.line });
-    // the pending void's refund takes the bill to −Rs 70.00: the cash goes back first
-    const back = ok(await pay(cashier, { bill_id: t.bill_id }, 1, 'cash', 7_000, 'out'));
-    expect(typesOf(back)).toEqual(['PaymentAdded']);
+    // while the void waits the bill is paid in full: nothing to give back
+    const early = await pay(cashier, { bill_id: t.bill_id }, 1, 'cash', 7_000, 'out');
+    expect(early.status).toBe(422);
+    expect(early.error).toMatchObject({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 0 } });
     const a = ok(await answer(hub, manager, v.alert_id, 'approve'));
-    const empty = ofType(a, 'BillClosedEmpty');
+    expect(ofType(a, 'BillClosedEmpty')).toHaveLength(0);
+    // the approved void takes the bill to −Rs 70.00: the cash goes back and the bill closes empty
+    const back = ok(await pay(cashier, { bill_id: t.bill_id }, 1, 'cash', 7_000, 'out'));
+    const empty = ofType(back, 'BillClosedEmpty');
     expect(empty).toHaveLength(1);
-    expect(empty[0]!.payload).toMatchObject({ bill_id: t.bill_id, seating_id: null, alert_id: v.alert_id });
+    expect(empty[0]!.payload).toMatchObject({ bill_id: t.bill_id, seating_id: null });
     expect(empty[0]!.payload['credit_invoice_ids']).toHaveLength(1);
     expect(one('SELECT state FROM bills WHERE bill_id = ?', t.bill_id)).toBe('closed');
     expect(one(`SELECT COUNT(*) FROM invoices WHERE series = 'sale'`)).toBe(1);

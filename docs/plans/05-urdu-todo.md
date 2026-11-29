@@ -180,3 +180,9 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 |---|---|---|
 | `alert.petty_cash.name` | Petty cash | چھوٹا خرچ |
 | `alert.petty_cash.card` | Petty cash · {amount} · {reason} | چھوٹا خرچ · {amount} · {reason} |
+
+## DESK-BUILD fix 2 — paid elsewhere (05 v1.0.44 DB-39)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.BILL_NOT_OPEN_paid_by` | {name} paid this at {time} on {device} | {name} نے یہ بل {time} پر {device} سے ادا کر دیا |

@@ -38,7 +38,11 @@ vi.mock('../src/lib/client-dist', async (importOriginal) => {
   };
 });
 
-const EXPECTED_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+// 01a S21; ⚠️ 05 v1.0.44 DB-38 (owner 2026-11-29 DESK-BUILD fix 2, item 1): the hub's header adds exactly `img-src 'self'
+// blob:` — the payment-QR route's own origin, and blob: because the display / desk show its bytes from a blob: URL they
+// make from that route's authenticated response. Every other directive byte-identical; the cloud's header unchanged.
+const CLOUD_EXPECTED_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const HUB_EXPECTED_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' blob:";
 
 function buildDir(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'client-dist-'));
@@ -66,10 +70,10 @@ describe('client-dist', () => {
     cleanups.push(() => rmSync(own, { recursive: true, force: true }));
     cleanups.push(() => rmSync(other, { recursive: true, force: true }));
 
-    expect(HUB_CSP).toBe(EXPECTED_CSP);
-    expect(CLOUD_CSP).toBe(EXPECTED_CSP);
+    expect(HUB_CSP).toBe(HUB_EXPECTED_CSP);
+    expect(CLOUD_CSP).toBe(CLOUD_EXPECTED_CSP);
 
-    for (const register of [registerHubClientDist, registerCloudClientDist]) {
+    for (const [register, EXPECTED_CSP] of [[registerHubClientDist, HUB_EXPECTED_CSP], [registerCloudClientDist, CLOUD_EXPECTED_CSP]] as const) {
       const hub = await createTestHub();
       cleanups.push(() => hub.close());
       register(hub.app, { prefix: '/t/', dir: own, routeConfig: { group: 'static' } });
@@ -129,7 +133,7 @@ describe('client-dist', () => {
     await hub.app.ready();
     const page = await hub.app.inject({ method: 'GET', url: '/admin/stock/' });
     expect(page.statusCode).toBe(200);
-    expect(page.headers['content-security-policy']).toBe(EXPECTED_CSP);
+    expect(page.headers['content-security-policy']).toBe(HUB_EXPECTED_CSP);
     expect(page.body).toContain('/admin/stock/assets/');
     expect(listRouteGuards(hub.app).filter((r) => r.url.startsWith('/admin/stock/') && r.method === 'GET')).toEqual([
       { method: 'GET', url: '/admin/stock/', guards: ['host', 'provisioned', 'guest'] },
@@ -156,7 +160,7 @@ describe('client-dist', () => {
 
     const index = await hub.app.inject({ method: 'GET', url: '/s/' });
     expect(index.statusCode).toBe(200);
-    expect(index.headers['content-security-policy']).toBe(EXPECTED_CSP);
+    expect(index.headers['content-security-policy']).toBe(HUB_EXPECTED_CSP);
     expect(index.headers['cache-control']).toBe('no-cache');
     expect(index.body).toContain('<meta name="pos-tenant-id" content="T&lt;1&gt;&quot;"></head>');
     tenant = 'T2';
@@ -232,7 +236,7 @@ describe('client-dist', () => {
     const asset = /\/staff\/(assets\/[^"]+\.js)/.exec(page.body)![1]!;
     const js = await hub.app.inject({ method: 'GET', url: `/staff/${asset}` });
     expect(js.headers['cache-control']).toBe('public, max-age=31536000, immutable');
-    expect(js.headers['content-security-policy']).toBe(EXPECTED_CSP);
+    expect(js.headers['content-security-policy']).toBe(HUB_EXPECTED_CSP);
     expect(listRouteGuards(hub.app).filter((r) => r.url.startsWith('/staff/') && r.method === 'GET')).toEqual([
       { method: 'GET', url: '/staff/', guards: ['host', 'provisioned', 'guest'] },
       { method: 'GET', url: '/staff/*', guards: ['host', 'provisioned', 'guest'] },

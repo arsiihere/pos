@@ -26,7 +26,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { alerts } from '../../alerts/raise.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { tableLabel } from '../../kds/details.js';
+import { tablesIdentifier } from '../identifier.js';
 import type { LineView } from '../../orders/contracts.js';
 import { orderLines } from '../../orders/exports.js';
 import { documentJobsStatus } from '../../print/document-jobs.js';
@@ -138,6 +138,8 @@ export interface BillView {
   }>;
   /** ⚠️ 05 v1.0.41 DB-12: the returns of a CLOSED bill, oldest first (else []) */
   returns: BillViewReturn[];
+  /** ⚠️ 05 v1.0.44 DB-39: who closed a CLOSED bill, when, on which device (its latest closed split); null otherwise */
+  closed_by: ClosedBy | null;
   service_charge: { rate_bp: number; removed: boolean };
   discount: null | { kind: 'amount' | 'percent'; value: number; reason_code: string; frozen_minor: number | null; discount_minor: number };
   splits: BillViewSplit[];
@@ -253,7 +255,11 @@ SELECT s.split_no, s.state, s.plan_json, s.invoice_id,
   ${RETURNED_JSON('s.bill_id')} AS returned_json,
   i.invoice_ref, i.subtotal_minor AS inv_subtotal_minor, i.discount_minor AS inv_discount_minor,
   i.service_charge_minor AS inv_service_charge_minor, i.rounding_minor AS inv_rounding_minor, i.total_minor AS inv_total_minor,
-  i.fiscal_number, i.doc_json, f.state AS fiscal_state
+  i.fiscal_number, i.doc_json, f.state AS fiscal_state,
+  i.issued_at AS inv_issued_at, i.closed_by AS inv_closed_by,
+  (SELECT d.device_name FROM events e JOIN devices d ON d.device_id = e.device_id
+    WHERE e.stream_type = 'bill' AND e.stream_id = s.bill_id AND e.event_type = 'InvoiceIssued'
+      AND json_extract(e.payload, '$.invoice_id') = i.invoice_id LIMIT 1) AS inv_device_name
 FROM bill_splits s
 LEFT JOIN invoices i ON s.state = 'closed' AND i.invoice_id = s.invoice_id
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
@@ -284,6 +290,10 @@ export interface SplitRow {
   fiscal_number: string | null;
   doc_json: string | null;
   fiscal_state: string | null;
+  /** ⚠️ 05 v1.0.44 DB-39: the closing invoice's issue time, closer (staff id) and the device its InvoiceIssued came from */
+  inv_issued_at: number | null;
+  inv_closed_by: string | null;
+  inv_device_name: string | null;
 }
 
 /** A bill with no `bill_splits` row yet (projected, or opened in this command): its one open split. */
@@ -305,7 +315,42 @@ export const ONE_OPEN_SPLIT: SplitRow = {
   fiscal_number: null,
   doc_json: null,
   fiscal_state: null,
+  inv_issued_at: null,
+  inv_closed_by: null,
+  inv_device_name: null,
 };
+
+/** ⚠️ 05 v1.0.44 DB-39: who closed a split / bill, when, on which device (null fields = truly unknown). */
+export interface ClosedBy {
+  by_staff_name: string | null;
+  at: number;
+  device_name: string | null;
+}
+
+/**
+ * ⚠️ 05 v1.0.44 DB-39 (owner 2026-11-29 DESK-BUILD fix 2, item 2): the closer of `split_no`'s current sale invoice when
+ * that split is closed, else of the bill's latest closed split (by issue time) — from SPLITS_OF_BILL's invoice columns
+ * and the directory (0 statements). Null when no split is closed with an invoice.
+ */
+export function closedByOf(splits: readonly SplitRow[], directory: Pick<StaffDirectory, 'get'>, split_no?: number): ClosedBy | null {
+  const closed = splits.filter((s) => s.state === 'closed' && s.inv_issued_at !== null);
+  const own = split_no === undefined ? undefined : closed.find((s) => s.split_no === split_no);
+  const pick = own ?? closed.reduce<SplitRow | undefined>((a, s) => (a === undefined || (s.inv_issued_at ?? 0) > (a.inv_issued_at ?? 0) ? s : a), undefined);
+  if (pick === undefined) return null;
+  return {
+    by_staff_name: pick.inv_closed_by === null ? null : (directory.get(pick.inv_closed_by)?.display_name ?? null),
+    at: pick.inv_issued_at as number,
+    device_name: pick.inv_device_name,
+  };
+}
+
+/**
+ * ⚠️ 05 v1.0.44 DB-39: the §9 `BILL_NOT_OPEN { bill_id, state }` of AddPayment / CloseSplit with who / when / device
+ * (`closedByOf`; all null for an absorbed bill or an unknown closer).
+ */
+export function billNotOpen(bill_id: string | null, state: string, closer: ClosedBy | null): DomainError {
+  return new DomainError('BILL_NOT_OPEN', { bill_id, state, by_staff_name: closer?.by_staff_name ?? null, at: closer?.at ?? null, device_name: closer?.device_name ?? null });
+}
 
 /** One live payment of SPLITS_OF_BILL's `payments_json`. */
 export interface PaymentRow {
@@ -407,10 +452,15 @@ export function toTotals(t: ComputeTotals): Totals {
   };
 }
 
-/** §3.1 line base: `billed_minor` minus its pending voids' `refund_minor`; a deal part and a return line 0; never below 0. */
-export function lineBase(l: LineView, pendingRefund: number): number {
+/**
+ * §3.1 line base: `billed_minor`; a deal part and a return line 0; never below 0. ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29
+ * DESK-BUILD fix 2, item 4): the bill as it stands now — a WAITING void's `refund_minor` is not taken off (the line is
+ * tagged `pending_void` and blocks the close); only an approved void (its `voided_units`) lowers `billed_minor`. The one
+ * base the bill view, every bill command and open-bills' `openPart` (the same `billed_minor` sums) compute from.
+ */
+export function lineBase(l: LineView): number {
   if (l.line_kind === 'deal_part' || l.return_of !== null) return 0;
-  return Math.max(0, l.billed_minor - pendingRefund);
+  return Math.max(0, l.billed_minor);
 }
 
 /** One bill line as both reads have it: live units, its §3.1 base (whole line), profile, LineView unit price. */
@@ -470,13 +520,6 @@ export function billLines(order_ids: readonly string[], byOrder: ReadonlyMap<str
   return order_ids.flatMap((id) => byOrder.get(id) ?? []).filter((l) => l.live_units > 0);
 }
 
-/** §3.1: Σ pending-void `refund_minor` per named line. */
-export function refundsOf(voids: ReadonlyMap<string, readonly PendingVoid[]>): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const list of voids.values()) for (const v of list) out.set(v.order_item_id, (out.get(v.order_item_id) ?? 0) + v.refund_minor);
-  return out;
-}
-
 /** B15, H2-2: per line, Σ the units and shares closed splits invoiced (`closed_split_units`). */
 export function closedUnitsOf(splits: ReadonlyArray<Pick<SplitRow, 'closed_json'>>): Map<string, { units: number; share: number }> {
   const out = new Map<string, { units: number; share: number }>();
@@ -492,7 +535,6 @@ export function closedUnitsOf(splits: ReadonlyArray<Pick<SplitRow, 'closed_json'
 /** The compute input of a bill's open part without its plan and payments (each caller adds its own). */
 export interface BillComputeBase {
   input: Omit<ComputeBillInput, 'plan' | 'payments'>;
-  refundOf: Map<string, number>;
   closedUnits: Map<string, { units: number; share: number }>;
   /** ⚠️ 05 v1.0.41 DB-25: the bill's returned units per line (SPLITS_OF_BILL's `returned_json`) */
   returnedUnits: Map<string, number>;
@@ -511,13 +553,14 @@ export function billComputeBase(o: {
   /** the compute rules in force on the bill's business date (`billingAt`) */
   rules: ComputeRules;
   lines: readonly LineView[];
+  /** the bill's pending voids — ⚠️ 05 v1.0.44 DB-41: they no longer change the base (§3.1); the callers' close blocks
+   *  and the view's `pending_void` tags read them */
   voids: ReadonlyMap<string, readonly PendingVoid[]>;
   splits: readonly SplitRow[];
   /** ⚠️ 05 v1.0.41 DB-25: the returned units when `splits` does not carry them (a caller without SPLITS_OF_BILL) */
   returned?: Map<string, number>;
 }): BillComputeBase {
   const { head, billing } = o;
-  const refundOf = refundsOf(o.voids);
   const closedUnits = closedUnitsOf(o.splits);
   const returnedUnits = o.returned ?? returnedUnitsOf(o.splits[0]?.returned_json);
   const closedDiscount = o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_discount_minor ?? 0) : 0), 0);
@@ -532,7 +575,6 @@ export function billComputeBase(o: {
   const sc = scOf(head, billing);
   if (head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   return {
-    refundOf,
     closedUnits,
     returnedUnits,
     closedDiscount,
@@ -541,7 +583,7 @@ export function billComputeBase(o: {
       rules: billRules(o.rules, head),
       tax_profiles: billing.tax_profiles,
       lines: openComputeLines(
-        o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l, refundOf.get(l.order_item_id) ?? 0), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor })),
+        o.lines.map((l) => ({ order_item_id: l.order_item_id, line_kind: l.line_kind, live_units: l.live_units, base_minor: lineBase(l), tax_profile_id: l.tax_profile_id, unit_price_minor: l.unit_price_minor })),
         closedUnits,
         returnedUnits,
       ),
@@ -624,12 +666,18 @@ export function closedSplitView(s: SplitRow, splitMode: BillHead['split_mode'], 
   };
 }
 
+/** ⚠️ 05 v1.0.44 DB-40: a seating bill's tables label ("T7", "T4 + T5"), `tablesIdentifier` over the head's tables. Pure. */
+export function billTablesLabel(head: Pick<BillHead, 'seating'>, config: BranchConfig): string {
+  const primary = head.seating?.primary_table_id ?? '';
+  const names = new Map(config.floors.flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+  return tablesIdentifier(head.seating?.table_ids ?? [primary], (t) => names.get(t));
+}
+
 export function identifierOf(head: BillHead, config: BranchConfig, orders: readonly BillOrder[], today: string | null): string {
   let id: Identifier;
   if (head.scope === 'seating') {
-    const table = head.seating?.primary_table_id ?? '';
-    const name = config.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-    id = { kind: 'table', label: tableLabel(name) };
+    // ⚠️ 05 v1.0.44 DB-40: every table of a merged seating, by the one function ("T4 + T5")
+    id = { kind: 'table', label: billTablesLabel(head, config) };
   } else {
     const root = orders[0];
     if (root !== undefined && root.order_type === 'parking') id = { kind: 'parking', car_number: root.car_number ?? '', car_type: (root.car_type ?? 'sedan') as 'sedan' };
@@ -691,7 +739,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
-  const { refundOf, closedDiscount, closedUnits, returnedUnits } = base;
+  const { closedDiscount, closedUnits, returnedUnits } = base;
   const rules = base.input.rules;
 
   // pending voids: a tag on every touched line (§3.1, #4)
@@ -763,8 +811,13 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       name: l.name,
       options: l.options,
       units: l.live_units,
-      // ⚠️ 05 v1.0.41 DB-25: the base of the units not returned (a returned unit is struck, base 0)
-      base_minor: unreturned(l.live_units, lineBase(l, refundOf.get(l.order_item_id) ?? 0), returnedUnits.get(l.order_item_id) ?? 0).base_minor,
+      // ⚠️ 05 v1.0.41 DB-25: the base of the units not returned (a returned unit is struck, base 0) — on a reopened bill.
+      // ⚠️ 05 v1.0.44 DB-42: a CLOSED bill keeps the invoiced base, `returned_units` beside it (the credit is the credit
+      // note's, `returns[]`), never a zeroed line
+      base_minor:
+        head.state === 'closed'
+          ? lineBase(l)
+          : unreturned(l.live_units, lineBase(l), returnedUnits.get(l.order_item_id) ?? 0).base_minor,
       tax_profile_id: l.tax_profile_id,
       tags: [
         ...(l.comped_units > 0 ? (['comp'] as const) : []),
@@ -778,6 +831,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
       returned_units: returnedUnits.get(l.order_item_id) ?? 0,
     })),
     returns,
+    closed_by: head.state === 'closed' ? closedByOf(splitRows, c.directory) : null,
     service_charge: sc,
     discount:
       head.discount === null

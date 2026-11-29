@@ -152,7 +152,19 @@ export type T1Request =
    *  person opens their own drawer shift (cash on another person's drawer is refused `drawer_of_other`) */
   | { kind: 'freeDrawer'; name: string }
   /** ⚠️ 05 v1.0.40 (05-desk-guard e2e): a person starts with no open shift — every open shift of theirs closed as above */
-  | { kind: 'closeShifts'; staff_id: string };
+  | { kind: 'closeShifts'; staff_id: string }
+  /** ⚠️ 05 v1.0.44 DB-38 (05-desk-build-fix2 e2e): the e2e QR mode (`E2E_QR`, a `static_qr` mode with an uploaded QR
+   *  image) added (`on`) or taken out of the branch config's billing modes through the hub's own config poll */
+  | { kind: 'qrMode'; on: boolean };
+
+/** ⚠️ 05 v1.0.44 DB-38: the e2e QR mode — a real 4×4 PNG, so the display's image has a natural size. */
+export const E2E_QR = {
+  mode_id: 'qr-e2e',
+  name: 'Easypaisa e2e',
+  sha256: 'faecb482512c7f6f2cf2ec5222d97529be9f483c0a825853ad271db3477c9b1e',
+  content_type: 'image/png',
+  data_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGNgYGD4//8/nCSGAwBKBhfpVd3lZgAAAABJRU5ErkJggg==',
+} as const;
 
 interface JobRow {
   job_id: string;
@@ -165,25 +177,14 @@ interface JobRow {
 export function startT1Driver(hub: TestHub, base: string): () => void {
   const request = `${base}.t1-req.json`;
   let busy = false;
-  const applyOrderTypes = async (points: Record<string, Array<'dine_in' | 'takeaway' | 'parking'> | null>): Promise<unknown> => {
+  const applyConfig = async (change: (cur: BranchConfig) => Partial<BranchConfig>): Promise<unknown> => {
     const cloud = hub.deps.configClient as StubConfigCloud;
     const provisioned = hub.deps.config.provisioned!;
     const confirmed = provisioned.confirmed_at;
     provisioned.confirmed_at = confirmed ?? hub.clock.branchNow();
     try {
       const cur = branchConfig()!;
-      const next: BranchConfig = {
-        ...cur,
-        config_version: cur.config_version + 1,
-        points: cur.points.map((p) => {
-          if (!(p.point_id in points)) return p;
-          const types = points[p.point_id];
-          const copy = { ...p };
-          if (types === null || types === undefined) delete copy.order_types;
-          else copy.order_types = types;
-          return copy;
-        }),
-      };
+      const next: BranchConfig = { ...cur, config_version: cur.config_version + 1, ...change(cur) };
       cloud.respondWithSnapshot(next as unknown as Record<string, unknown>);
       const poller = configPoller(hub.app);
       const result = await poller.pollOnce();
@@ -269,7 +270,24 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
         };
       }
       case 'orderTypes':
-        return applyOrderTypes(req.points);
+        return applyConfig((cur) => ({
+          points: cur.points.map((p) => {
+            if (!(p.point_id in req.points)) return p;
+            const types = req.points[p.point_id];
+            const copy = { ...p };
+            if (types === null || types === undefined) delete copy.order_types;
+            else copy.order_types = types;
+            return copy;
+          }),
+        }));
+      case 'qrMode':
+        // ⚠️ 05 v1.0.44 DB-38: a `static_qr` mode with its uploaded QR image (DB-1), as the owner's billing page saves it
+        return applyConfig((cur) => {
+          const billing = cur.billing!;
+          const others = billing.payment_modes.filter((m) => m.mode_id !== E2E_QR.mode_id);
+          const qr = { mode_id: E2E_QR.mode_id, name: E2E_QR.name, kind: 'static_qr', wallet: 'easypaisa', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 9, authority_codes: [], tax_rate_bp: 500, qr_image: { sha256: E2E_QR.sha256, content_type: E2E_QR.content_type, data_base64: E2E_QR.data_base64 } };
+          return { billing: { ...billing, payment_modes: req.on ? [...others, qr as unknown as (typeof others)[number]] : others } };
+        });
       case 'freeDrawer':
       case 'closeShifts': {
         const rows = (

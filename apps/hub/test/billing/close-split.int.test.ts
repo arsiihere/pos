@@ -721,13 +721,17 @@ describe('[05 §3.3, #5] CloseSplit — the rules in order; nothing written on a
     const bill_id = billIdOf(t.seating_id);
     const two = await close(cashier.who, { bill_ref: ref, split_no: 2, expected_total_minor: 146_200 });
     expect(two.status).toBe(409);
-    expect(two.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed' } });
+    // ⚠️ 05 v1.0.44 DB-39: + who / when / device — none for a split no one closed
+    expect(two.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed', by_staff_name: null, at: null, device_name: null } });
     expect(written()).toEqual(NOTHING);
     const ok = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200 });
     expect(ok.status).toBe(200);
     const again = await close(cashier.who, { bill_ref: { bill_id }, split_no: 1, expected_total_minor: 146_200 });
     expect(again.status).toBe(409);
-    expect(again.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed' } });
+    // ⚠️ 05 v1.0.44 DB-39: the closer of the bill — the cashier, at the invoice's time, on their kiosk
+    const closer = { by_staff_name: 'Cashier', at: db().prepare('SELECT issued_at FROM invoices WHERE bill_id = ?').pluck().get(bill_id), device_name: db().prepare('SELECT device_name FROM devices WHERE device_id = ?').pluck().get(cashier.who.deviceId) };
+    expect(closer.device_name).toEqual(expect.any(String));
+    expect(again.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed', ...closer } });
   });
 
   it('[05 #5, #31, #27, #8] void pending → BILL_CLOSE_BLOCKED; then a discount request → DISCOUNT_PENDING; then a stale total → BILL_TOTAL_CHANGED; then BILL_BALANCE_DUE; in that order', async () => {
@@ -1078,7 +1082,10 @@ describe('[05 #36, #26, #28] CloseSplit — atomic, gap-free, one winner', () =>
     const payload = { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200 };
     const two = await Promise.all([close(cashier.who, payload), close(other, payload)]);
     expect(two.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(two.find((r) => r.status === 409)!.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id: billIdOf(t.seating_id), state: 'closed' } });
+    // ⚠️ 05 v1.0.44 DB-39: the loser is told who won, when and on which kiosk
+    const inv = db().prepare('SELECT closed_by, issued_at FROM invoices WHERE bill_id = ?').get(billIdOf(t.seating_id)) as { closed_by: string; issued_at: number };
+    const winner = inv.closed_by === STAFF.cashier ? { by_staff_name: 'Cashier', device_name: db().prepare('SELECT device_name FROM devices WHERE device_id = ?').pluck().get(cashier.who.deviceId) } : { by_staff_name: 'Manager', device_name: 'Kiosk B' };
+    expect(two.find((r) => r.status === 409)!.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id: billIdOf(t.seating_id), state: 'closed', at: inv.issued_at, ...winner } });
     expect(db().prepare('SELECT COUNT(*) FROM invoices WHERE bill_id = ?').pluck().get(billIdOf(t.seating_id))).toBe(1);
   });
 });
