@@ -159,6 +159,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const [mixed, setMixed] = useState<{ first: DeskMethod; then: DeskMethod; amount: number | null } | null>(null);
   const [part, setPart] = useState<{ amount: number; then: DeskMethod } | null>(null);
   const [lane, setLane] = useState<{ key: string; identifier: string; since: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const laneRef = useRef(lane);
   laneRef.current = lane;
   // ⚠️ 05 v1.0.47 QA-23 (F13): the row keys whose StartCardPayment this desk sent (the marker is the hub's)
@@ -1195,7 +1196,17 @@ export function DeskScreen(p: DeskScreenProps) {
           setOpenErr(null);
           const r = await data.openShift({ float_minor: floatAmt, as_drawer: true });
           setSending(false);
-          if (r.ok) return void loadShift();
+          if (r.ok) {
+            // ⚠️ 05 v1.0.47 QA-29 (F51): the open-shift card was the tall panel — the page and the desk's scrolled
+            // parents go back to the top so the shell's bar stays in view
+            for (let el = rootRef.current?.parentElement ?? null; el !== null; el = el.parentElement) if (el.scrollTop > 0) el.scrollTop = 0;
+            try {
+              window.scrollTo(0, 0);
+            } catch {
+              /* no scrolling here */
+            }
+            return void loadShift();
+          }
           // QA-9 (DG-6): one drawer, one open shift — say whose
           const e = r.error;
           if (e.kind === 'api' && e.code === 'SHIFT_ALREADY_OPEN') {
@@ -1441,7 +1452,7 @@ export function DeskScreen(p: DeskScreenProps) {
     );
 
   return (
-    <div className={`dk-root dk-root--${p.tablet ? 'tablet' : 'kiosk'}`} data-desk-phase={phase}>
+    <div ref={rootRef} className={`dk-root dk-root--${p.tablet ? 'tablet' : 'kiosk'}`} data-desk-phase={phase}>
       {pre}
       <main className="dk-body">
         {!tabletPaying && (

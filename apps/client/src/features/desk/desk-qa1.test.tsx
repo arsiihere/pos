@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
@@ -477,5 +477,23 @@ describe('[05 v1.0.47 QA-29, F4] no round-the-change helper when there is no cha
     await flush(4);
     expect($('.tk-change .money')!.textContent).toBe('Rs 0');
     expect($('.dk-tip')).toBeNull();
+  });
+});
+
+describe('[05 v1.0.47 QA-29, F51] the header stays in view after opening a shift', () => {
+  it('the shift opens: the page and the desk’s scrolled parents are back at the top', async () => {
+    const top = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const wrap = document.createElement('div');
+    document.body.appendChild(wrap);
+    await desk('no_shift');
+    const parent = m.container.parentElement!;
+    parent.scrollTop = 240;
+    m.click(m.button('Open shift with'));
+    await flush(8);
+    expect($('.dk-q')!.textContent).toBe('How are they paying?');
+    expect(top).toHaveBeenCalledWith(0, 0);
+    expect(parent.scrollTop).toBe(0);
+    top.mockRestore();
+    wrap.remove();
   });
 });

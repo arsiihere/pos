@@ -18,3 +18,24 @@
    (.dk-root): the desk layer is in the staff bundle with the table view. */
 .ol.vwait { background: color-mix(in srgb, var(--warn-bg) 55%, transparent); }
 .ol.vwait.child { background: color-mix(in srgb, var(--warn-bg) 35%, transparent); }
+
+/* QA-29 (F5): no toast ever covers the pay foot (Paid): the desk's toasts and the shell's stand at the top of the pay
+   column, under the bar (the shell's alert cards already stand over the rail's foot, DU-33) */
+.pu:has(.dk-root) .toast { top: 96px; bottom: auto; inset-inline-end: 16px; inset-inline-start: auto; max-width: 628px; }
+.dk-root.dk-root--kiosk .tk-toast.dk-x-toast, .dk-root.dk-root--tablet .tk-toast.dk-x-toast,
+.dk-root.dk-root--kiosk .tk-toast.dk-u2-toast, .dk-root.dk-root--tablet .tk-toast.dk-u2-toast { top: 96px; bottom: auto; inset-inline-end: 16px; inset-inline-start: auto; width: 628px; max-width: calc(100vw - 32px); }
+
+/* QA-29 (F6, F50): bill lines never shrink into each other — a long name wraps and its row grows; the list scrolls
+   instead of clipping; Urdu (Nastaliq) lines get the height their glyphs need, in the rail rows too */
+.dk-lines { overflow-y: auto; }
+.dk-lines > .dk-lines__h, .dk-lines > .dk-ln { flex: none; }
+.dk-ln .dk-ln__name { overflow-wrap: anywhere; line-height: 1.25; }
+.dk-ln .money { white-space: nowrap; }
+[dir="rtl"] .dk-ln .dk-ln__name { line-height: 1.8; }
+[dir="rtl"] .dk-row__m b, [dir="rtl"] .dk-row__m small { line-height: 1.9; }
+
+/* QA-29 (F49): every desk target at least 56 px, every desk text at least 14 px */
+.dk-root .dk-seg button { min-height: 56px; }
+.dk-root .tk-kbd { font-size: 14px; }
+.dk-root .dk-list--dense .dk-row__r .tk-chip, .dk-root .tk-chip.dk-x-mini, .dk-root .dk-flag, .dk-root .tk-rstrip .tk-rt .tk-chip { font-size: 14px; }
+.pu:has(.dk-root) .cd-open { min-height: 56px; }
