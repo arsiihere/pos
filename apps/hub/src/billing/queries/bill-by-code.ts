@@ -3,6 +3,7 @@
 // 8 characters of a seating id, `K…` = of a bill key's root order id; only today's or still-open seatings / keys.
 // `take-payment` before the read. 1 statement; the newest match wins (an open seating / key before an older one).
 // Unknown or malformed → 404 BILL_CODE_NOT_FOUND { code }.
+import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { DomainError, parseBillCode } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -16,7 +17,7 @@ import { deskIdentifier, deskScope } from './open-bills.js';
 const LOOKUP = `
 SELECT * FROM (
   SELECT 'seating' AS kind, s.seating_id AS id, s.primary_table_id, 'dine_in' AS order_type, NULL AS token, NULL AS car_number,
-         NULL AS car_type, NULL AS business_date, s.state <> 'CLOSED' AS live, s.opened_at AS at,
+         NULL AS car_type, NULL AS business_date, s.state <> 'CLOSED' AS live, s.opened_at AS at, ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids,
          (SELECT json_object('bill_id', b.bill_id, 'state', b.state) FROM bills b WHERE b.seating_id = s.seating_id AND b.absorbed_into IS NULL
             ORDER BY b.state <> 'closed' DESC, b.opened_at DESC LIMIT 1) AS bill
   FROM seatings s
@@ -25,7 +26,7 @@ SELECT * FROM (
                                          WHERE so.seating_id = s.seating_id AND o.business_date = @day))
   UNION ALL
   SELECT 'key', r.order_id, NULL, r.order_type, r.token, r.car_number, r.car_type, r.business_date,
-         EXISTS (SELECT 1 FROM orders u WHERE u.bill_key = r.bill_key AND u.billed_at IS NULL AND u.cancelled_at IS NULL), r.placed_at,
+         EXISTS (SELECT 1 FROM orders u WHERE u.bill_key = r.bill_key AND u.billed_at IS NULL AND u.cancelled_at IS NULL), r.placed_at, NULL,
          (SELECT json_object('bill_id', b.bill_id, 'state', b.state) FROM bills b WHERE b.table_key = r.bill_key AND b.absorbed_into IS NULL
             ORDER BY b.state <> 'closed' DESC, b.opened_at DESC LIMIT 1)
   FROM orders r
@@ -43,6 +44,8 @@ interface LookupRow {
   car_number: string | null;
   car_type: string | null;
   business_date: string | null;
+  /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON (a seating) */
+  table_ids: string | null;
   bill: string | null;
 }
 
@@ -70,7 +73,7 @@ export function billByCode(ctx: QueryCtx, q: z.infer<typeof BillByCodeQuery>): {
       bill_ref: row.kind === 'seating' ? { seating_id: row.id } : { order_id: row.id },
       bill_id: bill?.bill_id ?? null,
       state: bill?.state ?? 'projected',
-      identifier: deskIdentifier({ order_type: row.order_type, table_id: row.primary_table_id, root }, nameOf, day),
+      identifier: deskIdentifier({ order_type: row.order_type, table_ids: row.primary_table_id === null ? [] : seatingTableIds(row.table_ids, row.primary_table_id), root }, nameOf, day),
     },
   };
 }

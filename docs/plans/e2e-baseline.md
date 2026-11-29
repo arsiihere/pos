@@ -105,6 +105,12 @@ Real app bugs found: **none**. No hub or spec change needed.
   0 of 6 and 12 of 12. The takeaway specs (02b-queue, 02b-takeaway, 02b-tk-flows, 02b-tk-handover) in full-suite order
   on all five projects, 5 consecutive runs: **46 passed, 0 failed, 64 skipped each time**.
 
+## Open — pre-existing flakes (lead 2026-11-29)
+
+| # | Spec · project | Symptom | Proof it is pre-existing | Likely cause | Status |
+|---|---|---|---|---|---|
+| F-1 | `02b-tk-unpaid.spec.ts:151` "a Due takeaway → Ask a manager → the manager approves with PIN → handed over" · kiosk, en and ur | The drawer reads "Waiting — find a manager" (`request.find_approver`) where the test expects "Waiting for a manager…" (`pass.waiting_manager`), line 185. | Only that test, kiosk, one worker, `--repeat-each` (15 per language on the lanes, 25 on the base): **base `origin/module-02b-tk` @ `78ee6d74` 5 of 50 failed** (3 en, 2 ur); `lane-05/desk-ui` @ `44be3bf7` 1 of 30 (ur); `lane-05/desk-build-fix2` @ `4cef928a` 0 of 30 (and 1 of 6 in a whole-file repeat, plus its local and CI pre-push runs). Same assertion every time. | Test isolation: Ali raises the one-step `hand_over_unpaid` request **before** the Manager signs in; `my-requests` `ask_in_person` (01d §6.8, BUG-10) is true when no answerer has a staff socket or a connected bound device at that moment, so the text depends on what earlier tests left connected on the shared hub. | Open, not blocking (lead). Proposed 02b test fix, own task: put an answerer in reach before the ask (or assert per the hub's `ask_in_person`), assertion unchanged. |
+
 ## Known limits (not failures)
 
 - The shared hub keeps run-wide state by design (one hub per run, 02 W0.7): open shifts, tokens, `kds_offline` alerts

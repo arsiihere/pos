@@ -17,8 +17,12 @@ export const ADMIN_KITCHEN_SCREENS_DIST_DIR = fileURLToPath(new URL('../../../cl
 export const ADMIN_PRINTERS_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-printers/', import.meta.url));
 // 05 row H-2 (00 v1.12): the built fiscal admin entry (/admin/fiscal/), served like the other admin pages.
 export const ADMIN_FISCAL_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-fiscal/', import.meta.url));
-// S21: the same header on every file served from a build, on the hub and on the cloud.
-export const CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+// S21: the same header on every file served from a build of the hub (the cloud's is this without `img-src`).
+// ⚠️ 05 v1.0.44 DB-38 (owner 2026-11-29 DESK-BUILD fix 2, item 1): `img-src 'self' blob:` — exactly what the payment-QR
+// route needs: 'self' is `GET /assets/payment-qr/:mode_id`'s own origin, and blob: only because the customer display
+// and the desk fetch that route with the device token and show its bytes from a blob: URL they make from the response
+// (CustomerDisplay `useQrImage`). Every other directive is byte-identical.
+export const CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' blob:";
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

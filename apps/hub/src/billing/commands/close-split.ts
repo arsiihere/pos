@@ -69,6 +69,8 @@ import { HAND_OVER_UNPAID_KIND } from '../kinds/values.js';
 import {
   BILL_REQUEST_KINDS,
   billAccess,
+  billNotOpen,
+  closedByOf,
   billComputeBase,
   billLines,
   ONE_OPEN_SPLIT,
@@ -80,6 +82,7 @@ import {
   type SplitRow,
   computePayment,
 } from '../queries/bill.js';
+import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -145,9 +148,13 @@ LEFT JOIN fiscal_outbox f ON f.invoice_id = @invoice_id
 LEFT JOIN printers p ON p.printer_id = @printer_id AND p.archived_at IS NULL
 WHERE b.bill_id = @bill_id`;
 
-/** The bill / split refusal (§9 `{ bill_id, state }`): a closed or absorbed bill, a closed or unknown split → 'closed'. */
-function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitClosed: boolean): DomainError {
-  return new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state });
+/**
+ * The bill / split refusal (§9 `{ bill_id, state }`): a closed or absorbed bill, a closed or unknown split → 'closed'.
+ * ⚠️ 05 v1.0.44 DB-39: with who closed it, when and on which device (`closedByOf` over `splits`; none for absorbed).
+ */
+function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitClosed: boolean, splits: readonly SplitRow[] = [], directory?: Pick<StaffDirectory, 'get'>, split_no?: number): DomainError {
+  const closer = head.absorbed || directory === undefined ? null : closedByOf(splits, directory, split_no);
+  return billNotOpen(head.bill_id, head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state, closer);
 }
 
 const blocked = (reason: 'void_pending' | 'weight_pending' | 'tax_unresolved', ids: readonly string[]) =>
@@ -229,14 +236,16 @@ function closeSplitCommand(log: Log) {
       const db = ctx.tx.db;
       const { head, events: opening, created } = ensureBill(ctx, p.bill_ref); // 1
       // rule 1: the bill open / partly paid, the split open
-      if (head.state === 'closed' || head.absorbed) throw notOpen(head, false);
+      // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
+      if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
+      if (head.absorbed) throw notOpen(head, false);
       const bill_id = head.bill_id as string;
       const config = branchConfig();
       if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
       const rows = created ? [] : (db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]); // 2
       const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
       const split = splits.find((s) => s.split_no === p.split_no);
-      if (split === undefined || split.state !== 'open') throw notOpen(head, true);
+      if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
 
       const { billing, rules: atDay } = billingAt(config, head.business_date);
       const rule = ruleInForce(billing, head.business_date);

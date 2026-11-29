@@ -14,7 +14,7 @@ import { BuyerSheet, canDiscount, DiscountSheet, RemovePaymentSheet, ReopenSheet
 import { BIco } from './icons';
 import { SplitEditor } from './SplitEditor';
 import { CheckBillButton, PRINT_WATCH_MS, PRINT_WATCH_TRIES, PrintRows, ReprintButton } from './PrintStatus';
-import { billingErrorKey, refusalName } from './errors';
+import { billingErrorKey, paidElsewhereText, refusalName } from './errors';
 import { BILL_LIST_FRAMES } from './frames';
 import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, rateText, signedAmountText } from './money';
 import './styles';
@@ -256,9 +256,12 @@ function blockText(b: BillBlock, bill: BillView, split: BillViewSplit, dues: Spl
  * A pad or close refusal's text, filled from the hub's figures (§9 `details`), the mode's name (the picked mode, or
  * the one `details.mode_id` names) and, for BILL_CLOSE_BLOCKED, the block line of its reason. Never a raw `{…}`.
  */
-export function refusalText(e: HubError, ctx: { bill: BillView; split: BillViewSplit; dues: SplitDues | null; mode: Mode | null; modes: readonly Mode[]; direction: 'in' | 'out' }): string {
+export function refusalText(e: HubError, ctx: { bill: BillView; split: BillViewSplit; dues: SplitDues | null; mode: Mode | null; modes: readonly Mode[]; direction: 'in' | 'out'; utcOffsetMs?: number }): string {
   if (e.kind !== 'api') return t('tables.toast.needs_hub');
   const d = e.details;
+  // ⚠️ 05 v1.0.44 DB-39: paid elsewhere — "{name} paid this at {time} on {device}"
+  const elsewhere = e.code === 'BILL_NOT_OPEN' ? paidElsewhereText(d, ctx.utcOffsetMs ?? 0) : null;
+  if (elsewhere !== null) return elsewhere;
   const code = ctx.bill.currency.code;
   const money = (k: string) => (Number.isSafeInteger(d[k]) ? billMoney(d[k] as number, code) : '');
   if (e.code === 'BILL_CLOSE_BLOCKED' && typeof d['reason'] === 'string')
@@ -504,7 +507,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
         setConfirmTender({ change_minor: e.details['change_minor'] });
         return;
       }
-      setPadMsg(refusalText(answer.error, { bill, split, dues, mode, modes, direction }));
+      setPadMsg(refusalText(answer.error, { bill, split, dues, mode, modes, direction, utcOffsetMs: shell.clock.utcOffsetMs }));
       // ⚠️ 05 v1.0.37 §8 (R2-1): the bill changed since the pad read it — the amounts typed for the old due go
       if (e.kind === 'api' && e.code === 'BILL_DUE_CHANGED') {
         setAmount('');
@@ -570,7 +573,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
         await load();
         return;
       }
-      setCloseMsg(refusalText(e, { bill, split, dues, mode, modes, direction }));
+      setCloseMsg(refusalText(e, { bill, split, dues, mode, modes, direction, utcOffsetMs: shell.clock.utcOffsetMs }));
       if (e.kind === 'api') await load();
       return;
     }

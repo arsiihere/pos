@@ -417,7 +417,9 @@ describe('[05 §6.1] GET /queries/bill', () => {
     expect(p1.orders).toEqual([day1.order_id]);
   });
 
-  it('[05 #4] lines: COMP at value with deduction; PENDING VOID tagged with only refund_minor off; pending weight 0 + weight_pending', async () => {
+  // ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29 DESK-BUILD fix 2, item 4): a PENDING VOID is tagged and its line keeps its full
+  // base (the bill as it stands now; was "only refund_minor off")
+  it('[05 #4] lines: COMP at value with deduction; PENDING VOID tagged at its full base (DB-41); pending weight 0 + weight_pending', async () => {
     const comp = compedLine(hub);
     const c = (await bill(cashier, { order_id: comp.order_id })).data;
     expect(c.lines[0]).toMatchObject({ order_item_id: comp.line, units: 3, base_minor: 6_000, tags: ['comp'] });
@@ -429,7 +431,8 @@ describe('[05 §6.1] GET /queries/bill', () => {
     const t = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'PV_N', item_id: FX.naan, quantity: 2 }] });
     const raised = raiseVoid(hub, { requester: cashier, order_id: t.order_id, order_item_id: 'PV_N', units: 1 });
     const pv = (await bill(cashier, { order_id: t.order_id })).data;
-    expect(pv.lines[0]).toMatchObject({ order_item_id: 'PV_N', units: 2, base_minor: 6_000 - raised.values.refund_minor, tags: ['pending_void'] });
+    expect(raised.values.refund_minor).toBeGreaterThan(0);
+    expect(pv.lines[0]).toMatchObject({ order_item_id: 'PV_N', units: 2, base_minor: 6_000, tags: ['pending_void'] });
     expect(pv.blocks[0]).toEqual({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: ['PV_N'] } });
   });
 
