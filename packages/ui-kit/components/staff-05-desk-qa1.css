@@ -39,3 +39,10 @@
 .dk-root .tk-kbd { font-size: 14px; }
 .dk-root .dk-list--dense .dk-row__r .tk-chip, .dk-root .tk-chip.dk-x-mini, .dk-root .dk-flag, .dk-root .tk-rstrip .tk-rt .tk-chip { font-size: 14px; }
 .pu:has(.dk-root) .cd-open { min-height: 56px; }
+
+/* QA-29 (F23): my own waiting requests above the takings strip, each with Take back */
+.dk-mine { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 16px 8px; max-height: 220px; overflow-y: auto; }
+.dk-mine__r { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1px solid var(--line); }
+.dk-mine__r b { display: block; font-size: 16px; }
+.dk-mine__r small { display: block; font-size: 14px; color: var(--ink-muted); }
+.dk-mine__r .tk-btn { min-height: 56px; }

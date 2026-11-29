@@ -615,3 +615,19 @@ describe('[05 v1.0.47 QA-29, F43] a return strikes only what came back; the row 
     expect(row.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 4,942');
   });
 });
+
+describe('[05 v1.0.47 QA-29, F23] the cashier’s own waiting requests are listed with Take back', () => {
+  it('a discount asked on T7 (R R): "Discount · Sana" waits in the list; Take back withdraws it and the list empties', async () => {
+    const data = await flowsDesk('none');
+    await open('T7');
+    await press('R');
+    await press('R');
+    await flush(10);
+    expect(data.openRequests().map((r) => r.kind)).toEqual(['discount']);
+    expect($('[data-mine]')!.textContent).toContain('Discount · Sana');
+    m.click(m.button('Take back', $('[data-mine]')!));
+    await flush(10);
+    expect(data.openRequests()).toEqual([]);
+    expect($('[data-mine]')).toBeNull();
+  });
+});

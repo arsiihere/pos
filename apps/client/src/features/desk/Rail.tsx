@@ -136,6 +136,8 @@ export interface RailProps {
   onMore: () => void;
   /** lane U2: row key → minutes since this desk asked a manager */
   waitedMin?: Record<string, number>;
+  /** ⚠️ 05 v1.0.47 QA-29 (F23): my own requests still waiting, with Take back (above the takings strip) */
+  mine?: ReactNode;
 }
 
 const RUSH_ROWS = 13;
@@ -286,6 +288,7 @@ export function Rail(p: RailProps) {
         </div>
       </div>
       <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>{body}</div>
+      {p.mine}
       <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}`}>
         <div>
           <small>{dt('desk.take.card')}</small>

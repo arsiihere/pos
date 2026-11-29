@@ -577,6 +577,14 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       r.undo?.();
       return ok({ alert_id });
     },
+    async myRequests() {
+      const NAME: Record<string, string> = { discount: 'Discount', reopen: 'Reopen bill', return_items: 'Return', petty_cash: 'Petty cash', petty_settle: 'Settle advance', remove_payment: 'Remove payment' };
+      return ok(
+        [...reqs.values()]
+          .filter((r) => r.state === 'pending')
+          .map((r) => ({ alert_id: r.alert_id, kind: r.kind, raised_at: r.raised_at, text: `${NAME[r.kind] ?? r.kind} · ${ME.name}` })),
+      );
+    },
     async request(alert_id) {
       const r = reqs.get(alert_id);
       if (r === undefined) return fail(404, 'ALERT_NOT_FOUND');

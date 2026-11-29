@@ -22,7 +22,7 @@ import { FixCodeDialog, PaymentsList } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { Dlg } from './flows/parts';
 import { RowTitle } from './Rail';
-import type { PettyPayload, DrawerReason } from './data/flows-types';
+import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
 import type { DeskTodayRow } from './data/types';
 import './styles';
 import './flows/styles';
@@ -194,6 +194,13 @@ export function DeskScreen(p: DeskScreenProps) {
   const onLive = useRef<() => void>(() => undefined);
   const [people, setPeople] = useState<Array<{ staff_id: string; name: string }> | null>(null);
   const [phonePaid, setPhonePaid] = useState<DeskTodayRow[]>([]);
+  // ⚠️ 05 v1.0.47 QA-29 (F23): my requests still waiting (01d my-requests), each with Take back
+  const [mine, setMine] = useState<MyWaiting[]>([]);
+  const loadMine = useCallback(async () => {
+    const r = await p.flows?.myRequests?.();
+    if (r?.ok) setMine(r.data);
+  }, [p.flows]);
+  useEffect(() => void loadMine(), [loadMine]);
   const now = p.now();
   void tick;
 
@@ -438,6 +445,7 @@ export function DeskScreen(p: DeskScreenProps) {
     const key = selKey ?? '';
     const asked = { ref, key, identifier: bill.identifier };
     discWait.current.set(key, { alert_id: r.data.pending.alert_id, ref });
+    void loadMine();
     setAskedAt((x) => ({ ...x, [key]: p.now() }));
     const n = nextRow();
     setBill(null);
@@ -531,7 +539,10 @@ export function DeskScreen(p: DeskScreenProps) {
     await data.printBillDocument({ doc: 'receipt', ref_id: inv.invoice_id });
     await refreshPaid();
   };
-  const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string) => setFlowWait({ kind, alert_id, at: p.now() });
+  const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string) => {
+    setFlowWait({ kind, alert_id, at: p.now() });
+    void loadMine();
+  };
   // DU-19: the dock's Petty cash / Open drawer, the drop banner
   const tool = (t: 'drawer' | 'petty' | 'shift') => {
     if (p.flows === undefined || t === 'shift') return p.onTool?.(t);
@@ -631,6 +642,15 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!r.ok) return setFlowErr(errText(r.error));
     raised('return', r.data.pending.alert_id);
   };
+  const takeBack = async (alert_id: string) => {
+    if (p.flows === undefined) return;
+    const r = await p.flows.withdrawRequest(alert_id);
+    if (!r.ok) return setErr(errText(r.error));
+    if (flowWait?.alert_id === alert_id) setFlowWait(null);
+    discWait.current.forEach((w, k) => w.alert_id === alert_id && discWait.current.delete(k));
+    await loadMine();
+    void loadRows();
+  };
   const withdraw = async () => {
     if (p.flows === undefined || flowWait === null) return;
     const r = await p.flows.withdrawRequest(flowWait.alert_id);
@@ -671,6 +691,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (changed) await loadRows();
   };
   onLive.current = () => {
+    void loadMine();
     // ⚠️ 05 v1.0.47 QA-29 (F22): the open bill is read again — To pay, the tiles and the change follow the hub at once
     if (bill !== null && done === null && !sending) void reread();
     void checkWait();
@@ -685,6 +706,7 @@ export function DeskScreen(p: DeskScreenProps) {
       if (seg === 'paid') void refreshPaid();
     }
     if (flowWait !== null && tick % 5 === 0) void checkWait();
+    if (tick > 0 && tick % 5 === 0) void loadMine();
     if (discWait.current.size > 0 && tick % 5 === 0) void checkDiscounts();
   }, [tick]);
   const giveBack = async (refund: number) => {
@@ -1506,6 +1528,31 @@ export function DeskScreen(p: DeskScreenProps) {
             onTool={tool}
             waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
             showAllRush={showAllRush}
+            {...(mine.length > 0 && seg === 'pay'
+              ? {
+                  mine: (
+                    <div className="dk-mine" data-mine>
+                      <Sec icon="shield" count={mine.length} tone="info">
+                        {t('billing.desk.my_requests')}
+                      </Sec>
+                      {mine.map((x) => (
+                        <div key={x.alert_id} className="dk-mine__r">
+                          <span className="grow">
+                            <b>{x.text}</b>
+                            <small>
+                              <TText k="billing.desk.my_request_wait" v={{ n: <Num>{Math.max(0, Math.floor((now - x.raised_at) / 60_000))}</Num> }} />
+                            </small>
+                          </span>
+                          <button type="button" className="tk-btn" {...off(offline)} onClick={() => !offline && void takeBack(x.alert_id)}>
+                            <Ico n="undo" />
+                            {t('billing.desk.take_back')}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ),
+                }
+              : {})}
             onMore={() => setShowAllRush(true)}
           />
         )}
