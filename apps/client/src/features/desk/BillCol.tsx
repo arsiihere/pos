@@ -3,7 +3,7 @@ import type { Totals } from '../billing/contracts';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, MoneyDec, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, totalsFor } from './model';
+import { itemCount, totalsFor, type PartTotals } from './model';
 import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
@@ -43,6 +43,8 @@ export interface BillColProps {
   /** ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill's left-to-pay, one amount per method with its word ("Rs 5,100 cash",
    *  "Rs 6,079 card"); null = nothing paid yet (the method's total as before) */
   left?: Array<{ minor: number; word: string }> | null;
+  /** ⚠️ 05 v1.0.50 QD-12 (R2-15): a part-paid bill with a method picked — each part's own tax line and their total */
+  part?: PartTotals | null;
   /** lane U2: the discount reason's label (settings `discount_reasons`); absent = the code */
   discountLabel?: (code: string) => string;
 }
@@ -196,6 +198,28 @@ export function BillCol(p: BillColProps) {
               {p.rates.map(pct).join(' · ')}
             </span>
           </div>
+        ) : p.part != null ? (
+          <>
+            {p.part.lines.map((x) => (
+              <div key={`${x.cls}:${x.rate}`} className="dk-tot__r" data-part-tax>
+                <DtText k={taxKeyOf(x.cls, x.qr)} v={{ n: <Num>{pct(x.rate)}</Num> }} />
+                <MoneyDec m={x.minor} />
+              </div>
+            ))}
+            {p.part.rounding !== 0 && (
+              <div className="dk-tot__r">
+                {dt('bill.round')}
+                <small dir="ltr">
+                  {p.part.rounding > 0 ? '+' : '−'}
+                  {(Math.abs(p.part.rounding) / 100).toFixed(2)}
+                </small>
+              </div>
+            )}
+            <div className="dk-tot__r" data-part-total>
+              {dt('bill.total')}
+              <Money m={p.part.total} />
+            </div>
+          </>
         ) : (
           <>
             {taxLines !== null ? (

@@ -383,3 +383,40 @@ describe('[05 v1.0.50 QD-11, R3-12 F43] one amount for a paid bill: its row, hea
     expect(footer()).toBe(want);
   });
 });
+
+describe('[05 v1.0.50 QD-12, R2-15] the part-pay footer adds up: each method’s own tax line, totals that sum', () => {
+  /** the footer rows as [label, signed minor] (Rs 1,234.56 → 123456; "−" or a minus row → negative) */
+  const rows = () =>
+    $$('.dk-tot .dk-tot__r').map((r) => {
+      const money = r.querySelector('.money, small[dir="ltr"]');
+      const raw = (money?.textContent ?? '').replace(/[^\d.+−-]/g, '');
+      const neg = raw.startsWith('−') || raw.startsWith('-');
+      const n = Math.round(Number(raw.replace(/[^\d.]/g, '') || '0') * 100);
+      const label = (r.firstChild?.textContent ?? r.textContent ?? '').trim();
+      return [r.textContent ?? '', label, neg ? -n : n] as const;
+    });
+
+  it('T4 + T5: Rs 1,462 paid by card, the rest picked in cash → "Sales tax · card 5%" for the card part and "Sales tax · cash 16%" for the rest; items + taxes + rounding = Total = paid + the cash due; rounding under a rupee', async () => {
+    const { data } = await counter1();
+    // the hub's dues of a part-paid bill (DB-2 (4)): the base still owed (3,150 − 1,462 / 1.05) at each mode's rate
+    const real = data.bill.bind(data);
+    const due = { cash: 203_900, card: 184_600 };
+    data.bill = async (ref) => {
+      const r = await real(ref);
+      if (!r.ok || r.data.identifier !== 'T4+T5') return r;
+      return { ...r, data: { ...r.data, totals_by_mode: r.data.totals_by_mode.map((x) => ({ ...x, total_minor: x.mode_id === 'cash' ? due.cash : due.card })) } };
+    };
+    await open('T4+T5');
+    await press('/');
+    const r = rows();
+    const texts = r.map((x) => x[0]);
+    expect(texts.some((x) => x.startsWith('Sales tax · card 5%'))).toBe(true);
+    expect(texts.some((x) => x.startsWith('Sales tax · cash 16%'))).toBe(true);
+    const total = r.find((x) => x[0].startsWith('Total'))!;
+    expect(total[2]).toBe(146_200 + due.cash);
+    const parts = r.filter((x) => /^(Items|Service|Discount|Sales tax|Rounding)/.test(x[0])).reduce((a, x) => a + x[2], 0);
+    expect(Math.abs(parts - total[2])).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.find((x) => x[0].startsWith('Rounding'))?.[2] ?? 0)).toBeLessThan(100);
+    expect($('[data-left]')!.textContent).toBe('Left: Rs 2,039 cash or Rs 1,846 card');
+  });
+});

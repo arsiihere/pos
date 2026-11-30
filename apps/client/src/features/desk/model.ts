@@ -108,6 +108,45 @@ export function totalsFor(bill: DeskBill, method: DeskMethod | null): Totals {
   return method === 'cash' ? s.totals.cash : s.totals.digital;
 }
 
+/** ⚠️ 05 v1.0.50 QD-12 (R2-15): a part-paid bill's footer that adds up — the part paid by each class with its own tax
+ *  line, the rest at the picked method with its own, and their sum as the total. Each tax line is the hub's class tax
+ *  shared pro rata to that part (the hub's cash / digital totals of the open split, its due at the picked mode); the
+ *  total is the money (paid + due), the rounding row what is left between. null = nothing paid on the open split. */
+export interface PartTotals {
+  lines: Array<{ cls: 'cash' | 'digital'; rate: number; minor: number; qr: boolean }>;
+  rounding: number;
+  total: number;
+}
+export function partTotals(bill: DeskBill, rest: { cls: 'cash' | 'digital'; rate: number; due: number; qr: boolean } | null): PartTotals | null {
+  const s = openSplit(bill);
+  if (s == null) return null;
+  const paidBy = new Map<'cash' | 'digital', { amount: number; qr: boolean }>();
+  for (const p of s.payments) {
+    const cls = p.mode_id === 'cash' ? 'cash' : 'digital';
+    const x = paidBy.get(cls) ?? { amount: 0, qr: false };
+    paidBy.set(cls, { amount: x.amount + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), qr: x.qr || (cls === 'digital' && p.mode_id !== 'card') });
+  }
+  const paid = [...paidBy.values()].reduce((a, x) => a + x.amount, 0);
+  if (paid <= 0) return null;
+  const share = (cls: 'cash' | 'digital', amount: number) => {
+    const t = s.totals[cls];
+    const tax = t.taxes.reduce((a, x) => a + x.tax_minor, 0);
+    return { rate: t.taxes[0]?.rate_bp ?? 0, minor: t.total_minor === 0 ? 0 : Math.round((tax * amount) / t.total_minor) };
+  };
+  const lines: PartTotals['lines'] = [];
+  for (const [cls, x] of paidBy) if (x.amount > 0) lines.push({ cls, qr: x.qr, ...share(cls, x.amount) });
+  if (rest !== null && rest.due > 0) {
+    const r = share(rest.cls, rest.due);
+    const same = lines.find((l) => l.cls === rest.cls && l.rate === r.rate);
+    if (same !== undefined) same.minor += r.minor;
+    else lines.push({ cls: rest.cls, rate: r.rate, minor: r.minor, qr: rest.qr });
+  }
+  const total = paid + (rest?.due ?? 0);
+  const t0 = s.totals.cash;
+  const base = t0.subtotal_minor - t0.discount_minor + t0.service_charge_minor;
+  return { lines, rounding: total - base - lines.reduce((a, l) => a + l.minor, 0), total };
+}
+
 /** net paid on the open split */
 export function paidOn(bill: DeskBill): number {
   const s = openSplit(bill);
