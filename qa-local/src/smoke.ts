@@ -1,10 +1,13 @@
 /// <reference types="node" />
-import { existsSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Staff, type HubCtx } from "./api";
 import {
   OWNER,
   PEOPLE,
   PORTS,
+  QA,
   SLIPS,
   pinOf,
   readJson,
@@ -60,6 +63,8 @@ async function main(): Promise<void> {
   for (const [name, device] of [
     ["Sana", "counter2"],
     ["Bilal", "imranPhone"],
+    ["Sana", "tablet1"],
+    ["Imran", "tablet2"],
   ] as const) {
     const r = await staff(name, device)
       .signIn()
@@ -98,6 +103,16 @@ async function main(): Promise<void> {
     `Imran's phone has the void + discount to answer (${count(asks)})`,
   );
   await imran.logout();
+
+  // no unsent kitchen lines on a bill-asked (or eating) dine-in table: its food was made (QA2 R2-34)
+  const scenBills = readJson<{ bills: Array<{ label: string; kind: string; state: string; ref: Record<string, string> }> }>(SCENARIO_FILE).bills;
+  const unsent: string[] = [];
+  for (const b of scenBills.filter((x) => x.kind === 'dine-in' && !x.state.startsWith('paid'))) {
+    const [k, v] = Object.entries(b.ref)[0]!;
+    const view = await sana.query<{ blocks: Array<{ reason?: string; code?: string }> }>(`bill?${k}=${encodeURIComponent(v)}`);
+    if (view.blocks.some((x) => (x.reason ?? x.code) === 'unsent_items')) unsent.push(b.label);
+  }
+  check(unsent.length === 0, `no unsent kitchen lines on bill-asked / eating tables${unsent.length > 0 ? ` (unsent: ${unsent.join(', ')})` : ''}`);
 
   // no running-late alert on a paid bill: open late alerts whose table / key belongs to a closed bill
   const db = hubSqlite();
@@ -149,6 +164,12 @@ async function main(): Promise<void> {
     `a reprint writes a slip file (${added.join(", ") || "none"})`,
   );
   await sana.logout();
+
+  // dump-slips.sh: every slip, oldest first, one "===== <file>" header each
+  const said = execFileSync(join(QA, 'dump-slips.sh'), { encoding: 'utf8' });
+  const dump = readFileSync(join(QA, 'slips-all.txt'), 'utf8');
+  const headers = dump.split('\n').filter((l) => l.startsWith('===== ')).length;
+  check(headers === readdirSync(SLIPS).filter((f) => f.endsWith('.txt')).length && dump.includes(added[0] ?? '\u0000'), `dump-slips.sh writes every slip (${said.trim()})`);
   console.log(bad === 0 ? "smoke: all ok" : `smoke: ${bad} failed`);
   process.exit(bad === 0 ? 0 : 1);
 }
