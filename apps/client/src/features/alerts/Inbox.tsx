@@ -26,7 +26,11 @@ export function inboxSections(rows: readonly AlertRow[]): InboxSections {
   const open: AlertRow[] = [];
   const today: AlertRow[] = [];
   const groups = new Map<string, AlertRow[]>();
+  // ⚠️ 05 v1.0.50 QD-13 (R3-32): "No one can approve requests right now" is one state, not a list — only the newest
+  // no_approver row is shown (QA saw it 7×)
+  const lastNoApprover = rows.filter((r) => r.kind === 'no_approver').sort(newestFirst)[0];
   for (const r of rows) {
+    if (r.kind === 'no_approver' && r !== lastNoApprover) continue;
     const big = r.state === 'open' && !isSilent(r) && (r.family === 'action' || r.family === 'urgent');
     if (big) open.push(r);
     else if (r.for_staff_name !== null && !isRequest(r)) {

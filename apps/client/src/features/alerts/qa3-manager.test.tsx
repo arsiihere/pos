@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mount, type Mounted } from '../../../test/dom';
+import { MIN, NOW, VOID_CARD, row } from '../../../test/alert-rows';
 import { Banners } from './Banner';
+import { Inbox, inboxSections } from './Inbox';
 import { createAlertStore } from './store';
 import { fakeTimers, recordingSink, view } from './test-fakes';
 
@@ -33,5 +35,19 @@ describe('[05 v1.0.50 QD-12, F32] the "Request approved" toast names the approve
     const b = m.container.querySelector('.abn')!;
     expect(b.querySelector('.ac__title b')!.textContent).toBe('Request approved');
     expect(b.querySelector('.ac__who')!.textContent).toBe('by Imran');
+  });
+});
+
+describe('[05 v1.0.50 QD-13, R3-32] "No one can approve requests right now" shows once in the inbox', () => {
+  it('QA opened the phone inbox after seven no_approver alerts: the line shows once (the newest), the other rows stay', () => {
+    const noApprover = Array.from({ length: 7 }, (_, i) =>
+      row({ alert_id: `NA-${i}`, kind: 'no_approver', family: 'action', set: 'recipient', raised_at: NOW - (10 - i) * MIN, lock: { kind_label_key: 'alert.no_approver.lock', table_code: null, point_code: null, requester_name: null }, card: { kind_label_key: 'alert.no_approver.card', table_code: null, point_code: null, requester_name: null, device_name: null, details: null } }),
+    );
+    const other = row({ alert_id: 'V-1', card: VOID_CARD });
+    m = mount();
+    m.render(<Inbox rows={[...noApprover, other]} loading={false} offlineAt={null} nowMs={NOW} utcOffsetMs={0} onOpen={() => {}} />);
+    const text = m.container.textContent ?? '';
+    expect(text.split('No one can approve requests right now').length - 1).toBe(1);
+    expect(inboxSections([...noApprover, other]).open.map((r) => r.alert_id)).toEqual(['NA-6', 'V-1']);
   });
 });
