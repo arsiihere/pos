@@ -124,17 +124,29 @@ interface ShiftRow {
   drawer_name: string | null;
   /** ⚠️ 05 v1.0.48 QB-6 */
   bills_count: number;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the reading device's drawer (any row, the 404 included) */
+  device_drawer_shift_id: string | null;
+  device_name: string | null;
+  last_counted_minor: number | null;
 }
 
 // `expected_cash_minor` is never returned: the view's expected after the count is the count's own (⚠️ DB-9: it is read
 // for the drop_prompt flag only).
-const SHIFT = `SELECT shift_id, staff_id, drawer_device_id, opened_at, float_minor, state, counted_minor, counted_at, variance_minor,
-    expected_cash_minor,
+// ⚠️ 05 v1.0.48 QB-11 (R2-18): one row always (a LEFT JOIN on the shift), with the reading device's facts — its drawer's
+// open shift and holder, its own name, the last counted amount of its last closed drawer shift — so the 404 names a
+// held drawer before the open-shift panel. Still 1 statement.
+const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id, shifts.opened_at, shifts.float_minor, shifts.state,
+    shifts.counted_minor, shifts.counted_at, shifts.variance_minor, shifts.expected_cash_minor,
     (SELECT d.staff_id FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'open') AS device_drawer_staff_id,
+    (SELECT d.shift_id FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'open') AS device_drawer_shift_id,
+    (SELECT v.device_name FROM devices v WHERE v.device_id = @device_id) AS device_name,
+    (SELECT d.counted_minor FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'closed' AND d.counted_minor IS NOT NULL
+      ORDER BY d.closed_at DESC, d.shift_id DESC LIMIT 1) AS last_counted_minor,
     (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name,
     (SELECT COUNT(DISTINCT bp.bill_id) FROM bill_payments bp JOIN bills b ON b.bill_id = bp.bill_id
       WHERE bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND b.state = 'closed') AS bills_count
-  FROM shifts WHERE (@shift_id IS NOT NULL AND shift_id = @shift_id) OR (@shift_id IS NULL AND staff_id = @staff_id AND state = 'open')`;
+  FROM (SELECT 1) one LEFT JOIN shifts
+    ON (@shift_id IS NOT NULL AND shifts.shift_id = @shift_id) OR (@shift_id IS NULL AND shifts.staff_id = @staff_id AND shifts.state = 'open')`;
 
 interface TakingRow {
   mode_id: string;
@@ -193,8 +205,19 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
   const own = staffId === null ? ({ grant: 'not_granted' } as const) : directory.resolve(staffId, 'manage-own-shift');
   if (staffId === null || own.grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'manage-own-shift', grant: own.grant });
 
-  const shift = db.prepare(SHIFT).get({ shift_id, staff_id: staffId, device_id: c.deviceId ?? null }) as ShiftRow | undefined; // 1
-  if (shift === undefined) throw new DomainError('SHIFT_NOT_FOUND', { shift_id });
+  const read = db.prepare(SHIFT).get({ shift_id, staff_id: staffId, device_id: c.deviceId ?? null }) as (Omit<ShiftRow, 'shift_id'> & { shift_id: string | null }) | undefined; // 1
+  if (read === undefined || read.shift_id === null) {
+    // ⚠️ 05 v1.0.48 QB-11 (R2-18): the refusal names this device's drawer — who holds it (another person's open drawer
+    // shift), the device's own name and the drawer's last counted amount — so the desk refuses before the open panel
+    const holder = read?.device_drawer_staff_id ?? null;
+    throw new DomainError('SHIFT_NOT_FOUND', {
+      shift_id,
+      drawer_held_by: holder === null || holder === staffId ? null : { staff_name: directory.get(holder)?.display_name ?? null, shift_id: read?.device_drawer_shift_id ?? null },
+      device_name: read?.device_name ?? null,
+      last_counted_minor: read?.last_counted_minor ?? null,
+    });
+  }
+  const shift = read as ShiftRow;
   if (shift.staff_id !== staffId && directory.resolve(staffId, 'close-shift-for-others').grant !== 'allowed') {
     throw new DomainError('PERMISSION_DENIED', { permission: 'close-shift-for-others' });
   }

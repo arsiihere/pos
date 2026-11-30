@@ -446,3 +446,45 @@ describe('[05 v1.0.48 QB-10, R2-13, R2-20] trail rows: the requesting device, on
     ]);
   });
 });
+
+// ================================================================================================= R2-18, R2-19
+
+describe('[05 v1.0.48 QB-11, R2-18, R2-19] the hub minors: a held drawer known before the panel; Paid · my shift', () => {
+  it('[05 v1.0.48 QB-11, R2-18] Zain on Counter 1 (the Cashier\'s drawer): the shift view\'s 404 SHIFT_NOT_FOUND names who holds this drawer (staff_name, shift_id), this device\'s name and the drawer\'s last counted amount', async () => {
+    await start();
+    const holder = db().prepare(`SELECT shift_id FROM shifts WHERE staff_id = ? AND state = 'open'`).pluck().get(STAFF.cashier) as string;
+    // the Cashier leaves Counter 1 signed out (one staff session per device); the Owner signs in there with no shift
+    db().prepare('DELETE FROM staff_sessions WHERE device_id = ?').run(c1.deviceId);
+    const owner = signInOn(hub, 'S_OWNER', { deviceId: c1.deviceId, token: c1.token });
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/shift', headers: { authorization: `Bearer ${owner.token}`, 'x-session-token': owner.sessionToken } });
+    expect(res.statusCode).toBe(404);
+    expect((res.json() as { error: unknown }).error).toMatchObject({
+      code: 'SHIFT_NOT_FOUND',
+      details: { shift_id: null, drawer_held_by: { staff_name: 'Cashier', shift_id: holder }, device_name: 'Counter 1', last_counted_minor: null },
+    });
+    // on a device with no drawer shift: drawer_held_by null
+    const phone = signIn(hub, 'S_OWNER');
+    const free = await hub.app.inject({ method: 'GET', url: '/queries/shift', headers: { authorization: `Bearer ${phone.token}`, 'x-session-token': phone.sessionToken } });
+    expect((free.json() as { error: { details: Record<string, unknown> } }).error.details).toMatchObject({ drawer_held_by: null, last_counted_minor: null });
+  });
+
+  it('[05 v1.0.48 QB-11, R2-19] "Paid · my shift lists only my shift\'s bills": bills-today?state=paid&shift=mine keeps the rows whose payments were taken in the caller\'s open shift', async () => {
+    await start();
+    const t4 = fourKarahi(VX.tables.T4);
+    const t5 = fourKarahi(VX.tables.T5);
+    const closeOn = async (who: Who, seating_id: string) => {
+      const paid = ok(await pay(who, { bill_ref: { seating_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+      const bill_id = paid.result!['bill_id'] as string;
+      ok(await post(hub, who, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
+      return bill_id;
+    };
+    const mine = await closeOn(c1, t4.seating_id);
+    const theirs = await closeOn(c2, t5.seating_id);
+    type Rows = { bills: Array<{ bill_id: string }> };
+    const all = await read<Rows>(c1, '/queries/bills-today?state=paid');
+    expect(all.bills.map((b) => b.bill_id).sort()).toEqual([mine, theirs].sort());
+    const own = await read<Rows>(c1, '/queries/bills-today?state=paid&shift=mine');
+    expect(own.bills.map((b) => b.bill_id)).toEqual([mine]);
+    expect((await read<Rows>(c2, '/queries/bills-today?state=paid&shift=mine')).bills.map((b) => b.bill_id)).toEqual([theirs]);
+  });
+});

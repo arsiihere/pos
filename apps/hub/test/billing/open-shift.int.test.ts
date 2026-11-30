@@ -640,10 +640,11 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
     expect((await getShift(manager, { shift_id })).status).toBe(200);
     const none = await getShift(manager);
     expect(none.status).toBe(404);
-    expect(none.error).toEqual({ code: 'SHIFT_NOT_FOUND', details: { shift_id: null } });
+    // ⚠️ 05 v1.0.48 QB-11 (R2-18): + this device's drawer facts (was `{ shift_id: null }`)
+    expect(none.error).toEqual({ code: 'SHIFT_NOT_FOUND', details: { shift_id: null, drawer_held_by: null, device_name: 'tablet', last_counted_minor: null } });
     const unknown = await getShift(manager, { shift_id: 'NO_SUCH' });
     expect(unknown.status).toBe(404);
-    expect(unknown.error).toEqual({ code: 'SHIFT_NOT_FOUND', details: { shift_id: 'NO_SUCH' } });
+    expect(unknown.error).toEqual({ code: 'SHIFT_NOT_FOUND', details: { shift_id: 'NO_SUCH', drawer_held_by: null, device_name: 'tablet', last_counted_minor: null } }); // ⚠️ 05 v1.0.48 QB-11
     // a cashier (no close-shift-for-others) reading the manager's shift
     const mine = await openShift(manager, { float_minor: 0, as_drawer: false });
     const probe = await getShift(cashierKiosk, { __zod_fail: '1' });
