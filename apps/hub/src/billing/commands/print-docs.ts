@@ -215,14 +215,15 @@ function printBillDocumentCommand(log: Log) {
       let doc: Doc;
       if (invoice.series === 'sale') {
         const modeName = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
+        const modeKind = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.kind as string])); // ⚠️ 05 v1.0.48 QB-19
         doc = buildReceiptDoc(
           {
             invoice,
-            payments: payments.map((x) => docPayment(x, modeName)),
+            payments: payments.map((x) => docPayment(x, modeName, modeKind)),
             change_minor: changeAsClosed(payments), // R-92: not `invoice.change_minor` (Σ)
             cashier_name,
             // SL-4: the type line, the waiter, the token block (the state at the reprint)
-            ...receiptLabels({ head, config, orders, state: ctx.state as EngineState, invoice, utc_offset_ms: docCtx.utc_offset_ms }, (id) => ctx.directory.get(id)?.display_name ?? null),
+            ...receiptLabels({ head, config, orders, state: ctx.state as EngineState, invoice, utc_offset_ms: docCtx.utc_offset_ms, now: ctx.clock.branchNow() }, (id) => ctx.directory.get(id)?.display_name ?? null),
             fiscal,
             buyer, // the fill block's mask; the worker fills the full ID at send for this invoice only (row P-5)
             duplicate,

@@ -12,6 +12,8 @@ export interface KitchenTicketInput {
   first: string | null;
   /** a re-sent ticket (03c §3.5) */
   reprint: boolean;
+  /** ⚠️ 05 v1.0.48 QB-13 (R2-34): the bill was paid before this food went to the kitchen, with "pack" → PAID - PACK bar */
+  paid_pack?: boolean;
   station: string;
   fired_text: string;
   /** the station's ready-by (12-hour), null when unknown → no READY BY line */
@@ -24,20 +26,29 @@ export interface KitchenTicketInput {
   note: string | null;
 }
 
+/** ⚠️ 05 v1.0.48 QB-13: the packed line's bar (ASCII: the printers' code page has no middle dot). */
+export const PAID_PACK = 'PAID - PACK';
+
 export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc {
   const big = cols === 48 ? { w: 2 as const, h: 2 as const } : { h: 2 as const };
   const blocks: DocBlock[] = [
     ...(t.reprint ? [{ text: '** REPRINT **', bold: true, align: 'center' } as const] : []),
     { text: t.bar.toUpperCase(), w: 2, h: 2, bold: true, inverse: true, align: 'center' },
     ...(t.first === null ? [] : [{ text: t.first.toUpperCase(), bold: true, inverse: true, align: 'center' } as const]),
+    ...(t.paid_pack === true ? [{ text: PAID_PACK, bold: true, inverse: true, align: 'center' } as const] : []),
     ...kvBlocks(t.station.toUpperCase(), t.fired_text, cols, { bold: true }),
     ...(t.ready_by_text === null ? [] : kvBlocks('READY BY', t.ready_by_text, cols, { bold: true, h: 2 })),
     ...(t.who === null || t.who === '' ? [] : [{ text: t.who }]),
     ...t.returns.map((text): DocBlock => ({ text, bold: true })),
     { text: '='.repeat(cols) },
   ];
+  // ⚠️ 05 v1.0.48 QB-19 (R2-38): an item wraps at a word and its name stays together: when "4 x NAME" is wider than a
+  // line but the name fits one, the units go on their own line ("4 x" / "CHICKEN KARAHI - FULL"), never "... -" / "FULL"
+  const perLine = cols === 48 ? cols / 2 : cols;
   for (const item of t.items) {
-    blocks.push({ text: `${item.units} x ${item.name.toUpperCase()}`, bold: true, ...big });
+    const name = item.name.toUpperCase();
+    const one = `${item.units} x ${name}`;
+    blocks.push({ text: one.length > perLine && name.length <= perLine ? `${item.units} x\n${name}` : one, bold: true, ...big });
     for (const m of item.mods) blocks.push({ text: `» ${m}`, bold: true });
   }
   if (t.note !== null && t.note !== '') blocks.push({ rule: true }, { text: `NOTE: ${t.note}`, bold: true });

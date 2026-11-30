@@ -3170,6 +3170,7 @@ export const en = {
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
   'audit.action.stray_card_charge': 'Card charged on a paid bill', // ⚠️ 05 v1.0.48 QB-1
+  'audit.action.unsent_packed': 'Paid before the kitchen got it · pack', // ⚠️ 05 v1.0.48 QB-13
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_reopened': 'Bill reopened',
@@ -3799,6 +3800,7 @@ export const en = {
   'billing.blocks.head': 'Can’t close yet',
   'billing.blocks.bill_not_open': 'This bill is already closed',
   'billing.blocks.void_pending': '{n} items waiting for void approval: {items}',
+  'billing.blocks.unsent_items': '{n} items not sent to the kitchen yet: {items}', // ⚠️ 05 v1.0.48 QB-13
   'billing.blocks.weight_pending': '{n} items need a weight: {items}',
   'billing.blocks.tax_unresolved': 'Tax is not set for {items} — ask the owner',
   'billing.blocks.tax_unresolved_sc': 'Tax is not set for the service charge — ask the owner',
@@ -4820,6 +4822,7 @@ export const en = {
   // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the new error code needs its text (the error coverage test)
   'errors.CARD_ON_MACHINE': 'This bill is on another counter\'s card machine',
   'billing.precheck.void_pending': 'Void waiting for approval',
+  'billing.precheck.unsent_items': 'Not sent to the kitchen yet', // ⚠️ 05 v1.0.48 QB-13
   'billing.precheck.weight_pending': 'Weight needed',
   'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',
   'billing.precheck.mode_tax_not_set': 'Cash tax rate not set — ask the owner',

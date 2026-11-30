@@ -104,7 +104,7 @@ type SettlePayload = z.infer<typeof SettlePettyAdvancePayload>;
 export interface RecordPettyCashResult {
   entry_id: string;
   /** set when the entry waits for a `petty_cash` request (no event yet) */
-  pending?: { alert_id: string };
+  pending?: { alert_id: string; sent_to?: string[] }; // ⚠️ 05 v1.0.48 QB-7: sent_to on RecordPettyCash
 }
 
 /** ⚠️ 05 v1.0.40 DG-3 (D-1): a settle always waits for its `petty_settle` request. */

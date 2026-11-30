@@ -185,6 +185,7 @@ export const BILL_STREAM: readonly string[] = [
   'CardPaymentStarted', // ⚠️ 05 v1.0.47 QA-10
   'CardPaymentCleared', // ⚠️ 05 v1.0.47 QA-10
   'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
+  'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountFrozen',

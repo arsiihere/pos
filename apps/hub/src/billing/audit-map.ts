@@ -186,6 +186,15 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     },
   }),
 
+  // ⚠️ 05 v1.0.48 QB-13 (R2-34): a dine-in / parking bill paid with its unsent food packed (the lines keep their planned
+  // firing, their ticket says PAID - PACK) — who chose it and the lines
+  UnsentLinesPacked: (e) => ({
+    action: 'unsent_packed',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    detail: { order_item_ids: Array.isArray(e.payload['order_item_ids']) ? e.payload['order_item_ids'] : [] },
+  }),
+
   // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): card money charged on a bill already paid — the cashier who recorded it, the
   // amount, the machine and the alert; never the reference (H1-20)
   StrayCardChargeRecorded: (e) => ({

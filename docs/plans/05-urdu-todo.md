@@ -241,6 +241,9 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `errors.CARD_ON_MACHINE` | This bill is on another counter's card machine | یہ بل دوسرے کاؤنٹر کی کارڈ مشین پر ہے |
 | `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
 | `audit.action.stray_card_charge` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج ہوا |
+| `audit.action.unsent_packed` | Paid before the kitchen got it · pack | کچن کو جانے سے پہلے ادائیگی · پیک |
+| `billing.precheck.unsent_items` | Not sent to the kitchen yet | ابھی کچن کو نہیں بھیجا گیا |
+| `billing.blocks.unsent_items` | {n} items not sent to the kitchen yet: {items} | {n} آئٹم ابھی کچن کو نہیں بھیجے گئے: {items} |
 | `alert.stray_card_charge.name` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
 | `alert.stray_card_charge.card` | Card charged on a paid bill: refund {amount} · {identifier} | ادا شدہ بل پر کارڈ چارج ہوا: {amount} واپس کریں · {identifier} |
 | `alert.stray_card_charge.lock` | {table} · Card charged on a paid bill · {requester} | {table} · ادا شدہ بل پر کارڈ چارج · {requester} |

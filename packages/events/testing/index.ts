@@ -960,6 +960,11 @@ export function aCardPaymentStarted(overrides?: Overrides): PosEvent {
   return build(bill('CardPaymentStarted', { bill_id: BILL_ID, split_no: 1, card_machine_id: 'card', by_staff_id: CASHIER_ID, device_id: 'D_DESK' }), overrides);
 }
 
+/** ⚠️ 05 v1.0.48 QB-13: unsent food of a dine-in bill paid with "pack". */
+export function anUnsentLinesPacked(overrides?: Overrides): PosEvent {
+  return build(bill('UnsentLinesPacked', { bill_id: BILL_ID, order_item_ids: ['OI_NAAN'], by_staff_id: CASHIER_ID }), overrides);
+}
+
 /** ⚠️ 05 v1.0.48 QB-1: card money charged on a bill already paid (RecordStrayCardCharge). */
 export function aStrayCardChargeRecorded(overrides?: Overrides): PosEvent {
   return build(

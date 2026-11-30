@@ -44,6 +44,7 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
+import { UnsentChoice, unsentStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
@@ -93,6 +94,8 @@ export const AddPaymentPayload = z
     tender_confirmed: z.literal(true).optional(),
     // ⚠️ 05 v1.0.41 DB-5: the counter card machine of a card-kind payment (payment-desk.ts)
     card_machine_id: z.string().min(1).optional(),
+    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the cashier's choice for a dine-in / parking split's unsent food (unsent.ts)
+    unsent: UnsentChoice.optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -222,6 +225,14 @@ export const AddPayment = defineCommand({
       const change_minor = p.tendered_minor - p.amount_minor;
       const max_change_minor = LARGEST_NOTE_MAJOR * 10 ** billing.jurisdiction.currency_exponent;
       if (change_minor > max_change_minor) throw new DomainError('TENDER_CONFIRM_REQUIRED', { change_minor, max_change_minor });
+    }
+
+    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the payment that completes a dine-in / parking split (an `in` leaving its balance at 0)
+    // while some of its food has not gone to the kitchen needs the cashier's choice (`unsent`: send_now / pack), else
+    // 409 BILL_CLOSE_BLOCKED { reason: 'unsent_items', lines } (unsent.ts; + 1 statement only on that path); a part
+    // payment is taken as before
+    if (p.direction === 'in' && before.balance_minor - p.amount_minor <= 0) {
+      events.push(...unsentStep(ctx, { order_type: head.order_type, bill_id, created, ids: before.lines.filter((l) => l.units > 0).map((l) => l.order_item_id), nameOf: (id) => lines.find((l) => l.order_item_id === id)?.name ?? null, choice: p.unsent }));
     }
 
     // C8: the scope last

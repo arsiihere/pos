@@ -7,6 +7,8 @@
 // `computeBill` (half up per tax of each profile's list,
 // capped discount spread), fed the same per-line rows in the same order through the bill view's `openComputeLines`, so
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
+import type { EngineState } from '@pos/engine';
+import { PACKED_JSON, unsentApplies, unsentLines } from '../unsent.js';
 import { billCodeOf, computeBill, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -131,7 +133,8 @@ SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.o
          FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) ORDER BY r.placed_at, r.order_id LIMIT 1) END AS own_root,
        EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.subject_stream_type = 'bill' AND a.subject_stream_id = b.bill_id
                  AND a.kind IN (SELECT value FROM json_each(@kinds))) AS has_open_request,
-       ${CARD_ON_MACHINE_JSON('b.bill_id')} AS card_json
+       ${CARD_ON_MACHINE_JSON('b.bill_id')} AS card_json,
+       ${PACKED_JSON('b.bill_id')} AS packed_json
 FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
 WHERE b.state <> 'closed' AND b.absorbed_into IS NULL`;
 
@@ -217,6 +220,8 @@ interface BillRow {
   has_open_request: number;
   /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): CARD_ON_MACHINE_JSON of the bill (the bill view's own read) */
   card_json: string | null;
+  /** ⚠️ 05 v1.0.48 QB-13: the bill's packed line ids (PACKED_JSON) */
+  packed_json: string | null;
 }
 
 /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the open-bills row's card-machine tag. */
@@ -298,6 +303,8 @@ export interface OpenBillsCtx {
   floorId: string | undefined;
   /** ⚠️ 05 v1.0.41 DB-13: the reading device, for its fiscal pos_id (`fiscal_not_ready`); null = the default pos_id */
   deviceId?: string | null;
+  /** ⚠️ 05 v1.0.48 QB-13: the engine state (the rows' unsent lines, in memory); absent = not read */
+  engine?: Readonly<EngineState>;
 }
 
 /** §6.2: the open-bills list, 3 statements. */
@@ -428,7 +435,9 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     const { total_default_minor, due_minor, open_total_minor, open_paid_minor, compute } = openPart(billing, rules, business_date!, { order_type: x.row.order_type, sums: x.sums, closed: x.closed, bill: x.bill });
     const open_minutes = Math.max(0, Math.floor((c.now - x.row.opened_at) / 60_000));
     // ⚠️ 05 v1.0.41 DB-13: the pre-check, by the bill view's own rule function, at read (no stored copy)
-    const blocks = precheckBlocks({ voidIds: x.sums.filter((l) => l.v === 1).map((l) => l.id), weightIds: new Set(x.sums.filter((l) => l.w === 1).map((l) => l.id)), result: compute });
+    const packed = new Set(JSON.parse(x.bill?.packed_json ?? '[]') as string[]);
+    const unsent = c.engine === undefined || !unsentApplies(x.row.order_type) ? [] : unsentLines(c.engine, x.sums.filter((l) => l.u > 0).map((l) => l.id), () => null, c.now, packed); // ⚠️ 05 v1.0.48 QB-13
+    const blocks = precheckBlocks({ voidIds: x.sums.filter((l) => l.v === 1).map((l) => l.id), weightIds: new Set(x.sums.filter((l) => l.w === 1).map((l) => l.id)), result: compute, unsent });
     const block_reasons = [...new Set(blocks.map((b) => b.reason as string)), ...deskReadiness(billing, { order_type: x.row.order_type, device_id: c.deviceId ?? null, now: c.now, credentials })];
     const phone = x.root?.phone ?? null;
     const row: OpenBillRow = {
@@ -666,6 +675,7 @@ export function registerOpenBillsQuery(app: FastifyInstance): void {
           now: ctx.now,
           floorId: q.floor_id,
           deviceId: ctx.device?.device_id ?? null,
+          engine: ctx.state, // ⚠️ 05 v1.0.48 QB-13
         });
         const query = q.q ?? '';
         const exponent = hubBilling(config).jurisdiction.currency_exponent;

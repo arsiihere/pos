@@ -25,6 +25,8 @@ export const FROM_05 = [
   'payment_not_received',
   // ⚠️ 05 v1.0.48 QB-1: billing's registerAuditAction (StrayCardChargeRecorded)
   'stray_card_charge',
+  // ⚠️ 05 v1.0.48 QB-13: billing's registerAuditAction (UnsentLinesPacked)
+  'unsent_packed',
 ];
 
 export const ENV_ACTOR = 'st-env';
