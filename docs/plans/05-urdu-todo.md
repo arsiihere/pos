@@ -240,6 +240,10 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `errors.PAYMENT_REFERENCE_DUPLICATE` | This reference was already used today — check it | یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں |
 | `errors.CARD_ON_MACHINE` | This bill is on another counter's card machine | یہ بل دوسرے کاؤنٹر کی کارڈ مشین پر ہے |
 | `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
+| `audit.action.stray_card_charge` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج ہوا |
+| `alert.stray_card_charge.name` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
+| `alert.stray_card_charge.card` | Card charged on a paid bill: refund {amount} · {identifier} | ادا شدہ بل پر کارڈ چارج ہوا: {amount} واپس کریں · {identifier} |
+| `alert.stray_card_charge.lock` | {table} · Card charged on a paid bill · {requester} | {table} · ادا شدہ بل پر کارڈ چارج · {requester} |
 
 ## DESK QA round 1 — the cash desk (05 v1.0.47 QA-20 – QA-29, lane-05/qa1-client-desk)
 

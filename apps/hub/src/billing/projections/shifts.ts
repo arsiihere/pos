@@ -13,6 +13,7 @@ import type {
   ShiftCountSkippedPayload,
   ShiftOpenedPayload,
   ShiftVarianceSignedOffPayload,
+  StrayCardChargeRecordedPayload,
 } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { Projection } from '../../projections/registry.js';
@@ -44,6 +45,8 @@ export const SHIFTS_EVENT_TYPES: readonly string[] = [
   'DrawerOpened',
   'PaymentAdded',
   'PaymentRemoved',
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a paid bill counts in its shift's card line (an `in` of its mode)
+  'StrayCardChargeRecorded',
 ];
 
 /** Every table of `shifts` (§5), cleared by reset. */
@@ -83,6 +86,11 @@ function applyShifts(tx: Database.Database, event: PosEvent): void {
       // R-44: reversed from the event's own copy of the payment (the same (shift, mode, taker) row).
       const p = event.payload as PaymentRemovedPayload;
       return movePayment(tx, p, p.change_minor, -1);
+    }
+    case 'StrayCardChargeRecorded': {
+      // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): a digital `in` on the (shift, mode, taker) takings row; never cash, no change
+      const p = event.payload as StrayCardChargeRecordedPayload;
+      return movePayment(tx, { shift_id: p.shift_id, mode_id: p.mode_id, payment_class: 'digital', direction: 'in', amount_minor: p.amount_minor, taken_by_staff_id: p.by_staff_id }, 0, 1);
     }
     case 'PettyCashAdvanced':
       return insertPetty(tx, event.payload as PettyCashAdvancedPayload, 'advance', -1, at);

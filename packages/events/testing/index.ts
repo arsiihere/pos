@@ -960,6 +960,25 @@ export function aCardPaymentStarted(overrides?: Overrides): PosEvent {
   return build(bill('CardPaymentStarted', { bill_id: BILL_ID, split_no: 1, card_machine_id: 'card', by_staff_id: CASHIER_ID, device_id: 'D_DESK' }), overrides);
 }
 
+/** ⚠️ 05 v1.0.48 QB-1: card money charged on a bill already paid (RecordStrayCardCharge). */
+export function aStrayCardChargeRecorded(overrides?: Overrides): PosEvent {
+  return build(
+    bill('StrayCardChargeRecorded', {
+      charge_id: 'CHG1',
+      bill_id: BILL_ID,
+      mode_id: 'card',
+      amount_minor: 381_200,
+      card_machine_id: 'card',
+      has_reference: true,
+      shift_id: SHIFT_ID,
+      by_staff_id: CASHIER_ID,
+      device_id: 'D_DESK',
+      alert_id: BILL_ALERT_ID,
+    }),
+    overrides,
+  );
+}
+
 /** ⚠️ 05 v1.0.47 QA-10: the card marker taken off ("not charged"). */
 export function aCardPaymentCleared(overrides?: Overrides): PosEvent {
   return build(bill('CardPaymentCleared', { bill_id: BILL_ID, split_no: 1, by_staff_id: CASHIER_ID }), overrides);

@@ -31,6 +31,7 @@ import { registerMergeGuard } from '../tables/merge-guard.js'; // task 24
 import { registerServiceCharge } from './commands/service-charge.js';
 // ⚠️ 05 v1.0.47 QA-10: StartCardPayment / CancelCardPayment (the card on the machine lives on the hub)
 import { registerCardOnMachine } from './commands/card-on-machine.js';
+import { registerStrayCardCharge } from './commands/stray-card-charge.js';
 // task 20 (§6.14, §3.14): RemoveComp; the module load registers the remove_comp apply
 import { registerRemoveComp } from './commands/remove-comp.js';
 // task 18 (§6.11, §3.14): WaiveBuyerId; the module load registers the close_without_buyer_id apply
@@ -98,6 +99,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   // task 14 (§6.8)
   registerServiceCharge(app);
   registerCardOnMachine(app); // ⚠️ 05 v1.0.47 QA-10
+  registerStrayCardCharge(app); // ⚠️ 05 v1.0.48 QB-1
   // task 11 (§6.3, §6.4): PrintCheckBill; the live-only print folds' log and hub config (branch name on the slip)
   registerPrintCheckBill(app);
   // task 11a (§6.3a, OR-5; 02b-TK CB-2): PrintCartCheckBill
@@ -182,6 +184,7 @@ export const BILL_STREAM: readonly string[] = [
   'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
   'CardPaymentStarted', // ⚠️ 05 v1.0.47 QA-10
   'CardPaymentCleared', // ⚠️ 05 v1.0.47 QA-10
+  'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountFrozen',

@@ -3169,6 +3169,7 @@ export const en = {
   'audit.action.payment_added': 'Payment added',
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
+  'audit.action.stray_card_charge': 'Card charged on a paid bill', // ⚠️ 05 v1.0.48 QB-1
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_reopened': 'Bill reopened',
@@ -3666,6 +3667,10 @@ export const en = {
   'alert.return_items.name': 'Return items',
   'alert.return_items.card': 'Return · {identifier} · give back {amount} · {reason}',
   'alert.return_items.lock': '{table} · Return items · {requester}',
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a bill already paid — the managers refund it
+  'alert.stray_card_charge.name': 'Card charged on a paid bill',
+  'alert.stray_card_charge.card': 'Card charged on a paid bill: refund {amount} · {identifier}',
+  'alert.stray_card_charge.lock': '{table} · Card charged on a paid bill · {requester}',
   'alert.close_without_buyer_id.card': 'Close without buyer details · {identifier} · {amount}',
   'alert.close_without_buyer_id.lock': '{table} · No buyer details · {requester}',
   'alert.fiscal_outbox_stuck.name': 'Fiscal records stuck',

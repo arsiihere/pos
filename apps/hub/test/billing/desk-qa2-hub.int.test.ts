@@ -177,3 +177,65 @@ describe('[05 v1.0.48 QB-1, R2-1, R2-3, R2-12] one bill, one card machine, hub-e
     ok(await pay(c2, { bill_ref: { bill_id: b2 }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
   });
 });
+
+describe('[05 v1.0.48 QB-1, R2-1] "charged on a paid bill → recorded + urgent alert": RecordStrayCardCharge', () => {
+  it('[05 v1.0.48 QB-1, R2-1] T2: card started on Counter 1, the bill paid in cash on Counter 2 and closed; "Yes, it was charged" on Counter 1 → StrayCardChargeRecorded, the shift card line and the machine POS total +3,812, an urgent stray_card_charge to the managers, one trail row; the reference never leaves the hub', async () => {
+    await start();
+    const t2 = fourKarahi(VX.tables.T5);
+    const bill_id = ok(await startCard(c1, { seating_id: t2.seating_id }, 'm1')).result!['bill_id'] as string;
+    // the manager releases the stuck machine; Counter 2 takes the bill in cash and closes it
+    ok(await post(hub, mgrPhone, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } }));
+    ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+    ok(await post(hub, c2, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
+    // Counter 1's "Yes, it was charged": the card payment is refused (closed), so the desk records the stray charge
+    expect((await pay(c1, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: '48K291', card_machine_id: 'm1' })).error?.code).toBe('BILL_NOT_OPEN');
+    const r = ok(await post(hub, c1, 'record-stray-card-charge', 'RecordStrayCardCharge', { bill_ref: { bill_id }, amount_minor: 381_200, card_machine_id: 'm1', reference: '48k291' }));
+    const alert_id = r.result!['alert_id'] as string;
+    expect(r.result).toEqual({ bill_id, alert_id });
+    const ev = r.events.find((e) => e.event_type === 'StrayCardChargeRecorded')!;
+    expect(ev.payload).toEqual({
+      charge_id: expect.any(String),
+      bill_id,
+      mode_id: 'card',
+      amount_minor: 381_200,
+      card_machine_id: 'm1',
+      has_reference: true,
+      shift_id: expect.any(String),
+      by_staff_id: STAFF.cashier,
+      device_id: c1.deviceId,
+      alert_id,
+    });
+    expect(JSON.stringify(r.events)).not.toContain('48K291');
+    expect(db().prepare('SELECT reference FROM payment_references WHERE payment_id = ?').pluck().get((ev.payload as { charge_id: string }).charge_id)).toBe('48K291');
+
+    // the alert: urgent, kind stray_card_charge, to the close-shift-for-others holders (the Manager), amount + bill
+    const alert = db().prepare('SELECT kind, family, details_json, state FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; family: string; details_json: string; state: string };
+    expect(alert).toMatchObject({ kind: 'stray_card_charge', family: 'urgent', state: 'open' });
+    expect(JSON.parse(alert.details_json)).toMatchObject({ amount: 381_200, identifier: 'T5' });
+    const to = db().prepare(`SELECT DISTINCT staff_id FROM alert_recipients WHERE alert_id = ? AND staff_id IS NOT NULL`).pluck().all(alert_id);
+    expect(to).toEqual([STAFF.manager, 'S_OWNER']); // both hold close-shift-for-others; never the Cashier
+
+    // the shift's card line and the machine's settlement POS total count it
+    const shift = await read<{ takings: Array<{ mode_id: string; in_minor: number | null }> }>(c1, '/queries/shift');
+    expect(shift.takings.find((t) => t.mode_id === 'card')?.in_minor).toBe(381_200);
+    const settle = await read<Array<{ machine_id: string; pos_total_minor: number }>>(mgrPhone, '/queries/card-settlement');
+    expect(settle.find((m) => m.machine_id === 'm1')?.pos_total_minor).toBe(381_200);
+
+    // one trail row
+    const trail = db().prepare(`SELECT action, subject_type, subject_id, amount_minor, actor_staff_id FROM audit_entries WHERE action = 'stray_card_charge'`).all();
+    expect(trail).toEqual([{ action: 'stray_card_charge', subject_type: 'bill', subject_id: bill_id, amount_minor: 381_200, actor_staff_id: STAFF.cashier }]);
+  });
+
+  it('[05 v1.0.48 QB-1] an unknown machine → 422 CONFIG_REFERENCE_INVALID; a code that is not a card approval code → 422 PAYMENT_REFERENCE_INVALID; nothing written', async () => {
+    await start();
+    const t2 = fourKarahi(VX.tables.T5);
+    ok(await pay(c2, { bill_ref: { seating_id: t2.seating_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+    const bill_id = db().prepare('SELECT bill_id FROM bills').pluck().get() as string;
+    const seq = lastSeq();
+    const bad = await post(hub, c1, 'record-stray-card-charge', 'RecordStrayCardCharge', { bill_ref: { bill_id }, amount_minor: 381_200, card_machine_id: 'nope', reference: '48K291' });
+    expect(bad.error).toEqual({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'card_machine_id' } });
+    const badRef = await post(hub, c1, 'record-stray-card-charge', 'RecordStrayCardCharge', { bill_ref: { bill_id }, amount_minor: 381_200, card_machine_id: 'm1', reference: 'not a code' });
+    expect(badRef.error?.code).toBe('PAYMENT_REFERENCE_INVALID');
+    expect(lastSeq()).toBe(seq);
+  });
+});

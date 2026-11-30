@@ -258,11 +258,18 @@ export function unverifiedOfShift(db: Database.Database, shift_id: string): { co
 /** DB-5: the payments of the day session (R-85: a date may hold two; `opened_at` null = every shift of the date). */
 const DAY_SHIFT = `s.business_date = @day AND (@opened_at IS NULL OR s.opened_at >= @opened_at)`;
 
+// ⚠️ 05 v1.0.48 R2-Q1 (QB-1): + the day's stray card charges (StrayCardChargeRecorded, found by their audit rows'
+// action index) on their machine — card money in that no bill payment holds. Same one statement.
 const CARD_TOTALS = `
-SELECT COALESCE(bp.card_machine_id, @fallback) AS machine_id,
-       SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp.amount_minor END) AS pos_total_minor
-  FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id
- WHERE bp.removed_at IS NULL AND bp.mode_id IN (SELECT value FROM json_each(@card_modes)) AND ${DAY_SHIFT}
+SELECT machine_id, SUM(n) AS pos_total_minor FROM (
+  SELECT COALESCE(bp.card_machine_id, @fallback) AS machine_id,
+         CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp.amount_minor END AS n
+    FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id
+   WHERE bp.removed_at IS NULL AND bp.mode_id IN (SELECT value FROM json_each(@card_modes)) AND ${DAY_SHIFT}
+  UNION ALL
+  SELECT json_extract(e.payload, '$.card_machine_id'), json_extract(e.payload, '$.amount_minor')
+    FROM audit_entries a JOIN events e ON e.event_id = a.event_id JOIN shifts s ON s.shift_id = json_extract(e.payload, '$.shift_id')
+   WHERE a.action = 'stray_card_charge' AND ${DAY_SHIFT})
  GROUP BY 1`;
 
 export interface CardDay {

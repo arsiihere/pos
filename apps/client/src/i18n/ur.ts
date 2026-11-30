@@ -2347,6 +2347,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.46 DB-44: Urdu draft (for the 05 Urdu review list)
   'audit.action.shift_difference_explained': 'شفٹ کے فرق کی وجہ بتائی گئی',
   'audit.action.payment_not_received': 'ادائیگی موصول نہیں ہوئی', // ⚠️ 05 v1.0.47 R-Q4: draft, docs/plans/05-urdu-todo.md
+  'audit.action.stray_card_charge': 'ادا شدہ بل پر کارڈ چارج ہوا', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
   'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
   'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
   'errors.INVOICE_NOT_RETURNABLE.credited': 'اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں',
@@ -2357,6 +2358,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.return_items.name': 'اشیاء واپسی',
   'alert.return_items.card': 'واپسی · {identifier} · {amount} واپس · {reason}',
   'alert.return_items.lock': '{table} · اشیاء واپسی · {requester}',
+  'alert.stray_card_charge.name': 'ادا شدہ بل پر کارڈ چارج',
+  'alert.stray_card_charge.card': 'ادا شدہ بل پر کارڈ چارج ہوا: {amount} واپس کریں · {identifier}',
+  'alert.stray_card_charge.lock': '{table} · ادا شدہ بل پر کارڈ چارج · {requester}',
   'billing.return_reason.cold': 'ٹھنڈا',
   'billing.return_reason.wrong_item': 'غلط آئٹم',
   'billing.return_reason.quality': 'معیار',
