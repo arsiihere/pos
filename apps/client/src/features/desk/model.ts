@@ -26,6 +26,12 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
  *  bill keeps the state `open`, build-shots A-2) */
 export const partPaid = (r: Pick<DeskRow, 'partly_paid' | 'paid_minor'>) => r.partly_paid || r.paid_minor > 0;
 
+/** ⚠️ 05 v1.0.50 QD-11 (R3-12, F43): THE amount of a paid bill — its row in Paid today, its head and its footer's total.
+ *  The money it keeps (the hub's `paid_minor`: payments in − refunds out): a return counts once its refund is recorded
+ *  (R2-Q2), a reopen's new invoice already leaves the returned lines out — the row once subtracted the return from
+ *  that new invoice again (T13: Rs 3,758 for Rs 3,932). */
+export const paidBillMinor = (r: { paid_minor: number }): number => r.paid_minor;
+
 export type AgeKind = 'asked' | 'counter' | 'open';
 export function ageOf(r: Pick<DeskRow, 'asked_at' | 'opened_at' | 'order_type'>, now: number): { kind: AgeKind; min: number } {
   if (r.asked_at === null) return { kind: 'open', min: Math.max(0, Math.floor((now - r.opened_at) / MIN)) };

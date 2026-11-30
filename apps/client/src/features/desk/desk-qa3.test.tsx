@@ -259,6 +259,9 @@ async function cashPart(amount: string) {
 describe('[05 v1.0.50 QD-2, R3-2] Undo of your own cash within 2 minutes', () => {
   it('Family 2 part pay: 5,000 cash first → "Undo · 1:59 left" → Undo → the payment is removed (no "Check the fields")', async () => {
     const { data } = await flowsDesk();
+    const removed: unknown[] = [];
+    const real = data.removePayment.bind(data);
+    data.removePayment = async (p) => (removed.push(p), real(p));
     await open('T7');
     await cashPart('5000');
     const bill = () => data.internals().find({ seating_id: 'seat-T7' })!;
@@ -269,6 +272,7 @@ describe('[05 v1.0.50 QD-2, R3-2] Undo of your own cash within 2 minutes', () =>
     await flush(10);
     expect(m.text()).not.toContain('Check the fields');
     expect(bill().payments).toEqual([]);
+    expect(removed).toEqual([{ payment_id: expect.any(String), reason_code: 'other', note: 'Undo' }]);
   });
 });
 
@@ -334,5 +338,48 @@ describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refu
     expect(prints[0]!.doc).toBe('credit_note');
     expect(prints[0]!.ref_id).toMatch(/^inv-credit-/);
     expect(answers).toEqual([{ ok: true }]);
+  });
+});
+
+describe('[05 v1.0.50 QD-11, R3-12 F43] one amount for a paid bill: its row, head and footer after a return / reopen / part pay', () => {
+  const rowAmount = (id: string) => $(`[data-paid-row="${id}"] .dk-row__r .money`)!.textContent;
+  const head = () => $('.dk-done__hero')!.textContent;
+  const footer = () => $('.dk-tot__r--big .money')!.textContent;
+
+  it('T13: return given back → reopen → Rs 0 → Paid → Paid today shows the bill once at its amount (never the return subtracted twice); row = head = footer', async () => {
+    const { data } = await flowsDesk('returned_reopened');
+    await open('T7');
+    await press('/');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 0');
+    m.click(m.button('Exact', $('.tk-notes')!));
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(12);
+    const v = await data.billsToday({ state: 'paid', shift: 'mine' });
+    if (!v.ok) throw new Error('bills');
+    const t7 = v.data.data.find((x) => x.identifier === 'T7')!;
+    const want = `Rs ${(t7.paid_minor / 100).toLocaleString('en-US')}`;
+    expect(t7.returned_minor).toBeGreaterThan(0);
+    await openPaidRow([...v.data.data].findIndex((x) => x.identifier === 'T7'));
+    expect(rowAmount(t7.bill_id)).toBe(want);
+    expect(head()).toContain(want);
+    expect(footer()).toBe(want);
+  });
+
+  it('Family 2 mixed (5,000 cash, the rest by card): the row, the head and the footer’s total are one amount (never the bill at the cash rate)', async () => {
+    const { data } = await flowsDesk('none');
+    await open('T7');
+    await cashPart('5000');
+    for (const k of 'QA1234') await press(k);
+    await press('Enter');
+    await flush(12);
+    const v = await data.billsToday({ state: 'paid', shift: 'mine' });
+    if (!v.ok) throw new Error('bills');
+    const i = v.data.data.findIndex((x) => x.identifier === 'T7');
+    const want = `Rs ${(v.data.data[i]!.paid_minor / 100).toLocaleString('en-US')}`;
+    await openPaidRow(i);
+    expect(rowAmount(v.data.data[i]!.bill_id)).toBe(want);
+    expect(head()).toContain(want);
+    expect(footer()).toBe(want);
   });
 });

@@ -11,6 +11,7 @@ import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-type
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
 import { groupBillLines } from '../../billing/parts';
+import { paidBillMinor } from '../model';
 
 // 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
 // ReturnGiveBack, ReturnGiveBackUrdu; gen/frames_flows.py `paid_rows`, `paid_panel`, `reopen_*`; frames_r2.py
@@ -49,8 +50,8 @@ export function PaidRow({ r, sel, reopened, clock, onPick }: { r: DeskTodayRow; 
         </small>
       </span>
       <span className="dk-row__r">
-        {/* ⚠️ 05 v1.0.47 QA-29 (F43): the bill as it stands after its returns — the figure the paid bill's head shows */}
-        <Money m={r.total_minor - (r.returned_minor ?? 0)} />
+        {/* ⚠️ 05 v1.0.50 QD-11 (R3-12, F43): the one paid-bill amount — the figure the paid bill's head and footer show */}
+        <Money m={paidBillMinor(r)} />
         <span className="row dk-x-gap6">
           {reopened && (
             <Chip tone="warn" icon="undo">
@@ -141,7 +142,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
           <div className="dk-done__hero dk-u2-p14">
             <Ico n="checkc" />
             <b>
-              <DtText k="done.paid" v={{ n: <Rs m={row.paid_minor} /> }} />
+              <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(row)} /> }} />
             </b>
           </div>
           <Facts

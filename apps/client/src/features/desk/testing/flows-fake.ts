@@ -129,6 +129,13 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
   const reqs = new Map<string, Req>();
   const approved = new Set<string>(); // bill ids whose discount was just approved (D-2 "Approved")
   const paidAt = new Map<string, number>(); // bill_id → closed_at
+  // ⚠️ 05 v1.0.50 QD-11 (R3-12): bill_id → its live sale invoice's total, as the hub's bills-today `total_minor` (set at
+  // each close: a close after a reopen issues the new, smaller invoice; a return alone credits it, the invoice stays)
+  const invTotal = new Map<string, number>();
+  const closedNow = (b: FBill, at: number) => {
+    paidAt.set(b.bill_id, at);
+    invTotal.set(b.bill_id, paidOf(b));
+  };
   const paymentAt = new Map<string, number>(); // payment_id → recorded_at (UI gap U-7)
   const reprints = new Map<string, number>(); // bill_id → reprints done (DB-16: the receipt's print jobs beyond the first; ⚠️ 05 v1.0.48 QB-17: 0 for a bill never reprinted, as the hub)
   const reopenCount = new Map<string, number>();
@@ -177,7 +184,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       p.undo_until = null;
       b.payments.push(p);
       paymentAt.set(p.payment_id, now() - ago * MIN);
-      paidAt.set(b.bill_id, now() - ago * MIN);
+      closedNow(b, now() - ago * MIN);
       I.bills.set(key, b);
     }
     const t7 = [...I.bills.values()].find((b) => b.seed.id === 'T7' && !b.closed);
@@ -191,7 +198,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       paymentAt.set(p.payment_id, now());
       t7.closed = true;
       t7.invoice = I.nextInvoiceRef();
-      paidAt.set(t7.bill_id, now());
+      closedNow(t7, now());
       if (flows === 'reopened') {
         t7.closed = false;
         reopenCount.set(t7.bill_id, 1);
@@ -407,7 +414,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
             phone_last4: b.seed.phone ?? null,
             opened_at: b.opened_at,
             closed_at: paidAt.get(b.bill_id) ?? now(),
-            total_minor: paidOf(b) + (returns.get(b.bill_id) ?? []).filter((x) => x.refunded).reduce((a, x) => a + x.credit_minor, 0),
+            total_minor: invTotal.get(b.bill_id) ?? paidOf(b),
             paid_minor: paidOf(b),
             methods: b.payments.filter((p) => p.direction === 'in').map((p) => ({ mode_id: p.mode_id, name: p.mode_name, amount_minor: p.amount_minor })),
             invoices: [{ invoice_id: b.invoice!.invoice_id, invoice_ref: b.invoice!.invoice_ref, fiscal_number: 'PRA-7F3K-2291', split_no: 1 }],
@@ -478,7 +485,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       const parts = splits.get(b.bill_id);
       if (parts === undefined) {
         const r = await base.closeSplit(p);
-        if (r.ok) paidAt.set(b.bill_id, now());
+        if (r.ok) closedNow(b, now());
         return r;
       }
       const s = parts.find((x) => x.split_no === p.split_no);
@@ -493,7 +500,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         b.closed = true;
         b.invoice = s.invoice;
         b.payments = parts.flatMap((x) => x.payments);
-        paidAt.set(b.bill_id, now());
+        closedNow(b, now());
       }
       return ok({ invoice_id: s.invoice.invoice_id, invoice_ref: s.invoice.invoice_ref, total_minor: sv.totals.as_paid.total_minor, change_minor: s.payments.reduce((a, x) => a + x.change_minor, 0), bill_state: all ? 'closed' : 'partly_paid', receipt: { job_id: 'job-split', printer_name: 'Counter printer' }, fiscal_state: 'pending' });
     },
