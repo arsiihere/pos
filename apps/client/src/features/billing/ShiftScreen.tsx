@@ -44,7 +44,11 @@ export function ShiftScreen({ shiftId, back }: { shiftId?: string; back?: string
   const setThreshold = useSyncExternalStore(shell.config.subscribe, () => thresholdOf(shell.config.snapshot()));
   const exponent = currencyExponent(code) ?? 2;
   const threshold = setThreshold ?? defaultBillingSettings({ currency_code: code, currency_exponent: exponent }).variance_threshold_minor;
-  const money = (minor: number) => billMoney(minor, code);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-24): whole rupees ("Rs 29,777", never "Rs 29,777.00"); paisa only when there are some
+  const money = (minor: number) => {
+    const text = billMoney(minor, code);
+    return minor % 10 ** exponent === 0 ? text.replace(/\.0+$/, '') : text;
+  };
   // the shift this screen shows: the route's, else the one opened or found here (a closed shift is read by its id)
   const known = useRef<string | null>(shiftId ?? null);
   const [shift, setShift] = useState<ShiftView | null>(null);

@@ -1,0 +1,25 @@
+/* 05 v1.0.50 DESK QA round 3 — the manager lane's rules (phone, Manager tools); imported from
+   apps/client/src/features/desk/manager/styles.ts. */
+
+/* F49 (QD-12): on the phone every text is ≥ 14 px and every touch target ≥ 56 px tall — the alert banners' tags,
+   family pill and wait-ring line (QA measured 10–13 px), the counts on the tray, and the buttons in banners. */
+.pu.staff.phone .abn .tag,
+.pu.staff.phone .abn .fam,
+.pu.staff.phone .abn .wt small,
+.pu.staff.phone .ac .tag,
+.pu.staff.phone .ac .fam,
+.pu.staff.phone .ac .wt small,
+.pu.staff.phone .tk-count,
+.pu.staff.phone .toast small { font-size: 14px; }
+.pu.staff.phone .abn .tag,
+.pu.staff.phone .ac .tag { height: 30px; }
+.pu.staff.phone .abn .btn,
+.pu.staff.phone .abn__more,
+.pu.staff.phone .toast .btn,
+.pu.staff.phone .tk-banner .tk-btn,
+.pu.staff.phone .dk-root .tk-btn { min-height: 56px; }
+
+/* R3-16 (QD-13): an urgent / escalated banner never covers data — while banners stand at the top-end of a kiosk or
+   tablet, the Manager tools pages (To verify rows, the day-close checklist, the KPIs) keep that column free. */
+.pu.staff:has(.abns:not(.abns--phone):not(.abns--wide) > *) .dk-root.dk-mgr > .dk-page { padding-inline-end: 500px; }
+.pu.staff:has(.abns--wide > *) .dk-root.dk-mgr > .dk-page { padding-top: 220px; }

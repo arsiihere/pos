@@ -148,7 +148,8 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(data.calls).toEqual([]);
     typeInto(input, '2846');
     expect(rows[0]!.querySelector('[data-whole-rupees]')).toBeNull();
-    expect(rows[0]!.querySelector('.tk-chip')).toBeNull(); // matches: no Short / Extra
+    expect(rows[0]!.querySelector('.tk-chip--danger, .tk-chip--warn')).toBeNull(); // matches: no Short / Extra — ⚠️ 05 v1.0.50 QD-10: "Matches" instead
+    expect(rows[0]!.querySelector('[data-match]')!.textContent).toBe('Matches');
     m.key(input, 'Enter');
     await flush(8);
     expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { machine_id: 'CM1', machine_total_minor: 284_600 } }]);
@@ -252,7 +253,7 @@ describe('[05 v1.0.43 DU-24; D-14] all green → type CLOSE (frames DayCloseRead
     await flush(10);
     expect(data.calls).toEqual([{ kind: 'CloseBusinessDay', payload: {} }]);
     expect($('.tk-empty b')!.textContent).toBe('Day 28 Nov closed');
-    expect($('.tk-empty p')!.textContent).toBe('Day report no. Z-0214 is printing. Tomorrow starts when someone starts the day.');
+    expect($('.tk-empty p')!.textContent).toBe('Day report no. 214 is printing. Tomorrow starts when someone starts the day.');
     m.click(m.button('Print again'));
     await flush(4);
     expect(data.calls.at(-1)).toEqual({ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: '2026-11-28' } });

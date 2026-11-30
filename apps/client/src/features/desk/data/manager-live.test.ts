@@ -269,6 +269,29 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     ]);
   });
 
+  it('[05 v1.0.50 QD-9, R3-9] Today so far: a wallet’s unverified entries are its to_verify_minor; Card stays card-kind only', async () => {
+    const payments_by_mode = [
+      { mode_name: 'Card', in_minor: 1_397_300, out_minor: 0, change_minor: 0 },
+      { mode_name: 'JazzCash', in_minor: 451_800, out_minor: 0, change_minor: 0 },
+    ];
+    const unverified = { count: 1, amount_minor: 451_800, entries: [{ payment_id: 'P-1', mode_name: 'JazzCash', amount_minor: 451_800, taken_by_staff_id: 'S-ALI', state: 'unverified' as const }] };
+    const r = await liveManager({ transport: transport({ '/queries/x-report': X({ payments_by_mode, unverified }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes: () => [{ name: 'Card', kind: 'card' }, { name: 'JazzCash', kind: 'static_qr' }] }).today();
+    expect(r.ok && r.data.card_minor).toBe(1_397_300);
+    expect(r.ok && r.data.by_mode.map((x) => [x.mode_name, x.kind, x.to_verify_minor])).toEqual([
+      ['Card', 'card', undefined],
+      ['JazzCash', 'other', 451_800],
+    ]);
+  });
+
+  it('[05 v1.0.50 QD-8, R3-8] the day-check read’s refunds_open become the checklist’s open customer refunds (absent → no row)', async () => {
+    const x = X({ unverified: { count: 0, amount_minor: 0, entries: [] } });
+    const withRefunds = { ...x, refunds_open: [{ alert_id: 'AL-T7', identifier: 'T7', amount_minor: 580_700, raised_at: 300 }] };
+    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': withRefunds })).t, modes }).dayCheck();
+    expect(r.ok && r.data.refunds).toEqual([{ alert_id: 'AL-T7', identifier: 'T7', amount_minor: 580_700, raised_at: 300 }]);
+    const older = await liveManager({ transport: transport(reads({ '/queries/x-report': x })).t, modes }).dayCheck();
+    expect(older.ok && 'refunds' in older.data).toBe(false);
+  });
+
   it('[05 v1.0.47 QA-13, F42] every invoice not_required (none sent / waiting / refused): fiscal_not_needed', async () => {
     const fiscal = { pending: 0, acked: 0, rejected: 0, not_required: 12 };
     const { t } = transport(reads({ '/queries/x-report': X({ fiscal, unverified: { count: 0, amount_minor: 0, entries: [] } }) }));
@@ -376,6 +399,14 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     });
   });
 
+  it('[05 v1.0.50 QD-13, R3-21] an advance row names its recipient (detail advance_staff_id → the audit staff list, one read)', async () => {
+    const { trail } = source([{ entries: [entry({ event_id: 'E4', action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, amount_minor: 200_000, detail_json: '{"kind":"advance","advance_staff_id":"S-ARS"}' })], next_cursor: null }]);
+    const staff = vi.fn(async () => ok([{ staff_id: 'S-ARS', display_name: 'Arsalan', in_directory: true }]));
+    const r = await liveManager({ transport: transport({}).t, modes, trail: { ...trail, staff } }).moneyTrail();
+    expect(r.ok && r.data.map((x) => [x.kind, x.to])).toEqual([['advance', 'Arsalan']]);
+    expect(staff).toHaveBeenCalledTimes(1);
+  });
+
   it('05 v1.0.46 DU-43 (R2-1): the hub’s reason codes are i18n label keys (desk key, else the shared billing / audit label), never the raw code', async () => {
     const { trail } = source([
       {
@@ -481,6 +512,12 @@ describe('[05 v1.0.43 DU-21, DU-22] Today so far and Closed days on the hub', ()
         next_cursor: 'N',
       },
     });
+  });
+
+  it('[05 v1.0.50 QD-13, R3-25] Closed days: "Closed by Imran" when the Z row names its closer (QA: "Closed by —")', async () => {
+    const z: ZReportView & { closed_by_name: string | null } = { business_date: '2026-11-30', z_no: 1, report: report({ kind: 'z', z_no: 1 }), staff_names: {}, print: null, closed_by_name: 'Imran' };
+    const r = await liveManager({ transport: transport({ '/queries/z-reports': { data: { reports: [z] }, next_cursor: null } }).t, modes }).closedDays(null);
+    expect(r.ok && r.data.rows[0]!.closed_by).toBe('Imran');
   });
 
   it('[05 v1.0.47 QA-1, F8] the cash line is in − out (the X’s in is already net of change): Token 7 1,462 paid with 2,000 given → cash +1,462 (never +924); Σ lines = the total', async () => {
@@ -630,7 +667,7 @@ describe('[05 v1.0.48 QB-10, R2-13 R2-20] Money trail: one row per service-charg
 });
 
 describe('[05 v1.0.49 QC-3] Card machines: each active machine with the bill it holds (open-bills locks)', () => {
-  it('two reads (payment-modes, open-bills); a lock maps to its machine by card_machine_id; release = CancelCardPayment { bill_ref }', async () => {
+  it('two reads (payment-modes, open-bills); a lock maps to its machine by card_machine_id; release = CancelCardPayment { bill_ref, reason_code, note? } (05 v1.0.50 QD-1)', async () => {
     const lock = { device_id: 'D2', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000, card_machine_id: 'm-c2' } as OpenBillRow['card_on_machine'];
     const { t, query, command } = transport({
       '/queries/payment-modes': { modes: [], card_machines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }, { machine_id: 'm-c2', name: 'Counter 2 machine' }] },
@@ -643,8 +680,13 @@ describe('[05 v1.0.49 QC-3] Card machines: each active machine with the bill it 
       { machine_id: 'm-c1', name: 'Counter 1 machine', held: null },
       { machine_id: 'm-c2', name: 'Counter 2 machine', held: { bill_ref: { bill_id: 'B-T7' }, identifier: 'T7', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000 } },
     ]);
-    await m.releaseCardMachine!({ bill_id: 'B-T7' });
-    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' } }]]);
+    // ⚠️ 05 v1.0.50 QD-1 (contract 1): the release carries the manager's reason (+ the note for `other`)
+    await m.releaseCardMachine!({ bill_id: 'B-T7' }, { reason_code: 'counter_dead' });
+    await m.releaseCardMachine!({ bill_id: 'B-T7' }, { reason_code: 'other', note: 'reader froze' });
+    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' }, reason_code: 'counter_dead' }],
+      ['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' }, reason_code: 'other', note: 'reader froze' }],
+    ]);
   });
 
   it('one machine and a lock without its machine id (an older hub): the lock is that machine’s', async () => {

@@ -251,7 +251,7 @@ describe('[05 v1.0.43 DU-22] Closed days (frame ClosedDays)', () => {
     expect($$('.dk-tbl th').map((h) => h.textContent)).toEqual(['Day', 'Report no.', 'Sales', 'Cash', 'Card', 'Cash difference', 'Closed by', 'Printed']);
     const rows = $$('.dk-tbl tbody tr');
     expect(rows).toHaveLength(6);
-    expect([...rows[0]!.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['27 Nov', 'Z-0213', 'Rs 412,880', 'Rs 352,300', 'Rs 60,580', '−Rs 120', 'Imran', '✓']);
+    expect([...rows[0]!.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['27 Nov', 'DR-0213', 'Rs 412,880', 'Rs 352,300', 'Rs 60,580', '−Rs 120', 'Imran', '✓']);
     expect(rows[0]!.classList.contains('is-sel')).toBe(true);
     expect(rows[1]!.querySelectorAll('td')[5]!.textContent).toBe('0');
     expect(rows[2]!.querySelectorAll('td')[5]!.textContent).toBe('+Rs 300');

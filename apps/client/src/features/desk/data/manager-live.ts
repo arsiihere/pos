@@ -31,6 +31,8 @@ export interface TrailSource {
   /** page time and the hub's UTC offset: the trail is today's whole hub day */
   now: () => number;
   utcOffsetMs: () => number;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-21): the audit staff list (§6.5b) — an advance's recipient by name; read once when needed */
+  staff?: AuditApi['auditStaff'];
 }
 
 export interface ManagerLiveDeps {
@@ -77,7 +79,9 @@ function closedRow(z: ZReportView, latest: boolean, modes: ReadonlyArray<{ name:
     cash_minor: net('cash'),
     card_minor: net('card'),
     diff_minor: r.shifts.reduce((a, s) => a + (s.variance_minor ?? 0), 0),
-    closed_by: null, // 05 v1.0.41 §6.26: the Z names no closer ("—")
+    // ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day — the z-reports row's additive `closed_by_name` (hub lane); an
+    // older hub without it: "—"
+    closed_by: (z as ZReportView & { closed_by_name?: string | null }).closed_by_name ?? null,
     print: st === 'printed' ? 'printed' : st === 'failed' ? 'failed' : st === 'waiting' || st === 'printing' ? 'waiting' : 'none',
     latest,
   };
@@ -158,8 +162,17 @@ function trailRow(e: AuditEntryView): TrailRow | null {
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
+    // ⚠️ 05 v1.0.50 QD-13 (R3-21): the advance's recipient (its id here; the name is filled from the staff list)
+    ...(kind === 'advance' && typeof d['advance_staff_id'] === 'string' ? { to: d['advance_staff_id'] } : {}),
   };
 }
+
+/** ⚠️ 05 v1.0.50 QD-8 (contract 5): the additive `refunds_open` of the day-check read (billing/contracts.ts is the hub lane's) */
+type RefundsOpen = { refunds_open?: Array<{ alert_id: string; identifier: string; amount_minor: number; raised_at: number }> };
+const refundsOf = (x: object): Pick<DayCheck, 'refunds'> => {
+  const list = (x as RefundsOpen).refunds_open;
+  return list === undefined ? {} : { refunds: list.map((r) => ({ alert_id: r.alert_id, identifier: r.identifier, amount_minor: r.amount_minor, raised_at: r.raised_at })) };
+};
 
 /** an open-bills row's bill reference (its bill, else its seating, else its order) */
 const refOfRow = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
@@ -174,7 +187,12 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     const r = x.data.report;
     const names = x.data.staff_names;
     const modes = d.modes();
-    const by_mode: ByMode[] = r.payments_by_mode.map((p) => ({ mode_name: p.mode_name, kind: kindOf(p.mode_name, modes), net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null }));
+    // ⚠️ 05 v1.0.50 QD-9 (R3-9): a wallet's unverified money (DB-4 entries, by mode name) is marked "to verify"
+    const unverified = (name: string) => (r.unverified?.entries ?? []).filter((e) => e.mode_name === name).reduce((a, e) => a + e.amount_minor, 0);
+    const by_mode: ByMode[] = r.payments_by_mode.map((p) => {
+      const kind = kindOf(p.mode_name, modes);
+      return { mode_name: p.mode_name, kind, net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null, ...(kind === 'other' ? { to_verify_minor: unverified(p.mode_name) } : {}) };
+    });
     const rows = open.ok
       ? open.data.bills.map((b) => ({ identifier: b.identifier, opened_at: b.opened_at, flagged: b.flagged }))
       : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));
@@ -225,7 +243,12 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         }),
       );
     },
-    releaseCardMachine: (bill_ref) => api.cancelCardPayment({ bill_ref }),
+    // ⚠️ 05 v1.0.50 QD-1 (contract 1): CancelCardPayment { bill_ref, reason_code, note? } — the reason rides on the
+    // command's payload as the hub's contract names it (billing/api.ts is the hub lane's; its payload type widens there)
+    releaseCardMachine: (bill_ref, why) => {
+      const payload = { bill_ref, reason_code: why.reason_code, ...(why.note === undefined ? {} : { note: why.note }) };
+      return api.cancelCardPayment(payload);
+    },
     async printToday() {
       const r = await api.printReport({ doc: 'x_report' });
       return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
@@ -274,6 +297,12 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         cursor = r.data.next_cursor;
         if (cursor === null) break;
       }
+      // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient — one staff read when the day has an advance
+      if (rows.some((r) => r.to != null) && t.staff !== undefined) {
+        const s = await t.staff();
+        const names = new Map(s.ok ? s.data.map((x) => [x.staff_id, x.display_name] as const) : []);
+        for (const r of rows) if (r.to != null) r.to = names.get(r.to) ?? null;
+      } else for (const r of rows) if (r.to != null) r.to = null;
       // newest first, as the frame lists them
       return ok(rows.sort((a, b) => b.at - a.at));
     },
@@ -306,6 +335,9 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
           ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
           : [],
         card: card.ok ? card.data : (r.card_settlement ?? []).map((c) => ({ ...c })),
+        // ⚠️ 05 v1.0.50 QD-8 (contract 5): the day's open customer refunds (`stray_card_charge` not answered) — the X
+        // read's additive `refunds_open`; an older hub without it leaves the row out (its 409 refunds_open still lists them)
+        ...refundsOf(x.data),
         verify,
         fiscal_pending: r.fiscal.pending,
         fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,

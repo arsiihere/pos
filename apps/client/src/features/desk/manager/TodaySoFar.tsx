@@ -3,7 +3,7 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, dt } from '../i18n';
-import { clockText, majorOf, minorOf } from '../format';
+import { clockText, majorOf, minorOf, money } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
 import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
 import { plateOf } from '../Rail';
@@ -92,6 +92,12 @@ export function TodaySoFar(p: ReportProps) {
             {v.by_mode.map((x) => (
               <div key={x.mode_name} className="dk-kv">
                 {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' ? dt('pay.card') : x.mode_name}
+                {/* ⚠️ 05 v1.0.50 QD-9 (R3-9, F10): a wallet's unverified money is marked */}
+                {x.to_verify_minor !== undefined && x.to_verify_minor > 0 && (
+                  <Chip tone="warn" icon="qr">
+                    {fill(t('desk.today.to_verify'), { amount: money(x.to_verify_minor) })}
+                  </Chip>
+                )}
                 {x.change_minor > 0 ? (
                   <small>
                     · {dt('today.change')} <Rs m={x.change_minor} />

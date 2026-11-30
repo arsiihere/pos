@@ -4890,6 +4890,25 @@ export const en = {
   'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
   // ---- end 05 v1.0.48 QA2 client manager ----
   // ---- end 05 v1.0.47 QA1 ----
+  // ---- 05 v1.0.50 QA3 manager lane (phone, Manager tools, My shift; draft Urdu: docs/plans/05-urdu-todo.md) ----
+  'desk.release.title': 'Release {machine}?', // QD-1 (R3-Q1 1): the confirm before a release
+  'desk.release.what': 'That counter’s card screen closes and it can no longer charge this card.',
+  'desk.release.why': 'Why?',
+  'desk.release.r.counter_dead': 'The counter is dead',
+  'desk.release.r.customer_left': 'The customer left',
+  'desk.release.r.wrong_machine': 'Wrong machine picked',
+  'desk.release.r.other': 'Other',
+  'desk.close.refunds': 'Customer refunds', // QD-8 (R3-8): day-close checklist, open stray card charges
+  'desk.close.refunds_bad': '{n} card charges on paid bills to refund',
+  'desk.close.refunds_ok': 'None open',
+  'desk.close.refund': 'Refund',
+  'desk.close.mark_refunded': 'Mark refunded',
+  'desk.card.save': 'Save', // QD-10 (R3-10): card settlement row
+  'desk.card.matches': 'Matches',
+  'desk.today.to_verify': '{amount} to verify', // QD-9 (R3-9): Today so far, a wallet's unverified money
+  'desk.trail.advance_to': 'To {name}', // QD-13 (R3-21): Money trail, an advance's recipient
+  'alerts.counted_expected': 'Counted {counted} · Should be {expected}', // QD-13 (R3-20): the cash difference card
+  // ---- end 05 v1.0.50 QA3 manager lane ----
 } as const;
 
 export type MessageKey = keyof typeof en;

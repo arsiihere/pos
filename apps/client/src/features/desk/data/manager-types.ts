@@ -43,6 +43,8 @@ export interface ByMode {
   change_minor: number;
   /** null = the hub does not give a count (X report) */
   count: number | null;
+  /** ⚠️ 05 v1.0.50 QD-9 (R3-9): this wallet's payments not verified yet (the X's DB-4 `unverified` entries), else 0 */
+  to_verify_minor?: number;
 }
 
 /** §6.26 X (+ DG-12: every open bill from §6.2) as Today so far / Manager home read it */
@@ -104,6 +106,8 @@ export interface TrailRow {
   approved: { name: string; device: string | null } | null;
   /** ⚠️ 05 v1.0.48 QB-10 (R2-13): a service-charge row — true "Service charge on", false "Service charge off" (absent: not one) */
   on?: boolean;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance row's recipient by name (null: not known) */
+  to?: string | null;
 }
 
 /** G-5: every day-close guard at once (read-only) */
@@ -123,6 +127,11 @@ export interface DayCheck {
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
   /** DB-5 / DB-28: one row per active card machine (a blocker until typed) */
   card: CardSettlementRow[];
+  /**
+   * ⚠️ 05 v1.0.50 QD-8 (R3-Q1 6, contract 5): the day's open `stray_card_charge` requests (a card charged on a paid
+   * bill, not refunded yet) — a blocker. Absent = the hub's read does not say (a 409 `refunds_open` still lists them).
+   */
+  refunds?: Array<{ alert_id: string; identifier: string; amount_minor: number; raised_at: number | null }>;
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
   verify: { count: number; amount_minor: number };
   fiscal_pending: number;
@@ -151,11 +160,18 @@ export interface MachineRow {
   held: { bill_ref: BillRef; identifier: string; device_name: string | null; by_staff_name: string | null; since: number } | null;
 }
 
+/** ⚠️ 05 v1.0.50 QD-1 (R3-Q1 1): why a manager releases another device's card machine (CancelCardPayment `reason_code`) */
+export const RELEASE_REASONS = ['counter_dead', 'customer_left', 'wrong_machine', 'other'] as const;
+export type ReleaseReason = (typeof RELEASE_REASONS)[number];
+
 export interface ManagerData {
   /** ⚠️ 05 v1.0.49 QC-3: Card machines (payment-modes `card_machines` + the open-bills locks); absent = not offered */
   cardMachines?(): Promise<HubResult<MachineRow[]>>;
-  /** ⚠️ 05 v1.0.49 QC-3: the hub's existing release (CancelCardPayment from the manager's device, close-shift-for-others) */
-  releaseCardMachine?(bill_ref: BillRef): Promise<HubResult<unknown>>;
+  /**
+   * ⚠️ 05 v1.0.49 QC-3: the hub's existing release (CancelCardPayment from the manager's device, close-shift-for-others).
+   * ⚠️ 05 v1.0.50 QD-1 (R3-Q1 1): always with the reason the manager confirmed (`note` required for `other`).
+   */
+  releaseCardMachine?(bill_ref: BillRef, why: { reason_code: ReleaseReason; note?: string }): Promise<HubResult<unknown>>;
   today(): Promise<HubResult<TodayView>>;
   printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
   closedDays(cursor: string | null): Promise<HubResult<{ rows: ClosedDayRow[]; next_cursor: string | null }>>;

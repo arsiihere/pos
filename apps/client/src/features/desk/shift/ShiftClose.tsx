@@ -45,6 +45,11 @@ export interface ShiftCloseProps {
   onDone: (how: 'counted' | 'handed' | 'skipped') => void;
   /** no own open shift (404 SHIFT_NOT_FOUND) */
   onNone?: () => void;
+  /**
+   * ⚠️ 05 v1.0.50 QD-9 (R3-9, F10): the branch's payment modes with their kind — "Card" is the card-kind modes only,
+   * each wallet its own line. Absent: a mode is a card by its id or name.
+   */
+  modes?: ReadonlyArray<{ mode_id: string; kind: string }>;
 }
 
 type Result = { kind: 'counted'; r: CountShiftResult } | { kind: 'handed'; r: HandoverCountResult; to: string };
@@ -271,7 +276,7 @@ export function ShiftClose(p: ShiftCloseProps) {
     );
   const side = (
     <>
-      <ShiftSide shift={shift} cash={null} />
+      <ShiftSide shift={shift} cash={null} {...(p.modes === undefined ? {} : { modes: p.modes })} />
       {mode === 'count' && (
         <div className="dk-card">
           <h2>
@@ -346,15 +351,33 @@ export function ShiftClose(p: ShiftCloseProps) {
   );
 }
 
-/** gen/frames_flows.py `shift_side`: this shift's card, wallet payments to verify (DB-4); cash hidden until counted (B23) */
-export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | null }) {
-  const card = shift.takings.filter((x) => x.payment_class === 'digital').reduce((a, x) => a + (x.in_minor ?? 0) - (x.out_minor ?? 0), 0);
+/**
+ * gen/frames_flows.py `shift_side`: this shift's card, wallet payments to verify (DB-4); cash hidden until counted (B23).
+ * ⚠️ 05 v1.0.50 QD-9 (R3-9, F10 regression): "Card" sums the card-kind modes only (QA: "Card Rs 23,491" = card 13,973 +
+ * wallets 9,518); every other digital mode (a wallet) is its own line; the unverified wallet money stays marked "to
+ * verify". R3-Q4: the cash taken to the safe is listed.
+ */
+export function ShiftSide({ shift, cash, modes }: { shift: DeskShift; cash: number | null; modes?: ReadonlyArray<{ mode_id: string; kind: string }> }) {
+  // a mode the list does not name (an older config): a card by its id or name, as the manager adapter reads it
+  const kindOf = (x: DeskShift['takings'][number]) => modes?.find((y) => y.mode_id === x.mode_id)?.kind ?? (/card/i.test(x.mode_id) || /card/i.test(x.mode_name) ? 'card' : 'other');
+  const net = (x: DeskShift['takings'][number]) => (x.in_minor ?? 0) - (x.out_minor ?? 0);
+  const digital = shift.takings.filter((x) => x.payment_class === 'digital');
+  const card = digital.filter((x) => kindOf(x) === 'card').reduce((a, x) => a + net(x), 0);
+  const wallets = digital.filter((x) => kindOf(x) !== 'card');
   const petty = shift.petty.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount_minor, 0);
-  const rows: Array<[string, ReactNode]> = [
+  const rows: Array<[ReactNode, ReactNode]> = [
     [dt('shift.card'), <Money m={card} />],
+    ...wallets.map((x): [ReactNode, ReactNode] => [x.mode_name, <Money m={net(x)} />]),
     [dt('shift.cash'), cash === null ? <span className="muted dk-u3-hidden">{dt('desk.take.cash_hidden')}</span> : <Money m={cash} />],
     [dt('shift.petty'), <Money m={-petty} />],
     [dt('shift.advances'), <Money m={shift.open_advances_minor} />],
+    // ⚠️ 05 v1.0.50 R3-Q4 (MUST RUN 6): the cash taken to the safe this shift
+    [
+      <>
+        {t('billing.shift.cash_to_safe')} · <Num>{shift.cash_to_safe.count}</Num>
+      </>,
+      <Money m={shift.cash_to_safe.amount_minor} />,
+    ],
     [
       dt('ver.shift'),
       <Chip tone="warn" icon="qr">
@@ -405,7 +428,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
           <div className="dk-h">
             <div>
               <h1>{dt('shift.diff')}</h1>
-              <p>{dt('shift.signoff')}</p>
+              {/* ⚠️ 05 v1.0.50 QD-13 (R3-36): only a difference sent for sign-off says a manager signs it off (never at 0) */}
+              {signOff && <p>{dt('shift.signoff')}</p>}
             </div>
           </div>
           <div className="dk-diff">
@@ -454,7 +478,7 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
           </button>
         </div>
         <div className="dk-side">
-          <ShiftSide shift={p.shift} cash={r.expected_minor} />
+          <ShiftSide shift={p.shift} cash={r.expected_minor} {...(p.modes === undefined ? {} : { modes: p.modes })} />
         </div>
       </main>
     </div>

@@ -335,3 +335,25 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | Key | English | Urdu draft |
 |---|---|---|
 | `audit.action.card_machine_released` | Card machine released | کارڈ مشین آزاد کی گئی |
+
+## DESK QA round 3 — manager lane (05 v1.0.50 QD-1, QD-8, QD-9, QD-10, QD-13; lane-05/qa3-manager)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `desk.release.title` | Release {machine}? | {machine} آزاد کریں؟ |
+| `desk.release.what` | That counter’s card screen closes and it can no longer charge this card. | اس کاؤنٹر کی کارڈ اسکرین بند ہو جائے گی اور وہ یہ کارڈ چارج نہیں کر سکے گا۔ |
+| `desk.release.why` | Why? | کیوں؟ |
+| `desk.release.r.counter_dead` | The counter is dead | کاؤنٹر بند پڑا ہے |
+| `desk.release.r.customer_left` | The customer left | گاہک چلا گیا |
+| `desk.release.r.wrong_machine` | Wrong machine picked | غلط مشین چنی |
+| `desk.release.r.other` | Other | کچھ اور |
+| `desk.close.refunds` | Customer refunds | گاہک کی واپسیاں |
+| `desk.close.refunds_bad` | {n} card charges on paid bills to refund | ادا شدہ بلوں پر {n} کارڈ چارج واپس کرنے ہیں |
+| `desk.close.refunds_ok` | None open | کوئی باقی نہیں |
+| `desk.close.refund` | Refund | واپسی |
+| `desk.close.mark_refunded` | Mark refunded | واپس ہو گیا |
+| `desk.card.save` | Save | محفوظ کریں |
+| `desk.card.matches` | Matches | برابر ہے |
+| `desk.today.to_verify` | {amount} to verify | {amount} تصدیق باقی |
+| `desk.trail.advance_to` | To {name} | {name} کو |
+| `alerts.counted_expected` | Counted {counted} · Should be {expected} | گنا {counted} · ہونا چاہیے {expected} |

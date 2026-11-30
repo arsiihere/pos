@@ -61,6 +61,7 @@ describe('[05 v1.0.43 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', (
       'Cashcounted at close',
       'Petty cash out−Rs 400',
       'Advances not settledRs 1,000',
+      'Cash to safe · 0Rs 0', // ⚠️ 05 v1.0.50 R3-Q4: My shift lists the cash taken to the safe
       'Wallet payments to verify3 to verify · Rs 8,420',
     ]);
     expect($$('.dk-side .dk-card')[1]!.textContent).toBe('My shiftSince 12:45 PM · Counter 1 drawer · started with Rs 5,000');
