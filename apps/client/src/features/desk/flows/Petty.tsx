@@ -25,7 +25,8 @@ function AmountIn({ label, value, onChange, focus = true, icon = 'cash' }: { lab
   return (
     <div className="dk-fld">
       <label>{dt(label)}</label>
-      <div className={`dk-in${focus ? ' is-focus' : ''}`}>
+      {/* ⚠️ 05 v1.0.48 QB-11 (R2-26): a tap anywhere on the box puts the cursor in the field */}
+      <div className={`dk-in${focus ? ' is-focus' : ''}`} onClick={(e) => e.currentTarget.querySelector('input')?.focus()}>
         <Ico n={icon} />
         <input className="money" dir="ltr" inputMode="numeric" aria-label={dt(label)} placeholder="Rs 0" value={value} onChange={(e) => onChange(grouped(e.currentTarget.value))} />
       </div>

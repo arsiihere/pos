@@ -851,3 +851,17 @@ describe('[05 v1.0.48 QB-11, R2-15] the tax lines follow the method the bill was
     expect(rows[0]).toMatch(/^Sales tax · cash 16%/);
   });
 });
+
+describe('[05 v1.0.48 QB-11, R2-26] tapping anywhere on the petty amount box focuses its field', () => {
+  it('a tap on the box (not the field) puts the cursor in the amount', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click(m.button('Petty cash', $('.dk-dock')!));
+    await flush(6);
+    const box = $$('.tk-sheet .dk-fld').find((f) => f.querySelector('label')!.textContent === 'Amount')!.querySelector('.dk-in') as HTMLElement;
+    (document.activeElement as HTMLElement | null)?.blur();
+    m.click(box);
+    expect(document.activeElement).toBe(box.querySelector('input'));
+  });
+});
