@@ -15,6 +15,8 @@ export type AuditEntryView = Omit<AuditEntry, 'detail'> & {
   device_name?: string | null;
   /** ⚠️ 05 v1.0.47 QA-12 (F17, additive): a bill subject's identifier (DB-40 form), else null */
   bill_identifier?: string | null;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-29): a payment row's method (the mode's name); null elsewhere; absent = older hub */
+  payment_mode_name?: string | null;
 };
 
 /** §6.5b row. */

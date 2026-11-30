@@ -283,3 +283,20 @@ describe('[05 v1.0.50 QD-13, R3-25] Closed days name who closed the day', () => 
     expect(z.reports[0]).toMatchObject({ z_no: 1, closed_by_name: 'Manager' });
   });
 });
+
+// ================================================================================================= QD-13 R3-29
+
+describe('[05 v1.0.50 QD-13, R3-29] activity-log payment rows carry the payment method', () => {
+  it('[05 v1.0.50 QD-13, R3-29] "payment rows without method": a JazzCash and a cash payment → payment_added rows with payment_mode_name JazzCash / Cash; a non-payment row has none', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi(VX.tables.T6);
+    const jc = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'jc', amount_minor: 100_000, expected_due_minor: DIGITAL_TOTAL, reference: 'JC6' }));
+    const bill_id = jc.result!['bill_id'] as string;
+    const cashDue = (jc.result!['dues_by_mode'] as Array<{ mode_id: string; due_minor: number }>).find((d) => d.mode_id === 'cash')!.due_minor;
+    ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: cashDue, expected_due_minor: cashDue }));
+    const rows = (await auditLog(from)) as Array<Entry & { payment_mode_name?: string | null }>;
+    expect(rows.filter((e) => e.action === 'payment_added').map((e) => e.payment_mode_name).sort()).toEqual(['Cash', 'JazzCash']);
+    expect(rows.filter((e) => e.action !== 'payment_added').every((e) => e.payment_mode_name === null)).toBe(true);
+  });
+});

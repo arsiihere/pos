@@ -3,6 +3,7 @@ import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../billing/bill-identifier.js';
+import { hubBilling } from '../billing/defaults.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
 // 04 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` over the `audit` projection (a2) and
@@ -221,6 +222,14 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
       ? new Map<string, { device_id: string; device_name: string | null }>()
       : new Map((ctx.db.prepare(RAISED_DEVICES).all({ rows: JSON.stringify(approvedRows) }) as Array<{ alert_id: string; device_id: string; device_name: string | null }>).map((r) => [r.alert_id, r]));
   const nameOf = tableNamesOf(ctx.branchConfig);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-29): a payment row names its method — the mode's name from the branch config in memory
+  // (0 statements; a mode no longer configured shows its id)
+  const modeNames = new Map((ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.payment_modes).map((m) => [m.mode_id, m.name] as const));
+  const modeOf = (row: Row): string | null => {
+    if (row.subject_type !== 'bill') return null;
+    const mode_id = (JSON.parse(row.detail_json) as { mode_id?: unknown }).mode_id;
+    return typeof mode_id === 'string' ? (modeNames.get(mode_id) ?? mode_id) : null;
+  };
   const today = ctx.state.business_day?.business_date ?? null;
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
@@ -229,6 +238,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     ...requestingDevice(row, raisedOn),
     table_name: tableName(ctx.branchConfig, row),
     bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
+    payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
   }));
   const last = page[page.length - 1];
   return { data: { entries }, meta: { next_cursor: more && last !== undefined ? encodeCursor(last) : null } };
