@@ -2305,6 +2305,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.unsent_send': 'ابھی بھیجیں',
   'billing.desk.unsent_void': 'انہیں ووئڈ کریں (منیجر)',
   'billing.desk.unsent_cancel': 'منسوخ',
+  'billing.desk.check_changed': 'چیک بل کے بعد کل رقم بدل گئی: {from} → {to}',
+  'billing.desk.check_reprint_p': 'چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔',
+  'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',

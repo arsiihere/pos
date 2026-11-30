@@ -161,6 +161,10 @@ export function DeskScreen(p: DeskScreenProps) {
   // the ref the bill was opened with (seating / key / bill): commands on a bill with no id yet send it as it came
   const [openRefState, setOpenRef] = useState<BillRef | null>(null);
   const [bill, setBill] = useState<DeskBill | null>(null);
+  // ⚠️ 05 v1.0.48 QB-14 (R2-27): a scanned check bill whose total is not the bill's now; the total changed after the
+  // check bill printed (an approved void / discount, a service charge change) — print the new one
+  const [checkChanged, setCheckChanged] = useState<{ from: number; to: number } | null>(null);
+  const [reprintCheck, setReprintCheck] = useState(false);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [method, setMethod] = useState<DeskMethod | null>(null);
   const [gave, setGave] = useState<number | null>(null);
@@ -377,9 +381,11 @@ export function DeskScreen(p: DeskScreenProps) {
     setPart(null);
   };
   const openBill = useCallback(
-    async (ref: BillRef, key: string) => {
+    async (ref: BillRef, key: string): Promise<DeskBill | null> => {
       const r = await data.bill(ref);
-      if (!r.ok) return;
+      if (!r.ok) return null;
+      setCheckChanged(null);
+      setReprintCheck(false);
       setSelKey(key);
       setOpenRef(ref);
       setBill(r.data);
@@ -395,6 +401,7 @@ export function DeskScreen(p: DeskScreenProps) {
         cardStarted.current.add(key);
         setDialog({ kind: 'charged', by: c.by_staff_name, since: c.since, key, identifier: r.data.identifier });
       }
+      return r.data;
     },
     [data, p],
   );
@@ -404,7 +411,10 @@ export function DeskScreen(p: DeskScreenProps) {
   const reread = useCallback(async () => {
     if (bill === null) return;
     const r = await data.bill(refNow(bill));
-    if (r.ok) setBill(r.data);
+    if (!r.ok) return;
+    // QB-14: the total moved after the check bill printed — the paper the table holds is out of date
+    if (r.data.check_printed_at !== null && r.data.state !== 'closed' && r.data.totals_default.total_minor !== bill.totals_default.total_minor) setReprintCheck(true);
+    setBill(r.data);
   }, [bill, data, selKey, openRefState]);
   // a deep link opens its bill once per ref (the ref object may be new on every render)
   const openKey = p.openRef ? JSON.stringify(p.openRef) : null;
@@ -1284,11 +1294,14 @@ export function DeskScreen(p: DeskScreenProps) {
         if (done !== null && bill?.splits[0]?.invoice) void data.printBillDocument({ doc: 'receipt', ref_id: bill.splits[0].invoice.invoice_id });
         return;
       case 'scan':
-        void data.billByCode(a.code).then((r) => {
+        void data.billByCode(a.code).then(async (r) => {
           if (!r.ok) return;
           setScanFlash(r.data.identifier);
-          void openBill(r.data.bill_ref, Object.values(r.data.bill_ref)[0] as string);
           setTimeout(() => setScanFlash(null), 2000);
+          const b = await openBill(r.data.bill_ref, Object.values(r.data.bill_ref)[0] as string);
+          // QB-14: the scanned check bill's total is not the bill's now
+          const cb = r.data.check_bill;
+          if (b !== null && cb != null && b.state !== 'closed' && cb.total_minor !== b.totals_default.total_minor) setCheckChanged({ from: cb.total_minor, to: b.totals_default.total_minor });
         });
         return;
       case 'search_move':
@@ -1676,13 +1689,44 @@ export function DeskScreen(p: DeskScreenProps) {
         methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
         methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : paidRow !== null ? (openSplit(bill) ?? bill.splits[0])!.totals[paidMethod === 'cash' ? 'cash' : 'digital'].total_minor : null}
         rates={rates}
-        {...(unsent.length > 0 && done === null
+        {...((unsent.length > 0 || checkChanged !== null || reprintCheck) && done === null
           ? {
               extraTop: (
-                <div className="tk-banner tk-banner--warn dk-x-r14">
-                  <Ico n="warn" />
-                  <span data-unsent>{unsentText(unsent)}</span>
-                </div>
+                <>
+                  {checkChanged !== null && (
+                    <div className="tk-banner tk-banner--warn dk-x-r14">
+                      <Ico n="warn" />
+                      <span data-check-changed>
+                        <TText k="billing.desk.check_changed" v={{ from: <Rs m={checkChanged.from} />, to: <Rs m={checkChanged.to} /> }} />
+                      </span>
+                    </div>
+                  )}
+                  {reprintCheck && (
+                    <div className="tk-banner tk-banner--warn dk-x-r14" data-reprint-check>
+                      <Ico n="print" />
+                      <span className="grow">{t('billing.desk.check_reprint_p')}</span>
+                      <button
+                        type="button"
+                        className="tk-btn tk-btn--primary"
+                        {...off(offline)}
+                        onClick={() => {
+                          if (offline) return;
+                          setReprintCheck(false);
+                          setCheckChanged(null);
+                          void data.printCheckBill({ bill_ref: refNow(bill) });
+                        }}
+                      >
+                        {t('billing.desk.check_reprint')}
+                      </button>
+                    </div>
+                  )}
+                  {unsent.length > 0 && (
+                    <div className="tk-banner tk-banner--warn dk-x-r14">
+                      <Ico n="warn" />
+                      <span data-unsent>{unsentText(unsent)}</span>
+                    </div>
+                  )}
+                </>
               ),
             }
           : {})}
@@ -1748,7 +1792,11 @@ export function DeskScreen(p: DeskScreenProps) {
               }
         }
         onAct={(a) => {
-          if (a === 'check') void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+          if (a === 'check') {
+            setReprintCheck(false);
+            setCheckChanged(null);
+            void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+          }
           else actOn(a);
         }}
       />

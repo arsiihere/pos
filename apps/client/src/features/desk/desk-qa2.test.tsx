@@ -509,3 +509,73 @@ describe('[05 v1.0.48 QB-13, R2-34] a bill with items not sent to the kitchen ye
     expect($('[data-unsent-dlg] p')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
   });
 });
+
+describe('[05 v1.0.48 QB-14, R2-27] the check bill on paper is out of date: the scan says so; the desk prompts a new one', () => {
+  it('scan the old T7 code (check bill Rs 3,086) → the bill opens with "Total changed since the check bill: Rs 3,086 → Rs 6,624"', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.billByCode.bind(data);
+    data.billByCode = async (c) => {
+      const r = await real(c);
+      return r.ok ? { ok: true, data: { ...r.data, check_bill: { total_minor: 308_600, printed_at: NOW - 20 * 60_000 } } } : r;
+    };
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    const box = $('input[data-q]') as HTMLInputElement;
+    box.focus();
+    await typeInto(box, 'POSB:S' + 'bill-seat-T7'.slice(-8).toUpperCase());
+    act(() => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await flush(10);
+    expect($('.dk-bh h1')!.textContent).toBe('Table 7');
+    expect($('[data-check-changed]')!.textContent).toBe('Total changed since the check bill: Rs 3,086 → Rs 6,624');
+  });
+
+  it('the same total: no banner', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.billByCode.bind(data);
+    data.billByCode = async (c) => {
+      const r = await real(c);
+      return r.ok ? { ok: true, data: { ...r.data, check_bill: { total_minor: 662_400, printed_at: NOW - 20 * 60_000 } } } : r;
+    };
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    const code = 'POSB:S' + 'bill-seat-T7'.slice(-8).toUpperCase();
+    for (const k of code) await press(k);
+    await press('Enter');
+    await flush(8);
+    expect($('.dk-bh h1')!.textContent).toBe('Table 7');
+    expect($('[data-check-changed]')).toBeNull();
+  });
+
+  it('approved void → prompt: the total changed after the check bill printed; "Print the new check bill" prints it', async () => {
+    let live: (() => void) | null = null;
+    const data = await desk('normal', { subscribeLive: (cb) => ((live = cb), () => undefined) });
+    await open('T7');
+    expect($('[data-reprint-check]')).toBeNull();
+    // the manager approves a void of the Paye on their phone (a bill frame)
+    const b = data.internals().find({ seating_id: 'seat-T7' })!;
+    b.lines = b.lines.filter((l) => l[1] !== 'Paye');
+    act(() => live?.());
+    await flush(10);
+    expect($('[data-reprint-check]')!.textContent).toContain('Print the new check bill');
+    m.click(m.button('Print the new check bill', $('[data-reprint-check]')!));
+    await flush(8);
+    expect(data.sent().filter((x) => x.type === 'PrintCheckBill')).toEqual([{ type: 'PrintCheckBill', payload: { bill_ref: { bill_id: 'bill-seat-T7' } } }]);
+    expect($('[data-reprint-check]')).toBeNull();
+  });
+});
+
+describe('[05 v1.0.48 QB-17, R2-36] "Print again (DUPLICATE #n)" uses the slip’s counter: the first reprint is #1', () => {
+  it('a bill never reprinted offers DUPLICATE #1; after one reprint #2', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'paid_today' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click(m.button('Paid · my shift', $('.dk-seg')!));
+    await flush(8);
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    expect($('.dk-pay__f button')!.textContent).toBe('Print again (DUPLICATE #1) P');
+    m.click($('.dk-pay__f button'));
+    await flush(10);
+    expect($('.dk-pay__f button')!.textContent).toBe('Print again (DUPLICATE #2) P');
+  });
+});

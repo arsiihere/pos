@@ -125,7 +125,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
   const approved = new Set<string>(); // bill ids whose discount was just approved (D-2 "Approved")
   const paidAt = new Map<string, number>(); // bill_id → closed_at
   const paymentAt = new Map<string, number>(); // payment_id → recorded_at (UI gap U-7)
-  const reprints = new Map<string, number>(); // bill_id → reprint count (DB-16)
+  const reprints = new Map<string, number>(); // bill_id → reprints done (DB-16: the receipt's print jobs beyond the first; ⚠️ 05 v1.0.48 QB-17: 0 for a bill never reprinted, as the hub)
   const reopenCount = new Map<string, number>();
   const reopened = new Map<string, NonNullable<FlowBill['reopened']>>();
   const struck = new Map<string, Array<{ at: number; line: FBill['lines'][number] }>>(); // bill_id → lines off (DB-12 / DB-25)
@@ -408,7 +408,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
             invoices: [{ invoice_id: b.invoice!.invoice_id, invoice_ref: b.invoice!.invoice_ref, fiscal_number: 'PRA-7F3K-2291', split_no: 1 }],
             taken_by_name: b.payments[0]?.taken_by_name ?? null,
             reopen_count: v.reopen_count,
-            reprint_count: reprints.get(b.bill_id) ?? 1,
+            reprint_count: reprints.get(b.bill_id) ?? 0,
             returned_minor: (returns.get(b.bill_id) ?? []).reduce((a, x) => a + x.credit_minor, 0),
           };
         })
@@ -533,7 +533,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
     },
     async printBillDocument(p) {
       const b = [...I.bills.values()].find((x) => x.invoice?.invoice_id === p.ref_id);
-      if (b && p.doc === 'receipt') reprints.set(b.bill_id, (reprints.get(b.bill_id) ?? 1) + 1);
+      if (b && p.doc === 'receipt') reprints.set(b.bill_id, (reprints.get(b.bill_id) ?? 0) + 1);
       return base.printBillDocument(p);
     },
 

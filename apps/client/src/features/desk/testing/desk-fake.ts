@@ -594,7 +594,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       b.seed = { ...b.seed, waiting: true };
       return ok({ bill_id: b.bill_id, pending: { alert_id: `alert-${b.bill_id}` } });
     },
-    async printCheckBill() {
+    async printCheckBill(p) {
+      log.push({ type: 'PrintCheckBill', payload: p });
       return ok({ printed: true, job_id: 'job-check', printer_name: 'Counter printer' });
     },
     async printBillDocument() {

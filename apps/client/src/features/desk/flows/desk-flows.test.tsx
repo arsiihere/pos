@@ -321,13 +321,13 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     expect(txt('.dk-done__hero')).toBe('Paid · Rs 6,624');
     expect($$('.dk-pay .dk-facts dt').map((d) => d.textContent)).toEqual(['Bill no.', 'PRA invoice', 'Paid at', 'Taken by', 'Paid by', '']);
     expect(txt('.dk-pay .dk-facts')).toContain('Cash Rs 6,624 · Customer gave Rs 10,000 · Give change Rs 3,376');
-    expect($$('.dk-pay__f button').map((b) => b.textContent)).toEqual(['Print again (DUPLICATE #2) P', 'Return an item', 'Reopen', 'Show bill on customer screen']);
+    expect($$('.dk-pay__f button').map((b) => b.textContent)).toEqual(['Print again (DUPLICATE #1) P', 'Return an item', 'Reopen', 'Show bill on customer screen']);
     clock += 700; // past the 600 ms key lock
     await press('P');
     clock += 100; // past the scanner wait (a held P)
     await press('Shift');
     await flush(8);
-    expect(txt('.dk-pay__f button')).toBe('Print again (DUPLICATE #3) P');
+    expect(txt('.dk-pay__f button')).toBe('Print again (DUPLICATE #2) P');
     await tap('Show bill on customer screen', '.dk-pay__f');
     expect(fx.lastScreen()).toBe('bill-seat-T7');
   });

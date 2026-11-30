@@ -4780,6 +4780,9 @@ export const en = {
   'billing.desk.unsent_send': 'Send now',
   'billing.desk.unsent_void': 'Void them (manager)',
   'billing.desk.unsent_cancel': 'Cancel',
+  'billing.desk.check_changed': 'Total changed since the check bill: {from} → {to}',
+  'billing.desk.check_reprint_p': 'The total changed after the check bill was printed.',
+  'billing.desk.check_reprint': 'Print the new check bill',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',

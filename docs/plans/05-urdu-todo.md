@@ -293,3 +293,6 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.unsent_send` | Send now | ابھی بھیجیں |
 | `billing.desk.unsent_void` | Void them (manager) | انہیں ووئڈ کریں (منیجر) |
 | `billing.desk.unsent_cancel` | Cancel | منسوخ |
+| `billing.desk.check_changed` | Total changed since the check bill: {from} → {to} | چیک بل کے بعد کل رقم بدل گئی: {from} → {to} |
+| `billing.desk.check_reprint_p` | The total changed after the check bill was printed. | چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔ |
+| `billing.desk.check_reprint` | Print the new check bill | نیا چیک بل پرنٹ کریں |
