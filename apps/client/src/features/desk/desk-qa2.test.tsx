@@ -6,6 +6,7 @@ import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 import type { FiscalStatusView } from '../billing/contracts';
+import { liveDesk } from './data/live';
 
 // 05 v1.0.48 QB-1 – QB-17 (desk part): the hostile Chrome QA round 2 findings on the cash desk
 // (docs/reviews/05-desk-qa2.md), each test the report's steps on the desk's test fakes.
@@ -577,5 +578,33 @@ describe('[05 v1.0.48 QB-17, R2-36] "Print again (DUPLICATE #n)" uses the slip�
     m.click($('.dk-pay__f button'));
     await flush(10);
     expect($('.dk-pay__f button')!.textContent).toBe('Print again (DUPLICATE #2) P');
+  });
+});
+
+describe('[05 v1.0.48 QB-11, R2-19] "Paid · my shift" lists only my shift’s bills (bills-today shift=mine)', () => {
+  it('the segment reads bills-today with shift=mine', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'paid_today' });
+    const asked: unknown[] = [];
+    const real = data.billsToday.bind(data);
+    data.billsToday = async (o) => (asked.push(o), real(o));
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click(m.button('Paid · my shift', $('.dk-seg')!));
+    await flush(8);
+    expect(asked.at(-1)).toMatchObject({ state: 'paid', shift: 'mine' });
+  });
+
+  it('the live api sends shift=mine on the query string', async () => {
+    const paths: string[] = [];
+    const desk = liveDesk({
+      transport: {
+        query: async () => ({ ok: false, error: { kind: 'network' } }),
+        page: async <T,>(path: string) => (paths.push(path), { ok: true as const, data: { data: { bills: [] } as T, next_cursor: null } }),
+        command: async () => ({ ok: false, error: { kind: 'network' } }),
+      },
+      now: () => NOW,
+    });
+    await desk.billsToday({ state: 'paid', shift: 'mine' });
+    expect(paths).toEqual(['/queries/bills-today?state=paid&shift=mine']);
   });
 });

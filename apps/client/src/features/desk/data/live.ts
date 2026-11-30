@@ -87,7 +87,7 @@ export function liveDesk(d: LiveDeps): DeskData {
       return r.ok ? { ok: true, data: asShift(r.data) } : r;
     },
     async billsToday(o) {
-      const r = await api.billsToday({ ...(o.q !== undefined ? { q: o.q } : {}), ...(o.state !== undefined ? { state: o.state } : {}), cursor: o.cursor ?? null });
+      const r = await api.billsToday({ ...(o.q !== undefined ? { q: o.q } : {}), ...(o.state !== undefined ? { state: o.state } : {}), ...(o.shift !== undefined ? { shift: o.shift } : {}), cursor: o.cursor ?? null });
       if (!r.ok) return r;
       const rows = r.data.data.bills.filter((b): b is DeskTodayRow => b.bill_id !== null);
       return { ok: true, data: { data: rows, next_cursor: r.data.next_cursor } };

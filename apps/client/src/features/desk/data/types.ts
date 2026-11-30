@@ -121,7 +121,8 @@ export interface DeskData {
   cardMachines(): Promise<HubResult<CardMachine[]>>;
   /** 404 SHIFT_NOT_FOUND = no own open shift */
   shift(): Promise<HubResult<DeskShift>>;
-  billsToday(o: { q?: string; state?: 'all' | 'paid' | 'open'; cursor?: string | null }): Promise<HubResult<{ data: DeskTodayRow[]; next_cursor: string | null }>>;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-19): `shift: 'mine'` = only the caller's open shift's bills ("Paid · my shift") */
+  billsToday(o: { q?: string; state?: 'all' | 'paid' | 'open'; cursor?: string | null; shift?: 'mine' }): Promise<HubResult<{ data: DeskTodayRow[]; next_cursor: string | null }>>;
   billByCode(code: string): Promise<HubResult<BillByCode>>;
   advancesToday(staff_id: string): Promise<HubResult<AdvancesToday>>;
   toVerify(o: { state?: 'unverified' | 'flagged' | 'verified' | 'all' }): Promise<HubResult<{ data: ToVerifyRow[]; next_cursor: string | null }>>;

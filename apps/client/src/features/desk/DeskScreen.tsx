@@ -639,7 +639,8 @@ export function DeskScreen(p: DeskScreenProps) {
   // ---- lane U2: Paid today (DB-11), reopen, return (DB-12)
   const refreshPaid = useCallback(async () => {
     if (p.flows === undefined) return;
-    const r = await data.billsToday({ state: 'paid', ...(q !== '' ? { q } : {}) });
+    // ⚠️ 05 v1.0.48 QB-11 (R2-19): "Paid · my shift" — only this shift's bills
+    const r = await data.billsToday({ state: 'paid', shift: 'mine', ...(q !== '' ? { q } : {}) });
     if (!r.ok) return;
     setPaidRows(r.data.data);
     setPaidRow((x) => (x === null ? null : (r.data.data.find((y) => y.bill_id === x.bill_id) ?? x)));
