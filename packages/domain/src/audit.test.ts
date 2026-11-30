@@ -47,6 +47,8 @@ describe('AUDIT_ACTIONS', () => {
         'payment_not_received',
         // 05 v1.0.48 QB-13
         'unsent_packed',
+        // 05 v1.0.50 S2
+        'bill_taken_over',
       ].sort(),
     );
   });

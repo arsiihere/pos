@@ -5,6 +5,7 @@ import type {
   BillByCodeResult,
   BillRef,
   BillsTodayRow,
+  BillHold,
   BillView,
   BillViewPayment,
   BillViewReturn,
@@ -27,7 +28,7 @@ import type {
 // docs/plans/05-desk-ui-spec-draft.md): the live adapter (data/live.ts) fills those from what the hub does give, else
 // null / false — never a made-up value.
 
-export type { AdvancesToday, BillRef, BillsTodayRow, CardSettlementRow, HubResult, MoneyFlagRow, ToVerifyRow };
+export type { AdvancesToday, BillHold, BillRef, BillsTodayRow, CardSettlementRow, HubResult, MoneyFlagRow, ToVerifyRow };
 
 /** DB-11 `bills-today` row of a bill that exists (rows of a seating / key with no bill row yet carry `bill_id: null`;
  *  the desk's Paid today never lists them) */
@@ -59,10 +60,9 @@ export interface OpenBillsDesk {
   read_at: number;
 }
 
-/** §6.1 payment (DB-19 `undo_until`); `reference` = the code / reference text when the hub gives it (U-8: it gives
- *  `has_reference` only), else null */
+/** §6.1 payment; `reference` = the code / reference text when the hub gives it (U-8: it gives `has_reference` only),
+ *  else null. (⚠️ 05 v1.0.50 S3: no `undo_until` — the 2-minute undo is gone.) */
 export interface DeskPayment extends BillViewPayment {
-  undo_until: number | null;
   reference: string | null;
 }
 
@@ -129,6 +129,12 @@ export interface DeskData {
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   openShift(p: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;
+  /** ⚠️ 05 v1.0.50 S2: this counter starts paying (Cash / Card / QR, split / mixed) — also the 20 s heartbeat */
+  startPaying(p: { bill_ref: BillRef }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
+  /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel */
+  stopPaying(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
+  /** ⚠️ 05 v1.0.50 S2: "I'll take it" — the hold moves to this counter */
+  takeOverBill(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */
   showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
   /** ⚠️ 05 v1.0.48 QB-8 (R2-16): a cash / card payment shows the bill and its amount at that method on the customer

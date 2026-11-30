@@ -2434,4 +2434,17 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.s7.service_on': 'ہر بل پر سروس چارج',
   'billing.s7.service_rate': 'سروس چارج کی شرح (%)',
   // ---- end 05 v1.0.50 S5 – S9 ----
+  // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
+  'audit.action.bill_taken_over': 'بل دوسرے کاؤنٹر نے لے لیا',
+  'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
+  'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
+  'billing.desk.hold.take': 'میں لے لوں گا',
+  'billing.desk.hold.confirm_title': 'یہ بل لے لیں؟',
+  'billing.desk.hold.confirm': '{name} کے کاؤنٹر پر یہ بل کھلا ہے۔ اگر انہوں نے مشین پر کارڈ چارج کر لیا ہے تو پہلے ان سے پوچھیں۔',
+  'billing.desk.hold.taken': '{name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔',
+  'billing.desk.paid_elsewhere': '{name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو ابھی مشین پر اسے منسوخ کریں۔',
+  'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',
+  'billing.desk.rm.remove': 'ہٹائیں',
+  'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
+  // ---- end 05 v1.0.50 S2 / S3 ----
 };

@@ -11,6 +11,7 @@ import type { CommandCtx } from '../../commands/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { computeRulesAt, hubBilling, type HubBilling } from '../defaults.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
+import { BILL_HOLD_JSON, parseHold, type HoldRow } from '../hold.js';
 
 /** §6 `bill_ref`: exactly one of `{ bill_id }`, `{ seating_id }`, `{ order_id }`. */
 export const BillRef = z.union([
@@ -85,6 +86,8 @@ export interface BillHead {
 }
 
 interface OpenBillRow {
+  /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON (any age; liveHold decides) */
+  hold_json: string | null;
   t_seating_id: string | null;
   t_bill_key: string | null;
   o_id: string | null;
@@ -181,7 +184,8 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date,
        (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
        (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'business_date', r.business_date)
-          FROM orders r WHERE r.bill_key = COALESCE(b.table_key, t.bill_key) ORDER BY r.placed_at, r.order_id LIMIT 1) AS key_root
+          FROM orders r WHERE r.bill_key = COALESCE(b.table_key, t.bill_key) ORDER BY r.placed_at, r.order_id LIMIT 1) AS key_root,
+       CASE WHEN b.bill_id IS NULL OR b.state = 'closed' THEN NULL ELSE ${BILL_HOLD_JSON('b.bill_id')} END AS hold_json
 FROM t LEFT JOIN ro ON 1 LEFT JOIN pick ON 1
 LEFT JOIN bills b ON b.bill_id = pick.bill_id
 LEFT JOIN seatings s ON s.seating_id = COALESCE(b.seating_id, t.seating_id)`;
@@ -191,6 +195,8 @@ export interface OpenBill {
   head: BillHead;
   /** a `{ bill_id }` ref naming no bill, or an `{ order_id }` ref naming no order */
   missing: boolean;
+  /** ⚠️ 05 v1.0.50 S2: the bill's hold row, any age (never on a CLOSED or projected bill; `liveHold` reads it) */
+  hold: HoldRow | null;
 }
 
 /** ⚠️ 05 v1.0.40 DG-14 (B22): "#53" / "#53 2026-11-28" / "PARKING ABC-123" (≤ 40), as the bill view's identifier. */
@@ -241,6 +247,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
     const discount = r.discount_json === null ? null : (JSON.parse(r.discount_json) as BillDiscountState);
     return {
       missing,
+      hold: parseHold(r.hold_json),
       head: {
         bill_id: r.bill_id,
         scope: r.scope as 'seating' | 'key',
@@ -268,6 +275,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
   const scope: 'seating' | 'key' = r.t_seating_id !== null || (ref_order !== null && ref_order.order_type === 'dine_in') || 'seating_id' in ref ? 'seating' : 'key';
   return {
     missing,
+    hold: null,
     head: {
       bill_id: null,
       scope,
@@ -321,11 +329,11 @@ export function billingAt(config: BranchConfig, business_date: string): { billin
  * `409 TABLE_NOT_OPEN` (a seating that is not open), `409 BILL_NOT_OPEN { bill_id: null, state: 'cancelled' }` (a
  * cancelled order), `409 BUSINESS_DAY_NOT_OPEN` (no config or no business day ever opened). 1 statement.
  */
-export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; events: EventDraft[]; created: boolean } {
-  const { head, missing } = openBillOf(ctx.tx.db, ref, ctx.state.business_day?.business_date ?? null);
+export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; events: EventDraft[]; created: boolean; hold: HoldRow | null } {
+  const { head, missing, hold } = openBillOf(ctx.tx.db, ref, ctx.state.business_day?.business_date ?? null);
   if (missing && 'bill_id' in ref) throw new DomainError('BILL_NOT_FOUND', { bill_id: ref.bill_id });
   if (missing && 'order_id' in ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: ref.order_id });
-  if (head.bill_id !== null) return { head, events: [], created: false };
+  if (head.bill_id !== null) return { head, events: [], created: false, hold };
 
   if (head.scope === 'seating') {
     if (head.seating === null || head.seating.state === 'CLOSED' || head.seating_id === null) {
@@ -359,6 +367,7 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
   }
   return {
     created: true,
+    hold: null,
     events,
     head: {
       ...head,

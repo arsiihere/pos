@@ -25,6 +25,8 @@ export const FROM_05 = [
   'payment_not_received',
   // ⚠️ 05 v1.0.48 QB-13: billing's registerAuditAction (UnsentLinesPacked)
   'unsent_packed',
+  // ⚠️ 05 v1.0.50 S2: billing's registerAuditAction (BillTakenOver)
+  'bill_taken_over',
 ];
 
 export const ENV_ACTOR = 'st-env';

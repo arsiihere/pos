@@ -424,6 +424,9 @@ describe('[05a RF-4] screens are a view boundary (M-4)', () => {
     const order = takeawayOrder(h, { prefix: 'RF4' });
     const paid = await post(h, b, 'add-payment', 'AddPayment', { bill_ref: { order_id: order.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000 });
     expect(paid.status, JSON.stringify(paid.error)).toBe(200);
+    // ⚠️ 05 v1.0.50 S2: kiosk B's payment holds the bill; it leaves the pay panel (StopPaying) before kiosk A takes money
+    const stop = await post(h, b, 'stop-paying', 'StopPaying', { bill_id: paid.result!['bill_id'] });
+    expect(stop.status, JSON.stringify(stop.error)).toBe(200);
     // the hub maps no command to a screen: kiosk A's own drawer shift still takes a payment too
     const onA = await post(h, a, 'add-payment', 'AddPayment', { bill_ref: { order_id: order.order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 500 });
     expect(onA.status, JSON.stringify(onA.error)).toBe(200);

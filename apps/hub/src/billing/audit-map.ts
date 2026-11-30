@@ -196,6 +196,18 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     detail: { order_item_ids: Array.isArray(e.payload['order_item_ids']) ? e.payload['order_item_ids'] : [] },
   }),
 
+  // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's payment hold taken over by another counter — who took it
+  // (the actor; the row's device is the new holder), the bill (subject), the device and staff that held it. Ids only.
+  BillTakenOver: (e) => ({
+    action: 'bill_taken_over',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    detail: {
+      from_device_id: str(e.payload, 'from_device_id'),
+      from_staff_id: str(e.payload, 'from_staff_id'),
+    },
+  }),
+
   // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): a "Not received" removal is its own action, `payment_not_received`, the
   // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row.
   // ⚠️ 05 v1.0.50 S5: no new removal is written so (PaymentVerified v2 marks the payment); an old one stays readable (R29)

@@ -290,6 +290,7 @@ describe('[05 v1.0.41 DB-4, #65j – #65l] To verify', () => {
     const p1 = ok(await pay(a.who, { bill_ref: { seating_id: t1.seating_id }, mode_id: 'ep', amount_minor: 200_000, reference: 'EP-1001' }));
     const p2 = ok(await pay(a.who, { bill_ref: { seating_id: t1.seating_id }, mode_id: 'jc', amount_minor: 100_000, reference: 'JC-2002' }));
     const p3 = ok(await pay(m.who, { bill_ref: { seating_id: t2.seating_id }, mode_id: 'ep', amount_minor: 50_000, reference: 'EP-3003' }));
+    ok(await post(hub, m.who, 'stop-paying', 'StopPaying', { bill_id: p3.result!['bill_id'] })); // ⚠️ 05 v1.0.50 S2: Kiosk M leaves the pay panel
     ok(await pay(a.who, { bill_ref: { seating_id: t2.seating_id }, mode_id: 'card', amount_minor: 10_000, reference: 'CARD01' }));
     const id = (r: Reply) => r.result!['payment_id'] as string;
     return { a, m, t1, t2, p1: id(p1), p2: id(p2), p3: id(p3), first: p1 };

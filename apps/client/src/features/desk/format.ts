@@ -58,13 +58,6 @@ export function breakdown(major: number): Array<[number, number]> {
   return out;
 }
 
-/** "Round the change" (R2-6, never a tip): the odd rupees that make the change whole hundreds, or null */
-export function roundChange(dueMajor: number, gaveMajor: number): { ask: number; back: number; gave: number } | null {
-  const ask = dueMajor % 100;
-  if (ask === 0 || gaveMajor < dueMajor) return null;
-  return { ask, back: gaveMajor - dueMajor + ask, gave: gaveMajor + ask };
-}
-
 /** 2:04 PM in the branch zone (the shell's offset) */
 export function clockText(ms: number, utcOffsetMs: number): string {
   const d = new Date(ms + utcOffsetMs);

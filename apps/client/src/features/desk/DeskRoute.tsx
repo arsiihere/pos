@@ -25,11 +25,11 @@ import type { LineOrder } from '../staff/orders/view/LineActions';
 
 const noSubscribe = () => () => undefined;
 
-/** live bill frames → the callback (BILL_LIST_FRAMES, as OpenBills) */
+/** live bill frames → the callback (BILL_LIST_FRAMES, as OpenBills; ⚠️ 05 v1.0.50 S2: and a bill's hold change) */
 function subscribeBills(live: LiveBus) {
   return (onChange: () => void) =>
     live.subscribe((msg) => {
-      if (msg.kind === 'reconnect' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
+      if (msg.kind === 'reconnect' || msg.kind === 'bill_hold' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
     });
 }
 

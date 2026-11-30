@@ -368,3 +368,21 @@ Removed keys (features removed): `billing.desk.unsent`, `billing.desk.unsent_bad
 | `billing.s7.service_rate` | Service charge rate (%) | سروس چارج کی شرح (%) |
 | `billing.verify.not_received` | Not received | موصول نہیں ہوئی |
 | `billing.service_help` (text changed) | When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill. | (en only; no Urdu draft yet) |
+
+## Lane simplify-s2 — bill hold, no 2-minute undo, no round-the-change (05 v1.0.50 S2, S3, S4)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `audit.action.bill_taken_over` | Bill taken over | بل دوسرے کاؤنٹر نے لے لیا |
+| `errors.BILL_HELD_ELSEWHERE` | {name} is taking payment for this bill on another counter | {name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں |
+| `billing.desk.hold.taking` | {device} ({name}) is taking payment · {time} | {device} ({name}) ادائیگی لے رہا ہے · {time} |
+| `billing.desk.hold.take` | I'll take it | میں لے لوں گا |
+| `billing.desk.hold.confirm_title` | Take this bill over? | یہ بل لے لیں؟ |
+| `billing.desk.hold.confirm` | {name}'s counter has this bill open. If they already charged a card on the machine, ask them first. | {name} کے کاؤنٹر پر یہ بل کھلا ہے۔ اگر انہوں نے مشین پر کارڈ چارج کر لیا ہے تو پہلے ان سے پوچھیں۔ |
+| `billing.desk.hold.taken` | Taken over by {name} at {time}. Don't take money for this bill. | {name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔ |
+| `billing.desk.paid_elsewhere` | {name} paid this at {time}. If you charged a card, void it on the machine now. | {name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو ابھی مشین پر اسے منسوخ کریں۔ |
+| `billing.desk.bill_changed` | The bill changed: {from} → {to} | بل بدل گیا: {from} → {to} |
+| `billing.desk.rm.remove` | Remove | ہٹائیں |
+| `billing.desk.rm.note` | Your own payment on this open bill is removed at once. Anyone else's needs a manager. | اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔ |
+
+Removed with S3 / S4 (05-DESK hand-off keys in `strings.gen.ts`): `rm.undo`, `rm.undo_note`, `pay.round_change`, `pay.round_use`.

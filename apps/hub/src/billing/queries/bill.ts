@@ -34,7 +34,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { billingAt, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
-import { undoUntil, type UndoBill } from '../commands/payment-undo.js';
+import { holdView, type BillHoldView } from '../hold.js';
 import type { HubBilling } from '../defaults.js';
 
 type PaymentClass = 'cash' | 'digital';
@@ -75,11 +75,6 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** ⚠️ 05 v1.0.29 (R-90): the taker's staff id, so the client decides "own payment" for RemovePayment by id (§6.10). */
   taken_by_staff_id: string;
-  /**
-   * ⚠️ 05 v1.0.41 DB-19 (G-37 (2), R2-4): `added_at + REMOVE_PAYMENT_UNDO_MS` while the DG-5 direct undo holds for the
-   * reader (payment-undo.ts `undoUntil`, the function RemovePayment uses; hub clock), else null. 0 statements.
-   */
-  undo_until: number | null;
 }
 
 export interface SplitDues {
@@ -157,6 +152,8 @@ export interface BillView {
    * new check bill"); the scan-time comparison (bill-by-code `check_bill`) is removed.
    */
   check_bill: { total_minor: number; printed_at: number } | null;
+  /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live: a heartbeat within 60 s), else null */
+  hold: BillHoldView | null;
   reopen_count: number;
   currency: { code: string; exponent: number };
   prices_include_tax: boolean;
@@ -392,7 +389,7 @@ export interface PaymentRow {
   /** ⚠️ 05 v1.0.41 DB-27: the mode's rate when the payment was taken; null on an older payment. Absent in a row
    *  built in memory (the mode's current rate). */
   tax_rate_bp?: number | null;
-  /** ⚠️ 05 v1.0.41 DB-19: `bill_payments.added_at` (the hub's recorded_at of PaymentAdded), for `undo_until` */
+  /** ⚠️ 05 v1.0.41 DB-19: `bill_payments.added_at` (the hub's recorded_at of PaymentAdded) */
   added_at: number;
 }
 
@@ -650,15 +647,8 @@ export function modeNames(billing: HubBilling): Map<string, string> {
   return new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
 }
 
-/** ⚠️ 05 v1.0.41 DB-19: who reads the view, the hub clock and the bill facts the undo rule needs. */
-export interface PaymentUndoCtx {
-  reader: string | null;
-  now: number;
-  bill: UndoBill;
-}
-
 /** §6.1 payment entry; `reference` only with the full view (H2-20); names from settings and directory in memory. */
-export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, string>; directory: StaffDirectory; full: boolean; undo: PaymentUndoCtx }): BillViewPayment {
+export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, string>; directory: StaffDirectory; full: boolean }): BillViewPayment {
   return {
     payment_id: p.payment_id,
     mode_id: p.mode_id,
@@ -671,7 +661,6 @@ export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, st
     ...(o.full ? { reference: p.reference } : {}),
     taken_by_name: o.directory.get(p.taken_by_staff_id)?.display_name ?? null,
     taken_by_staff_id: p.taken_by_staff_id,
-    undo_until: undoUntil(p, o.undo.bill, o.undo.reader, o.undo.now),
   };
 }
 
@@ -724,7 +713,7 @@ export interface BillViewCtx {
   openDay: string | null;
   /** the permissions that may read the bill, first = the one that gives the full view */
   permissions: readonly ('take-payment' | 'take-order')[];
-  /** ⚠️ 05 v1.0.41 DB-19: the hub clock now (`payments[].undo_until`) */
+  /** the hub clock now (⚠️ 05 v1.0.50 S2: the hold's expiry; QB-13: unsent lines) */
   now: number;
 }
 
@@ -732,7 +721,7 @@ export interface BillViewCtx {
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
   requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
-  const { head, missing } = openBillOf(db, ref, c.openDay); // 1
+  const { head, missing, hold } = openBillOf(db, ref, c.openDay); // 1 (⚠️ 05 v1.0.50 S2: with the hold)
   if (missing && 'order_id' in ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: ref.order_id });
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: 'bill_id' in ref ? ref.bill_id : null });
   // a projected bill needs a seating that is not CLOSED (#2: a closed seating's orders never show as a projected bill)
@@ -794,7 +783,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const unresolved = new Set((result?.lines ?? []).filter((l) => l.tags.includes('tax_unresolved')).map((l) => l.order_item_id));
 
   // splits of the view
-  const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full', undo: { reader: c.staffId, now: c.now, bill: head } };
+  const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full' };
   const viewSplits: BillViewSplit[] = splits.map((s) => {
     const payments = (paymentsOf.get(s.split_no) ?? []).map((p) => paymentView(p, pv));
     if (s.state === 'closed') return closedSplitView(s, head.split_mode, payments);
@@ -882,6 +871,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     prints,
     check_printed_at: checkPrinted.length === 0 ? null : Math.max(...checkPrinted),
     check_bill,
+    hold: holdView(hold, c.now, c.directory), // ⚠️ 05 v1.0.50 S2: from openBillOf (0 statements)
     reopen_count: head.reopen_count,
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,

@@ -32,7 +32,19 @@ export interface OpenBillRow {
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
   block_reasons: DeskPrecheckReason[];
-  // ⚠️ 05 v1.0.50 S1: `card_on_machine` removed (card machines are not a product concept)
+  /** ⚠️ 05 v1.0.50 S2: the counter taking payment for this bill (live), null = none; absent = an older hub */
+  hold?: BillHold | null;
+}
+
+/** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
+export interface BillHold {
+  device_id: string;
+  device_name: string | null;
+  staff_name: string | null;
+  /** when this device took the hold (hub clock) */
+  since: number;
+  /** its last heartbeat (StartPaying); the hold is gone 60 s after it */
+  last_seen: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
@@ -132,11 +144,6 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** 05 v1.0.29 (R-90): decides "own payment" for RemovePayment by id (§6.10), never by name. */
   taken_by_staff_id: string;
-  /**
-   * ⚠️ 05 v1.0.41 DB-19 (R2-4): the end of the reader's own cash undo (hub clock, ms) — the countdown; null = no direct
-   * undo (RemovePayment asks a manager). Always sent by a v1.0.41 hub; optional for older replies.
-   */
-  undo_until?: number | null;
 }
 
 export type SplitPlan = null | { lines: Array<{ order_item_id: string; units: number }> } | { share_minor: number } | { n: number; k: number };
@@ -233,7 +240,8 @@ export interface BillView {
   /** ⚠️ 05 v1.0.44 §6.1 (DB-39): who closed a CLOSED bill, when, on which device (null fields = unknown); null while not
    *  closed; absent (an older hub) = unknown. The paid-elsewhere text: errors.ts `paidElsewhereText` */
   closed_by?: BillClosedBy | null;
-  // ⚠️ 05 v1.0.50 S1: `card_on_machine` and StartCardPayment removed (card machines are not a product concept)
+  /** ⚠️ 05 v1.0.50 S2: the counter taking payment for this bill (live), null = none; absent = an older hub */
+  hold?: BillHold | null;
 }
 
 /** ⚠️ 05 v1.0.44 DB-39: a closer — also the extra details of AddPayment / CloseSplit's `409 BILL_NOT_OPEN`. */

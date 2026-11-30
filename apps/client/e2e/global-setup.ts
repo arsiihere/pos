@@ -47,6 +47,8 @@ export interface E2eHub {
   device3: E2eDevice;
   /** 02b flows (task 28): the cashier kiosk and Ali's phone */
   kiosk: E2eDevice;
+  /** ⚠️ 05 v1.0.50 S2 (05-desk-hold): a second counter, the Manager taking over a bill from the kiosk */
+  kiosk2: E2eDevice;
   phone: E2eDevice;
   tenant_id: string;
   branch_id: string;
@@ -472,6 +474,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const tablet3 = pairDevice(hub, { type: "tablet", name: "Tablet e2e 3", profile: everyoneOn(TABLET_SCREENS) });
   // kiosk: Ali and the Owner at the counter (02b takeaway, 02b-TK), the Manager answering a void from it (dl t1 on the kiosk)
   const kiosk = pairDevice(hub, { type: "cashier_kiosk", name: "Kiosk e2e", profile: listedOn(["S_ALI", "S_OWNER", "S_MGR", "S_USMAN"], KIOSK_SCREENS) });
+  // ⚠️ 05 v1.0.50 S2: the second counter of the bill-hold journey (two counters, one bill)
+  const kiosk2 = pairDevice(hub, { type: "cashier_kiosk", name: "Counter 2 e2e", profile: listedOn(["S_OWNER", "S_MGR"], KIOSK_SCREENS) });
   // Ali's phone: `listed` [its owner] (§5.3)
   const phone = pairDevice(hub, {
     type: "phone",
@@ -504,6 +508,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     device2: dev(tablet2),
     device3: dev(tablet3),
     kiosk: dev(kiosk, "cashier_kiosk"),
+    kiosk2: dev(kiosk2, "cashier_kiosk"),
     phone: dev(phone, "phone"),
     tenant_id: "tenant-a",
     branch_id: "branch-1",

@@ -8,3 +8,5 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa2-desk.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qc.css';
 // 05 v1.0.50 QD-1 – QD-13 (desk part): the desk QA round 3 fixes
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa3.css';
+// 05 v1.0.50 S2: the bill hold (a frozen bill, the hold banner)
+import '../../../../../packages/ui-kit/components/staff-05-desk-s2.css';

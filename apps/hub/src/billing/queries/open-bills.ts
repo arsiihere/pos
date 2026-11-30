@@ -15,6 +15,7 @@ import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { seatingTableIds, SEATING_TABLES_JSON, tablesIdentifier } from '../identifier.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { BILL_HOLD_JSON, holdView, parseHold, type BillHoldView } from '../hold.js';
 import { billingAt, openingScBp, type BillDiscountState, type BillOrderType, type BillRounding } from '../commands/ensure-bill.js';
 import { hubBilling, type HubBilling } from '../defaults.js';
 import { DESK_QUERY_MAX, deskQueryMatches, type DeskSearchFields } from './desk-search.js';
@@ -130,7 +131,8 @@ SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.o
                 (SELECT json_group_array(DISTINCT q.placed_by) FROM orders q WHERE q.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id)))
          FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) ORDER BY r.placed_at, r.order_id LIMIT 1) END AS own_root,
        EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.subject_stream_type = 'bill' AND a.subject_stream_id = b.bill_id
-                 AND a.kind IN (SELECT value FROM json_each(@kinds))) AS has_open_request
+                 AND a.kind IN (SELECT value FROM json_each(@kinds))) AS has_open_request,
+       ${BILL_HOLD_JSON('b.bill_id')} AS hold_json
 FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
 WHERE b.state <> 'closed' AND b.absorbed_into IS NULL`;
 
@@ -214,6 +216,8 @@ interface BillRow {
   own_sums: string | null;
   own_root: string | null;
   has_open_request: number;
+  /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON of the bill (the bill view's own read) */
+  hold_json: string | null;
 }
 
 export interface OpenBillRow {
@@ -246,6 +250,8 @@ export interface OpenBillRow {
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check — the bill view's pre-check blocks (`precheckBlocks`) + `deskReadiness` */
   block_reasons: string[];
+  /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live), as the bill view gives it; null for none */
+  hold: BillHoldView | null;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: what a desk search matches on besides the row; hub memory only (the full phone never leaves). */
@@ -260,7 +266,7 @@ export interface OpenBillContact {
 }
 
 interface Candidate {
-  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons'>;
+  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold'>;
   asked: number | null;
   sums: Sum[];
   closed: Array<{ id: string; units: number; share: number }>;
@@ -427,6 +433,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       phone_last4: phoneLast4(phone),
       asked_at: x.asked,
       block_reasons,
+      // ⚠️ 05 v1.0.50 S2: the hold read in BILLS (0 statements); a name needs the directory (the X report has none)
+      hold: holdView(parseHold(x.bill?.hold_json ?? null), c.now, directory ?? { get: () => undefined }),
     };
     const contact: OpenBillContact = {
       table_id: x.seating?.primary_table_id ?? null,

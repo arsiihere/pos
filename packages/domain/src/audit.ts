@@ -177,6 +177,9 @@ export const AUDIT_ACTIONS = [
   'unsent_packed',
   // ⚠️ 05 v1.0.50 S1: 'stray_card_charge' (05 v1.0.48 QB-1) and 'card_machine_released' (05 v1.0.49 QC-3) removed with the
   // card machines; their events stay readable and map to no action
+  // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's payment hold taken over by another counter
+  // (BillTakenOver, billing's map)
+  'bill_taken_over',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -32,6 +32,7 @@ const BILL_FRAMES = [
   'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
   'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13
   'CardMachineReleased', // ⚠️ 05 v1.0.49 QC-3
+  'BillTakenOver', // ⚠️ 05 v1.0.50 S2 (the hold moved: the old counter freezes live)
 ] as const;
 
 const TABLE_FRAMES = [

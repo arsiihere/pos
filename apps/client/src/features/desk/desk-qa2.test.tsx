@@ -182,7 +182,7 @@ describe('[05 v1.0.48 QB-1; 05 v1.0.50 S1] a Paid that cannot go on says why —
     data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
     m.click($('.dk-paid'));
     await flush(10);
-    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM on Counter 2');
+    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM. If you charged a card, void it on the machine now.'); // ⚠️ 05 v1.0.50 S2 (6)
   });
 });
 
@@ -373,7 +373,8 @@ describe('[05 v1.0.50 S6, R2-34] a dine-in / parking bill with items not sent to
     await flush(8);
     await open('50');
     await payExact();
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
+    // ⚠️ 05 v1.0.50 S2: Cash starts paying (the hold) first; Paid ends it (StopPaying, a no-op once closed)
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'CloseSplit', 'StopPaying']);
     expect(sentOf(data, 'CloseSplit')[0]!['unsent']).toBeUndefined();
     expect($('.dk-done')).not.toBeNull();
     expect(data.unsentOf('bill-seat-50')).toHaveLength(1);
@@ -390,7 +391,7 @@ describe('[05 v1.0.50 S6, R2-34] a dine-in / parking bill with items not sent to
     await payExact();
     expect(document.body.textContent).not.toContain('Send now');
     expect(document.body.textContent).not.toContain('Pack them');
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'CloseSplit', 'StopPaying']); // ⚠️ 05 v1.0.50 S2: the hold around the money
     expect('unsent' in sentOf(data, 'AddPayment')[0]!).toBe(false);
     expect('unsent' in sentOf(data, 'CloseSplit')[0]!).toBe(false);
     expect($('.dk-done')).not.toBeNull();

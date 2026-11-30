@@ -114,7 +114,8 @@ describe('[05 v1.0.43 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
 });
 
 describe('[05 v1.0.43 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid, DeskCashConfirm)', () => {
-  it('notes, live change in notes, big-note hint, round-the-change helper', async () => {
+  // ⚠️ 05 v1.0.50 S4: the round-the-change helper is removed (was asserted here: "take Rs 24 more → give back Rs 3,400")
+  it('notes, live change in notes, big-note hint; no round-the-change helper (05 v1.0.50 S4)', async () => {
     await desk();
     await open('T7');
     await press('/');
@@ -125,8 +126,8 @@ describe('[05 v1.0.43 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid
     expect($('.tk-change .money')!.textContent).toBe('Rs 3,376');
     expect($('.dk-give')!.textContent).toContain('3 × 1,000');
     expect($('.dk-give')!.textContent).toContain('Check the 5,000 note');
-    expect($('.dk-tip')!.textContent).toContain('Round the change: take Rs 24 more → give back Rs 3,400. Only if the customer wants.');
-    expect($('.dk-tip button')!.textContent).toBe('Customer gave Rs 10,024');
+    expect($('.dk-tip')).toBeNull();
+    expect($('.dk-pay')!.textContent).not.toContain('Round the change');
     expect($('.dk-tot__r--big')!.textContent).toBe('Total in cashRs 6,624');
   });
 
@@ -334,8 +335,8 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
     for (const k of '10000') await press(k);
     data.setScenario('paid_elsewhere');
     await press('Enter');
-    // 05 v1.0.45 DU-35 (05 v1.0.44 DB-39): who, when and on which device, from the refusal
-    expect($('.tk-banner--danger')!.textContent).toBe('Ali paid this at 2:03 PM on Counter 2');
+    // 05 v1.0.45 DU-35 (05 v1.0.44 DB-39): who and when, from the refusal (⚠️ 05 v1.0.50 S2 (6): + void a card charged here)
+    expect($('.tk-banner--danger')!.textContent).toBe('Ali paid this at 2:03 PM. If you charged a card, void it on the machine now.');
     expect($('.dk-bh__m .tk-chip--ok')!.textContent).toContain('Paid · Rs 6,624');
   });
 
