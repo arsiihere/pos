@@ -4,6 +4,7 @@
 // digital mode, 5,568.00 cash; Counter 1 = the Cashier's drawer, Counter 2 = the Manager's drawer, the Manager's phone).
 import { BillRouteSet, type BranchConfig, PrinterSaved, rateBpRates, type SnapshotBilling } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
+import { alerts } from '../../src/alerts/raise';
 import { hubBilling } from '../../src/billing/defaults';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
@@ -194,5 +195,46 @@ describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refu
     const printed = ok(await post(hub, c1, 'print-bill-document', 'PrintBillDocument', { doc: 'credit_note', ref_id: ret.credit_invoice_id }));
     expect(printed.result).toMatchObject({ printed: true, job_id: expect.any(String) });
     expect(db().prepare(`SELECT doc_kind FROM bill_print_jobs WHERE job_id = ?`).pluck().get(printed.result!['job_id'])).toBe('credit'); // §6.22 DOC_KIND: credit_note → 'credit'
+  });
+});
+
+// ================================================================================================= QD-12 F24 (the close half)
+
+describe('[05 v1.0.50 QD-12, F24, R2-24] a paid table\'s Running late closes with the bill', () => {
+  it('[05 v1.0.50 QD-12, F24, R2-24] "T12 Running late open, T12 paid at 10:27": the close of the last split closes the slip_warning (obsolete, bill_closed); a takeaway\'s stays open', async () => {
+    await start();
+    seatNo += 1;
+    const seating_id = `SEAT_QA3_L${seatNo}`;
+    openSeating(hub, { table_id: VX.tables.T12, seating_id });
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: `KQ3_L${seatNo}`, item_id: FX.piece, quantity: 4 }] });
+    // the fires_alerts tick's raise (03a §3.8), as it builds it
+    const slip = (oid: string, key: string): string => {
+      let id = '';
+      hub.deps.writer.run((tx) => {
+        const r = alerts.raiseMany(alerts.tickCtx(tx, hub.clock.branchNow()), [
+          {
+            kind: 'slip_warning',
+            subject: { stream_type: 'order', stream_id: oid },
+            target: { kind: 'person', staff_id: STAFF.orderTaker },
+            values: { table_key: key, order_ids: [oid], escalate_ms: 0 },
+            display: { kind_label_key: 'alert.slip_warning.lock', table_code: 'T12' },
+            details: { minutes_late: 2, lines: [{ name: 'Karahi', quantity: 4, state: 'cooking' }] },
+            dedupe_key: `slip:${key}`,
+            request: { receiver_staff_id: STAFF.orderTaker },
+          },
+        ]);
+        id = r[0]!.alert_id;
+        return tx.append(r[0]!.events);
+      });
+      return id;
+    };
+    const t12 = slip(order_id, `dine_in:${seating_id}`);
+    const ta = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: `KQ3_TA${seatNo}`, item_id: FX.piece, quantity: 1 }] });
+    const taSlip = slip(ta.order_id, `takeaway:${ta.order_id}`);
+
+    const paid = ok(await pay(c1, { bill_ref: { seating_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: paid.result!['bill_id'] }, split_no: 1, expected_total_minor: CASH_TOTAL }));
+    expect(db().prepare('SELECT state, close_reason FROM alerts WHERE alert_id = ?').get(t12)).toEqual({ state: 'closed', close_reason: 'obsolete' });
+    expect(db().prepare('SELECT state FROM alerts WHERE alert_id = ?').pluck().get(taSlip)).toBe('open');
   });
 });

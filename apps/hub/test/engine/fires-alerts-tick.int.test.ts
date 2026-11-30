@@ -464,7 +464,8 @@ describe('03a task 22a: the fires_alerts tick', () => {
     await raiseAll([dineIn('O1', 'SEAT1')]);
     const row = slipOf('dine_in:SEAT1');
     expect(row).toMatchObject({ receiver: WAITER, target: { kind: 'person', staff_id: WAITER } });
-    expect(displayOf(row.alert_id)).toMatchObject({ kind_label_key: 'alert.slip_warning.lock', table_code: null });
+    // ⚠️ 05 v1.0.50 QD-12 (F24): no reader entry → the table the order was placed at (was null: QA's "Running late" with no table)
+    expect(displayOf(row.alert_id)).toMatchObject({ kind_label_key: 'alert.slip_warning.lock', table_code: '4' });
   });
 
   it('[03a #120] three groups, two share a holder, one call with distinct ids', async () => {
@@ -574,7 +575,8 @@ describe('03a task 22a: the fires_alerts tick', () => {
     resetSlipReaders();
     registerFakes({ seated: { O2: 'T6' }, noSeatingReader: true });
     await raiseAll([dineIn('O2', 'SEAT2', 'T6')]);
-    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBeNull();
+    // ⚠️ 05 v1.0.50 QD-12 (F24): no reader entry → the table the order was placed at (was null: QA's "Running late" with no table)
+    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBe('6');
   });
 
   it('[03a #122] no entry → null; readers stubbed → null', async () => {
@@ -585,12 +587,13 @@ describe('03a task 22a: the fires_alerts tick', () => {
     await raiseAll([dineIn('O1', 'SEAT1')]);
     const row = slipOf('dine_in:SEAT1');
     expect(row.receiver).toBe(HOLDER);
-    expect(displayOf(row.alert_id).table_code).toBeNull();
+    // ⚠️ 05 v1.0.50 QD-12 (F24): no reader entry → the table the order was placed at (was null: QA's "Running late" with no table)
+    expect(displayOf(row.alert_id).table_code).toBe('4');
     // Stubbed readers: a second seating raised after the reset gets null too.
     resetSlipReaders();
     await raiseAll([dineIn('O2', 'SEAT2')]);
     expect(slipOf('dine_in:SEAT2')).toMatchObject({ receiver: WAITER });
-    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBeNull();
+    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBe('4'); // ⚠️ 05 v1.0.50 QD-12 (F24): was null
   });
 
   it('[03a #122] after a move the next raise uses the new primary table', async () => {
@@ -612,6 +615,35 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(displayOf(rows[0]!.alert_id).table_code).toBe('4');
     expect(rows[1]).toMatchObject({ state: 'open', dedupe_key: 'slip:dine_in:SEAT1' });
     expect(displayOf(rows[1]!.alert_id).table_code).toBe('5');
+  });
+
+  it('[05 v1.0.50 QD-12, F24, R2-24] "T12 paid at 10:27 still raised Running late at 10:29": a dine-in slip whose orders are all billed is never raised (skipped bill_paid, no extra statement); a takeaway paid first still is', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T12', 'T12']]);
+    registerFakes({ holders: { O12: HOLDER }, tables: { O12: seating('SEAT12', 'T12') } });
+    submit(dineIn('O12', 'SEAT12', 'T12'));
+    submit({ order_id: 'O_TA', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_TA' }, lines: [{ order_item_id: 'O_TA-L1' }] });
+    await pass(hub.clock.branchNow());
+    const due = engine().next_alert_due_at!;
+    // the bills close before the lines go late: 02b's orders rows as its OrdersBilled fold leaves them (these fakes
+    // place orders on the engine only, so the rows are written here)
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, placed_by, placed_at, follow_up, billed_at) VALUES (?, ?, ?, '2025-10-20', ?, 0, 0, ?)`);
+    row.run('O12', 'dine_in', 'dine_in:SEAT12', WAITER, hub.clock.branchNow());
+    row.run('O_TA', 'takeaway', 'takeaway:O_TA', WAITER, hub.clock.branchNow());
+    const m = meter();
+    await pass(due + 1_000);
+    expect(slipAlerts().map((r) => r.dedupe_key)).toEqual(['slip:takeaway:O_TA']);
+    expect(skipLogs().filter((l) => l['reason'] === 'bill_paid').map((l) => l['table_key'])).toEqual(['dine_in:SEAT12']);
+    // the same reads as any slip pass: the billed check rides on the details read
+    expect(m.reads).toEqual([2 + 1 + 1 + 1 + 6]);
+  });
+
+  it('[05 v1.0.50 QD-12, F24] "two Running late with no table": a dine-in slip whose seating readers name no table falls back to the table the order was placed at', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    registerFakes({ holders: { O1: HOLDER } }); // currentTableOf / seatingTableOf have no entry
+    await raiseAll([dineIn('O1', 'SEAT1', 'T4')]);
+    expect(displayOf(slipOf('dine_in:SEAT1').alert_id).table_code).toBe('4');
   });
 
   // ----------------------------------------------------------------------------------------------------------- AD-8
