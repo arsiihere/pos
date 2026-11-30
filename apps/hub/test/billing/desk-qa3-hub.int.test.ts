@@ -125,3 +125,31 @@ describe('[05 v1.0.50 QD-12, F17, R2-13] the trail names the REQUESTING device f
     expect([row.device_id, row.device_name]).toEqual([c1.deviceId, 'Counter 1']);
   });
 });
+
+// ================================================================================================= QD-4 / R3-Q2
+
+describe('[05 v1.0.50 QD-4, R3-4] the petty limit counts the shift total of cash out without approval', () => {
+  const petty = (payload: Record<string, unknown>) => post(hub, c1, 'record-petty-cash', 'RecordPettyCash', payload);
+  it('[05 v1.0.50 QD-4, R3-4] "limit 5,000: Supplies 5,000 then Rickshaw 5,000" → the first is taken, the second asks a manager; every recorded entry is a trail row (kind, amount, who, device)', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const first = ok(await petty({ kind: 'out', amount_minor: 500_000, category_id: 'supplies' }));
+    expect(first.result!['pending']).toBeUndefined();
+    const second = ok(await petty({ kind: 'out', amount_minor: 500_000, category_id: 'transport', paid_to: 'Rickshaw' }));
+    expect(second.result!['pending']).toMatchObject({ alert_id: expect.any(String) });
+    expect(second.events.map((e) => e.event_type)).not.toContain('PettyCashOut');
+    // cash in does not lift the limit; after the approved one, a small out still asks (5,000 already out unapproved)
+    ok(await petty({ kind: 'in', amount_minor: 100_000, category_id: 'other' }));
+    ok(await answer(hub, mgrPhone, (second.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    const small = ok(await petty({ kind: 'out', amount_minor: 1_000, category_id: 'supplies' }));
+    expect(small.result!['pending']).toMatchObject({ alert_id: expect.any(String) });
+
+    const rows = (await auditLog(from)).filter((e) => e.action === 'petty_cash');
+    const facts = rows.map((e) => ({ kind: (JSON.parse(e.detail_json) as { kind: string }).kind, amount: e.amount_minor, who: e.actor_staff_id, device: e.device_name }));
+    expect(facts.sort((a, b) => `${a.kind}${a.amount}`.localeCompare(`${b.kind}${b.amount}`))).toEqual([
+      { kind: 'in', amount: 100_000, who: STAFF.cashier, device: 'Counter 1' },
+      { kind: 'out', amount: 500_000, who: STAFF.cashier, device: 'Counter 1' },
+      { kind: 'out', amount: 500_000, who: STAFF.cashier, device: 'Counter 1' }, // the approved one: asked on Counter 1
+    ]);
+  });
+});
