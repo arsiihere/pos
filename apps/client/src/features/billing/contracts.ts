@@ -534,7 +534,11 @@ export interface HandoverCountResult {
 /** §6.20 RecordPettyCash: `pending` when the entry waits for a `petty_cash` request (no event yet; the approval writes it). */
 export interface RecordPettyCashResult {
   entry_id: string;
-  pending?: { alert_id: string };
+  /**
+   * ⚠️ 05 v1.0.48 QB-7 (R2-8, additive): `sent_to` = the display names of the answerers the request went to (never the
+   * advance's recipient), for the counter's "Sent to …" line; absent on an older hub
+   */
+  pending?: { alert_id: string; sent_to?: string[] };
 }
 
 /** §6.20 SettlePettyAdvance; ⚠️ 05 v1.0.40 DG-3 (D-1): always a `petty_settle` request, settled on its approval. */

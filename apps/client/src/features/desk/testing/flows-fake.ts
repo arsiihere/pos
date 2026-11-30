@@ -646,7 +646,14 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         // DG-2: every advance asks a manager
         const alert_id = raise('petty_cash', () => advances.push({ entry_id, staff_id: p.advance_staff_id ?? '', amount_minor: p.amount_minor, recorded_at: now(), settled: false }));
         (reqs.get(alert_id) as Req & { adv?: { staff_id: string; amount: number } }).adv = { staff_id: p.advance_staff_id ?? '', amount: p.amount_minor };
-        return ok({ entry_id, pending: { alert_id } });
+        // ⚠️ 05 v1.0.48 QB-7 (R2-8; QA1 DN-8): the answerers other than the recipient, by name (FIXTURE: Imran, Nadia)
+        const sent_to = [
+          ['staff-imran', 'Imran'],
+          ['staff-nadia', 'Nadia'],
+        ]
+          .filter(([id]) => id !== p.advance_staff_id)
+          .map(([, n]) => n!);
+        return ok({ entry_id, pending: { alert_id, sent_to } });
       }
       // DB-9: a drop always asks; out / in over `petty_cash_limit_minor` ask (R2-7)
       if (p.kind === 'drop' || p.amount_minor > 500_000) return ok({ entry_id, pending: { alert_id: raise('petty_cash', () => undefined) } });

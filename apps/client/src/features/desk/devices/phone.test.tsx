@@ -276,6 +276,21 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     expect(m.text()).not.toMatch(/Petty cash · Other/);
   });
 
+  it('[05 v1.0.48 QB-7, R2-8; 01d v1.3.16 DN-9] the reminder / escalation step of Sana’s advance for Imran reads the same card: "Advance · Imran · Rs 2,000" (never plain "Petty cash")', async () => {
+    const petty = { table_code: null, point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
+    const card = { ...petty, kind_label_key: 'alert.petty_cash.card', details: { amount: 200_000, reason: 'advance', identifier: 'Imran' } };
+    const first = phoneRequestOf(view({ kind: 'petty_cash', step: 0, escalation: false, lock: { ...petty, kind_label_key: 'alert.petty_cash.lock' }, card } as Partial<RequestView>));
+    // DN-9: the step the reminder raises carries the request's own details and display unchanged
+    const reminder = phoneRequestOf(view({ kind: 'petty_cash', step: 1, escalation: true, lock: { ...petty, kind_label_key: 'alert.petty_cash.lock' }, card } as Partial<RequestView>));
+    expect([reminder.title, reminder.reason, reminder.amount_minor]).toEqual(['Advance · Imran · Rs 2,000', 'Advance', 200_000]);
+    expect(reminder.title).toBe(first.title);
+    const fx = createPhoneFake({ requests: [reminder] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Nadia" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    expect($('.ph-card h2')!.textContent).toBe('Advance · Imran · Rs 2,000');
+    expect($('.ph-card .ph-amt')!.textContent).toBe('Rs 2,000');
+  });
+
   it('[05 v1.0.47 QA-14 / QA-28, F44] the return card names the item coming back ("1 × Soft drink")', async () => {
     const ret = { table_code: '13', point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
     const r = phoneRequestOf(
