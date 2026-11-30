@@ -890,7 +890,7 @@ export function DeskScreen(p: DeskScreenProps) {
   };
   // ⚠️ 05 v1.0.48 QB-2: the give-back's reference per non-cash refund mode (cleared with each return)
   const [retRefs, setRetRefs] = useState<Record<string, string>>({});
-  const giveReturn = async (return_id: string, creditRef: string, refunds: Array<{ mode_id: string; amount_minor: number }>) => {
+  const giveReturn = async (return_id: string, creditId: string | undefined, refunds: Array<{ mode_id: string; amount_minor: number }>) => {
     if (p.flows === undefined || flowBusy) return;
     const refsOf = Object.fromEntries(refunds.filter((x) => x.mode_id !== 'cash').map((x) => [x.mode_id, (retRefs[x.mode_id] ?? '').trim()]));
     if (Object.values(refsOf).some((x) => x === '')) return;
@@ -900,7 +900,8 @@ export function DeskScreen(p: DeskScreenProps) {
     setFlowBusy(false);
     if (!r.ok) return setFlowErr(refundErrText(r.error));
     setRetRefs({});
-    void data.printBillDocument({ doc: 'credit_note', ref_id: creditRef });
+    // ⚠️ 05 v1.0.50 QD-7 (R3-7): §6.22 takes the credit's invoice id — the desk sent its ref (AC1-C…) and got 404
+    if (creditId !== undefined) void data.printBillDocument({ doc: 'credit_note', ref_id: creditId });
     void loadShift();
     await rereadPaid();
   };
@@ -951,7 +952,7 @@ export function DeskScreen(p: DeskScreenProps) {
     flow !== null
       ? null
       : paidRow !== null && pendingReturn !== null
-        ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_ref, pendingReturn.refunds)
+        ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_id, pendingReturn.refunds)
         : refundDue > 0
           ? () => void giveBack(refundDue)
           : null;

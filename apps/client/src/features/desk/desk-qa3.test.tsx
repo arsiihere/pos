@@ -306,3 +306,33 @@ describe('[05 v1.0.50 QD-3, R3-3] Split on merged tables T4 + T5', () => {
     expect(people()).toBe(3);
   });
 });
+
+/** Paid · my shift → the first paid bill */
+async function openPaidRow(i = 0) {
+  m.click(m.button('Paid · my shift', $('.dk-seg')!));
+  await flush(8);
+  m.click($$('.dk-list .dk-row')[i]);
+  await flush(10);
+  clock += 700; // past the 600 ms key lock
+}
+
+describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refund', () => {
+  it('record the give-back of an approved return → PrintBillDocument credit_note with the credit’s invoice id → printed (never the AC1-C… ref → 404)', async () => {
+    const { data } = await flowsDesk('returned');
+    const answers: Array<{ ok: boolean }> = [];
+    const real = data.printBillDocument.bind(data);
+    data.printBillDocument = async (p) => {
+      const r = await real(p);
+      answers.push({ ok: r.ok });
+      return r;
+    };
+    await openPaidRow();
+    await press('Enter');
+    await flush(12);
+    const prints = data.sent().filter((x) => x.type === 'PrintBillDocument').map((x) => x.payload as { doc: string; ref_id: string });
+    expect(prints).toHaveLength(1);
+    expect(prints[0]!.doc).toBe('credit_note');
+    expect(prints[0]!.ref_id).toMatch(/^inv-credit-/);
+    expect(answers).toEqual([{ ok: true }]);
+  });
+});

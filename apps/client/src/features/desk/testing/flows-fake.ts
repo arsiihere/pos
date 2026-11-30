@@ -246,7 +246,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
     const credit = before - I.totalsAt(b, rate, cls).total_minor;
     returns.set(b.bill_id, [
       ...(returns.get(b.bill_id) ?? []),
-      { return_id: `ret-${++returnNo}`, credit_invoice_ref: `AC1-C0000${creditNo++}`, credit_minor: credit, refunds: [{ mode_id: mode, amount_minor: credit }], refunded: false, at: by.at, lines: ids, reason_code: reason, approved: by },
+      { return_id: `ret-${++returnNo}`, credit_invoice_id: `inv-credit-${creditNo}`, credit_invoice_ref: `AC1-C0000${creditNo++}`, credit_minor: credit, refunds: [{ mode_id: mode, amount_minor: credit }], refunded: false, at: by.at, lines: ids, reason_code: reason, approved: by },
     ]);
   };
   const reseed = () => {
@@ -537,6 +537,11 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       return ok({ bill_id: b.bill_id, pending: { alert_id } });
     },
     async printBillDocument(p) {
+      // §6.22: `ref_id` is the invoice's id in the asked series (an invoice ref, or a sale id for a credit note → 404)
+      if (p.doc === 'credit_note' && ![...returns.values()].flat().some((r) => r.credit_invoice_id === p.ref_id)) {
+        void base.printBillDocument(p);
+        return fail(404, 'INVOICE_NOT_FOUND', { invoice_id: p.ref_id });
+      }
       const b = [...I.bills.values()].find((x) => x.invoice?.invoice_id === p.ref_id);
       if (b && p.doc === 'receipt') reprints.set(b.bill_id, (reprints.get(b.bill_id) ?? 0) + 1);
       return base.printBillDocument(p);

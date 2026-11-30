@@ -53,6 +53,9 @@ export interface FlowPayment extends DeskPayment {
 export interface FlowReturn {
   return_id: string;
   credit_invoice_ref: string;
+  /** ⚠️ 05 v1.0.50 QD-7 (R3-7): the credit note's invoice id — PrintBillDocument's `ref_id` (§6.22 takes the id, never
+   *  the ref); absent = the hub does not give it yet (no print is sent) */
+  credit_invoice_id?: string;
   credit_minor: number;
   refunds: Array<{ mode_id: string; amount_minor: number }>;
   refunded: boolean;
