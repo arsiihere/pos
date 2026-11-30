@@ -296,3 +296,8 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.check_changed` | Total changed since the check bill: {from} → {to} | چیک بل کے بعد کل رقم بدل گئی: {from} → {to} |
 | `billing.desk.check_reprint_p` | The total changed after the check bill was printed. | چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔ |
 | `billing.desk.check_reprint` | Print the new check bill | نیا چیک بل پرنٹ کریں |
+| `billing.desk.ctx_shift` | Shift since {t} · {drawer} drawer | شفٹ {t} سے · {drawer} دراز |
+| `billing.desk.shift_since` | Since {t} · {drawer} drawer · started with {n} | {t} سے · {drawer} دراز · {n} سے شروع |
+| `billing.desk.shift_since_anon` | Since {t} · started with {n} | {t} سے · {n} سے شروع |
+| `billing.desk.receipt_on` | Receipt printing on {printer} | رسید {printer} پر پرنٹ ہو رہی ہے |
+| `billing.desk.receipt_printing` | Receipt printing | رسید پرنٹ ہو رہی ہے |

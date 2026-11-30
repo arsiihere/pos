@@ -587,7 +587,7 @@ export function PayQr(p: QrProps) {
 }
 
 /** DU-32 (A-12): the receipt as the hub says — printing, no bill printer on the route, or a failed job with its reason */
-export type ReceiptState = { state: 'ok' } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
+export type ReceiptState = { state: 'ok'; printer?: string | null } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
 
 export interface DoneProps {
   method: DeskMethod;
@@ -661,7 +661,8 @@ export function PayDone(p: DoneProps) {
           <dd>
             {p.printed.state === 'ok' ? (
               <Chip tone="ok" icon="print">
-                {dt('done.receipt')}
+                {/* ⚠️ 05 v1.0.48 QB-11 (R2-22): this counter's printer, from the close's receipt.printer_name */}
+                {p.printed.printer ? fill(t('billing.desk.receipt_on'), { printer: p.printed.printer }) : t('billing.desk.receipt_printing')}
               </Chip>
             ) : (
               <>

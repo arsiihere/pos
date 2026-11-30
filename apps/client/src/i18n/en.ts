@@ -4783,6 +4783,11 @@ export const en = {
   'billing.desk.check_changed': 'Total changed since the check bill: {from} → {to}',
   'billing.desk.check_reprint_p': 'The total changed after the check bill was printed.',
   'billing.desk.check_reprint': 'Print the new check bill',
+  'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',
+  'billing.desk.shift_since': 'Since {t} · {drawer} drawer · started with {n}',
+  'billing.desk.shift_since_anon': 'Since {t} · started with {n}',
+  'billing.desk.receipt_on': 'Receipt printing on {printer}',
+  'billing.desk.receipt_printing': 'Receipt printing',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',

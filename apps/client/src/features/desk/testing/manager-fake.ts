@@ -53,6 +53,7 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     expected_minor: null,
     variance_minor: null,
     cash_to_safe: { count: 0, amount_minor: 0, entries: [] }, // DB-9
+    drawer_name: 'Counter 1', // ⚠️ 05 v1.0.48 QB-11 (R2-28): the shift view names the drawer's device
     drawer_held_by: null, // DB-20
     limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 }, // DB-20
     drop_prompt: false, // DB-9

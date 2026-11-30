@@ -163,7 +163,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
               [dt('paid.col.time'), <Tm key="t">{row.closed_at === null ? '' : clock(row.closed_at)}</Tm>],
               [dt('paid.col.by'), row.taken_by_name ?? ''],
               [dt('done.method'), <span key="h">{how.map((h, i) => (i === 0 ? h : <span key={i}> + {h}</span>))}</span>],
-              [<Ico key="p" n="print" cls="ico ico--sm" />, <Chip key="c" tone="ok">{dt('done.receipt')}</Chip>],
+              [<Ico key="p" n="print" cls="ico ico--sm" />, <Chip key="c" tone="ok">{t('billing.desk.receipt_printing')}</Chip>],
             ]}
           />
         </>

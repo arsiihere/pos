@@ -7,6 +7,7 @@ import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 import type { FiscalStatusView } from '../billing/contracts';
 import { liveDesk } from './data/live';
+import { shiftSubOf } from './shell-ctx';
 
 // 05 v1.0.48 QB-1 – QB-17 (desk part): the hostile Chrome QA round 2 findings on the cash desk
 // (docs/reviews/05-desk-qa2.md), each test the report's steps on the desk's test fakes.
@@ -679,5 +680,49 @@ describe('[05 v1.0.48 QB-11, R2-20] removing the service charge after the check 
     await flush(8);
     expect($('[data-svc-reason]')).toBeNull();
     expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload).at(-1)).toEqual({ bill_ref: { bill_id: 'bill-seat-T3' }, on: false });
+  });
+});
+
+describe('[05 v1.0.48 QB-11, R2-22] the receipt line names this counter’s printer (the close’s receipt.printer_name)', () => {
+  it('Counter 2’s close names "Counter 2 printer" — never a hard-coded "Counter 1"', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const close = data.closeSplit.bind(data);
+    data.closeSplit = async (x) => {
+      const r = await close(x);
+      return r.ok && 'receipt' in r.data ? { ok: true, data: { ...r.data, receipt: { job_id: 'job-2', printer_name: 'Counter 2 printer' } } } : r;
+    };
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 2" />);
+    await flush(8);
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect($('.dk-facts')!.textContent).toContain('Receipt printing on Counter 2 printer');
+    expect($('.dk-pay')!.textContent).not.toContain('Counter 1');
+  });
+});
+
+describe('[05 v1.0.48 QB-11, R2-28] the header and the petty sheet name the drawer', () => {
+  it('"Shift since 2:34 PM · Counter 1 drawer" from the shift view’s drawer_name; none known → "· drawer" as before', () => {
+    const at = Date.UTC(2026, 10, 28, 9, 34);
+    expect(shiftSubOf(null, { ok: true, data: { opened_at: at, drawer_name: 'Counter 1' } }, PKT)).toBe('Shift since 2:34 PM · Counter 1 drawer');
+    expect(shiftSubOf(null, { ok: true, data: { opened_at: at } }, PKT)).toBe('Shift since 2:34 PM · drawer');
+  });
+
+  it('the petty sheet on Counter 2: "Since 12:45 PM · Counter 2 drawer · started with Rs 5,000"', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    const real = data.shift.bind(data);
+    data.shift = async () => {
+      const r = await real();
+      if (r.ok) r.data.drawer_name = 'Counter 2';
+      return r;
+    };
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName={null} />);
+    await flush(8);
+    m.click(m.button('Petty cash', $('.dk-dock')!));
+    await flush(6);
+    expect($('.tk-sheet__h small')!.textContent).toBe('Since 12:45 PM · Counter 2 drawer · started with Rs 5,000');
   });
 });

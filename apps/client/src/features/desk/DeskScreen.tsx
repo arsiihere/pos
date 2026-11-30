@@ -1194,7 +1194,7 @@ export function DeskScreen(p: DeskScreenProps) {
       fiscalNotNeeded: !('empty' in c) && (c as { fiscal_state?: string }).fiscal_state === 'not_required',
       code: method === 'card' ? code : method === 'qr' ? reference : null,
       // DU-32 (A-12): the hub's print state — no printer on the route, else printing until a failed job says otherwise
-      printed: 'empty' in c || c.receipt.printer_name !== null ? { state: 'ok' } : { state: 'none' },
+      printed: 'empty' in c ? { state: 'ok' } : c.receipt.printer_name !== null ? { state: 'ok', printer: c.receipt.printer_name } : { state: 'none' },
       at: p.now(),
       ref,
     });
@@ -1983,7 +1983,12 @@ export function DeskScreen(p: DeskScreenProps) {
       )}
       {(flow?.kind === 'petty' || flow?.kind === 'drop') && shift !== null && shift !== 'none' && p.flows !== undefined
         ? (() => {
-            const sub = <DtText k="shift.since" v={{ t: <Tm>{clock(shift.opened_at)}</Tm>, n: <Rs m={shift.float_minor} /> }} />;
+            // ⚠️ 05 v1.0.48 QB-11 (R2-28): this device's drawer by name (the hub's), never a hard-coded "Counter 1"
+            const sub = deviceName ? (
+              <TText k="billing.desk.shift_since" v={{ t: <Tm>{clock(shift.opened_at)}</Tm>, drawer: deviceName, n: <Rs m={shift.float_minor} /> }} />
+            ) : (
+              <TText k="billing.desk.shift_since_anon" v={{ t: <Tm>{clock(shift.opened_at)}</Tm>, n: <Rs m={shift.float_minor} /> }} />
+            );
             const waitMin = (k: 'petty' | 'drop') => (flowWait !== null && flowWait.kind === k ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null);
             return flow.kind === 'drop' ? (
               <DropSheet sub={sub} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />

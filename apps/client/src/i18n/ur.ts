@@ -2308,6 +2308,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.check_changed': 'چیک بل کے بعد کل رقم بدل گئی: {from} → {to}',
   'billing.desk.check_reprint_p': 'چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔',
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
+  'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',
+  'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',
+  'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
+  'billing.desk.receipt_on': 'رسید {printer} پر پرنٹ ہو رہی ہے',
+  'billing.desk.receipt_printing': 'رسید پرنٹ ہو رہی ہے',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',
