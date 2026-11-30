@@ -1039,7 +1039,9 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
       expect(row).toMatchObject({ card: { kind_label_key: `alert.${row.kind}.card` } });
     };
 
-    it('a manager signed in on the kiosk that is a device target of the request gets lock in the inbox, the catch-up and the frames', async () => {
+    // ⚠️ Changed by 01d v1.3.16 DN-9 (05 v1.0.48 QB-7, R2-8): was "gets lock in the inbox, the catch-up and the frames" —
+    // a reminder / escalation keeps the request's card for the person who may answer it, on every read
+    it('[01d v1.3.16 DN-9] a manager signed in on the kiosk that is a device target of the request keeps the card (may answer) in the inbox, the catch-up, requests-to-answer and the frames', async () => {
       const hamza = seat(WAIT, 'hamza tablet');
       const kiosk = seat(MGR, 'kiosk', 'cashier_kiosk');
       const ws = await socketOf(kiosk); // MGR has a route (screen on the kiosk): step 0 goes to the answerers only
@@ -1052,14 +1054,14 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
       const frames = alertFrames(ws).slice(before).filter((f) => f.alert_id === id);
       expect(frames).toHaveLength(1);
       expect(frames[0]).toMatchObject({ step: 1 });
-      expectLockOnly(frames);
-      expectLockOnly([rowOf((await inboxRows(kiosk)).rows, id)]);
-      expectLockOnly([rowOf(catchUpOf(await socketOf(kiosk)), id)]);
-      expectLockOnly([rowOf(built(kiosk), id)]);
-      // requests-to-answer follows the same rule: may answer, but on a device-target kiosk → lock
+      expectCard(frames[0] as Row);
+      expectCard(rowOf((await inboxRows(kiosk)).rows, id));
+      expectCard(rowOf(catchUpOf(await socketOf(kiosk)), id));
+      expectCard(rowOf(built(kiosk), id));
+      // requests-to-answer follows the same rule: may answer → the card, also on a device-target kiosk
       const read = rowOf(await toAnswerRows(kiosk), id);
       expect(read).toMatchObject({ can_answer: true });
-      expectLockOnly([read]);
+      expectCard(read);
     });
 
     it('a person recipient on their own tablet gets the card in the inbox, the catch-up, requests-to-answer and the frames', async () => {

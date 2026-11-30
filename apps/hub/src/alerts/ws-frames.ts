@@ -468,6 +468,10 @@ export interface CardViewer {
  * and a request row whose right was removed after the step. Pure; no statement.
  */
 export function cardRule(v: CardViewer): boolean {
+  // ⚠️ Changed by 01d v1.3.16 DN-9 (05 QB-7, R2-8): a person who may answer the request now gets its card on their own
+  // staff session even where the device is also a device target (a reminder step's always-on kiosk) — the same card
+  // the first step gave them; a "for" row stays read-only
+  if (v.request && v.canAnswer && v.for_staff_id === null) return true;
   if (v.deviceTarget) return false;
   if (v.request) return v.canAnswer;
   return v.for_staff_id === null && v.set !== 'informed';
