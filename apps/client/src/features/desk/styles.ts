@@ -5,3 +5,4 @@ import '../../../../../packages/ui-kit/components/staff-05-desk.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa1.css';
 // 05 v1.0.48 QB-1 – QB-17 (desk part): the desk QA round 2 fixes
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa2-desk.css';
+import '../../../../../packages/ui-kit/components/staff-05-desk-qc.css';

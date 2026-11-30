@@ -6,11 +6,21 @@
 //   { field: 'card_machine_id' }) → orders of the bill (1) → scope (C8) → `CardPaymentStarted` (bill stream). A later
 //   start replaces the marker (the latest wins). ≤ 3 statements.
 // - `CancelCardPayment { bill_ref }` (take-payment; "the card was not charged"): openBillOf (1; a `{ bill_id }` naming
-//   no bill → 404) → no marker → `{ changed: false }` → orders (1) → scope → `CardPaymentCleared`. ≤ 2 statements.
+//   no bill → 404) → no marker → `{ changed: false }` → orders (1) → scope → `CardPaymentCleared` (⚠️ 05 v1.0.49
+//   QC-3: + `CardMachineReleased` when the caller's device is not the holding one). ≤ 2 statements.
 // - AddPayment on the marker's split clears it (the read: a later PaymentAdded on that split, ensure-bill.ts
 //   CARD_ON_MACHINE_JSON); a CLOSED bill shows none. The bill view gives `card_on_machine` (queries/bill.ts).
 import { DomainError } from '@pos/domain';
-import { CardPaymentCleared, CardPaymentClearedPayload, CardPaymentStarted, CardPaymentStartedPayload, draftOf, type EventDraft } from '@pos/events';
+import {
+  CardMachineReleased,
+  CardMachineReleasedPayload,
+  CardPaymentCleared,
+  CardPaymentClearedPayload,
+  CardPaymentStarted,
+  CardPaymentStartedPayload,
+  draftOf,
+  type EventDraft,
+} from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
@@ -81,7 +91,22 @@ function cancelCardPayment(ctx: CommandCtx, p: CancelPayload): { events: EventDr
   if (ctx.directory.resolve(staff_id, 'close-shift-for-others').grant !== 'allowed') requireCardFree(ctx, card);
   requireScope(ctx, head, false, staff_id); // 1
   const payload = CardPaymentClearedPayload.parse({ bill_id: head.bill_id, split_no: card.split_no, by_staff_id: staff_id });
-  return { events: [draftOf(CardPaymentCleared, { stream_type: 'bill', stream_id: head.bill_id, payload, ...envelopeOf(ctx) })], result: { bill_id: head.bill_id, changed: true } };
+  const events: EventDraft[] = [draftOf(CardPaymentCleared, { stream_type: 'bill', stream_id: head.bill_id, payload, ...envelopeOf(ctx) })];
+  // ⚠️ 05 v1.0.49 QC-3: a release by anyone but the holding device is a money-trail fact (`card_machine_released`):
+  // who released it, the machine, the holding device and staff, since when. The holder's own cancel appends none.
+  if (card.device_id !== ctx.actor.deviceId) {
+    const released = CardMachineReleasedPayload.parse({
+      bill_id: head.bill_id,
+      split_no: card.split_no,
+      card_machine_id: card.card_machine_id,
+      holder_device_id: card.device_id,
+      holder_staff_id: card.by_staff_id,
+      since: card.since,
+      by_staff_id: staff_id,
+    });
+    events.push(draftOf(CardMachineReleased, { stream_type: 'bill', stream_id: head.bill_id, payload: released, ...envelopeOf(ctx) }));
+  }
+  return { events, result: { bill_id: head.bill_id, changed: true } };
 }
 
 export const StartCardPayment = defineCommand({

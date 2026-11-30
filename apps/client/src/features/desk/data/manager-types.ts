@@ -1,3 +1,4 @@
+import type { BillRef } from '../../billing/contracts';
 import type { HubResult } from '../../../api/hub-admin';
 import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
@@ -87,7 +88,7 @@ export interface ClosedDayRow {
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
 /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): `stray_card` — a card charged on a bill already paid (`stray_card_charge`), its own kind */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'stray_card';
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'stray_card' | 'card_release'; // ⚠️ 05 v1.0.49 QC-3: + card_release (card_machine_released)
 export interface TrailRow {
   id: string;
   at: number;
@@ -143,7 +144,18 @@ export interface ManagerRequest {
   amount_minor: number | null;
 }
 
+/** ⚠️ 05 v1.0.49 QC-3: one active card machine; `held` = the bill on it (the open-bills row's card_on_machine) */
+export interface MachineRow {
+  machine_id: string;
+  name: string;
+  held: { bill_ref: BillRef; identifier: string; device_name: string | null; by_staff_name: string | null; since: number } | null;
+}
+
 export interface ManagerData {
+  /** ⚠️ 05 v1.0.49 QC-3: Card machines (payment-modes `card_machines` + the open-bills locks); absent = not offered */
+  cardMachines?(): Promise<HubResult<MachineRow[]>>;
+  /** ⚠️ 05 v1.0.49 QC-3: the hub's existing release (CancelCardPayment from the manager's device, close-shift-for-others) */
+  releaseCardMachine?(bill_ref: BillRef): Promise<HubResult<unknown>>;
   today(): Promise<HubResult<TodayView>>;
   printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
   closedDays(cursor: string | null): Promise<HubResult<{ rows: ClosedDayRow[]; next_cursor: string | null }>>;

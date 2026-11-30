@@ -80,6 +80,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   payment_not_received: { group: 'bills_payments', tone: 'danger', icon: 'trashx' }, // ⚠️ 05 v1.0.47 R-Q4
   stray_card_charge: { group: 'bills_payments', tone: 'danger', icon: 'shield' }, // ⚠️ 05 v1.0.48 QB-1
   unsent_packed: { group: 'bills_payments', tone: 'warn', icon: 'box' }, // ⚠️ 05 v1.0.48 QB-13
+  card_machine_released: { group: 'bills_payments', tone: 'warn', icon: 'undo' }, // ⚠️ 05 v1.0.49 QC-3
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
