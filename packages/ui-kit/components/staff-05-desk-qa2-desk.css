@@ -9,3 +9,14 @@
 
 /* QB-11 (R2-26): the petty amount field fills its box (a tap anywhere lands in it) */
 .dk-in > input { flex: 1 1 auto; min-width: 0; }
+
+/* QB-11 (R2-29): Urdu — the context title shrinks (ellipsis) beside "Customer screen", never under it; the rail list
+   scrolls so its last row is never clipped by the stats */
+.pu:has(.dk-root) .top .tk-ctx > div { grid-template-columns: minmax(0, 1fr) max-content; }
+.pu:has(.dk-root) .top .cd-open { white-space: nowrap; flex: none; }
+.dk-root .dk-list { overflow-y: auto; min-height: 0; }
+
+/* QB-11 (R2-33): the pay column's blocks keep their height ("Customer gave" is never squashed by the change tip); the
+   column scrolls instead */
+.dk-root .dk-pay__b { overflow-y: auto; }
+.dk-root .dk-pay__b > * { flex-shrink: 0; }
