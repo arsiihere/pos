@@ -39,8 +39,10 @@ Highest whole-frame diffs: CustomerDisplayQR 61.22, CustomerDisplayThanks 56.34,
 ## QA round 2 fixes (lane `lane-05/desk-qa2-fix`, 05 v1.0.48 QB-1 – QB-19, 01d v1.3.16 DN-9)
 
 Every frame re-shot on the QA2 build (all 79 passed; the diff column above is this run). Most frames moved by under
-0.1 point, from the new PRA footer line ("PRA invoice: Not needed", QB-15 / R2-21) and the drawer name in the header
-("Shift since 12:51 PM · Counter 1 drawer", R2-28). Three moved more, all intended:
+0.1 point, from two text changes (checked against the previous DeskBill): the footer now reads the hub's own PRA status
+(QB-9 / R2-11, R2-21; the demo hub has no PRA adapter, so "PRA invoice: Not needed" replaces the old hard-coded "PRA
+connected · invoice number prints on the receipt"), and the header names the drawer ("Shift since 12:51 PM · Counter 1
+drawer", was "· drawer", R2-28). Three moved more, all intended:
 
 - **DeskTotalChanged** (13.61 → 15.17): the QB-14 / R2-27 banner "The total changed after the check bill was printed"
   with **Print the new check bill** over the lines.
