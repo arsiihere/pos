@@ -102,3 +102,47 @@ describe('[05 v1.0.48 QB-5, R2-4] the search box is a real focused input', () =>
     expect(document.activeElement).not.toBe(box);
   });
 });
+
+describe('[05 v1.0.48 QB-4, R2-10] "Is that right?" whenever the change is over Rs 5,000, on every path', () => {
+  it('21920 typed for 2,192 (the QA’s 28070 for 2,807) asks on the panel before Paid; Paid sends nothing until it is answered', async () => {
+    const data = await desk();
+    await open('T4+T5');
+    await press('/');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 2,192');
+    for (const k of '21920') await press(k);
+    expect($('[data-cash-ask]')!.textContent).toContain('Is that right?');
+    expect($('[data-cash-ask]')!.textContent).toContain('Rs 19,728');
+    m.click($('.dk-paid'));
+    await flush(8);
+    expect($('.tk-dlg h2')!.textContent).toBe('Is that right?');
+    expect(adds(data)).toEqual([]);
+    await press('Escape');
+    // "Yes" on the panel: Paid goes through with tender_confirmed
+    m.click(m.button('Yes, give', $('[data-cash-ask]')!));
+    await flush(4);
+    expect($('[data-cash-ask]')).toBeNull();
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect(adds(data)[0]).toMatchObject({ tendered_minor: 2_192_000, tender_confirmed: true });
+  });
+
+  it('"No, fix the amount" on the panel clears what was typed', async () => {
+    const data = await desk();
+    await open('T4+T5');
+    await press('/');
+    for (const k of '21920') await press(k);
+    m.click(m.button('No, fix the amount', $('[data-cash-ask]')!));
+    await flush(4);
+    expect($('.tk-tendered .money')!.textContent).toBe('Rs 0');
+    expect($('[data-cash-ask]')).toBeNull();
+    expect(adds(data)).toEqual([]);
+  });
+
+  it('a change of Rs 5,000 or less does not ask', async () => {
+    await desk();
+    await open('T4+T5');
+    await press('/');
+    for (const k of '7192') await press(k);
+    expect($('[data-cash-ask]')).toBeNull();
+  });
+});

@@ -1,0 +1,5 @@
+/* 05 v1.0.48 QB-1 – QB-17 (desk part): the cash desk QA round 2 fixes (docs/reviews/05-desk-qa2.md). */
+
+/* QB-4 (R2-10): "Is that right?" on the cash panel when the change is over the biggest note */
+.dk-cashask { flex-wrap: wrap; gap: 8px; }
+.dk-cashask .grow { flex: 1 1 100%; }

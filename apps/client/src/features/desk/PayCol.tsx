@@ -251,6 +251,9 @@ export interface CashProps {
   footTop?: ReactNode;
   /** lane U2: "Paid · Person 2" */
   paidLabel?: ReactNode;
+  /** ⚠️ 05 v1.0.48 QB-4 (R2-10, R2-Q4): the change is over the biggest note and not yet confirmed — "Is that right?" on
+   *  the panel the moment the amount is typed or picked (Paid opens the same question until it is answered) */
+  bigAsk?: { onFix: () => void; onYes: () => void } | null;
 }
 
 export function PayCash(p: CashProps) {
@@ -329,6 +332,21 @@ export function PayCash(p: CashProps) {
                   </Chip>
                 )}
               </div>
+              {p.bigAsk != null && (
+                <div className="tk-banner tk-banner--warn dk-cashask" role="alert" data-cash-ask>
+                  <Ico n="warn" />
+                  <span className="grow">
+                    <b>{dt('cashok.title')}</b> <DtText k="cashok.p" v={{ g: <Rs m={p.gave!} />, d: <Rs m={p.due} />, c: <Rs m={minorOf(change)} /> }} />
+                  </span>
+                  <button type="button" className="tk-btn tk-btn--primary" onClick={p.bigAsk.onFix}>
+                    <Ico n="edit" />
+                    {dt('cashok.fix')}
+                  </button>
+                  <button type="button" className="tk-btn" onClick={p.bigAsk.onYes}>
+                    <DtText k="cashok.yes" v={{ c: <Rs m={minorOf(change)} /> }} />
+                  </button>
+                </div>
+              )}
               {rc !== null && (
                 <div className="dk-tip">
                   <Ico n="cash" />

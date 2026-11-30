@@ -145,6 +145,8 @@ export function DeskScreen(p: DeskScreenProps) {
   const [method, setMethod] = useState<DeskMethod | null>(null);
   const [gave, setGave] = useState<number | null>(null);
   const [noteSel, setNoteSel] = useState<'exact' | number | null>(null);
+  // ⚠️ 05 v1.0.48 QB-4 (R2-10): the "Customer gave" the cashier said yes to on the panel (change over the biggest note)
+  const [bigOk, setBigOk] = useState<number | null>(null);
   const [code, setCode] = useState('');
   const [wallet, setWallet] = useState<string | null>(null);
   const [reference, setReference] = useState('');
@@ -819,8 +821,11 @@ export function DeskScreen(p: DeskScreenProps) {
     if (method === 'card' && machineAsk && machineId === null) return;
     if (method === 'qr' && reference.trim() === '') return;
     if (method === 'cash' && !zero && !o.confirmed && gave! - due > minorOf(5000)) {
-      setDialog({ kind: 'cashok', gave: gave!, due, change: gave! - due });
-      return;
+      if (bigOk !== gave) {
+        setDialog({ kind: 'cashok', gave: gave!, due, change: gave! - due });
+        return;
+      }
+      o = { ...o, confirmed: true };
     }
     setSending(true);
     setErr(null);
@@ -1333,6 +1338,14 @@ export function DeskScreen(p: DeskScreenProps) {
           setGave(m);
         }}
         onPad={onCashPad}
+        bigAsk={
+          gave !== null && gave - due > minorOf(5000) && bigOk !== gave
+            ? {
+                onFix: () => (setGave(null), setNoteSel(null)),
+                onYes: () => setBigOk(gave),
+              }
+            : null
+        }
         onPaid={() => void pay()}
         top={splitTop}
         footTop={splitFoot}
