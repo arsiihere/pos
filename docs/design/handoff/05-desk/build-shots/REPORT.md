@@ -36,6 +36,23 @@ contract issue (A-n, hub follow-up below), owner / demo data, or a missing row (
 63 Close, 16 Different, 0 failed**; DeskNoDay, RiderSettle and HostileReview are not shot (below).
 Highest whole-frame diffs: CustomerDisplayQR 61.22, CustomerDisplayThanks 56.34, PhoneToVerify 40.11, PhoneVariance 29.71, PhoneApprove 28.63, PhoneApproveUrdu 26.73. Highest body diffs: ShiftHandover 20.09, SplitItems 18.73, DeskRushUrdu 17.37, DeskRush 15.93.
 
+## QA round 2 fixes (lane `lane-05/desk-qa2-fix`, 05 v1.0.48 QB-1 – QB-19, 01d v1.3.16 DN-9)
+
+Every frame re-shot on the QA2 build (all 79 passed; the diff column above is this run). Most frames moved by under
+0.1 point, from the new PRA footer line ("PRA invoice: Not needed", QB-15 / R2-21) and the drawer name in the header
+("Shift since 12:51 PM · Counter 1 drawer", R2-28). Three moved more, all intended:
+
+- **DeskTotalChanged** (13.61 → 15.17): the QB-14 / R2-27 banner "The total changed after the check bill was printed"
+  with **Print the new check bill** over the lines.
+- **DeskServiceCharge** (15.42 → 16.96): the same QB-14 banner (the service charge changed the total after the check
+  bill) and the service-charge line's **Remove** chip (QB-10 / R2-13: add and remove each write a money-trail row).
+- **DeskCashConfirm** (9.97 → 10.78): R2-10 "Is that right?" now also shows inline on the pay panel as soon as the
+  change passes the biggest note, not only after **Paid**.
+
+No hub or kitchen golden was regenerated: the PAID - PACK bar (QB-13), the "Reference" label and the ticket word wrap
+(QB-19) are new tests in `apps/hub/test/print/kitchen-wrap.test.ts` and `packages/domain/src/billing/docs.test.ts`;
+the DUPLICATE number (QB-17) is pinned in `print-docs.int.test.ts` (the first reprint is now #1).
+
 ## Round 2 (lane `lane-05/desk-ui-2`, 05 v1.0.45 DU-35 – DU-40, on module-02b-tk @ def856d3 with 05 v1.0.44)
 
 The 16 Different frames were re-shot on the round-2 build (`POS_DESK_FRAMES=…`); the other 63 are unchanged. Fixed
