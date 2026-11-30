@@ -451,7 +451,10 @@ export function DeskScreen(p: DeskScreenProps) {
         const is = mm === null ? r.data.totals_default.total_minor : (dueAt(r.data, mm) ?? r.data.totals_default.total_minor);
         if (was !== is) {
           // the typed "Customer gave" stays (the change follows); "Exact" was the old amount
-          if (noteSel === 'exact') (setGave(null), setNoteSel(null));
+          if (noteSel === 'exact') {
+            setGave(null);
+            setNoteSel(null);
+          }
           setBlockPaid(false);
           setErr(fill(t('billing.desk.bill_changed'), { from: money(was), to: money(is) }));
         }
@@ -562,6 +565,18 @@ export function DeskScreen(p: DeskScreenProps) {
   const paidHere = bill !== null && bill.state === 'closed' && done === null && paidRow === null;
   const paidText = paidHere ? (paidElsewhere(bill.closed_by ?? {}, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
   const paying = bill !== null && done === null && paidRow === null && !frozen && bill.state !== 'closed' && (method !== null || mixed !== null || flow?.kind === 'split');
+  // S2 (4): this counter's hold moved to another counter (BillTakenOver, read live) — frozen at once: the pay panel,
+  // its keypad and Paid go, and so does what the customer display shows (it follows the holder, S2 (7))
+  useEffect(() => {
+    if (bill === null) return;
+    const h = bill.hold ?? null;
+    if (holdingRef.current !== null && holdingRef.current === bill.bill_id && h !== null && !isMine(h)) {
+      holdingRef.current = null;
+      setTakenOver({ key: selKey ?? '', by: h.staff_name, at: h.since });
+      resetPay();
+      setFlow((f) => (f?.kind === 'split' ? null : f));
+    } else if (takenOver !== null && takenOver.key === selKey && (h === null || isMine(h))) setTakenOver(null);
+  }, [bill]);
   // S2 (2): leaving the pay panel (cancel, another bill, Paid) ends this counter's hold — StopPaying (a no-op on the hub
   // once the bill closed); a projected bill's StartPaying opened it (its id arrives with the re-read)
   const billId = bill?.bill_id ?? null;
@@ -579,18 +594,6 @@ export function DeskScreen(p: DeskScreenProps) {
     },
     [data],
   );
-  // S2 (4): this counter's hold moved to another counter (BillTakenOver, read live) — frozen at once: the pay panel,
-  // its keypad and Paid go, and so does what the customer display shows (it follows the holder, S2 (7))
-  useEffect(() => {
-    if (bill === null) return;
-    const h = bill.hold ?? null;
-    if (holdingRef.current !== null && holdingRef.current === bill.bill_id && h !== null && !isMine(h)) {
-      holdingRef.current = null;
-      setTakenOver({ key: selKey ?? '', by: h.staff_name, at: h.since });
-      resetPay();
-      setFlow((f) => (f?.kind === 'split' ? null : f));
-    } else if (takenOver !== null && takenOver.key === selKey && (h === null || isMine(h))) setTakenOver(null);
-  }, [bill]);
   // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): the open bill is on another device's card machine — Paid is blocked, the panel says whose
   const heldBy = bill?.card_on_machine != null && !isMine(bill.card_on_machine) ? bill.card_on_machine : null;
   const heldText = heldBy === null ? null : lockText({ device_name: heldBy.device_name, since: heldBy.since });

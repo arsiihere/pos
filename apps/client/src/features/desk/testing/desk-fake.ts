@@ -222,10 +222,10 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       opened_at: now - (s.kind === 'open' ? s.age : s.age + 25) * MIN,
       asked_at: s.kind === 'open' ? null : now - s.age * MIN,
     };
-    if (s.partly) b.payments.push(payment(b, 'card', s.partly * 100, null, 'Sana', now - 6 * MIN));
+    if (s.partly) b.payments.push(payment(b, 'card', s.partly * 100, null, 'Sana'));
     bills.set(key, b);
   };
-  const payment = (_b: FBill, mode_id: string, amount: number, tendered: number | null, by: string, at: number): DeskPayment => {
+  const payment = (_b: FBill, mode_id: string, amount: number, tendered: number | null, by: string): DeskPayment => {
     const mode = FIXTURE_MODES.find((m) => m.mode_id === mode_id)!;
     return {
       payment_id: `pay-${++payNo}`,
@@ -562,7 +562,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       const tendered = p.tendered_minor ?? null;
       if (tendered !== null && tendered - p.amount_minor > 500_000 && p.tender_confirmed !== true)
         return fail(422, 'TENDER_CONFIRM_REQUIRED', { change_minor: tendered - p.amount_minor, max_change_minor: 500_000 });
-      const pay = payment(b, p.mode_id, p.amount_minor, tendered, 'Sana', now);
+      const pay = payment(b, p.mode_id, p.amount_minor, tendered, 'Sana');
       pay.reference = p.reference === undefined ? null : mode.kind === 'card' ? p.reference.trim().toUpperCase() : p.reference.trim();
       b.payments.push(pay);
       if (mode.kind === 'card') cardOn.delete(b.bill_id); // QA-10: AddPayment of that split clears the marker

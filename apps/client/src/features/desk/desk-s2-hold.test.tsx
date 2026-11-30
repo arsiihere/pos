@@ -1,0 +1,189 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { setLanguage } from '../../i18n';
+import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import { createFixtureDesk } from './testing/desk-fake';
+
+// ⚠️ 05 v1.0.50 S2 (owner 2026-11-30, DESK simplify: one bill, one counter) and S3 on the desk's test fakes: the
+// hold starts when the cashier starts paying (never on a view), beats every 20 s, ends on leaving; another counter's
+// hold freezes the bill here with "I'll take it"; a take-over freezes the old counter live; the paid / changed bill
+// follows the hub live; Esc keeps the Paid screen.
+
+const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
+const PKT = 5 * 3_600_000;
+const T7 = 'bill-seat-T7';
+
+let m: Mounted;
+let clock = NOW;
+beforeEach(() => {
+  m = mount();
+  clock = NOW;
+});
+afterEach(() => {
+  vi.useRealTimers();
+  m.unmount();
+  setLanguage('en');
+});
+
+async function desk(over: Partial<DeskScreenProps> = {}) {
+  const data = createFixtureDesk({ now: NOW });
+  m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" {...over} />);
+  await flush(8);
+  return data;
+}
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+const press = async (key: string) => {
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  await flush(6);
+};
+const open = async (id: string) => {
+  m.click($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === id));
+  await flush(6);
+  clock += 700; // past the 600 ms key lock
+};
+const types = (data: ReturnType<typeof createFixtureDesk>) => data.sent().map((x) => x.type);
+const ali = (since: number) => ({ device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since, last_seen: since });
+
+describe('[05 v1.0.50 S2] the desk starts, beats and ends the hold', () => {
+  it('[05 v1.0.50 S2] view-only never holds: opening and reading a bill sends no StartPaying', async () => {
+    const data = await desk();
+    await open('T7');
+    await open('T9');
+    expect(types(data)).toEqual([]);
+  });
+
+  it('[05 v1.0.50 S2] Cash starts paying (StartPaying with the bill ref); leaving for another bill ends it (StopPaying)', async () => {
+    const data = await desk();
+    await open('T7');
+    await press('/');
+    expect(data.sent()[0]).toEqual({ type: 'StartPaying', payload: { bill_ref: { bill_id: T7 } } });
+    await open('T9');
+    expect(data.sent().filter((x) => x.type === 'StopPaying').map((x) => x.payload)).toEqual([{ bill_id: T7 }]);
+  });
+
+  it('[05 v1.0.50 S2] the heartbeat: StartPaying again every 20 s while the pay panel is open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+    const data = await desk();
+    await open('T7');
+    await press('/');
+    expect(types(data).filter((x) => x === 'StartPaying')).toHaveLength(1);
+    await act(async () => void vi.advanceTimersByTime(20_000));
+    await flush(6);
+    expect(data.sent().filter((x) => x.type === 'StartPaying').at(-1)!.payload).toEqual({ bill_ref: { bill_id: T7 } });
+    expect(types(data).filter((x) => x === 'StartPaying')).toHaveLength(2);
+  });
+});
+
+describe('[05 v1.0.50 S2] another counter is taking payment', () => {
+  it('[05 v1.0.50 S2] C1 starts → C2 frozen + banner: dimmed bill, no pay panel or keypad, "Counter 2 (Ali) is taking payment · 0:42"; I\'ll take it → the confirm → TakeOverBill → paying here', async () => {
+    const data = await desk();
+    data.setHold(T7, ali(NOW - 42_000));
+    await open('T7');
+    expect($('.dk-bill[data-frozen]')).not.toBeNull();
+    expect($('[data-hold="other"]')!.textContent).toContain('Counter 2 (Ali) is taking payment · 0:4');
+    expect($('.dk-method')).toBeNull();
+    expect($('.tk-pad, .dk-pad')).toBeNull();
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    // the keys take no money either
+    await press('/');
+    expect(types(data)).toEqual([]);
+    m.click($('[data-take-over]'));
+    await flush(4);
+    expect($('[data-takeover-dlg] p')!.textContent).toBe("Ali's counter has this bill open. If they already charged a card on the machine, ask them first.");
+    m.click($('[data-take-confirm]'));
+    await flush(10);
+    expect(data.sent().map((x) => [x.type, x.payload])).toEqual([['TakeOverBill', { bill_id: T7 }]]);
+    expect($('.dk-bill[data-frozen]')).toBeNull();
+    expect($('.dk-method')).not.toBeNull();
+  });
+
+  it('[05 v1.0.50 S2] the hold expires 60 s after its last heartbeat: the bill unfreezes', async () => {
+    const data = await desk();
+    data.setHold(T7, ali(NOW - 30_000));
+    await open('T7');
+    expect($('[data-hold]')).not.toBeNull();
+    clock = NOW + 31_000;
+    data.setNow(clock);
+    await press('Escape');
+    await open('T9');
+    await open('T7');
+    expect($('[data-hold]')).toBeNull();
+    expect($('.dk-method')).not.toBeNull();
+  });
+
+  it('[05 v1.0.50 S2] C2 takes over → C1 frozen live: "Taken over by Ali at 2:04 PM. Don\'t take money for this bill.", keypad and Paid gone at once, the customer display cleared', async () => {
+    let live: (() => void) | null = null;
+    const data = await desk({ subscribeLive: (cb) => ((live = cb), () => undefined) });
+    await open('T7');
+    await press('/');
+    expect(data.lastPayAmount()).not.toBeNull();
+    data.setHold(T7, ali(NOW + 700));
+    act(() => live?.());
+    await flush(10);
+    expect($('[data-hold="taken"]')!.textContent).toContain("Taken over by Ali at 2:04 PM. Don't take money for this bill.");
+    expect($('.tk-notes')).toBeNull();
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    expect(data.lastPayAmount()).toBeNull();
+    await press('Enter');
+    expect(types(data)).not.toContain('AddPayment');
+  });
+
+  it('[05 v1.0.50 S2 (5)] a 409 BILL_HELD_ELSEWHERE on Paid takes nothing and says who', async () => {
+    const data = await desk();
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    data.setHold(T7, ali(NOW));
+    m.click($('.dk-paid'));
+    await flush(10);
+    expect(types(data)).not.toContain('CloseSplit');
+    expect(data.internals().find({ seating_id: 'seat-T7' })!.payments).toEqual([]);
+    // the refusal's re-read freezes the bill here: this counter's hold went to Counter 2
+    expect($('[data-hold]')!.textContent).toContain('Ali');
+    expect($('.tk-notes')).toBeNull();
+  });
+
+  it('[05 v1.0.50 S2] Urdu: the banner and the take-over button', async () => {
+    setLanguage('ur');
+    const data = await desk();
+    data.setHold(T7, ali(NOW - 5_000));
+    await open('T7');
+    expect($('[data-hold="other"]')!.textContent).toContain('ادائیگی لے رہا ہے');
+    expect($('[data-take-over]')!.textContent).toBe('میں لے لوں گا');
+  });
+});
+
+describe('[05 v1.0.50 S2 (6)] a paid or changed bill follows the hub live; Esc keeps Paid', () => {
+  it('paid on another counter while the panel is open: the panel closes with the paid-elsewhere text, never a pay panel', async () => {
+    let live: (() => void) | null = null;
+    const data = await desk({ subscribeLive: (cb) => ((live = cb), () => undefined) });
+    await open('T7');
+    await press('/');
+    clock += 5_000;
+    data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
+    act(() => live?.());
+    await flush(10);
+    expect($('[data-paid-elsewhere]')).not.toBeNull();
+    expect($('.dk-method')).toBeNull();
+    expect($('.tk-notes')).toBeNull();
+  });
+
+  it('Esc on the Paid screen stops the next-bill auto-open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+    await desk();
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect($('.dk-done')).not.toBeNull();
+    await press('Escape');
+    await act(async () => void vi.advanceTimersByTime(5_000));
+    await flush(6);
+    expect($('.dk-done')).not.toBeNull();
+  });
+});
