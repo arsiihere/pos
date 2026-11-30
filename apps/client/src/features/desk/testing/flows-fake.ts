@@ -174,7 +174,6 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       };
       const total = I.totalsAt(b, mode === 'cash' ? 1600 : 500, mode === 'cash' ? 'cash' : 'digital').total_minor;
       const p = I.payment(b, mode, total, null, by, now() - ago * MIN);
-      p.undo_until = null;
       b.payments.push(p);
       paymentAt.set(p.payment_id, now() - ago * MIN);
       paidAt.set(b.bill_id, now() - ago * MIN);
@@ -186,7 +185,6 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       // T7 paid in cash at 2:04 PM: Rs 6,624, customer gave Rs 10,000 (DeskPaid)
       const total = I.totalsAt(t7, 1600, 'cash').total_minor;
       const p = I.payment(t7, 'cash', total, 1_000_000, 'Sana', now());
-      p.undo_until = null;
       t7.payments.push(p);
       paymentAt.set(p.payment_id, now());
       t7.closed = true;
@@ -207,7 +205,6 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         r.refunded = true;
         const out = I.payment(t7, 'cash', r.credit_minor, null, 'Sana', now() + 3 * MIN);
         out.direction = 'out';
-        out.undo_until = null;
         t7.payments.push(out);
         paymentAt.set(out.payment_id, now() + 3 * MIN);
         t7.closed = false;
@@ -216,8 +213,9 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       }
     }
     if (flows === 'mixed') {
-      // part card (a wrong 5-character code) at 2:05, part own cash at 2:06 — the cash still undoes (DG-5)
-      const card = I.payment(t7, 'card', 300_000, null, 'Sana', now() - 98_000);
+      // part card (a wrong 5-character code) at 2:05 taken by Ali, part own cash at 2:06 (⚠️ 05 v1.0.50 S3: Sana's own
+      // part payment goes with one tap; Ali's card — the wrong code — asks a manager to fix)
+      const card = I.payment(t7, 'card', 300_000, null, 'Ali', now() - 98_000);
       card.reference = '48K29';
       const cash = I.payment(t7, 'cash', 100_000, 100_000, 'Sana', now() - 38_000);
       t7.payments.push(card, cash);
@@ -446,7 +444,6 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         if (p.expected_due_minor !== due) return fail(409, 'BILL_DUE_CHANGED', { due_minor: due });
         const pay = I.payment(b, p.mode_id, p.amount_minor, null, ME.name, now());
         pay.direction = 'out';
-        pay.undo_until = null;
         b.payments.push(pay);
         paymentAt.set(pay.payment_id, now());
         const after = view(b);
@@ -502,8 +499,9 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         const list = splits.get(b.bill_id)?.flatMap((s) => s.payments) ?? b.payments;
         const pay = list.find((x) => x.payment_id === p.payment_id);
         if (pay === undefined) continue;
-        // DG-5: own cash within 2 minutes on a never-closed bill undoes at once; anything else asks a manager
-        if (pay.undo_until !== null && now() <= pay.undo_until && (reopenCount.get(b.bill_id) ?? 0) === 0) {
+        // ⚠️ 05 v1.0.50 S3 (was DG-5's 2-minute cash undo): the holder's own `in` on an open bill never closed is removed
+        // at once; anything else asks a manager
+        if (pay.taken_by_staff_id === ME.staff_id && pay.direction === 'in' && !b.closed && (reopenCount.get(b.bill_id) ?? 0) === 0) {
           b.payments = b.payments.filter((x) => x.payment_id !== p.payment_id);
           return ok({ payment_id: p.payment_id });
         }
@@ -655,7 +653,6 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         for (const x of r.refunds) {
           const pay = I.payment(b, x.mode_id, x.amount_minor, null, ME.name, now());
           pay.direction = 'out';
-          pay.undo_until = null;
           b.payments.push(pay);
           paymentAt.set(pay.payment_id, now());
         }

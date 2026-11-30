@@ -19,6 +19,7 @@ const asRow = (r: OpenBillRow): DeskRow => ({
   ...r,
   who_name: null, // U-1: no 05 row gives the waiter / customer name on a row
   place_name: placeOf(r.order_type, r.identifier),
+  hold: r.hold ?? null, // ⚠️ 05 v1.0.50 S2
   ready: false, // U-3: no 05 row gives "all ready" on a row
   approved: false, // D-2: set by the desk from the 01d answer frame
 });
@@ -28,7 +29,7 @@ const refKeys = (r: { bill_id: string | null; seating_id: string | null; order_i
 function asBill(v: BillView, asked_at: number | null): DeskBill {
   return {
     ...v,
-    splits: v.splits.map((s) => ({ ...s, payments: s.payments.map((p) => ({ ...p, undo_until: p.undo_until ?? null, reference: null })) })),
+    splits: v.splits.map((s) => ({ ...s, payments: s.payments.map((p) => ({ ...p, reference: null })) })),
     totals_by_mode: v.totals_by_mode ?? [],
     // ⚠️ 05 v1.0.46 DU-42 (DB-45): the hub's why and who on every return, as the give-back reads them
     returns: (v.returns ?? []).map((r) => ({
@@ -37,6 +38,7 @@ function asBill(v: BillView, asked_at: number | null): DeskBill {
     })),
     // ⚠️ 05 v1.0.47 QA-23: an older hub sends no marker (= none known)
     card_on_machine: v.card_on_machine ?? null,
+    hold: v.hold ?? null, // ⚠️ 05 v1.0.50 S2: an older hub sends none
     asked_at,
     waiter_name: null, // U-1
     place_name: placeOf(v.order_type, v.identifier),
@@ -108,6 +110,9 @@ export function liveDesk(d: LiveDeps): DeskData {
     startCardPayment: (p) => api.startCardPayment(p),
     cancelCardPayment: (p) => api.cancelCardPayment(p),
     recordStrayCardCharge: (p) => api.recordStrayCardCharge(p),
+    startPaying: (p) => api.startPaying(p),
+    stopPaying: (p) => api.stopPaying(p),
+    takeOverBill: (p) => api.takeOverBill(p),
     // 05a v1.0.10 CD-1: the customer display is wired by DeskRoute (devices/display.ts `withDisplay`)
     showPayQr: () => undefined,
   };

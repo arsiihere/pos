@@ -3,7 +3,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Rs } from './parts';
-import { breakdown, majorOf, minorOf, quickNotes, roundChange } from './format';
+import { breakdown, majorOf, minorOf, quickNotes } from './format';
 import { pct } from './BillCol';
 import { shownId } from './Rail';
 import type { DeskMethod } from './keymap';
@@ -103,6 +103,28 @@ export function PayShell({ body, foot }: { body: ReactNode; foot: ReactNode }) {
       <div className="dk-pay__b">{body}</div>
       <div className="dk-pay__f">{foot}</div>
     </section>
+  );
+}
+
+/**
+ * ⚠️ 05 v1.0.50 S2 (3), (4): one bill, one counter — the pay column of a bill another counter is taking payment for:
+ * no methods, no keypad, Paid off. `text` says who ("Counter 1 (Sana) is taking payment · 0:42") or, on the counter it
+ * was taken from, "Taken over by Ali at 10:21. Don't take money for this bill."; "I'll take it" asks first.
+ */
+export function PayFrozen({ text, taken, onTake, disabled }: { text: ReactNode; taken: boolean; onTake: () => void; disabled?: boolean }) {
+  return (
+    <PayShell
+      body={
+        <div className={`tk-banner ${taken ? 'tk-banner--danger' : 'tk-banner--warn'} dk-hold`} role="status" data-hold={taken ? 'taken' : 'other'}>
+          <Ico n={taken ? 'warn' : 'lock'} />
+          <span className="grow">{text}</span>
+          <button type="button" className="tk-btn tk-btn--lg" {...off(disabled === true)} onClick={() => disabled !== true && onTake()} data-take-over>
+            {t('billing.desk.hold.take')}
+          </button>
+        </div>
+      }
+      foot={<PaidBtn label={dt('pay.paid')} disabled onClick={() => undefined} kbd={false} />}
+    />
   );
 }
 
@@ -271,8 +293,7 @@ export function PayCash(p: CashProps) {
   const gaveM = p.gave === null ? null : majorOf(p.gave);
   const short = gaveM !== null && gaveM < dueM;
   const change = gaveM !== null && !short ? gaveM - dueM : null;
-  // ⚠️ 05 v1.0.47 QA-29 (F4): round the change only when there is change
-  const rc = gaveM !== null && gaveM > dueM && dueM % 100 !== 0 ? roundChange(dueM, gaveM) : null;
+  // ⚠️ 05 v1.0.50 S4: no round-the-change helper (removed; was QA-29 F4 / R2-6)
   const notes = quickNotes(dueM);
   const noteBtns: ReactNode[] = [
     <button key="exact" type="button" className={p.noteSel === 'exact' ? 'is-sel' : ''} onClick={() => p.onNote('exact')}>
@@ -354,17 +375,6 @@ export function PayCash(p: CashProps) {
                   </button>
                   <button type="button" className="tk-btn" onClick={p.bigAsk.onYes}>
                     <DtText k="cashok.yes" v={{ c: <Rs m={minorOf(change)} /> }} />
-                  </button>
-                </div>
-              )}
-              {rc !== null && (
-                <div className="dk-tip">
-                  <Ico n="cash" />
-                  <span>
-                    <DtText k="pay.round_change" v={{ n: <Rs m={minorOf(rc.ask)} />, m: <Rs m={minorOf(rc.back)} /> }} />
-                  </span>
-                  <button type="button" className="tk-btn" onClick={() => p.onGave(minorOf(rc.gave))}>
-                    <DtText k="pay.round_use" v={{ n: <Rs m={minorOf(rc.gave)} /> }} />
                   </button>
                 </div>
               )}

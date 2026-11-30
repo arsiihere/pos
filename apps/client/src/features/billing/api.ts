@@ -2,6 +2,7 @@ import type { HubResult } from '../../api/hub-admin';
 import { newUlid } from '../../app/ulid';
 import type { EtaDraft } from '../staff/orders/contracts';
 import type {
+  BillHold,
   AddPaymentResult,
   BillByCodeResult,
   AdvancesToday,
@@ -185,6 +186,12 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged → `CardPaymentCleared`. ⚠️ 05 v1.0.48 QB-1: a holder of
    *  `close-shift-for-others` may send it from any device (release a stuck machine). */
   cancelCardPayment(payload: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
+  /** ⚠️ 05 v1.0.50 S2: this counter starts paying (also the 20 s heartbeat) → the bill's `hold`; another live holder → 409 BILL_HELD_ELSEWHERE. */
+  startPaying(payload: { bill_ref: BillRef }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
+  /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel → its hold ends. */
+  stopPaying(payload: { bill_id: string }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
+  /** ⚠️ 05 v1.0.50 S2: "I'll take it" → the hold moves here (BillTakenOver). */
+  takeOverBill(payload: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1): "Yes, it was charged" on a bill already paid / closed → recorded + urgent manager alert. */
   recordStrayCardCharge(payload: RecordStrayCardChargePayload): Promise<HubResult<RecordStrayCardChargeResult>>;
   /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the return's credit and refunds by mode, before asking (the hub's one computation). */
@@ -281,6 +288,10 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     startCardPayment: (payload) => command<unknown>('StartCardPayment', payload),
     cancelCardPayment: (payload) => command<unknown>('CancelCardPayment', payload),
     recordStrayCardCharge: (payload) => command<RecordStrayCardChargeResult>('RecordStrayCardCharge', payload),
+    // ⚠️ 05 v1.0.50 S2
+    startPaying: (payload) => command<{ bill_id: string; hold: BillHold }>('StartPaying', payload),
+    stopPaying: (payload) => command<{ bill_id: string; changed: boolean }>('StopPaying', payload),
+    takeOverBill: (payload) => command<{ bill_id: string; hold: BillHold }>('TakeOverBill', payload),
     returnPreview: (invoice_id, lines) =>
       staff.query<ReturnPreview>(`/queries/return-preview?invoice_id=${encodeURIComponent(invoice_id)}&lines=${encodeURIComponent(lines === 'all' ? 'all' : JSON.stringify(lines))}`),
     openBills: (floor_id, q) => staff.query<OpenBillsBody>(withQuery('/queries/open-bills', { floor_id, q })),

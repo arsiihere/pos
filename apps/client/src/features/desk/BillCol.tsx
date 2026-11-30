@@ -21,6 +21,8 @@ export const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
 
 export interface BillColProps {
   bill: DeskBill;
+  /** ⚠️ 05 v1.0.50 S2: another counter is taking payment for this bill (or took it over from this one): dimmed, inert */
+  frozen?: boolean;
   method: DeskMethod | null;
   /** the method's tax rate (DB-2) and total due (DB-2 (4)) from the hub */
   methodRate: number | null;
@@ -64,7 +66,7 @@ export function BillCol(p: BillColProps) {
       : null;
   const taxKeyOf = (cls: 'cash' | 'digital', qr: boolean): DeskKey => (cls === 'cash' ? TAX_KEY.cash : qr || p.method === 'qr' ? TAX_KEY.qr : TAX_KEY.card);
   return (
-    <section className="dk-bill">
+    <section className={`dk-bill${p.frozen === true ? ' dk-bill--frozen' : ''}`} {...(p.frozen === true ? { 'data-frozen': '', 'aria-disabled': true } : {})}>
       <div className={`dk-bh dk-t--${b.order_type}`}>
         <IdBadge r={b} />
         <div>

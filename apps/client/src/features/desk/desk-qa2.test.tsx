@@ -271,7 +271,7 @@ describe('[05 v1.0.48 QB-1, R2-1 R2-3 R2-12] one bill, one card machine — the 
     data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
     m.click($('.dk-paid'));
     await flush(10);
-    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM on Counter 2');
+    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM. If you charged a card, void it on the machine now.'); // ⚠️ 05 v1.0.50 S2 (6)
   });
 });
 
@@ -477,7 +477,8 @@ describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent
     expect($('[data-unsent]')).toBeNull();
     await payExact();
     expect($('[data-unsent-dlg]')).toBeNull();
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
+    // ⚠️ 05 v1.0.50 S2: Cash starts paying (the hold) first; Paid ends it (StopPaying, a no-op once closed)
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'CloseSplit', 'StopPaying']);
     expect(sentOf(data, 'CloseSplit')[0]!['unsent']).toBeUndefined();
     expect($('.dk-done')).not.toBeNull();
   });
@@ -491,7 +492,8 @@ describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent
     await open('T7');
     expect($('[data-unsent]')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
     await payExact();
-    expect(data.sent()).toEqual([]);
+    // ⚠️ 05 v1.0.50 S2: only the hold (StartPaying) — no money
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying']);
     const dlg = $('[data-unsent-dlg]')!;
     expect(dlg.querySelector('p')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
     expect([...dlg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Send now', 'Pack them', 'Void them (manager)', 'Cancel']);
@@ -506,7 +508,7 @@ describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent
     await payExact();
     m.click(m.button('Send now', $('[data-unsent-dlg]')!));
     await flush(16);
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'CloseSplit', 'StopPaying']); // ⚠️ 05 v1.0.50 S2
     expect(sentOf(data, 'AddPayment')[0]).toMatchObject({ unsent: 'send_now' });
     expect(sentOf(data, 'CloseSplit')[0]).toMatchObject({ unsent: 'send_now' });
     expect($('.dk-done')).not.toBeNull();
@@ -542,7 +544,7 @@ describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent
     m.click(m.button('Cancel', $('[data-unsent-dlg]')!));
     await flush(4);
     expect($('[data-unsent-dlg]')).toBeNull();
-    expect(data.sent()).toEqual([]);
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying']); // ⚠️ 05 v1.0.50 S2: the hold only, no money
   });
 
   it('a 409 BILL_CLOSE_BLOCKED { reason: unsent_items } (the lines came after the bill was read) re-opens the prompt', async () => {

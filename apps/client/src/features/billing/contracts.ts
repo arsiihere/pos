@@ -34,6 +34,19 @@ export interface OpenBillRow {
   block_reasons: DeskPrecheckReason[];
   /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the bill's card on a card machine (any counter's), null = none; absent = an older hub */
   card_on_machine?: OpenBillCardTag | null;
+  /** ⚠️ 05 v1.0.50 S2: the counter taking payment for this bill (live), null = none; absent = an older hub */
+  hold?: BillHold | null;
+}
+
+/** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
+export interface BillHold {
+  device_id: string;
+  device_name: string | null;
+  staff_name: string | null;
+  /** when this device took the hold (hub clock) */
+  since: number;
+  /** its last heartbeat (StartPaying); the hold is gone 60 s after it */
+  last_seen: number;
 }
 
 /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the open-bills row's card-machine tag (the bill view's marker, fewer fields). */
@@ -143,11 +156,6 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** 05 v1.0.29 (R-90): decides "own payment" for RemovePayment by id (§6.10), never by name. */
   taken_by_staff_id: string;
-  /**
-   * ⚠️ 05 v1.0.41 DB-19 (R2-4): the end of the reader's own cash undo (hub clock, ms) — the countdown; null = no direct
-   * undo (RemovePayment asks a manager). Always sent by a v1.0.41 hub; optional for older replies.
-   */
-  undo_until?: number | null;
 }
 
 export type SplitPlan = null | { lines: Array<{ order_item_id: string; units: number }> } | { share_minor: number } | { n: number; k: number };
@@ -243,6 +251,8 @@ export interface BillView {
   /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): a card payment started on a card machine (StartCardPayment) and not yet added or
    *  cancelled — which device, who, since when; null = none; absent (an older hub) = not known */
   card_on_machine?: CardOnMachine | null;
+  /** ⚠️ 05 v1.0.50 S2: the counter taking payment for this bill (live), null = none; absent = an older hub */
+  hold?: BillHold | null;
 }
 
 /** ⚠️ 05 v1.0.47 QA-10: the bill view's card-on-the-machine marker (lives on the hub, survives a reload). */

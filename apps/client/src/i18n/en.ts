@@ -4890,6 +4890,19 @@ export const en = {
   'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
   // ---- end 05 v1.0.48 QA2 client manager ----
   // ---- end 05 v1.0.47 QA1 ----
+  // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
+  'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
+  'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
+  'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
+  'billing.desk.hold.take': "I'll take it", // S2 (3): take the bill over
+  'billing.desk.hold.confirm_title': 'Take this bill over?', // S2 (4): the take-over confirm's title
+  'billing.desk.hold.confirm': "{name}'s counter has this bill open. If they already charged a card on the machine, ask them first.", // S2 (4): the take-over confirm
+  'billing.desk.hold.taken': "Taken over by {name} at {time}. Don't take money for this bill.", // S2 (4): the old counter, frozen live
+  'billing.desk.paid_elsewhere': '{name} paid this at {time}. If you charged a card, void it on the machine now.', // S2 (6): the payment race's paid-elsewhere refusal
+  'billing.desk.bill_changed': 'The bill changed: {from} → {to}', // S2 (6): an open pay panel whose bill changed
+  'billing.desk.rm.remove': 'Remove', // S3: the holder's own part payment, one tap
+  'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note
+  // ---- end 05 v1.0.50 S2 / S3 ----
 } as const;
 
 export type MessageKey = keyof typeof en;

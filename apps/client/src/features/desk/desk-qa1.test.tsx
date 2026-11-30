@@ -349,7 +349,8 @@ describe('[05 v1.0.47 QA-26, F34] "Part cash, part card" opens the mixed-pay pan
     expect($('.dk-paid')!.textContent).toContain('Paid Rs 4,000 · then the rest by card');
     m.click($('.dk-paid'));
     await flush(12);
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'StartCardPayment']);
+    // ⚠️ 05 v1.0.50 S2: Cash starts paying (StartPaying: the hold) before the money
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'StartCardPayment']);
     expect(adds(data)[0]).toMatchObject({ mode_id: 'cash', amount_minor: 400_000, expected_due_minor: 662_400, tendered_minor: 400_000 });
     // the rest by card: the card panel at the hub's card due of what is left
     expect($('.dk-method.is-sel')!.textContent).toContain('Card');
@@ -358,7 +359,8 @@ describe('[05 v1.0.47 QA-26, F34] "Part cash, part card" opens the mixed-pay pan
     await press('Enter');
     await flush(12);
     expect(adds(data)[1]).toMatchObject({ mode_id: 'card', amount_minor: 199_600 });
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'StartCardPayment', 'AddPayment', 'CloseSplit']);
+    // ⚠️ 05 v1.0.50 S2: the hold starts with the first method and ends with Paid
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'StartCardPayment', 'AddPayment', 'CloseSplit', 'StopPaying']);
     expect($('.dk-done')).not.toBeNull();
   });
 
@@ -484,7 +486,7 @@ describe('[05 v1.0.47 QA-29, F3] the "Is that right?" dialog: focus in it, Enter
   });
 });
 
-describe('[05 v1.0.47 QA-29, F4] no round-the-change helper when there is no change', () => {
+describe('[05 v1.0.47 QA-29, F4; 05 v1.0.50 S4] no round-the-change helper (removed altogether by S4)', () => {
   it('T7 cash Exact: change Rs 0 and no "take Rs 24 more" tip', async () => {
     await desk();
     await open('T7');
@@ -561,6 +563,8 @@ describe('[05 v1.0.47 QA-29, F22] a bill that changes while it is open refreshes
     await flush(10);
     expect($('.dk-due .money')!.textContent).toBe('Rs 7,204');
     expect($('.tk-change .money')!.textContent).toBe('Rs 2,796');
+    // ⚠️ 05 v1.0.50 S2 (6): the open pay panel says so
+    expect($('.dk-pay')!.textContent).toContain('The bill changed: Rs 6,624 → Rs 7,204');
   });
 });
 

@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
+import { t } from '../../../i18n';
 import { dt, DtText } from '../i18n';
 import { Ico, Money, Rs, Tm } from '../parts';
-import { mmss } from '../format';
 import type { FlowPayment } from '../data/flows-types';
 import { AskCard, Dlg, Shield, Waiting } from './parts';
 
 // 05 v1.0.43 DU-18 (frames MixedPay, FixCardCode; gen/frames_flows.py `pay_rows`, `fix_code`): the payments already on
-// a part-paid bill, above the pay panel. The cashier's own cash payment on a never-closed bill undoes at once for 2
-// minutes ("Undo · 1:22 left", 05 v1.0.41 DB-19 `undo_until`); anything else — a card, an older or someone else's
-// payment — asks a manager (05 v1.0.40 DG-5). Fixing a card code = remove + add through a manager.
+// a part-paid bill, above the pay panel. ⚠️ 05 v1.0.50 S3 (replaces the 2-minute undo, DB-19 `undo_until`): no timer —
+// while the bill is open, the cashier who holds it removes their own part payment with one tap (`ownRemovable`: the
+// desk's own rule, the hub's RemovePayment decides); anyone else's — or a bill closed once — asks a manager (DG-5).
+// Fixing a card code = remove + add (one tap on one's own, else through a manager).
 
-export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk }: { payments: FlowPayment[]; meId: string | null; now: number; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
+export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFix, onAsk }: { payments: FlowPayment[]; meId: string | null; ownRemovable: boolean; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
   return (
     <>
       <div className="tk-sec">{dt('rm.title')}</div>
@@ -18,7 +19,7 @@ export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk 
         .filter((p) => p.direction === 'in')
         .map((p) => {
           const card = p.mode_id === 'card';
-          const undo = p.undo_until !== null && now < p.undo_until && p.taken_by_staff_id === meId;
+          const undo = ownRemovable && p.taken_by_staff_id === meId;
           return (
             <div key={p.payment_id} className="dk-person dk-person--done" data-payment={p.payment_id}>
               <span className="dk-person__n">
@@ -55,9 +56,9 @@ export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk 
               </div>
               <Money m={p.amount_minor} />
               {undo ? (
-                <button type="button" className="tk-btn dk-x-h48" onClick={() => onUndo(p)}>
+                <button type="button" className="tk-btn dk-x-h48" data-remove-own onClick={() => onUndo(p)}>
                   <Ico n="undo" />
-                  <DtText k="rm.undo" v={{ t: <span className="num">{mmss(p.undo_until! - now + 999)}</span> }} />
+                  {t('billing.desk.rm.remove')}
                 </button>
               ) : card ? (
                 <button type="button" className="tk-btn dk-x-h48" onClick={() => onFix(p)}>
@@ -76,7 +77,7 @@ export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk 
         })}
       <div className="tk-hint">
         <Ico n="shield" cls="ico ico--sm" />
-        {dt('rm.undo_note')}
+        {t('billing.desk.rm.note')}
       </div>
     </>
   );
