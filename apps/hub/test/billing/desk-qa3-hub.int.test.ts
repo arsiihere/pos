@@ -1,5 +1,5 @@
-// 05 v1.0.50 (lead 2026-11-30 DESK QA round 3, docs/reviews/05-desk-qa3.md): the hub rows of QD-1 – QD-13 and the
-// regressions the hub owns, each replaying QA's steps (owner rule: every regression test failed before its fix). The
+// 05 v1.0.50 (lead 2026-11-30 DESK QA round 3, docs/reviews/05-desk-qa3.md): the hub rows that stand after the owner's
+// card-machine removal (QD-4, QD-7, QD-12, QD-13), each replaying QA's steps (owner rule: every regression test failed before its fix). The
 // same set-up as desk-qa2-hub (the PK document: cash 16 %, card / Easypaisa / JazzCash 5 %; four karahis = 5,040.00 by a
 // digital mode, 5,568.00 cash; Counter 1 = the Cashier's drawer, Counter 2 = the Manager's drawer, the Manager's phone).
 import { BillRouteSet, type BranchConfig, PrinterSaved, rateBpRates, type SnapshotBilling } from '@pos/events';
@@ -314,5 +314,25 @@ describe('[05 v1.0.50 QD-13, R3-21] the advance trail row names its recipient', 
     const adv = rows.find((e) => e.action === 'petty_cash' && (JSON.parse(e.detail_json) as { kind: string }).kind === 'advance')!;
     expect(adv.advance_staff_name).toBe(name);
     expect(adv.amount_minor).toBe(200_000);
+  });
+});
+
+// ================================================================================================= QD-13 R3-13
+
+describe('[05 v1.0.50 QD-13, R3-13] the shift Bills counts bills', () => {
+  it('[05 v1.0.50 QD-13, R3-13] "part-pay, returns → 21→22→23→25": a bill paid in two parts then a refunded return is ONE bill in the shift bills_count and the X bills count', async () => {
+    await start();
+    const t = fourKarahi(VX.tables.T4);
+    const line = `KQ3_${seatNo}`;
+    const part = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: 200_000, expected_due_minor: CASH_TOTAL }));
+    const bill_id = part.result!['bill_id'] as string;
+    ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL - 200_000, expected_due_minor: CASH_TOTAL - 200_000 }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
+    const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
+    const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id, lines: [{ order_item_id: line, units: 1 }], reason_code: 'cold' }));
+    ok(await answer(hub, mgrPhone, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id: asked.result!['return_id'] }));
+    expect((await read<{ bills_count: number }>(c1, '/queries/shift')).bills_count).toBe(1);
+    expect((await read<{ report: { bills: { count: number } } }>(mgrPhone, '/queries/x-report')).report.bills.count).toBe(1);
   });
 });

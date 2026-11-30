@@ -3197,7 +3197,7 @@ export const en = {
   'audit.action.petty_cash': 'Petty cash',
   'audit.action.drawer_opened': 'Drawer opened',
   'audit.action.orders_carried_over': 'Orders carried over',
-  'audit.action.z_report_issued': 'Z report issued',
+  'audit.action.z_report_issued': 'Day report issued', // ⚠️ 05 v1.0.50 R3-Q5 (F45): no "Z" (was 'Z report issued')
   'audit.out.moved': 'To stock',
   'audit.out.wastage': 'Wastage',
   'audit.out.staff_meal': 'Staff meal',
