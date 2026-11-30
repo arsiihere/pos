@@ -144,4 +144,7 @@ export interface DeskData {
   recordStrayCardCharge(p: RecordStrayCardChargePayload): Promise<HubResult<RecordStrayCardChargeResult>>;
   /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */
   showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
+  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): a cash / card payment shows the bill and its amount at that method on the customer
+   *  display (null clears it); absent = no display */
+  showPayAmount?(p: { bill_ref: BillRef; lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number } | null): void;
 }

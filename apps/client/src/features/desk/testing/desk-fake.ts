@@ -142,6 +142,8 @@ export interface FixtureDesk extends DeskData {
   setNow(ms: number): void;
   /** the pay_qr hint the desk last sent (customer display) */
   lastPayQr(): Parameters<DeskData['showPayQr']>[0];
+  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): the cash / card amount the desk last put on the customer display (null = cleared) */
+  lastPayAmount(): Parameters<NonNullable<DeskData['showPayAmount']>>[0];
   /** U2 (data/flows-fixture.ts) builds the flow answers on the same in-memory bills */
   internals(): FixtureInternals;
   /** ⚠️ 05 v1.0.47 QA-20 – QA-23: every command the desk sent, in order (type + payload) */
@@ -169,6 +171,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   let invoiceNo = 419;
   let payNo = 0;
   let payQr: Parameters<DeskData['showPayQr']>[0] = null;
+  let payAmount: Parameters<NonNullable<DeskData['showPayAmount']>>[0] = null;
   const machines: CardMachine[] = o.cardMachines ?? [{ machine_id: 'card', name: 'Card machine' }];
   const deviceName = o.deviceName ?? 'Counter 1';
   const log: Array<{ type: string; payload: unknown }> = [];
@@ -361,6 +364,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       now = ms;
     },
     lastPayQr: () => payQr,
+    lastPayAmount: () => payAmount,
     sent: () => [...log],
     setCardOnMachine(bill_id, m) {
       if (m === null) cardOn.delete(bill_id);
@@ -586,6 +590,9 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     },
     showPayQr(p) {
       payQr = p;
+    },
+    showPayAmount(p) {
+      payAmount = p;
     },
   };
   return api;

@@ -347,3 +347,22 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2 R2-7] returns: one number (the hub’s),
     expect($('.dk-pay .tk-change--short')).toBeNull();
   });
 });
+
+describe('[05 v1.0.48 QB-8, R2-9 R2-16] the desk keeps the customer display to the bill being paid', () => {
+  it('cash shows the amount (R2-16); the QR goes when the method changes; another bill picked clears the display', async () => {
+    const data = await desk();
+    await open('T7');
+    await press('/');
+    expect(data.lastPayAmount()).toMatchObject({ total_minor: 662_400 });
+    expect(data.lastPayAmount()!.lines.map((l) => l.name)).toContain('Paye');
+    await press('-');
+    expect(data.lastPayQr()).toMatchObject({ mode_id: 'easypaisa', amount_minor: 599_600 });
+    expect(data.lastPayAmount()).toBeNull();
+    await press('*');
+    expect(data.lastPayQr()).toBeNull();
+    expect(data.lastPayAmount()).toMatchObject({ total_minor: 599_600 });
+    await open('T9');
+    expect(data.lastPayQr()).toBeNull();
+    expect(data.lastPayAmount()).toBeNull();
+  });
+});

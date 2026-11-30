@@ -345,6 +345,9 @@ export function DeskScreen(p: DeskScreenProps) {
 
   // ---- open a bill
   const resetPay = () => {
+    // ⚠️ 05 v1.0.48 QB-8 (R2-9): the method is gone (another bill, paid, back) — so is what the display shows
+    data.showPayQr(null);
+    data.showPayAmount?.(null);
     setMethod(null);
     setGave(null);
     setNoteSel(null);
@@ -483,8 +486,20 @@ export function DeskScreen(p: DeskScreenProps) {
       const w = wallet ?? wallets[0]?.mode_id ?? null;
       setWallet(w);
       const wm = wallets.find((x) => x.mode_id === w);
+      data.showPayAmount?.(null);
       if (wm) data.showPayQr({ bill_ref: refNow(bill), mode_id: wm.mode_id, amount_minor: dueAt(bill, wm) ?? 0 });
-    } else data.showPayQr(null);
+    } else {
+      data.showPayQr(null);
+      // ⚠️ 05 v1.0.48 QB-8 (R2-16): cash and card show the bill and its amount at that method too
+      const mm = modeOf(modes, m);
+      const amt = mm === null ? null : dueAt(bill, mm);
+      if (amt !== null)
+        data.showPayAmount?.({
+          bill_ref: refNow(bill),
+          lines: bill.lines.filter((l) => !l.tags.includes('comp') && l.units > 0).map((l) => ({ name: l.name, qty: l.units, line_minor: l.base_minor })),
+          total_minor: amt,
+        });
+    }
   };
 
   const pickMethodRef = useRef(pickMethod);

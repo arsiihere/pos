@@ -60,16 +60,31 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
   useEffect(() => {
     const d = createDeskDisplay({ modes: () => seenModes.current, lang: language });
     displayRef.current = d;
+    // ⚠️ 05 v1.0.48 QB-8 (R2-9): the display clears after 2 minutes with no desk activity (a key, a tap)
+    const touch = () => d.touch();
+    window.addEventListener('keydown', touch, true);
+    window.addEventListener('pointerdown', touch, true);
     return () => {
+      window.removeEventListener('keydown', touch, true);
+      window.removeEventListener('pointerdown', touch, true);
+      // leaving the desk (sign-out, shift close, another tab) clears it first — a QR never stays up without a cashier
       d.close();
       displayRef.current = null;
     };
   }, []);
+  // ⚠️ 05 v1.0.48 QB-8 (R2-9): a sign-out (or another person signing in) with the desk still mounted clears the display
+  const meId = shell.me?.staff_id ?? null;
+  useEffect(() => {
+    displayRef.current?.clear();
+  }, [meId]);
   const shown = useMemo(
     () =>
       withDisplay(data, {
         payQr: (q) => displayRef.current?.payQr(q),
+        payAmount: (a) => displayRef.current?.payAmount(a),
         closed: () => displayRef.current?.closed(),
+        clear: () => displayRef.current?.clear(),
+        touch: () => displayRef.current?.touch(),
         close: () => undefined,
       }),
     [data],
