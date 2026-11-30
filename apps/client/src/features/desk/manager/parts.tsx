@@ -29,7 +29,7 @@ export const reportLabel = (z: number) => `DR-${String(z).padStart(4, '0')}`;
 
 export function MgrRoot({ online, asOf, utcOffsetMs, children }: { online: boolean; asOf: number | null; utcOffsetMs: number; children: React.ReactNode }) {
   return (
-    <div className="dk-root dk-root--kiosk" data-offline={online ? undefined : ''}>
+    <div className="dk-root dk-root--kiosk dk-mgr" data-offline={online ? undefined : ''}>
       {!online && (
         <div className="tk-banner tk-banner--danger" role="alert">
           <Ico n="wifioff" />

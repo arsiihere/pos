@@ -43,7 +43,7 @@ import { createRushSlot } from './shell/rush-slot';
 import { createBarSlot } from './shell/bar-slot';
 import { createInputActivity } from './shell/input-activity';
 import { readOwnShift, shiftEvent, type OwnShift } from './shell/own-shift';
-import { asksForShift, ShellBanners } from './shell/ShellBanners';
+import { asksForShift, ShellBanners, showsShiftBanner } from './shell/ShellBanners';
 import { createDayWatch } from './orders/order-screen/day-open';
 import { startDayMode } from './orders/order-screen/DayNotStarted';
 import { money } from './orders/money';
@@ -1539,7 +1539,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           day={dayOpen}
           startDay={startDayMode(permissions)}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}
-          shift={asksForShift(me.permissions?.['take-payment']) ? ownShift : null}
+          shift={showsShiftBanner(me.permissions?.['take-payment'], phone) ? ownShift : null}
           onOpenShift={showShift ? () => navigate(`/shift?back=${encodeURIComponent(path)}`) : null}
         />
       )}
