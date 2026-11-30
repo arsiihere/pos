@@ -43,7 +43,7 @@ import { createRushSlot } from './shell/rush-slot';
 import { createBarSlot } from './shell/bar-slot';
 import { createInputActivity } from './shell/input-activity';
 import { readOwnShift, shiftEvent, type OwnShift } from './shell/own-shift';
-import { ShellBanners } from './shell/ShellBanners';
+import { asksForShift, ShellBanners } from './shell/ShellBanners';
 import { createDayWatch } from './orders/order-screen/day-open';
 import { startDayMode } from './orders/order-screen/DayNotStarted';
 import { money } from './orders/money';
@@ -1452,7 +1452,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const shiftSub =
     ownShift?.kind === 'open'
       ? fill(t('shell.me.shift_open'), { time: timeText(ownShift.opened_at, offset), money: money(ownShift.float_minor) })
-      : ownShift?.kind === 'none'
+      : ownShift?.kind === 'none' && asksForShift(me?.permissions?.['take-payment']) // ⚠️ 05 v1.0.48 QB-11 (R2-31)
         ? t('shell.shift.closed')
         : null;
   const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
@@ -1523,14 +1523,14 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onSignOut={() => signOut(true)}
       />
       {/* 02b-TK TK-SH01, TK-SH03; ⚠️ 02b v1.0.37 SH-2 (owner 2026-11-29 DESK-UI): the day / shift banners under the bar,
-          on every screen tab (not the inbox / requests) */}
+          on every screen tab (not the inbox / requests); ⚠️ 05 v1.0.48 QB-11 (R2-31): the shift banner not for an order taker */}
       {me !== null && !switching && routeScreen !== null && (
         <ShellBanners
           {...(routeKey === 'cashier' ? { dayText: dt('shell.day.closed') } : {})}
           day={dayOpen}
           startDay={startDayMode(permissions)}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}
-          shift={allowed.has('take-payment') ? ownShift : null}
+          shift={asksForShift(me.permissions?.['take-payment']) ? ownShift : null}
           onOpenShift={showShift ? () => navigate(`/shift?back=${encodeURIComponent(path)}`) : null}
         />
       )}
