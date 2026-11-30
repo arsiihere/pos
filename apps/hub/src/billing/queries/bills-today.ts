@@ -49,7 +49,10 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
           ORDER BY r.placed_at, r.order_id LIMIT 1) AS phone,
        (SELECT json_group_array(DISTINCT r.placed_by) FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id)) AS placed_by,
        ${REPRINT_COUNT_SQL} AS reprint_count,
-       ${RETURNED_MINOR_SQL} AS returned_minor
+       ${RETURNED_MINOR_SQL} AS returned_minor,
+       -- ⚠️ 05 v1.0.48 QB-11 (R2-19): a live payment in of this bill taken in the caller's open shift (shift=mine)
+       EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
+                WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open') AS in_my_shift
 FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
 WHERE b.absorbed_into IS NULL
   AND ((@closed = 1 AND b.state = 'closed' AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND series = 'sale'))
@@ -82,6 +85,8 @@ interface DetailRow {
   placed_by: string;
   reprint_count: number;
   returned_minor: number;
+  /** ⚠️ 05 v1.0.48 QB-11 */
+  in_my_shift: number;
 }
 
 export interface BillsTodayInvoice {
@@ -120,6 +125,8 @@ export const BillsTodayQuery = z
   .object({
     q: z.string().trim().max(DESK_QUERY_MAX).optional(),
     state: z.enum(['all', 'paid', 'open']).default('all'),
+    // ⚠️ 05 v1.0.48 QB-11 (R2-19): "Paid · my shift" — only the rows with a payment taken in the caller's open shift
+    shift: z.literal('mine').optional(),
     cursor: z.string().optional(),
     limit: z.coerce.number().int().optional(),
   })
@@ -172,10 +179,10 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const exponent = billing.jurisdiction.currency_exponent;
   const after = decodeCursor(ctx.page.cursor);
 
-  const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null }).bills; // 1–3
+  const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null, engine: ctx.state }).bills; // 1–3
   const openIds = open.map((b) => b.row.bill_id).filter((id): id is string => id !== null);
   const paidOnly = q.state === 'paid';
-  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, open_ids: JSON.stringify(openIds) }) as DetailRow[]; // 4
+  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, open_ids: JSON.stringify(openIds), me: staffId }) as DetailRow[]; // 4
   const byId = new Map(details.map((d) => [d.bill_id, d]));
 
   const modeName = modeNames(billing);
@@ -189,8 +196,10 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const refsOf = (invoices: readonly BillsTodayInvoice[]) => invoices.flatMap((i) => [i.invoice_ref, ...(i.fiscal_number === null ? [] : [i.fiscal_number])]);
 
   const rows: BillsTodayRow[] = [];
+  const mineOnly = q.shift === 'mine';
   for (const b of open) {
     const d = b.row.bill_id === null ? undefined : byId.get(b.row.bill_id);
+    if (mineOnly && d?.in_my_shift !== 1) continue; // ⚠️ 05 v1.0.48 QB-11 (R2-19)
     const invoices = invoicesOf(d);
     const total_minor = (d?.invoiced_minor ?? 0) + b.row.total_default_minor;
     if (q.q !== undefined && q.q !== '' && !deskQueryMatches(q.q, deskFieldsOf(config, b, { refs: refsOf(invoices), total_minor }), exponent)) continue;
@@ -222,6 +231,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
     // ⚠️ 05 v1.0.47 QA-16: under state=paid a still-open bill with a split's invoice is listed here (row state 'open');
     // under 'all' it is the open row above, once
     if (d.state !== 'closed' && !paidOnly) continue;
+    if (mineOnly && d.in_my_shift !== 1) continue; // ⚠️ 05 v1.0.48 QB-11 (R2-19)
     const root = d.root === null ? null : (JSON.parse(d.root) as { order_id: string; order_type: BillOrderType; token: number | null; car_number: string | null; car_type: string | null; business_date: string });
     const placed_by = JSON.parse(d.placed_by) as string[];
     const seating = d.primary_table_id === null ? null : { primary_table_id: d.primary_table_id, holder_staff_id: d.holder_staff_id ?? '' };

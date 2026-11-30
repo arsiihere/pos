@@ -25,7 +25,8 @@ function AmountIn({ label, value, onChange, focus = true, icon = 'cash' }: { lab
   return (
     <div className="dk-fld">
       <label>{dt(label)}</label>
-      <div className={`dk-in${focus ? ' is-focus' : ''}`}>
+      {/* ⚠️ 05 v1.0.48 QB-11 (R2-26): a tap anywhere on the box puts the cursor in the field */}
+      <div className={`dk-in${focus ? ' is-focus' : ''}`} onClick={(e) => e.currentTarget.querySelector('input')?.focus()}>
         <Ico n={icon} />
         <input className="money" dir="ltr" inputMode="numeric" aria-label={dt(label)} placeholder="Rs 0" value={value} onChange={(e) => onChange(grouped(e.currentTarget.value))} />
       </div>
@@ -63,6 +64,8 @@ export interface PettyProps {
   meId: string | null;
   advances: (staff_id: string) => Promise<AdvancesToday | null>;
   waitingMin: number | null;
+  /** ⚠️ 05 v1.0.48 QB-7 (R2-8): who the hub sent the request to (the raise's `sent_to`) */
+  sentTo?: string[];
   busy: boolean;
   err: ReactNode | null;
   onClose: () => void;
@@ -136,7 +139,7 @@ export function PettySheet(p: PettyProps) {
         ))}
         <TextIn label="common.note" value={note} onChange={setNote} />
         <Err err={p.err} />
-        {waiting ? <Waiting min={p.waitingMin!} onWithdraw={p.onWithdraw} /> : <AskCard icon="shield" title="adv.always" sub="mgr.answer_phone" />}
+        {waiting ? <Waiting min={p.waitingMin!} onWithdraw={p.onWithdraw} {...(p.sentTo ? { sentTo: p.sentTo } : {})} /> : <AskCard icon="shield" title="adv.always" sub="mgr.answer_phone" />}
       </>
     );
     foot = waiting ? (
@@ -175,7 +178,7 @@ export function PettySheet(p: PettyProps) {
           </div>
         )}
         <Err err={p.err} />
-        {waiting && <Waiting min={p.waitingMin!} onWithdraw={p.onWithdraw} />}
+        {waiting && <Waiting min={p.waitingMin!} onWithdraw={p.onWithdraw} {...(p.sentTo ? { sentTo: p.sentTo } : {})} />}
       </>
     );
     foot = waiting ? (

@@ -296,7 +296,7 @@ describe('[05 v1.0.47 QA-27, F35] with focus in a text input keys type into it; 
     }
     await press('Enter');
     // the last P was held a moment for a scan; Enter gives it back to the search first
-    expect($('[data-q]')!.textContent).toBe('x7#@!ZZq 99999 ;DROP');
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('x7#@!ZZq 99999 ;DROP');
     expect($('.tk-sheet')).toBeNull();
     expect($('.dk-bh h1')!.textContent).toBe('Table 11');
   });
@@ -311,7 +311,7 @@ describe('[05 v1.0.47 QA-27, F35] with focus in a text input keys type into it; 
     field.focus();
     for (const k of 'r7s') await press(k, field);
     expect($('.tk-sheet')).toBeNull();
-    expect($('[data-q]')).toBeNull();
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('');
     field.remove();
     // nothing focused: the hotkey works
     await press('s');

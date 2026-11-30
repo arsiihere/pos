@@ -55,7 +55,7 @@ for (const lang of LANGS) {
       await page.keyboard.press('Escape');
       // DU-3 / DU-14: digits type into search, Enter opens the top match
       for (const ch of token) await page.keyboard.press(ch);
-      await expect(page.locator('[data-q]')).toHaveText(token);
+      await expect(page.locator('[data-q]')).toHaveValue(token);
       await expect(deskRow(page, token)).toBeVisible();
       await page.keyboard.press('Enter');
       await expect(page.locator('.dk-bh .dk-id')).toHaveText(new RegExp(`^#?${escapeRe(token)}$`));

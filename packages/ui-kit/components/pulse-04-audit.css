@@ -51,3 +51,11 @@
 .pu[lang="ur"] .pop__g .pop__gt { text-transform: none; }
 .pop .pop__s input, .pop .pop__s input:focus, .pop .pop__s input:focus-visible { appearance: none; border: 0; box-shadow: none; outline: none; padding: 0; min-height: 0; }
 .pop .pop__s:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* ⚠️ 05 v1.0.48 QB-11 (R2-25): the activity log's text is at least 14 px. pulse-04.css draws its small text at
+   11–13.5 px; inside the log (`.au`, the screen's root) every such rule is lifted to 14 px. The void screens that share
+   pulse-04.css keep theirs. The badges that held 12 px text in a fixed height grow with it. */
+.au .flt small, .au .flt.is-set b .n, .au .au__bar .cap, .au .aur.th, .au .aur .t small, .au .aur .who .av, .au .aur .who .id,
+.au .aur .ap .atag, .au .oc, .au .au__day, .au .au__foot, .au .left, .au .aur--t .stack .sub, .au .aur--t .stack .sub2,
+.au .pop__g, .au .pop__g .end, .au .pop__r .av, .au .dr label, .au .cal b { font-size: 14px; }
+.au .aur .ap .atag, .au .left, .au .flt.is-set b .n { height: auto; min-height: 24px; }

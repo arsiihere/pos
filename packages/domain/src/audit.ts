@@ -173,6 +173,10 @@ export const AUDIT_ACTIONS = [
   // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): "Not received" — a wallet payment removed by the verifier (PaymentRemoved v2
   // { reason_code: 'payment_not_received' }, billing's map)
   'payment_not_received',
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): card money charged on a bill already paid (StrayCardChargeRecorded, billing's map)
+  'stray_card_charge',
+  // ⚠️ 05 v1.0.48 QB-13 (R2-34): a dine-in bill paid with its unsent food packed (UnsentLinesPacked, billing's map)
+  'unsent_packed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

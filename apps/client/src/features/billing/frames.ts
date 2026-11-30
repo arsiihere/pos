@@ -29,6 +29,8 @@ const BILL_FRAMES = [
   'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4 (a To verify answer changes the bill's payment row)
   'CardPaymentStarted', // ⚠️ 05 v1.0.47 QA-10 (the bill's card_on_machine)
   'CardPaymentCleared', // ⚠️ 05 v1.0.47 QA-10
+  'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
+  'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13
 ] as const;
 
 const TABLE_FRAMES = [

@@ -1,0 +1,22 @@
+/* 05 v1.0.48 QB-1 – QB-17 (desk part): the cash desk QA round 2 fixes (docs/reviews/05-desk-qa2.md). */
+
+/* QB-4 (R2-10): "Is that right?" on the cash panel when the change is over the biggest note */
+.dk-cashask { flex-wrap: wrap; gap: 8px; }
+.dk-cashask .grow { flex: 1 1 100%; }
+
+/* QB-2 (R2-Q2): the give-back by mode — the cash part in notes, each other mode with its reference field */
+.dk-refund { display: flex; flex-direction: column; gap: 8px; }
+
+/* QB-11 (R2-26): the petty amount field fills its box (a tap anywhere lands in it) */
+.dk-in > input { flex: 1 1 auto; min-width: 0; }
+
+/* QB-11 (R2-29): Urdu — the context title shrinks (ellipsis) beside "Customer screen", never under it; the rail list
+   scrolls so its last row is never clipped by the stats */
+.pu:has(.dk-root) .top .tk-ctx > div { grid-template-columns: minmax(0, 1fr) max-content; }
+.pu:has(.dk-root) .top .cd-open { white-space: nowrap; flex: none; }
+.dk-root .dk-list { overflow-y: auto; min-height: 0; }
+
+/* QB-11 (R2-33): the pay column's blocks keep their height ("Customer gave" is never squashed by the change tip); the
+   column scrolls instead */
+.dk-root .dk-pay__b { overflow-y: auto; }
+.dk-root .dk-pay__b > * { flex-shrink: 0; }

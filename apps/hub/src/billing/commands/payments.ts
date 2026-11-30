@@ -44,8 +44,9 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
+import { UnsentChoice, unsentStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
-import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
 import { undoUntil } from './payment-undo.js';
 
@@ -61,12 +62,19 @@ const Minor = z.number().int().min(1).max(MAX_MINOR);
 /**
  * ⚠️ 05 v1.0.47 R-Q3: a live `in` of the mode holding the reference in the business day (its money shift's day), with
  * its bill's identifier facts; no row → free. payment_references has no index on `reference` (hub-only, a day's few
- * hundred rows; the scan stops at the first hit).
+ * hundred rows). ⚠️ 05 v1.0.48 R2-Q3 (QB-3, R2-5): the references are compared normalised (`referenceKey`), which SQLite
+ * cannot do, so the statement returns every live `in` reference of the mode in the day and the match is in memory
+ * (still 1 statement; the bill's facts are read only for the matching row's bill).
  */
-const REFERENCE_HELD = `SELECT ${BILL_IDENTIFIER_JSON('bp.bill_id')} AS facts
+const REFERENCES_OF_DAY = `SELECT pr.reference, bp.bill_id
   FROM payment_references pr JOIN bill_payments bp ON bp.payment_id = pr.payment_id JOIN shifts sh ON sh.shift_id = bp.shift_id
-  WHERE pr.reference = @reference AND bp.mode_id = @mode_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND sh.business_date = @day
-  LIMIT 1`;
+  WHERE bp.mode_id = @mode_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND sh.business_date = @day`;
+const BILL_FACTS = `SELECT ${BILL_IDENTIFIER_JSON('@bill_id')} AS facts`;
+
+/** ⚠️ 05 v1.0.48 R2-Q3 (QB-3, R2-5): a wallet reference's duplicate key — upper-case, only A–Z / 0–9 kept. */
+export function referenceKey(reference: string): string {
+  return reference.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 /** §6.9: `reference` 1–60 (never echoed: hashOmit); `tendered_minor` only on an `in`, ≥ the amount (cash: handler). */
 export const AddPaymentPayload = z
@@ -86,6 +94,8 @@ export const AddPaymentPayload = z
     tender_confirmed: z.literal(true).optional(),
     // ⚠️ 05 v1.0.41 DB-5: the counter card machine of a card-kind payment (payment-desk.ts)
     card_machine_id: z.string().min(1).optional(),
+    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the cashier's choice for a dine-in / parking split's unsent food (unsent.ts)
+    unsent: UnsentChoice.optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -121,7 +131,7 @@ export const AddPayment = defineCommand({
   handle(ctx, p) {
     const staff_id = ctx.actor.staffId;
     if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
-    const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
+    const { head, events, created, card } = ensureBill(ctx, p.bill_ref); // 1
     const db = ctx.tx.db;
     // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
     if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
@@ -160,14 +170,20 @@ export const AddPayment = defineCommand({
     const reference = normalizedReference(mode, p.reference);
     if (mode.reference_required && reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
     const desk = deskPaymentFacts(mode, billing.settings, { direction: p.direction, reference, card_machine_id: p.card_machine_id });
+    // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the bill's card on another device's machine refuses this payment (0 statements)
+    requireCardFree(ctx, card, { card_machine_id: desk.card_machine_id });
     // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): a wallet reference is unique per mode per business day — an `in` whose reference a
     // live (not removed) `in` of the same mode already holds in the open business day → 409 PAYMENT_REFERENCE_DUPLICATE
     // { mode_id, identifier } (the bill that holds it, DB-40 form). Card approval codes are not checked (+1 statement,
     // only for a non-card `in` with a reference).
     if (reference !== undefined && mode.kind !== 'card' && p.direction === 'in') {
-      const held = db.prepare(REFERENCE_HELD).get({ reference, mode_id: mode.mode_id, day: head.business_date }) as { facts: string | null } | undefined; // +1
+      const key = referenceKey(reference);
+      const rowsOfDay = db.prepare(REFERENCES_OF_DAY).all({ mode_id: mode.mode_id, day: head.business_date }) as Array<{ reference: string; bill_id: string }>; // +1
+      const held = rowsOfDay.find((r) => referenceKey(r.reference) === key);
       if (held !== undefined) {
-        throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier: billIdentifierOf(held.facts, tableNamesOf(config), head.business_date) });
+        // the refusal path only: the holding bill's identifier facts (+1, nothing is written after a refusal)
+        const facts = (db.prepare(BILL_FACTS).get({ bill_id: held.bill_id }) as { facts: string | null }).facts;
+        throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier: billIdentifierOf(facts, tableNamesOf(config), head.business_date) });
       }
     }
 
@@ -209,6 +225,14 @@ export const AddPayment = defineCommand({
       const change_minor = p.tendered_minor - p.amount_minor;
       const max_change_minor = LARGEST_NOTE_MAJOR * 10 ** billing.jurisdiction.currency_exponent;
       if (change_minor > max_change_minor) throw new DomainError('TENDER_CONFIRM_REQUIRED', { change_minor, max_change_minor });
+    }
+
+    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the payment that completes a dine-in / parking split (an `in` leaving its balance at 0)
+    // while some of its food has not gone to the kitchen needs the cashier's choice (`unsent`: send_now / pack), else
+    // 409 BILL_CLOSE_BLOCKED { reason: 'unsent_items', lines } (unsent.ts; + 1 statement only on that path); a part
+    // payment is taken as before
+    if (p.direction === 'in' && before.balance_minor - p.amount_minor <= 0) {
+      events.push(...unsentStep(ctx, { order_type: head.order_type, bill_id, created, ids: before.lines.filter((l) => l.units > 0).map((l) => l.order_item_id), nameOf: (id) => lines.find((l) => l.order_item_id === id)?.name ?? null, choice: p.unsent }));
     }
 
     // C8: the scope last

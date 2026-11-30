@@ -144,6 +144,8 @@ export interface DocPayment {
   tendered_minor?: number | null;
   /** ⚠️ DB-17: a non-cash payment's reference (the card approval code); absent / null = none */
   reference?: string | null;
+  /** ⚠️ 05 v1.0.48 QB-19 (R2-38): the mode's kind — a `card` reference prints "Approval code", any other "Reference"; absent = card (older callers) */
+  mode_kind?: string;
 }
 
 /**
@@ -628,7 +630,9 @@ function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { 
     ...payments.flatMap((p) => {
       if (p.direction === 'out') return kv(`${p.mode_name} refund`, m(-p.amount_minor), cols);
       if (p.payment_class === 'cash') return kv(`${p.mode_name} given`, m(p.tendered_minor ?? p.amount_minor), cols);
-      return [...kv(p.mode_name, m(p.amount_minor), cols), ...(p.reference === undefined || p.reference === null || p.reference === '' ? [] : kv('Approval code', p.reference, cols))];
+      // ⚠️ 05 v1.0.48 QB-19 (R2-38): a wallet / QR reference is a "Reference", only a card's is an "Approval code"
+      const label = p.mode_kind === undefined || p.mode_kind === 'card' ? 'Approval code' : 'Reference';
+      return [...kv(p.mode_name, m(p.amount_minor), cols), ...(p.reference === undefined || p.reference === null || p.reference === '' ? [] : kv(label, p.reference, cols))];
     }),
     ...(change_minor !== 0 ? kv('Change', m(change_minor), cols, { bold: true }) : []),
   ];

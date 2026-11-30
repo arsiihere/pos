@@ -151,6 +151,26 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     expect(cards[4]!.textContent).toBe('PRA129 sent · 3 waiting · 0 refused');
   });
 
+  it('[05 v1.0.48 QB-7, R2-8] an approved Rs 2,000 advance for Imran shows under petty cash as "Staff advances" (none: no line)', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, advances: { value_minor: 200_000 } } } : r;
+    };
+    await today();
+    expect([...$$('.dk-card')[3]!.querySelectorAll('.dk-kv')].slice(-2).map((k) => k.textContent)).toEqual(['Petty cash· 3Rs 1,150', 'Staff advancesRs 2,000']);
+  });
+
+  it('[05 v1.0.48 QB-11, R2-17] the average bill in whole rupees (the hub’s Rs 1,739.71 → Rs 1,740; never paisa)', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, average_minor: 173_971 } } : r;
+    };
+    await today();
+    expect($$('.dk-kpi')[2]!.textContent).toBe('Average billRs 1,740');
+  });
+
   it('a parking key in Open now draws its plate, not the hub\'s label (DU-32, build-shots A-4)', async () => {
     const real = data.today.bind(data);
     data.today = async () => {

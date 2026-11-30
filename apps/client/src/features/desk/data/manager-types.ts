@@ -50,6 +50,7 @@ export interface TodayView {
   issued_at: number;
   net_minor: number;
   bills: number;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-17): whole rupees (the X's average rounded half up) */
   average_minor: number;
   /** DG-12: §6.2's rows (identifier · opened at; "Open too long" = flagged) */
   open: { due_minor: number; rows: Array<{ identifier: string; opened_at: number; flagged: boolean }> };
@@ -60,6 +61,8 @@ export interface TodayView {
   voids: { count: number; value_minor: number };
   reopens: { count: number; value_minor: number };
   petty: { count: number; value_minor: number };
+  /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
+  advances: { value_minor: number };
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };
@@ -83,7 +86,8 @@ export interface ClosedDayRow {
 
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance';
+/** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): `stray_card` — a card charged on a bill already paid (`stray_card_charge`), its own kind */
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'stray_card';
 export interface TrailRow {
   id: string;
   at: number;
@@ -97,6 +101,8 @@ export interface TrailRow {
    *  `approved.device` null ("—"): the audit row names one device only */
   asked: { name: string; device: string | null };
   approved: { name: string; device: string | null } | null;
+  /** ⚠️ 05 v1.0.48 QB-10 (R2-13): a service-charge row — true "Service charge on", false "Service charge off" (absent: not one) */
+  on?: boolean;
 }
 
 /** G-5: every day-close guard at once (read-only) */

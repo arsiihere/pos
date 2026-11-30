@@ -321,13 +321,13 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     expect(txt('.dk-done__hero')).toBe('Paid · Rs 6,624');
     expect($$('.dk-pay .dk-facts dt').map((d) => d.textContent)).toEqual(['Bill no.', 'PRA invoice', 'Paid at', 'Taken by', 'Paid by', '']);
     expect(txt('.dk-pay .dk-facts')).toContain('Cash Rs 6,624 · Customer gave Rs 10,000 · Give change Rs 3,376');
-    expect($$('.dk-pay__f button').map((b) => b.textContent)).toEqual(['Print again (DUPLICATE #2) P', 'Return an item', 'Reopen', 'Show bill on customer screen']);
+    expect($$('.dk-pay__f button').map((b) => b.textContent)).toEqual(['Print again (DUPLICATE #1) P', 'Return an item', 'Reopen', 'Show bill on customer screen']);
     clock += 700; // past the 600 ms key lock
     await press('P');
     clock += 100; // past the scanner wait (a held P)
     await press('Shift');
     await flush(8);
-    expect(txt('.dk-pay__f button')).toBe('Print again (DUPLICATE #3) P');
+    expect(txt('.dk-pay__f button')).toBe('Print again (DUPLICATE #2) P');
     await tap('Show bill on customer screen', '.dk-pay__f');
     expect(fx.lastScreen()).toBe('bill-seat-T7');
   });
@@ -337,7 +337,7 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     await paidSeg();
     for (const k of '419') await press(k);
     await flush(8);
-    expect(txt('[data-q]')).toBe('419');
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('419');
     expect(txt('.dk-list .tk-sec')).toBe('1 found');
     expect($$('.dk-list .dk-row').map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7']);
     await press('Enter');
@@ -458,7 +458,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
     expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
     expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624']);
-    expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
+    expect(txt('.dk-pay .tk-change--short')).toBe('Credit note issued · give backRs 1,682'); // ⚠️ 05 v1.0.48 QB-12
     expect(txt('.dk-pay .dk-facts')).toContain('Cold / not fresh · 1 × Paye');
     expect(txt('.dk-paid')).toBe('Gave back Rs 1,682 · print credit note Enter');
     await press('Enter');
@@ -511,7 +511,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     await tap('ادا · میری شفٹ', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
-    expect(txt('.dk-pay .tk-change--short span')).toBe('واپس دیں');
+    expect(txt('.dk-pay .tk-change--short span')).toBe('کریڈٹ نوٹ جاری · واپس دیں'); // ⚠️ 05 v1.0.48 QB-12
     expect($('.dk-pay .tk-change--short .money')!.getAttribute('dir')).toBe('ltr');
     expect(txt('.dk-paid')).toContain('کریڈٹ نوٹ پرنٹ');
   });
@@ -630,7 +630,8 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     await type(amount(), '2000');
     await tap('Ask a manager', '.tk-sheet__f');
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
-    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    // ⚠️ 05 v1.0.48 QB-7 (R2-8): the raise's sent_to (the answerers other than Ali), was "Sent to Imran (manager)"
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran, Nadia · 0 min');
   });
 
   it('settle an advance: came back + spent, a manager says yes (AdvanceSettle, DG-3)', async () => {

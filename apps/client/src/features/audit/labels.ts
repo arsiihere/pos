@@ -78,6 +78,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   payment_added: { group: 'bills_payments', tone: 'ok', icon: 'check' },
   payment_removed: { group: 'bills_payments', tone: 'danger', icon: 'trashx' },
   payment_not_received: { group: 'bills_payments', tone: 'danger', icon: 'trashx' }, // ⚠️ 05 v1.0.47 R-Q4
+  stray_card_charge: { group: 'bills_payments', tone: 'danger', icon: 'shield' }, // ⚠️ 05 v1.0.48 QB-1
+  unsent_packed: { group: 'bills_payments', tone: 'warn', icon: 'box' }, // ⚠️ 05 v1.0.48 QB-13
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
@@ -209,9 +211,14 @@ export function detailOf(e: AuditEntryView): Record<string, unknown> {
   }
 }
 
+const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_removed', 'payment_not_received', 'stray_card_charge']);
+
 /** Target (frame Audit): the table chip and "item ×units" when the row holds them; a device name for screen rows. */
 export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): { table: string | null; text: string | null } {
-  const table = e.table_name ?? e.table_code;
+  // ⚠️ 05 v1.0.48 QB-10 (R2-13): a payment row names its bill (the hub's `bill_identifier`: a token, a table bill's
+  // identifier); any other row keeps its table, else the bill
+  const bill = e.bill_identifier ?? null;
+  const table = (PAYMENT_ACTIONS.has(e.action) ? bill : null) ?? e.table_name ?? e.table_code ?? bill;
   const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : null;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
   const parts = [item, units === null ? null : `×${units}`].filter((p): p is string => p !== null);
