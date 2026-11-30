@@ -305,6 +305,15 @@ async function usbRoute(): Promise<void> {
   console.log('bills now print on the USB thermal printer (a text copy of each lands in qa-local/slips/ too)');
 }
 
+/** `low` (Rs 10,000: the rush drawer passes it after a few cash bills), `high` (Rs 100,000, the setup default), or a Rs amount */
+function drawerPreset(arg: string | undefined): number {
+  if (arg === 'low') return 10_000;
+  if (arg === 'high') return 100_000;
+  const rs = Number(arg);
+  if (!Number.isInteger(rs) || rs <= 0) throw new Error('drawer-limit low | high | <whole Rs amount>');
+  return rs;
+}
+
 async function drawerLimit(rs: number): Promise<void> {
   const st = readJson<SetupState>(SETUP_FILE);
   const c = new Cloud();
@@ -314,7 +323,7 @@ async function drawerLimit(rs: number): Promise<void> {
 }
 
 const step = process.argv[2];
-const run = step === 'cloud' ? seedCloud() : step === 'register' ? register() : step === 'devices' ? devices() : step === 'usb-route' ? usbRoute() : step === 'drawer-limit' ? drawerLimit(Number(process.argv[3])) : Promise.reject(new Error(`unknown step ${step}`));
+const run = step === 'cloud' ? seedCloud() : step === 'register' ? register() : step === 'devices' ? devices() : step === 'usb-route' ? usbRoute() : step === 'drawer-limit' ? drawerLimit(drawerPreset(process.argv[3])) : Promise.reject(new Error(`unknown step ${step}`));
 run.catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);

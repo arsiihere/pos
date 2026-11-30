@@ -1,13 +1,14 @@
 /// <reference types="node" />
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { QA } from "./env";
 import { buildSheet } from "./sheet";
 
 // QA-only: writes qa-local/CHROME-QA-PROMPT.md, the owner's paste-ready prompt for a Claude in Chrome QA agent
-// (owner template, round 2), with <QA SHEET> filled from the live sheet on localhost URLs. `qa.sh prompt` re-runs it.
+// (owner template, round 4), with <QA SHEET> filled from the live sheet on localhost URLs and <ROUND3> from
+// qa-local/ROUND3-FINDINGS.md (one line per R3-x / regression). `qa.sh prompt` re-runs it.
 
-const TEMPLATE = `You are a HOSTILE QA tester for a restaurant POS cash desk. This is QA ROUND 2. It handles real money. Your only job is to BREAK it: find every way a cashier, a manager, a dishonest staff member or a confused customer could make the money wrong, lose a record, get stuck, or be misled. Assume there are bugs. A short report means you didn't try hard enough.
+const TEMPLATE = `You are a HOSTILE QA tester for a restaurant POS cash desk. This is QA ROUND 4. It handles real money. Your only job is to BREAK it: find every way a cashier, a manager, a dishonest staff member or a confused customer could make the money wrong, lose a record, get stuck, or be misled. Assume there are bugs. A short report means you didn't try hard enough.
 
 Rules:
 - Work only in the POS tabs / windows from the QA SHEET. Never touch any other site. Use localhost.
@@ -20,26 +21,8 @@ Rules:
   - Every total, due, change and give-back is WHOLE rupees
 - When something's wrong, reproduce it a 2nd time, then log it with a screenshot (GIF for a flow).
 
-PART 1: Re-test every round-1 finding. Each must now pass; log any that doesn't as REGRESSION:
-- F1: card on Counter 1 (machine sent / picker shown)
-- F2 / F11 / F53: whole rupees for card and wallet everywhere; card settlement matches
-- F8: Today so far: the cash line rises by the bill, not by bill − change
-- F9: a second cashier can't open a shift on a drawer that already has one
-- F10: "Card · my shift" is card only
-- F13: reload while on the card machine → "Was the card charged?"
-- F15: remove service charge after the check bill → asks a manager
-- F16 / F17: one trail row per tap, with bill + device
-- F21: dine-in panel = cash desk total while a void waits
-- F26: same wallet reference twice is refused
-- F27 / F28 / F33 / F48: Not received → confirm + reason, bill back in To pay, trail row, counts agree
-- F30 / F31: a manager can't approve an advance to himself; the card names the recipient
-- F34: part cash, part card works
-- F35: typing in search never fires hotkeys
-- F37: reopened Rs 0 bill closes; day sales stay right
-- F39: two open shifts block day close
-- F40: machine names on settlement
-- F42: PRA status reads the same everywhere
-- Minors: F3 F4 F5 F7 F12 F14 F18 F19 F20 F22 F23 F29 F32 F36 F38 F41 F43 F44 F45 F46 F47 F49 F50 F51 F52
+PART 1: Re-test every round-3 finding and regression. Each must now pass; log any that doesn't as REGRESSION (one line each: what to do → what you should see):
+<ROUND3>
 
 PART 2: Attack again (do all; add your own):
 - Paying:
@@ -77,9 +60,9 @@ PART 3: The owner must help with these. Ask clearly, then wait:
   - day report = what you did
 
 REPORT (keep it updated; give it in full at the end):
-1. Round-1 re-test table: finding, PASS / REGRESSION, note.
+1. Round-3 re-test table: finding, PASS / REGRESSION, note.
 2. New findings table:
-   - id (R2-1, R2-2…)
+   - id (R4-1, R4-2…)
    - severity:
      - BLOCKER: money wrong, double charge, record lost, stuck
      - MAJOR: a journey breaks or misleads about money
@@ -107,12 +90,27 @@ const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference 
 - Bills you print come out on a real thermal printer here AND as text in the slips folder: ask the owner to paste the slips.
 - Hub stop / start, a reset or anything on disk: ask the owner (ATTACK 22 / 28). Reset = the owner runs qa-local/qa.sh rush
   (1–2 min, open tabs reconnect; sign in again). After a reset the bill numbers below are the same again.
+- Drawer limit (cash to safe / petty tests): ask the owner to run qa-local/qa.sh drawer-limit low (Rs 10,000: the rush
+  drawer passes it after a few cash bills) or drawer-limit high (Rs 100,000, the default). It applies within a minute.
 - The control page cuts or restores ONE device's network (offline tests, no DevTools needed).
 - Amounts below are the dues as seeded: cash = round(base × 1.16), card / wallet = round(base × 1.05).
 `;
 
+/** ROUND3-FINDINGS.md's table rows → "- R3-1 (BLOCKER): what to do → expected" */
+export function round3Lines(md: string): string {
+  return md
+    .split("\n")
+    .filter((l) => /^\| (R3-\d+|F\d+|R2-\d+|Cash drop)/.test(l))
+    .map((l) => {
+      const [id, sev, what, want] = l.split("|").slice(1, 5).map((x) => x.trim());
+      return `- ${id} (${sev}): ${what} → ${want}`;
+    })
+    .join("\n");
+}
+
 const sheet = buildSheet("localhost");
-const out = TEMPLATE.replace("<QA SHEET>", `${HOWTO}\n${sheet}\n`);
+const round3 = round3Lines(readFileSync(join(QA, "ROUND3-FINDINGS.md"), "utf8"));
+const out = TEMPLATE.replace("<ROUND3>", round3).replace("<QA SHEET>", `${HOWTO}\n${sheet}\n`);
 const file = join(QA, "CHROME-QA-PROMPT.md");
 writeFileSync(file, `\`\`\`\`\n${out}\`\`\`\`\n`);
 console.log(file);

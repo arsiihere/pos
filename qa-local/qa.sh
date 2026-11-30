@@ -7,7 +7,7 @@
 #   qa-local/qa.sh reset              = fresh
 #   qa-local/qa.sh stop               stop hub, cloud, forwarder, slip printer
 #   qa-local/qa.sh status | sheet | logs | smoke | prompt   (smoke: PINs, devices, desk lists, a reprint slip; prompt: writes + prints CHROME-QA-PROMPT.md)
-#   qa-local/qa.sh drawer-limit 20000 | 100000
+#   qa-local/qa.sh drawer-limit low | high | <Rs>   (low = Rs 10,000: reach the drawer limit in a few cash bills; high = 100,000)
 #
 # Ports: cloud 4300, hub 3300, devices 3301-3306, control 3399, printers 9301 / 9302. Postgres: the pos-pg-test container
 # (port 5433), databases pos_qa and pos_qa_base only (never pos_test or pos_manual). Never stops the container.
@@ -187,6 +187,6 @@ case "${1:-}" in
   smoke) tsx_ "$QA/src/smoke.ts" ;;
   prompt) tsx_ "$QA/src/prompt.ts" >/dev/null && cat "$QA/CHROME-QA-PROMPT.md" ;;
   logs) tail -n 40 "$LOGS"/*.log ;;
-  drawer-limit) tsx_ "$QA/src/setup.ts" drawer-limit "${2:?Rs amount, e.g. 20000}" ;;
+  drawer-limit) tsx_ "$QA/src/setup.ts" drawer-limit "${2:?low | high | Rs amount}" ;;
   *) sed -n '2,13p' "$0"; exit 1 ;;
 esac

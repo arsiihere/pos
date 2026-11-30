@@ -32,7 +32,7 @@ export function buildSheet(host?: string): string {
   p(st.printers.usb != null ? 'PRINTER: bills you print now come out on the USB thermal printer (the scenario\'s seeded history went to text only)' : 'PRINTER: no USB thermal printer at set-up: bills go to text only');
   p(`SLIPS: ${SLIPS}/  (one .txt per printed slip: <time>-<n>-<type>-<bill>.txt; ask the owner to paste them)`);
   p('SETTINGS: Cash 16% · Card / Easypaisa / JazzCash / Bank-Raast 5% · cash rounded to Rs 1 · service charge 5% (default off)');
-  p('          petty limit Rs 5,000 · advance cap Rs 5,000/person/day · drawer limit Rs 100,000 (qa.sh drawer-limit 20000)');
+  p('          petty limit Rs 5,000 · advance cap Rs 5,000/person/day · drawer limit Rs 100,000 (owner: qa.sh drawer-limit low = Rs 10,000)');
   p('          card machines: Counter 1 machine, Counter 2 machine');
   if (scen !== null && scen.bills.length > 0) {
     p();
