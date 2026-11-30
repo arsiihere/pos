@@ -617,6 +617,16 @@ describe('[05 v1.0.48 QB-10, R2-13 R2-20] Money trail: one row per service-charg
     expect(log.mock.calls[0]![0].actions).toContain('stray_card_charge');
     expect(r.ok && r.data.map((x) => [x.id, x.kind, x.bill, x.amount_minor])).toEqual([['ST', 'stray_card', 'Token 8', 168_000]]);
   });
+
+  it('[05 v1.0.49 QC-3] a card machine released from Manager tools (card_machine_released) is a trail row naming who released it, on which device', async () => {
+    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () =>
+      ok({ entries: [entry({ event_id: 'RL', action: 'card_machine_released', actor_name: 'Imran', device_name: 'Manager tools kiosk', bill_identifier: 'T7', amount_minor: null, detail_json: '{"card_machine_id":"m-c2"}' })], next_cursor: null }),
+    );
+    const trail: TrailSource = { log, allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(log.mock.calls[0]![0].actions).toContain('card_machine_released');
+    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.bill, x.asked])).toEqual([['RL', 'card_release', 'T7', { name: 'Imran', device: 'Manager tools kiosk' }]]);
+  });
 });
 
 describe('[05 v1.0.49 QC-3] Card machines: each active machine with the bill it holds (open-bills locks)', () => {

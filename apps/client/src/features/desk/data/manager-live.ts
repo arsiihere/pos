@@ -102,6 +102,7 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
   item_returned: 'return',
   petty_cash: 'advance',
   stray_card_charge: 'stray_card', // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): a card charged on a paid bill
+  card_machine_released: 'card_release', // ⚠️ 05 v1.0.49 QC-3: a card machine released from Manager tools (who, which device)
 };
 /** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
 const REASON_PREFIX: Partial<Record<TrailKind, string>> = { discount: 'disc.r.', free: 'disc.r.', reopen: 'reopen.r.', payment: 'reopen.r.', void: 'reopen.r.', drawer: 'drawer.r.', diff: 'shift.r.', return: 'ret.r.' };
@@ -212,7 +213,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       return ok(
         list.map((mc) => {
           const b = locks.find((x) => {
-            const id = (x.card_on_machine as { card_machine_id?: string }).card_machine_id;
+            const id = x.card_on_machine!.card_machine_id;
             return id !== undefined ? id === mc.machine_id : list.length === 1;
           });
           const c = b?.card_on_machine ?? null;
