@@ -420,3 +420,37 @@ describe('[05 v1.0.50 QD-12, R2-15] the part-pay footer adds up: each method’s
     expect($('[data-left]')!.textContent).toBe('Left: Rs 2,039 cash or Rs 1,846 card');
   });
 });
+
+describe('[05 v1.0.50 QD-12, R2-34] Paid asks for held / unsent lines also when only the hub knows', () => {
+  it('2× Raita held on T7 from the phone after the desk read the bill → Paid → the hub refuses (unsent_items) → the desk asks "Send now / Pack them"; Send now pays with the choice', async () => {
+    const { data } = await counter1();
+    await open('T7');
+    // the waiter holds 2× Raita on the phone: the desk's bill view has no block yet
+    data.setUnsent('bill-seat-T7', [{ order_item_id: 'bill-seat-T7-l3', name: 'Raita', units: 2 }]);
+    await press('/');
+    m.click(m.button('Exact', $('.tk-notes')!));
+    await flush(4);
+    await press('Enter');
+    await flush(16);
+    expect($('[data-unsent-dlg]')!.textContent).toContain('2 × Raita');
+    m.click(m.button('Send now', $('[data-unsent-dlg]')!));
+    await flush(12);
+    // the closing command carries the choice (the hub refuses a closing AddPayment or the CloseSplit without one)
+    const closing = data.sent().filter((x) => x.type === 'AddPayment' || x.type === 'CloseSplit').at(-1)!.payload as Record<string, unknown>;
+    expect(closing['unsent']).toBe('send_now');
+    expect($('.dk-done__hero')).not.toBeNull();
+  });
+});
+
+describe('[05 v1.0.50 R3-Q4, MUST RUN 6] Cash to safe is always reachable from the dock', () => {
+  it('the drawer is under the drop limit (no banner): the dock’s "Cash to safe" opens the cash drop sheet; the drop asks a manager', async () => {
+    const { data } = await flowsDesk();
+    expect(m.text()).not.toContain('Drawer is above the limit');
+    const btn = m.button('Cash to safe', $('.dk-dock')!);
+    m.click(btn);
+    await flush(6);
+    expect($('.tk-sheet')!.textContent).toContain('Cash drop to the safe');
+    expect($('.tk-sheet')!.textContent).toContain('A manager confirms on their phone');
+    void data;
+  });
+});

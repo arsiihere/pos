@@ -152,7 +152,7 @@ export interface RailProps {
   query?: string;
   onQuery?: (q: string) => void;
   onQueryKey?: (k: 'Enter' | 'Escape' | 'ArrowDown' | 'ArrowUp') => void;
-  onTool: (tool: 'drawer' | 'petty' | 'shift') => void;
+  onTool: (tool: 'drawer' | 'petty' | 'drop' | 'shift') => void;
   showAllRush: boolean;
   onMore: () => void;
   /** lane U2: row key → minutes since this desk asked a manager */
@@ -353,6 +353,11 @@ export function Rail(p: RailProps) {
         <button type="button" className="tk-btn" onClick={() => p.onTool('petty')}>
           <Ico n="cash" />
           {dt('desk.tool.petty')}
+        </button>
+        {/* ⚠️ 05 v1.0.50 R3-Q4 (MUST RUN 6): Cash to safe always, not only above the drawer limit */}
+        <button type="button" className="tk-btn" onClick={() => p.onTool('drop')} data-tool="drop">
+          <Ico n="lock" />
+          {t('billing.drop.title')}
         </button>
         <button type="button" className="tk-btn" onClick={() => p.onTool('shift')}>
           <Ico n="user" />

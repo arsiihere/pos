@@ -816,12 +816,14 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadMine();
   };
   // DU-19: the dock's Petty cash / Open drawer, the drop banner
-  const tool = (t: 'drawer' | 'petty' | 'shift') => {
-    if (p.flows === undefined || t === 'shift') return p.onTool?.(t);
+  const tool = (t: 'drawer' | 'petty' | 'drop' | 'shift') => {
+    if (p.flows === undefined || t === 'shift') return p.onTool?.(t === 'drop' ? 'drawer' : t);
     if (offline) return; // DU-27: money actions off, nothing queued
     setFlowErr(null);
     setFlowWait(null);
     if (t === 'drawer') return setFlow({ kind: 'drawer' });
+    // ⚠️ 05 v1.0.50 R3-Q4: the dock's Cash to safe — the drop sheet; the manager confirm stays (R7 / DG rows)
+    if (t === 'drop') return setFlow({ kind: 'drop' });
     setFlow({ kind: 'petty' });
     if (people === null) void p.flows.people().then((r) => r.ok && setPeople(r.data));
   };
