@@ -97,8 +97,6 @@ export interface BillByCodeResult {
   bill_id: string | null;
   state: 'projected' | 'open' | 'partly_paid' | 'closed';
   identifier: string;
-  /** ⚠️ 05 v1.0.48 QB-14 (R2-27): the last printed check bill (total at the default class, when); null = none; absent = an older hub */
-  check_bill?: { total_minor: number; printed_at: number } | null;
 }
 
 /** 05 §6 header: a command or the bill query names its bill by one of these. */
@@ -234,6 +232,8 @@ export interface BillView {
   /** R-29: the "Reopened" chip while ≥ 1 and the bill is not CLOSED */
   reopen_count: number;
   check_printed_at: number | null;
+  /** ⚠️ 05 v1.0.50 S9: the last printed check bill (total at the default class, when); null = none; absent = an older hub */
+  check_bill?: { total_minor: number; printed_at: number } | null;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
   /** ⚠️ 05 v1.0.41 §6.1 (DB-12): a CLOSED bill's returns, oldest first; absent (an older hub) = none */
   returns?: BillViewReturn[];

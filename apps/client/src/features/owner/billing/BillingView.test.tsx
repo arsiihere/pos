@@ -129,14 +129,14 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing settings form', () => {
 
   it('[A-1 (6)] an edit changes only its field; the next save carries the new version', async () => {
     const calls = await render();
-    setValue(input('service_charge_bp.dine_in') as HTMLInputElement, '5');
+    setValue(input('service_charge_bp') as HTMLInputElement, '5');
     setValue(input('receipt.header_lines') as HTMLTextAreaElement, 'Welcome\nTo Arif');
     setValue(input('fiscal.environment') as HTMLSelectElement, 'production');
     await save();
     const [put] = writes(calls, 'PUT');
     const body = put?.body as typeof DOC & { expected_version: string };
     expect(body.expected_version).toBe('v1');
-    expect(body.service_charge_bp).toEqual({ dine_in: 500, takeaway: 0, parking: 0, delivery: 0 });
+    expect([body.service_charge_on, body.service_charge_bp]).toEqual([false, 500]); // ⚠️ 05 v1.0.50 S7: one switch + one rate
     expect(body.receipt.header_lines).toEqual(['Welcome', 'To Arif']);
     expect(body.fiscal.environment).toBe('production');
     expect(body.payment_modes).toEqual(DOC.payment_modes);
@@ -150,11 +150,11 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing settings form', () => {
 
   it('[A-1 (3)] a value outside the A-1 (3) bounds is refused before sending', async () => {
     const calls = await render();
-    setValue(input('service_charge_bp.dine_in') as HTMLInputElement, '31');
+    setValue(input('service_charge_bp') as HTMLInputElement, '31');
     setValue(input('receipt.header_lines') as HTMLTextAreaElement, '1\n2\n3\n4\n5\n6\n7');
     await save();
     expect(writes(calls, 'PUT')).toEqual([]);
-    expect(fieldOf('service_charge_bp.dine_in')?.classList.contains('pos-field--error')).toBe(true);
+    expect(fieldOf('service_charge_bp')?.classList.contains('pos-field--error')).toBe(true);
     expect(fieldOf('receipt.header_lines')?.classList.contains('pos-field--error')).toBe(true);
   });
 

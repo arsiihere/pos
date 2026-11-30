@@ -87,7 +87,7 @@ describe('[05 v1.0.43 DU-2] rail · To pay (DeskHome)', () => {
 });
 
 describe('[05 v1.0.43 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
-  it('opens T7: header, actions, lines, tax by method, one-tap service charge row', async () => {
+  it('opens T7: header, actions, lines, tax by method; ⚠️ 05 v1.0.50 S7: no one-tap service charge row (the setting is off: no row at all)', async () => {
     await desk();
     await open('T7');
     expect($('.dk-bh h1')!.textContent).toBe('Table 7');
@@ -96,27 +96,20 @@ describe('[05 v1.0.43 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
     expect($$('.dk-acts .tk-btn').map((b) => b.textContent)).toEqual(['Split S', 'Discount', 'Check bill', 'More']);
     expect($$('.dk-ln').length).toBe(6);
     expect($('.dk-lines__h')!.textContent).toContain('15 items');
-    expect($('.dk-svc__b')!.textContent).toBe('Add service charge 5%');
+    expect($('.dk-svc__b')).toBeNull();
+    expect($('[data-svc-row]')).toBeNull();
     expect($('.dk-tot')!.textContent).toContain('Sales tax · pick cash or card16% · 5%');
     expect($$('.dk-method').map((b) => b.querySelector('.money')!.textContent)).toEqual(['Rs 6,624', 'Rs 5,996', 'Rs 5,996']);
   });
 
-  it('service charge: one tap on, toast, one tap off (DeskServiceCharge, DB-6)', async () => {
-    await desk();
+  // ⚠️ 05 v1.0.50 S7 supersedes DB-6's one tap (DeskServiceCharge): the charge is the branch's setting
+  it('[05 v1.0.50 S7] the branch charge on T7: a plain row (no add / remove tap), the method totals include it', async () => {
+    const data = await desk();
+    data.setServiceOn('bill-seat-T7', true);
     await open('T7');
-    m.click($('.dk-svc__b'));
-    await flush(8);
-    expect($('.dk-svc.is-on')!.textContent).toContain('Service charge 5%');
-    expect($('.tk-toast')!.textContent).toContain('Service charge added to T7 · written in the money trail');
+    expect($('[data-svc-row]')!.textContent).toContain('Service charge 5%');
+    expect($('[data-svc-row] button')).toBeNull();
     expect($$('.dk-method')[0]!.querySelector('.money')!.textContent).toBe('Rs 6,955');
-    m.click($('.dk-svc.is-on .dk-svc__b'));
-    await flush(8);
-    // ⚠️ 05 v1.0.48 QB-11 (R2-20): T7's check bill is printed — the removal asks why first
-    m.click(m.button('Customer asked', $('[data-svc-reason]')!));
-    await flush(2);
-    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
-    await flush(8);
-    expect($('.dk-svc.is-on')).toBeNull();
   });
 });
 

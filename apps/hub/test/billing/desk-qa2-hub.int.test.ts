@@ -590,24 +590,27 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
 
 // ================================================================================================= QB-14
 
-describe('[05 v1.0.48 QB-14, R2-27] the scan read names the last printed check bill', () => {
-  it('[05 v1.0.48 QB-14, R2-27] "scan the old T12 code → banner": bill-by-code carries check_bill { total_minor, printed_at } of the last CheckBillPrinted; null before any; the same POSB code after the bill changed', async () => {
+// ⚠️ 05 v1.0.50 S9 supersedes QB-14's scan read (bill-by-code `check_bill`): removed; the bill view carries the last
+// printed check bill instead (the desk's "Print the new check bill").
+describe('[05 v1.0.50 S9, R2-27] the bill view names the last printed check bill; the scan read does not', () => {
+  it('[05 v1.0.50 S9] "the T12 bill changed after its check bill": the bill view\'s check_bill { total_minor, printed_at } is the print\'s; the total now differs; bill-by-code has no check_bill; null before any print', async () => {
     await start();
-    defaultPrinter(); // ⚠️ 05 v1.0.49 QC-5: check_bill reads the print rows — a print needs a printer (none = nothing printed)
+    defaultPrinter(); // a print needs a printer (none = nothing printed)
     const t = fourKarahi(VX.tables.T12);
-    const code = billCodeOf({ seating_id: t.seating_id });
-    const scan = () => read<{ bill_id: string | null; check_bill: { total_minor: number; printed_at: number } | null }>(c1, `/queries/bill-by-code?code=${encodeURIComponent(code)}`);
+    type V = { bill_id: string | null; check_bill: { total_minor: number; printed_at: number } | null; totals_default: { total_minor: number } };
+    const viewOf = (seating_id: string) => read<V>(c1, `/queries/bill?seating_id=${seating_id}`);
+    expect((await viewOf(t.seating_id)).check_bill).toBeNull();
     const printed = ok(await post(hub, c1, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: t.seating_id } }));
     const at = hub.clock.branchNow();
     const total = (printed.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor;
-    expect(await scan()).toMatchObject({ check_bill: { total_minor: total, printed_at: at } });
-    // the bill changes (a part of it paid is not a change of total; a new line is): the old code still opens it and the
-    // desk compares the printed total with the bill now
+    expect((await viewOf(t.seating_id)).check_bill).toEqual({ total_minor: total, printed_at: at });
     appendOrder(hub, { order_type: 'dine_in', seating_id: t.seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: `KQ2_more_${seatNo}`, item_id: FX.piece, quantity: 1 }] });
     hub.clock.advance(60_000);
-    expect((await scan()).check_bill).toEqual({ total_minor: total, printed_at: at });
-    const t2 = fourKarahi(VX.tables.T8);
-    expect((await read<{ check_bill: unknown }>(c1, `/queries/bill-by-code?code=${encodeURIComponent(billCodeOf({ seating_id: t2.seating_id }))}`)).check_bill).toBeNull();
+    const after = await viewOf(t.seating_id);
+    expect(after.check_bill).toEqual({ total_minor: total, printed_at: at });
+    expect(after.totals_default.total_minor).not.toBe(total);
+    const scan = await read<Record<string, unknown>>(c1, `/queries/bill-by-code?code=${encodeURIComponent(billCodeOf({ seating_id: t.seating_id }))}`);
+    expect('check_bill' in scan).toBe(false);
   });
 });
 
@@ -627,11 +630,12 @@ function defaultPrinter(): void {
   );
 }
 
+// ⚠️ 05 v1.0.50 S9: the last check bill is read from the bill view (the scan read no longer carries it)
 type CheckBillRead = { bill_id: string | null; state: string; check_bill: { total_minor: number; printed_at: number } | null };
-const scanOf = (seating_id: string) => read<CheckBillRead>(c1, `/queries/bill-by-code?code=${encodeURIComponent(billCodeOf({ seating_id }))}`);
+const scanOf = (seating_id: string) => read<CheckBillRead>(c1, `/queries/bill?seating_id=${seating_id}`);
 
 describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it printed', () => {
-  it('[05 v1.0.49 QC-5] tablet RequestBill auto-print → scan → check_bill = its total (the projected bill: its seating\'s print row; the bill_print_jobs row carries total_minor)', async () => {
+  it('[05 v1.0.49 QC-5; 05 v1.0.50 S9] tablet RequestBill auto-print → the bill view\'s check_bill = its total (the projected bill: its seating\'s print row; the bill_print_jobs row carries total_minor)', async () => {
     await start();
     defaultPrinter();
     const t = fourKarahi(VX.tables.T7);
@@ -644,7 +648,7 @@ describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it
       { bill_id: null, doc_kind: 'check', ref_id: t.seating_id, total_minor: view.totals_default.total_minor },
     ]);
     hub.clock.advance(60_000);
-    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: null, state: 'projected', check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
+    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: null, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
     // the bill opens later (a card started on it): the seating's print still names the check bill
     const bill_id = ok(await startCard(c1, { seating_id: t.seating_id }, 'm1')).result!['bill_id'] as string;
     expect(await scanOf(t.seating_id)).toMatchObject({ bill_id, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });

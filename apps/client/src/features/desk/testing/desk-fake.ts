@@ -103,6 +103,8 @@ export interface FBill {
   invoice: { invoice_id: string; invoice_ref: string } | null;
   opened_at: number;
   asked_at: number | null;
+  /** ⚠️ 05 v1.0.50 S9: the last printed check bill's total (undefined: the asked bill's first read takes the total then) */
+  check_total?: number | null;
 }
 
 function linesFor(s: Seed): FBill['lines'] {
@@ -150,6 +152,8 @@ export interface FixtureDesk extends DeskData {
   sent(): Array<{ type: string; payload: unknown }>;
   /** ⚠️ 05 v1.0.47 QA-23: set a bill's `card_on_machine` as the hub would after a StartCardPayment (a reload test) */
   setCardOnMachine(bill_id: string, m: { device_id?: string; device_name: string; by_staff_name: string | null; since: number } | null): void;
+  /** ⚠️ 05 v1.0.50 S7: the bill opened with the branch's service charge on (the hub's rule charge) */
+  setServiceOn(bill_id: string, on: boolean): void;
   /** ⚠️ 05 v1.0.50 S6: lines of a bill not sent to the kitchen yet (hub state only: no block; the closing request fires them) */
   setUnsent(bill_id: string, lines: Array<{ order_item_id: string; name: string; units: number }>): void;
   /** ⚠️ 05 v1.0.50 S6: the bill's lines still not sent (empty once its closing request fired them) */
@@ -282,6 +286,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       blocks,
       reopen_count: 0,
       check_printed_at: b.asked_at,
+      // ⚠️ 05 v1.0.50 S9: the last check bill print's total (an asked bill printed its check bill at its total then)
+      check_bill: (b.check_total ??= b.asked_at === null ? null : cash.total_minor) === null ? null : { total_minor: b.check_total!, printed_at: b.asked_at ?? now },
       buyer: { required: false, threshold_minor: null, waived: false },
       totals_by_mode: FIXTURE_MODES.map((m) => ({
         mode_id: m.mode_id,
@@ -378,6 +384,10 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       else unsent.set(bill_id, lines);
     },
     unsentOf: (bill_id) => [...(unsent.get(bill_id) ?? [])],
+    setServiceOn(bill_id, on) {
+      const b = [...bills.values()].find((x) => x.bill_id === bill_id);
+      if (b !== undefined) b.service_on = on;
+    },
     setCardOnMachine(bill_id, m) {
       if (m === null) cardOn.delete(bill_id);
       else cardOn.set(bill_id, m);
@@ -593,6 +603,9 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     },
     async printCheckBill(p) {
       log.push({ type: 'PrintCheckBill', payload: p });
+      // ⚠️ 05 v1.0.50 S9: the print records the bill's total now
+      const pb = find(p.bill_ref);
+      if (pb !== undefined) pb.check_total = viewOf(pb).totals_default.total_minor;
       return ok({ printed: true, job_id: 'job-check', printer_name: 'Counter printer' });
     },
     async printBillDocument() {

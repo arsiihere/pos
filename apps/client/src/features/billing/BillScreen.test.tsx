@@ -915,7 +915,7 @@ describe('[05 §8; E2E E-1] split, discount and service charge on the bill', () 
     expect(dlg(v)).toBe('Remove the discount');
   });
 
-  it('service charge: the row with Remove (remove-service-charge) → the sheet; removed → Add back', async () => {
+  it('[05 v1.0.50 S7] service charge: the row with Remove (remove-service-charge) → the sheet; removed → no Add back', async () => {
     const sc = (removed: boolean) => bill({ service_charge: { rate_bp: 500, removed } });
     let v = await show(setup({ grants: { 'remove-service-charge': grant('allowed') }, views: [sc(false)] }));
     expect(v.text()).toContain('Service charge 5 %');
@@ -925,7 +925,7 @@ describe('[05 §8; E2E E-1] split, discount and service charge on the bill', () 
     v.unmount();
     v = await show(setup({ grants: { 'remove-service-charge': grant('allowed') }, views: [sc(true)] }));
     expect(v.text()).toContain('Service charge removed');
-    expect(v.buttons().some((b) => b.textContent === 'Add back')).toBe(true);
+    expect(v.buttons().some((b) => b.textContent === 'Add back')).toBe(false);
   });
 
   it('a saved split plan or a sheet\'s answer reads the bill again', async () => {

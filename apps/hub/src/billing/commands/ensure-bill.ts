@@ -337,7 +337,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
  * cashier never adds or removes it (removing it from one bill is a manager request, RemoveServiceCharge). The projected
  * bill (bill view, open bills) reads the same rate. 0 statements.
  */
-export function openingScBp(billing: HubBilling, _order_type?: BillOrderType): number {
+export function openingScBp(billing: HubBilling): number {
   const sc = serviceChargeSetting(billing.settings);
   return sc.on ? sc.rate_bp : 0;
 }
@@ -389,7 +389,7 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
     rounding,
   });
   const events: EventDraft[] = [draftOf(BillOpened, { stream_type: 'bill', stream_id: bill_id, payload: opened, ...env })];
-  const rate_bp = openingScBp(billing, head.order_type); // ⚠️ 05 v1.0.50 S7: the branch's one setting, every bill
+  const rate_bp = openingScBp(billing); // ⚠️ 05 v1.0.50 S7: the branch's one setting, every bill
   if (rate_bp > 0) {
     const charge = ChargeAppliedPayload.parse({ bill_id, charge: 'service', rate_bp, source: 'rule', has_note: false, note_id: null });
     events.push(draftOf(ChargeApplied, { stream_type: 'bill', stream_id: bill_id, payload: charge, ...env }));

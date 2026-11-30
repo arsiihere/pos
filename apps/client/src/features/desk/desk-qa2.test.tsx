@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
-import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import { DeskScreen, reprintCheckDue, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 import type { FiscalStatusView } from '../billing/contracts';
@@ -502,32 +502,12 @@ describe('[05 v1.0.50 S6, R2-34] a dine-in / parking bill with items not sent to
   });
 });
 
-describe('[05 v1.0.48 QB-14, R2-27] the check bill on paper is out of date: the scan says so; the desk prompts a new one', () => {
-  it('scan the old T7 code (check bill Rs 3,086) → the bill opens with "Total changed since the check bill: Rs 3,086 → Rs 6,624"', async () => {
+// ⚠️ 05 v1.0.50 S9 supersedes QB-14's scan banner ("Total changed since the check bill" at scan time): removed. Kept: the
+// "Print the new check bill" prompt from the bill view's last check-bill total vs now; never on a paid bill or after a
+// split part (R3-23).
+describe('[05 v1.0.50 S9, R2-27, R3-23] the check bill on paper is out of date: the desk prompts a new one', () => {
+  it('[05 v1.0.50 S9] scanning the old T7 code opens the bill with no scan banner', async () => {
     const data = createFixtureDesk({ now: NOW });
-    const real = data.billByCode.bind(data);
-    data.billByCode = async (c) => {
-      const r = await real(c);
-      return r.ok ? { ok: true, data: { ...r.data, check_bill: { total_minor: 308_600, printed_at: NOW - 20 * 60_000 } } } : r;
-    };
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    const box = $('input[data-q]') as HTMLInputElement;
-    box.focus();
-    await typeInto(box, 'POSB:S' + 'bill-seat-T7'.slice(-8).toUpperCase());
-    act(() => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-    await flush(10);
-    expect($('.dk-bh h1')!.textContent).toBe('Table 7');
-    expect($('[data-check-changed]')!.textContent).toBe('Total changed since the check bill: Rs 3,086 → Rs 6,624');
-  });
-
-  it('the same total: no banner', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    const real = data.billByCode.bind(data);
-    data.billByCode = async (c) => {
-      const r = await real(c);
-      return r.ok ? { ok: true, data: { ...r.data, check_bill: { total_minor: 662_400, printed_at: NOW - 20 * 60_000 } } } : r;
-    };
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     const code = 'POSB:S' + 'bill-seat-T7'.slice(-8).toUpperCase();
@@ -536,6 +516,7 @@ describe('[05 v1.0.48 QB-14, R2-27] the check bill on paper is out of date: the 
     await flush(8);
     expect($('.dk-bh h1')!.textContent).toBe('Table 7');
     expect($('[data-check-changed]')).toBeNull();
+    expect($('[data-reprint-check]')).toBeNull();
   });
 
   it('approved void → prompt: the total changed after the check bill printed; "Print the new check bill" prints it', async () => {
@@ -553,6 +534,16 @@ describe('[05 v1.0.48 QB-14, R2-27] the check bill on paper is out of date: the 
     await flush(8);
     expect(data.sent().filter((x) => x.type === 'PrintCheckBill')).toEqual([{ type: 'PrintCheckBill', payload: { bill_ref: { bill_id: 'bill-seat-T7' } } }]);
     expect($('[data-reprint-check]')).toBeNull();
+  });
+
+  it('[05 v1.0.50 S9, R3-23] QA: paid T12 and a paid split part on T11 → no prompt, though their totals differ from the printed check bill; an open changed bill → due; reprinted → not', () => {
+    const at = { total_minor: 308_600, printed_at: NOW };
+    const open = { state: 'open' as const, splits: [{ state: 'open' as const }], check_bill: at, totals_default: { total_minor: 662_400 } };
+    expect(reprintCheckDue(open as never)).toBe(true);
+    expect(reprintCheckDue({ ...open, state: 'closed', splits: [{ state: 'closed' }] } as never)).toBe(false); // T12 paid
+    expect(reprintCheckDue({ ...open, state: 'partly_paid', splits: [{ state: 'closed' }, { state: 'open' }] } as never)).toBe(false); // T11 split part
+    expect(reprintCheckDue({ ...open, check_bill: { ...at, total_minor: 662_400 } } as never)).toBe(false); // reprinted
+    expect(reprintCheckDue({ ...open, check_bill: null } as never)).toBe(false); // never printed
   });
 });
 
@@ -642,34 +633,43 @@ describe('[05 v1.0.48 QB-11, R2-30] "Your requests waiting" always shows the num
   });
 });
 
-describe('[05 v1.0.48 QB-11, R2-20] removing the service charge after the check bill sends the reason the cashier picked', () => {
-  it('T7 (check bill printed): Remove asks why; "Service complaint" is what is sent — never a default "other"', async () => {
-    const data = await desk();
-    await open('T7');
-    m.click($('.dk-svc__b'));
-    await flush(8);
-    m.click($('.dk-svc.is-on .dk-svc__b'));
-    await flush(6);
-    const dlg = $('[data-svc-reason]')!;
-    expect([...dlg.querySelectorAll('.dk-reasons button')].map((b) => b.textContent)).toEqual(['Customer asked', 'Service complaint', 'Staff meal', 'Other']);
-    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload)).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, on: true }]);
-    m.click(m.button('Service complaint', dlg));
-    await flush(2);
-    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
-    await flush(8);
-    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload).at(-1)).toEqual({ bill_ref: { bill_id: 'bill-seat-T7' }, on: false, reason_code: 'service_complaint' });
-    expect($('[data-svc-reason]')).toBeNull();
-  });
+// ⚠️ 05 v1.0.50 S7 supersedes R2-20 (the one-tap removal and its after-print special case): removing the charge from one
+// bill is a manager request with the reason the cashier picked, before or after the check bill.
+describe('[05 v1.0.50 S7, R2-20] removing the service charge from one bill is a manager request (reason + note), before or after the check bill', () => {
+  for (const id of ['T7', 'T3']) {
+    it(`${id} (${id === 'T7' ? 'check bill printed' : 'still eating'}): More → Remove service charge (manager) asks why; "Service complaint" is sent as RemoveServiceCharge; a manager approves (toast); the charge stays meanwhile`, async () => {
+      const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+      data.setServiceOn(`bill-seat-${id}`, true);
+      m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+      await flush(8);
+      await open(id);
+      m.click(m.button('More', $('.dk-acts')!));
+      await flush(4);
+      m.click($('[data-svc-remove]')!);
+      await flush(4);
+      const dlg = $('[data-svc-reason]')!;
+      expect([...dlg.querySelectorAll('.dk-reasons button')].map((b) => b.textContent)).toEqual(['Customer asked', 'Service complaint', 'Staff meal', 'Other']);
+      expect(data.sent().filter((x) => x.type === 'RemoveServiceCharge')).toEqual([]);
+      m.click(m.button('Service complaint', dlg));
+      await flush(2);
+      m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
+      await flush(8);
+      expect(data.sent().filter((x) => x.type === 'RemoveServiceCharge').map((x) => x.payload)).toEqual([{ bill_ref: { bill_id: `bill-seat-${id}` }, reason_code: 'service_complaint' }]);
+      expect(data.sent().some((x) => x.type === 'SetServiceCharge')).toBe(false);
+      expect($('[data-svc-reason]')).toBeNull();
+      expect(document.body.textContent).toContain('A manager approves on their own phone');
+      expect($('[data-svc-row]')!.textContent).toContain('Service charge 5%');
+    });
+  }
 
-  it('before the check bill (T3 still eating) removing stays one tap, no reason asked', async () => {
-    const data = await desk();
-    await open('T3');
-    m.click($('.dk-svc__b'));
+  it('no charge on the bill (the setting off): More has no Remove service charge', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
-    m.click($('.dk-svc.is-on .dk-svc__b'));
-    await flush(8);
-    expect($('[data-svc-reason]')).toBeNull();
-    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload).at(-1)).toEqual({ bill_ref: { bill_id: 'bill-seat-T3' }, on: false });
+    await open('T7');
+    m.click(m.button('More', $('.dk-acts')!));
+    await flush(4);
+    expect($('[data-svc-remove]')).toBeNull();
   });
 });
 

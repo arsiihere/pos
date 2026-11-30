@@ -687,18 +687,15 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
 });
 
 describe('[05 v1.0.43 DU-6] More on a bill (CHANGES §1: service charge, customer screen, CNIC / NTN, undo a free item)', () => {
-  it('More lists the bill’s extra actions; service charge and the customer screen work from it', async () => {
+  // ⚠️ 05 v1.0.50 S7: no "Service charge on / off" — Remove service charge (manager) only when the bill carries one
+  it('[05 v1.0.50 S7] More lists the bill’s extra actions (no service charge on / off); the customer screen works from it', async () => {
     const fx = await desk();
     await open('T7');
     await tap('More', '.dk-acts');
-    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Service charge on / off', 'Show bill on customer screen', 'Customer CNIC / NTN', 'Undo a free item']);
+    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Show bill on customer screen', 'Customer CNIC / NTN', 'Undo a free item']);
     await tap('Show bill on customer screen', '.tk-dlg');
     expect(fx.lastScreen()).toBe('bill-seat-T7');
     expect($('.tk-dlg')).toBeNull();
-    await tap('More', '.dk-acts');
-    await tap('Service charge on / off', '.tk-dlg');
-    await flush(8);
-    expect($('.dk-svc.is-on')).not.toBeNull();
   });
 
   it('offline: the flows’ money actions are off (DU-27)', async () => {

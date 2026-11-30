@@ -308,7 +308,6 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `cd.open_scan` | Open {name} and scan | {name} کھولیں اور اسکین کریں |
 | `billing.desk.pra_not_needed` | PRA invoice: Not needed | PRA انوائس: ضرورت نہیں |
 | `billing.desk.pra_offline` | Hub offline · PRA status not known | ہب بند ہے · PRA کی صورتحال معلوم نہیں |
-| `billing.desk.check_changed` | Total changed since the check bill: {from} → {to} | چیک بل کے بعد کل رقم بدل گئی: {from} → {to} |
 | `billing.desk.check_reprint_p` | The total changed after the check bill was printed. | چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔ |
 | `billing.desk.check_reprint` | Print the new check bill | نیا چیک بل پرنٹ کریں |
 | `billing.desk.ctx_shift` | Shift since {t} · {drawer} drawer | شفٹ {t} سے · {drawer} دراز |

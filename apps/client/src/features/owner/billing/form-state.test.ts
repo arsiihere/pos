@@ -24,7 +24,9 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
 
   // ⚠️ 05 v1.0.50 S7 supersedes DB-6's dine-in default: one switch + one rate
   it('[05 v1.0.50 S7] one toggle + one rate: saved as service_charge_on + a number service_charge_bp; an old document (per-order-type + on_dine_in) loads as on at the dine-in rate and saves in the new shape (service_charge_default dropped)', () => {
-    const old = { ...doc, service_charge_bp: { dine_in: 1_000, takeaway: 700, parking: 0, delivery: 0 }, service_charge_default: 'on_dine_in' as const };
+    const { service_charge_on: _on, ...noSwitch } = doc;
+    void _on;
+    const old = { ...noSwitch, service_charge_bp: { dine_in: 1_000, takeaway: 700, parking: 0, delivery: 0 }, service_charge_default: 'on_dine_in' as const };
     const draft = toDraft(old);
     expect([draft.service_on, draft.service_rate]).toEqual([true, '10']);
     const saved = build(draft, old);
@@ -68,7 +70,8 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(referenceError({ field: 'fiscal.integration_status' })).toEqual({ field: 'fiscal.integration_status', path: 'fiscal.integration_status', key: 'integration_status' });
     expect(referenceError({ field: 'jurisdiction_id', reason: 'profile_missing' }).key).toBe('profile_missing');
     expect(referenceError({ field: 'fiscal.adapter_settings.PRA', reason: 'invalid' }).field).toBeNull();
-    expect(validationErrors({ issues: [{ path: 'service_charge_bp.dine_in' }, { path: 'nope' }] })).toEqual({ 'service_charge_bp.dine_in': 'service_range' });
+    // ⚠️ 05 v1.0.50 S7: one rate field — any service_charge_bp path lands on it
+    expect(validationErrors({ issues: [{ path: 'service_charge_bp' }, { path: 'nope' }] })).toEqual({ service_charge_bp: 'service_range' });
   });
 
   it('[01a v2.13 BD-1] a QR / wallet method: added as static_qr (digital, reference required) after the stored modes; its wallet and on / off edited; a blank name is refused', () => {

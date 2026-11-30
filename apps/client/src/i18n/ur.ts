@@ -2308,7 +2308,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'cd.open_scan': '{name} کھولیں اور اسکین کریں',
   'billing.desk.pra_not_needed': 'PRA انوائس: ضرورت نہیں',
   'billing.desk.pra_offline': 'ہب بند ہے · PRA کی صورتحال معلوم نہیں',
-  'billing.desk.check_changed': 'چیک بل کے بعد کل رقم بدل گئی: {from} → {to}',
   'billing.desk.check_reprint_p': 'چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔',
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',

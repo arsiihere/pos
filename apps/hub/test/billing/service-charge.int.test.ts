@@ -32,9 +32,9 @@ import { defineCommand } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
-import { seedDirectory, type TestHub } from '../helpers/test-hub';
+import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { answer, appendOrder, billingDirectory, dineInTwoRounds, FX, post, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import { answer, appendOrder, dineInTwoRounds, FX, post, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 let cashier: Who;
@@ -109,7 +109,6 @@ afterEach(async () => {
 const remove = (who: Who, payload: Record<string, unknown>, commandId?: string): Promise<Reply> =>
   post(hub, who, 'remove-service-charge', 'RemoveServiceCharge', payload, commandId);
 const removeCounted = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'test-remove-service-charge-counted', 'TestRemoveServiceChargeCounted', payload);
-const printCheck = (bill_id: string, who: Who = cashier) => post(hub, who, 'print-check-bill', 'PrintCheckBill', { bill_ref: { bill_id } });
 
 async function view(qs: Record<string, string>, who: Who = cashier): Promise<BillView> {
   const res = await hub.app.inject({
@@ -167,28 +166,6 @@ async function openOn(seating_id: string): Promise<string> {
   const r = await post(hub, cashier, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id } });
   expect(r.status, JSON.stringify(r.error)).toBe(200);
   return (await view({ seating_id })).bill_id!;
-}
-
-/** The Cashier role's take-payment grant replaced (test-only directories). */
-async function cashierTakePayment(grant: { grant_type: 'allowed' | 'requires_approval'; scope: 'branch' | 'own_tables' }): Promise<void> {
-  const dir = await billingDirectory({ directory_version: 2 });
-  await seedDirectory(hub, {
-    ...dir,
-    roles: dir.roles.map((role) =>
-      role.role_id !== 'R_CASH'
-        ? role
-        : {
-            ...role,
-            permissions: role.permissions.map((g) =>
-              g.permission !== 'take-payment'
-                ? g
-                : grant.grant_type === 'allowed'
-                  ? { ...g, grant_type: 'allowed' as const, approver_role_id: null, approver_role_ids: [], scope: grant.scope }
-                  : { ...g, grant_type: 'requires_approval' as const, approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR'], scope: grant.scope },
-            ),
-          },
-    ),
-  });
 }
 
 // literal PKR (exponent 2): Karahi 1,200.00 + two naans 30.00 each = 1,260.00; 10 % = 126.00; no tax; step Rs 1

@@ -4785,7 +4785,6 @@ export const en = {
   'cd.open_scan': 'Open {name} and scan',
   'billing.desk.pra_not_needed': 'PRA invoice: Not needed',
   'billing.desk.pra_offline': 'Hub offline · PRA status not known',
-  'billing.desk.check_changed': 'Total changed since the check bill: {from} → {to}',
   'billing.desk.check_reprint_p': 'The total changed after the check bill was printed.',
   'billing.desk.check_reprint': 'Print the new check bill',
   'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',

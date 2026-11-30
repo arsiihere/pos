@@ -10,7 +10,7 @@ import { BillCol, IdleCol } from './BillCol';
 import { OpenShiftCard, PayCard, PayCash, PayDone, PayMixed, PayPick, PayQr, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
+import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, walletModes } from './model';
 import type { CardMachine, DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
@@ -67,6 +67,15 @@ export interface DeskScreenProps {
   /** the QR image of a static-QR mode (05a / DB-1 `qr.url`) */
   qrImage?: (mode: PaymentModeRow) => ReactNode;
   tablet?: boolean;
+}
+
+/**
+ * ⚠️ 05 v1.0.50 S9: "Print the new check bill" is due when the bill changed after its last printed check bill (the bill
+ * view's `check_bill` total vs its total now), until reprinted; never on a paid bill or after a split part (R3-23).
+ */
+export function reprintCheckDue(b: Pick<DeskBill, 'state' | 'splits' | 'check_bill' | 'totals_default'>): boolean {
+  if (b.state === 'closed' || b.splits.some((x) => x.state === 'closed')) return false;
+  return b.check_bill != null && b.check_bill.total_minor !== b.totals_default.total_minor;
 }
 
 type Done = { method: DeskMethod; wallet?: string | null; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; fiscalNotNeeded?: boolean; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
@@ -160,10 +169,6 @@ export function DeskScreen(p: DeskScreenProps) {
   // the ref the bill was opened with (seating / key / bill): commands on a bill with no id yet send it as it came
   const [openRefState, setOpenRef] = useState<BillRef | null>(null);
   const [bill, setBill] = useState<DeskBill | null>(null);
-  // ⚠️ 05 v1.0.48 QB-14 (R2-27): a scanned check bill whose total is not the bill's now; the total changed after the
-  // check bill printed (an approved void / discount, a service charge change) — print the new one
-  const [checkChanged, setCheckChanged] = useState<{ from: number; to: number } | null>(null);
-  const [reprintCheck, setReprintCheck] = useState(false);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [method, setMethod] = useState<DeskMethod | null>(null);
   const [gave, setGave] = useState<number | null>(null);
@@ -393,8 +398,6 @@ export function DeskScreen(p: DeskScreenProps) {
     async (ref: BillRef, key: string): Promise<DeskBill | null> => {
       const r = await data.bill(ref);
       if (!r.ok) return null;
-      setCheckChanged(null);
-      setReprintCheck(false);
       setSelKey(key);
       setOpenRef(ref);
       setBill(r.data);
@@ -421,8 +424,6 @@ export function DeskScreen(p: DeskScreenProps) {
     if (bill === null) return;
     const r = await data.bill(refNow(bill));
     if (!r.ok) return;
-    // QB-14: the total moved after the check bill printed — the paper the table holds is out of date
-    if (r.data.check_printed_at !== null && r.data.state !== 'closed' && r.data.totals_default.total_minor !== bill.totals_default.total_minor) setReprintCheck(true);
     setBill(r.data);
   }, [bill, data, selKey, openRefState]);
   // a deep link opens its bill once per ref (the ref object may be new on every render)
@@ -514,6 +515,9 @@ export function DeskScreen(p: DeskScreenProps) {
           : null;
 
   const phase: DeskPhase = done !== null ? 'paid' : bill === null ? 'idle' : method === null ? 'bill' : method;
+  // ⚠️ 05 v1.0.50 S9: the bill changed after its last printed check bill (the bill view's check_bill total vs now) —
+  // "Print the new check bill" until reprinted; never on a paid bill or after a split part (R3-23)
+  const reprintCheck = bill !== null && paidRow === null && reprintCheckDue(bill);
   // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): the open bill is on another device's card machine — Paid is blocked, the panel says whose
   const heldBy = bill?.card_on_machine != null && !isMine(bill.card_on_machine) ? bill.card_on_machine : null;
   const heldText = heldBy === null ? null : lockText({ device_name: heldBy.device_name, since: heldBy.since });
@@ -1327,10 +1331,8 @@ export function DeskScreen(p: DeskScreenProps) {
           if (!r.ok) return;
           setScanFlash(r.data.identifier);
           setTimeout(() => setScanFlash(null), 2000);
-          const b = await openBill(r.data.bill_ref, Object.values(r.data.bill_ref)[0] as string);
-          // QB-14: the scanned check bill's total is not the bill's now
-          const cb = r.data.check_bill;
-          if (b !== null && cb != null && b.state !== 'closed' && cb.total_minor !== b.totals_default.total_minor) setCheckChanged({ from: cb.total_minor, to: b.totals_default.total_minor });
+          // ⚠️ 05 v1.0.50 S9: the scan opens the bill only (no scan-time "total changed" comparison)
+          await openBill(r.data.bill_ref, Object.values(r.data.bill_ref)[0] as string);
         });
         return;
       case 'search_move':
@@ -1707,18 +1709,10 @@ export function DeskScreen(p: DeskScreenProps) {
         methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : paidRow !== null ? (openSplit(bill) ?? bill.splits[0])!.totals[paidMethod === 'cash' ? 'cash' : 'digital'].total_minor : null}
         rates={rates}
         left={leftList}
-        {...((checkChanged !== null || reprintCheck) && done === null
+        {...(reprintCheck && done === null
           ? {
               extraTop: (
                 <>
-                  {checkChanged !== null && (
-                    <div className="tk-banner tk-banner--warn dk-x-r14">
-                      <Ico n="warn" />
-                      <span data-check-changed>
-                        <TText k="billing.desk.check_changed" v={{ from: <Rs m={checkChanged.from} />, to: <Rs m={checkChanged.to} /> }} />
-                      </span>
-                    </div>
-                  )}
                   {reprintCheck && (
                     <div className="tk-banner tk-banner--warn dk-x-r14" data-reprint-check>
                       <Ico n="print" />
@@ -1729,9 +1723,7 @@ export function DeskScreen(p: DeskScreenProps) {
                         {...off(offline)}
                         onClick={() => {
                           if (offline) return;
-                          setReprintCheck(false);
-                          setCheckChanged(null);
-                          void data.printCheckBill({ bill_ref: refNow(bill) });
+                          void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
                         }}
                       >
                         {t('billing.desk.check_reprint')}
@@ -1787,8 +1779,6 @@ export function DeskScreen(p: DeskScreenProps) {
         }
         onAct={(a) => {
           if (a === 'check') {
-            setReprintCheck(false);
-            setCheckChanged(null);
             void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
           }
           else actOn(a);
