@@ -3,7 +3,7 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, dt } from '../i18n';
-import { clockText } from '../format';
+import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
 import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
 import { plateOf } from '../Rail';
@@ -72,7 +72,8 @@ export function TodaySoFar(p: ReportProps) {
           </div>
           <div className="dk-kpi">
             <small>{dt('today.avg')}</small>
-            <Money m={v.average_minor} />
+            {/* ⚠️ 05 v1.0.48 QB-11 (R2-17): whole rupees, never paisa */}
+            <Money m={minorOf(majorOf(v.average_minor))} />
           </div>
           <div className="dk-kpi">
             <small>{dt('today.open')}</small>
@@ -197,6 +198,13 @@ export function TodaySoFar(p: ReportProps) {
               </small>
               <Money m={v.petty.value_minor} />
             </div>
+            {/* ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's approved staff advances, under petty cash */}
+            {v.advances.value_minor > 0 && (
+              <div className="dk-kv">
+                {t('desk.today.advances')}
+                <Money m={v.advances.value_minor} />
+              </div>
+            )}
           </div>
           <div className="dk-card">
             <h2>

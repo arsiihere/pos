@@ -57,15 +57,37 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
   it('filters by kind: the frame order; Flags keeps the flagged rows; Service charge its rows', async () => {
     await trail();
     expect($$('.dk-filters button').map((b) => b.textContent)).toEqual([
-      'All', 'Flags', 'Discount', 'Free item', 'Void', 'Reopen', 'Returns', 'Payment removed', 'Service charge off', 'Advances', 'Cash difference', 'Drawer opened',
-    ]);
+      'All', 'Flags', 'Discount', 'Free item', 'Void', 'Reopen', 'Returns', 'Payment removed', 'Service charge', 'Advances', 'Cash difference', 'Drawer opened',
+    ]); // ⚠️ 05 v1.0.48 QB-10: the filter holds the on AND off rows ("Service charge", was "Service charge off")
     expect($('.dk-filters .is-sel')!.textContent).toBe('All');
     m.click(m.button('Flags'));
     expect($$('.dk-tbl tbody tr').map((r) => r.querySelector('td')!.textContent)).toEqual(['2:09 PM', '1:48 PM', '12:20 PM']);
-    m.click(m.button('Service charge off'));
+    m.click(m.button('Service charge'));
     expect($$('.dk-tbl tbody tr').map((r) => cells(r)[2])).toEqual(['T14 · +5%']);
     m.click(m.button('Discount'));
     expect($$('.dk-tbl tbody tr')).toHaveLength(2);
+  });
+
+  it('[05 v1.0.48 QB-10, R2-13 R2-20; QB-1] "Service charge on" and "Service charge off" each one row (the Service charge filter keeps both); the device column is the row’s device; a stray card charge its own row', async () => {
+    const row = (over: Partial<TrailRow>): TrailRow => ({ id: 'X', at: NOW, kind: 'service', bill_id: 'B-12', bill: 'T12', amount_minor: 50_500, reason: '', asked: { name: 'Sana', device: 'Counter 1' }, approved: null, ...over });
+    data.moneyTrail = async () => ({
+      ok: true,
+      data: [
+        row({ id: 'ON2', on: true }),
+        row({ id: 'OFF', on: false, reason: 'billing.sc.reason.service_complaint', approved: { name: 'Imran', device: null } }),
+        row({ id: 'ON1', on: true }),
+        row({ id: 'ST', kind: 'stray_card', bill: 'Token 8', amount_minor: 168_000 }),
+      ],
+    });
+    await trail();
+    expect($$('.dk-tbl tbody tr').map((r) => cells(r).slice(1))).toEqual([
+      ['Service charge on', 'T12', 'Rs 505', '', 'SanaCounter 1', 'no approval needed'],
+      ['Service charge off', 'T12', 'Rs 505', 'Service complaint', 'SanaCounter 1', 'Imran'],
+      ['Service charge on', 'T12', 'Rs 505', '', 'SanaCounter 1', 'no approval needed'],
+      ['Card charged on a paid bill', 'Token 8', 'Rs 1,680', '', 'SanaCounter 1', 'no approval needed'],
+    ]);
+    m.click(m.button('Service charge'));
+    expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['Service charge on', 'Service charge off', 'Service charge on']);
   });
 
   it('[05 v1.0.47 QA-6, QA-12, QA-29; F33 F17 F18] Not received rows; the device column; the QA reason codes read as labels; the Payment removed filter keeps Not received', async () => {
