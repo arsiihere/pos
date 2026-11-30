@@ -6,7 +6,7 @@
 #                                     reset to the baseline, start everything, seed the scenario, print the QA sheet
 #   qa-local/qa.sh reset              = fresh
 #   qa-local/qa.sh stop               stop hub, cloud, forwarder, slip printer
-#   qa-local/qa.sh status | sheet | logs
+#   qa-local/qa.sh status | sheet | logs | smoke | prompt   (smoke: PINs, devices, desk lists, a reprint slip; prompt: writes + prints CHROME-QA-PROMPT.md)
 #   qa-local/qa.sh drawer-limit 20000 | 100000
 #
 # Ports: cloud 4300, hub 3300, devices 3301-3306, control 3399, printers 9301 / 9302. Postgres: the pos-pg-test container
@@ -184,6 +184,8 @@ case "${1:-}" in
   stop) stop_all; echo "stopped (Postgres keeps running)" ;;
   status) cmd_status ;;
   sheet) tsx_ "$QA/src/sheet.ts" ;;
+  smoke) tsx_ "$QA/src/smoke.ts" ;;
+  prompt) tsx_ "$QA/src/prompt.ts" >/dev/null && cat "$QA/CHROME-QA-PROMPT.md" ;;
   logs) tail -n 40 "$LOGS"/*.log ;;
   drawer-limit) tsx_ "$QA/src/setup.ts" drawer-limit "${2:?Rs amount, e.g. 20000}" ;;
   *) sed -n '2,13p' "$0"; exit 1 ;;

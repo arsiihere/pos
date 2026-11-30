@@ -1,0 +1,158 @@
+/// <reference types="node" />
+import { existsSync, readdirSync } from "node:fs";
+import { Staff, type HubCtx } from "./api";
+import {
+  OWNER,
+  PEOPLE,
+  PORTS,
+  SLIPS,
+  pinOf,
+  readJson,
+  SCENARIO_FILE,
+  setupState,
+  sleep,
+} from "./env";
+import { hubSqlite } from "./hubdb";
+
+// QA-only smoke check (`qa.sh smoke`, after `rush`): every person signs in with their PIN on their own device, a listed
+// device refuses someone not on its list, the desk lists hold the scenario's bills, no running-late alert sits on a
+// paid bill, and a reprint lands as a slip file. Reads only; the one write is the reprint (a real PrintBillDocument).
+
+const st = setupState();
+const ctx: HubCtx = {
+  base: `http://127.0.0.1:${PORTS.hub}`,
+  tenant_id: st.tenant_id,
+  branch_id: st.branch_id,
+};
+const dev = (key: string) => ({
+  token: st.devices[key]!.token,
+  device_id: st.devices[key]!.device_id,
+});
+const staff = (name: string, device: string) =>
+  new Staff(ctx, name, st.staff[name]!, pinOf(name), dev(device));
+let bad = 0;
+const check = (ok: boolean, what: string) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+  if (!ok) bad += 1;
+};
+
+const HOME: Record<string, string> = {
+  Arsalan: "counter2",
+  Imran: "imranPhone",
+  Nadia: "counter2",
+  Sana: "counter1",
+  Ali: "counter2",
+  Zain: "counter2",
+  Bilal: "tablet1",
+  Owais: "tablet2",
+};
+
+async function main(): Promise<void> {
+  for (const name of [OWNER.name, ...PEOPLE.map((p) => p.name)]) {
+    const s = staff(name, HOME[name]!);
+    const r = await s.signIn().then(
+      () => true,
+      (e: Error) => (console.log(`     ${e.message}`), false),
+    );
+    check(r, `${name} signs in with the PIN on ${HOME[name]}`);
+    if (r) await s.logout();
+  }
+  for (const [name, device] of [
+    ["Sana", "counter2"],
+    ["Bilal", "imranPhone"],
+  ] as const) {
+    const r = await staff(name, device)
+      .signIn()
+      .then(
+        () => true,
+        () => false,
+      );
+    check(!r, `${name} is refused on ${device} (a listed device)`);
+  }
+  for (const name of ["Bilal", "Ali"]) {
+    const r = await staff(name, "counter1")
+      .signIn()
+      .then(
+        async (s) => (await s.logout(), true),
+        () => false,
+      );
+    check(r, `${name} signs in on Counter 1 (shared kiosk)`);
+  }
+
+  const sana = await staff("Sana", "counter1").signIn();
+  const open = await sana.query<unknown>("open-bills");
+  const today = await sana.query<unknown>("bills-today");
+  const count = (x: unknown): number =>
+    Array.isArray(x)
+      ? x.length
+      : (Object.values(x as object).find(Array.isArray)?.length ?? 0);
+  check(count(open) > 0, `To pay has bills (${count(open)})`);
+  check(count(today) > 0, `Paid today has bills (${count(today)})`);
+
+  const imran = await staff("Imran", "imranPhone").signIn();
+  const verify = await imran.query<unknown>("to-verify");
+  check(count(verify) === 3, `To verify has 3 (${count(verify)})`);
+  const asks = await imran.query<unknown>("requests-to-answer");
+  check(
+    count(asks) >= 2,
+    `Imran's phone has the void + discount to answer (${count(asks)})`,
+  );
+  await imran.logout();
+
+  // no running-late alert on a paid bill: open late alerts whose table / key belongs to a closed bill
+  const db = hubSqlite();
+  try {
+    const cols = (
+      db.prepare(`PRAGMA table_info(alerts)`).all() as Array<{ name: string }>
+    ).map((c) => c.name);
+    const late = db
+      .prepare(
+        `SELECT * FROM alerts WHERE kind LIKE '%late%'${cols.includes("closed_at") ? " AND closed_at IS NULL" : ""}`,
+      )
+      .all() as Array<Record<string, unknown>>;
+    const paid = readJson<{
+      bills: Array<{ label: string; state: string; order_ids: string[] }>;
+    }>(SCENARIO_FILE).bills.filter((b) => b.state.startsWith("paid"));
+    const paidIds = new Set(paid.flatMap((b) => b.order_ids));
+    const onPaid = late.filter((a) =>
+      [...paidIds].some((id) => JSON.stringify(a).includes(id)),
+    );
+    check(
+      onPaid.length === 0,
+      `no running-late alert on a paid bill (${late.length} late alerts open, ${onPaid.length} on paid bills)`,
+    );
+  } finally {
+    db.close();
+  }
+
+  // a reprint lands as a slip file (T1's receipt; prints on the USB printer when one is set up)
+  const before = new Set(existsSync(SLIPS) ? readdirSync(SLIPS) : []);
+  const t1 = readJson<{
+    bills: Array<{ label: string; ref: Record<string, string> }>;
+  }>(SCENARIO_FILE).bills.find((b) => b.label === "T1")!;
+  const [k, v] = Object.entries(t1.ref)[0]!;
+  const bill = await sana.query<{
+    bill_id: string;
+    splits: Array<{ invoice: { invoice_id: string } | null }>;
+  }>(`bill?${k}=${encodeURIComponent(v)}`);
+  await sana.ok("PrintBillDocument", {
+    doc: "receipt",
+    ref_id: bill.splits[0]!.invoice!.invoice_id,
+  });
+  let added: string[] = [];
+  for (let t = 0; t < 20 && added.length === 0; t += 1) {
+    await sleep(500);
+    added = readdirSync(SLIPS).filter((f) => !before.has(f));
+  }
+  check(
+    added.length > 0,
+    `a reprint writes a slip file (${added.join(", ") || "none"})`,
+  );
+  await sana.logout();
+  console.log(bad === 0 ? "smoke: all ok" : `smoke: ${bad} failed`);
+  process.exit(bad === 0 ? 0 : 1);
+}
+main().catch((e: unknown) => {
+  console.error(e instanceof Error ? e.message : e);
+  process.exit(1);
+});

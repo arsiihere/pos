@@ -90,13 +90,15 @@ http
       res.writeHead(302, { location: '/' });
       return void res.end();
     }
+    // the links use the host this page was opened on (localhost stays localhost, the LAN address stays the LAN address)
+    const host = /^[A-Za-z0-9.-]+/.exec(req.headers.host ?? '')?.[0] ?? st.lan_ip;
     const rows = DEVICES.map((d) => {
-      const o = deviceOrigin(st.lan_ip, d);
+      const o = deviceOrigin(host, d);
       const off = offline.has(d.port);
       return `<tr><td>${d.name}</td><td><a href="${o}/qa/device">${o}/qa/device</a></td><td>${off ? '<b style="color:#b00">OFFLINE</b>' : 'online'}</td><td><a href="/${off ? 'online' : 'offline'}/${d.port}">${off ? 'bring online' : 'cut network'}</a></td></tr>`;
     }).join('');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><meta charset="utf-8"><title>QA devices</title><body style="font:16px system-ui;padding:24px"><h2>QA devices (demo)</h2><table cellpadding="6">${rows}</table>
-<p>Customer display: open <code>${deviceOrigin(st.lan_ip, DEVICES[0]!)}/staff/#/customer-display</code> in a second window of the Counter 1 origin.</p>`);
+<p>Customer display: open <code>${deviceOrigin(host, DEVICES[0]!)}/staff/#/customer-display</code> in a second window of the Counter 1 origin.</p>`);
   })
   .listen(PORTS.control, '0.0.0.0', () => console.log(`control: http://${st.lan_ip}:${PORTS.control}/`));

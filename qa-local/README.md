@@ -18,7 +18,9 @@ request, each sent by the person who would do it, signed in with their PIN on th
 | `qa-local/qa.sh dayclose` | `rush`, then the void and the discount approved (Imran), the wallet payments verified, every bill paid, the Counter 1 card machine settled and the Counter 2 machine left unsettled. Left for you: Sana counts and closes her shift, then a manager closes the day. |
 | `qa-local/qa.sh reset` | Same as `fresh`. |
 | `qa-local/qa.sh stop` | Stops the cloud, hub, forwarder and printers. Postgres keeps running. |
-| `qa-local/qa.sh status` · `sheet` · `logs` | What's running · this sheet with live values · the last log lines. |
+| `qa-local/qa.sh status` · `sheet` · `logs` | What's running · this sheet with live values (bill numbers and Rs amounts) · the last log lines. `sheet localhost` prints it on localhost URLs. |
+| `qa-local/qa.sh smoke` | After `rush`: every PIN signs in on its own device, listed devices refuse others, To pay / Paid today / To verify (3) are filled, no running-late alert on a paid bill, a reprint lands as a slip file. |
+| `qa-local/qa.sh prompt` | Writes and prints `qa-local/CHROME-QA-PROMPT.md`: the paste-ready Claude in Chrome QA prompt with this sheet on localhost URLs. |
 | `qa-local/qa.sh drawer-limit 20000` | The second drawer-limit preset, so the cash-drop prompt is easy to hit. `drawer-limit 100000` puts it back. The hub picks it up within about a minute. |
 
 Every scenario resets first, and the reset keeps device pairings: an open device tab just reconnects. A scenario
@@ -40,7 +42,7 @@ pre-paired token in that origin, then opens the app. After that, the plain `/sta
 | Kitchen screen | `http://<LAN_IP>:3306/qa/device` | KDS of the Karahi station |
 | Owner app | `http://<LAN_IP>:4300/owner/` | `owner@qa-desi.test` / `qa-desi-demo-1` |
 | Hub admin | `http://<LAN_IP>:3302/admin` | on Counter 2 (listed): Arsalan or Nadia |
-| Control page | `http://<LAN_IP>:3399/` | cuts / restores one device's network (offline tests, no DevTools) |
+| Control page | `http://<LAN_IP>:3399/` | cuts / restores one device's network (offline tests, no DevTools); its links use the address you opened it on |
 
 The hub itself is on `:3300` and the cloud on `:4300`. If the phone can't reach the laptop: `sudo ufw allow 3300:3399/tcp`
 (a system change: do it yourself), or the Wi-Fi isolates its clients (use a phone hotspot, then `qa.sh setup`).
@@ -80,7 +82,7 @@ and Counter print). They decode the printer's ESC/POS bytes, so the file holds e
 ## Settings (owner app → Billing)
 
 - Tax by payment mode: **Cash 16%**, **Card / Easypaisa / JazzCash / Bank-Raast 5%**. Prices exclude tax (PK).
-- Rounding: **cash only, to the nearest Rs 1**. Card and wallet totals keep their paisa.
+- Rounding: **cash to the nearest Rs 1** (the setting). Since desk QA round 1 (F2) card and wallet totals are whole rupees too.
 - Wallets are static QR with an uploaded image each: "QA EASYPAISA" (green), "QA JAZZCASH" (red), "QA RAAST" (blue).
 - Card machines: **Counter 1 machine**, **Counter 2 machine**.
 - Service charge **5% on dine-in, off by default** (switch it on per bill).
@@ -96,14 +98,14 @@ Karahi Half 1,450 / Full 2,700 · Mutton Karahi Half 2,400 / Full 4,600 · Seekh
 Daal Mash 450 · Naan 40 · Roghni Naan 80 · Raita 120 · Salad 150 · Lassi 250 · Soft drink 150 · Chai 110 · Kheer 250.
 
 Rounding checks:
-- **Soft drink Rs 150** by card or wallet is 157.50, so a 5% total lands on **.50**.
+- **Soft drink Rs 150** by card or wallet is 157.50 before rounding (5% lands on **.50**): the screen must show **158**.
 - **Chai Rs 110** in cash is 127.60, which rounds to **128**.
 - A 16% total can never end in .50 with whole-rupee prices.
 
 Floor: Main Hall T1–T7 · Upper Hall T8–T14 · Family Hall Family 1, Family 2. Takeaway gets tokens. Parking orders are
 keyed by **car plate**: the product has no parking-spot entity.
 
-## Demo bills after `rush` (bill numbers are in the live sheet)
+## Demo bills after `rush` (bill numbers and Rs amounts are in the live sheet)
 
 | Bill | State |
 |---|---|
