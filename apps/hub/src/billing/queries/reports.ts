@@ -222,7 +222,7 @@ const Z_PRINT = `
    LEFT JOIN printers p ON p.printer_id = pj.printer_id
   WHERE b.bill_id IS NULL AND b.doc_kind = 'report' AND b.ref_id = z.business_date AND b.created_at >= z.issued_at
     AND NOT EXISTS (SELECT 1 FROM z_reports l WHERE l.business_date = z.business_date AND l.z_no > z.z_no AND l.issued_at <= b.created_at)
-    AND (pj.job_id IS NULL OR json_extract(pj.payload, '$.kind_label') = 'Z report')
+    AND (pj.job_id IS NULL OR json_extract(pj.payload, '$.kind_label') IN ('Day report', 'Z report'))
   ORDER BY b.created_at DESC, b.job_id DESC LIMIT 1)`;
 const Z_LIST = `
 SELECT z.business_date, z.z_no, z.issued_at, z.report_json,

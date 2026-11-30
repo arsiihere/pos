@@ -807,7 +807,8 @@ export function buildReportDoc(
   const section = (title: string): DocBlock[] => [{ rule: true }, { text: title, bold: true }];
   const s = report.sales;
   const blocks: DocBlock[] = [
-    center(report.kind === 'z' ? `Z REPORT #${report.z_no ?? ''}` : 'X REPORT (DAY NOT CLOSED)', true),
+    // ⚠️ 05 v1.0.50 R3-Q5 (R3-11, F45): no "Z" / "X" on a slip — the day report number and "Today so far"
+    center(report.kind === 'z' ? `DAY REPORT NO. ${report.z_no ?? ''}` : 'TODAY SO FAR (DAY NOT CLOSED)', true),
     center(`${report.business_date} ${report.currency_code}`),
     center(dateTime(report.issued_at, ctx.utc_offset_ms)),
     ...section('SALES'),

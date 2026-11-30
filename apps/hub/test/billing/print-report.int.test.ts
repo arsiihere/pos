@@ -199,10 +199,10 @@ describe('[05 §6.22, R-87] PrintReport x_report — the open day\'s X', () => {
     expect(one.result).toEqual({ printed: true, job_id: expect.any(String), printer_name: 'Office' });
     const j1 = one.result!['job_id'] as string;
     expect(jobRow(j1).printer_id).toBe('PR_REP');
-    expect(JSON.parse(jobRow(j1).payload)).toMatchObject({ kind_label: 'X report' });
+    expect(JSON.parse(jobRow(j1).payload)).toMatchObject({ kind_label: 'Today so far' }); // ⚠️ 05 v1.0.50 R3-Q5: was 'X report'
     expect(billJob(j1)).toEqual({ job_id: j1, bill_id: null, doc_kind: 'report', ref_id: today().business_date });
     const t1 = jobText(j1);
-    expect(t1).toContain('X REPORT (DAY NOT CLOSED)');
+    expect(t1).toContain('TODAY SO FAR (DAY NOT CLOSED)'); // ⚠️ 05 v1.0.50 R3-Q5: was 'X REPORT (DAY NOT CLOSED)'
     expect(t1).toContain('Cashier'); // the taker's name from staff_names, at render (H16-5)
     expect(t1).toContain('1,000.00');
     // R-87: loadReportInput (7) + names (1) + billPrinterFor (1) + printer row (1) + printDocument (2) + bill_print_jobs (1)
@@ -301,9 +301,9 @@ describe('[05 §6.22, R-85 (1), R-87] PrintReport z_report — the stored Z', ()
     expect(j1).not.toBe(`${z1}:z`);
     expect(billJob(`${z1}:z`)).toBeDefined(); // the fold's own job of the close stays
     expect(billJob(j1)).toEqual({ job_id: j1, bill_id: null, doc_kind: 'report', ref_id: day1 });
-    expect(JSON.parse(jobRow(j1).payload)).toMatchObject({ kind_label: 'Z report' });
+    expect(JSON.parse(jobRow(j1).payload)).toMatchObject({ kind_label: 'Day report' }); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z report'
     const t1 = jobText(j1);
-    expect(t1).toContain('Z REPORT #1');
+    expect(t1).toContain('DAY REPORT NO. 1'); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z REPORT #1'
     expect(t1).toContain('Cashier');
     // the stored Z (1) + names (1) + billPrinterFor (1) + printer row (1) + printDocument (2) + bill_print_jobs (1)
     expect(handled.count).toBe(7);
@@ -312,7 +312,7 @@ describe('[05 §6.22, R-85 (1), R-87] PrintReport z_report — the stored Z', ()
     expect(forty.status, JSON.stringify(forty.error)).toBe(200);
     const j2 = forty.result!['job_id'] as string;
     expect(j2).not.toBe(`${z2}:z`);
-    expect(jobText(j2)).toContain('Z REPORT #2');
+    expect(jobText(j2)).toContain('DAY REPORT NO. 2'); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z REPORT #2'
     expect(jobText(j2)).toContain('40,000.00');
     expect(handled.count).toBe(7);
 
@@ -342,7 +342,7 @@ describe('[05 §6.22, R-85 (1), R-87] PrintReport z_report — the stored Z', ()
     const byDate = await print(manager, { doc: 'z_report', ref_id: day1 });
     expect(byDate.status, JSON.stringify(byDate.error)).toBe(200);
     const z2Job = byDate.result!['job_id'] as string;
-    expect(jobText(z2Job)).toContain('Z REPORT #2');
+    expect(jobText(z2Job)).toContain('DAY REPORT NO. 2'); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z REPORT #2'
     // R-85 (1): Z #2 is session b's only (one Rs 1,000 sale), and the job prints exactly the stored Z #2 — a rebuild
     // over the whole date (two sales, Rs 2,000) at the same statement cost fails here
     const stored = db().prepare('SELECT issued_at, report_json FROM z_reports WHERE z_no = 2').get() as { issued_at: number; report_json: string };
@@ -355,7 +355,7 @@ describe('[05 §6.22, R-85 (1), R-87] PrintReport z_report — the stored Z', ()
     const latest = await print(manager, { doc: 'z_report' });
     expect(latest.status, JSON.stringify(latest.error)).toBe(200);
     const job = latest.result!['job_id'] as string;
-    expect(jobText(job)).toContain('Z REPORT #3');
+    expect(jobText(job)).toContain('DAY REPORT NO. 3'); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z REPORT #3'
     expect((billJob(job) as { ref_id: string }).ref_id).not.toBe(day1);
     expect(handled.count).toBe(7);
   });
