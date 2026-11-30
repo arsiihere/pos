@@ -177,6 +177,19 @@ describe('[05 v1.0.48 QB-1, R2-1 R2-3 R2-12] one bill, one card machine — the 
     expect(adds(data)).toEqual([]);
   });
 
+  // lane-e2e 1335cb42 (tablet-landscape, 05-desk-ui DU-10): the device "Tablet e2e" whose drawer reads another name
+  // was told its own card start was another counter's — the holder is the lock's device_id, never its name
+  it('this device’s own lock (same device_id, a device name unlike the drawer’s) is its own, never another counter’s', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.setCardOnMachine('bill-seat-T7', { device_id: 'dev-me', device_name: 'Tablet e2e', by_staff_name: 'Sana', since: NOW - 60_000 });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" deviceId="dev-me" />);
+    await flush(10);
+    await open('T7');
+    // this device's own card (QA-23, F13: after a reload it asks whether the card was charged) — never "another counter"
+    expect($('[data-charged]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('This bill is on');
+  });
+
   it('a 409 CARD_ON_MACHINE (the lock came after the bill was read) says the same and blocks Paid', async () => {
     const data = createFixtureDesk({ now: NOW });
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);

@@ -137,6 +137,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         // ⚠️ 05 v1.0.47 QA-9 (F9): the device's name is not on the client (02b-TK build-shots PersonMenu note) — the desk
         // takes it from the hub's shift read, never a made-up "Counter 1"
         drawerName={null}
+        // ⚠️ 05 v1.0.48 QB-1: a card lock is this device's by its id (the pairing's), never by name
+        deviceId={shell.device.id}
         rush={rush}
         openRef={openRef ?? null}
         subscribeLive={subscribe}

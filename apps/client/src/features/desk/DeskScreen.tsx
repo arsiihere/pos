@@ -49,6 +49,9 @@ export interface DeskScreenProps {
   /** the device's drawer name ("Counter 1"); ⚠️ 05 v1.0.47 QA-9: null = not known on the client (the hub's shift read
    *  names it: the shift view's `drawer_name`, the 404's `device_name`) */
   drawerName: string | null;
+  /** ⚠️ 05 v1.0.48 QB-1: this device's id (the pairing's); a card lock is this device's when its `device_id` is this —
+   *  never by name (a device's drawer can read another name). null / absent = not known: the name decides */
+  deviceId?: string | null;
   /** the shell's Rush (05a / 02b-TK rush slot) */
   rush?: boolean;
   /** `#/bill?…` opens the desk with this bill picked (01d deep links) */
@@ -244,6 +247,10 @@ export function DeskScreen(p: DeskScreenProps) {
   const deviceName = (shift !== null && shift !== 'none' ? shift.drawer_name : noShift.device_name) ?? p.drawerName;
   const deviceRef = useRef(deviceName);
   deviceRef.current = deviceName;
+  // ⚠️ 05 v1.0.48 QB-1: the hub's holder is the lock's device_id ("the holding device passes")
+  const ownIdRef = useRef(p.deviceId ?? null);
+  ownIdRef.current = p.deviceId ?? null;
+  const isMine = (c: { device_id?: string; device_name: string | null }): boolean => (ownIdRef.current !== null && c.device_id !== undefined ? c.device_id === ownIdRef.current : c.device_name === deviceRef.current);
 
   // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): "This bill is on Counter 2's card machine since 2:02 PM" — from the bill's lock or a
   // 409 CARD_ON_MACHINE's details
@@ -338,7 +345,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (lane === null || read !== 'ok') return;
     const r = rows.find((x) => rowKey(x) === lane.key);
     const c = r?.card_on_machine;
-    const ended = r === undefined || (c === null && cardAcked.current.has(lane.key)) || (c != null && c.device_name !== deviceRef.current);
+    const ended = r === undefined || (c === null && cardAcked.current.has(lane.key)) || (c != null && !isMine(c));
     if (!ended) return;
     cardStarted.current.delete(lane.key);
     cardAcked.current.delete(lane.key);
@@ -404,7 +411,7 @@ export function DeskScreen(p: DeskScreenProps) {
       // ⚠️ 05 v1.0.47 QA-23 (F13): the bill is on this device's card machine and this page has no card lane for it (a
       // reload): ask first whether the card was charged
       const c = r.data.card_on_machine ?? null;
-      if (c !== null && c.device_name === deviceRef.current && laneRef.current?.key !== key) {
+      if (c !== null && isMine(c) && laneRef.current?.key !== key) {
         cardStarted.current.add(key);
         setDialog({ kind: 'charged', by: c.by_staff_name, since: c.since, key, identifier: r.data.identifier });
       }
@@ -497,7 +504,7 @@ export function DeskScreen(p: DeskScreenProps) {
 
   const phase: DeskPhase = done !== null ? 'paid' : bill === null ? 'idle' : method === null ? 'bill' : method;
   // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): the open bill is on another device's card machine — Paid is blocked, the panel says whose
-  const heldBy = bill?.card_on_machine != null && bill.card_on_machine.device_name !== deviceName ? bill.card_on_machine : null;
+  const heldBy = bill?.card_on_machine != null && !isMine(bill.card_on_machine) ? bill.card_on_machine : null;
   const heldText = heldBy === null ? null : lockText({ device_name: heldBy.device_name, since: heldBy.since });
   // ⚠️ 05 v1.0.48 QB-13 (R2-34): the pre-check's lines not sent to the kitchen yet
   // (dine-in and parking only — a paid-first order pays before its food is made and is never asked)
