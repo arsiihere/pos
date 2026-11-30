@@ -72,48 +72,17 @@ describe('[05 v1.0.49 QC-1, R2-15] a part-paid bill says what is left by each me
   });
 });
 
-describe('[05 v1.0.49 QC-3] Manager tools → Card machines: Release a stuck machine', () => {
+// ⚠️ 05 v1.0.50 S1 (replaces QC-3 "Manager tools → Card machines: Release a stuck machine"): card machines are not a
+// product concept — Manager tools has no Card machines card and no Release.
+describe('[05 v1.0.50 S1] Manager tools: no Card machines card, no Release', () => {
   const ALL = { today: true, trail: true, shifts: true, days: true, verify: true, audit: true, devices: false, test: false, close: true };
-  const held = { bill_ref: { bill_id: 'B-T7' }, identifier: 'T7', device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 7 * 60_000 };
-  function managerData() {
+  it('[05 v1.0.50 S1] Manager home lists no card machine and offers no Release', async () => {
     const data = createManagerFixture();
-    let lock: typeof held | null = held;
-    const released: unknown[] = [];
-    data.cardMachines = async () => ({
-      ok: true,
-      data: [
-        { machine_id: 'm-c1', name: 'Counter 1 machine', held: null },
-        { machine_id: 'm-c2', name: 'Counter 2 machine', held: lock },
-      ],
-    });
-    data.releaseCardMachine = async (ref) => {
-      released.push(ref);
-      lock = null;
-      return { ok: true, data: {} };
-    };
-    return { data, released };
-  }
-
-  it('lists every machine; the held one says which bill, on which device, by whom and since when; Release frees it', async () => {
-    const { data, released } = managerData();
-    m.render(<ManagerHome data={data} online now={() => NOW} utcOffsetMs={PKT} requests={[]} can={ALL} dayOpen="open" onNavigate={() => undefined} release />);
-    await flush(10);
-    const rows = $$('[data-machine]');
-    expect(rows.map((r) => r.getAttribute('data-machine'))).toEqual(['m-c1', 'm-c2']);
-    expect(rows[0]!.textContent).toContain('Counter 1 machine');
-    expect(rows[0]!.textContent).toContain('Free');
-    expect(rows[0]!.querySelector('button')).toBeNull();
-    expect(rows[1]!.textContent).toContain('T7 · Counter 2 · Ali · since 1:57 PM');
-    m.click(m.button('Release', rows[1]!));
-    await flush(10);
-    expect(released).toEqual([{ bill_id: 'B-T7' }]);
-    expect($$('[data-machine]')[1]!.textContent).toContain('Free');
-  });
-
-  it('without the release grant (close-shift-for-others) the card is not shown', async () => {
-    const { data } = managerData();
     m.render(<ManagerHome data={data} online now={() => NOW} utcOffsetMs={PKT} requests={[]} can={ALL} dayOpen="open" onNavigate={() => undefined} />);
     await flush(10);
+    expect($('[data-machines]')).toBeNull();
     expect($('[data-machine]')).toBeNull();
+    expect(m.container.textContent).not.toContain('Card machines');
+    expect($$('button').some((x) => x.textContent === 'Release')).toBe(false);
   });
 });

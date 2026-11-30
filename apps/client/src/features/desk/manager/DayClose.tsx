@@ -5,7 +5,7 @@ import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
 import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
-import { clockText, minorOf } from '../format';
+import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import { checkRows, type CheckRow } from './day-check';
 import { dayLabel, errText, LoadFailed, MgrRoot, printToast, zLabel } from './parts';
@@ -145,7 +145,8 @@ export function DayClose(p: DayCloseProps) {
 
   const tm = (ms: number) => <Tm>{clockText(ms, p.utcOffsetMs)}</Tm>;
   const sub = (r: CheckRow): ReactNode => {
-    if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn'))) return null;
+    // ⚠️ 05 v1.0.50 S1 (R3-10): the card totals stay on screen once typed (green when they match), so a total can be fixed
+    if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn') && r.id !== 'card')) return null;
     if (r.id === 'voids')
       return (
         p.exits.requests && (
@@ -230,22 +231,25 @@ export function DayClose(p: DayCloseProps) {
           </div>
         </div>
       );
+    // ⚠️ 05 v1.0.50 S1: every card METHOD is a row (typed or not); a typed one keeps its total and turns green when it
+    // matches
     if (r.id === 'card')
-      return check.card
-        .filter((c) => c.machine_total_minor === null)
-        .map((c) => (
-          <CardRow
-            key={c.machine_id}
-            name={c.machine_name ?? c.name}
-            pos={c.pos_total_minor}
-            online={p.online}
-            onSave={async (total, note) => {
-              const res = await data.recordCardSettlement({ machine_id: c.machine_id, machine_total_minor: total, ...(note === '' ? {} : { note }) });
-              if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
-              await load();
-            }}
-          />
-        ));
+      return check.card.map((c) => (
+        <CardRow
+          key={c.mode_id}
+          id={c.mode_id}
+          name={c.name}
+          pos={c.pos_total_minor}
+          typed={c.typed_total_minor}
+          online={p.online}
+          onSave={async (total, note) => {
+            const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(note === '' ? {} : { note }) });
+            if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
+            await load();
+            return res.ok;
+          }}
+        />
+      ));
     return null;
   };
 
@@ -362,7 +366,7 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
           <Ico n={ICON[r.state]} />
         </span>
         <div>
-          <b>{dt(r.title)}</b>
+          <b>{r.titleText !== undefined ? t(r.titleText) : dt(r.title)}</b>
           {r.sub !== null ? (
             <small>
               <DtText k={r.sub} v={{ n: <Num>{r.n}</Num> }} />
@@ -378,44 +382,63 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
 }
 
 /**
- * DB-5 / DB-28: one machine — the POS card total, the machine's total typed (short / extra shown live), Enter records
- * it; a difference needs its reason first (the note field opens with it; Enter without one asks for it).
+ * ⚠️ 05 v1.0.50 S1 (DB-28; R3-10): one card METHOD — the POS total, the total typed (short / extra shown live). The row
+ * saves on blur (Tab out), on Enter and on its Save button; a difference needs its reason first (the note field opens
+ * with it; Save / Enter without one asks for it, a blur waits for it). Once saved the row keeps its total and turns green
+ * when it matches. Whole rupees only (QA-4, F53).
  */
-function CardRow({ name, pos, online, onSave }: { name: string; pos: number; online: boolean; onSave: (total_minor: number, note: string) => Promise<void> }) {
-  const [text, setText] = useState('');
+function CardRow(p: { id: string; name: string; pos: number; typed: number | null; online: boolean; onSave: (total_minor: number, note: string) => Promise<boolean> }) {
+  const [text, setText] = useState(p.typed === null ? '' : String(majorOf(p.typed)));
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
-  // ⚠️ 05 v1.0.47 R-Q1 / QA-4 (F53): the machine total is whole rupees — a dot (paisa) or any other sign is refused on
-  // screen (the text stays as typed, no figure, Enter does nothing), never stripped ("2845.50" never reads 284550)
+  const [busy, setBusy] = useState(false);
+  // ⚠️ 05 v1.0.47 R-Q1 / QA-4 (F53): the total is whole rupees — a dot (paisa) or any other sign is refused on screen
+  // (the text stays as typed, no figure, nothing is saved), never stripped ("2845.50" never reads 284550)
   const plain = text.replace(/,/g, '');
   const typed = /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
   const refused = text !== '' && typed === null;
-  const diff = typed === null ? null : typed - pos;
-  const save = () => {
-    if (typed === null || !online) return;
-    if (diff !== 0 && note.trim() === '') return setWhy(true);
-    void onSave(typed, diff === 0 ? '' : note.trim());
+  const diff = typed === null ? null : typed - p.pos;
+  const saved = p.typed !== null && typed === p.typed;
+  const matches = saved && p.typed === p.pos;
+  /** `ask`: Save / Enter say "write why" when the note is missing; a blur only waits for it */
+  const save = (ask: boolean) => {
+    if (typed === null || !p.online || busy) return;
+    if (diff !== 0 && note.trim() === '') {
+      if (ask) setWhy(true);
+      return;
+    }
+    if (saved) return; // the hub has this total already
+    setBusy(true);
+    void p.onSave(typed, diff === 0 ? '' : note.trim()).finally(() => setBusy(false));
   };
   return (
-    <div className="dk-sub">
+    <div className={`dk-sub${matches ? ' dk-sub--ok' : ''}`} data-card-method={p.id}>
       <div>
-        {/* ⚠️ 05 v1.0.47 QA-4 (F40): each row names its machine */}
-        <b data-machine="">{name}</b> · {dt('close.card_pos')} <Money m={pos} />
-        <span className="muted dk-u3-ms24">{dt('close.card_machine')}</span>
+        <b data-machine="">{p.name}</b> · {t('billing.card_check.pos')} <Money m={p.pos} />
+        <span className="muted dk-u3-ms24">{t('billing.card_check.typed')}</span>
         <span className="dk-in is-focus dk-u3-cardin">
           <input
             inputMode="numeric"
             dir="ltr"
             autoComplete="off"
-            aria-label={`${name} · ${dt('close.card_machine')}`}
+            aria-label={`${p.name} · ${t('billing.card_check.typed')}`}
             aria-invalid={refused || undefined}
             value={text}
             onChange={(e) => setText(e.currentTarget.value)}
+            onBlur={() => save(false)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') save();
+              if (e.key === 'Enter') save(true);
             }}
           />
         </span>
+        <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
+          {t('billing.card_check.save')}
+        </button>
+        {matches && (
+          <Chip tone="ok" icon="check">
+            {t('billing.card_check.match')}
+          </Chip>
+        )}
         {diff !== null && diff !== 0 && (
           <Chip tone={diff < 0 ? 'danger' : 'warn'}>
             {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
@@ -441,8 +464,9 @@ function CardRow({ name, pos, online, onSave }: { name: string; pos: number; onl
                 setNote(e.currentTarget.value);
                 setWhy(false);
               }}
+              onBlur={() => save(false)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') save();
+                if (e.key === 'Enter') save(true);
               }}
             />
           </div>

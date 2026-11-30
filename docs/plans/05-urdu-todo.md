@@ -335,3 +335,31 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | Key | English | Urdu draft |
 |---|---|---|
 | `audit.action.card_machine_released` | Card machine released | کارڈ مشین آزاد کی گئی |
+
+## DESK simplify S1 + QD-4 (05 v1.0.50, lane-05/simplify-s1)
+
+Removed with the card machines (no longer in en.ts / ur.ts): `audit.action.stray_card_charge`, `audit.action.card_machine_released`, `alert.stray_card_charge.{name,card,lock}`, `billing.desk.card_charged_{q,p,p_anon,yes,no}`, `billing.desk.card_on_row`, `billing.desk.machines{,_free,_held,_release}`, `billing.desk.card_on_unnamed`, `billing.desk.card_on_other`, `billing.desk.stray_recorded`, `billing.pay.card_machine_pick`, `billing.pay.card_machine_unknown`, `billing.card_rule`, `billing.card_machines{,_help}`, `billing.card_machine_name`, `billing.card_machine_add`, `billing.field.machines`, `errors.CARD_ON_MACHINE`, `desk.trail.stray_card`.
+
+Changed (Urdu redrafted): `billing.card_settlement.title` Card total · کارڈ کا ٹوٹل; `audit.action.card_settlement_recorded` Card total entered · کارڈ کا ٹوٹل درج ہوا; `errors.DAY_CLOSE_BLOCKED.card_settlement_missing(_one)` "card methods" · کارڈ طریقوں / کارڈ طریقے.
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `billing.card_method.pick` | Which card? | کون سا کارڈ؟ |
+| `billing.card_method.code_bad` | This code does not match the {name} rule | یہ کوڈ {name} کے اصول سے نہیں ملتا |
+| `billing.card_methods` | Card methods | کارڈ کے طریقے |
+| `billing.card_methods_help` | One per bank you take cards with ("Card · HBL", "Card · Meezan"). Each has its own approval-code rule and tax rate. | ہر اُس بینک کے لیے ایک جس سے آپ کارڈ لیتے ہیں ("Card · HBL"، "Card · Meezan")۔ ہر ایک کا اپنا منظوری کوڈ کا اصول اور ٹیکس ریٹ۔ |
+| `billing.card_method_name` | Card method | کارڈ کا طریقہ |
+| `billing.card_method_new` | Card | کارڈ |
+| `billing.card_method_pattern` | Approval-code rule | منظوری کوڈ کا اصول |
+| `billing.card_method_pattern_help` | Blank = 6 letters or digits | خالی = 6 حروف یا ہندسے |
+| `billing.card_method_add` | Add card method | کارڈ کا طریقہ شامل کریں |
+| `billing.card_check_setting` | Check card totals at day close | دن بند کرتے وقت کارڈ کے ٹوٹل چیک کریں |
+| `billing.card_check_setting_help` | Before the day closes, the manager types each card method’s total from the bank slip. | دن بند ہونے سے پہلے مینیجر ہر کارڈ طریقے کا ٹوٹل بینک سلپ سے لکھتا ہے۔ |
+| `billing.card_check.title` | Card totals | کارڈ کے ٹوٹل |
+| `billing.card_check.bad` | Type the total of each card method | ہر کارڈ طریقے کا ٹوٹل لکھیں |
+| `billing.card_check.ok` | All card totals entered | سب کارڈ ٹوٹل درج ہو گئے |
+| `billing.card_check.pos` | POS total | پی او ایس ٹوٹل |
+| `billing.card_check.typed` | Slip total | سلپ کا ٹوٹل |
+| `billing.card_check.save` | Save | محفوظ کریں |
+| `billing.card_check.match` | Matches | مل گیا |
+| `billing.shift.wallets` | Wallets | والیٹ |

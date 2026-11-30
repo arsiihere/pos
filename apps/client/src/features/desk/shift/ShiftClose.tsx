@@ -348,10 +348,16 @@ export function ShiftClose(p: ShiftCloseProps) {
 
 /** gen/frames_flows.py `shift_side`: this shift's card, wallet payments to verify (DB-4); cash hidden until counted (B23) */
 export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | null }) {
-  const card = shift.takings.filter((x) => x.payment_class === 'digital').reduce((a, x) => a + (x.in_minor ?? 0) - (x.out_minor ?? 0), 0);
+  // ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): "Card" = the card methods only (digital AND kind card); wallets are their own line
+  // (an older hub without `mode_kind`: every digital row, as before)
+  const net = (keep: (x: DeskShift['takings'][number]) => boolean) => shift.takings.filter(keep).reduce((a, x) => a + (x.in_minor ?? 0) - (x.out_minor ?? 0), 0);
+  const card = net((x) => x.payment_class === 'digital' && (x.mode_kind === undefined || x.mode_kind === 'card'));
+  const hasWallet = shift.takings.some((x) => x.mode_kind === 'static_qr');
+  const wallets = net((x) => x.payment_class === 'digital' && x.mode_kind === 'static_qr');
   const petty = shift.petty.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount_minor, 0);
   const rows: Array<[string, ReactNode]> = [
     [dt('shift.card'), <Money m={card} />],
+    ...(hasWallet ? ([[t('billing.shift.wallets'), <Money m={wallets} />]] as Array<[string, ReactNode]>) : []),
     [dt('shift.cash'), cash === null ? <span className="muted dk-u3-hidden">{dt('desk.take.cash_hidden')}</span> : <Money m={cash} />],
     [dt('shift.petty'), <Money m={-petty} />],
     [dt('shift.advances'), <Money m={shift.open_advances_minor} />],

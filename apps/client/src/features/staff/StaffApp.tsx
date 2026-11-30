@@ -1268,8 +1268,6 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         // ⚠️ 05 v1.0.47 QA-28 (F25): "approve on your own phone — this kiosk is shared" only on a shared (everyone) device
         shared={deviceView?.access === 'everyone'}
         answerPath={phone ? '/approve' : '/requests'}
-        // ⚠️ 05 v1.0.49 QC-3: Card machines → Release (the hub's release: close-shift-for-others)
-        release={allowed.has('close-shift-for-others')}
       />
     );
   } else if (path === '/audit' && showAudit) {

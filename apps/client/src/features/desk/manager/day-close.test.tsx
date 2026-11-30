@@ -7,7 +7,7 @@ import type { ManagerData } from '../data/manager-types';
 import { DayClose, type DayCloseProps } from './DayClose';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; CHANGES D-14, D-22, D-25;
-// GAPS G-5): every blocker at once with its fix in place, the card settlement row per machine (05 v1.0.41 DB-5 /
+// GAPS G-5): every blocker at once with its fix in place, the card total row per card METHOD (⚠️ 05 v1.0.50 S1;
 // DB-28, a blocker), wallet payments to verify and PRA as warnings; Close the day only when all are green, then type
 // CLOSE. A guard the check did not show (the hub's 409 DAY_CLOSE_BLOCKED, its guard order) turns its row red.
 
@@ -53,7 +53,7 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
       ['bad', 'Open shifts', '1 still open — each person counts their drawer'],
       ['bad', 'Cash differences to sign off', '1 waiting'],
       ['bad', 'Orders not paid', '3 still open'],
-      ['bad', 'Card machine settlement', 'Type the machine’s settlement total'],
+      ['bad', 'Card totals', 'Type the total of each card method'], // ⚠️ 05 v1.0.50 S1: per card method
       ['warn', 'Wallet payments to verify', '4 not ticked — they carry to tomorrow'],
       ['warn', 'PRA invoices', '3 still sending — they go after the close too'],
     ]);
@@ -97,10 +97,31 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(m.button('Close the day · 3 to fix')).toBeTruthy();
   });
 
-  it('[DB-5 / DB-28] card machine: POS total, the machine total typed (short / extra live), Enter records it; the row turns green', async () => {
+  // ⚠️ 05 v1.0.50 S1 (replaces the DB-5 machine row and QA-4's two machines): one row per card METHOD; it saves on Enter,
+  // on blur (Tab out) and on its Save button; a difference needs its reason; a matching total turns the row green
+  const cardRows = () => $$('[data-card-method]');
+  const twoMethods = async (): Promise<ManagerData> => {
+    const base = await data.dayCheck();
+    let card = [
+      { mode_id: 'card_hbl', name: 'Card · HBL', pos_total_minor: 284_600, typed_total_minor: null as number | null, difference_minor: null as number | null, flagged: false },
+      { mode_id: 'card_meezan', name: 'Card · Meezan', pos_total_minor: 120_000, typed_total_minor: null as number | null, difference_minor: null as number | null, flagged: false },
+    ];
+    return {
+      ...data,
+      dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, card } } : base),
+      recordCardSettlement: async (p) => {
+        data.calls.push({ kind: 'RecordCardSettlement', payload: p });
+        card = card.map((c) => (c.mode_id === p.mode_id ? { ...c, typed_total_minor: p.typed_total_minor, difference_minor: p.typed_total_minor - c.pos_total_minor, flagged: p.typed_total_minor !== c.pos_total_minor } : c));
+        const row = card.find((c) => c.mode_id === p.mode_id)!;
+        return { ok: true, data: { business_date: '2026-11-28', mode_id: p.mode_id, pos_total_minor: row.pos_total_minor, typed_total_minor: p.typed_total_minor, difference_minor: row.difference_minor!, flagged: row.flagged } };
+      },
+    };
+  };
+
+  it('[05 v1.0.50 S1; DB-28] a card method: POS total, the slip total typed (short / extra live), Enter without a reason asks for it; with it records; the row stays with its total', async () => {
     await screen();
-    const card = $$('.dk-sub').find((s) => s.textContent!.includes('POS card total'))!;
-    expect(card.textContent).toContain('POS card total Rs 48,200'); // the frame's space
+    const card = cardRows()[0]!;
+    expect(card.textContent).toContain('Card · POS total Rs 48,200');
     typeInto(card.querySelector('input')!, '47600');
     expect(card.querySelector('.tk-chip--danger')!.textContent).toBe('Short Rs 600');
     // DB-28: a difference needs its reason — Enter without one sends nothing and asks for it
@@ -111,47 +132,85 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     typeInto(card.querySelector<HTMLInputElement>('input[aria-label="Note"]')!, 'tip paid on card');
     m.key(card.querySelector('input'), 'Enter');
     await flush(8);
-    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { machine_id: 'card', machine_total_minor: 4_760_000, note: 'tip paid on card' } }]);
-    expect(checks()[4]).toEqual(['ok', 'Card machine settlement', 'Card machine settlement']);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card', typed_total_minor: 4_760_000, note: 'tip paid on card' } }]);
+    expect(checks()[4]).toEqual(['ok', 'Card totals', 'All card totals entered']);
+    expect(cardRows()[0]!.querySelector('input')!.value).toBe('47600');
+    expect(cardRows()[0]!.classList.contains('dk-sub--ok')).toBe(false); // a difference is not a match
   });
 
-  it('[05 v1.0.47 QA-4, F40 F53] two machines: each row names its machine; POS 2,846 typed 2,846 = match; "2845.50" is refused on screen (never stripped to 284550)', async () => {
-    const base = await data.dayCheck();
-    const two: ManagerData = {
-      ...data,
-      dayCheck: async () =>
-        base.ok
-          ? {
-              ok: true,
-              data: {
-                ...base.data,
-                card: [
-                  { machine_id: 'CM1', name: 'Card machine', machine_name: 'Counter 1 machine', pos_total_minor: 284_600, machine_total_minor: null, difference_minor: null, flagged: false },
-                  { machine_id: 'CM2', name: 'Card machine', machine_name: 'Counter 2 machine', pos_total_minor: 284_600, machine_total_minor: null, difference_minor: null, flagged: false },
-                ],
-              },
-            }
-          : base,
-    };
-    await screen({ with: two });
-    const rows = $$('.dk-sub').filter((s) => s.textContent!.includes('POS card total'));
-    expect(rows.map((r) => r.querySelector('[data-machine]')!.textContent)).toEqual(['Counter 1 machine', 'Counter 2 machine']);
-    expect(rows[0]!.textContent).toContain('Counter 1 machine · POS card total Rs 2,846');
-    const input = rows[0]!.querySelector('input')!;
+  it('[05 v1.0.50 S1, R3-10] settlement per method: an untyped method blocks; Tab out of the total saves it; the Save button saves the other; matches turn green', async () => {
+    await screen({ with: await twoMethods() });
+    expect(cardRows().map((r) => r.querySelector('[data-machine]')!.textContent)).toEqual(['Card · HBL', 'Card · Meezan']);
+    expect(checks()[4]).toEqual(['bad', 'Card totals', 'Type the total of each card method']);
+    // HBL: typed, then Tab (the input loses focus) — saved on blur
+    const hbl = cardRows()[0]!.querySelector('input')!;
+    act(() => hbl.focus());
+    typeInto(hbl, '2846');
+    act(() => hbl.blur());
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card_hbl', typed_total_minor: 284_600 } }]);
+    expect(cardRows()[0]!.classList.contains('dk-sub--ok')).toBe(true);
+    expect(cardRows()[0]!.querySelector('.tk-chip--ok')!.textContent).toBe('Matches');
+    // still one method untyped: the row stays red
+    expect(checks()[4]).toEqual(['bad', 'Card totals', 'Type the total of each card method']);
+    // Meezan: typed, then Save
+    typeInto(cardRows()[1]!.querySelector('input')!, '1200');
+    m.click(m.button('Save', cardRows()[1]!));
+    await flush(8);
+    expect(data.calls[1]).toEqual({ kind: 'RecordCardSettlement', payload: { mode_id: 'card_meezan', typed_total_minor: 120_000 } });
+    expect(cardRows()[1]!.classList.contains('dk-sub--ok')).toBe(true);
+    expect(checks()[4]).toEqual(['ok', 'Card totals', 'All card totals entered']);
+    // a blur with nothing new saves nothing again
+    const again = cardRows()[1]!.querySelector('input')!;
+    act(() => again.focus());
+    act(() => again.blur());
+    await flush(4);
+    expect(data.calls).toHaveLength(2);
+  });
+
+  it('[05 v1.0.50 S1, R3-10] a blur on a total with a difference and no reason waits for the reason (nothing sent, no alert); the note\'s blur then saves', async () => {
+    await screen({ with: await twoMethods() });
+    const row = cardRows()[1]!;
+    const input = row.querySelector('input')!;
+    act(() => input.focus());
+    typeInto(input, '1190');
+    act(() => input.blur());
+    await flush(4);
+    expect(data.calls).toEqual([]);
+    expect(row.querySelector('[role="alert"]')).toBeNull();
+    const note = row.querySelector<HTMLInputElement>('input[aria-label="Note"]')!;
+    act(() => note.focus());
+    typeInto(note, 'slip torn');
+    act(() => note.blur());
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card_meezan', typed_total_minor: 119_000, note: 'slip torn' } }]);
+  });
+
+  it('[05 v1.0.47 QA-4, F53; 05 v1.0.50 S1] "2845.50" is refused on screen (never stripped to 284550); POS 2,846 typed 2,846 = match', async () => {
+    await screen({ with: await twoMethods() });
+    const row = cardRows()[0]!;
+    expect(row.textContent).toContain('Card · HBL · POS total Rs 2,846');
+    const input = row.querySelector('input')!;
     typeInto(input, '2845.50');
     expect(input.value).toBe('2845.50'); // as typed, never stripped
-    expect(rows[0]!.querySelector('[data-whole-rupees]')!.textContent).toBe('Whole rupees only — no paisa');
-    expect(rows[0]!.querySelector('.tk-chip')).toBeNull(); // no "Extra Rs 281,705"
-    expect(rows[0]!.textContent).not.toContain('281,705');
+    expect(row.querySelector('[data-whole-rupees]')!.textContent).toBe('Whole rupees only — no paisa');
+    expect(row.querySelector('.tk-chip')).toBeNull(); // no "Extra Rs 281,705"
+    expect(row.textContent).not.toContain('281,705');
     m.key(input, 'Enter');
     await flush(4);
     expect(data.calls).toEqual([]);
     typeInto(input, '2846');
-    expect(rows[0]!.querySelector('[data-whole-rupees]')).toBeNull();
-    expect(rows[0]!.querySelector('.tk-chip')).toBeNull(); // matches: no Short / Extra
+    expect(row.querySelector('[data-whole-rupees]')).toBeNull();
     m.key(input, 'Enter');
     await flush(8);
-    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { machine_id: 'CM1', machine_total_minor: 284_600 } }]);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card_hbl', typed_total_minor: 284_600 } }]);
+  });
+
+  it('[05 v1.0.50 S1] the card check off (no card method asked): no Card totals row', async () => {
+    const base = await data.dayCheck();
+    await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, card: [] } } : base) } });
+    expect(checks().map((c) => c[1])).not.toContain('Card totals');
+    expect(cardRows()).toEqual([]);
   });
 
   it('[05 v1.0.47 QA-3, F39] two open shifts (Ali, Sana) from the hub: blocked with their names, never "All counted"', async () => {
@@ -191,14 +250,14 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(m.text()).not.toMatch(/All sent|sending/);
   });
 
-  it('[DB-28] the machine total matching the POS total records with no note field', async () => {
+  it('[DB-28; 05 v1.0.50 S1] the typed total matching the POS total records with no note field', async () => {
     await screen();
-    const card = $$('.dk-sub').find((s) => s.textContent!.includes('POS card total'))!;
+    const card = cardRows()[0]!;
     typeInto(card.querySelector('input')!, '48200');
     expect(card.querySelector('input[aria-label="Note"]')).toBeNull();
     m.key(card.querySelector('input'), 'Enter');
     await flush(8);
-    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { machine_id: 'card', machine_total_minor: 4_820_000 } }]);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card', typed_total_minor: 4_820_000 } }]);
   });
 
   it('[G-5] orders not paid from §6.2 alone (not the hub’s list) warn with the bills and no Carry; the hub decides at Close', async () => {
@@ -215,7 +274,7 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect($('.dk-zone h2')!.textContent).toBe('End of day');
   });
 
-  it('[DB-28] 409 DAY_CLOSE_BLOCKED card_settlement_missing reads the machines again (their row turns red)', async () => {
+  it('[DB-28; 05 v1.0.50 S1] 409 DAY_CLOSE_BLOCKED card_settlement_missing reads the card methods again (their row turns red)', async () => {
     data.setScenario('ready');
     let reads = 0;
     const base = data.dayCheck;
@@ -224,16 +283,16 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
       dayCheck: async () => {
         reads++;
         const c = await base();
-        return reads === 1 || !c.ok ? c : { ok: true, data: { ...c.data, card: c.data.card.map((x) => ({ ...x, machine_total_minor: null, difference_minor: null })) } };
+        return reads === 1 || !c.ok ? c : { ok: true, data: { ...c.data, card: c.data.card.map((x) => ({ ...x, typed_total_minor: null, difference_minor: null })) } };
       },
-      closeDay: async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['card'], count: 1 } } }),
+      closeDay: async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card'], count: 1 } } }),
     };
     await screen({ with: hub });
     typeInto($('.dk-fld input') as HTMLInputElement, 'CLOSE');
     m.click(m.button('Close day 28 Nov · print day report'));
     await flush(10);
     expect(reads).toBe(2);
-    expect(checks()[4]).toEqual(['bad', 'Card machine settlement', 'Type the machine’s settlement total']);
+    expect(checks()[4]).toEqual(['bad', 'Card totals', 'Type the total of each card method']);
   });
 });
 

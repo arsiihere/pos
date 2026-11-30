@@ -2,7 +2,7 @@ import { en } from '../../../i18n/en';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
 import { billingApi, type BillingTransport } from '../../billing/api';
-import type { BillRef, ZReportView } from '../../billing/contracts';
+import type { ZReportView } from '../../billing/contracts';
 import { DESK_STRINGS } from '../strings.gen';
 import { majorOf, minorOf } from '../format';
 import { liveDesk } from './live';
@@ -63,7 +63,7 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
 
 const kindOf = (name: string, modes: ReadonlyArray<{ name: string; kind: string }>): ByMode['kind'] => {
   const k = modes.find((m) => m.name === name)?.kind ?? (/^cash$/i.test(name) ? 'cash' : /card/i.test(name) ? 'card' : 'other');
-  return k === 'cash' ? 'cash' : k === 'card' ? 'card' : 'other';
+  return k === 'cash' ? 'cash' : k === 'card' ? 'card' : k === 'static_qr' ? 'wallet' : 'other';
 };
 
 function closedRow(z: ZReportView, latest: boolean, modes: ReadonlyArray<{ name: string; kind: string }>): ClosedDayRow {
@@ -101,8 +101,6 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
   bill_items_returned: 'return',
   item_returned: 'return',
   petty_cash: 'advance',
-  stray_card_charge: 'stray_card', // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): a card charged on a paid bill
-  card_machine_released: 'card_release', // ⚠️ 05 v1.0.49 QC-3: a card machine released from Manager tools (who, which device)
 };
 /** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
 const REASON_PREFIX: Partial<Record<TrailKind, string>> = { discount: 'disc.r.', free: 'disc.r.', reopen: 'reopen.r.', payment: 'reopen.r.', void: 'reopen.r.', drawer: 'drawer.r.', diff: 'shift.r.', return: 'ret.r.' };
@@ -161,10 +159,6 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   };
 }
 
-/** an open-bills row's bill reference (its bill, else its seating, else its order) */
-const refOfRow = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
-  r.bill_id !== null ? { bill_id: r.bill_id } : r.seating_id !== null ? { seating_id: r.seating_id } : { order_id: r.order_id ?? '' };
-
 export function liveManager(d: ManagerLiveDeps): ManagerData {
   const api = billingApi(d.transport);
   const today = async (): Promise<HubResult<TodayView>> => {
@@ -174,7 +168,17 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     const r = x.data.report;
     const names = x.data.staff_names;
     const modes = d.modes();
-    const by_mode: ByMode[] = r.payments_by_mode.map((p) => ({ mode_name: p.mode_name, kind: kindOf(p.mode_name, modes), net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null }));
+    // ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): a wallet line carries its payments still to verify (the X's `unverified`, by mode)
+    const toVerify = new Map<string, { count: number; amount_minor: number }>();
+    for (const e of r.unverified?.entries ?? []) {
+      const v = toVerify.get(e.mode_name) ?? { count: 0, amount_minor: 0 };
+      toVerify.set(e.mode_name, { count: v.count + 1, amount_minor: v.amount_minor + e.amount_minor });
+    }
+    const by_mode: ByMode[] = r.payments_by_mode.map((p) => {
+      const kind = kindOf(p.mode_name, modes);
+      const v = kind === 'wallet' ? toVerify.get(p.mode_name) : undefined;
+      return { mode_name: p.mode_name, kind, net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null, ...(v === undefined ? {} : { to_verify: v }) };
+    });
     const rows = open.ok
       ? open.data.bills.map((b) => ({ identifier: b.identifier, opened_at: b.opened_at, flagged: b.flagged }))
       : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));
@@ -202,30 +206,6 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
   };
   return {
     today,
-    // ⚠️ 05 v1.0.49 QC-3: every active card machine with the bill it holds — 2 reads (payment-modes, open-bills); a lock
-    // is its machine's by `card_machine_id` (an older hub without it: the only machine's)
-    async cardMachines() {
-      const [pm, open] = await Promise.all([api.paymentModes(), api.openBills()]);
-      if (!pm.ok) return pm;
-      if (!open.ok) return open;
-      const list = pm.data.card_machines;
-      const locks = open.data.bills.filter((b) => b.card_on_machine != null);
-      return ok(
-        list.map((mc) => {
-          const b = locks.find((x) => {
-            const id = x.card_on_machine!.card_machine_id;
-            return id !== undefined ? id === mc.machine_id : list.length === 1;
-          });
-          const c = b?.card_on_machine ?? null;
-          return {
-            machine_id: mc.machine_id,
-            name: mc.name,
-            held: b === undefined || c === null ? null : { bill_ref: refOfRow(b), identifier: b.identifier, device_name: c.device_name, by_staff_name: c.by_staff_name, since: c.since },
-          };
-        }),
-      );
-    },
-    releaseCardMachine: (bill_ref) => api.cancelCardPayment({ bill_ref }),
     async printToday() {
       const r = await api.printReport({ doc: 'x_report' });
       return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
@@ -280,7 +260,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     moneyFlags: () => api.moneyFlags(),
     async dayCheck() {
       // G-5 (no single 05 query): 3 reads, fixed (+ 1 on an X without DB-4's block) — the X (pending sign-offs, PRA
-      // waiting, DB-4 `unverified`, DB-5 `card_settlement`), DB-5 card-settlement and §6.2 open bills (orders not paid,
+      // waiting, DB-4 `unverified`, S1 `card_methods`), S1 card-settlement and §6.2 open bills (orders not paid,
       // unconfirmed); DB-4 to-verify only when the X has no `unverified` block. Open shifts and void requests have no read: they show when
       // CloseBusinessDay refuses (409 DAY_CLOSE_BLOCKED, the hub's guard order), as do the hub's own unbilled orders.
       const [x, card, open] = await Promise.all([api.xReport(), api.cardSettlement(), api.openBills()]);
@@ -305,7 +285,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         unbilled: open.ok
           ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
           : [],
-        card: card.ok ? card.data : (r.card_settlement ?? []).map((c) => ({ ...c })),
+        card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
         verify,
         fiscal_pending: r.fiscal.pending,
         fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,

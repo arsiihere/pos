@@ -28,8 +28,6 @@ import type {
   RecordCardSettlementResult,
   ReopenResult,
   RecordReturnRefundPayload,
-  RecordStrayCardChargePayload,
-  RecordStrayCardChargeResult,
   ReturnPreview,
   UnsentChoice,
   RecordReturnRefundResult,
@@ -43,7 +41,6 @@ import type {
   SetSplitsResult,
   SetServiceChargeResult,
   SheetResult,
-  StartCardPaymentPayload,
   ShiftView,
   VarianceReason,
   ToVerifyRow,
@@ -102,8 +99,8 @@ export interface BillingApi {
   bill(ref: BillRef): Promise<HubResult<BillView>>;
   /** §6.9: one payment on a split (dues, rounding and change come back). */
   /** §6.9; ⚠️ v1.0.37 (R2-1): `expected_due_minor` = the due field the amount is held to, as the screen shows it */
-  /** ⚠️ 05 v1.0.41 DB-5: `card_machine_id` on a card payment (required when the branch has more than one active machine) */
-  addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true; card_machine_id?: string; unsent?: UnsentChoice }): Promise<HubResult<AddPaymentResult>>; // ⚠️ 05 v1.0.48 QB-13: + unsent
+  /** ⚠️ 05 v1.0.50 S1: no `card_machine_id` (card machines removed; the hub ignores it from an older page) */
+  addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true; unsent?: UnsentChoice }): Promise<HubResult<AddPaymentResult>>; // ⚠️ 05 v1.0.48 QB-13: + unsent
   /** §6.12: close a split; `expected_total_minor` = the total the screen showed (rule 7). */
   closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } }; unsent?: UnsentChoice }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.48 QB-13: + unsent
   /** §6.13 (`reopen-bill`, approvable): reopen a CLOSED / PARTLY_PAID bill — a credit per closed split's sale invoice. */
@@ -170,23 +167,16 @@ export interface BillingApi {
   advancesToday(staff_id: string): Promise<HubResult<AdvancesToday>>;
   /** §6.20: spent + returned = the advance (the hub checks); ⚠️ 05 v1.0.40 DG-3: always a request; the returned cash lands on the caller's shift. */
   settlePettyAdvance(payload: { entry_id: string; spent_minor: number; returned_minor: number; note?: string }): Promise<HubResult<SettlePettyAdvanceResult>>;
-  /** ⚠️ 05 v1.0.41 DB-1 (`take-payment`): the active payment modes (wallet, code rule, QR) and the card machines. */
+  /** ⚠️ 05 v1.0.41 DB-1 (`take-payment`): the active payment modes (wallet, code rule, QR); ⚠️ S1: every card method is a mode. */
   paymentModes(): Promise<HubResult<PaymentModesBody>>;
   /** ⚠️ 05 v1.0.41 DB-4: the To verify list (a manager: every row; a cashier: own shift's), oldest first, a page of 50. */
   toVerify(o?: { business_date?: string; state?: VerifyState | 'all'; cursor?: string | null }): Promise<HubResult<{ data: { payments: ToVerifyRow[] }; next_cursor: string | null }>>;
   /** ⚠️ 05 v1.0.41 DB-4 (`close-shift-for-others`; never one's own payment): tick a QR / wallet payment verified or flag it. */
   verifyPayment(payload: VerifyPaymentPayload): Promise<HubResult<VerifyPaymentResult>>;
-  /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`): POS card total vs the typed machine total, per machine. */
+  /** ⚠️ 05 v1.0.50 S1 (`close-shift-for-others`): POS total vs the typed total, per card method. */
   cardSettlement(business_date?: string): Promise<HubResult<CardSettlementRow[]>>;
-  /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`; day open): the machine's settlement total; re-recording replaces it. */
-  recordCardSettlement(payload: { machine_id: string; machine_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card lane started on a card machine → `CardPaymentStarted` (bill view `card_on_machine`). */
-  startCardPayment(payload: StartCardPaymentPayload): Promise<HubResult<unknown>>;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged → `CardPaymentCleared`. ⚠️ 05 v1.0.48 QB-1: a holder of
-   *  `close-shift-for-others` may send it from any device (release a stuck machine). */
-  cancelCardPayment(payload: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
-  /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1): "Yes, it was charged" on a bill already paid / closed → recorded + urgent manager alert. */
-  recordStrayCardCharge(payload: RecordStrayCardChargePayload): Promise<HubResult<RecordStrayCardChargeResult>>;
+  /** ⚠️ 05 v1.0.50 S1 (`close-shift-for-others`; day open): a card method's typed total; re-recording replaces it. */
+  recordCardSettlement(payload: { mode_id: string; typed_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
   /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the return's credit and refunds by mode, before asking (the hub's one computation). */
   returnPreview(invoice_id: string, lines: Array<{ order_item_id: string; units: number }> | 'all'): Promise<HubResult<ReturnPreview>>;
 }
@@ -277,10 +267,6 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     cardSettlement: (business_date) =>
       staff.query<CardSettlementRow[]>(business_date === undefined ? '/queries/card-settlement' : `/queries/card-settlement?business_date=${encodeURIComponent(business_date)}`),
     recordCardSettlement: (payload) => command<RecordCardSettlementResult>('RecordCardSettlement', payload),
-    // ⚠️ 05 v1.0.47 QA-10 / QA-23
-    startCardPayment: (payload) => command<unknown>('StartCardPayment', payload),
-    cancelCardPayment: (payload) => command<unknown>('CancelCardPayment', payload),
-    recordStrayCardCharge: (payload) => command<RecordStrayCardChargeResult>('RecordStrayCardCharge', payload),
     returnPreview: (invoice_id, lines) =>
       staff.query<ReturnPreview>(`/queries/return-preview?invoice_id=${encodeURIComponent(invoice_id)}&lines=${encodeURIComponent(lines === 'all' ? 'all' : JSON.stringify(lines))}`),
     openBills: (floor_id, q) => staff.query<OpenBillsBody>(withQuery('/queries/open-bills', { floor_id, q })),

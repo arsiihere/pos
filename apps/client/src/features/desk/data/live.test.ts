@@ -107,7 +107,7 @@ describe('[05 v1.0.43 DU-2, DU-6] liveDesk', () => {
 
   it('payment modes are the hub list (DB-1); Paid today drops rows with no bill yet (DB-11)', async () => {
     const { t } = transport({
-      '/queries/payment-modes': { modes: [{ mode_id: 'ep', kind: 'static_qr' }], card_machines: [] },
+      '/queries/payment-modes': { modes: [{ mode_id: 'ep', kind: 'static_qr' }] }, // ⚠️ 05 v1.0.50 S1: no card_machines
       '/queries/bills-today': { data: { bills: [{ bill_id: 'B1', state: 'paid' }, { bill_id: null, state: 'open' }] }, next_cursor: null },
     });
     const desk = liveDesk({ transport: t, now: () => 0 });

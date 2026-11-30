@@ -6,8 +6,6 @@ import type {
   BillRef,
   BillsTodayRow,
   BillView,
-  RecordStrayCardChargePayload,
-  RecordStrayCardChargeResult,
   BillViewPayment,
   BillViewReturn,
   BillViewSplit,
@@ -20,7 +18,6 @@ import type {
   PaymentModeView,
   ShiftView,
   SheetResult,
-  StartCardPaymentPayload,
   ToVerifyRow,
   TotalByMode,
 } from '../../billing/contracts';
@@ -102,8 +99,6 @@ export type AddPaymentPayload = {
   tendered_minor?: number;
   reference?: string;
   tender_confirmed?: true;
-  /** DB-5 */
-  card_machine_id?: string;
   /** ⚠️ 05 v1.0.48 QB-13 (R2-34): dine-in / parking lines not sent to the kitchen yet — fire them in this close, or pack */
   unsent?: UnsentChoice;
 };
@@ -111,19 +106,11 @@ export type AddPaymentPayload = {
 /** ⚠️ 05 v1.0.48 QB-13: the cashier's answer for lines not sent yet on a closing request */
 export type UnsentChoice = 'send_now' | 'pack';
 
-/** DB-5 an active card machine of the branch */
-export interface CardMachine {
-  machine_id: string;
-  name: string;
-}
-
 /** Everything the desk screens call. One instance per desk (built over the shell's transport). */
 export interface DeskData {
   openBills(): Promise<HubResult<OpenBillsDesk>>;
   bill(ref: BillRef): Promise<HubResult<DeskBill>>;
   paymentModes(): Promise<HubResult<PaymentModeRow[]>>;
-  /** ⚠️ 05 v1.0.47 QA-20 (F1; DB-5): the branch's active card machines (`payment-modes` `card_machines`) */
-  cardMachines(): Promise<HubResult<CardMachine[]>>;
   /** 404 SHIFT_NOT_FOUND = no own open shift */
   shift(): Promise<HubResult<DeskShift>>;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-19): `shift: 'mine'` = only the caller's open shift's bills ("Paid · my shift") */
@@ -146,12 +133,6 @@ export interface DeskData {
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   openShift(p: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card lane started on this device's machine (bill view `card_on_machine`) */
-  startCardPayment(p: StartCardPaymentPayload): Promise<HubResult<unknown>>;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged — the marker cleared */
-  cancelCardPayment(p: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
-  /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): "Yes, it was charged" on a bill already paid / closed — recorded, a manager alerted */
-  recordStrayCardCharge(p: RecordStrayCardChargePayload): Promise<HubResult<RecordStrayCardChargeResult>>;
   /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */
   showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
   /** ⚠️ 05 v1.0.48 QB-8 (R2-16): a cash / card payment shows the bill and its amount at that method on the customer

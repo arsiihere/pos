@@ -73,14 +73,19 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   return { hits: byId, phone: null };
 }
 
-/** the payment mode of a method button */
-export function modeOf(modes: readonly PaymentModeRow[], method: DeskMethod, wallet: string | null = null): PaymentModeRow | null {
+/**
+ * the payment mode of a method button; `sel` = the wallet (QR) or ⚠️ 05 v1.0.50 S1 the card method picked (a card is a
+ * payment method like a wallet: several allowed, "Card · HBL", "Card · Meezan"); none picked = the first of its kind
+ */
+export function modeOf(modes: readonly PaymentModeRow[], method: DeskMethod, sel: string | null = null): PaymentModeRow | null {
   if (method === 'cash') return modes.find((m) => m.kind === 'cash') ?? null;
-  if (method === 'card') return modes.find((m) => m.kind === 'card') ?? null;
-  return (wallet === null ? undefined : modes.find((m) => m.mode_id === wallet)) ?? modes.find((m) => m.kind === 'static_qr') ?? null;
+  const kind = method === 'card' ? 'card' : 'static_qr';
+  return (sel === null ? undefined : modes.find((m) => m.mode_id === sel && m.kind === kind)) ?? modes.find((m) => m.kind === kind) ?? null;
 }
 
 export const walletModes = (modes: readonly PaymentModeRow[]) => modes.filter((m) => m.kind === 'static_qr');
+/** ⚠️ 05 v1.0.50 S1: the branch's card methods (each its own reference pattern and rate) */
+export const cardModes = (modes: readonly PaymentModeRow[]) => modes.filter((m) => m.kind === 'card');
 
 /** DB-2 (4): the due at a method, from the hub's `totals_by_mode` */
 export function dueAt(bill: DeskBill, mode: PaymentModeRow | null): number | null {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
-import { DtText, dt } from '../i18n';
+import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
 import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
@@ -91,7 +91,14 @@ export function TodaySoFar(p: ReportProps) {
             </h2>
             {v.by_mode.map((x) => (
               <div key={x.mode_name} className="dk-kv">
-                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' ? dt('pay.card') : x.mode_name}
+                {/* ⚠️ 05 v1.0.50 S1 / QD-4: one card method reads "Card", several their own names; a wallet is its own line */}
+                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' && v.by_mode.filter((y) => y.kind === 'card').length === 1 ? dt('pay.card') : x.mode_name}
+                {x.to_verify !== undefined && (
+                  <small className="dk-take__verify" data-unverified="">
+                    {' · '}
+                    <TText k="billing.desk.take_to_verify" v={{ amount: <Rs m={x.to_verify.amount_minor} />, n: <Num>{x.to_verify.count}</Num> }} />
+                  </small>
+                )}
                 {x.change_minor > 0 ? (
                   <small>
                     · {dt('today.change')} <Rs m={x.change_minor} />
