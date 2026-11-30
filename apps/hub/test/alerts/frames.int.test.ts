@@ -383,6 +383,24 @@ describe('01d ws-frames (task 20)', () => {
     expect(own[1]).not.toHaveProperty('answers');
   });
 
+  it('[01d v1.3.16 DN-9, 05 v1.0.48 QB-7, R2-8] a request\'s reminder step that also reaches the answerer\'s own always-on device (a kiosk) keeps the request\'s card and details on the answerer\'s session — never the plain lock', async () => {
+    const w = await world(cleanups);
+    const kiosk = device(w, 'kiosk', 'cashier_kiosk');
+    const mgrKiosk = await staffSocket(w, MGR, kiosk);
+    const kioskAlert = await alertSocket(w, kiosk);
+    const id = raise(w, voidInput()); // step 0: MGR (answerer, a person row)
+    await fence(w);
+    // the reminder (step 1): the answerers again + the always-on devices — MGR's kiosk is one of them
+    append(w, [stepEvent(id, 1, [personRow(MGR, 'answerer'), deviceRow(kiosk)])]);
+    await fence(w);
+    const got = alertFrames(mgrKiosk.ws);
+    expect(got.map((f) => f.step)).toEqual([0, 1]);
+    for (const f of got) expect(f.card, `step ${f.step}`).toEqual({ kind_label_key: 'alert.t_approval.card', table_code: '12', point_code: null, requester_name: 'Order taker', details: DETAILS });
+    // the kiosk's alert-mode socket (the lock screen) still never gets the card
+    expect(alertFrames(kioskAlert).every((f) => f.card === undefined)).toBe(true);
+    expectNoSecretInFrames(JSON.stringify(kioskAlert.messages));
+  });
+
   it('[01d §6 batch 3] hidden_session_id / hidden_device_id: nothing to that session or any socket of that device; the same person on another device still gets it', async () => {
     const w = await world(cleanups);
     const seat = device(w, 'seat', 'tablet'); // the answering seat T (one active session per device)
