@@ -285,3 +285,5 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.refund_ref_needed` | Type the {mode} refund’s reference | {mode} واپسی کا حوالہ لکھیں |
 | `billing.desk.refund_err_title` | Credit note issued — the money is not given back yet | کریڈٹ نوٹ جاری ہو گیا — رقم ابھی واپس نہیں ہوئی |
 | `cd.open_scan` | Open {name} and scan | {name} کھولیں اور اسکین کریں |
+| `billing.desk.pra_not_needed` | PRA invoice: Not needed | PRA انوائس: ضرورت نہیں |
+| `billing.desk.pra_offline` | Hub offline · PRA status not known | ہب بند ہے · PRA کی صورتحال معلوم نہیں |

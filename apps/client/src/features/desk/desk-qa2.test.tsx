@@ -5,6 +5,7 @@ import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
+import type { FiscalStatusView } from '../billing/contracts';
 
 // 05 v1.0.48 QB-1 – QB-17 (desk part): the hostile Chrome QA round 2 findings on the cash desk
 // (docs/reviews/05-desk-qa2.md), each test the report's steps on the desk's test fakes.
@@ -364,5 +365,79 @@ describe('[05 v1.0.48 QB-8, R2-9 R2-16] the desk keeps the customer display to t
     await open('T9');
     expect(data.lastPayQr()).toBeNull();
     expect(data.lastPayAmount()).toBeNull();
+  });
+});
+
+describe('[05 v1.0.48 QB-9, R2-11 R2-21] one PRA status everywhere; offline Paid is off and says so', () => {
+  const fiscal = (over: Partial<FiscalStatusView>): FiscalStatusView => ({
+    jurisdiction_id: 'pk-pb',
+    adapter_key: 'pra',
+    environment: 'production',
+    adapter_health: 'ok',
+    last_success_at: NOW - 60_000,
+    pending_count: 0,
+    oldest_pending_age_ms: null,
+    rejected_count: 0,
+    catch_up_window_ms: null,
+    stuck: false,
+    token_missing: [],
+    tokens: [],
+    ...over,
+  });
+
+  it('not_required footer: no PRA adapter → "PRA invoice: Not needed", as the receipt panel says — never "connected · invoice prints"', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.fiscalStatus = async () => ({ ok: true, data: fiscal({ adapter_key: 'none' }) });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    expect($('.dk-fisc')!.textContent).toBe('PRA invoice: Not needed');
+  });
+
+  it('PRA connected only when the hub says so (adapter set, healthy, nothing waiting)', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.fiscalStatus = async () => ({ ok: true, data: fiscal({}) });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    expect($('.dk-fisc')!.textContent).toBe('PRA connected · invoice number prints on the receipt');
+  });
+
+  it('a paid bill whose invoice is not_required: the footer reads "Not needed" whatever the adapter', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.fiscalStatus = async () => ({ ok: true, data: fiscal({}) });
+    // the close answers the invoice's PRA state: not_required (the receipt panel's "Not needed")
+    const close = data.closeSplit.bind(data);
+    data.closeSplit = async (x) => {
+      const r = await close(x);
+      return r.ok && 'invoice_ref' in r.data ? { ok: true, data: { ...r.data, fiscal_state: 'not_required' } } : r;
+    };
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect($('.dk-facts')!.textContent).toContain('Not needed');
+    expect($('.dk-fisc')!.textContent).toBe('PRA invoice: Not needed');
+  });
+
+  it('offline footer: "Hub offline", never "PRA connected"; card Paid off with the reason on screen', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.fiscalStatus = async () => ({ ok: true, data: fiscal({}) });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await press('*');
+    for (const k of 'QA1234') await press(k);
+    m.render(<DeskScreen data={data} online={false} dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    expect($('.dk-fisc')!.textContent).toBe('Hub offline · PRA status not known');
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    expect($('.dk-pay')!.textContent).toContain('Hub offline — payments are off until it’s back');
+    await press('Enter');
+    expect(adds(data)).toEqual([]);
   });
 });

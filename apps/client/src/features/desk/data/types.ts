@@ -13,6 +13,7 @@ import type {
   BillViewSplit,
   CardSettlementRow,
   CloseSplitResult,
+  FiscalStatusView,
   MoneyFlagRow,
   OpenBillRow,
   OpenShiftResult,
@@ -126,6 +127,8 @@ export interface DeskData {
   toVerify(o: { state?: 'unverified' | 'flagged' | 'verified' | 'all' }): Promise<HubResult<{ data: ToVerifyRow[]; next_cursor: string | null }>>;
   cardSettlement(): Promise<HubResult<CardSettlementRow[]>>;
   moneyFlags(): Promise<HubResult<MoneyFlagRow[]>>;
+  /** ⚠️ 05 v1.0.48 QB-9 (R2-11): the PRA status (§6.27) the bill's footer reads; absent = not known (no line) */
+  fiscalStatus?(): Promise<HubResult<FiscalStatusView>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
   closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number }): Promise<HubResult<CloseSplitResult>>;

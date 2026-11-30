@@ -30,6 +30,9 @@ export interface BillColProps {
   acts: boolean;
   actsDisabled: boolean;
   fiscalWaiting: number | null;
+  /** ⚠️ 05 v1.0.48 QB-9 (R2-11, R2-21): the PRA line as the hub says — `ok` connected, `not_needed` (no PRA adapter, or
+   *  this bill's invoice `not_required`), `offline` (the hub is away: never "connected"); null = not known (no line) */
+  fiscal?: 'ok' | 'not_needed' | 'offline' | null;
   clock: (ms: number) => string;
   headChip?: ReactNode;
   extraTop?: ReactNode;
@@ -210,17 +213,27 @@ export function BillCol(p: BillColProps) {
           </>
         )}
       </div>
-      {p.fiscalWaiting !== null && p.fiscalWaiting > 0 ? (
+      {p.fiscal === 'offline' ? (
+        <div className="dk-fisc dk-fisc--warn">
+          <Ico n="wifioff" />
+          {i18n('billing.desk.pra_offline')}
+        </div>
+      ) : p.fiscal === 'not_needed' ? (
+        <div className="dk-fisc">
+          <Ico n="info" />
+          {i18n('billing.desk.pra_not_needed')}
+        </div>
+      ) : p.fiscalWaiting !== null && p.fiscalWaiting > 0 ? (
         <div className="dk-fisc dk-fisc--warn">
           <Ico n="clock" />
           <DtText k="bill.fiscal_wait" v={{ n: <Num>{p.fiscalWaiting}</Num> }} />
         </div>
-      ) : (
+      ) : p.fiscal === 'ok' ? (
         <div className="dk-fisc dk-fisc--ok">
           <Ico n="checkc" />
           {dt('bill.fiscal_ok')}
         </div>
-      )}
+      ) : null}
       {p.footer}
     </section>
   );

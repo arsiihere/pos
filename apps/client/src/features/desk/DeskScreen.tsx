@@ -12,7 +12,7 @@ import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, typ
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
 import type { CardMachine, DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
-import type { BillClosedBy, BillRef } from '../billing/contracts';
+import type { BillClosedBy, BillRef, FiscalStatusView } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
 import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
@@ -264,9 +264,16 @@ export function DeskScreen(p: DeskScreenProps) {
       }
     }
   }, [data]);
+  // ⚠️ 05 v1.0.48 QB-9 (R2-11): the PRA status the footer reads (the hub's, the same as the receipt panel's)
+  const [fiscal, setFiscal] = useState<FiscalStatusView | null>(null);
+  const loadFiscal = useCallback(async () => {
+    const r = await data.fiscalStatus?.();
+    if (r?.ok) setFiscal(r.data);
+  }, [data]);
   useEffect(() => {
     void loadRows();
     void loadShift();
+    void loadFiscal();
     void data.paymentModes().then((r) => r.ok && setModes(r.data));
     void data.cardMachines().then((r) => r.ok && setMachines(r.data));
   }, [data, loadRows, loadShift]);
@@ -778,6 +785,7 @@ export function DeskScreen(p: DeskScreenProps) {
   };
   onLive.current = () => {
     void loadMine();
+    void loadFiscal();
     // ⚠️ 05 v1.0.47 QA-29 (F22): the open bill is read again — To pay, the tiles and the change follow the hub at once
     if (bill !== null && done === null && !sending) void reread();
     void checkWait();
@@ -945,7 +953,8 @@ export function DeskScreen(p: DeskScreenProps) {
     if (bill === null || methodMode === null || sending) return;
     // QB-1: a Paid that can't go on always says why
     if (heldText !== null) return setErr(heldText);
-    if (whyKey !== null || blockPaid) return;
+    if (whyKey !== null) return setErr(dt(whyKey));
+    if (blockPaid) return;
     const split = openSplit(bill);
     if (split === null || bill.state === 'closed') {
       if (await strayCard(bill)) return;
@@ -1541,8 +1550,8 @@ export function DeskScreen(p: DeskScreenProps) {
         laneTimer={laneTimer}
         code={code}
         codeBad={codeBad}
-        err={err ?? heldText}
-        locked={heldText !== null}
+        err={err ?? heldText ?? (whyKey !== null ? dt(whyKey) : null)}
+        locked={heldText !== null || whyKey !== null}
         sending={sending}
         onMethod={pickMethod}
         onPad={onCardPad}
@@ -1569,8 +1578,8 @@ export function DeskScreen(p: DeskScreenProps) {
         wallet={wallet}
         reference={reference}
         qrImage={qrMode !== null ? (p.qrImage?.(qrMode) ?? null) : null}
-        err={err ?? heldText}
-        locked={heldText !== null}
+        err={err ?? heldText ?? (whyKey !== null ? dt(whyKey) : null)}
+        locked={heldText !== null || whyKey !== null}
         sending={sending}
         onMethod={pickMethod}
         onWallet={(id) => {
@@ -1624,7 +1633,16 @@ export function DeskScreen(p: DeskScreenProps) {
         acts={done === null && paidRow === null}
         actsDisabled={offline}
         {...(tabletFoot !== undefined ? { footer: tabletFoot } : {})}
-        fiscalWaiting={null}
+        fiscalWaiting={fiscal !== null && fiscal.adapter_key !== 'none' ? fiscal.pending_count : null}
+        fiscal={
+          offline
+            ? 'offline'
+            : (bill.splits.find((x) => x.invoice !== null)?.invoice?.fiscal_state === 'not_required' || done?.fiscalNotNeeded === true || fiscal?.adapter_key === 'none')
+              ? 'not_needed'
+              : fiscal !== null && fiscal.adapter_health === 'ok' && fiscal.token_missing.length === 0 && fiscal.rejected_count === 0
+                ? 'ok'
+                : null
+        }
         clock={clock}
         headChip={
           done !== null ? (

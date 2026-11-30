@@ -96,6 +96,7 @@ export function liveDesk(d: LiveDeps): DeskData {
     },
     cardSettlement: () => api.cardSettlement(),
     moneyFlags: () => api.moneyFlags(),
+    fiscalStatus: () => api.fiscalStatus(),
     addPayment: (p) => api.addPayment(p),
     closeSplit: (p) => api.closeSplit(p),
     removePayment: (p) => api.removePayment(p),
