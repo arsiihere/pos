@@ -21,6 +21,8 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.j
 // by primary key in each branch; null for 'hub' or an unknown device) and `bill_identifier` (a bill subject's
 // identifier in the DB-40 form, billing/bill-identifier.ts; null for every other subject). The identifiers of the
 // page's bill subjects are ONE more statement, run only when the page has one (≤ 2 statements, never per row).
+// ⚠️ 05 v1.0.48 QB-10 (R2-13): an approved act's row carries the REQUESTING device (`device_id` / `device_name` of the
+// request's raised device), one more statement only when the page has one (≤ 3).
 
 const DAY_MS = 86_400_000;
 export const AUDIT_LOG_MAX_RANGE_MS = 31 * DAY_MS;
@@ -63,6 +65,20 @@ const COLUMNS = `e.seq, e.event_id, e.recorded_at, e.action, e.actor_staff_id, e
 const NAMES = `LEFT JOIN staff_names an ON an.staff_id = e.actor_staff_id
   LEFT JOIN staff_names pn ON pn.staff_id = e.approver_staff_id
   LEFT JOIN devices dv ON dv.device_id = e.device_id`;
+
+/**
+ * ⚠️ 05 v1.0.48 QB-10 (R2-13): the REQUESTING device of the page's approved acts — the act's event is written by the
+ * answer, on the approver's device; the row shows where it was asked: the request's raised device (`alerts`, by primary
+ * key; after alert retention the request's own AlertRaised on its subject's stream, events_stream) with its name.
+ * 1 statement, only when the page holds an approved act (a row with an approver and a `detail.alert_id`).
+ */
+const RAISED_DEVICES = `SELECT x.alert_id, x.device_id, (SELECT d.device_name FROM devices d WHERE d.device_id = x.device_id) AS device_name
+  FROM (SELECT json_extract(j.value, '$.a') AS alert_id,
+               COALESCE((SELECT al.raised_device_id FROM alerts al WHERE al.alert_id = json_extract(j.value, '$.a')),
+                        (SELECT ev.device_id FROM events ev WHERE ev.stream_type = json_extract(j.value, '$.t') AND ev.stream_id = json_extract(j.value, '$.s')
+                            AND ev.event_type = 'AlertRaised' AND json_extract(ev.payload, '$.alert_id') = json_extract(j.value, '$.a') LIMIT 1)) AS device_id
+          FROM json_each(@rows) j) x
+ WHERE x.device_id IS NOT NULL`;
 
 /** ⚠️ 05 v1.0.47 QA-12: the identifier facts of the page's bill subjects (1 statement, by primary key). */
 const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
@@ -139,6 +155,17 @@ interface Row {
   device_name: string | null;
 }
 
+/** ⚠️ 05 v1.0.48 QB-10: the 05 money acts (bill and shift subjects); 04's void / comp rows keep the event's device. */
+const REQUESTED_SUBJECTS: ReadonlySet<string> = new Set(['bill', 'shift']);
+
+/** ⚠️ 05 v1.0.48 QB-10: an approved act's row shows the device the request was raised on (else the row's own). */
+function requestingDevice(row: Row, raisedOn: ReadonlyMap<string, { device_id: string; device_name: string | null }>): Partial<Pick<Row, 'device_id' | 'device_name'>> {
+  if (row.approver_staff_id === null || !REQUESTED_SUBJECTS.has(row.subject_type)) return {};
+  const alert_id = (JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id;
+  const raised = typeof alert_id === 'string' ? raisedOn.get(alert_id) : undefined;
+  return raised === undefined ? {} : { device_id: raised.device_id, device_name: raised.device_name };
+}
+
 /** The table's config name; an archived table falls back to the stored table_code, then the id (comp-line `tableCode`). */
 function tableName(config: BranchConfig | null, row: Row): string | null {
   if (row.table_id !== null) {
@@ -172,12 +199,23 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     billIds.length === 0
       ? new Map<string, string | null>()
       : new Map((ctx.db.prepare(BILL_FACTS).all({ ids: JSON.stringify(billIds) }) as Array<{ bill_id: string; facts: string | null }>).map((r) => [r.bill_id, r.facts]));
+  // ⚠️ 05 v1.0.48 QB-10 (R2-13): the approved acts' requesting device, one statement when the page has one
+  const approvedRows = page.flatMap((row) => {
+    if (row.approver_staff_id === null || !REQUESTED_SUBJECTS.has(row.subject_type)) return [];
+    const alert_id = (JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id;
+    return typeof alert_id === 'string' ? [{ a: alert_id, t: row.subject_type, s: row.subject_id }] : [];
+  });
+  const raisedOn =
+    approvedRows.length === 0
+      ? new Map<string, { device_id: string; device_name: string | null }>()
+      : new Map((ctx.db.prepare(RAISED_DEVICES).all({ rows: JSON.stringify(approvedRows) }) as Array<{ alert_id: string; device_id: string; device_name: string | null }>).map((r) => [r.alert_id, r]));
   const nameOf = tableNamesOf(ctx.branchConfig);
   const today = ctx.state.business_day?.business_date ?? null;
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
   const entries = page.map((row) => ({
     ...row,
+    ...requestingDevice(row, raisedOn),
     table_name: tableName(ctx.branchConfig, row),
     bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
   }));

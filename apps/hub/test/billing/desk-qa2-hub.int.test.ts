@@ -31,6 +31,8 @@ function billingDoc(): SnapshotBilling {
       { ...digital, mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr', wallet: 'easypaisa', sort_order: 3 },
       { ...digital, mode_id: 'jc', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 2 },
     ],
+    // a 5 % dine-in service charge the cashier adds with one tap (the branch default stays 'off')
+    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 500 },
     card_machines: [
       { machine_id: 'm1', name: 'Counter 1 machine', is_active: true },
       { machine_id: 'm2', name: 'Counter 2 machine', is_active: true },
@@ -397,5 +399,50 @@ describe('[05 v1.0.48 QB-7, R2-8] an advance names who its request went to, and 
     const after = (await read<XP>(mgrPhone, '/queries/x-report')).report;
     expect(after.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0)).toBe(200_000);
     expect(after.open_advances).toEqual([{ staff_id: STAFF.orderTaker, amount_minor: 200_000, age_minutes: 0 }]);
+  });
+});
+
+// ================================================================================================= QB-10
+
+describe('[05 v1.0.48 QB-10, R2-13, R2-20] trail rows: the requesting device, one row per service-charge tap, payment rows name their bill', () => {
+  type Entry = { action: string; device_id: string; device_name: string | null; bill_identifier: string | null; detail_json: string };
+  const log = async (from: number) => (await read<{ entries: Entry[] }>(mgrPhone, `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`)).entries;
+
+  it('[05 v1.0.48 QB-10, R2-13] "Family 2 discount asked on Counter 1 shows Counter 1": the approved act\'s row carries the requesting device (id and name), not the approver\'s phone', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi(VX.tables.T4);
+    const asked = ok(await post(hub, c1, 'apply-discount', 'ApplyDiscount', { bill_ref: { seating_id: t.seating_id }, kind: 'amount', value: 20_000, reason_code: 'regular_customer' }));
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    ok(await answer(hub, mgrPhone, alert_id, 'approve'));
+    hub.clock.advance(1_000);
+    const row = (await log(from)).find((e) => e.action === 'discount_applied')!;
+    expect([row.device_id, row.device_name]).toEqual([c1.deviceId, 'Counter 1']);
+  });
+
+  it('[05 v1.0.48 QB-10, R2-13, R2-20] "two adds = two rows": every ServiceChargeSet add and remove is one trail row; "payment rows name the bill": payment added / removed rows carry bill_identifier, also once the bill is closed', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi(VX.tables.T12);
+    const sc = (on: boolean) => post(hub, c1, 'set-service-charge', 'SetServiceCharge', { bill_ref: { seating_id: t.seating_id }, on });
+    ok(await sc(true));
+    ok(await sc(false));
+    ok(await sc(true));
+    hub.clock.advance(1_000);
+    const scRows = (await log(from)).filter((e) => e.action === 'service_charge').map((e) => (JSON.parse(e.detail_json) as { on: boolean }).on);
+    expect(scRows.sort()).toEqual([false, true, true]);
+
+    const bill_id = db().prepare('SELECT bill_id FROM bills').pluck().get() as string;
+    const view = await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?bill_id=${bill_id}`);
+    const due = view.totals_by_mode.find((m) => m.mode_id === 'ep')!.total_minor;
+    const paid = ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'ep', amount_minor: due, expected_due_minor: due, reference: 'TX12' }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due }));
+    ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: paid.result!['payment_id'], outcome: 'not_received', reason_code: 'not_in_account' }));
+    hub.clock.advance(1_000);
+    const payRows = (await log(from)).filter((e) => e.action === 'payment_added' || e.action === 'payment_not_received');
+    expect(payRows.map((e) => [e.action, e.bill_identifier]).sort()).toEqual([
+      ['payment_added', 'T12'],
+      ['payment_not_received', 'T12'],
+    ]);
   });
 });
