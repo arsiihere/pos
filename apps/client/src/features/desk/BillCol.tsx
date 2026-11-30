@@ -52,6 +52,14 @@ export function BillCol(p: BillColProps) {
   const paid = b.splits.filter((s) => s.state === 'open').flatMap((s) => s.payments).reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
   const tax = t.taxes.reduce((a, x) => a + x.tax_minor, 0);
   const rate = p.methodRate ?? t.taxes[0]?.rate_bp ?? 0;
+  // ⚠️ 05 v1.0.48 QB-11 (R2-15): a closed bill's tax is what it was paid with (its as-paid rows): one line per class and
+  // rate — a mixed bill shows cash 16 % and card 5 % as the receipt does, each label with its own figure
+  const paidTaxes = b.state === 'closed' ? (b.splits.find((s) => s.state === 'closed') ?? b.splits[0])?.totals.as_paid.taxes : undefined;
+  const taxLines =
+    paidTaxes !== undefined && paidTaxes.length > 0
+      ? [...paidTaxes.reduce((m, x) => m.set(`${x.payment_class}:${x.rate_bp}`, { cls: x.payment_class, rate: x.rate_bp, minor: (m.get(`${x.payment_class}:${x.rate_bp}`)?.minor ?? 0) + x.tax_minor, qr: x.mode_ids?.some((id) => id !== 'card') === true }), new Map<string, { cls: 'cash' | 'digital'; rate: number; minor: number; qr: boolean }>()).values()]
+      : null;
+  const taxKeyOf = (cls: 'cash' | 'digital', qr: boolean): DeskKey => (cls === 'cash' ? TAX_KEY.cash : qr || p.method === 'qr' ? TAX_KEY.qr : TAX_KEY.card);
   return (
     <section className="dk-bill">
       <div className={`dk-bh dk-t--${b.order_type}`}>
@@ -187,10 +195,19 @@ export function BillCol(p: BillColProps) {
           </div>
         ) : (
           <>
-            <div className="dk-tot__r">
-              <DtText k={TAX_KEY[p.method]} v={{ n: <Num>{pct(rate)}</Num> }} />
-              <MoneyDec m={tax} />
-            </div>
+            {taxLines !== null ? (
+              taxLines.map((x) => (
+                <div key={`${x.cls}:${x.rate}`} className="dk-tot__r">
+                  <DtText k={taxKeyOf(x.cls, x.qr)} v={{ n: <Num>{pct(x.rate)}</Num> }} />
+                  <MoneyDec m={x.minor} />
+                </div>
+              ))
+            ) : (
+              <div className="dk-tot__r">
+                <DtText k={t.taxes[0] !== undefined ? taxKeyOf(t.taxes[0].payment_class, false) : TAX_KEY[p.method]} v={{ n: <Num>{pct(t.taxes[0]?.rate_bp ?? rate)}</Num> }} />
+                <MoneyDec m={tax} />
+              </div>
+            )}
             {t.rounding_minor !== 0 && (
               <div className="dk-tot__r">
                 {dt('bill.round')}

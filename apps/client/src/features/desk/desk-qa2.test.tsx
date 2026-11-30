@@ -805,3 +805,49 @@ describe('[05 v1.0.48 QB-11, R2-23] "Part cash, part card": typed digits go to t
     expect($('.dk-due .money')!.textContent).toBe('Rs 4,000');
   });
 });
+
+describe('[05 v1.0.48 QB-11, R2-15] the tax lines follow the method the bill was paid by; a mixed bill shows both', () => {
+  it('Family 2 paid cash + card: "Sales tax · cash 16%" Rs 689.66 and "Sales tax · card 5%" Rs 289.48 (the receipt’s split)', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'paid_today' });
+    const real = data.bill.bind(data);
+    data.bill = async (ref) => {
+      const r = await real(ref);
+      if (r.ok && r.data.state === 'closed') {
+        const s = r.data.splits[0]!;
+        const tax = s.totals.as_paid.taxes[0]!;
+        s.totals = {
+          ...s.totals,
+          as_paid: {
+            ...s.totals.as_paid,
+            taxes: [
+              { ...tax, payment_class: 'cash', rate_bp: 1600, tax_minor: 68_966 },
+              { ...tax, payment_class: 'digital', rate_bp: 500, tax_minor: 28_948, mode_ids: ['card'] },
+            ],
+          },
+        };
+      }
+      return r;
+    };
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click(m.button('Paid · my shift', $('.dk-seg')!));
+    await flush(8);
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    const rows = $$('.dk-tot__r').filter((r) => r.textContent!.startsWith('Sales tax')).map((r) => r.textContent);
+    expect(rows).toEqual(['Sales tax · cash 16%Rs 689.66', 'Sales tax · card 5%Rs 289.48']);
+  });
+
+  it('a bill paid in cash on another counter, opened with card picked: the label and figure are both cash (never card 5% with the cash figure)', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'paid_today' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click(m.button('Paid · my shift', $('.dk-seg')!));
+    await flush(8);
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    const rows = $$('.dk-tot__r').filter((r) => r.textContent!.startsWith('Sales tax')).map((r) => r.textContent);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatch(/^Sales tax · cash 16%/);
+  });
+});
