@@ -388,6 +388,29 @@ export function notReceivedReopen(ctx: CommandCtx, bill_id: string, requester: s
   return raiseReopenRequest(ctx, c, { reason_code: 'payment_not_received', note: { note_id: null, has_note: false, text: null }, requester, request: { holders: true } }).events;
 }
 
+/**
+ * ⚠️ 05 v1.0.47 R-Q4 (QA-6, F27): "Not received" on a payment of a CLOSED bill (or of a closed split of a PARTLY_PAID
+ * one) reopens the bill directly by the verifier, no second request: a corrections reopen (the bill alone; its
+ * orders, the seating and the key stay as they are, §3.10) with its credit note(s), reason `payment_not_received`,
+ * the verifier as requester, no approver. The §6.13 refusals apply (BILL_REOPEN_NOT_SUPPORTED and the rest) and
+ * refuse the whole answer. Statements: openBillOf (1), checkReopen (3), the credit number (1) - 5.
+ */
+export function reopenNotReceived(ctx: CommandCtx, bill_id: string, verifier: string): EventDraft[] {
+  const { head, missing } = openBillOf(ctx.tx.db, { bill_id }, ctx.state.business_day?.business_date ?? null); // 1
+  if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id });
+  const id = requireReopenable(head);
+  const c = checkReopen(ctx, head, id); // 3
+  return reopenDrafts(ctx, { ...c, mode: 'corrections' }, {
+    reason_code: 'payment_not_received',
+    has_note: false,
+    note_id: null,
+    requester_staff_id: verifier,
+    approver_staff_id: null,
+    alert_id: null,
+    credit_ids: c.sales.map(() => ctx.ids.next()),
+  }).events; // 1
+}
+
 // ------------------------------------------------------------------------------------------------ ReopenBill
 
 function reopenBill(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: ReopenBillResult } {

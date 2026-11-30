@@ -1,3 +1,4 @@
+import { t } from '../../../i18n';
 import { Fragment, useState, type ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from '../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
@@ -47,7 +48,8 @@ export function PaidRow({ r, sel, reopened, clock, onPick }: { r: DeskTodayRow; 
         </small>
       </span>
       <span className="dk-row__r">
-        <Money m={r.total_minor} />
+        {/* ⚠️ 05 v1.0.47 QA-29 (F43): the bill as it stands after its returns — the figure the paid bill's head shows */}
+        <Money m={r.total_minor - (r.returned_minor ?? 0)} />
         <span className="row dk-x-gap6">
           {reopened && (
             <Chip tone="warn" icon="undo">
@@ -150,6 +152,9 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
                   <span key="f">
                     <Mono>{inv.fiscal_number}</Mono> <Chip tone="ok">✓</Chip>
                   </span>
+                ) : bill.splits.some((s) => s.invoice?.fiscal_state === 'not_required') ? (
+                  // ⚠️ 05 v1.0.47 QA-13 (F42): one PRA status everywhere — not_required is "Not needed", never "sending…"
+                  t('desk.fiscal.not_needed')
                 ) : (
                   dt('done.fiscal_wait')
                 ),
@@ -456,7 +461,9 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
 /** ReturnGiveBack: approved — give the money back, the credit note prints */
 export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill: DeskBill; ret: FlowReturn; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
   const paid = bill.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
-  const what = (ret.lines ?? [])
+  // ⚠️ 05 v1.0.46 DU-42: the hub's return names no lines; with one return on the bill, its lines are the returned units
+  const lines = ret.lines ?? ((bill.returns ?? []).length === 1 ? bill.lines.filter((l) => (l.returned_units ?? 0) > 0).map((l) => ({ order_item_id: l.order_item_id, units: l.returned_units! })) : []);
+  const what = lines
     .map((l) => {
       const line = bill.lines.find((x) => x.order_item_id === l.order_item_id);
       return line ? `${l.units} × ${line.name}` : null;

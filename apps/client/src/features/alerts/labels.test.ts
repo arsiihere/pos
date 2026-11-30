@@ -383,6 +383,27 @@ describe('[01d v1.3.8 owner 2026-11-28 Q10] hand_over_unpaid manager card', () =
   });
 });
 
+describe('[05 v1.0.47 QA-28, QA-29] the advance card and the cash difference amount (F31, F45)', () => {
+  it('[F31] an advance reads "Advance · Ali · Rs 1,000" (card), its reason "Advance"; the lock text names no one', () => {
+    const d = { table_code: null, point_code: null, requester_name: 'Sana' };
+    const v = view({ alert_id: 'AP1', kind: 'petty_cash', lock: { ...d, kind_label_key: 'alert.petty_cash.lock' }, card: { ...d, device_name: null, kind_label_key: 'alert.petty_cash.card', details: { amount: 100_000, reason: 'advance', identifier: 'Ali' } } });
+    expect(alertText(v)).toBe('Advance · Ali · Rs 1,000');
+    expect(titleText(v)).toBe('Advance · Ali · Rs 1,000');
+    expect(lockText(v)).toBe('Petty cash · Sana');
+    expect(reasonText('advance', { kind_label_key: 'alert.petty_cash.card' })).toBe('Advance');
+    setLanguage('ur');
+    expect(alertText(v)).toContain('ایڈوانس');
+  });
+
+  it('[F45] a cash difference card reads "Short Rs 468" / "Over Rs 120", never "Rs -468"; other cards keep "Rs n"', () => {
+    const card = { kind_label_key: 'alert.shift_variance.card' };
+    expect(detailsText({ amount: -46_800 }, card)).toBe('Short Rs 468');
+    expect(detailsText({ amount: 12_000 }, card)).toBe('Over Rs 120');
+    expect(detailsText({ amount: -46_800 }, card)).not.toContain('-');
+    expect(detailsText({ amount: 46_800 }, { kind_label_key: 'alert.void_approval.card' })).toBe('Rs 468');
+  });
+});
+
 describe('[05 v1.0.41 DB-31, DB-9] the drop petty request card', () => {
   it('reads its reason `drop` as "Cash to safe" (EN and UR), never the code; other petty reasons as stored', () => {
     const card = { kind_label_key: 'alert.petty_cash.card' };

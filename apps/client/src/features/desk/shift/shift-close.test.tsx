@@ -91,7 +91,7 @@ describe('[05 v1.0.43 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', (
 });
 
 describe('[05 v1.0.40 DG-13; B15] Count done asks first (frame ShiftCloseConfirm)', () => {
-  it('Enter → "Close your shift with Rs 54,500 counted?"; Count again sends nothing; Yes → CountShift with the notes', async () => {
+  it('Enter → "Close your shift with Rs 54,500 counted?"; Count again sends nothing and recounts from zero (05 v1.0.47 QA-29, F46); Yes → CountShift with the notes', async () => {
     await screen();
     await countFrame();
     await press('Enter');
@@ -99,8 +99,12 @@ describe('[05 v1.0.40 DG-13; B15] Count done asks first (frame ShiftCloseConfirm
     expect($('.tk-dlg p')!.textContent).toBe('After this you can’t take money until you open a new shift.');
     expect($$('.tk-dlg__acts button').map((b) => b.textContent)).toEqual(['Count again', 'Yes, close shift']);
     m.click(m.button('Count again'));
+    await flush(2);
     expect($('.tk-dlg')).toBeNull();
     expect(data.calls).toEqual([]);
+    // F46: a real recount — every row back to 0, counted Rs 0; the cashier counts again
+    expect($$('.dk-cnt').every((r) => /(^|\D)0(\D|$)/.test(r.textContent ?? ''))).toBe(true);
+    await countFrame();
     m.click(m.button('Count done — show the difference'));
     m.click(m.button('Yes, close shift'));
     await flush(6);
@@ -131,7 +135,7 @@ describe('[05 v1.0.43 DU-20; D-13] Cash difference (frame ShiftCloseResult)', ()
     expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
     expect($('.dk-diff .is-short')).not.toBeNull();
     expect($('.dk-fld label')!.textContent).toBe('Why is cash short? (needed above Rs 500)');
-    expect($$('.dk-reasons button').map((b) => b.textContent)).toEqual(['Wrong change given', 'Petty cash not written', 'Card entered as cash', 'Don’t know', 'Count again']);
+    expect($$('.dk-reasons button').map((b) => b.textContent)).toEqual(['Wrong change given', 'Petty cash not written', 'Card entered as cash', 'Don’t know', 'I may have miscounted']);
     expect($$('.dk-side .dk-kv')[1]!.textContent).toBe('CashRs 55,050');
     const send = m.button('Close shift · send to manager');
     expect(send.getAttribute('aria-disabled')).toBe('true');

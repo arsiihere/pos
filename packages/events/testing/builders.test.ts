@@ -68,6 +68,7 @@ const builderNames = [
   'aHandoverCounted',
   'aShiftClosed',
   'aShiftVarianceSignedOff',
+  'aShiftDifferenceExplained', // 05 v1.0.46 DB-44
   'aPettyCashAdvanced',
   'aPettyCashSettled',
   'aPettyCashOut',

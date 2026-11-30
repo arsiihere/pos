@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CASH_DENOMINATIONS_MAJOR, countedMinorOfNotes, PETTY_KINDS } from '../index.js';
+import { CASH_DENOMINATIONS_MAJOR, countedMinorOfNotes, DIFF_REASONS, PETTY_KINDS } from '../index.js';
 
 // 05 v1.0.41 DB-10 (owner R8): the blind count by notes; DB-9 (R7): the petty kind `drop`.
 describe('[05 v1.0.41 DB-10, #65v] cash count by notes', () => {
@@ -23,5 +23,12 @@ describe('[05 v1.0.41 DB-10, #65v] cash count by notes', () => {
 describe('[05 v1.0.41 DB-9] PETTY_KINDS', () => {
   it('is advance, out, in, drop', () => {
     expect(PETTY_KINDS).toEqual(['advance', 'out', 'in', 'drop']);
+  });
+});
+
+// ⚠️ 05 v1.0.46 DB-44: the counted difference's reasons (the desk's chips, ExplainDifference.reason_code)
+describe('[05 v1.0.46 DB-44] DIFF_REASONS', () => {
+  it('is exactly change, petty, card_as_cash, unknown, count_again', () => {
+    expect(DIFF_REASONS).toEqual(['change', 'petty', 'card_as_cash', 'unknown', 'count_again']);
   });
 });

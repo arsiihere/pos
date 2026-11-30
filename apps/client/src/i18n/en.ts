@@ -1709,6 +1709,7 @@ export const en = {
   'alerts.family.action': 'Action',
   'alerts.family.info': 'Info',
   'alerts.family.silent': 'Receipt',
+  'alerts.result_by': 'by {name}', // ⚠️ 05 v1.0.47 QA-28 (F32)
   'alerts.from': 'from {name}',
   'alerts.waiting': 'waiting {n} min',
   'alerts.tag.reminder': 'Reminder',
@@ -3167,6 +3168,7 @@ export const en = {
   'audit.action.service_charge': 'Service charge on / off',
   'audit.action.payment_added': 'Payment added',
   'audit.action.payment_removed': 'Payment removed',
+  'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_reopened': 'Bill reopened',
@@ -3187,7 +3189,8 @@ export const en = {
   'audit.action.shift_count_skipped': 'Shift count skipped',
   'audit.action.handover_counted': 'Handover counted',
   'audit.action.shift_closed': 'Shift closed',
-  'audit.action.shift_variance_signed_off': 'Shift variance signed off',
+  'audit.action.shift_variance_signed_off': 'Cash difference signed off',
+  'audit.action.shift_difference_explained': 'Shift difference explained', // ⚠️ 05 v1.0.46 DB-44
   'audit.action.petty_cash': 'Petty cash',
   'audit.action.drawer_opened': 'Drawer opened',
   'audit.action.orders_carried_over': 'Orders carried over',
@@ -3359,6 +3362,8 @@ export const en = {
   // 04 §8 Pending tag (VU1; handoff 04 CHANGES §2.3, §2.8).
   'void.pending.tag': 'Pending void',
   'void.pending.not_counted': '{amount} pending void not counted',
+  // ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): the waiting void stays on the bill
+  'void.pending.still_counted': '{amount} void waiting · still on the bill until a manager approves',
   'void.pending.title': 'Void pending',
   'void.pending.mine': '×{units} · {reason} · {disposition}',
   'void.pending.units': '×{units}',
@@ -3897,8 +3902,8 @@ export const en = {
   'errors.DAY_CLOSE_BLOCKED.unbilled_orders': '{count} bills are not paid — take payment or carry them over',
   'errors.DAY_CLOSE_BLOCKED.unbilled_orders_one': '1 bill is not paid — take payment or carry it over',
   // 05 G-77 (R-76): the day close refused while a variance sign-off is pending
-  'errors.DAY_CLOSE_BLOCKED.variance_pending': '{count} variance sign-offs are still pending — answer them first',
-  'errors.DAY_CLOSE_BLOCKED.variance_pending_one': '1 variance sign-off is still pending — answer it first',
+  'errors.DAY_CLOSE_BLOCKED.variance_pending': '{count} cash difference sign-offs are still pending — answer them first',
+  'errors.DAY_CLOSE_BLOCKED.variance_pending_one': '1 cash difference sign-off is still pending — answer it first',
   'errors.PERMISSION_DENIED.skip_not_granted': "You can't skip the count",
   'alert.petty_cash.name': 'Petty cash',
   'alert.petty_cash.card': 'Petty cash · {amount} · {reason}',
@@ -3909,9 +3914,9 @@ export const en = {
   'alert.petty_settle.name': 'Settle advance',
   'alert.petty_settle.card': 'Settle advance · spent {amount}',
   'alert.petty_settle.lock': 'Settle advance · {requester}',
-  'alert.shift_variance.name': 'Shift variance',
-  'alert.shift_variance.card': 'Shift variance · {requester} · {amount}',
-  'alert.shift_variance.lock': 'Shift variance · {requester}',
+  'alert.shift_variance.name': 'Cash difference',
+  'alert.shift_variance.card': 'Cash difference · {requester} · {amount}',
+  'alert.shift_variance.lock': 'Cash difference · {requester}',
   'alert.shift_variance.approve': 'Approve',
   'alert.shift_variance.reject': 'Dispute',
   'alerts.closed.day_closed': 'Closed: day closed',
@@ -4001,19 +4006,19 @@ export const en = {
   'billing.shift.counted_now': 'Cash counted now',
   'billing.shift.count': 'Count',
   'billing.shift.skip_title': 'Close without counting?',
-  'billing.shift.skip_what': 'The shift closes with no count and no variance. It shows as skipped on the Z report. Only people allowed to skip see this.',
+  'billing.shift.skip_what': 'The shift closes with no count and no cash difference. It shows as skipped on the Z report. Only people allowed to skip see this.',
   'billing.shift.skip_back': 'Back to the count',
   'billing.shift.note_ph': 'Note (optional)',
   'billing.shift.skipped': 'Shift closed without a count',
   'billing.shift.expected': 'Expected',
   'billing.shift.counted_k': 'Counted',
-  'billing.shift.variance': 'Variance',
+  'billing.shift.variance': 'Cash difference',
   'billing.shift.short': 'Short {amount}',
   'billing.shift.over': 'Over {amount}',
   'billing.shift.exact': 'Exact',
   'billing.shift.closed_drawer': 'Shift closed · drawer is free',
   'billing.shift.closed': 'Shift closed',
-  'billing.shift.signoff': 'Variance sent for sign-off (pending); the drawer is free',
+  'billing.shift.signoff': 'Cash difference sent for sign-off (pending); the drawer is free',
   'billing.shift.within': 'Within the {threshold} threshold — nothing sent.',
   'billing.shift.petty_cancelled_one': '1 petty cash request was cancelled because the shift closed',
   'billing.shift.petty_cancelled': '{count} petty cash requests were cancelled because the shift closed',
@@ -4141,12 +4146,12 @@ export const en = {
   'billing.report.within': 'Within',
   'billing.report.skipped': 'Skipped',
   'billing.report.skipped_count': 'skipped the count',
-  'billing.report.shift_open': 'float {float} · open',
+  'billing.report.shift_open': 'starting cash {float} · open',
   'billing.report.shift_counted': 'expected {expected} · counted {counted} · {variance}',
   'billing.report.signoff_pending': 'Pending sign-off',
   'billing.report.signoff_approved': 'Approved',
   'billing.report.signoff_disputed': 'Disputed',
-  'billing.report.signoffs': 'Variance sign-offs today',
+  'billing.report.signoffs': 'Cash difference sign-offs today',
   'billing.report.signed_approved': 'Approved by {name}',
   'billing.report.signed_disputed': 'Disputed by {name}',
   'billing.report.pending_signoffs': 'Pending sign-offs',
@@ -4208,8 +4213,8 @@ export const en = {
   'billing.dayclose.voids_sub': 'Same list as the Stock page’s day close.',
   'billing.dayclose.void_row': '{item} · asked by {name}',
   'billing.dayclose.open_requests': 'Open Requests',
-  'billing.dayclose.signoffs_one': '1 variance sign-off is still pending — answer it first',
-  'billing.dayclose.signoffs': '{count} variance sign-offs are still pending — answer them first',
+  'billing.dayclose.signoffs_one': '1 cash difference sign-off is still pending — answer it first',
+  'billing.dayclose.signoffs': '{count} cash difference sign-offs are still pending — answer them first',
   'billing.dayclose.signoffs_sub': 'Answer them in Requests; the day closes after.',
   'billing.dayclose.shifts_sub': 'Each opens that person’s shift with the blind count.',
   'billing.dayclose.open_since': 'open since {time} · no drawer',
@@ -4529,7 +4534,7 @@ export const en = {
   'ctx.new': 'New takeaway',
   'ctx.token_after': 'Token after Send',
   // 02b-TK A2 item 1 (frame PersonMenu "Opened 7:02 AM · float Rs 5,000"; the lock screen opened from the menu): not in strings-table.md; Urdu to confirm
-  'shell.me.shift_open': 'Opened {time} · float {money}',
+  'shell.me.shift_open': 'Opened {time} · starting cash {money}',
   'shell.locked': 'Screen locked',
   // ---- 02b-TK client (A2 batch 1, item 2 keyboard speed mode: frame KeyboardMode): strings-table.md ----
   'm.search': 'Type item — e.g. 4 naan',
@@ -4730,6 +4735,32 @@ export const en = {
   // ---- end L-CLIENT-6b ----
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37) ----
   'billing.desk.returned_units': '{n} returned',
+  // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
+  'billing.desk.take_wallets': 'Wallets · my shift',
+  'billing.desk.take_to_verify': '{amount} to verify ({n})',
+  'billing.desk.card_charged_q': 'Was the card charged?',
+  'billing.desk.card_charged_p': '{name} put this bill on the card machine at {time}. Look at the machine or the slip before you do anything else.',
+  'billing.desk.card_charged_p_anon': 'This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else.',
+  'billing.desk.card_charged_yes': 'Yes, it was charged',
+  'billing.desk.card_charged_no': 'No, not charged',
+  'billing.desk.mixed_first': 'First, this part by',
+  'billing.desk.mixed_amount': 'Amount of this part',
+  'billing.desk.mixed_of': 'of {amount} by {method}',
+  'billing.desk.mixed_then': 'Then the rest by',
+  'billing.desk.mixed_rest': 'The rest is worked out at its own tax once this part is in.',
+  'billing.desk.mixed_next': 'Take {amount} by {method} first',
+  'billing.desk.mixed_part_paid': 'Paid {amount} · then the rest by {method}',
+  'billing.desk.use_drawer': 'Use this drawer ({name})',
+  'billing.desk.use_drawer_here': 'Use this device’s drawer',
+  'billing.desk.shift_already_open': '{name}’s shift is open on this drawer',
+  'billing.desk.shift_already_open_anon': 'Another shift is open on this drawer',
+  'billing.desk.last_counted': 'Last counted {amount}',
+  'billing.desk.paid_my_shift': 'Paid · my shift',
+  'billing.desk.my_requests': 'Your requests waiting',
+  'billing.desk.my_request_wait': 'waiting {n} min',
+  'billing.desk.take_back': 'Take back',
+  'billing.desk.r_miscounted': 'I may have miscounted',
+  // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',
   // ---- 05 v1.0.41 DESK-BUILD lane A1 (DB-1, DB-3, DB-4, DB-5; 05a CD-1) ----
@@ -4779,6 +4810,8 @@ export const en = {
   // ---- end lane A1 ----
   // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): desk lookup strings ----
   'errors.BILL_CODE_NOT_FOUND': 'No bill for this code — scan again or search',
+  // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): the new error code needs its text (the error coverage test)
+  'errors.PAYMENT_REFERENCE_DUPLICATE': 'This reference was already used today — check it',
   'billing.precheck.void_pending': 'Void waiting for approval',
   'billing.precheck.weight_pending': 'Weight needed',
   'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',
@@ -4786,6 +4819,21 @@ export const en = {
   'billing.precheck.fiscal_not_ready': 'Tax office link not ready — ask the owner',
   'billing.phone_last4': '•••• {last4}',
   // ---- end lane B ----
+  // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): QA-25, QA-28, QA-29 ----
+  'desk.nr.title': 'Not received — {amount} by {wallet}?',
+  'desk.nr.what': 'The payment comes off the bill and the bill goes back to To pay.',
+  'desk.nr.why': 'Why was it not received?',
+  'desk.nr.reason.not_in_account': 'Not in the account',
+  'desk.nr.reason.wrong_amount': 'Wrong amount',
+  'desk.nr.reason.other': 'Other',
+  'desk.card.whole_rupees': 'Whole rupees only — no paisa',
+  'desk.fiscal.not_needed': 'Not needed',
+  'desk.fiscal.not_needed_n': '{n} not needed',
+  'alert.petty_cash.advance_card': 'Advance · {name} · {amount}',
+  'alert.petty_cash.reason.advance': 'Advance',
+  'alerts.amount_short': 'Short {amount}',
+  'alerts.amount_over': 'Over {amount}',
+  // ---- end 05 v1.0.47 QA1 ----
 } as const;
 
 export type MessageKey = keyof typeof en;

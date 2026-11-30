@@ -162,13 +162,22 @@ export function DayClose(p: DayCloseProps) {
     if (r.id === 'shifts')
       return (
         <div className="dk-sub">
-          {check.shifts.map((s) => {
+          {check.shifts.map((s, i) => {
             const mine = p.meName !== null && s.staff_name === p.meName;
+            // ⚠️ 05 v1.0.47 QA-3 (F39): a shift from the X has no id — another person's opens once the hub names it
+            const id = s.shift_id;
             return (
-              <div key={s.shift_id}>
-                {s.staff_name} · {s.opened_at === null ? null : <DtText k="shell.ctx.shift" v={{ t: tm(s.opened_at) }} />}
-                {(mine ? p.exits.ownShift : p.exits.closeShift) && (
-                  <button type="button" className="tk-btn dk-u3-fix" onClick={() => p.onNavigate(mine ? '/shift' : `/shift?shift_id=${encodeURIComponent(s.shift_id)}`)}>
+              <div key={id ?? `${s.staff_name}-${i}`}>
+                {s.staff_name}
+                {s.drawer_name != null && s.drawer_name !== '' && ` · ${s.drawer_name}`}
+                {s.opened_at !== null && (
+                  <>
+                    {' · '}
+                    <DtText k="shell.ctx.shift" v={{ t: tm(s.opened_at) }} />
+                  </>
+                )}
+                {(mine ? p.exits.ownShift : p.exits.closeShift && id !== null) && (
+                  <button type="button" className="tk-btn dk-u3-fix" onClick={() => p.onNavigate(mine || id === null ? '/shift' : `/shift?shift_id=${encodeURIComponent(id)}`)}>
                     {dt('close.fix.close_shift')}
                   </button>
                 )}
@@ -227,6 +236,7 @@ export function DayClose(p: DayCloseProps) {
         .map((c) => (
           <CardRow
             key={c.machine_id}
+            name={c.machine_name ?? c.name}
             pos={c.pos_total_minor}
             online={p.online}
             onSave={async (total, note) => {
@@ -353,10 +363,12 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
         </span>
         <div>
           <b>{dt(r.title)}</b>
-          {r.sub !== null && (
+          {r.sub !== null ? (
             <small>
               <DtText k={r.sub} v={{ n: <Num>{r.n}</Num> }} />
             </small>
+          ) : (
+            r.text !== undefined && <small>{t(r.text)}</small>
           )}
         </div>
       </div>
@@ -369,11 +381,15 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
  * DB-5 / DB-28: one machine — the POS card total, the machine's total typed (short / extra shown live), Enter records
  * it; a difference needs its reason first (the note field opens with it; Enter without one asks for it).
  */
-function CardRow({ pos, online, onSave }: { pos: number; online: boolean; onSave: (total_minor: number, note: string) => Promise<void> }) {
+function CardRow({ name, pos, online, onSave }: { name: string; pos: number; online: boolean; onSave: (total_minor: number, note: string) => Promise<void> }) {
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
-  const typed = /^\d{1,9}$/.test(text) ? minorOf(Number(text)) : null;
+  // ⚠️ 05 v1.0.47 R-Q1 / QA-4 (F53): the machine total is whole rupees — a dot (paisa) or any other sign is refused on
+  // screen (the text stays as typed, no figure, Enter does nothing), never stripped ("2845.50" never reads 284550)
+  const plain = text.replace(/,/g, '');
+  const typed = /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
+  const refused = text !== '' && typed === null;
   const diff = typed === null ? null : typed - pos;
   const save = () => {
     if (typed === null || !online) return;
@@ -383,16 +399,18 @@ function CardRow({ pos, online, onSave }: { pos: number; online: boolean; onSave
   return (
     <div className="dk-sub">
       <div>
-        {dt('close.card_pos')} <Money m={pos} />
+        {/* ⚠️ 05 v1.0.47 QA-4 (F40): each row names its machine */}
+        <b data-machine="">{name}</b> · {dt('close.card_pos')} <Money m={pos} />
         <span className="muted dk-u3-ms24">{dt('close.card_machine')}</span>
         <span className="dk-in is-focus dk-u3-cardin">
           <input
             inputMode="numeric"
             dir="ltr"
             autoComplete="off"
-            aria-label={dt('close.card_machine')}
+            aria-label={`${name} · ${dt('close.card_machine')}`}
+            aria-invalid={refused || undefined}
             value={text}
-            onChange={(e) => setText(e.currentTarget.value.replace(/[^\d]/g, ''))}
+            onChange={(e) => setText(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') save();
             }}
@@ -402,6 +420,11 @@ function CardRow({ pos, online, onSave }: { pos: number; online: boolean; onSave
           <Chip tone={diff < 0 ? 'danger' : 'warn'}>
             {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
           </Chip>
+        )}
+        {refused && (
+          <span className="dk-u3-msg" role="alert" data-whole-rupees="">
+            {t('desk.card.whole_rupees')}
+          </span>
         )}
       </div>
       {diff !== null && diff !== 0 && (

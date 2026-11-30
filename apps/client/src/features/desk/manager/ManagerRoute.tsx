@@ -3,6 +3,7 @@ import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { alertText, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
 import type { BillingTransport } from '../../billing/api';
+import { BILL_LIST_FRAMES } from '../../billing/frames';
 import { useShell } from '../../staff/shell/hooks';
 import { dt } from '../i18n';
 import { liveManager } from '../data/manager-live';
@@ -31,6 +32,9 @@ export interface ManagerRouteProps {
   dayOpen?: 'open' | 'closed' | 'unknown';
   requests?: readonly RequestView[];
   startDay?: ReactNode;
+  /** ⚠️ 05 v1.0.47 QA-28 (F25): this device is shared (05a access `everyone`); else the requests open at `answerPath` */
+  shared?: boolean;
+  answerPath?: string;
   /** day close */
   exits?: DayCloseExits;
 }
@@ -79,7 +83,17 @@ export function ManagerRoute(p: ManagerRouteProps) {
     return () => slot.set(null);
   }, [shell.contextSlot, day, p.dayOpen]);
 
-  const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast };
+  // ⚠️ 05 v1.0.47 QA-29 (F12): the screens read the hub again on the live bill frames (a payment, a removal, a To
+  // verify answer) and on reconnect, as the Cash desk does
+  const liveBus = shell.live;
+  const live = useCallback(
+    (onChange: () => void) =>
+      liveBus.subscribe((msg) => {
+        if (msg.kind === 'reconnect' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
+      }),
+    [liveBus],
+  );
+  const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live };
   switch (p.screen) {
     case 'today':
       return <TodaySoFar {...common} />;
@@ -99,6 +113,8 @@ export function ManagerRoute(p: ManagerRouteProps) {
           can={p.can ?? { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
           dayOpen={p.dayOpen ?? 'unknown'}
           {...(p.startDay === undefined ? {} : { startDay: p.startDay })}
+          {...(p.shared === undefined ? {} : { shared: p.shared })}
+          {...(p.answerPath === undefined ? {} : { answerPath: p.answerPath })}
         />
       );
   }

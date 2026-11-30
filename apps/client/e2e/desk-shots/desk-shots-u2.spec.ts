@@ -38,8 +38,8 @@ const discount10: Step = async (p) => {
 const paidT7: Step = async (p) => {
   await nth(p, '.dk-rail__top .dk-seg button', 1);
   await settle(p, 600);
-  await nth(p, '.dk-list .dk-row', 0);
-  await settle(p, 750);
+  // ⚠️ 05 v1.0.47 (F23): the rail also lists the cashier's own waiting requests — open T7's paid row by its id
+  await openRow(p, 'T7');
 };
 /** ⚠️ 05 v1.0.45 DU-39 (U-6): the return asked at THIS desk (Paye, "Cold / not fresh"), Imran approves on his phone
  *  (the hub's AnswerRequest), and the desk's give-back shows why and who from its own ask and the 01d answer */

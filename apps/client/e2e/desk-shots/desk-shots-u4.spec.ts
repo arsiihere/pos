@@ -35,6 +35,8 @@ const requests = async (s: Scene) => {
     await s.pay('61', 'cash', 'all', { who: zain });
     const shift = await zain.query<{ shift_id: string }>('shift');
     await zain.ok('CountShift', { shift_id: shift.shift_id, counted_minor: Math.max(0, (s.drawer.get('S_ZAIN') ?? 0) - 55_000) });
+    // ⚠️ 05 v1.0.46 DB-44: Zain says why (the frame's "Wrong change given" and note), as My shift sends it
+    await zain.ok('ExplainDifference', { shift_id: shift.shift_id, reason_code: 'change', note: 'Gave 1000 instead of 500 at T6' });
   } finally {
     await zain.close();
   }

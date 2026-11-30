@@ -96,6 +96,15 @@ describe('[05 v1.0.43 DU-2, DU-6] liveDesk', () => {
     expect(b.ok && b.data.returns).toEqual([]);
   });
 
+  it('05 v1.0.46 DB-45 / DU-42: a return names why and who — reason_code kept, the approver as ApprovalFacts (any desk, after a reload)', async () => {
+    const ret = { return_id: 'R1', credit_invoice_ref: 'C000001', credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: 50, reason_code: 'cold', approved_by_name: 'Imran', approved_at: 50, approver_device_name: 'Imran phone' };
+    const { t } = transport({ '/queries/bill': { ...view, state: 'closed', returns: [ret, { ...ret, return_id: 'R2', approved_by_name: null, approver_device_name: null }] } });
+    const b = await liveDesk({ transport: t, now: () => 0 }).bill({ bill_id: 'B7' });
+    const out = b.ok ? (b.data.returns as unknown as Array<Record<string, unknown>>) : [];
+    expect(out[0]).toMatchObject({ return_id: 'R1', reason_code: 'cold', approved: { by_name: 'Imran', device_name: 'Imran phone', at: 50 } });
+    expect(out[1]).toMatchObject({ return_id: 'R2', reason_code: 'cold', approved: null });
+  });
+
   it('payment modes are the hub list (DB-1); Paid today drops rows with no bill yet (DB-11)', async () => {
     const { t } = transport({
       '/queries/payment-modes': { modes: [{ mode_id: 'ep', kind: 'static_qr' }], card_machines: [] },

@@ -17,6 +17,8 @@ import type {
   CloseShiftResult,
   CloseSplitResult,
   CountShiftResult,
+  ExplainDifferencePayload,
+  ExplainDifferenceResult,
   FiscalStatusView,
   HandoverCountResult,
   MoneyFlagRow,
@@ -37,8 +39,11 @@ import type {
   SetSplitsResult,
   SetServiceChargeResult,
   SheetResult,
+  StartCardPaymentPayload,
   ShiftView,
+  VarianceReason,
   ToVerifyRow,
+  VerifyPaymentPayload,
   VerifyPaymentResult,
   VerifyState,
   XReportView,
@@ -133,6 +138,10 @@ export interface BillingApi {
   closeShift(payload: { shift_id: string; skip_count: true; note?: string }): Promise<HubResult<CloseShiftResult>>;
   /** §6.19 (⚠️ 05 v1.0.40 DG-7): count the drawer and hand it to `to_staff_id` — the giver's shift closes, theirs opens. */
   handoverCount(payload: { shift_id: string; to_staff_id: string } & CountedOrNotes): Promise<HubResult<HandoverCountResult>>;
+  /** ⚠️ 05 v1.0.46 DB-44: the counter explains a pending difference (reason chip + note); a later one replaces it. */
+  explainDifference(payload: ExplainDifferencePayload): Promise<HubResult<ExplainDifferenceResult>>;
+  /** ⚠️ 05 v1.0.46 DB-44: the variance request's latest reason and note (the approver's card). */
+  varianceReason(alert_id: string): Promise<HubResult<VarianceReason>>;
   /** ⚠️ 05 v1.0.41 DB-15 (`view-reports`): the money-trail flags of a business day (default: today). */
   moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
@@ -162,11 +171,15 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.41 DB-4: the To verify list (a manager: every row; a cashier: own shift's), oldest first, a page of 50. */
   toVerify(o?: { business_date?: string; state?: VerifyState | 'all'; cursor?: string | null }): Promise<HubResult<{ data: { payments: ToVerifyRow[] }; next_cursor: string | null }>>;
   /** ⚠️ 05 v1.0.41 DB-4 (`close-shift-for-others`; never one's own payment): tick a QR / wallet payment verified or flag it. */
-  verifyPayment(payload: { payment_id: string; outcome: 'verified' | 'flagged'; note?: string }): Promise<HubResult<VerifyPaymentResult>>;
+  verifyPayment(payload: VerifyPaymentPayload): Promise<HubResult<VerifyPaymentResult>>;
   /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`): POS card total vs the typed machine total, per machine. */
   cardSettlement(business_date?: string): Promise<HubResult<CardSettlementRow[]>>;
   /** ⚠️ 05 v1.0.41 DB-5 (`close-shift-for-others`; day open): the machine's settlement total; re-recording replaces it. */
   recordCardSettlement(payload: { machine_id: string; machine_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card lane started on a card machine → `CardPaymentStarted` (bill view `card_on_machine`). */
+  startCardPayment(payload: StartCardPaymentPayload): Promise<HubResult<unknown>>;
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged → `CardPaymentCleared`. */
+  cancelCardPayment(payload: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
 }
 
 // One map for every billing api instance of the page (each screen builds its own over the shell's transport): a resend
@@ -225,6 +238,8 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     countShift: (payload) => command<CountShiftResult>('CountShift', payload),
     closeShift: (payload) => command<CloseShiftResult>('CloseShift', payload),
     handoverCount: (payload) => command<HandoverCountResult>('HandoverCount', payload),
+    explainDifference: (payload) => command<ExplainDifferenceResult>('ExplainDifference', payload),
+    varianceReason: (alert_id) => staff.query<VarianceReason>(`/queries/variance-reason?alert_id=${encodeURIComponent(alert_id)}`),
     moneyFlags: (business_date) =>
       staff.query<MoneyFlagRow[]>(business_date === undefined ? '/queries/money-flags' : `/queries/money-flags?business_date=${encodeURIComponent(business_date)}`),
     xReport: () => staff.query<XReportView>('/queries/x-report'),
@@ -251,6 +266,9 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     cardSettlement: (business_date) =>
       staff.query<CardSettlementRow[]>(business_date === undefined ? '/queries/card-settlement' : `/queries/card-settlement?business_date=${encodeURIComponent(business_date)}`),
     recordCardSettlement: (payload) => command<RecordCardSettlementResult>('RecordCardSettlement', payload),
+    // ⚠️ 05 v1.0.47 QA-10 / QA-23
+    startCardPayment: (payload) => command<unknown>('StartCardPayment', payload),
+    cancelCardPayment: (payload) => command<unknown>('CancelCardPayment', payload),
     openBills: (floor_id, q) => staff.query<OpenBillsBody>(withQuery('/queries/open-bills', { floor_id, q })),
     billsToday: (params = {}) =>
       staff.page<{ bills: BillsTodayRow[] }>(

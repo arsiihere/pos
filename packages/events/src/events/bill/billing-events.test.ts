@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { DIFF_REASONS } from '@pos/domain';
 import { z } from 'zod';
 import * as builders from '../../../testing/index';
 import { parseEvent } from '../../codecs';
@@ -15,6 +16,8 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'ChargeApplied', stream: 'bill', build: builders.aChargeApplied },
   { type: 'ChargeRemoved', stream: 'bill', build: builders.aChargeRemoved },
   { type: 'ServiceChargeSet', stream: 'bill', build: builders.aServiceChargeSet }, // ⚠️ 05 v1.0.41 DB-6
+  { type: 'CardPaymentStarted', stream: 'bill', build: builders.aCardPaymentStarted }, // ⚠️ 05 v1.0.47 QA-10
+  { type: 'CardPaymentCleared', stream: 'bill', build: builders.aCardPaymentCleared }, // ⚠️ 05 v1.0.47 QA-10
   { type: 'CheckBillPrinted', stream: 'bill', build: builders.aCheckBillPrinted },
   { type: 'BillSplitsSet', stream: 'bill', build: builders.aBillSplitsSet },
   { type: 'DiscountFrozen', stream: 'bill', build: builders.aDiscountFrozen },
@@ -36,6 +39,7 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'HandoverCounted', stream: 'shift', build: builders.aHandoverCounted },
   { type: 'ShiftClosed', stream: 'shift', build: builders.aShiftClosed },
   { type: 'ShiftVarianceSignedOff', stream: 'shift', build: builders.aShiftVarianceSignedOff },
+  { type: 'ShiftDifferenceExplained', stream: 'shift', build: builders.aShiftDifferenceExplained }, // 05 v1.0.46 DB-44
   { type: 'PettyCashAdvanced', stream: 'shift', build: builders.aPettyCashAdvanced },
   { type: 'PettyCashSettled', stream: 'shift', build: builders.aPettyCashSettled },
   { type: 'PettyCashOut', stream: 'shift', build: builders.aPettyCashOut },
@@ -49,6 +53,9 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'PaymentVerified', stream: 'bill', build: builders.aPaymentVerified },
   { type: 'CardSettlementRecorded', stream: 'hub', build: builders.aCardSettlementRecorded },
 ];
+
+// ⚠️ 05 v1.0.47 R-Q4: the 05 events past v1 (their builders and .latest.json are at that version; the v1 fixture upcasts)
+const LATEST: Record<string, number> = { PaymentRemoved: 2 };
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as PosEvent;
@@ -100,13 +107,13 @@ const forbiddenIn = (type: string, path: string): string[] => {
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 35 events (⚠️ 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1, on the bill / shift / hub streams', () => {
-    expect(EVENTS).toHaveLength(35);
+  it('[05 §6.29] 38 events (⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1 (⚠️ 05 v1.0.47 R-Q4: PaymentRemoved 2), on the bill / shift / hub streams', () => {
+    expect(EVENTS).toHaveLength(38);
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);
       expect(event.stream_type, type).toBe(stream);
-      expect(event.schema_version, type).toBe(1);
+      expect(event.schema_version, type).toBe(LATEST[type] ?? 1);
     }
   });
 
@@ -117,6 +124,18 @@ describe('05 events (§6.29)', () => {
       expect(parseEvent(fixture(`${type}.v1.json`)), type).toEqual(built);
       expect(fixture(`${type}.latest.json`), type).toEqual(built);
     }
+  });
+
+  it('[05 v1.0.47 R-Q4, QA-6, F27] PaymentRemoved v2: reason_code + payment_not_received (D46: v1 refuses it); a v1 payload upcasts unchanged', () => {
+    const p = payloadOf('PaymentRemoved');
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, reason_code: 'payment_not_received', not_received_reason: 'not_in_account' }).success).toBe(true);
+    // the verifier's reason is there exactly on a not-received removal
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, reason_code: 'payment_not_received' }).success).toBe(false);
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, not_received_reason: 'other' }).success).toBe(false);
+    expect(schema('PaymentRemoved').safeParse({ ...p, reason_code: 'payment_not_received' }).success).toBe(false);
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, extra: 1 }).success).toBe(false);
+    const v1 = fixture('PaymentRemoved.v1.json');
+    expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 2 });
   });
 
   it('[05 §6.29] every event: .strict() — an extra field is refused', () => {
@@ -366,6 +385,24 @@ describe('05 events (§6.29)', () => {
     expect(s.safeParse({ ...p, amount_minor: 0 }).success).toBe(false);
     expect(s.safeParse({ ...p, reference: 'x' }).success).toBe(false);
     expect(s.safeParse({ ...p, has_reference: false }).success).toBe(false);
+  });
+
+  it('[05 v1.0.46 DB-44] ShiftDifferenceExplained: strict { shift_id, alert_id, reason_code (DIFF_REASONS), note_id, has_note }; no note text', () => {
+    const p = payloadOf('ShiftDifferenceExplained');
+    const s = schema('ShiftDifferenceExplained');
+    expect(Object.keys(p).sort()).toEqual(['alert_id', 'has_note', 'note_id', 'reason_code', 'shift_id']);
+    expect(keyPaths(s).sort()).toEqual(['alert_id', 'has_note', 'note_id', 'reason_code', 'shift_id']);
+    for (const reason_code of DIFF_REASONS) expect(s.safeParse({ ...p, reason_code }).success, reason_code).toBe(true);
+    expect(DIFF_REASONS).toEqual(['change', 'petty', 'card_as_cash', 'unknown', 'count_again']);
+    expect(s.safeParse({ ...p, reason_code: 'other' }).success).toBe(false);
+    expect(s.safeParse({ ...p, note_id: null, has_note: false }).success).toBe(true);
+    expect(s.safeParse({ ...p, note: 'counted twice' }).success).toBe(false);
+    expect(s.safeParse({ ...p, alert_id: null }).success).toBe(false);
+    for (const k of ['shift_id', 'alert_id', 'reason_code', 'note_id', 'has_note']) {
+      const without: Record<string, unknown> = { ...p };
+      delete without[k];
+      expect(s.safeParse(without).success, k).toBe(false);
+    }
   });
 
   it('[05 #47b sign-off date half, R-44] ShiftVarianceSignedOff.business_date: required BusinessDate', () => {

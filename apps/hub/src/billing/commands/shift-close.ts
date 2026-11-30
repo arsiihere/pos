@@ -15,9 +15,10 @@
 // the payments or petty rows: CountShift — the shift (1), its open petty requests (1), the note (1, with a note):
 // 2 / 3 (≤ 4); CloseShift — the shift with its open advances (1), the petty requests (1), the note (1): 2 / 3 (≤ 5);
 // HandoverCount — ⚠️ 05 v1.0.40 DG-7: the shift (1), the receiver's open shift (1), the petty requests (1) = 3 (≤ 6). The kind's `apply`: the shift (1) on approve, 0 on reject; read-only.
+// ⚠️ 05 v1.0.46 DB-44: ExplainDifference — the shift (1), the note (1, with a note): 1 / 2.
 // Privacy: the note is free text → `hashOmit: ['note']` (H-4, H16-7), its text only in `bill_texts` (H3-5); events,
 // values and details carry ids and amounts only.
-import { countedMinorOfNotes, currencyExponent, DomainError } from '@pos/domain';
+import { countedMinorOfNotes, currencyExponent, DIFF_REASONS, DomainError } from '@pos/domain';
 import {
   CashNotes,
   draftOf,
@@ -29,6 +30,8 @@ import {
   ShiftCountedPayload,
   ShiftCountSkipped,
   ShiftCountSkippedPayload,
+  ShiftDifferenceExplained,
+  ShiftDifferenceExplainedPayload,
   ShiftOpened,
   ShiftOpenedPayload,
   ShiftVarianceSignedOff,
@@ -84,6 +87,10 @@ export const HandoverCountPayload = z
   .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), to_staff_id: z.string().min(1).max(64) })
   .strict()
   .superRefine(countedOrNotes);
+/** ⚠️ 05 v1.0.46 DB-44: the counter's explanation of a pending difference (`note` ≤ 200, text only in bill_texts). */
+export const ExplainDifferencePayload = z
+  .object({ shift_id: z.string().min(1), reason_code: z.enum(DIFF_REASONS), note: Note })
+  .strict();
 
 /**
  * ⚠️ 05 v1.0.41 DB-10: the counted amount — from `notes` (Σ count × value × 10^exponent + coins) when sent, and a sent
@@ -295,7 +302,9 @@ function countAndClose(
       note_id: note.note_id,
       has_note: note.has_note,
     };
-    const details: ShiftVarianceDetails = { amount: variance_minor };
+    // ⚠️ 05 v1.0.46 DB-44 (01d v1.3.14 DN-7): + counted / expected on the approver's card (the reason and note come
+    // with ExplainDifference; the note never in an event, H3-5)
+    const details: ShiftVarianceDetails = { amount: variance_minor, counted_minor, expected_minor };
     const display: AlertDisplay = {
       kind_label_key: 'alert.shift_variance.lock',
       table_code: null,
@@ -489,6 +498,56 @@ function handoverCount(
   };
 }
 
+// ------------------------------------------------------------------------------------------------ ExplainDifference
+
+export interface ExplainDifferenceResult {
+  shift_id: string;
+  alert_id: string;
+  reason_code: (typeof DIFF_REASONS)[number];
+  has_note: boolean;
+}
+
+/** DB-44: the shift's counter and its variance request. 1 statement. */
+const SHIFT_VARIANCE = `SELECT shift_id, closed_by, variance_state, variance_alert_id FROM shifts WHERE shift_id = ?`;
+
+/**
+ * ⚠️ 05 v1.0.46 DB-44 (lead ruling 2026-11-29, G-13): after a count raised the `shift_variance` request, the counter
+ * explains the difference (the desk's reason chip and an optional note); the approver's card reads it back
+ * (`GET /queries/variance-reason`). A later explanation replaces the earlier one (the read takes the latest event).
+ * Order: Zod (400) → `manage-own-shift` (403, the pipeline) → the shift (404 SHIFT_NOT_FOUND) → a pending variance
+ * request (`variance_state` 'pending' with its alert, else 400 VALIDATION_FAILED `no_pending_difference`) → the
+ * person who counted it (`closed_by`; else 403 PERMISSION_DENIED `not_counter`, the scope-like check last, C8).
+ * Statements: the shift (1), the note (1, with a note) = 1 / 2. Privacy: the note's text only in bill_texts (H3-5).
+ */
+function explainDifference(
+  ctx: CommandCtx,
+  p: z.infer<typeof ExplainDifferencePayload>,
+): { events: EventDraft[]; result: ExplainDifferenceResult } {
+  const db = ctx.tx.db;
+  const row = db.prepare(SHIFT_VARIANCE).get(p.shift_id) as
+    | { shift_id: string; closed_by: string | null; variance_state: string | null; variance_alert_id: string | null }
+    | undefined; // 1
+  if (row === undefined) throw new DomainError('SHIFT_NOT_FOUND', { shift_id: p.shift_id });
+  const alert_id = row.variance_alert_id;
+  if (row.variance_state !== 'pending' || alert_id === null)
+    throw new DomainError('VALIDATION_FAILED', { field: 'shift_id', issue: 'no_pending_difference' });
+  const staff_id = ctx.actor.staffId;
+  if (staff_id === null || row.closed_by !== staff_id) throw new DomainError('PERMISSION_DENIED', { reason: 'not_counter' });
+  const note = noteOf(ctx, p.note);
+  writeNote(db, note); // 1 with a note
+  const payload = ShiftDifferenceExplainedPayload.parse({
+    shift_id: row.shift_id,
+    alert_id,
+    reason_code: p.reason_code,
+    note_id: note.note_id,
+    has_note: note.has_note,
+  });
+  return {
+    events: [draftOf(ShiftDifferenceExplained, { stream_type: 'shift', stream_id: row.shift_id, payload, ...envelopeOf(ctx) })],
+    result: { shift_id: row.shift_id, alert_id, reason_code: p.reason_code, has_note: note.has_note },
+  };
+}
+
 // ------------------------------------------------------------------------------------------------ the sign-off
 
 /**
@@ -563,9 +622,19 @@ export const HandoverCount = defineCommand({
   handle: (ctx, p) => handoverCount(ctx, p),
 });
 
+export const ExplainDifference = defineCommand({
+  commandType: 'ExplainDifference',
+  payloadSchema: ExplainDifferencePayload,
+  sessionKind: 'device',
+  permission: 'manage-own-shift',
+  hashOmit: ['note'], // H-4, H16-7
+  handle: (ctx, p) => explainDifference(ctx, p),
+});
+
 export function registerShiftClose(app: FastifyInstance): void {
   const registry = commandRegistry(app);
   registry.register(CountShift);
+  registry.register(ExplainDifference); // ⚠️ 05 v1.0.46 DB-44
   registry.register(CloseShift);
   registry.register(HandoverCount);
 }

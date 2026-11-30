@@ -126,3 +126,32 @@ describe('[05 v1.0.43 DU-14] desk key map', () => {
     expect(feedAll(['Shift', 'Control', 'F5', 'Tab'], ctx({ phase: 'bill', billOpenedAt: 0 }))).toEqual([]);
   });
 });
+
+describe('[05 v1.0.47 QA-27, F35] text in the search never fires a hotkey', () => {
+  const QA = [...'x7#@!ZZq 99999 ;DROP'];
+  it('the QA’s junk typed with a bill open: every key types into the search, R (DROP) never asks the round-off', () => {
+    const k = createDeskKeys();
+    let now = 10_000;
+    const out = [];
+    let typed = '';
+    for (const key of [...QA, 'Enter']) {
+      const got = k.feed(key, now, { phase: 'bill', billOpenedAt: 0, search: typed !== '' });
+      for (const a of got) if (a.kind === 'search_type') typed += a.ch;
+      out.push(...got);
+      now += 200; // a person typing: every held P is flushed before the next key
+      for (const a of k.flush(now)) {
+        if (a.kind === 'search_type') typed += a.ch;
+        out.push(a);
+      }
+    }
+    expect(typed).toBe('x7#@!ZZq 99999 ;DROP');
+    expect(out.filter((a) => a.kind !== 'search_type')).toEqual([{ kind: 'search_open' }]);
+  });
+
+  it('with the search empty and a bill open, S / R / P are still the hotkeys; a letter that is none starts the search', () => {
+    const c = ctx({ phase: 'bill', billOpenedAt: 0 });
+    expect(feedAll(['s'], c)).toEqual([{ kind: 'split' }]);
+    expect(feedAll(['r'], c)).toEqual([{ kind: 'round_off' }]);
+    expect(feedAll(['x'], c)).toEqual([{ kind: 'search_type', ch: 'x' }]);
+  });
+});

@@ -17,7 +17,7 @@ vi.mock('../../app/router', async (orig) => ({ ...(await orig<object>()), naviga
 import { TODO_05 } from './urdu-todo-05';
 
 // 05 v1.0.21 §8 "Shift" (open with float; close shows card / online totals and asks for the counted cash before any
-// expected figure; variance after the count; "Variance sent for sign-off (pending); the drawer is free"; open advances;
+// expected figure; variance after the count; "Cash difference sent for sign-off (pending); the drawer is free"; open advances;
 // handover count on drawer shifts), §3.11, §6.15–§6.19, B23 (plan §4.1 task 39, after hub task 21; frames ShiftOpen,
 // ShiftOpenErrors, ShiftOpenPhone, ShiftClose, ShiftCountResult, ShiftVariancePending, ShiftSkip, ShiftHandover,
 // ShiftHandoverResult, ShiftPhone, ShiftUrdu).
@@ -291,10 +291,10 @@ describe('[05 §8 Shift, §6.16, B23] the blind close screen (frames ShiftClose,
     expect(s.query.mock.calls[1]![0]).toBe('/queries/shift?shift_id=SH1');
     expect(txt(v, '.b5-step.done')).toBe('Shift closed · drawer is free');
     const res = [...v.container.querySelectorAll('.b5-res > div')].map((d) => d.textContent);
-    expect(res).toEqual(['ExpectedRs 48,500.00', 'CountedRs 48,250.00', 'VarianceShort Rs 250.00']);
+    expect(res).toEqual(['ExpectedRs 48,500.00', 'CountedRs 48,250.00', 'Cash differenceShort Rs 250.00']);
     expect(v.container.querySelector('.b5-res > .var')?.className).toContain('c-warn');
     // frame ShiftVariancePending: the waiting card (info), the spec's line
-    expect(txt(v, '.b5-wait b')).toBe('Variance sent for sign-off (pending); the drawer is free');
+    expect(txt(v, '.b5-wait b')).toBe('Cash difference sent for sign-off (pending); the drawer is free');
     expect(txt(v, '.b5-wait span')).toBe('Short Rs 250.00');
     expect(v.container.querySelector('.b5-wait')?.className).toContain('c-info');
     expect(v.text()).toContain('1 petty cash request was cancelled because the shift closed');
@@ -388,7 +388,7 @@ describe('[task 39 review] refusals, stale settings, closed shifts, layout', () 
     await flush();
     await confirmClose(m);
     expect(m.container.querySelector('.b5-res > .var')?.className).toContain('c-warn');
-    expect(txt(m, '.b5-wait b')).toBe('Variance sent for sign-off (pending); the drawer is free');
+    expect(txt(m, '.b5-wait b')).toBe('Cash difference sent for sign-off (pending); the drawer is free');
   });
 
   it('[review M4] a closed shift never counted: the cash row says "not counted", not "after you count"', async () => {
@@ -566,7 +566,7 @@ describe('[05 §6.19] count at handover (frames ShiftHandover, ShiftHandoverResu
     await flush();
     v.click(v.button('Yes, hand over'));
     await flush();
-    expect(txt(v, '.b5-wait b')).toBe('Variance sent for sign-off (pending); the drawer is free');
+    expect(txt(v, '.b5-wait b')).toBe('Cash difference sent for sign-off (pending); the drawer is free');
     expect(txt(v, '.b5-wait span')).toBe('Short Rs 1,240.00');
   });
 });

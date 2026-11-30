@@ -78,6 +78,8 @@ export interface ShiftView {
   staff_name: string | null;
   state: 'open' | 'closed';
   is_drawer: boolean;
+  /** ⚠️ 05 v1.0.47 QA-9 (F9): the drawer device's own name (`devices.device_name`); null when not a drawer shift */
+  drawer_name: string | null;
   opened_at: number;
   float_minor: number;
   takings: ShiftTaking[];
@@ -113,13 +115,16 @@ interface ShiftRow {
   expected_cash_minor: number;
   /** DB-20: the staff of this device's open drawer shift, if any */
   device_drawer_staff_id: string | null;
+  /** ⚠️ 05 v1.0.47 QA-9: the drawer device's name */
+  drawer_name: string | null;
 }
 
 // `expected_cash_minor` is never returned: the view's expected after the count is the count's own (⚠️ DB-9: it is read
 // for the drop_prompt flag only).
 const SHIFT = `SELECT shift_id, staff_id, drawer_device_id, opened_at, float_minor, state, counted_minor, counted_at, variance_minor,
     expected_cash_minor,
-    (SELECT d.staff_id FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'open') AS device_drawer_staff_id
+    (SELECT d.staff_id FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'open') AS device_drawer_staff_id,
+    (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name
   FROM shifts WHERE (@shift_id IS NOT NULL AND shift_id = @shift_id) OR (@shift_id IS NULL AND staff_id = @staff_id AND state = 'open')`;
 
 interface TakingRow {
@@ -265,6 +270,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     staff_name: nameOf(shift.staff_id),
     state: shift.state,
     is_drawer: shift.drawer_device_id !== null,
+    drawer_name: shift.drawer_name,
     opened_at: shift.opened_at,
     float_minor: shift.float_minor,
     takings,

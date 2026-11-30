@@ -503,6 +503,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.family.info': 'اطلاع',
   'alerts.family.silent': 'رسید',
   'alerts.minutes_late': '≈ {n} منٹ دیر', // 03a §3.8, AD-37 (3); draft, needs native review (01d urdu-todo)
+  'alerts.result_by': 'از {name}', // ⚠️ 05 v1.0.47 QA-28 (F32): draft, docs/plans/05-urdu-todo.md
   'alerts.from': 'از {name}',
   'alerts.waiting': '{n} منٹ سے انتظار',
   'alerts.tag.reminder': 'یاد دہانی',
@@ -1476,6 +1477,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 04 §8 Pending tag (VU1), from frame VoidPendingUrdu.
   'void.pending.tag': 'ووئڈ زیرِ التوا',
   'void.pending.not_counted': '{amount} زیرِ التوا ووئڈ شامل نہیں',
+  'void.pending.still_counted': '{amount} ووئڈ زیرِ التوا · منیجر کی منظوری تک بل میں شامل',
   'void.pending.title': 'ووئڈ زیرِ التوا',
   'void.pending.mine': '×{units} · {reason} · {disposition}',
   'void.pending.units': '×{units}',
@@ -1766,7 +1768,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'ctx.new': 'نیا ٹیک اوے',
   'ctx.token_after': 'ٹوکن بھیجنے کے بعد',
   // 02b-TK A2 item 1 (frame PersonMenu "Opened 7:02 AM · float Rs 5,000"; the lock screen opened from the menu): not in strings-table.md; Urdu to confirm
-  'shell.me.shift_open': '{time} پر کھلی · فلوٹ {money}',
+  'shell.me.shift_open': '{time} پر کھلی · شروع کی رقم {money}',
   'shell.locked': 'اسکرین لاک ہے',
   // ---- 02b-TK client (A2 batch 1, item 2 keyboard speed mode: frame KeyboardMode): strings-table.md ----
   'm.search': 'آئٹم لکھیں — مثلاً 4 نان',
@@ -2239,8 +2241,51 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.err.DEVICE_NOT_FOUND': 'وہ ڈیوائس اب نہیں رہی۔',
   'devices.err.PERMISSION_DENIED': 'یہ ڈیوائس ڈیوائسیں نہیں سنبھال سکتی۔',
   // ---- end QA-R3 ----
+  // ---- 05 v1.0.46 DESK fix 3 (DU-43: the Money trail's reason labels; draft Urdu, docs/plans/05-urdu-todo.md) ----
+  'billing.comp_remove.reason.comped_by_mistake': 'غلطی سے مفت کیا',
+  'billing.comp_remove.reason.wrong_line': 'غلط آئٹم',
+  'billing.comp_remove.reason.other': 'دیگر',
+  'billing.pay_remove.reason.wrong_mode': 'غلط ادائیگی کی قسم',
+  'billing.pay_remove.reason.wrong_amount': 'غلط رقم',
+  'billing.pay_remove.reason.customer_changed': 'گاہک نے ارادہ بدل لیا',
+  'billing.pay_remove.reason.other': 'دیگر',
+  'billing.report.credit_reason.wrong_item_billed': 'غلط آئٹم بل میں',
+  'billing.report.credit_reason.wrong_payment_mode': 'غلط ادائیگی کی قسم',
+  'billing.report.credit_reason.customer_returned_item': 'گاہک نے آئٹم واپس کیا',
+  'billing.report.credit_reason.price_error': 'قیمت غلط',
+  'billing.report.credit_reason.other': 'دیگر',
+  'billing.sc.reason.customer_request': 'گاہک نے کہا',
+  'billing.sc.reason.service_complaint': 'سروس کی شکایت',
+  'billing.sc.reason.staff_meal': 'عملے کا کھانا',
+  'billing.sc.reason.other': 'دیگر',
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.returned_units': '{n} واپس',
+  // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
+  'billing.desk.take_wallets': 'والٹ · میری شفٹ',
+  'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',
+  'billing.desk.card_charged_q': 'کیا کارڈ سے پیسے کٹ گئے؟',
+  'billing.desk.card_charged_p': '{name} نے یہ بل {time} پر کارڈ مشین پر ڈالا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
+  'billing.desk.card_charged_p_anon': 'یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
+  'billing.desk.card_charged_yes': 'ہاں، پیسے کٹ گئے',
+  'billing.desk.card_charged_no': 'نہیں، نہیں کٹے',
+  'billing.desk.mixed_first': 'پہلے یہ حصہ',
+  'billing.desk.mixed_amount': 'اس حصے کی رقم',
+  'billing.desk.mixed_of': '{method} سے {amount} میں سے',
+  'billing.desk.mixed_then': 'پھر باقی',
+  'billing.desk.mixed_rest': 'یہ حصہ آنے کے بعد باقی رقم اپنے ٹیکس پر بنے گی۔',
+  'billing.desk.mixed_next': 'پہلے {amount} {method} سے لیں',
+  'billing.desk.mixed_part_paid': '{amount} ادا · پھر باقی {method} سے',
+  'billing.desk.use_drawer': 'یہ دراز استعمال کریں ({name})',
+  'billing.desk.use_drawer_here': 'اس ڈیوائس کا دراز استعمال کریں',
+  'billing.desk.shift_already_open': 'اس دراز پر {name} کی شفٹ کھلی ہے',
+  'billing.desk.shift_already_open_anon': 'اس دراز پر ایک اور شفٹ کھلی ہے',
+  'billing.desk.last_counted': 'آخری گنتی {amount}',
+  'billing.desk.paid_my_shift': 'ادا · میری شفٹ',
+  'billing.desk.my_requests': 'آپ کی درخواستیں منتظر',
+  'billing.desk.my_request_wait': '{n} منٹ سے منتظر',
+  'billing.desk.take_back': 'واپس لیں',
+  'billing.desk.r_miscounted': 'شاید گنتی میں غلطی ہوئی',
+  // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',
   // ---- 05 v1.0.41 DESK-BUILD lane A1 (draft Urdu; docs/plans/05-urdu-todo.md) ----
@@ -2299,6 +2344,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end lane D1 ----
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): Urdu drafts, listed in docs/plans/05-urdu-todo.md for review
   'audit.action.bill_items_returned': 'ادا شدہ بل سے اشیاء واپس',
+  // ⚠️ 05 v1.0.46 DB-44: Urdu draft (for the 05 Urdu review list)
+  'audit.action.shift_difference_explained': 'شفٹ کے فرق کی وجہ بتائی گئی',
+  'audit.action.payment_not_received': 'ادائیگی موصول نہیں ہوئی', // ⚠️ 05 v1.0.47 R-Q4: draft, docs/plans/05-urdu-todo.md
   'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
   'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
   'errors.INVOICE_NOT_RETURNABLE.credited': 'اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں',
@@ -2316,6 +2364,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.return_reason.other': 'دیگر',
   // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): draft, see docs/plans/05-urdu-todo.md ----
   'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
+  // ⚠️ 05 v1.0.47 R-Q3 (QA-8): draft, see docs/plans/05-urdu-todo.md
+  'errors.PAYMENT_REFERENCE_DUPLICATE': 'یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں',
   'billing.precheck.void_pending': 'ووئڈ منظوری کا انتظار',
   'billing.precheck.weight_pending': 'وزن درکار',
   'billing.precheck.tax_unresolved': 'ٹیکس مقرر نہیں — مالک سے پوچھیں',
@@ -2323,4 +2373,22 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.precheck.fiscal_not_ready': 'ٹیکس دفتر سے رابطہ تیار نہیں — مالک سے پوچھیں',
   'billing.phone_last4': '•••• {last4}',
   // ---- end lane B ----
+  // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): draft, see docs/plans/05-urdu-todo.md ----
+  'desk.nr.title': 'وصول نہیں ہوا — {wallet} سے {amount}؟',
+  'desk.nr.what': 'ادائیگی بل سے ہٹ جائے گی اور بل واپس "ادا کرنا ہے" میں چلا جائے گا۔',
+  'desk.nr.why': 'کیوں وصول نہیں ہوا؟',
+  'desk.nr.reason.not_in_account': 'اکاؤنٹ میں نہیں آیا',
+  'desk.nr.reason.wrong_amount': 'غلط رقم',
+  'desk.nr.reason.other': 'دیگر',
+  'desk.card.whole_rupees': 'صرف پورے روپے — پیسے نہیں',
+  'desk.fiscal.not_needed': 'ضرورت نہیں',
+  'desk.fiscal.not_needed_n': '{n} کی ضرورت نہیں',
+  'alert.petty_cash.advance_card': 'ایڈوانس · {name} · {amount}',
+  'alert.petty_cash.reason.advance': 'ایڈوانس',
+  'alerts.amount_short': 'کم {amount}',
+  'alerts.amount_over': 'زیادہ {amount}',
+  'alert.shift_variance.name': 'کیش کا فرق',
+  'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
+  'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
+  // ---- end 05 v1.0.47 QA1 ----
 };

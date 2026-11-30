@@ -190,6 +190,8 @@ export const ErrorCatalogue = {
   RETURN_REFUNDED: { status: 409 },
   RETURN_NOT_FOUND: { status: 404 },
   BILL_CODE_NOT_FOUND: { status: 404 },
+  // 05 v1.0.47 R-Q3 (lead + owner 2026-11-29 DESK QA1; QA-8, F26): a wallet reference already used today on that mode
+  PAYMENT_REFERENCE_DUPLICATE: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

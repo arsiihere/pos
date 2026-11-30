@@ -4,8 +4,9 @@ import { Chip, Ico, Money, Num, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
-import { Back, errText, LoadFailed, MgrRoot } from './parts';
-import type { ReportProps } from './TodaySoFar';
+import { Back, errText, LoadFailed, MgrRoot, NotReceivedDialog } from './parts';
+import { useLiveReload, type ReportProps } from './TodaySoFar';
+import type { NotReceivedReason } from '../../billing/contracts';
 import { plateOf } from '../Rail';
 
 // 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
@@ -31,10 +32,18 @@ export function ToVerify(p: ReportProps) {
     }
   }, [data, p.now]);
   useEffect(() => void load(), [load]);
-  const answer = async (row: ToVerifyRow, outcome: 'verified' | 'flagged') => {
+  useLiveReload(p.live, load);
+  // ⚠️ 05 v1.0.47 QA-25 (F27, F28): Not received asks first (reason chips + note), never one tap
+  const [asking, setAsking] = useState<ToVerifyRow | null>(null);
+  const answer = async (row: ToVerifyRow, outcome: { outcome: 'verified' } | { outcome: 'not_received'; reason_code: NotReceivedReason; note: string }) => {
     if (busy !== null || !p.online) return;
     setBusy(row.payment_id);
-    const r = await data.verifyPayment({ payment_id: row.payment_id, outcome });
+    const r = await data.verifyPayment(
+      outcome.outcome === 'verified'
+        ? { payment_id: row.payment_id, outcome: 'verified' }
+        : { payment_id: row.payment_id, outcome: 'not_received', reason_code: outcome.reason_code, ...(outcome.note === '' ? {} : { note: outcome.note }) },
+    );
+    setAsking(null);
     if (!r.ok) p.toast({ text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : errText(r.error), tone: 'warn' });
     await load();
     setBusy(null);
@@ -106,11 +115,11 @@ export function ToVerify(p: ReportProps) {
                       <td>
                         {r.state === 'unverified' && (
                           <span className="row dk-x-gap8">
-                            <button type="button" className="tk-btn tk-btn--ok dk-x-h48" {...off(offNow)} onClick={() => void answer(r, 'verified')}>
+                            <button type="button" className="tk-btn tk-btn--ok dk-x-h48" {...off(offNow)} onClick={() => void answer(r, { outcome: 'verified' })}>
                               <Ico n="check" />
                               {dt('ver.tick')}
                             </button>
-                            <button type="button" className="tk-btn dk-x-h48" {...off(offNow)} onClick={() => void answer(r, 'flagged')}>
+                            <button type="button" className="tk-btn dk-x-h48" {...off(offNow)} onClick={() => !offNow && setAsking(r)}>
                               {dt('ver.not_btn')}
                             </button>
                           </span>
@@ -144,6 +153,15 @@ export function ToVerify(p: ReportProps) {
           </div>
         </div>
       </main>
+      {asking !== null && (
+        <NotReceivedDialog
+          wallet={walletText(asking)}
+          amount_minor={asking.amount_minor}
+          online={p.online}
+          onCancel={() => setAsking(null)}
+          onConfirm={(reason_code, note) => answer(asking, { outcome: 'not_received', reason_code, note })}
+        />
+      )}
     </MgrRoot>
   );
 }

@@ -7,6 +7,7 @@ import type { DeskIcon } from '../icons.gen';
 import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
 import { dayLabel, LoadFailed, MgrRoot } from './parts';
+import { useLiveReload, type ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
 // the end of day apart. Four KPIs (X §6.26 + §6.2 open bills, DG-12), the tools (Today so far · Money trail · Shifts ·
@@ -38,6 +39,14 @@ export interface ManagerHomeProps {
   onNavigate: (path: string) => void;
   /** Start day (close-business-day holders while no day is open) */
   startDay?: ReactNode;
+  /**
+   * ⚠️ 05 v1.0.47 QA-28 (F25): this device's 05a access is `everyone` (a shared kiosk): money is approved on one's own
+   * phone. On a listed device (the manager's own phone) the requests are answered here: `answerPath` opens them.
+   */
+  shared?: boolean;
+  answerPath?: string;
+  /** ⚠️ 05 v1.0.47 QA-29 (F12): live bill frames */
+  live?: ReportProps['live'];
 }
 
 interface Tool {
@@ -56,8 +65,11 @@ export function ManagerHome(p: ManagerHomeProps) {
   const [asOf, setAsOf] = useState<number | null>(null);
   const [nBlock, setNBlock] = useState<number | null>(null);
   const [nVerify, setNVerify] = useState<number | null>(null);
+  const [nTrail, setNTrail] = useState<number | null>(null);
+  const trailOn = p.can.trail;
   const load = useCallback(async () => {
-    const [x, c, v] = await Promise.all([data.today(), data.dayCheck(), data.toVerify('unverified')]);
+    // ⚠️ 05 v1.0.47 QA-29 (F19): the Money trail badge = today's trail rows (the trail's own read), not the discounts
+    const [x, c, v, tr] = await Promise.all([data.today(), data.dayCheck(), data.toVerify('unverified'), trailOn ? data.moneyTrail() : Promise.resolve(null)]);
     setFailed(!x.ok);
     if (x.ok) {
       setToday(x.data);
@@ -65,14 +77,16 @@ export function ManagerHome(p: ManagerHomeProps) {
     }
     setNBlock(c.ok ? blockers(c.data) : null);
     setNVerify(v.ok ? v.data.length : null);
-  }, [data, p.now]);
+    setNTrail(tr !== null && tr.ok ? tr.data.length : null);
+  }, [data, p.now, trailOn]);
   useEffect(() => void load(), [load]);
+  useLiveReload(p.live, load);
 
   const d = today === null ? '' : dayLabel(today.business_date);
   const openShifts = today?.shifts.filter((s) => s.open).length ?? 0;
   const tools: Tool[] = [
     { on: p.can.today, path: '/reports', icon: 'chart', title: dt('mgr.today'), sub: dt('mgr.today_sub'), chip: null },
-    { on: p.can.trail, path: '/trail', icon: 'trail', title: dt('mgr.trail'), sub: dt('mgr.trail_sub'), chip: today === null ? null : <Chip tone="brand"><Num>{today.discounts.count}</Num></Chip> },
+    { on: p.can.trail, path: '/trail', icon: 'trail', title: dt('mgr.trail'), sub: dt('mgr.trail_sub'), chip: nTrail === null ? null : <Chip tone="brand"><Num>{nTrail}</Num></Chip> },
     {
       on: p.can.shifts,
       path: '/day-close',
@@ -117,6 +131,8 @@ export function ManagerHome(p: ManagerHomeProps) {
       </div>
     </div>
   );
+  // F25: only a listed device (not a shared kiosk) answers here
+  const answerPath = p.shared === false ? p.answerPath : undefined;
   const reqs = p.requests.length > 0 && (
     <div className="dk-card">
       <h2>
@@ -149,10 +165,17 @@ export function ManagerHome(p: ManagerHomeProps) {
           {r.amount_minor !== null && <Money m={r.amount_minor} />}
         </div>
       ))}
-      <div className="tk-hint">
-        <Ico n="phone" cls="ico ico--sm" />
-        {dt('mgr.answer_phone')}
-      </div>
+      {answerPath === undefined ? (
+        <div className="tk-hint">
+          <Ico n="phone" cls="ico ico--sm" />
+          {dt('mgr.answer_phone')}
+        </div>
+      ) : (
+        <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" onClick={() => p.onNavigate(answerPath)}>
+          <Ico n="shield" />
+          {dt('close.fix.answer')}
+        </button>
+      )}
     </div>
   );
   const closeOff = !p.online;

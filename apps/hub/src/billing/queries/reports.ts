@@ -189,6 +189,13 @@ interface ForwardRow {
 // 10. (X only) names of the report's staff ids (leavers included).
 const NAMES = `SELECT staff_id, display_name FROM staff_names WHERE staff_id IN (SELECT value FROM json_each(?))`;
 
+// ⚠️ 05 v1.0.47 QA-3 (F39): the open shifts (`state = 'open'`, any day — the day-close guard's own rule), oldest first,
+// with the person and the drawer device's own name (X only; names at render, H16-5). 1 statement.
+const OPEN_SHIFTS = `SELECT s.shift_id, n.display_name AS staff_name, s.opened_at, s.drawer_device_id, d.device_name AS drawer_name
+  FROM shifts s LEFT JOIN staff_names n ON n.staff_id = s.staff_id LEFT JOIN devices d ON d.device_id = s.drawer_device_id
+  WHERE s.state = 'open'
+  ORDER BY s.opened_at, s.shift_id`;
+
 // Z list (1): newest first by number, the stored report and the names of its staff ids (json_tree over the report).
 const STAFF_KEYS = `('staff_id', 'requester_staff_id', 'approver_staff_id', 'taken_by_staff_id', 'advance_staff_id')`;
 // 05 v1.0.32 §6.26 (R-93, G-96): each Z's `print`, in the same statement — the Z's latest `bill_print_jobs` row
@@ -457,6 +464,22 @@ export interface XReportView {
   staff_names: Record<string, string>;
 }
 
+/** ⚠️ 05 v1.0.47 QA-3 (F39): one open shift as the day-close check lists it (X only, never in a Z). */
+export interface XOpenShift {
+  shift_id: string;
+  staff_name: string | null;
+  opened_at: number;
+  is_drawer: boolean;
+  drawer_device_id: string | null;
+  /** the drawer device's own name (`devices.device_name`); null when not a drawer shift */
+  drawer_name: string | null;
+}
+
+/** ⚠️ 05 v1.0.47 QA-3: the X view; `open_shifts` is what the day-close check counts (any open shift blocks). */
+export interface XReportLiveView extends XReportView {
+  open_shifts: XOpenShift[];
+}
+
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
 export type ZPrintState = DocumentJobState | 'expired';
 
@@ -480,8 +503,11 @@ function requireViewReports(directory: StaffDirectory, staffId: string | null): 
   if (grant !== 'allowed' && grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'view-reports', grant });
 }
 
-/** §6.26 X: the open day through `buildReport`. 11 statements (⚠️ 05 v1.0.41 DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused. */
-export function xReport(ctx: QueryCtx, warn?: Warn): XReportView {
+/**
+ * §6.26 X: the open day through `buildReport`. 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
+ * DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused.
+ */
+export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null || ctx.branchConfig === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -489,7 +515,9 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportView {
   // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement (1 statement)
   const desk = deskReport(ctx.db, ctx.branchConfig, { day: day.business_date, opened_at: day.opened_at }); // 10
   const report: ReportDocInput = { ...buildReport(input, warn === undefined ? undefined : { warn }), ...desk };
-  return { report, staff_names: staffNamesOf(ctx.db, reportStaffIds(report)) }; // 11
+  const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
+  const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })) };
 }
 
 export const XReportQuery = z.object({}).strict();

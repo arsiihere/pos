@@ -41,6 +41,10 @@ describe('AUDIT_ACTIONS', () => {
         'payment_verified', 'card_settlement_recorded',
         // 05 v1.0.41 DB-12
         'bill_items_returned',
+        // 05 v1.0.46 DB-44
+        'shift_difference_explained',
+        // 05 v1.0.47 R-Q4
+        'payment_not_received',
       ].sort(),
     );
   });

@@ -171,9 +171,10 @@ function rnd(x: bigint, step: bigint, mode: Rounding['mode']): bigint {
 
 /** §3.5 (7) rounding R for a total G at class `cls`. */
 function roundingR(ctx: Ctx, g: bigint, cls: Cls): bigint {
-  const { step_minor, mode, applies_to } = ctx.rules.rounding;
+  // ⚠️ 05 v1.0.47 R-Q1: every class rounds by the frozen step (applies_to 'cash' too); `cls` kept for the call sites
+  const { step_minor, mode } = ctx.rules.rounding;
+  void cls;
   if (step_minor === null) return 0n;
-  if (applies_to === 'cash' && cls !== 'cash') return 0n;
   return rnd(g, BigInt(step_minor), mode) - g;
 }
 
@@ -338,8 +339,9 @@ function paidGroups(payments: readonly ComputePayment[]): Cls[] {
 
 /** §3.5 (7) / DB-2 (3) `rnd_k` of the exact rational num / den ≥ 0: to the step where class k is rounded, else half up. */
 function rndK(ctx: Ctx, num: bigint, den: bigint, cls: Cls): bigint {
-  const { step_minor, mode, applies_to } = ctx.rules.rounding;
-  if (step_minor === null || (applies_to === 'cash' && cls !== 'cash')) return rhu(num, den);
+  const { step_minor, mode } = ctx.rules.rounding;
+  void cls; // ⚠️ 05 v1.0.47 R-Q1: every class rounds
+  if (step_minor === null) return rhu(num, den);
   const step = BigInt(step_minor);
   const q = num / (den * step);
   const r = num - q * den * step;
@@ -391,7 +393,11 @@ function modelSplit(ctx: Ctx, lines: readonly MLine[], payments: readonly Comput
   const { step_minor, applies_to } = ctx.rules.rounding;
   const stepped = applies_to === 'cash' && step_minor !== null;
   const floorStep = (x: bigint): bigint => (stepped ? (x / BigInt(step_minor as number)) * BigInt(step_minor as number) : x);
-  const unit = (k: Cls): bigint => (step_minor === null || (applies_to === 'cash' && k !== 'cash') ? 1n : BigInt(step_minor));
+  // ⚠️ 05 v1.0.47 R-Q1: every class rounds by the step
+  const unit = (k: Cls): bigint => {
+    void k;
+    return step_minor === null ? 1n : BigInt(step_minor);
+  };
   const groups = paidGroups(payments);
   let due: Record<Cls, bigint> = { cash: 0n, digital: 0n };
   let cap: Record<Cls, bigint> = { cash: 0n, digital: 0n };
@@ -473,8 +479,9 @@ function modelSplit(ctx: Ctx, lines: readonly MLine[], payments: readonly Comput
  * W in whole steps by largest remainder over the exact G_s (all 0 → the last takes W).
  */
 function modelTargets(ctx: Ctx, cls: Cls, mode: ComputePlan['mode'], gWhole: bigint, closedR: bigint, gs: readonly bigint[]): { W: bigint; shares: bigint[] } {
-  const { step_minor, mode: rmode, applies_to } = ctx.rules.rounding;
-  const rounds = step_minor !== null && !(applies_to === 'cash' && cls !== 'cash');
+  const { step_minor, mode: rmode } = ctx.rules.rounding;
+  void cls;
+  const rounds = step_minor !== null; // ⚠️ 05 v1.0.47 R-Q1: every class
   const step = rounds ? BigInt(step_minor as number) : 1n;
   const W = rounds ? max0(rnd(max0(gWhole - closedR), step, rmode)) : gWhole;
   const n = gs.length;
