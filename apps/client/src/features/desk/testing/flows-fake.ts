@@ -573,6 +573,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         if (asked !== whole) return fail(400, 'VALIDATION_FAILED', { field: 'share_minor', total_minor: whole });
         splits.set(b.bill_id, p.splits.map((s) => ({ split_no: s.split_no, cash: { ...cash, total_minor: s.share_minor }, digital: amountTotals(digital, s.share_minor, whole), plan: { share_minor: s.share_minor }, payments: [], closed: false, invoice: null })));
       }
+      I.made(b);
       return ok({ bill_id: b.bill_id, splits: view(b).splits as BillViewSplit[] });
     },
     async withdrawRequest(alert_id) {

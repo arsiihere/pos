@@ -1,0 +1,308 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { setLanguage } from '../../i18n';
+import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import { createFixtureDesk, type FixtureOptions } from './testing/desk-fake';
+import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
+
+// 05 v1.0.50 QD-1 – QD-13 (desk part): the hostile Chrome QA round 3 findings on the cash desk
+// (docs/reviews/05-desk-qa3.md), each test QA's steps on the desk's test fakes. Every regression's test failed first.
+
+const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
+const PKT = 5 * 3_600_000;
+const MIN = 60_000;
+
+let m: Mounted;
+let clock = NOW;
+beforeEach(() => {
+  m = mount();
+  clock = NOW;
+  try {
+    localStorage.clear();
+  } catch {
+    /* no storage */
+  }
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
+
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+const press = async (key: string) => {
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  await flush(6);
+};
+const open = async (id: string) => {
+  m.click($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === id));
+  await flush(8);
+  clock += 700; // past the 600 ms key lock
+};
+type Fake = ReturnType<typeof createFixtureDesk>;
+const sentOf = (data: Fake, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload as Record<string, unknown>);
+
+/** Counter 2 (Ali's drawer, device dev-c2) with the hub's frames wired */
+async function counter2(fx: FixtureOptions = {}, over: Partial<DeskScreenProps> = {}) {
+  const data = createFixtureDesk({ now: NOW, deviceName: 'Counter 2', deviceId: 'dev-c2', ...fx });
+  const live = { fire: () => undefined as void };
+  m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 2" deviceId="dev-c2" subscribeLive={(cb) => ((live.fire = cb), () => undefined)} {...over} />);
+  await flush(8);
+  const frame = async () => {
+    act(() => live.fire());
+    await flush(12);
+  };
+  return { data, frame };
+}
+const RELEASED = "Released by Imran at 2:05 PM. Don't charge this card.";
+
+describe('[05 v1.0.50 QD-1, R3-1] a released card lock never becomes a second charge', () => {
+  it('C2 puts T7 on its machine → Imran releases it → the card lane closes live with the release line; T7 paid in cash elsewhere; C2 types ZZ9999 + Paid → nothing recorded', async () => {
+    const { data, frame } = await counter2();
+    await open('T7');
+    await press('*');
+    expect(sentOf(data, 'StartCardPayment')).toHaveLength(1);
+    expect($('.dk-lane--on')).not.toBeNull();
+    // the manager's one tap on his phone (another device), then the bill frame
+    data.releaseCard('bill-seat-T7', 'Imran', NOW + MIN);
+    await frame();
+    expect($('.dk-pay')!.textContent).toContain(RELEASED);
+    expect($('.dk-lane--on')).toBeNull();
+    // Counter 1 takes T7 in cash
+    data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
+    await frame();
+    for (const k of 'ZZ9999') await press(k);
+    await press('Enter');
+    m.click($('.dk-paid'));
+    await flush(10);
+    expect(sentOf(data, 'RecordStrayCardCharge')).toEqual([]);
+    expect(sentOf(data, 'AddPayment')).toEqual([]);
+    expect($('.dk-pay')!.textContent).toContain(RELEASED);
+  });
+
+  it('no frame reached C2: its code + Paid → 409 CARD_LOCK_LOST → the release line, Paid blocked, no stray charge recorded', async () => {
+    const { data } = await counter2();
+    await open('T7');
+    await press('*');
+    data.releaseCard('bill-seat-T7', 'Imran', NOW + MIN);
+    data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
+    for (const k of 'ZZ9999') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect(sentOf(data, 'AddPayment')).toHaveLength(1);
+    expect(sentOf(data, 'RecordStrayCardCharge')).toEqual([]);
+    expect($('.dk-pay')!.textContent).toContain(RELEASED);
+    expect($('[data-stray]')).toBeNull();
+    m.click($('.dk-paid'));
+    await flush(10);
+    expect(sentOf(data, 'AddPayment')).toHaveLength(1);
+  });
+
+  it('a closed bill’s Paid never records a stray charge by itself — only "Yes, the card was charged" does', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await press('*');
+    for (const k of 'QA1234') await press(k);
+    data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
+    data.setCardOnMachine('bill-seat-T7', null);
+    await press('Enter');
+    await flush(12);
+    expect(sentOf(data, 'RecordStrayCardCharge')).toEqual([]);
+    expect(m.text()).toContain('Ali paid this at 2:04 PM on Counter 2');
+    // the explicit question; No records nothing
+    expect($('[data-stray]')).not.toBeNull();
+    m.click(m.button('No, not charged', $('[data-stray]')!));
+    await flush(6);
+    expect(sentOf(data, 'RecordStrayCardCharge')).toEqual([]);
+  });
+});
+
+async function counter1(fx: FixtureOptions = {}, over: Partial<DeskScreenProps> = {}) {
+  const data = createFixtureDesk({ now: NOW, ...fx });
+  const live = { fire: () => undefined as void };
+  m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live.fire = cb), () => undefined)} {...over} />);
+  await flush(8);
+  return {
+    data,
+    frame: async () => {
+      act(() => live.fire());
+      await flush(12);
+    },
+  };
+}
+
+describe('[05 v1.0.50 QD-5, R3-5 R3-22 R3-30] a bill paid or changed elsewhere updates the open pay panel live', () => {
+  it('C2 shows T7 cash with Exact (customer gave the amount); Ali pays T7 by card on Counter 2 → the panel closes "Ali paid this at 2:05 PM on Counter 2"; no Give change, Paid sends nothing', async () => {
+    const { data, frame } = await counter1();
+    await open('T7');
+    await press('/');
+    m.click(m.button('Exact', $('.tk-notes')!));
+    await flush(4);
+    data.payElsewhere('bill-seat-T7', { by_staff_name: 'Ali', device_name: 'Counter 2', at: NOW + MIN });
+    await frame();
+    expect($('[data-paid-elsewhere]')!.textContent).toContain('Ali paid this at 2:05 PM on Counter 2');
+    expect($('.tk-tendered')).toBeNull();
+    expect(m.text()).not.toContain('Give change');
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    m.click($('.dk-paid'));
+    await press('Enter');
+    expect(sentOf(data, 'AddPayment')).toEqual([]);
+    // a method key does not bring a pay panel back for a paid bill
+    await press('/');
+    expect($('.tk-tendered')).toBeNull();
+  });
+
+  it('the phone adds Paye while C1 shows T7 in cash → "The bill changed: Rs 6,624 → Rs 8,306"; To pay follows, the typed amount stays', async () => {
+    const { data, frame } = await counter1();
+    await open('T7');
+    await press('/');
+    for (const k of '10000') await press(k);
+    data.internals().find({ seating_id: 'seat-T7' })!.lines.push([1, 'Paye', 1450]);
+    await frame();
+    expect($('[data-bill-changed]')!.textContent).toBe('The bill changed: Rs 6,624 → Rs 8,306');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 8,306');
+    expect($('.tk-tendered')!.textContent).toContain('Rs 10,000');
+  });
+
+  it('Esc on the done screen stops the next bill opening by itself', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await counter1();
+      await open('T7');
+      await press('*');
+      for (const k of 'QA1234') await press(k);
+      await press('Enter');
+      await flush(10);
+      expect($('[data-next]')).not.toBeNull();
+      await press('Escape');
+      act(() => void vi.advanceTimersByTime(4000));
+      await flush(6);
+      expect($('[data-next]')).not.toBeNull();
+      expect($('.dk-bh h1')!.textContent).toBe('Table 7');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('[05 v1.0.50 QD-6, R3-6] a card machine busy with another bill is refused; the default never switches silently', () => {
+  const MACHINES = [
+    { machine_id: 'm-c1', name: 'Counter 1 machine' },
+    { machine_id: 'm-c2', name: 'Counter 2 machine' },
+  ];
+  const keptMachine = () => localStorage.getItem('pos.desk.card_machine');
+
+  it('T7 is on the Counter 2 machine (Ali, Counter 2) → C1 T9 Card: the picker shows "Busy · T7 · Counter 2" and cannot pick it', async () => {
+    const { data, frame } = await counter1({ cardMachines: MACHINES });
+    data.setCardOnMachine('bill-seat-T7', { device_id: 'dev-c2', device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - MIN, card_machine_id: 'm-c2' });
+    await frame();
+    await open('T9');
+    await press('*');
+    const c2 = $('[data-machine-id="m-c2"]')!;
+    expect(c2.textContent).toContain('Busy · T7 · Counter 2');
+    expect(c2.getAttribute('aria-disabled')).toBe('true');
+    m.click(c2);
+    await flush(6);
+    expect(sentOf(data, 'StartCardPayment')).toEqual([]);
+    expect($('[data-machine-id="m-c2"]')!.getAttribute('aria-pressed')).toBe('false');
+    m.click($('[data-machine-id="m-c1"]'));
+    await flush(6);
+    expect(sentOf(data, 'StartCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T9' }, split_no: 1, card_machine_id: 'm-c1' }]);
+    expect(keptMachine()).toBe('m-c1');
+  });
+
+  it('the desk did not know yet: C1 (remembers Counter 1 machine) picks Counter 2 machine for T9 → 409 CARD_MACHINE_BUSY → the busy line; nothing is paid on it; the remembered machine stays Counter 1', async () => {
+    localStorage.setItem('pos.desk.card_machine', 'm-c1');
+    const { data } = await counter1({ cardMachines: MACHINES });
+    await open('T9');
+    // T7 goes on Counter 2's machine after C1 read its rows
+    data.setCardOnMachine('bill-seat-T7', { device_id: 'dev-c2', device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - MIN, card_machine_id: 'm-c2' });
+    await press('*');
+    m.click($('[data-machine-id="m-c2"]'));
+    await flush(8);
+    expect($('.dk-pay')!.textContent).toContain('That machine is busy with T7 on Counter 2');
+    expect(keptMachine()).toBe('m-c1');
+    expect($('[data-machine-id="m-c2"]')!.getAttribute('aria-pressed')).toBe('false');
+    for (const k of 'AB1234') await press(k);
+    await press('Enter');
+    await flush(8);
+    expect(sentOf(data, 'AddPayment').some((x) => x['card_machine_id'] === 'm-c2')).toBe(false);
+    expect(keptMachine()).toBe('m-c1');
+  });
+});
+
+async function flowsDesk(flows: FlowsScenario = 'none', over: Partial<DeskScreenProps> = {}) {
+  const data = createFlowsFixture({ scenario: 'normal', now: clock, flows });
+  const live = { fire: () => undefined as void };
+  m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live.fire = cb), () => undefined)} {...over} />);
+  await flush(8);
+  const frame = async () => {
+    act(() => live.fire());
+    await flush(12);
+  };
+  return { data, frame };
+}
+/** Part cash, part card: `amount` in cash first (the cash panel, the customer gives it exactly) */
+async function cashPart(amount: string) {
+  m.click(m.button('Part cash, part card'));
+  await flush(4);
+  for (const k of amount) await press(k);
+  await press('Enter');
+  for (const k of amount) await press(k);
+  await press('Enter');
+  await flush(10);
+}
+
+describe('[05 v1.0.50 QD-2, R3-2] Undo of your own cash within 2 minutes', () => {
+  it('Family 2 part pay: 5,000 cash first → "Undo · 1:59 left" → Undo → the payment is removed (no "Check the fields")', async () => {
+    const { data } = await flowsDesk();
+    await open('T7');
+    await cashPart('5000');
+    const bill = () => data.internals().find({ seating_id: 'seat-T7' })!;
+    expect(bill().payments.map((x) => x.amount_minor)).toEqual([500_000]);
+    const undo = m.button('Undo ·', $('[data-payment]')!);
+    expect(undo.textContent).toContain('left');
+    m.click(undo);
+    await flush(10);
+    expect(m.text()).not.toContain('Check the fields');
+    expect(bill().payments).toEqual([]);
+  });
+});
+
+describe('[05 v1.0.50 QD-3, R3-3] Split on merged tables T4 + T5', () => {
+  async function merged() {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, projected: ['T4+T5'] });
+    data.internals().find({ seating_id: 'seat-T4T5' })!.payments = [];
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T4+T5');
+    return data;
+  }
+  const people = () => $$('.dk-pay .dk-person').length;
+
+  for (const n of [3, 2])
+    it(`T4 + T5 (no bill row yet) → Split → Equal ${n} → "Split into ${n}" → the bill splits`, async () => {
+      await merged();
+      await press('S');
+      m.click(m.button(String(n), $('.tk-sheet .dk-chips')!));
+      await flush(4);
+      m.click($('[data-split-go]'));
+      await flush(10);
+      expect($('.tk-sheet')).toBeNull();
+      expect(people()).toBe(n);
+    });
+
+  it('Enter in the split sheet splits (the button’s Enter)', async () => {
+    await merged();
+    await press('S');
+    m.click(m.button('3', $('.tk-sheet .dk-chips')!));
+    await flush(4);
+    await press('Enter');
+    await flush(10);
+    expect($('.tk-sheet')).toBeNull();
+    expect(people()).toBe(3);
+  });
+});

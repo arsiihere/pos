@@ -37,6 +37,11 @@ export interface FixtureOptions {
   cardMachines?: CardMachine[];
   /** the device the desk runs on (the `card_on_machine` marker's `device_name`) */
   deviceName?: string;
+  /** ⚠️ 05 v1.0.50 QD-1: the device's id (the lock's `device_id`, a release's `holder_device_id`); default `dev-<name>` */
+  deviceId?: string;
+  /** ⚠️ 05 v1.0.50 QD-3: seats whose bill row is not made yet (a merged seating no command touched): the view and the
+   *  row carry `bill_id: null` until a command makes it */
+  projected?: string[];
 }
 
 /** sales tax per method (DB-2): cash 16 %, card 5 %, wallets 5 % (the owner's example until the accountant confirms) */
@@ -149,7 +154,12 @@ export interface FixtureDesk extends DeskData {
   /** ⚠️ 05 v1.0.47 QA-20 – QA-23: every command the desk sent, in order (type + payload) */
   sent(): Array<{ type: string; payload: unknown }>;
   /** ⚠️ 05 v1.0.47 QA-23: set a bill's `card_on_machine` as the hub would after a StartCardPayment (a reload test) */
-  setCardOnMachine(bill_id: string, m: { device_id?: string; device_name: string; by_staff_name: string | null; since: number } | null): void;
+  setCardOnMachine(bill_id: string, m: { device_id?: string; device_name: string; by_staff_name: string | null; since: number; card_machine_id?: string } | null): void;
+  /** ⚠️ 05 v1.0.50 QD-1 (R3-Q1, contract 2): another device (a manager) released this device's card lock on the bill —
+   *  the lock goes, the bill view's `card_release` names who and when, until this device starts a new one */
+  releaseCard(bill_id: string, by_staff_name: string | null, at: number): void;
+  /** ⚠️ 05 v1.0.50 QD-5: another counter closed the bill (the bill view's `closed_by` names who, where and when) */
+  payElsewhere(bill_id: string, by: { by_staff_name: string | null; device_name: string | null; at: number }): void;
   /** ⚠️ 05 v1.0.48 QB-13: lines of a bill not sent to the kitchen yet (the hub's `unsent_items` block) */
   setUnsent(bill_id: string, lines: Array<{ order_item_id: string; name: string; units: number }>): void;
 }
@@ -162,6 +172,8 @@ export interface FixtureInternals {
   totalsAt(b: FBill, rateBp: number, cls: 'cash' | 'digital'): Totals;
   payment(b: FBill, mode_id: string, amount: number, tendered: number | null, by: string, at: number): DeskPayment;
   find(ref: BillRef): FBill | undefined;
+  /** ⚠️ 05 v1.0.50 QD-3: a command made the bill row (a projected seat now has its id) */
+  made(b: FBill): void;
   now(): number;
   scenario(): FixtureScenario;
   nextInvoiceRef(): { invoice_id: string; invoice_ref: string };
@@ -176,8 +188,28 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   let payAmount: Parameters<NonNullable<DeskData['showPayAmount']>>[0] = null;
   const machines: CardMachine[] = o.cardMachines ?? [{ machine_id: 'card', name: 'Card machine' }];
   const deviceName = o.deviceName ?? 'Counter 1';
+  const devId = (name: string) => `dev-${name.replace(/\W+/g, '').toLowerCase()}`;
+  const deviceId = o.deviceId ?? devId(deviceName);
   const log: Array<{ type: string; payload: unknown }> = [];
-  const cardOn = new Map<string, { device_id?: string; device_name: string; by_staff_name: string | null; since: number }>();
+  const cardOn = new Map<string, { device_id?: string; device_name: string; by_staff_name: string | null; since: number; card_machine_id?: string }>();
+  // ⚠️ 05 v1.0.50 QD-1 (contract 2): bill id → this device's lock released by another device
+  const closedBy = new Map<string, { by_staff_name: string | null; device_name: string | null; at: number }>();
+  const cardRelease = new Map<string, { holder_device_id: string; by_staff_name: string | null; at: number }>();
+  /** ⚠️ 05 v1.0.50 QD-1 (contract 3): a card payment from the device whose lock was released → 409 CARD_LOCK_LOST */
+  const lockLost = (b: FBill) => {
+    const r = cardRelease.get(b.bill_id);
+    return r !== undefined && r.holder_device_id === deviceId ? fail<never>(409, 'CARD_LOCK_LOST', { released_by_name: r.by_staff_name, released_at: r.at }) : null;
+  };
+  /** ⚠️ 05 v1.0.50 QD-6 (contract 4): a machine whose lock is on ANOTHER bill → 409 CARD_MACHINE_BUSY */
+  const machineBusy = (b: FBill, machine_id: string | undefined) => {
+    if (machine_id === undefined) return null;
+    for (const [id, c] of cardOn) {
+      if (id === b.bill_id || c.card_machine_id !== machine_id) continue;
+      const other = [...bills.values()].find((x) => x.bill_id === id);
+      return fail<never>(409, 'CARD_MACHINE_BUSY', { card_machine_id: machine_id, identifier: other?.seed.id ?? '', device_name: c.device_name });
+    }
+    return null;
+  };
   const unsent = new Map<string, Array<{ order_item_id: string; name: string; units: number }>>();
   /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): a payment on a bill another device's card machine holds → 409 CARD_ON_MACHINE */
   const lockedElsewhere = (b: FBill) => {
@@ -186,6 +218,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   };
 
   const bills = new Map<string, FBill>();
+  const projected = new Set(o.projected ?? []);
+  const idOf = (b: FBill): string | null => (projected.has(b.seed.id) ? null : b.bill_id);
   const seed = (s: Seed) => {
     const key = keyOf(s.id);
     const b: FBill = {
@@ -248,7 +282,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const notSent = s.type === 'takeaway' ? [] : (unsent.get(b.bill_id) ?? []);
     if (notSent.length > 0) blocks.push({ reason: 'unsent_items', split_no: null, details: { lines: notSent } });
     return {
-      bill_id: b.bill_id,
+      bill_id: idOf(b),
       state: b.closed ? 'closed' : paid > 0 ? 'partly_paid' : 'open',
       order_type: s.type,
       identifier: s.id,
@@ -293,6 +327,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       })),
       returns: [],
       card_on_machine: cardOn.get(b.bill_id) ?? null,
+      card_release: cardRelease.get(b.bill_id) ?? null,
+      ...(b.closed && closedBy.has(b.bill_id) ? { closed_by: closedBy.get(b.bill_id)! } : {}),
       asked_at: b.asked_at,
       waiter_name: s.type === 'dine_in' ? s.who : null,
       place_name: s.place && !/^\d/.test(s.place) ? s.place : null,
@@ -305,7 +341,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const paid = paidOf(b);
     const cash = v.splits[0]!.totals.cash.total_minor;
     return {
-      bill_id: b.bill_id,
+      bill_id: idOf(b),
       seating_id: 'seating_id' in b.ref ? b.ref.seating_id : null,
       order_id: 'order_id' in b.ref ? b.ref.order_id : null,
       identifier: s.id,
@@ -328,7 +364,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       // ⚠️ 05 v1.0.48 QB-1: the open-bills row carries the lock (with the holding device's id)
       card_on_machine: (() => {
         const c = cardOn.get(b.bill_id);
-        return c === undefined ? null : { device_id: c.device_id ?? `dev-${c.device_name.replace(/\W+/g, '').toLowerCase()}`, device_name: c.device_name, by_staff_name: c.by_staff_name, since: c.since };
+        return c === undefined ? null : { device_id: c.device_id ?? devId(c.device_name), device_name: c.device_name, by_staff_name: c.by_staff_name, since: c.since, ...(c.card_machine_id !== undefined ? { card_machine_id: c.card_machine_id } : {}) };
       })(),
       who_name: s.who,
       place_name: v.place_name,
@@ -382,6 +418,18 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (m === null) cardOn.delete(bill_id);
       else cardOn.set(bill_id, m);
     },
+    payElsewhere(bill_id, by) {
+      const b = [...bills.values()].find((x) => x.bill_id === bill_id);
+      if (b === undefined) return;
+      b.closed = true;
+      cardOn.delete(bill_id);
+      closedBy.set(bill_id, by);
+    },
+    releaseCard(bill_id, by_staff_name, at) {
+      const c = cardOn.get(bill_id);
+      cardOn.delete(bill_id);
+      cardRelease.set(bill_id, { holder_device_id: c?.device_id ?? (c !== undefined ? devId(c.device_name) : deviceId), by_staff_name, at });
+    },
     internals: () => ({
       bills,
       viewOf,
@@ -389,6 +437,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       totalsAt,
       payment,
       find,
+      made: (b) => void projected.delete(b.seed.id),
       now: () => now,
       scenario: () => scenario,
       nextInvoiceRef: () => {
@@ -419,7 +468,10 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (!machines.some((x) => x.machine_id === p.card_machine_id)) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'card_machine_id' });
       const held = lockedElsewhere(b);
       if (held !== null) return held;
-      cardOn.set(b.bill_id, { device_name: deviceName, by_staff_name: 'Sana', since: now });
+      const busy = machineBusy(b, p.card_machine_id);
+      if (busy !== null) return busy;
+      cardRelease.delete(b.bill_id); // a new start by the holder ends the release (contract 2)
+      cardOn.set(b.bill_id, { device_id: deviceId, device_name: deviceName, by_staff_name: 'Sana', since: now, card_machine_id: p.card_machine_id });
       return ok({ bill_id: b.bill_id });
     },
     async cancelCardPayment(p) {
@@ -491,10 +543,20 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (scenario === 'paid_elsewhere') return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed', by_staff_name: 'Ali', at: now - 1 * MIN, device_name: 'Counter 2' });
       if (scenario === 'paid_elsewhere_unknown') return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed', by_staff_name: null, at: null, device_name: null });
       if (scenario === 'error') return fail(500, 'INTERNAL');
+      // ⚠️ 05 v1.0.50 QD-1 (contract 3): wins over BILL_NOT_OPEN for the released device — never a stray-charge path
+      const modeKind = FIXTURE_MODES.find((m) => m.mode_id === p.mode_id)?.kind;
+      if (modeKind === 'card') {
+        const lost = lockLost(b);
+        if (lost !== null) return lost;
+      }
       // ⚠️ 05 v1.0.48 QB-1: a bill closed on another counter / held by another device's card machine
       if (b.closed) return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed', by_staff_name: 'Ali', at: now, device_name: 'Counter 2' });
       const held = lockedElsewhere(b);
       if (held !== null) return held;
+      if (modeKind === 'card') {
+        const busy = machineBusy(b, p.card_machine_id);
+        if (busy !== null) return busy;
+      }
       const mode = FIXTURE_MODES.find((m) => m.mode_id === p.mode_id);
       if (mode === undefined) return fail(404, 'PAYMENT_MODE_NOT_FOUND');
       if (mode.payment_class === 'cash' && scenario === 'drawer_other') return fail(409, 'SHIFT_NOT_OPEN', { reason: 'drawer_of_other', staff_name: 'Ali' });
@@ -564,6 +626,9 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       return ok({ bill_id: b.bill_id, alert_id: `alert-stray-${b.bill_id}` });
     },
     async removePayment(p) {
+      log.push({ type: 'RemovePayment', payload: p });
+      // the hub's RemovePayment schema (§6.10; apps/hub/src/billing/commands/payments.ts): `note` required with `other`
+      if (p.reason_code === 'other' && (p.note ?? '') === '') return fail(400, 'VALIDATION_FAILED', { field: 'note' });
       for (const b of bills.values()) {
         const i = b.payments.findIndex((x) => x.payment_id === p.payment_id);
         if (i < 0) continue;
@@ -596,7 +661,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       log.push({ type: 'PrintCheckBill', payload: p });
       return ok({ printed: true, job_id: 'job-check', printer_name: 'Counter printer' });
     },
-    async printBillDocument() {
+    async printBillDocument(p) {
+      log.push({ type: 'PrintBillDocument', payload: p });
       return ok({ printed: true, job_id: 'job-reprint', printer_name: 'Counter printer' });
     },
     async openShift(p) {
