@@ -788,9 +788,17 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (seg === 'paid') void refreshPaid();
   }, [seg, q, refreshPaid]);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-19): a paid bill's wallet payments — their reference and to-verify state (one read)
+  const [paidVerify, setPaidVerify] = useState<Record<string, { reference: string | null; state: 'unverified' | 'flagged' | 'verified' }>>({});
   const openPaid = async (r: DeskTodayRow) => {
     const b = await data.bill({ bill_id: r.bill_id });
     if (!b.ok) return;
+    setPaidVerify({});
+    const wallet = b.data.splits.some((s) => s.payments.some((x) => x.direction === 'in' && modes.find((m) => m.mode_id === x.mode_id)?.kind === 'static_qr'));
+    if (wallet)
+      void data.toVerify({ state: 'all' }).then((v) => {
+        if (v.ok) setPaidVerify(Object.fromEntries(v.data.data.filter((x) => x.bill_id === r.bill_id).map((x) => [x.payment_id, { reference: x.reference, state: x.state }])));
+      });
     setBill(b.data);
     setSelKey(`paid:${r.bill_id}`);
     setPaidRow(r);
@@ -1667,6 +1675,7 @@ export function DeskScreen(p: DeskScreenProps) {
         onReturn={() => (setFlowErr(null), setFlow({ kind: 'return' }))}
         onReopen={() => (setFlowErr(null), setFlow({ kind: 'reopen' }))}
         onScreen={p.flows?.showBillOnScreen === undefined ? null : () => p.flows?.showBillOnScreen?.(paidRow.bill_id)}
+        verify={paidVerify}
       />
     );
   else if (reopenedOpen && refundDue > 0) {

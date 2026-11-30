@@ -114,7 +114,7 @@ const Approver = ({ a, clock }: { a: ApprovalFacts; clock: (ms: number) => strin
 );
 
 /** frames_flows.py `paid_panel`: the paid bill's facts and its actions */
-export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onScreen, offline }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean }) {
+export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onScreen, offline, verify }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: 'unverified' | 'flagged' | 'verified' }>> }) {
   const ins = bill.splits.flatMap((s) => s.payments).filter((p) => p.direction === 'in');
   const inv = row.invoices[0];
   const how: ReactNode[] = ins.map((p) =>
@@ -129,8 +129,20 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
         )}
       </span>
     ) : (
-      <span key={p.payment_id}>
+      <span key={p.payment_id} data-paid-pay={p.payment_id}>
         {p.mode_id === 'card' ? dt('pay.card') : p.mode_name} <Rs m={p.amount_minor} />
+        {/* ⚠️ 05 v1.0.50 QD-13 (R3-19): a wallet payment's reference and its to-verify state (the hub's to-verify read) */}
+        {verify?.[p.payment_id] !== undefined && (
+          <>
+            {verify[p.payment_id]!.reference !== null && (
+              <>
+                {' · '}
+                <Mono>{verify[p.payment_id]!.reference}</Mono>
+              </>
+            )}{' '}
+            <Chip tone={verify[p.payment_id]!.state === 'verified' ? 'ok' : 'warn'}>{t(`billing.verify.${verify[p.payment_id]!.state}` as const)}</Chip>
+          </>
+        )}
       </span>
     ),
   );

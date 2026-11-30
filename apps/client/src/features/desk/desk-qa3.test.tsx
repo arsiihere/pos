@@ -538,3 +538,23 @@ describe('[05 v1.0.50 QD-13, R3-17] "token 7" finds Token 7', () => {
     expect($$('.dk-list .dk-row .dk-id').map((x) => x.textContent)).toEqual(['T7']);
   });
 });
+
+describe('[05 v1.0.50 QD-13, R3-19] a paid wallet bill shows its reference and its to-verify state', () => {
+  it('Token 8 paid by Easypaisa TX10007 → Paid · my shift → open it: "Easypaisa Rs … · TX10007 Not checked yet"', async () => {
+    const { data } = await flowsDesk();
+    await open('T7');
+    await press('-');
+    for (const k of 'TX10007') await press(k);
+    await press('Enter');
+    await flush(12);
+    const paid = data.internals().find({ seating_id: 'seat-T7' })!;
+    expect(paid.closed).toBe(true);
+    const pay = paid.payments.find((x) => x.mode_id === 'easypaisa')!;
+    data.toVerify = async () => ({ ok: true, data: { data: [{ payment_id: pay.payment_id, bill_id: paid.bill_id, identifier: 'T7', mode_id: 'easypaisa', mode_name: 'Easypaisa', wallet: 'easypaisa', amount_minor: pay.amount_minor, reference: 'TX10007', taken_by_name: 'Sana', recorded_at: NOW, state: 'unverified', by_name: null, at: null }], next_cursor: null } });
+    await openPaidRow([...(await data.billsToday({ state: 'paid', shift: 'mine' }).then((r) => (r.ok ? r.data.data : [])))].findIndex((x) => x.bill_id === paid.bill_id));
+    await flush(6);
+    const line = $(`[data-paid-pay="${pay.payment_id}"]`)!.textContent!;
+    expect(line).toContain('TX10007');
+    expect(line).toContain('Not checked yet');
+  });
+});
