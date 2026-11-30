@@ -212,7 +212,7 @@ PEOPLE (name — role — PIN)
   Bilal    Order taker  7777
   Owais    Order taker  8888
 
-PRINTER: no USB thermal printer at set-up: bills go to text only
+PRINTER: bills you print now come out on the USB thermal printer (the scenario's seeded history went to text only)
 SLIPS: /home/arslan/pos/qa-local/slips/  (one .txt per printed slip: <time>-<n>-<type>-<bill>.txt; ask the owner to paste them)
 SETTINGS: Cash 16% · Card / Easypaisa / JazzCash / Bank-Raast 5% · cash rounded to Rs 1 · service charge 5% (default off)
           petty limit Rs 5,000 · advance cap Rs 5,000/person/day · drawer limit Rs 100,000 (qa.sh drawer-limit 20000)
