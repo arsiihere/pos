@@ -3,6 +3,7 @@ import { Ico } from '../../alerts/ui';
 import type { DayOpen } from '../orders/order-screen/day-open';
 import { StartDay, type StartDayMode } from '../orders/order-screen/DayNotStarted';
 import type { OwnShift } from './own-shift';
+import type { Resolution } from '../api';
 
 // 02b-TK A2 item 1 (frames ShellAnatomy "Day / shift banners (under the top bar, before the first item)", DayNotStarted;
 // MAPPING TK-SH01, TK-SH03): the warn banners under the top bar on the takeaway screens, before the first item.
@@ -11,6 +12,15 @@ import type { OwnShift } from './own-shift';
 //   ⚠️ 02b v1.0.28 QR2-2 (BUG-9): a close-business-day holder's Start day sends OpenBusinessDay from the staff app.
 // - A take-payment holder with no open shift (05 §6.16 → 404 SHIFT_NOT_FOUND): "No shift open — cash can’t be
 //   taken" + Open my shift (#/shift). An unknown shift (not read, refused, offline) shows nothing.
+
+/**
+ * ⚠️ 05 v1.0.48 QB-11 (R2-31): whether this person's own shift is asked for the "No shift open — cash can’t be taken"
+ * banner: a `take-payment` holder at the counter (`branch` / `my_floors`); an order taker's table-side grant
+ * (`own_tables`, the default Order taker role) never sees it.
+ */
+export function asksForShift(takePayment: Resolution | undefined): boolean {
+  return takePayment?.grant === 'allowed' && takePayment.scope !== 'own_tables';
+}
 
 export interface ShellBannersProps {
   day: DayOpen;

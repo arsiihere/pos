@@ -9,7 +9,7 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import { appendOrder, drawerDevice, FX, openSeating, post, sendToKitchen, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -187,6 +187,7 @@ describe('[05 v1.0.47 R-Q3, QA-8, F26] a wallet reference is unique per mode per
     const t = fourKarahi();
     ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 100_000, reference: 'TID777001' }));
     const token = takeawayOrder(hub, { token: 8 });
+    sendToKitchen(hub); // ⚠️ 05 v1.0.48 QB-13: the food goes to the kitchen before the seq is read
     const seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get();
     const second = await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'ep', amount_minor: 1_000, reference: ' TID777001 ' });
     expect(second.status).toBe(409);

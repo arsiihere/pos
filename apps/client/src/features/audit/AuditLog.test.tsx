@@ -231,4 +231,32 @@ describe('[04 §8; VU2a] audit log screen', () => {
     expect(ppl.querySelectorAll('.left').length).toBe(1);
     expect(mm.container.querySelector('.au__body .aur .tg b')?.textContent).toBe('Tab 4');
   });
+
+  it('[05 v1.0.48 QB-10, R2-13] a "Payment added" / "Payment removed" row names its bill (bill_identifier): a token with no table, a table bill by its identifier', async () => {
+    const pay = (seq: number, action: string, bill: string, table: string | null) => ({
+      ...ROWS[0]!,
+      seq,
+      action,
+      approver_staff_id: null,
+      approver_name: null,
+      subject_type: 'bill',
+      subject_id: `B-${seq}`,
+      order_id: null,
+      table_code: table,
+      table_id: null,
+      table_name: table,
+      reason: null,
+      outcome: null,
+      amount_minor: 168_000,
+      detail_json: JSON.stringify({ payment_id: `P-${seq}` }),
+      bill_identifier: bill,
+      device_name: 'Counter 1',
+    });
+    const { api } = fakeApi({ first: { entries: [pay(31, 'payment_added', '#8', null), pay(30, 'payment_removed', 'T4 · QAS000011', 'T4')], next_cursor: null } });
+    const mm = render(api);
+    await flush();
+    const rows = rowTexts(mm);
+    expect([rows[0]![2], rows[0]![3]]).toEqual(['Payment added', '#8']);
+    expect([rows[1]![2], rows[1]![3]]).toEqual(['Payment removed', 'T4 · QAS000011']);
+  });
 });

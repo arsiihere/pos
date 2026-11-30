@@ -40,7 +40,7 @@ type Warn = (w: ReportWarning) => void;
 // 1. The day's invoices (invoices_day). The discount and the credit reason come from the bill's own stream, before the
 // invoice's event (the outbox row's ord = that event's seq), so a discount applied on an earlier day still counts.
 const INVOICES = `
-SELECT i.invoice_id, i.series, i.bill_id, i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor,
+SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor,
        i.total_minor, f.state AS fiscal_state,
        (SELECT json_group_array(json_object('tax_code', t.tax_code, 'label', t.label, 'tax_profile_id', t.tax_profile_id,
                'payment_class', t.payment_class, 'rate_bp', t.rate_bp, 'tax_minor', t.tax_minor))
@@ -58,7 +58,9 @@ SELECT i.invoice_id, i.series, i.bill_id, i.subtotal_minor, i.discount_minor, i.
              AND json_extract(e.payload, '$.credit_invoice_id') = i.invoice_id),
          (SELECT json_extract(e.payload, '$.reason_code')
            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq < f.ord AND e.event_type = 'BillReopened'
-          ORDER BY e.seq DESC LIMIT 1)) END AS credit_reason_code
+          ORDER BY e.seq DESC LIMIT 1)) END AS credit_reason_code,
+       -- ⚠️ 05 v1.0.48 R2-Q2 (QB-2, QB-12): a return's credit note whose money has not gone back yet (RecordReturnRefund)
+       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
 FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id -- R-85: the f.ord bound below needs the row
 WHERE i.business_date = @day
   -- ⚠️ 05 v1.0.24 (R-85): this session only (a date may hold two): the invoice event after the day's BusinessDayOpened
@@ -77,6 +79,10 @@ interface InvoiceRow {
   taxes: string;
   discount: string | null;
   credit_reason_code: string | null;
+  /** ⚠️ 05 v1.0.48 QB-6 */
+  ref_invoice_id: string | null;
+  /** ⚠️ 05 v1.0.48 QB-2: 1 = a return's credit not refunded yet */
+  unrefunded: number;
 }
 
 // 2. The day's shifts (shifts_day) with their takings rows.
@@ -289,7 +295,10 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   // the same rows, identifiers and due as the Cash desk and the bill page — never a second reading of "open"
   const openRows = day.kind === 'x' ? openBills({ db, config, directory: null, staffId: null, openDay: day.business_date, now: day.issued_at, floorId: undefined }).bills : []; // 7–9 (X only)
 
-  const invoices: ReportInput['invoices'] = invoiceRows.map((r) => {
+  // ⚠️ 05 v1.0.48 R2-Q2 (QB-2, QB-12, R2-2): Today so far (the X) counts a return's credit once its refund is recorded —
+  // the sales line and the cash line move together, at RecordReturnRefund. The Z (the day's fiscal record) keeps every
+  // credit note issued.
+  const invoices: ReportInput['invoices'] = invoiceRows.filter((r) => !(day.kind === 'x' && r.unrefunded === 1)).map((r) => {
     if (r.fiscal_state === null) throw new Error(`report: invoice ${r.invoice_id} has no fiscal outbox row`);
     return {
       invoice_id: r.invoice_id,
@@ -304,6 +313,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       fiscal_state: r.fiscal_state,
       discount: r.discount === null ? null : (JSON.parse(r.discount) as NonNullable<ReportInput['invoices'][number]['discount']>),
       credit_reason_code: r.credit_reason_code,
+      ref_invoice_id: r.ref_invoice_id, // ⚠️ 05 v1.0.48 QB-6
     };
   });
 

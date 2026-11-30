@@ -5,7 +5,7 @@ import { fill } from '../../../i18n/en';
 import type { CountShiftResult, HandoverCountResult } from '../../billing/contracts';
 import { billingErrorKey } from '../../billing/errors';
 import { Chip, Ico, Kbd, Money, Num, Rs, Tm, off } from '../parts';
-import { DtText, dt, type DeskKey } from '../i18n';
+import { DtText, TText, dt, type DeskKey } from '../i18n';
 import { clockText, COUNT_NOTES, minorOf, money } from '../format';
 import type { DeskShift } from '../data/types';
 import { DIFF_REASONS, type DiffReason, type ShiftData, type ShiftNotes } from '../data/manager-types';
@@ -279,7 +279,12 @@ export function ShiftClose(p: ShiftCloseProps) {
             {dt('shift.mine')}
           </h2>
           <p>
-            <DtText k="shift.since" v={{ t: <Tm>{clockText(shift.opened_at, p.utcOffsetMs)}</Tm>, n: <Rs m={shift.float_minor} /> }} />
+            {/* ⚠️ 05 v1.0.48 QB-11 (R2-28): the drawer by the hub's name, never a hard-coded "Counter 1" */}
+            {shift.drawer_name ? (
+              <TText k="billing.desk.shift_since" v={{ t: <Tm>{clockText(shift.opened_at, p.utcOffsetMs)}</Tm>, drawer: shift.drawer_name, n: <Rs m={shift.float_minor} /> }} />
+            ) : (
+              <TText k="billing.desk.shift_since_anon" v={{ t: <Tm>{clockText(shift.opened_at, p.utcOffsetMs)}</Tm>, n: <Rs m={shift.float_minor} /> }} />
+            )}
           </p>
         </div>
       )}

@@ -10,24 +10,41 @@ import type { DeskData, PaymentModeRow } from '../data/types';
 
 export interface DeskDisplay {
   payQr(p: Parameters<DeskData['showPayQr']>[0]): void;
+  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): cash / card — the bill's lines and the due at that method (null clears) */
+  payAmount(p: { lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number } | null): void;
   /** the bill closed (CloseSplit answered `bill_state: 'closed'`) */
   closed(): void;
+  /** ⚠️ 05 v1.0.48 QB-8 (R2-9): back to idle now (sign-out, shift close) */
+  clear(): void;
+  /** ⚠️ 05 v1.0.48 QB-8: desk activity — the display clears after IDLE_CLEAR_MS without any */
+  touch(): void;
+  /** the desk left (sign-out, another route): the display is cleared first, then the channel closes */
   close(): void;
 }
 
+/** ⚠️ 05 v1.0.48 QB-8 (R2-9): a QR / amount never stays up this long with no desk activity */
+export const IDLE_CLEAR_MS = 120_000;
+
 export function createDeskDisplay(o: { modes: () => readonly PaymentModeRow[]; lang: () => Language }): DeskDisplay {
   const channel = openDisplayChannel();
-  let shown: PayQrDisplayMessage | null = null;
+  let shown: PayQrDisplayMessage | DisplayMessage | null = null;
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    clearTimeout(idle);
+    idle = shown === null ? undefined : setTimeout(clear, IDLE_CLEAR_MS);
+  };
   const send = (m: PayQrDisplayMessage | DisplayMessage) => channel?.postMessage(m);
   // BUG-11's hello: a display that opens late gets the QR it should show
   channel?.addEventListener('message', (e: MessageEvent<unknown>) => {
     if (isDisplayHello(e.data) && shown !== null) send(shown);
   });
-  const clear = () => {
+  function clear() {
+    clearTimeout(idle);
+    idle = undefined;
     if (shown === null) return;
     shown = null;
     send(idleDisplay(o.lang()));
-  };
+  }
   return {
     payQr(p) {
       const mode = p === null ? undefined : o.modes().find((m) => m.mode_id === p.mode_id);
@@ -37,14 +54,27 @@ export function createDeskDisplay(o: { modes: () => readonly PaymentModeRow[]; l
       if (msg === null) return clear();
       shown = msg;
       send(shown);
+      arm();
+    },
+    payAmount(p) {
+      if (p === null) return shown?.kind === 'cart' ? clear() : undefined;
+      shown = { v: 1, kind: 'cart', lines: p.lines, total_minor: p.total_minor, ready_by_ms: null, lang: o.lang() };
+      send(shown);
+      arm();
     },
     closed() {
       if (shown === null) return;
-      const amount = shown.amount_minor;
+      const amount = shown.kind === 'pay_qr' ? shown.amount_minor : shown.total_minor;
       shown = null;
+      clearTimeout(idle);
       send({ v: 1, kind: 'paid', lines: [], total_minor: amount, ready_by_ms: null, lang: o.lang() });
     },
-    close: () => channel?.close(),
+    clear,
+    touch: arm,
+    close() {
+      clear();
+      channel?.close();
+    },
   };
 }
 
@@ -55,6 +85,10 @@ export function withDisplay(data: DeskData, display: DeskDisplay): DeskData {
     showPayQr(p) {
       data.showPayQr(p);
       display.payQr(p);
+    },
+    showPayAmount(p) {
+      data.showPayAmount?.(p);
+      display.payAmount(p === null ? null : { lines: p.lines, total_minor: p.total_minor });
     },
     async closeSplit(p) {
       const r = await data.closeSplit(p);

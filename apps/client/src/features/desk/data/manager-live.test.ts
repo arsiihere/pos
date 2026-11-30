@@ -435,7 +435,8 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     ]);
   });
 
-  it('[05 v1.0.47 QA-11, F16] one tap = one trail row: the service charge ADDED (on: true) is not a "Service charge off" row', async () => {
+  // ⚠️ 05 v1.0.48 QB-10 (R2-13): the add is its own "Service charge on" row (was: hidden) — one tap = one row, each way
+  it('[05 v1.0.47 QA-11, F16; 05 v1.0.48 QB-10] one tap = one trail row: the service charge ADDED (on: true) is its own "on" row, never a "Service charge off" row', async () => {
     const { trail } = source([
       {
         entries: [
@@ -446,7 +447,10 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
       },
     ]);
     const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
-    expect(r.ok && r.data.map((x) => [x.id, x.kind])).toEqual([['OFF', 'service']]);
+    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.on])).toEqual([
+      ['ON', 'service', true],
+      ['OFF', 'service', false],
+    ]);
   });
 
   it('without view-audit-log (or no source): the trail’s empty state, nothing read, never a made-up row', async () => {
@@ -504,5 +508,113 @@ describe('[05 v1.0.43 DU-21, DU-22] Today so far and Closed days on the hub', ()
       { due_minor: 510_400, rows: [{ identifier: 'T3', opened_at: 7, flagged: true }] },
       [{ name: 'Ali', opened_at: null, closed_at: null, open: false, variance_minor: -55_000 }],
     ]);
+  });
+});
+
+describe('[05 v1.0.48 QB-6, QB-7, QB-11] Today so far reads the hub’s own figures', () => {
+  it('[QB-6, R2-6] #8 (Rs 1,680) then #7 (Rs 1,323) Not received: Bills paid 20 → 19 → 18 and the average as the hub gives them on every read (nothing kept from an older read)', async () => {
+    const reads: Record<string, unknown> = { '/queries/x-report': X({ bills: { count: 20, average_minor: 249_205 } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } };
+    const mgr = liveManager({ transport: transport(reads).t, modes });
+    const bills = async () => {
+      const r = await mgr.today();
+      if (!r.ok) throw new Error('read');
+      return [r.data.bills, r.data.average_minor];
+    };
+    expect(await bills()).toEqual([20, 249_200]);
+    reads['/queries/x-report'] = X({ bills: { count: 19, average_minor: 253_484 } });
+    expect(await bills()).toEqual([19, 253_500]);
+    reads['/queries/x-report'] = X({ bills: { count: 18, average_minor: 260_208 } });
+    expect(await bills()).toEqual([18, 260_200]);
+  });
+
+  it('[QB-11, R2-17] the average bill is whole rupees: Rs 1,739.71 → Rs 1,740', async () => {
+    const { t } = transport({ '/queries/x-report': X({ bills: { count: 7, average_minor: 173_971 } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } });
+    const r = await liveManager({ transport: t, modes }).today();
+    expect(r.ok && r.data.average_minor).toBe(174_000);
+  });
+
+  it('[QB-7, R2-8] an approved Rs 2,000 advance for Imran shows under advances (petty cash out stays its own line, Rs 0)', async () => {
+    const { t } = transport({ '/queries/x-report': X({ petty_cash: [{ category_name: 'Other', kind: 'advance', amount_minor: 200_000 }] }), '/queries/open-bills': { bills: [], as_of_seq: 1 } });
+    const r = await liveManager({ transport: t, modes }).today();
+    expect(r.ok && [r.data.petty, r.data.advances]).toEqual([
+      { count: 0, value_minor: 0 },
+      { value_minor: 200_000 },
+    ]);
+  });
+});
+
+describe('[05 v1.0.48 QB-10, R2-13 R2-20] Money trail: one row per service-charge add AND remove, the requesting device, the stray card charge', () => {
+  const PKT = 5 * 3_600_000;
+  const NOW = Date.UTC(2026, 10, 30, 9, 4);
+  const entry = (over: Partial<AuditEntryView>): AuditEntryView => ({
+    seq: 1,
+    event_id: 'E1',
+    recorded_at: NOW - 60_000,
+    action: 'service_charge',
+    actor_staff_id: 'S-SANA',
+    approver_staff_id: null,
+    method: null,
+    device_id: 'D-C1',
+    subject_type: 'bill',
+    subject_id: 'B-T12',
+    order_id: null,
+    table_code: 'T12',
+    table_id: 'TB-12',
+    reason: null,
+    outcome: null,
+    amount_minor: 50_500,
+    detail_json: '{}',
+    actor_name: 'Sana',
+    approver_name: null,
+    table_name: 'T12',
+    bill_identifier: 'T12',
+    device_name: 'Counter 1',
+    ...over,
+  });
+  const read = async (entries: AuditEntryView[]) => {
+    const trail: TrailSource = { log: async () => ok({ entries, next_cursor: null }), allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    if (!r.ok) throw new Error('read');
+    return r.data;
+  };
+
+  it('[QB-10, R2-13] T12: two adds and one remove = three rows, each its own "on" / "off" (no add hidden)', async () => {
+    const rows = await read([
+      entry({ event_id: 'ON1', recorded_at: NOW - 300_000, detail_json: '{"on":true,"rate_bp":500}' }),
+      entry({ event_id: 'OFF1', recorded_at: NOW - 200_000, detail_json: '{"on":false,"rate_bp":500}' }),
+      entry({ event_id: 'ON2', recorded_at: NOW - 100_000, detail_json: '{"on":true,"rate_bp":500}' }),
+    ]);
+    expect(rows.map((x) => [x.id, x.kind, x.on, x.bill, x.asked.device])).toEqual([
+      ['ON2', 'service', true, 'T12', 'Counter 1'],
+      ['OFF1', 'service', false, 'T12', 'Counter 1'],
+      ['ON1', 'service', true, 'T12', 'Counter 1'],
+    ]);
+  });
+
+  it('[QB-10, R2-20] an approved removal is an "off" row with the reason the cashier picked (its label); a manual re-add is "on"; the rule charge at bill open is no row', async () => {
+    const rows = await read([
+      entry({ event_id: 'RM', action: 'service_charge_removed', reason: 'service_complaint', approver_staff_id: 'S-IMRAN', approver_name: 'Imran' }),
+      entry({ event_id: 'MAN', action: 'service_charge_applied', recorded_at: NOW - 30_000, detail_json: '{"charge":"service","rate_bp":500,"source":"manual"}' }),
+      entry({ event_id: 'RULE', action: 'service_charge_applied', recorded_at: NOW - 90_000, detail_json: '{"charge":"service","rate_bp":500,"source":"rule"}' }),
+    ]);
+    expect(rows.map((x) => [x.id, x.on, x.reason])).toEqual([
+      ['MAN', true, ''],
+      ['RM', false, 'billing.sc.reason.service_complaint'],
+    ]);
+  });
+
+  it('[QB-10, R2-13] the Device is the row’s device_name — the REQUESTING device of an approved act (Family 2 discount asked on Counter 1, approved on Imran phone → Counter 1)', async () => {
+    const rows = await read([entry({ event_id: 'D', action: 'discount_applied', reason: 'regular', approver_staff_id: 'S-IMRAN', approver_name: 'Imran', bill_identifier: 'Family 2', device_name: 'Counter 1', amount_minor: 57_100 })]);
+    expect(rows.map((x) => [x.bill, x.asked, x.approved])).toEqual([['Family 2', { name: 'Sana', device: 'Counter 1' }, { name: 'Imran', device: null }]]);
+  });
+
+  it('[QB-1, R2-Q1] a card charged on a paid bill (stray_card_charge) is a trail row of its own kind, asked for with the money actions', async () => {
+    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () =>
+      ok({ entries: [entry({ event_id: 'ST', action: 'stray_card_charge', amount_minor: 168_000, bill_identifier: 'Token 8', detail_json: '{"card_machine_id":"M1"}' })], next_cursor: null }),
+    );
+    const trail: TrailSource = { log, allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(log.mock.calls[0]![0].actions).toContain('stray_card_charge');
+    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.bill, x.amount_minor])).toEqual([['ST', 'stray_card', 'Token 8', 168_000]]);
   });
 });

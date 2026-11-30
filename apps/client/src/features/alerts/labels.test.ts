@@ -415,3 +415,27 @@ describe('[05 v1.0.41 DB-31, DB-9] the drop petty request card', () => {
     expect(reasonText('drop', card)).toBe('سیف میں نقد');
   });
 });
+
+// ⚠️ 05 v1.0.48 QB-11 (R2-30): the request card draws the table chip and then the title — the title does not name the
+// table's bill a second time ("T12 · Remove service charge · T12" read as doubled)
+describe('[05 v1.0.48 QB-11, R2-30] no doubled identifier on a request card', () => {
+  const sc = (table_code: string | null, identifier: string) =>
+    view({
+      alert_id: 'SC1',
+      kind: 'remove_service_charge',
+      answers: ['approve', 'reject'],
+      lock: { kind_label_key: 'alert.remove_service_charge.lock', table_code, point_code: null, requester_name: 'Sana' },
+      card: { kind_label_key: 'alert.remove_service_charge.card', table_code, point_code: null, requester_name: 'Sana', details: { identifier, amount: 50_500, reason: 'customer_request' } },
+    });
+  it('T12: the chip says T12, the title "Remove service charge" (the identifier = the chip is not repeated); a numeric code too', () => {
+    expect(tableOf(sc('T12', 'T12'))).toBe('T12');
+    expect(titleText(sc('T12', 'T12'))).toBe('Remove service charge');
+    expect(titleText(sc('12', '12'))).toBe('Remove service charge');
+    expect(titleText(sc('12', 'T12'))).toBe('Remove service charge');
+  });
+  it('a token (no table chip) or a bill named apart from its table keeps its identifier; the full text (phone, banner) keeps it', () => {
+    expect(titleText(sc(null, '#53'))).toBe('Remove service charge · #53');
+    expect(titleText(sc('T4', 'T4 · QAS000011'))).toBe('Remove service charge · T4 · QAS000011');
+    expect(alertText(sc('T12', 'T12'))).toBe('Remove service charge · T12');
+  });
+});

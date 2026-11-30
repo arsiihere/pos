@@ -197,3 +197,27 @@ describe('[05 v1.0.42 DB-37 #65aw] property: any mixed split — the cash part i
     }
   });
 });
+
+// ⚠️ 05 v1.0.48 QB-18 (R2-37): QAC000003 (Family 2, mixed) printed lines summing to Rs 4,807.99 for a Rs 4,808 credit —
+// the rounding line must absorb the paisa the mixed remainder's own rounding leaves.
+describe('[05 v1.0.48 QB-18, R2-37] credit-note lines sum exactly to its total', () => {
+  const sumOf = (p: ReturnType<typeof returnedPart>, inclusive: boolean) =>
+    p.subtotal_minor - p.discount_minor + p.service_charge_minor + (inclusive ? 0 : p.taxes.reduce((a, t) => a + t.tax_minor, 0)) + p.rounding_minor;
+
+  it('[05 v1.0.48 QB-18, R2-37] "credit note sum test": the mixed T7 return (Rs 1,629): subtotal − discount + taxes + rounding = total', () => {
+    const credit = returnedPart(t7Mixed(), new Map(), new Map([['PAYE', 1]]));
+    expect(credit.total_minor).toBe(162_900);
+    expect(sumOf(credit, false)).toBe(credit.total_minor);
+  });
+
+  it('[05 v1.0.48 QB-18] property: every single-line return sums exactly (cash / mixed, 1 – all units)', () => {
+    for (const inv of [t7(), t7Mixed()]) {
+      for (const l of inv.lines) {
+        for (let u = 1; u <= l.units; u += 1) {
+          const credit = returnedPart(inv, new Map(), new Map([[l.order_item_id, u]]));
+          expect(sumOf(credit, false), `${inv.payment_class} ${l.order_item_id} × ${u}`).toBe(credit.total_minor);
+        }
+      }
+    }
+  });
+});
