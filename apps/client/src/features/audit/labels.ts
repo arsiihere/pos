@@ -262,7 +262,8 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   // ⚠️ 05 v1.0.50 QD-13 (R3-29): a token reads "Token 6"; a payment row's text is its method (the hub's payment_mode_name)
   const bill = billText(e.bill_identifier ?? null);
   const table = (PAYMENT_ACTIONS.has(e.action) ? bill : null) ?? e.table_name ?? e.table_code ?? bill;
-  const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : null;
+  // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient
+  const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : (e.advance_staff_name ?? null);
   const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
   const parts = [item, units === null ? null : `×${units}`].filter((p): p is string => p !== null);

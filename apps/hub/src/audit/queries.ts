@@ -230,6 +230,12 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     const mode_id = (JSON.parse(row.detail_json) as { mode_id?: unknown }).mode_id;
     return typeof mode_id === 'string' ? (modeNames.get(mode_id) ?? mode_id) : null;
   };
+  // ⚠️ 05 v1.0.50 QD-13 (R3-21): a petty advance row names its recipient (the directory in memory, 0 statements)
+  const advanceOf = (row: Row): string | null => {
+    if (row.action !== 'petty_cash') return null;
+    const id = (JSON.parse(row.detail_json) as { advance_staff_id?: unknown }).advance_staff_id;
+    return typeof id === 'string' ? (ctx.directory.get(id)?.display_name ?? null) : null;
+  };
   const today = ctx.state.business_day?.business_date ?? null;
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
@@ -239,6 +245,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     table_name: tableName(ctx.branchConfig, row),
     bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
     payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
+    advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
   }));
   const last = page[page.length - 1];
   return { data: { entries }, meta: { next_cursor: more && last !== undefined ? encodeCursor(last) : null } };

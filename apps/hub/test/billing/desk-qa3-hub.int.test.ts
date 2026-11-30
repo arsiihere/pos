@@ -300,3 +300,19 @@ describe('[05 v1.0.50 QD-13, R3-29] activity-log payment rows carry the payment 
     expect(rows.filter((e) => e.action !== 'payment_added').every((e) => e.payment_mode_name === null)).toBe(true);
   });
 });
+
+// ================================================================================================= QD-13 R3-21
+
+describe('[05 v1.0.50 QD-13, R3-21] the advance trail row names its recipient', () => {
+  it('[05 v1.0.50 QD-13, R3-21] "Advances — Rs 2,000" with no name: an approved advance\'s petty_cash row carries advance_staff_name', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const r = ok(await post(hub, c1, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor: 200_000, category_id: 'staff_advance', advance_staff_id: STAFF.orderTaker }));
+    ok(await answer(hub, mgrPhone, (r.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    const name = db().prepare('SELECT display_name FROM staff_names WHERE staff_id = ?').pluck().get(STAFF.orderTaker) as string;
+    const rows = (await auditLog(from)) as Array<Entry & { advance_staff_name?: string | null }>;
+    const adv = rows.find((e) => e.action === 'petty_cash' && (JSON.parse(e.detail_json) as { kind: string }).kind === 'advance')!;
+    expect(adv.advance_staff_name).toBe(name);
+    expect(adv.amount_minor).toBe(200_000);
+  });
+});
