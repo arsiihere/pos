@@ -984,6 +984,22 @@ export function aStrayCardChargeRecorded(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.49 QC-3: a card machine released by another device (a manager, close-shift-for-others). */
+export function aCardMachineReleased(overrides?: Overrides): PosEvent {
+  return build(
+    bill('CardMachineReleased', {
+      bill_id: BILL_ID,
+      split_no: 1,
+      card_machine_id: 'card',
+      holder_device_id: 'D_DESK',
+      holder_staff_id: CASHIER_ID,
+      since: 1_760_999_700_000,
+      by_staff_id: MANAGER_ID,
+    }),
+    overrides,
+  );
+}
+
 /** ⚠️ 05 v1.0.47 QA-10: the card marker taken off ("not charged"). */
 export function aCardPaymentCleared(overrides?: Overrides): PosEvent {
   return build(bill('CardPaymentCleared', { bill_id: BILL_ID, split_no: 1, by_staff_id: CASHIER_ID }), overrides);

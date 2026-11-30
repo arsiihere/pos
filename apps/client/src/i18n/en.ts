@@ -3171,6 +3171,7 @@ export const en = {
   'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
   'audit.action.stray_card_charge': 'Card charged on a paid bill', // ⚠️ 05 v1.0.48 QB-1
   'audit.action.unsent_packed': 'Paid before the kitchen got it · pack', // ⚠️ 05 v1.0.48 QB-13
+  'audit.action.card_machine_released': 'Card machine released', // ⚠️ 05 v1.0.49 QC-3
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_reopened': 'Bill reopened',

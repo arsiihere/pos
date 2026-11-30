@@ -2380,6 +2380,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.payment_not_received': 'ادائیگی موصول نہیں ہوئی', // ⚠️ 05 v1.0.47 R-Q4: draft, docs/plans/05-urdu-todo.md
   'audit.action.stray_card_charge': 'ادا شدہ بل پر کارڈ چارج ہوا', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
   'audit.action.unsent_packed': 'کچن کو جانے سے پہلے ادائیگی · پیک', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
+  'audit.action.card_machine_released': 'کارڈ مشین آزاد کی گئی', // ⚠️ 05 v1.0.49 QC-3: draft, docs/plans/05-urdu-todo.md
   'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
   'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
   'errors.INVOICE_NOT_RETURNABLE.credited': 'اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں',

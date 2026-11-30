@@ -42,6 +42,8 @@ export interface OpenBillCardTag {
   device_name: string | null;
   by_staff_name: string | null;
   since: number;
+  /** ⚠️ 05 v1.0.49 QC-3 (additive): the machine the card is on (Manager tools match a lock to its machine) */
+  card_machine_id?: string;
 }
 
 /** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
