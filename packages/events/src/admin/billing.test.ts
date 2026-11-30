@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { aBranchConfig } from '../../testing/index';
 import { BranchConfigSnapshotSchemaV4 } from '../config.js';
 import {
+  CARD_CHECK_AT_DAY_CLOSE_DEFAULT,
   DRAWER_DROP_LIMIT_MAJOR,
   BillingSettings,
   billingSettingsConfigIssue,
@@ -197,16 +198,42 @@ describe('billing settings document — C6 keyed lists', () => {
   });
 });
 
-describe('[05 v1.0.41 DB-5; 01a v2.13 BD-3] card_machines', () => {
-  it('is optional; when sent its machine_id is unique (C6)', () => {
-    expect(PKR.parse(doc()).card_machines).toBeUndefined();
-    const machines = [
-      { machine_id: 'hbl', name: 'HBL', is_active: true },
-      { machine_id: 'mcb', name: 'MCB', is_active: false },
+// ⚠️ 05 v1.0.50 S1 (replaces the DB-5 `card_machines` test): card machines are not a product concept. An old
+// document's `card_machines` is ignored (stripped), never refused (R29); a card is a payment method — several allowed,
+// each with its own reference_pattern and tax rate; `card_check_at_day_close` is an optional boolean (absent = true).
+describe('[05 v1.0.50 S1] card methods, no card machines', () => {
+  const machines = [
+    { machine_id: 'hbl', name: 'HBL', is_active: true },
+    { machine_id: 'hbl', name: ' ', is_active: false },
+  ];
+  it('[05 v1.0.50 S1] an old billing document with card_machines still loads — the field is ignored, not rejected', () => {
+    const parsed = PKR.parse({ ...doc(), card_machines: machines });
+    expect(parsed).not.toHaveProperty('card_machines');
+    expect(BillingSettings.parse({ ...doc(), card_machines: machines })).not.toHaveProperty('card_machines');
+    expect(putBillingSettingsBody(0).safeParse({ ...doc(), expected_version: 'v1', card_machines: machines }).success).toBe(true);
+  });
+  it('[05 v1.0.50 S1] card_check_at_day_close is an optional boolean (absent = on, CARD_CHECK_AT_DAY_CLOSE_DEFAULT)', () => {
+    expect(PKR.parse(doc()).card_check_at_day_close).toBeUndefined();
+    expect(CARD_CHECK_AT_DAY_CLOSE_DEFAULT).toBe(true);
+    expect(PKR.parse({ ...doc(), card_check_at_day_close: false }).card_check_at_day_close).toBe(false);
+    expect(issuePaths(PKR.safeParse({ ...doc(), card_check_at_day_close: 'yes' }))).toContain('card_check_at_day_close');
+  });
+  it('[05 v1.0.50 S1] several card methods, each with its own reference_pattern and tax rate', () => {
+    const d = doc();
+    const card = (d.payment_modes as Array<Record<string, unknown>>).find((m) => m['kind'] === 'card')!;
+    d.payment_modes = [
+      ...(d.payment_modes as unknown[]),
+      { ...card, mode_id: 'card_hbl', name: 'Card · HBL', reference_pattern: '^[A-Z0-9]{6}$', tax_rate_bp: 500 },
+      { ...card, mode_id: 'card_meezan', name: 'Card · Meezan', reference_pattern: '^[0-9]{8}$', tax_rate_bp: 800 },
     ];
-    expect(PKR.parse({ ...doc(), card_machines: machines }).card_machines).toEqual(machines);
-    expect(issuePaths(PKR.safeParse({ ...doc(), card_machines: [machines[0], machines[0]] }))).toContain('card_machines.1.machine_id');
-    expect(issuePaths(PKR.safeParse({ ...doc(), card_machines: [{ machine_id: 'x', name: ' ', is_active: true }] }))).toContain('card_machines.0.name');
+    const parsed = PKR.parse(d);
+    expect(billingSettingsConfigIssue(parsed)).toBeNull();
+    expect(parsed.payment_modes.filter((m) => m.kind === 'card').map((m) => [m.name, m.reference_pattern, m.tax_rate_bp])).toEqual(
+      expect.arrayContaining([
+        ['Card · HBL', '^[A-Z0-9]{6}$', 500],
+        ['Card · Meezan', '^[0-9]{8}$', 800],
+      ]),
+    );
   });
 });
 

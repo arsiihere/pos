@@ -227,11 +227,3 @@ export interface BillRequestKindTypes {
   remove_payment: { values: RemovePaymentValues; details: BillRequestDetails };
   return_items: { values: ReturnItemsValues; details: ReturnItemsDetails }; // ⚠️ 05 v1.0.47 QA-14
 }
-
-/**
- * ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the `stray_card_charge` alert (not a BILL_REQUEST_KIND: nothing to approve — the
- * managers learn that card money came in on a bill already paid and must be refunded). Ids and the amount only.
- */
-export const STRAY_CARD_CHARGE_KIND = 'stray_card_charge';
-export const StrayCardChargeValues = z.object({ charge_id: Id, bill_id: Id, amount_minor: z.number().int().positive(), card_machine_id: Id });
-export type StrayCardChargeValues = z.infer<typeof StrayCardChargeValues>;

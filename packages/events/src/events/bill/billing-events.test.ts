@@ -55,6 +55,8 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD)
   { type: 'PaymentVerified', stream: 'bill', build: builders.aPaymentVerified },
   { type: 'CardSettlementRecorded', stream: 'hub', build: builders.aCardSettlementRecorded },
+  // ⚠️ 05 v1.0.50 S1: the day-close card check per card method
+  { type: 'CardMethodSettlementRecorded', stream: 'hub', build: builders.aCardMethodSettlementRecorded },
 ];
 
 // ⚠️ 05 v1.0.47 R-Q4: the 05 events past v1 (their builders and .latest.json are at that version; the v1 fixture upcasts)
@@ -93,6 +95,8 @@ const ALLOWED_NAME_KEYS: Record<string, string[]> = {
     // ⚠️ 05 v1.0.41 DB-4, DB-5: the mode and card machine names the Z embeds (G-9)
     'report.unverified.entries[].mode_name',
     'report.card_settlement[].name',
+    // ⚠️ 05 v1.0.50 S1: the card method names
+    'report.card_methods[].name',
   ],
   FiscalTokenSet: ['name'],
 };
@@ -110,8 +114,8 @@ const forbiddenIn = (type: string, path: string): string[] => {
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 41 events (⚠️ 05 v1.0.49 QC-3: + CardMachineReleased; ⚠️ 05 v1.0.48 QB-13: + UnsentLinesPacked; QB-1: + StrayCardChargeRecorded; ⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1 (⚠️ 05 v1.0.47 R-Q4: PaymentRemoved 2), on the bill / shift / hub streams', () => {
-    expect(EVENTS).toHaveLength(41);
+  it('[05 §6.29] 42 events (⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded; ⚠️ 05 v1.0.49 QC-3: + CardMachineReleased; ⚠️ 05 v1.0.48 QB-13: + UnsentLinesPacked; QB-1: + StrayCardChargeRecorded; ⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1 (⚠️ 05 v1.0.47 R-Q4: PaymentRemoved 2), on the bill / shift / hub streams', () => {
+    expect(EVENTS).toHaveLength(42);
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);

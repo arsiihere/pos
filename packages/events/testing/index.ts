@@ -1517,6 +1517,22 @@ export function aCardSettlementRecorded(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.50 S1: a card METHOD's typed total for the day (typed − POS = difference). */
+export function aCardMethodSettlementRecorded(overrides?: Overrides): PosEvent {
+  return build(
+    hub('CardMethodSettlementRecorded', envelope.branch_id, {
+      business_date: BILLING_DATE,
+      mode_id: 'card',
+      pos_total_minor: 250_000,
+      typed_total_minor: 249_000,
+      difference_minor: -1_000,
+      by_staff_id: MANAGER_ID,
+      note_id: null,
+    }),
+    overrides,
+  );
+}
+
 export function aFiscalTokenSet(overrides?: Overrides): PosEvent {
   return build(
     hub('FiscalTokenSet', envelope.branch_id, { pos_id: 'POS-1', name: 'token', set_at: T, set_by_staff_id: MANAGER_ID }),
