@@ -61,6 +61,8 @@ export interface TodayView {
   free: { count: number | null; value_minor: number };
   voids: { count: number; value_minor: number };
   reopens: { count: number; value_minor: number };
+  /** ⚠️ 05 v1.0.50 S5: the X's `not_received` line (wallet money marked Not received; the bills stay paid) */
+  not_received: { count: number; value_minor: number };
   petty: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
   advances: { value_minor: number };
@@ -162,7 +164,7 @@ export interface ManagerData {
   printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
   /** DB-4 */
   toVerify(state: 'unverified' | 'all'): Promise<HubResult<ToVerifyRow[]>>;
-  /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, QA-25): Not received = `not_received` with its reason (+ note); the hub reopens the bill */
+  /** ⚠️ 05 v1.0.47 QA-25; ⚠️ 05 v1.0.50 S5: Not received = `not_received` with its reason (+ note); the hub marks the payment (a shortage on its shift), never reopens the bill */
   verifyPayment(p: { payment_id: string; outcome: 'verified' } | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }): Promise<HubResult<{ changed: boolean }>>;
   /** G-4 */
   moneyTrail(): Promise<HubResult<TrailRow[]>>;

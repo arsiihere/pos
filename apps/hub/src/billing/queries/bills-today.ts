@@ -179,7 +179,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const exponent = billing.jurisdiction.currency_exponent;
   const after = decodeCursor(ctx.page.cursor);
 
-  const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null, engine: ctx.state }).bills; // 1–3
+  const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null }).bills; // 1–3
   const openIds = open.map((b) => b.row.bill_id).filter((id): id is string => id !== null);
   const paidOnly = q.state === 'paid';
   const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, open_ids: JSON.stringify(openIds), me: staffId }) as DetailRow[]; // 4

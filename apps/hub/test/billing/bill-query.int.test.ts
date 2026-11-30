@@ -455,7 +455,7 @@ describe('[05 §6.1] GET /queries/bill', () => {
     closeInTest(bill_id, 1, [{ order_item_id: A, units: 1, base_minor: base.get(A) as number }, { order_item_id: C, units: 1, base_minor: base.get(C) as number }], [A, B, C]);
     const D = 'DI3_N';
     appendOrder(hub, { order_type: 'dine_in', seating_id, follow_up: true, lines: [{ order_item_id: D, item_id: FX.naan }] });
-    sendToKitchen(hub); // ⚠️ 05 v1.0.48 QB-13: the food went to the kitchen (no unsent_items read on this bill)
+    sendToKitchen(hub); // ⚠️ 05 v1.0.48 QB-13: the food went to the kitchen (⚠️ 05 v1.0.50 S6: no unsent block any more)
     v = (await bill(cashier, { seating_id })).data;
     expect(v.state).toBe('partly_paid');
     expect(Object.fromEntries(v.lines.map((l) => [l.order_item_id, l.added_after_close]))).toEqual({ [A]: false, [B]: false, [C]: false, [D]: true });
@@ -477,7 +477,7 @@ describe('[05 §6.1] GET /queries/bill', () => {
     splitsSet(bill_id, 'amount', [{ split_no: 1, lines: null, share_minor: 99_999_999 }, { split_no: 2, lines: null, share_minor: 1 }]);
     pay(bill_id, 1, 1_000, 'P1');
     raiseVoid(hub, { requester: cashier, order_id: rounds[1].order_id, order_item_id: rounds[1].lines[0]!, units: 1 });
-    sendToKitchen(hub); // ⚠️ 05 v1.0.48 QB-13: the food went to the kitchen (unsent_items is pinned in desk-qa2-hub)
+    sendToKitchen(hub); // ⚠️ 05 v1.0.48 QB-13: the food went to the kitchen (⚠️ 05 v1.0.50 S6: Paid fires it — pinned in desk-qa2-hub)
     const v = (await bill(cashier, { seating_id })).data;
     expect(v.buyer).toMatchObject({ required: true, threshold_minor: 1_000, waived: false });
     expect(v.blocks.map((b) => [b.reason, b.split_no])).toEqual([

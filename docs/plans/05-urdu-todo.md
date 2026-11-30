@@ -242,7 +242,6 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
 | `audit.action.stray_card_charge` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج ہوا |
 | `audit.action.unsent_packed` | Paid before the kitchen got it · pack | کچن کو جانے سے پہلے ادائیگی · پیک |
-| `billing.precheck.unsent_items` | Not sent to the kitchen yet | ابھی کچن کو نہیں بھیجا گیا |
 | `billing.blocks.unsent_items` | {n} items not sent to the kitchen yet: {items} | {n} آئٹم ابھی کچن کو نہیں بھیجے گئے: {items} |
 | `alert.stray_card_charge.name` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
 | `alert.stray_card_charge.card` | Card charged on a paid bill: refund {amount} · {identifier} | ادا شدہ بل پر کارڈ چارج ہوا: {amount} واپس کریں · {identifier} |
@@ -313,12 +312,6 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `cd.open_scan` | Open {name} and scan | {name} کھولیں اور اسکین کریں |
 | `billing.desk.pra_not_needed` | PRA invoice: Not needed | PRA انوائس: ضرورت نہیں |
 | `billing.desk.pra_offline` | Hub offline · PRA status not known | ہب بند ہے · PRA کی صورتحال معلوم نہیں |
-| `billing.desk.unsent` | {lines} not sent to the kitchen yet | {lines} ابھی کچن میں نہیں بھیجے گئے |
-| `billing.desk.unsent_badge` | Not sent to the kitchen | کچن میں نہیں بھیجا |
-| `billing.desk.unsent_title` | Not everything has gone to the kitchen | سب کچھ کچن میں نہیں گیا |
-| `billing.desk.unsent_send` | Send now | ابھی بھیجیں |
-| `billing.desk.unsent_void` | Void them (manager) | انہیں ووئڈ کریں (منیجر) |
-| `billing.desk.unsent_cancel` | Cancel | منسوخ |
 | `billing.desk.check_changed` | Total changed since the check bill: {from} → {to} | چیک بل کے بعد کل رقم بدل گئی: {from} → {to} |
 | `billing.desk.check_reprint_p` | The total changed after the check bill was printed. | چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔ |
 | `billing.desk.check_reprint` | Print the new check bill | نیا چیک بل پرنٹ کریں |
@@ -327,7 +320,6 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.shift_since_anon` | Since {t} · started with {n} | {t} سے · {n} سے شروع |
 | `billing.desk.receipt_on` | Receipt printing on {printer} | رسید {printer} پر پرنٹ ہو رہی ہے |
 | `billing.desk.receipt_printing` | Receipt printing | رسید پرنٹ ہو رہی ہے |
-| `billing.desk.unsent_pack` | Pack them | پیک کر دیں |
 | `billing.desk.mixed_rest_live` | Then about {amount} by {method} | پھر تقریباً {amount} {method} سے |
 
 ## DESK QA2 follow-up — hub (05 v1.0.49 QC-3, lane-05/qa2-fix2-hub)

@@ -83,8 +83,6 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
     );
   if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{dt('desk.badge.approved')}</Chip>);
   if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
-  // ⚠️ 05 v1.0.48 QB-13 (R2-34): lines not sent to the kitchen yet
-  else if (r.block_reasons.includes('unsent_items')) chips.push(<Chip key="u" tone="warn" icon="warn">{t('billing.desk.unsent_badge')}</Chip>);
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);

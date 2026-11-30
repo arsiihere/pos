@@ -303,7 +303,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   // 05 v1.0.23 R-84 (reading 4 kept): a bill with at least one sale invoice in the day counts, even if it later
   // closed empty that day; §3.10's "not in bills count / average" applies only to bills with no sale invoice that day.
   // ⚠️ 05 v1.0.48 QB-6 (R2-6, R2-14): a sale invoice a reopen of the day credited whole (its credit names it in
-  // `ref_invoice_id`; "Not received", a corrections reopen) is no longer a paid bill — the bill is open again: it leaves
+  // `ref_invoice_id`; a corrections reopen — ⚠️ 05 v1.0.50 S5: never a "Not received", which no longer reopens) is no longer a paid bill — the bill is open again: it leaves
   // the count and the average until a new sale invoice closes it. A return's partial credit is not a reopen's.
   const reopenCredits = new Set(input.reopens.flatMap((r) => r.credit_invoice_ids));
   const undone = new Set(credits.filter((c) => reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null).map((c) => c.ref_invoice_id as string));

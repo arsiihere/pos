@@ -228,7 +228,8 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
   }),
 
   // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): a "Not received" removal is its own action, `payment_not_received`, the
-  // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row
+  // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row.
+  // ⚠️ 05 v1.0.50 S5: no new removal is written so (PaymentVerified v2 marks the payment); an old one stays readable (R29)
   PaymentRemoved: (e) => ({
     action: str(e.payload, 'reason_code') === 'payment_not_received' ? 'payment_not_received' : 'payment_removed',
     ...bill(e),
@@ -496,13 +497,25 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
   }),
 
   // ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD): the manager's To verify answer; ids only (never the reference)
-  PaymentVerified: (e) => ({
-    action: 'payment_verified',
-    ...bill(e),
-    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
-    outcome: str(e.payload, 'outcome'),
-    detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id') },
-  }),
+  // ⚠️ 05 v1.0.50 S5: a "Not received" answer (v2) is its own action, `payment_not_received` — the one trail row: the
+  // verifier, the reason, the payment's amount (the payment stays; the bill is not reopened)
+  PaymentVerified: (e) =>
+    str(e.payload, 'outcome') === 'not_received'
+      ? {
+          action: 'payment_not_received',
+          ...bill(e),
+          actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+          reason: str(e.payload, 'reason_code'),
+          amount_minor: num(e.payload, 'amount_minor'),
+          detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id') },
+        }
+      : {
+          action: 'payment_verified',
+          ...bill(e),
+          actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+          outcome: str(e.payload, 'outcome'),
+          detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id') },
+        },
 
   // ⚠️ 05 v1.0.41 DB-5: a card machine's day; subject the day (the hub stream), amounts and the machine id only
   CardSettlementRecorded: (e) => ({

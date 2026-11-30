@@ -121,7 +121,7 @@ interface Row {
   r_primary_table_id: string | null;
   r_tables: string;
   earlier_cancelled: number; // Σ units of the cancel jobs of this line before the one rendered (0 for other kinds)
-  packed: number; // ⚠️ 05 v1.0.48 QB-13: 1 = paid with "pack"
+  paid: number; // ⚠️ 05 v1.0.50 S6: 1 = fired by the bill's closing payment (or an old QB-13 "pack")
 }
 
 interface OrderPart {
@@ -162,11 +162,13 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
          WHERE j.ticket_id = t.ticket_id AND j.kind = 'cancel' AND j.is_reprint = 0  -- a re-sent slip is not a new cancel
            AND json_extract(j.payload, '$.order_item_id') = tl.order_item_id
            AND (j.created_at < @before_at OR (j.created_at = @before_at AND j.job_id < @before_id))) AS earlier_cancelled,
-       -- ⚠️ 05 v1.0.48 QB-13 (R2-34): a dine-in / parking line paid with "pack" (05 UnsentLinesPacked on its bill's stream)
-       EXISTS (SELECT 1 FROM bill_orders bo
+       -- ⚠️ 05 v1.0.50 S6: a dine-in / parking line fired by its bill's closing payment (FireDispatched.paid) — or, still
+       -- readable, an old QB-13 "pack" (05 UnsentLinesPacked on its bill's stream): the ticket says PAID
+       (COALESCE((SELECT json_extract(fe.payload, '$.paid') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 1
+        OR EXISTS (SELECT 1 FROM bill_orders bo
                  JOIN events pe ON pe.stream_type = 'bill' AND pe.stream_id = bo.bill_id AND pe.event_type = 'UnsentLinesPacked'
                  JOIN json_each(pe.payload, '$.order_item_ids') pj ON pj.value = tl.order_item_id
-                WHERE bo.order_id = l.order_id) AS packed
+                WHERE bo.order_id = l.order_id)) AS paid
   FROM tickets t
   JOIN ticket_lines tl ON tl.ticket_id = t.ticket_id
   JOIN order_lines l ON l.order_item_id = tl.order_item_id
@@ -195,8 +197,8 @@ interface TicketLine {
   kitchen_note: string | null;
   return_of: { mode: 'fix' | 'remake' | null; item_name: string; identifier: Identifier } | null; // mode null: engine gone
   first: boolean; // engine mark boost / expedite
-  /** ⚠️ 05 v1.0.48 QB-13: paid with "pack" (the ticket says PAID - PACK) */
-  packed: boolean;
+  /** ⚠️ 05 v1.0.50 S6: fired by the closing payment (the ticket says PAID) */
+  paid: boolean;
   part_of: string | null; // v1.0.15 (STAB-5)
   for_parent: string | null;
   deal_name: string | null;
@@ -296,7 +298,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
         kitchen_note: d !== undefined ? d.kitchen_note : r.kitchen_note,
         return_of: d !== undefined ? d.return_of : fallbackReturn(r, state),
         first: mark === 'boost' || mark === 'expedite',
-        packed: r.packed === 1,
+        paid: r.paid === 1,
         part_of: r.part_of,
         for_parent,
         deal_name,
@@ -383,7 +385,7 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
     {
       bar,
       first: lines.some((l) => l.first) ? `FIRST - ${bar} IS EATING` : null,
-      paid_pack: lines.some((l) => l.packed), // ⚠️ 05 v1.0.48 QB-13
+      paid: lines.some((l) => l.paid), // ⚠️ 05 v1.0.50 S6
       reprint: is_reprint,
       station: stationName(t.station_id),
       fired_text: clock12(t.fired_at, ctx.utc_offset_ms),

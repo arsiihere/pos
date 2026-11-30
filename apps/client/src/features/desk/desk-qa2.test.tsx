@@ -457,7 +457,9 @@ describe('[05 v1.0.48 QB-9, R2-11 R2-21] one PRA status everywhere; offline Paid
   });
 });
 
-describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent to the kitchen yet: Paid asks Send now / Pack them / Void them / Cancel', () => {
+// ⚠️ 05 v1.0.50 S6 supersedes QB-13 (R2-34): the Send now / Void / Pack choice is removed — Paid on a dine-in / parking
+// bill fires every unsent line in the hub's closing transaction. The choice tests are rewritten to the new rule.
+describe('[05 v1.0.50 S6, R2-34] a dine-in / parking bill with items not sent to the kitchen yet: Paid closes it and the hub fires them; no mark, no choice', () => {
   const NAAN = [{ order_item_id: 'bill-seat-T7-l2', name: 'Naan', units: 6 }];
   const sentOf = (data: ReturnType<typeof createFixtureDesk>, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload as Record<string, unknown>);
   const payExact = async () => {
@@ -468,96 +470,35 @@ describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent
     await flush(8);
   };
 
-  it('a takeaway with lines still planned (paid first) pays with no prompt', async () => {
+  it('a takeaway with lines still planned (paid first) pays with no prompt; its lines stay planned', async () => {
     const data = createFixtureDesk({ now: NOW });
     data.setUnsent('bill-seat-50', [{ order_item_id: 'bill-seat-50-l0', name: 'Chicken Tikka', units: 1 }]);
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     await open('50');
-    expect($('[data-unsent]')).toBeNull();
     await payExact();
-    expect($('[data-unsent-dlg]')).toBeNull();
     expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
     expect(sentOf(data, 'CloseSplit')[0]!['unsent']).toBeUndefined();
     expect($('.dk-done')).not.toBeNull();
+    expect(data.unsentOf('bill-seat-50')).toHaveLength(1);
   });
 
-  it('dine-in T7 with 6 × Naan unsent: marked; Paid takes nothing and asks the three choices', async () => {
+  it('[05 v1.0.50 S6] dine-in T7 with 6 × Naan unsent: no rail mark, no banner, no dialog; Paid sends AddPayment + CloseSplit with no unsent field, the bill closes and the naan is fired', async () => {
     const data = createFixtureDesk({ now: NOW });
     data.setUnsent('bill-seat-T7', NAAN);
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
-    expect($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!.textContent).toContain('Not sent to the kitchen');
+    expect($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!.textContent).not.toContain('Not sent to the kitchen');
     await open('T7');
-    expect($('[data-unsent]')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
+    expect(document.body.textContent).not.toContain('not sent to the kitchen yet');
     await payExact();
-    expect(data.sent()).toEqual([]);
-    const dlg = $('[data-unsent-dlg]')!;
-    expect(dlg.querySelector('p')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
-    expect([...dlg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Send now', 'Pack them', 'Void them (manager)', 'Cancel']);
-  });
-
-  it('Send now: the closing requests carry unsent: send_now and the bill closes', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setUnsent('bill-seat-T7', NAAN);
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    await payExact();
-    m.click(m.button('Send now', $('[data-unsent-dlg]')!));
-    await flush(16);
+    expect(document.body.textContent).not.toContain('Send now');
+    expect(document.body.textContent).not.toContain('Pack them');
     expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
-    expect(sentOf(data, 'AddPayment')[0]).toMatchObject({ unsent: 'send_now' });
-    expect(sentOf(data, 'CloseSplit')[0]).toMatchObject({ unsent: 'send_now' });
+    expect('unsent' in sentOf(data, 'AddPayment')[0]!).toBe(false);
+    expect('unsent' in sentOf(data, 'CloseSplit')[0]!).toBe(false);
     expect($('.dk-done')).not.toBeNull();
-  });
-
-  it('Pack them: the closing requests carry unsent: pack and the bill closes', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setUnsent('bill-seat-T7', NAAN);
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    await payExact();
-    m.click(m.button('Pack them', $('[data-unsent-dlg]')!));
-    await flush(16);
-    expect(sentOf(data, 'CloseSplit')[0]).toMatchObject({ unsent: 'pack' });
-    expect($('.dk-done')).not.toBeNull();
-  });
-
-  it('Void them (manager) opens the void request for those lines; Cancel leaves the bill as it was', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setUnsent('bill-seat-T7', NAAN);
-    const voided: unknown[] = [];
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" onVoid={(l) => voided.push(l)} />);
-    await flush(8);
-    await open('T7');
-    await payExact();
-    m.click(m.button('Void them (manager)', $('[data-unsent-dlg]')!));
-    await flush(4);
-    expect(voided).toEqual([[{ order_id: 'bill-seat-T7-o', order_item_id: 'bill-seat-T7-l2', name: 'Naan', units: 6 }]]);
-    expect($('[data-unsent-dlg]')).toBeNull();
-    m.click($('.dk-paid'));
-    await flush(8);
-    m.click(m.button('Cancel', $('[data-unsent-dlg]')!));
-    await flush(4);
-    expect($('[data-unsent-dlg]')).toBeNull();
-    expect(data.sent()).toEqual([]);
-  });
-
-  it('a 409 BILL_CLOSE_BLOCKED { reason: unsent_items } (the lines came after the bill was read) re-opens the prompt', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    data.setUnsent('bill-seat-T7', NAAN);
-    await payExact();
-    expect(sentOf(data, 'CloseSplit')).toHaveLength(1);
-    expect($('[data-unsent-dlg] p')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
-    m.click(m.button('Pack them', $('[data-unsent-dlg]')!));
-    await flush(16);
-    expect(sentOf(data, 'CloseSplit').at(-1)).toMatchObject({ unsent: 'pack' });
-    expect($('.dk-done')).not.toBeNull();
+    expect(data.unsentOf('bill-seat-T7')).toEqual([]);
   });
 });
 

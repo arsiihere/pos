@@ -21,15 +21,16 @@ export const FISCAL_ROW_STATES = ['pending', 'acked', 'rejected', 'not_required'
 export const DISCOUNT_KINDS = ['amount', 'percent'] as const;
 // ⚠️ 05 v1.0.41 DB-9 (owner R7): + `drop` (cash to the safe; not an expense)
 export const PETTY_KINDS = ['advance', 'out', 'in', 'drop'] as const;
+// ⚠️ 05 v1.0.50 S5: `payment_not_received` is removed from the reasons a reopen can be asked / made with ("Not received"
+// never reopens a bill); old BillReopened events and reopen requests keep it readable (R29): BILL_REOPEN_REASONS_READ.
 export const BILL_REOPEN_REASONS = [
   'wrong_item_billed',
   'wrong_payment_mode',
   'customer_returned_item',
   'price_error',
-  // ⚠️ 05 v1.0.41 DB-28 (G-23): raised by VerifyPayment { outcome: 'flagged' } ("Not received")
-  'payment_not_received',
   'other',
 ] as const;
+export const BILL_REOPEN_REASONS_READ = [...BILL_REOPEN_REASONS, 'payment_not_received'] as const;
 export const CHARGE_REMOVE_REASONS = [
   'customer_request',
   'service_complaint',

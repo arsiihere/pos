@@ -184,11 +184,11 @@ describe('[05 v1.0.48 QB-1, R2-1, R2-3, R2-12] one bill, one card machine, hub-e
     ok(await pay(c1, { bill_ref: { bill_id: b2 }, mode_id: 'ep', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'TX55' }));
     ok(await startCard(c1, { bill_id: b2 }, 'm1')); // a start on a paid split (the QA1 test's path), then the close
     ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: b2 }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
-    const payment_id = db().prepare(`SELECT payment_id FROM bill_payments WHERE bill_id = ? AND mode_id = 'ep'`).pluck().get(b2) as string;
-    ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
+    // ⚠️ 05 v1.0.50 S5: a "Not received" no longer reopens; the reopen is the manager's ReopenBill
+    const re = ok(await post(hub, mgrPhone, 'reopen-bill', 'ReopenBill', { bill_id: b2, reason_code: 'wrong_payment_mode' }));
+    expect(re.events.map((e) => e.event_type)).toContain('BillReopened');
     const reopened = (await read<{ bills: OpenRow[] }>(c2, '/queries/open-bills')).bills.find((b) => b.bill_id === b2)!;
     expect(reopened.card_on_machine).toBeNull();
-    ok(await pay(c2, { bill_ref: { bill_id: b2 }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
   });
 });
 
@@ -277,8 +277,11 @@ describe('[05 v1.0.48 QB-3, R2-5] wallet references are normalised before the du
 
 // ================================================================================================= QB-6
 
-describe('[05 v1.0.48 QB-6, R2-6, R2-14] a Not-received bill leaves Bills paid, the average and Bills · my shift, and goes back to Waiting to pay', () => {
-  it('[05 v1.0.48 QB-6, R2-6, R2-14] "#8 and #7 not received → Bills paid 3 → 1, back under Waiting to pay": the X bills count and average and the shift bills_count exclude them; their open-bills rows keep an asked_at', async () => {
+// ⚠️ 05 v1.0.50 S5 supersedes QB-6's Not-received half (R2-6, R2-14): a Not-received bill stays closed and paid — it
+// never leaves Bills paid, the average or Bills · my shift, and never goes back to Waiting to pay; the shortage is the
+// shift's (not_received_minor). Rewritten to the new rule.
+describe('[05 v1.0.50 S5; was QB-6, R2-6, R2-14] a Not-received bill stays paid: Bills paid, the average and Bills · my shift unchanged; never back in Waiting to pay', () => {
+  it('[05 v1.0.50 S5, R2-6, R2-14] "#8 and #7 not received → Bills paid stays 3": the X bills count and average and the shift bills_count keep them; no open-bills row; the shift and the X carry the shortage', async () => {
     await start();
     const close = async (seating_id: string, mode_id: string, amount: number, reference?: string) => {
       const paid = ok(await pay(c1, { bill_ref: { seating_id }, mode_id, amount_minor: amount, expected_due_minor: amount, ...(reference === undefined ? {} : { reference }) }));
@@ -289,31 +292,25 @@ describe('[05 v1.0.48 QB-6, R2-6, R2-14] a Not-received bill leaves Bills paid, 
     const t8 = await close(fourKarahi(VX.tables.T4).seating_id, 'ep', DIGITAL_TOTAL, 'TX8');
     const t7 = await close(fourKarahi(VX.tables.T6).seating_id, 'ep', DIGITAL_TOTAL, 'TX7');
     await close(fourKarahi(VX.tables.T7).seating_id, 'cash', CASH_TOTAL);
-    type X = { report: { bills: { count: number; average_minor: number } } };
-    const bills = async () => (await read<X>(mgrPhone, '/queries/x-report')).report.bills;
-    const myBills = async () => (await read<{ bills_count: number }>(c1, '/queries/shift')).bills_count;
-    expect(await bills()).toEqual({ count: 3, average_minor: Math.round((2 * DIGITAL_TOTAL + CASH_TOTAL) / 3) });
-    expect(await myBills()).toBe(3);
+    type X = { report: { bills: { count: number; average_minor: number }; not_received?: { count: number; amount_minor: number } } };
+    const x = async () => (await read<X>(mgrPhone, '/queries/x-report')).report;
+    const mine = async () => read<{ bills_count: number; not_received_minor: number }>(c1, '/queries/shift');
+    const three = { count: 3, average_minor: Math.round((2 * DIGITAL_TOTAL + CASH_TOTAL) / 3) };
+    expect((await x()).bills).toEqual(three);
+    expect((await mine()).bills_count).toBe(3);
 
     ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t8.payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
-    expect(await bills()).toEqual({ count: 2, average_minor: Math.round((DIGITAL_TOTAL + CASH_TOTAL) / 2) });
-    expect(await myBills()).toBe(2);
     ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t7.payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
-    expect(await bills()).toEqual({ count: 1, average_minor: CASH_TOTAL });
-    expect(await myBills()).toBe(1);
+    expect((await x()).bills).toEqual(three);
+    expect((await x()).not_received).toEqual({ count: 2, amount_minor: 2 * DIGITAL_TOTAL });
+    expect(await mine()).toMatchObject({ bills_count: 3, not_received_minor: 2 * DIGITAL_TOTAL });
 
-    // back in Waiting to pay: asked (asked_at set), the whole amount due
+    // never back in Waiting to pay: both bills stay closed
     const rows = (await read<{ bills: OpenRow[] }>(c1, '/queries/open-bills')).bills;
     for (const b of [t8.bill_id, t7.bill_id]) {
-      const row = rows.find((r) => r.bill_id === b)!;
-      expect(row.asked_at, b).not.toBeNull();
-      expect(row.due_minor, b).toBe(CASH_TOTAL);
+      expect(rows.find((r) => r.bill_id === b), b).toBeUndefined();
+      expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(b), b).toBe('closed');
     }
-    // a bill paid again after the reopen counts again
-    ok(await pay(c1, { bill_ref: { bill_id: t8.bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
-    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: t8.bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
-    expect(await bills()).toEqual({ count: 2, average_minor: CASH_TOTAL });
-    expect(await myBills()).toBe(2);
   });
 });
 
@@ -501,9 +498,13 @@ describe('[05 v1.0.48 QB-11, R2-18, R2-19] the hub minors: a held drawer known b
   });
 });
 
-// ================================================================================================= QB-13
+// ================================================================================================= S6 (was QB-13)
 
-describe('[05 v1.0.48 QB-13, R2-34] food before money: a dine-in bill closes with unsent food only by the cashier\'s choice', () => {
+// ⚠️ 05 v1.0.50 S6 (owner 2026-11-30 DESK simplify) supersedes QB-13 / R2-34's choice: Paid on a dine-in / parking bill
+// fires every unsent line at once, in the closing transaction; the kitchen ticket says PAID. The tests of the old rule
+// (the unsent_items block / refusal, send_now, pack with its PAID - PACK ticket and unsent_packed trail row) are
+// rewritten to the new rule; the paid-first takeaway test is kept.
+describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every unsent line at once; the ticket says PAID', () => {
   /** 4 Karahi + 6 Naan; the engine plans the Karahi 10 min later (not sent yet). Dine-in (T2 in the report) or takeaway. */
   function order(kind: 'dine_in' | 'takeaway'): { seating_id: string | null; order_id: string; karahi: string; naan: string } {
     seatNo += 1;
@@ -529,74 +530,66 @@ describe('[05 v1.0.48 QB-13, R2-34] food before money: a dine-in bill closes wit
     return doc.blocks.map((b) => ('text' in b ? b.text : '')).join('\n');
   };
 
-  it('[05 v1.0.48 QB-13, R2-34] "a dine-in bill with unsent naan → refused without a choice": the bill view / open-bills row carry unsent_items { lines }; the closing AddPayment and CloseSplit → 409 BILL_CLOSE_BLOCKED { reason: unsent_items, lines }; a part payment is taken', async () => {
+  it('[05 v1.0.50 S6, R2-34] "Paid fires everything" (QA: 2× Raita held on T14): the closing payment fires every unsent line — the planned Karahi and the held lines of an order added later — in the same transaction (FireDispatched paid: true); no unsent_items block anywhere; the tickets say PAID; the close passes', async () => {
     await start();
     const b = order('dine_in');
+    // QA's held line: a second order on the table, its 2 lines held back by the engine (a sync partner of a slow item)
+    seatNo += 1;
+    const slow = `S13_${seatNo}`;
+    const raita = `R13_${seatNo}`;
+    const later = appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, lines: [{ order_item_id: slow, item_id: VX.slow, quantity: 1 }, { order_item_id: raita, item_id: FX.naan, quantity: 2 }] });
+    for (const id of [b.karahi, slow, raita]) expect(engineLine(id).fired_at, id).toBeNull();
     const view = await read<View>(c1, `/queries/bill?seating_id=${b.seating_id}`);
-    const lines = [{ order_item_id: b.karahi, name: expect.any(String), units: 4 }];
-    expect(view.blocks.find((x) => x.reason === 'unsent_items')).toEqual({ reason: 'unsent_items', split_no: null, details: { reason: 'unsent_items', order_item_ids: [b.karahi], lines } });
+    expect(view.blocks.map((x) => x.reason)).not.toContain('unsent_items');
     const row = (await read<{ bills: Array<OpenRow & { block_reasons: string[] }> }>(c1, '/queries/open-bills')).bills.find((r) => r.seating_id === b.seating_id)!;
-    expect(row.block_reasons).toContain('unsent_items');
-    const total = await cashTotal(`seating_id=${b.seating_id}`);
-    const seq = lastSeq();
-    const whole = await payAll({ seating_id: b.seating_id }, total);
-    expect(whole.status).toBe(409);
-    expect(whole.error).toEqual({ code: 'BILL_CLOSE_BLOCKED', details: { reason: 'unsent_items', order_item_ids: [b.karahi], lines } });
-    expect(lastSeq()).toBe(seq);
-    const part = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { seating_id: b.seating_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: 100_000, expected_due_minor: total }));
-    const bill_id = part.result!['bill_id'] as string;
-    ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { bill_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: total - 100_000, expected_due_minor: total - 100_000, unsent: 'send_now' }));
-    // (the closing payment above sent it; a close with no choice now passes)
-    ok(await closeAll(bill_id, total));
-  });
+    expect(row.block_reasons).not.toContain('unsent_items');
 
-  it('[05 v1.0.48 QB-13, R2-34] "send_now fires and closes": the closing payment with unsent: send_now fires the lines in the same transaction (FireDispatched; the kitchen ticket exists before the close), then the close passes', async () => {
-    await start();
-    const b = order('dine_in');
     const total = await cashTotal(`seating_id=${b.seating_id}`);
-    const paid = ok(await payAll({ seating_id: b.seating_id }, total, { unsent: 'send_now' }));
-    const fired = paid.events.filter((e) => e.event_type === 'FireDispatched').map((e) => e.payload as { order_item_ids: string[]; reason: string });
-    expect(fired).toEqual([expect.objectContaining({ order_item_ids: [b.karahi], reason: 'pulled' })]);
-    expect(engineLine(b.karahi).fired_at).not.toBeNull();
-    expect(db().prepare('SELECT COUNT(*) FROM ticket_lines WHERE order_item_id = ?').pluck().get(b.karahi)).toBe(1);
+    const paid = ok(await payAll({ seating_id: b.seating_id }, total));
+    const fired = paid.events.filter((e) => e.event_type === 'FireDispatched').map((e) => e.payload as { order_item_ids: string[]; reason: string; paid?: boolean });
+    expect(fired.flatMap((f) => f.order_item_ids).sort()).toEqual([b.karahi, slow, raita].sort());
+    expect(fired.every((f) => f.reason === 'pulled' && f.paid === true)).toBe(true);
+    for (const id of [b.karahi, slow, raita]) expect(engineLine(id).fired_at, id).not.toBeNull();
+    expect(ticketText(b.order_id)).toContain('PAID');
+    expect(ticketText(later.order_id)).toContain('PAID');
     ok(await closeAll(paid.result!['bill_id'] as string, total));
   });
 
-  it('[05 v1.0.48 QB-13, R2-34] "pack closes, the ticket says PAID - PACK, one trail row": the closing payment with unsent: pack takes the money and keeps the planned firing; the later kitchen ticket says PAID - PACK; one unsent_packed row', async () => {
+  it('[05 v1.0.50 S6] the choice is gone: `unsent` on AddPayment / CloseSplit is a 400 (strict payloads); a part payment fires nothing; the close of the paid split fires the rest', async () => {
     await start();
     const b = order('dine_in');
     const total = await cashTotal(`seating_id=${b.seating_id}`);
-    // the payment completing the split asks too; the close carries the choice here
-    expect((await payAll({ seating_id: b.seating_id }, total)).error?.details).toMatchObject({ reason: 'unsent_items' });
-    const paid = ok(await payAll({ seating_id: b.seating_id }, total, { unsent: 'pack' }));
-    const bill_id = paid.result!['bill_id'] as string;
-    expect(paid.events.map((e) => e.event_type)).toContain('UnsentLinesPacked');
-    // packed: the close needs no choice again; the line is still planned (not fired)
-    ok(await closeAll(bill_id, total));
+    for (const unsent of ['send_now', 'pack']) {
+      const r = await payAll({ seating_id: b.seating_id }, total, { unsent });
+      expect([r.status, r.error?.code], unsent).toEqual([400, 'VALIDATION_FAILED']);
+    }
+    const part = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { seating_id: b.seating_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: 100_000, expected_due_minor: total }));
+    expect(part.events.map((e) => e.event_type)).not.toContain('FireDispatched');
     expect(engineLine(b.karahi).fired_at).toBeNull();
-    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
-    // its planned fire comes after the close: the ticket prints, and says PAID - PACK
-    sendLines(engineLine(b.karahi).station_id, [b.karahi]);
-    expect(ticketText(b.order_id)).toContain('PAID - PACK');
-    const trail = db().prepare(`SELECT action, subject_id, actor_staff_id, detail_json FROM audit_entries WHERE action = 'unsent_packed'`).all() as Array<{ subject_id: string; actor_staff_id: string; detail_json: string }>;
-    expect(trail).toHaveLength(1);
-    expect(trail[0]).toMatchObject({ subject_id: bill_id, actor_staff_id: STAFF.cashier });
-    expect(JSON.parse(trail[0]!.detail_json)).toMatchObject({ order_item_ids: [b.karahi] });
+    const bill_id = part.result!['bill_id'] as string;
+    const bad = await closeAll(bill_id, total, { unsent: 'pack' });
+    expect([bad.status, bad.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    const rest = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { bill_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: total - 100_000, expected_due_minor: total - 100_000 }));
+    expect(rest.events.filter((e) => e.event_type === 'FireDispatched')).toHaveLength(1);
+    expect(engineLine(b.karahi).fired_at).not.toBeNull();
+    ok(await closeAll(bill_id, total));
+    expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'UnsentLinesPacked'`).pluck().get()).toBe(0);
   });
 
-  it('[05 v1.0.48 QB-13, R2-34] "a paid-first takeaway with lines still planned closes and its tickets print later": no unsent block, no choice needed; the ticket after the close is a plain one', async () => {
+  it('[05 v1.0.48 QB-13, R2-34; 05 v1.0.50 S6] "a paid-first takeaway with lines still planned closes and its tickets print later": nothing fired by the payment; the ticket after the close is a plain one (no PAID)', async () => {
     await start();
     const b = order('takeaway');
     const view = await read<View>(c1, `/queries/bill?order_id=${b.order_id}`);
     expect(view.blocks.map((x) => x.reason)).not.toContain('unsent_items');
     const total = await cashTotal(`order_id=${b.order_id}`);
     const paid = ok(await payAll({ order_id: b.order_id }, total));
+    expect(paid.events.map((e) => e.event_type)).not.toContain('FireDispatched');
     ok(await closeAll(paid.result!['bill_id'] as string, total));
     expect(engineLine(b.karahi).fired_at).toBeNull();
     sendLines(engineLine(b.karahi).station_id, [b.karahi]);
     const text = ticketText(b.order_id);
     expect(text).toContain('KARAHI');
-    expect(text).not.toContain('PAID - PACK');
+    expect(text).not.toContain('PAID');
   });
 });
 

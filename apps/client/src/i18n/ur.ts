@@ -2308,12 +2308,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'cd.open_scan': '{name} کھولیں اور اسکین کریں',
   'billing.desk.pra_not_needed': 'PRA انوائس: ضرورت نہیں',
   'billing.desk.pra_offline': 'ہب بند ہے · PRA کی صورتحال معلوم نہیں',
-  'billing.desk.unsent': '{lines} ابھی کچن میں نہیں بھیجے گئے',
-  'billing.desk.unsent_badge': 'کچن میں نہیں بھیجا',
-  'billing.desk.unsent_title': 'سب کچھ کچن میں نہیں گیا',
-  'billing.desk.unsent_send': 'ابھی بھیجیں',
-  'billing.desk.unsent_void': 'انہیں ووئڈ کریں (منیجر)',
-  'billing.desk.unsent_cancel': 'منسوخ',
   'billing.desk.check_changed': 'چیک بل کے بعد کل رقم بدل گئی: {from} → {to}',
   'billing.desk.check_reprint_p': 'چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔',
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
@@ -2322,7 +2316,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
   'billing.desk.receipt_on': 'رسید {printer} پر پرنٹ ہو رہی ہے',
   'billing.desk.receipt_printing': 'رسید پرنٹ ہو رہی ہے',
-  'billing.desk.unsent_pack': 'پیک کر دیں',
   'billing.desk.mixed_rest_live': 'پھر تقریباً {amount} {method} سے',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
@@ -2413,7 +2406,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں',
   'errors.CARD_ON_MACHINE': 'یہ بل دوسرے کاؤنٹر کی کارڈ مشین پر ہے',
   'billing.precheck.void_pending': 'ووئڈ منظوری کا انتظار',
-  'billing.precheck.unsent_items': 'ابھی کچن کو نہیں بھیجا گیا', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'billing.blocks.unsent_items': '{n} آئٹم ابھی کچن کو نہیں بھیجے گئے: {items}', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'billing.precheck.weight_pending': 'وزن درکار',
   'billing.precheck.tax_unresolved': 'ٹیکس مقرر نہیں — مالک سے پوچھیں',
@@ -2445,4 +2437,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
   // ---- end 05 v1.0.47 QA1 ----
+  // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
+  'desk.s5.wallet_not_received': 'والٹ کی رقم نہیں ملی',
+  // ---- end 05 v1.0.50 S5 – S9 ----
 };

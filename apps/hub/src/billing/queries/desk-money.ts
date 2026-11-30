@@ -10,7 +10,7 @@
 // - shared with the shift view (DB-20) and the X / Z (DB-4, DB-5): `unverifiedOfShift` (1 statement) and `deskReport`
 //   (the day's unverified list + card settlement in 1 statement).
 // "Unverified" in a count = a live `static_qr` `in` (verify_state set) with no answer or a `flagged` one.
-import { DomainError, type ReportCardSettlement, type ReportUnverified } from '@pos/domain';
+import { DomainError, type ReportCardSettlement, type ReportNotReceived, type ReportUnverified } from '@pos/domain';
 import type { BillingSettings, BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -83,7 +83,8 @@ const isManager = (directory: StaffDirectory, staffId: string | null): boolean =
 
 // ------------------------------------------------------------------------------------------------ to-verify
 
-export const TO_VERIFY_STATES = ['unverified', 'flagged', 'verified', 'all'] as const;
+// ⚠️ 05 v1.0.50 S5: + not_received (the payment stays, marked)
+export const TO_VERIFY_STATES = ['unverified', 'flagged', 'verified', 'not_received', 'all'] as const;
 const BusinessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const ToVerifyQuery = z
   .object({
@@ -106,7 +107,7 @@ export interface ToVerifyRow {
   reference: string | null;
   taken_by_name: string | null;
   recorded_at: number;
-  state: 'unverified' | 'flagged' | 'verified';
+  state: 'unverified' | 'flagged' | 'verified' | 'not_received';
   by_name: string | null;
   at: number | null;
 }
@@ -137,7 +138,7 @@ interface ToVerifySqlRow {
   taken_by_staff_id: string;
   added_at: number;
   reference: string | null;
-  outcome: 'verified' | 'flagged' | null;
+  outcome: 'verified' | 'flagged' | 'not_received' | null;
   by_staff_id: string | null;
   at: number | null;
   scope: 'seating' | 'key';
@@ -241,6 +242,14 @@ function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root
 
 // ------------------------------------------------------------------------------------------------ unverified counts
 
+/**
+ * ⚠️ 05 v1.0.50 S5: a shift's wallet money marked "Not received" (PaymentVerified v2) — a shortage on the shift that
+ * took it. A scalar subquery for the statement that reads the shift (+0 statements); `shift` is its shift_id column.
+ */
+export const notReceivedOfShift = (shift: string): string =>
+  `(SELECT COALESCE(SUM(nrp.amount_minor), 0) FROM bill_payments nrp JOIN payment_verifications nrv ON nrv.payment_id = nrp.payment_id
+     WHERE nrp.shift_id = ${shift} AND nrp.removed_at IS NULL AND nrv.outcome = 'not_received')`;
+
 const LIVE_UNVERIFIED = `bp.verify_state IS NOT NULL AND bp.removed_at IS NULL AND (pv.outcome IS NULL OR pv.outcome = 'flagged')`;
 
 const SHIFT_UNVERIFIED = `
@@ -303,9 +312,13 @@ SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id A
 UNION ALL
 SELECT 'pos', machine_id, NULL, NULL, pos_total_minor, NULL FROM (${CARD_TOTALS})
 UNION ALL
-SELECT 'set', machine_id, NULL, NULL, machine_total_minor, NULL FROM card_settlements WHERE business_date = @day`;
+SELECT 'set', machine_id, NULL, NULL, machine_total_minor, NULL FROM card_settlements WHERE business_date = @day
+UNION ALL
+SELECT 'nrc', bp.payment_id, NULL, NULL, bp.amount_minor, NULL
+  FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
+ WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND ${DAY_SHIFT}`;
 interface DeskDayRow {
-  src: 'unv' | 'pos' | 'set';
+  src: 'unv' | 'pos' | 'set' | 'nrc';
   a: string | null;
   b: string | null;
   c: string | null;
@@ -313,8 +326,12 @@ interface DeskDayRow {
   d: 'unverified' | 'flagged' | null;
 }
 
-/** DB-4 / DB-5: the X / Z blocks of one day session. 1 statement. */
-export function deskReport(db: Database.Database, config: BranchConfig, d: CardDay): { unverified: ReportUnverified; card_settlement: ReportCardSettlement[] } {
+/** DB-4 / DB-5 (⚠️ 05 v1.0.50 S5: + `not_received`, src 'nrc'): the X / Z blocks of one day session. 1 statement. */
+export function deskReport(
+  db: Database.Database,
+  config: BranchConfig,
+  d: CardDay,
+): { unverified: ReportUnverified; card_settlement: ReportCardSettlement[]; not_received: ReportNotReceived } {
   const settings = hubBilling(config).settings;
   const rows = db.prepare(DESK_DAY).all(cardParams(settings, d)) as DeskDayRow[]; // 1
   const modeName = new Map(settings.payment_modes.map((m) => [m.mode_id, m.name]));
@@ -325,6 +342,7 @@ export function deskReport(db: Database.Database, config: BranchConfig, d: CardD
   return {
     unverified: { count: entries.length, amount_minor: entries.reduce((s, e) => s + e.amount_minor, 0), entries },
     card_settlement: cardSettlementRows(settings, rows),
+    not_received: rows.filter((r) => r.src === 'nrc').reduce((a, r) => ({ count: a.count + 1, amount_minor: a.amount_minor + r.n }), { count: 0, amount_minor: 0 }),
   };
 }
 

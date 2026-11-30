@@ -1,6 +1,6 @@
 import type { AddPaymentResult, BillRef, DeskPrecheckReason, Totals } from '../../billing/contracts';
 
-const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready', 'unsent_items'];
+const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready'];
 import type { AddPaymentPayload, CardMachine, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from '../data/types';
 
 // PHASE 1 FIXTURE ADAPTER (05 v1.0.43; deleted in PHASE 2 when lane-05/desk-build's api is merged): an in-memory desk
@@ -150,8 +150,10 @@ export interface FixtureDesk extends DeskData {
   sent(): Array<{ type: string; payload: unknown }>;
   /** ⚠️ 05 v1.0.47 QA-23: set a bill's `card_on_machine` as the hub would after a StartCardPayment (a reload test) */
   setCardOnMachine(bill_id: string, m: { device_id?: string; device_name: string; by_staff_name: string | null; since: number } | null): void;
-  /** ⚠️ 05 v1.0.48 QB-13: lines of a bill not sent to the kitchen yet (the hub's `unsent_items` block) */
+  /** ⚠️ 05 v1.0.50 S6: lines of a bill not sent to the kitchen yet (hub state only: no block; the closing request fires them) */
   setUnsent(bill_id: string, lines: Array<{ order_item_id: string; name: string; units: number }>): void;
+  /** ⚠️ 05 v1.0.50 S6: the bill's lines still not sent (empty once its closing request fired them) */
+  unsentOf(bill_id: string): Array<{ order_item_id: string; name: string; units: number }>;
 }
 
 /** the fixture's in-memory bills and its money rules, for the flows fixture (U2) only */
@@ -243,10 +245,6 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const balance = Math.max(0, (b.payments.length ? asPaid : cash).total_minor - paid);
     const s = b.seed;
     const blocks: Array<{ reason: string; split_no: number | null; details: Record<string, unknown> }> = s.void ? [{ reason: 'void_pending', split_no: null, details: { count: 1 } }] : [];
-    // ⚠️ 05 v1.0.48 QB-13: lines not sent to the kitchen yet block the close
-    // (dine-in / parking only: a paid-first order is never blocked)
-    const notSent = s.type === 'takeaway' ? [] : (unsent.get(b.bill_id) ?? []);
-    if (notSent.length > 0) blocks.push({ reason: 'unsent_items', split_no: null, details: { lines: notSent } });
     return {
       bill_id: b.bill_id,
       state: b.closed ? 'closed' : paid > 0 ? 'partly_paid' : 'open',
@@ -360,6 +358,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     drop_prompt: scenario === 'drop_prompt',
     cash_to_safe: { count: 0, amount_minor: 0, entries: [] },
     unverified: { count: 0, amount_minor: 0 },
+    not_received_minor: 0, // ⚠️ 05 v1.0.50 S5
     bills_count: 132,
   });
 
@@ -378,6 +377,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (lines.length === 0) unsent.delete(bill_id);
       else unsent.set(bill_id, lines);
     },
+    unsentOf: (bill_id) => [...(unsent.get(bill_id) ?? [])],
     setCardOnMachine(bill_id, m) {
       if (m === null) cardOn.delete(bill_id);
       else cardOn.set(bill_id, m);
@@ -537,8 +537,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
       const held = lockedElsewhere(b);
       if (held !== null) return held;
-      // ⚠️ 05 v1.0.48 QB-13: the cashier's choice for lines not sent yet — send now (fired in the close) or pack
-      if (p.unsent !== undefined) unsent.delete(b.bill_id);
+      // ⚠️ 05 v1.0.50 S6: the close of a dine-in / parking bill fires its unsent lines (a paid-first one keeps them)
+      if (b.seed.type !== 'takeaway') unsent.delete(b.bill_id);
       const v = viewOf(b);
       if (p.expected_total_minor !== v.splits[0]!.totals.as_paid.total_minor) return fail(409, 'BILL_TOTAL_CHANGED', { total_minor: v.splits[0]!.totals.as_paid.total_minor });
       if (v.splits[0]!.balance_minor > 0) return fail(409, 'BILL_BALANCE_DUE', { balance_minor: v.splits[0]!.balance_minor });

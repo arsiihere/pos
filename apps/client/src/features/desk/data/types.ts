@@ -88,6 +88,8 @@ export interface DeskBill extends Omit<BillView, 'splits' | 'totals_by_mode' | '
 /** §6.16 (DB-4 `unverified`, DB-9, DB-20) */
 export interface DeskShift extends ShiftView {
   unverified: { count: number; amount_minor: number };
+  /** ⚠️ 05 v1.0.50 S5 */
+  not_received_minor: number;
   /** UI gap U-4: bills closed in this shift — no 05 row; the live adapter counts the shift's payments */
   bills_count: number;
 }
@@ -104,12 +106,7 @@ export type AddPaymentPayload = {
   tender_confirmed?: true;
   /** DB-5 */
   card_machine_id?: string;
-  /** ⚠️ 05 v1.0.48 QB-13 (R2-34): dine-in / parking lines not sent to the kitchen yet — fire them in this close, or pack */
-  unsent?: UnsentChoice;
 };
-
-/** ⚠️ 05 v1.0.48 QB-13: the cashier's answer for lines not sent yet on a closing request */
-export type UnsentChoice = 'send_now' | 'pack';
 
 /** DB-5 an active card machine of the branch */
 export interface CardMachine {
@@ -137,7 +134,7 @@ export interface DeskData {
   fiscalStatus?(): Promise<HubResult<FiscalStatusView>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
-  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; unsent?: UnsentChoice }): Promise<HubResult<CloseSplitResult>>;
+  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number }): Promise<HubResult<CloseSplitResult>>;
   removePayment(p: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** DB-6 */
   /** ⚠️ 05 v1.0.48 QB-11 (R2-20): a removal after the check bill carries the reason the cashier picked */

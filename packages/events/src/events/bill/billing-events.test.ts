@@ -58,7 +58,7 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
 ];
 
 // ⚠️ 05 v1.0.47 R-Q4: the 05 events past v1 (their builders and .latest.json are at that version; the v1 fixture upcasts)
-const LATEST: Record<string, number> = { PaymentRemoved: 2 };
+const LATEST: Record<string, number> = { PaymentRemoved: 2, PaymentVerified: 2 }; // ⚠️ 05 v1.0.50 S5: + PaymentVerified 2
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as PosEvent;
@@ -138,6 +138,18 @@ describe('05 events (§6.29)', () => {
     expect(schema('PaymentRemoved').safeParse({ ...p, reason_code: 'payment_not_received' }).success).toBe(false);
     expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, extra: 1 }).success).toBe(false);
     const v1 = fixture('PaymentRemoved.v1.json');
+    expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 2 });
+  });
+
+  it('[05 v1.0.50 S5] PaymentVerified v2: outcome not_received with its reason_code and amount_minor (exactly then; D46: v1 refuses it); a v1 payload upcasts unchanged', () => {
+    const p = payloadOf('PaymentVerified');
+    const v2 = payloadSchema('PaymentVerified', 2);
+    expect(v2.safeParse({ ...p, outcome: 'not_received', reason_code: 'not_in_account', amount_minor: 168_000 }).success).toBe(true);
+    expect(v2.safeParse({ ...p, outcome: 'not_received', reason_code: 'not_in_account' }).success).toBe(false);
+    expect(v2.safeParse({ ...p, outcome: 'not_received' }).success).toBe(false);
+    expect(v2.safeParse({ ...p, reason_code: 'other', amount_minor: 1 }).success).toBe(false);
+    expect(schema('PaymentVerified').safeParse({ ...p, outcome: 'not_received' }).success).toBe(false);
+    const v1 = fixture('PaymentVerified.v1.json');
     expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 2 });
   });
 

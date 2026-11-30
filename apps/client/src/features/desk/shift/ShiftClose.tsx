@@ -350,7 +350,7 @@ export function ShiftClose(p: ShiftCloseProps) {
 export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | null }) {
   const card = shift.takings.filter((x) => x.payment_class === 'digital').reduce((a, x) => a + (x.in_minor ?? 0) - (x.out_minor ?? 0), 0);
   const petty = shift.petty.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount_minor, 0);
-  const rows: Array<[string, ReactNode]> = [
+  const rows: Array<[ReactNode, ReactNode]> = [
     [dt('shift.card'), <Money m={card} />],
     [dt('shift.cash'), cash === null ? <span className="muted dk-u3-hidden">{dt('desk.take.cash_hidden')}</span> : <Money m={cash} />],
     [dt('shift.petty'), <Money m={-petty} />],
@@ -361,6 +361,10 @@ export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | nu
         <DtText k="ver.total" v={{ n: <Num>{shift.unverified.count}</Num>, m: <Rs m={shift.unverified.amount_minor} /> }} />
       </Chip>,
     ],
+    // ⚠️ 05 v1.0.50 S5: wallet money marked Not received — a shortage on this shift (its difference includes it)
+    ...(shift.not_received_minor > 0
+      ? ([[<span data-not-received-line>{t('desk.s5.wallet_not_received')}</span>, <Money m={-shift.not_received_minor} />]] as Array<[ReactNode, ReactNode]>)
+      : []),
   ];
   return (
     <div className="dk-card">

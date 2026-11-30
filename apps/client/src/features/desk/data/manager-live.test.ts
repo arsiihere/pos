@@ -135,7 +135,7 @@ describe('[05 v1.0.43 DU-20; 05 v1.0.41 DB-4, DB-9, DB-10, DB-20] My shift on th
     const { t, query } = transport({ '/queries/shift': SHIFT });
     const r = await liveShift({ transport: t }).shift();
     expect(query.mock.calls).toEqual([['/queries/shift']]);
-    expect(r).toEqual({ ok: true, data: { ...SHIFT, bills_count: 132 } });
+    expect(r).toEqual({ ok: true, data: { ...SHIFT, bills_count: 132, not_received_minor: 0 } }); // ⚠️ 05 v1.0.50 S5: absent on an older hub = 0
   });
 
   it('an older shift view without `unverified` reads none; 404 SHIFT_NOT_FOUND passes through', async () => {
@@ -511,20 +511,22 @@ describe('[05 v1.0.43 DU-21, DU-22] Today so far and Closed days on the hub', ()
   });
 });
 
-describe('[05 v1.0.48 QB-6, QB-7, QB-11] Today so far reads the hub’s own figures', () => {
-  it('[QB-6, R2-6] #8 (Rs 1,680) then #7 (Rs 1,323) Not received: Bills paid 20 → 19 → 18 and the average as the hub gives them on every read (nothing kept from an older read)', async () => {
+describe('[05 v1.0.48 QB-7, QB-11; 05 v1.0.50 S5] Today so far reads the hub’s own figures', () => {
+  // ⚠️ 05 v1.0.50 S5 supersedes QB-6 / R2-6 here: a Not received bill stays paid (the hub's count and average keep it);
+  // the X's own not_received line is the day report's "Wallet not received"
+  it('[05 v1.0.50 S5, R2-6] #8 (Rs 1,680) then #7 (Rs 1,323) Not received: Bills paid and the average stay as the hub gives them; Wallet not received 1 → 2 from the X on every read (nothing kept from an older read)', async () => {
     const reads: Record<string, unknown> = { '/queries/x-report': X({ bills: { count: 20, average_minor: 249_205 } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } };
     const mgr = liveManager({ transport: transport(reads).t, modes });
-    const bills = async () => {
+    const today = async () => {
       const r = await mgr.today();
       if (!r.ok) throw new Error('read');
-      return [r.data.bills, r.data.average_minor];
+      return [r.data.bills, r.data.average_minor, r.data.not_received];
     };
-    expect(await bills()).toEqual([20, 249_200]);
-    reads['/queries/x-report'] = X({ bills: { count: 19, average_minor: 253_484 } });
-    expect(await bills()).toEqual([19, 253_500]);
-    reads['/queries/x-report'] = X({ bills: { count: 18, average_minor: 260_208 } });
-    expect(await bills()).toEqual([18, 260_200]);
+    expect(await today()).toEqual([20, 249_200, { count: 0, value_minor: 0 }]);
+    reads['/queries/x-report'] = X({ bills: { count: 20, average_minor: 249_205 }, not_received: { count: 1, amount_minor: 168_000 } });
+    expect(await today()).toEqual([20, 249_200, { count: 1, value_minor: 168_000 }]);
+    reads['/queries/x-report'] = X({ bills: { count: 20, average_minor: 249_205 }, not_received: { count: 2, amount_minor: 300_300 } });
+    expect(await today()).toEqual([20, 249_200, { count: 2, value_minor: 300_300 }]);
   });
 
   it('[QB-11, R2-17] the average bill is whole rupees: Rs 1,739.71 → Rs 1,740', async () => {

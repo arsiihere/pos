@@ -14,7 +14,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import type { EngineState } from '@pos/engine';
-import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -438,7 +438,7 @@ describe('[05 v1.0.41 DB-5, #65n] RecordCardSettlement and the card-settlement l
 
 // ================================================================================================= DB-28 (round 2)
 
-describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day close; To verify never does; "Not received" raises the reopen', () => {
+describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day close; To verify never does; (⚠️ 05 v1.0.50 S5) "Not received" never raises a reopen', () => {
   const closeDay = (who: Who): Promise<Reply> => post(hub, who, 'close-business-day', 'CloseBusinessDay', {});
   const guardNow = () => {
     const counter = statementCounter(hub.deps.db);
@@ -509,34 +509,19 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     ok(await closeDay(m));
   });
 
-  it('#65at VerifyPayment flagged ("Not received") raises reopen_bill { payment_not_received } for the closed bill, requested by the flagger, answered by a different holder of reopen-bill; one at a time; an open bill gets none', async () => {
+  // ⚠️ 05 v1.0.50 S5 supersedes #65at (DB-28 "Not received" raised a reopen_bill request): the auto reopen request is
+  // removed — a flag is only the answer; a Not received marks the payment; neither ever raises a request.
+  it('[05 v1.0.50 S5] #65at a flagged answer and a Not received never raise a reopen_bill request (no payment_not_received reopen); the closed bill stays closed', async () => {
     const { m, payment_id, bill_id } = await closedQrAndCard();
     const flagged = ok(await verify(m, { payment_id, outcome: 'flagged', note: 'not in the app' }));
-    expect(flagged.events.map((e) => e.event_type).slice(0, 2)).toEqual(['PaymentVerified', 'AlertRaised']);
-    const raised = flagged.events.find((e) => e.event_type === 'AlertRaised')!.payload as Record<string, unknown> & { request: Record<string, unknown>; values: Record<string, unknown> };
-    expect(raised).toMatchObject({ kind: 'reopen_bill', subject_stream_id: bill_id, dedupe_key: `reopen:${bill_id}`, requester_staff_id: STAFF.manager });
-    expect(raised.request).toMatchObject({ right_mode: 'holders', base_permission: 'reopen-bill', approver_role_ids: [] });
-    expect(raised.values).toMatchObject({ bill_id, reason_code: 'payment_not_received', has_note: false, note_id: null });
-    expect(handled['verify-payment']).toBeLessThanOrEqual(3 + 5 + 8); // DB-4's 3, the reopen's reads 5, 01d's raise
-    const alert_id = raised['alert_id'] as string;
-
-    // one at a time: flag → verified → flagged again raises nothing while the request is open
-    ok(await verify(m, { payment_id, outcome: 'verified' }));
-    const again = ok(await verify(m, { payment_id, outcome: 'flagged' }));
-    expect(again.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
-    expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'reopen_bill'").pluck().get()).toBe(1);
-
-    // the flagger cannot answer it; a different holder (the owner) approves → the bill reopens with that reason
-    const self = await answer(hub, m, alert_id, 'approve');
-    expect(self.status).toBe(403);
-    const approved = ok(await answer(hub, signIn(hub, 'S_OWNER'), alert_id, 'approve'));
-    const reopened = approved.events.find((e) => e.event_type === 'BillReopened')!.payload;
-    expect(reopened).toMatchObject({ bill_id, reason_code: 'payment_not_received', requester_staff_id: STAFF.manager, approver_staff_id: 'S_OWNER', alert_id });
-    expect(approved.events.filter((e) => e.event_type === 'InvoiceCredited')).toHaveLength(1);
-
-    // the bill is open now: a flag on it raises nothing (its payment is removed instead)
-    ok(await verify(m, { payment_id, outcome: 'verified' }));
-    const onOpen = ok(await verify(m, { payment_id, outcome: 'flagged' }));
-    expect(onOpen.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(flagged.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(handled['verify-payment']).toBeLessThanOrEqual(3);
+    const nr = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
+    expect(nr.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'reopen_bill'").pluck().get()).toBe(0);
+    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
+    // the reason is gone from ReopenBill: asking a reopen with it is a 400
+    const asked = await post(hub, m, 'reopen-bill', 'ReopenBill', { bill_id, reason_code: 'payment_not_received' });
+    expect([asked.status, asked.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
   });
 });

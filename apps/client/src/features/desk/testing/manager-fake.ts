@@ -58,6 +58,7 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 }, // DB-20
     drop_prompt: false, // DB-9
     unverified: { count: 3, amount_minor: 842_000 }, // DB-4
+    not_received_minor: 0, // ⚠️ 05 v1.0.50 S5
     bills_count: 132, // U-4
   });
   const counted = (p: { counted_minor: number }): CountShiftResult => ({
@@ -124,6 +125,7 @@ export const FIXTURE_TODAY: TodayView = {
   free: { count: 3, value_minor: 129_000 },
   voids: { count: 5, value_minor: 231_000 },
   reopens: { count: 1, value_minor: 168_200 },
+  not_received: { count: 0, value_minor: 0 }, // ⚠️ 05 v1.0.50 S5
   petty: { count: 3, value_minor: 115_000 },
   advances: { value_minor: 0 },
   shifts: [
@@ -266,12 +268,8 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       calls.push({ kind: 'VerifyPayment', payload: p });
       const row = ver.find((r) => r.payment_id === p.payment_id);
       if (row === undefined) return fail(409, 'PAYMENT_NOT_VERIFIABLE', { reason: 'removed' });
-      // ⚠️ 05 v1.0.47 R-Q4 (QA-6): the hub removes a payment not received (it leaves To verify and every total)
-      if (p.outcome === 'not_received') {
-        ver = ver.filter((r) => r !== row);
-        return ok({ changed: true });
-      }
-      const target = 'verified';
+      // ⚠️ 05 v1.0.50 S5: the hub marks a payment not received (it leaves the waiting list; the payment stays)
+      const target = p.outcome === 'not_received' ? 'not_received' : 'verified';
       const changed = row.state !== target;
       row.state = target;
       row.by_name = 'Imran';

@@ -4791,12 +4791,6 @@ export const en = {
   'cd.open_scan': 'Open {name} and scan',
   'billing.desk.pra_not_needed': 'PRA invoice: Not needed',
   'billing.desk.pra_offline': 'Hub offline · PRA status not known',
-  'billing.desk.unsent': '{lines} not sent to the kitchen yet',
-  'billing.desk.unsent_badge': 'Not sent to the kitchen',
-  'billing.desk.unsent_title': 'Not everything has gone to the kitchen',
-  'billing.desk.unsent_send': 'Send now',
-  'billing.desk.unsent_void': 'Void them (manager)',
-  'billing.desk.unsent_cancel': 'Cancel',
   'billing.desk.check_changed': 'Total changed since the check bill: {from} → {to}',
   'billing.desk.check_reprint_p': 'The total changed after the check bill was printed.',
   'billing.desk.check_reprint': 'Print the new check bill',
@@ -4805,7 +4799,6 @@ export const en = {
   'billing.desk.shift_since_anon': 'Since {t} · started with {n}',
   'billing.desk.receipt_on': 'Receipt printing on {printer}',
   'billing.desk.receipt_printing': 'Receipt printing',
-  'billing.desk.unsent_pack': 'Pack them',
   'billing.desk.mixed_rest_live': 'Then about {amount} by {method}',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
@@ -4862,7 +4855,6 @@ export const en = {
   // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the new error code needs its text (the error coverage test)
   'errors.CARD_ON_MACHINE': 'This bill is on another counter\'s card machine',
   'billing.precheck.void_pending': 'Void waiting for approval',
-  'billing.precheck.unsent_items': 'Not sent to the kitchen yet', // ⚠️ 05 v1.0.48 QB-13
   'billing.precheck.weight_pending': 'Weight needed',
   'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',
   'billing.precheck.mode_tax_not_set': 'Cash tax rate not set — ask the owner',
@@ -4890,6 +4882,9 @@ export const en = {
   'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
   // ---- end 05 v1.0.48 QA2 client manager ----
   // ---- end 05 v1.0.47 QA1 ----
+  // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
+  'desk.s5.wallet_not_received': 'Wallet not received',
+  // ---- end 05 v1.0.50 S5 – S9 ----
 } as const;
 
 export type MessageKey = keyof typeof en;

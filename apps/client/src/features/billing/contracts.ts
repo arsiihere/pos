@@ -47,7 +47,7 @@ export interface OpenBillCardTag {
 }
 
 /** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
-export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready' | 'unsent_items'; // ⚠️ 05 v1.0.48 QB-13: + unsent_items (dine-in / parking)
+export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready'; // ⚠️ 05 v1.0.50 S6: QB-13's unsent_items removed
 
 export interface OpenBillsBody {
   bills: OpenBillRow[];
@@ -269,7 +269,7 @@ export interface BillClosedBy {
 }
 
 /** §6.1 pinned block reasons in §3.3 rule order (R-29). */
-export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'unsent_items', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.48 QB-13: + unsent_items
+export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.50 S6: QB-13's unsent_items removed
 export interface BillBlock {
   reason: (typeof BLOCK_REASONS)[number] | string;
   split_no: number | null;
@@ -478,6 +478,8 @@ export interface ShiftView {
   variance_minor: number | null;
   /** ⚠️ 05 v1.0.41 DB-4 / DB-20: this shift's live unverified + flagged QR / wallet payments (shown, not a blocker) */
   unverified?: { count: number; amount_minor: number };
+  /** ⚠️ 05 v1.0.50 S5: this shift's wallet money marked Not received — a shortage its count's difference includes */
+  not_received_minor?: number;
   /** ⚠️ 05 v1.0.41 DB-9 */
   cash_to_safe: ShiftCashToSafe;
   /** ⚠️ 05 v1.0.41 DB-20: this device's drawer is held by another person's open shift (DG-6), else null */
@@ -663,14 +665,6 @@ export interface RecordStrayCardChargeResult {
   alert_id: string;
 }
 
-/** ⚠️ 05 v1.0.48 QB-13 (R2-34): the closing AddPayment / CloseSplit's choice for a dine-in / parking bill's unsent food. */
-export type UnsentChoice = 'send_now' | 'pack';
-/** ⚠️ 05 v1.0.48 QB-13: `blocks[]` unsent_items details and 409 BILL_CLOSE_BLOCKED { reason: 'unsent_items' } details. */
-export interface UnsentItemsDetails {
-  reason: 'unsent_items';
-  order_item_ids: string[];
-  lines: Array<{ order_item_id: string; name: string; units: number }>;
-}
 
 /** ⚠️ 05 v1.0.41 §6.13c (DB-12): one payment out per refund mode, from the caller's own shift. */
 export interface RecordReturnRefundResult {
@@ -712,7 +706,8 @@ export interface PaymentModesBody {
   card_machines: Array<{ machine_id: string; name: string }>;
 }
 
-export type VerifyState = 'unverified' | 'flagged' | 'verified';
+/** ⚠️ 05 v1.0.50 S5: + not_received (the payment stays, marked) */
+export type VerifyState = 'unverified' | 'flagged' | 'verified' | 'not_received';
 
 /** DB-4 `GET /queries/to-verify` row. */
 export interface ToVerifyRow {

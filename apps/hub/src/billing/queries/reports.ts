@@ -30,7 +30,7 @@ import { tableLabel } from '../../kds/details.js';
 import type { DocumentJobState } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
-import { deskReport } from './desk-money.js';
+import { deskReport, notReceivedOfShift } from './desk-money.js';
 import { openBills } from './open-bills.js';
 
 type Warn = (w: ReportWarning) => void;
@@ -87,7 +87,9 @@ interface InvoiceRow {
 
 // 2. The day's shifts (shifts_day) with their takings rows.
 const SHIFTS = `
-SELECT s.shift_id, s.staff_id, s.float_minor, s.expected_cash_minor, s.counted_minor, s.variance_minor, s.count_skipped,
+SELECT s.shift_id, s.staff_id, s.float_minor, s.counted_minor, s.variance_minor, s.count_skipped,
+       -- ⚠️ 05 v1.0.50 S5: the expected includes the shift's wallet money marked Not received (a shortage), as its count's
+       s.expected_cash_minor + ${notReceivedOfShift('s.shift_id')} AS expected_cash_minor,
        s.variance_state,
        (SELECT json_group_array(json_object('mode_id', t.mode_id, 'taken_by_staff_id', t.taken_by_staff_id,
                'in_minor', t.in_minor, 'out_minor', t.out_minor, 'change_minor', t.change_minor))

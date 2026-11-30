@@ -6,8 +6,6 @@
 // documentJobsStatus (2). Config and directory in memory. A projected
 // bill skips the reads that need a bill row. Never a buyer tax ID; a payment's `reference` only to `take-payment`
 // holders whose scope covers the bill (H2-20).
-import type { EngineState } from '@pos/engine';
-import { packedOf, unsentApplies, unsentLines, type UnsentLine } from '../unsent.js';
 import {
   computeBill,
   DomainError,
@@ -53,7 +51,7 @@ export interface Totals {
 }
 
 /** §6.1 / R-29 pinned `blocks` reasons, in §3.3 rule order. */
-export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'unsent_items', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.48 QB-13: + unsent_items
+export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.50 S6: QB-13's unsent_items removed (Paid fires the unsent food)
 export type BlockReason = (typeof BLOCK_REASONS)[number];
 export interface BillBlock {
   reason: BlockReason;
@@ -721,8 +719,6 @@ export interface BillViewCtx {
   permissions: readonly ('take-payment' | 'take-order')[];
   /** ⚠️ 05 v1.0.41 DB-19: the hub clock now (`payments[].undo_until`) */
   now: number;
-  /** ⚠️ 05 v1.0.48 QB-13: the engine state (unsent lines, in memory); absent = not read */
-  engine?: Readonly<EngineState>;
 }
 
 /** §6.1: the bill view of `ref`, ≤ 9 statements (⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns). */
@@ -816,14 +812,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const buyer = { required: threshold !== null && net > threshold, threshold_minor: threshold, waived: head.buyer_waived };
 
   const openRequests = open.filter((a) => (BILL_REQUEST_KINDS as readonly string[]).includes(a.kind)).map((a) => ({ kind: a.kind, alert_id: a.alert_id }));
-  // ⚠️ 05 v1.0.48 QB-13: a dine-in / parking bill's unsent food (the packed lines read only when there is a candidate)
-  const lineIds = lines.map((l) => l.order_item_id);
-  const nameOfLine = (id: string) => lines.find((l) => l.order_item_id === id)?.name ?? null;
-  const unsent =
-    c.engine === undefined || !unsentApplies(head.order_type) || unsentLines(c.engine, lineIds, nameOfLine, c.now).length === 0
-      ? []
-      : unsentLines(c.engine, lineIds, nameOfLine, c.now, packedOf(db, head.bill_id)); // + 1 only then
-  const blocks = blocksOf({ head, lines, unsent, pendingIds, result, openSplits: openSplits.map((s) => s.split_no), openRequests, buyer, net, accepted: rule?.buyer_id.accepted_types.map((t) => t.type) ?? [] });
+  const blocks = blocksOf({ head, lines, pendingIds, result, openSplits: openSplits.map((s) => s.split_no), openRequests, buyer, net, accepted: rule?.buyer_id.accepted_types.map((t) => t.type) ?? [] });
 
   const statusOf = new Map(jobStatus.map((j) => [j.job_id, j]));
   const prints = jobs.flatMap((j) => {
@@ -956,13 +945,10 @@ export function invoiceTotals(s: SplitRow): Totals {
  * DB-13: also the cash-desk queue's pre-check (`OpenBillRow.block_reasons`), so the two never disagree. `voidIds`: the
  * bill's lines with a pending void, in bill order; `weightIds`: its lines whose weight is pending. In memory.
  */
-export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: ReadonlySet<string>; result: Pick<ComputeBillResult, 'splits'> | null; unsent?: readonly UnsentLine[] }): BillBlock[] {
+export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: ReadonlySet<string>; result: Pick<ComputeBillResult, 'splits'> | null }): BillBlock[] {
   const out: BillBlock[] = [];
   // 2: pending voids on the bill's orders (≤ 40 ids)
   if (o.voidIds.length > 0) out.push({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: o.voidIds.slice(0, 40) } });
-  // ⚠️ 05 v1.0.48 QB-13 (R2-34) 2b: lines not yet sent to the kitchen (unsent.ts; ≤ 40), CloseSplit's refusal details
-  const unsent = (o.unsent ?? []).slice(0, 40);
-  if (unsent.length > 0) out.push({ reason: 'unsent_items', split_no: null, details: { reason: 'unsent_items', order_item_ids: unsent.map((l) => l.order_item_id), lines: unsent } });
   const splits = o.result?.splits ?? [];
   // 3: a pending weight on a line of the split
   for (const s of splits) {
@@ -985,7 +971,6 @@ export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: Reado
 function blocksOf(o: {
   head: BillHead;
   lines: readonly LineView[];
-  unsent: readonly UnsentLine[];
   pendingIds: ReadonlySet<string>;
   result: ComputeBillResult | null;
   openSplits: readonly number[];
@@ -1000,7 +985,6 @@ function blocksOf(o: {
     voidIds: o.lines.map((l) => l.order_item_id).filter((id) => o.pendingIds.has(id)),
     weightIds: new Set(o.lines.filter((l) => l.line_total_minor === null).map((l) => l.order_item_id)),
     result,
-    unsent: o.unsent,
   });
   const splits = result?.splits ?? [];
   // 4: an open discount request on the bill
@@ -1050,7 +1034,6 @@ export function registerBillQuery(app: FastifyInstance): void {
             openDay: ctx.state.business_day?.business_date ?? null,
             permissions: ['take-payment', 'take-order'],
             now: ctx.now,
-            engine: ctx.state, // ⚠️ 05 v1.0.48 QB-13
           },
           refOf(q),
         );
