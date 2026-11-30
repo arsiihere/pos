@@ -24,8 +24,8 @@ export function dayLabel(date: string): string {
   return mm === undefined || dd === undefined || MONTHS[mi] === undefined ? date : `${Number(dd)} ${MONTHS[mi]}`;
 }
 
-/** Z-0214 */
-export const zLabel = (z: number) => `Z-${String(z).padStart(4, '0')}`;
+/** ⚠️ 05 v1.0.50 QD-13 (R3-11, F45, R3-Q5): the day report number "DR-0214" — no "Z" on screen (was "Z-0214") */
+export const reportLabel = (z: number) => `DR-${String(z).padStart(4, '0')}`;
 
 export function MgrRoot({ online, asOf, utcOffsetMs, children }: { online: boolean; asOf: number | null; utcOffsetMs: number; children: React.ReactNode }) {
   return (

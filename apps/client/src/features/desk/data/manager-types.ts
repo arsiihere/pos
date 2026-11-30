@@ -123,6 +123,11 @@ export interface DayCheck {
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
   /** DB-5 / DB-28: one row per active card machine (a blocker until typed) */
   card: CardSettlementRow[];
+  /**
+   * ⚠️ 05 v1.0.50 QD-8 (R3-Q1 6, contract 5): the day's open `stray_card_charge` requests (a card charged on a paid
+   * bill, not refunded yet) — a blocker. Absent = the hub's read does not say (a 409 `refunds_open` still lists them).
+   */
+  refunds?: Array<{ alert_id: string; identifier: string; amount_minor: number; raised_at: number | null }>;
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
   verify: { count: number; amount_minor: number };
   fiscal_pending: number;

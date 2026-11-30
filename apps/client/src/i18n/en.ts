@@ -4898,6 +4898,13 @@ export const en = {
   'desk.release.r.customer_left': 'The customer left',
   'desk.release.r.wrong_machine': 'Wrong machine picked',
   'desk.release.r.other': 'Other',
+  'desk.close.refunds': 'Customer refunds', // QD-8 (R3-8): day-close checklist, open stray card charges
+  'desk.close.refunds_bad': '{n} card charges on paid bills to refund',
+  'desk.close.refunds_ok': 'None open',
+  'desk.close.refund': 'Refund',
+  'desk.close.mark_refunded': 'Mark refunded',
+  'desk.card.save': 'Save', // QD-10 (R3-10): card settlement row
+  'desk.card.matches': 'Matches',
   // ---- end 05 v1.0.50 QA3 manager lane ----
 } as const;
 

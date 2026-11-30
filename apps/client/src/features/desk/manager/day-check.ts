@@ -9,7 +9,7 @@ import type { DayCheck } from '../data/manager-types';
 // the hub's own day-close list (`confirmed`); §6.2's open bills alone cannot tell a carried bill, so they warn and the
 // hub decides at Close (409 DAY_CLOSE_BLOCKED `unbilled_orders` turns the row red with its list).
 
-export type CheckId = 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'card' | 'verify' | 'fiscal';
+export type CheckId = 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'card' | 'refunds' | 'verify' | 'fiscal';
 export interface CheckRow {
   id: CheckId;
   state: 'ok' | 'bad' | 'warn';
@@ -18,11 +18,14 @@ export interface CheckRow {
   sub: DeskKey | null;
   /** a line from the app's own strings (no hand-off key), drawn when `sub` is null */
   text?: MessageKey;
+  /** ⚠️ 05 v1.0.50 QD-8: a row with no hand-off keys — its title and line from the app's own strings ({n}) */
+  msg?: { title: MessageKey; sub: MessageKey };
   n: number;
 }
 
 export function checkRows(c: DayCheck): CheckRow[] {
   const missing = c.card.filter((m) => m.machine_total_minor === null).length;
+  const refunds = c.refunds?.length ?? 0;
   const unbilled = c.unbilled.some((o) => o.confirmed) ? 'bad' : c.unbilled.length > 0 ? 'warn' : 'ok';
   return [
     { id: 'voids', state: c.voids.count > 0 ? 'bad' : 'ok', title: 'close.voids', sub: c.voids.count > 0 ? 'close.voids_bad' : 'close.voids_ok', n: c.voids.count },
@@ -30,6 +33,9 @@ export function checkRows(c: DayCheck): CheckRow[] {
     { id: 'diffs', state: c.diffs.length > 0 ? 'bad' : 'ok', title: 'close.diffs', sub: c.diffs.length > 0 ? 'close.diffs_bad' : 'close.diffs_ok', n: c.diffs.length },
     { id: 'unbilled', state: unbilled, title: 'close.unbilled', sub: unbilled === 'ok' ? 'close.unbilled_ok' : 'close.unbilled_bad', n: unbilled === 'bad' ? c.unbilled.filter((o) => o.confirmed).length : c.unbilled.length },
     { id: 'card', state: missing > 0 ? 'bad' : 'ok', title: 'close.card', sub: missing > 0 ? 'close.card_bad' : 'close.card', n: missing },
+    // ⚠️ 05 v1.0.50 QD-8 (R3-8, R3-Q1 6): an open customer refund (a card charged on a paid bill) blocks the close;
+    // the row shows once the hub's read (or its 409 refunds_open) says
+    ...(c.refunds === undefined ? [] : [{ id: 'refunds' as const, state: refunds > 0 ? 'bad' : 'ok', title: 'close.card', sub: null, msg: { title: 'desk.close.refunds', sub: refunds > 0 ? 'desk.close.refunds_bad' : 'desk.close.refunds_ok' }, n: refunds } satisfies CheckRow]),
     { id: 'verify', state: c.verify.count > 0 ? 'warn' : 'ok', title: 'close.verify', sub: c.verify.count > 0 ? 'close.verify_warn' : null, n: c.verify.count },
     // ⚠️ 05 v1.0.47 QA-13 (F42): a day whose invoices are all `not_required` reads "Not needed", never "All sent"
     c.fiscal_pending === 0 && c.fiscal_not_needed === true

@@ -161,6 +161,13 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   };
 }
 
+/** ⚠️ 05 v1.0.50 QD-8 (contract 5): the additive `refunds_open` of the day-check read (billing/contracts.ts is the hub lane's) */
+type RefundsOpen = { refunds_open?: Array<{ alert_id: string; identifier: string; amount_minor: number; raised_at: number }> };
+const refundsOf = (x: object): Pick<DayCheck, 'refunds'> => {
+  const list = (x as RefundsOpen).refunds_open;
+  return list === undefined ? {} : { refunds: list.map((r) => ({ alert_id: r.alert_id, identifier: r.identifier, amount_minor: r.amount_minor, raised_at: r.raised_at })) };
+};
+
 /** an open-bills row's bill reference (its bill, else its seating, else its order) */
 const refOfRow = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
   r.bill_id !== null ? { bill_id: r.bill_id } : r.seating_id !== null ? { seating_id: r.seating_id } : { order_id: r.order_id ?? '' };
@@ -311,6 +318,9 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
           ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
           : [],
         card: card.ok ? card.data : (r.card_settlement ?? []).map((c) => ({ ...c })),
+        // ⚠️ 05 v1.0.50 QD-8 (contract 5): the day's open customer refunds (`stray_card_charge` not answered) — the X
+        // read's additive `refunds_open`; an older hub without it leaves the row out (its 409 refunds_open still lists them)
+        ...refundsOf(x.data),
         verify,
         fiscal_pending: r.fiscal.pending,
         fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,

@@ -1292,6 +1292,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         screen="day-close"
         onNavigate={navigate}
         exits={{ closeShift: allowed.has('close-shift-for-others'), ownShift: showShift, bill: showBills, requests: showRequests, reports: showReports }}
+        // ⚠️ 05 v1.0.50 QD-8 (R3-Q1 6): "Mark refunded" = the 01d AnswerRequest accept on the refund request (recorded with who)
+        answer={async (alert_id) => {
+          const r = await sender.answer({ alert_id, decision: 'accept', method: 'session' });
+          return r.ok ? null : r.message;
+        }}
       />
     );
   } else if (path === '/reports' && showReports) {

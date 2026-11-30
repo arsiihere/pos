@@ -2453,5 +2453,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.release.r.customer_left': 'گاہک چلا گیا',
   'desk.release.r.wrong_machine': 'غلط مشین چنی',
   'desk.release.r.other': 'کچھ اور',
+  'desk.close.refunds': 'گاہک کی واپسیاں',
+  'desk.close.refunds_bad': 'ادا شدہ بلوں پر {n} کارڈ چارج واپس کرنے ہیں',
+  'desk.close.refunds_ok': 'کوئی باقی نہیں',
+  'desk.close.refund': 'واپسی',
+  'desk.close.mark_refunded': 'واپس ہو گیا',
+  'desk.card.save': 'محفوظ کریں',
+  'desk.card.matches': 'برابر ہے',
   // ---- end 05 v1.0.50 QA3 manager lane ----
 };

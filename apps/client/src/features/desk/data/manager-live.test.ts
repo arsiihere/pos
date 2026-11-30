@@ -269,6 +269,15 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     ]);
   });
 
+  it('[05 v1.0.50 QD-8, R3-8] the day-check read’s refunds_open become the checklist’s open customer refunds (absent → no row)', async () => {
+    const x = X({ unverified: { count: 0, amount_minor: 0, entries: [] } });
+    const withRefunds = { ...x, refunds_open: [{ alert_id: 'AL-T7', identifier: 'T7', amount_minor: 580_700, raised_at: 300 }] };
+    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': withRefunds })).t, modes }).dayCheck();
+    expect(r.ok && r.data.refunds).toEqual([{ alert_id: 'AL-T7', identifier: 'T7', amount_minor: 580_700, raised_at: 300 }]);
+    const older = await liveManager({ transport: transport(reads({ '/queries/x-report': x })).t, modes }).dayCheck();
+    expect(older.ok && 'refunds' in older.data).toBe(false);
+  });
+
   it('[05 v1.0.47 QA-13, F42] every invoice not_required (none sent / waiting / refused): fiscal_not_needed', async () => {
     const fiscal = { pending: 0, acked: 0, rejected: 0, not_required: 12 };
     const { t } = transport(reads({ '/queries/x-report': X({ fiscal, unverified: { count: 0, amount_minor: 0, entries: [] } }) }));

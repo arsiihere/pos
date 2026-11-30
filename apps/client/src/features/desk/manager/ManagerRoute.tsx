@@ -3,7 +3,7 @@ import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { alertText, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
 import type { BillingTransport } from '../../billing/api';
-import { BILL_LIST_FRAMES } from '../../billing/frames';
+import { BILL_LIST_FRAMES, SHIFT_FRAMES } from '../../billing/frames';
 import { useShell } from '../../staff/shell/hooks';
 import { dt } from '../i18n';
 import { liveManager } from '../data/manager-live';
@@ -39,6 +39,8 @@ export interface ManagerRouteProps {
   release?: boolean;
   /** day close */
   exits?: DayCloseExits;
+  /** ⚠️ 05 v1.0.50 QD-8: day close's "Mark refunded" (the 01d AnswerRequest accept, as the signed-in person) */
+  answer?: (alert_id: string) => Promise<string | null>;
 }
 
 /** a 01d request as Manager home lists it (the alert's own texts; the amount from its details) */
@@ -91,7 +93,8 @@ export function ManagerRoute(p: ManagerRouteProps) {
   const live = useCallback(
     (onChange: () => void) =>
       liveBus.subscribe((msg) => {
-        if (msg.kind === 'reconnect' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
+        // ⚠️ 05 v1.0.50 QD-12 (F39, R3-14): the shift frames too — a shift closed or opened elsewhere moves the day close
+        if (msg.kind === 'reconnect' || (msg.kind === 'event' && (BILL_LIST_FRAMES.has(msg.event.event_type) || SHIFT_FRAMES.has(msg.event.event_type)))) onChange();
       }),
     [liveBus],
   );
@@ -106,7 +109,14 @@ export function ManagerRoute(p: ManagerRouteProps) {
     case 'verify':
       return <ToVerify {...common} />;
     case 'day-close':
-      return <DayClose {...common} meName={shell.me?.name ?? null} exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }} />;
+      return (
+        <DayClose
+          {...common}
+          meName={shell.me?.name ?? null}
+          exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
+          {...(p.answer === undefined ? {} : { answer: p.answer })}
+        />
+      );
     default:
       return (
         <ManagerHome
