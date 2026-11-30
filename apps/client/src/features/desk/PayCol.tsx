@@ -156,6 +156,7 @@ export function PayMixed(p: MixedProps) {
   const dueOf = (m: DeskMethod) => (m === 'qr' ? (p.totals.qr?.due ?? null) : p.totals[m].due);
   const firstDue = dueOf(p.first);
   const ok = p.amount !== null && p.amount > 0 && firstDue !== null && p.amount < firstDue;
+  const thenDue = dueOf(p.then);
   const name = (m: DeskMethod) => dt(METHOD[m].lab);
   const chips = (sel: DeskMethod, on: (m: DeskMethod) => void, skip: DeskMethod | null) => (
     <div className={`dk-reasons${items.length - (skip === null ? 0 : 1) === 2 ? ' dk-reasons--2' : ''}`}>
@@ -197,10 +198,19 @@ export function PayMixed(p: MixedProps) {
           <label>{t('billing.desk.mixed_then')}</label>
           {chips(p.then, p.onThen, p.first)}
         </div>
-        <div className="tk-hint">
-          <Ico n="info" cls="ico ico--sm" />
-          {t('billing.desk.mixed_rest')}
-        </div>
+        {/* ⚠️ 05 v1.0.48 QB-11 (R2-23): the rest by the second method, live — the second method's due on the part of the
+            bill the first amount leaves (its own tax: thenDue × (firstDue − amount) / firstDue, whole rupees); the hub's
+            figure replaces it once the first part is in */}
+        {ok && thenDue !== null ? (
+          <div className="tk-hint" data-rest>
+            <TText k="billing.desk.mixed_rest_live" v={{ amount: <Rs m={Math.round((thenDue * (firstDue - p.amount!)) / firstDue / 100) * 100} />, method: name(p.then).toLowerCase() }} />
+          </div>
+        ) : (
+          <div className="tk-hint">
+            <Ico n="info" cls="ico ico--sm" />
+            {t('billing.desk.mixed_rest')}
+          </div>
+        )}
         <Pad onKey={p.onPad} />
       </div>
       <div className="dk-pay__f">

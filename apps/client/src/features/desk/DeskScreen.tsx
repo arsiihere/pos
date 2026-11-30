@@ -1245,9 +1245,33 @@ export function DeskScreen(p: DeskScreenProps) {
   const onCashPad = (k: string) => (k === '⌫' ? backGave() : k === '00' ? (typeGave('0'), typeGave('0')) : typeGave(k));
   const onCardPad = (k: string) => (k === '⌫' ? setCode((c) => c.slice(0, -1)) : k === 'A–Z' ? undefined : typeCode(k));
 
+  // ⚠️ 05 v1.0.48 QB-11 (R2-23): the mixed-pay amount — the pad and the keyboard's digits both type it
+  const mixedPad = (k: string) =>
+    setMixed((x) => {
+      if (x === null) return x;
+      const s0 = x.amount === null ? '' : String(majorOf(x.amount));
+      const s1 = k === '⌫' ? s0.slice(0, -1) : `${s0}${k === '00' ? '00' : k}`.replace(/^0+(?=\d)/, '').slice(0, 7);
+      return { ...x, amount: s1 === '' ? null : minorOf(Number(s1)) };
+    });
+  const mixedNext = () => {
+    const x = mixed;
+    if (x === null || x.amount === null || totals === null) return;
+    const firstDue = x.first === 'qr' ? (totals.qr?.due ?? null) : totals[x.first].due;
+    if (firstDue === null || x.amount <= 0 || x.amount >= firstDue) return;
+    setMixed(null);
+    pickMethod(x.first);
+    setPart({ amount: x.amount, then: x.then });
+  };
   const keys = useRef(createDeskKeys());
   const act = useRef<(a: DeskKeyAction) => void>(() => undefined);
   act.current = (a) => {
+    // R2-23: the mixed-pay panel is up — digits go to its amount (never the search), Backspace, Enter goes on
+    if (mixed !== null && method === null) {
+      if (a.kind === 'search_type' && /^\d$/.test(a.ch)) return mixedPad(a.ch);
+      if (a.kind === 'search_back') return mixedPad('⌫');
+      if (a.kind === 'search_open') return mixedNext();
+      if (a.kind === 'search_clear') return setMixed(null);
+    }
     switch (a.kind) {
       case 'search_type':
         if (seg !== 'paid' || p.flows === undefined) setSeg('pay');
@@ -1554,22 +1578,9 @@ export function DeskScreen(p: DeskScreenProps) {
         amount={mixed.amount}
         onFirst={(m) => setMixed((x) => (x === null ? x : { ...x, first: m, then: x.then === m ? (m === 'cash' ? 'card' : 'cash') : x.then }))}
         onThen={(m) => setMixed((x) => (x === null ? x : { ...x, then: m }))}
-        onPad={(k) =>
-          setMixed((x) => {
-            if (x === null) return x;
-            const s0 = x.amount === null ? '' : String(majorOf(x.amount));
-            const s1 = k === '⌫' ? s0.slice(0, -1) : `${s0}${k === '00' ? '00' : k}`.replace(/^0+(?=\d)/, '').slice(0, 7);
-            return { ...x, amount: s1 === '' ? null : minorOf(Number(s1)) };
-          })
-        }
+        onPad={mixedPad}
         onBack={() => setMixed(null)}
-        onNext={() => {
-          const x = mixed;
-          if (x.amount === null) return;
-          setMixed(null);
-          pickMethod(x.first);
-          setPart({ amount: x.amount, then: x.then });
-        }}
+        onNext={mixedNext}
       />
     );
   else if (method === null)

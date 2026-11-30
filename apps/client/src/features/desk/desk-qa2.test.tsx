@@ -785,3 +785,23 @@ describe('[05 v1.0.48 QB-11, R2-18] a held drawer is refused before the open-shi
     expect(m.button('Open shift with')).not.toBeNull();
   });
 });
+
+describe('[05 v1.0.48 QB-11, R2-23] "Part cash, part card": typed digits go to the amount; the card remainder shows live', () => {
+  it('T7: typing 4000 fills the amount (never the search); "then about Rs 2,375 by card" before the cash part is taken; Enter goes on', async () => {
+    await desk();
+    await open('T7');
+    m.click(m.button('Part cash, part card'));
+    await flush(4);
+    for (const k of '4000') await press(k);
+    expect(($('input[data-q]') as HTMLInputElement).value).toBe('');
+    expect($('.dk-mixed .dk-due .money')!.textContent).toBe('Rs 4,000');
+    expect($('.dk-mixed [data-rest]')!.textContent).toBe('Then about Rs 2,375 by card');
+    await press('Backspace');
+    expect($('.dk-mixed .dk-due .money')!.textContent).toBe('Rs 400');
+    await press('0');
+    await press('Enter');
+    await flush(6);
+    expect($('.dk-mixed')).toBeNull();
+    expect($('.dk-due .money')!.textContent).toBe('Rs 4,000');
+  });
+});

@@ -302,3 +302,4 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.receipt_on` | Receipt printing on {printer} | رسید {printer} پر پرنٹ ہو رہی ہے |
 | `billing.desk.receipt_printing` | Receipt printing | رسید پرنٹ ہو رہی ہے |
 | `billing.desk.unsent_pack` | Pack them | پیک کر دیں |
+| `billing.desk.mixed_rest_live` | Then about {amount} by {method} | پھر تقریباً {amount} {method} سے |

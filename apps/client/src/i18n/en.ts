@@ -4789,6 +4789,7 @@ export const en = {
   'billing.desk.receipt_on': 'Receipt printing on {printer}',
   'billing.desk.receipt_printing': 'Receipt printing',
   'billing.desk.unsent_pack': 'Pack them',
+  'billing.desk.mixed_rest_live': 'Then about {amount} by {method}',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',
