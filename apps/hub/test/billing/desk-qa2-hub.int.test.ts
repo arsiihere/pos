@@ -377,3 +377,25 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2, R2-7] returns: one number, refunded by 
     expect(all.refunds.reduce((a, r) => a + r.amount_minor, 0)).toBe(all.credit_minor);
   });
 });
+
+// ================================================================================================= QB-7
+
+describe('[05 v1.0.48 QB-7, R2-8] an advance names who its request went to, and an approved advance shows in Today so far', () => {
+  it('[05 v1.0.48 QB-7, R2-8] "advance for the Order taker: sent to the Manager and the Owner (never the recipient); Today so far shows it": pending.sent_to = the answerers\' display names; the X petty line carries the approved advance', async () => {
+    await start();
+    const r = ok(await post(hub, c1, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor: 200_000, category_id: 'staff_advance', advance_staff_id: STAFF.orderTaker }));
+    const pending = r.result!['pending'] as { alert_id: string; sent_to: string[] };
+    expect(pending).toEqual({ alert_id: expect.any(String), sent_to: ['Manager', 'Owner'] }); // the close-shift-for-others holders
+    // an advance to the Manager: never sent to the Manager (the recipient)
+    const own = ok(await post(hub, c1, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor: 100_000, category_id: 'staff_advance', advance_staff_id: STAFF.manager }));
+    expect((own.result!['pending'] as { sent_to: string[] }).sent_to).not.toContain('Manager');
+
+    type XP = { report: { petty_cash: Array<{ kind: string; amount_minor: number }>; open_advances: Array<{ staff_id: string; amount_minor: number }> } };
+    const before = (await read<XP>(mgrPhone, '/queries/x-report')).report;
+    expect(before.petty_cash.filter((p) => p.kind === 'advance')).toEqual([]);
+    ok(await answer(hub, mgrPhone, pending.alert_id, 'approve'));
+    const after = (await read<XP>(mgrPhone, '/queries/x-report')).report;
+    expect(after.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0)).toBe(200_000);
+    expect(after.open_advances).toEqual([{ staff_id: STAFF.orderTaker, amount_minor: 200_000, age_minutes: 0 }]);
+  });
+});
