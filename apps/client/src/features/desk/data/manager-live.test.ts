@@ -618,3 +618,32 @@ describe('[05 v1.0.48 QB-10, R2-13 R2-20] Money trail: one row per service-charg
     expect(r.ok && r.data.map((x) => [x.id, x.kind, x.bill, x.amount_minor])).toEqual([['ST', 'stray_card', 'Token 8', 168_000]]);
   });
 });
+
+describe('[05 v1.0.49 QC-3] Card machines: each active machine with the bill it holds (open-bills locks)', () => {
+  it('two reads (payment-modes, open-bills); a lock maps to its machine by card_machine_id; release = CancelCardPayment { bill_ref }', async () => {
+    const lock = { device_id: 'D2', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000, card_machine_id: 'm-c2' } as OpenBillRow['card_on_machine'];
+    const { t, query, command } = transport({
+      '/queries/payment-modes': { modes: [], card_machines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }, { machine_id: 'm-c2', name: 'Counter 2 machine' }] },
+      '/queries/open-bills': { bills: [openRow({ bill_id: 'B-T7', identifier: 'T7', card_on_machine: lock }), openRow({ bill_id: 'B-T3', identifier: 'T3', card_on_machine: null })], as_of_seq: 1 },
+    });
+    const m = liveManager({ transport: t, modes });
+    const r = await m.cardMachines!();
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(r.ok && r.data).toEqual([
+      { machine_id: 'm-c1', name: 'Counter 1 machine', held: null },
+      { machine_id: 'm-c2', name: 'Counter 2 machine', held: { bill_ref: { bill_id: 'B-T7' }, identifier: 'T7', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000 } },
+    ]);
+    await m.releaseCardMachine!({ bill_id: 'B-T7' });
+    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' } }]]);
+  });
+
+  it('one machine and a lock without its machine id (an older hub): the lock is that machine’s', async () => {
+    const lock = { device_id: 'D2', device_name: 'Counter 2', by_staff_name: null, since: 5_000 } as OpenBillRow['card_on_machine'];
+    const { t } = transport({
+      '/queries/payment-modes': { modes: [], card_machines: [{ machine_id: 'card', name: 'Card machine' }] },
+      '/queries/open-bills': { bills: [openRow({ seating_id: 'S7', identifier: 'T7', card_on_machine: lock })], as_of_seq: 1 },
+    });
+    const r = await liveManager({ transport: t, modes }).cardMachines!();
+    expect(r.ok && r.data[0]!.held?.bill_ref).toEqual({ seating_id: 'S7' });
+  });
+});

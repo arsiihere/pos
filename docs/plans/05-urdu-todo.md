@@ -297,6 +297,10 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.left_or` | or | یا |
 | `billing.desk.left_cash` | cash | کیش |
 | `billing.desk.left_card` | card | کارڈ |
+| `billing.desk.machines` | Card machines | کارڈ مشینیں |
+| `billing.desk.machines_free` | Free | خالی |
+| `billing.desk.machines_held` | {bill} · {device} · {who} · since {time} | {bill} · {device} · {who} · {time} سے |
+| `billing.desk.machines_release` | Release | آزاد کریں |
 | `billing.desk.card_on_unnamed` | another counter | دوسرا کاؤنٹر |
 | `billing.desk.card_on_other` | This bill is on {device}’s card machine since {time} | یہ بل {time} سے {device} کی کارڈ مشین پر ہے |
 | `billing.desk.stray_recorded` | Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it. | پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔ |

@@ -2,7 +2,7 @@ import { en } from '../../../i18n/en';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
 import { billingApi, type BillingTransport } from '../../billing/api';
-import type { ZReportView } from '../../billing/contracts';
+import type { BillRef, ZReportView } from '../../billing/contracts';
 import { DESK_STRINGS } from '../strings.gen';
 import { majorOf, minorOf } from '../format';
 import { liveDesk } from './live';
@@ -160,6 +160,10 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   };
 }
 
+/** an open-bills row's bill reference (its bill, else its seating, else its order) */
+const refOfRow = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
+  r.bill_id !== null ? { bill_id: r.bill_id } : r.seating_id !== null ? { seating_id: r.seating_id } : { order_id: r.order_id ?? '' };
+
 export function liveManager(d: ManagerLiveDeps): ManagerData {
   const api = billingApi(d.transport);
   const today = async (): Promise<HubResult<TodayView>> => {
@@ -197,6 +201,30 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
   };
   return {
     today,
+    // ⚠️ 05 v1.0.49 QC-3: every active card machine with the bill it holds — 2 reads (payment-modes, open-bills); a lock
+    // is its machine's by `card_machine_id` (an older hub without it: the only machine's)
+    async cardMachines() {
+      const [pm, open] = await Promise.all([api.paymentModes(), api.openBills()]);
+      if (!pm.ok) return pm;
+      if (!open.ok) return open;
+      const list = pm.data.card_machines;
+      const locks = open.data.bills.filter((b) => b.card_on_machine != null);
+      return ok(
+        list.map((mc) => {
+          const b = locks.find((x) => {
+            const id = (x.card_on_machine as { card_machine_id?: string }).card_machine_id;
+            return id !== undefined ? id === mc.machine_id : list.length === 1;
+          });
+          const c = b?.card_on_machine ?? null;
+          return {
+            machine_id: mc.machine_id,
+            name: mc.name,
+            held: b === undefined || c === null ? null : { bill_ref: refOfRow(b), identifier: b.identifier, device_name: c.device_name, by_staff_name: c.by_staff_name, since: c.since },
+          };
+        }),
+      );
+    },
+    releaseCardMachine: (bill_ref) => api.cancelCardPayment({ bill_ref }),
     async printToday() {
       const r = await api.printReport({ doc: 'x_report' });
       return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
