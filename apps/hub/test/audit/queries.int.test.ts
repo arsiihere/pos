@@ -146,7 +146,9 @@ describe('[04 §6.5] audit-log', () => {
     expect(voided[0]).toMatchObject({ actor_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, actor_name: 'Cashier', approver_name: 'Manager' });
     // §6.5: the row as stored — detail_json is the stored string, no parsed field added
     const stored = hub!.deps.db.prepare('SELECT * FROM audit_entries WHERE seq = ?').get(voided[0]!.seq) as Record<string, unknown>;
-    expect(voided[0]).toStrictEqual({ ...stored, actor_name: 'Cashier', approver_name: 'Manager', table_name: TABLE_NAME });
+    // ⚠️ 05 v1.0.47 QA-12 (additive): + device_name (the stored device's name) and bill_identifier (null: an order subject)
+    const deviceName = (hub!.deps.db.prepare('SELECT device_name FROM devices WHERE device_id = ?').pluck().get(stored['device_id']) as string | undefined) ?? null;
+    expect(voided[0]).toStrictEqual({ ...stored, actor_name: 'Cashier', approver_name: 'Manager', table_name: TABLE_NAME, device_name: deviceName, bill_identifier: null });
     expect(JSON.parse(voided[0]!.detail_json)).toMatchObject({ alert_id: day.approved, envelope_actor_id: STAFF.manager });
     expect(of(manager, 'item_voided').map((e) => e.seq)).toEqual([voided[0]!.seq]);
     // under the requester: the answers (approved and rejected), the withdrawal, the obsolete close

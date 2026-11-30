@@ -77,6 +77,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   service_charge: { group: 'bills_payments', tone: 'info', icon: 'check' }, // ⚠️ 05 v1.0.41 DB-6
   payment_added: { group: 'bills_payments', tone: 'ok', icon: 'check' },
   payment_removed: { group: 'bills_payments', tone: 'danger', icon: 'trashx' },
+  payment_not_received: { group: 'bills_payments', tone: 'danger', icon: 'trashx' }, // ⚠️ 05 v1.0.47 R-Q4
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
@@ -100,6 +101,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   handover_counted: { group: 'shifts_cash', tone: 'info', icon: 'user' },
   shift_closed: { group: 'shifts_cash', tone: 'mute', icon: 'clock' },
   shift_variance_signed_off: { group: 'shifts_cash', tone: 'warn', icon: 'shield' },
+  shift_difference_explained: { group: 'shifts_cash', tone: 'info', icon: 'list' }, // ⚠️ 05 v1.0.46 DB-44
   petty_cash: { group: 'shifts_cash', tone: 'warn', icon: 'box' },
   drawer_opened: { group: 'shifts_cash', tone: 'warn', icon: 'box' },
   orders_carried_over: { group: 'shifts_cash', tone: 'info', icon: 'cal' },

@@ -11,6 +11,10 @@ export type AuditEntryView = Omit<AuditEntry, 'detail'> & {
   actor_name: string | null;
   approver_name: string | null;
   table_name: string | null;
+  /** ⚠️ 05 v1.0.47 QA-12 (F17, additive): the device the act was recorded on, by name (absent on an older hub) */
+  device_name?: string | null;
+  /** ⚠️ 05 v1.0.47 QA-12 (F17, additive): a bill subject's identifier (DB-40 form), else null */
+  bill_identifier?: string | null;
 };
 
 /** §6.5b row. */

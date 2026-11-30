@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AlertDetailsBase } from '../../alerts.js';
+import { AlertDetailsBaseV5 } from '../../alerts.js';
 import { defineEvent } from '../../registry.js';
 import { AlertRaisedPayloadV6 } from './AlertRaised.v6.js';
 
@@ -7,7 +7,7 @@ import { AlertRaisedPayloadV6 } from './AlertRaised.v6.js';
 // percent_bp) for 05's discount and return_items cards. v1 – v6 keep their stored shapes (v4 – v6 over the frozen
 // AlertDetailsBaseV4); the upcaster v6 -> v7 is the identity on `details`: a v6 payload has neither key.
 export const AlertRaisedPayloadV7 = AlertRaisedPayloadV6.extend({
-  details: AlertDetailsBase.nullable(),
+  details: AlertDetailsBaseV5.nullable(), // ⚠️ 01d v1.3.14 DN-7: the frozen V5 (v8 carries the widened base)
 });
 export type AlertRaisedPayloadV7 = z.infer<typeof AlertRaisedPayloadV7>;
 

@@ -1,6 +1,7 @@
 // 05 v1.0.43 DU-14 (CHANGES §2, OA-3; TAPS numpad note): the cash desk's keys, numpad first. A pure state machine: the
 // desk feeds every keydown (`KeyboardEvent.key`) with the hub-clock-free page time and its phase, and gets the actions.
-//   idle / bill : digits type into search, Enter opens the top match, Esc clears the search
+//   idle / bill : digits type into search, Enter opens the top match, Esc clears the search; ⚠️ 05 v1.0.47 QA-27: a
+//                 letter that is no hotkey starts the search, and once it has text every printable key types into it
 //   bill        : `/` cash · `*` card · `−` QR / wallet · S split · R round-off (asks a manager) · P print again
 //   cash        : digits = customer gave, Backspace, Enter = Paid
 //   card / qr   : letters and digits type the approval code (upper case) / the reference, Enter = Paid
@@ -16,6 +17,8 @@ export interface DeskKeyContext {
   phase: DeskPhase;
   /** page time the current bill opened at (null: none open) */
   billOpenedAt: number | null;
+  /** ⚠️ 05 v1.0.47 QA-27 (F35): text is typed in the search — every printable key types into it, no hotkey fires */
+  search?: boolean;
 }
 
 export type DeskKeyAction =
@@ -59,13 +62,17 @@ function mapKey(key: string, c: DeskKeyContext, now: number): DeskKeyAction[] {
       if (key === 'Backspace') return [{ kind: 'search_back' }];
       if (key === 'ArrowDown') return [{ kind: 'search_move', by: 1 }];
       if (key === 'ArrowUp') return [{ kind: 'search_move', by: -1 }];
-      if (c.phase === 'idle') return [];
+      // ⚠️ 05 v1.0.47 QA-27 (F35): once the search has text, every printable key types into it — never a hotkey
+      if (c.search === true && key.length === 1) return [{ kind: 'search_type', ch: key }];
+      if (c.phase === 'idle') return isAlnum(key) ? [{ kind: 'search_type', ch: key }] : [];
       if (key === '/') return [{ kind: 'method', method: 'cash' }];
       if (key === '*') return [{ kind: 'method', method: 'card' }];
       if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
       if (up === 'S') return [{ kind: 'split' }];
       if (up === 'R') return [{ kind: 'round_off' }];
       if (up === 'P') return [{ kind: 'print_again' }];
+      // a letter that is no hotkey starts a search (LEA 4471, Family 2)
+      if (isAlnum(key)) return [{ kind: 'search_type', ch: key }];
       return [];
     }
     case 'cash': {

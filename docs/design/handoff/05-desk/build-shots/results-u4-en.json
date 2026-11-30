@@ -1,9 +1,9 @@
 {
-  "TabletDesk": "14.76",
-  "TabletPayAtTable": "15.71",
-  "PhoneApprove": "28.63",
-  "PhoneApprovePin": "24.96",
-  "PhoneVariance": "29.71",
+  "TabletDesk": "15.21",
+  "TabletPayAtTable": "15.7",
+  "PhoneApprove": "32.75",
+  "PhoneApprovePin": "24.82",
+  "PhoneVariance": "31.46",
   "PhoneToVerify": "40.11",
   "CustomerDisplayQR": "61.22",
   "CustomerDisplayThanks": "56.34"

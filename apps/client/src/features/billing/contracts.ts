@@ -1,4 +1,4 @@
-import type { AfterPrintAct, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
+import type { AfterPrintAct, DiffReason, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -181,6 +181,11 @@ export interface BillViewReturn {
   refunds: Array<{ mode_id: string; amount_minor: number }>;
   refunded: boolean;
   at: number;
+  /** ⚠️ 05 v1.0.46 DB-45: why (the reason code) and who approved it — name, time, the answer's device (null unknown) */
+  reason_code?: string;
+  approved_by_name?: string | null;
+  approved_at?: number;
+  approver_device_name?: string | null;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -219,6 +224,23 @@ export interface BillView {
   /** ⚠️ 05 v1.0.44 §6.1 (DB-39): who closed a CLOSED bill, when, on which device (null fields = unknown); null while not
    *  closed; absent (an older hub) = unknown. The paid-elsewhere text: errors.ts `paidElsewhereText` */
   closed_by?: BillClosedBy | null;
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): a card payment started on a card machine (StartCardPayment) and not yet added or
+   *  cancelled — which device, who, since when; null = none; absent (an older hub) = not known */
+  card_on_machine?: CardOnMachine | null;
+}
+
+/** ⚠️ 05 v1.0.47 QA-10: the bill view's card-on-the-machine marker (lives on the hub, survives a reload). */
+export interface CardOnMachine {
+  device_name: string;
+  by_staff_name: string | null;
+  since: number;
+}
+
+/** ⚠️ 05 v1.0.47 QA-10: `StartCardPayment` — the card lane started on this device's card machine. */
+export interface StartCardPaymentPayload {
+  bill_ref: BillRef;
+  split_no?: number;
+  card_machine_id: string;
 }
 
 /** ⚠️ 05 v1.0.44 DB-39: a closer — also the extra details of AddPayment / CloseSplit's `409 BILL_NOT_OPEN`. */
@@ -444,6 +466,8 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** ⚠️ 05 v1.0.41 DB-9: "Cash drop karein" — the drawer is above the branch limit; never an amount (B23) */
   drop_prompt: boolean;
+  /** ⚠️ 05 v1.0.47 QA-9 (F9): the drawer device's own name ("Counter 2" on Counter 2); absent (an older hub) = not known */
+  drawer_name?: string | null;
 }
 
 /** §6.15 */
@@ -460,6 +484,32 @@ export interface CountShiftResult {
   variance_minor: number;
   sign_off: { alert_id: string } | null;
   closed_requests: string[];
+}
+
+/** ⚠️ 05 v1.0.46 DB-44 `ExplainDifference` payload: the counter's reason for a pending difference; `note` ≤ 200. */
+export interface ExplainDifferencePayload {
+  shift_id: string;
+  reason_code: DiffReason;
+  note?: string;
+}
+
+/** ⚠️ 05 v1.0.46 DB-44 `ExplainDifference` result. */
+export interface ExplainDifferenceResult {
+  shift_id: string;
+  alert_id: string;
+  reason_code: DiffReason;
+  has_note: boolean;
+}
+
+/**
+ * ⚠️ 05 v1.0.46 DB-44 `GET /queries/variance-reason?alert_id` (`close-shift-for-others` or the counter): the latest
+ * explanation of the `shift_variance` request; null until the counter explains.
+ */
+export interface VarianceReason {
+  alert_id: string;
+  shift_id: string;
+  reason_code: DiffReason | null;
+  note: string | null;
 }
 
 /** §6.18 (R-78: `closed_requests`, `open_advances`; never blocking, no `pending`) */
@@ -500,6 +550,8 @@ export interface SettlePettyAdvanceResult {
 export interface XReportView {
   report: ReportDocInput;
   staff_names: Record<string, string>;
+  /** ⚠️ 05 v1.0.47 QA-3 (F39, additive): every shift open now (`state = 'open'`), with its person and drawer */
+  open_shifts?: Array<{ shift_id: string; staff_name: string | null; opened_at: number; is_drawer: boolean; drawer_device_id: string | null; drawer_name: string | null }>;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): a Z's latest print job state (03c document-job states + 'expired': swept after 7 days) */
@@ -628,10 +680,24 @@ export interface ToVerifyRow {
   at: number | null;
 }
 
+/** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F27 / F28): why a wallet payment was not received (the confirm's reason chips) */
+export const NOT_RECEIVED_REASONS = ['not_in_account', 'wrong_amount', 'other'] as const;
+export type NotReceivedReason = (typeof NOT_RECEIVED_REASONS)[number];
+
+/**
+ * DB-4 `VerifyPayment` payload. ⚠️ 05 v1.0.47 R-Q4 (QA-6): "Not received" is `outcome: 'not_received'` with its
+ * required `reason_code` (+ an optional note); the hub removes the payment, reopens the bill to To pay and writes the
+ * trail row `payment_not_received`. `flagged` is the DB-4 answer it replaces (kept for an older hub's type only).
+ */
+export type VerifyPaymentPayload =
+  | { payment_id: string; outcome: 'verified'; note?: string }
+  | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }
+  | { payment_id: string; outcome: 'flagged'; note?: string };
+
 /** DB-4 `VerifyPayment` result (`changed: false` = the same answer again, nothing written). */
 export interface VerifyPaymentResult {
   payment_id: string;
-  outcome: 'verified' | 'flagged';
+  outcome: 'verified' | 'flagged' | 'not_received';
   changed: boolean;
 }
 
@@ -639,6 +705,8 @@ export interface VerifyPaymentResult {
 export interface CardSettlementRow {
   machine_id: string;
   name: string;
+  /** ⚠️ 05 v1.0.47 QA-4 (F40): the machine's name on every row (additive; `name` is the older field) */
+  machine_name?: string;
   pos_total_minor: number;
   machine_total_minor: number | null;
   difference_minor: number | null;

@@ -54,7 +54,7 @@ import { tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { canCredit } from '../fiscal/outbox.js';
 import { registerBillKindApply } from '../kinds/seam.js';
-import type { BillRequestDetails, ReturnItemsValues } from '../kinds/values.js';
+import type { ReturnItemsDetails, ReturnItemsValues } from '../kinds/values.js';
 import { billAccess, ORDERS_OF_BILL, ordersOfBillParams, returnedUnitsOf } from '../queries/bill.js';
 import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
@@ -270,7 +270,12 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
   };
   const table_code = tableCodeOf(head);
   // DB-12 details `{ amount, reason, identifier, total }`: `total` waits for 01d DN-4's AlertDetailsBase field (lane note)
-  const details: BillRequestDetails = { amount: credit_minor, reason: p.reason_code, ...requestIdentifier(head, table_code) };
+  // ⚠️ 05 v1.0.47 QA-14 (F44): + item = what comes back ("1 × Soft drink"), the invoice's line names (≤ 200)
+  const item = lines
+    .map((x) => `${x.units} × ${l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id}`)
+    .join(', ')
+    .slice(0, 200);
+  const details: ReturnItemsDetails = { amount: credit_minor, reason: p.reason_code, ...requestIdentifier(head, table_code), item };
   const display: AlertDisplay = { kind_label_key: 'alert.return_items.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
   const raised = alerts.raise(ctx, {
     kind: 'return_items',
@@ -294,7 +299,7 @@ const NEXT_CREDIT = `SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE ser
  * inputs, then `InvoiceCredited` (the returned part; `return_id`) and `ItemsReturned`, with the request's ids, the
  * requester as the act's person and the answerer as approver. 2 statements. Reject → [].
  */
-export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, BillRequestDetails>, answer: AnswerFacts): EventDraft[] {
+export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, ReturnItemsDetails>, answer: AnswerFacts): EventDraft[] {
   if (answer.decision !== 'approve') return [];
   const v = ctx.alert.values;
   const requester = ctx.alert.requester_staff_id;

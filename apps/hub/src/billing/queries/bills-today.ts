@@ -53,6 +53,9 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
 FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
 WHERE b.absorbed_into IS NULL
   AND ((@closed = 1 AND b.state = 'closed' AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND series = 'sale'))
+       -- ⚠️ 05 v1.0.47 QA-16 (F52): state=paid also lists a bill still open whose closed split has a live sale invoice today
+       OR (@paid_only = 1 AND b.state <> 'closed'
+           AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND series = 'sale' AND credited_by IS NULL))
        OR b.bill_id IN (SELECT value FROM json_each(@open_ids)))`;
 
 interface DetailRow {
@@ -171,7 +174,8 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
 
   const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null }).bills; // 1–3
   const openIds = open.map((b) => b.row.bill_id).filter((id): id is string => id !== null);
-  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, day, open_ids: JSON.stringify(openIds) }) as DetailRow[]; // 4
+  const paidOnly = q.state === 'paid';
+  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, open_ids: JSON.stringify(openIds) }) as DetailRow[]; // 4
   const byId = new Map(details.map((d) => [d.bill_id, d]));
 
   const modeName = modeNames(billing);
@@ -215,7 +219,9 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
     });
   }
   for (const d of details) {
-    if (d.state !== 'closed') continue;
+    // ⚠️ 05 v1.0.47 QA-16: under state=paid a still-open bill with a split's invoice is listed here (row state 'open');
+    // under 'all' it is the open row above, once
+    if (d.state !== 'closed' && !paidOnly) continue;
     const root = d.root === null ? null : (JSON.parse(d.root) as { order_id: string; order_type: BillOrderType; token: number | null; car_number: string | null; car_type: string | null; business_date: string });
     const placed_by = JSON.parse(d.placed_by) as string[];
     const seating = d.primary_table_id === null ? null : { primary_table_id: d.primary_table_id, holder_staff_id: d.holder_staff_id ?? '' };
@@ -238,7 +244,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       bill_id: d.bill_id,
       seating_id: d.seating_id,
       order_id,
-      state: 'paid',
+      state: d.state === 'closed' ? 'paid' : 'open',
       identifier: deskIdentifier({ order_type: d.order_type, table_ids: d.primary_table_id === null ? [] : seatingTableIds(d.table_ids, d.primary_table_id), root }, nameOf, day),
       order_type: d.order_type,
       table_name,

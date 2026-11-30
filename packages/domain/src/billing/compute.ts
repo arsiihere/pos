@@ -254,8 +254,8 @@ export interface ComputeBillResult {
   totals_default: ComputeTotals;
   /**
    * The same open remainder at the digital class (§3.5 (5), all digital → digital): the check bill's "total if paid
-   * by card" line (§6.3, B17; 05-gaps G-25). Rounded by the bill's frozen rule (§3.5 (7)): under `applies_to: 'cash'`
-   * it is not rounded, under `'all'` it is.
+   * by card" line (§6.3, B17; 05-gaps G-25). Rounded by the bill's frozen rule (§3.5 (7)); ⚠️ 05 v1.0.47 R-Q1: under
+   * `applies_to: 'cash'` too (every method's total is whole steps).
    */
   totals_default_digital: ComputeTotals;
   /**
@@ -633,10 +633,13 @@ function floorStep(x: bigint, rules: ComputeRules): bigint {
   return x - (x % s);
 }
 
-/** R for a split of class `k` (§3.5 (7)): `all` → every split; `cash` → only while the split's class is cash. */
+/**
+ * R for a split of class `k` (§3.5 (7)). ⚠️ 05 v1.0.47 R-Q1 (F2, F53, F11): every payment method's total is whole
+ * steps, exactly as cash is — under `applies_to: 'cash'` too (that value now only keeps the cash-only due floor and
+ * PAYMENT_CASH_STEP); R stays the untaxed rounding line outside every tax row (§25).
+ */
 function roundingFor(exact: bigint, k: PaymentClass, rules: ComputeRules): bigint {
-  if (rules.rounding.step_minor === null) return 0n;
-  if (rules.rounding.applies_to === 'cash' && k !== 'cash') return 0n;
+  if (!roundsAt(k, rules)) return 0n;
   return rnd(exact, rules) - exact;
 }
 
@@ -1318,8 +1321,10 @@ function checkLines(lines: readonly ComputeLine[]): void {
   }
 }
 
+/** ⚠️ 05 v1.0.47 R-Q1: every class rounds by the bill's frozen step (step NULL = none); `k` kept for the call sites. */
 function roundsAt(k: PaymentClass, rules: ComputeRules): boolean {
-  return rules.rounding.step_minor !== null && !(rules.rounding.applies_to === 'cash' && k !== 'cash');
+  void k;
+  return rules.rounding.step_minor !== null;
 }
 
 /**

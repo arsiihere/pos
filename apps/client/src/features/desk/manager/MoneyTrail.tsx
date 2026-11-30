@@ -3,6 +3,8 @@ import { Chip, Ico, Money, Tm } from '../parts';
 import { dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import { DESK_STRINGS } from '../strings.gen';
+import { en } from '../../../i18n/en';
+import { t, type MessageKey } from '../../../i18n';
 import type { MoneyFlagRow } from '../data/types';
 import type { TrailKind, TrailRow } from '../data/manager-types';
 import { Back, LoadFailed, MgrRoot } from './parts';
@@ -35,6 +37,7 @@ const KIND_KEY: Record<TrailKind, DeskKey> = {
   void: 'trail.k.void',
   reopen: 'trail.k.reopen',
   payment: 'trail.k.payment',
+  not_received: 'ver.not', // ⚠️ 05 v1.0.47 R-Q4 (F33): "Not received"
   service: 'trail.k.service',
   diff: 'trail.k.diff',
   drawer: 'trail.k.drawer',
@@ -76,7 +79,8 @@ export function MoneyTrail(p: ReportProps) {
     }
     return m;
   }, [flags, rows]);
-  const shown = (rows ?? []).filter((r) => (filter === 'all' ? true : filter === 'flags' ? flagsOf.has(r.id) : r.kind === filter));
+  // ⚠️ 05 v1.0.47 F33: a payment not received is a payment that came off the bill — the Payment removed filter keeps it
+  const shown = (rows ?? []).filter((r) => (filter === 'all' ? true : filter === 'flags' ? flagsOf.has(r.id) : r.kind === filter || (filter === 'payment' && r.kind === 'not_received')));
   const byPerson = useMemo(() => {
     const m = new Map<string, { n: number; sum: number }>();
     for (const r of rows ?? []) {
@@ -132,7 +136,7 @@ export function MoneyTrail(p: ReportProps) {
                     </td>
                     <td dir="ltr">{r.bill ?? '—'}</td>
                     <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
-                    <td>{isKey(r.reason) ? dt(r.reason) : r.reason}</td>
+                    <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
                     <td>
                       <span className="who">
                         <b>{r.asked.name}</b>

@@ -439,20 +439,22 @@ describe('[04 §8] pending void on the table view', () => {
   const body = { orders: [sorder('O2', at(20, 10), lines())], total_minor: 995_000 };
   const pendingBody = (over: Record<string, unknown> = {}) => ({ orders: [{ order_id: 'O2', voids: [pv(over)] }] });
 
-  it('[04 #58] the line and its child show PENDING VOID struck on red; the total excludes refund_minor only, and says so', async () => {
+  it('[04 #58; 05 v1.0.47 QA-24, F21] the line and its child show PENDING VOID marked, not struck; the total is NOT lowered (DB-41), and says so', async () => {
     const s = part({ body, perms: VOIDER, pendingVoids: () => pendingBody() });
     await s.flush();
     const k = s.m.container.querySelector('.ol[data-line="Karahi"]')!;
-    expect(k.classList.contains('pend')).toBe(true);
+    expect(k.classList.contains('vwait')).toBe(true);
+    expect(k.classList.contains('pend')).toBe(false);
     expect(k.querySelector('.vptag')?.textContent).toBe('Pending void');
+    expect(k.querySelector('.ol__p')?.textContent).toBe('Rs 2,200');
     const child = s.m.container.querySelector('.ol[data-line="Extra"]')!;
-    expect(child.classList.contains('pend')).toBe(true);
+    expect(child.classList.contains('vwait')).toBe(true);
     expect(child.querySelector('.vptag')).toBeNull();
-    expect(s.m.container.querySelector('.ol[data-line="Naan"]')!.classList.contains('pend')).toBe(false);
+    expect(s.m.container.querySelector('.ol[data-line="Naan"]')!.classList.contains('vwait')).toBe(false);
     const sec = s.m.container.querySelector('.tv__sec')!;
-    // 995,000 − 228,000 (refund_minor; comp_voided_minor is not subtracted again)
-    expect(sec.querySelector('b.num')?.textContent).toBe('Rs 7,670');
-    expect(sec.querySelector('.xp')?.textContent).toBe('Rs 2,280 pending void not counted');
+    // DB-41: the bill as it stands — the waiting void's refund_minor is not taken off (the desk shows the same bill)
+    expect(sec.querySelector('b.num')?.textContent).toBe('Rs 9,950');
+    expect(sec.querySelector('.xp')?.textContent).toBe('Rs 2,280 void waiting · still on the bill until a manager approves');
     expect((s.shell.api.query as ReturnType<typeof vi.fn>).mock.calls.some((c) => c[0] === '/queries/pending-voids?order_ids=O2')).toBe(true);
   });
 

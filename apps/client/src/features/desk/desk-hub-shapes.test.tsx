@@ -257,5 +257,9 @@ describe('[05 v1.0.45 DU-35 – DU-37] the desk on 05 v1.0.44 (DB-39 – DB-42)'
     expect(first.classList.contains('dk-ln--off')).toBe(true);
     expect(first.textContent).toContain('1 returned');
     expect(first.textContent).not.toContain('Rs 0');
+    // ⚠️ 05 v1.0.46 DU-41 (R2-3): the strike is on the name and price cells only; the chip is outside them
+    expect(first.querySelector('.dk-ln__name')!.textContent).toBe('Chicken Karahi · Full');
+    expect(first.querySelector('.dk-ln__name .tk-chip')).toBeNull();
+    // the strike rule itself: css-cascade.test.ts (DU-41)
   });
 });

@@ -19,6 +19,7 @@ export const FAKE_PHONE_REQUESTS: PhoneRequest[] = [
     raised_at: pkt(14, 7),
     title: 'Discount request',
     bill: { order_type: 'dine_in', identifier: 'T7', place_name: null },
+    item: null,
     amount_minor: 57_100,
     total_minor: 662_400,
     after_minor: 596_100,
@@ -40,6 +41,7 @@ export const FAKE_PHONE_REQUESTS: PhoneRequest[] = [
     raised_at: pkt(14, 8),
     title: 'Cash difference',
     bill: null,
+    item: null,
     amount_minor: -55_000,
     total_minor: null,
     after_minor: null,
@@ -159,6 +161,12 @@ export function createVerifyFake(o: { failing?: () => boolean } = {}): VerifyFak
       calls.push({ kind: 'VerifyPayment', payload: p });
       const row = rows.find((r) => r.payment_id === p.payment_id);
       if (row === undefined) return fail(409, 'PAYMENT_NOT_VERIFIABLE', { reason: 'removed' });
+      // ⚠️ 05 v1.0.47 R-Q4 (QA-6): not_received needs its reason; the hub removes the payment (it leaves every list)
+      if (p.outcome === 'not_received') {
+        if (!('reason_code' in p)) return fail(400, 'VALIDATION_FAILED', { field: 'reason_code' });
+        rows.splice(rows.indexOf(row), 1);
+        return { ok: true, data: { payment_id: p.payment_id, outcome: p.outcome, changed: true } };
+      }
       const changed = row.state !== p.outcome;
       row.state = p.outcome;
       row.by_name = 'Imran';

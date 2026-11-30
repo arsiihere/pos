@@ -7,10 +7,11 @@
 // Statements (handler; the append and its folds are 00's envelope), fixed whatever the number of lines, splits or
 // payments — AddPayment ≤ 7: ensure bill (1), SPLITS_OF_BILL (1; none for a bill opened here), the money shift (1),
 // orders of the bill (1), orderLines (1), pendingVoids (1), the payment_references insert (1, with a reference only).
+// ⚠️ 05 v1.0.47 R-Q3: + 1 (≤ 8) for a non-card `in` with a reference: the duplicate-reference read (REFERENCE_HELD).
 // RemovePayment ≤ 2: the payment with its bill, split, shift, seating and order placers (1), the bill_texts note (1,
 // with a note only).
 import { computeBill, DomainError, refundRateParts, type ComputeBillResult, type ComputePayment } from '@pos/domain';
-import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemoved, PaymentRemovedPayload, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
+import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemovedPayload, PaymentRemovedPayloadV2, PaymentRemovedV2, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
@@ -21,6 +22,7 @@ import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
+import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../bill-identifier.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemovePaymentValues } from '../kinds/values.js';
@@ -55,6 +57,16 @@ const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 const Minor = z.number().int().min(1).max(MAX_MINOR);
 
 // ------------------------------------------------------------------------------------------------ AddPayment
+
+/**
+ * ⚠️ 05 v1.0.47 R-Q3: a live `in` of the mode holding the reference in the business day (its money shift's day), with
+ * its bill's identifier facts; no row → free. payment_references has no index on `reference` (hub-only, a day's few
+ * hundred rows; the scan stops at the first hit).
+ */
+const REFERENCE_HELD = `SELECT ${BILL_IDENTIFIER_JSON('bp.bill_id')} AS facts
+  FROM payment_references pr JOIN bill_payments bp ON bp.payment_id = pr.payment_id JOIN shifts sh ON sh.shift_id = bp.shift_id
+  WHERE pr.reference = @reference AND bp.mode_id = @mode_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND sh.business_date = @day
+  LIMIT 1`;
 
 /** §6.9: `reference` 1–60 (never echoed: hashOmit); `tendered_minor` only on an `in`, ≥ the amount (cash: handler). */
 export const AddPaymentPayload = z
@@ -148,6 +160,16 @@ export const AddPayment = defineCommand({
     const reference = normalizedReference(mode, p.reference);
     if (mode.reference_required && reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
     const desk = deskPaymentFacts(mode, billing.settings, { direction: p.direction, reference, card_machine_id: p.card_machine_id });
+    // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): a wallet reference is unique per mode per business day — an `in` whose reference a
+    // live (not removed) `in` of the same mode already holds in the open business day → 409 PAYMENT_REFERENCE_DUPLICATE
+    // { mode_id, identifier } (the bill that holds it, DB-40 form). Card approval codes are not checked (+1 statement,
+    // only for a non-card `in` with a reference).
+    if (reference !== undefined && mode.kind !== 'card' && p.direction === 'in') {
+      const held = db.prepare(REFERENCE_HELD).get({ reference, mode_id: mode.mode_id, day: head.business_date }) as { facts: string | null } | undefined; // +1
+      if (held !== undefined) {
+        throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier: billIdentifierOf(held.facts, tableNamesOf(config), head.business_date) });
+      }
+    }
 
     // the money shift (B11; ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only — never the device's drawer shift of
     // another person; cash at another person's drawer is refused)
@@ -358,7 +380,8 @@ function removedDraft(
   r: { reason_code: RemovePaymentPayload['reason_code']; has_note: boolean },
   who: { actor: string; approver: string | null; alert_id: string | null },
 ): EventDraft {
-  const payload = PaymentRemovedPayload.parse({
+  // ⚠️ 05 v1.0.47 R-Q4: written at the latest version, v2 (the v1 reasons only on this path)
+  const payload = PaymentRemovedPayloadV2.parse({
     payment_id: row.payment_id,
     bill_id: row.bill_id,
     split_no: row.split_no,
@@ -374,7 +397,7 @@ function removedDraft(
     approver_staff_id: who.approver,
     alert_id: who.alert_id,
   });
-  return draftOf(PaymentRemoved, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: who.actor, device_id: ctx.actor.deviceId });
+  return draftOf(PaymentRemovedV2, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: who.actor, device_id: ctx.actor.deviceId });
 }
 
 /** §3.12 lock-safe label: the seating's primary table by its config name (as the other bill kinds); a key bill has none. */

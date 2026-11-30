@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { HubResult } from '../../../api/hub-admin';
+import { setLanguage } from '../../../i18n';
+import type { BillingTransport } from '../../billing/api';
+import { withVarianceReasons } from '../data/devices-live';
+import type { PhoneRequest } from '../data/devices-types';
+
+// ⚠️ 05 v1.0.46 DU-44 (DB-44 (3)): a cash-difference card reads its reason and note by alert id
+// (`GET /queries/variance-reason`); other cards are not read; a failed read leaves the card as the row has it.
+
+const card = (over: Partial<PhoneRequest>): PhoneRequest => ({
+  alert_id: 'V1',
+  kind: 'shift_variance',
+  raised_at: 0,
+  title: '',
+  bill: null,
+  item: null,
+  amount_minor: -55_000,
+  total_minor: null,
+  after_minor: null,
+  percent_bp: null,
+  reason: null,
+  requester_name: 'Ali',
+  requester_device: null,
+  requester_today_minor: null,
+  counted_minor: 1_245_000,
+  expected_minor: 1_300_000,
+  note: null,
+  needs_pin: true,
+  yes: 'approve',
+  no: 'reject',
+  ...over,
+});
+
+function transport(answers: Record<string, HubResult<unknown>>): { t: BillingTransport; paths: string[] } {
+  const paths: string[] = [];
+  const t = {
+    async query<T>(path: string) {
+      paths.push(path);
+      return (answers[path] ?? { ok: false, error: { kind: 'network' } }) as HubResult<T>;
+    },
+    async page() {
+      throw new Error('not read');
+    },
+    async command() {
+      throw new Error('not sent');
+    },
+  } as unknown as BillingTransport;
+  return { t, paths };
+}
+
+afterEach(() => setLanguage('en'));
+
+describe('[05 v1.0.46 DU-44, DB-44] the cash-difference card’s reason and note', () => {
+  it('reads only the shift_variance cards; the reason is its label, the note as typed', async () => {
+    const { t, paths } = transport({
+      '/queries/variance-reason?alert_id=V1': { ok: true, data: { alert_id: 'V1', shift_id: 'SH1', reason_code: 'change', note: 'gave 1000 for 500' } },
+    });
+    const out = await withVarianceReasons(t, [card({}), card({ alert_id: 'D1', kind: 'discount' })]);
+    expect(paths).toEqual(['/queries/variance-reason?alert_id=V1']);
+    expect(out[0]).toMatchObject({ alert_id: 'V1', reason: 'Wrong change given', note: 'gave 1000 for 500' });
+    expect(out[1]).toMatchObject({ alert_id: 'D1', reason: null, note: null });
+  });
+
+  it('not explained yet (nulls) or a failed read: the card stays as the row has it', async () => {
+    const { t } = transport({ '/queries/variance-reason?alert_id=V1': { ok: true, data: { alert_id: 'V1', shift_id: 'SH1', reason_code: null, note: null } } });
+    expect((await withVarianceReasons(t, [card({})]))[0]).toMatchObject({ reason: null, note: null });
+    const { t: t2 } = transport({});
+    expect((await withVarianceReasons(t2, [card({})]))[0]).toMatchObject({ reason: null, note: null });
+  });
+
+  it('Urdu: the reason label is the Urdu one', async () => {
+    setLanguage('ur');
+    const { t } = transport({ '/queries/variance-reason?alert_id=V1': { ok: true, data: { alert_id: 'V1', shift_id: 'SH1', reason_code: 'unknown', note: null } } });
+    expect((await withVarianceReasons(t, [card({})]))[0]!.reason).toBe('معلوم نہیں');
+  });
+});

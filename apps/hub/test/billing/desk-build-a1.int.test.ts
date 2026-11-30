@@ -412,8 +412,9 @@ describe('[05 v1.0.41 DB-5, #65n] RecordCardSettlement and the card-settlement l
 
     const list = await read<Array<Record<string, unknown>>>(m, '/queries/card-settlement');
     expect(list.data).toEqual([
-      { machine_id: 'hbl', name: 'HBL', pos_total_minor: 150_000, machine_total_minor: 149_000, difference_minor: -1_000, flagged: true },
-      { machine_id: 'mcb', name: 'MCB', pos_total_minor: 0, machine_total_minor: null, difference_minor: null, flagged: false },
+      // ⚠️ 05 v1.0.47 QA-4 (F40): + machine_name on the read rows
+      { machine_id: 'hbl', name: 'HBL', machine_name: 'HBL', pos_total_minor: 150_000, machine_total_minor: 149_000, difference_minor: -1_000, flagged: true },
+      { machine_id: 'mcb', name: 'MCB', machine_name: 'MCB', pos_total_minor: 0, machine_total_minor: null, difference_minor: null, flagged: false },
     ]);
     expect(handled['card-settlement']).toBeLessThanOrEqual(2);
     expect((await read(a.who, '/queries/card-settlement')).status).toBe(403);
@@ -425,7 +426,8 @@ describe('[05 v1.0.41 DB-5, #65n] RecordCardSettlement and the card-settlement l
     expect(db().prepare('SELECT COUNT(*) FROM card_settlements').pluck().get()).toBe(1);
 
     const z = zOf();
-    expect(z['card_settlement']).toEqual(again.data);
+    // the Z keeps its v1.0.41 row shape (machine_name is the read's, ⚠️ 05 v1.0.47 QA-4)
+    expect(z['card_settlement']).toEqual(again.data.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'machine_name'))));
     const audit = db().prepare("SELECT action, subject_type, amount_minor FROM audit_entries WHERE action = 'card_settlement_recorded' ORDER BY seq").all();
     expect(audit).toEqual([
       { action: 'card_settlement_recorded', subject_type: 'day', amount_minor: 149_000 },

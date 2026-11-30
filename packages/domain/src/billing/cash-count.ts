@@ -23,3 +23,10 @@ export function countedMinorOfNotes(notes: CashNotes, currency_exponent: number)
   for (const value of CASH_DENOMINATIONS_MAJOR) total += notes[`n${value}`] * value * unit;
   return total;
 }
+
+/**
+ * ⚠️ 05 v1.0.46 DB-44 (lead ruling 2026-11-29, G-13): why a counted drawer differs — the desk's reason chips, sent with
+ * `ExplainDifference` after the count raised a `shift_variance` request (`ShiftDifferenceExplained.reason_code`).
+ */
+export const DIFF_REASONS = ['change', 'petty', 'card_as_cash', 'unknown', 'count_again'] as const;
+export type DiffReason = (typeof DIFF_REASONS)[number];

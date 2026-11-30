@@ -5,7 +5,7 @@ import {
   type AlertDetails,
   type AlertDisplay,
   type AlertLinkTarget,
-  type AlertRaisedPayloadV7,
+  type AlertRaisedPayloadV9,
   type AlertTarget,
   type EventDraft,
   type PosEvent,
@@ -62,7 +62,7 @@ export interface RaiseInput {
    * requester — whatever the requester's grant: a request raised for a person by another command (VerifyPayment's
    * "Not received" reopen), answered by a different holder.
    */
-  request?: { approver_role_ids?: string[]; receiver_staff_id?: string; holders?: true };
+  request?: { approver_role_ids?: string[]; receiver_staff_id?: string; holders?: true; beneficiary_staff_id?: string };
   /**
    * 01d §3.10 (v1.0 #2, R2): the seat a personal notice is hidden from (`AlertRaised.hidden_from`): the
    * session and device that sent the answer or the PIN. Omitted or null → not hidden. Internal to 01d's
@@ -153,8 +153,18 @@ function listedDeviceConnected(ws: WsHub, staffId: string): boolean {
 /** The downgraded raise's stored right (05a §3.9 rule 1): `named` to this person, or (null) `holders`. Chosen once, at raise. */
 type Downgraded = { named: string | null };
 
-/** §6.1 (5): the request part as stored (`AlertRaised.request`). */
+/**
+ * §6.1 (5): the request part as stored (`AlertRaised.request`). ⚠️ 01d v1.3.15 DN-8 (05 v1.0.47 R-Q5): the input's
+ * `beneficiary_staff_id` (the person the request's money goes to) is stored with the part whatever its right mode;
+ * absent → no key (AlertRaised v9, optional).
+ */
 function requestPart(kind: AlertKind, input: RaiseInput, downgraded: Downgraded | null): AlertRequestPart | null {
+  const part = requestPartOf(kind, input, downgraded);
+  const beneficiary = input.request?.beneficiary_staff_id;
+  return part === null || beneficiary === undefined ? part : { ...part, beneficiary_staff_id: beneficiary };
+}
+
+function requestPartOf(kind: AlertKind, input: RaiseInput, downgraded: Downgraded | null): AlertRequestPart | null {
   const request = kind.request;
   if (request === null) return null;
   const base = { answers: [...request.answers], needs_pin: request.needs_pin };
@@ -198,7 +208,7 @@ interface Pending {
   kind: AlertKind;
   input: RaiseInput;
   row: AlertRow;
-  payload: AlertRaisedPayloadV7;
+  payload: AlertRaisedPayloadV9;
   /** the G1-9d candidate: the kind's first escalation step, for approval kinds */
   escalation: number | null;
 }
@@ -281,7 +291,7 @@ function raiseMany(ctx: AlertCtx, inputs: readonly RaiseInput[]): RaiseResult[] 
     const requester = input.requester_staff_id ?? null;
     const request = requestPart(kind, input, input.request?.holders === true ? null : downgradedFor(kind, requester));
     const valuesOut = values.data as Record<string, unknown>;
-    const payload: AlertRaisedPayloadV7 = {
+    const payload: AlertRaisedPayloadV9 = {
       alert_id,
       kind: kind.kind,
       family: kind.family,
@@ -493,7 +503,7 @@ export function storedRequestLink(kind: string, values_json: string): AlertLinkT
  */
 export function requestResultInput(
   request: ResultOf,
-  outcome: { close_reason: RequestResultValues['close_reason']; decision: RequestDecision | null; by_staff_id: string | null; note?: string | null },
+  outcome: { close_reason: RequestResultValues['close_reason']; decision: RequestDecision | null; by_staff_id: string | null; by_name?: string | null; note?: string | null },
   // 01d v1.2.5 D-2 (G-8): the `result_also_to` raise's target and dedupe key (default: the requester, `request_result:<id>`)
   overrides: { target?: AlertTarget; dedupe_key?: string } = {},
 ): RaiseInput {
@@ -503,6 +513,7 @@ export function requestResultInput(
     close_reason: outcome.close_reason,
     decision: outcome.decision,
     by_staff_id: outcome.by_staff_id,
+    by_name: outcome.by_name ?? null, // ⚠️ 01d v1.3.15 (05 F32): who answered, by name
     link: request.link, // 01d v1.3 §3.10 note: the request's place
   };
   const note = outcome.note ?? null;
@@ -559,6 +570,8 @@ function closeMany(ctx: AlertCtx, items: readonly CloseItem[]): EventDraft[] {
 
   const env = envelopeOf(ctx);
   const by = env.actor_id;
+  // ⚠️ 01d v1.3.15 (05 F32): the closer's name for the request_result (memory, no statement)
+  const closerDirectory = (): StaffDirectory => envOf(tx).directory();
   const closes: Array<{ id: string; closed: EventDraft; result: number | null }> = [];
   const results: RaiseInput[] = [];
   for (const item of wanted) {
@@ -582,7 +595,7 @@ function closeMany(ctx: AlertCtx, items: readonly CloseItem[]): EventDraft[] {
             // 01d v1.3 §3.13.1 (M4): guarded; a throw never aborts the merge / split / bill / clean that closes it
             link: storedRequestLink(row.kind, row.values_json),
           },
-          { close_reason: item.reason, decision: null, by_staff_id: by, note: item.note ?? null },
+          { close_reason: item.reason, decision: null, by_staff_id: by, by_name: by === null ? null : (closerDirectory().get(by)?.display_name ?? null), note: item.note ?? null },
         ),
       );
     }

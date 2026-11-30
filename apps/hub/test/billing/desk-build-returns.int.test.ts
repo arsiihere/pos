@@ -219,6 +219,18 @@ const expectedCash = () => one('SELECT expected_cash_minor FROM shifts WHERE sta
 
 // ================================================================================================= T7
 
+describe('[05 v1.0.47 QA-14, F44] the return card names what comes back', () => {
+  it('[05 v1.0.47 QA-14, F44] "return card test": details.item = "1 × Paye"; two lines → "1 × Karahi, 2 × Roti"', async () => {
+    await start();
+    const b = await closedT7();
+    const asked = ok(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.paye, units: 1 }], reason_code: 'cold' }));
+    expect((ofType(asked, 'AlertRaised')[0]!.payload as { details: Record<string, unknown> }).details).toEqual({ amount: 168_200, reason: 'cold', identifier: expect.any(String), item: '1 × Paye' });
+    ok(await answer(hub, manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'reject'));
+    const two = ok(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.karahi, units: 1 }, { order_item_id: b.lines.roti, units: 2 }], reason_code: 'cold' }));
+    expect((ofType(two, 'AlertRaised')[0]!.payload as { details: Record<string, unknown> }).details).toMatchObject({ item: '1 × Karahi, 2 × Roti' });
+  });
+});
+
 describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 → cash back from the cashier\'s drawer', () => {
   it('Rs 6,624 cash; return 1 Paye (Rs 1,450) → new total Rs 4,942 → credit / give back Rs 1,682; the bill stays CLOSED', async () => {
     await start();
@@ -309,7 +321,7 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
       [b.lines.karahi, 0],
       [b.lines.roti, 0],
     ]);
-    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number) }]);
+    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String) }]); // + 05 v1.0.46 DB-45
 
     // the money out: one PaymentAdded out (cash, the cashier's own drawer shift); ≤ 5 statements
     const drawer = expectedCash();
@@ -624,5 +636,20 @@ describe('[05 v1.0.44 DB-42 #65bb] a CLOSED bill with a return keeps every line\
     expect(v.returns).toEqual([expect.objectContaining({ return_id, credit_minor: 168_200 })]);
     // the closed split's invoice is the original Rs 6,624 (the credit note does not rewrite it)
     expect(v.splits[0]!.totals.as_paid.total_minor).toBe(662_400);
+  });
+});
+
+describe('[05 v1.0.46 DB-45 #65bc] a CLOSED bill view return names why and who approved it', () => {
+  it('returns[] carries reason_code, approved_by_name, approved_at and approver_device_name (any desk, after a reload)', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }], 'cold');
+    const v = await view(b.ref);
+    const managerName = (await billingDirectory()).staff.find((s) => s.staff_id === STAFF.manager)!.display_name;
+    const device = one('SELECT device_name FROM devices WHERE device_id = ?', manager.deviceId) as string;
+    const at = one('SELECT returned_at FROM bill_returns WHERE return_id = ?', return_id) as number;
+    expect(v.returns).toEqual([
+      expect.objectContaining({ return_id, reason_code: 'cold', approved_by_name: managerName, approved_at: at, approver_device_name: device }),
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { dt, DtText, type DeskKey } from './i18n';
+import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Rs } from './parts';
 import { breakdown, majorOf, minorOf, quickNotes, roundChange } from './format';
 import { pct } from './BillCol';
@@ -106,7 +106,7 @@ export function PayShell({ body, foot }: { body: ReactNode; foot: ReactNode }) {
   );
 }
 
-export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop }: { totals: MethodTotals; disabled: boolean; why: DeskKey | null; whyDanger?: boolean; onPick: (m: DeskMethod) => void; top?: ReactNode; footTop?: ReactNode }) {
+export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop, onMixed }: { totals: MethodTotals; disabled: boolean; why: DeskKey | null; whyDanger?: boolean; onPick: (m: DeskMethod) => void; top?: ReactNode; footTop?: ReactNode; onMixed?: () => void }) {
   return (
     <PayShell
       body={
@@ -118,7 +118,7 @@ export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop
             <Ico n="info" cls="ico ico--sm" />
             {dt('pay.say')}
           </div>
-          <button type="button" className="tk-btn tk-btn--quiet dk-x-start" {...off(disabled)}>
+          <button type="button" className="tk-btn tk-btn--quiet dk-x-start" {...off(disabled || onMixed === undefined)} onClick={() => !disabled && onMixed?.()}>
             <Ico n="split" />
             {dt('pay.mixed')}
           </button>
@@ -132,6 +132,89 @@ export function PayPick({ totals, disabled, why, whyDanger, onPick, top, footTop
         </>
       }
     />
+  );
+}
+
+/** ⚠️ 05 v1.0.47 QA-26 (F34, frame MixedPay): part one way, the rest another — the first method and its amount, then
+ *  the method of the rest. The amount is taken first (AddPayment of that part, the bill stays open), then the second
+ *  method's panel pays what the hub says is left. */
+export interface MixedProps {
+  totals: MethodTotals;
+  first: DeskMethod;
+  then: DeskMethod;
+  /** minor; null = nothing typed */
+  amount: number | null;
+  onFirst: (m: DeskMethod) => void;
+  onThen: (m: DeskMethod) => void;
+  onPad: (k: string) => void;
+  onBack: () => void;
+  onNext: () => void;
+}
+
+export function PayMixed(p: MixedProps) {
+  const items: DeskMethod[] = p.totals.qr === null ? ['cash', 'card'] : ['cash', 'card', 'qr'];
+  const dueOf = (m: DeskMethod) => (m === 'qr' ? (p.totals.qr?.due ?? null) : p.totals[m].due);
+  const firstDue = dueOf(p.first);
+  const ok = p.amount !== null && p.amount > 0 && firstDue !== null && p.amount < firstDue;
+  const name = (m: DeskMethod) => dt(METHOD[m].lab);
+  const chips = (sel: DeskMethod, on: (m: DeskMethod) => void, skip: DeskMethod | null) => (
+    <div className={`dk-reasons${items.length - (skip === null ? 0 : 1) === 2 ? ' dk-reasons--2' : ''}`}>
+      {items
+        .filter((m) => m !== skip)
+        .map((m) => (
+          <button key={m} type="button" className={m === sel ? 'is-sel' : ''} aria-pressed={m === sel} {...off(dueOf(m) === null)} onClick={() => dueOf(m) !== null && on(m)}>
+            {name(m)}
+          </button>
+        ))}
+    </div>
+  );
+  return (
+    <section className="dk-pay dk-mixed">
+      <div className="dk-pay__b">
+        <h2 className="dk-q">{dt('pay.mixed')}</h2>
+        <div className="dk-fld" data-first>
+          <label>{t('billing.desk.mixed_first')}</label>
+          {chips(p.first, p.onFirst, null)}
+        </div>
+        <div className="dk-due">
+          <span>
+            {t('billing.desk.mixed_amount')}
+            {firstDue !== null && (
+              <small>
+                <TText k="billing.desk.mixed_of" v={{ amount: <Rs m={firstDue} />, method: name(p.first) }} />
+              </small>
+            )}
+          </span>
+          {p.amount === null ? (
+            <span className="money dk-x-faint" dir="ltr">
+              Rs 0
+            </span>
+          ) : (
+            <Money m={p.amount} />
+          )}
+        </div>
+        <div className="dk-fld" data-then>
+          <label>{t('billing.desk.mixed_then')}</label>
+          {chips(p.then, p.onThen, p.first)}
+        </div>
+        <div className="tk-hint">
+          <Ico n="info" cls="ico ico--sm" />
+          {t('billing.desk.mixed_rest')}
+        </div>
+        <Pad onKey={p.onPad} />
+      </div>
+      <div className="dk-pay__f">
+        <div className="row">
+          <button type="button" className="tk-btn tk-btn--lg" onClick={p.onBack}>
+            <Ico n="back" cls="ico flip" />
+            {dt('common.back')}
+          </button>
+          <button type="button" className="tk-btn tk-btn--xl tk-btn--ok grow" {...off(!ok)} onClick={() => ok && p.onNext()} data-next>
+            <TText k="billing.desk.mixed_next" v={{ amount: <Rs m={p.amount ?? 0} />, method: name(p.first).toLowerCase() }} />
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -175,7 +258,8 @@ export function PayCash(p: CashProps) {
   const gaveM = p.gave === null ? null : majorOf(p.gave);
   const short = gaveM !== null && gaveM < dueM;
   const change = gaveM !== null && !short ? gaveM - dueM : null;
-  const rc = gaveM !== null && !short && dueM % 100 !== 0 ? roundChange(dueM, gaveM) : null;
+  // ⚠️ 05 v1.0.47 QA-29 (F4): round the change only when there is change
+  const rc = gaveM !== null && gaveM > dueM && dueM % 100 !== 0 ? roundChange(dueM, gaveM) : null;
   const notes = quickNotes(dueM);
   const noteBtns: ReactNode[] = [
     <button key="exact" type="button" className={p.noteSel === 'exact' ? 'is-sel' : ''} onClick={() => p.onNote('exact')}>
@@ -297,6 +381,25 @@ export interface CardProps {
   footTop?: ReactNode;
   paidLabel?: ReactNode;
   split?: boolean;
+  /** ⚠️ 05 v1.0.47 QA-20 (F1): the branch's card machines when there is more than one (the picker, on screen before
+   *  Paid; Paid waits for a pick); null = one machine (sent without asking) */
+  machines?: { list: Array<{ machine_id: string; name: string }>; sel: string | null; onPick: (machine_id: string) => void } | null;
+}
+
+/** ⚠️ 05 v1.0.47 QA-20 (F1): which card machine the card is on */
+function MachinePick({ m }: { m: NonNullable<CardProps['machines']> }) {
+  return (
+    <div className="dk-machines" data-machines>
+      <label>{t('billing.pay.card_machine_pick')}</label>
+      <div className={`dk-reasons${m.list.length === 2 ? ' dk-reasons--2' : ''}`}>
+        {m.list.map((x) => (
+          <button key={x.machine_id} type="button" className={x.machine_id === m.sel ? 'is-sel' : ''} aria-pressed={x.machine_id === m.sel} onClick={() => m.onPick(x.machine_id)}>
+            {x.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function PayCard(p: CardProps) {
@@ -348,6 +451,7 @@ export function PayCard(p: CardProps) {
             </div>
             {p.split !== true && <p>{dt('card.on_p')}</p>}
           </div>
+          {p.machines != null && <MachinePick m={p.machines} />}
           <div className="dk-fld">
             <label>{dt('card.code')}</label>
             <div className={p.codeBad ? 'dk-ref dk-ref--err' : 'dk-ref'}>
@@ -377,7 +481,7 @@ export function PayCard(p: CardProps) {
               {dt('card.failed')}
             </button>
           )}
-          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.codeBad || n === 0 || p.sending} onClick={p.onPaid} />
+          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.codeBad || n === 0 || p.sending || (p.machines != null && p.machines.sel === null)} onClick={p.onPaid} />
         </>
       }
     />
@@ -399,6 +503,8 @@ export interface QrProps {
 }
 
 const WALLET_KEY: Record<string, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
+/** a static-QR mode's app by name (the hand-off's names for the known wallets, else the owner's mode name) */
+export const walletName = (m: Pick<PaymentModeRow, 'wallet' | 'name'>) => (m.wallet !== null && WALLET_KEY[m.wallet] ? dt(WALLET_KEY[m.wallet]!) : m.name);
 
 export function PayQr(p: QrProps) {
   const w = p.wallets.find((x) => x.mode_id === p.wallet) ?? null;
@@ -463,11 +569,15 @@ export type ReceiptState = { state: 'ok' } | { state: 'none' } | { state: 'faile
 
 export interface DoneProps {
   method: DeskMethod;
+  /** ⚠️ 05 v1.0.47 QA-29 (F29): the wallet's app ("Easypaisa") when paid by QR / wallet */
+  wallet?: string | null;
   paid: number;
   gave: number | null;
   change: number;
   invoiceRef: string;
   fiscalNumber: string | null;
+  /** ⚠️ 05 v1.0.47 QA-13 (F42): the invoice needs no PRA submission ("Not needed", never "sending…") */
+  fiscalNotNeeded?: boolean;
   code: string | null;
   printed: ReceiptState;
   next: string | null;
@@ -479,7 +589,7 @@ export interface DoneProps {
 }
 
 export function PayDone(p: DoneProps) {
-  const m = p.method === 'cash' ? dt('pay.cash') : p.method === 'card' ? dt('pay.card') : dt('pay.qr');
+  const m = p.method === 'cash' ? dt('pay.cash') : p.method === 'card' ? dt('pay.card') : (p.wallet ?? dt('pay.qr'));
   return (
     <section className="dk-pay">
       <div className="dk-done">
@@ -508,7 +618,7 @@ export function PayDone(p: DoneProps) {
             </span>
           </dd>
           <dt>{dt('done.fiscal')}</dt>
-          <dd>{p.fiscalNumber === null ? dt('done.fiscal_wait') : <span className="mono" dir="ltr">{p.fiscalNumber}</span>}</dd>
+          <dd>{p.fiscalNumber !== null ? <span className="mono" dir="ltr">{p.fiscalNumber}</span> : p.fiscalNotNeeded === true ? t('desk.fiscal.not_needed') : dt('done.fiscal_wait')}</dd>
           <dt>{dt('done.method')}</dt>
           <dd>
             {p.method === 'cash' ? (
@@ -519,7 +629,7 @@ export function PayDone(p: DoneProps) {
               <DtText k="card.check_ref" v={{ n: <Num>{p.code ?? ''}</Num> }} />
             ) : (
               <>
-                {dt('pay.qr')} · <Num>{p.code ?? ''}</Num>
+                {p.wallet ?? dt('pay.qr')} · <Num>{p.code ?? ''}</Num>
               </>
             )}
           </dd>
@@ -564,10 +674,15 @@ export function PayDone(p: DoneProps) {
 
 export interface OpenShiftProps {
   amount: number;
-  chip: 'empty' | 5000 | 10000 | null;
-  drawerName: string;
+  chip: 'empty' | 5000 | 10000 | 'last' | null;
+  /** ⚠️ 05 v1.0.47 QA-9: this device's own drawer name; null = not known (no name is made up) */
+  drawerName: string | null;
   sending: boolean;
-  onChip: (c: 'empty' | 5000 | 10000) => void;
+  /** ⚠️ 05 v1.0.47 QA-29 (F47): the drawer's last counted cash (the hub's), offered first; null = not known */
+  last?: number | null;
+  /** ⚠️ 05 v1.0.47 QA-9: OpenShift refused (DRAWER_IN_USE: "{name}'s shift is open on this drawer") */
+  err?: ReactNode | null;
+  onChip: (c: 'empty' | 5000 | 10000 | 'last') => void;
   onPad: (k: string) => void;
   onOpen: () => void;
 }
@@ -576,6 +691,7 @@ export function OpenShiftCard(p: OpenShiftProps) {
   return (
     <section className="dk-pay">
       <div className="dk-pay__b">
+        {p.err != null && <Err>{p.err}</Err>}
         <h2 className="dk-q">{dt('shift.open_t')}</h2>
         <p className="muted dk-x-p17">
           {dt('shift.open_p')}
@@ -588,6 +704,11 @@ export function OpenShiftCard(p: OpenShiftProps) {
           </div>
         </div>
         <div className="dk-chips">
+          {p.last != null && (
+            <button type="button" className={p.chip === 'last' ? 'is-sel' : ''} onClick={() => p.onChip('last')}>
+              <TText k="billing.desk.last_counted" v={{ amount: <Rs m={p.last} /> }} />
+            </button>
+          )}
           <button type="button" className={p.chip === 'empty' ? 'is-sel' : ''} onClick={() => p.onChip('empty')}>
             {dt('shift.empty_drawer')}
           </button>
@@ -599,7 +720,7 @@ export function OpenShiftCard(p: OpenShiftProps) {
           </button>
         </div>
         <label className="row dk-x-chk">
-          <Ico n="checkc" /> {dt('shift.this_drawer').replace('Counter 1', p.drawerName)}
+          <Ico n="checkc" /> {p.drawerName !== null ? fill(t('billing.desk.use_drawer'), { name: p.drawerName }) : t('billing.desk.use_drawer_here')}
         </label>
         <Pad onKey={p.onPad} />
       </div>

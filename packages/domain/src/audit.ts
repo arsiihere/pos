@@ -168,6 +168,11 @@ export const AUDIT_ACTIONS = [
   'card_settlement_recorded',
   // ⚠️ 05 v1.0.41 DB-12: a return from a closed bill (ItemsReturned, through billing's registerAuditAction)
   'bill_items_returned',
+  // ⚠️ 05 v1.0.46 DB-44: the counter's explanation of a variance request (ShiftDifferenceExplained, billing's map)
+  'shift_difference_explained',
+  // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): "Not received" — a wallet payment removed by the verifier (PaymentRemoved v2
+  // { reason_code: 'payment_not_received' }, billing's map)
+  'payment_not_received',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
