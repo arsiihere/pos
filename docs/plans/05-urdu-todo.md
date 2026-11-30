@@ -319,3 +319,15 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | Key | English | Urdu draft |
 |---|---|---|
 | `audit.action.card_machine_released` | Card machine released | کارڈ مشین آزاد کی گئی |
+
+## DESK simplify S5 – S9 (05 v1.0.50, lane-05/simplify-s5)
+
+Removed keys (features removed): `billing.desk.unsent`, `billing.desk.unsent_badge`, `billing.desk.unsent_title`, `billing.desk.unsent_send`, `billing.desk.unsent_void`, `billing.desk.unsent_cancel`, `billing.desk.unsent_pack`, `billing.precheck.unsent_items` (S6); `billing.service_default`, `billing.service_default_off`, `billing.service_default_on`, `billing.service_default_help`, `billing.sc.add_back`, `billing.sc.confirm` (S7); `billing.desk.refund_mode`, `billing.desk.refund_ref`, `billing.desk.refund_ref_needed` (S8); `billing.desk.check_changed` (S9).
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `desk.s5.wallet_not_received` | Wallet not received | والٹ کی رقم نہیں ملی |
+| `desk.s7.remove_service` | Remove service charge (manager) | سروس چارج ہٹائیں (منیجر) |
+| `billing.s7.service_on` | Service charge on every bill | ہر بل پر سروس چارج |
+| `billing.s7.service_rate` | Service charge rate (%) | سروس چارج کی شرح (%) |
+| `billing.service_help` (text changed) | When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill. | (en only; no Urdu draft yet) |
