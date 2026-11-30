@@ -91,7 +91,7 @@ for (const lang of LANGS) {
       await page.waitForTimeout(700);
       await page.keyboard.press('*');
       // ⚠️ 05 v1.0.50 S1: Card → code → Paid (no "on the card machine" lane)
-      await expect(page.locator('[data-code]')).toBeVisible();
+      await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
       await expect(page.locator('.dk-lane')).toHaveCount(0);
       // a 5-character code is refused on the screen (DB-3: exactly 6, A–Z 0–9)
       for (const ch of '48K29') await page.keyboard.press(ch);
