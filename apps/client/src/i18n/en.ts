@@ -4771,6 +4771,7 @@ export const en = {
   'billing.desk.refund_ref': '{mode} refund reference',
   'billing.desk.refund_ref_needed': 'Type the {mode} refund’s reference',
   'billing.desk.refund_err_title': 'Credit note issued — the money is not given back yet',
+  'cd.open_scan': 'Open {name} and scan',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',
