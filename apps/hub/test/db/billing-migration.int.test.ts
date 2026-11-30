@@ -222,7 +222,7 @@ describe('[05 v1.0.24 §5, R-85] hub migration 0025_billing_z_reports_key', () =
     insert(db, 'z_reports', { business_date: '2026-11-20', z_no: 3, issued_at: 3, report_json: '{}' }); // same date, next Z
     expect(() => insert(db, 'z_reports', { business_date: '2026-11-21', z_no: 3, issued_at: 4, report_json: '{}' })).toThrow(/UNIQUE constraint failed: z_reports.z_no/);
     expect(lf(readFileSync(billingMigrationPath, 'utf8')), '0023 never edited').not.toMatch(/z_reports_day/);
-    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T + 1) })).toEqual({ from: 34, to: 34, applied: [] });
+    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T + 1) })).toEqual({ from: 35, to: 35, applied: [] });
   });
 });
 
