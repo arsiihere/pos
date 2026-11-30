@@ -1,0 +1,127 @@
+// 05 v1.0.50 (lead 2026-11-30 DESK QA round 3, docs/reviews/05-desk-qa3.md): the hub rows of QD-1 – QD-13 and the
+// regressions the hub owns, each replaying QA's steps (owner rule: every regression test failed before its fix). The
+// same set-up as desk-qa2-hub (the PK document: cash 16 %, card / Easypaisa / JazzCash 5 %; four karahis = 5,040.00 by a
+// digital mode, 5,568.00 cash; Counter 1 = the Cashier's drawer, Counter 2 = the Manager's drawer, the Manager's phone).
+import { type BranchConfig, rateBpRates, type SnapshotBilling } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { hubBilling } from '../../src/billing/defaults';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import type { TestHub } from '../helpers/test-hub';
+import { openDay, toStage, voidsMenu } from '../voids/fixtures';
+import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
+
+let hub: TestHub;
+
+afterEach(async () => {
+  swapBranchConfig(null);
+  await hub?.close();
+  hub = undefined as unknown as TestHub;
+});
+
+function billingDoc(): SnapshotBilling {
+  const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
+  const cash = pk.settings.payment_modes[0]!;
+  const digital = { payment_class: 'digital' as const, reference_required: true, is_active: true, authority_codes: [], qr_image: null, tax_rate_bp: 500 };
+  return {
+    ...pk.settings,
+    payment_modes: [
+      { ...cash, qr_image: null, tax_rate_bp: 1_600 },
+      { ...digital, mode_id: 'card', name: 'Card', kind: 'card', sort_order: 1 },
+      { ...digital, mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr', wallet: 'easypaisa', sort_order: 3 },
+      { ...digital, mode_id: 'jc', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 2 },
+    ],
+    // a 5 % dine-in service charge the cashier adds with one tap (the branch default stays 'off')
+    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 500 },
+    card_machines: [
+      { machine_id: 'm1', name: 'Counter 1 machine', is_active: true },
+      { machine_id: 'm2', name: 'Counter 2 machine', is_active: true },
+    ],
+    jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest', rounding_applies_to: 'all', buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
+    tax_profiles: [
+      {
+        tax_class_id: 'tc-food',
+        taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: [...rateBpRates(1_600).filter((x) => x.payment_class === 'cash'), ...rateBpRates(500).filter((x) => x.payment_class === 'digital')] }],
+      },
+    ],
+  } as unknown as SnapshotBilling;
+}
+
+function menu(billing: SnapshotBilling): BranchConfig {
+  const m = voidsMenu();
+  return {
+    ...m,
+    tax_enabled: true,
+    tax_classes: [{ tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
+    items: m.items.map((i) => (i.item_id === FX.piece || i.item_id === FX.naan ? { ...i, tax_class_id: 'tc-food' } : i)),
+    billing,
+  };
+}
+
+let c1: Who;
+let c2: Who;
+let mgrPhone: Who;
+
+/** Counter 1: the Cashier's drawer; Counter 2: the Manager's drawer; the Manager's phone (no shift) for answers. */
+async function start(): Promise<void> {
+  hub = await startBilling({ open: false });
+  openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+  c1 = signInOn(hub, STAFF.cashier, drawerDevice(hub, 'Counter 1'));
+  ok(await post(hub, c1, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+  c2 = signInOn(hub, STAFF.manager, drawerDevice(hub, 'Counter 2'));
+  ok(await post(hub, c2, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+  mgrPhone = signIn(hub, STAFF.manager);
+}
+
+const ok = (r: Reply): Reply => {
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  return r;
+};
+
+async function read<T>(who: Who, url: string): Promise<T> {
+  const res = await hub.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+  expect(res.statusCode, res.body).toBe(200);
+  return (res.json() as { data: T }).data;
+}
+
+let seatNo = 0;
+/** Four karahis on a table: 5,040.00 by a digital mode, 5,568.00 cash. */
+function fourKarahi(table_id: string): { seating_id: string } {
+  seatNo += 1;
+  const seating_id = `SEAT_QA3_${seatNo}`;
+  openSeating(hub, { table_id, seating_id });
+  appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: `KQ3_${seatNo}`, item_id: FX.piece, quantity: 4 }] });
+  return { seating_id };
+}
+
+const DIGITAL_TOTAL = 504_000;
+const CASH_TOTAL = 556_800;
+const pay = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'add-payment', 'AddPayment', { split_no: 1, direction: 'in', ...payload });
+const db = () => hub.deps.db;
+
+// ================================================================================================= QD-12 regressions
+
+type Entry = { action: string; device_id: string; device_name: string | null; actor_staff_id: string | null; approver_staff_id: string | null; reason: string | null; amount_minor: number | null; bill_identifier: string | null; detail_json: string; subject_type: string };
+const auditLog = async (from: number) => {
+  hub.clock.advance(1_000);
+  return (await read<{ entries: Entry[] }>(mgrPhone, `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`)).entries;
+};
+
+
+describe('[05 v1.0.50 QD-12, F17, R2-13] the trail names the REQUESTING device for voids too', () => {
+  it('[05 v1.0.50 QD-12, F17, R2-13] "void on T12 asked by Sana on Counter 1, approved on Imran\'s phone → the item_voided row says Counter 1"', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    seatNo += 1;
+    const seating_id = `SEAT_QA3_V${seatNo}`;
+    openSeating(hub, { table_id: VX.tables.T12, seating_id });
+    const line = `KQ3_V${seatNo}`;
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: line, item_id: FX.piece, quantity: 4 }] });
+    toStage(hub, order_id, [line], 'cooking'); // a line the kitchen is making asks a manager
+    const asked = ok(await post(hub, c1, 'void-items', 'VoidItems', { order_id, reason_code: 'customer_changed_mind', lines: [{ order_item_id: line, units: 1, disposition: 'wastage' }] }));
+    const alert_id = ((asked.result as { pending?: Array<{ alert_id: string }> }).pending ?? [])[0]?.alert_id ?? db().prepare(`SELECT alert_id FROM alerts WHERE kind = 'void_approval'`).pluck().get() as string;
+    ok(await answer(hub, mgrPhone, alert_id, 'approve'));
+    const row = (await auditLog(from)).find((e) => e.action === 'item_voided')!;
+    expect(row.approver_staff_id).toBe(STAFF.manager);
+    expect([row.device_id, row.device_name]).toEqual([c1.deviceId, 'Counter 1']);
+  });
+});

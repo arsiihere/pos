@@ -155,12 +155,23 @@ interface Row {
   device_name: string | null;
 }
 
-/** ⚠️ 05 v1.0.48 QB-10: the 05 money acts (bill and shift subjects); 04's void / comp rows keep the event's device. */
+/** ⚠️ 05 v1.0.48 QB-10: the 05 money acts (bill and shift subjects). */
 const REQUESTED_SUBJECTS: ReadonlySet<string> = new Set(['bill', 'shift']);
+/**
+ * ⚠️ 05 v1.0.50 QD-12 (F17 / R2-13 regression; was "04's void / comp rows keep the event's device"): 04's approved
+ * money acts on an order — a void, a comp, a void's move to stock — show the requesting device too. The answer row
+ * itself (`void_answered`, …) keeps the answering device.
+ */
+const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock']);
+
+function isRequestedAct(row: Pick<Row, 'approver_staff_id' | 'subject_type' | 'action'>): boolean {
+  if (row.approver_staff_id === null) return false;
+  return REQUESTED_SUBJECTS.has(row.subject_type) || (row.subject_type === 'order' && REQUESTED_ORDER_ACTIONS.has(row.action));
+}
 
 /** ⚠️ 05 v1.0.48 QB-10: an approved act's row shows the device the request was raised on (else the row's own). */
 function requestingDevice(row: Row, raisedOn: ReadonlyMap<string, { device_id: string; device_name: string | null }>): Partial<Pick<Row, 'device_id' | 'device_name'>> {
-  if (row.approver_staff_id === null || !REQUESTED_SUBJECTS.has(row.subject_type)) return {};
+  if (!isRequestedAct(row)) return {};
   const alert_id = (JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id;
   const raised = typeof alert_id === 'string' ? raisedOn.get(alert_id) : undefined;
   return raised === undefined ? {} : { device_id: raised.device_id, device_name: raised.device_name };
@@ -201,7 +212,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
       : new Map((ctx.db.prepare(BILL_FACTS).all({ ids: JSON.stringify(billIds) }) as Array<{ bill_id: string; facts: string | null }>).map((r) => [r.bill_id, r.facts]));
   // ⚠️ 05 v1.0.48 QB-10 (R2-13): the approved acts' requesting device, one statement when the page has one
   const approvedRows = page.flatMap((row) => {
-    if (row.approver_staff_id === null || !REQUESTED_SUBJECTS.has(row.subject_type)) return [];
+    if (!isRequestedAct(row)) return [];
     const alert_id = (JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id;
     return typeof alert_id === 'string' ? [{ a: alert_id, t: row.subject_type, s: row.subject_id }] : [];
   });
