@@ -382,7 +382,7 @@ describe('03a task 22a: the fires_alerts tick', () => {
     await raiseAll([dineIn('O1', 'SEAT1')]);
     const row = slipOf('dine_in:SEAT1');
     expect(row).toMatchObject({ state: 'open', receiver: HOLDER, target: { kind: 'person', staff_id: HOLDER }, subject_stream_id: 'O1' });
-    expect(fake.calls).toEqual({ holdersOfOrders: [['O1']], currentTableOf: [['O1']] });
+    expect(fake.calls).toEqual({ holdersOfOrders: [['O1']], currentTableOf: [['O1']], seatingTableOf: [] }); // 03a v1.2.13 R-2a: no miss, no third read
     // §4.4: `db` is the tick's read-only view of the hub's connection.
     for (const db of fake.dbs) {
       expect(db).not.toBe(hub.deps.db);
@@ -403,7 +403,7 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(row.values.order_ids).toEqual(['O1', 'O2']);
     expect(row.receiver).toBe(HOLDER);
     // Only the oldest order's id is read: the receiver and the label are both of order_ids[0].
-    expect(fake.calls).toEqual({ holdersOfOrders: [['O1']], currentTableOf: [['O1']] });
+    expect(fake.calls).toEqual({ holdersOfOrders: [['O1']], currentTableOf: [['O1']], seatingTableOf: [] }); // 03a v1.2.13 R-2a: no miss, no third read
   });
 
   it('[03a #120] no holder → placed_by', async () => {
@@ -455,7 +455,7 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(slipOf('takeaway:O_T')).toMatchObject({ receiver: 'S_MGR' });
     expect(slipOf('parking:O_P')).toMatchObject({ receiver: WAITER });
     for (const r of slipAlerts()) expect(displayOf(r.alert_id).table_code).toBeNull();
-    expect(fake.calls).toEqual({ holdersOfOrders: [], currentTableOf: [] });
+    expect(fake.calls).toEqual({ holdersOfOrders: [], currentTableOf: [], seatingTableOf: [] });
   });
 
   it('[03a #120] no readers registered → placed_by, table_code null', async () => {
@@ -545,6 +545,35 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(m.reads).toEqual([2 + 1 + 1 + 1 + 6]);
     expect(displayOf(slipOf('dine_in:SEAT1').alert_id)).toMatchObject({ kind_label_key: 'alert.slip_warning.lock', table_code: 'Patio 5' });
     // The primary table is not in the config → null (the key holds no table, and its seating id is never shown).
+    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBeNull();
+  });
+
+  it('[03a v1.2.13 R-2a, #122; 05-DESK QA1 F24] a seating closed before its slip went late: the slip keeps the table it was raised for', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4'], ['T6', '6']]);
+    // O1's seating is open (currentTableOf has it); O2's seating closed (paid) — only seatingTableOf still names its table
+    const fake = registerFakes({ holders: { O1: HOLDER }, tables: { O1: seating('SEAT1', 'T4') }, seated: { O1: 'T4', O2: 'T6' } });
+    submit(dineIn('O1', 'SEAT1'));
+    submit(dineIn('O2', 'SEAT2', 'T6'));
+    await pass(hub.clock.branchNow());
+    const m = meter();
+    await pass(engine().next_alert_due_at!);
+    expect(displayOf(slipOf('dine_in:SEAT1').alert_id).table_code).toBe('4');
+    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBe('6');
+    // the third reader is asked only for the orders currentTableOf missed (one statement)
+    expect(fake.calls.seatingTableOf).toEqual([['O2']]);
+    expect(m.reads).toEqual([2 + 1 + 1 + 1 + 1 + 6]);
+  });
+
+  it('[03a v1.2.13 R-2a] no miss → the third reader is not read; without it (older registration) a closed seating stays null', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4'], ['T6', '6']]);
+    const all = registerFakes({ holders: { O1: HOLDER }, tables: { O1: seating('SEAT1', 'T4') }, seated: { O1: 'T4' } });
+    await raiseAll([dineIn('O1', 'SEAT1')]);
+    expect(all.calls.seatingTableOf).toEqual([]);
+    resetSlipReaders();
+    registerFakes({ seated: { O2: 'T6' }, noSeatingReader: true });
+    await raiseAll([dineIn('O2', 'SEAT2', 'T6')]);
     expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBeNull();
   });
 
