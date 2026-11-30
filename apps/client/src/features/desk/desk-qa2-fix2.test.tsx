@@ -105,6 +105,10 @@ describe('[05 v1.0.49 QC-3] Manager tools → Card machines: Release a stuck mac
     expect(rows[0]!.querySelector('button')).toBeNull();
     expect(rows[1]!.textContent).toContain('T7 · Counter 2 · Ali · since 1:57 PM');
     m.click(m.button('Release', rows[1]!));
+    await flush(4);
+    // ⚠️ 05 v1.0.50 QD-1 (R3-Q1 1): Release confirms with a reason first (the QC-3 one-tap release is withdrawn)
+    m.click(m.button('The counter is dead', $('[data-release]')!));
+    m.click(m.button('Release', $('[data-release]')!));
     await flush(10);
     expect(released).toEqual([{ bill_id: 'B-T7' }]);
     expect($$('[data-machine]')[1]!.textContent).toContain('Free');

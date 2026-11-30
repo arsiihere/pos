@@ -2445,4 +2445,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
   // ---- end 05 v1.0.47 QA1 ----
+  // ---- 05 v1.0.50 QA3 manager lane (draft, docs/plans/05-urdu-todo.md) ----
+  'desk.release.title': '{machine} آزاد کریں؟',
+  'desk.release.what': 'اس کاؤنٹر کی کارڈ اسکرین بند ہو جائے گی اور وہ یہ کارڈ چارج نہیں کر سکے گا۔',
+  'desk.release.why': 'کیوں؟',
+  'desk.release.r.counter_dead': 'کاؤنٹر بند پڑا ہے',
+  'desk.release.r.customer_left': 'گاہک چلا گیا',
+  'desk.release.r.wrong_machine': 'غلط مشین چنی',
+  'desk.release.r.other': 'کچھ اور',
+  // ---- end 05 v1.0.50 QA3 manager lane ----
 };

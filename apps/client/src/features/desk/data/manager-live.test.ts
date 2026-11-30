@@ -630,7 +630,7 @@ describe('[05 v1.0.48 QB-10, R2-13 R2-20] Money trail: one row per service-charg
 });
 
 describe('[05 v1.0.49 QC-3] Card machines: each active machine with the bill it holds (open-bills locks)', () => {
-  it('two reads (payment-modes, open-bills); a lock maps to its machine by card_machine_id; release = CancelCardPayment { bill_ref }', async () => {
+  it('two reads (payment-modes, open-bills); a lock maps to its machine by card_machine_id; release = CancelCardPayment { bill_ref, reason_code, note? } (05 v1.0.50 QD-1)', async () => {
     const lock = { device_id: 'D2', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000, card_machine_id: 'm-c2' } as OpenBillRow['card_on_machine'];
     const { t, query, command } = transport({
       '/queries/payment-modes': { modes: [], card_machines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }, { machine_id: 'm-c2', name: 'Counter 2 machine' }] },
@@ -643,8 +643,13 @@ describe('[05 v1.0.49 QC-3] Card machines: each active machine with the bill it 
       { machine_id: 'm-c1', name: 'Counter 1 machine', held: null },
       { machine_id: 'm-c2', name: 'Counter 2 machine', held: { bill_ref: { bill_id: 'B-T7' }, identifier: 'T7', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000 } },
     ]);
-    await m.releaseCardMachine!({ bill_id: 'B-T7' });
-    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' } }]]);
+    // ⚠️ 05 v1.0.50 QD-1 (contract 1): the release carries the manager's reason (+ the note for `other`)
+    await m.releaseCardMachine!({ bill_id: 'B-T7' }, { reason_code: 'counter_dead' });
+    await m.releaseCardMachine!({ bill_id: 'B-T7' }, { reason_code: 'other', note: 'reader froze' });
+    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' }, reason_code: 'counter_dead' }],
+      ['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' }, reason_code: 'other', note: 'reader froze' }],
+    ]);
   });
 
   it('one machine and a lock without its machine id (an older hub): the lock is that machine’s', async () => {

@@ -4890,6 +4890,15 @@ export const en = {
   'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
   // ---- end 05 v1.0.48 QA2 client manager ----
   // ---- end 05 v1.0.47 QA1 ----
+  // ---- 05 v1.0.50 QA3 manager lane (phone, Manager tools, My shift; draft Urdu: docs/plans/05-urdu-todo.md) ----
+  'desk.release.title': 'Release {machine}?', // QD-1 (R3-Q1 1): the confirm before a release
+  'desk.release.what': 'That counter’s card screen closes and it can no longer charge this card.',
+  'desk.release.why': 'Why?',
+  'desk.release.r.counter_dead': 'The counter is dead',
+  'desk.release.r.customer_left': 'The customer left',
+  'desk.release.r.wrong_machine': 'Wrong machine picked',
+  'desk.release.r.other': 'Other',
+  // ---- end 05 v1.0.50 QA3 manager lane ----
 } as const;
 
 export type MessageKey = keyof typeof en;

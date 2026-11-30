@@ -225,7 +225,12 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         }),
       );
     },
-    releaseCardMachine: (bill_ref) => api.cancelCardPayment({ bill_ref }),
+    // ⚠️ 05 v1.0.50 QD-1 (contract 1): CancelCardPayment { bill_ref, reason_code, note? } — the reason rides on the
+    // command's payload as the hub's contract names it (billing/api.ts is the hub lane's; its payload type widens there)
+    releaseCardMachine: (bill_ref, why) => {
+      const payload = { bill_ref, reason_code: why.reason_code, ...(why.note === undefined ? {} : { note: why.note }) };
+      return api.cancelCardPayment(payload);
+    },
     async printToday() {
       const r = await api.printReport({ doc: 'x_report' });
       return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;

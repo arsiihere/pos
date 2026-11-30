@@ -151,11 +151,18 @@ export interface MachineRow {
   held: { bill_ref: BillRef; identifier: string; device_name: string | null; by_staff_name: string | null; since: number } | null;
 }
 
+/** ⚠️ 05 v1.0.50 QD-1 (R3-Q1 1): why a manager releases another device's card machine (CancelCardPayment `reason_code`) */
+export const RELEASE_REASONS = ['counter_dead', 'customer_left', 'wrong_machine', 'other'] as const;
+export type ReleaseReason = (typeof RELEASE_REASONS)[number];
+
 export interface ManagerData {
   /** ⚠️ 05 v1.0.49 QC-3: Card machines (payment-modes `card_machines` + the open-bills locks); absent = not offered */
   cardMachines?(): Promise<HubResult<MachineRow[]>>;
-  /** ⚠️ 05 v1.0.49 QC-3: the hub's existing release (CancelCardPayment from the manager's device, close-shift-for-others) */
-  releaseCardMachine?(bill_ref: BillRef): Promise<HubResult<unknown>>;
+  /**
+   * ⚠️ 05 v1.0.49 QC-3: the hub's existing release (CancelCardPayment from the manager's device, close-shift-for-others).
+   * ⚠️ 05 v1.0.50 QD-1 (R3-Q1 1): always with the reason the manager confirmed (`note` required for `other`).
+   */
+  releaseCardMachine?(bill_ref: BillRef, why: { reason_code: ReleaseReason; note?: string }): Promise<HubResult<unknown>>;
   today(): Promise<HubResult<TodayView>>;
   printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
   closedDays(cursor: string | null): Promise<HubResult<{ rows: ClosedDayRow[]; next_cursor: string | null }>>;
