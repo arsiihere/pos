@@ -30,6 +30,9 @@ type PaymentClass = 'cash' | 'digital';
 export interface ShiftTaking {
   mode_id: string;
   mode_name: string;
+  /** ⚠️ 05 v1.0.50 QD-4 (R3-9, F10; additive): the mode's kind — "Card" sums the card methods only, wallets (static_qr)
+   *  are their own line; null = the mode is no longer in the settings */
+  mode_kind: string | null;
   payment_class: PaymentClass;
   /** null on a cash row before the count (B23) */
   in_minor: number | null;
@@ -244,7 +247,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     const hidden = payment_class === 'cash' && !counted;
     let taking = byMode.get(row.mode_id);
     if (taking === undefined) {
-      taking = { mode_id: row.mode_id, mode_name: mode?.name ?? row.mode_id, payment_class, in_minor: null, out_minor: null, change_minor: null, payments_count: 0, by: [] };
+      taking = { mode_id: row.mode_id, mode_name: mode?.name ?? row.mode_id, mode_kind: mode?.kind ?? null, payment_class, in_minor: null, out_minor: null, change_minor: null, payments_count: 0, by: [] };
       byMode.set(row.mode_id, taking);
       sums.set(row.mode_id, { in: 0, out: 0, change: 0 });
     }

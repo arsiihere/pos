@@ -194,12 +194,14 @@ describe('[05 v1.0.43 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid
   });
 });
 
-describe('[05 v1.0.43 DU-10] card (DeskPayCard, DeskCardBadCode, DeskCardBusy, CardDeclinedCheck)', () => {
-  it('on the machine, 6-character code with letters, upper-cased', async () => {
+// ⚠️ 05 v1.0.50 S1: Card → code → Paid — no "on the machine" lane, no busy machine (frames DeskPayCard's machine lines
+// and DeskCardBusy no longer match)
+describe('[05 v1.0.43 DU-10; 05 v1.0.50 S1] card (DeskPayCard, DeskCardBadCode, CardDeclinedCheck)', () => {
+  it('[05 v1.0.50 S1] Card → a 6-character code with letters, upper-cased → Paid; no machine lane', async () => {
     await desk();
     await open('T7');
     await press('*');
-    expect($('.dk-lane--on')!.textContent).toContain('On the card machine');
+    expect($('.dk-lane')).toBeNull();
     expect($('.dk-due .money')!.textContent).toBe('Rs 5,996');
     for (const k of '48k2') await press(k);
     expect($('[data-code]')!.textContent).toBe('48K2');
@@ -213,16 +215,17 @@ describe('[05 v1.0.43 DU-10] card (DeskPayCard, DeskCardBadCode, DeskCardBusy, C
     expect($('.dk-facts')!.textContent).toContain('Card · code 48K291');
   });
 
-  it('a second card bill while the machine is out: busy, Paid off, offer cash', async () => {
+  it('[05 v1.0.50 S1] a second card bill right after another: no "machine is with T9", no busy; its own code pays it', async () => {
     await desk();
     await open('T9');
     await press('*');
     clock += 80_000;
     await open('T11');
     await press('*');
-    expect($('.dk-lane')!.textContent).toContain('Card machine is with T9 · 1:20');
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
-    expect($$('.dk-row').find((r) => r.textContent?.includes('Owais'))!.textContent).toContain('On card machine');
+    expect(m.text()).not.toContain('Card machine is with');
+    expect($$('.dk-row').find((r) => r.textContent?.includes('Owais'))!.textContent).not.toContain('On card machine');
+    for (const k of 'AB1234') await press(k);
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('"Card declined" asks whether the slip said APPROVED first', async () => {

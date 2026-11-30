@@ -141,6 +141,7 @@ export * from './events/bill/BillOpened.v1.js';
 export * from './events/bill/ChargeApplied.v1.js';
 export * from './events/bill/ChargeRemoved.v1.js';
 export * from './events/bill/ServiceChargeSet.v1.js'; // ⚠️ 05 v1.0.41 DB-6
+// ⚠️ 05 v1.0.50 S1: the four card-machine events stay readable (R29); nothing writes them any more
 export * from './events/bill/CardPaymentStarted.v1.js'; // ⚠️ 05 v1.0.47 QA-10
 export * from './events/bill/CardPaymentCleared.v1.js'; // ⚠️ 05 v1.0.47 QA-10
 export * from './events/bill/StrayCardChargeRecorded.v1.js'; // ⚠️ 05 v1.0.48 QB-1
@@ -154,7 +155,8 @@ export * from './events/bill/DiscountRemoved.v1.js';
 export * from './events/bill/PaymentAdded.v1.js';
 // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD)
 export * from './events/bill/PaymentVerified.v1.js';
-export * from './events/hub/CardSettlementRecorded.v1.js';
+export * from './events/hub/CardSettlementRecorded.v1.js'; // ⚠️ 05 v1.0.50 S1: machine-keyed, readable only (no fold)
+export * from './events/hub/CardMethodSettlementRecorded.v1.js'; // ⚠️ 05 v1.0.50 S1: one typed total per card method
 export * from './events/bill/PaymentRemoved.v1.js';
 export * from './events/bill/PaymentRemoved.v2.js'; // 05 v1.0.47 R-Q4
 export * from './events/bill/BuyerIdWaived.v1.js';

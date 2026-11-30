@@ -46,7 +46,7 @@ import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { UnsentChoice, unsentStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
-import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
+import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
 import { undoUntil } from './payment-undo.js';
 
@@ -92,7 +92,9 @@ export const AddPaymentPayload = z
     // ⚠️ 05 v1.0.40 DG-8 (owner 2026-11-29 DESK-QA, B4): the cashier confirmed a tender whose change is above the largest
     // note (TENDER_CONFIRM_REQUIRED otherwise).
     tender_confirmed: z.literal(true).optional(),
-    // ⚠️ 05 v1.0.41 DB-5: the counter card machine of a card-kind payment (payment-desk.ts)
+    // ⚠️ 05 v1.0.41 DB-5: the counter card machine of a card-kind payment. ⚠️ 05 v1.0.50 S1: card machines removed —
+    // still ACCEPTED and IGNORED (never checked, never recorded), so a desk page loaded before the update or a queued
+    // command (the Windows cashier's IndexedDB queue, D56) that still sends it is not refused under `.strict()`
     card_machine_id: z.string().min(1).optional(),
     // ⚠️ 05 v1.0.48 QB-13 (R2-34): the cashier's choice for a dine-in / parking split's unsent food (unsent.ts)
     unsent: UnsentChoice.optional(),
@@ -131,7 +133,7 @@ export const AddPayment = defineCommand({
   handle(ctx, p) {
     const staff_id = ctx.actor.staffId;
     if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
-    const { head, events, created, card } = ensureBill(ctx, p.bill_ref); // 1
+    const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
     const db = ctx.tx.db;
     // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
     if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
@@ -165,13 +167,12 @@ export const AddPayment = defineCommand({
     if (fiscalized && !mode.authority_codes.some((c) => c.adapter_key === adapter_key)) {
       throw new DomainError('PAYMENT_MODE_NOT_FISCAL', { mode_id: mode.mode_id, adapter_key });
     }
-    // ⚠️ 05 v1.0.41 DB-3 / DB-4 / DB-5 (payment-desk.ts): the reference trimmed (upper-cased on a card mode) and held to
-    // its pattern after PAYMENT_REFERENCE_REQUIRED; the card machine; the To verify state
+    // ⚠️ 05 v1.0.41 DB-3 / DB-4 (payment-desk.ts): the reference trimmed (upper-cased on a card mode) and held to its
+    // pattern after PAYMENT_REFERENCE_REQUIRED; the To verify state. ⚠️ 05 v1.0.50 S1: no card machine (and no
+    // "card on the machine" refusal) any more — a card method's own pattern is the whole card rule
     const reference = normalizedReference(mode, p.reference);
     if (mode.reference_required && reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
-    const desk = deskPaymentFacts(mode, billing.settings, { direction: p.direction, reference, card_machine_id: p.card_machine_id });
-    // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the bill's card on another device's machine refuses this payment (0 statements)
-    requireCardFree(ctx, card, { card_machine_id: desk.card_machine_id });
+    const desk = deskPaymentFacts(mode, { direction: p.direction, reference });
     // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): a wallet reference is unique per mode per business day — an `in` whose reference a
     // live (not removed) `in` of the same mode already holds in the open business day → 409 PAYMENT_REFERENCE_DUPLICATE
     // { mode_id, identifier } (the bill that holds it, DB-40 form). Card approval codes are not checked (+1 statement,
@@ -265,7 +266,6 @@ export const AddPayment = defineCommand({
         taken_by_staff_id: staff_id,
         shift_id,
         ...(desk.verify_state === null ? {} : { verify_state: desk.verify_state }),
-        ...(desk.card_machine_id === null ? {} : { card_machine_id: desk.card_machine_id }),
         tax_rate_bp: part.tax_rate_bp,
       });
       if (reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(id, reference); // 7

@@ -32,18 +32,7 @@ export interface OpenBillRow {
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
   block_reasons: DeskPrecheckReason[];
-  /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the bill's card on a card machine (any counter's), null = none; absent = an older hub */
-  card_on_machine?: OpenBillCardTag | null;
-}
-
-/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the open-bills row's card-machine tag (the bill view's marker, fewer fields). */
-export interface OpenBillCardTag {
-  device_id: string;
-  device_name: string | null;
-  by_staff_name: string | null;
-  since: number;
-  /** ⚠️ 05 v1.0.49 QC-3 (additive): the machine the card is on (Manager tools match a lock to its machine) */
-  card_machine_id?: string;
+  // ⚠️ 05 v1.0.50 S1: `card_on_machine` removed (card machines are not a product concept)
 }
 
 /** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
@@ -242,25 +231,7 @@ export interface BillView {
   /** ⚠️ 05 v1.0.44 §6.1 (DB-39): who closed a CLOSED bill, when, on which device (null fields = unknown); null while not
    *  closed; absent (an older hub) = unknown. The paid-elsewhere text: errors.ts `paidElsewhereText` */
   closed_by?: BillClosedBy | null;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): a card payment started on a card machine (StartCardPayment) and not yet added or
-   *  cancelled — which device, who, since when; null = none; absent (an older hub) = not known */
-  card_on_machine?: CardOnMachine | null;
-}
-
-/** ⚠️ 05 v1.0.47 QA-10: the bill view's card-on-the-machine marker (lives on the hub, survives a reload). */
-export interface CardOnMachine {
-  /** ⚠️ 05 v1.0.48 QB-1: the holding device's id (as on the open-bills row); absent (an older hub) = not known */
-  device_id?: string;
-  device_name: string;
-  by_staff_name: string | null;
-  since: number;
-}
-
-/** ⚠️ 05 v1.0.47 QA-10: `StartCardPayment` — the card lane started on this device's card machine. */
-export interface StartCardPaymentPayload {
-  bill_ref: BillRef;
-  split_no?: number;
-  card_machine_id: string;
+  // ⚠️ 05 v1.0.50 S1: `card_on_machine` and StartCardPayment removed (card machines are not a product concept)
 }
 
 /** ⚠️ 05 v1.0.44 DB-39: a closer — also the extra details of AddPayment / CloseSplit's `409 BILL_NOT_OPEN`. */
@@ -387,6 +358,8 @@ export type CloseSplitResult =
 export interface ShiftTaking {
   mode_id: string;
   mode_name: string;
+  /** ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): the mode's kind (card methods 'card', wallets 'static_qr'); absent = an older hub */
+  mode_kind?: string | null;
   payment_class: 'cash' | 'digital';
   /** null on a cash row before the count (B23) */
   in_minor: number | null;
@@ -654,19 +627,6 @@ export interface ReturnPreview {
   refunds: Array<{ mode_id: string; amount_minor: number }>;
 }
 
-/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a bill already paid / closed ("Yes, it was charged"). */
-export interface RecordStrayCardChargePayload {
-  bill_ref: BillRef;
-  amount_minor: number;
-  card_machine_id: string;
-  /** the card approval code (DB-3 card pattern; never echoed) */
-  reference: string;
-}
-export interface RecordStrayCardChargeResult {
-  bill_id: string;
-  alert_id: string;
-}
-
 /** ⚠️ 05 v1.0.48 QB-13 (R2-34): the closing AddPayment / CloseSplit's choice for a dine-in / parking bill's unsent food. */
 export type UnsentChoice = 'send_now' | 'pack';
 /** ⚠️ 05 v1.0.48 QB-13: `blocks[]` unsent_items details and 409 BILL_CLOSE_BLOCKED { reason: 'unsent_items' } details. */
@@ -713,10 +673,9 @@ export interface PaymentModeView {
   qr: { url: string; sha256: string } | null;
 }
 
-/** DB-1 / DB-5: the modes and the branch's active card machines (the card machine picker when more than one). */
+/** DB-1: the active modes (⚠️ 05 v1.0.50 S1: no card machines; each card method is its own mode). */
 export interface PaymentModesBody {
   modes: PaymentModeView[];
-  card_machines: Array<{ machine_id: string; name: string }>;
 }
 
 export type VerifyState = 'unverified' | 'flagged' | 'verified';
@@ -759,24 +718,23 @@ export interface VerifyPaymentResult {
   changed: boolean;
 }
 
-/** DB-5 `GET /queries/card-settlement` row (machine total null = "Not entered"; flagged = difference ≠ 0). */
+/** ⚠️ 05 v1.0.50 S1 `GET /queries/card-settlement` row — one card METHOD's day (typed total null = "Not entered";
+ *  flagged = difference ≠ 0). The X / Z `card_methods` row. */
 export interface CardSettlementRow {
-  machine_id: string;
+  mode_id: string;
   name: string;
-  /** ⚠️ 05 v1.0.47 QA-4 (F40): the machine's name on every row (additive; `name` is the older field) */
-  machine_name?: string;
   pos_total_minor: number;
-  machine_total_minor: number | null;
+  typed_total_minor: number | null;
   difference_minor: number | null;
   flagged: boolean;
 }
 
-/** DB-5 `RecordCardSettlement` result. */
+/** ⚠️ 05 v1.0.50 S1 `RecordCardSettlement { mode_id, typed_total_minor, note? }` result. */
 export interface RecordCardSettlementResult {
   business_date: string;
-  machine_id: string;
+  mode_id: string;
   pos_total_minor: number;
-  machine_total_minor: number;
+  typed_total_minor: number;
   difference_minor: number;
   flagged: boolean;
 }

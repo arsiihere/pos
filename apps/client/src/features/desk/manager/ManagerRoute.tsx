@@ -35,12 +35,8 @@ export interface ManagerRouteProps {
   /** ⚠️ 05 v1.0.47 QA-28 (F25): this device is shared (05a access `everyone`); else the requests open at `answerPath` */
   shared?: boolean;
   answerPath?: string;
-  /** ⚠️ 05 v1.0.49 QC-3: the person may release a card machine (close-shift-for-others) */
-  release?: boolean;
   /** day close */
   exits?: DayCloseExits;
-  /** ⚠️ 05 v1.0.50 QD-8: day close's "Mark refunded" (the 01d AnswerRequest accept, as the signed-in person) */
-  answer?: (alert_id: string) => Promise<string | null>;
 }
 
 /** a 01d request as Manager home lists it (the alert's own texts; the amount from its details) */
@@ -122,7 +118,6 @@ export function ManagerRoute(p: ManagerRouteProps) {
           {...common}
           meName={shell.me?.name ?? null}
           exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
-          {...(p.answer === undefined ? {} : { answer: p.answer })}
           onClosed={() => setClosedHere(true)}
         />
       );
@@ -136,7 +131,6 @@ export function ManagerRoute(p: ManagerRouteProps) {
           {...(p.startDay === undefined ? {} : { startDay: p.startDay })}
           {...(p.shared === undefined ? {} : { shared: p.shared })}
           {...(p.answerPath === undefined ? {} : { answerPath: p.answerPath })}
-          release={p.release === true}
         />
       );
   }

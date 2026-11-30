@@ -91,6 +91,29 @@ describe('[05 v1.0.43 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', (
   });
 });
 
+// ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): QA's shift — card 13,973, wallets 9,518; "Card Rs 23,491" (card + wallets) was the bug
+describe('[05 v1.0.50 QD-4, R3-9 F10] the shift close side: "Card" = card methods only; wallets their own line; unverified marked', () => {
+  it('[05 v1.0.50 QD-4, R3-9] Card Rs 13,973 (never 23,491); Wallets Rs 9,518; the wallet payments to verify still marked', async () => {
+    data = createShiftFixture();
+    const real = data.shift;
+    data.shift = async () => {
+      const r = await real();
+      if (!r.ok) return r;
+      const take = (mode_id: string, mode_kind: string, amt: number) => ({ mode_id, mode_name: mode_id, mode_kind, payment_class: 'digital' as const, in_minor: amt, out_minor: 0, change_minor: 0, payments_count: 1, by: [] });
+      r.data.takings = [r.data.takings[0]!, take('card', 'card', 1_000_000), take('card_hbl', 'card', 397_300), take('easypaisa', 'static_qr', 651_800), take('jazzcash', 'static_qr', 300_000)];
+      r.data.unverified = { count: 2, amount_minor: 240_000 };
+      return r;
+    };
+    m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={done} />);
+    await flush(8);
+    const side = [...$$('.dk-side .dk-card')[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent);
+    expect(side[0]).toBe('CardRs 13,973');
+    expect(side[1]).toBe('WalletsRs 9,518');
+    expect(side).toContain('Wallet payments to verify2 to verify · Rs 2,400');
+    expect(m.text()).not.toContain('23,491');
+  });
+});
+
 describe('[05 v1.0.40 DG-13; B15] Count done asks first (frame ShiftCloseConfirm)', () => {
   it('Enter → "Close your shift with Rs 54,500 counted?"; Count again sends nothing and recounts from zero (05 v1.0.47 QA-29, F46); Yes → CountShift with the notes', async () => {
     await screen();

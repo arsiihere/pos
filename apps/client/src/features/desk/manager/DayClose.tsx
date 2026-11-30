@@ -1,12 +1,11 @@
 import { CARRY_OVER_REASONS } from '@pos/domain';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
-import { fill } from '../../../i18n/en';
 import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
 import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
-import { clockText, minorOf } from '../format';
+import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import { checkRows, type CheckRow } from './day-check';
 import { dayLabel, errText, LoadFailed, MgrRoot, printToast } from './parts';
@@ -37,12 +36,7 @@ export interface DayCloseProps extends ReportProps {
   /** the signed-in person: their own open shift opens as My shift */
   meName: string | null;
   exits: DayCloseExits;
-  /**
-   * ⚠️ 05 v1.0.50 QD-8 (R3-Q1 6): "Mark refunded" — the 01d AnswerRequest `accept` on the refund request, as the
-   * signed-in person; resolves to an error text, or null when it was answered. Absent = no button.
-   */
-  answer?: (alert_id: string) => Promise<string | null>;
-  /** ⚠️ 05 v1.0.50 QD-13 (R3-25): the day closed here (the header leaves "Day 30 Nov · open") */
+  /** ⚠️ 05 v1.0.50 QD-8 (R3-25): the day closed here (the header leaves "Day 30 Nov · open") */
   onClosed?: (business_date: string) => void;
 }
 
@@ -57,16 +51,7 @@ const CARRY_TEXT = (r: (typeof CARRY_OVER_REASONS)[number]) =>
   r === 'table_still_seated' ? dt('close.carry_r') : r === 'customer_will_pay_later' ? t('billing.dayclose.reason.customer_will_pay_later') : t('billing.dayclose.reason.other');
 
 /** what a 409 DAY_CLOSE_BLOCKED adds to the check (the hub's own list wins for that guard) */
-type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'refunds'>>;
-/** ⚠️ 05 v1.0.50 QD-8 (contract 5): a 409 refunds_open's items */
-function refundsOf(details: Record<string, unknown>): NonNullable<DayCheck['refunds']> {
-  const items = Array.isArray(details['items']) ? (details['items'] as unknown[]) : [];
-  return items.flatMap((x) => {
-    const o = x as Record<string, unknown> | null;
-    if (o === null || typeof o !== 'object' || typeof o['alert_id'] !== 'string') return [];
-    return [{ alert_id: o['alert_id'], identifier: typeof o['identifier'] === 'string' ? o['identifier'] : '—', amount_minor: typeof o['amount_minor'] === 'number' ? o['amount_minor'] : 0, raised_at: typeof o['raised_at'] === 'number' ? o['raised_at'] : null }];
-  });
-}
+type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
 const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
 
 export function DayClose(p: DayCloseProps) {
@@ -92,15 +77,14 @@ export function DayClose(p: DayCloseProps) {
     if (x.ok) setToday(x.data);
   }, [data, p.now]);
   useEffect(() => void load(), [load]);
-  // ⚠️ 05 v1.0.50 QD-12 (F39, R3-14): the page is live — a shift closed or opened elsewhere, a payment, a refund: read
-  // again, and the hub's earlier 409 lists that have a read of their own (open shifts, differences, refunds) give way
-  // to the fresh read (QA: "2 still open" after both closed). Void requests and the hub's unbilled list have no read.
+  // ⚠️ 05 v1.0.50 QD-7 (F39, R3-14): the page is live — a shift closed or opened elsewhere, a payment: read again, and
+  // the hub's earlier 409 lists that have a read of their own (open shifts, differences) give way to the fresh read
+  // (QA: "2 still open" after both closed). Void requests and the hub's unbilled list have no read.
   const reload = useCallback(async () => {
     await load();
     setHub((h) => ({ ...(h.voids === undefined ? {} : { voids: h.voids }), ...(h.unbilled === undefined ? {} : { unbilled: h.unbilled }) }));
   }, [load]);
   useLiveReload(p.live, reload);
-  const [refundErr, setRefundErr] = useState<string | null>(null);
 
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
   const rows = check === null ? [] : checkRows(check);
@@ -115,11 +99,7 @@ export function DayClose(p: DayCloseProps) {
     if (!r.ok) {
       setBusy(false);
       setTyped('');
-      if (r.error.kind === 'api' && r.error.code === 'DAY_CLOSE_BLOCKED' && r.error.details['reason'] === 'refunds_open') {
-        // ⚠️ 05 v1.0.50 QD-8 (R3-Q1 6): the open customer refunds the read did not list
-        const refunds = refundsOf(r.error.details);
-        setHub((h) => ({ ...h, refunds }));
-      } else if (r.error.kind === 'api' && r.error.code === 'DAY_CLOSE_BLOCKED') {
+      if (r.error.kind === 'api' && r.error.code === 'DAY_CLOSE_BLOCKED') {
         const b = blockedOf(r.error.details);
         if (b.reason === 'void_pending') setHub((h) => ({ ...h, voids: { count: b.count, rows: b.rows } }));
         else if (b.reason === 'shift_open') setHub((h) => ({ ...h, shifts: b.rows.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name, opened_at: s.at, is_drawer: s.is_drawer })) }));
@@ -137,10 +117,10 @@ export function DayClose(p: DayCloseProps) {
       return;
     }
     const date = r.data.business_date;
-    p.onClosed?.(date);
     const z = await data.zOf(date);
     setBusy(false);
     setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null });
+    p.onClosed?.(date);
   };
 
   if (done !== null)
@@ -155,7 +135,6 @@ export function DayClose(p: DayCloseProps) {
               <DtText k="close.done_t" v={{ d: <Tm>{dayLabel(done.date)}</Tm> }} />
             </b>
             <p className="dk-u3-w620">
-              {/* ⚠️ 05 v1.0.50 QD-13 (R3-11, F45, R3-Q5): "Day report no. 1" — never a Z */}
               <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : String(done.z)}</span> }} />
             </p>
             {p.exits.reports && (
@@ -177,7 +156,8 @@ export function DayClose(p: DayCloseProps) {
 
   const tm = (ms: number) => <Tm>{clockText(ms, p.utcOffsetMs)}</Tm>;
   const sub = (r: CheckRow): ReactNode => {
-    if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn'))) return null;
+    // ⚠️ 05 v1.0.50 S1 (R3-10): the card totals stay on screen once typed (green when they match), so a total can be fixed
+    if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn') && r.id !== 'card')) return null;
     if (r.id === 'voids')
       return (
         p.exits.requests && (
@@ -262,63 +242,25 @@ export function DayClose(p: DayCloseProps) {
           </div>
         </div>
       );
-    if (r.id === 'refunds')
-      return (
-        <div className="dk-sub">
-          {(check.refunds ?? []).map((x) => (
-            <div key={x.alert_id} data-refund={x.alert_id}>
-              <b dir="ltr">{plateOf(x.identifier)}</b>
-              {' · '}
-              <Rs m={x.amount_minor} />
-              {x.raised_at !== null && <> · {tm(x.raised_at)}</>}
-              <button type="button" className="tk-btn dk-u3-fix" onClick={() => p.onNavigate(`/inbox?focus=alert:${x.alert_id}`)}>
-                {t('desk.close.refund')}
-              </button>
-              {p.answer !== undefined && (
-                <button
-                  type="button"
-                  className="tk-btn tk-btn--primary dk-u3-fix"
-                  {...off(!p.online)}
-                  onClick={() => {
-                    if (!p.online || p.answer === undefined) return;
-                    setRefundErr(null);
-                    void p.answer(x.alert_id).then(async (e) => {
-                      setRefundErr(e);
-                      if (e === null) {
-                        setHub((h) => (h.refunds === undefined ? h : { ...h, refunds: h.refunds.filter((y) => y.alert_id !== x.alert_id) }));
-                        await load();
-                      }
-                    });
-                  }}
-                >
-                  {t('desk.close.mark_refunded')}
-                </button>
-              )}
-            </div>
-          ))}
-          {refundErr !== null && (
-            <span className="dk-u3-msg" role="alert">
-              {refundErr}
-            </span>
-          )}
-        </div>
-      );
+    // ⚠️ 05 v1.0.50 S1: every card METHOD is a row (typed or not); a typed one keeps its total and turns green when it
+    // matches
     if (r.id === 'card')
-      return check.card
-        .filter((c) => c.machine_total_minor === null)
-        .map((c) => (
-          <CardRow
-            key={c.machine_id}
-            name={c.machine_name ?? c.name}
-            pos={c.pos_total_minor}
-            online={p.online}
-            onSave={async (total, note) => {
-              const res = await data.recordCardSettlement({ machine_id: c.machine_id, machine_total_minor: total, ...(note === '' ? {} : { note }) });
-              if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
-              await load();
-            }}
-          />
-        ));
+      return check.card.map((c) => (
+        <CardRow
+          key={c.mode_id}
+          id={c.mode_id}
+          name={c.name}
+          pos={c.pos_total_minor}
+          typed={c.typed_total_minor}
+          online={p.online}
+          onSave={async (total, note) => {
+            const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(note === '' ? {} : { note }) });
+            if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
+            await load();
+            return res.ok;
+          }}
+        />
+      ));
     return null;
   };
 
@@ -435,10 +377,8 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
           <Ico n={ICON[r.state]} />
         </span>
         <div>
-          <b>{r.msg !== undefined ? t(r.msg.title) : dt(r.title)}</b>
-          {r.msg !== undefined ? (
-            <small>{fill(t(r.msg.sub), { n: String(r.n) })}</small>
-          ) : r.sub !== null ? (
+          <b>{r.titleText !== undefined ? t(r.titleText) : dt(r.title)}</b>
+          {r.sub !== null ? (
             <small>
               <DtText k={r.sub} v={{ n: <Num>{r.n}</Num> }} />
             </small>
@@ -453,65 +393,61 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
 }
 
 /**
- * DB-5 / DB-28: one machine — the POS card total, the machine's total typed (short / extra shown live), Enter records
- * it; a difference needs its reason first (the note field opens with it; Enter without one asks for it).
- * ⚠️ 05 v1.0.50 QD-10 (R3-10): it also saves on blur / Tab and with its **Save** button (QA typed 13069 + Tab and the row
- * stayed red: only Enter saved, with no button and no hint); a total that matches says "Matches" at once.
+ * ⚠️ 05 v1.0.50 S1 (DB-28; R3-10): one card METHOD — the POS total, the total typed (short / extra shown live). The row
+ * saves on blur (Tab out), on Enter and on its Save button; a difference needs its reason first (the note field opens
+ * with it; Save / Enter without one asks for it, a blur waits for it). Once saved the row keeps its total and turns green
+ * when it matches. Whole rupees only (QA-4, F53).
  */
-function CardRow({ name, pos, online, onSave }: { name: string; pos: number; online: boolean; onSave: (total_minor: number, note: string) => Promise<void> }) {
-  const [text, setText] = useState('');
+function CardRow(p: { id: string; name: string; pos: number; typed: number | null; online: boolean; onSave: (total_minor: number, note: string) => Promise<boolean> }) {
+  const [text, setText] = useState(p.typed === null ? '' : String(majorOf(p.typed)));
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
-  // one save at a time: a blur and an Enter on the same figure send it once
-  const saving = useRef(false);
-  // ⚠️ 05 v1.0.47 R-Q1 / QA-4 (F53): the machine total is whole rupees — a dot (paisa) or any other sign is refused on
-  // screen (the text stays as typed, no figure, Enter does nothing), never stripped ("2845.50" never reads 284550)
+  const [busy, setBusy] = useState(false);
+  // ⚠️ 05 v1.0.47 R-Q1 / QA-4 (F53): the total is whole rupees — a dot (paisa) or any other sign is refused on screen
+  // (the text stays as typed, no figure, nothing is saved), never stripped ("2845.50" never reads 284550)
   const plain = text.replace(/,/g, '');
   const typed = /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
   const refused = text !== '' && typed === null;
-  const diff = typed === null ? null : typed - pos;
-  /** `ask`: an explicit save (Enter, Save) asks for the reason; a blur waits quietly for it */
+  const diff = typed === null ? null : typed - p.pos;
+  const saved = p.typed !== null && typed === p.typed;
+  const matches = saved && p.typed === p.pos;
+  /** `ask`: Save / Enter say "write why" when the note is missing; a blur only waits for it */
   const save = (ask: boolean) => {
-    if (typed === null || !online || saving.current) return;
+    if (typed === null || !p.online || busy) return;
     if (diff !== 0 && note.trim() === '') {
       if (ask) setWhy(true);
       return;
     }
-    saving.current = true;
-    void onSave(typed, diff === 0 ? '' : note.trim()).finally(() => {
-      saving.current = false;
-    });
+    if (saved) return; // the hub has this total already
+    setBusy(true);
+    void p.onSave(typed, diff === 0 ? '' : note.trim()).finally(() => setBusy(false));
   };
   return (
-    <div
-      className="dk-sub"
-      onBlur={(e) => {
-        // focus leaving the row (Tab past its last box, a tap elsewhere) — not moving between its own boxes
-        if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
-        save(false);
-      }}
-    >
+    <div className={`dk-sub${matches ? ' dk-sub--ok' : ''}`} data-card-method={p.id}>
       <div>
-        {/* ⚠️ 05 v1.0.47 QA-4 (F40): each row names its machine */}
-        <b data-machine="">{name}</b> · {dt('close.card_pos')} <Money m={pos} />
-        <span className="muted dk-u3-ms24">{dt('close.card_machine')}</span>
+        <b data-machine="">{p.name}</b> · {t('billing.card_check.pos')} <Money m={p.pos} />
+        <span className="muted dk-u3-ms24">{t('billing.card_check.typed')}</span>
         <span className="dk-in is-focus dk-u3-cardin">
           <input
             inputMode="numeric"
             dir="ltr"
             autoComplete="off"
-            aria-label={`${name} · ${dt('close.card_machine')}`}
+            aria-label={`${p.name} · ${t('billing.card_check.typed')}`}
             aria-invalid={refused || undefined}
             value={text}
             onChange={(e) => setText(e.currentTarget.value)}
+            onBlur={() => save(false)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') save(true);
             }}
           />
         </span>
-        {diff === 0 && (
+        <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
+          {t('billing.card_check.save')}
+        </button>
+        {matches && (
           <Chip tone="ok" icon="check">
-            <span data-match="">{t('desk.card.matches')}</span>
+            {t('billing.card_check.match')}
           </Chip>
         )}
         {diff !== null && diff !== 0 && (
@@ -519,9 +455,6 @@ function CardRow({ name, pos, online, onSave }: { name: string; pos: number; onl
             {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
           </Chip>
         )}
-        <button type="button" className="tk-btn tk-btn--primary dk-u3-fix" {...off(typed === null || !online)} onClick={() => save(true)}>
-          {t('desk.card.save')}
-        </button>
         {refused && (
           <span className="dk-u3-msg" role="alert" data-whole-rupees="">
             {t('desk.card.whole_rupees')}
@@ -542,6 +475,7 @@ function CardRow({ name, pos, online, onSave }: { name: string; pos: number; onl
                 setNote(e.currentTarget.value);
                 setWhy(false);
               }}
+              onBlur={() => save(false)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') save(true);
               }}

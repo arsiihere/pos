@@ -53,24 +53,6 @@ function qaShift(over: Partial<DeskShift> = {}) {
 }
 const side = () => $$('.dk-side .dk-kv').map((k) => k.textContent);
 
-describe('[05 v1.0.50 QD-9, R3-9, F10] "Card" in My shift is card-class only; each wallet is its own line; unverified marked', () => {
-  it('C1 opens My shift: "Card Rs 13,973" (QA: "Card Rs 23,491" = card + wallets 9,518); Easypaisa and JazzCash on their own lines', async () => {
-    m.render(<ShiftClose data={qaShift()} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={() => undefined} modes={MODES} />);
-    await flush(8);
-    const rows = side();
-    expect(rows).toContain('CardRs 13,973');
-    expect(rows).not.toContain('CardRs 23,491');
-    expect(rows).toContain('EasypaisaRs 5,000');
-    expect(rows.find((r) => r!.startsWith('JazzCash'))).toBe('JazzCashRs 4,518');
-    expect(rows).toContain('Wallet payments to verify1 to verify · Rs 4,518');
-  });
-
-  it('without a modes list (an older config), the card-kind default mode alone is Card', async () => {
-    m.render(<ShiftClose data={qaShift()} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={() => undefined} />);
-    await flush(8);
-    expect(side()).toContain('CardRs 13,973');
-  });
-});
 
 describe('[05 v1.0.50 R3-Q4, MUST RUN 6] My shift lists the cash taken to the safe', () => {
   it('one drop of Rs 20,000: "Cash to safe · 1 Rs 20,000"', async () => {

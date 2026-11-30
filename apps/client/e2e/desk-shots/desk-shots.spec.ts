@@ -22,15 +22,7 @@ const FRAMES_EN: Frame[] = [
   { name: 'DeskPrintFailed', printer: false, steps: T7(cash('Rs 10,000', { enter: true })) },
   { name: 'DeskPayCard', steps: T7(async (p) => (await key(p, '*'), await keys(p, '48K291'))) },
   { name: 'DeskCardBadCode', steps: T7(async (p) => (await key(p, '*'), await keys(p, '48291'))) },
-  {
-    name: 'DeskCardBusy',
-    steps: async (p) => {
-      await openRow(p, 'T9');
-      await key(p, '*');
-      await openRow(p, 'T11');
-      await key(p, '*');
-    },
-  },
+  // ⚠️ 05 v1.0.50 S1: DeskCardBusy removed — card machines are not a product concept (no busy machine)
   { name: 'DeskBlocked', steps: async (p, s) => (await openRow(p, 'T2'), await cash('Rs 5,000')(p, s)) },
   {
     name: 'DeskTotalChanged',

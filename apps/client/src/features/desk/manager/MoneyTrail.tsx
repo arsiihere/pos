@@ -31,7 +31,7 @@ const FILTERS: Array<[Filter, DeskKey]> = [
   ['diff', 'trail.k.diff'],
   ['drawer', 'trail.k.drawer'],
 ];
-const KIND_KEY: Record<Exclude<TrailKind, 'stray_card' | 'card_release'>, DeskKey> = {
+const KIND_KEY: Record<TrailKind, DeskKey> = {
   discount: 'trail.k.discount',
   free: 'trail.k.free',
   void: 'trail.k.void',
@@ -53,10 +53,8 @@ const FLAG_KEY: Record<MoneyFlagRow['flag'], DeskKey> = {
 };
 const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
 
-/** ⚠️ 05 v1.0.48 QB-10 (R2-13): "Service charge on" / "Service charge off" by the row; QB-1: a stray card charge */
+/** ⚠️ 05 v1.0.48 QB-10 (R2-13): "Service charge on" / "Service charge off" by the row */
 function whatText(r: TrailRow): string {
-  if (r.kind === 'stray_card') return t('desk.trail.stray_card');
-  if (r.kind === 'card_release') return t('audit.action.card_machine_released'); // ⚠️ 05 v1.0.49 QC-3
   if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
   return dt(KIND_KEY[r.kind]);
 }

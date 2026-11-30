@@ -43,8 +43,8 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     opened_at: pkt(12, 45),
     float_minor: 500_000,
     takings: [
-      { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
-      { mode_id: 'card', mode_name: 'Card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
+      { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
+      { mode_id: 'card', mode_name: 'Card', mode_kind: 'card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
     ],
     petty: [{ entry_id: 'P-1', kind: 'out', amount_minor: 40_000, category_name: 'Supplies', paid_to: null, advance_staff_name: null, settled: false }],
     open_advances_minor: 100_000,
@@ -235,7 +235,7 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
             { order_ids: ['O-T12'], identifier: 'T12', due_minor: 189_000, open_minutes: 22, confirmed: true },
             { order_ids: ['O-66'], identifier: '#66', due_minor: 70_000, open_minutes: 6, confirmed: true },
           ],
-      card: [{ machine_id: 'card', name: 'Card machine', pos_total_minor: 4_820_000, machine_total_minor: ready ? 4_820_000 : null, difference_minor: ready ? 0 : null, flagged: false }],
+      card: [{ mode_id: 'card', name: 'Card', pos_total_minor: 4_820_000, typed_total_minor: ready ? 4_820_000 : null, difference_minor: ready ? 0 : null, flagged: false }],
       verify: { count: 0, amount_minor: 0 },
       fiscal_pending: 3,
     };
@@ -286,15 +286,15 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       return ok({ ...check, verify: { count: u.length, amount_minor: u.reduce((a, r) => a + r.amount_minor, 0) } }); // G-5
     },
     async recordCardSettlement(p) {
-      calls.push({ kind: 'RecordCardSettlement', payload: p }); // DB-5 / DB-28
-      const m = check.card.find((c) => c.machine_id === p.machine_id);
-      if (m === undefined) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'machine_id' });
-      const difference_minor = p.machine_total_minor - m.pos_total_minor;
+      calls.push({ kind: 'RecordCardSettlement', payload: p }); // ⚠️ 05 v1.0.50 S1 / DB-28: per card method
+      const m = check.card.find((c) => c.mode_id === p.mode_id);
+      if (m === undefined) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'mode_id' });
+      const difference_minor = p.typed_total_minor - m.pos_total_minor;
       // DB-28: a non-zero difference needs its reason
       if (difference_minor !== 0 && (p.note ?? '').trim() === '') return fail(400, 'VALIDATION_FAILED', { field: 'note' });
-      const row: CardSettlementRow = { ...m, machine_total_minor: p.machine_total_minor, difference_minor, flagged: difference_minor !== 0 };
-      check = { ...check, card: check.card.map((c) => (c.machine_id === p.machine_id ? row : c)) };
-      const r: RecordCardSettlementResult = { business_date: '2026-11-28', machine_id: m.machine_id, pos_total_minor: m.pos_total_minor, machine_total_minor: p.machine_total_minor, difference_minor, flagged: row.flagged };
+      const row: CardSettlementRow = { ...m, typed_total_minor: p.typed_total_minor, difference_minor, flagged: difference_minor !== 0 };
+      check = { ...check, card: check.card.map((c) => (c.mode_id === p.mode_id ? row : c)) };
+      const r: RecordCardSettlementResult = { business_date: '2026-11-28', mode_id: m.mode_id, pos_total_minor: m.pos_total_minor, typed_total_minor: p.typed_total_minor, difference_minor, flagged: row.flagged };
       return ok(r);
     },
     async carryOver(p) {

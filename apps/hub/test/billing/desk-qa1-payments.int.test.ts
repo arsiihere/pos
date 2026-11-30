@@ -9,6 +9,7 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
+import { append } from '../kds/fixtures';
 import { appendOrder, drawerDevice, FX, openSeating, post, sendToKitchen, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
@@ -242,52 +243,75 @@ describe('[05 v1.0.47 QA-12, F17] audit-log entries carry the bill and the devic
   });
 });
 
-// ================================================================================================= QA-10
+// ================================================================================================= QA-10 → S1
 
-describe('[05 v1.0.47 QA-10, F13] the card on the machine lives on the hub', () => {
-  type CardView = { card_on_machine: { device_name: string | null; by_staff_name: string | null; since: number; device_id: string; split_no: number; card_machine_id: string } | null };
-  const billView = (who: Who, bill_id: string) => read<CardView>(who, `/queries/bill?bill_id=${bill_id}`);
-
-  it('[05 v1.0.47 QA-10, F13] "the marker survives a reload": StartCardPayment → CardPaymentStarted; any reader (another desk) sees device, taker, since; AddPayment on that split clears it', async () => {
+// ⚠️ 05 v1.0.50 S1 (replaces QA-10's "the card on the machine lives on the hub": StartCardPayment / CancelCardPayment,
+// the bill view's `card_on_machine`): card machines are not a product concept. The commands are gone; the old events
+// stay readable and replay without effect — except an old stray card charge, which stays a payment in its shift.
+describe('[05 v1.0.50 S1] no card machines on the hub; old card events replay without effect', () => {
+  it('[05 v1.0.50 S1] StartCardPayment, CancelCardPayment and RecordStrayCardCharge are gone (404 COMMAND_NOT_FOUND / unknown route)', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Counter 1');
-    const m = signIn(hub, STAFF.manager);
     const t = fourKarahi();
-    const started = ok(await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { seating_id: t.seating_id }, card_machine_id: 'card' }));
-    const bill_id = started.result!['bill_id'] as string;
-    expect(started.result).toEqual({ bill_id, split_no: 1 });
-    expect(started.events.map((e) => e.event_type)).toEqual(['BillOpened', 'CardPaymentStarted']);
-    expect(started.events[1]!.payload).toEqual({ bill_id, split_no: 1, card_machine_id: 'card', by_staff_id: STAFF.cashier, device_id: a.who.deviceId });
-    // a reload of the same desk, and another reader, read it from the hub
-    const seen = await billView(m, bill_id);
-    expect(seen.card_on_machine).toEqual({ device_name: 'Counter 1', by_staff_name: 'Cashier', since: expect.any(Number), device_id: a.who.deviceId, split_no: 1, card_machine_id: 'card' });
-    // the card payment of that split clears it
-    ok(await pay(a.who, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, reference: 'ABC123' }));
-    expect((await billView(m, bill_id)).card_on_machine).toBeNull();
+    for (const [path, type, payload] of [
+      ['start-card-payment', 'StartCardPayment', { bill_ref: { seating_id: t.seating_id }, card_machine_id: 'card' }],
+      ['cancel-card-payment', 'CancelCardPayment', { bill_ref: { seating_id: t.seating_id } }],
+      ['record-stray-card-charge', 'RecordStrayCardCharge', { bill_ref: { seating_id: t.seating_id }, amount_minor: 1, card_machine_id: 'card', reference: 'ABC123' }],
+    ] as const) {
+      const r = await post(hub, a.who, path, type, payload);
+      expect(r.status, type).toBe(404);
+    }
   });
 
-  it('[05 v1.0.47 QA-10] CancelCardPayment → CardPaymentCleared, the marker gone; again → changed false; an unknown machine → 422; a split that is not open → 409; a CLOSED bill shows none', async () => {
+  it('[05 v1.0.50 S1] old CardPaymentStarted / CardMachineReleased / CardPaymentCleared / StrayCardChargeRecorded / CardSettlementRecorded replay: no card_on_machine anywhere, another device pays, no audit row or alert; the old stray charge stays a card `in` of its shift', async () => {
+    await start();
+    const c1 = await drawer(STAFF.cashier, 'Counter 1');
+    const c2 = await drawer(STAFF.manager, 'Counter 2');
+    const t = fourKarahi();
+    const opened = ok(await pay(c1.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: 100 }));
+    const bill_id = opened.events.find((e) => e.event_type === 'PaymentAdded')!.stream_id;
+    const onBill = (event_type: string, payload: Record<string, unknown>) => ({ stream_type: 'bill' as const, stream_id: bill_id, event_type, payload });
+    append(hub, [
+      onBill('CardPaymentStarted', { bill_id, split_no: 1, card_machine_id: 'card', by_staff_id: STAFF.cashier, device_id: c1.who.deviceId }),
+      onBill('CardMachineReleased', { bill_id, split_no: 1, card_machine_id: 'card', holder_device_id: c1.who.deviceId, holder_staff_id: STAFF.cashier, since: hub.clock.branchNow(), by_staff_id: STAFF.manager }),
+      onBill('CardPaymentStarted', { bill_id, split_no: 1, card_machine_id: 'card', by_staff_id: STAFF.cashier, device_id: c1.who.deviceId }),
+      onBill('StrayCardChargeRecorded', { charge_id: 'CHG_OLD_1', bill_id, mode_id: 'card', amount_minor: 7_700, card_machine_id: 'card', has_reference: true, shift_id: c1.shift_id, by_staff_id: STAFF.cashier, device_id: c1.who.deviceId, alert_id: 'AL_OLD_1' }),
+      { stream_type: 'hub' as const, stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'CardSettlementRecorded', payload: { business_date: hub.deps.state.get().business_day!.business_date, machine_id: 'card', pos_total_minor: 0, machine_total_minor: 0, difference_minor: 0, by_staff_id: STAFF.manager, note_id: null } },
+    ]);
+    const view = await read<Record<string, unknown>>(c2.who, `/queries/bill?bill_id=${bill_id}`);
+
+    expect(view).not.toHaveProperty('card_on_machine');
+    const rows = await read<{ bills: Array<Record<string, unknown>> }>(c2.who, '/queries/open-bills');
+    const row = rows.bills.find((b) => b['bill_id'] === bill_id)!;
+    expect(row).toBeDefined();
+    expect(row).not.toHaveProperty('card_on_machine');
+    // the "card on Counter 1's machine" no longer refuses Counter 2's payment
+    ok(await pay(c2.who, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: 10_000, reference: 'ABC123' }));
+    // audit / alerts: none for the old card-machine events
+    expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action IN ('stray_card_charge', 'card_machine_released')").pluck().get()).toBe(0);
+    expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'stray_card_charge'").pluck().get()).toBe(0);
+    // the machine-keyed settlement is folded nowhere: the card method is still "Not entered"
+    const m = signIn(hub, STAFF.manager);
+    const list = await read<Array<Record<string, unknown>>>(m, '/queries/card-settlement');
+    expect(list.find((r) => r['mode_id'] === 'card')).toMatchObject({ typed_total_minor: null });
+    // an old stray charge stays a payment in its shift (the shift's card line)
+    expect(db().prepare("SELECT in_minor FROM shift_takings WHERE shift_id = ? AND mode_id = 'card'").pluck().get(c1.shift_id)).toBe(7_700);
+  });
+});
+
+// ================================================================================================= QD-4
+
+describe('[05 v1.0.50 QD-4, R3-9 F10] the shift view names each taking\'s kind: "Card" = card methods only, wallets their own line', () => {
+  it('[05 v1.0.50 QD-4, R3-9] a card part and a wallet part on one shift: the takings carry mode_kind card / static_qr (both digital), so the desk never adds the wallet into "Card"', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Counter 1');
     const t = fourKarahi();
-    const bad = await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { seating_id: t.seating_id }, card_machine_id: 'nope' });
-    expect(bad.status).toBe(422);
-    expect(bad.error).toEqual({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'card_machine_id' } });
-    const bill_id = ok(await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { seating_id: t.seating_id }, split_no: 1, card_machine_id: 'card' })).result!['bill_id'] as string;
-    const cancel = ok(await post(hub, a.who, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } }));
-    expect(cancel.result).toEqual({ bill_id, changed: true });
-    expect(cancel.events.map((e) => [e.event_type, e.payload])).toEqual([['CardPaymentCleared', { bill_id, split_no: 1, by_staff_id: STAFF.cashier }]]);
-    expect((await billView(a.who, bill_id)).card_on_machine).toBeNull();
-    const again = ok(await post(hub, a.who, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } }));
-    expect(again.result).toEqual({ bill_id, changed: false });
-    expect(again.events).toEqual([]);
-    expect((await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { bill_id }, split_no: 2, card_machine_id: 'card' })).error).toMatchObject({ code: 'BILL_NOT_OPEN' });
-    // the latest start wins; a CLOSED bill never shows a marker
-    ok(await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { bill_id }, card_machine_id: 'card' }));
-    ok(await pay(a.who, { bill_ref: { bill_id }, mode_id: 'ep', amount_minor: DIGITAL_TOTAL, reference: 'TID10' }));
-    ok(await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { bill_id }, card_machine_id: 'card' }));
-    ok(await post(hub, a.who, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
-    expect((await billView(a.who, bill_id)).card_on_machine).toBeNull();
-    expect((await post(hub, a.who, 'start-card-payment', 'StartCardPayment', { bill_ref: { bill_id }, card_machine_id: 'card' })).error).toMatchObject({ code: 'BILL_NOT_OPEN' });
+    const bill_ref = { seating_id: t.seating_id };
+    ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 300_000, reference: 'ABC123' }));
+    ok(await pay(a.who, { bill_ref, mode_id: 'ep', amount_minor: 100_000, reference: 'TID-QD4-1' }));
+    const view = await read<{ takings: Array<{ mode_id: string; mode_kind: string | null; payment_class: string; in_minor: number | null }> }>(a.who, `/queries/shift?shift_id=${a.shift_id}`);
+    const of = (id: string) => view.takings.find((x) => x.mode_id === id)!;
+    expect([of('card').mode_kind, of('card').payment_class, of('card').in_minor]).toEqual(['card', 'digital', 300_000]);
+    expect([of('ep').mode_kind, of('ep').payment_class, of('ep').in_minor]).toEqual(['static_qr', 'digital', 100_000]);
   });
 });

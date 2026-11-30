@@ -68,7 +68,7 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
     expect($$('.dk-tbl tbody tr')).toHaveLength(2);
   });
 
-  it('[05 v1.0.48 QB-10, R2-13 R2-20; QB-1] "Service charge on" and "Service charge off" each one row (the Service charge filter keeps both); the device column is the row’s device; a stray card charge its own row', async () => {
+  it('[05 v1.0.48 QB-10, R2-13 R2-20; QB-1] "Service charge on" and "Service charge off" each one row (the Service charge filter keeps both); the device column is the row’s device (⚠️ 05 v1.0.50 S1: the stray card charge row removed with the card machines)', async () => {
     const row = (over: Partial<TrailRow>): TrailRow => ({ id: 'X', at: NOW, kind: 'service', bill_id: 'B-12', bill: 'T12', amount_minor: 50_500, reason: '', asked: { name: 'Sana', device: 'Counter 1' }, approved: null, ...over });
     data.moneyTrail = async () => ({
       ok: true,
@@ -76,7 +76,6 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
         row({ id: 'ON2', on: true }),
         row({ id: 'OFF', on: false, reason: 'billing.sc.reason.service_complaint', approved: { name: 'Imran', device: null } }),
         row({ id: 'ON1', on: true }),
-        row({ id: 'ST', kind: 'stray_card', bill: 'Token 8', amount_minor: 168_000 }),
       ],
     });
     await trail();
@@ -84,7 +83,6 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
       ['Service charge on', 'T12', 'Rs 505', '', 'SanaCounter 1', 'no approval needed'],
       ['Service charge off', 'T12', 'Rs 505', 'Service complaint', 'SanaCounter 1', 'Imran'],
       ['Service charge on', 'T12', 'Rs 505', '', 'SanaCounter 1', 'no approval needed'],
-      ['Card charged on a paid bill', 'Token 8', 'Rs 1,680', '', 'SanaCounter 1', 'no approval needed'],
     ]);
     m.click(m.button('Service charge'));
     expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['Service charge on', 'Service charge off', 'Service charge on']);

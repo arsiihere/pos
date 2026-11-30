@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { t, type MessageKey } from '../../../i18n';
-import { fill } from '../../../i18n/en';
+import { t } from '../../../i18n';
 import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
-import { DtText, TText, dt, type DeskKey } from '../i18n';
+import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { DeskIcon } from '../icons.gen';
-import { RELEASE_REASONS, type MachineRow, type ManagerData, type ManagerRequest, type ReleaseReason, type TodayView } from '../data/manager-types';
+import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
 import { dayLabel, LoadFailed, MgrRoot } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
@@ -46,8 +45,6 @@ export interface ManagerHomeProps {
    */
   shared?: boolean;
   answerPath?: string;
-  /** ⚠️ 05 v1.0.49 QC-3: the person may release a card machine (close-shift-for-others) — the Card machines card */
-  release?: boolean;
   /** ⚠️ 05 v1.0.47 QA-29 (F12): live bill frames */
   live?: ReportProps['live'];
 }
@@ -70,19 +67,7 @@ export function ManagerHome(p: ManagerHomeProps) {
   const [nVerify, setNVerify] = useState<number | null>(null);
   const [nTrail, setNTrail] = useState<number | null>(null);
   const trailOn = p.can.trail;
-  // ⚠️ 05 v1.0.49 QC-3: the card machines and the bill each one holds
-  const [machines, setMachines] = useState<MachineRow[] | null>(null);
-  const [releasing, setReleasing] = useState<string | null>(null);
-  // ⚠️ 05 v1.0.50 QD-1 (R3-Q1 1): Release never applies on one tap — the machine whose release waits for its reason
-  const [confirm, setConfirm] = useState<MachineRow | null>(null);
-  const releaseOn = p.release === true && data.cardMachines !== undefined;
-  const loadMachines = useCallback(async () => {
-    if (!releaseOn) return;
-    const r = await data.cardMachines!();
-    if (r.ok) setMachines(r.data);
-  }, [data, releaseOn]);
   const load = useCallback(async () => {
-    void loadMachines();
     // ⚠️ 05 v1.0.47 QA-29 (F19): the Money trail badge = today's trail rows (the trail's own read), not the discounts
     const [x, c, v, tr] = await Promise.all([data.today(), data.dayCheck(), data.toVerify('unverified'), trailOn ? data.moneyTrail() : Promise.resolve(null)]);
     setFailed(!x.ok);
@@ -251,135 +236,12 @@ export function ManagerHome(p: ManagerHomeProps) {
             ))}
         </div>
         {reqs}
-        {releaseOn && machines !== null && machines.length > 0 && (
-          <div className="dk-card" data-machines>
-            <h2>
-              <Ico n="card" />
-              {t('billing.desk.machines')}
-            </h2>
-            {machines.map((x) => (
-              <div key={x.machine_id} className="dk-kv" data-machine={x.machine_id}>
-                <span>
-                  <b>{x.name}</b>
-                  <small>
-                    {' · '}
-                    {x.held === null ? (
-                      t('billing.desk.machines_free')
-                    ) : (
-                      <TText
-                        k="billing.desk.machines_held"
-                        v={{ bill: <Num>{x.held.identifier}</Num>, device: x.held.device_name ?? t('billing.desk.card_on_unnamed'), who: x.held.by_staff_name ?? '—', time: <Tm>{clockText(x.held.since, p.utcOffsetMs)}</Tm> }}
-                      />
-                    )}
-                  </small>
-                </span>
-                {x.held !== null && (
-                  <button
-                    type="button"
-                    className="tk-btn"
-                    {...off(!p.online || releasing !== null)}
-                    onClick={() => {
-                      if (!p.online || releasing !== null || x.held === null || data.releaseCardMachine === undefined) return;
-                      setConfirm(x);
-                    }}
-                  >
-                    <Ico n="undo" />
-                    {t('billing.desk.machines_release')}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
         <span className="grow" />
         {zone}
       </main>
-      {confirm !== null && confirm.held !== null && (
-        <ReleaseDialog
-          machine={confirm}
-          online={p.online}
-          utcOffsetMs={p.utcOffsetMs}
-          onCancel={() => setConfirm(null)}
-          onConfirm={async (why) => {
-            const held = confirm.held;
-            if (held === null || data.releaseCardMachine === undefined) return;
-            setReleasing(confirm.machine_id);
-            await data.releaseCardMachine(held.bill_ref, why);
-            setReleasing(null);
-            setConfirm(null);
-            await loadMachines();
-          }}
-        />
-      )}
     </MgrRoot>
   );
 }
 
 /** the reason keys a request may carry (desk discount reasons) */
 const REASON_TEXT: Record<string, true> = { 'disc.r.regular': true, 'disc.r.staff': true, 'disc.r.owner': true, 'disc.r.complaint': true, 'disc.r.round': true, 'disc.r.other': true };
-
-/**
- * ⚠️ 05 v1.0.50 QD-1 (R3-1 BLOCKER, R3-Q1 1): "Release {machine}?" — which bill, on which device, by whom; why
- * (the counter is dead · the customer left · wrong machine · other + note, one required) — then CancelCardPayment
- * { bill_ref, reason_code, note? } (contract 1). Cancel sends nothing.
- */
-function ReleaseDialog(p: { machine: MachineRow; online: boolean; utcOffsetMs: number; onCancel: () => void; onConfirm: (why: { reason_code: ReleaseReason; note?: string }) => Promise<void> }) {
-  const [reason, setReason] = useState<ReleaseReason | null>(null);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const h = p.machine.held;
-  const needNote = reason === 'other' && note.trim() === '';
-  const can = reason !== null && !needNote && !busy && p.online;
-  return (
-    <>
-      <div className="tk-scrim" onClick={p.onCancel} />
-      <div className="tk-dlg dk-u3-dlg680" role="dialog" aria-modal="true" data-release="">
-        <h2>{fill(t('desk.release.title'), { machine: p.machine.name })}</h2>
-        {h !== null && (
-          <p>
-            <TText
-              k="billing.desk.machines_held"
-              v={{ bill: <Num>{h.identifier}</Num>, device: h.device_name ?? t('billing.desk.card_on_unnamed'), who: h.by_staff_name ?? '—', time: <Tm>{clockText(h.since, p.utcOffsetMs)}</Tm> }}
-            />
-          </p>
-        )}
-        <p>{t('desk.release.what')}</p>
-        <b>{t('desk.release.why')}</b>
-        <div className="dk-reasons dk-reasons--2">
-          {RELEASE_REASONS.map((r) => (
-            <button key={r} type="button" className={r === reason ? 'is-sel' : ''} aria-pressed={r === reason} onClick={() => setReason(r)}>
-              {t(`desk.release.r.${r}` as MessageKey)}
-            </button>
-          ))}
-        </div>
-        {reason === 'other' && (
-          <div className="dk-fld">
-            <label htmlFor="dk-release-note">{t('billing.sheet.note')}</label>
-            <div className="dk-in">
-              <input id="dk-release-note" className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-            </div>
-          </div>
-        )}
-        <div className="tk-dlg__acts">
-          <button type="button" className="tk-btn tk-btn--lg" onClick={p.onCancel}>
-            {dt('common.cancel')}
-          </button>
-          <button
-            type="button"
-            className="tk-btn tk-btn--lg tk-btn--danger"
-            {...off(!can)}
-            onClick={() => {
-              if (!can || reason === null) return;
-              setBusy(true);
-              const n = note.trim();
-              void p.onConfirm(reason === 'other' ? { reason_code: reason, note: n } : { reason_code: reason }).finally(() => setBusy(false));
-            }}
-          >
-            <Ico n="undo" />
-            {needNote ? t('billing.sheet.write_why') : t('billing.desk.machines_release')}
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}

@@ -109,7 +109,8 @@ const openRow = (over: Partial<OpenBillRow>): OpenBillRow => ({
   block_reasons: [],
   ...over,
 });
-const CARD: CardSettlementRow[] = [{ machine_id: 'card', name: 'Card machine', pos_total_minor: 4_820_000, machine_total_minor: null, difference_minor: null, flagged: false }];
+// ⚠️ 05 v1.0.50 S1: one row per card METHOD
+const CARD: CardSettlementRow[] = [{ mode_id: 'card', name: 'Card', pos_total_minor: 4_820_000, typed_total_minor: null, difference_minor: null, flagged: false }];
 const VER: ToVerifyRow = {
   payment_id: 'P-1',
   bill_id: 'B-1',
@@ -269,28 +270,7 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     ]);
   });
 
-  it('[05 v1.0.50 QD-9, R3-9] Today so far: a wallet’s unverified entries are its to_verify_minor; Card stays card-kind only', async () => {
-    const payments_by_mode = [
-      { mode_name: 'Card', in_minor: 1_397_300, out_minor: 0, change_minor: 0 },
-      { mode_name: 'JazzCash', in_minor: 451_800, out_minor: 0, change_minor: 0 },
-    ];
-    const unverified = { count: 1, amount_minor: 451_800, entries: [{ payment_id: 'P-1', mode_name: 'JazzCash', amount_minor: 451_800, taken_by_staff_id: 'S-ALI', state: 'unverified' as const }] };
-    const r = await liveManager({ transport: transport({ '/queries/x-report': X({ payments_by_mode, unverified }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes: () => [{ name: 'Card', kind: 'card' }, { name: 'JazzCash', kind: 'static_qr' }] }).today();
-    expect(r.ok && r.data.card_minor).toBe(1_397_300);
-    expect(r.ok && r.data.by_mode.map((x) => [x.mode_name, x.kind, x.to_verify_minor])).toEqual([
-      ['Card', 'card', undefined],
-      ['JazzCash', 'other', 451_800],
-    ]);
-  });
 
-  it('[05 v1.0.50 QD-8, R3-8] the day-check read’s refunds_open become the checklist’s open customer refunds (absent → no row)', async () => {
-    const x = X({ unverified: { count: 0, amount_minor: 0, entries: [] } });
-    const withRefunds = { ...x, refunds_open: [{ alert_id: 'AL-T7', identifier: 'T7', amount_minor: 580_700, raised_at: 300 }] };
-    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': withRefunds })).t, modes }).dayCheck();
-    expect(r.ok && r.data.refunds).toEqual([{ alert_id: 'AL-T7', identifier: 'T7', amount_minor: 580_700, raised_at: 300 }]);
-    const older = await liveManager({ transport: transport(reads({ '/queries/x-report': x })).t, modes }).dayCheck();
-    expect(older.ok && 'refunds' in older.data).toBe(false);
-  });
 
   it('[05 v1.0.47 QA-13, F42] every invoice not_required (none sent / waiting / refused): fiscal_not_needed', async () => {
     const fiscal = { pending: 0, acked: 0, rejected: 0, not_required: 12 };
@@ -311,22 +291,22 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
 
   it('card-settlement unreadable: the X block stands in; open bills unreadable: no unbilled rows; the X failing fails the check', async () => {
     const fail = { ok: false, error: { kind: 'network' } };
-    const xCard = [{ ...CARD[0]!, machine_total_minor: 4_820_000, difference_minor: 0 }];
-    const a = await liveManager({ transport: transport(reads({ '/queries/x-report': X({ card_settlement: xCard, unverified: { count: 0, amount_minor: 0, entries: [] } }), '/queries/card-settlement': fail, '/queries/open-bills': fail })).t, modes }).dayCheck();
+    const xCard = [{ ...CARD[0]!, typed_total_minor: 4_820_000, difference_minor: 0 }];
+    const a = await liveManager({ transport: transport(reads({ '/queries/x-report': X({ card_methods: xCard, unverified: { count: 0, amount_minor: 0, entries: [] } }), '/queries/card-settlement': fail, '/queries/open-bills': fail })).t, modes }).dayCheck();
     expect(a.ok && [a.data.card, a.data.unbilled]).toEqual([xCard, []]);
     const b = await liveManager({ transport: transport(reads({ '/queries/x-report': fail })).t, modes }).dayCheck();
     expect(b).toEqual(fail);
   });
 
-  it('[DB-5 / DB-28] RecordCardSettlement with its note; the 400 { field: note } passes through', async () => {
+  it('[05 v1.0.50 S1; DB-28] RecordCardSettlement per card method with its note; the 400 { field: note } passes through', async () => {
     const refused = { ok: false as const, error: { kind: 'api' as const, status: 400, code: 'VALIDATION_FAILED', details: { field: 'note' } } };
     const { t, command } = transport({}, { RecordCardSettlement: refused });
     const m = liveManager({ transport: t, modes });
-    expect(await m.recordCardSettlement({ machine_id: 'card', machine_total_minor: 4_760_000 })).toEqual(refused);
-    await m.recordCardSettlement({ machine_id: 'card', machine_total_minor: 4_760_000, note: 'tip on card' });
+    expect(await m.recordCardSettlement({ mode_id: 'card', typed_total_minor: 4_760_000 })).toEqual(refused);
+    await m.recordCardSettlement({ mode_id: 'card', typed_total_minor: 4_760_000, note: 'tip on card' });
     expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([
-      ['RecordCardSettlement', { machine_id: 'card', machine_total_minor: 4_760_000 }],
-      ['RecordCardSettlement', { machine_id: 'card', machine_total_minor: 4_760_000, note: 'tip on card' }],
+      ['RecordCardSettlement', { mode_id: 'card', typed_total_minor: 4_760_000 }],
+      ['RecordCardSettlement', { mode_id: 'card', typed_total_minor: 4_760_000, note: 'tip on card' }],
     ]);
   });
 });
@@ -645,57 +625,44 @@ describe('[05 v1.0.48 QB-10, R2-13 R2-20] Money trail: one row per service-charg
     expect(rows.map((x) => [x.bill, x.asked, x.approved])).toEqual([['Family 2', { name: 'Sana', device: 'Counter 1' }, { name: 'Imran', device: null }]]);
   });
 
-  it('[QB-1, R2-Q1] a card charged on a paid bill (stray_card_charge) is a trail row of its own kind, asked for with the money actions', async () => {
-    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () =>
-      ok({ entries: [entry({ event_id: 'ST', action: 'stray_card_charge', amount_minor: 168_000, bill_identifier: 'Token 8', detail_json: '{"card_machine_id":"M1"}' })], next_cursor: null }),
-    );
+  // ⚠️ 05 v1.0.50 S1 (replaces QB-1's stray_card trail row and QC-3's card_release row): neither action exists any more
+  it('[05 v1.0.50 S1] the Money trail asks for no stray_card_charge and no card_machine_released (card machines removed)', async () => {
+    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () => ok({ entries: [], next_cursor: null }));
     const trail: TrailSource = { log, allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
-    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
-    expect(log.mock.calls[0]![0].actions).toContain('stray_card_charge');
-    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.bill, x.amount_minor])).toEqual([['ST', 'stray_card', 'Token 8', 168_000]]);
-  });
-
-  it('[05 v1.0.49 QC-3] a card machine released from Manager tools (card_machine_released) is a trail row naming who released it, on which device', async () => {
-    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () =>
-      ok({ entries: [entry({ event_id: 'RL', action: 'card_machine_released', actor_name: 'Imran', device_name: 'Manager tools kiosk', bill_identifier: 'T7', amount_minor: null, detail_json: '{"card_machine_id":"m-c2"}' })], next_cursor: null }),
-    );
-    const trail: TrailSource = { log, allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
-    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
-    expect(log.mock.calls[0]![0].actions).toContain('card_machine_released');
-    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.bill, x.asked])).toEqual([['RL', 'card_release', 'T7', { name: 'Imran', device: 'Manager tools kiosk' }]]);
+    await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(log.mock.calls[0]![0].actions).not.toContain('stray_card_charge');
+    expect(log.mock.calls[0]![0].actions).not.toContain('card_machine_released');
   });
 });
 
-describe('[05 v1.0.49 QC-3] Card machines: each active machine with the bill it holds (open-bills locks)', () => {
-  it('two reads (payment-modes, open-bills); a lock maps to its machine by card_machine_id; release = CancelCardPayment { bill_ref, reason_code, note? } (05 v1.0.50 QD-1)', async () => {
-    const lock = { device_id: 'D2', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000, card_machine_id: 'm-c2' } as OpenBillRow['card_on_machine'];
-    const { t, query, command } = transport({
-      '/queries/payment-modes': { modes: [], card_machines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }, { machine_id: 'm-c2', name: 'Counter 2 machine' }] },
-      '/queries/open-bills': { bills: [openRow({ bill_id: 'B-T7', identifier: 'T7', card_on_machine: lock }), openRow({ bill_id: 'B-T3', identifier: 'T3', card_on_machine: null })], as_of_seq: 1 },
-    });
-    const m = liveManager({ transport: t, modes });
-    const r = await m.cardMachines!();
-    expect(query).toHaveBeenCalledTimes(2);
-    expect(r.ok && r.data).toEqual([
-      { machine_id: 'm-c1', name: 'Counter 1 machine', held: null },
-      { machine_id: 'm-c2', name: 'Counter 2 machine', held: { bill_ref: { bill_id: 'B-T7' }, identifier: 'T7', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000 } },
-    ]);
-    // ⚠️ 05 v1.0.50 QD-1 (contract 1): the release carries the manager's reason (+ the note for `other`)
-    await m.releaseCardMachine!({ bill_id: 'B-T7' }, { reason_code: 'counter_dead' });
-    await m.releaseCardMachine!({ bill_id: 'B-T7' }, { reason_code: 'other', note: 'reader froze' });
-    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([
-      ['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' }, reason_code: 'counter_dead' }],
-      ['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' }, reason_code: 'other', note: 'reader froze' }],
-    ]);
+// ⚠️ 05 v1.0.50 S1: QC-3's "Card machines: each active machine with the bill it holds" (cardMachines / Release) is removed.
+describe('[05 v1.0.50 S1] Manager tools has no card-machine reads', () => {
+  it('[05 v1.0.50 S1] liveManager offers no cardMachines and no releaseCardMachine', () => {
+    const m = liveManager({ transport: transport({}).t, modes }) as unknown as Record<string, unknown>;
+    expect(m['cardMachines']).toBeUndefined();
+    expect(m['releaseCardMachine']).toBeUndefined();
   });
+});
 
-  it('one machine and a lock without its machine id (an older hub): the lock is that machine’s', async () => {
-    const lock = { device_id: 'D2', device_name: 'Counter 2', by_staff_name: null, since: 5_000 } as OpenBillRow['card_on_machine'];
-    const { t } = transport({
-      '/queries/payment-modes': { modes: [], card_machines: [{ machine_id: 'card', name: 'Card machine' }] },
-      '/queries/open-bills': { bills: [openRow({ seating_id: 'S7', identifier: 'T7', card_on_machine: lock })], as_of_seq: 1 },
+// ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): QA's figures — card 13,973, wallets 9,518 (Rs 2,400 of it still to verify)
+describe('[05 v1.0.50 QD-4, R3-9 F10] Today so far: "Card" = card methods only; wallets their own line, unverified marked', () => {
+  it('[05 v1.0.50 QD-4, R3-9] card 13,973 (never 23,491 with the wallets); Easypaisa 9,518 its own line with "Rs 2,400 to verify (1)"', async () => {
+    const x = X({
+      payments_by_mode: [
+        { mode_name: 'Cash', in_minor: 800_000, out_minor: 0, change_minor: 0 },
+        { mode_name: 'Card', in_minor: 1_397_300, out_minor: 0, change_minor: 0 },
+        { mode_name: 'Easypaisa', in_minor: 951_800, out_minor: 0, change_minor: 0 },
+      ],
+      unverified: { count: 1, amount_minor: 240_000, entries: [{ payment_id: 'P9', mode_name: 'Easypaisa', amount_minor: 240_000, taken_by_staff_id: 'S-ALI', state: 'unverified' }] },
     });
-    const r = await liveManager({ transport: t, modes }).cardMachines!();
-    expect(r.ok && r.data[0]!.held?.bill_ref).toEqual({ seating_id: 'S7' });
+    const withWallet = () => [...modes(), { name: 'Easypaisa', kind: 'static_qr' }];
+    const r = await liveManager({ transport: transport({ '/queries/x-report': x, '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes: withWallet }).today();
+    if (!r.ok) throw new Error('read');
+    expect(r.data.card_minor).toBe(1_397_300);
+    expect(r.data.by_mode.map((m) => [m.mode_name, m.kind, m.net_minor, m.to_verify ?? null])).toEqual([
+      ['Cash', 'cash', 800_000, null],
+      ['Card', 'card', 1_397_300, null],
+      ['Easypaisa', 'wallet', 951_800, { count: 1, amount_minor: 240_000 }],
+    ]);
   });
 });

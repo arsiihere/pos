@@ -1321,8 +1321,6 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         // ⚠️ 05 v1.0.47 QA-28 (F25): "approve on your own phone — this kiosk is shared" only on a shared (everyone) device
         shared={deviceView?.access === 'everyone'}
         answerPath={phone ? '/approve' : '/requests'}
-        // ⚠️ 05 v1.0.49 QC-3: Card machines → Release (the hub's release: close-shift-for-others)
-        release={allowed.has('close-shift-for-others')}
       />
     );
   } else if (path === '/audit' && showAudit) {
@@ -1347,11 +1345,6 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         // ⚠️ 05 v1.0.50 QD-13 (R3-25): the header follows the day's state on every Manager tools screen
         dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
         exits={{ closeShift: allowed.has('close-shift-for-others'), ownShift: showShift, bill: showBills, requests: showRequests, reports: showReports }}
-        // ⚠️ 05 v1.0.50 QD-8 (R3-Q1 6): "Mark refunded" = the 01d AnswerRequest accept on the refund request (recorded with who)
-        answer={async (alert_id) => {
-          const r = await sender.answer({ alert_id, decision: 'accept', method: 'session' });
-          return r.ok ? null : r.message;
-        }}
       />
     );
   } else if (path === '/reports' && showReports) {

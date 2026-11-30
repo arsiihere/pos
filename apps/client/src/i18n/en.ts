@@ -3169,9 +3169,7 @@ export const en = {
   'audit.action.payment_added': 'Payment added',
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
-  'audit.action.stray_card_charge': 'Card charged on a paid bill', // ⚠️ 05 v1.0.48 QB-1
   'audit.action.unsent_packed': 'Paid before the kitchen got it · pack', // ⚠️ 05 v1.0.48 QB-13
-  'audit.action.card_machine_released': 'Card machine released', // ⚠️ 05 v1.0.49 QC-3
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_reopened': 'Bill reopened',
@@ -3670,9 +3668,6 @@ export const en = {
   'alert.return_items.card': 'Return · {identifier} · give back {amount} · {reason}',
   'alert.return_items.lock': '{table} · Return items · {requester}',
   // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a bill already paid — the managers refund it
-  'alert.stray_card_charge.name': 'Card charged on a paid bill',
-  'alert.stray_card_charge.card': 'Card charged on a paid bill: refund {amount} · {identifier}',
-  'alert.stray_card_charge.lock': '{table} · Card charged on a paid bill · {requester}',
   'alert.close_without_buyer_id.card': 'Close without buyer details · {identifier} · {amount}',
   'alert.close_without_buyer_id.lock': '{table} · No buyer details · {requester}',
   'alert.fiscal_outbox_stuck.name': 'Fiscal records stuck',
@@ -4746,11 +4741,6 @@ export const en = {
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
   'billing.desk.take_wallets': 'Wallets · my shift',
   'billing.desk.take_to_verify': '{amount} to verify ({n})',
-  'billing.desk.card_charged_q': 'Was the card charged?',
-  'billing.desk.card_charged_p': '{name} put this bill on the card machine at {time}. Look at the machine or the slip before you do anything else.',
-  'billing.desk.card_charged_p_anon': 'This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else.',
-  'billing.desk.card_charged_yes': 'Yes, it was charged',
-  'billing.desk.card_charged_no': 'No, not charged',
   'billing.desk.mixed_first': 'First, this part by',
   'billing.desk.mixed_amount': 'Amount of this part',
   'billing.desk.mixed_of': 'of {amount} by {method}',
@@ -4770,18 +4760,10 @@ export const en = {
   'billing.desk.r_miscounted': 'I may have miscounted',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
-  'billing.desk.card_on_row': 'On {device}’s card machine',
   'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
   'billing.desk.left_or': 'or',
   'billing.desk.left_cash': 'cash',
   'billing.desk.left_card': 'card',
-  'billing.desk.machines': 'Card machines', // ⚠️ 05 v1.0.49 QC-3: Manager tools
-  'billing.desk.machines_free': 'Free',
-  'billing.desk.machines_held': '{bill} · {device} · {who} · since {time}',
-  'billing.desk.machines_release': 'Release',
-  'billing.desk.card_on_unnamed': 'another counter', // ⚠️ 05 v1.0.48 QB-1: the holding device has no name
-  'billing.desk.card_on_other': 'This bill is on {device}’s card machine since {time}',
-  'billing.desk.stray_recorded': 'Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it.',
   'billing.desk.credit_issued_give': 'Credit note issued · give back',
   'billing.desk.refund_cash': 'Cash {amount}',
   'billing.desk.refund_mode': '{mode} refund {amount}',
@@ -4816,8 +4798,6 @@ export const en = {
   'errors.PAYMENT_NOT_VERIFIABLE.removed': 'This payment was removed',
   'errors.PAYMENT_NOT_VERIFIABLE.not_to_verify': 'Only QR / wallet payments are checked here',
   'errors.PERMISSION_DENIED.own_payment': 'Someone else must check your own payment',
-  'billing.pay.card_machine_pick': 'Pick the card machine',
-  'billing.pay.card_machine_unknown': 'This card machine is not set up',
   'billing.pay.qr_wallet': 'QR / wallet',
   'billing.wallet.easypaisa': 'Easypaisa',
   'billing.wallet.jazzcash': 'JazzCash',
@@ -4827,13 +4807,12 @@ export const en = {
   'billing.verify.flagged': 'Flagged',
   'billing.verify.verified': 'Verified',
   'billing.verify.count': '{count} not checked · {amount}',
-  'billing.card_settlement.title': 'Card machine total',
+  'billing.card_settlement.title': 'Card total', // ⚠️ 05 v1.0.50 S1: per card method
   'billing.card_settlement.not_entered': 'Not entered',
   'billing.card_settlement.difference': 'Card difference',
   'cd.pay_qr': 'Scan to pay',
   'audit.action.payment_verified': 'QR payment checked',
-  'audit.action.card_settlement_recorded': 'Card machine total entered',
-  'billing.card_rule': 'Code: 6 letters or digits',
+  'audit.action.card_settlement_recorded': 'Card total entered', // ⚠️ 05 v1.0.50 S1
   'billing.qr_mode_name': 'QR / wallet method',
   'billing.qr_wallet': 'App',
   'billing.qr_on': '{name} on',
@@ -4843,15 +4822,10 @@ export const en = {
   'billing.qr_none': 'No QR image yet',
   'billing.qr_upload': 'Upload the QR image of {name}',
   'billing.qr_remove': 'Remove QR image',
-  'billing.card_machines': 'Card machines',
-  'billing.card_machines_help': 'The counter card machines. None listed = one "Card machine".',
-  'billing.card_machine_name': 'Machine name',
-  'billing.card_machine_add': 'Add card machine',
   'billing.field.qr_modes': 'QR / wallet methods',
-  'billing.field.machines': 'Card machines',
   // ⚠️ 05 v1.0.41 DB-28 (round 2): the card settlement blocks the day close; a difference needs a note; "Not received"
-  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing': '{count} card machines have no total entered — enter them first',
-  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one': '1 card machine has no total entered — enter it first',
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing': '{count} card methods have no total entered — enter them first', // ⚠️ 05 v1.0.50 S1
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one': '1 card method has no total entered — enter it first', // ⚠️ 05 v1.0.50 S1
   'billing.card_settlement.note_required': 'Write why the card total is different',
   'billing.report.credit_reason.payment_not_received': 'Payment not received',
   // ---- end lane A1 ----
@@ -4860,7 +4834,6 @@ export const en = {
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): the new error code needs its text (the error coverage test)
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'This reference was already used today — check it',
   // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the new error code needs its text (the error coverage test)
-  'errors.CARD_ON_MACHINE': 'This bill is on another counter\'s card machine',
   'billing.precheck.void_pending': 'Void waiting for approval',
   'billing.precheck.unsent_items': 'Not sent to the kitchen yet', // ⚠️ 05 v1.0.48 QB-13
   'billing.precheck.weight_pending': 'Weight needed',
@@ -4885,30 +4858,36 @@ export const en = {
   'alerts.amount_over': 'Over {amount}',
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
-  'desk.trail.stray_card': 'Card charged on a paid bill', // QB-1 (R2-Q1): `stray_card_charge` in the money trail
   'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
   'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
   // ---- end 05 v1.0.48 QA2 client manager ----
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 QA3 manager lane (phone, Manager tools, My shift; draft Urdu: docs/plans/05-urdu-todo.md) ----
-  'desk.release.title': 'Release {machine}?', // QD-1 (R3-Q1 1): the confirm before a release
-  'desk.release.what': 'That counter’s card screen closes and it can no longer charge this card.',
-  'desk.release.why': 'Why?',
-  'desk.release.r.counter_dead': 'The counter is dead',
-  'desk.release.r.customer_left': 'The customer left',
-  'desk.release.r.wrong_machine': 'Wrong machine picked',
-  'desk.release.r.other': 'Other',
-  'desk.close.refunds': 'Customer refunds', // QD-8 (R3-8): day-close checklist, open stray card charges
-  'desk.close.refunds_bad': '{n} card charges on paid bills to refund',
-  'desk.close.refunds_ok': 'None open',
-  'desk.close.refund': 'Refund',
-  'desk.close.mark_refunded': 'Mark refunded',
   'desk.card.save': 'Save', // QD-10 (R3-10): card settlement row
-  'desk.card.matches': 'Matches',
-  'desk.today.to_verify': '{amount} to verify', // QD-9 (R3-9): Today so far, a wallet's unverified money
   'desk.trail.advance_to': 'To {name}', // QD-13 (R3-21): Money trail, an advance's recipient
   'alerts.counted_expected': 'Counted {counted} · Should be {expected}', // QD-13 (R3-20): the cash difference card
   // ---- end 05 v1.0.50 QA3 manager lane ----
+  // ---- 05 v1.0.50 S1 (card machines are not a product concept: card methods, the day-close card check) + QD-4 ----
+  'billing.card_method.pick': 'Which card?',
+  'billing.card_method.code_bad': 'This code does not match the {name} rule',
+  'billing.card_methods': 'Card methods',
+  'billing.card_methods_help': 'One per bank you take cards with ("Card · HBL", "Card · Meezan"). Each has its own approval-code rule and tax rate.',
+  'billing.card_method_name': 'Card method',
+  'billing.card_method_new': 'Card',
+  'billing.card_method_pattern': 'Approval-code rule',
+  'billing.card_method_pattern_help': 'Blank = 6 letters or digits',
+  'billing.card_method_add': 'Add card method',
+  'billing.card_check_setting': 'Check card totals at day close',
+  'billing.card_check_setting_help': 'Before the day closes, the manager types each card method’s total from the bank slip.',
+  'billing.card_check.title': 'Card totals',
+  'billing.card_check.bad': 'Type the total of each card method',
+  'billing.card_check.ok': 'All card totals entered',
+  'billing.card_check.pos': 'POS total',
+  'billing.card_check.typed': 'Slip total',
+  'billing.card_check.save': 'Save',
+  'billing.card_check.match': 'Matches',
+  'billing.shift.wallets': 'Wallets', // QD-4 (R3-9, F10): wallets are their own line, never in "Card"
+  // ---- end 05 v1.0.50 S1 ----
 } as const;
 
 export type MessageKey = keyof typeof en;

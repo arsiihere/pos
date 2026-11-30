@@ -148,11 +148,6 @@ export function billingErrorKey(
   if (code === 'BILL_NOT_OPEN' && closerOf(details) !== null) return 'errors.BILL_NOT_OPEN_paid_by';
   // ⚠️ 05 v1.0.41 DB-3: the card default pattern reads the card code rule; an owner's own pattern the general text
   if (code === 'PAYMENT_REFERENCE_INVALID') return details['pattern'] === CARD_CODE_PATTERN ? 'errors.PAYMENT_REFERENCE_INVALID_card' : 'errors.PAYMENT_REFERENCE_INVALID';
-  // ⚠️ 05 v1.0.41 DB-5: AddPayment's card machine (`VALIDATION_FAILED` / `CONFIG_REFERENCE_INVALID { field }`)
-  if (details['field'] === 'card_machine_id' || details['field'] === 'machine_id') {
-    if (code === 'VALIDATION_FAILED') return 'billing.pay.card_machine_pick';
-    if (code === 'CONFIG_REFERENCE_INVALID') return 'billing.pay.card_machine_unknown';
-  }
   // ⚠️ 05 v1.0.41 DB-28: RecordCardSettlement with a difference and no note (`VALIDATION_FAILED { field: 'note' }`)
   if (code === 'VALIDATION_FAILED' && details['field'] === 'note') return 'billing.card_settlement.note_required';
   if (code === 'BILL_HAS_PAYMENTS' && !Array.isArray(details['split_nos'])) return 'errors.BILL_HAS_PAYMENTS_tables';
@@ -192,8 +187,6 @@ export const BILLING_KEYS_05_41_A1 = [
   'errors.PAYMENT_NOT_VERIFIABLE.removed',
   'errors.PAYMENT_NOT_VERIFIABLE.not_to_verify',
   'errors.PERMISSION_DENIED.own_payment',
-  'billing.pay.card_machine_pick',
-  'billing.pay.card_machine_unknown',
   'billing.pay.qr_wallet',
   'billing.wallet.easypaisa',
   'billing.wallet.jazzcash',

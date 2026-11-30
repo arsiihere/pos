@@ -29,9 +29,6 @@ import { registerLineGuard } from '../orders/line-guard.js'; // task 24
 import { registerMergeGuard } from '../tables/merge-guard.js'; // task 24
 // task 14 (§6.8, §3.14): RemoveServiceCharge / ApplyServiceCharge; the module load registers the remove_service_charge apply
 import { registerServiceCharge } from './commands/service-charge.js';
-// ⚠️ 05 v1.0.47 QA-10: StartCardPayment / CancelCardPayment (the card on the machine lives on the hub)
-import { registerCardOnMachine } from './commands/card-on-machine.js';
-import { registerStrayCardCharge } from './commands/stray-card-charge.js';
 // task 20 (§6.14, §3.14): RemoveComp; the module load registers the remove_comp apply
 import { registerRemoveComp } from './commands/remove-comp.js';
 // task 18 (§6.11, §3.14): WaiveBuyerId; the module load registers the close_without_buyer_id apply
@@ -98,8 +95,6 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerSetSplits(app);
   // task 14 (§6.8)
   registerServiceCharge(app);
-  registerCardOnMachine(app); // ⚠️ 05 v1.0.47 QA-10
-  registerStrayCardCharge(app); // ⚠️ 05 v1.0.48 QB-1
   // task 11 (§6.3, §6.4): PrintCheckBill; the live-only print folds' log and hub config (branch name on the slip)
   registerPrintCheckBill(app);
   // task 11a (§6.3a, OR-5; 02b-TK CB-2): PrintCartCheckBill
@@ -182,6 +177,7 @@ export const BILL_STREAM: readonly string[] = [
   'ChargeApplied',
   'ChargeRemoved',
   'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
+  // ⚠️ 05 v1.0.50 S1: the four card-machine events below stay readable (R29, an audience kept) and are written by nothing
   'CardPaymentStarted', // ⚠️ 05 v1.0.47 QA-10
   'CardPaymentCleared', // ⚠️ 05 v1.0.47 QA-10
   'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
@@ -224,13 +220,13 @@ export const SHIFT_STREAM: readonly string[] = [
 ];
 
 /** §6.29: 05's `hub`-stream events (⚠️ v1.0.35 R3-M-7: CartCheckBillPrinted v1). */
-const FIVE_HUB_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded'];
+const FIVE_HUB_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded', 'CardMethodSettlementRecorded'];  // ⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded (CardSettlementRecorded stays readable)
 
 /** §6.29: every event 05 owns — the `bill` and `shift` streams and 05's three `hub` events. */
 export const FIVE_EVENT_TYPES: readonly string[] = [...BILL_STREAM, ...SHIFT_STREAM, ...FIVE_HUB_EVENTS];
 
 // ⚠️ 05 v1.0.41 DB-5: CardSettlementRecorded reaches the report readers (view-reports / close-business-day) as the Z does
-const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'CardSettlementRecorded'];
+const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'CardSettlementRecorded', 'CardMethodSettlementRecorded']; // ⚠️ 05 v1.0.50 S1: + per card method
 
 /**
  * 05 events with no audit action of their own (the two exceptions of the wiring check):
@@ -239,8 +235,10 @@ const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 
  *   `fiscal_rejected`); integrator-accepted reading, task 33;
  * - ⚠️ 05 v1.0.47 QA-10: `CardPaymentStarted` / `CardPaymentCleared` — a marker that a card is on a machine, not a money
  *   act (the payment that follows is `payment_added`).
+ * - ⚠️ 05 v1.0.50 S1: `StrayCardChargeRecorded` / `CardMachineReleased` — card machines removed: old events stay readable,
+ *   their `stray_card_charge` / `card_machine_released` audit actions are gone (the shift still counts an old stray charge).
  */
-export const NO_AUDIT_ACTION: ReadonlySet<string> = new Set(['DiscountFrozen', 'FiscalNumberAssigned', 'CardPaymentStarted', 'CardPaymentCleared']);
+export const NO_AUDIT_ACTION: ReadonlySet<string> = new Set(['DiscountFrozen', 'FiscalNumberAssigned', 'CardPaymentStarted', 'CardPaymentCleared', 'StrayCardChargeRecorded', 'CardMachineReleased']);
 
 const audienced = new Set<string>();
 /** The 05 event types registerBilling has given a WS audience (through ws/audience.ts registerEventAudience). */

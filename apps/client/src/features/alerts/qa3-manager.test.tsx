@@ -76,12 +76,6 @@ describe('[05 v1.0.50 QD-13, R3-20] every request card names its bill and its ty
     expect(c.title).toBe('Void request');
   });
 
-  it('a card charged on a paid takeaway bill, from Zain: bill + type, never "— · Card charged on a paid bill · Zain"', () => {
-    const c = show(card('stray_card_charge', { table_code: '—', requester: 'Zain', details: { identifier: 'Token 6', amount: 108_200 } }));
-    expect(`${c.chip ?? ''} ${c.title}`).toContain('Token 6');
-    expect(c.title).toContain('Card charged on a paid bill');
-    expect(m!.container.textContent).not.toContain('—');
-  });
 
   it('a parking return on LEB 118: the card says what it is ("Return items"), not only "LEB 118"', () => {
     const c = show(card('return_items', { table_code: 'LEB 118', details: { identifier: 'LEB 118', amount: 17_400, reason: 'cold' } }));

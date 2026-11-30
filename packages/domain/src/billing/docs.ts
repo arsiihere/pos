@@ -774,8 +774,23 @@ export interface ReportDocInput {
    * flagged), listed; absent on a Z issued before v1.0.41.
    */
   unverified?: ReportUnverified;
-  /** ⚠️ 05 v1.0.41 DB-5 (R3): per card machine, POS vs the typed settlement (frozen at the close); absent before v1.0.41. */
+  /**
+   * ⚠️ 05 v1.0.41 DB-5 (R3): per card machine, POS vs the typed settlement (frozen at the close); absent before v1.0.41.
+   * ⚠️ 05 v1.0.50 S1: no longer written (card machines removed); a Z issued between v1.0.41 and v1.0.50 keeps it.
+   */
   card_settlement?: ReadonlyArray<ReportCardSettlement>;
+  /** ⚠️ 05 v1.0.50 S1: per card METHOD, POS vs the typed total (frozen at the close); absent before v1.0.50. */
+  card_methods?: ReadonlyArray<ReportCardMethod>;
+}
+
+/** ⚠️ 05 v1.0.50 S1: one card method's day (null typed total = "Not entered"). */
+export interface ReportCardMethod {
+  mode_id: string;
+  name: string;
+  pos_total_minor: number;
+  typed_total_minor: number | null;
+  difference_minor: number | null;
+  flagged: boolean;
 }
 
 /** ⚠️ 05 v1.0.41 DB-4: the X / Z `unverified` block (staff by id, H16-5; the mode name embedded, G-9). */

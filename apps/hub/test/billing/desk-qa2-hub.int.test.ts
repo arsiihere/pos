@@ -12,7 +12,7 @@ import { renderJob } from '../../src/print/render/jobs';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { answer, appendOrder, drawerDevice, FX, openSeating, post, sendToKitchen, signIn, signInOn, STAFF, startBilling, VX, voidsPost, type Reply, type Who } from './fixtures';
+import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, voidsPost, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -36,10 +36,6 @@ function billingDoc(): SnapshotBilling {
     ],
     // a 5 % dine-in service charge the cashier adds with one tap (the branch default stays 'off')
     service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 500 },
-    card_machines: [
-      { machine_id: 'm1', name: 'Counter 1 machine', is_active: true },
-      { machine_id: 'm2', name: 'Counter 2 machine', is_active: true },
-    ],
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest', rounding_applies_to: 'all', buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [
       {
@@ -109,150 +105,12 @@ function sendLines(station_id: string, ids: string[]): void {
     tx.append([{ stream_type: 'station', stream_id: station_id, event_type: 'FireDispatched', schema_version: 1, payload: { station_id, order_item_ids: ids, load_id: null, due_at: at, reason: 'pulled' }, occurred_at: at, actor_id: null, device_id: 'D_FIXTURE' }]);
   });
 }
-const startCard = (who: Who, bill_ref: Record<string, unknown>, machine: string) => post(hub, who, 'start-card-payment', 'StartCardPayment', { bill_ref, card_machine_id: machine });
+type OpenRow = { bill_id: string | null; seating_id: string | null; asked_at: number | null; due_minor: number };
 
-type CardTag = { device_id: string; device_name: string | null; by_staff_name: string | null; since: number; card_machine_id?: string } | null;
-type OpenRow = { bill_id: string | null; seating_id: string | null; card_on_machine: CardTag; asked_at: number | null; due_minor: number };
-
-// ================================================================================================= QB-1 / R2-Q1
-
-describe('[05 v1.0.48 QB-1, R2-1, R2-3, R2-12] one bill, one card machine, hub-enforced', () => {
-  it('[05 v1.0.48 QB-1, R2-1] "card on Counter 2 → cash on Counter 1 refused": T7 card started on Counter 2 → Counter 1 cash AddPayment 409 CARD_ON_MACHINE { device_name, since }, nothing written; the card payment on Counter 2 passes and clears it', async () => {
-    await start();
-    const t7 = fourKarahi(VX.tables.T4);
-    const started = ok(await startCard(c2, { seating_id: t7.seating_id }, 'm2'));
-    const bill_id = started.result!['bill_id'] as string;
-    const since = hub.clock.branchNow();
-    sendToKitchen(hub);
-    const seq = lastSeq();
-    const cash = await pay(c1, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL });
-    expect(cash.status).toBe(409);
-    expect(cash.error).toEqual({ code: 'CARD_ON_MACHINE', details: { device_name: 'Counter 2', since } });
-    // a wallet on Counter 1 too, and a card on Counter 1's own machine
-    expect((await pay(c1, { bill_ref: { bill_id }, mode_id: 'ep', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'TX1' })).error?.code).toBe('CARD_ON_MACHINE');
-    expect((await pay(c1, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'ABC123', card_machine_id: 'm1' })).error?.code).toBe('CARD_ON_MACHINE');
-    // CloseSplit from Counter 1 is refused the same way
-    expect((await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL })).error?.code).toBe('CARD_ON_MACHINE');
-    expect(lastSeq()).toBe(seq);
-    // Counter 2's card payment completes it; then Counter 2 closes
-    ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'ABC123', card_machine_id: 'm2' }));
-    ok(await post(hub, c2, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
-  });
-
-  it('[05 v1.0.48 QB-1, R2-1] T2 the other way round: card on Counter 1 → cash on Counter 2 refused naming Counter 1; Counter 1 itself may still take it in cash (and that clears the marker)', async () => {
-    await start();
-    const t2 = fourKarahi(VX.tables.T5);
-    const bill_id = ok(await startCard(c1, { seating_id: t2.seating_id }, 'm1')).result!['bill_id'] as string;
-    const refused = await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL });
-    expect(refused.error).toMatchObject({ code: 'CARD_ON_MACHINE', details: { device_name: 'Counter 1' } });
-    ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: 100_000, expected_due_minor: CASH_TOTAL }));
-    // the cash payment on the marker's split cleared it: Counter 2 may now take the rest
-    const due = (await read<{ bills: OpenRow[] }>(c2, '/queries/open-bills')).bills.find((b) => b.bill_id === bill_id)!;
-    expect(due.card_on_machine).toBeNull();
-    ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL - 100_000, expected_due_minor: CASH_TOTAL - 100_000 }));
-  });
-
-  it('[05 v1.0.48 QB-1, R2-12] "the tag survives a reload on the other counter": open-bills rows carry card_on_machine { device_id, device_name, by_staff_name, since } | null; still 3 statements', async () => {
-    await start();
-    const t7 = fourKarahi(VX.tables.T4);
-    const t2 = fourKarahi(VX.tables.T5);
-    const started = ok(await startCard(c2, { seating_id: t7.seating_id }, 'm2'));
-    const bill_id = started.result!['bill_id'] as string;
-    const counter = statementCounter(hub.deps.readDb);
-    const rows = (await read<{ bills: OpenRow[] }>(c1, '/queries/open-bills')).bills;
-    expect(counter.count).toBe(3);
-    // ⚠️ 05 v1.0.49 QC-3: + card_machine_id (additive), so Manager tools match a lock to its machine
-    expect(rows.find((b) => b.bill_id === bill_id)!.card_on_machine).toEqual({ device_id: c2.deviceId, device_name: 'Counter 2', by_staff_name: 'Manager', since: hub.clock.branchNow(), card_machine_id: 'm2' });
-    expect(rows.find((b) => b.seating_id === t2.seating_id)!.card_on_machine).toBeNull();
-  });
-
-  it('[05 v1.0.48 QB-1, R2-3] "the machine frees on close / cancel / manager release": a closed bill never carries the lock again (even reopened); the Cashier cannot cancel another device’s card; a close-shift-for-others holder releases it from any device', async () => {
-    await start();
-    const t7 = fourKarahi(VX.tables.T4);
-    const bill_id = ok(await startCard(c1, { seating_id: t7.seating_id }, 'm1')).result!['bill_id'] as string;
-    // the Cashier on another device (their phone) holds no close-shift-for-others: refused, naming the holding device
-    const cashierPhone = signIn(hub, STAFF.cashier);
-    const notMine = await post(hub, cashierPhone, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } });
-    expect(notMine.error).toMatchObject({ code: 'CARD_ON_MACHINE', details: { device_name: 'Counter 1' } });
-    // the manager releases it from their phone (a stuck machine)
-    expect(ok(await post(hub, mgrPhone, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } })).result).toEqual({ bill_id, changed: true });
-    ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
-
-    // the lock ends at close and never comes back on a reopen
-    const t2 = fourKarahi(VX.tables.T5);
-    const b2 = ok(await startCard(c1, { seating_id: t2.seating_id }, 'm1')).result!['bill_id'] as string;
-    ok(await pay(c1, { bill_ref: { bill_id: b2 }, mode_id: 'ep', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'TX55' }));
-    ok(await startCard(c1, { bill_id: b2 }, 'm1')); // a start on a paid split (the QA1 test's path), then the close
-    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: b2 }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
-    const payment_id = db().prepare(`SELECT payment_id FROM bill_payments WHERE bill_id = ? AND mode_id = 'ep'`).pluck().get(b2) as string;
-    ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
-    const reopened = (await read<{ bills: OpenRow[] }>(c2, '/queries/open-bills')).bills.find((b) => b.bill_id === b2)!;
-    expect(reopened.card_on_machine).toBeNull();
-    ok(await pay(c2, { bill_ref: { bill_id: b2 }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
-  });
-});
-
-describe('[05 v1.0.48 QB-1, R2-1] "charged on a paid bill → recorded + urgent alert": RecordStrayCardCharge', () => {
-  it('[05 v1.0.48 QB-1, R2-1] T2: card started on Counter 1, the bill paid in cash on Counter 2 and closed; "Yes, it was charged" on Counter 1 → StrayCardChargeRecorded, the shift card line and the machine POS total +3,812, an urgent stray_card_charge to the managers, one trail row; the reference never leaves the hub', async () => {
-    await start();
-    const t2 = fourKarahi(VX.tables.T5);
-    const bill_id = ok(await startCard(c1, { seating_id: t2.seating_id }, 'm1')).result!['bill_id'] as string;
-    // the manager releases the stuck machine; Counter 2 takes the bill in cash and closes it
-    ok(await post(hub, mgrPhone, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } }));
-    ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
-    ok(await post(hub, c2, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
-    // Counter 1's "Yes, it was charged": the card payment is refused (closed), so the desk records the stray charge
-    expect((await pay(c1, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: '48K291', card_machine_id: 'm1' })).error?.code).toBe('BILL_NOT_OPEN');
-    const r = ok(await post(hub, c1, 'record-stray-card-charge', 'RecordStrayCardCharge', { bill_ref: { bill_id }, amount_minor: 381_200, card_machine_id: 'm1', reference: '48k291' }));
-    const alert_id = r.result!['alert_id'] as string;
-    expect(r.result).toEqual({ bill_id, alert_id });
-    const ev = r.events.find((e) => e.event_type === 'StrayCardChargeRecorded')!;
-    expect(ev.payload).toEqual({
-      charge_id: expect.any(String),
-      bill_id,
-      mode_id: 'card',
-      amount_minor: 381_200,
-      card_machine_id: 'm1',
-      has_reference: true,
-      shift_id: expect.any(String),
-      by_staff_id: STAFF.cashier,
-      device_id: c1.deviceId,
-      alert_id,
-    });
-    expect(JSON.stringify(r.events)).not.toContain('48K291');
-    expect(db().prepare('SELECT reference FROM payment_references WHERE payment_id = ?').pluck().get((ev.payload as { charge_id: string }).charge_id)).toBe('48K291');
-
-    // the alert: urgent, kind stray_card_charge, to the close-shift-for-others holders (the Manager), amount + bill
-    const alert = db().prepare('SELECT kind, family, details_json, state FROM alerts WHERE alert_id = ?').get(alert_id) as { kind: string; family: string; details_json: string; state: string };
-    expect(alert).toMatchObject({ kind: 'stray_card_charge', family: 'urgent', state: 'open' });
-    expect(JSON.parse(alert.details_json)).toMatchObject({ amount: 381_200, identifier: 'T5' });
-    const to = db().prepare(`SELECT DISTINCT staff_id FROM alert_recipients WHERE alert_id = ? AND staff_id IS NOT NULL`).pluck().all(alert_id);
-    expect(to).toEqual([STAFF.manager, 'S_OWNER']); // both hold close-shift-for-others; never the Cashier
-
-    // the shift's card line and the machine's settlement POS total count it
-    const shift = await read<{ takings: Array<{ mode_id: string; in_minor: number | null }> }>(c1, '/queries/shift');
-    expect(shift.takings.find((t) => t.mode_id === 'card')?.in_minor).toBe(381_200);
-    const settle = await read<Array<{ machine_id: string; pos_total_minor: number }>>(mgrPhone, '/queries/card-settlement');
-    expect(settle.find((m) => m.machine_id === 'm1')?.pos_total_minor).toBe(381_200);
-
-    // one trail row
-    const trail = db().prepare(`SELECT action, subject_type, subject_id, amount_minor, actor_staff_id FROM audit_entries WHERE action = 'stray_card_charge'`).all();
-    expect(trail).toEqual([{ action: 'stray_card_charge', subject_type: 'bill', subject_id: bill_id, amount_minor: 381_200, actor_staff_id: STAFF.cashier }]);
-  });
-
-  it('[05 v1.0.48 QB-1] an unknown machine → 422 CONFIG_REFERENCE_INVALID; a code that is not a card approval code → 422 PAYMENT_REFERENCE_INVALID; nothing written', async () => {
-    await start();
-    const t2 = fourKarahi(VX.tables.T5);
-    ok(await pay(c2, { bill_ref: { seating_id: t2.seating_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
-    const bill_id = db().prepare('SELECT bill_id FROM bills').pluck().get() as string;
-    const seq = lastSeq();
-    const bad = await post(hub, c1, 'record-stray-card-charge', 'RecordStrayCardCharge', { bill_ref: { bill_id }, amount_minor: 381_200, card_machine_id: 'nope', reference: '48K291' });
-    expect(bad.error).toEqual({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'card_machine_id' } });
-    const badRef = await post(hub, c1, 'record-stray-card-charge', 'RecordStrayCardCharge', { bill_ref: { bill_id }, amount_minor: 381_200, card_machine_id: 'm1', reference: 'not a code' });
-    expect(badRef.error?.code).toBe('PAYMENT_REFERENCE_INVALID');
-    expect(lastSeq()).toBe(seq);
-  });
-});
+// ⚠️ 05 v1.0.50 S1: the QB-1 rows (one bill, one card machine; CARD_ON_MACHINE; open-bills card_on_machine; cancel /
+// release; RecordStrayCardCharge + the stray_card_charge alert) and QC-3 (card_machine_released) are removed with the
+// card machines — desk-qa1-payments.int.test.ts "[05 v1.0.50 S1] no card machines on the hub" pins the new rule (S2's
+// bill hold replaces the lock).
 
 // ================================================================================================= QB-3 / R2-Q3
 
@@ -328,7 +186,7 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2, R2-7] returns: one number, refunded by 
     const cash = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: 200_000, expected_due_minor: CASH_TOTAL }));
     const bill_id = cash.result!['bill_id'] as string;
     const cardDue = (cash.result!['dues_by_mode'] as Array<{ mode_id: string; due_minor: number }>).find((d) => d.mode_id === 'card')!.due_minor;
-    const card = ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: cardDue, expected_due_minor: cardDue, reference: '48K291', card_machine_id: 'm1' }));
+    const card = ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: cardDue, expected_due_minor: cardDue, reference: '48K291' }));
     const total = (card.result!['totals'] as { as_paid: { total_minor: number } }).as_paid.total_minor;
     ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: total }));
     const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
@@ -657,8 +515,9 @@ describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it
     ]);
     hub.clock.advance(60_000);
     expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: null, state: 'projected', check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
-    // the bill opens later (a card started on it): the seating's print still names the check bill
-    const bill_id = ok(await startCard(c1, { seating_id: t.seating_id }, 'm1')).result!['bill_id'] as string;
+    // the bill opens later (a part payment; ⚠️ 05 v1.0.50 S1: was a card started on it): the seating's print still names the check bill
+    const opened = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: 100, expected_due_minor: CASH_TOTAL }));
+    const bill_id = opened.events.find((e) => e.event_type === 'PaymentAdded')!.stream_id;
     expect(await scanOf(t.seating_id)).toMatchObject({ bill_id, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
   });
 
@@ -688,47 +547,5 @@ describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it
       { doc_kind: 'check', total_minor: printTotal(first), created_at: firstAt },
       { doc_kind: 'check', total_minor: printTotal(again), created_at: againAt },
     ]);
-  });
-});
-
-describe('[05 v1.0.49 QC-3] releasing a stuck card machine writes a trail row naming who', () => {
-  type Entry = { action: string; actor_staff_id: string | null; device_id: string; subject_type: string; subject_id: string; bill_identifier: string | null; detail_json: string };
-  const log = async (from: number) => (await read<{ entries: Entry[] }>(mgrPhone, `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`)).entries;
-
-  it('[05 v1.0.49 QC-3] a release by another device writes card_machine_released with who (the releaser, the bill, the machine, the holding device and since); the holder\'s own cancel writes none', async () => {
-    await start();
-    const from = hub.clock.branchNow() - 1;
-    // the holder's own cancel: the lock goes, no release row
-    const t2 = fourKarahi(VX.tables.T5);
-    const own = ok(await startCard(c1, { seating_id: t2.seating_id }, 'm1')).result!['bill_id'] as string;
-    const ownCancel = ok(await post(hub, c1, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id: own } }));
-    expect(ownCancel.events.map((e) => e.event_type)).toEqual(['CardPaymentCleared']);
-
-    // T7 on Counter 2's machine; the manager releases it from their phone
-    const t7 = fourKarahi(VX.tables.T7);
-    const bill_id = ok(await startCard(c2, { seating_id: t7.seating_id }, 'm2')).result!['bill_id'] as string;
-    const since = hub.clock.branchNow();
-    hub.clock.advance(5 * 60_000);
-    const released = ok(await post(hub, mgrPhone, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } }));
-    expect(released.result).toEqual({ bill_id, changed: true });
-    expect(released.events.map((e) => e.event_type)).toEqual(['CardPaymentCleared', 'CardMachineReleased']);
-    // the lock is gone, the bill stays open
-    const row = (await read<{ bills: OpenRow[] }>(c1, '/queries/open-bills')).bills.find((b) => b.bill_id === bill_id)!;
-    expect(row.card_on_machine).toBeNull();
-    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('open');
-
-    hub.clock.advance(1_000);
-    const rows = (await log(from)).filter((e) => e.action === 'card_machine_released');
-    expect(rows).toHaveLength(1);
-    const r = rows[0]!;
-    expect({ ...r, detail_json: JSON.parse(r.detail_json) as unknown }).toMatchObject({
-      action: 'card_machine_released',
-      actor_staff_id: STAFF.manager,
-      device_id: mgrPhone.deviceId,
-      subject_type: 'bill',
-      subject_id: bill_id,
-      bill_identifier: 'T7',
-      detail_json: { card_machine_id: 'm2', split_no: 1, holder_device_id: c2.deviceId, holder_staff_id: STAFF.manager, since },
-    });
   });
 });
