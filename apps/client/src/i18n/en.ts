@@ -4770,6 +4770,10 @@ export const en = {
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.card_on_row': 'On {device}’s card machine',
+  'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
+  'billing.desk.left_or': 'or',
+  'billing.desk.left_cash': 'cash',
+  'billing.desk.left_card': 'card',
   'billing.desk.card_on_unnamed': 'another counter', // ⚠️ 05 v1.0.48 QB-1: the holding device has no name
   'billing.desk.card_on_other': 'This bill is on {device}’s card machine since {time}',
   'billing.desk.stray_recorded': 'Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it.',

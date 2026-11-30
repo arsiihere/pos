@@ -2288,6 +2288,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.card_on_row': '{device} کی کارڈ مشین پر',
+  'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
+  'billing.desk.left_or': 'یا',
+  'billing.desk.left_cash': 'کیش',
+  'billing.desk.left_card': 'کارڈ',
   'billing.desk.card_on_unnamed': 'دوسرا کاؤنٹر', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.card_on_other': 'یہ بل {time} سے {device} کی کارڈ مشین پر ہے',
   'billing.desk.stray_recorded': 'پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔',

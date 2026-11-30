@@ -443,6 +443,22 @@ export function DeskScreen(p: DeskScreenProps) {
   const cardMode = modeOf(modes, 'card');
   const wallets = walletModes(modes);
   const qrMode = modeOf(modes, 'qr', wallet);
+  // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill says what is left per method, labelled ("Left: Rs 5,100 cash or Rs 6,079
+  // card") — the hub's due per mode; a wallet only when its due differs from the card's. Never a bare sum.
+  const leftList = ((): Array<{ minor: number; word: string }> | null => {
+    if (bill === null || bill.state === 'closed' || done !== null || paidRow !== null || isSplit(bill) || bill.reopen_count > 0) return null;
+    if (!bill.splits.some((x) => x.state === 'closed' || x.payments.some((y) => y.direction === 'in'))) return null;
+    const out: Array<{ minor: number; word: string }> = [];
+    const cash = dueAt(bill, cashMode);
+    const card = dueAt(bill, cardMode);
+    if (cash !== null) out.push({ minor: cash, word: t('billing.desk.left_cash') });
+    if (card !== null) out.push({ minor: card, word: t('billing.desk.left_card') });
+    for (const w of wallets) {
+      const d = dueAt(bill, w);
+      if (d !== null && d !== card) out.push({ minor: d, word: walletName(w) });
+    }
+    return out.length === 0 ? null : out;
+  })();
   const totals: MethodTotals | null =
     bill === null
       ? null
@@ -1729,6 +1745,7 @@ export function DeskScreen(p: DeskScreenProps) {
         methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
         methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : paidRow !== null ? (openSplit(bill) ?? bill.splits[0])!.totals[paidMethod === 'cash' ? 'cash' : 'digital'].total_minor : null}
         rates={rates}
+        left={leftList}
         {...((unsent.length > 0 || checkChanged !== null || reprintCheck) && done === null
           ? {
               extraTop: (
