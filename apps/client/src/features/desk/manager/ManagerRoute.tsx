@@ -65,7 +65,13 @@ export function ManagerRoute(p: ManagerRouteProps) {
         transport: shell.api as unknown as BillingTransport,
         modes: () => activeModes(shell.config.snapshot()).map((m) => ({ name: m.name, kind: m.kind })),
         // G-4: the 04 audit log; without view-audit-log the trail stays empty (never a made-up row)
-        trail: { log: (q, c, l) => shell.api.auditLog(q, c, l), allowed: () => shell.permissions.allowed('view-audit-log'), now: () => shell.clock.nowMs(), utcOffsetMs: () => shell.clock.utcOffsetMs },
+        trail: {
+          log: (q, c, l) => shell.api.auditLog(q, c, l),
+          allowed: () => shell.permissions.allowed('view-audit-log'),
+          now: () => shell.clock.nowMs(),
+          utcOffsetMs: () => shell.clock.utcOffsetMs,
+          staff: () => shell.api.auditStaff(), // ⚠️ 05 v1.0.50 R3-21: an advance's recipient
+        },
       }),
     [shell.api, shell.config, shell.permissions, shell.clock],
   );

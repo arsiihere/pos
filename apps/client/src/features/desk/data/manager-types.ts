@@ -106,6 +106,8 @@ export interface TrailRow {
   approved: { name: string; device: string | null } | null;
   /** ⚠️ 05 v1.0.48 QB-10 (R2-13): a service-charge row — true "Service charge on", false "Service charge off" (absent: not one) */
   on?: boolean;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance row's recipient by name (null: not known) */
+  to?: string | null;
 }
 
 /** G-5: every day-close guard at once (read-only) */

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import { createManagerFixture } from '../testing/manager-fake';
-import type { DayCheck, ManagerData } from '../data/manager-types';
+import type { DayCheck, ManagerData, TrailRow } from '../data/manager-types';
+import { MoneyTrail } from './MoneyTrail';
 import { DayClose, type DayCloseProps } from './DayClose';
 import { ManagerHome } from './ManagerHome';
 import { TodaySoFar } from './TodaySoFar';
@@ -315,5 +316,30 @@ describe('[05 v1.0.50 QD-9, R3-9, F10] Today so far: Card is card-class only, ea
     await flush(8);
     const rows = $$('.dk-card')[0]!.querySelectorAll('.dk-kv');
     expect([...rows].map((r) => r.textContent)).toEqual(['CashRs 20,000', 'CardRs 13,973', 'EasypaisaRs 5,000', 'JazzCashRs 4,518 to verifyRs 4,518', 'TotalRs 43,491']);
+  });
+});
+
+// ------------------------------------------------------------------ Money trail
+
+describe('[05 v1.0.50 QD-13, R3-21] Money trail: the advance row names its recipient; By person sums each row once, signed', () => {
+  const row = (over: Partial<TrailRow> & Pick<TrailRow, 'id' | 'kind'>): TrailRow => ({ at: NOW, bill_id: null, bill: null, amount_minor: null, reason: '', asked: { name: 'Sana', device: 'Counter 1' }, approved: null, ...over });
+
+  it('Imran’s advance of Rs 2,000 to Arsalan: "Advances · To Arsalan · Rs 2,000" (QA: "Advances — Rs 2,000"); Sana’s service charge on + off + on = Rs 530 (QA: Rs 1,590)', async () => {
+    const data = createManagerFixture();
+    data.moneyTrail = async () =>
+      ok([
+        row({ id: 'A', kind: 'advance', amount_minor: 200_000, to: 'Arsalan', asked: { name: 'Imran', device: 'Imran phone' } }),
+        row({ id: 'S1', kind: 'service', bill: 'T12', amount_minor: 53_000, on: true }),
+        row({ id: 'S2', kind: 'service', bill: 'T12', amount_minor: 53_000, on: false }),
+        row({ id: 'S3', kind: 'service', bill: 'T12', amount_minor: 53_000, on: true }),
+      ]);
+    data.moneyFlags = async () => ok([]);
+    m.render(<MoneyTrail data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    const adv = $$('.dk-tbl tbody tr')[0]!;
+    expect(adv.querySelectorAll('td')[2]!.textContent).toBe('To Arsalan');
+    const by = $$('.dk-side .dk-kv').map((k) => k.textContent);
+    expect(by).toContain('Sana· 3Rs 530');
+    expect(by).toContain('Imran· 1Rs 2,000');
   });
 });

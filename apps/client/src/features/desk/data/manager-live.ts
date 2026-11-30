@@ -31,6 +31,8 @@ export interface TrailSource {
   /** page time and the hub's UTC offset: the trail is today's whole hub day */
   now: () => number;
   utcOffsetMs: () => number;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-21): the audit staff list (§6.5b) — an advance's recipient by name; read once when needed */
+  staff?: AuditApi['auditStaff'];
 }
 
 export interface ManagerLiveDeps {
@@ -160,6 +162,8 @@ function trailRow(e: AuditEntryView): TrailRow | null {
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
+    // ⚠️ 05 v1.0.50 QD-13 (R3-21): the advance's recipient (its id here; the name is filled from the staff list)
+    ...(kind === 'advance' && typeof d['advance_staff_id'] === 'string' ? { to: d['advance_staff_id'] } : {}),
   };
 }
 
@@ -293,6 +297,12 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         cursor = r.data.next_cursor;
         if (cursor === null) break;
       }
+      // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient — one staff read when the day has an advance
+      if (rows.some((r) => r.to != null) && t.staff !== undefined) {
+        const s = await t.staff();
+        const names = new Map(s.ok ? s.data.map((x) => [x.staff_id, x.display_name] as const) : []);
+        for (const r of rows) if (r.to != null) r.to = names.get(r.to) ?? null;
+      } else for (const r of rows) if (r.to != null) r.to = null;
       // newest first, as the frame lists them
       return ok(rows.sort((a, b) => b.at - a.at));
     },

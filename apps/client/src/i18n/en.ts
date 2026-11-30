@@ -4906,6 +4906,7 @@ export const en = {
   'desk.card.save': 'Save', // QD-10 (R3-10): card settlement row
   'desk.card.matches': 'Matches',
   'desk.today.to_verify': '{amount} to verify', // QD-9 (R3-9): Today so far, a wallet's unverified money
+  'desk.trail.advance_to': 'To {name}', // QD-13 (R3-21): Money trail, an advance's recipient
   // ---- end 05 v1.0.50 QA3 manager lane ----
 } as const;
 
