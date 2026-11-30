@@ -230,6 +230,8 @@ export interface OpenBillCardTag {
   device_name: string | null;
   by_staff_name: string | null;
   since: number;
+  /** ⚠️ 05 v1.0.49 QC-3 (additive): the machine the card is on, so Manager tools match a lock to its machine */
+  card_machine_id: string;
 }
 
 export interface OpenBillRow {
@@ -482,7 +484,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
 function cardTagOf(json: string | null, directory: StaffDirectory | null): OpenBillCardTag | null {
   if (json === null) return null;
   const c = JSON.parse(json) as CardOnMachine;
-  return { device_id: c.device_id, device_name: c.device_name, by_staff_name: directory?.get(c.by_staff_id)?.display_name ?? null, since: c.since };
+  return { device_id: c.device_id, device_name: c.device_name, by_staff_name: directory?.get(c.by_staff_id)?.display_name ?? null, since: c.since, card_machine_id: c.card_machine_id };
 }
 
 /** ⚠️ 05 v1.0.41 DB-11 (R2-5): a stored phone → its last 4 national digits (the only part a desk reader gets). */

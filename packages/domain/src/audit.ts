@@ -177,6 +177,9 @@ export const AUDIT_ACTIONS = [
   'stray_card_charge',
   // ⚠️ 05 v1.0.48 QB-13 (R2-34): a dine-in bill paid with its unsent food packed (UnsentLinesPacked, billing's map)
   'unsent_packed',
+  // ⚠️ 05 v1.0.49 QC-3 (R2-Q1 follow-up): a stuck card machine released by another device (CardMachineReleased,
+  // billing's map)
+  'card_machine_released',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -49,6 +49,8 @@ describe('AUDIT_ACTIONS', () => {
         'stray_card_charge',
         // 05 v1.0.48 QB-13
         'unsent_packed',
+        // 05 v1.0.49 QC-3
+        'card_machine_released',
       ].sort(),
     );
   });

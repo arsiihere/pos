@@ -4,7 +4,7 @@
 // Cashier's drawer) and Counter 2 (the Manager's drawer). Real commands over HTTP through the hub's writer and folds.
 import type { EngineState } from '@pos/engine';
 import { billCodeOf } from '@pos/domain';
-import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
+import { BillRouteSet, PrinterSaved, rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -111,7 +111,7 @@ function sendLines(station_id: string, ids: string[]): void {
 }
 const startCard = (who: Who, bill_ref: Record<string, unknown>, machine: string) => post(hub, who, 'start-card-payment', 'StartCardPayment', { bill_ref, card_machine_id: machine });
 
-type CardTag = { device_id: string; device_name: string | null; by_staff_name: string | null; since: number } | null;
+type CardTag = { device_id: string; device_name: string | null; by_staff_name: string | null; since: number; card_machine_id?: string } | null;
 type OpenRow = { bill_id: string | null; seating_id: string | null; card_on_machine: CardTag; asked_at: number | null; due_minor: number };
 
 // ================================================================================================= QB-1 / R2-Q1
@@ -161,7 +161,8 @@ describe('[05 v1.0.48 QB-1, R2-1, R2-3, R2-12] one bill, one card machine, hub-e
     const counter = statementCounter(hub.deps.readDb);
     const rows = (await read<{ bills: OpenRow[] }>(c1, '/queries/open-bills')).bills;
     expect(counter.count).toBe(3);
-    expect(rows.find((b) => b.bill_id === bill_id)!.card_on_machine).toEqual({ device_id: c2.deviceId, device_name: 'Counter 2', by_staff_name: 'Manager', since: hub.clock.branchNow() });
+    // ⚠️ 05 v1.0.49 QC-3: + card_machine_id (additive), so Manager tools match a lock to its machine
+    expect(rows.find((b) => b.bill_id === bill_id)!.card_on_machine).toEqual({ device_id: c2.deviceId, device_name: 'Counter 2', by_staff_name: 'Manager', since: hub.clock.branchNow(), card_machine_id: 'm2' });
     expect(rows.find((b) => b.seating_id === t2.seating_id)!.card_on_machine).toBeNull();
   });
 
@@ -604,6 +605,7 @@ describe('[05 v1.0.48 QB-13, R2-34] food before money: a dine-in bill closes wit
 describe('[05 v1.0.48 QB-14, R2-27] the scan read names the last printed check bill', () => {
   it('[05 v1.0.48 QB-14, R2-27] "scan the old T12 code → banner": bill-by-code carries check_bill { total_minor, printed_at } of the last CheckBillPrinted; null before any; the same POSB code after the bill changed', async () => {
     await start();
+    defaultPrinter(); // ⚠️ 05 v1.0.49 QC-5: check_bill reads the print rows — a print needs a printer (none = nothing printed)
     const t = fourKarahi(VX.tables.T12);
     const code = billCodeOf({ seating_id: t.seating_id });
     const scan = () => read<{ bill_id: string | null; check_bill: { total_minor: number; printed_at: number } | null }>(c1, `/queries/bill-by-code?code=${encodeURIComponent(code)}`);
@@ -618,5 +620,115 @@ describe('[05 v1.0.48 QB-14, R2-27] the scan read names the last printed check b
     expect((await scan()).check_bill).toEqual({ total_minor: total, printed_at: at });
     const t2 = fourKarahi(VX.tables.T8);
     expect((await read<{ check_bill: unknown }>(c1, `/queries/bill-by-code?code=${encodeURIComponent(billCodeOf({ seating_id: t2.seating_id }))}`)).check_bill).toBeNull();
+  });
+});
+
+// ================================================================================================= v1.0.49 (QC-3, QC-5)
+
+/** 03c's printer and the P-1 default bill route, by their real events (the print-check-bill tests' way). */
+function defaultPrinter(): void {
+  hub.clock.advance(1_000);
+  const at = hub.clock.branchNow();
+  const branch = hub.deps.config.provisioned!.branch_id;
+  const env = { stream_type: 'hub' as const, stream_id: branch, occurred_at: at, actor_id: STAFF.manager, device_id: 'D_FIXTURE' };
+  hub.deps.writer.run((tx) =>
+    tx.append([
+      { ...env, event_type: PrinterSaved.eventType, schema_version: PrinterSaved.version, payload: PrinterSaved.payload.parse({ printer_id: 'P_BILL', name: 'Bill printer', connection: 'lan', address: '192.168.1.40:9100', paper_width_mm: 80, archived: false }) },
+      { ...env, event_type: BillRouteSet.eventType, schema_version: BillRouteSet.version, payload: BillRouteSet.payload.parse({ scope: 'default', ref_id: '', printer_id: 'P_BILL' }) },
+    ]),
+  );
+}
+
+type CheckBillRead = { bill_id: string | null; state: string; check_bill: { total_minor: number; printed_at: number } | null };
+const scanOf = (seating_id: string) => read<CheckBillRead>(c1, `/queries/bill-by-code?code=${encodeURIComponent(billCodeOf({ seating_id }))}`);
+
+describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it printed', () => {
+  it('[05 v1.0.49 QC-5] tablet RequestBill auto-print → scan → check_bill = its total (the projected bill: its seating\'s print row; the bill_print_jobs row carries total_minor)', async () => {
+    await start();
+    defaultPrinter();
+    const t = fourKarahi(VX.tables.T7);
+    const waiter = signIn(hub, STAFF.orderTaker);
+    const asked = ok(await post(hub, waiter, 'request-bill', 'RequestBill', { table_id: VX.tables.T7, seating_id: t.seating_id }));
+    expect(asked.events.map((e) => e.event_type)).toEqual(['BillRequested']); // the fold prints; no CheckBillPrinted
+    const at = hub.clock.branchNow();
+    const view = await read<{ totals_default: { total_minor: number } }>(c1, `/queries/bill?seating_id=${t.seating_id}`);
+    expect(db().prepare(`SELECT bill_id, doc_kind, ref_id, total_minor FROM bill_print_jobs`).all()).toEqual([
+      { bill_id: null, doc_kind: 'check', ref_id: t.seating_id, total_minor: view.totals_default.total_minor },
+    ]);
+    hub.clock.advance(60_000);
+    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: null, state: 'projected', check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
+    // the bill opens later (a card started on it): the seating's print still names the check bill
+    const bill_id = ok(await startCard(c1, { seating_id: t.seating_id }, 'm1')).result!['bill_id'] as string;
+    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
+  });
+
+  it('[05 v1.0.49 QC-5] desk print and reprint: desk print, then a removal, then a reprint → check_bill is the newest print\'s total; one bill_print_jobs row per print, each with its total', async () => {
+    await start();
+    defaultPrinter();
+    seatNo += 1;
+    const seating_id = `SEAT_QC5_${seatNo}`;
+    openSeating(hub, { table_id: VX.tables.T8, seating_id });
+    const line = `KQC5_${seatNo}`;
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: line, item_id: FX.piece, quantity: 4 }] });
+    const printTotal = (r: Reply) => (r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor;
+
+    const first = ok(await post(hub, c1, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id } }));
+    expect(first.result!['printed']).toBe(true);
+    const firstAt = hub.clock.branchNow();
+    expect(await scanOf(seating_id)).toMatchObject({ check_bill: { total_minor: printTotal(first), printed_at: firstAt } });
+
+    hub.clock.advance(60_000);
+    ok(await post(hub, mgrPhone, 'remove-items', 'RemoveItems', { order_id, seating_id, lines: [{ order_item_id: line, units: 1 }] }));
+    hub.clock.advance(60_000);
+    const again = ok(await post(hub, c1, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id } }));
+    const againAt = hub.clock.branchNow();
+    expect(printTotal(again)).toBeLessThan(printTotal(first));
+    expect(await scanOf(seating_id)).toMatchObject({ check_bill: { total_minor: printTotal(again), printed_at: againAt } });
+    expect(db().prepare(`SELECT doc_kind, total_minor, created_at FROM bill_print_jobs ORDER BY created_at`).all()).toEqual([
+      { doc_kind: 'check', total_minor: printTotal(first), created_at: firstAt },
+      { doc_kind: 'check', total_minor: printTotal(again), created_at: againAt },
+    ]);
+  });
+});
+
+describe('[05 v1.0.49 QC-3] releasing a stuck card machine writes a trail row naming who', () => {
+  type Entry = { action: string; actor_staff_id: string | null; device_id: string; subject_type: string; subject_id: string; bill_identifier: string | null; detail_json: string };
+  const log = async (from: number) => (await read<{ entries: Entry[] }>(mgrPhone, `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`)).entries;
+
+  it('[05 v1.0.49 QC-3] a release by another device writes card_machine_released with who (the releaser, the bill, the machine, the holding device and since); the holder\'s own cancel writes none', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    // the holder's own cancel: the lock goes, no release row
+    const t2 = fourKarahi(VX.tables.T5);
+    const own = ok(await startCard(c1, { seating_id: t2.seating_id }, 'm1')).result!['bill_id'] as string;
+    const ownCancel = ok(await post(hub, c1, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id: own } }));
+    expect(ownCancel.events.map((e) => e.event_type)).toEqual(['CardPaymentCleared']);
+
+    // T7 on Counter 2's machine; the manager releases it from their phone
+    const t7 = fourKarahi(VX.tables.T7);
+    const bill_id = ok(await startCard(c2, { seating_id: t7.seating_id }, 'm2')).result!['bill_id'] as string;
+    const since = hub.clock.branchNow();
+    hub.clock.advance(5 * 60_000);
+    const released = ok(await post(hub, mgrPhone, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } }));
+    expect(released.result).toEqual({ bill_id, changed: true });
+    expect(released.events.map((e) => e.event_type)).toEqual(['CardPaymentCleared', 'CardMachineReleased']);
+    // the lock is gone, the bill stays open
+    const row = (await read<{ bills: OpenRow[] }>(c1, '/queries/open-bills')).bills.find((b) => b.bill_id === bill_id)!;
+    expect(row.card_on_machine).toBeNull();
+    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('open');
+
+    hub.clock.advance(1_000);
+    const rows = (await log(from)).filter((e) => e.action === 'card_machine_released');
+    expect(rows).toHaveLength(1);
+    const r = rows[0]!;
+    expect({ ...r, detail_json: JSON.parse(r.detail_json) as unknown }).toMatchObject({
+      action: 'card_machine_released',
+      actor_staff_id: STAFF.manager,
+      device_id: mgrPhone.deviceId,
+      subject_type: 'bill',
+      subject_id: bill_id,
+      bill_identifier: 'T7',
+      detail_json: { card_machine_id: 'm2', split_no: 1, holder_device_id: c2.deviceId, holder_staff_id: STAFF.manager, since },
+    });
   });
 });

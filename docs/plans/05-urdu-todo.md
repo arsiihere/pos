@@ -329,3 +329,9 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.receipt_printing` | Receipt printing | رسید پرنٹ ہو رہی ہے |
 | `billing.desk.unsent_pack` | Pack them | پیک کر دیں |
 | `billing.desk.mixed_rest_live` | Then about {amount} by {method} | پھر تقریباً {amount} {method} سے |
+
+## DESK QA2 follow-up — hub (05 v1.0.49 QC-3, lane-05/qa2-fix2-hub)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `audit.action.card_machine_released` | Card machine released | کارڈ مشین آزاد کی گئی |
