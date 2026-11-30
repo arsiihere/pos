@@ -251,3 +251,11 @@ Spec fold (lead, same date): 01b v1.17 = v1.16 + v1.15 QA-R4; 01d v1.3.13 = v1.3
 - **R2-Q2 (R2-2, R2-7).** Returns: the amount shown before asking, on the manager card and on the give-back is the same number, from the hub's one computation. A mixed bill refunds by its original modes (DB-12 apportion). The give-back asks each non-cash refund's reference in a real field; Enter / Esc work. Today so far doesn't move until the refund is recorded.
 - **R2-Q3 (R2-5).** Wallet references are normalised before the duplicate check: upper-case, separators and spaces removed (tx-10007 = TX10007).
 - **R2-Q4 (R2-10).** The "Is that right?" confirm fires whenever change > the largest note (Rs 5,000), on every path including typed amounts (DG-8 / F3 regression).
+
+## DESK QA round 2 follow-up (owner 2026-11-30, after #585; 05 v1.0.49 QC-1 – QC-5)
+
+- QC-1 (R2-15): a part-paid bill shows what is left per method, labelled ("Left: Rs 5,100 cash or Rs 6,079 card"); never a bare sum.
+- QC-2 (R2-29): money staying LTR in Urdu is the rule. The bugs were the title under "Customer screen" and the clipped last rail row; fixed en + ur at 1456 and 1920 px.
+- QC-3: Manager tools → Card machines → Release on a locked machine (bill, device, who, since); the hub's existing release; a `card_machine_released` trail row with who.
+- QC-4: "Send now" stays the Paid choice only; a standalone "Send to kitchen" waits for the dine-in redesign.
+- QC-5: every check bill print (desk, tablet auto-print, reprint) is recorded with its total, so the QB-14 "total changed" banner sees it; the tablet path is tested.
