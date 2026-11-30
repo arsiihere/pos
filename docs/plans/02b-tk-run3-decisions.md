@@ -259,3 +259,12 @@ Spec fold (lead, same date): 01b v1.17 = v1.16 + v1.15 QA-R4; 01d v1.3.13 = v1.3
 - QC-3: Manager tools → Card machines → Release on a locked machine (bill, device, who, since); the hub's existing release; a `card_machine_released` trail row with who.
 - QC-4: "Send now" stays the Paid choice only; a standalone "Send to kitchen" waits for the dine-in redesign.
 - QC-5: every check bill print (desk, tablet auto-print, reprint) is recorded with its total, so the QB-14 "total changed" banner sees it; the tablet path is tested.
+
+## DESK QA round 3 (lead 2026-11-30; 05 v1.0.50, lane lane-05/desk-qa3-fix)
+
+- **R3-Q1 (R3-1, R3-6, R3-8).** Release can never cause a double charge: confirm + reason (counter dead / customer left / wrong machine / other) + trail row; the holding counter is told live ("Released by Imran at 10:21. Don't charge this card.") and its Paid refused; a card code for a bill no longer locked to this device → 409 CARD_LOCK_LOST, never recorded on its own; "card charged on a paid bill" only after the explicit "Yes, the card was charged" (urgent refund request); a busy machine is refused (409 CARD_MACHINE_BUSY), shown busy in the picker, the default never switches silently; open customer refunds block day close (409 DAY_CLOSE_BLOCKED refunds_open) with Refund / Mark refunded on the checklist.
+- **R3-Q2 (R3-4).** The petty limit counts the cashier's shift total of unapproved cash out, not each entry (5,000 + 5,000 → the second asks); every petty entry is a trail row.
+- **R3-Q3 (R3-5, R3-22, R3-30).** Paid elsewhere closes the open pay panel live ("Sana paid this at 10:14 PM", no Paid / change); changed → "The bill changed: Rs 1,810 → Rs 2,564" and amounts refresh; Esc stops the next-bill auto-open; a paid bill never shows a pay panel.
+- **R3-Q4.** Cash to safe is always reachable (dock + My shift), CashDropSheet frame, manager confirm stays.
+- **R3-Q5 (R3-11, F45).** No "Z" / "X" anywhere: "Day report no. 1" / "DR-0001"; "Today so far".
+- R3-18: cross-app wallet references stay allowed (dedupe per app). R3-34: a service-charge change after a printed check bill is flagged "after bill printed" whatever the approval path (the flag is about paper).

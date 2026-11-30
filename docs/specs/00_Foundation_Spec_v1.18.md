@@ -1667,6 +1667,7 @@ Paginated lists add `"meta": { "next_cursor": "<opaque>" | null }` (§6.3).
 > ⚠️ Changed by 05 v1.0.47 (lead + owner 2026-11-29 DESK QA round 1, R-Q3 / QA-8): appended from 05 §9 (append only, no bump, R34; code, status, `details` and when returned are 05 v1.0.47's rows) — 409 `PAYMENT_REFERENCE_DUPLICATE` (`{ mode_id, identifier }`: AddPayment with a reference already used by a live (not removed) payment of the same `mode_id` in the open business day; `identifier` = the bill that holds it; card approval codes are not checked, R-Q3).
 >
 > ⚠️ Changed by 05 v1.0.48 (lead 2026-11-30 DESK QA round 2, R2-Q1 / QB-1): appended from 05 §9 (append only, no bump, R34; code, status, `details` and when returned are 05 v1.0.48's rows) — 409 `CARD_ON_MACHINE` (`{ device_name, since }`: AddPayment, or CloseSplit, on a bill whose `card_on_machine` is held by another device; the holding device and its card payment pass, R2-Q1).
+> ⚠️ Changed by 05 v1.0.50 (lead 2026-11-30 DESK QA round 3, R3-Q1 / QD-1, QD-6): appended from 05 §9 (append only, no bump, R34) — 409 `CARD_LOCK_LOST` (`{ released_by_name, released_at }`: a card payment for a bill whose card lock on this device was released by another device) and 409 `CARD_MACHINE_BUSY` (`{ card_machine_id, identifier, device_name }`: StartCardPayment or a card AddPayment naming a machine that holds another bill); `DAY_CLOSE_BLOCKED` gains the reason `refunds_open`.
 
 ### 6.3 Hub HTTP conventions
 
