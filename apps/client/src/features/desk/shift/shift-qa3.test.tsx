@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
@@ -76,5 +77,21 @@ describe('[05 v1.0.50 R3-Q4, MUST RUN 6] My shift lists the cash taken to the sa
     m.render(<ShiftClose data={qaShift()} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={() => undefined} modes={MODES} />);
     await flush(8);
     expect(side()).toContain('Cash to safe · 1Rs 20,000');
+  });
+});
+
+describe('[05 v1.0.50 QD-13, R3-36] no sign-off text at a difference of 0', () => {
+  it('C1 counts exactly what should be there → Cash difference Rs 0: no "A manager signs off this difference"', async () => {
+    const data = qaShift();
+    data.countShift = async (p) => ({ ok: true, data: { shift_id: p.shift_id, closed: true, expected_minor: p.counted_minor, variance_minor: 0, sign_off: null, closed_requests: [] } });
+    m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={() => undefined} modes={MODES} />);
+    await flush(8);
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })));
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await flush(2);
+    m.click(m.button('Yes, close shift'));
+    await flush(8);
+    expect(m.container.querySelector('.dk-h h1')!.textContent).toBe('Cash difference');
+    expect(m.container.textContent).not.toContain('A manager signs off this difference');
   });
 });

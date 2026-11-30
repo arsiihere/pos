@@ -428,7 +428,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
           <div className="dk-h">
             <div>
               <h1>{dt('shift.diff')}</h1>
-              <p>{dt('shift.signoff')}</p>
+              {/* ⚠️ 05 v1.0.50 QD-13 (R3-36): only a difference sent for sign-off says a manager signs it off (never at 0) */}
+              {signOff && <p>{dt('shift.signoff')}</p>}
             </div>
           </div>
           <div className="dk-diff">
