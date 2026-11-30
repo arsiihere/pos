@@ -270,3 +270,13 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.take_back` | Take back | واپس لیں |
 | `billing.desk.r_miscounted` | I may have miscounted | شاید گنتی میں غلطی ہوئی |
 | `alerts.result_by` | by {name} | از {name} |
+
+## DESK QA round 2 — manager tools, phone, activity log (05 v1.0.48 QB-1, QB-7, QB-10, lane-05/qa2-client-manager)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `desk.trail.sc_on` | Service charge on | سروس چارج لگایا |
+| `desk.trail.stray_card` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
+| `audit.action.stray_card_charge` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
+| `desk.today.advances` | Staff advances | عملے کے ایڈوانس |
+| `desk.sent_to` | Sent to {names} · {n} min | {names} کو بھیجا · {n} منٹ |

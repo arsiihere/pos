@@ -2,6 +2,8 @@ import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { DESK_STRINGS } from '../strings.gen';
 import { dt, type DeskKey } from '../i18n';
 import { alertText, reasonText } from '../../alerts/labels';
+import { t, type MessageKey } from '../../../i18n';
+import { en } from '../../../i18n/en';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import type { PhoneRequest, PhoneVerifyApi } from './devices-types';
 
@@ -20,6 +22,12 @@ export function phoneRequests(views: readonly RequestView[]): PhoneRequest[] {
     .map(phoneRequestOf);
 }
 
+/** ⚠️ 05 v1.0.48 QB-11 (R2-30): the kind's name for the card's chip ("Remove service charge"), when 01d has one */
+function chipOf(kind: string): { chip?: string } {
+  const key = `alert.${kind}.name`;
+  return Object.hasOwn(en, key) ? { chip: t(key as MessageKey) } : {};
+}
+
 export function phoneRequestOf(v: RequestView): PhoneRequest {
   const d = v.card?.details ?? {};
   const accept = (v.answers ?? []).includes('accept');
@@ -28,6 +36,7 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
     kind: v.kind,
     raised_at: v.raised_at,
     title: alertText(v),
+    ...chipOf(v.kind),
     bill: d.identifier !== undefined || v.card?.table_code != null ? { label: d.identifier ?? v.card?.table_code ?? '' } : null,
     item: d.item === undefined ? null : d.quantity === undefined ? d.item : `${d.item} ×${d.quantity}`, // ⚠️ 05 v1.0.47 QA-14 (F44)
     amount_minor: d.amount ?? null,

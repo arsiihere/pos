@@ -124,6 +124,7 @@ export const FIXTURE_TODAY: TodayView = {
   voids: { count: 5, value_minor: 231_000 },
   reopens: { count: 1, value_minor: 168_200 },
   petty: { count: 3, value_minor: 115_000 },
+  advances: { value_minor: 0 },
   shifts: [
     { name: 'Ali', opened_at: pkt(7, 2), closed_at: pkt(12, 45), open: false, variance_minor: -55_000 },
     { name: 'Sana', opened_at: pkt(12, 45), closed_at: null, open: true, variance_minor: null },
