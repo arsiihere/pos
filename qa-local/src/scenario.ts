@@ -211,6 +211,9 @@ async function main(): Promise<void> {
   const open: Bill[] = [];
   const asked = async (label: string, tables: string[], lines: Lines, who: Staff, party = 4) => {
     const b = await dineIn(label, tables, lines, who, party);
+    // QA2 R2-24 / R2-34: a table that asked for its bill has eaten — its food was made (no late slips, no lines
+    // still to be sent to the kitchen after it is paid)
+    await ready(b).catch(() => undefined);
     await askBill(b, who, tables);
     open.push(b);
     return b;
@@ -231,8 +234,7 @@ async function main(): Promise<void> {
     t11.state = 'part paid (split 1 of 2 paid in cash)';
   }
   // a void waiting for a manager (T12: Sana voids 1 Seekh once the kitchen made it)
-  const t12 = await asked('T12', ['T12'], [['Seekh Kabab ×6', 2], ['Naan', 4], ['Soft drink', 2]], owais);
-  await ready(t12);
+  const t12 = await asked('T12', ['T12'], [['Seekh Kabab ×6', 2], ['Naan', 4], ['Soft drink', 2]], owais); // made in asked()
   {
     const view = await billOf(t12);
     const seekh = view.lines.find((l) => l.name === 'Seekh Kabab ×6')!;
@@ -245,9 +247,11 @@ async function main(): Promise<void> {
   fam2.state = 'bill asked — discount waiting for a manager';
   // more dine-in, bill not asked yet
   const seated = await dineIn('T14', ['T14'], [['Chicken Handi', 1], ['Mix Sabzi', 1], ['Garlic Naan', 4]], owais);
+  await ready(seated).catch(() => undefined); // QA2 R2-24: eating = served
   seated.state = 'eating (no bill asked)';
   open.push(seated);
   const fam1 = await dineIn('Family 1', ['Family 1'], [['Chicken Karahi — Half', 2], ['Naan', 8], ['Salad', 2]], bilal, 8);
+  await ready(fam1).catch(() => undefined); // QA2 R2-24: eating = served
   fam1.state = 'eating (no bill asked)';
   open.push(fam1);
   // takeaway, pay at counter (made ready → at the desk), one still cooking
