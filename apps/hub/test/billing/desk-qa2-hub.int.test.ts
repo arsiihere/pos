@@ -97,7 +97,6 @@ const DIGITAL_TOTAL = 504_000;
 const CASH_TOTAL = 556_800;
 const pay = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'add-payment', 'AddPayment', { split_no: 1, direction: 'in', ...payload });
 const db = () => hub.deps.db;
-const lastSeq = () => db().prepare('SELECT MAX(seq) FROM events').pluck().get() as number;
 /** The engine's FireDispatched for `ids` at `station_id` (as its tick sends them, 03a §3.4). */
 function sendLines(station_id: string, ids: string[]): void {
   const at = hub.clock.branchNow();

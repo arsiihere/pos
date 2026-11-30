@@ -10,7 +10,7 @@ import { BillCol, IdleCol } from './BillCol';
 import { OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { cardModes, dueAt, groupRows, modeOf, openSplit, paidBillMinor, paidOn, partTotals, referenceOk, searchRows, totalsFor, walletModes } from './model';
+import { cardModes, dueAt, groupRows, modeOf, openSplit, paidBillMinor, paidOn, partTotals, referenceOk, searchRows, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
