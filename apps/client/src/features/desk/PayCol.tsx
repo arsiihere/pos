@@ -705,12 +705,24 @@ export interface OpenShiftProps {
   last?: number | null;
   /** ⚠️ 05 v1.0.47 QA-9: OpenShift refused (DRAWER_IN_USE: "{name}'s shift is open on this drawer") */
   err?: ReactNode | null;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the hub says another shift holds this drawer (404 details `drawer_held_by`) — the
+   *  refusal shows first, with no starting cash and no Open */
+  held?: ReactNode | null;
   onChip: (c: 'empty' | 5000 | 10000 | 'last') => void;
   onPad: (k: string) => void;
   onOpen: () => void;
 }
 
 export function OpenShiftCard(p: OpenShiftProps) {
+  if (p.held != null)
+    return (
+      <section className="dk-pay">
+        <div className="dk-pay__b">
+          <Err>{p.held}</Err>
+          <h2 className="dk-q">{dt('shift.open_t')}</h2>
+        </div>
+      </section>
+    );
   return (
     <section className="dk-pay">
       <div className="dk-pay__b">

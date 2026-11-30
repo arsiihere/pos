@@ -208,7 +208,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const [floatChip, setFloatChip] = useState<'empty' | 5000 | 10000 | 'last' | null>(5000);
   // ⚠️ 05 v1.0.47 QA-9 / QA-29 (F9, F47): what the hub's "no shift" says about this device's drawer — its name and the
   // last counted cash (both optional details of 404 SHIFT_NOT_FOUND); the refusal of OpenShift (409 DRAWER_IN_USE)
-  const [noShift, setNoShift] = useState<{ device_name: string | null; last_counted_minor: number | null }>({ device_name: null, last_counted_minor: null });
+  const [noShift, setNoShift] = useState<{ device_name: string | null; last_counted_minor: number | null; held_by?: string | null }>({ device_name: null, last_counted_minor: null });
   const [openErr, setOpenErr] = useState<ReactNode | null>(null);
   const [tick, setTick] = useState(0);
   const [flow, setFlow] = useState<Flow>(null);
@@ -271,7 +271,13 @@ export function DeskScreen(p: DeskScreenProps) {
       setShift('none');
       const dn = r.error.details['device_name'];
       const last = r.error.details['last_counted_minor'];
-      setNoShift({ device_name: typeof dn === 'string' && dn !== '' ? dn : null, last_counted_minor: typeof last === 'number' && last >= 0 ? last : null });
+      // ⚠️ 05 v1.0.48 QB-11 (R2-18): `drawer_held_by { staff_name, shift_id } | null` — another shift holds this drawer
+      const held = r.error.details['drawer_held_by'] as { staff_name?: unknown } | null | undefined;
+      setNoShift({
+        device_name: typeof dn === 'string' && dn !== '' ? dn : null,
+        last_counted_minor: typeof last === 'number' && last >= 0 ? last : null,
+        held_by: held != null && typeof held === 'object' ? (typeof held.staff_name === 'string' ? held.staff_name : '') : null,
+      });
       if (typeof last === 'number' && last >= 0) {
         setFloatAmt(last);
         setFloatChip('last');
@@ -1482,6 +1488,7 @@ export function DeskScreen(p: DeskScreenProps) {
         sending={sending}
         last={noShift.last_counted_minor}
         err={openErr}
+        held={noShift.held_by == null ? null : noShift.held_by !== '' ? fill(t('billing.desk.shift_already_open'), { name: noShift.held_by }) : t('billing.desk.shift_already_open_anon')}
         onChip={(c) => {
           setFloatChip(c);
           setFloatAmt(c === 'empty' ? 0 : c === 'last' ? (noShift.last_counted_minor ?? 0) : minorOf(c));

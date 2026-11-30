@@ -762,3 +762,26 @@ describe('[05 v1.0.48 QB-11, R2-28] the header and the petty sheet name the draw
     expect($('.tk-sheet__h small')!.textContent).toBe('Since 12:45 PM · Counter 2 drawer · started with Rs 5,000');
   });
 });
+
+describe('[05 v1.0.48 QB-11, R2-18] a held drawer is refused before the open-shift panel', () => {
+  it('Zain on Counter 1 (Sana’s drawer): "Sana’s shift is open on this drawer" at once — no starting cash, no Open', async () => {
+    const data = createFixtureDesk({ scenario: 'no_shift', now: NOW });
+    data.shift = async () => ({ ok: false, error: { kind: 'api', status: 404, code: 'SHIFT_NOT_FOUND', details: { drawer_held_by: { staff_name: 'Sana', shift_id: 'SH-SANA' }, device_name: 'Counter 1' } } });
+    let opens = 0;
+    data.openShift = async () => (opens++, { ok: true, data: { shift_id: 's', opened_at: NOW } });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName={null} />);
+    await flush(8);
+    expect($('.dk-pay [role="alert"]')!.textContent).toBe('Sana’s shift is open on this drawer');
+    expect(m.buttons().some((b) => (b.textContent ?? '').includes('Open shift with'))).toBe(false);
+    expect($('.dk-pay .dk-pad')).toBeNull();
+    expect(opens).toBe(0);
+  });
+
+  it('a free drawer (drawer_held_by null): the open-shift panel as before', async () => {
+    const data = createFixtureDesk({ scenario: 'no_shift', now: NOW });
+    data.shift = async () => ({ ok: false, error: { kind: 'api', status: 404, code: 'SHIFT_NOT_FOUND', details: { drawer_held_by: null } } });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    expect(m.button('Open shift with')).not.toBeNull();
+  });
+});
