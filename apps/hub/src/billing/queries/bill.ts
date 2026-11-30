@@ -151,6 +151,12 @@ export interface BillView {
   open_requests: Array<{ kind: string; alert_id: string }>;
   prints: Array<{ job_id: string; doc_kind: string; state: string; printer_name: string | null; last_error: string | null }>;
   check_printed_at: number | null;
+  /**
+   * ⚠️ 05 v1.0.47 QA-10 (F13): a split's card on a card machine (StartCardPayment, not yet cancelled or paid), else
+   * null; never on a CLOSED bill. `device_id` / `split_no` / `card_machine_id` beside the row's three fields (additive),
+   * so the desk knows it is its own device.
+   */
+  card_on_machine: { device_name: string | null; by_staff_name: string | null; since: number; device_id: string; split_no: number; card_machine_id: string } | null;
   reopen_count: number;
   currency: { code: string; exponent: number };
   prices_include_tax: boolean;
@@ -165,6 +171,12 @@ export interface BillViewReturn {
   refunds: Array<{ mode_id: string; amount_minor: number }>;
   refunded: boolean;
   at: number;
+  /** ⚠️ 05 v1.0.46 DB-45: why (the return's reason code) and who approved it — the approver, the time the approval wrote
+   *  the return, and the device the answer came from (RequestAnswered's `device_id`; null if unknown) */
+  reason_code: string;
+  approved_by_name: string | null;
+  approved_at: number;
+  approver_device_name: string | null;
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -172,7 +184,11 @@ export interface BillViewReturn {
 // ⚠️ 05 v1.0.41 DB-12: a closed bill's returns with their credit's ref. 1 statement. (The returned units per line come
 // with SPLITS_OF_BILL's `returned_json`, DB-25.)
 const RETURNS_OF_BILL = `
-SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at
+SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
+  r.reason_code, r.approver_staff_id,
+  (SELECT d.device_name FROM events e JOIN devices d ON d.device_id = json_extract(e.payload, '$.device_id')
+    WHERE e.stream_type = 'bill' AND e.stream_id = r.bill_id AND e.event_type = 'RequestAnswered'
+      AND json_extract(e.payload, '$.alert_id') = r.alert_id LIMIT 1) AS approver_device_name
 FROM bill_returns r
 JOIN invoices c ON c.invoice_id = r.credit_invoice_id
 WHERE r.bill_id = ?
@@ -185,6 +201,9 @@ interface ReturnRow {
   refunds_json: string;
   refunded_at: number | null;
   returned_at: number;
+  reason_code: string;
+  approver_staff_id: string;
+  approver_device_name: string | null;
 }
 
 export interface BillOrder {
@@ -706,7 +725,7 @@ export interface BillViewCtx {
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
   requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
-  const { head, missing } = openBillOf(db, ref, c.openDay); // 1
+  const { head, missing, card } = openBillOf(db, ref, c.openDay); // 1 (⚠️ 05 v1.0.47 QA-10: with the card marker)
   if (missing && 'order_id' in ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: ref.order_id });
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: 'bill_id' in ref ? ref.bill_id : null });
   // a projected bill needs a seating that is not CLOSED (#2: a closed seating's orders never show as a projected bill)
@@ -733,6 +752,11 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     refunds: JSON.parse(r.refunds_json) as BillViewReturn['refunds'],
     refunded: r.refunded_at !== null,
     at: r.returned_at,
+    // ⚠️ 05 v1.0.46 DB-45: why and who (the approver's name from the directory, in memory)
+    reason_code: r.reason_code,
+    approved_by_name: c.directory.get(r.approver_staff_id)?.display_name ?? null,
+    approved_at: r.returned_at,
+    approver_device_name: r.approver_device_name,
   }));
 
   const { billing, rules: atDay } = billingAt(config, head.business_date);
@@ -845,6 +869,11 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     open_requests: openRequests,
     prints,
     check_printed_at: checkPrinted.length === 0 ? null : Math.max(...checkPrinted),
+    // ⚠️ 05 v1.0.47 QA-10: the marker from openBillOf (0 statements), the taker's name from the directory
+    card_on_machine:
+      card === null
+        ? null
+        : { device_name: card.device_name, by_staff_name: c.directory.get(card.by_staff_id)?.display_name ?? null, since: card.since, device_id: card.device_id, split_no: card.split_no, card_machine_id: card.card_machine_id },
     reopen_count: head.reopen_count,
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,

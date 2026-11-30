@@ -128,7 +128,7 @@ export const FIXTURE_TODAY: TodayView = {
     { name: 'Ali', opened_at: pkt(7, 2), closed_at: pkt(12, 45), open: false, variance_minor: -55_000 },
     { name: 'Sana', opened_at: pkt(12, 45), closed_at: null, open: true, variance_minor: null },
   ],
-  fiscal: { acked: 129, pending: 3, rejected: 0 },
+  fiscal: { acked: 129, pending: 3, rejected: 0, not_required: 0 },
 };
 
 const day = (d: number): string => `2026-11-${String(d).padStart(2, '0')}`;
@@ -258,12 +258,18 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       calls.push({ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: business_date } });
       return ok({ printed: true, printer_name: 'Office printer' });
     },
-    toVerify: async (state) => (failing() ? fail(500, 'INTERNAL') : ok(state === 'all' ? ver : unverified())), // DB-4
+    // DB-4: fresh rows on each read, as the hub's answer is
+    toVerify: async (state) => (failing() ? fail(500, 'INTERNAL') : ok((state === 'all' ? ver : unverified()).map((r) => ({ ...r })))),
     async verifyPayment(p) {
       calls.push({ kind: 'VerifyPayment', payload: p });
       const row = ver.find((r) => r.payment_id === p.payment_id);
       if (row === undefined) return fail(409, 'PAYMENT_NOT_VERIFIABLE', { reason: 'removed' });
-      const target = p.outcome === 'verified' ? 'verified' : 'flagged';
+      // ⚠️ 05 v1.0.47 R-Q4 (QA-6): the hub removes a payment not received (it leaves To verify and every total)
+      if (p.outcome === 'not_received') {
+        ver = ver.filter((r) => r !== row);
+        return ok({ changed: true });
+      }
+      const target = 'verified';
       const changed = row.state !== target;
       row.state = target;
       row.by_name = 'Imran';

@@ -223,11 +223,11 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
       'Carried forward0.00',
     ]);
     expect(rowText(v, 'Shifts')).toEqual([
-      'Sana · float 5,000.00 · openOpen',
+      'Sana · starting cash 5,000.00 · openOpen',
       'Hamza · expected 12,520.00 · counted 12,480.00 · Short 40.00Within',
       'Usman · expected 39,110.00 · counted 38,860.00 · Short 250.00Pending sign-off',
       'Bilal · skipped the countSkipped',
-      'Variance sign-offs today',
+      'Cash difference sign-offs today',
       'Usman · 17 Nov · −150.00Approved by Imran · 12:00 AM',
       'Pending sign-offs1',
       'Usman · 19 Nov−250.00',

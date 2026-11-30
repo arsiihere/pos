@@ -1203,6 +1203,17 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // --------------------------------------------------------------------------------------------- routes
   // 01d v1.3 §3.13.5 (m11): the raw checks below take no `focus`; compare the path, so a stray query never unmatches them
   const path = routePath(route);
+  // ⚠️ 05 v1.0.47 QA-28 (F36): a sheet whose request closed while open (withdrawn, answered elsewhere) closes when the
+  // person moves to another screen; an open request's sheet stays (the tap rule may open it over a new route)
+  const sheetClosed = sheetRow !== null && sheetRow.state === 'closed';
+  const sheetClosedRef = useRef(sheetClosed);
+  sheetClosedRef.current = sheetClosed;
+  const pathSeen = useRef(path);
+  useEffect(() => {
+    if (pathSeen.current === path) return;
+    pathSeen.current = path;
+    if (sheetClosedRef.current) setOpened(null);
+  }, [path]);
   const shiftQueryId = path === '/shift' ? new URLSearchParams(route.split('?')[1] ?? '').get('shift_id') || null : null;
   const receiptsMatch = /^\/receipts\/([^/]+)$/.exec(path);
   const staffRoute = matchStaffRoute(route, device.type);
@@ -1254,6 +1265,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         requests={views}
         can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose }}
         {...(allowed.has('close-business-day') ? { startDay: <StartDayButton className="tk-btn tk-btn--lg dk-u3-zonebtn" /> } : {})}
+        // ⚠️ 05 v1.0.47 QA-28 (F25): "approve on your own phone — this kiosk is shared" only on a shared (everyone) device
+        shared={deviceView?.access === 'everyone'}
+        answerPath={phone ? '/approve' : '/requests'}
       />
     );
   } else if (path === '/audit' && showAudit) {

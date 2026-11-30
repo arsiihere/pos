@@ -291,14 +291,14 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
 
 describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () => {
   const paidSeg = async () => {
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     await flush(8);
   };
 
   it('the segment lists today’s paid bills: invoice no., time · who, amount, method (PaidToday)', async () => {
     await desk({ flows: 'paid_today' });
     await paidSeg();
-    expect(txt('.dk-list .tk-sec')).toBe('Paid today132');
+    expect(txt('.dk-list .tk-sec')).toBe('Paid today7');
     const rows = $$('.dk-list .dk-row');
     expect(rows.map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7', '48', 'T10', 'LEB 118', '47', 'T5', 'T1']);
     expect(rows[0]!.querySelector('.dk-row__m b')!.textContent).toBe('AC1-S000419');
@@ -349,7 +349,7 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
 describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)', () => {
   it('reason → asks a manager; the waiting card with Take back (ReopenSheet)', async () => {
     const fx = await desk({ flows: 'paid_today' });
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     await tap('Reopen', '.dk-pay__f');
@@ -370,7 +370,7 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
 
   it('approved: the reopened bill costs less — Give back in notes, credit note, who approved; Gave back closes it (ReopenGiveBack)', async () => {
     const fx = await desk({ flows: 'paid_today' });
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     await tap('Reopen', '.dk-pay__f');
@@ -411,7 +411,7 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
 
 describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, ReturnGiveBackUrdu; DB-12)', () => {
   const returnPaye = async (fx: FlowsFixtureDesk) => {
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     await tap('Return an item', '.dk-pay__f');
@@ -425,7 +425,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
 
   it('steppers per line start at 0, whole bill, reason chips, money back live, one approval (ReturnItemSheet)', async () => {
     const fx = await desk({ flows: 'paid_today' });
-    await tap('Paid today', '.dk-seg');
+    await tap('Paid · my shift', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     await tap('Return an item', '.dk-pay__f');
@@ -466,20 +466,41 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     expect(txt('.dk-done__hero')).toBe('Paid · Rs 4,942');
   });
 
-  it('05 v1.0.45 DU-39 (U-6): the hub returns[] has no why / approver — the desk shows its own ask and the 01d answer', async () => {
+  it('[05 v1.0.47 QA-13, F42] a paid bill whose PRA status is not_required reads "Not needed", never "sending…"', async () => {
     const fx = await desk({ flows: 'paid_today' });
-    // the real hub's DB-12 returns[]: no reason_code, lines or approved
     const hubBill = fx.bill.bind(fx);
     fx.bill = async (ref) => {
       const r = await hubBill(ref);
-      return r.ok ? { ok: true, data: { ...r.data, returns: r.data.returns.map(({ return_id, credit_invoice_ref, credit_minor, refunds, refunded, at }) => ({ return_id, credit_invoice_ref, credit_minor, refunds, refunded, at })) } } : r;
+      return r.ok
+        ? { ok: true, data: { ...r.data, splits: r.data.splits.map((s) => (s.invoice ? { ...s, invoice: { ...s.invoice, fiscal_number: null, fiscal_state: 'not_required' } } : s)) } }
+        : r;
     };
-    await returnPaye(fx);
-    fx.approve();
-    clock += 5_000;
-    await frame();
-    expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
-    expect(txt('.dk-pay .dk-facts')).toContain('Imran');
+    const today = fx.billsToday.bind(fx);
+    fx.billsToday = async (o) => {
+      const r = await today(o);
+      return r.ok ? { ok: true, data: { ...r.data, data: r.data.data.map((x) => ({ ...x, invoices: x.invoices.map((i) => ({ ...i, fiscal_number: null })) })) } } : r;
+    };
+    await tap('Paid · my shift', '.dk-seg');
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    expect(txt('.dk-pay .dk-facts')).toContain('Not needed');
+    expect(txt('.dk-pay .dk-facts')).not.toContain('sending');
+  });
+
+  it('05 v1.0.46 DU-42 (DB-45): a desk that did not ask (or after a reload) reads why and who from the hub return', async () => {
+    // asked and approved elsewhere: the hub return carries reason_code and the approver (device too), no lines
+    const fx = await desk({ flows: 'returned' });
+    const hubBill = fx.bill.bind(fx);
+    fx.bill = async (ref) => {
+      const r = await hubBill(ref);
+      return r.ok ? { ok: true, data: { ...r.data, returns: r.data.returns.map((x) => ({ ...x, lines: undefined })) } } : r;
+    };
+    await tap('Paid · my shift', '.dk-seg');
+    m.click($$('.dk-list .dk-row')[0]);
+    await flush(10);
+    expect(txt('.dk-pay .dk-why')).toContain('Approved by Imran on their phone');
+    // R2-4: the approver's device; the why with what came back (the bill's returned units, one return)
+    expect(txt('.dk-pay .dk-facts')).toMatch(/Imran · .+ · \d/);
     expect(txt('.dk-pay .dk-facts')).toContain('Cold / not fresh · 1 × Paye');
   });
 
@@ -487,7 +508,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     setLanguage('ur');
     const fx = await desk({ flows: 'returned' });
     void fx;
-    await tap('آج ادا شدہ', '.dk-seg');
+    await tap('ادا · میری شفٹ', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     expect(txt('.dk-pay .tk-change--short span')).toBe('واپس دیں');

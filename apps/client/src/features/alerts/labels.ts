@@ -79,10 +79,33 @@ function compTakeaway(a: Labelled, display: AlertLock): boolean {
   return a.kind === 'comp' && (display.table_code === null || display.table_code === undefined || display.table_code === '');
 }
 
+/**
+ * ⚠️ 05 v1.0.47 QA-7 / QA-28 (F31): a petty `advance` request names its recipient — the card (signed in, never the
+ * lock text) reads "Advance · Ali · Rs 1,000" from `details.identifier` (the recipient) and `details.amount`.
+ */
+function advanceText(a: Labelled, level: 'card' | 'lock'): string | null {
+  const c = level === 'card' ? a.card : undefined;
+  const d = c?.details;
+  if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'advance') return null;
+  const name = d.identifier ?? c.requester_name ?? '';
+  return fillLine(t('alert.petty_cash.advance_card'), { name, amount: d.amount === undefined ? null : fill(t('alerts.amount'), { amount: shownRupees(d.amount) }) });
+}
+
+/**
+ * ⚠️ 05 v1.0.47 QA-29 (F45): a card's amount — a cash difference reads "Short Rs 468" / "Over Rs 120", never "Rs -468"
+ */
+export function cardAmountText(amount: number, card: { kind_label_key: string } | null | undefined): string {
+  const rs = (m: number) => fill(t('alerts.amount'), { amount: shownRupees(m) });
+  if (card?.kind_label_key.startsWith('alert.shift_variance.') !== true || amount === 0) return rs(amount);
+  return fill(t(amount < 0 ? 'alerts.amount_short' : 'alerts.amount_over'), { amount: rs(Math.abs(amount)) });
+}
+
 function textOf(a: Labelled, level: 'card' | 'lock'): string {
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
+  const advance = advanceText(a, level);
+  if (advance !== null) return advance;
   // AD-82: a request_result reads by its outcome (lock-safe, so on both levels)
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;
@@ -106,6 +129,8 @@ export function titleText(a: Labelled): string {
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
+  const advance = advanceText(a, level);
+  if (advance !== null) return advance;
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;
   const template = isKey(key)
@@ -163,6 +188,8 @@ export function reasonText(reason: string | null | undefined, card: { kind_label
   if (card?.kind_label_key.startsWith('alert.hand_over_unpaid.') === true) return handOverUnpaidNoteText(reason) ?? reason;
   // ⚠️ 05 v1.0.41 DB-31 (DB-9): a petty request for a drop carries the reason `drop` → "Cash to safe"
   if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'drop') return t('alert.petty_cash.reason.drop');
+  // ⚠️ 05 v1.0.47 QA-7 (F31): an advance's reason `advance` → "Advance"
+  if (card?.kind_label_key.startsWith('alert.petty_cash.') === true && reason === 'advance') return t('alert.petty_cash.reason.advance');
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
@@ -203,7 +230,7 @@ export function detailsText(details: AlertDetails | null | undefined, card?: { k
   if (details.item !== undefined) parts.push(details.quantity !== undefined ? `${details.item} ×${details.quantity}` : details.item);
   const ofTotal = discountOfTotalText(details); // ⚠️ 01d v1.3.13 DN-4: the discount card's one line
   if (ofTotal !== null) parts.push(ofTotal);
-  else if (details.amount !== undefined) parts.push(fill(t('alerts.amount'), { amount: shownRupees(details.amount) }));
+  else if (details.amount !== undefined) parts.push(cardAmountText(details.amount, card));
   const reason = reasonText(details.reason, card);
   if (reason !== null) parts.push(`“${reason}”`);
   return parts.length === 0 ? null : parts.join(' · ');

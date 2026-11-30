@@ -1,7 +1,9 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import { createManagerFixture, type ManagerFixture } from '../testing/manager-fake';
+import type { TrailRow } from '../data/manager-types';
 import { MoneyTrail } from './MoneyTrail';
 import { ToVerify } from './ToVerify';
 
@@ -28,6 +30,12 @@ afterEach(() => {
 const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
 const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
 const cells = (tr: HTMLElement) => [...tr.querySelectorAll('td')].map((c) => c.textContent);
+function typeInto(el: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 
 describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => {
   async function trail(online = true) {
@@ -60,6 +68,27 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
     expect($$('.dk-tbl tbody tr')).toHaveLength(2);
   });
 
+  it('[05 v1.0.47 QA-6, QA-12, QA-29; F33 F17 F18] Not received rows; the device column; the QA reason codes read as labels; the Payment removed filter keeps Not received', async () => {
+    const row = (over: Partial<TrailRow>): TrailRow => ({ id: 'X', at: NOW, kind: 'void', bill_id: 'B-1', bill: 'T2', amount_minor: 90_000, reason: '', asked: { name: 'Sana', device: 'Counter 1' }, approved: null, ...over });
+    data.moneyTrail = async () => ({
+      ok: true,
+      data: [
+        row({ id: 'NR', kind: 'not_received', bill: 'Token 8', amount_minor: 168_000, reason: 'desk.nr.reason.not_in_account', asked: { name: 'Imran', device: 'Imran phone' } }),
+        row({ id: 'V', reason: 'audit.reason.customer_changed_mind', approved: { name: 'Imran', device: null } }),
+        row({ id: 'D', kind: 'discount', bill: 'T7', reason: 'disc.r.regular', amount_minor: 57_100 }),
+      ],
+    });
+    await trail();
+    const rows = $$('.dk-tbl tbody tr').map(cells);
+    expect(rows[0]).toEqual(['2:04 PM', 'Not received', 'Token 8', 'Rs 1,680', 'Not in the account', 'ImranImran phone', 'no approval needed']);
+    expect(rows[1]![4]).toBe('Customer changed mind');
+    expect(rows[1]![5]).toBe('SanaCounter 1');
+    expect(rows[2]![4]).toBe('Regular customer');
+    expect(rows.flat().join(' ')).not.toMatch(/customer_changed_mind|regular_customer|not_in_account/);
+    m.click(m.button('Payment removed'));
+    expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['Not received']);
+  });
+
   it('by person: count and Σ of what each asked for', async () => {
     await trail();
     expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(['Sana· 4Rs 2,633', 'Ali· 3Rs 3,304', 'Zain· 1Rs 900', 'Hamza· 1Rs 430']);
@@ -84,16 +113,58 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     expect($('.dk-side .dk-card')!.textContent).toBe('To verifyEasypaisa· 1Rs 5,996JazzCash· 1Rs 1,270Bank / Raast· 1Rs 1,1543 to verify · Rs 8,420Not ticked by day close → carried to tomorrow’s list, never dropped.');
   });
 
-  it('Matched → VerifyPayment verified; Not received → flagged; the list is read again', async () => {
+  it('Matched → VerifyPayment verified; the list is read again', async () => {
     await verify();
     m.click(m.button('Matched', $$('.dk-tbl tbody tr')[0]!));
     await flush(6);
     expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'verified' } }]);
     expect(cells($$('.dk-tbl tbody tr')[0]!).slice(6)).toEqual(['Matched', '']);
+  });
+
+  it('[05 v1.0.47 QA-25, F28] Not received never applies on one tap: a confirm with the reason chips and a note; Cancel sends nothing', async () => {
+    await verify();
     m.click(m.button('Not received', $$('.dk-tbl tbody tr')[1]!));
-    await flush(6);
-    expect(data.calls[1]).toEqual({ kind: 'VerifyPayment', payload: { payment_id: 'P-2', outcome: 'flagged' } });
-    expect(cells($$('.dk-tbl tbody tr')[1]!).slice(6)).toEqual(['Not received', '']);
+    await flush(2);
+    expect(data.calls).toEqual([]);
+    const dlg = $('[data-not-received]')!;
+    expect(dlg.querySelector('h2')!.textContent).toBe('Not received — Rs 1,270 by JazzCash?');
+    expect([...dlg.querySelectorAll('.dk-reasons button')].map((b) => b.textContent)).toEqual(['Not in the account', 'Wrong amount', 'Other']);
+    // no reason picked: the confirm is off
+    const confirm = m.button('Not received', dlg);
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
+    m.click(confirm);
+    await flush(2);
+    expect(data.calls).toEqual([]);
+    m.click(m.button('Cancel', dlg));
+    expect($('[data-not-received]')).toBeNull();
+    expect(data.calls).toEqual([]);
+  });
+
+  it('[05 v1.0.47 QA-25, F27 F48] confirmed: VerifyPayment not_received with the reason (+ note); To verify reads the hub again — the payment is gone, the counts drop', async () => {
+    await verify();
+    expect($('.dk-side .dk-kv--b')!.textContent).toBe('3 to verify · Rs 8,420');
+    m.click(m.button('Not received', $$('.dk-tbl tbody tr')[1]!));
+    const dlg = $('[data-not-received]')!;
+    m.click(m.button('Not in the account', dlg));
+    typeInto(dlg.querySelector<HTMLInputElement>('#dk-nr-note')!, 'no SMS from JazzCash');
+    m.click(m.button('Not received', dlg));
+    await flush(8);
+    expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-2', outcome: 'not_received', reason_code: 'not_in_account', note: 'no SMS from JazzCash' } }]);
+    expect($('[data-not-received]')).toBeNull();
+    expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['T7', 'T12', 'T3', '#41', 'LEA 220']);
+    expect($('.dk-side .dk-kv--b')!.textContent).toBe('2 to verify · Rs 7,150');
+  });
+
+  it('[05 v1.0.47 QA-29, F12] a live bill frame reads To verify again (no navigating away)', async () => {
+    let fire: () => void = () => undefined;
+    const live = (cb: () => void) => ((fire = cb), () => undefined);
+    m.render(<ToVerify data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} live={live} />);
+    await flush(8);
+    await data.verifyPayment({ payment_id: 'P-1', outcome: 'verified' }); // answered on another screen
+    expect(cells($$('.dk-tbl tbody tr')[0]!)[6]).toBe('To verify');
+    act(() => fire());
+    await flush(8);
+    expect(cells($$('.dk-tbl tbody tr')[0]!)[6]).toBe('Matched');
   });
 
   it('offline: the buttons are off, nothing sent (B12)', async () => {

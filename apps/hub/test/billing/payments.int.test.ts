@@ -406,19 +406,21 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
     expect(exact.result!['balance_minor']).toBe(0);
   });
 
-  it('[05 #22, H18-3] under cash-only rounding a card above the balance but ≤ card_due is accepted', async () => {
+  // ⚠️ 05 v1.0.47 R-Q1 (F2): re-stated — under applies_to 'cash' the card total rounds to the step too (was: a card
+  // paid G exactly, 1,461.60, rounding 0; the card due is now 1,460.00 like cash)
+  it('[05 #22, H18-3, 05 v1.0.47 R-Q1] under cash-only rounding the card due is the rounded total; a card above it is refused', async () => {
     await start({ card_bp: 1_600, step: 500, applies_to: 'cash' });
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const t = table7();
     const ref = { seating_id: t.seating_id };
-    // G = 1,461.60 both classes; cash class rounds to 1,460.00 (R −1.60), a card pays G exactly
+    // G = 1,461.60 both classes; both classes round to 1,460.00 (R −1.60)
     const v0 = await view(a.who, ref);
     expect(v0.splits[0]!.balance_minor).toBe(146_000);
-    const over = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 146_161 });
-    expect(over.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 146_160 } });
-    const card = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 146_160 });
+    const over = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 146_001 });
+    expect(over.error).toEqual({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 146_000 } });
+    const card = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 146_000 });
     expect(card.status, JSON.stringify(card.error)).toBe(200);
-    expect(dues(card)).toMatchObject({ balance_minor: 0, rounding_minor: 0 });
+    expect(dues(card)).toMatchObject({ balance_minor: 0, rounding_minor: -160 });
   });
 
   it('[05 §3.5 (7), H10-2] under applies_to cash a cash amount off the step → PAYMENT_CASH_STEP; cash_due is floored to the step', async () => {
@@ -623,7 +625,9 @@ describe('[05 B30, H1-20, H-4, H16-7] AddPayment — the reference stays in paym
 });
 
 describe('[05 §6.9] AddPayment — statements and retransmit', () => {
-  it('[05 #91 add-payment] ≤ 7 statements, fixed at 1 and at 40 lines: projected bill 5, open bill 6, with a reference 7', async () => {
+  // ⚠️ 05 v1.0.47 R-Q3 (QA-8): a non-card `in` with a reference reads the duplicate check (+1): 7 → 8; each bill takes its
+  // own reference (the same one twice in a day is now refused)
+  it('[05 #91 add-payment] ≤ 8 statements, fixed at 1 and at 40 lines: projected bill 5, open bill 6, with a reference 8 (05 v1.0.47 R-Q3)', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const counts: number[][] = [];
@@ -631,7 +635,7 @@ describe('[05 §6.9] AddPayment — statements and retransmit', () => {
       const s = seated(Array.from({ length: n }, (_, i) => ({ order_item_id: `S${n}_${i}`, item_id: FX.naan })), { table_id: n === 1 ? VX.tables.T6 : VX.tables.T7 });
       const ref = { seating_id: s.seating_id };
       const row: number[] = [];
-      for (const extra of [{ mode_id: 'cash' }, { mode_id: 'cash' }, { mode_id: 'wallet', reference: secret('REF-STMT-0001') }]) {
+      for (const extra of [{ mode_id: 'cash' }, { mode_id: 'cash' }, { mode_id: 'wallet', reference: secret(`REF-STMT-${n}`) }]) {
         const r = await addPayment(a.who, { bill_ref: ref, split_no: 1, direction: 'in', amount_minor: 100, ...extra });
         expect(r.status, JSON.stringify(r.error)).toBe(200);
         row.push(handled['add-payment']!);
@@ -639,8 +643,8 @@ describe('[05 §6.9] AddPayment — statements and retransmit', () => {
       counts.push(row);
     }
     expect(counts).toEqual([
-      [5, 6, 7],
-      [5, 6, 7],
+      [5, 6, 8],
+      [5, 6, 8],
     ]);
   });
 

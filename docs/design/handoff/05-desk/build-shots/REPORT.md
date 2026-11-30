@@ -50,7 +50,25 @@ return at the desk (`returnByDesk`); `desk-shots-u3.spec.ts` MoneyTrail approves
 and signs Imran in on a Counter 1 kiosk listed for him (`listedKioskOf`, `desk-run.ts`) — `view-audit-log` is
 listed-only (05a §3.3a). Result: **79 frames shot — 63 Close, 16 Different, 0 failed.**
 
-Round-2 follow-ups (not changed here): **R2-1** the Money trail's Reason column shows the hub's reason code
+## QA round 1 fixes (lane `lane-05/desk-qa1-fix`, 05 v1.0.47, 01d v1.3.15)
+
+Every frame re-shot on the QA1 build (all 79; the diff column above is this run). What changed on screen: every
+method's total is whole rupees (R-Q1: e.g. T7 card / wallet Rs 5,996, never paisa); the Paid tab reads "Paid · my
+shift" (F14); the rail also lists the cashier's own waiting requests with Take back (F23) — the Paid-today shots now
+open T7 by its id; the dine-in panel keeps a waiting void on the total (F21); the money trail labels its reasons and
+names the bill and device (F16 – F18); the phone's result toasts name the answerer (F32); "Cash difference" and
+"Starting cash" replace "variance" / "float" (F45). Result: **79 frames shot — 63 Close, 16 Different, 0 failed**
+(the verdicts and reasons below are unchanged; the figures moved with the rounding and the wording).
+
+## Fix 3 (lane `lane-05/desk-fix3`, 05 v1.0.46 DB-43 – DB-46, DU-41 – DU-44; 01d v1.3.14 DN-7)
+
+Re-shot: ReturnGiveBack, ReturnGiveBackUrdu, MoneyTrail, PhoneApprove, PhoneApprovePin, PhoneApproveUrdu, PhoneVariance
+(the rest unchanged). R2-1 – R2-4 below are **fixed** (rows above). The phone's discount card draws before → after,
+the % and the requester's discounts today; the cash-difference card counted / should be / the reason / the note (the
+shot's Zain explains with ExplainDifference, as My shift sends it). Still **Different** for the phone shell (A-22), the
+customer display layout (G-18) and owner data. Result: **79 frames shot — 63 Close, 16 Different, 0 failed.**
+
+Round-2 follow-ups (fixed in fix 3): **R2-1** the Money trail's Reason column shows the hub's reason code
 ("regular_customer") — it needs the settings / 01d reason label; **R2-2** a discount trail row has no bill ("—": the
 audit entry of ApplyDiscount names no identifier); **R2-3** the "1 returned" chip on a struck line is struck too
 (cosmetic); **R2-4** the approver's device on the give-back (UI gap U-5: my-requests has no answer device).
@@ -137,98 +155,98 @@ split bill pays the open split's due per mode.
 
 | Frame | Diff % (whole / body) | Verdict | Differences beyond S-1 – S-11, with their reason |
 |---|---|---|---|
-| Main | 12.96 / 7.45 | Close | T7 cash, gave Rs 10,000, change Rs 3,376 (the frame's figures). Lines grouped ("6× Naan", A-3 fixed); T4 "Already paid Rs 1,462" (A-1 fixed); LEA 4471 badge / title (A-4 fixed). A-5 (T4 + T5 is "Table 4"); U-1 ("by Bilal" and row names). |
-| DeskHome | 9.11 / 4.6 | Close | All eight frame rows from real bills, frame order and ages; Family 2 below the fold as in the frame. A-5; tokens 1 / 2 (hub numbers) for 50 / 61; T9 and token amounts the closest the menu allows; U-1, U-3 (no Ready chip on T11). |
-| DeskEmpty | 6.23 / 2.32 | Close | S-3 / S-6 only. |
-| DeskBill | 10.73 / 6.46 | Close | Totals as the frame (Rs 5,710 → cash Rs 6,624 / card · QR Rs 5,996, tax 16 % / 5 %); six grouped lines, 15 items (A-3 fixed). U-1. |
-| DeskPayCash | 12.96 / 7.45 | Close | As Main. |
-| DeskPayCashShort | 12.06 / 7.05 | Close | As Main. |
-| DeskPaid | 10.69 / 6.5 | Close | Paid · Rs 6,624 · Cash, change Rs 3,376. Bill no. S000002 (no invoice prefix: owner data; frame AC1-S000419); PRA "sending…" (no PRA adapter, GAPS G-15); "Receipt printing on Counter 1". |
-| DeskPrintFailed | 10.99 / 8.34 | Close | No receipt printer on the bill route: now "No bill printer is set up — show the screen to the customer" + Print on… (A-12 fixed, DU-32). The frame's "printer out of paper" is drawn only when the hub reports a failed receipt job with `paper_out` (unit-tested; this scene has no printer, so no Check bill printed either). |
-| DeskPayCard | 12.49 / 7.58 | Close | Card Rs 5,996, code 48K291. Lane timer is the real elapsed time (0:00; frame 0:42). |
-| DeskCardBadCode | 12.59 / 7.59 | Close | As DeskPayCard with the 5-character refusal. |
-| DeskCardBusy | 10.95 / 6.37 | Close | T9 on the machine, then T11: "Card machine is with T9 · 0:00". T11 shows "Check bill printed 1:58 PM": the tablet Bill printed a real check bill (02a BillRequested fold → a check job in `prints[]`), so A-6's rule (DU-32) keeps it. |
-| DeskBlocked | 13.54 / 10.06 | Close | T2 with a real void waiting: "Can't close yet: 1 void is waiting for a manager", Paid off. A-7 (row Rs 4,292 vs bill Rs 3,248). |
-| DeskTotalChanged | 13.28 / 10.28 | Close | Real BILL_DUE_CHANGED (a Lassi added while the payment is on its way); red banner (A-8 fixed) "Bill changed — now Rs 6,914. Nothing was taken; check the amount and take it again" (A-9 fixed, DU-32; frame string "(a void was approved)" not used: string issue S-10). The build shows the re-read totals under the banner (frame: the old ones). |
-| DeskRush | 19.52 / 15.93 | Different | 25 real rows → dense rail. A-5 fixed (round 2, DB-40 / DU-36): the merged seating is the hub's "T4 + T5", its own row with its two persons; rush rows asked 1 – 2 min before 2:04 (frame 10 – 22 min); no shell Rush chip (the kitchen rush is not on). |
-| DeskSearch | 9.66 / 5.92 | Close | "7" typed with T7 open; the frame's third hit (token 57) has no counterpart (tokens 1 – 2). |
-| DeskSearchPhone | 7.57 / 2.76 | Close | 8812 finds the open takeaway (•••• 8812) **and** the key paid at 1:30 under "Paid today" (A-20: already listed on this tree — not reproducible). The paid row says "open 34 min" (a paid row has no asked time; no 05 row for its age line). |
-| DeskOffline | 10.59 / 9.72 | Close | Real link drop: red banner (A-8 fixed), "as of 2:04 PM", money actions off; the bar keeps "Cash desk · Shift since 12:51 PM · drawer" (A-13 fixed). |
-| DeskError | 10.39 / 7.52 | Close | T7 open, Rs 10,000 typed; the hub answers 500 to open-bills and the payment (browser-injected): red banner (A-8 fixed) "Bills didn't load · as of 2:04 PM" + "Not paid — nothing was taken". |
-| DeskPayQR | 13.26 / 8.05 | Different | Easypaisa picked, TID typed, the customer-screen panel as the frame. A-11 fixed (round 2, DB-38): the uploaded QR image draws; the rest of the difference is the real rail and amounts. |
-| DeskServiceCharge | 12.64 / 8.99 | Close | Real SetServiceCharge (5 %, Rs 286; Rs 6,955 / 6,295). |
-| DeskScanOpened | 10.73 / 6.54 | Close | A real T7 scan code (`POSB:S` + last 8 of the seating id, DB-14) opens it. |
-| DeskCashDrop | 8.5 / 9.02 | Close | The real DB-9 prompt (drop limit Rs 1 for this frame). |
-| DeskCashConfirm | 9.56 / 6.82 | Close | Rs 66,240 typed: the hub's TENDER_CONFIRM_REQUIRED dialog. |
-| DeskDrawerOther | 8.54 / 9.29 | Close | Zain's drawer shift holds Counter 1: "This drawer is in Zain's shift", cash off (frame names Ali). |
-| DeskPaidElsewhere | 13.11 / 10.23 | Different | The waiter's tablet takes T7 by card while Sana's payment is on its way; the hub refuses BILL_NOT_OPEN; red banner. A-10 fixed (round 2, DB-39 / DU-35): it reads "Ali paid this at 2:03 PM on Counter 2" — **intended text difference**: the frame says "Already paid by Ali at 2:05 — nothing was taken here" (no device); DB-39's text names the device, as the lead asked. |
-| CardDeclinedCheck | 9.26 / 6.12 | Close | As DeskPayCard with the "declined?" check. |
-| DeskNoShift | 8.35 / 9.86 | Close | Sana has no shift: the real banner and the open-shift pad. S-3. |
-| DeskUrdu | 13.56 / 11.84 | Close | As Main; S-7. |
-| DeskRushUrdu | 19.26 / 17.37 | Different | As DeskRush (A-5 fixed); S-7. |
-| DeskCardUrdu | 12.34 / 9.97 | Close | As DeskPayCard; S-7. |
-| DeskPayQRUrdu | 15.23 / 13.76 | Different | As DeskPayQR (A-11 fixed); S-7. |
+| Main | 13.29 / 8.42 | Close | T7 cash, gave Rs 10,000, change Rs 3,376 (the frame's figures). Lines grouped ("6× Naan", A-3 fixed); T4 "Already paid Rs 1,462" (A-1 fixed); LEA 4471 badge / title (A-4 fixed). A-5 (T4 + T5 is "Table 4"); U-1 ("by Bilal" and row names). |
+| DeskHome | 9.56 / 5.65 | Close | All eight frame rows from real bills, frame order and ages; Family 2 below the fold as in the frame. A-5; tokens 1 / 2 (hub numbers) for 50 / 61; T9 and token amounts the closest the menu allows; U-1, U-3 (no Ready chip on T11). |
+| DeskEmpty | 6.63 / 2.81 | Close | S-3 / S-6 only. |
+| DeskBill | 11.06 / 7.42 | Close | Totals as the frame (Rs 5,710 → cash Rs 6,624 / card · QR Rs 5,996, tax 16 % / 5 %); six grouped lines, 15 items (A-3 fixed). U-1. |
+| DeskPayCash | 13.29 / 8.42 | Close | As Main. |
+| DeskPayCashShort | 12.43 / 7.96 | Close | As Main. |
+| DeskPaid | 10.92 / 7.25 | Close | Paid · Rs 6,624 · Cash, change Rs 3,376. Bill no. S000002 (no invoice prefix: owner data; frame AC1-S000419); PRA "sending…" (no PRA adapter, GAPS G-15); "Receipt printing on Counter 1". |
+| DeskPrintFailed | 11.21 / 9.09 | Close | No receipt printer on the bill route: now "No bill printer is set up — show the screen to the customer" + Print on… (A-12 fixed, DU-32). The frame's "printer out of paper" is drawn only when the hub reports a failed receipt job with `paper_out` (unit-tested; this scene has no printer, so no Check bill printed either). |
+| DeskPayCard | 15.24 / 11.91 | Close | Card Rs 5,996, code 48K291. Lane timer is the real elapsed time (0:00; frame 0:42). |
+| DeskCardBadCode | 13.47 / 10 | Close | As DeskPayCard with the 5-character refusal. |
+| DeskCardBusy | 11.51 / 7.56 | Close | T9 on the machine, then T11: "Card machine is with T9 · 0:00". T11 shows "Check bill printed 1:58 PM": the tablet Bill printed a real check bill (02a BillRequested fold → a check job in `prints[]`), so A-6's rule (DU-32) keeps it. |
+| DeskBlocked | 15 / 11.1 | Close | T2 with a real void waiting: "Can't close yet: 1 void is waiting for a manager", Paid off. A-7 (row Rs 4,292 vs bill Rs 3,248). |
+| DeskTotalChanged | 13.61 / 11.21 | Close | Real BILL_DUE_CHANGED (a Lassi added while the payment is on its way); red banner (A-8 fixed) "Bill changed — now Rs 6,914. Nothing was taken; check the amount and take it again" (A-9 fixed, DU-32; frame string "(a void was approved)" not used: string issue S-10). The build shows the re-read totals under the banner (frame: the old ones). |
+| DeskRush | 20.58 / 17.76 | Different | 25 real rows → dense rail. A-5 fixed (round 2, DB-40 / DU-36): the merged seating is the hub's "T4 + T5", its own row with its two persons; rush rows asked 1 – 2 min before 2:04 (frame 10 – 22 min); no shell Rush chip (the kitchen rush is not on). |
+| DeskSearch | 10.05 / 6.56 | Close | "7" typed with T7 open; the frame's third hit (token 57) has no counterpart (tokens 1 – 2). |
+| DeskSearchPhone | 8.04 / 3.57 | Close | 8812 finds the open takeaway (•••• 8812) **and** the key paid at 1:30 under "Paid today" (A-20: already listed on this tree — not reproducible). The paid row says "open 34 min" (a paid row has no asked time; no 05 row for its age line). |
+| DeskOffline | 9.89 / 9.51 | Close | Real link drop: red banner (A-8 fixed), "as of 2:04 PM", money actions off; the bar keeps "Cash desk · Shift since 12:51 PM · drawer" (A-13 fixed). |
+| DeskError | 10.67 / 7.9 | Close | T7 open, Rs 10,000 typed; the hub answers 500 to open-bills and the payment (browser-injected): red banner (A-8 fixed) "Bills didn't load · as of 2:04 PM" + "Not paid — nothing was taken". |
+| DeskPayQR | 13.6 / 8.91 | Different | Easypaisa picked, TID typed, the customer-screen panel as the frame. A-11 fixed (round 2, DB-38): the uploaded QR image draws; the rest of the difference is the real rail and amounts. |
+| DeskServiceCharge | 15.42 / 12.72 | Close | Real SetServiceCharge (5 %, Rs 286; Rs 6,955 / 6,295). |
+| DeskScanOpened | 11.06 / 7.51 | Close | A real T7 scan code (`POSB:S` + last 8 of the seating id, DB-14) opens it. |
+| DeskCashDrop | 9.58 / 8.08 | Close | The real DB-9 prompt (drop limit Rs 1 for this frame). |
+| DeskCashConfirm | 9.97 / 7.56 | Close | Rs 66,240 typed: the hub's TENDER_CONFIRM_REQUIRED dialog. |
+| DeskDrawerOther | 9.62 / 8.35 | Close | Zain's drawer shift holds Counter 1: "This drawer is in Zain's shift", cash off (frame names Ali). |
+| DeskPaidElsewhere | 13.31 / 10.92 | Different | The waiter's tablet takes T7 by card while Sana's payment is on its way; the hub refuses BILL_NOT_OPEN; red banner. A-10 fixed (round 2, DB-39 / DU-35): it reads "Ali paid this at 2:03 PM on Counter 2" — **intended text difference**: the frame says "Already paid by Ali at 2:05 — nothing was taken here" (no device); DB-39's text names the device, as the lead asked. |
+| CardDeclinedCheck | 12.14 / 10.27 | Close | As DeskPayCard with the "declined?" check. |
+| DeskNoShift | 9.27 / 8.84 | Close | Sana has no shift: the real banner and the open-shift pad. S-3. |
+| DeskUrdu | 13.49 / 11.3 | Close | As Main; S-7. |
+| DeskRushUrdu | 19.63 / 17.71 | Different | As DeskRush (A-5 fixed); S-7. |
+| DeskCardUrdu | 15.11 / 12.51 | Close | As DeskPayCard; S-7. |
+| DeskPayQRUrdu | 15.11 / 13.2 | Different | As DeskPayQR (A-11 fixed); S-7. |
 
 ### U2 — desk flows (DU-4, DU-15 – DU-19, DU-33, DU-34), kiosk 1920 × 1080
 
 | Frame | Diff % (whole / body) | Verdict | Differences beyond S-1 – S-11, with their reason |
 |---|---|---|---|
-| SplitSheet | 6.34 / 5.88 | Close | Equal split by 3 on the real T7. |
-| SplitItems | 20.05 / 18.73 | Close | By items on whole lines now (A-3 fixed): "Naan ×2" three times, "Soft drink ×2" twice — the frame's rows; the plan names the hub's part ids, one unit each. The frame's picks differ (the steps tap 1 / 2 / 3 in turn). |
-| SplitPay | 14.45 / 9.16 | Close | Person 1 paid in cash for real (Rs 2,208: the open split's due, A-23 fixed — before, the desk asked the whole open part Rs 6,624 and the hub refused), person 2 by card Rs 1,998 with a code typed. The row's chips (Part paid, On card machine) crowd the "Already paid" line (cosmetic, row height). |
-| DiscountSheet | 6.55 / 5.93 | Close | 10 % Regular customer on T7: Rs 571 off, new total Rs 5,961 — the frame's figures. |
-| DiscountWaiting | 15.43 / 13.18 | Close | Real ApplyDiscount → 01d request; the desk opens the next bill (T4, A-5) with its toast. The shell's own urgent card "T7 Discount from Sana" now stands over the rail's foot, the pay column free (A-21 fixed, DU-33; frame: no card). |
-| DiscountApproved | 12.07 / 6.79 | Close | Imran approves on his phone with his PIN (real AnswerRequest): T7 back on top with "Approved", Rs 5,961, head chip Approved (A-14 fixed: the desk reads its request's 01d answer). The toast has left by the shot (the step waits 6 s for the earlier toast); its text names "Imran" from the string, not the answerer (S-11). |
-| PaidToday | 10.24 / 7.05 | Close | Seven real paid bills (Sana, 1:46 – 2:04 PM; T7 on top). Invoice numbers S00000n (no prefix), "Paid today 7" (frame 132); LEB 118 badge is the plate (A-4 fixed). |
-| PaidTodaySearch | 8.04 / 5.65 | Close | T7's real invoice digits (008) → 1 found. |
-| ReopenSheet | 7.23 / 6.76 | Close | Reopen sheet on the paid T7, reason and note, sent (waits for a manager). |
-| ReopenGiveBack | 13.91 / 11.06 | Close | T7 really reopened (Sana asked, Imran approved), its Paye voided: opened from To pay (the hub lists it open), now "Reopened", "New total Rs 4,942 · already paid Rs 6,624", Give back Rs 1,682 in notes, Gave back · print (A-15 fixed). Differences: the voided Paye is not on the bill (the hub lists live lines only; frame strikes it), no credit note / approver facts (U-6), the row says Part paid with −Rs 1,682 under To pay (frame: Paid today with Reopened). |
-| ReturnItemSheet | 6.38 / 7.54 | Close | Return sheet on the paid T7, lines grouped as the frame (A-3 fixed in the sheet too), Paye picked, reason, asked. |
-| ReturnGiveBack | 11.52 / 7.32 | Different | Round 2: the return is asked at this desk (Paye, Cold / not fresh) and Imran approves on his phone; "Give back Rs 1,682", credit note C000001. A-16 fixed (DB-42 / DU-37): the Paye is struck at its invoiced Rs 1,450 with "1 returned". U-6 fixed (DU-39): "Approved by Imran · 2:04 PM" and "Why? Cold / not fresh · 1 × Paye". Left: the 01d "Request approved" toast over the rail (the frame has none); the "1 returned" chip is struck with the line (cosmetic, follow-up); the approver line has no device (UI gap U-5). |
-| MixedPay | 13.97 / 8.06 | Close | Rs 3,000 card (48K291) and Rs 1,000 own cash a moment before: "Undo · 1:58 left", due Rs 2,310 / 2,091 — the frame's figures; the row and head now say Part paid · Already paid Rs 4,000 (A-2 fixed). U-7, U-8. |
-| FixCardCode | 10.03 / 8.65 | Close | As MixedPay, Fix code open and a code typed. |
-| PettySheet | 6.69 / 6.2 | Close | Rs 400 to "Ice factory boy". |
-| PettyWaiting | 6.62 / 6.26 | Close | Rs 6,500 over the Rs 5,000 limit: waits for a manager. |
-| PettyAdvance | 8.22 / 7.33 | Close | The receivers are the hub's people (owner data). |
-| AdvanceSettle | 6.62 / 5.35 | Close | A real Rs 2,000 advance to Bilal (approved by Imran) settled with Rs 300 returned. |
-| DrawerOpen | 7.94 / 6.3 | Close | Open drawer dialog with a reason. |
-| CashDropSheet | 7.35 / 7.88 | Close | Real drop prompt → Cash drop sheet with the bag number. |
-| SplitUrdu | 14.43 / 13.09 | Close | As SplitPay (A-23 fixed); S-7. |
-| DiscountUrdu | 8.64 / 8.4 | Close | As DiscountSheet; S-7. |
-| ReturnGiveBackUrdu | 10.86 / 8.62 | Different | As ReturnGiveBack (A-16, U-6 fixed); S-7. |
+| SplitSheet | 8.31 / 5.1 | Close | Equal split by 3 on the real T7. |
+| SplitItems | 20.46 / 19.56 | Close | By items on whole lines now (A-3 fixed): "Naan ×2" three times, "Soft drink ×2" twice — the frame's rows; the plan names the hub's part ids, one unit each. The frame's picks differ (the steps tap 1 / 2 / 3 in turn). |
+| SplitPay | 14.89 / 10.4 | Close | Person 1 paid in cash for real (Rs 2,208: the open split's due, A-23 fixed — before, the desk asked the whole open part Rs 6,624 and the hub refused), person 2 by card Rs 1,998 with a code typed. The row's chips (Part paid, On card machine) crowd the "Already paid" line (cosmetic, row height). |
+| DiscountSheet | 8 / 5.69 | Close | 10 % Regular customer on T7: Rs 571 off, new total Rs 5,961 — the frame's figures. |
+| DiscountWaiting | 19.45 / 17.44 | Close | Real ApplyDiscount → 01d request; the desk opens the next bill (T4, A-5) with its toast. The shell's own urgent card "T7 Discount from Sana" now stands over the rail's foot, the pay column free (A-21 fixed, DU-33; frame: no card). |
+| DiscountApproved | 12.49 / 7.87 | Close | Imran approves on his phone with his PIN (real AnswerRequest): T7 back on top with "Approved", Rs 5,961, head chip Approved (A-14 fixed: the desk reads its request's 01d answer). The toast has left by the shot (the step waits 6 s for the earlier toast); its text names "Imran" from the string, not the answerer (S-11). |
+| PaidToday | 11.34 / 8.96 | Close | Seven real paid bills (Sana, 1:46 – 2:04 PM; T7 on top). Invoice numbers S00000n (no prefix), "Paid today 7" (frame 132); LEB 118 badge is the plate (A-4 fixed). |
+| PaidTodaySearch | 8.26 / 6.02 | Close | T7's real invoice digits (008) → 1 found. |
+| ReopenSheet | 8.14 / 8.1 | Close | Reopen sheet on the paid T7, reason and note, sent (waits for a manager). |
+| ReopenGiveBack | 14.15 / 11.37 | Close | T7 really reopened (Sana asked, Imran approved), its Paye voided: opened from To pay (the hub lists it open), now "Reopened", "New total Rs 4,942 · already paid Rs 6,624", Give back Rs 1,682 in notes, Gave back · print (A-15 fixed). Differences: the voided Paye is not on the bill (the hub lists live lines only; frame strikes it), no credit note / approver facts (U-6), the row says Part paid with −Rs 1,682 under To pay (frame: Paid today with Reopened). |
+| ReturnItemSheet | 7.29 / 8.83 | Close | Return sheet on the paid T7, lines grouped as the frame (A-3 fixed in the sheet too), Paye picked, reason, asked. |
+| ReturnGiveBack | 12.48 / 9.03 | Different | Fix 3 (05 v1.0.46 DU-41, DU-42): the return asked at the desk and approved by Imran; the Paye struck at Rs 1,450 with its "1 returned" chip **not** struck (R2-3 fixed); "Approved by Imran · Imran phone · 2:04 PM" — the device from the hub (R2-4 fixed) — and "Why? Cold / not fresh · 1 × Paye", read from the bill view, so another desk or a reload shows the same. Left: the 01d "Request approved" toast over the rail (the frame has none). |
+| MixedPay | 14.16 / 8.69 | Close | Rs 3,000 card (48K291) and Rs 1,000 own cash a moment before: "Undo · 1:58 left", due Rs 2,310 / 2,091 — the frame's figures; the row and head now say Part paid · Already paid Rs 4,000 (A-2 fixed). U-7, U-8. |
+| FixCardCode | 10.3 / 9.16 | Close | As MixedPay, Fix code open and a code typed. |
+| PettySheet | 8.26 / 5.73 | Close | Rs 400 to "Ice factory boy". |
+| PettyWaiting | 8.55 / 5.61 | Close | Rs 6,500 over the Rs 5,000 limit: waits for a manager. |
+| PettyAdvance | 9.19 / 7.48 | Close | The receivers are the hub's people (owner data). |
+| AdvanceSettle | 7.16 / 6.19 | Close | A real Rs 2,000 advance to Bilal (approved by Imran) settled with Rs 300 returned. |
+| DrawerOpen | 8.34 / 7.03 | Close | Open drawer dialog with a reason. |
+| CashDropSheet | 6.81 / 7.55 | Close | Real drop prompt → Cash drop sheet with the bag number. |
+| SplitUrdu | 15.43 / 13.67 | Close | As SplitPay (A-23 fixed); S-7. |
+| DiscountUrdu | 8.41 / 7.86 | Close | As DiscountSheet; S-7. |
+| ReturnGiveBackUrdu | 11.77 / 9.55 | Different | As ReturnGiveBack (fix 3); S-7. |
 
 ### U3 — My shift and Manager tools (DU-20 – DU-24), kiosk 1920 × 1080
 
 | Frame | Diff % (whole / body) | Verdict | Differences beyond S-1 – S-11, with their reason |
 |---|---|---|---|
-| ShiftClose | 7.93 / 1.2 | Close | Sana's real drawer shift counted with the frame's notes (Rs 54,500); card Rs 4,809, petty Rs 400, advance Rs 1,000; "1 to verify · Rs 2,205" is the real Easypaisa payment (A-19 fixed on this tree). Bar "My shift · Shift since 12:51 PM · drawer" (A-17 fixed). |
-| ShiftCloseConfirm | 5.76 / 2.37 | Close | As ShiftClose, the confirm dialog. |
-| ShiftCloseResult | 9 / 3.26 | Close | Real CountShift: the hub's expected cash and difference (not the frame's figures). |
-| ShiftHandover | 23 / 20.09 | Different | The receivers are the hub's 8 people (frame 3), which pushes the count down (owner data). |
-| ManagerHome | 7.19 / 3.05 | Close | Imran at Counter 1; KPIs of the real day; bar "Manager tools · Day 28 Nov · open" (A-17 fixed). A-18: no Requests card at the shared kiosk (requests-to-answer drops money requests there) and no Activity log tile (Imran's demo role has no `view-audit-log`). |
-| ManagerOffline | 7.93 / 6.01 | Close | Real link drop: red banner (A-8 fixed), the bar keeps its line. |
-| TodaySoFar | 8.23 / 3.02 | Close | The real day so far; Open now draws the plate "LEA 4471" (A-4 fixed) and the hub's token "#2". |
-| ClosedDays | 4.94 / 1.57 | Close | A real closed day (lunch paid, shifts counted, machines settled, Imran closes 28 Nov, the next day opens): one Z row (frame: a list). Closed by "—" and print state "…" (the Z row the hub gives has no closer / print state). |
-| MoneyTrail | 7.24 / 3.4 | Different | Round 2 (DU-40): rows. The demo Manager role has `view-audit-log`, and Imran signs in on a Counter 1 kiosk **listed** for him — `view-audit-log` is listed-only (05a §3.3a) and is masked on an `everyone` device, so the grant alone left the trail empty; the lunch's waiting discount and void are approved. Three real rows (discount after bill printed, void T2, advance). Left: reasons show the raw code ("regular_customer", "customer_changed_mind") and the discount row has no bill ("—") — follow-ups R2-1, R2-2. |
-| ToVerify | 6.58 / 3.05 | Close | The real Easypaisa payment of T11 waits: one row with Matched / Not received (A-19 fixed on this tree; frame: several rows). |
-| DayCloseChecklist | 9.42 / 5.99 | Close | The real day check (A-19 fixed): voids none, shifts counted, open orders listed (6), card settlement red with both machines to type, wallets to verify 1, PRA sent. Figures and rows are the scene's, not the frame's. |
-| DayCloseReady | 8.94 / 7.91 | Close | All paid, shifts counted, both machines settled for real; CLOSE typed. "No shift open" banner (Imran has no shift here). |
-| DayCloseDone | 5.18 / 2.08 | Close | The real CloseBusinessDay: "Day 28 Nov closed", Z-0001; the shell then shows "Day not started" + "No shift open" (frame: none). |
-| ShiftCloseUrdu | 5.76 / 4.4 | Close | As ShiftClose; S-7. |
-| ManagerHomeUrdu | 6.69 / 4.08 | Close | As ManagerHome; S-7. |
-| DayCloseUrdu | 8.15 / 5.44 | Close | As DayCloseChecklist; S-7. |
+| ShiftClose | 7.96 / 1.2 | Close | Sana's real drawer shift counted with the frame's notes (Rs 54,500); card Rs 4,809, petty Rs 400, advance Rs 1,000; "1 to verify · Rs 2,205" is the real Easypaisa payment (A-19 fixed on this tree). Bar "My shift · Shift since 12:51 PM · drawer" (A-17 fixed). |
+| ShiftCloseConfirm | 5.78 / 2.37 | Close | As ShiftClose, the confirm dialog. |
+| ShiftCloseResult | 9.06 / 3.31 | Close | Real CountShift: the hub's expected cash and difference (not the frame's figures). |
+| ShiftHandover | 23.02 / 20.09 | Different | The receivers are the hub's 8 people (frame 3), which pushes the count down (owner data). |
+| ManagerHome | 7.21 / 3.05 | Close | Imran at Counter 1; KPIs of the real day; bar "Manager tools · Day 28 Nov · open" (A-17 fixed). A-18: no Requests card at the shared kiosk (requests-to-answer drops money requests there) and no Activity log tile (Imran's demo role has no `view-audit-log`). |
+| ManagerOffline | 7.95 / 6.01 | Close | Real link drop: red banner (A-8 fixed), the bar keeps its line. |
+| TodaySoFar | 8.24 / 3.01 | Close | The real day so far; Open now draws the plate "LEA 4471" (A-4 fixed) and the hub's token "#2". |
+| ClosedDays | 4.96 / 1.57 | Close | A real closed day (lunch paid, shifts counted, machines settled, Imran closes 28 Nov, the next day opens): one Z row (frame: a list). Closed by "—" and print state "…" (the Z row the hub gives has no closer / print state). |
+| MoneyTrail | 7.52 / 3.14 | Different | Fix 3 (DU-43, DB-46): the reasons are labels — "Regular customer", "Customer changed mind" (R2-1 fixed); the discount row names its bill, "Family 2" (R2-2 fixed). Imran on a Counter 1 kiosk listed for him (view-audit-log is listed-only, 05a §3.3a). Left: real rows of this lunch (three) vs the frame's other rows. |
+| ToVerify | 6.6 / 3.05 | Close | The real Easypaisa payment of T11 waits: one row with Matched / Not received (A-19 fixed on this tree; frame: several rows). |
+| DayCloseChecklist | 15.01 / 11.25 | Close | The real day check (A-19 fixed): voids none, shifts counted, open orders listed (6), card settlement red with both machines to type, wallets to verify 1, PRA sent. Figures and rows are the scene's, not the frame's. |
+| DayCloseReady | 8.97 / 7.92 | Close | All paid, shifts counted, both machines settled for real; CLOSE typed. "No shift open" banner (Imran has no shift here). |
+| DayCloseDone | 5.2 / 2.08 | Close | The real CloseBusinessDay: "Day 28 Nov closed", Z-0001; the shell then shows "Day not started" + "No shift open" (frame: none). |
+| ShiftCloseUrdu | 5.77 / 4.4 | Close | As ShiftClose; S-7. |
+| ManagerHomeUrdu | 6.7 / 4.08 | Close | As ManagerHome; S-7. |
+| DayCloseUrdu | 10.66 / 7.12 | Close | As DayCloseChecklist; S-7. |
 
 ### U4 — other devices (DU-25, DU-26; 05a CD-2, CD-3): tablet 1280 × 800, phone 390 × 844, display 1920 × 1080 (whole frame only)
 
 | Frame | Diff % (whole) | Verdict | Differences beyond S-1 – S-11, with their reason |
 |---|---|---|---|
-| TabletDesk | 14.76 | Close | Counter tablet 1280 × 800: rail + bill + pay bar; grouped lines, plate (A-3, A-4 fixed). A-5; the tablet shell bar (02b-TK as built). |
-| TabletPayAtTable | 15.71 | Close | Pay at the table, cash, Rs 10,000 typed. |
-| PhoneApprove | 28.63 | Different | Imran's own listed phone, real requests: Sana's 10 % on T7 (expanded) and Zain's shift Rs 550 short. A-22 (the 02b-TK phone shell). Round 2 (DU-38): the card shows DB-7's "Rs … off Rs … (n%)" — the bill before the discount and the %. Not on the alert row (listed in DU-38, no hub code): the total after the discount (no "Bill → " line), the requester's discounts today (G-4). |
-| PhoneApprovePin | 24.96 | Different | As PhoneApprove with the PIN pad, 2 digits. |
-| PhoneVariance | 29.71 | Different | The discount approved with Imran's PIN for real; the cash difference left. Counted / should be / reason / note are not on the alert row (`details` = `{ amount }` only; DU-38 list). A-22. |
+| TabletDesk | 15.21 | Close | Counter tablet 1280 × 800: rail + bill + pay bar; grouped lines, plate (A-3, A-4 fixed). A-5; the tablet shell bar (02b-TK as built). |
+| TabletPayAtTable | 15.7 | Close | Pay at the table, cash, Rs 10,000 typed. |
+| PhoneApprove | 32.75 | Different | Fix 3 (DU-44): Sana's 10 % on T7 reads "Bill Rs 6,624 → Rs 6,053" (after = before − the discount, lead ruling), "Regular customer · 10%", and "Sana's discounts today: Rs 0" (DB-43, her first today); Zain's cash difference under it. A-22 (the 02b-TK phone shell). The diff rose with the drawn lines the frame places otherwise. |
+| PhoneApprovePin | 24.82 | Different | As PhoneApprove with the PIN pad, 2 digits. |
+| PhoneVariance | 31.46 | Different | Fix 3 (DU-44, DB-44): Zain's Rs 550 short — Counted Rs 192, Should be Rs 742, Reason "Wrong change given" and his note, sent by ExplainDifference and read by alert id (no free text on the alert row). A-22. |
 | PhoneToVerify | 40.11 | Different | Unchanged in round 2: three real wallet payments by Sana listed with Matched / Not received; A-22 (phone shell). |
-| PhoneApproveUrdu | 26.73 | Different | As PhoneApprove (DU-38); S-7. |
+| PhoneApproveUrdu | 31.39 | Different | As PhoneApprove (fix 3); S-7. |
 | CustomerDisplayQR | 61.22 | Different | The real channel: Sana picks QR / wallet on T7 at Counter 1, the display shows Easypaisa Rs 5,996. A-11 fixed (round 2, DB-38): the QR image draws. Bill lines are not sent to the display (G-18, the owner decides), so the 02b-TK display layout stays — the higher diff is the image now drawn where the frame's layout differs. |
 | CustomerDisplayThanks | 56.34 | Different | Unchanged in round 2: the thank-you screen after the real QR payment (layout as CustomerDisplayQR, G-18). |
 

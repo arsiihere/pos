@@ -1,3 +1,5 @@
+import { en } from '../../../i18n/en';
+import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import type { ZReportView } from '../../billing/contracts';
@@ -49,7 +51,11 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
     handoverCount: (p) => api.handoverCount({ shift_id: p.shift_id, notes: p.notes, to_staff_id: p.to_staff_id }),
     skipCount: (p) => api.closeShift({ shift_id: p.shift_id, skip_count: true, ...(p.note === undefined ? {} : { note: p.note }) }),
     // G-13: no hub field carries the reason of a difference after the count (spec question U3-Q1) — never claimed saved
-    explainDifference: async () => ok({ saved: false }),
+    // ⚠️ 05 v1.0.46 DB-44 (G-13 closed): the reason and note are the hub's (ExplainDifference; the note in bill_texts)
+    explainDifference: async (p) => {
+      const r = await api.explainDifference({ shift_id: p.shift_id, reason_code: p.reason, ...(p.note !== undefined ? { note: p.note } : {}) });
+      return r.ok ? ok({ saved: true }) : r;
+    },
     roster: () => (d.roster ?? (async () => ok([])))(),
   };
 }
@@ -61,7 +67,7 @@ const kindOf = (name: string, modes: ReadonlyArray<{ name: string; kind: string 
 
 function closedRow(z: ZReportView, latest: boolean, modes: ReadonlyArray<{ name: string; kind: string }>): ClosedDayRow {
   const r = z.report;
-  const net = (kind: ByMode['kind']) => r.payments_by_mode.filter((p) => kindOf(p.mode_name, modes) === kind).reduce((a, p) => a + p.in_minor - p.out_minor - p.change_minor, 0);
+  const net = (kind: ByMode['kind']) => r.payments_by_mode.filter((p) => kindOf(p.mode_name, modes) === kind).reduce((a, p) => a + p.in_minor - p.out_minor, 0); // ⚠️ 05 v1.0.47 QA-1 (F8): `in` is already net of change
   const st = z.print?.state;
   return {
     business_date: z.business_date,
@@ -85,6 +91,7 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
   item_voided: 'void',
   bill_reopened: 'reopen',
   payment_removed: 'payment',
+  payment_not_received: 'not_received', // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33)
   service_charge: 'service',
   service_charge_removed: 'service',
   service_charge_applied: 'service',
@@ -96,6 +103,17 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
 };
 /** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
 const REASON_PREFIX: Partial<Record<TrailKind, string>> = { discount: 'disc.r.', free: 'disc.r.', reopen: 'reopen.r.', payment: 'reopen.r.', void: 'reopen.r.', drawer: 'drawer.r.', diff: 'shift.r.', return: 'ret.r.' };
+/** ⚠️ 05 v1.0.46 DU-43: the shared label keys of the hub's reason codes per audit action (en + ur) */
+const MSG_PREFIX: Readonly<Record<string, string>> = {
+  item_voided: 'audit.reason.',
+  bill_reopened: 'billing.report.credit_reason.',
+  payment_removed: 'billing.pay_remove.reason.',
+  payment_not_received: 'desk.nr.reason.', // ⚠️ 05 v1.0.47 R-Q4: not_in_account · wrong_amount · other
+  service_charge_removed: 'billing.sc.reason.',
+  comp_removed: 'billing.comp_remove.reason.',
+  bill_items_returned: 'billing.return_reason.',
+  item_returned: 'billing.return_reason.',
+};
 /** a trail read stops after this many pages (≈ 1,000 entries): a day of one branch */
 const TRAIL_PAGES = 5;
 
@@ -113,18 +131,24 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   if (kind === undefined) return null;
   // petty cash: only an advance (or its settle) is a trail row; cash out / in / drops are the drawer's own lines
   if (e.action === 'petty_cash' && detailOf(e)['kind'] !== 'advance') return null;
+  // ⚠️ 05 v1.0.47 QA-11 (F16): one tap = one row — adding the service charge (on: true) is not a "Service charge off" row
+  if (e.action === 'service_charge' && detailOf(e)['on'] === true) return null;
   const prefix = REASON_PREFIX[kind];
   const key = e.reason === null || prefix === undefined ? null : `${prefix}${e.reason}`;
+  // ⚠️ 05 v1.0.46 DU-43 (R2-1): no hand-off key → the discount seed alias, else the shared billing / audit label key
+  const alias = e.reason !== null && (kind === 'discount' || kind === 'free') ? (DISCOUNT_REASON_KEY[e.reason] ?? null) : null;
+  const shared = e.reason === null || MSG_PREFIX[e.action] === undefined ? null : `${MSG_PREFIX[e.action]}${e.reason}`;
   const isBill = e.subject_type === 'bill';
   return {
     id: e.event_id,
     at: e.recorded_at,
     kind,
     bill_id: isBill ? e.subject_id : null,
-    bill: e.table_name ?? e.table_code ?? null,
+    // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
+    bill: e.bill_identifier ?? e.table_name ?? e.table_code ?? null,
     amount_minor: e.amount_minor,
-    reason: key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : (e.reason ?? ''),
-    asked: { name: e.actor_name ?? '—', device: null },
+    reason: key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
   };
 }
@@ -138,7 +162,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     const r = x.data.report;
     const names = x.data.staff_names;
     const modes = d.modes();
-    const by_mode: ByMode[] = r.payments_by_mode.map((p) => ({ mode_name: p.mode_name, kind: kindOf(p.mode_name, modes), net_minor: p.in_minor - p.out_minor - p.change_minor, change_minor: p.change_minor, count: null }));
+    const by_mode: ByMode[] = r.payments_by_mode.map((p) => ({ mode_name: p.mode_name, kind: kindOf(p.mode_name, modes), net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null }));
     const rows = open.ok
       ? open.data.bills.map((b) => ({ identifier: b.identifier, opened_at: b.opened_at, flagged: b.flagged }))
       : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));
@@ -158,7 +182,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
       // the X has no shift times; open = not counted and not skipped
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor })),
-      fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected },
+      fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
     });
   };
   return {
@@ -230,7 +254,14 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       }
       const check: DayCheck = {
         voids: { count: 0, rows: [] },
-        shifts: [],
+        // ⚠️ 05 v1.0.47 QA-3 (F39): every open shift blocks with its person (never "All counted" while one is open)
+        // the hub's own list (X `open_shifts`, with ids and drawers); an older X: its shifts not counted and not skipped
+        shifts:
+          x.data.open_shifts !== undefined
+            ? x.data.open_shifts.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name ?? '—', opened_at: s.opened_at, is_drawer: s.is_drawer, drawer_name: s.drawer_name }))
+            : r.shifts
+                .filter((s) => s.counted_minor === null && !s.skipped)
+                .map((s) => ({ shift_id: null, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, opened_at: null, is_drawer: false })),
         diffs: r.pending_signoffs.map((s, i) => ({ shift_id: `pending-${i}`, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, amount_minor: s.amount_minor, reason: null })),
         unbilled: open.ok
           ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
@@ -238,6 +269,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         card: card.ok ? card.data : (r.card_settlement ?? []).map((c) => ({ ...c })),
         verify,
         fiscal_pending: r.fiscal.pending,
+        fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,
       };
       return ok(check);
     },

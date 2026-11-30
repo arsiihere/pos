@@ -955,6 +955,16 @@ export function aServiceChargeSet(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.47 QA-10: the card of split 1 put on the machine `card` at the desk. */
+export function aCardPaymentStarted(overrides?: Overrides): PosEvent {
+  return build(bill('CardPaymentStarted', { bill_id: BILL_ID, split_no: 1, card_machine_id: 'card', by_staff_id: CASHIER_ID, device_id: 'D_DESK' }), overrides);
+}
+
+/** ⚠️ 05 v1.0.47 QA-10: the card marker taken off ("not charged"). */
+export function aCardPaymentCleared(overrides?: Overrides): PosEvent {
+  return build(bill('CardPaymentCleared', { bill_id: BILL_ID, split_no: 1, by_staff_id: CASHIER_ID }), overrides);
+}
+
 export function aChargeRemoved(overrides?: Overrides): PosEvent {
   return build(
     bill('ChargeRemoved', {
@@ -1050,7 +1060,8 @@ export function aPaymentAdded(overrides?: Overrides): PosEvent {
 export function aPaymentRemoved(overrides?: Overrides): PosEvent {
   return build(
     // R-44: the removed payment's facts, equal to aPaymentAdded's (`change_minor` 0 when it had no tender).
-    bill('PaymentRemoved', {
+    // ⚠️ 05 v1.0.47 R-Q4: at the latest version, v2 (reason_code + payment_not_received; the v1 payload unchanged)
+    { ...bill('PaymentRemoved', {
       payment_id: PAYMENT_ID,
       bill_id: BILL_ID,
       split_no: 1,
@@ -1063,7 +1074,7 @@ export function aPaymentRemoved(overrides?: Overrides): PosEvent {
       amount_minor: 695_500,
       change_minor: 4_500,
       taken_by_staff_id: CASHIER_ID,
-    }),
+    }), schema_version: 2 },
     overrides,
   );
 }
@@ -1300,6 +1311,20 @@ export function aShiftVarianceSignedOff(overrides?: Overrides): PosEvent {
       alert_id: VARIANCE_ALERT_ID,
       approver_staff_id: MANAGER_ID,
       business_date: SIGNOFF_DATE,
+    }),
+    overrides,
+  );
+}
+
+/** ⚠️ 05 v1.0.46 DB-44: the counter's explanation of the variance request; the note's text only in bill_texts. */
+export function aShiftDifferenceExplained(overrides?: Overrides): PosEvent {
+  return build(
+    shift('ShiftDifferenceExplained', {
+      shift_id: SHIFT_ID,
+      alert_id: VARIANCE_ALERT_ID,
+      reason_code: 'petty',
+      note_id: NOTE_ID,
+      has_note: true,
     }),
     overrides,
   );

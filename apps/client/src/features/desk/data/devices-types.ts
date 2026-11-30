@@ -19,6 +19,8 @@ export interface PhoneRequest {
   title: string;
   /** the bill the request is about: its type and identifier (drawn "Table 7", "Token 55"), or the row's own label */
   bill: PhoneBill | null;
+  /** ⚠️ 05 v1.0.47 QA-14 (F44): what the request is about, as the hub words it (`details.item`, "1 × Soft drink") */
+  item: string | null;
   /** details.amount: the discount / the cash difference (minor) */
   amount_minor: number | null;
   /** 01d v1.3.13 DN-4 / 05 DB-7 `details.total`: the bill total before the discount */

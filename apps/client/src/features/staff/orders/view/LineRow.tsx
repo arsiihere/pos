@@ -54,9 +54,10 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
       select();
     }
   };
-  // 04 §8 Pending tag: a line locked by an open void request is struck on red; the named line shows PENDING VOID
+  // 04 §8 Pending tag: the named line shows PENDING VOID. ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): a line locked by an open
+  // void request is marked (`vwait`), never struck — the void is not applied until a manager approves it
   const pend = useLinePendingVoid(line.order_item_id);
-  const cls = ['ol', child ? 'child' : null, struck ? 'struck' : null, pend !== null ? 'pend' : null, selected ? 'sel' : null].filter((c) => c !== null).join(' ');
+  const cls = ['ol', child ? 'child' : null, struck ? 'struck' : null, pend !== null ? 'vwait' : null, selected ? 'sel' : null].filter((c) => c !== null).join(' ');
   return (
     <div
       className={cls}

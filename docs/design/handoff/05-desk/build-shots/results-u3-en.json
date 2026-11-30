@@ -1,15 +1,15 @@
 {
-  "ShiftClose": "7.93 / body 1.2",
-  "ShiftCloseConfirm": "5.76 / body 2.37",
-  "ShiftCloseResult": "9 / body 3.26",
-  "ShiftHandover": "23 / body 20.09",
-  "ManagerHome": "7.19 / body 3.05",
-  "ManagerOffline": "7.93 / body 6.01",
-  "TodaySoFar": "8.23 / body 3.02",
-  "ClosedDays": "4.94 / body 1.57",
-  "MoneyTrail": "7.24 / body 3.4",
-  "ToVerify": "6.58 / body 3.05",
-  "DayCloseChecklist": "9.42 / body 5.99",
-  "DayCloseReady": "8.94 / body 7.91",
-  "DayCloseDone": "5.18 / body 2.08"
+  "ShiftClose": "7.96 / body 1.2",
+  "ShiftCloseConfirm": "5.78 / body 2.37",
+  "ShiftCloseResult": "9.06 / body 3.31",
+  "ShiftHandover": "23.02 / body 20.09",
+  "ManagerHome": "7.21 / body 3.05",
+  "ManagerOffline": "7.95 / body 6.01",
+  "TodaySoFar": "8.24 / body 3.01",
+  "ClosedDays": "4.96 / body 1.57",
+  "MoneyTrail": "7.52 / body 3.14",
+  "ToVerify": "6.6 / body 3.05",
+  "DayCloseChecklist": "15.01 / body 11.25",
+  "DayCloseReady": "8.97 / body 7.92",
+  "DayCloseDone": "5.2 / body 2.08"
 }

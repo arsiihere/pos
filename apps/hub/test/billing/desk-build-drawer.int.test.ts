@@ -263,8 +263,9 @@ describe('[05 v1.0.41 DB-18, #65al] GET /queries/advances-today', () => {
     hub.clock.advance(1_000);
     const a2 = await advanceTo(cashier, STAFF.orderTaker, 50_000); // open request
     expect(a2.status).toBe(200);
-    // someone else's advance does not count
-    expect((await answer(hub, manager, pendingOf(await advanceTo(cashier, STAFF.manager, 70_000)), 'approve')).status).toBe(200);
+    // someone else's advance does not count (⚠️ 05 v1.0.47 R-Q5 / QA-7: an advance to the Manager is approved by the
+    // Owner — the recipient never answers it)
+    expect((await answer(hub, signIn(hub, 'S_OWNER'), pendingOf(await advanceTo(cashier, STAFF.manager, 70_000)), 'approve')).status).toBe(200);
 
     expect(await handlerStatements(cashier, `/queries/advances-today?staff_id=${STAFF.orderTaker}`)).toBe(2);
     const r = await get<AdvancesToday>(cashier, `/queries/advances-today?staff_id=${STAFF.orderTaker}`);

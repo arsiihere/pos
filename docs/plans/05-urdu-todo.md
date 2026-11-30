@@ -192,3 +192,81 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | Key | English | Urdu (draft) |
 |---|---|---|
 | `billing.desk.returned_units` | {n} returned | {n} واپس |
+
+## DESK fix 3 — Money trail reason labels (05 v1.0.46 DU-43)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `billing.comp_remove.reason.comped_by_mistake` | Comped by mistake | غلطی سے مفت کیا |
+| `billing.comp_remove.reason.wrong_line` | Wrong line | غلط آئٹم |
+| `billing.comp_remove.reason.other` | Other | دیگر |
+| `billing.pay_remove.reason.wrong_mode` | Wrong payment type | غلط ادائیگی کی قسم |
+| `billing.pay_remove.reason.wrong_amount` | Wrong amount | غلط رقم |
+| `billing.pay_remove.reason.customer_changed` | Customer changed their mind | گاہک نے ارادہ بدل لیا |
+| `billing.pay_remove.reason.other` | Other | دیگر |
+| `billing.report.credit_reason.wrong_item_billed` | Wrong item billed | غلط آئٹم بل میں |
+| `billing.report.credit_reason.wrong_payment_mode` | Wrong payment type | غلط ادائیگی کی قسم |
+| `billing.report.credit_reason.customer_returned_item` | Customer returned an item | گاہک نے آئٹم واپس کیا |
+| `billing.report.credit_reason.price_error` | Price error | قیمت غلط |
+| `billing.report.credit_reason.other` | Other | دیگر |
+| `billing.sc.reason.customer_request` | Customer asked | گاہک نے کہا |
+| `billing.sc.reason.service_complaint` | Service complaint | سروس کی شکایت |
+| `billing.sc.reason.staff_meal` | Staff meal | عملے کا کھانا |
+| `billing.sc.reason.other` | Other | دیگر |
+| `audit.action.shift_difference_explained` | Shift difference explained | شفٹ کے فرق کی وجہ بتائی گئی |
+| `desk.nr.title` | Not received — {amount} by {wallet}? | وصول نہیں ہوا — {wallet} سے {amount}؟ |
+| `desk.nr.what` | The payment comes off the bill and the bill goes back to To pay. | ادائیگی بل سے ہٹ جائے گی اور بل واپس "ادا کرنا ہے" میں چلا جائے گا۔ |
+| `desk.nr.why` | Why was it not received? | کیوں وصول نہیں ہوا؟ |
+| `desk.nr.reason.not_in_account` | Not in the account | اکاؤنٹ میں نہیں آیا |
+| `desk.nr.reason.wrong_amount` | Wrong amount | غلط رقم |
+| `desk.nr.reason.other` | Other | دیگر |
+| `desk.card.whole_rupees` | Whole rupees only — no paisa | صرف پورے روپے — پیسے نہیں |
+| `desk.fiscal.not_needed` | Not needed | ضرورت نہیں |
+| `desk.fiscal.not_needed_n` | {n} not needed | {n} کی ضرورت نہیں |
+| `alert.petty_cash.advance_card` | Advance · {name} · {amount} | ایڈوانس · {name} · {amount} |
+| `alert.petty_cash.reason.advance` | Advance | ایڈوانس |
+| `alerts.amount_short` | Short {amount} | کم {amount} |
+| `alerts.amount_over` | Over {amount} | زیادہ {amount} |
+| `shell.me.shift_open` | Opened {time} · starting cash {money} | {time} پر کھلی · شروع کی رقم {money} |
+| `alert.shift_variance.name` | Cash difference | کیش کا فرق |
+| `alert.shift_variance.card` | Cash difference · {requester} · {amount} | کیش کا فرق · {requester} · {amount} |
+| `alert.shift_variance.lock` | Cash difference · {requester} | کیش کا فرق · {requester} |
+| `audit.action.payment_not_received` | Payment not received | ادائیگی وصول نہیں ہوئی |
+
+## 05 v1.0.47 DESK QA round 1 — hub approvals sub-lane (R-Q3, R-Q4)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `errors.PAYMENT_REFERENCE_DUPLICATE` | This reference was already used today — check it | یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں |
+| `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
+
+## DESK QA round 1 — the cash desk (05 v1.0.47 QA-20 – QA-29, lane-05/qa1-client-desk)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `billing.desk.take_wallets` | Wallets · my shift | والٹ · میری شفٹ |
+| `billing.desk.take_to_verify` | {amount} to verify ({n}) | {amount} چیک کرنا باقی ({n}) |
+| `billing.desk.card_charged_q` | Was the card charged? | کیا کارڈ سے پیسے کٹ گئے؟ |
+| `billing.desk.card_charged_p` | {name} put this bill on the card machine at {time}. Look at the machine or the slip before you do anything else. | {name} نے یہ بل {time} پر کارڈ مشین پر ڈالا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔ |
+| `billing.desk.card_charged_p_anon` | This bill went on the card machine at {time}. Look at the machine or the slip before you do anything else. | یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔ |
+| `billing.desk.card_charged_yes` | Yes, it was charged | ہاں، پیسے کٹ گئے |
+| `billing.desk.card_charged_no` | No, not charged | نہیں، نہیں کٹے |
+| `billing.desk.mixed_first` | First, this part by | پہلے یہ حصہ |
+| `billing.desk.mixed_amount` | Amount of this part | اس حصے کی رقم |
+| `billing.desk.mixed_of` | of {amount} by {method} | {method} سے {amount} میں سے |
+| `billing.desk.mixed_then` | Then the rest by | پھر باقی |
+| `billing.desk.mixed_rest` | The rest is worked out at its own tax once this part is in. | یہ حصہ آنے کے بعد باقی رقم اپنے ٹیکس پر بنے گی۔ |
+| `billing.desk.mixed_next` | Take {amount} by {method} first | پہلے {amount} {method} سے لیں |
+| `billing.desk.mixed_part_paid` | Paid {amount} · then the rest by {method} | {amount} ادا · پھر باقی {method} سے |
+| `void.pending.still_counted` | {amount} void waiting · still on the bill until a manager approves | {amount} ووئڈ زیرِ التوا · منیجر کی منظوری تک بل میں شامل |
+| `billing.desk.use_drawer` | Use this drawer ({name}) | یہ دراز استعمال کریں ({name}) |
+| `billing.desk.use_drawer_here` | Use this device’s drawer | اس ڈیوائس کا دراز استعمال کریں |
+| `billing.desk.shift_already_open` | {name}’s shift is open on this drawer | اس دراز پر {name} کی شفٹ کھلی ہے |
+| `billing.desk.shift_already_open_anon` | Another shift is open on this drawer | اس دراز پر ایک اور شفٹ کھلی ہے |
+| `billing.desk.last_counted` | Last counted {amount} | آخری گنتی {amount} |
+| `billing.desk.paid_my_shift` | Paid · my shift | ادا · میری شفٹ |
+| `billing.desk.my_requests` | Your requests waiting | آپ کی درخواستیں منتظر |
+| `billing.desk.my_request_wait` | waiting {n} min | {n} منٹ سے منتظر |
+| `billing.desk.take_back` | Take back | واپس لیں |
+| `billing.desk.r_miscounted` | I may have miscounted | شاید گنتی میں غلطی ہوئی |
+| `alerts.result_by` | by {name} | از {name} |

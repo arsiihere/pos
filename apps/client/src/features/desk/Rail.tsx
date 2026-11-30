@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { dt, DtText } from './i18n';
+import { dt, DtText, TText } from './i18n';
+import { t } from '../../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
@@ -47,6 +48,8 @@ export interface RowExtras {
   /** lane U2: minutes since this desk asked a manager (the waiting chip); absent = the row's age */
   waitedMin?: number;
   extraChip?: ReactNode;
+  /** ⚠️ 05 v1.0.47 QA-29 (F7): the picked method's due on the open bill's row (the hub's figure); absent = the row's */
+  amount?: number;
 }
 
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
@@ -90,7 +93,7 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
         )}
       </span>
       <span className="dk-row__r">
-        <Money m={r.due_minor} />
+        <Money m={extras?.amount ?? r.due_minor} />
         {partPaid(r) && !dense && (
           <small>
             {dt('bill.paid_part')} <Rs m={r.paid_minor} />
@@ -119,7 +122,11 @@ export interface RailProps {
   /** the Paid today list (U2), drawn under the segment */
   paidList?: ReactNode;
   cardOn: { key: string; timer: string } | null;
-  takings: { card_minor: number | null; bills: number | null; due_minor: number };
+  /** ⚠️ 05 v1.0.47 QA-29 (F7): the picked bill's row shows this method's due */
+  selAmount?: number | null;
+  /** ⚠️ 05 v1.0.47 QA-22: card-kind modes only; `wallet_minor` the static-QR modes (null = no wallet mode); `unverified`
+   *  the shift's wallet payments not yet verified (null = none) */
+  takings: { card_minor: number | null; wallet_minor?: number | null; unverified?: { count: number; amount_minor: number } | null; bills: number | null; due_minor: number };
   onPick: (r: DeskRow) => void;
   onSeg: (s: RailSeg) => void;
   onRetry: () => void;
@@ -129,6 +136,8 @@ export interface RailProps {
   onMore: () => void;
   /** lane U2: row key → minutes since this desk asked a manager */
   waitedMin?: Record<string, number>;
+  /** ⚠️ 05 v1.0.47 QA-29 (F23): my own requests still waiting, with Take back (above the takings strip) */
+  mine?: ReactNode;
 }
 
 const RUSH_ROWS = 13;
@@ -137,7 +146,11 @@ export function Rail(p: RailProps) {
   const groups = groupRows(p.rows);
   // D-2: a bill whose discount was just approved is back at the top of Waiting to pay
   groups.asked = [...groups.asked.filter((r) => r.approved), ...groups.asked.filter((r) => !r.approved)];
-  const ex = (r: DeskRow): RowExtras => ({ cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null, ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}) });
+  const ex = (r: DeskRow): RowExtras => ({
+    cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null,
+    ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}),
+    ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : {}),
+  });
   const row = (r: DeskRow, o: { quiet?: boolean; dense?: boolean; extraChip?: ReactNode } = {}) => (
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
   );
@@ -269,17 +282,29 @@ export function Rail(p: RailProps) {
             <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : groups.asked.length}</span>
           </button>
           <button type="button" className={p.seg === 'paid' ? 'is-sel' : ''} onClick={() => p.onSeg('paid')}>
-            {dt('desk.paid_today')}
+            {t('billing.desk.paid_my_shift')}
             <span className="tk-chip  num">{p.paidCount ?? 0}</span>
           </button>
         </div>
       </div>
       <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>{body}</div>
-      <div className="dk-take">
+      {p.mine}
+      <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}`}>
         <div>
           <small>{dt('desk.take.card')}</small>
           {p.takings.card_minor === null ? <span className="money">—</span> : <Money m={p.takings.card_minor} />}
         </div>
+        {p.takings.wallet_minor != null && (
+          <div>
+            <small>{t('billing.desk.take_wallets')}</small>
+            <Money m={p.takings.wallet_minor} />
+            {p.takings.unverified != null && (
+              <small className="dk-take__verify" data-unverified>
+                <TText k="billing.desk.take_to_verify" v={{ amount: <Rs m={p.takings.unverified.amount_minor} />, n: <Num>{p.takings.unverified.count}</Num> }} />
+              </small>
+            )}
+          </div>
+        )}
         <div>
           <small>{dt('desk.take.bills')}</small>
           <Num>{p.takings.bills ?? '—'}</Num>

@@ -297,7 +297,17 @@ export function ShiftClose(p: ShiftCloseProps) {
           <h2>{mode === 'handover' ? fill(t('billing.shift.confirm_handover'), { name: toName ?? '', amount: money(counted) }) : dt('shiftok.title', { n: money(counted) })}</h2>
           <p>{dt('shiftok.p')}</p>
           <div className="tk-dlg__acts">
-            <button type="button" className="tk-btn tk-btn--lg" onClick={() => setDialog(null)}>
+            <button
+              type="button"
+              className="tk-btn tk-btn--lg"
+              onClick={() => {
+                // ⚠️ 05 v1.0.47 QA-29 (F46): "Count again" is a real recount — the rows start from zero
+                setDialog(null);
+                setCounts(COUNT_NOTES.map(() => 0));
+                setCoins(0);
+                setSel(0);
+              }}
+            >
               {dt('shiftok.no')}
             </button>
             <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online)} onClick={() => void send()}>
@@ -419,7 +429,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
                 <div className="dk-reasons dk-reasons--3">
                   {DIFF_REASONS.map((k) => (
                     <button key={k} type="button" className={k === reason ? 'is-sel' : ''} onClick={() => setReason(k)}>
-                      {dt(REASON_KEY[k])}
+                      {/* ⚠️ 05 v1.0.47 QA-29 (F46): the reason "count_again" is a miscount, not a recount (the shift is closed) */}
+                      {k === 'count_again' ? t('billing.desk.r_miscounted') : dt(REASON_KEY[k])}
                     </button>
                   ))}
                 </div>

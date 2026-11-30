@@ -329,6 +329,10 @@ describe('[05 §9] billing codes', () => {
     expect(statusOf('BILL_CODE_NOT_FOUND')).toBe(404);
   });
 
+  it('[05 v1.0.47 R-Q3, QA-8, F26] PAYMENT_REFERENCE_DUPLICATE is 409', () => {
+    expect(statusOf('PAYMENT_REFERENCE_DUPLICATE')).toBe(409);
+  });
+
   it('[05a §9] DEVICE_ACCESS_DENIED is 403 and DEVICE_ACCESS_SELF is 422; DEVICE_NOT_OWNED stays', () => {
     expect(statusOf('DEVICE_ACCESS_DENIED')).toBe(403);
     expect(statusOf('DEVICE_ACCESS_SELF')).toBe(422);
