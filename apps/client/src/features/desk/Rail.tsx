@@ -74,7 +74,7 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
         </span>
       </Chip>,
     );
-  else if (r.card_on_machine != null) chips.push(<CardOnChip key="c" device={r.card_on_machine.device_name} />);
+  else if (r.card_on_machine != null) chips.push(<CardOnChip key="c" device={r.card_on_machine.device_name ?? r.card_on_machine.by_staff_name ?? t('billing.desk.card_on_unnamed')} />);
   if (r.has_open_request)
     chips.push(
       <Chip key="w" tone="info" icon="clock">

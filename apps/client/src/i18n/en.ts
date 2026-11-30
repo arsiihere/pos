@@ -3169,6 +3169,8 @@ export const en = {
   'audit.action.payment_added': 'Payment added',
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
+  'audit.action.stray_card_charge': 'Card charged on a paid bill', // ⚠️ 05 v1.0.48 QB-1
+  'audit.action.unsent_packed': 'Paid before the kitchen got it · pack', // ⚠️ 05 v1.0.48 QB-13
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_reopened': 'Bill reopened',
@@ -3666,6 +3668,10 @@ export const en = {
   'alert.return_items.name': 'Return items',
   'alert.return_items.card': 'Return · {identifier} · give back {amount} · {reason}',
   'alert.return_items.lock': '{table} · Return items · {requester}',
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a bill already paid — the managers refund it
+  'alert.stray_card_charge.name': 'Card charged on a paid bill',
+  'alert.stray_card_charge.card': 'Card charged on a paid bill: refund {amount} · {identifier}',
+  'alert.stray_card_charge.lock': '{table} · Card charged on a paid bill · {requester}',
   'alert.close_without_buyer_id.card': 'Close without buyer details · {identifier} · {amount}',
   'alert.close_without_buyer_id.lock': '{table} · No buyer details · {requester}',
   'alert.fiscal_outbox_stuck.name': 'Fiscal records stuck',
@@ -3794,6 +3800,7 @@ export const en = {
   'billing.blocks.head': 'Can’t close yet',
   'billing.blocks.bill_not_open': 'This bill is already closed',
   'billing.blocks.void_pending': '{n} items waiting for void approval: {items}',
+  'billing.blocks.unsent_items': '{n} items not sent to the kitchen yet: {items}', // ⚠️ 05 v1.0.48 QB-13
   'billing.blocks.weight_pending': '{n} items need a weight: {items}',
   'billing.blocks.tax_unresolved': 'Tax is not set for {items} — ask the owner',
   'billing.blocks.tax_unresolved_sc': 'Tax is not set for the service charge — ask the owner',
@@ -4763,6 +4770,7 @@ export const en = {
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.card_on_row': 'On {device}’s card machine',
+  'billing.desk.card_on_unnamed': 'another counter', // ⚠️ 05 v1.0.48 QB-1: the holding device has no name
   'billing.desk.card_on_other': 'This bill is on {device}’s card machine since {time}',
   'billing.desk.stray_recorded': 'Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it.',
   'billing.desk.credit_issued_give': 'Credit note issued · give back',
@@ -4842,7 +4850,10 @@ export const en = {
   'errors.BILL_CODE_NOT_FOUND': 'No bill for this code — scan again or search',
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): the new error code needs its text (the error coverage test)
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'This reference was already used today — check it',
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the new error code needs its text (the error coverage test)
+  'errors.CARD_ON_MACHINE': 'This bill is on another counter\'s card machine',
   'billing.precheck.void_pending': 'Void waiting for approval',
+  'billing.precheck.unsent_items': 'Not sent to the kitchen yet', // ⚠️ 05 v1.0.48 QB-13
   'billing.precheck.weight_pending': 'Weight needed',
   'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',
   'billing.precheck.mode_tax_not_set': 'Cash tax rate not set — ask the owner',
@@ -4866,7 +4877,6 @@ export const en = {
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
   'desk.trail.stray_card': 'Card charged on a paid bill', // QB-1 (R2-Q1): `stray_card_charge` in the money trail
-  'audit.action.stray_card_charge': 'Card charged on a paid bill', // QB-1 (R2-Q1): the activity log's action label
   'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
   'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
   // ---- end 05 v1.0.48 QA2 client manager ----

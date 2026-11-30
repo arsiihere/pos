@@ -2288,6 +2288,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.card_on_row': '{device} کی کارڈ مشین پر',
+  'billing.desk.card_on_unnamed': 'دوسرا کاؤنٹر', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.card_on_other': 'یہ بل {time} سے {device} کی کارڈ مشین پر ہے',
   'billing.desk.stray_recorded': 'پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔',
   'billing.desk.credit_issued_give': 'کریڈٹ نوٹ جاری · واپس دیں',
@@ -2377,6 +2378,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.46 DB-44: Urdu draft (for the 05 Urdu review list)
   'audit.action.shift_difference_explained': 'شفٹ کے فرق کی وجہ بتائی گئی',
   'audit.action.payment_not_received': 'ادائیگی موصول نہیں ہوئی', // ⚠️ 05 v1.0.47 R-Q4: draft, docs/plans/05-urdu-todo.md
+  'audit.action.stray_card_charge': 'ادا شدہ بل پر کارڈ چارج ہوا', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
+  'audit.action.unsent_packed': 'کچن کو جانے سے پہلے ادائیگی · پیک', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
   'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
   'errors.INVOICE_NOT_RETURNABLE.credited': 'اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں',
@@ -2387,6 +2390,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.return_items.name': 'اشیاء واپسی',
   'alert.return_items.card': 'واپسی · {identifier} · {amount} واپس · {reason}',
   'alert.return_items.lock': '{table} · اشیاء واپسی · {requester}',
+  'alert.stray_card_charge.name': 'ادا شدہ بل پر کارڈ چارج',
+  'alert.stray_card_charge.card': 'ادا شدہ بل پر کارڈ چارج ہوا: {amount} واپس کریں · {identifier}',
+  'alert.stray_card_charge.lock': '{table} · ادا شدہ بل پر کارڈ چارج · {requester}',
   'billing.return_reason.cold': 'ٹھنڈا',
   'billing.return_reason.wrong_item': 'غلط آئٹم',
   'billing.return_reason.quality': 'معیار',
@@ -2396,7 +2402,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8): draft, see docs/plans/05-urdu-todo.md
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں',
+  'errors.CARD_ON_MACHINE': 'یہ بل دوسرے کاؤنٹر کی کارڈ مشین پر ہے',
   'billing.precheck.void_pending': 'ووئڈ منظوری کا انتظار',
+  'billing.precheck.unsent_items': 'ابھی کچن کو نہیں بھیجا گیا', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
+  'billing.blocks.unsent_items': '{n} آئٹم ابھی کچن کو نہیں بھیجے گئے: {items}', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'billing.precheck.weight_pending': 'وزن درکار',
   'billing.precheck.tax_unresolved': 'ٹیکس مقرر نہیں — مالک سے پوچھیں',
   'billing.precheck.mode_tax_not_set': 'نقد کا ٹیکس ریٹ مقرر نہیں — مالک سے پوچھیں',
@@ -2420,7 +2429,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'سروس چارج لگایا',
   'desk.trail.stray_card': 'ادا شدہ بل پر کارڈ چارج',
-  'audit.action.stray_card_charge': 'ادا شدہ بل پر کارڈ چارج',
   'desk.today.advances': 'عملے کے ایڈوانس',
   'desk.sent_to': '{names} کو بھیجا · {n} منٹ',
   // ---- end 05 v1.0.48 QA2 client manager ----

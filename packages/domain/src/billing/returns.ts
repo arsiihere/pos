@@ -325,15 +325,23 @@ export function returnedPart(inv: ReturnInvoiceInput, prior: ReturnedUnits, now:
     const a = after.taxes.find((x) => x.tax_profile_id === t.tax_profile_id && x.tax_code === t.tax_code && x.payment_class === t.payment_class && x.rate_bp === t.rate_bp);
     return { ...t, base_minor: t.base_minor - (a?.base_minor ?? 0), tax_minor: minus0(t.tax_minor, a?.tax_minor ?? 0) };
   });
+  const subtotal_minor = minus0(before.subtotal_minor, after.subtotal_minor);
+  const discount_minor = minus0(before.discount_minor, after.discount_minor);
+  const service_charge_minor = minus0(before.service_charge_minor, after.service_charge_minor);
+  const total_minor = minus0(before.total_minor, after.total_minor);
+  // ⚠️ 05 v1.0.48 QB-18 (R2-37): the credit note's lines sum exactly to its total — the rounding line absorbs what the
+  // remainder's own rounding leaves (a mixed invoice's groups are rounded by weight, DB-37: QAC000003 printed +0.07 for
+  // +0.08). Inclusive prices carry their taxes inside the subtotal.
+  const taxSum = inv.prices_include_tax ? 0 : taxes.reduce((a, t) => a + t.tax_minor, 0);
   return {
     lines,
     service_charge,
-    subtotal_minor: minus0(before.subtotal_minor, after.subtotal_minor),
-    discount_minor: minus0(before.discount_minor, after.discount_minor),
-    service_charge_minor: minus0(before.service_charge_minor, after.service_charge_minor),
+    subtotal_minor,
+    discount_minor,
+    service_charge_minor,
     taxes,
-    rounding_minor: before.rounding_minor - after.rounding_minor,
-    total_minor: minus0(before.total_minor, after.total_minor),
+    rounding_minor: total_minor - (subtotal_minor - discount_minor + service_charge_minor + taxSum),
+    total_minor,
   };
 }
 

@@ -104,7 +104,7 @@ type SettlePayload = z.infer<typeof SettlePettyAdvancePayload>;
 export interface RecordPettyCashResult {
   entry_id: string;
   /** set when the entry waits for a `petty_cash` request (no event yet) */
-  pending?: { alert_id: string };
+  pending?: { alert_id: string; sent_to?: string[] }; // ⚠️ 05 v1.0.48 QB-7: sent_to on RecordPettyCash
 }
 
 /** ⚠️ 05 v1.0.40 DG-3 (D-1): a settle always waits for its `petty_settle` request. */
@@ -419,7 +419,9 @@ function recordPettyCash(
       events: raised.events,
       result: {
         entry_id: entry.entry_id,
-        pending: { alert_id: raised.alert_id },
+        // ⚠️ 05 v1.0.48 QB-7 (R2-8): who the request went to — the display names of the step-0 answerers (never the
+        // recipient, DN-8), so the counter says "Sent to Nadia"; from the raise's own AttemptSent (0 statements)
+        pending: { alert_id: raised.alert_id, sent_to: sentTo(ctx, raised.events) },
       },
     };
   }
@@ -438,6 +440,20 @@ function recordPettyCash(
     }); // 2
   }
   return { events: [event], result: { entry_id: entry.entry_id } };
+}
+
+/** ⚠️ 05 v1.0.48 QB-7: the display names of a raise's step-0 answerer rows (its AttemptSent), in recipient order. */
+function sentTo(ctx: CommandCtx, events: readonly EventDraft[]): string[] {
+  const names: string[] = [];
+  for (const e of events) {
+    if (e.event_type !== 'AttemptSent') continue;
+    for (const r of (e.payload as { recipients: Array<{ staff_id: string | null; set: string }> }).recipients) {
+      if (r.set !== 'answerer' || r.staff_id === null) continue;
+      const name = ctx.directory.get(r.staff_id)?.display_name;
+      if (name !== undefined && !names.includes(name)) names.push(name);
+    }
+  }
+  return names;
 }
 
 /**

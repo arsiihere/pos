@@ -83,7 +83,8 @@ import {
   computePayment,
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
+import { UnsentChoice, unsentStep } from '../unsent.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 
@@ -100,6 +101,8 @@ export const CloseSplitPayload = z
       })
       .strict()
       .optional(),
+    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the cashier's choice for a dine-in / parking split's unsent food (unsent.ts)
+    unsent: UnsentChoice.optional(),
   })
   .strict();
 export type CloseSplitPayload = z.infer<typeof CloseSplitPayload>;
@@ -159,6 +162,7 @@ function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitCl
 
 const blocked = (reason: 'void_pending' | 'weight_pending' | 'tax_unresolved', ids: readonly string[]) =>
   new DomainError('BILL_CLOSE_BLOCKED', { reason, order_item_ids: [...new Set(ids)].slice(0, 40) });
+
 
 /**
  * §6.12 Validation (J-4): the type is one of the jurisdiction's accepted types and the value, its `strip` characters
@@ -234,7 +238,7 @@ function closeSplitCommand(log: Log) {
       const staff_id = ctx.actor.staffId;
       if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
       const db = ctx.tx.db;
-      const { head, events: opening, created } = ensureBill(ctx, p.bill_ref); // 1
+      const { head, events: opening, created, card } = ensureBill(ctx, p.bill_ref); // 1
       // rule 1: the bill open / partly paid, the split open
       // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
       if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
@@ -246,6 +250,8 @@ function closeSplitCommand(log: Log) {
       const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
       const split = splits.find((s) => s.split_no === p.split_no);
       if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
+      // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the bill's card on another device's machine refuses the close (0 statements)
+      requireCardFree(ctx, card);
 
       const { billing, rules: atDay } = billingAt(config, head.business_date);
       const rule = ruleInForce(billing, head.business_date);
@@ -307,6 +313,10 @@ function closeSplitCommand(log: Log) {
         for (const list of voids.values()) for (const v of list) ids.push(v.order_item_id, ...v.touched_ids);
         throw blocked('void_pending', ids);
       }
+      // ⚠️ 05 v1.0.48 QB-13 (R2-34): 2b — a dine-in / parking split's food not yet sent to the kitchen needs the
+      // cashier's choice (`unsent`: send_now fires it now, pack keeps its planned firing), else 409 unsent_items
+      // (unsent.ts; engine in memory, + 1 statement only on that path)
+      const unsentDrafts = unsentStep(ctx, { order_type: head.order_type, bill_id, created, ids: mine.lines.filter((l) => l.units > 0).map((l) => l.order_item_id), nameOf: (id) => lineById.get(id)?.name ?? null, choice: p.unsent });
       // 3: no pending weight on a line of the split
       const weightIds = mine.lines.filter((l) => l.units > 0 && lineById.get(l.order_item_id)?.line_total_minor === null).map((l) => l.order_item_id);
       if (weightIds.length > 0) throw blocked('weight_pending', weightIds);
@@ -433,7 +443,7 @@ function closeSplitCommand(log: Log) {
         closed_by: staff_id,
       });
       const env = { occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId };
-      const drafts: EventDraft[] = [...opening, draftOf(InvoiceIssued, { stream_type: 'bill', stream_id: bill_id, payload: invoice, ...env })];
+      const drafts: EventDraft[] = [...opening, ...unsentDrafts, draftOf(InvoiceIssued, { stream_type: 'bill', stream_id: bill_id, payload: invoice, ...env })];
       if (firstClose) {
         // R-41: the whole bill's D_bill this close's compute spread (0 with no discount), right after InvoiceIssued
         const frozen = DiscountFrozenPayload.parse({ bill_id, frozen_minor: head.discount === null ? 0 : bill.discount_minor, line_ids: discount_line_ids ?? [] });
@@ -618,16 +628,17 @@ function printReceipt(
   let doc;
   try {
     const modeName = new Map(o.billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
+    const modeKind = new Map(o.billing.settings.payment_modes.map((m) => [m.mode_id, m.kind as string]));
     const utc_offset_ms = hubTime(ctx.clock).utc_offset_ms;
     // ⚠️ 03c v1.0.17 SL-4 (05 v1.0.41 DB-17): the type line, the waiter beside the cashier, the takeaway token block
     const labels = receiptLabels(
-      { head: o.head, config: o.config, orders: o.orders, state: ctx.state as EngineState, invoice: o.invoice, utc_offset_ms },
+      { head: o.head, config: o.config, orders: o.orders, state: ctx.state as EngineState, invoice: o.invoice, utc_offset_ms, now: ctx.clock.branchNow() },
       (staff_id) => ctx.directory.get(staff_id)?.display_name ?? null,
     );
     doc = buildReceiptDoc(
       {
         invoice: o.invoice,
-        payments: o.payments.map((x) => docPayment(x, modeName)),
+        payments: o.payments.map((x) => docPayment(x, modeName, modeKind)),
         change_minor: o.change_minor,
         cashier_name: ctx.directory.get(o.staff_id)?.display_name ?? null,
         ...labels,
@@ -660,8 +671,11 @@ function printReceipt(
 export function docPayment(
   x: { mode_id: string; payment_class: 'cash' | 'digital'; direction: 'in' | 'out'; amount_minor: number; tendered_minor: number | null; reference?: string | null },
   modeName: ReadonlyMap<string, string>,
+  modeKind: ReadonlyMap<string, string> = new Map(),
 ): DocPayment {
+  const mode_kind = modeKind.get(x.mode_id); // ⚠️ 05 v1.0.48 QB-19: "Reference" for a wallet, "Approval code" for a card
   return {
+    ...(mode_kind === undefined ? {} : { mode_kind }),
     mode_name: modeName.get(x.mode_id) ?? x.mode_id,
     payment_class: x.payment_class,
     direction: x.direction,

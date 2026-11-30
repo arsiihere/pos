@@ -32,21 +32,20 @@ export interface OpenBillRow {
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
   block_reasons: DeskPrecheckReason[];
-  /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1, R2-12): the bill is on a card machine — which device, who, since when (every counter
-   *  sees it, after a reload too); null = none; absent (an older hub) = not known */
-  card_on_machine?: OpenBillCardOnMachine | null;
+  /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the bill's card on a card machine (any counter's), null = none; absent = an older hub */
+  card_on_machine?: OpenBillCardTag | null;
 }
 
-/** ⚠️ 05 v1.0.48 QB-1: the open-bills row's card-on-the-machine lock. */
-export interface OpenBillCardOnMachine {
+/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the open-bills row's card-machine tag (the bill view's marker, fewer fields). */
+export interface OpenBillCardTag {
   device_id: string;
-  device_name: string;
+  device_name: string | null;
   by_staff_name: string | null;
   since: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
-export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready' | 'unsent_items';
+export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready' | 'unsent_items'; // ⚠️ 05 v1.0.48 QB-13: + unsent_items (dine-in / parking)
 
 export interface OpenBillsBody {
   bills: OpenBillRow[];
@@ -96,8 +95,7 @@ export interface BillByCodeResult {
   bill_id: string | null;
   state: 'projected' | 'open' | 'partly_paid' | 'closed';
   identifier: string;
-  /** ⚠️ 05 v1.0.48 QB-14 (R2-27): the bill's last printed check bill — its total and time; null = none printed; absent
-   *  (an older hub) = not known */
+  /** ⚠️ 05 v1.0.48 QB-14 (R2-27): the last printed check bill (total at the default class, when); null = none; absent = an older hub */
   check_bill?: { total_minor: number; printed_at: number } | null;
 }
 
@@ -269,7 +267,7 @@ export interface BillClosedBy {
 }
 
 /** §6.1 pinned block reasons in §3.3 rule order (R-29). */
-export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const;
+export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'unsent_items', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.48 QB-13: + unsent_items
 export interface BillBlock {
   reason: (typeof BLOCK_REASONS)[number] | string;
   split_no: number | null;
@@ -554,10 +552,7 @@ export interface HandoverCountResult {
 /** §6.20 RecordPettyCash: `pending` when the entry waits for a `petty_cash` request (no event yet; the approval writes it). */
 export interface RecordPettyCashResult {
   entry_id: string;
-  /**
-   * ⚠️ 05 v1.0.48 QB-7 (R2-8, additive): `sent_to` = the display names of the answerers the request went to (never the
-   * advance's recipient), for the counter's "Sent to …" line; absent on an older hub
-   */
+  /** ⚠️ 05 v1.0.48 QB-7: `sent_to` = the answerers' display names (never the recipient); absent on an older hub */
   pending?: { alert_id: string; sent_to?: string[] };
 }
 
@@ -643,29 +638,36 @@ export interface ReturnFromInvoiceResult {
 export interface RecordReturnRefundPayload {
   return_id: string;
   refs?: Array<{ mode_id: string; reference: string }>;
-  /** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): each non-cash refund mode's reference, by mode id (a card / wallet refund needs one) */
+  /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the give-back's fields, by mode (wins over `refs`); a missing one → 400 VALIDATION_FAILED { field: 'references', mode_id } */
   references?: Record<string, string>;
 }
 
-/** ⚠️ 05 v1.0.48 QB-2 (R2-Q2) `GET /queries/return-preview?invoice_id&lines`: the hub's one computation of a return —
- *  the credit and its refunds by the invoice's modes (DB-12 apportion); the same figure the request and the give-back
- *  show. */
+/** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): `GET /queries/return-preview?invoice_id&lines` ('all' or JSON [{ order_item_id, units }]) — the hub's one computation. */
 export interface ReturnPreview {
   credit_minor: number;
   refunds: Array<{ mode_id: string; amount_minor: number }>;
 }
 
-/** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): "Yes, it was charged" on a bill already paid or closed — the card money is recorded
- *  (`StrayCardChargeRecorded`) and an urgent `stray_card_charge` alert asks a manager to refund it. */
+/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a bill already paid / closed ("Yes, it was charged"). */
 export interface RecordStrayCardChargePayload {
   bill_ref: BillRef;
   amount_minor: number;
   card_machine_id: string;
+  /** the card approval code (DB-3 card pattern; never echoed) */
   reference: string;
 }
 export interface RecordStrayCardChargeResult {
   bill_id: string;
   alert_id: string;
+}
+
+/** ⚠️ 05 v1.0.48 QB-13 (R2-34): the closing AddPayment / CloseSplit's choice for a dine-in / parking bill's unsent food. */
+export type UnsentChoice = 'send_now' | 'pack';
+/** ⚠️ 05 v1.0.48 QB-13: `blocks[]` unsent_items details and 409 BILL_CLOSE_BLOCKED { reason: 'unsent_items' } details. */
+export interface UnsentItemsDetails {
+  reason: 'unsent_items';
+  order_item_ids: string[];
+  lines: Array<{ order_item_id: string; name: string; units: number }>;
 }
 
 /** ⚠️ 05 v1.0.41 §6.13c (DB-12): one payment out per refund mode, from the caller's own shift. */

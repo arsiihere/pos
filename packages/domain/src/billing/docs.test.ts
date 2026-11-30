@@ -1020,3 +1020,29 @@ describe('[05 4b] check bill digital line from totals_default_digital (G-25, P0.
     expect(texts(doc)).toContain(row('By card', 'Rs 5,996'));
   });
 });
+
+// ⚠️ 05 v1.0.48 QB-19 (R2-38): wallet receipts said "Approval code" for an Easypaisa reference.
+describe('[05 v1.0.48 QB-19, R2-38] a receipt labels a wallet reference "Reference", a card\'s "Approval code"', () => {
+  it('[05 v1.0.48 QB-19, R2-38] Easypaisa TX10007 → "Reference  TX10007"; Card 48K291 → "Approval code  48K291"', () => {
+    const wallet = { mode_name: 'Easypaisa', payment_class: 'digital', direction: 'in', amount_minor: 168_000, reference: 'TX10007', mode_kind: 'static_qr' } as const;
+    const card = { mode_name: 'Card', payment_class: 'digital', direction: 'in', amount_minor: 168_000, reference: '48K291', mode_kind: 'card' } as const;
+    const w = joined(buildReceiptDoc(receiptInput({ payments: [wallet] }), ctx()));
+    expect(w).toMatch(/^Reference +TX10007$/m);
+    expect(w).not.toContain('Approval code');
+    expect(joined(buildReceiptDoc(receiptInput({ payments: [card] }), ctx()))).toMatch(/^Approval code +48K291$/m);
+  });
+});
+
+// ⚠️ 05 v1.0.48 QB-15 (R2-11): "PRA required → the receipt prints the PRA line, the PRA invoice number and its QR; not
+// required → the receipt says nothing about PRA". Pinned (the build already does it; the QA kit was not fiscalized).
+describe('[05 v1.0.48 QB-15, R2-11] the receipt prints the PRA block only when PRA is required', () => {
+  it('[05 v1.0.48 QB-15, R2-11] required + acked: "PRA invoice <number>" and its QR; not required: no PRA text, no QR', () => {
+    const pra = sale({ fiscal: snapshot({ adapter_key: 'pra', required: true, receipt: { ...snapshot().receipt, show_qr: true } }) });
+    const acked1 = buildReceiptDoc(receiptInput({ invoice: pra, fiscal: acked('1A2B3C4D5E6F0419', 'https://e.pra.punjab.gov.pk/v/1A2B3C4D5E6F0419') }), ctx());
+    expect(joined(acked1)).toMatch(/^PRA invoice +1A2B3C4D5E6F0419$/m);
+    expect(acked1.blocks.some((b) => 'qr' in b)).toBe(true);
+    const plain = buildReceiptDoc(receiptInput(), ctx());
+    expect(joined(plain)).not.toMatch(/PRA/);
+    expect(plain.blocks.some((b) => 'qr' in b)).toBe(false);
+  });
+});

@@ -468,6 +468,10 @@ export interface CardViewer {
  * and a request row whose right was removed after the step. Pure; no statement.
  */
 export function cardRule(v: CardViewer): boolean {
+  // ⚠️ Changed by 01d v1.3.16 DN-9 (05 QB-7, R2-8): a person who may answer the request now gets its card on their own
+  // staff session even where the device is also a device target (a reminder step's always-on kiosk) — the same card
+  // the first step gave them; a "for" row stays read-only
+  if (v.request && v.canAnswer && v.for_staff_id === null) return true;
   if (v.deviceTarget) return false;
   if (v.request) return v.canAnswer;
   return v.for_staff_id === null && v.set !== 'informed';
@@ -538,6 +542,17 @@ function planStep(
   const hidden = hiddenOf(row);
   const deviceTarget = new Set<string>();
   const taken = new Set<string>();
+  // ⚠️ Changed by 01d v1.3.16 DN-9 (lead 2026-11-30 DESK QA2; 05 QB-7, R2-8): a request's reminder / escalation step
+  // that also reaches an answerer's own device as a device target (an always-on kiosk) keeps the request's card and
+  // details on that person's staff session — the same card the first step gave them — never the plain lock. Only a
+  // person row of this step who may answer now (cardRule); alert-mode and station sockets keep the lock (AD-23).
+  const ownCard = new Map<string, Recipients[number]['set']>();
+  if (request) {
+    for (const r of recipients) {
+      if (r.staff_id === null || r.for_staff_id !== null || ownCard.has(r.staff_id) || !person(r.staff_id)) continue;
+      if (cardRule({ deviceTarget: false, set: r.set, for_staff_id: null, request, canAnswer: canAnswer(r.staff_id) })) ownCard.set(r.staff_id, r.set);
+    }
+  }
   const batches = new Map<string, Batch>();
   const claim = (socket: string, forStaffId: string | null, frame: () => WsServerMessage, target: { session?: string; device?: string }): void => {
     const key = `${socket}\u0000${forStaffId ?? ''}`;
@@ -565,6 +580,11 @@ function planStep(
       // ⚠️ 01d v1.3.9 §3.4 (QA-R2): a signed-in person the kind excludes gets nothing from the device row
       if (s.kind === 'staff' && s.staffId !== null && !person(s.staffId)) continue;
       deviceTarget.add(`s:${s.sessionId}`);
+      const own = s.kind === 'staff' && s.staffId !== null ? ownCard.get(s.staffId) : undefined; // DN-9
+      if (own !== undefined) {
+        claim(`s:${s.sessionId}`, null, () => views.card(own, null), { session: s.sessionId });
+        continue;
+      }
       const card = s.kind === 'staff' && s.staffId !== null && (isCounter ??= counter(deviceId));
       claim(`s:${s.sessionId}`, null, card ? counterCard : frame, { session: s.sessionId });
     }

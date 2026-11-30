@@ -315,7 +315,7 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(billJob(j1)).toEqual({ job_id: j1, bill_id: c.bill_id, doc_kind: 'receipt', ref_id: c.invoice_id });
     const t1 = jobText(j1);
     // ⚠️ 05 v1.0.41 DB-16, 03c v1.0.17 SL-5: the second copy (the close printed the first); SL-4: the PENDING bar
-    expect(t1).toContain('DUPLICATE #2');
+    expect(t1).toContain('DUPLICATE #1'); // ⚠️ 05 v1.0.48 QB-17: the first reprint (was #2)
     expect(t1).toContain('FAKE NUMBER PENDING');
     expect(t1).toContain(c.invoice.invoice_ref);
     expect(jobDoc(j1).blocks.some((b) => 'qr' in b)).toBe(false);
@@ -327,7 +327,7 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(after.status, JSON.stringify(after.error)).toBe(200);
     const j2 = after.result!['job_id'] as string;
     const t2 = jobText(j2);
-    expect(t2).toContain('DUPLICATE #3');
+    expect(t2).toContain('DUPLICATE #2'); // ⚠️ 05 v1.0.48 QB-17: the second reprint (was #3)
     expect(t2).toContain('TEST fiscal no.');
     expect(t2).toContain('FN-0042');
     expect(t2).not.toContain('NUMBER PENDING');
@@ -376,14 +376,16 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(jobDoc(job).width_cols).toBe(32); // the 58 mm printer's width
     const text = jobText(job);
     expect(text).not.toMatch(/NUMBER (PENDING|NOT ISSUED)/);
-    expect(text).toContain('DUPLICATE #2');
+    expect(text).toContain('DUPLICATE #1'); // ⚠️ 05 v1.0.48 QB-17 (was #2)
     // the three payments of the invoice, joined by payment_id (fixed: 1 statement whatever their number)
     expect(text.split('\n').filter((l) => l.startsWith('Card'))).toHaveLength(3);
     expect(handled.count).toBe(8); // the payload printer: no route read
   });
 
   // ⚠️ 05 v1.0.41 DB-16 (R9, G-28; 03c v1.0.17 SL-5): reprints are counted and printed DUPLICATE #n, logged with who.
-  it('[05 #65aj, DB-16] n = 1 + the earlier print jobs; the stored Doc carries n, the staff id, name and time; reprintCountOf; statements unchanged', async () => {
+  // ⚠️ 05 v1.0.48 QB-17 (R2-36): was n = 1 + the earlier print jobs (the first reprint printed DUPLICATE #2 while the
+  // desk offered #1); n = the earlier print jobs — "first reprint is DUPLICATE #1 on screen and slip"
+  it('[05 #65aj, DB-16; 05 v1.0.48 QB-17, R2-36] n = the earlier print jobs (the first reprint is #1, the desk reprint_count + 1); the stored Doc carries n, the staff id, name and time; reprintCountOf; statements unchanged', async () => {
     await start('none');
     countHandle('print-bill-document');
     const c = await closedBill();
@@ -394,13 +396,13 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
       expect(r.status, JSON.stringify(r.error)).toBe(200);
       const doc = jobDoc(r.result!['job_id'] as string);
       ns.push(doc.duplicate!.n);
-      expect(doc.duplicate).toEqual({ n: 2 + i, by_staff_id: STAFF.cashier, by_name: expect.any(String), at: hub.clock.branchNow() });
+      expect(doc.duplicate).toEqual({ n: 1 + i, by_staff_id: STAFF.cashier, by_name: expect.any(String), at: hub.clock.branchNow() });
       expect(doc.duplicate!.by_name).not.toBe('staff');
-      expect(doc.blocks[0]).toEqual({ text: `DUPLICATE #${2 + i}`, w: 2, h: 2, bold: true, inverse: true, align: 'center' });
+      expect(doc.blocks[0]).toEqual({ text: `DUPLICATE #${1 + i}`, w: 2, h: 2, bold: true, inverse: true, align: 'center' });
       expect(doc.blocks[1]).toMatchObject({ text: expect.stringMatching(new RegExp(`^Reprinted by ${doc.duplicate!.by_name} - \\d{1,2}:\\d\\d [AP]M$`)), bold: true });
       expect(handled.count, 'the count rides in the invoice statement (+0)').toBe(9);
     }
-    expect(ns).toEqual([2, 3, 4]);
+    expect(ns).toEqual([1, 2, 3]);
     expect(reprintCountOf(db(), [c.bill_id, 'NO_SUCH_BILL'])).toEqual(new Map([[c.bill_id, 3], ['NO_SUCH_BILL', 0]]));
   });
 
@@ -413,7 +415,7 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(doc.duplicate).toBeUndefined();
     expect(jobText(r.result!['job_id'] as string)).not.toContain('DUPLICATE');
     const again = await reprint({ doc: 'receipt', ref_id: c.invoice_id, printer_id: P.other });
-    expect(jobDoc(again.result!['job_id'] as string).duplicate!.n).toBe(2);
+    expect(jobDoc(again.result!['job_id'] as string).duplicate!.n).toBe(1); // ⚠️ 05 v1.0.48 QB-17: was 2
   });
 
   it('[05 §3.16, R8] no printer routed → printed: false, logged with ids only, no job; the command succeeds', async () => {
@@ -604,7 +606,7 @@ describe('[05 §6.23, #60, B18] RetargetBillPrint — Print to', () => {
     await passes();
     expect(sentTo(P.counter)).toHaveLength(1); // the one failed attempt
     expect(sentTo(P.other)).toHaveLength(1);
-    expect(sentTo(P.other)[0]).toContain('DUPLICATE #2'); // ⚠️ SL-5
+    expect(sentTo(P.other)[0]).toContain('DUPLICATE #1'); // ⚠️ SL-5; ⚠️ 05 v1.0.48 QB-17 (was #2)
   });
 
   it('[05 #60, §9] a printed job → 409 PRINT_JOB_NOT_PENDING; an archived or unknown printer → 404 PRINTER_NOT_FOUND; an unknown job or a non-bill job → 404 PRINT_JOB_NOT_FOUND; nothing moves', async () => {

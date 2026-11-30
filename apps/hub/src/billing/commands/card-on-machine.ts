@@ -17,7 +17,7 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { billAccess, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, SPLITS_OF_BILL, type SplitRow } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill, openBillOf, type BillHead } from './ensure-bill.js';
+import { billingAt, BillRef, ensureBill, openBillOf, requireCardFree, type BillHead } from './ensure-bill.js';
 import { cardMachinesOf } from './payment-desk.js';
 
 export const StartCardPaymentPayload = z
@@ -46,10 +46,13 @@ function requireScope(ctx: CommandCtx, head: BillHead, created: boolean, staff_i
 
 function startCardPayment(ctx: CommandCtx, p: StartPayload): { events: EventDraft[]; result: unknown } {
   const staff_id = requireStaff(ctx);
-  const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
+  const { head, events, created, card } = ensureBill(ctx, p.bill_ref); // 1
   if (head.state === 'closed' || head.absorbed || head.bill_id === null) {
     throw new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : head.state });
   }
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): one bill, one card machine — another device's marker refuses a second start (the
+  // holding device restarting it still replaces its own marker)
+  requireCardFree(ctx, card);
   const bill_id = head.bill_id;
   const split_no = p.split_no ?? 1;
   const rows = created ? [] : (ctx.tx.db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]); // 1
@@ -73,6 +76,9 @@ function cancelCardPayment(ctx: CommandCtx, p: CancelPayload): { events: EventDr
   if (missing && 'bill_id' in p.bill_ref) throw new DomainError('BILL_NOT_FOUND', { bill_id: p.bill_ref.bill_id });
   if (missing && 'order_id' in p.bill_ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: p.bill_ref.order_id });
   if (head.bill_id === null || card === null) return { events: [], result: { bill_id: head.bill_id, changed: false } };
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-3): only the holding device cancels — or a holder of close-shift-for-others from any
+  // device (a manager releases a stuck machine); anyone else → 409 CARD_ON_MACHINE { device_name, since }
+  if (ctx.directory.resolve(staff_id, 'close-shift-for-others').grant !== 'allowed') requireCardFree(ctx, card);
   requireScope(ctx, head, false, staff_id); // 1
   const payload = CardPaymentClearedPayload.parse({ bill_id: head.bill_id, split_no: card.split_no, by_staff_id: staff_id });
   return { events: [draftOf(CardPaymentCleared, { stream_type: 'bill', stream_id: head.bill_id, payload, ...envelopeOf(ctx) })], result: { bill_id: head.bill_id, changed: true } };
