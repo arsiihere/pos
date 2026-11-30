@@ -47,8 +47,9 @@ function asShift(s: ShiftView): DeskShift {
   return {
     ...s,
     unverified: s.unverified ?? { count: 0, amount_minor: 0 },
-    // U-4: no 05 row counts the bills of a shift; the shift's payments stand in (a split bill counts once per payment)
-    bills_count: s.takings.reduce((a, t) => a + t.payments_count, 0),
+    // ⚠️ 05 v1.0.50 QD-13 (R3-13): the hub's `bills_count` (distinct closed bills with a payment in this shift) — the
+    // payments stood in before and counted each part and credit note (21 → 22 → 23 → 25…); an older hub: the payments
+    bills_count: (s as { bills_count?: number }).bills_count ?? s.takings.reduce((a, t) => a + t.payments_count, 0),
   };
 }
 

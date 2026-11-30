@@ -155,3 +155,30 @@ describe('[05 v1.0.43 DU-17, DU-19] liveFlows', () => {
     expect(flows(t).showBillOnScreen).toBeUndefined();
   });
 });
+
+describe('[05 v1.0.50 QD-13, R3-13] "Bills · my shift" counts bills — the hub\'s shift bills_count, never the payments', () => {
+  it('a shift with a part-paid bill (2 payments), a split bill (3 parts) and one cash bill → 3 bills, not 6', async () => {
+    const shift = {
+      shift_id: 'SH1',
+      staff_name: 'Sana',
+      state: 'open',
+      is_drawer: true,
+      opened_at: 0,
+      float_minor: 0,
+      takings: [
+        { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash', in_minor: 0, out_minor: 0, change_minor: 0, payments_count: 4, by: [] },
+        { mode_id: 'card', mode_name: 'Card', payment_class: 'digital', in_minor: 0, out_minor: 0, change_minor: 0, payments_count: 2, by: [] },
+      ],
+      petty: [],
+      open_advances_minor: 0,
+      handovers: [],
+      counted_minor: null,
+      expected_minor: null,
+      variance_minor: null,
+      bills_count: 3,
+    };
+    const { t } = transport({ '/queries/shift': shift });
+    const r = await liveDesk({ transport: t, now: () => 0 }).shift();
+    expect(r.ok && r.data.bills_count).toBe(3);
+  });
+});
