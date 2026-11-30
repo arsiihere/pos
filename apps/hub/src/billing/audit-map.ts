@@ -211,6 +211,22 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     },
   }),
 
+  // ⚠️ 05 v1.0.49 QC-3 (R2-Q1 follow-up): a stuck card machine released from another device — who released it (the
+  // actor; the row's device is the releasing one), the bill (subject), the machine, the holding device and staff and
+  // since when. Ids only (the trail joins names).
+  CardMachineReleased: (e) => ({
+    action: 'card_machine_released',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    detail: {
+      card_machine_id: str(e.payload, 'card_machine_id'),
+      split_no: num(e.payload, 'split_no'),
+      holder_device_id: str(e.payload, 'holder_device_id'),
+      holder_staff_id: str(e.payload, 'holder_staff_id'),
+      since: num(e.payload, 'since'),
+    },
+  }),
+
   // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): a "Not received" removal is its own action, `payment_not_received`, the
   // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row
   PaymentRemoved: (e) => ({

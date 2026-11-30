@@ -268,12 +268,15 @@ export function activePrinter(db: Database.Database, printer_id: string): Printe
   return (db.prepare(PRINTER).get(printer_id) as PrinterRow | undefined) ?? null;
 }
 
-const BILL_PRINT_JOB = `INSERT OR IGNORE INTO bill_print_jobs (job_id, bill_id, doc_kind, ref_id, created_at) VALUES (?, ?, 'check', ?, ?)`;
+// ⚠️ 05 v1.0.49 QC-5: + total_minor, the total the paper shows (default class) — bill-by-code's `check_bill` reads it
+const BILL_PRINT_JOB = `INSERT OR IGNORE INTO bill_print_jobs (job_id, bill_id, doc_kind, ref_id, created_at, total_minor) VALUES (?, ?, 'check', ?, ?, ?)`;
 
 /**
  * Queues the check bill on `printer`: 03c `printDocument` (2) + `bill_print_jobs` (1). `bill_id` null = a projected
  * bill (§6.4: `ref_id` = the seating). `job_id` (a fold's own id, `tx.ids` gives the same): the `bill_print_jobs` row
  * is claimed first with INSERT OR IGNORE, and an id already claimed is a clean skip (null), as 03c's kitchen jobs.
+ * ⚠️ 05 v1.0.49 QC-5: the row carries `total_minor` = `check.totals_default.total_minor` (every check bill print: the
+ * desk's PrintCheckBill and its reprints, the tablet's RequestBill fold; RetargetBillPrint moves the same job and row).
  */
 export function queueCheckBill(
   tx: WriterTx,
@@ -282,10 +285,11 @@ export function queueCheckBill(
   o: { bill_id: string | null; ref_id: string | null; branch_name: string; job_id?: string },
 ): { job_id: string } | null {
   const now = tx.clock.branchNow();
-  if (o.job_id !== undefined && tx.db.prepare(BILL_PRINT_JOB).run(o.job_id, o.bill_id, o.ref_id, now).changes === 0) return null;
+  const total = check.totals_default.total_minor;
+  if (o.job_id !== undefined && tx.db.prepare(BILL_PRINT_JOB).run(o.job_id, o.bill_id, o.ref_id, now, total).changes === 0) return null;
   const doc = check.doc({ printed_at: now, width_cols: printer.paper_width_mm === 58 ? 32 : 48, utc_offset_ms: hubTime(tx.clock).utc_offset_ms, branch_name: o.branch_name });
   const { job_id } = printDocument(tx, printer.printer_id, doc, { kind_label: 'Check bill' });
-  if (o.job_id === undefined) tx.db.prepare(BILL_PRINT_JOB).run(job_id, o.bill_id, o.ref_id, now);
+  if (o.job_id === undefined) tx.db.prepare(BILL_PRINT_JOB).run(job_id, o.bill_id, o.ref_id, now, total);
   else if (job_id !== o.job_id) throw new Error('check bill: the print job id is not the claimed one');
   return { job_id };
 }

@@ -35,6 +35,8 @@ export interface ManagerRouteProps {
   /** ⚠️ 05 v1.0.47 QA-28 (F25): this device is shared (05a access `everyone`); else the requests open at `answerPath` */
   shared?: boolean;
   answerPath?: string;
+  /** ⚠️ 05 v1.0.49 QC-3: the person may release a card machine (close-shift-for-others) */
+  release?: boolean;
   /** day close */
   exits?: DayCloseExits;
 }
@@ -115,6 +117,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           {...(p.startDay === undefined ? {} : { startDay: p.startDay })}
           {...(p.shared === undefined ? {} : { shared: p.shared })}
           {...(p.answerPath === undefined ? {} : { answerPath: p.answerPath })}
+          release={p.release === true}
         />
       );
   }

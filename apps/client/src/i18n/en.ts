@@ -3171,6 +3171,7 @@ export const en = {
   'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
   'audit.action.stray_card_charge': 'Card charged on a paid bill', // ⚠️ 05 v1.0.48 QB-1
   'audit.action.unsent_packed': 'Paid before the kitchen got it · pack', // ⚠️ 05 v1.0.48 QB-13
+  'audit.action.card_machine_released': 'Card machine released', // ⚠️ 05 v1.0.49 QC-3
   'audit.action.buyer_id_waived': 'Buyer ID waived',
   'audit.action.invoice_issued': 'Invoice issued',
   'audit.action.bill_reopened': 'Bill reopened',
@@ -4770,6 +4771,14 @@ export const en = {
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.card_on_row': 'On {device}’s card machine',
+  'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
+  'billing.desk.left_or': 'or',
+  'billing.desk.left_cash': 'cash',
+  'billing.desk.left_card': 'card',
+  'billing.desk.machines': 'Card machines', // ⚠️ 05 v1.0.49 QC-3: Manager tools
+  'billing.desk.machines_free': 'Free',
+  'billing.desk.machines_held': '{bill} · {device} · {who} · since {time}',
+  'billing.desk.machines_release': 'Release',
   'billing.desk.card_on_unnamed': 'another counter', // ⚠️ 05 v1.0.48 QB-1: the holding device has no name
   'billing.desk.card_on_other': 'This bill is on {device}’s card machine since {time}',
   'billing.desk.stray_recorded': 'Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it.',
