@@ -99,6 +99,11 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** DB-9: a drawer shift whose expected cash is above the drawer limit — "Cash drop karein"; no amount */
   drop_prompt: boolean;
+  /**
+   * ⚠️ 05 v1.0.48 QB-6 (R2-6, R2-14): "Bills · my shift" — the distinct CLOSED bills with a live `in` payment taken in
+   * this shift (a bill a "Not received" reopened is open again and leaves it; a paid-again one comes back)
+   */
+  bills_count: number;
 }
 
 interface ShiftRow {
@@ -117,6 +122,8 @@ interface ShiftRow {
   device_drawer_staff_id: string | null;
   /** ⚠️ 05 v1.0.47 QA-9: the drawer device's name */
   drawer_name: string | null;
+  /** ⚠️ 05 v1.0.48 QB-6 */
+  bills_count: number;
 }
 
 // `expected_cash_minor` is never returned: the view's expected after the count is the count's own (⚠️ DB-9: it is read
@@ -124,7 +131,9 @@ interface ShiftRow {
 const SHIFT = `SELECT shift_id, staff_id, drawer_device_id, opened_at, float_minor, state, counted_minor, counted_at, variance_minor,
     expected_cash_minor,
     (SELECT d.staff_id FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'open') AS device_drawer_staff_id,
-    (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name
+    (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name,
+    (SELECT COUNT(DISTINCT bp.bill_id) FROM bill_payments bp JOIN bills b ON b.bill_id = bp.bill_id
+      WHERE bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND b.state = 'closed') AS bills_count
   FROM shifts WHERE (@shift_id IS NOT NULL AND shift_id = @shift_id) OR (@shift_id IS NULL AND staff_id = @staff_id AND state = 'open')`;
 
 interface TakingRow {
@@ -285,6 +294,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     drawer_held_by,
     limits,
     drop_prompt,
+    bills_count: shift.bills_count,
   };
 }
 

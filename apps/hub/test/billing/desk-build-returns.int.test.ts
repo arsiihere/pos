@@ -412,7 +412,7 @@ describe('[05 v1.0.41 DB-12 #65ab, REFUND RULE] a card bill refunds by card with
     expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: 152_300, refunds: [{ mode_id: 'card', amount_minor: 152_300 }] });
     expect(ofType(approve, 'InvoiceCredited')[0]!.payload).toMatchObject({ payment_class: 'digital', total_minor: 152_300 });
 
-    refused(await refund({ return_id }), 422, 'PAYMENT_REFERENCE_REQUIRED', { mode_id: 'card' });
+    refused(await refund({ return_id }), 400, 'VALIDATION_FAILED', { field: 'references', mode_id: 'card' }); // ⚠️ 05 v1.0.48 QB-2 (R2-2): was 422 PAYMENT_REFERENCE_REQUIRED
     refused(await refund({ return_id, refs: [{ mode_id: 'card', reference: '12' }] }), 422, 'PAYMENT_REFERENCE_INVALID', { pattern: '^[A-Z0-9]{6}$' });
     const drawer = expectedCash();
     const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: ' 48k291 ' }] }));

@@ -9,7 +9,7 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
+import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -258,5 +258,122 @@ describe('[05 v1.0.48 QB-3, R2-5] wallet references are normalised before the du
     const stored = db().prepare('SELECT reference FROM payment_references WHERE payment_id = ?').pluck();
     expect(stored.get(other.result!['payment_id'])).toBe('tx-10008');
     expect(stored.get(first.result!['payment_id'])).toBe('TX10007');
+  });
+});
+
+// ================================================================================================= QB-6
+
+describe('[05 v1.0.48 QB-6, R2-6, R2-14] a Not-received bill leaves Bills paid, the average and Bills · my shift, and goes back to Waiting to pay', () => {
+  it('[05 v1.0.48 QB-6, R2-6, R2-14] "#8 and #7 not received → Bills paid 3 → 1, back under Waiting to pay": the X bills count and average and the shift bills_count exclude them; their open-bills rows keep an asked_at', async () => {
+    await start();
+    const close = async (seating_id: string, mode_id: string, amount: number, reference?: string) => {
+      const paid = ok(await pay(c1, { bill_ref: { seating_id }, mode_id, amount_minor: amount, expected_due_minor: amount, ...(reference === undefined ? {} : { reference }) }));
+      const bill_id = db().prepare('SELECT bill_id FROM bill_payments WHERE payment_id = ?').pluck().get(paid.result!['payment_id']) as string;
+      ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: amount }));
+      return { bill_id, payment_id: paid.result!['payment_id'] as string };
+    };
+    const t8 = await close(fourKarahi(VX.tables.T4).seating_id, 'ep', DIGITAL_TOTAL, 'TX8');
+    const t7 = await close(fourKarahi(VX.tables.T6).seating_id, 'ep', DIGITAL_TOTAL, 'TX7');
+    await close(fourKarahi(VX.tables.T7).seating_id, 'cash', CASH_TOTAL);
+    type X = { report: { bills: { count: number; average_minor: number } } };
+    const bills = async () => (await read<X>(mgrPhone, '/queries/x-report')).report.bills;
+    const myBills = async () => (await read<{ bills_count: number }>(c1, '/queries/shift')).bills_count;
+    expect(await bills()).toEqual({ count: 3, average_minor: Math.round((2 * DIGITAL_TOTAL + CASH_TOTAL) / 3) });
+    expect(await myBills()).toBe(3);
+
+    ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t8.payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
+    expect(await bills()).toEqual({ count: 2, average_minor: Math.round((DIGITAL_TOTAL + CASH_TOTAL) / 2) });
+    expect(await myBills()).toBe(2);
+    ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t7.payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
+    expect(await bills()).toEqual({ count: 1, average_minor: CASH_TOTAL });
+    expect(await myBills()).toBe(1);
+
+    // back in Waiting to pay: asked (asked_at set), the whole amount due
+    const rows = (await read<{ bills: OpenRow[] }>(c1, '/queries/open-bills')).bills;
+    for (const b of [t8.bill_id, t7.bill_id]) {
+      const row = rows.find((r) => r.bill_id === b)!;
+      expect(row.asked_at, b).not.toBeNull();
+      expect(row.due_minor, b).toBe(CASH_TOTAL);
+    }
+    // a bill paid again after the reopen counts again
+    ok(await pay(c1, { bill_ref: { bill_id: t8.bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: t8.bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
+    expect(await bills()).toEqual({ count: 2, average_minor: CASH_TOTAL });
+    expect(await myBills()).toBe(2);
+  });
+});
+
+// ================================================================================================= QB-2 / R2-Q2
+
+describe('[05 v1.0.48 QB-2, QB-12, R2-2, R2-7] returns: one number, refunded by the original modes', () => {
+  /** Family 2 in the report: part cash, the rest by card, closed on Counter 1. */
+  async function family2() {
+    await start();
+    const t = fourKarahi(VX.tables.T4);
+    const line = `KQ2_${seatNo}`;
+    const cash = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: 200_000, expected_due_minor: CASH_TOTAL }));
+    const bill_id = cash.result!['bill_id'] as string;
+    const cardDue = (cash.result!['dues_by_mode'] as Array<{ mode_id: string; due_minor: number }>).find((d) => d.mode_id === 'card')!.due_minor;
+    const card = ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: cardDue, expected_due_minor: cardDue, reference: '48K291', card_machine_id: 'm1' }));
+    const total = (card.result!['totals'] as { as_paid: { total_minor: number } }).as_paid.total_minor;
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: total }));
+    const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
+    return { bill_id, invoice_id, line, cardDue };
+  }
+  type Preview = { credit_minor: number; refunds: Array<{ mode_id: string; amount_minor: number }> };
+  type XR = { report: { credits: { count: number; value_minor: number }; net_after_credits_minor: number; payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number }> } };
+
+  it('[05 v1.0.48 QB-2, R2-2, R2-7] "Family 2 return: one figure (preview = card = give-back), refunds cash + card, references asked, Today so far moves at refund"', async () => {
+    const f = await family2();
+    const lines = [{ order_item_id: f.line, units: 1 }];
+    const counter = statementCounter(hub.deps.readDb);
+    const preview = await read<Preview>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=${encodeURIComponent(JSON.stringify(lines))}`);
+    expect(counter.count).toBeLessThanOrEqual(2);
+    // a mixed bill refunds by its original modes (DB-12 apportion): cash and card, summing to the credit
+    expect(preview.refunds.map((r) => r.mode_id).sort()).toEqual(['card', 'cash']);
+    expect(preview.refunds.reduce((a, r) => a + r.amount_minor, 0)).toBe(preview.credit_minor);
+    expect(preview.credit_minor).toBeGreaterThan(0);
+
+    // the request carries the same figure (its result, the manager card's details.amount)
+    const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: f.invoice_id, lines, reason_code: 'cold' }));
+    expect(asked.result!['credit_minor']).toBe(preview.credit_minor);
+    const { alert_id } = asked.result!['pending'] as { alert_id: string };
+    expect(JSON.parse(db().prepare('SELECT details_json FROM alerts WHERE alert_id = ?').pluck().get(alert_id) as string)).toMatchObject({ amount: preview.credit_minor });
+    const x0 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
+
+    // approved: the credit note is issued; the give-back is the same refunds
+    const approve = ok(await answer(hub, mgrPhone, alert_id, 'approve'));
+    const returned = approve.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { credit_minor: number; refunds: Preview['refunds'] };
+    expect(returned.credit_minor).toBe(preview.credit_minor);
+    expect(returned.refunds).toEqual(preview.refunds);
+
+    // Today so far does not move until the refund is recorded (sales and cash together)
+    const x1 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
+    expect(x1.credits).toEqual(x0.credits);
+    expect(x1.net_after_credits_minor).toBe(x0.net_after_credits_minor);
+
+    // the give-back asks each non-cash refund's reference; a refusal names the field and the mode, never "nothing taken"
+    const return_id = asked.result!['return_id'] as string;
+    const missing = await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id });
+    expect(missing.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'references', mode_id: 'card' } });
+    const refunded = ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id, references: { card: 'ab12cd' } }));
+    const outs = refunded.events.filter((e) => e.event_type === 'PaymentAdded').map((e) => e.payload as { mode_id: string; amount_minor: number; direction: string; has_reference: boolean });
+    expect(outs.map((o) => [o.mode_id, o.direction, o.has_reference])).toEqual(preview.refunds.map((r) => [r.mode_id, 'out', r.mode_id !== 'cash']));
+    const x2 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
+    expect(x2.credits.value_minor - x0.credits.value_minor).toBe(preview.credit_minor);
+    expect(x0.net_after_credits_minor - x2.net_after_credits_minor).toBe(preview.credit_minor);
+    const cashOut = (r: XR['report']) => r.payments_by_mode.find((p) => p.mode_name === 'Cash')?.out_minor ?? 0;
+    expect(cashOut(x2) - cashOut(x0)).toBe(preview.refunds.find((r) => r.mode_id === 'cash')!.amount_minor);
+  });
+
+  it('[05 v1.0.48 QB-2] the preview refuses as ReturnFromInvoice does (units over what is left → 422; an unknown invoice → 404); all sums to its credit', async () => {
+    const f = await family2();
+    const over = await hub.app.inject({ method: 'GET', url: `/queries/return-preview?invoice_id=${f.invoice_id}&lines=${encodeURIComponent(JSON.stringify([{ order_item_id: f.line, units: 9 }]))}`, headers: { authorization: `Bearer ${c1.token}`, 'x-session-token': c1.sessionToken } });
+    expect(over.statusCode).toBe(422);
+    expect((over.json() as { error: { code: string } }).error.code).toBe('RETURN_UNITS_EXCEEDED');
+    const none = await hub.app.inject({ method: 'GET', url: `/queries/return-preview?invoice_id=NOPE&lines=all`, headers: { authorization: `Bearer ${c1.token}`, 'x-session-token': c1.sessionToken } });
+    expect(none.statusCode).toBe(404);
+    const all = await read<Preview>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=all`);
+    expect(all.refunds.reduce((a, r) => a + r.amount_minor, 0)).toBe(all.credit_minor);
   });
 });

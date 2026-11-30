@@ -118,7 +118,9 @@ function blindViolations(view: ShiftView): string[] {
         path[0] === 'unverified' ||
         // ⚠️ 05 v1.0.41 DB-9: the drops to the safe (amounts the cashier typed, like petty rows); DB-20: the branch's limits
         path[0] === 'cash_to_safe' ||
-        path[0] === 'limits';
+        path[0] === 'limits' ||
+        // ⚠️ 05 v1.0.48 QB-6: the number of bills paid in the shift (a count, never money)
+        p === 'bills_count';
       if (!permitted) bad.push(`${p}=${value}`);
       return;
     }

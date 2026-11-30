@@ -107,7 +107,7 @@ FROM (SELECT DISTINCT bill_key FROM ko) k`;
 // 3: the non-closed, non-absorbed bills with their seating, payment sums, closed shares and open requests; a
 // corrections reopen's own orders (its bill_orders) with their sums.
 const BILLS = `
-SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, b.sc_bp,
+SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, b.sc_bp, b.reopen_count,
        b.sc_removed, b.discount_json, b.reopen_mode, b.prices_include_tax, b.rounding_json,
        s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
        COALESCE((SELECT SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) FROM bill_payments p
@@ -194,6 +194,8 @@ interface BillRow {
   sc_removed: number;
   discount_json: string | null;
   reopen_mode: 'full' | 'corrections' | null;
+  /** ⚠️ 05 v1.0.48 QB-6 */
+  reopen_count: number;
   prices_include_tax: number;
   rounding_json: string;
   primary_table_id: string | null;
@@ -335,6 +337,9 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     let since = b.opened_at;
     // ⚠️ 05 v1.0.41 DB-13: asked-at — dine-in the seating's request, else the check bill; a key the check bill, else ready
     let asked = b.scope === 'seating' ? (b.bill_requested_at ?? b.check_printed_at) : b.check_printed_at;
+    // ⚠️ 05 v1.0.48 QB-6 (R2-14): a reopened bill (a "Not received", a corrections reopen) was asked for and paid once —
+    // it keeps its asked state (Waiting to pay, counted in To pay), from when the bill opened, when nothing newer says so
+    if (b.reopen_count > 0) asked ??= b.opened_at;
     if (corrections) {
       s = JSON.parse(b.own_sums ?? '[]') as Sum[];
       root = ownRoot;
