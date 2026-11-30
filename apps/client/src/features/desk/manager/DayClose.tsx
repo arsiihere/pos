@@ -42,6 +42,8 @@ export interface DayCloseProps extends ReportProps {
    * signed-in person; resolves to an error text, or null when it was answered. Absent = no button.
    */
   answer?: (alert_id: string) => Promise<string | null>;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-25): the day closed here (the header leaves "Day 30 Nov · open") */
+  onClosed?: (business_date: string) => void;
 }
 
 const REASON_KEY: Record<DiffReason, DeskKey> = {
@@ -135,6 +137,7 @@ export function DayClose(p: DayCloseProps) {
       return;
     }
     const date = r.data.business_date;
+    p.onClosed?.(date);
     const z = await data.zOf(date);
     setBusy(false);
     setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null });

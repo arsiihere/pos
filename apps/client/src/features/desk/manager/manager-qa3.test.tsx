@@ -281,6 +281,16 @@ describe('[05 v1.0.50 QD-13, R3-11, F45, R3-Q5] no "Z" on screen: the day report
     expect(m.container.textContent).toContain('Day report no. 1 is printing.');
     expect(m.container.textContent).not.toMatch(/\bZ-?\d/);
   });
+
+  it('[R3-25] after the close the screen tells its route the day closed (the header leaves "Day 30 Nov · open")', async () => {
+    const { data } = dayData(settled(READY));
+    const onClosed = vi.fn();
+    await dayClose(data, { onClosed });
+    typeInto($('#dk-close-word') as HTMLInputElement, 'CLOSE');
+    m.click(m.button('Close day 28 Nov · print day report'));
+    await flush(10);
+    expect(onClosed).toHaveBeenCalledWith('2026-11-30');
+  });
 });
 
 // ------------------------------------------------------------------ Today so far

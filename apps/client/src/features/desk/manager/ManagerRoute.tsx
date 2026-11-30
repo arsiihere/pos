@@ -75,6 +75,8 @@ export function ManagerRoute(p: ManagerRouteProps) {
 
   // SH-3: "Manager tools · Day {d} · open"
   const [day, setDay] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-25): the day closed on this screen — the header no longer says "open"
+  const [closedHere, setClosedHere] = useState(false);
   useEffect(() => {
     let live = true;
     void data.today().then((r) => live && r.ok && setDay(dayLabel(r.data.business_date)));
@@ -83,9 +85,9 @@ export function ManagerRoute(p: ManagerRouteProps) {
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;
-    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager' });
+    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' || closedHere ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager' });
     return () => slot.set(null);
-  }, [shell.contextSlot, day, p.dayOpen]);
+  }, [shell.contextSlot, day, p.dayOpen, closedHere]);
 
   // ⚠️ 05 v1.0.47 QA-29 (F12): the screens read the hub again on the live bill frames (a payment, a removal, a To
   // verify answer) and on reconnect, as the Cash desk does
@@ -115,6 +117,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
           meName={shell.me?.name ?? null}
           exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
           {...(p.answer === undefined ? {} : { answer: p.answer })}
+          onClosed={() => setClosedHere(true)}
         />
       );
     default:

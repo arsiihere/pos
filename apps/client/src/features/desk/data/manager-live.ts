@@ -77,7 +77,9 @@ function closedRow(z: ZReportView, latest: boolean, modes: ReadonlyArray<{ name:
     cash_minor: net('cash'),
     card_minor: net('card'),
     diff_minor: r.shifts.reduce((a, s) => a + (s.variance_minor ?? 0), 0),
-    closed_by: null, // 05 v1.0.41 §6.26: the Z names no closer ("—")
+    // ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day — the z-reports row's additive `closed_by_name` (hub lane); an
+    // older hub without it: "—"
+    closed_by: (z as ZReportView & { closed_by_name?: string | null }).closed_by_name ?? null,
     print: st === 'printed' ? 'printed' : st === 'failed' ? 'failed' : st === 'waiting' || st === 'printing' ? 'waiting' : 'none',
     latest,
   };

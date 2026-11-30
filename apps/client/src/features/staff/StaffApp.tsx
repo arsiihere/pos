@@ -1291,6 +1291,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       <ManagerRoute
         screen="day-close"
         onNavigate={navigate}
+        // ⚠️ 05 v1.0.50 QD-13 (R3-25): the header follows the day's state on every Manager tools screen
+        dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
         exits={{ closeShift: allowed.has('close-shift-for-others'), ownShift: showShift, bill: showBills, requests: showRequests, reports: showReports }}
         // ⚠️ 05 v1.0.50 QD-8 (R3-Q1 6): "Mark refunded" = the 01d AnswerRequest accept on the refund request (recorded with who)
         answer={async (alert_id) => {
@@ -1301,12 +1303,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (path === '/reports' && showReports) {
     // ⚠️ 05 v1.0.43 DU-22: Today so far (was X); Closed days (was Z) at #/days
-    page = <ManagerRoute screen="today" onNavigate={navigate} />;
+    page = <ManagerRoute screen="today" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
   } else if (path === '/days' && showReports) {
-    page = <ManagerRoute screen="days" onNavigate={navigate} />;
+    page = <ManagerRoute screen="days" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
   } else if (path === '/trail' && showReports) {
     // ⚠️ 05 v1.0.43 DU-23: Money trail; To verify
-    page = <ManagerRoute screen="trail" onNavigate={navigate} />;
+    page = <ManagerRoute screen="trail" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
   } else if (path === '/to-verify' && showVerify) {
     // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
     page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;

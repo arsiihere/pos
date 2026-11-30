@@ -506,6 +506,12 @@ describe('[05 v1.0.43 DU-21, DU-22] Today so far and Closed days on the hub', ()
     });
   });
 
+  it('[05 v1.0.50 QD-13, R3-25] Closed days: "Closed by Imran" when the Z row names its closer (QA: "Closed by —")', async () => {
+    const z: ZReportView & { closed_by_name: string | null } = { business_date: '2026-11-30', z_no: 1, report: report({ kind: 'z', z_no: 1 }), staff_names: {}, print: null, closed_by_name: 'Imran' };
+    const r = await liveManager({ transport: transport({ '/queries/z-reports': { data: { reports: [z] }, next_cursor: null } }).t, modes }).closedDays(null);
+    expect(r.ok && r.data.rows[0]!.closed_by).toBe('Imran');
+  });
+
   it('[05 v1.0.47 QA-1, F8] the cash line is in − out (the X’s in is already net of change): Token 7 1,462 paid with 2,000 given → cash +1,462 (never +924); Σ lines = the total', async () => {
     const before = X({ net_after_credits_minor: 1_000_000, payments_by_mode: [{ mode_name: 'Cash', in_minor: 800_000, out_minor: 0, change_minor: 100_000 }, { mode_name: 'Card', in_minor: 200_000, out_minor: 0, change_minor: 0 }] });
     const after = X({ net_after_credits_minor: 1_146_200, payments_by_mode: [{ mode_name: 'Cash', in_minor: 946_200, out_minor: 0, change_minor: 153_800 }, { mode_name: 'Card', in_minor: 200_000, out_minor: 0, change_minor: 0 }] });
