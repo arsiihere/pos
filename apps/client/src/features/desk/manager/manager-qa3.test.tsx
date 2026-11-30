@@ -6,6 +6,7 @@ import { createManagerFixture } from '../testing/manager-fake';
 import type { DayCheck, ManagerData } from '../data/manager-types';
 import { DayClose, type DayCloseProps } from './DayClose';
 import { ManagerHome } from './ManagerHome';
+import { TodaySoFar } from './TodaySoFar';
 
 // 05 v1.0.50 (DESK QA round 3, docs/reviews/05-desk-qa3.md): the manager phone and Manager tools — each test replays
 // QA's steps (rows QD-1, QD-8, QD-9, QD-10, QD-12, QD-13; rulings R3-Q1, R3-Q4, R3-Q5).
@@ -279,5 +280,30 @@ describe('[05 v1.0.50 QD-13, R3-11, F45, R3-Q5] no "Z" on screen: the day report
     await flush(10);
     expect(m.container.textContent).toContain('Day report no. 1 is printing.');
     expect(m.container.textContent).not.toMatch(/\bZ-?\d/);
+  });
+});
+
+// ------------------------------------------------------------------ Today so far
+
+describe('[05 v1.0.50 QD-9, R3-9, F10] Today so far: Card is card-class only, each wallet its own line, unverified marked "to verify"', () => {
+  it('card 13,973 and wallets 9,518 (JazzCash 4,518 not verified): Card Rs 13,973; JazzCash "Rs 4,518 to verify"', async () => {
+    const data = createManagerFixture();
+    const base = await data.today();
+    if (!base.ok) throw new Error('today');
+    data.today = async () =>
+      ok({
+        ...base.data,
+        card_minor: 1_397_300,
+        by_mode: [
+          { mode_name: 'Cash', kind: 'cash' as const, net_minor: 2_000_000, change_minor: 0, count: null },
+          { mode_name: 'Card', kind: 'card' as const, net_minor: 1_397_300, change_minor: 0, count: null },
+          { mode_name: 'Easypaisa', kind: 'other' as const, net_minor: 500_000, change_minor: 0, count: null, to_verify_minor: 0 },
+          { mode_name: 'JazzCash', kind: 'other' as const, net_minor: 451_800, change_minor: 0, count: null, to_verify_minor: 451_800 },
+        ],
+      });
+    m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    const rows = $$('.dk-card')[0]!.querySelectorAll('.dk-kv');
+    expect([...rows].map((r) => r.textContent)).toEqual(['CashRs 20,000', 'CardRs 13,973', 'EasypaisaRs 5,000', 'JazzCashRs 4,518 to verifyRs 4,518', 'TotalRs 43,491']);
   });
 });

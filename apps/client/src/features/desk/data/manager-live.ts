@@ -181,7 +181,12 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     const r = x.data.report;
     const names = x.data.staff_names;
     const modes = d.modes();
-    const by_mode: ByMode[] = r.payments_by_mode.map((p) => ({ mode_name: p.mode_name, kind: kindOf(p.mode_name, modes), net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null }));
+    // ⚠️ 05 v1.0.50 QD-9 (R3-9): a wallet's unverified money (DB-4 entries, by mode name) is marked "to verify"
+    const unverified = (name: string) => (r.unverified?.entries ?? []).filter((e) => e.mode_name === name).reduce((a, e) => a + e.amount_minor, 0);
+    const by_mode: ByMode[] = r.payments_by_mode.map((p) => {
+      const kind = kindOf(p.mode_name, modes);
+      return { mode_name: p.mode_name, kind, net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null, ...(kind === 'other' ? { to_verify_minor: unverified(p.mode_name) } : {}) };
+    });
     const rows = open.ok
       ? open.data.bills.map((b) => ({ identifier: b.identifier, opened_at: b.opened_at, flagged: b.flagged }))
       : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));

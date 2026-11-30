@@ -269,6 +269,20 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     ]);
   });
 
+  it('[05 v1.0.50 QD-9, R3-9] Today so far: a wallet’s unverified entries are its to_verify_minor; Card stays card-kind only', async () => {
+    const payments_by_mode = [
+      { mode_name: 'Card', in_minor: 1_397_300, out_minor: 0, change_minor: 0 },
+      { mode_name: 'JazzCash', in_minor: 451_800, out_minor: 0, change_minor: 0 },
+    ];
+    const unverified = { count: 1, amount_minor: 451_800, entries: [{ payment_id: 'P-1', mode_name: 'JazzCash', amount_minor: 451_800, taken_by_staff_id: 'S-ALI', state: 'unverified' as const }] };
+    const r = await liveManager({ transport: transport({ '/queries/x-report': X({ payments_by_mode, unverified }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes: () => [{ name: 'Card', kind: 'card' }, { name: 'JazzCash', kind: 'static_qr' }] }).today();
+    expect(r.ok && r.data.card_minor).toBe(1_397_300);
+    expect(r.ok && r.data.by_mode.map((x) => [x.mode_name, x.kind, x.to_verify_minor])).toEqual([
+      ['Card', 'card', undefined],
+      ['JazzCash', 'other', 451_800],
+    ]);
+  });
+
   it('[05 v1.0.50 QD-8, R3-8] the day-check read’s refunds_open become the checklist’s open customer refunds (absent → no row)', async () => {
     const x = X({ unverified: { count: 0, amount_minor: 0, entries: [] } });
     const withRefunds = { ...x, refunds_open: [{ alert_id: 'AL-T7', identifier: 'T7', amount_minor: 580_700, raised_at: 300 }] };

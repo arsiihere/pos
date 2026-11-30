@@ -2460,5 +2460,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.close.mark_refunded': 'واپس ہو گیا',
   'desk.card.save': 'محفوظ کریں',
   'desk.card.matches': 'برابر ہے',
+  'desk.today.to_verify': '{amount} تصدیق باقی',
   // ---- end 05 v1.0.50 QA3 manager lane ----
 };

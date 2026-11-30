@@ -4905,6 +4905,7 @@ export const en = {
   'desk.close.mark_refunded': 'Mark refunded',
   'desk.card.save': 'Save', // QD-10 (R3-10): card settlement row
   'desk.card.matches': 'Matches',
+  'desk.today.to_verify': '{amount} to verify', // QD-9 (R3-9): Today so far, a wallet's unverified money
   // ---- end 05 v1.0.50 QA3 manager lane ----
 } as const;
 

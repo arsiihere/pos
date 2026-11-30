@@ -43,6 +43,8 @@ export interface ByMode {
   change_minor: number;
   /** null = the hub does not give a count (X report) */
   count: number | null;
+  /** ⚠️ 05 v1.0.50 QD-9 (R3-9): this wallet's payments not verified yet (the X's DB-4 `unverified` entries), else 0 */
+  to_verify_minor?: number;
 }
 
 /** §6.26 X (+ DG-12: every open bill from §6.2) as Today so far / Manager home read it */
