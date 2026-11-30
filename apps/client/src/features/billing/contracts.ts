@@ -32,10 +32,21 @@ export interface OpenBillRow {
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
   block_reasons: DeskPrecheckReason[];
+  /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1, R2-12): the bill is on a card machine — which device, who, since when (every counter
+   *  sees it, after a reload too); null = none; absent (an older hub) = not known */
+  card_on_machine?: OpenBillCardOnMachine | null;
+}
+
+/** ⚠️ 05 v1.0.48 QB-1: the open-bills row's card-on-the-machine lock. */
+export interface OpenBillCardOnMachine {
+  device_id: string;
+  device_name: string;
+  by_staff_name: string | null;
+  since: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
-export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready';
+export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready' | 'unsent_items';
 
 export interface OpenBillsBody {
   bills: OpenBillRow[];
@@ -75,6 +86,8 @@ export interface BillsTodayParams {
   cursor?: string | null;
   /** at most 50 */
   limit?: number;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-19): only the caller's own open shift's bills ("Paid · my shift") */
+  shift?: 'mine';
 }
 
 /** ⚠️ 05 v1.0.41 DB-14 §6.1c `GET /queries/bill-by-code`: the bill a scanned code names. */
@@ -83,6 +96,9 @@ export interface BillByCodeResult {
   bill_id: string | null;
   state: 'projected' | 'open' | 'partly_paid' | 'closed';
   identifier: string;
+  /** ⚠️ 05 v1.0.48 QB-14 (R2-27): the bill's last printed check bill — its total and time; null = none printed; absent
+   *  (an older hub) = not known */
+  check_bill?: { total_minor: number; printed_at: number } | null;
 }
 
 /** 05 §6 header: a command or the bill query names its bill by one of these. */
@@ -231,6 +247,8 @@ export interface BillView {
 
 /** ⚠️ 05 v1.0.47 QA-10: the bill view's card-on-the-machine marker (lives on the hub, survives a reload). */
 export interface CardOnMachine {
+  /** ⚠️ 05 v1.0.48 QB-1: the holding device's id (as on the open-bills row); absent (an older hub) = not known */
+  device_id?: string;
   device_name: string;
   by_staff_name: string | null;
   since: number;
@@ -619,6 +637,29 @@ export interface ReturnFromInvoiceResult {
 export interface RecordReturnRefundPayload {
   return_id: string;
   refs?: Array<{ mode_id: string; reference: string }>;
+  /** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): each non-cash refund mode's reference, by mode id (a card / wallet refund needs one) */
+  references?: Record<string, string>;
+}
+
+/** ⚠️ 05 v1.0.48 QB-2 (R2-Q2) `GET /queries/return-preview?invoice_id&lines`: the hub's one computation of a return —
+ *  the credit and its refunds by the invoice's modes (DB-12 apportion); the same figure the request and the give-back
+ *  show. */
+export interface ReturnPreview {
+  credit_minor: number;
+  refunds: Array<{ mode_id: string; amount_minor: number }>;
+}
+
+/** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): "Yes, it was charged" on a bill already paid or closed — the card money is recorded
+ *  (`StrayCardChargeRecorded`) and an urgent `stray_card_charge` alert asks a manager to refund it. */
+export interface RecordStrayCardChargePayload {
+  bill_ref: BillRef;
+  amount_minor: number;
+  card_machine_id: string;
+  reference: string;
+}
+export interface RecordStrayCardChargeResult {
+  bill_id: string;
+  alert_id: string;
 }
 
 /** ⚠️ 05 v1.0.41 §6.13c (DB-12): one payment out per refund mode, from the caller's own shift. */

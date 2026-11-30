@@ -106,6 +106,7 @@ export function liveDesk(d: LiveDeps): DeskData {
     openShift: (p) => api.openShift(p),
     startCardPayment: (p) => api.startCardPayment(p),
     cancelCardPayment: (p) => api.cancelCardPayment(p),
+    recordStrayCardCharge: (p) => api.recordStrayCardCharge(p),
     // 05a v1.0.10 CD-1: the customer display is wired by DeskRoute (devices/display.ts `withDisplay`)
     showPayQr: () => undefined,
   };

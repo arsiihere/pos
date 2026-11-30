@@ -270,3 +270,11 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.take_back` | Take back | واپس لیں |
 | `billing.desk.r_miscounted` | I may have miscounted | شاید گنتی میں غلطی ہوئی |
 | `alerts.result_by` | by {name} | از {name} |
+
+## DESK QA round 2 — the cash desk (05 v1.0.48 QB-1 – QB-17, lane-05/qa2-client-desk)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `billing.desk.card_on_row` | On {device}’s card machine | {device} کی کارڈ مشین پر |
+| `billing.desk.card_on_other` | This bill is on {device}’s card machine since {time} | یہ بل {time} سے {device} کی کارڈ مشین پر ہے |
+| `billing.desk.stray_recorded` | Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it. | پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔ |

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
@@ -52,6 +53,15 @@ export interface RowExtras {
   amount?: number;
 }
 
+/** ⚠️ 05 v1.0.48 QB-1 (R2-12): the hub's card-on-the-machine tag of a row (any device's machine), from the open-bills row */
+function CardOnChip({ device }: { device: string }) {
+  return (
+    <Chip tone="info" icon="card">
+      <span data-card-on>{fill(t('billing.desk.card_on_row'), { device })}</span>
+    </Chip>
+  );
+}
+
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
   const age = ageOf(r, now);
   const chips: ReactNode[] = [];
@@ -59,9 +69,12 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   if (extras?.cardTimer)
     chips.push(
       <Chip key="c" tone="info" icon="card">
-        {dt('desk.badge.card')} <Num>{extras.cardTimer}</Num>
+        <span data-card-timer>
+          {dt('desk.badge.card')} <Num>{extras.cardTimer}</Num>
+        </span>
       </Chip>,
     );
+  else if (r.card_on_machine != null) chips.push(<CardOnChip key="c" device={r.card_on_machine.device_name} />);
   if (r.has_open_request)
     chips.push(
       <Chip key="w" tone="info" icon="clock">
@@ -124,6 +137,8 @@ export interface RailProps {
   cardOn: { key: string; timer: string } | null;
   /** ⚠️ 05 v1.0.47 QA-29 (F7): the picked bill's row shows this method's due */
   selAmount?: number | null;
+  /** ⚠️ 05 v1.0.48 QB-1 (R2-12): row key → the card price of a bill on a card machine (the hub's card due) */
+  cardPrices?: Record<string, number>;
   /** ⚠️ 05 v1.0.47 QA-22: card-kind modes only; `wallet_minor` the static-QR modes (null = no wallet mode); `unverified`
    *  the shift's wallet payments not yet verified (null = none) */
   takings: { card_minor: number | null; wallet_minor?: number | null; unverified?: { count: number; amount_minor: number } | null; bills: number | null; due_minor: number };
@@ -153,7 +168,7 @@ export function Rail(p: RailProps) {
   const ex = (r: DeskRow): RowExtras => ({
     cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null,
     ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}),
-    ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : {}),
+    ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : r.card_on_machine != null && p.cardPrices?.[rowKey(r)] !== undefined ? { amount: p.cardPrices[rowKey(r)]! } : {}),
   });
   const row = (r: DeskRow, o: { quiet?: boolean; dense?: boolean; extraChip?: ReactNode } = {}) => (
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />

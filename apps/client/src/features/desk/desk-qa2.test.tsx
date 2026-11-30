@@ -146,3 +146,114 @@ describe('[05 v1.0.48 QB-4, R2-10] "Is that right?" whenever the change is over 
     expect($('[data-cash-ask]')).toBeNull();
   });
 });
+
+describe('[05 v1.0.48 QB-1, R2-1 R2-3 R2-12] one bill, one card machine — the hub’s lock on every counter', () => {
+  const sentOf = (data: ReturnType<typeof createFixtureDesk>, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload);
+  const row = (id: string) => $$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === id)!;
+
+  it('card on Counter 2 → cash on Counter 1 refused: the tag (card price) on the rail, the bill says whose machine, Paid blocked', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.setCardOnMachine('bill-seat-T7', { device_id: 'dev-c2', device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 2 * 60_000 });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(10);
+    // the tag survives a reload on the other counter: it comes from the open-bills row, with the card price
+    expect(row('T7').querySelector('[data-card-on]')!.textContent).toBe('On Counter 2’s card machine');
+    expect(row('T7').querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,996');
+    await open('T7');
+    const lock = 'This bill is on Counter 2’s card machine since 2:02 PM';
+    expect($('.dk-pay')!.textContent).toContain(lock);
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    expect($('.dk-pay')!.textContent).toContain(lock);
+    await press('Enter');
+    m.click($('.dk-paid'));
+    await flush(8);
+    expect(adds(data)).toEqual([]);
+  });
+
+  it('a 409 CARD_ON_MACHINE (the lock came after the bill was read) says the same and blocks Paid', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    data.setCardOnMachine('bill-seat-T7', { device_id: 'dev-c2', device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 60_000 });
+    m.click($('.dk-paid'));
+    await flush(10);
+    expect(adds(data)).toHaveLength(1);
+    expect($('.dk-pay [role="alert"]')!.textContent).toContain('This bill is on Counter 2’s card machine since 2:03 PM');
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    expect(sentOf(data, 'CloseSplit')).toEqual([]);
+  });
+
+  it('the machine frees on close: T2 on Counter 1’s machine is paid elsewhere → "Card machine is with T2" goes, the picker is back', async () => {
+    let live: (() => void) | null = null;
+    const machines = [
+      { machine_id: 'm-c1', name: 'Counter 1 machine' },
+      { machine_id: 'm-c2', name: 'Counter 2 machine' },
+    ];
+    const data = await desk('normal', { subscribeLive: (cb) => ((live = cb), () => undefined) }, { cardMachines: machines });
+    await open('T9');
+    await press('*');
+    m.click($$('.dk-machines button')[0]);
+    await flush(6);
+    expect(sentOf(data, 'StartCardPayment')).toHaveLength(1);
+    await open('T7');
+    await press('*');
+    expect($('.dk-pay')!.textContent).toContain('Card machine is with T9');
+    // T9 is closed on another counter (the hub clears the lock)
+    data.internals().find({ seating_id: 'seat-T9' })!.closed = true;
+    data.setCardOnMachine('bill-seat-T9', null);
+    act(() => live?.());
+    await flush(10);
+    expect($('.dk-pay')!.textContent).not.toContain('Card machine is with T9');
+    expect($('.dk-machines')).not.toBeNull();
+  });
+
+  it('the machine frees on a manager release (CancelCardPayment from the manager’s device): the bill stays open, the lane goes', async () => {
+    let live: (() => void) | null = null;
+    const data = await desk('normal', { subscribeLive: (cb) => ((live = cb), () => undefined) });
+    await open('T9');
+    await press('*');
+    expect($$('.dk-row [data-card-timer]').length).toBe(1);
+    await open('T7');
+    await press('*');
+    expect($('.dk-pay')!.textContent).toContain('Card machine is with T9');
+    data.setCardOnMachine('bill-seat-T9', null);
+    act(() => live?.());
+    await flush(10);
+    expect($('.dk-pay')!.textContent).not.toContain('Card machine is with T9');
+    expect($('.dk-lane--on')).not.toBeNull();
+  });
+
+  it('charged on a paid bill → RecordStrayCardCharge; the screen says it was recorded and a manager was alerted to refund', async () => {
+    const data = await desk();
+    await open('T7');
+    await press('*');
+    for (const k of 'QA1234') await press(k);
+    // meanwhile T7 was paid in cash on another counter
+    const b = data.internals().find({ seating_id: 'seat-T7' })!;
+    b.closed = true;
+    data.setCardOnMachine('bill-seat-T7', null);
+    await press('Enter');
+    await flush(12);
+    expect(sentOf(data, 'RecordStrayCardCharge')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, amount_minor: 599_600, card_machine_id: 'card', reference: 'QA1234' }]);
+    expect(m.text()).toContain('Card charge of Rs 5,996 recorded on a bill that was already paid. A manager was alerted to refund it.');
+  });
+
+  it('a Paid that cannot go on says why: the bill is already paid (no open part) and no card code was typed', async () => {
+    const data = await desk();
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
+    m.click($('.dk-paid'));
+    await flush(10);
+    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM on Counter 2');
+  });
+});

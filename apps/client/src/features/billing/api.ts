@@ -29,6 +29,9 @@ import type {
   ReopenResult,
   RecordReturnRefundPayload,
   RecordReturnRefundResult,
+  RecordStrayCardChargePayload,
+  RecordStrayCardChargeResult,
+  ReturnPreview,
   ReturnFromInvoicePayload,
   ReturnFromInvoiceResult,
   RecordPettyCashResult,
@@ -178,8 +181,13 @@ export interface BillingApi {
   recordCardSettlement(payload: { machine_id: string; machine_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
   /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card lane started on a card machine → `CardPaymentStarted` (bill view `card_on_machine`). */
   startCardPayment(payload: StartCardPaymentPayload): Promise<HubResult<unknown>>;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged → `CardPaymentCleared`. */
+  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged → `CardPaymentCleared`. ⚠️ 05 v1.0.48 QB-1: a holder of
+   *  `close-shift-for-others` may send it from any device (release a stuck machine). */
   cancelCardPayment(payload: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
+  /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): a card charged on a bill already paid / closed → recorded + an urgent manager alert. */
+  recordStrayCardCharge(payload: RecordStrayCardChargePayload): Promise<HubResult<RecordStrayCardChargeResult>>;
+  /** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): the hub's figure of a return before it is asked (credit + refunds by mode). */
+  returnPreview(invoice_id: string, lines: Array<{ order_item_id: string; units: number }> | 'all'): Promise<HubResult<ReturnPreview>>;
 }
 
 // One map for every billing api instance of the page (each screen builds its own over the shell's transport): a resend
@@ -269,10 +277,13 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     // ⚠️ 05 v1.0.47 QA-10 / QA-23
     startCardPayment: (payload) => command<unknown>('StartCardPayment', payload),
     cancelCardPayment: (payload) => command<unknown>('CancelCardPayment', payload),
+    // ⚠️ 05 v1.0.48 QB-1, QB-2
+    recordStrayCardCharge: (payload) => command<RecordStrayCardChargeResult>('RecordStrayCardCharge', payload),
+    returnPreview: (invoice_id, lines) => staff.query<ReturnPreview>(withQuery('/queries/return-preview', { invoice_id, lines: JSON.stringify(lines) })),
     openBills: (floor_id, q) => staff.query<OpenBillsBody>(withQuery('/queries/open-bills', { floor_id, q })),
     billsToday: (params = {}) =>
       staff.page<{ bills: BillsTodayRow[] }>(
-        withQuery('/queries/bills-today', { q: params.q, state: params.state, cursor: params.cursor ?? undefined, limit: params.limit === undefined ? undefined : String(params.limit) }),
+        withQuery('/queries/bills-today', { q: params.q, state: params.state, shift: params.shift, cursor: params.cursor ?? undefined, limit: params.limit === undefined ? undefined : String(params.limit) }),
       ),
     billByCode: (code) => staff.query<BillByCodeResult>(withQuery('/queries/bill-by-code', { code })),
   };
