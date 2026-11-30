@@ -109,9 +109,8 @@ export interface FlowsData {
   reopenBill(p: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<ReopenResult>>;
   /** DB-12 ReturnFromInvoice — always a `return_items` request */
   returnFromInvoice(p: ReturnFromInvoicePayload): Promise<HubResult<{ pending: { alert_id: string } }>>;
-  /** DB-12 RecordReturnRefund — the money goes out, once. ⚠️ 05 v1.0.48 QB-2: `references` = each non-cash refund
-   *  mode's reference, by mode id */
-  recordReturnRefund(p: { return_id: string; refs?: Array<{ mode_id: string; reference: string }>; references?: Record<string, string> }): Promise<HubResult<{ return_id: string; refunds: Array<{ mode_id: string; amount_minor: number }> }>>;
+  /** DB-12 RecordReturnRefund — the money goes out, once. ⚠️ 05 v1.0.50 S8: in cash from this drawer, `{ return_id }` only */
+  recordReturnRefund(p: { return_id: string }): Promise<HubResult<{ return_id: string; refunds: Array<{ mode_id: string; amount_minor: number }> }>>;
   /** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): the hub's figure of a return before it is asked (`GET /queries/return-preview`) */
   returnPreview?(invoice_id: string, lines: Array<{ order_item_id: string; units: number }> | 'all'): Promise<HubResult<ReturnPreview>>;
   /** §6.20 RecordPettyCash (+ DB-9 `drop`; DG-2 an advance always asks) */

@@ -18,7 +18,7 @@ import type { CommandCtx, CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { billingProjection } from '../../src/billing/projections/billing';
 import { createProjectionRegistry } from '../../src/projections/registry';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
@@ -402,63 +402,44 @@ describe('[05 v1.0.41 DB-12 #65aa] raise / apply checks', () => {
   });
 });
 
-// ================================================================================================= refunds by mode
+// ================================================================================================= cash back (was refunds by mode)
 
-describe('[05 v1.0.41 DB-12 #65ab, REFUND RULE] a card bill refunds by card with a reference; a mixed bill per mode', () => {
-  it('card Rs 5,996 (5 %: 5,995.50 → nearest Rs 1): return 1 Paye → Rs 4,473 left → card refund Rs 1,523; the reference is required, upper-cased and checked (DB-3)', async () => {
+// ⚠️ 05 v1.0.50 S8 supersedes DB-12's REFUND RULE (#65ab: a card bill refunded by card with a reference; a mixed bill per
+// mode): the money always goes back as cash from the holder's drawer; RecordReturnRefund { return_id } only. The credit
+// note still mirrors the original invoice's tax by method (the DB-12 recompute — kept below); DB-34's rate rule stays.
+describe('[05 v1.0.50 S8, #65ab] every return goes back as cash from the drawer; the credit note mirrors the invoice\'s tax by method', () => {
+  it('[05 v1.0.50 S8] card Rs 5,996: return 1 Paye → credit Rs 1,523 (the credit note digital, as the invoice) → one CASH payment out of Rs 1,523, no reference; the drawer gives it', async () => {
     await start();
     const b = await closedT7([['card', 599_600]]);
     const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
-    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: 152_300, refunds: [{ mode_id: 'card', amount_minor: 152_300 }] });
+    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: 152_300, refunds: [{ mode_id: 'cash', amount_minor: 152_300 }] });
     expect(ofType(approve, 'InvoiceCredited')[0]!.payload).toMatchObject({ payment_class: 'digital', total_minor: 152_300 });
-
-    refused(await refund({ return_id }), 400, 'VALIDATION_FAILED', { field: 'references', mode_id: 'card' }); // ⚠️ 05 v1.0.48 QB-2 (R2-2): was 422 PAYMENT_REFERENCE_REQUIRED
-    refused(await refund({ return_id, refs: [{ mode_id: 'card', reference: '12' }] }), 422, 'PAYMENT_REFERENCE_INVALID', { pattern: '^[A-Z0-9]{6}$' });
+    // the old fields are gone (strict payload)
+    refused(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }), 400, 'VALIDATION_FAILED');
+    refused(await refund({ return_id, references: { card: 'AB12CD' } }), 400, 'VALIDATION_FAILED');
     const drawer = expectedCash();
-    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: ' 48k291 ' }] }));
-    const [out] = ofType(r, 'PaymentAdded').map((e) => e.payload);
-    expect(out).toMatchObject({ mode_id: 'card', payment_class: 'digital', direction: 'out', amount_minor: 152_300, has_reference: true, return_id });
-    expect(one('SELECT reference FROM payment_references WHERE payment_id = ?', out!['payment_id'])).toBe('48K291');
-    expect(JSON.stringify(r.events)).not.toContain('48K291');
-    expect(expectedCash()).toBe(drawer); // a card reversal never touches the drawer
-  });
-
-  it('[05 #65au] DB-34: the card rate changed after the payment → the refund takes the ORIGINAL payment\'s 5 %, never today\'s 4 %', async () => {
-    await start();
-    const b = await closedT7([['card', 599_600]]);
-    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
-    const cfg = branchConfig()!;
-    swapBranchConfig({ config: { ...cfg, billing: { ...cfg.billing!, payment_modes: cfg.billing!.payment_modes.map((m) => (m.mode_id === 'card' ? { ...m, tax_rate_bp: 400 } : m)) } }, snapshotHash: 'f'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
-    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }));
+    const r = ok(await refund({ return_id }));
     const outs = ofType(r, 'PaymentAdded').map((e) => e.payload);
-    expect(outs.map((o) => [o['mode_id'], o['direction'], o['amount_minor'], o['tax_rate_bp']])).toEqual([['card', 'out', 152_300, 500]]);
-    expect(one('SELECT tax_rate_bp FROM bill_payments WHERE payment_id = ?', outs[0]!['payment_id'])).toBe(500);
+    expect(outs.map((o) => [o['mode_id'], o['payment_class'], o['direction'], o['has_reference'], o['return_id']])).toEqual([['cash', 'cash', 'out', false, return_id]]);
+    expect(outs.reduce((a, o) => a + (o['amount_minor'] as number), 0)).toBe(152_300);
+    expect(expectedCash()).toBe(drawer - 152_300);
+    expect(one('SELECT COUNT(*) FROM payment_references WHERE payment_id = ?', outs[0]!['payment_id'])).toBe(0);
   });
 
-  it('card Rs 2,000 + cash Rs 4,415 (mixed, pro rata — DB-2 (3)): the credit from the invoice\'s own group weights, apportioned by mode; one PaymentAdded out per mode', async () => {
+  it('[05 v1.0.50 S8] card Rs 2,000 + cash Rs 4,415 (mixed, DB-2 (3)): the credit from the invoice\'s own group weights (Rs 1,629, DB-12 recompute unchanged) — all of it back in cash, one figure', async () => {
     await start();
-    // ⚠️ 05 v1.0.41 DB-2 (3) × DB-12 (lead, at merge): after card Rs 2,000 the cash due is Rs 6,624 × (1 − 2,000 / 5,996) = Rs 4,414.50 → Rs 4,415
     const b = await closedT7([['card', 200_000], ['cash', 441_500]]);
-    // ⚠️ 05 v1.0.42 DB-37: what is left after 1 Paye — card group Rs 4,473 (5 %), cash group Rs 4,942 (16 %) — summed
-    // by the invoice's own weights (each group's base of its tax row) is 4,785.5733, rounded by the invoice's rule
-    // (Rs 1 nearest) → Rs 4,786; the credit Rs 6,415 − 4,786 = Rs 1,629; apportioned 507.87 / 1,121.13 → cash Rs 1,121
-    // (half up to Rs 1), card Rs 508 takes the difference
     const w = new Map((hub.deps.db.prepare('SELECT payment_class, base_minor FROM invoice_taxes WHERE invoice_id = ?').all(b.invoice_id) as Array<{ payment_class: string; base_minor: number }>).map((r) => [r.payment_class, r.base_minor]));
     expect([w.get('digital'), w.get('cash')]).toEqual([190_447, 380_553]);
     const credit = 162_900;
     const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
-    const [card, cash] = [50_800, 112_100];
-    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: credit, refunds: [{ mode_id: 'card', amount_minor: card }, { mode_id: 'cash', amount_minor: cash }] });
-    expect(cash % 100).toBe(0);
-    expect(credit % 100).toBe(0);
-    expect(card! + cash!).toBe(credit);
+    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: credit, refunds: [{ mode_id: 'cash', amount_minor: credit }] });
     const drawer = expectedCash();
-    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }));
-    expect(ofType(r, 'PaymentAdded').map((e) => [e.payload['mode_id'], e.payload['amount_minor'], e.payload['direction']])).toEqual([
-      ['card', card, 'out'],
-      ['cash', cash, 'out'],
-    ]);
-    expect(expectedCash()).toBe(drawer - cash!);
+    const r = ok(await refund({ return_id }));
+    const outs = ofType(r, 'PaymentAdded');
+    expect(outs.every((e) => e.payload['mode_id'] === 'cash' && e.payload['direction'] === 'out')).toBe(true);
+    expect(outs.reduce((a, e) => a + (e.payload['amount_minor'] as number), 0)).toBe(credit);
+    expect(expectedCash()).toBe(drawer - credit);
   });
 });
 

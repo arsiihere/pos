@@ -301,9 +301,6 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.stray_recorded` | Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it. | پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔ |
 | `billing.desk.credit_issued_give` | Credit note issued · give back | کریڈٹ نوٹ جاری · واپس دیں |
 | `billing.desk.refund_cash` | Cash {amount} | نقد {amount} |
-| `billing.desk.refund_mode` | {mode} refund {amount} | {mode} واپسی {amount} |
-| `billing.desk.refund_ref` | {mode} refund reference | {mode} واپسی کا حوالہ |
-| `billing.desk.refund_ref_needed` | Type the {mode} refund’s reference | {mode} واپسی کا حوالہ لکھیں |
 | `billing.desk.refund_err_title` | Credit note issued — the money is not given back yet | کریڈٹ نوٹ جاری ہو گیا — رقم ابھی واپس نہیں ہوئی |
 | `cd.open_scan` | Open {name} and scan | {name} کھولیں اور اسکین کریں |
 | `billing.desk.pra_not_needed` | PRA invoice: Not needed | PRA انوائس: ضرورت نہیں |

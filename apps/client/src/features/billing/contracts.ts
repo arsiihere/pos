@@ -78,6 +78,8 @@ export interface BillsTodayRow {
   reopen_count: number;
   reprint_count: number;
   returned_minor: number;
+  /** ⚠️ 05 v1.0.50 S8 (R3-12, F43): the hub's one figure of the bill after its returns; absent (an older hub) = total − returned */
+  net_minor?: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: the bills-today filters (`q` ≤ 40: bill code / invoice ref / fiscal no., table, token, plate, name, phone, amount). */
@@ -631,18 +633,15 @@ export interface ReturnFromInvoiceResult {
   credit_minor: number;
 }
 
-/** ⚠️ 05 v1.0.41 §6.13c (DB-12): a reference per non-cash refund mode (card: the 6-character approval code, DB-3). */
+/** ⚠️ 05 v1.0.50 S8: §6.13c — the money goes back as cash from the holder's drawer; no refund references. */
 export interface RecordReturnRefundPayload {
   return_id: string;
-  refs?: Array<{ mode_id: string; reference: string }>;
-  /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the give-back's fields, by mode (wins over `refs`); a missing one → 400 VALIDATION_FAILED { field: 'references', mode_id } */
-  references?: Record<string, string>;
 }
 
 /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): `GET /queries/return-preview?invoice_id&lines` ('all' or JSON [{ order_item_id, units }]) — the hub's one computation. */
 export interface ReturnPreview {
+  /** ⚠️ 05 v1.0.50 S8: the one hub figure (no per-mode refunds: cash back) */
   credit_minor: number;
-  refunds: Array<{ mode_id: string; amount_minor: number }>;
 }
 
 /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a bill already paid / closed ("Yes, it was charged"). */

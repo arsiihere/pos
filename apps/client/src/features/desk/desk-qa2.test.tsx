@@ -3,6 +3,7 @@ import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { DeskScreen, reprintCheckDue, type DeskScreenProps } from './DeskScreen';
+import { paidRowMinor } from './flows/Paid';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 import type { FiscalStatusView } from '../billing/contracts';
@@ -275,7 +276,7 @@ describe('[05 v1.0.48 QB-1, R2-1 R2-3 R2-12] one bill, one card machine — the 
   });
 });
 
-describe('[05 v1.0.48 QB-2, QB-12, R2-2 R2-7] returns: one number (the hub’s), refunded by the original modes, references asked', () => {
+describe('[05 v1.0.48 QB-12, R2-7; 05 v1.0.50 S8] returns: one number (the hub’s), given back in cash', () => {
   const flowsDesk = async (flows: FlowsScenario) => {
     const data = createFlowsFixture({ scenario: 'normal', now: clock, flows });
     m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
@@ -289,16 +290,11 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2 R2-7] returns: one number (the hub’s),
     await flush(10);
     clock += 700; // past the 600 ms key lock
   };
-  /** the QA's Family 2: Rs 4,808 back — Rs 2,170 cash, Rs 2,638 card (DB-12 apportion) */
-  const MIXED = [
-    { mode_id: 'cash', amount_minor: 217_000 },
-    { mode_id: 'card', amount_minor: 263_800 },
-  ];
-
-  it('Family 2 return: the sheet shows the hub’s preview (Rs 4,808, cash + card) before asking — never a local estimate', async () => {
+  // ⚠️ 05 v1.0.50 S8 supersedes the refund by mode (R2-2): the money always goes back as cash; one hub figure
+  it('[05 v1.0.50 S8, R2-7, R3-37] Family 2 return (cash + card bill): the sheet shows the hub’s one figure (Rs 4,808) before asking, given back in cash — no per-mode split, never a local estimate', async () => {
     const data = await flowsDesk('paid_today');
     const asked: unknown[] = [];
-    data.returnPreview = async (invoice_id, lines) => (asked.push({ invoice_id, lines }), { ok: true, data: { credit_minor: 480_800, refunds: MIXED } });
+    data.returnPreview = async (invoice_id, lines) => (asked.push({ invoice_id, lines }), { ok: true, data: { credit_minor: 480_800 } });
     await openPaid();
     m.click(m.button('Return an item', $('.dk-pay__f')!));
     await flush(6);
@@ -307,41 +303,30 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2 R2-7] returns: one number (the hub’s),
     await flush(8);
     expect(asked.at(-1)).toMatchObject({ invoice_id: 'inv-419', lines: [{ order_item_id: 'bill-seat-T7-l4', units: 1 }] });
     expect($('.tk-sheet .dk-kv--b .money')!.textContent).toBe('Rs 4,808');
-    expect($('.tk-sheet [data-refunds]')!.textContent).toBe('Cash Rs 2,170 · Card refund Rs 2,638');
+    expect($('.tk-sheet [data-refunds]')).toBeNull();
   });
 
-  it('approved: "Credit note issued · give back Rs 4,808", cash in notes, the card part with its reference field; Enter sends the references', async () => {
+  it('[05 v1.0.50 S8, R3-12] QA T13: the paid row shows the hub’s net figure (Rs 3,932 after return 174 → reopen), never total − returned again', () => {
+    expect(paidRowMinor({ total_minor: 393_200, returned_minor: 17_400, net_minor: 393_200 })).toBe(393_200);
+    expect(paidRowMinor({ total_minor: 410_600, returned_minor: 17_400 })).toBe(393_200); // an older hub
+  });
+
+  it('[05 v1.0.50 S8] approved: "Credit note issued · give back Rs 4,808", all of it in cash notes (no reference field); Gave back sends { return_id } only', async () => {
     const data = await flowsDesk('returned');
     const v = await data.bill({ bill_id: 'bill-seat-T7' });
     if (!v.ok) throw new Error('no bill');
-    const ret = (v.data as unknown as { returns: Array<{ credit_minor: number; refunds: unknown }> }).returns[0]!;
+    const ret = (v.data as unknown as { returns: Array<{ credit_minor: number }> }).returns[0]!;
     ret.credit_minor = 480_800;
-    ret.refunds = MIXED;
     const sent: unknown[] = [];
     const real = data.recordReturnRefund.bind(data);
     data.recordReturnRefund = async (p) => (sent.push(p), real(p));
     await openPaid();
     expect($('.dk-pay .tk-change--short')!.textContent).toBe('Credit note issued · give backRs 4,808');
-    expect($('.dk-pay')!.textContent).not.toContain('nothing was taken');
-    expect($$('.dk-pay [data-refund]').map((x) => x.querySelector('b')!.textContent)).toEqual(['Cash Rs 2,170', 'Card refund Rs 2,638']);
-    const ref = $('.dk-pay input[data-ref-mode="card"]') as HTMLInputElement;
-    expect(ref).not.toBeNull();
-    // no reference yet: Gave back waits, and says why (the field is right there)
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    expect($$('.dk-pay [data-refund]').map((x) => x.querySelector('b')!.textContent)).toEqual(['Cash Rs 4,808']);
+    expect($('.dk-pay input[data-ref-mode]')).toBeNull();
     m.click($('.dk-paid'));
-    await flush(4);
-    expect(sent).toEqual([]);
-    expect($('.dk-pay')!.textContent).toContain('Type the card refund’s reference');
-    ref.focus();
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    act(() => {
-      set.call(ref, '48K291');
-      ref.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await flush(2);
-    act(() => void ref.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     await flush(12);
-    expect(sent).toEqual([{ return_id: 'ret-1', references: { card: '48K291' } }]);
+    expect(sent).toEqual([{ return_id: 'ret-1' }]);
   });
 
   it('a refused refund never says "Not paid — nothing was taken": the credit note stays, the refund is not recorded yet', async () => {

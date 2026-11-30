@@ -873,18 +873,14 @@ export function DeskScreen(p: DeskScreenProps) {
     resetPay();
     await loadRows();
   };
-  // ⚠️ 05 v1.0.48 QB-2: the give-back's reference per non-cash refund mode (cleared with each return)
-  const [retRefs, setRetRefs] = useState<Record<string, string>>({});
-  const giveReturn = async (return_id: string, creditRef: string, refunds: Array<{ mode_id: string; amount_minor: number }>) => {
+  // ⚠️ 05 v1.0.50 S8: the money goes back as cash from this drawer — RecordReturnRefund { return_id } (no references)
+  const giveReturn = async (return_id: string, creditRef: string) => {
     if (p.flows === undefined || flowBusy) return;
-    const refsOf = Object.fromEntries(refunds.filter((x) => x.mode_id !== 'cash').map((x) => [x.mode_id, (retRefs[x.mode_id] ?? '').trim()]));
-    if (Object.values(refsOf).some((x) => x === '')) return;
     setFlowBusy(true);
     setFlowErr(null);
-    const r = await p.flows.recordReturnRefund({ return_id, ...(Object.keys(refsOf).length > 0 ? { references: refsOf } : {}) });
+    const r = await p.flows.recordReturnRefund({ return_id });
     setFlowBusy(false);
     if (!r.ok) return setFlowErr(refundErrText(r.error));
-    setRetRefs({});
     void data.printBillDocument({ doc: 'credit_note', ref_id: creditRef });
     void loadShift();
     await rereadPaid();
@@ -928,7 +924,7 @@ export function DeskScreen(p: DeskScreenProps) {
     flow !== null
       ? null
       : paidRow !== null && pendingReturn !== null
-        ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_ref, pendingReturn.refunds)
+        ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_ref)
         : refundDue > 0
           ? () => void giveBack(refundDue)
           : null;
@@ -1454,9 +1450,6 @@ export function DeskScreen(p: DeskScreenProps) {
         clock={clock}
         busy={flowBusy}
         err={flowErr}
-        refs={retRefs}
-        onRef={(mode_id, v) => setRetRefs((x) => ({ ...x, [mode_id]: v }))}
-        modeName={modeName}
         onGive={() => giveRef.current?.()}
       />
     );

@@ -316,7 +316,9 @@ describe('[05 v1.0.50 S5; was QB-6, R2-6, R2-14] a Not-received bill stays paid:
 
 // ================================================================================================= QB-2 / R2-Q2
 
-describe('[05 v1.0.48 QB-2, QB-12, R2-2, R2-7] returns: one number, refunded by the original modes', () => {
+// ⚠️ 05 v1.0.50 S8 supersedes QB-2's "refunded by the original modes" (R2-2 references asked per mode): the money always
+// goes back as cash from the holder's drawer, one hub figure everywhere (R3-12, R3-37).
+describe('[05 v1.0.50 S8, QB-12, R2-7, R3-12, R3-37] returns: one hub figure everywhere, given back in cash', () => {
   /** Family 2 in the report: part cash, the rest by card, closed on Counter 1. */
   async function family2() {
     await start();
@@ -329,63 +331,80 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2, R2-7] returns: one number, refunded by 
     const total = (card.result!['totals'] as { as_paid: { total_minor: number } }).as_paid.total_minor;
     ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: total }));
     const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
-    return { bill_id, invoice_id, line, cardDue };
+    return { bill_id, invoice_id, line, cardDue, total };
   }
-  type Preview = { credit_minor: number; refunds: Array<{ mode_id: string; amount_minor: number }> };
   type XR = { report: { credits: { count: number; value_minor: number }; net_after_credits_minor: number; payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number }> } };
+  type PaidRow = { bill_id: string; total_minor: number; returned_minor: number; net_minor: number };
+  const paidRow = async (bill_id: string) => (await read<{ bills: PaidRow[] }>(c1, '/queries/bills-today?state=paid')).bills.find((r) => r.bill_id === bill_id)!;
 
-  it('[05 v1.0.48 QB-2, R2-2, R2-7] "Family 2 return: one figure (preview = card = give-back), refunds cash + card, references asked, Today so far moves at refund"', async () => {
+  it('[05 v1.0.50 S8, R2-7, R3-37] "Family 2 return (cash + card bill): one figure — preview { credit_minor } = request = manager card = credit note = the cash given back = the paid row\'s change"; Today so far moves at the refund', async () => {
     const f = await family2();
     const lines = [{ order_item_id: f.line, units: 1 }];
     const counter = statementCounter(hub.deps.readDb);
-    const preview = await read<Preview>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=${encodeURIComponent(JSON.stringify(lines))}`);
+    const preview = await read<Record<string, unknown>>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=${encodeURIComponent(JSON.stringify(lines))}`);
     expect(counter.count).toBeLessThanOrEqual(2);
-    // a mixed bill refunds by its original modes (DB-12 apportion): cash and card, summing to the credit
-    expect(preview.refunds.map((r) => r.mode_id).sort()).toEqual(['card', 'cash']);
-    expect(preview.refunds.reduce((a, r) => a + r.amount_minor, 0)).toBe(preview.credit_minor);
-    expect(preview.credit_minor).toBeGreaterThan(0);
+    expect(Object.keys(preview)).toEqual(['credit_minor']);
+    const credit = preview['credit_minor'] as number;
+    expect(credit).toBeGreaterThan(0);
 
-    // the request carries the same figure (its result, the manager card's details.amount)
     const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: f.invoice_id, lines, reason_code: 'cold' }));
-    expect(asked.result!['credit_minor']).toBe(preview.credit_minor);
+    expect(asked.result!['credit_minor']).toBe(credit);
     const { alert_id } = asked.result!['pending'] as { alert_id: string };
-    expect(JSON.parse(db().prepare('SELECT details_json FROM alerts WHERE alert_id = ?').pluck().get(alert_id) as string)).toMatchObject({ amount: preview.credit_minor });
+    expect(JSON.parse(db().prepare('SELECT details_json FROM alerts WHERE alert_id = ?').pluck().get(alert_id) as string)).toMatchObject({ amount: credit });
     const x0 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
 
-    // approved: the credit note is issued; the give-back is the same refunds
     const approve = ok(await answer(hub, mgrPhone, alert_id, 'approve'));
-    const returned = approve.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { credit_minor: number; refunds: Preview['refunds'] };
-    expect(returned.credit_minor).toBe(preview.credit_minor);
-    expect(returned.refunds).toEqual(preview.refunds);
-
-    // Today so far does not move until the refund is recorded (sales and cash together)
+    expect(approve.events.find((e) => e.event_type === 'ItemsReturned')!.payload).toMatchObject({ credit_minor: credit, refunds: [{ mode_id: 'cash', amount_minor: credit }] });
+    expect(approve.events.find((e) => e.event_type === 'InvoiceCredited')!.payload).toMatchObject({ total_minor: credit });
+    // Today so far does not move until the money goes back
     const x1 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
     expect(x1.credits).toEqual(x0.credits);
-    expect(x1.net_after_credits_minor).toBe(x0.net_after_credits_minor);
 
-    // the give-back asks each non-cash refund's reference; a refusal names the field and the mode, never "nothing taken"
+    // the give-back: { return_id } — one cash payment out of the drawer, no reference asked
     const return_id = asked.result!['return_id'] as string;
-    const missing = await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id });
-    expect(missing.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'references', mode_id: 'card' } });
-    const refunded = ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id, references: { card: 'ab12cd' } }));
+    const refunded = ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id }));
     const outs = refunded.events.filter((e) => e.event_type === 'PaymentAdded').map((e) => e.payload as { mode_id: string; amount_minor: number; direction: string; has_reference: boolean });
-    expect(outs.map((o) => [o.mode_id, o.direction, o.has_reference])).toEqual(preview.refunds.map((r) => [r.mode_id, 'out', r.mode_id !== 'cash']));
+    expect(outs.every((o) => o.mode_id === 'cash' && o.direction === 'out' && !o.has_reference)).toBe(true);
+    expect(outs.reduce((a, o) => a + o.amount_minor, 0)).toBe(credit);
     const x2 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
-    expect(x2.credits.value_minor - x0.credits.value_minor).toBe(preview.credit_minor);
-    expect(x0.net_after_credits_minor - x2.net_after_credits_minor).toBe(preview.credit_minor);
+    expect(x2.credits.value_minor - x0.credits.value_minor).toBe(credit);
     const cashOut = (r: XR['report']) => r.payments_by_mode.find((p) => p.mode_name === 'Cash')?.out_minor ?? 0;
-    expect(cashOut(x2) - cashOut(x0)).toBe(preview.refunds.find((r) => r.mode_id === 'cash')!.amount_minor);
+    expect(cashOut(x2) - cashOut(x0)).toBe(credit);
+    // the paid list: the same figure, taken off once
+    expect((await paidRow(f.bill_id)).net_minor).toBe(f.total - credit);
   });
 
-  it('[05 v1.0.48 QB-2] the preview refuses as ReturnFromInvoice does (units over what is left → 422; an unknown invoice → 404); all sums to its credit', async () => {
+  it('[05 v1.0.50 S8, R3-12, F43] QA T13 "return 174 → reopen → Rs 0 → Paid": the paid row is the bill as it stands (its new sale invoice), never the return taken off twice', async () => {
+    const f = await family2();
+    const lines = [{ order_item_id: f.line, units: 1 }];
+    const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: f.invoice_id, lines, reason_code: 'cold' }));
+    const credit = asked.result!['credit_minor'] as number;
+    ok(await answer(hub, mgrPhone, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id: asked.result!['return_id'] }));
+    expect((await paidRow(f.bill_id)).net_minor).toBe(f.total - credit);
+
+    // reopen (corrections): the sale invoice is credited whole; closed again → a new sale invoice without the returned unit
+    ok(await post(hub, mgrPhone, 'reopen-bill', 'ReopenBill', { bill_id: f.bill_id, reason_code: 'wrong_payment_mode' }));
+    const view = await read<{ splits: Array<{ split_no: number; state: string; totals: { as_paid: { total_minor: number } }; balance_minor: number }> }>(c1, `/queries/bill?bill_id=${f.bill_id}`);
+    const open = view.splits.find((s) => s.state === 'open')!;
+    // the money already taken covers the bill: the desk gives the difference back (QA: "Rs 0 → Paid")
+    if (open.balance_minor < 0) ok(await pay(c1, { bill_ref: { bill_id: f.bill_id }, split_no: open.split_no, direction: 'out', mode_id: 'cash', amount_minor: -open.balance_minor, expected_due_minor: -open.balance_minor }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: f.bill_id }, split_no: open.split_no, expected_total_minor: open.totals.as_paid.total_minor }));
+    const live = db().prepare(`SELECT COALESCE(SUM(total_minor), 0) FROM invoices WHERE bill_id = ? AND series = 'sale' AND credited_by IS NULL`).pluck().get(f.bill_id) as number;
+    const row = await paidRow(f.bill_id);
+    expect(row.net_minor).toBe(live);
+    expect(row.net_minor).not.toBe(live - credit);
+  });
+
+  it('[05 v1.0.48 QB-2] the preview refuses as ReturnFromInvoice does (units over what is left → 422; an unknown invoice → 404); all → the whole credit', async () => {
     const f = await family2();
     const over = await hub.app.inject({ method: 'GET', url: `/queries/return-preview?invoice_id=${f.invoice_id}&lines=${encodeURIComponent(JSON.stringify([{ order_item_id: f.line, units: 9 }]))}`, headers: { authorization: `Bearer ${c1.token}`, 'x-session-token': c1.sessionToken } });
     expect(over.statusCode).toBe(422);
     expect((over.json() as { error: { code: string } }).error.code).toBe('RETURN_UNITS_EXCEEDED');
     const none = await hub.app.inject({ method: 'GET', url: `/queries/return-preview?invoice_id=NOPE&lines=all`, headers: { authorization: `Bearer ${c1.token}`, 'x-session-token': c1.sessionToken } });
     expect(none.statusCode).toBe(404);
-    const all = await read<Preview>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=all`);
-    expect(all.refunds.reduce((a, r) => a + r.amount_minor, 0)).toBe(all.credit_minor);
+    const all = await read<{ credit_minor: number }>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=all`);
+    expect(all).toEqual({ credit_minor: f.total });
   });
 });
 
