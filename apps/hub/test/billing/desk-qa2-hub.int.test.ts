@@ -239,3 +239,24 @@ describe('[05 v1.0.48 QB-1, R2-1] "charged on a paid bill → recorded + urgent 
     expect(lastSeq()).toBe(seq);
   });
 });
+
+// ================================================================================================= QB-3 / R2-Q3
+
+describe('[05 v1.0.48 QB-3, R2-5] wallet references are normalised before the duplicate check', () => {
+  it('[05 v1.0.48 QB-3, R2-5] "tx-10007 and tx10007 after TX10007 → 409": upper-case, spaces and separators removed; the stored reference keeps what was typed', async () => {
+    await start();
+    const t = fourKarahi(VX.tables.T4);
+    const first = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 100_000, expected_due_minor: DIGITAL_TOTAL, reference: 'TX10007' }));
+    const t7 = fourKarahi(VX.tables.T5);
+    for (const typed of ['tx-10007', 'tx10007', 'tx 10007', 'Tx.100/07']) {
+      const dup = await pay(c1, { bill_ref: { seating_id: t7.seating_id }, mode_id: 'ep', amount_minor: 1_000, expected_due_minor: DIGITAL_TOTAL, reference: typed });
+      expect(dup.status, typed).toBe(409);
+      expect(dup.error, typed).toEqual({ code: 'PAYMENT_REFERENCE_DUPLICATE', details: { mode_id: 'ep', identifier: 'T4' } });
+    }
+    // a different reference passes and is stored as typed
+    const other = ok(await pay(c1, { bill_ref: { seating_id: t7.seating_id }, mode_id: 'ep', amount_minor: 1_000, expected_due_minor: DIGITAL_TOTAL, reference: 'tx-10008' }));
+    const stored = db().prepare('SELECT reference FROM payment_references WHERE payment_id = ?').pluck();
+    expect(stored.get(other.result!['payment_id'])).toBe('tx-10008');
+    expect(stored.get(first.result!['payment_id'])).toBe('TX10007');
+  });
+});

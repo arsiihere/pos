@@ -61,12 +61,19 @@ const Minor = z.number().int().min(1).max(MAX_MINOR);
 /**
  * ⚠️ 05 v1.0.47 R-Q3: a live `in` of the mode holding the reference in the business day (its money shift's day), with
  * its bill's identifier facts; no row → free. payment_references has no index on `reference` (hub-only, a day's few
- * hundred rows; the scan stops at the first hit).
+ * hundred rows). ⚠️ 05 v1.0.48 R2-Q3 (QB-3, R2-5): the references are compared normalised (`referenceKey`), which SQLite
+ * cannot do, so the statement returns every live `in` reference of the mode in the day and the match is in memory
+ * (still 1 statement; the bill's facts are read only for the matching row's bill).
  */
-const REFERENCE_HELD = `SELECT ${BILL_IDENTIFIER_JSON('bp.bill_id')} AS facts
+const REFERENCES_OF_DAY = `SELECT pr.reference, bp.bill_id
   FROM payment_references pr JOIN bill_payments bp ON bp.payment_id = pr.payment_id JOIN shifts sh ON sh.shift_id = bp.shift_id
-  WHERE pr.reference = @reference AND bp.mode_id = @mode_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND sh.business_date = @day
-  LIMIT 1`;
+  WHERE bp.mode_id = @mode_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND sh.business_date = @day`;
+const BILL_FACTS = `SELECT ${BILL_IDENTIFIER_JSON('@bill_id')} AS facts`;
+
+/** ⚠️ 05 v1.0.48 R2-Q3 (QB-3, R2-5): a wallet reference's duplicate key — upper-case, only A–Z / 0–9 kept. */
+export function referenceKey(reference: string): string {
+  return reference.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 /** §6.9: `reference` 1–60 (never echoed: hashOmit); `tendered_minor` only on an `in`, ≥ the amount (cash: handler). */
 export const AddPaymentPayload = z
@@ -167,9 +174,13 @@ export const AddPayment = defineCommand({
     // { mode_id, identifier } (the bill that holds it, DB-40 form). Card approval codes are not checked (+1 statement,
     // only for a non-card `in` with a reference).
     if (reference !== undefined && mode.kind !== 'card' && p.direction === 'in') {
-      const held = db.prepare(REFERENCE_HELD).get({ reference, mode_id: mode.mode_id, day: head.business_date }) as { facts: string | null } | undefined; // +1
+      const key = referenceKey(reference);
+      const rowsOfDay = db.prepare(REFERENCES_OF_DAY).all({ mode_id: mode.mode_id, day: head.business_date }) as Array<{ reference: string; bill_id: string }>; // +1
+      const held = rowsOfDay.find((r) => referenceKey(r.reference) === key);
       if (held !== undefined) {
-        throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier: billIdentifierOf(held.facts, tableNamesOf(config), head.business_date) });
+        // the refusal path only: the holding bill's identifier facts (+1, nothing is written after a refusal)
+        const facts = (db.prepare(BILL_FACTS).get({ bill_id: held.bill_id }) as { facts: string | null }).facts;
+        throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier: billIdentifierOf(facts, tableNamesOf(config), head.business_date) });
       }
     }
 
