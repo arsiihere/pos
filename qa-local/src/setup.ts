@@ -17,7 +17,7 @@ import { CATEGORIES, FLOORS, ITEMS, STATIONS, VARIANT_GROUPS } from './menu';
 // QA-only set-up, in three steps run by qa.sh around the process starts:
 //   cloud     — the tenant + branch code (as seed-demo / issue-registration-code write them), then everything else through
 //               the OWNER API of the running cloud (what the owner app calls): floors, tables, stations, menu, staff and
-//               PINs, branch settings, billing (modes, tax per mode, QR images, card machines, limits, service charge)
+//               PINs, branch settings, billing (modes, tax per mode, QR images, card methods, limits, service charge)
 //   register  — the hub's own /setup/provision with the code and this machine's LAN address
 //   devices   — after the hub restarts: the owner signs in to hub admin with the first-admin link, every device is paired
 //               through /pair/requests + ApprovePairingRequest, the printers are saved and routed (hub admin commands)
@@ -132,14 +132,10 @@ async function seedCloud(): Promise<void> {
     const png = readFileSync(join(STATE, 'qr', file));
     await c.call('PUT', `${b}/payment-modes/${mode}/qr-image`, { content_type: 'image/png', data_base64: png.toString('base64') });
   }
-  save({ tenant_id, branch_id, owner_staff_id, staff, items, tables, stations, code, card_machines: CARD_MACHINES.map((m) => ({ id: m.machine_id, name: m.name })) });
+  save({ tenant_id, branch_id, owner_staff_id, staff, items, tables, stations, code });
   console.log(`cloud seeded: ${ITEMS.length} items, ${Object.keys(tables).length} tables, ${PEOPLE.length + 1} people`);
 }
 
-const CARD_MACHINES = [
-  { machine_id: 'CM_COUNTER1', name: 'Counter 1 machine', is_active: true },
-  { machine_id: 'CM_COUNTER2', name: 'Counter 2 machine', is_active: true },
-];
 
 /** The billing document through the owner API (PUT, expected_version as read) — also `qa.sh drawer-limit`. */
 export async function putBilling(c: Cloud, branch_id: string, taxClassId: string | null, drawerLimitRs: number): Promise<void> {
@@ -157,15 +153,19 @@ export async function putBilling(c: Cloud, branch_id: string, taxClassId: string
     rounding_applies_to: 'cash',
     payment_modes: [
       { mode_id: 'cash', name: 'Cash', kind: 'cash', payment_class: 'cash', reference_required: false, is_active: true, sort_order: 0, authority_codes: [], tax_rate_bp: 1600 },
-      { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 1, authority_codes: [], tax_rate_bp: 500 },
+      // 05 v1.0.50 S1: a card is a payment method (no card machines): two, named by bank, each with its code rule
+      { mode_id: 'card', name: 'Card · HBL', kind: 'card', payment_class: 'digital', reference_required: true, reference_pattern: '^[A-Z0-9]{6}$', is_active: true, sort_order: 1, authority_codes: [], tax_rate_bp: 500 },
+      { mode_id: 'card_meezan', name: 'Card · Meezan', kind: 'card', payment_class: 'digital', reference_required: true, reference_pattern: '^[A-Z0-9]{6}$', is_active: true, sort_order: 1, authority_codes: [], tax_rate_bp: 500 },
       qr('easypaisa', 'Easypaisa', 'easypaisa', 2),
       qr('jazzcash', 'JazzCash', 'jazzcash', 3),
       qr('raast', 'Bank / Raast', 'bank_raast', 4),
     ],
-    card_machines: CARD_MACHINES,
-    service_charge_bp: { dine_in: 500, takeaway: 0, parking: 0, delivery: 0 },
+    // 05 v1.0.50 S1: the day close asks one typed total per card method
+    card_check_at_day_close: true,
+    // 05 v1.0.50 S7: one branch setting — ON → every bill at the branch's rate (5 %)
+    service_charge_on: true,
+    service_charge_bp: 500,
     service_charge_tax_profile_id: taxClassId ?? billing.service_charge_tax_profile_id,
-    service_charge_default: 'off',
     petty_cash_limit_minor: 5_000_00,
     advance_daily_cap_minor: 5_000_00,
     drawer_drop_limit_minor: drawerLimitRs * 100,
@@ -287,7 +287,6 @@ async function devices(): Promise<void> {
     stations: st.stations!,
     point_id,
     printers: { counter: counterId, kitchen: kitchenId, usb: usbId },
-    card_machines: st.card_machines!,
   };
   writeJson(SETUP_FILE, state);
   console.log('hub set up: devices paired, printers routed');
@@ -305,9 +304,9 @@ async function usbRoute(): Promise<void> {
   console.log('bills now print on the USB thermal printer (a text copy of each lands in qa-local/slips/ too)');
 }
 
-/** `low` (Rs 10,000: the rush drawer passes it after a few cash bills), `high` (Rs 100,000, the setup default), or a Rs amount */
+/** `low` (Rs 20,000, the lowlimit scenario's: the rush drawer passes it after a few cash bills), `high` (Rs 100,000, the setup default), or a Rs amount */
 function drawerPreset(arg: string | undefined): number {
-  if (arg === 'low') return 10_000;
+  if (arg === 'low') return 20_000;
   if (arg === 'high') return 100_000;
   const rs = Number(arg);
   if (!Number.isInteger(rs) || rs <= 0) throw new Error('drawer-limit low | high | <whole Rs amount>');

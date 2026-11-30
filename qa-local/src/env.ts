@@ -118,7 +118,6 @@ export interface SetupState {
   point_id: string;
   /** usb: the real USB thermal printer the bills print on, when one was found at set-up (null = bills go to the fake counter printer) */
   printers: { counter: string; kitchen: string; usb?: string | null };
-  card_machines: { id: string; name: string }[];
 }
 export const SETUP_FILE = join(STATE, 'setup.json');
 export const SCENARIO_FILE = join(STATE, 'scenario.json');

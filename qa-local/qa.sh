@@ -2,12 +2,12 @@
 # QA-only local environment for the cash desk (owner 2026-11-29). DEMO DATA, DEMO PINS — never a real secret.
 #
 #   qa-local/qa.sh setup              build the baseline once (cloud seed, hub registration, devices, printers)
-#   qa-local/qa.sh fresh|ready|rush|dayclose
+#   qa-local/qa.sh fresh|ready|rush|dayclose|lowlimit   (lowlimit = rush with the drawer limit at Rs 20,000: cash to safe is easy to reach)
 #                                     reset to the baseline, start everything, seed the scenario, print the QA sheet
 #   qa-local/qa.sh reset              = fresh
 #   qa-local/qa.sh stop               stop hub, cloud, forwarder, slip printer
 #   qa-local/qa.sh status | sheet | logs | smoke | prompt   (smoke: PINs, devices, desk lists, a reprint slip; prompt: writes + prints CHROME-QA-PROMPT.md)
-#   qa-local/qa.sh drawer-limit low | high | <Rs>   (low = Rs 10,000: reach the drawer limit in a few cash bills; high = 100,000)
+#   qa-local/qa.sh drawer-limit low | high | <Rs>   (low = Rs 20,000, as the lowlimit scenario; high = 100,000)
 #
 # Ports: cloud 4300, hub 3300, devices 3301-3306, control 3399, printers 9301 / 9302. Postgres: the pos-pg-test container
 # (port 5433), databases pos_qa and pos_qa_base only (never pos_test or pos_manual). Never stops the container.
@@ -180,6 +180,7 @@ cmd_status() {
 case "${1:-}" in
   setup) cmd_setup ;;
   fresh | ready | rush | dayclose) cmd_scenario "$1" ;;
+  lowlimit) cmd_scenario rush && tsx_ "$QA/src/setup.ts" drawer-limit 20000 ;;
   reset) cmd_scenario fresh ;;
   stop) stop_all; echo "stopped (Postgres keeps running)" ;;
   status) cmd_status ;;

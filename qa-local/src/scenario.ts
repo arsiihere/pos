@@ -7,7 +7,7 @@ import { PORTS, SCENARIO_FILE, pinOf, setupState, wallNow, writeJson } from './e
 //   fresh    — day not started, no shift
 //   ready    — Arsalan starts the day; Sana opens her shift on Counter 1 (drawer) with Rs 5,000
 //   rush     — ready + open bills of every kind, waiting requests, wallet payments To verify, paid-today bills
-//   dayclose — rush, then the requests answered, wallet payments verified, every bill paid, Counter 1 machine settled
+//   dayclose — rush, then the requests answered, wallet payments verified, every bill paid, Card · HBL total typed
 
 const st = setupState();
 const ctx: HubCtx = { base: `http://127.0.0.1:${PORTS.hub}`, tenant_id: st.tenant_id, branch_id: st.branch_id };
@@ -67,7 +67,7 @@ async function main(): Promise<void> {
   // ---------------------------------------------------------------- rush
   const bilal = await person('Bilal', 'tablet1');
   const owais = await person('Owais', 'tablet2');
-  const cardMachine: Record<string, number> = {};
+  const cardMethod: Record<string, number> = {}; // 05 v1.0.50 S1: per card method
 
   const tableOf = (name: string) => st.tables[name]!;
   async function dineIn(label: string, tables: string[], lines: Lines, who: Staff, party = 4): Promise<Bill> {
@@ -113,12 +113,11 @@ async function main(): Promise<void> {
     return sana.query<BillRead>(`bill?${k}=${encodeURIComponent(v)}`);
   };
   /** one split paid in full at `mode` (Sana on Counter 1), closed */
-  async function pay(b: Bill, mode: string, o: { split_no?: number; machine?: string; reference?: string } = {}) {
+  async function pay(b: Bill, mode: string, o: { split_no?: number; reference?: string } = {}) {
     const bill = await billOf(b);
     const s = bill.splits.find((x) => x.state === 'open' && (o.split_no === undefined || x.split_no === o.split_no))!;
     const due = bill.splits.length === 1 ? (bill.totals_by_mode?.find((t) => t.mode_id === mode)?.total_minor ?? s.balance_minor) : mode === 'cash' ? s.totals.cash.total_minor : s.totals.digital.total_minor;
     const paid = s.payments.reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
-    const machine = o.machine ?? st.card_machines[0]!.id;
     const add = (amount: number) =>
       sana.command('AddPayment', {
         bill_ref: b.ref,
@@ -127,7 +126,7 @@ async function main(): Promise<void> {
         direction: 'in',
         amount_minor: amount,
         expected_due_minor: amount,
-        ...(mode === 'cash' ? { tendered_minor: amount } : { reference: o.reference ?? 'QA1234', ...(mode === 'card' ? { card_machine_id: machine } : {}) }),
+        ...(mode === 'cash' ? { tendered_minor: amount } : { reference: o.reference ?? 'QA1234' }),
       });
     let amount = due - paid;
     let r = await add(amount);
@@ -137,12 +136,12 @@ async function main(): Promise<void> {
       r = await add(amount);
     }
     if (r.status >= 300) throw new Error(`AddPayment ${b.label}: ${JSON.stringify(r.body.error)}`);
-    if (mode === 'card') cardMachine[machine] = (cardMachine[machine] ?? 0) + amount;
+    if (mode === 'card' || mode === 'card_meezan') cardMethod[mode] = (cardMethod[mode] ?? 0) + amount;
     const after = await billOf(b);
     const sp = after.splits.find((x) => x.split_no === s.split_no)!;
     await sana.ok('CloseSplit', { bill_ref: b.ref, split_no: s.split_no, expected_total_minor: mode === 'cash' ? sp.totals.cash.total_minor : sp.totals.digital.total_minor });
   }
-  async function payAll(b: Bill, mode: string, o: { machine?: string; reference?: string } = {}) {
+  async function payAll(b: Bill, mode: string, o: { reference?: string } = {}) {
     for (;;) {
       const bill = await billOf(b);
       if (!bill.splits.some((x) => x.state === 'open')) break;
@@ -154,24 +153,24 @@ async function main(): Promise<void> {
   // --- 10 paid-today bills (cash, card, wallet; one reprinted), paid first so they read as earlier
   const paidPlan: Array<[string, string[] | null, Lines, string, string?]> = [
     ['T1', ['T1'], [['Chicken Karahi — Half', 1], ['Naan', 4], ['Raita', 1]], 'cash'],
-    ['T3', ['T3'], [['Seekh Kabab ×6', 1], ['Roghni Naan', 3], ['Soft drink', 2]], 'card', 'CM_COUNTER1'],
+    ['T3', ['T3'], [['Seekh Kabab ×6', 1], ['Roghni Naan', 3], ['Soft drink', 2]], 'card'],
     ['Token-paid-1', null, [['Chicken Tikka', 2], ['Naan', 2]], 'cash'],
-    ['T6', ['T6'], [['Mutton Karahi — Half', 1], ['Naan', 4], ['Salad', 1]], 'card', 'CM_COUNTER2'],
+    ['T6', ['T6'], [['Mutton Karahi — Half', 1], ['Naan', 4], ['Salad', 1]], 'card_meezan'],
     ['Token-paid-2', null, [['Halwa Puri', 2], ['Chai', 2]], 'easypaisa'],
     ['T8', ['T8'], [['Daal Mash', 1], ['Naan', 3], ['Lassi — Sweet', 2]], 'cash'],
-    ['LEC 2210', null, [['Malai Boti', 1], ['Mineral water', 1]], 'card', 'CM_COUNTER1'],
+    ['LEC 2210', null, [['Malai Boti', 1], ['Mineral water', 1]], 'card'],
     ['T10', ['T10'], [['Paye', 2], ['Kulcha', 4], ['Chai', 2]], 'jazzcash'],
     ['Token-paid-3', null, [['Kheer', 2], ['Gulab Jamun ×2', 1]], 'cash'],
     ['T13', ['T13'], [['Chicken Karahi — Full', 1], ['Naan', 6], ['Soft drink', 4]], 'cash'],
   ];
   const paidToday: Bill[] = [];
-  for (const [label, tables, lines0, mode, machine] of paidPlan) {
+  for (const [label, tables, lines0, mode] of paidPlan) {
     const lines = lines0.filter(([, q]) => q > 0);
     const b = tables !== null ? await dineIn(label, tables, lines, bilal) : label.startsWith('L') ? await key(label, lines, { plate: label }, sana) : await key(label, lines, { name: 'Walk-in' }, sana);
     // 05-desk QA1 F24: a paid-today bill's food was made (its slips done), so 03a never sends "running late" for it
     await ready(b).catch(() => undefined);
-    await payAll(b, mode, { ...(machine === undefined ? {} : { machine }), reference: mode === 'card' ? `C${String(paidToday.length).padStart(5, '0')}` : `W${paidToday.length}00001` });
-    b.state = `paid today (${mode}${machine === undefined ? '' : `, ${machine}`})`;
+    await payAll(b, mode, { reference: mode.startsWith('card') ? `C${String(paidToday.length).padStart(5, '0')}` : `W${paidToday.length}00001` });
+    b.state = `paid today (${mode})`;
     paidToday.push(b);
   }
   // the paid-today wallet payments already checked by Nadia (manager, Counter 2): only 3 stay in To verify
@@ -294,19 +293,19 @@ async function main(): Promise<void> {
       b.state = b.state.replace('To verify', 'verified');
     }
     await imran.logout();
-    // the open tickets are all made, then paid (cash / card on both machines)
+    // the open tickets are all made, then paid (cash / both card methods)
     let i = 0;
     for (const b of open) {
       await ready(b).catch(() => undefined);
-      const mode = i % 3 === 1 ? 'card' : 'cash';
-      await payAll(b, mode, { machine: i % 2 === 0 ? 'CM_COUNTER1' : 'CM_COUNTER2', reference: `D${String(i).padStart(5, '0')}` });
+      const mode = i % 3 === 1 ? (i % 2 === 0 ? 'card' : 'card_meezan') : 'cash';
+      await payAll(b, mode, { reference: `D${String(i).padStart(5, '0')}` });
       i += 1;
     }
-    // Counter 1 machine settled by Nadia (manager; its batch total as the machine printed it); Counter 2 machine left unsettled
+    // Card · HBL settled by Nadia (manager; its batch total as the bank's machine printed it); Card · Meezan left untyped
     const nadia = await person('Nadia', 'counter2');
-    await nadia.ok('RecordCardSettlement', { machine_id: 'CM_COUNTER1', machine_total_minor: cardMachine['CM_COUNTER1'] ?? 0 });
+    await nadia.ok('RecordCardSettlement', { mode_id: 'card', typed_total_minor: cardMethod['card'] ?? 0 });
     await nadia.logout();
-    summary['card_settled'] = { CM_COUNTER1: cardMachine['CM_COUNTER1'] ?? 0, CM_COUNTER2_unsettled: cardMachine['CM_COUNTER2'] ?? 0 };
+    summary['card_settled'] = { card_hbl: cardMethod['card'] ?? 0, card_meezan_untyped: cardMethod['card_meezan'] ?? 0 };
   }
   // the sheet's numbers: each bill's invoice number(s) and Rs amounts, read back from the hub's own bill view
   for (const b of bills) {

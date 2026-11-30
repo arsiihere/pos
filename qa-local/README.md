@@ -11,7 +11,8 @@ request, each sent by the person who would do it, signed in with their PIN on th
 
 | Command | What it does |
 |---|---|
-| `qa-local/qa.sh setup` | Once, and again if the laptop's LAN address changes. Seeds the cloud, registers the hub, pairs every device, sets up the printers, then saves a baseline. Takes about 1–2 min. |
+| `qa-local/qa.sh setup` | Once, again if the laptop's LAN address changes, and **again after 05 v1.0.50** (card methods "Card · HBL" / "Card · Meezan" instead of card machines; service charge ON for every bill). Seeds the cloud, registers the hub, pairs every device, sets up the printers, then saves a baseline. Takes about 1–2 min. |
+| `qa-local/qa.sh lowlimit` | The `rush` scenario with the drawer limit at Rs 20,000, so a few cash bills reach it (cash to safe tests). |
 | `qa-local/qa.sh fresh` | Resets to the baseline and starts everything. The day is not started and no shift is open. |
 | `qa-local/qa.sh ready` | `fresh` + Arsalan starts the day + Sana's shift is open on Counter 1 (its drawer) with a Rs 5,000 float. |
 | `qa-local/qa.sh rush` | `ready` + about 30 bills of every kind (list below). |

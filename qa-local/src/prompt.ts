@@ -27,7 +27,7 @@ PART 1: Re-test every round-3 finding and regression. Each must now pass; log an
 PART 2: Attack again (do all; add your own):
 - Paying:
   - cash exact / over / under / 10× typo; double-tap Paid + Enter spam
-  - card wrong code / declined / two cashiers one machine
+  - card wrong code / declined / two counters on one bill (the bill hold: "I'll take it")
   - wallet: no reference, duplicate reference, Not received
   - mixed + undo inside and after 2 min, undo someone else's
   - split 3 ways paid 3 different ways, change the split after one paid
@@ -44,7 +44,7 @@ PART 2: Attack again (do all; add your own):
   - cash drop over the limit and more than in the drawer
   - cash on someone else's drawer
   - blind close + handover
-  - day close with open bills, an open shift, an unsettled machine, unverified wallets
+  - day close with open bills, an open shift, an untyped card total, unverified wallets
 - Hard: refresh / close the tab / sign out mid-payment; scanner junk and POSB: codes; Urdu (RTL, money LTR, nothing clipped); banned words (X, Z, tender, variance, float); text ≥ 14 px; buttons ≥ 56 px.
 - Customer display: shows the right app's QR and the right amount; clears after Paid.
 
@@ -84,14 +84,14 @@ const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference 
   ever shows a pairing screen, open its /qa/device URL again.
 - Sign in: tap your name on the roster, type the 4-digit PIN, then Sign in. A listed device shows only its own people.
 - Imran's phone: a separate window about 390×844. Approvals and To verify are answered there (never a PIN on the counter).
-- Card approval codes: any demo 6 characters (48K291). Wallet references: demo (TXDEMO01, TXDEMO02…). Card machines:
-  "Counter 1 machine", "Counter 2 machine".
+- Card approval codes: any demo 6 characters (48K291). Wallet references: demo (TXDEMO01, TXDEMO02…). Card methods:
+  "Card · HBL", "Card · Meezan" (no card machines in the app).
 - The day is OPEN (Arsalan). Sana's shift is open on Counter 1 (its drawer) with a Rs 5,000 float. Nobody else has a shift.
 - Bills you print come out on a real thermal printer here AND as text in the slips folder: ask the owner to paste the slips.
 - Hub stop / start, a reset or anything on disk: ask the owner (ATTACK 22 / 28). Reset = the owner runs qa-local/qa.sh rush
   (1–2 min, open tabs reconnect; sign in again). After a reset the bill numbers below are the same again.
-- Drawer limit (cash to safe / petty tests): ask the owner to run qa-local/qa.sh drawer-limit low (Rs 10,000: the rush
-  drawer passes it after a few cash bills) or drawer-limit high (Rs 100,000, the default). It applies within a minute.
+- Drawer limit (cash to safe / petty tests): ask the owner for the lowlimit scenario (qa-local/qa.sh lowlimit = rush with the
+  drawer limit at Rs 20,000, so the drawer passes it after a few cash bills). Cash to safe is always in the dock anyway.
 - The control page cuts or restores ONE device's network (offline tests, no DevTools needed).
 - Amounts below are the dues as seeded: cash = round(base × 1.16), card / wallet = round(base × 1.05).
 `;
@@ -100,7 +100,7 @@ const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference 
 export function round3Lines(md: string): string {
   return md
     .split("\n")
-    .filter((l) => /^\| (R3-\d+|F\d+|R2-\d+|Cash drop)/.test(l))
+    .filter((l) => /^\| (R3-\d+|F\d+|R2-\d+|Cash drop|Two counters)/.test(l))
     .map((l) => {
       const [id, sev, what, want] = l.split("|").slice(1, 5).map((x) => x.trim());
       return `- ${id} (${sev}): ${what} → ${want}`;
