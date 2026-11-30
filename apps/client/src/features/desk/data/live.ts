@@ -83,7 +83,7 @@ export function liveDesk(d: LiveDeps): DeskData {
       return r.ok ? { ok: true, data: asShift(r.data) } : r;
     },
     async billsToday(o) {
-      const r = await api.billsToday({ ...(o.q !== undefined ? { q: o.q } : {}), ...(o.state !== undefined ? { state: o.state } : {}), cursor: o.cursor ?? null });
+      const r = await api.billsToday({ ...(o.q !== undefined ? { q: o.q } : {}), ...(o.state !== undefined ? { state: o.state } : {}), ...(o.shift !== undefined ? { shift: o.shift } : {}), cursor: o.cursor ?? null });
       if (!r.ok) return r;
       const rows = r.data.data.bills.filter((b): b is DeskTodayRow => b.bill_id !== null);
       return { ok: true, data: { data: rows, next_cursor: r.data.next_cursor } };
@@ -96,6 +96,7 @@ export function liveDesk(d: LiveDeps): DeskData {
     },
     cardSettlement: () => api.cardSettlement(),
     moneyFlags: () => api.moneyFlags(),
+    fiscalStatus: () => api.fiscalStatus(),
     addPayment: (p) => api.addPayment(p),
     closeSplit: (p) => api.closeSplit(p),
     removePayment: (p) => api.removePayment(p),
@@ -106,6 +107,7 @@ export function liveDesk(d: LiveDeps): DeskData {
     openShift: (p) => api.openShift(p),
     startCardPayment: (p) => api.startCardPayment(p),
     cancelCardPayment: (p) => api.cancelCardPayment(p),
+    recordStrayCardCharge: (p) => api.recordStrayCardCharge(p),
     // 05a v1.0.10 CD-1: the customer display is wired by DeskRoute (devices/display.ts `withDisplay`)
     showPayQr: () => undefined,
   };

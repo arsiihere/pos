@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
@@ -52,6 +53,15 @@ export interface RowExtras {
   amount?: number;
 }
 
+/** ⚠️ 05 v1.0.48 QB-1 (R2-12): the hub's card-on-the-machine tag of a row (any device's machine), from the open-bills row */
+function CardOnChip({ device }: { device: string }) {
+  return (
+    <Chip tone="info" icon="card">
+      <span data-card-on>{fill(t('billing.desk.card_on_row'), { device })}</span>
+    </Chip>
+  );
+}
+
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
   const age = ageOf(r, now);
   const chips: ReactNode[] = [];
@@ -59,9 +69,12 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   if (extras?.cardTimer)
     chips.push(
       <Chip key="c" tone="info" icon="card">
-        {dt('desk.badge.card')} <Num>{extras.cardTimer}</Num>
+        <span data-card-timer>
+          {dt('desk.badge.card')} <Num>{extras.cardTimer}</Num>
+        </span>
       </Chip>,
     );
+  else if (r.card_on_machine != null) chips.push(<CardOnChip key="c" device={r.card_on_machine.device_name} />);
   if (r.has_open_request)
     chips.push(
       <Chip key="w" tone="info" icon="clock">
@@ -70,6 +83,8 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
     );
   if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{dt('desk.badge.approved')}</Chip>);
   if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
+  // ⚠️ 05 v1.0.48 QB-13 (R2-34): lines not sent to the kitchen yet
+  else if (r.block_reasons.includes('unsent_items')) chips.push(<Chip key="u" tone="warn" icon="warn">{t('billing.desk.unsent_badge')}</Chip>);
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);
@@ -124,6 +139,8 @@ export interface RailProps {
   cardOn: { key: string; timer: string } | null;
   /** ⚠️ 05 v1.0.47 QA-29 (F7): the picked bill's row shows this method's due */
   selAmount?: number | null;
+  /** ⚠️ 05 v1.0.48 QB-1 (R2-12): row key → the card price of a bill on a card machine (the hub's card due) */
+  cardPrices?: Record<string, number>;
   /** ⚠️ 05 v1.0.47 QA-22: card-kind modes only; `wallet_minor` the static-QR modes (null = no wallet mode); `unverified`
    *  the shift's wallet payments not yet verified (null = none) */
   takings: { card_minor: number | null; wallet_minor?: number | null; unverified?: { count: number; amount_minor: number } | null; bills: number | null; due_minor: number };
@@ -131,6 +148,10 @@ export interface RailProps {
   onSeg: (s: RailSeg) => void;
   onRetry: () => void;
   onSearchFocus: () => void;
+  /** ⚠️ 05 v1.0.48 QB-5: the search field's text and its keys (Enter / Esc / arrows) */
+  query?: string;
+  onQuery?: (q: string) => void;
+  onQueryKey?: (k: 'Enter' | 'Escape' | 'ArrowDown' | 'ArrowUp') => void;
   onTool: (tool: 'drawer' | 'petty' | 'shift') => void;
   showAllRush: boolean;
   onMore: () => void;
@@ -149,7 +170,7 @@ export function Rail(p: RailProps) {
   const ex = (r: DeskRow): RowExtras => ({
     cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null,
     ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}),
-    ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : {}),
+    ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : r.card_on_machine != null && p.cardPrices?.[rowKey(r)] !== undefined ? { amount: p.cardPrices[rowKey(r)]! } : {}),
   });
   const row = (r: DeskRow, o: { quiet?: boolean; dense?: boolean; extraChip?: ReactNode } = {}) => (
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
@@ -262,18 +283,28 @@ export function Rail(p: RailProps) {
   return (
     <aside className="dk-rail">
       <div className="dk-rail__top">
-        <div className="tk-search is-focus" onClick={p.onSearchFocus} role="search">
+        {/* ⚠️ 05 v1.0.48 QB-5 (R2-4): a real text field — a click focuses it and what is typed is its text (never a
+            desk hotkey or "Customer gave"); Enter opens the top hit, Esc clears it and gives the keys back */}
+        <div className="tk-search is-focus" onClick={(e) => (e.currentTarget.querySelector('input')?.focus(), p.onSearchFocus())} role="search">
           <Ico n="search" />
-          {p.search !== null && p.search.q !== '' ? (
-            <>
-              <span className="dk-x-typed" dir="ltr" data-q>
-                {p.search.q}
-              </span>
-              <span className="dk-x-caret" />
-            </>
-          ) : (
-            dt('desk.search')
-          )}
+          <input
+            type="search"
+            dir="ltr"
+            data-q
+            className="dk-x-typed"
+            aria-label={dt('desk.search')}
+            placeholder={dt('desk.search')}
+            autoComplete="off"
+            value={p.query ?? p.search?.q ?? ''}
+            onChange={(e) => p.onQuery?.(e.target.value.slice(0, 40))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (e.key === 'Escape') e.currentTarget.blur();
+                p.onQueryKey?.(e.key);
+              }
+            }}
+          />
           <Kbd k="Esc" />
         </div>
         <div className="dk-seg">

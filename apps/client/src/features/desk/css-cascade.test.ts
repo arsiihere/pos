@@ -108,3 +108,22 @@ describe('[05 v1.0.47 QA-29, F5, F6, F49, F50] desk layout rules', () => {
     for (const sel of small) expect(qa.includes(sel.replace(/^:where\(\.dk-root\) /, '.dk-root ')), sel).toBe(true);
   });
 });
+
+// 05 v1.0.48 QB-11 (desk QA round 2): the layout minors as CSS rules (a browser check runs in CI's e2e)
+describe('[05 v1.0.48 QB-11, R2-29 R2-33] desk layout rules (round 2)', () => {
+  const qa2 = read('staff-05-desk-qa2-desk.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...qa2.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sel: m[1]!.trim(), decl: m[2]! }));
+  const ruleOf = (part: string) => rules.find((r) => r.sel.includes(part));
+
+  it('R2-29: the context title never runs under "Customer screen" (its column shrinks, the button keeps its width); the rail list scrolls, its last row never under the stats', () => {
+    expect(ruleOf('.tk-ctx > div')!.decl).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*max-content/);
+    expect(classWeight(ruleOf('.tk-ctx > div')!.sel)).toBeGreaterThan(classWeight('.top .tk-ctx > div'));
+    expect(ruleOf('.cd-open')!.decl).toMatch(/white-space:\s*nowrap/);
+    expect(ruleOf('.dk-root .dk-list')!.decl).toMatch(/overflow-y:\s*auto/);
+  });
+
+  it('R2-33: the pay column’s blocks never squash ("Customer gave" keeps its height when the change tip shows); the column scrolls', () => {
+    expect(ruleOf('.dk-pay__b > *')!.decl).toMatch(/flex-shrink:\s*0/);
+    expect(ruleOf('.dk-root .dk-pay__b')!.decl).toMatch(/overflow-y:\s*auto/);
+  });
+});
