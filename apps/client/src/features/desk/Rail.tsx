@@ -131,6 +131,10 @@ export interface RailProps {
   onSeg: (s: RailSeg) => void;
   onRetry: () => void;
   onSearchFocus: () => void;
+  /** ⚠️ 05 v1.0.48 QB-5: the search field's text and its keys (Enter / Esc / arrows) */
+  query?: string;
+  onQuery?: (q: string) => void;
+  onQueryKey?: (k: 'Enter' | 'Escape' | 'ArrowDown' | 'ArrowUp') => void;
   onTool: (tool: 'drawer' | 'petty' | 'shift') => void;
   showAllRush: boolean;
   onMore: () => void;
@@ -262,18 +266,28 @@ export function Rail(p: RailProps) {
   return (
     <aside className="dk-rail">
       <div className="dk-rail__top">
-        <div className="tk-search is-focus" onClick={p.onSearchFocus} role="search">
+        {/* ⚠️ 05 v1.0.48 QB-5 (R2-4): a real text field — a click focuses it and what is typed is its text (never a
+            desk hotkey or "Customer gave"); Enter opens the top hit, Esc clears it and gives the keys back */}
+        <div className="tk-search is-focus" onClick={(e) => (e.currentTarget.querySelector('input')?.focus(), p.onSearchFocus())} role="search">
           <Ico n="search" />
-          {p.search !== null && p.search.q !== '' ? (
-            <>
-              <span className="dk-x-typed" dir="ltr" data-q>
-                {p.search.q}
-              </span>
-              <span className="dk-x-caret" />
-            </>
-          ) : (
-            dt('desk.search')
-          )}
+          <input
+            type="search"
+            dir="ltr"
+            data-q
+            className="dk-x-typed"
+            aria-label={dt('desk.search')}
+            placeholder={dt('desk.search')}
+            autoComplete="off"
+            value={p.query ?? p.search?.q ?? ''}
+            onChange={(e) => p.onQuery?.(e.target.value.slice(0, 40))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (e.key === 'Escape') e.currentTarget.blur();
+                p.onQueryKey?.(e.key);
+              }
+            }}
+          />
           <Kbd k="Esc" />
         </div>
         <div className="dk-seg">

@@ -251,7 +251,7 @@ describe('[05 v1.0.43 DU-3] search (DeskSearch, DeskSearchPhone)', () => {
   it('digits type into search; "7" finds T7, LEA 4471, 57; Enter opens the top match', async () => {
     await desk('search');
     await press('7');
-    expect($('[data-q]')!.textContent).toBe('7');
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('7');
     expect($('.tk-sec')!.textContent).toBe('3 found');
     expect(rowIds()).toEqual(['T7', 'LEA 4471', '57']);
     await press('Enter');

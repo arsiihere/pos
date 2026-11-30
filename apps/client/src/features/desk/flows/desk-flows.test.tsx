@@ -337,7 +337,7 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     await paidSeg();
     for (const k of '419') await press(k);
     await flush(8);
-    expect(txt('[data-q]')).toBe('419');
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('419');
     expect(txt('.dk-list .tk-sec')).toBe('1 found');
     expect($$('.dk-list .dk-row').map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7']);
     await press('Enter');

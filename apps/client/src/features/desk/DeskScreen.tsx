@@ -1527,6 +1527,12 @@ export function DeskScreen(p: DeskScreenProps) {
             }}
             onRetry={() => void loadRows()}
             onSearchFocus={() => undefined}
+            query={q}
+            onQuery={(x) => {
+              if (seg !== 'paid' || p.flows === undefined) setSeg('pay');
+              setQ(x);
+            }}
+            onQueryKey={(k) => act.current(k === 'Enter' ? (q.trim().toUpperCase().startsWith('POSB:') ? { kind: 'scan', code: q.trim().toUpperCase() } : { kind: 'search_open' }) : k === 'Escape' ? { kind: 'search_clear' } : { kind: 'search_move', by: k === 'ArrowDown' ? 1 : -1 })}
             onTool={tool}
             waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
             showAllRush={showAllRush}
