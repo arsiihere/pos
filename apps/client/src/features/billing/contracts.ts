@@ -192,6 +192,8 @@ export interface BillViewLine {
 export interface BillViewReturn {
   return_id: string;
   credit_invoice_ref: string;
+  /** ⚠️ 05 v1.0.50 QD-7 (R3-7): the credit note's invoice id, PrintBillDocument `credit_note`'s `ref_id`; absent = older hub */
+  credit_invoice_id?: string;
   credit_minor: number;
   /** the credit by the invoice's payment modes: what RecordReturnRefund pays out, one payment per mode */
   refunds: Array<{ mode_id: string; amount_minor: number }>;
@@ -594,6 +596,8 @@ export interface ZReportView {
   staff_names: Record<string, string>;
   /** 05 v1.0.32 §6.26 (R-93): null = no Z print job was written (not printed) */
   print: ZPrintView | null;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day; null = unknown; absent (an older hub) = not known */
+  closed_by_name?: string | null;
 }
 
 /** §6.27 `GET /queries/fiscal-status` (never a token, never a buyer) */
@@ -676,6 +680,9 @@ export interface UnsentItemsDetails {
 export interface RecordReturnRefundResult {
   return_id: string;
   payments: Array<{ payment_id: string; mode_id: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.50 QD-7 (R3-7): the credit note's invoice id — the `ref_id` of PrintBillDocument `credit_note`
+   *  (never `credit_invoice_ref`, its printed number: 404); absent (an older hub) = read the bill view's return */
+  credit_invoice_id?: string;
 }
 
 /** §6.13 ReopenBill result: the mode the hub decided (§3.10) and the credit notes it issued, or the request raised. */

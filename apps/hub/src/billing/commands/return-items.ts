@@ -104,6 +104,8 @@ export interface ReturnFromInvoiceResult {
 export interface RecordReturnRefundResult {
   return_id: string;
   payments: Array<{ payment_id: string; mode_id: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.50 QD-7: the credit note's invoice id (PrintBillDocument `{ doc: 'credit_note', ref_id }`) */
+  credit_invoice_id: string;
 }
 
 // ------------------------------------------------------------------------------------------------ the invoice
@@ -409,7 +411,7 @@ export const ReturnFromInvoice = defineCommand({
 
 /** The return with its bill's split and whether it was refunded. 1 statement. */
 const RETURN_OF = `
-SELECT r.return_id, r.bill_id, r.refunds_json, r.refunded_at, i.split_no
+SELECT r.return_id, r.bill_id, r.refunds_json, r.refunded_at, i.split_no, r.credit_invoice_id
 FROM bill_returns r JOIN invoices i ON i.invoice_id = r.invoice_id
 WHERE r.return_id = ?`;
 
@@ -440,7 +442,7 @@ function recordReturnRefund(ctx: CommandCtx, p: RefundPayload): { events: EventD
   const staff_id = ctx.actor.staffId;
   if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
   const db = ctx.tx.db;
-  const r = db.prepare(RETURN_OF).get(p.return_id) as { return_id: string; bill_id: string; refunds_json: string; refunded_at: number | null; split_no: number } | undefined; // 1
+  const r = db.prepare(RETURN_OF).get(p.return_id) as { return_id: string; bill_id: string; refunds_json: string; refunded_at: number | null; split_no: number; credit_invoice_id: string } | undefined; // 1
   if (r === undefined) throw new DomainError('RETURN_NOT_FOUND', { return_id: p.return_id });
   const refunds = JSON.parse(r.refunds_json) as Array<{ mode_id: string; amount_minor: number }>;
   if (r.refunded_at !== null || refunds.length === 0) throw new DomainError('RETURN_REFUNDED', { return_id: r.return_id });
@@ -500,7 +502,8 @@ function recordReturnRefund(ctx: CommandCtx, p: RefundPayload): { events: EventD
        SELECT json_extract(value, '$.payment_id'), json_extract(value, '$.reference') FROM json_each(?)`,
     ).run(JSON.stringify(refRows)); // 1
   }
-  return { events, result: { return_id: r.return_id, payments } };
+  // ⚠️ 05 v1.0.50 QD-7 (R3-7): + the credit note's invoice id, the PrintBillDocument `credit_note` ref_id (additive)
+  return { events, result: { return_id: r.return_id, payments, credit_invoice_id: r.credit_invoice_id } };
 }
 
 export const RecordReturnRefund = defineCommand({

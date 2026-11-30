@@ -607,9 +607,9 @@ describe('[05 §6.25, §3.16] ZReportIssued live-only print fold', () => {
     expect(printed).toHaveLength(1);
     expect(printed[0]!.job_id).toBe(`${z.event_id}:z`);
     expect(printed[0]!.printer_id).toBe('PR_REP');
-    expect(printed[0]!.payload).toContain('Z REPORT #1');
+    expect(printed[0]!.payload).toContain('DAY REPORT NO. 1'); // ⚠️ 05 v1.0.50 R3-Q5 (F45): was 'Z REPORT #1'
     expect(printed[0]!.payload).toContain('Cashier'); // resolved at render from staff_names (H16-5)
-    expect(JSON.parse(printed[0]!.payload)).toMatchObject({ kind_label: 'Z report' });
+    expect(JSON.parse(printed[0]!.payload)).toMatchObject({ kind_label: 'Day report' }); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z report'
     expect(reportJobs()).toEqual([{ job_id: `${z.event_id}:z`, bill_id: null, doc_kind: 'report', ref_id: day1 }]);
     expect(reportStaffIds(zOf(day1))).toEqual([STAFF.cashier]);
   });

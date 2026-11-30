@@ -3,6 +3,7 @@ import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../billing/bill-identifier.js';
+import { hubBilling } from '../billing/defaults.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
 // 04 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` over the `audit` projection (a2) and
@@ -155,12 +156,23 @@ interface Row {
   device_name: string | null;
 }
 
-/** ⚠️ 05 v1.0.48 QB-10: the 05 money acts (bill and shift subjects); 04's void / comp rows keep the event's device. */
+/** ⚠️ 05 v1.0.48 QB-10: the 05 money acts (bill and shift subjects). */
 const REQUESTED_SUBJECTS: ReadonlySet<string> = new Set(['bill', 'shift']);
+/**
+ * ⚠️ 05 v1.0.50 QD-12 (F17 / R2-13 regression; was "04's void / comp rows keep the event's device"): 04's approved
+ * money acts on an order — a void, a comp, a void's move to stock — show the requesting device too. The answer row
+ * itself (`void_answered`, …) keeps the answering device.
+ */
+const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock']);
+
+function isRequestedAct(row: Pick<Row, 'approver_staff_id' | 'subject_type' | 'action'>): boolean {
+  if (row.approver_staff_id === null) return false;
+  return REQUESTED_SUBJECTS.has(row.subject_type) || (row.subject_type === 'order' && REQUESTED_ORDER_ACTIONS.has(row.action));
+}
 
 /** ⚠️ 05 v1.0.48 QB-10: an approved act's row shows the device the request was raised on (else the row's own). */
 function requestingDevice(row: Row, raisedOn: ReadonlyMap<string, { device_id: string; device_name: string | null }>): Partial<Pick<Row, 'device_id' | 'device_name'>> {
-  if (row.approver_staff_id === null || !REQUESTED_SUBJECTS.has(row.subject_type)) return {};
+  if (!isRequestedAct(row)) return {};
   const alert_id = (JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id;
   const raised = typeof alert_id === 'string' ? raisedOn.get(alert_id) : undefined;
   return raised === undefined ? {} : { device_id: raised.device_id, device_name: raised.device_name };
@@ -201,7 +213,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
       : new Map((ctx.db.prepare(BILL_FACTS).all({ ids: JSON.stringify(billIds) }) as Array<{ bill_id: string; facts: string | null }>).map((r) => [r.bill_id, r.facts]));
   // ⚠️ 05 v1.0.48 QB-10 (R2-13): the approved acts' requesting device, one statement when the page has one
   const approvedRows = page.flatMap((row) => {
-    if (row.approver_staff_id === null || !REQUESTED_SUBJECTS.has(row.subject_type)) return [];
+    if (!isRequestedAct(row)) return [];
     const alert_id = (JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id;
     return typeof alert_id === 'string' ? [{ a: alert_id, t: row.subject_type, s: row.subject_id }] : [];
   });
@@ -210,6 +222,20 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
       ? new Map<string, { device_id: string; device_name: string | null }>()
       : new Map((ctx.db.prepare(RAISED_DEVICES).all({ rows: JSON.stringify(approvedRows) }) as Array<{ alert_id: string; device_id: string; device_name: string | null }>).map((r) => [r.alert_id, r]));
   const nameOf = tableNamesOf(ctx.branchConfig);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-29): a payment row names its method — the mode's name from the branch config in memory
+  // (0 statements; a mode no longer configured shows its id)
+  const modeNames = new Map((ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.payment_modes).map((m) => [m.mode_id, m.name] as const));
+  const modeOf = (row: Row): string | null => {
+    if (row.subject_type !== 'bill') return null;
+    const mode_id = (JSON.parse(row.detail_json) as { mode_id?: unknown }).mode_id;
+    return typeof mode_id === 'string' ? (modeNames.get(mode_id) ?? mode_id) : null;
+  };
+  // ⚠️ 05 v1.0.50 QD-13 (R3-21): a petty advance row names its recipient (the directory in memory, 0 statements)
+  const advanceOf = (row: Row): string | null => {
+    if (row.action !== 'petty_cash') return null;
+    const id = (JSON.parse(row.detail_json) as { advance_staff_id?: unknown }).advance_staff_id;
+    return typeof id === 'string' ? (ctx.directory.get(id)?.display_name ?? null) : null;
+  };
   const today = ctx.state.business_day?.business_date ?? null;
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
@@ -218,6 +244,8 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     ...requestingDevice(row, raisedOn),
     table_name: tableName(ctx.branchConfig, row),
     bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
+    payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
+    advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
   }));
   const last = page[page.length - 1];
   return { data: { entries }, meta: { next_cursor: more && last !== undefined ? encodeCursor(last) : null } };

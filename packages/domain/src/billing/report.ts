@@ -309,7 +309,11 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const undone = new Set(credits.filter((c) => reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null).map((c) => c.ref_invoice_id as string));
   const paidSales = sales.filter((i) => !undone.has(i.invoice_id));
   const billCount = new Set(paidSales.map((i) => i.bill_id)).size;
-  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor'), billCount);
+  // ⚠️ 05 v1.0.50 QD-12 (R2-17 regression): the average is net of the day's return credits on those bills (a credit not a
+  // reopen's, naming a paid sale invoice): Σ paid sales − Σ their returns, ÷ the bills (the count stays)
+  const paidIds = new Set(paidSales.map((i) => i.invoice_id));
+  const returned = credits.filter((c) => !reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null && paidIds.has(c.ref_invoice_id));
+  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor') - sum(returned.map((c) => c.total_minor), 'total_minor'), billCount);
 
   // Shifts (B23). 05 v1.0.22 R-83 (8): the X hides expected (and so variance) for every shift not counted,
   // a skipped one too; the Z shows expected for every shift, a skipped one included.

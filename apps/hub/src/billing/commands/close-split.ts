@@ -84,7 +84,7 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
-import { UnsentChoice, unsentStep } from '../unsent.js';
+import { UnsentChoice, unsentApplies, unsentStep } from '../unsent.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 
@@ -470,6 +470,9 @@ function closeSplitCommand(log: Log) {
             return lastOpen || (typeof id === 'string' && invoiced.has(id));
           }
           if (a.kind === HAND_OVER_UNPAID_KIND) return lastOpen && a.subject.stream_type === 'order' && orderSet.has(a.subject.stream_id);
+          // ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): a paid dine-in / parking table's "Running late" (03a slip_warning, subject the
+          // slip's oldest order) closes with the bill; the fires_alerts tick raises none for it after (bill_paid)
+          if (a.kind === 'slip_warning') return lastOpen && unsentApplies(head.order_type) && a.subject.stream_type === 'order' && orderSet.has(a.subject.stream_id);
           return lastOpen && onBill(a) && (BILL_REQUEST_KINDS as readonly string[]).includes(a.kind);
         })
         .map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const, note: 'bill_closed' }));

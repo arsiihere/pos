@@ -222,13 +222,16 @@ const Z_PRINT = `
    LEFT JOIN printers p ON p.printer_id = pj.printer_id
   WHERE b.bill_id IS NULL AND b.doc_kind = 'report' AND b.ref_id = z.business_date AND b.created_at >= z.issued_at
     AND NOT EXISTS (SELECT 1 FROM z_reports l WHERE l.business_date = z.business_date AND l.z_no > z.z_no AND l.issued_at <= b.created_at)
-    AND (pj.job_id IS NULL OR json_extract(pj.payload, '$.kind_label') = 'Z report')
+    AND (pj.job_id IS NULL OR json_extract(pj.payload, '$.kind_label') IN ('Day report', 'Z report'))
   ORDER BY b.created_at DESC, b.job_id DESC LIMIT 1)`;
 const Z_LIST = `
 SELECT z.business_date, z.z_no, z.issued_at, z.report_json,
        (SELECT json_group_object(n.staff_id, n.display_name) FROM staff_names n
          WHERE n.staff_id IN (SELECT j.value FROM json_tree(z.report_json) j WHERE j.key IN ${STAFF_KEYS} AND j.type = 'text')) AS names,
-       ${Z_PRINT} AS print_json
+       ${Z_PRINT} AS print_json,
+       -- ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day — the actor of the Z's own audit row (audit_entries_action)
+       (SELECT n.display_name FROM audit_entries a LEFT JOIN staff_names n ON n.staff_id = a.actor_staff_id
+         WHERE a.action = 'z_report_issued' AND json_extract(a.detail_json, '$.z_no') = z.z_no LIMIT 1) AS closed_by_name
 FROM z_reports z
 WHERE (@business_date IS NULL OR z.business_date = @business_date) AND (@before IS NULL OR z.z_no < @before)
 ORDER BY z.z_no DESC LIMIT @limit`;
@@ -239,6 +242,7 @@ interface ZRow {
   report_json: string;
   names: string;
   print_json: string | null;
+  closed_by_name: string | null;
 }
 
 // ------------------------------------------------------------------------------------------------ the build
@@ -506,6 +510,8 @@ export interface ZReportView extends XReportView {
   z_no: number;
   /** 05 v1.0.32 §6.26 (R-93): null = no Z print job was written (no `report` / `default` route and no print since) */
   print: ZPrintView | null;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day (the Z's issuer); null = unknown. Additive */
+  closed_by_name: string | null;
 }
 
 function requireViewReports(directory: StaffDirectory, staffId: string | null): void {
@@ -571,6 +577,7 @@ export function zReports(ctx: QueryCtx, q: z.infer<typeof ZReportsQuery>): { dat
         report: JSON.parse(r.report_json) as ReportDocInput,
         staff_names: JSON.parse(r.names) as Record<string, string>,
         print: r.print_json === null ? null : (JSON.parse(r.print_json) as ZPrintView),
+        closed_by_name: r.closed_by_name, // ⚠️ 05 v1.0.50 QD-13 (R3-25)
       })),
     },
     meta: { next_cursor: more ? encodeZCursor(page.at(-1)!.z_no) : null },

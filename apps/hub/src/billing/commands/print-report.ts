@@ -109,7 +109,7 @@ function printReportCommand(log: Log) {
         currency_exponent: currencyExponent(report.currency_code),
         utc_offset_ms: hubTime({ branchNow: () => at }).utc_offset_ms,
       });
-      const { job_id } = printDocument(ctx.tx, printer.printer_id, doc, { kind_label: p.doc === 'x_report' ? 'X report' : 'Z report' }); // +2
+      const { job_id } = printDocument(ctx.tx, printer.printer_id, doc, { kind_label: p.doc === 'x_report' ? 'Today so far' : 'Day report' }); // +2 (⚠️ 05 v1.0.50 R3-Q5: was 'X report' / 'Z report')
       db.prepare(REPORT_JOB).run(job_id, business_date, ctx.clock.branchNow()); // +1
       return { events: [], result: { printed: true, job_id, printer_name: printer.name } };
     },

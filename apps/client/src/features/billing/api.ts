@@ -131,6 +131,8 @@ export interface BillingApi {
   /** §6.23 (B18): move a waiting / failed bill-document job to another printer; the job's new status comes back. */
   retargetBillPrint(payload: { job_id: string; printer_id: string }): Promise<HubResult<Omit<BillPrint, 'doc_kind'> & { printer_id: string }>>;
   /** §6.22: reprint a receipt / credit note (REPRINT; the full buyer ID only on that customer's receipt). */
+  /** §6.22: `ref_id` is the invoice id (a receipt: the sale invoice's; ⚠️ 05 v1.0.50 QD-7: a credit note: the return's
+   *  `credit_invoice_id`, never the printed `credit_invoice_ref` → 404 INVOICE_NOT_FOUND) */
   printBillDocument(payload: { doc: 'receipt' | 'credit_note'; ref_id: string; printer_id?: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   /** §6.16: a shift (absent → the caller's open one; none → 404 SHIFT_NOT_FOUND). Blind until counted (B23). */
   shift(shift_id?: string): Promise<HubResult<ShiftView>>;
