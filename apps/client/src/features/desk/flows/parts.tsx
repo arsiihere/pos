@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { dt, DtText, type DeskKey } from '../i18n';
+import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Ico, Num } from '../parts';
 import './styles';
 
@@ -71,13 +71,14 @@ export function Reasons<K extends string>({ items, sel, cols = 3, onSel }: { ite
 }
 
 /** the waiting card of a request a manager answers on their phone: "Sent to Imran (manager) · 1 min" + Take back */
-export function Waiting({ min, onWithdraw }: { min: number; onWithdraw?: () => void }) {
+export function Waiting({ min, onWithdraw, sentTo }: { min: number; onWithdraw?: () => void; sentTo?: string[] }) {
   return (
     <div className="dk-wait">
       <span className="dk-wait__ring num">{`${min}′`}</span>
       <div>
         <b>
-          <DtText k="disc.sent" v={{ n: <Num>{min}</Num> }} />
+          {/* ⚠️ 05 v1.0.48 QB-7 (R2-8): who the hub sent it to (never the recipient of an advance) */}
+          {sentTo !== undefined && sentTo.length > 0 ? <TText k="desk.sent_to" v={{ names: <bdi>{sentTo.join(', ')}</bdi>, n: <Num>{min}</Num> }} /> : <DtText k="disc.sent" v={{ n: <Num>{min}</Num> }} />}
         </b>
         <small>{dt('disc.needs')}</small>
       </div>

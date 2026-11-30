@@ -53,6 +53,7 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     expected_minor: null,
     variance_minor: null,
     cash_to_safe: { count: 0, amount_minor: 0, entries: [] }, // DB-9
+    drawer_name: 'Counter 1', // ⚠️ 05 v1.0.48 QB-11 (R2-28): the shift view names the drawer's device
     drawer_held_by: null, // DB-20
     limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 }, // DB-20
     drop_prompt: false, // DB-9
@@ -124,6 +125,7 @@ export const FIXTURE_TODAY: TodayView = {
   voids: { count: 5, value_minor: 231_000 },
   reopens: { count: 1, value_minor: 168_200 },
   petty: { count: 3, value_minor: 115_000 },
+  advances: { value_minor: 0 },
   shifts: [
     { name: 'Ali', opened_at: pkt(7, 2), closed_at: pkt(12, 45), open: false, variance_minor: -55_000 },
     { name: 'Sana', opened_at: pkt(12, 45), closed_at: null, open: true, variance_minor: null },

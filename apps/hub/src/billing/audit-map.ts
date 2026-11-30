@@ -186,6 +186,31 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     },
   }),
 
+  // ⚠️ 05 v1.0.48 QB-13 (R2-34): a dine-in / parking bill paid with its unsent food packed (the lines keep their planned
+  // firing, their ticket says PAID - PACK) — who chose it and the lines
+  UnsentLinesPacked: (e) => ({
+    action: 'unsent_packed',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    detail: { order_item_ids: Array.isArray(e.payload['order_item_ids']) ? e.payload['order_item_ids'] : [] },
+  }),
+
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): card money charged on a bill already paid — the cashier who recorded it, the
+  // amount, the machine and the alert; never the reference (H1-20)
+  StrayCardChargeRecorded: (e) => ({
+    action: 'stray_card_charge',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    amount_minor: num(e.payload, 'amount_minor'),
+    detail: {
+      charge_id: str(e.payload, 'charge_id'),
+      mode_id: str(e.payload, 'mode_id'),
+      card_machine_id: str(e.payload, 'card_machine_id'),
+      shift_id: str(e.payload, 'shift_id'),
+      alert_id: str(e.payload, 'alert_id'),
+    },
+  }),
+
   // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): a "Not received" removal is its own action, `payment_not_received`, the
   // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row
   PaymentRemoved: (e) => ({

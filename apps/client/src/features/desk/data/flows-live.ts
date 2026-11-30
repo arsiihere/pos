@@ -93,6 +93,7 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
       const r = await api.returnFromInvoice(p);
       return r.ok ? { ok: true, data: { pending: r.data.pending } } : r;
     },
+    returnPreview: (invoice_id, lines) => api.returnPreview(invoice_id, lines),
     async recordReturnRefund(p) {
       const r = await api.recordReturnRefund(p);
       return r.ok ? { ok: true, data: { return_id: r.data.return_id, refunds: r.data.payments.map((x) => ({ mode_id: x.mode_id, amount_minor: x.amount_minor })) } } : r;

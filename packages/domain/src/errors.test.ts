@@ -333,6 +333,10 @@ describe('[05 §9] billing codes', () => {
     expect(statusOf('PAYMENT_REFERENCE_DUPLICATE')).toBe(409);
   });
 
+  it('[05 v1.0.48 R2-Q1, QB-1, R2-1] CARD_ON_MACHINE is 409', () => {
+    expect(statusOf('CARD_ON_MACHINE')).toBe(409);
+  });
+
   it('[05a §9] DEVICE_ACCESS_DENIED is 403 and DEVICE_ACCESS_SELF is 422; DEVICE_NOT_OWNED stays', () => {
     expect(statusOf('DEVICE_ACCESS_DENIED')).toBe(403);
     expect(statusOf('DEVICE_ACCESS_SELF')).toBe(422);

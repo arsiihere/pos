@@ -92,6 +92,17 @@ describe('[05a v1.0.11 CD-2, CD-3] the customer display (CustomerDisplayQR, Cust
     expect($('.cd-u4-mode')!.textContent).toBe('JazzCash · جاز کیش');
     expect(fetched).toEqual(['/assets/payment-qr/jazzcash?v=1']);
     expect($('.cd-u4-qr img')!.getAttribute('src')).toBe('blob:qr');
+    // ⚠️ 05 v1.0.48 QB-11 (R2-32): JazzCash shows its own "Open … and scan" line, as Easypaisa does (was: none)
+    expect($('.cd-u4-any')!.textContent).toBe('Open JazzCash and scan · جاز کیش کھولیں اور اسکین کریں');
+  });
+
+  it('[05 v1.0.48 QB-11, R2-32] the JazzCash QR shows its "Open JazzCash and scan" line like Easypaisa; an owner-named mode none', async () => {
+    view.render(<CustomerDisplay utcOffsetMs={18_000_000} />);
+    deliver({ ...qr, mode_id: 'jazzcash', mode_name: 'JazzCash', qr_url: '/assets/payment-qr/jazzcash?v=1' });
+    await flush(20);
+    expect($('.cd-u4-any')!.textContent).toBe('Open JazzCash and scan · جاز کیش کھولیں اور اسکین کریں');
+    deliver({ ...qr, mode_name: 'Meezan Raast' });
+    await flush(4);
     expect($('.cd-u4-any')).toBeNull();
   });
 

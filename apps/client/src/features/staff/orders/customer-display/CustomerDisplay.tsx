@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { en, type MessageKey } from '../../../../i18n/en';
+import { en, fill, type MessageKey } from '../../../../i18n/en';
 import { ur } from '../../../../i18n/ur';
 import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
@@ -89,12 +89,19 @@ function PayQrView({ qr, src }: { qr: PayQrDisplayMessage; src: string | null })
       <div className="cd-u4-exact">
         <DeskBilingual k="cd.exact" />
       </div>
-      {/* the hand-off's line names Easypaisa (strings-table.md `cd.any`): shown on that wallet only */}
-      {qr.mode_name === DESK_STRINGS['qr.w.easypaisa'][0] && (
+      {/* the hand-off's line names Easypaisa (strings-table.md `cd.any`); ⚠️ 05 v1.0.48 QB-11 (R2-32): JazzCash its own */}
+      {qr.mode_name === DESK_STRINGS['qr.w.easypaisa'][0] ? (
         <div className="cd-u4-any">
           <DeskBilingual k="cd.any" />
         </div>
-      )}
+      ) : qr.mode_name === DESK_STRINGS['qr.w.jazzcash'][0] ? (
+        <div className="cd-u4-any">
+          {fill(en['cd.open_scan'], { name: DESK_STRINGS['qr.w.jazzcash'][0] })} ·{' '}
+          <bdi lang="ur" dir="rtl">
+            {fill(ur['cd.open_scan'] ?? en['cd.open_scan'], { name: DESK_STRINGS['qr.w.jazzcash'][1] })}
+          </bdi>
+        </div>
+      ) : null}
     </div>
   );
 }

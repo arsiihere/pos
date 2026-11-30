@@ -238,7 +238,15 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | Key | English | Urdu (draft) |
 |---|---|---|
 | `errors.PAYMENT_REFERENCE_DUPLICATE` | This reference was already used today — check it | یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں |
+| `errors.CARD_ON_MACHINE` | This bill is on another counter's card machine | یہ بل دوسرے کاؤنٹر کی کارڈ مشین پر ہے |
 | `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
+| `audit.action.stray_card_charge` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج ہوا |
+| `audit.action.unsent_packed` | Paid before the kitchen got it · pack | کچن کو جانے سے پہلے ادائیگی · پیک |
+| `billing.precheck.unsent_items` | Not sent to the kitchen yet | ابھی کچن کو نہیں بھیجا گیا |
+| `billing.blocks.unsent_items` | {n} items not sent to the kitchen yet: {items} | {n} آئٹم ابھی کچن کو نہیں بھیجے گئے: {items} |
+| `alert.stray_card_charge.name` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
+| `alert.stray_card_charge.card` | Card charged on a paid bill: refund {amount} · {identifier} | ادا شدہ بل پر کارڈ چارج ہوا: {amount} واپس کریں · {identifier} |
+| `alert.stray_card_charge.lock` | {table} · Card charged on a paid bill · {requester} | {table} · ادا شدہ بل پر کارڈ چارج · {requester} |
 
 ## DESK QA round 1 — the cash desk (05 v1.0.47 QA-20 – QA-29, lane-05/qa1-client-desk)
 
@@ -270,3 +278,46 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.take_back` | Take back | واپس لیں |
 | `billing.desk.r_miscounted` | I may have miscounted | شاید گنتی میں غلطی ہوئی |
 | `alerts.result_by` | by {name} | از {name} |
+
+## DESK QA round 2 — manager tools, phone, activity log (05 v1.0.48 QB-1, QB-7, QB-10, lane-05/qa2-client-manager)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `desk.trail.sc_on` | Service charge on | سروس چارج لگایا |
+| `desk.trail.stray_card` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
+| `audit.action.stray_card_charge` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
+| `desk.today.advances` | Staff advances | عملے کے ایڈوانس |
+| `desk.sent_to` | Sent to {names} · {n} min | {names} کو بھیجا · {n} منٹ |
+## DESK QA round 2 — the cash desk (05 v1.0.48 QB-1 – QB-17, lane-05/qa2-client-desk)
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `billing.desk.card_on_row` | On {device}’s card machine | {device} کی کارڈ مشین پر |
+| `billing.desk.card_on_unnamed` | another counter | دوسرا کاؤنٹر |
+| `billing.desk.card_on_other` | This bill is on {device}’s card machine since {time} | یہ بل {time} سے {device} کی کارڈ مشین پر ہے |
+| `billing.desk.stray_recorded` | Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it. | پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔ |
+| `billing.desk.credit_issued_give` | Credit note issued · give back | کریڈٹ نوٹ جاری · واپس دیں |
+| `billing.desk.refund_cash` | Cash {amount} | نقد {amount} |
+| `billing.desk.refund_mode` | {mode} refund {amount} | {mode} واپسی {amount} |
+| `billing.desk.refund_ref` | {mode} refund reference | {mode} واپسی کا حوالہ |
+| `billing.desk.refund_ref_needed` | Type the {mode} refund’s reference | {mode} واپسی کا حوالہ لکھیں |
+| `billing.desk.refund_err_title` | Credit note issued — the money is not given back yet | کریڈٹ نوٹ جاری ہو گیا — رقم ابھی واپس نہیں ہوئی |
+| `cd.open_scan` | Open {name} and scan | {name} کھولیں اور اسکین کریں |
+| `billing.desk.pra_not_needed` | PRA invoice: Not needed | PRA انوائس: ضرورت نہیں |
+| `billing.desk.pra_offline` | Hub offline · PRA status not known | ہب بند ہے · PRA کی صورتحال معلوم نہیں |
+| `billing.desk.unsent` | {lines} not sent to the kitchen yet | {lines} ابھی کچن میں نہیں بھیجے گئے |
+| `billing.desk.unsent_badge` | Not sent to the kitchen | کچن میں نہیں بھیجا |
+| `billing.desk.unsent_title` | Not everything has gone to the kitchen | سب کچھ کچن میں نہیں گیا |
+| `billing.desk.unsent_send` | Send now | ابھی بھیجیں |
+| `billing.desk.unsent_void` | Void them (manager) | انہیں ووئڈ کریں (منیجر) |
+| `billing.desk.unsent_cancel` | Cancel | منسوخ |
+| `billing.desk.check_changed` | Total changed since the check bill: {from} → {to} | چیک بل کے بعد کل رقم بدل گئی: {from} → {to} |
+| `billing.desk.check_reprint_p` | The total changed after the check bill was printed. | چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔ |
+| `billing.desk.check_reprint` | Print the new check bill | نیا چیک بل پرنٹ کریں |
+| `billing.desk.ctx_shift` | Shift since {t} · {drawer} drawer | شفٹ {t} سے · {drawer} دراز |
+| `billing.desk.shift_since` | Since {t} · {drawer} drawer · started with {n} | {t} سے · {drawer} دراز · {n} سے شروع |
+| `billing.desk.shift_since_anon` | Since {t} · started with {n} | {t} سے · {n} سے شروع |
+| `billing.desk.receipt_on` | Receipt printing on {printer} | رسید {printer} پر پرنٹ ہو رہی ہے |
+| `billing.desk.receipt_printing` | Receipt printing | رسید پرنٹ ہو رہی ہے |
+| `billing.desk.unsent_pack` | Pack them | پیک کر دیں |
+| `billing.desk.mixed_rest_live` | Then about {amount} by {method} | پھر تقریباً {amount} {method} سے |

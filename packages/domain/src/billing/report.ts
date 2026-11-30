@@ -35,6 +35,11 @@ export interface ReportInvoice {
   discount: { reason_code: string; requester_staff_id: string; approver_staff_id: string | null } | null;
   /** Credit invoices: the reopen's `reason_code` (BillReopened). */
   credit_reason_code: string | null;
+  /**
+   * ⚠️ 05 v1.0.48 QB-6 (R2-6): a credit invoice's original (`invoices.ref_invoice_id`); absent / null on a sale or an
+   * older caller. A sale invoice a reopen's credit of the day names leaves the bills count and the average.
+   */
+  ref_invoice_id?: string | null;
 }
 
 export interface ReportShiftRow {
@@ -297,8 +302,14 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   // rounded half up. 05 v1.0.22 R-83 (6), integrator call: a day with no bills has average 0 (no division by zero).
   // 05 v1.0.23 R-84 (reading 4 kept): a bill with at least one sale invoice in the day counts, even if it later
   // closed empty that day; §3.10's "not in bills count / average" applies only to bills with no sale invoice that day.
-  const billCount = new Set(sales.map((i) => i.bill_id)).size;
-  const average = billCount === 0 ? 0 : divHalfUp(salesTotal, billCount);
+  // ⚠️ 05 v1.0.48 QB-6 (R2-6, R2-14): a sale invoice a reopen of the day credited whole (its credit names it in
+  // `ref_invoice_id`; "Not received", a corrections reopen) is no longer a paid bill — the bill is open again: it leaves
+  // the count and the average until a new sale invoice closes it. A return's partial credit is not a reopen's.
+  const reopenCredits = new Set(input.reopens.flatMap((r) => r.credit_invoice_ids));
+  const undone = new Set(credits.filter((c) => reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null).map((c) => c.ref_invoice_id as string));
+  const paidSales = sales.filter((i) => !undone.has(i.invoice_id));
+  const billCount = new Set(paidSales.map((i) => i.bill_id)).size;
+  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor'), billCount);
 
   // Shifts (B23). 05 v1.0.22 R-83 (8): the X hides expected (and so variance) for every shift not counted,
   // a skipped one too; the Z shows expected for every shift, a skipped one included.

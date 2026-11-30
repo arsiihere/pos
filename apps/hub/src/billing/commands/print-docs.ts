@@ -209,18 +209,21 @@ function printBillDocumentCommand(log: Log) {
       // DB-16: a document printed before is a duplicate — n = 1 + its earlier print jobs; who and when (the reprinter)
       const at = ctx.clock.branchNow();
       const by_name = (ctx.actor.staffId === null ? null : ctx.directory.get(ctx.actor.staffId)?.display_name) ?? 'staff';
-      const duplicate = row.earlier_prints > 0 ? { n: 1 + row.earlier_prints, by_name, at } : null;
+      // ⚠️ 05 v1.0.48 QB-17 (R2-36): n = the earlier prints of this document (the original is print 0): the first reprint
+      // is DUPLICATE #1 — the same counter as the desk's "Print again (DUPLICATE #n)" (bills-today `reprint_count` + 1)
+      const duplicate = row.earlier_prints > 0 ? { n: row.earlier_prints, by_name, at } : null;
       let doc: Doc;
       if (invoice.series === 'sale') {
         const modeName = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
+        const modeKind = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.kind as string])); // ⚠️ 05 v1.0.48 QB-19
         doc = buildReceiptDoc(
           {
             invoice,
-            payments: payments.map((x) => docPayment(x, modeName)),
+            payments: payments.map((x) => docPayment(x, modeName, modeKind)),
             change_minor: changeAsClosed(payments), // R-92: not `invoice.change_minor` (Σ)
             cashier_name,
             // SL-4: the type line, the waiter, the token block (the state at the reprint)
-            ...receiptLabels({ head, config, orders, state: ctx.state as EngineState, invoice, utc_offset_ms: docCtx.utc_offset_ms }, (id) => ctx.directory.get(id)?.display_name ?? null),
+            ...receiptLabels({ head, config, orders, state: ctx.state as EngineState, invoice, utc_offset_ms: docCtx.utc_offset_ms, now: ctx.clock.branchNow() }, (id) => ctx.directory.get(id)?.display_name ?? null),
             fiscal,
             buyer, // the fill block's mask; the worker fills the full ID at send for this invoice only (row P-5)
             duplicate,

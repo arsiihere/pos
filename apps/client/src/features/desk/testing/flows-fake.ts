@@ -50,6 +50,11 @@ const PEOPLE = [
   { staff_id: 'staff-usman', name: 'Usman' },
   ME,
 ];
+/** FIXTURE: the managers who answer a money request (holders of the approval right) */
+const ANSWERERS = [
+  { staff_id: 'staff-imran', name: 'Imran' },
+  { staff_id: 'staff-nadia', name: 'Nadia' },
+];
 /** FIXTURE (settings `petty_categories`, `discount_reasons`; the 05 defaults' codes) */
 const CATEGORIES = [
   { category_id: 'ice', name: 'Ice' },
@@ -125,7 +130,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
   const approved = new Set<string>(); // bill ids whose discount was just approved (D-2 "Approved")
   const paidAt = new Map<string, number>(); // bill_id → closed_at
   const paymentAt = new Map<string, number>(); // payment_id → recorded_at (UI gap U-7)
-  const reprints = new Map<string, number>(); // bill_id → reprint count (DB-16)
+  const reprints = new Map<string, number>(); // bill_id → reprints done (DB-16: the receipt's print jobs beyond the first; ⚠️ 05 v1.0.48 QB-17: 0 for a bill never reprinted, as the hub)
   const reopenCount = new Map<string, number>();
   const reopened = new Map<string, NonNullable<FlowBill['reopened']>>();
   const struck = new Map<string, Array<{ at: number; line: FBill['lines'][number] }>>(); // bill_id → lines off (DB-12 / DB-25)
@@ -408,7 +413,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
             invoices: [{ invoice_id: b.invoice!.invoice_id, invoice_ref: b.invoice!.invoice_ref, fiscal_number: 'PRA-7F3K-2291', split_no: 1 }],
             taken_by_name: b.payments[0]?.taken_by_name ?? null,
             reopen_count: v.reopen_count,
-            reprint_count: reprints.get(b.bill_id) ?? 1,
+            reprint_count: reprints.get(b.bill_id) ?? 0,
             returned_minor: (returns.get(b.bill_id) ?? []).reduce((a, x) => a + x.credit_minor, 0),
           };
         })
@@ -533,7 +538,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
     },
     async printBillDocument(p) {
       const b = [...I.bills.values()].find((x) => x.invoice?.invoice_id === p.ref_id);
-      if (b && p.doc === 'receipt') reprints.set(b.bill_id, (reprints.get(b.bill_id) ?? 1) + 1);
+      if (b && p.doc === 'receipt') reprints.set(b.bill_id, (reprints.get(b.bill_id) ?? 0) + 1);
       return base.printBillDocument(p);
     },
 
@@ -619,11 +624,33 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       (reqs.get(alert_id) as Req & { invoice_id?: string }).invoice_id = p.invoice_id;
       return ok({ pending: { alert_id } });
     },
+    // ⚠️ 05 v1.0.48 QB-2 (R2-Q2): the hub's one computation of a return, before it is asked (nothing changes)
+    async returnPreview(invoice_id, lines) {
+      const b = [...I.bills.values()].find((x) => x.invoice?.invoice_id === invoice_id);
+      if (b === undefined) return fail(404, 'INVOICE_NOT_FOUND');
+      const mode = b.payments.find((p) => p.direction === 'in')?.mode_id ?? 'cash';
+      const rate = mode === 'cash' ? 1600 : 500;
+      const cls = mode === 'cash' ? 'cash' : 'digital';
+      const v = view(b);
+      const after = { ...b, lines: b.lines.map((l) => [...l] as typeof l) };
+      for (const l of lines === 'all' ? v.lines.map((x) => ({ order_item_id: x.order_item_id, units: x.units })) : lines) {
+        const name = v.lines.find((x) => x.order_item_id === l.order_item_id)?.name;
+        const i = after.lines.findIndex((x) => x[1] === name);
+        if (i < 0) continue;
+        const [units, , base] = after.lines[i]!;
+        after.lines[i]![2] = base - Math.round((base * l.units) / units);
+      }
+      const credit = I.totalsAt(b, rate, cls).total_minor - I.totalsAt(after, rate, cls).total_minor;
+      return ok({ credit_minor: credit, refunds: [{ mode_id: mode, amount_minor: credit }] });
+    },
     async recordReturnRefund(p) {
       for (const b of I.bills.values()) {
         const r = (returns.get(b.bill_id) ?? []).find((x) => x.return_id === p.return_id);
         if (r === undefined) continue;
         if (r.refunded) return fail(409, 'RETURN_REFUNDED');
+        // ⚠️ 05 v1.0.48 QB-2: a non-cash refund needs its reference
+        const noRef = r.refunds.find((x) => x.mode_id !== 'cash' && (p.references?.[x.mode_id] ?? p.refs?.find((y) => y.mode_id === x.mode_id)?.reference ?? '').trim() === '');
+        if (noRef !== undefined) return fail(422, 'PAYMENT_REFERENCE_REQUIRED', { mode_id: noRef.mode_id });
         r.refunded = true;
         for (const x of r.refunds) {
           const pay = I.payment(b, x.mode_id, x.amount_minor, null, ME.name, now());
@@ -646,7 +673,8 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         // DG-2: every advance asks a manager
         const alert_id = raise('petty_cash', () => advances.push({ entry_id, staff_id: p.advance_staff_id ?? '', amount_minor: p.amount_minor, recorded_at: now(), settled: false }));
         (reqs.get(alert_id) as Req & { adv?: { staff_id: string; amount: number } }).adv = { staff_id: p.advance_staff_id ?? '', amount: p.amount_minor };
-        return ok({ entry_id, pending: { alert_id } });
+        // ⚠️ 05 v1.0.48 QB-7 (R2-8): sent to the answerers other than the recipient (QA1 DN-8)
+        return ok({ entry_id, pending: { alert_id, sent_to: ANSWERERS.filter((x) => x.staff_id !== p.advance_staff_id).map((x) => x.name) } });
       }
       // DB-9: a drop always asks; out / in over `petty_cash_limit_minor` ask (R2-7)
       if (p.kind === 'drop' || p.amount_minor > 500_000) return ok({ entry_id, pending: { alert_id: raise('petty_cash', () => undefined) } });

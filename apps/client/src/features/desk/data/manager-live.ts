@@ -4,6 +4,7 @@ import type { AuditApi, AuditEntryView } from '../../audit/api';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import type { ZReportView } from '../../billing/contracts';
 import { DESK_STRINGS } from '../strings.gen';
+import { majorOf, minorOf } from '../format';
 import { liveDesk } from './live';
 import type { ByMode, ClosedDayRow, DayCheck, ManagerData, ShiftData, TodayView, TrailKind, TrailRow } from './manager-types';
 import type { HubResult } from './types';
@@ -100,6 +101,7 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
   bill_items_returned: 'return',
   item_returned: 'return',
   petty_cash: 'advance',
+  stray_card_charge: 'stray_card', // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): a card charged on a paid bill
 };
 /** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
 const REASON_PREFIX: Partial<Record<TrailKind, string>> = { discount: 'disc.r.', free: 'disc.r.', reopen: 'reopen.r.', payment: 'reopen.r.', void: 'reopen.r.', drawer: 'drawer.r.', diff: 'shift.r.', return: 'ret.r.' };
@@ -131,8 +133,12 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   if (kind === undefined) return null;
   // petty cash: only an advance (or its settle) is a trail row; cash out / in / drops are the drawer's own lines
   if (e.action === 'petty_cash' && detailOf(e)['kind'] !== 'advance') return null;
-  // ⚠️ 05 v1.0.47 QA-11 (F16): one tap = one row — adding the service charge (on: true) is not a "Service charge off" row
-  if (e.action === 'service_charge' && detailOf(e)['on'] === true) return null;
+  // ⚠️ 05 v1.0.48 QB-10 (R2-13; was 05 v1.0.47 QA-11 F16: the add hidden): one tap = one row each way — the one-tap
+  // service charge on (true) / off (false), an approved removal off, a manual re-add on; the rule charge a bill opens
+  // with is nobody's tap (no row)
+  const d = detailOf(e);
+  if (e.action === 'service_charge_applied' && d['source'] === 'rule') return null;
+  const on = e.action === 'service_charge' ? d['on'] === true : e.action === 'service_charge_applied' ? true : e.action === 'service_charge_removed' ? false : undefined;
   const prefix = REASON_PREFIX[kind];
   const key = e.reason === null || prefix === undefined ? null : `${prefix}${e.reason}`;
   // ⚠️ 05 v1.0.46 DU-43 (R2-1): no hand-off key → the discount seed alias, else the shared billing / audit label key
@@ -150,6 +156,7 @@ function trailRow(e: AuditEntryView): TrailRow | null {
     reason: key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
+    ...(on === undefined ? {} : { on }),
   };
 }
 
@@ -171,7 +178,9 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       issued_at: r.issued_at,
       net_minor: r.net_after_credits_minor,
       bills: r.bills.count,
-      average_minor: r.bills.average_minor,
+      // ⚠️ 05 v1.0.48 QB-6 (R2-6): the hub's count and average on every read (a Not received bill leaves them there);
+      // QB-11 (R2-17): the average in whole rupees
+      average_minor: minorOf(majorOf(r.bills.average_minor)),
       open: { due_minor: open.ok ? open.data.bills.reduce((a, b) => a + b.due_minor, 0) : 0, rows },
       by_mode,
       card_minor: by_mode.filter((m) => m.kind === 'card').reduce((a, m) => a + m.net_minor, 0),
@@ -180,6 +189,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       voids: { count: r.voids.reduce((a, v) => a + v.count, 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) },
       reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
+      advances: { value_minor: r.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0) }, // ⚠️ 05 v1.0.48 QB-7 (R2-8)
       // the X has no shift times; open = not counted and not skipped
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor })),
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },

@@ -117,3 +117,46 @@ describe('[05a v1.0.11 CD-3] the bill closes while the QR shows → paid ("Shukr
     d.close();
   });
 });
+
+describe('[05 v1.0.48 QB-8, R2-9 R2-16] the customer display never keeps a QR without a cashier', () => {
+  it('sign-out / leaving the desk (close) clears the QR to idle', () => {
+    const d = createDeskDisplay({ modes: () => FIXTURE_MODES, lang: () => 'en' });
+    d.payQr({ bill_ref: ref, mode_id: 'jazzcash', amount_minor: 254_100 });
+    d.close();
+    expect((seen.at(-1) as { kind: string }).kind).toBe('idle');
+  });
+
+  it('clear() (sign-out with the desk still mounted, shift close) clears the QR to idle', () => {
+    const d = createDeskDisplay({ modes: () => FIXTURE_MODES, lang: () => 'en' });
+    d.payQr({ bill_ref: ref, mode_id: 'jazzcash', amount_minor: 254_100 });
+    d.clear();
+    expect(seen.map((x) => (x as { kind: string }).kind)).toEqual(['pay_qr', 'idle']);
+    d.close();
+  });
+
+  it('2 min idle clears: no desk activity for 2 minutes → idle; activity keeps it up', () => {
+    vi.useFakeTimers();
+    try {
+      const d = createDeskDisplay({ modes: () => FIXTURE_MODES, lang: () => 'en' });
+      d.payQr({ bill_ref: ref, mode_id: 'easypaisa', amount_minor: 254_100 });
+      vi.advanceTimersByTime(100_000);
+      d.touch();
+      vi.advanceTimersByTime(100_000);
+      expect(seen.map((x) => (x as { kind: string }).kind)).toEqual(['pay_qr']);
+      vi.advanceTimersByTime(20_001);
+      expect(seen.map((x) => (x as { kind: string }).kind)).toEqual(['pay_qr', 'idle']);
+      d.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('R2-16: cash and card show the amount too (the bill’s lines and the due at that method)', () => {
+    const d = createDeskDisplay({ modes: () => FIXTURE_MODES, lang: () => 'en' });
+    d.payAmount({ lines: [{ name: 'Chicken Karahi · Full', qty: 1, line_minor: 220_000 }], total_minor: 662_400 });
+    expect(seen).toEqual([{ v: 1, kind: 'cart', lines: [{ name: 'Chicken Karahi · Full', qty: 1, line_minor: 220_000 }], total_minor: 662_400, ready_by_ms: null, lang: 'en' }]);
+    d.payAmount(null);
+    expect((seen.at(-1) as { kind: string }).kind).toBe('idle');
+    d.close();
+  });
+});

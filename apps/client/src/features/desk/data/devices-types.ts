@@ -17,6 +17,8 @@ export interface PhoneRequest {
   raised_at: number;
   /** the 01d card's own title (any kind other than discount / shift_variance) */
   title: string;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-30): the kind chip's text (01d `alert.<kind>.name`), so the card names its bill once; absent: the title */
+  chip?: string;
   /** the bill the request is about: its type and identifier (drawn "Table 7", "Token 55"), or the row's own label */
   bill: PhoneBill | null;
   /** ⚠️ 05 v1.0.47 QA-14 (F44): what the request is about, as the hub words it (`details.item`, "1 × Soft drink") */

@@ -6,11 +6,14 @@ import type {
   BillRef,
   BillsTodayRow,
   BillView,
+  RecordStrayCardChargePayload,
+  RecordStrayCardChargeResult,
   BillViewPayment,
   BillViewReturn,
   BillViewSplit,
   CardSettlementRow,
   CloseSplitResult,
+  FiscalStatusView,
   MoneyFlagRow,
   OpenBillRow,
   OpenShiftResult,
@@ -101,7 +104,12 @@ export type AddPaymentPayload = {
   tender_confirmed?: true;
   /** DB-5 */
   card_machine_id?: string;
+  /** ⚠️ 05 v1.0.48 QB-13 (R2-34): dine-in / parking lines not sent to the kitchen yet — fire them in this close, or pack */
+  unsent?: UnsentChoice;
 };
+
+/** ⚠️ 05 v1.0.48 QB-13: the cashier's answer for lines not sent yet on a closing request */
+export type UnsentChoice = 'send_now' | 'pack';
 
 /** DB-5 an active card machine of the branch */
 export interface CardMachine {
@@ -118,18 +126,22 @@ export interface DeskData {
   cardMachines(): Promise<HubResult<CardMachine[]>>;
   /** 404 SHIFT_NOT_FOUND = no own open shift */
   shift(): Promise<HubResult<DeskShift>>;
-  billsToday(o: { q?: string; state?: 'all' | 'paid' | 'open'; cursor?: string | null }): Promise<HubResult<{ data: DeskTodayRow[]; next_cursor: string | null }>>;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-19): `shift: 'mine'` = only the caller's open shift's bills ("Paid · my shift") */
+  billsToday(o: { q?: string; state?: 'all' | 'paid' | 'open'; cursor?: string | null; shift?: 'mine' }): Promise<HubResult<{ data: DeskTodayRow[]; next_cursor: string | null }>>;
   billByCode(code: string): Promise<HubResult<BillByCode>>;
   advancesToday(staff_id: string): Promise<HubResult<AdvancesToday>>;
   toVerify(o: { state?: 'unverified' | 'flagged' | 'verified' | 'all' }): Promise<HubResult<{ data: ToVerifyRow[]; next_cursor: string | null }>>;
   cardSettlement(): Promise<HubResult<CardSettlementRow[]>>;
   moneyFlags(): Promise<HubResult<MoneyFlagRow[]>>;
+  /** ⚠️ 05 v1.0.48 QB-9 (R2-11): the PRA status (§6.27) the bill's footer reads; absent = not known (no line) */
+  fiscalStatus?(): Promise<HubResult<FiscalStatusView>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
-  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number }): Promise<HubResult<CloseSplitResult>>;
+  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; unsent?: UnsentChoice }): Promise<HubResult<CloseSplitResult>>;
   removePayment(p: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** DB-6 */
-  setServiceCharge(p: { bill_ref: BillRef; on: boolean }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-20): a removal after the check bill carries the reason the cashier picked */
+  setServiceCharge(p: { bill_ref: BillRef; on: boolean; reason_code?: string; note?: string }): Promise<HubResult<{ bill_id: string; changed: boolean; pending?: { alert_id: string } }>>;
   applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
@@ -138,6 +150,11 @@ export interface DeskData {
   startCardPayment(p: StartCardPaymentPayload): Promise<HubResult<unknown>>;
   /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged — the marker cleared */
   cancelCardPayment(p: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
+  /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): "Yes, it was charged" on a bill already paid / closed — recorded, a manager alerted */
+  recordStrayCardCharge(p: RecordStrayCardChargePayload): Promise<HubResult<RecordStrayCardChargeResult>>;
   /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */
   showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
+  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): a cash / card payment shows the bill and its amount at that method on the customer
+   *  display (null clears it); absent = no display */
+  showPayAmount?(p: { bill_ref: BillRef; lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number } | null): void;
 }
