@@ -458,7 +458,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
     expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
     expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624']);
-    expect(txt('.dk-pay .tk-change--short')).toBe('Give backRs 1,682');
+    expect(txt('.dk-pay .tk-change--short')).toBe('Credit note issued · give backRs 1,682'); // ⚠️ 05 v1.0.48 QB-12
     expect(txt('.dk-pay .dk-facts')).toContain('Cold / not fresh · 1 × Paye');
     expect(txt('.dk-paid')).toBe('Gave back Rs 1,682 · print credit note Enter');
     await press('Enter');
@@ -511,7 +511,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     await tap('ادا · میری شفٹ', '.dk-seg');
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
-    expect(txt('.dk-pay .tk-change--short span')).toBe('واپس دیں');
+    expect(txt('.dk-pay .tk-change--short span')).toBe('کریڈٹ نوٹ جاری · واپس دیں'); // ⚠️ 05 v1.0.48 QB-12
     expect($('.dk-pay .tk-change--short .money')!.getAttribute('dir')).toBe('ltr');
     expect(txt('.dk-paid')).toContain('کریڈٹ نوٹ پرنٹ');
   });

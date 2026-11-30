@@ -4765,6 +4765,12 @@ export const en = {
   'billing.desk.card_on_row': 'On {device}’s card machine',
   'billing.desk.card_on_other': 'This bill is on {device}’s card machine since {time}',
   'billing.desk.stray_recorded': 'Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it.',
+  'billing.desk.credit_issued_give': 'Credit note issued · give back',
+  'billing.desk.refund_cash': 'Cash {amount}',
+  'billing.desk.refund_mode': '{mode} refund {amount}',
+  'billing.desk.refund_ref': '{mode} refund reference',
+  'billing.desk.refund_ref_needed': 'Type the {mode} refund’s reference',
+  'billing.desk.refund_err_title': 'Credit note issued — the money is not given back yet',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',

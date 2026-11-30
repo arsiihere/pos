@@ -2290,6 +2290,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.card_on_row': '{device} کی کارڈ مشین پر',
   'billing.desk.card_on_other': 'یہ بل {time} سے {device} کی کارڈ مشین پر ہے',
   'billing.desk.stray_recorded': 'پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔',
+  'billing.desk.credit_issued_give': 'کریڈٹ نوٹ جاری · واپس دیں',
+  'billing.desk.refund_cash': 'نقد {amount}',
+  'billing.desk.refund_mode': '{mode} واپسی {amount}',
+  'billing.desk.refund_ref': '{mode} واپسی کا حوالہ',
+  'billing.desk.refund_ref_needed': '{mode} واپسی کا حوالہ لکھیں',
+  'billing.desk.refund_err_title': 'کریڈٹ نوٹ جاری ہو گیا — رقم ابھی واپس نہیں ہوئی',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',

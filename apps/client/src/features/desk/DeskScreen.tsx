@@ -93,6 +93,17 @@ export function paidByText(e: HubError, utcOffsetMs: number, closedBy?: BillClos
   );
 }
 
+/** ⚠️ 05 v1.0.48 QB-12 (R2-2): a refused refund — the credit note is issued (written), only the money is not given back;
+ *  never "Not paid — nothing was taken" */
+const refundErrText = (e: HubError): ReactNode => {
+  const head = t('billing.desk.refund_err_title');
+  if (e.kind === 'api') {
+    const key = billingErrorKey(e.code, e.details, { direction: 'out' });
+    if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details) })}`;
+  }
+  return `${head} · ${dt('pay.err.retry')}`;
+};
+
 const errText = (e: HubError): ReactNode => {
   // ⚠️ 05 v1.0.43 DU-12: a refusal says why (desk-build's billing error texts, as the bill screen reads them);
   // a lost reply or an unknown code says "try again" (the same command id is resent, never twice)
@@ -790,17 +801,28 @@ export function DeskScreen(p: DeskScreenProps) {
     resetPay();
     await loadRows();
   };
-  const giveReturn = async (return_id: string, creditRef: string) => {
-    if (p.flows === undefined) return;
+  // ⚠️ 05 v1.0.48 QB-2: the give-back's reference per non-cash refund mode (cleared with each return)
+  const [retRefs, setRetRefs] = useState<Record<string, string>>({});
+  const giveReturn = async (return_id: string, creditRef: string, refunds: Array<{ mode_id: string; amount_minor: number }>) => {
+    if (p.flows === undefined || flowBusy) return;
+    const refsOf = Object.fromEntries(refunds.filter((x) => x.mode_id !== 'cash').map((x) => [x.mode_id, (retRefs[x.mode_id] ?? '').trim()]));
+    if (Object.values(refsOf).some((x) => x === '')) return;
     setFlowBusy(true);
     setFlowErr(null);
-    const r = await p.flows.recordReturnRefund({ return_id });
+    const r = await p.flows.recordReturnRefund({ return_id, ...(Object.keys(refsOf).length > 0 ? { references: refsOf } : {}) });
     setFlowBusy(false);
-    if (!r.ok) return setFlowErr(errText(r.error));
+    if (!r.ok) return setFlowErr(refundErrText(r.error));
+    setRetRefs({});
     void data.printBillDocument({ doc: 'credit_note', ref_id: creditRef });
+    void loadShift();
     await rereadPaid();
   };
   const fBill = bill === null ? null : asFlowBill(bill);
+  /** a payment mode's name ("Card", "Easypaisa") from the modes the desk read */
+  const modeName = (mode_id: string) => {
+    const m = modes.find((x) => x.mode_id === mode_id);
+    return m === undefined ? mode_id : m.kind === 'card' ? dt('pay.card') : m.kind === 'cash' ? dt('pay.cash') : walletName(m);
+  };
   /** More → Service charge on / off: the same one-tap command as the totals row (DB-6) */
   const toggleService = async () => {
     const ref = curRef();
@@ -818,7 +840,7 @@ export function DeskScreen(p: DeskScreenProps) {
     flow !== null
       ? null
       : paidRow !== null && pendingReturn !== null
-        ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_ref)
+        ? () => void giveReturn(pendingReturn.return_id, pendingReturn.credit_invoice_ref, pendingReturn.refunds)
         : refundDue > 0
           ? () => void giveBack(refundDue)
           : null;
@@ -1134,6 +1156,15 @@ export function DeskScreen(p: DeskScreenProps) {
         setQ((x) => x.slice(0, -1));
         return;
       case 'search_clear':
+        // ⚠️ 05 v1.0.48 QB-2: Esc with nothing typed closes a paid bill's panel (the give-back too)
+        if (q === '' && paidRow !== null) {
+          setPaidRow(null);
+          setBill(null);
+          setSelKey(null);
+          setFlowErr(null);
+          resetPay();
+          return;
+        }
         setQ('');
         return;
       case 'search_open': {
@@ -1302,7 +1333,19 @@ export function DeskScreen(p: DeskScreenProps) {
 
   let payCol: ReactNode;
   if (paidRow !== null && fBill !== null && pendingReturn !== null)
-    payCol = <ReturnGivePanel bill={fBill} ret={pendingReturn} clock={clock} busy={flowBusy} err={flowErr} onGive={() => giveRef.current?.()} />;
+    payCol = (
+      <ReturnGivePanel
+        bill={fBill}
+        ret={pendingReturn}
+        clock={clock}
+        busy={flowBusy}
+        err={flowErr}
+        refs={retRefs}
+        onRef={(mode_id, v) => setRetRefs((x) => ({ ...x, [mode_id]: v }))}
+        modeName={modeName}
+        onGive={() => giveRef.current?.()}
+      />
+    );
   else if (paidRow !== null && fBill !== null && fBill.state === 'closed')
     payCol = (
       <PaidPanel
@@ -1753,6 +1796,15 @@ export function DeskScreen(p: DeskScreenProps) {
           onClose={() => setFlow(null)}
           onAsk={(a) => void doReturn(a)}
           onWithdraw={() => void withdraw()}
+          modeName={modeName}
+          {...(p.flows?.returnPreview !== undefined && paidRow.invoices[0] !== undefined
+            ? {
+                preview: async (lines) => {
+                  const r = await p.flows!.returnPreview!(paidRow.invoices[0]!.invoice_id, lines);
+                  return r.ok ? r.data : null;
+                },
+              }
+            : {})}
         />
       )}
       {flow?.kind === 'fixcode' && (
