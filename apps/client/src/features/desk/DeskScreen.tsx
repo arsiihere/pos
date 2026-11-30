@@ -58,6 +58,8 @@ export interface DeskScreenProps {
   onAct?: (a: 'split' | 'discount' | 'more', bill: DeskBill) => void;
   /** the waiting count for the shell's Cash desk tab (02b v1.0.37 SH-1) */
   onCount?: (n: number) => void;
+  /** ⚠️ 05 v1.0.48 QB-13: "Void them (manager)" — the void request flow for these lines (the route opens it) */
+  onVoid?: (lines: Array<{ order_id: string; order_item_id: string; name: string; units: number }>, identifier: string) => void;
   /** the QR image of a static-QR mode (05a / DB-1 `qr.url`) */
   qrImage?: (mode: PaymentModeRow) => ReactNode;
   tablet?: boolean;
@@ -69,7 +71,14 @@ type Dialog =
   | { kind: 'declined' }
   // ⚠️ 05 v1.0.47 QA-23 (F13): the bill is on this device's card machine (the hub's `card_on_machine`, after a reload)
   | { kind: 'charged'; by: string | null; since: number; key: string; identifier: string }
+  // ⚠️ 05 v1.0.48 QB-13 (R2-34): Paid on a bill with lines not sent to the kitchen yet
+  | { kind: 'unsent'; lines: UnsentLine[] }
   | null;
+/** ⚠️ 05 v1.0.48 QB-13: a line the hub's `unsent_items` block names */
+type UnsentLine = { order_item_id: string; name: string; units: number };
+const unsentOf = (d: Record<string, unknown> | undefined): UnsentLine[] =>
+  Array.isArray(d?.['lines']) ? (d['lines'] as unknown[]).filter((x): x is UnsentLine => typeof x === 'object' && x !== null && typeof (x as UnsentLine).order_item_id === 'string') : [];
+const unsentText = (lines: UnsentLine[]) => fill(t('billing.desk.unsent'), { lines: lines.map((l) => `${l.units} × ${l.name}`).join(', ') });
 /** lane U2: the flow sheet / dialog over the desk */
 type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { kind: 'return' } | { kind: 'fixcode'; payment: FlowPayment }
   | { kind: 'petty' }
@@ -473,6 +482,25 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): the open bill is on another device's card machine — Paid is blocked, the panel says whose
   const heldBy = bill?.card_on_machine != null && bill.card_on_machine.device_name !== deviceName ? bill.card_on_machine : null;
   const heldText = heldBy === null ? null : lockText({ device_name: heldBy.device_name, since: heldBy.since });
+  // ⚠️ 05 v1.0.48 QB-13 (R2-34): the pre-check's lines not sent to the kitchen yet
+  const unsent = unsentOf(bill?.blocks.find((x) => x.reason === 'unsent_items')?.details);
+  const resumePay = useRef(false);
+  const sendNow = async (lines: UnsentLine[]) => {
+    if (data.sendNow === undefined) return;
+    setSending(true);
+    const r = await data.sendNow(lines.map((l) => l.order_item_id));
+    setSending(false);
+    setDialog(null);
+    if (!r.ok) return setErr(errText(r.error));
+    // sent: the bill is read again and Paid goes on (the close is no longer blocked)
+    resumePay.current = true;
+    await reread();
+  };
+  const voidUnsent = (lines: UnsentLine[]) => {
+    setDialog(null);
+    if (bill === null) return;
+    p.onVoid?.(lines.map((l) => ({ order_id: bill.lines.find((x) => x.order_item_id === l.order_item_id)?.order_id ?? '', ...l })), bill.identifier);
+  };
 
   const pickMethod = (m: DeskMethod) => {
     if (bill === null || offline || p.dayOpen === false) return;
@@ -964,6 +992,8 @@ export function DeskScreen(p: DeskScreenProps) {
       return;
     }
     const ref: BillRef = refNow(bill);
+    // QB-13: nothing is taken while lines are not in the kitchen yet — ask first
+    if (unsent.length > 0) return setDialog({ kind: 'unsent', lines: unsent });
     // ⚠️ 05 v1.0.47 QA-2 (F37): nothing left to pay (a reopened bill whose money already covers it) — Paid closes the
     // split with CloseSplit alone; never an AddPayment of Rs 0 (the hub refuses it)
     const zero = due === 0;
@@ -1005,6 +1035,11 @@ export function DeskScreen(p: DeskScreenProps) {
         void reread();
         void loadRows();
         return;
+      }
+      // ⚠️ 05 v1.0.48 QB-13: the close is refused for lines not sent yet
+      if (e.kind === 'api' && e.code === 'BILL_CLOSE_BLOCKED' && e.details['reason'] === 'unsent_items') {
+        void reread();
+        return setDialog({ kind: 'unsent', lines: unsentOf(e.details) });
       }
       if (e.kind === 'api' && (e.code === 'BILL_DUE_CHANGED' || e.code === 'BILL_TOTAL_CHANGED')) {
         const n = Number(e.details['due_minor'] ?? e.details['total_minor'] ?? 0);
@@ -1085,6 +1120,10 @@ export function DeskScreen(p: DeskScreenProps) {
         void reread();
         return;
       }
+      if (e.kind === 'api' && e.code === 'BILL_CLOSE_BLOCKED' && e.details['reason'] === 'unsent_items') {
+        void reread();
+        return setDialog({ kind: 'unsent', lines: unsentOf(e.details) });
+      }
       setErr(errText(close.error));
       return;
     }
@@ -1129,6 +1168,13 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadRows();
     void loadShift();
   };
+
+  // ⚠️ 05 v1.0.48 QB-13: after "Send now" the bill read again carries no unsent lines — Paid goes on by itself
+  useEffect(() => {
+    if (!resumePay.current || bill === null) return;
+    resumePay.current = false;
+    if (unsent.length === 0) void pay();
+  }, [bill]);
 
   /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print" */
   const checkReceipt = async (ref: BillRef) => {
@@ -1630,6 +1676,16 @@ export function DeskScreen(p: DeskScreenProps) {
         methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
         methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : paidRow !== null ? (openSplit(bill) ?? bill.splits[0])!.totals[paidMethod === 'cash' ? 'cash' : 'digital'].total_minor : null}
         rates={rates}
+        {...(unsent.length > 0 && done === null
+          ? {
+              extraTop: (
+                <div className="tk-banner tk-banner--warn dk-x-r14">
+                  <Ico n="warn" />
+                  <span data-unsent>{unsentText(unsent)}</span>
+                </div>
+              ),
+            }
+          : {})}
         acts={done === null && paidRow === null}
         actsDisabled={offline}
         {...(tabletFoot !== undefined ? { footer: tabletFoot } : {})}
@@ -1974,6 +2030,25 @@ export function DeskScreen(p: DeskScreenProps) {
             >
               <Ico n="check" />
               {t('billing.desk.card_charged_yes')}
+            </button>
+          </div>
+        </div>
+      )}
+      {dialog?.kind === 'unsent' && (
+        <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-unsent-dlg data-desk-dlg>
+          <h2>{t('billing.desk.unsent_title')}</h2>
+          <p>{unsentText(dialog.lines)}</p>
+          <div className="tk-dlg__acts">
+            {data.sendNow !== undefined && (
+              <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-safe {...off(sending)} onClick={() => !sending && void sendNow(dialog.lines)}>
+                {t('billing.desk.unsent_send')}
+              </button>
+            )}
+            <button type="button" className="tk-btn tk-btn--lg" onClick={() => voidUnsent(dialog.lines)}>
+              {t('billing.desk.unsent_void')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--lg" {...(data.sendNow === undefined ? { 'data-safe': true } : {})} onClick={() => setDialog(null)}>
+              {t('billing.desk.unsent_cancel')}
             </button>
           </div>
         </div>

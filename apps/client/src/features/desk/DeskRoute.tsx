@@ -15,6 +15,9 @@ import type { FlowsData } from './data/flows-types';
 import { groupRows } from './model';
 import { dt } from './i18n';
 import { shiftSubOf } from './shell-ctx';
+import { VoidSheet } from '../voids/VoidSheet';
+import type { SeatingLine } from '../staff/orders/contracts';
+import type { LineOrder } from '../staff/orders/view/LineActions';
 
 // 05 v1.0.43 DU-1 / 02b v1.0.37 SH-1, SH-3: the Cash desk route (`#/bills`) inside the staff shell — the desk over the
 // shell's one transport (lane-05/desk-build's billing api, data/live.ts), its context slot "Cash desk · Shift since {t}
@@ -104,28 +107,48 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
     return () => slot.set(null);
   }, [shell.contextSlot, shiftSub]);
 
+  // ⚠️ 05 v1.0.48 QB-13 (R2-34): "Void them (manager)" — the existing void request sheet for a line not sent yet (read
+  // from the order view, as the order screens open it)
+  const [voidOf, setVoidOf] = useState<{ line: SeatingLine; order: LineOrder } | null>(null);
+  const onVoid = async (lines: Array<{ order_id: string; order_item_id: string }>, identifier: string) => {
+    const first = lines[0];
+    if (first === undefined) return;
+    const r = await shell.orders.orderView(first.order_id);
+    if (!r.ok || r.data.kind !== 'order') return;
+    const o = r.data.order;
+    const line = o.lines.find((l) => l.order_item_id === first.order_item_id);
+    if (line === undefined) return;
+    setVoidOf({ line, order: { order_id: o.order_id, order_type: o.order_type, ident: identifier, billed: o.billed, lines: o.lines, ...(o.seating_id !== null ? { seating_id: o.seating_id } : {}) } });
+  };
+
   const rush = useSyncExternalStore(shell.rush?.subscribe ?? noSubscribe, () => shell.rush?.get()?.on === true);
   const subscribe = useMemo(() => subscribeBills(shell.live), [shell.live]);
 
   return (
-    <DeskScreen
-      data={shown}
-      flows={flows}
-      online={shell.online}
-      dayOpen={dayOpen}
-      now={now}
-      utcOffsetMs={offset}
-      // ⚠️ 05 v1.0.47 QA-9 (F9): the device's name is not on the client (02b-TK build-shots PersonMenu note) — the desk
-      // takes it from the hub's shift read, never a made-up "Counter 1"
-      drawerName={null}
-      rush={rush}
-      openRef={openRef ?? null}
-      subscribeLive={subscribe}
-      tablet={shell.device.type === 'tablet'}
-      // DB-1: the owner's uploaded QR of the picked wallet (the hub's asset route, fetched with this device's token)
-      qrImage={(m) => (m.qr === null ? null : <QrImage url={m.qr.url} alt={m.name} />)}
-      {...(onTool ? { onTool } : {})}
-    />
+    <>
+      <DeskScreen
+        onVoid={(l, id) => void onVoid(l, id)}
+        data={shown}
+        flows={flows}
+        online={shell.online}
+        dayOpen={dayOpen}
+        now={now}
+        utcOffsetMs={offset}
+        // ⚠️ 05 v1.0.47 QA-9 (F9): the device's name is not on the client (02b-TK build-shots PersonMenu note) — the desk
+        // takes it from the hub's shift read, never a made-up "Counter 1"
+        drawerName={null}
+        rush={rush}
+        openRef={openRef ?? null}
+        subscribeLive={subscribe}
+        tablet={shell.device.type === 'tablet'}
+        // DB-1: the owner's uploaded QR of the picked wallet (the hub's asset route, fetched with this device's token)
+        qrImage={(m) => (m.qr === null ? null : <QrImage url={m.qr.url} alt={m.name} />)}
+        {...(onTool ? { onTool } : {})}
+      />
+      {voidOf !== null && (
+        <VoidSheet line={voidOf.line} order={voidOf.order} onClose={() => setVoidOf(null)} onDone={() => setVoidOf(null)} onChanged={() => undefined} />
+      )}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import type { AddPaymentResult, BillRef, DeskPrecheckReason, Totals } from '../../billing/contracts';
 
-const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready'];
+const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready', 'unsent_items'];
 import type { AddPaymentPayload, CardMachine, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from '../data/types';
 
 // PHASE 1 FIXTURE ADAPTER (05 v1.0.43; deleted in PHASE 2 when lane-05/desk-build's api is merged): an in-memory desk
@@ -150,6 +150,8 @@ export interface FixtureDesk extends DeskData {
   sent(): Array<{ type: string; payload: unknown }>;
   /** ⚠️ 05 v1.0.47 QA-23: set a bill's `card_on_machine` as the hub would after a StartCardPayment (a reload test) */
   setCardOnMachine(bill_id: string, m: { device_id?: string; device_name: string; by_staff_name: string | null; since: number } | null): void;
+  /** ⚠️ 05 v1.0.48 QB-13: lines of a bill not sent to the kitchen yet (the hub's `unsent_items` block) */
+  setUnsent(bill_id: string, lines: Array<{ order_item_id: string; name: string; units: number }>): void;
 }
 
 /** the fixture's in-memory bills and its money rules, for the flows fixture (U2) only */
@@ -176,6 +178,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   const deviceName = o.deviceName ?? 'Counter 1';
   const log: Array<{ type: string; payload: unknown }> = [];
   const cardOn = new Map<string, { device_id?: string; device_name: string; by_staff_name: string | null; since: number }>();
+  const unsent = new Map<string, Array<{ order_item_id: string; name: string; units: number }>>();
   /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): a payment on a bill another device's card machine holds → 409 CARD_ON_MACHINE */
   const lockedElsewhere = (b: FBill) => {
     const c = cardOn.get(b.bill_id);
@@ -239,7 +242,10 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const paid = paidOf(b);
     const balance = Math.max(0, (b.payments.length ? asPaid : cash).total_minor - paid);
     const s = b.seed;
-    const blocks = s.void ? [{ reason: 'void_pending', split_no: null, details: { count: 1 } }] : [];
+    const blocks: Array<{ reason: string; split_no: number | null; details: Record<string, unknown> }> = s.void ? [{ reason: 'void_pending', split_no: null, details: { count: 1 } }] : [];
+    // ⚠️ 05 v1.0.48 QB-13: lines not sent to the kitchen yet block the close
+    const notSent = unsent.get(b.bill_id) ?? [];
+    if (notSent.length > 0) blocks.push({ reason: 'unsent_items', split_no: null, details: { lines: notSent } });
     return {
       bill_id: b.bill_id,
       state: b.closed ? 'closed' : paid > 0 ? 'partly_paid' : 'open',
@@ -366,6 +372,17 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     lastPayQr: () => payQr,
     lastPayAmount: () => payAmount,
     sent: () => [...log],
+    setUnsent(bill_id, lines) {
+      if (lines.length === 0) unsent.delete(bill_id);
+      else unsent.set(bill_id, lines);
+    },
+    // ⚠️ 05 v1.0.48 QB-13: the hub's fire-now for lines not sent yet (the command's name is wired at merge)
+    async sendNow(order_item_ids) {
+      log.push({ type: 'SendNow', payload: { order_item_ids } });
+      for (const [k, ls] of unsent) unsent.set(k, ls.filter((l) => !order_item_ids.includes(l.order_item_id)));
+      for (const [k, ls] of [...unsent]) if (ls.length === 0) unsent.delete(k);
+      return ok({ sent: order_item_ids.length });
+    },
     setCardOnMachine(bill_id, m) {
       if (m === null) cardOn.delete(bill_id);
       else cardOn.set(bill_id, m);
@@ -528,7 +545,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       const v = viewOf(b);
       if (p.expected_total_minor !== v.splits[0]!.totals.as_paid.total_minor) return fail(409, 'BILL_TOTAL_CHANGED', { total_minor: v.splits[0]!.totals.as_paid.total_minor });
       if (v.splits[0]!.balance_minor > 0) return fail(409, 'BILL_BALANCE_DUE', { balance_minor: v.splits[0]!.balance_minor });
-      if (v.blocks.length > 0) return fail(409, 'BILL_CLOSE_BLOCKED', { reason: v.blocks[0]!.reason });
+      if (v.blocks.length > 0) return fail(409, 'BILL_CLOSE_BLOCKED', { reason: v.blocks[0]!.reason, ...v.blocks[0]!.details });
       b.closed = true;
       b.invoice = { invoice_id: `inv-${invoiceNo}`, invoice_ref: `AC1-S000${invoiceNo++}` };
       payQr = null;

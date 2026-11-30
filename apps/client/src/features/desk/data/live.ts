@@ -6,6 +6,10 @@ import type { DeskBill, DeskData, DeskRow, DeskShift, DeskTodayRow } from './typ
 // shell's one transport. No made-up value: what no 05 row gives yet (UI gaps U-1 – U-4, U-8) is derived from what
 // the hub does give or left empty (null / false), and the screens draw nothing for it.
 
+/** ⚠️ 05 v1.0.48 QB-13 (R2-34): the hub's fire-now command for lines not sent to the kitchen yet. The hub sub-lane names
+ *  it; the lead wires the name here at merge (payload `{ order_item_ids }`). */
+export const SEND_NOW_COMMAND = 'SendItemsNow';
+
 export interface LiveDeps {
   transport: BillingTransport;
   /** page time */
@@ -108,6 +112,7 @@ export function liveDesk(d: LiveDeps): DeskData {
     startCardPayment: (p) => api.startCardPayment(p),
     cancelCardPayment: (p) => api.cancelCardPayment(p),
     recordStrayCardCharge: (p) => api.recordStrayCardCharge(p),
+    sendNow: (order_item_ids) => d.transport.command<unknown>(SEND_NOW_COMMAND, { order_item_ids }),
     // 05a v1.0.10 CD-1: the customer display is wired by DeskRoute (devices/display.ts `withDisplay`)
     showPayQr: () => undefined,
   };

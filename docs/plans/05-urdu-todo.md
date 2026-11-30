@@ -287,3 +287,9 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `cd.open_scan` | Open {name} and scan | {name} کھولیں اور اسکین کریں |
 | `billing.desk.pra_not_needed` | PRA invoice: Not needed | PRA انوائس: ضرورت نہیں |
 | `billing.desk.pra_offline` | Hub offline · PRA status not known | ہب بند ہے · PRA کی صورتحال معلوم نہیں |
+| `billing.desk.unsent` | {lines} not sent to the kitchen yet | {lines} ابھی کچن میں نہیں بھیجے گئے |
+| `billing.desk.unsent_badge` | Not sent to the kitchen | کچن میں نہیں بھیجا |
+| `billing.desk.unsent_title` | Not everything has gone to the kitchen | سب کچھ کچن میں نہیں گیا |
+| `billing.desk.unsent_send` | Send now | ابھی بھیجیں |
+| `billing.desk.unsent_void` | Void them (manager) | انہیں ووئڈ کریں (منیجر) |
+| `billing.desk.unsent_cancel` | Cancel | منسوخ |

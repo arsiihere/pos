@@ -2299,6 +2299,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'cd.open_scan': '{name} کھولیں اور اسکین کریں',
   'billing.desk.pra_not_needed': 'PRA انوائس: ضرورت نہیں',
   'billing.desk.pra_offline': 'ہب بند ہے · PRA کی صورتحال معلوم نہیں',
+  'billing.desk.unsent': '{lines} ابھی کچن میں نہیں بھیجے گئے',
+  'billing.desk.unsent_badge': 'کچن میں نہیں بھیجا',
+  'billing.desk.unsent_title': 'سب کچھ کچن میں نہیں گیا',
+  'billing.desk.unsent_send': 'ابھی بھیجیں',
+  'billing.desk.unsent_void': 'انہیں ووئڈ کریں (منیجر)',
+  'billing.desk.unsent_cancel': 'منسوخ',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',

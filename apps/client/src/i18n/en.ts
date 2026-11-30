@@ -4774,6 +4774,12 @@ export const en = {
   'cd.open_scan': 'Open {name} and scan',
   'billing.desk.pra_not_needed': 'PRA invoice: Not needed',
   'billing.desk.pra_offline': 'Hub offline · PRA status not known',
+  'billing.desk.unsent': '{lines} not sent to the kitchen yet',
+  'billing.desk.unsent_badge': 'Not sent to the kitchen',
+  'billing.desk.unsent_title': 'Not everything has gone to the kitchen',
+  'billing.desk.unsent_send': 'Send now',
+  'billing.desk.unsent_void': 'Void them (manager)',
+  'billing.desk.unsent_cancel': 'Cancel',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} paid this at {time} on {device}',
