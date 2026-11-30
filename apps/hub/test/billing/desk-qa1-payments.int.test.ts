@@ -321,7 +321,9 @@ describe('[05 v1.0.50 S1] no card machines on the hub; old card events replay wi
     const row = rows.bills.find((b) => b['bill_id'] === bill_id)!;
     expect(row).toBeDefined();
     expect(row).not.toHaveProperty('card_on_machine');
-    // the "card on Counter 1's machine" no longer refuses Counter 2's payment
+    // the "card on Counter 1's machine" no longer refuses Counter 2's payment (⚠️ 05 v1.0.50 S2: once Counter 1 leaves
+    // its pay panel — its own AddPayment's hold is the only thing that holds the bill)
+    ok(await post(hub, c1.who, 'stop-paying', 'StopPaying', { bill_id }));
     ok(await pay(c2.who, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: 10_000, reference: 'ABC123' }));
     // audit / alerts: none for the old card-machine events
     expect(db().prepare("SELECT COUNT(*) FROM audit_entries WHERE action IN ('stray_card_charge', 'card_machine_released')").pluck().get()).toBe(0);
