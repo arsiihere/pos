@@ -368,16 +368,6 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
   const step = (id: string, by: number, max: number) => waitingMin === null && setBack((x) => ({ ...x, [id]: Math.max(0, Math.min(max, (x[id] ?? 0) + by)) }));
   const ask = () => {
     if (!ready) return;
-    const take = (l: (typeof live)[number], n: number) => {
-      const out: Array<{ order_item_id: string; units: number }> = [];
-      for (const x of l.parts) {
-        const k = Math.min(n, x.units - (x.returned_units ?? 0));
-        if (k > 0) out.push({ order_item_id: x.order_item_id, units: k });
-        n -= Math.max(0, k);
-        if (n === 0) break;
-      }
-      return out;
-    };
     onAsk({ lines: linesOf(), reason_code: reason!, ...(note.trim() ? { note: note.trim() } : {}) });
   };
   function linesOf(): ReturnAsk['lines'] {
