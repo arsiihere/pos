@@ -111,3 +111,45 @@ All amounts below are as seeded or worked out by hand from the base.
 **For Attack 28:** reply with the newest slip files from `/home/arslan/pos/qa-local/slips/`. The ones I need most are T9 (QAS000015), T2 (16), T7 (17), Family 2 (18) plus credit note QAC000003 if it printed, Token 7 and 8 (19, 20), LEA 4471 (21), T12's card receipt, and the T12 check bill printed at 2:44. I'll check each against the screen and add the results here.
 
 Data has changed a lot since the reset, and Counter 1's card machine is still locked by T2 (R2-3). Run `qa.sh rush` before any round-3 re-test, but only after you've sent the slips.
+## Attack 28 addendum (slips), 2026-11-30 15:14
+
+I checked the 75 slips against the screens. Every amount and change on the 8 receipts from my run matches the screen. The slips turned up one new major finding and changed what I knew about two existing ones.
+
+### Attack 28: slips vs screen
+
+| Check | Result | Detail |
+|---|---|---|
+| Total, change, method, approval code | PASS | All 8 receipts from my run match the screen:<ul><li>T9 (QAS000015): Rs 777, gave Rs 1,000, change Rs 223</li><li>T2 (16): Rs 4,211</li><li>T7 (17): Rs 6,415</li><li>Family 2 (18): Rs 5,000 cash + Rs 6,079 card, code 48K291</li><li>Token 7 and Token 8 (19, 20): Rs 1,323 and Rs 1,680</li><li>LEA 4471 (21): Rs 1,195, change Rs 805</li><li>T12 (22): Rs 1,720, code 77Q123</li></ul> |
+| PRA line | **FAIL** | No slip has a PRA line or PRA invoice number, but the screen footer says "invoice number prints on the receipt". This confirms R2-11 / F42. |
+| DUPLICATE #n | **Inconsistent** | T13's only reprint printed as "DUPLICATE #2", but the screen offers "Print again (DUPLICATE #1)" for a bill that was never reprinted. I didn't reprint anything live, so this needs one repro. |
+| No customer phone on token slips | PASS | Token slips show names (Kamran, Ayesha…), no phone numbers. |
+| Kitchen ticket: table/token, items, notes | PASS, with one major (R2-34) | Table/token and items are right. None of the seeded orders have notes, so I couldn't check notes. |
+| Credit note after a return | Amount PASS | QAC000003 (Family 2) is Rs 4,808, which is correct. Items Rs 4,600 − discount Rs 216.98, then the tax split cash/card the way the bill was paid. This confirms the cashier's pre-approval figure of Rs 4,424 (R2-7) was wrong. |
+| Day report = what I did | NOT RUN | I never closed the day. |
+
+### What the slips changed
+
+**R2-2 (stuck refund):** credit note QAC000003 did print at 2:52, and only once even though I pressed twice. So the return is on record. The cashier's screen still says "Not paid — nothing was taken" and won't move on. The Cash line on Today so far still doesn't show the Rs 4,808 going out of the drawer. It stays a blocker, now for a different reason: a cashier who believes that error will pay the customer a second time.
+
+**R2-15 (tax labels):** the Family 2 receipt splits the tax correctly (16% cash Rs 689.66 + 5% card Rs 289.48). The screen shows the same Rs 979.14 as a single "Sales tax · cash 16%" line. The screen is wrong, the slip is right.
+
+**R2-27 (check bill not reprinted after the void):** the old T12 check bill (Rs 3,086) and the new one (Rs 1,900) carry the same scan code, POSB:SPQT9V29F. A customer holding the old slip has nothing to tell them it's out of date.
+
+### New findings from the slips
+
+| ID | Sev | Detail | Freq |
+|---|---|---|---|
+| R2-34 | MAJOR | Kitchen tickets print for bills that are already paid and closed:<ul><li>T2, paid 2:40: Tandoor 6 × Naan at 2:55</li><li>T7, paid 2:41: Seekh Kabab at 2:48, Paye at 2:57, 6 × Naan at 2:58</li><li>Family 2, paid 2:46: 10 × Roghni Naan at 3:01</li></ul>These customers paid for food that hadn't gone to the kitchen yet, and the cash desk gave no warning. If the scenario holds courses on a timer on purpose, the bug is still that a bill can close with items not yet sent to the kitchen. | 3/3 bills |
+| R2-35 | MINOR | Token receipts printed at 2:47 say "Ready ~2:37 PM", a time already past. The token slips for the same orders say ~2:51. | All 9 token receipts |
+| R2-36 | MINOR | DUPLICATE numbering disagrees between screen and slip (see the table above). | 1 example, needs a live repro |
+| R2-37 | NIT | On credit note QAC000003 the lines add up to Rs 4,807.99, not 4,808. The rounding line should be +0.08, not +0.07. | 1/1 |
+| R2-38 | NIT | Wallet receipts label the wallet reference "Approval code". Kitchen tickets split "CHICKEN KARAHI -" and "FULL" across two lines. | Every time |
+
+### Updated totals
+
+- **Counts:** 3 blockers, 12 major, 15 minor, 8 nit.
+- **Attack 22:** passed clean (hub stop and restart).
+- **Attack 28:** done except the day report.
+- **Top 3 risks:** unchanged, but R2-2 is now sharper. The system issues the credit note and cuts sales, then tells the cashier the refund failed. That is how a refund gets paid twice.
+
+Everything from round 2 is in: Parts 1–3, the 33 findings in the earlier table plus these 5, and the not-run list. That's still split 3 ways, undo, reopen and the Rs 0 bill (F37), returns on plain cash and card bills, petty cash and cash drop limits, blind close and day close, per-device offline, and scanner junk. I can run those next. The round-1 minors (F3 to F52) still need the descriptions from your round-1 list.
