@@ -238,3 +238,30 @@ describe('[05 v1.0.50 QD-12, F24, R2-24] a paid table\'s Running late closes wit
     expect(db().prepare('SELECT state FROM alerts WHERE alert_id = ?').pluck().get(taSlip)).toBe('open');
   });
 });
+
+// ================================================================================================= QD-12 R2-17
+
+describe('[05 v1.0.50 QD-12, R2-17] the average bill recomputes after returns', () => {
+  it('[05 v1.0.50 QD-12, R2-17] "47,453 ÷ 22 = 2,157, screen 2,393": two bills paid, one return refunded → the average = (sales − the refunded return) ÷ bills; the count stays', async () => {
+    await start();
+    const close = async (table: string) => {
+      const t = fourKarahi(table);
+      const paid = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+      const bill_id = paid.result!['bill_id'] as string;
+      ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
+      return { bill_id, line: `KQ3_${seatNo}` };
+    };
+    const a = await close(VX.tables.T4);
+    await close(VX.tables.T5);
+    type XR = { report: { bills: { count: number; average_minor: number }; credits: { value_minor: number } } };
+    expect((await read<XR>(mgrPhone, '/queries/x-report')).report.bills).toEqual({ count: 2, average_minor: CASH_TOTAL });
+    const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(a.bill_id) as string;
+    const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id, lines: [{ order_item_id: a.line, units: 1 }], reason_code: 'cold' }));
+    ok(await answer(hub, mgrPhone, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id: asked.result!['return_id'] }));
+    const x = (await read<XR>(mgrPhone, '/queries/x-report')).report;
+    const credit = asked.result!['credit_minor'] as number;
+    expect(x.credits.value_minor).toBe(credit);
+    expect(x.bills).toEqual({ count: 2, average_minor: Math.round((2 * CASH_TOTAL - credit) / 2) });
+  });
+});
