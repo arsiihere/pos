@@ -149,6 +149,7 @@ describe('[05 v1.0.48 QB-1, R2-1, R2-3, R2-12] one bill, one card machine, hub-e
     // the cash payment on the marker's split cleared it: Counter 2 may now take the rest
     const due = (await read<{ bills: OpenRow[] }>(c2, '/queries/open-bills')).bills.find((b) => b.bill_id === bill_id)!;
     expect(due.card_on_machine).toBeNull();
+    ok(await post(hub, c1, 'stop-paying', 'StopPaying', { bill_id })); // ⚠️ 05 v1.0.50 S2: Counter 1 leaves the pay panel
     ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL - 100_000, expected_due_minor: CASH_TOTAL - 100_000 }));
   });
 

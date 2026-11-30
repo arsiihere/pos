@@ -47,11 +47,8 @@ import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { UnsentChoice, unsentStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
+import { BILL_HOLD_JSON, liveHold, parseHold, requireHoldFree, takeHold } from '../hold.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
-import { undoUntil } from './payment-undo.js';
-
-// ⚠️ 05 v1.0.41 DB-19: the undo rule lives in payment-undo.ts (shared with the bill view); re-exported here
-export { REMOVE_PAYMENT_UNDO_MS } from './payment-undo.js';
 
 /** H16-13: money caps scaled for any currency. */
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -131,7 +128,7 @@ export const AddPayment = defineCommand({
   handle(ctx, p) {
     const staff_id = ctx.actor.staffId;
     if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
-    const { head, events, created, card } = ensureBill(ctx, p.bill_ref); // 1
+    const { head, events, created, card, hold } = ensureBill(ctx, p.bill_ref); // 1
     const db = ctx.tx.db;
     // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
     if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
@@ -237,6 +234,9 @@ export const AddPayment = defineCommand({
 
     // C8: the scope last
     billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
+    // ⚠️ 05 v1.0.50 S2 (5), (6): after every other rule (so a payment race's loser gets the paid-elsewhere refusal),
+    // another device's live hold refuses it (0 statements); the implicit start is below
+    requireHoldFree({ deviceId: ctx.actor.deviceId, now, directory: ctx.directory }, hold);
 
     const tendered = p.tendered_minor ?? null;
     // ⚠️ 05 v1.0.41 DB-27: an `in` freezes the mode's rate on the payment. ⚠️ DB-34 (lead ruling 3): an `out` reverses
@@ -284,6 +284,10 @@ export const AddPayment = defineCommand({
     if (p.direction === 'out' && !created && order_ids.length === 0 && whole.splits.every((s) => s.balance_minor === 0)) {
       const cancelled = db.prepare(CANCELLED_ORDERS_OF_BILL).pluck().all({ bill_id, seating_id: head.seating_id, bill_key: head.bill_key }) as string[];
       events.push(...emptyCloseDrafts(ctx, { bill_id, seating: head.seating, order_ids: cancelled }));
+    } else {
+      // ⚠️ 05 v1.0.50 S2 (5): the caller holds the bill from here (the implicit start: + 1 when it held none; never on a
+      // payment that closes the bill empty)
+      takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now }, hold);
     }
     return {
       events,
@@ -352,6 +356,8 @@ interface PaymentOfRow {
   s_bill_requested_at: number | null;
   s_opened_at: number | null;
   placed_by_json: string;
+  /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON of the payment's bill */
+  hold_json: string | null;
 }
 
 // The payment with its bill, split, shift and seating, and the placers of the bill's orders (ORDERS_OF_BILL's
@@ -369,7 +375,8 @@ SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direct
            OR (b.state <> 'closed' AND b.absorbed_into IS NULL AND b.reopen_mode IS NOT 'corrections' AND o.billed_at IS NULL
                AND ((b.seating_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = b.seating_id))
                  OR (b.table_key IS NOT NULL AND o.bill_key = b.table_key))
-               AND NOT EXISTS (SELECT 1 FROM bill_orders bo WHERE bo.order_id = o.order_id AND bo.bill_id IS NOT b.bill_id)))) AS placed_by_json
+               AND NOT EXISTS (SELECT 1 FROM bill_orders bo WHERE bo.order_id = o.order_id AND bo.bill_id IS NOT b.bill_id)))) AS placed_by_json,
+       ${BILL_HOLD_JSON('b.bill_id')} AS hold_json
 FROM bill_payments p
 JOIN bills b ON b.bill_id = p.bill_id
 LEFT JOIN bill_splits s ON s.bill_id = p.bill_id AND s.split_no = p.split_no
@@ -391,11 +398,14 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
 }
 
 /**
- * DG-5: a direct removal only for an undo — `undoUntil` (payment-undo.ts, ⚠️ 05 v1.0.41 DB-19: the same function the
- * bill view's `payments[].undo_until` reads). Everything else asks a manager.
+ * ⚠️ 05 v1.0.50 S3 (owner 2026-11-30, DESK simplify; replaces DG-5's 2-minute undo and R3-2): no timer. While a bill is
+ * open (never closed: `reopen_count = 0`), its holder removes their own part payment directly — an `in` the caller
+ * took, from the device that holds the bill (or, with no live hold, any device: S2 (5)). Everything else — another
+ * person's payment, a refund, a bill closed once — asks a manager (the request / reopen as today). 0 statements.
  */
-function isUndo(row: PaymentOfRow, staff_id: string, now: number): boolean {
-  return undoUntil(row, { reopen_count: row.reopen_count, state: row.bill_state }, staff_id, now) !== null;
+function isOwnDirect(row: PaymentOfRow, staff_id: string, deviceId: string, now: number): boolean {
+  const live = liveHold(parseHold(row.hold_json), now);
+  return row.direction === 'in' && row.taken_by_staff_id === staff_id && row.reopen_count === 0 && row.bill_state !== 'closed' && (live === null || live.device_id === deviceId);
 }
 
 function removedDraft(
@@ -437,7 +447,7 @@ export const RemovePayment = defineCommand({
   payloadSchema: RemovePaymentPayload,
   sessionKind: 'device',
   permission: 'take-payment',
-  approvable: true, // ⚠️ 05 v1.0.40 DG-5: beyond the undo it raises `remove_payment`
+  approvable: true, // ⚠️ 05 v1.0.40 DG-5: beyond the holder's own part payment (⚠️ 05 v1.0.50 S3) it raises `remove_payment`
   hashOmit: ['note'],
   handle(ctx, p) {
     const staff_id = ctx.actor.staffId;
@@ -458,6 +468,8 @@ export const RemovePayment = defineCommand({
         ? null
         : { seating_id: row.s_id, state: row.s_state as string, holder_staff_id: row.s_holder as string, primary_table_id: row.s_primary_table_id as string, bill_requested_at: row.s_bill_requested_at, opened_at: row.s_opened_at as number };
     billAccess(ctx.directory, config, staff_id, { seating, scope: row.scope, placed_by: JSON.parse(row.placed_by_json) as string[] }, ['take-payment']);
+    // ⚠️ 05 v1.0.50 S2 (5): another device's live hold refuses it (0 statements: the hold came with the payment row)
+    requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, parseHold(row.hold_json));
 
     const writeNote = (): void => {
       // H3-5: the note in bill_texts under the payment_id; the event carries has_note only
@@ -465,7 +477,7 @@ export const RemovePayment = defineCommand({
     };
     const base = { payment_id: row.payment_id, bill_id: row.bill_id, split_no: row.split_no };
 
-    if (isUndo(row, staff_id, ctx.clock.branchNow())) {
+    if (isOwnDirect(row, staff_id, ctx.actor.deviceId, ctx.clock.branchNow())) {
       writeNote();
       return { events: [removedDraft(ctx, row, { reason_code: p.reason_code, has_note: p.note !== undefined }, { actor: staff_id, approver: null, alert_id: null })], result: base };
     }

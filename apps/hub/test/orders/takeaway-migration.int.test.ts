@@ -19,6 +19,7 @@ import { append, appendOrder, FX, openDay, openSeating } from '../kds/fixtures';
 import { BILLING_EVENT_TYPES } from '../../src/billing/projections/billing';
 import { undoInvoiceTaxes0033 } from '../db/invoice-taxes-0033';
 import { undoBillPrintTotal0034 } from '../db/bill-print-total-0034';
+import { undoBillHolds0035 } from '../db/bill-holds-0035';
 
 // 02b v1.0.25 §5 (R1, R3, R4, R9; run 2 R2-M-6; run 3 R3-M-1, R3-M-8; verify V-04; plan B1-2), test 65: hub migration
 // 0029_orders_takeaway adds the eight takeaway / approval columns, the group tracking cutoff and three indexes, and
@@ -69,6 +70,7 @@ function someOrders(hub: TestHub): { pickup: string; plain: string; pickupAt: nu
 
 /** Back to a pre-0029 hub: the columns and indexes gone, 0029 not applied. */
 function toPre0029(db: Database.Database): void {
+  undoBillHolds0035(db); // ⚠️ 05 v1.0.50 S2: 0035 runs after it (undone first)
   undoBillPrintTotal0034(db); // ⚠️ 05 v1.0.49 QC-5: 0034 runs after it (undone first)
   undoInvoiceTaxes0033(db); // ⚠️ 05 v1.0.41 DB-26: 0033 runs after it (undone first)
   // ⚠️ 05 v1.0.41 DB-12: 0031 runs after it
@@ -149,7 +151,7 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     toPre0029(copy);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_bill_holds.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), 'forward-only checkpoints kept').toBe(maxSeq);
     copy.close();

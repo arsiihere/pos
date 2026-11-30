@@ -194,6 +194,8 @@ export const ErrorCatalogue = {
   PAYMENT_REFERENCE_DUPLICATE: { status: 409 },
   // 05 v1.0.48 R2-Q1 (lead 2026-11-30 DESK QA2; QB-1, R2-1): a payment on a bill whose card is on another device's machine
   CARD_ON_MACHINE: { status: 409 },
+  // 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a pay command from a device that is not the bill's live holder
+  BILL_HELD_ELSEWHERE: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

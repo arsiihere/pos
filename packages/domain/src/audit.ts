@@ -180,6 +180,9 @@ export const AUDIT_ACTIONS = [
   // ⚠️ 05 v1.0.49 QC-3 (R2-Q1 follow-up): a stuck card machine released by another device (CardMachineReleased,
   // billing's map)
   'card_machine_released',
+  // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's payment hold taken over by another counter
+  // (BillTakenOver, billing's map)
+  'bill_taken_over',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

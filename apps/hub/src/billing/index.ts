@@ -32,6 +32,10 @@ import { registerServiceCharge } from './commands/service-charge.js';
 // ⚠️ 05 v1.0.47 QA-10: StartCardPayment / CancelCardPayment (the card on the machine lives on the hub)
 import { registerCardOnMachine } from './commands/card-on-machine.js';
 import { registerStrayCardCharge } from './commands/stray-card-charge.js';
+// ⚠️ 05 v1.0.50 S2: StartPaying / StopPaying / TakeOverBill (the bill hold) and its release hook / frame
+import { registerBillHold } from './commands/bill-hold.js';
+import { bindHoldFrames, holdFrames, releaseHolds } from './hold.js';
+import { wsHubFor } from '../ws/server.js';
 // task 20 (§6.14, §3.14): RemoveComp; the module load registers the remove_comp apply
 import { registerRemoveComp } from './commands/remove-comp.js';
 // task 18 (§6.11, §3.14): WaiveBuyerId; the module load registers the close_without_buyer_id apply
@@ -100,6 +104,27 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerServiceCharge(app);
   registerCardOnMachine(app); // ⚠️ 05 v1.0.47 QA-10
   registerStrayCardCharge(app); // ⚠️ 05 v1.0.48 QB-1
+  // ⚠️ 05 v1.0.50 S2: the bill hold — its commands, its release (a close, a reopen, the holder's sign-out: inside the
+  // owning transaction) and its `bill_hold` frame to the take-payment staff sockets
+  registerBillHold(app);
+  let released: string[] = [];
+  deps.writer.addBeforeCommit((pre) => {
+    released = releaseHolds(deps.db, pre.appended);
+  });
+  deps.writer.addAfterCommit(() => {
+    const ids = released;
+    released = [];
+    holdFrames(ids);
+  });
+  bindHoldFrames((bill_ids) => {
+    const ws = wsHubFor(app);
+    const dir = currentDirectory(app);
+    const sessions = ws
+      .connectedSessions()
+      .filter((c) => c.kind === 'staff' && c.staffId !== null && ['allowed', 'requires_approval'].includes(dir.resolve(c.staffId, 'take-payment').grant))
+      .map((c) => c.sessionId);
+    for (const bill_id of bill_ids) ws.sendToSessions(sessions, { type: 'bill_hold', bill_id });
+  });
   // task 11 (§6.3, §6.4): PrintCheckBill; the live-only print folds' log and hub config (branch name on the slip)
   registerPrintCheckBill(app);
   // task 11a (§6.3a, OR-5; 02b-TK CB-2): PrintCartCheckBill
@@ -158,6 +183,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerTileMarks(billTileMarks);
   app.addHook('onClose', async () => {
     stopAudiences();
+    bindHoldFrames(null);
   });
   // task 33 (§6.30, #91b): the startup wiring check, last — a 05 event with no audience or audit map, or no `none`
   // fiscal adapter, fails boot
@@ -187,6 +213,7 @@ export const BILL_STREAM: readonly string[] = [
   'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
   'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13
   'CardMachineReleased', // ⚠️ 05 v1.0.49 QC-3
+  'BillTakenOver', // ⚠️ 05 v1.0.50 S2
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountFrozen',

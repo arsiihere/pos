@@ -84,6 +84,7 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
+import { requireHoldFree, takeHold } from '../hold.js';
 import { UnsentChoice, unsentStep } from '../unsent.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -238,7 +239,7 @@ function closeSplitCommand(log: Log) {
       const staff_id = ctx.actor.staffId;
       if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
       const db = ctx.tx.db;
-      const { head, events: opening, created, card } = ensureBill(ctx, p.bill_ref); // 1
+      const { head, events: opening, created, card, hold } = ensureBill(ctx, p.bill_ref); // 1
       // rule 1: the bill open / partly paid, the split open
       // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
       if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
@@ -283,6 +284,7 @@ function closeSplitCommand(log: Log) {
         const due = r.splits.find((s) => s.balance_minor !== 0);
         if (due !== undefined) throw new DomainError('BILL_BALANCE_DUE', { split_no: due.split_no, balance_minor: due.balance_minor });
         billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: [] }, ['take-payment']); // C8: scope last
+        requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold); // ⚠️ 05 v1.0.50 S2 (5): after the scope
         const cancelled = db.prepare(CANCELLED_ORDERS_OF_BILL).pluck().all({ bill_id, seating_id: head.seating_id, bill_key: head.bill_key }) as string[]; // 4
         ctx.tx.append(emptyCloseDrafts(ctx, { bill_id, seating: head.seating, order_ids: cancelled }));
         const result: EmptyCloseResult = { bill_state: 'closed', empty: true };
@@ -358,6 +360,11 @@ function closeSplitCommand(log: Log) {
 
       // C8: the scope last
       billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
+      // ⚠️ 05 v1.0.50 S2 (5): after every other rule, another device's live hold refuses the close (0 statements); else
+      // the caller holds the bill (the implicit start: + 1 when it held none; the close hook releases it when this close
+      // ends the bill)
+      requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
+      takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now: ctx.clock.branchNow() }, hold);
 
       // the split's invoice lines (J-2, R-17): compute's lines of this split; amount / equal splits invoice the line's
       // live units (H1-27: the whole line freezes at each such close); ⚠️ 05 v1.0.41 DB-25: less its returned units

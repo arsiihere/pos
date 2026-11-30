@@ -51,6 +51,8 @@ describe('AUDIT_ACTIONS', () => {
         'unsent_packed',
         // 05 v1.0.49 QC-3
         'card_machine_released',
+        // 05 v1.0.50 S2
+        'bill_taken_over',
       ].sort(),
     );
   });
