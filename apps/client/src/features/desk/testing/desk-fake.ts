@@ -244,7 +244,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const s = b.seed;
     const blocks: Array<{ reason: string; split_no: number | null; details: Record<string, unknown> }> = s.void ? [{ reason: 'void_pending', split_no: null, details: { count: 1 } }] : [];
     // ⚠️ 05 v1.0.48 QB-13: lines not sent to the kitchen yet block the close
-    const notSent = unsent.get(b.bill_id) ?? [];
+    // (dine-in / parking only: a paid-first order is never blocked)
+    const notSent = s.type === 'takeaway' ? [] : (unsent.get(b.bill_id) ?? []);
     if (notSent.length > 0) blocks.push({ reason: 'unsent_items', split_no: null, details: { lines: notSent } });
     return {
       bill_id: b.bill_id,
@@ -376,13 +377,6 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     setUnsent(bill_id, lines) {
       if (lines.length === 0) unsent.delete(bill_id);
       else unsent.set(bill_id, lines);
-    },
-    // ⚠️ 05 v1.0.48 QB-13: the hub's fire-now for lines not sent yet (the command's name is wired at merge)
-    async sendNow(order_item_ids) {
-      log.push({ type: 'SendNow', payload: { order_item_ids } });
-      for (const [k, ls] of unsent) unsent.set(k, ls.filter((l) => !order_item_ids.includes(l.order_item_id)));
-      for (const [k, ls] of [...unsent]) if (ls.length === 0) unsent.delete(k);
-      return ok({ sent: order_item_ids.length });
     },
     setCardOnMachine(bill_id, m) {
       if (m === null) cardOn.delete(bill_id);
@@ -543,6 +537,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
       const held = lockedElsewhere(b);
       if (held !== null) return held;
+      // ⚠️ 05 v1.0.48 QB-13: the cashier's choice for lines not sent yet — send now (fired in the close) or pack
+      if (p.unsent !== undefined) unsent.delete(b.bill_id);
       const v = viewOf(b);
       if (p.expected_total_minor !== v.splits[0]!.totals.as_paid.total_minor) return fail(409, 'BILL_TOTAL_CHANGED', { total_minor: v.splits[0]!.totals.as_paid.total_minor });
       if (v.splits[0]!.balance_minor > 0) return fail(409, 'BILL_BALANCE_DUE', { balance_minor: v.splits[0]!.balance_minor });

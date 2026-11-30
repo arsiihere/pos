@@ -11,7 +11,7 @@ import { OpenShiftCard, PayCard, PayCash, PayDone, PayMixed, PayPick, PayQr, wal
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { dueAt, groupRows, modeOf, openSplit, paidOn, referenceOk, searchRows, totalsFor, walletModes } from './model';
-import type { CardMachine, DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
+import type { CardMachine, DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow, UnsentChoice } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
@@ -494,18 +494,13 @@ export function DeskScreen(p: DeskScreenProps) {
   const heldBy = bill?.card_on_machine != null && bill.card_on_machine.device_name !== deviceName ? bill.card_on_machine : null;
   const heldText = heldBy === null ? null : lockText({ device_name: heldBy.device_name, since: heldBy.since });
   // ⚠️ 05 v1.0.48 QB-13 (R2-34): the pre-check's lines not sent to the kitchen yet
-  const unsent = unsentOf(bill?.blocks.find((x) => x.reason === 'unsent_items')?.details);
-  const resumePay = useRef(false);
-  const sendNow = async (lines: UnsentLine[]) => {
-    if (data.sendNow === undefined) return;
-    setSending(true);
-    const r = await data.sendNow(lines.map((l) => l.order_item_id));
-    setSending(false);
+  // (dine-in and parking only — a paid-first order pays before its food is made and is never asked)
+  const unsentAsks = bill !== null && (bill.order_type === 'dine_in' || bill.order_type === 'parking');
+  const unsent = unsentAsks ? unsentOf(bill?.blocks.find((x) => x.reason === 'unsent_items')?.details) : [];
+  /** Send now (fired in the same close) / Pack them (the money is taken, the lines still fire as "PAID · PACK") */
+  const answerUnsent = (choice: UnsentChoice) => {
     setDialog(null);
-    if (!r.ok) return setErr(errText(r.error));
-    // sent: the bill is read again and Paid goes on (the close is no longer blocked)
-    resumePay.current = true;
-    await reread();
+    void pay({ unsent: choice });
   };
   const voidUnsent = (lines: UnsentLine[]) => {
     setDialog(null);
@@ -1013,7 +1008,7 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadShift();
     return true;
   };
-  const pay = async (o: { confirmed?: boolean } = {}) => {
+  const pay = async (o: { confirmed?: boolean; unsent?: UnsentChoice } = {}) => {
     if (bill === null || methodMode === null || sending) return;
     // QB-1: a Paid that can't go on always says why
     if (heldText !== null) return setErr(heldText);
@@ -1029,7 +1024,7 @@ export function DeskScreen(p: DeskScreenProps) {
     }
     const ref: BillRef = refNow(bill);
     // QB-13: nothing is taken while lines are not in the kitchen yet — ask first
-    if (unsent.length > 0) return setDialog({ kind: 'unsent', lines: unsent });
+    if (unsent.length > 0 && o.unsent === undefined) return setDialog({ kind: 'unsent', lines: unsent });
     // ⚠️ 05 v1.0.47 QA-2 (F37): nothing left to pay (a reopened bill whose money already covers it) — Paid closes the
     // split with CloseSplit alone; never an AddPayment of Rs 0 (the hub refuses it)
     const zero = due === 0;
@@ -1059,6 +1054,7 @@ export function DeskScreen(p: DeskScreenProps) {
           ...(method === 'card' ? { reference: code } : method === 'qr' ? { reference } : {}),
           ...(method === 'card' && machineId !== null ? { card_machine_id: machineId } : {}),
           ...(o.confirmed ? { tender_confirmed: true as const } : {}),
+          ...(o.unsent !== undefined ? { unsent: o.unsent } : {}),
         });
     if (add !== null && !add.ok) {
       setSending(false);
@@ -1146,7 +1142,7 @@ export function DeskScreen(p: DeskScreenProps) {
       return;
     }
     if (method === 'card') cardStarted.current.delete(selKey ?? '');
-    const close = await data.closeSplit({ bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor });
+    const close = await data.closeSplit({ bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor, ...(o.unsent !== undefined ? { unsent: o.unsent } : {}) });
     setSending(false);
     if (!close.ok) {
       const e = close.error;
@@ -1204,13 +1200,6 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadRows();
     void loadShift();
   };
-
-  // ⚠️ 05 v1.0.48 QB-13: after "Send now" the bill read again carries no unsent lines — Paid goes on by itself
-  useEffect(() => {
-    if (!resumePay.current || bill === null) return;
-    resumePay.current = false;
-    if (unsent.length === 0) void pay();
-  }, [bill]);
 
   /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print" */
   const checkReceipt = async (ref: BillRef) => {
@@ -2153,15 +2142,16 @@ export function DeskScreen(p: DeskScreenProps) {
           <h2>{t('billing.desk.unsent_title')}</h2>
           <p>{unsentText(dialog.lines)}</p>
           <div className="tk-dlg__acts">
-            {data.sendNow !== undefined && (
-              <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-safe {...off(sending)} onClick={() => !sending && void sendNow(dialog.lines)}>
-                {t('billing.desk.unsent_send')}
-              </button>
-            )}
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(sending)} onClick={() => !sending && answerUnsent('send_now')}>
+              {t('billing.desk.unsent_send')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--lg" {...off(sending)} onClick={() => !sending && answerUnsent('pack')}>
+              {t('billing.desk.unsent_pack')}
+            </button>
             <button type="button" className="tk-btn tk-btn--lg" onClick={() => voidUnsent(dialog.lines)}>
               {t('billing.desk.unsent_void')}
             </button>
-            <button type="button" className="tk-btn tk-btn--lg" {...(data.sendNow === undefined ? { 'data-safe': true } : {})} onClick={() => setDialog(null)}>
+            <button type="button" className="tk-btn tk-btn--lg" data-safe onClick={() => setDialog(null)}>
               {t('billing.desk.unsent_cancel')}
             </button>
           </div>

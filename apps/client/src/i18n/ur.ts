@@ -2313,6 +2313,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
   'billing.desk.receipt_on': 'رسید {printer} پر پرنٹ ہو رہی ہے',
   'billing.desk.receipt_printing': 'رسید پرنٹ ہو رہی ہے',
+  'billing.desk.unsent_pack': 'پیک کر دیں',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'errors.BILL_NOT_OPEN_paid_by': '{name} نے یہ بل {time} پر {device} سے ادا کر دیا',

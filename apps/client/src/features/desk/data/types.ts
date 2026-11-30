@@ -104,7 +104,12 @@ export type AddPaymentPayload = {
   tender_confirmed?: true;
   /** DB-5 */
   card_machine_id?: string;
+  /** ⚠️ 05 v1.0.48 QB-13 (R2-34): dine-in / parking lines not sent to the kitchen yet — fire them in this close, or pack */
+  unsent?: UnsentChoice;
 };
+
+/** ⚠️ 05 v1.0.48 QB-13: the cashier's answer for lines not sent yet on a closing request */
+export type UnsentChoice = 'send_now' | 'pack';
 
 /** DB-5 an active card machine of the branch */
 export interface CardMachine {
@@ -132,7 +137,7 @@ export interface DeskData {
   fiscalStatus?(): Promise<HubResult<FiscalStatusView>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
-  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number }): Promise<HubResult<CloseSplitResult>>;
+  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; unsent?: UnsentChoice }): Promise<HubResult<CloseSplitResult>>;
   removePayment(p: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** DB-6 */
   /** ⚠️ 05 v1.0.48 QB-11 (R2-20): a removal after the check bill carries the reason the cashier picked */
@@ -145,9 +150,6 @@ export interface DeskData {
   startCardPayment(p: StartCardPaymentPayload): Promise<HubResult<unknown>>;
   /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged — the marker cleared */
   cancelCardPayment(p: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
-  /** ⚠️ 05 v1.0.48 QB-13 (R2-34): send lines not yet sent to the kitchen now (the hub's fire-now command — its name is
-   *  wired at merge: data/live.ts `SEND_NOW_COMMAND`); absent = the desk offers Void / Cancel only */
-  sendNow?(order_item_ids: string[]): Promise<HubResult<unknown>>;
   /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): "Yes, it was charged" on a bill already paid / closed — recorded, a manager alerted */
   recordStrayCardCharge(p: RecordStrayCardChargePayload): Promise<HubResult<RecordStrayCardChargeResult>>;
   /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */

@@ -444,11 +444,32 @@ describe('[05 v1.0.48 QB-9, R2-11 R2-21] one PRA status everywhere; offline Paid
   });
 });
 
-describe('[05 v1.0.48 QB-13, R2-34] a bill with items not sent to the kitchen yet: Paid asks Send now / Void them / Cancel', () => {
+describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent to the kitchen yet: Paid asks Send now / Pack them / Void them / Cancel', () => {
   const NAAN = [{ order_item_id: 'bill-seat-T7-l2', name: 'Naan', units: 6 }];
-  const sentOf = (data: ReturnType<typeof createFixtureDesk>, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload);
+  const sentOf = (data: ReturnType<typeof createFixtureDesk>, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload as Record<string, unknown>);
+  const payExact = async () => {
+    await press('/');
+    m.click($$('.tk-notes button')[0]);
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(8);
+  };
 
-  it('T7 with 6 × Naan unsent: blocked, Send now sends them, then it closes', async () => {
+  it('a takeaway with lines still planned (paid first) pays with no prompt', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.setUnsent('bill-seat-50', [{ order_item_id: 'bill-seat-50-l0', name: 'Chicken Tikka', units: 1 }]);
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('50');
+    expect($('[data-unsent]')).toBeNull();
+    await payExact();
+    expect($('[data-unsent-dlg]')).toBeNull();
+    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
+    expect(sentOf(data, 'CloseSplit')[0]!['unsent']).toBeUndefined();
+    expect($('.dk-done')).not.toBeNull();
+  });
+
+  it('dine-in T7 with 6 × Naan unsent: marked; Paid takes nothing and asks the three choices', async () => {
     const data = createFixtureDesk({ now: NOW });
     data.setUnsent('bill-seat-T7', NAAN);
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
@@ -456,19 +477,38 @@ describe('[05 v1.0.48 QB-13, R2-34] a bill with items not sent to the kitchen ye
     expect($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!.textContent).toContain('Not sent to the kitchen');
     await open('T7');
     expect($('[data-unsent]')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
-    await press('/');
-    m.click($$('.tk-notes button')[0]);
-    await flush(4);
-    m.click($('.dk-paid'));
-    await flush(8);
-    expect(adds(data)).toEqual([]);
+    await payExact();
+    expect(data.sent()).toEqual([]);
     const dlg = $('[data-unsent-dlg]')!;
     expect(dlg.querySelector('p')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
-    expect([...dlg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Send now', 'Void them (manager)', 'Cancel']);
-    m.click(m.button('Send now', dlg));
+    expect([...dlg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Send now', 'Pack them', 'Void them (manager)', 'Cancel']);
+  });
+
+  it('Send now: the closing requests carry unsent: send_now and the bill closes', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.setUnsent('bill-seat-T7', NAAN);
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await payExact();
+    m.click(m.button('Send now', $('[data-unsent-dlg]')!));
     await flush(16);
-    expect(sentOf(data, 'SendNow')).toEqual([{ order_item_ids: ['bill-seat-T7-l2'] }]);
-    expect(data.sent().map((x) => x.type)).toEqual(['SendNow', 'AddPayment', 'CloseSplit']);
+    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
+    expect(sentOf(data, 'AddPayment')[0]).toMatchObject({ unsent: 'send_now' });
+    expect(sentOf(data, 'CloseSplit')[0]).toMatchObject({ unsent: 'send_now' });
+    expect($('.dk-done')).not.toBeNull();
+  });
+
+  it('Pack them: the closing requests carry unsent: pack and the bill closes', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    data.setUnsent('bill-seat-T7', NAAN);
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await payExact();
+    m.click(m.button('Pack them', $('[data-unsent-dlg]')!));
+    await flush(16);
+    expect(sentOf(data, 'CloseSplit')[0]).toMatchObject({ unsent: 'pack' });
     expect($('.dk-done')).not.toBeNull();
   });
 
@@ -479,11 +519,7 @@ describe('[05 v1.0.48 QB-13, R2-34] a bill with items not sent to the kitchen ye
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" onVoid={(l) => voided.push(l)} />);
     await flush(8);
     await open('T7');
-    await press('/');
-    m.click($$('.tk-notes button')[0]);
-    await flush(4);
-    m.click($('.dk-paid'));
-    await flush(8);
+    await payExact();
     m.click(m.button('Void them (manager)', $('[data-unsent-dlg]')!));
     await flush(4);
     expect(voided).toEqual([[{ order_id: 'bill-seat-T7-o', order_item_id: 'bill-seat-T7-l2', name: 'Naan', units: 6 }]]);
@@ -496,19 +532,19 @@ describe('[05 v1.0.48 QB-13, R2-34] a bill with items not sent to the kitchen ye
     expect(data.sent()).toEqual([]);
   });
 
-  it('a close refused 409 BILL_CLOSE_BLOCKED { reason: unsent_items } (the bill was read before) asks the same', async () => {
+  it('a 409 BILL_CLOSE_BLOCKED { reason: unsent_items } (the lines came after the bill was read) re-opens the prompt', async () => {
     const data = createFixtureDesk({ now: NOW });
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     await open('T7');
-    await press('/');
-    m.click($$('.tk-notes button')[0]);
-    await flush(4);
     data.setUnsent('bill-seat-T7', NAAN);
-    data.addPayment = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'BILL_CLOSE_BLOCKED', details: { reason: 'unsent_items', lines: NAAN } } });
-    m.click($('.dk-paid'));
-    await flush(10);
+    await payExact();
+    expect(sentOf(data, 'CloseSplit')).toHaveLength(1);
     expect($('[data-unsent-dlg] p')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
+    m.click(m.button('Pack them', $('[data-unsent-dlg]')!));
+    await flush(16);
+    expect(sentOf(data, 'CloseSplit').at(-1)).toMatchObject({ unsent: 'pack' });
+    expect($('.dk-done')).not.toBeNull();
   });
 });
 
