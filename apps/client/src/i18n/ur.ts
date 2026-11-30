@@ -2462,5 +2462,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.card.matches': 'برابر ہے',
   'desk.today.to_verify': '{amount} تصدیق باقی',
   'desk.trail.advance_to': '{name} کو',
+  'alerts.counted_expected': 'گنا {counted} · ہونا چاہیے {expected}',
   // ---- end 05 v1.0.50 QA3 manager lane ----
 };

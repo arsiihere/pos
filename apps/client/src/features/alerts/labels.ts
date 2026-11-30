@@ -36,7 +36,8 @@ const isKey = (key: string): key is MessageKey => key in en;
 
 /** 01d v1.2.1 P-1: "T12" only for an all-digit table_code; a table name ("Patio 3") as-is; empty → null. */
 export function tableLabel(code: string | null | undefined): string | null {
-  if (code === null || code === undefined || code === '') return null;
+  // ⚠️ 05 v1.0.50 QD-13 (R3-20): a placeholder dash is no table ("— · Card charged on a paid bill · Zain")
+  if (code === null || code === undefined || code === '' || code === '—') return null;
   return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : code;
 }
 
@@ -54,6 +55,26 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
     // ⚠️ 02b v1.0.27 §6.12a (owner 2026-11-28 Q10): a request for an addition-only bill reads "#14 (addition)"
     identifier: 'details' in d ? withAddition(d.details?.identifier ?? null, d.details?.disposition) : null,
   };
+}
+
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-20): the bill a card is about, for its chip — the table ("T12", a table name), else the bill's
+ * own identifier from the card details ("Token 6", "#14"): a request on a takeaway names its bill too.
+ */
+export function billChip(d: AlertLock | AlertCard): string | null {
+  return tableLabel(d.table_code) ?? ('details' in d && typeof d.details?.identifier === 'string' && d.details.identifier !== '' ? d.details.identifier : null);
+}
+
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-20): a card always says what it is — when the kind's own words dropped out with an empty part
+ * ("Card charged on a paid bill: refund {amount}" → only "Token 6"), the kind's name (`alert.<kind>.name`) leads.
+ */
+function withKindName(kind: string, parts: readonly string[], line: string): string {
+  const nameKey = `alert.${kind}.name`;
+  if (!isKey(nameKey)) return line;
+  const words = parts.map((p) => p.replace(/\{\w+\}.*$/, '').trim()).filter((p) => p !== '');
+  if (words.length === 0 || words.some((w) => line.includes(w))) return line;
+  return line === '' ? t(nameKey) : `${t(nameKey)} · ${line}`;
 }
 
 /** Fills a ` · `-separated template; a part whose parameter is empty is dropped (no "T · …"). */
@@ -112,7 +133,7 @@ function textOf(a: Labelled, level: 'card' | 'lock'): string {
   const template = isKey(key)
     ? t(key)
     : t(a.family === 'urgent' || (a.answers?.length ?? 0) > 0 ? 'alerts.unknown.request' : 'alerts.unknown.alert');
-  return fillLine(template, params(display));
+  return withKindName(a.kind, template.split(' · '), fillLine(template, params(display)));
 }
 
 /** The signed-in text when the row has a card, else the lock text (AD-162/163: lock-only rows). */
@@ -142,7 +163,7 @@ export function titleText(a: Labelled): string {
   const chip = tableLabel(display.table_code);
   if (chip !== null && (values['identifier'] === chip || values['identifier'] === display.table_code)) values['identifier'] = null;
   const kept = template.split(' · ').filter((part) => !/\{(table|requester|point)\}/.test(part));
-  return fillLine(kept.length > 0 ? kept.join(' · ') : template, values);
+  return withKindName(a.kind, kept.length > 0 ? kept : template.split(' · '), fillLine(kept.length > 0 ? kept.join(' · ') : template, values));
 }
 
 /** F01 lock line: never an amount, item or reason. */

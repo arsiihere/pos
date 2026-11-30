@@ -4907,6 +4907,7 @@ export const en = {
   'desk.card.matches': 'Matches',
   'desk.today.to_verify': '{amount} to verify', // QD-9 (R3-9): Today so far, a wallet's unverified money
   'desk.trail.advance_to': 'To {name}', // QD-13 (R3-21): Money trail, an advance's recipient
+  'alerts.counted_expected': 'Counted {counted} · Should be {expected}', // QD-13 (R3-20): the cash difference card
   // ---- end 05 v1.0.50 QA3 manager lane ----
 } as const;
 
