@@ -85,3 +85,73 @@ for (const lang of LANGS) {
     }
   });
 }
+
+// ⚠️ 05 v1.0.50 QD-12 (F50, R3-28): at 1456 px "More" was clipped (en and ur) and the Urdu "تقسیم" label sat off its S
+// key. With a bill open, every bill action button is whole inside its row, its label is not cut, and a key cap sits on
+// its label's line.
+for (const lang of LANGS) {
+  test(`[05 v1.0.50 QD-12, F50 R3-28] every bill action button is whole inside its row, en + ur, 1456 and 1920 px (${lang})`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk', 'the cashier kiosk desk');
+    const run = t1Run('bag', info, lang);
+    const cash = await screen(browser, info.project.use.viewport!);
+    try {
+      const page = cash.page;
+      await rushOff(page);
+      await signInOn(page, deviceFor(info), lang, 'Owner');
+      await shiftOpen(page, lang);
+      await payLater(page, lang, run.items.main.name);
+      await page.evaluate(() => (window.location.hash = '#/bills'));
+      await expect(page.locator('.dk-list .dk-row').first()).toBeVisible({ timeout: 15_000 });
+      await page.locator('.dk-list .dk-row').first().click();
+      await expect(page.locator('.dk-acts .tk-btn')).toHaveCount(4, { timeout: 15_000 });
+
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        const at = `${size.width} px ${lang}`;
+        const row = (await page.locator('.dk-acts').boundingBox())!;
+        const col = (await page.locator('.dk-body > .dk-bill').boundingBox())!;
+        expect(row.x, `${at} row inside the bill column`).toBeGreaterThanOrEqual(col.x - 1);
+        expect(row.x + row.width, `${at} row inside the bill column`).toBeLessThanOrEqual(col.x + col.width + 1);
+        const btns = page.locator('.dk-acts .tk-btn');
+        for (let i = 0; i < 4; i++) {
+          const b = btns.nth(i);
+          const box = (await b.boundingBox())!;
+          const name = (await b.textContent()) ?? `#${i}`;
+          expect(box.x, `${at} "${name}" left edge`).toBeGreaterThanOrEqual(row.x - 1);
+          expect(box.x + box.width, `${at} "${name}" right edge`).toBeLessThanOrEqual(row.x + row.width + 1);
+          // nothing inside it is cut: its content fits its box, every child inside it
+          const cut = await b.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            if (el.scrollWidth > el.clientWidth + 1) return 'scroll';
+            for (const c of el.children) {
+              const k = c.getBoundingClientRect();
+              if (k.width === 0) continue;
+              if (k.left < r.left - 1 || k.right > r.right + 1 || k.top < r.top - 1 || k.bottom > r.bottom + 1) return c.className || c.tagName;
+            }
+            return null;
+          });
+          expect(cut, `${at} "${name}" cut`).toBeNull();
+        }
+        // the Split key cap sits on its label's line (its middle within the label's line box)
+        const split = btns.first();
+        const kbd = (await split.locator('.tk-kbd').boundingBox())!;
+        const label = await split.evaluate((el) => {
+          const range = document.createRange();
+          const text = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== '');
+          if (text === undefined) return null;
+          range.selectNode(text);
+          const r = range.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom };
+        });
+        expect(label, `${at} Split label`).not.toBeNull();
+        const mid = kbd.y + kbd.height / 2;
+        expect(mid, `${at} S key on the label's line`).toBeGreaterThanOrEqual(label!.top - 2);
+        expect(mid, `${at} S key on the label's line`).toBeLessThanOrEqual(label!.bottom + 2);
+      }
+    } finally {
+      await closeAll(info, lang, cash);
+    }
+  });
+}

@@ -10,3 +10,11 @@
 /* QD-6 (R3-Q1 (5)): a machine busy with another bill — its line under the name */
 .dk-machines button small[data-busy] { display: block; font-size: 14px; font-weight: 700; color: var(--warn-ink); }
 .dk-machines button { flex-direction: column; }
+
+/* F50 / R3-28 (regression of R2-29): at 1456 px the four bill actions (Split S · Discount · Check bill · More) are wider
+   than four equal grid tracks — "More" ran out of the row (en: past its end; ur: past its start). They now share the
+   row by their own widths and wrap to a second row when the bill column is too narrow; a label is never cut. The key
+   cap sits on its label's line (align-items center on one line, no wrap inside a button). */
+.dk-bill .dk-acts { display: flex; flex-wrap: wrap; }
+.dk-bill .dk-acts .tk-btn { flex: 1 1 auto; min-width: 0; padding: 0 10px; white-space: nowrap; align-items: center; }
+.dk-bill .dk-acts .tk-btn .tk-kbd { align-self: center; }
