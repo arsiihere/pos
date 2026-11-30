@@ -291,6 +291,26 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     expect($('.ph-card .ph-amt')!.textContent).toBe('Rs 2,000');
   });
 
+  it('[05 v1.0.48 QB-11, R2-30] the phone card names T12 once: the chip is the kind ("Remove service charge"), the heading the request ("Remove service charge · T12")', async () => {
+    const sc = { table_code: 'T12', point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
+    const r = phoneRequestOf(
+      view({
+        kind: 'remove_service_charge',
+        lock: { ...sc, kind_label_key: 'alert.remove_service_charge.lock' },
+        card: { ...sc, kind_label_key: 'alert.remove_service_charge.card', details: { amount: 50_500, reason: 'customer_request', identifier: 'T12' } },
+      } as Partial<RequestView>),
+    );
+    const fx = createPhoneFake({ requests: [r, { ...r, alert_id: 'A2' }] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    const card = $('.ph-card')!;
+    expect(card.querySelector('.tk-chip')!.textContent).toBe('Remove service charge');
+    expect(card.querySelector('h2')!.textContent).toBe('Remove service charge · T12');
+    expect(card.textContent!.match(/T12/g)).toHaveLength(1);
+    const mini = $('.dk-u4-mini')!;
+    expect(mini.textContent!.match(/T12/g)).toHaveLength(1);
+  });
+
   it('[05 v1.0.47 QA-14 / QA-28, F44] the return card names the item coming back ("1 × Soft drink")', async () => {
     const ret = { table_code: '13', point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
     const r = phoneRequestOf(

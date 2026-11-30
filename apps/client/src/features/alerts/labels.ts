@@ -136,8 +136,13 @@ export function titleText(a: Labelled): string {
   const template = isKey(key)
     ? t(key)
     : t(a.family === 'urgent' || (a.answers?.length ?? 0) > 0 ? 'alerts.unknown.request' : 'alerts.unknown.alert');
+  // ⚠️ 05 v1.0.48 QB-11 (R2-30): the card's table chip already names a seating bill — its identifier (the hub sends the
+  // table code, 05 DG-14) is not repeated in the title ("T12 · Remove service charge · T12")
+  const values = params(display);
+  const chip = tableLabel(display.table_code);
+  if (chip !== null && (values['identifier'] === chip || values['identifier'] === display.table_code)) values['identifier'] = null;
   const kept = template.split(' · ').filter((part) => !/\{(table|requester|point)\}/.test(part));
-  return fillLine(kept.length > 0 ? kept.join(' · ') : template, params(display));
+  return fillLine(kept.length > 0 ? kept.join(' · ') : template, values);
 }
 
 /** F01 lock line: never an amount, item or reason. */

@@ -83,7 +83,7 @@ function CardHead({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string
           {dt('trail.k.discount')}
         </Chip>
       ) : (
-        <Chip tone="brand">{r.title}</Chip>
+        <Chip tone="brand">{r.chip ?? r.title}</Chip>
       )}
       <span className="muted dk-u4-end">
         <Tm>{clock(r.raised_at)}</Tm>
@@ -184,7 +184,7 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
 function MiniCard({ r, onOpen }: { r: PhoneRequest; onOpen: () => void }) {
   return (
     <button type="button" className="ph-card dk-u4-mini" onClick={onOpen}>
-      {isVariance(r) ? <Chip tone="danger">{dt('shift.diff')}</Chip> : isDiscount(r) ? <Chip tone="brand" icon="percent">{dt('trail.k.discount')}</Chip> : <Chip tone="brand">{r.title}</Chip>}
+      {isVariance(r) ? <Chip tone="danger">{dt('shift.diff')}</Chip> : isDiscount(r) ? <Chip tone="brand" icon="percent">{dt('trail.k.discount')}</Chip> : <Chip tone="brand">{r.chip ?? r.title}</Chip>}
       <b>
         {isVariance(r) ? (
           <DtText k="appr.variance" v={{ n: <Rs m={Math.abs(r.amount_minor ?? 0)} /> }} />
