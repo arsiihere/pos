@@ -4812,6 +4812,8 @@ export const en = {
   'errors.BILL_CODE_NOT_FOUND': 'No bill for this code — scan again or search',
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): the new error code needs its text (the error coverage test)
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'This reference was already used today — check it',
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the new error code needs its text (the error coverage test)
+  'errors.CARD_ON_MACHINE': 'This bill is on another counter\'s card machine',
   'billing.precheck.void_pending': 'Void waiting for approval',
   'billing.precheck.weight_pending': 'Weight needed',
   'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',

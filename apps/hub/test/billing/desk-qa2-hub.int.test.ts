@@ -1,0 +1,179 @@
+// 05 v1.0.48 (lead 2026-11-30 DESK QA round 2, docs/reviews/05-desk-qa2.md): the hub rows of QB-1 – QB-10 and the hub
+// minors, each replaying the QA steps. The PK built-in document of desk-qa1-payments (cash 16 %, card / Easypaisa /
+// JazzCash 5 %); four karahis = 4,800.00 net, 5,040.00 by a digital mode, 5,568.00 cash. Two counters: Counter 1 (the
+// Cashier's drawer) and Counter 2 (the Manager's drawer). Real commands over HTTP through the hub's writer and folds.
+import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { hubBilling } from '../../src/billing/defaults';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { statementCounter } from '../helpers/statement-counter';
+import type { TestHub } from '../helpers/test-hub';
+import { openDay, voidsMenu } from '../voids/fixtures';
+import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
+
+let hub: TestHub;
+
+afterEach(async () => {
+  swapBranchConfig(null);
+  await hub?.close();
+  hub = undefined as unknown as TestHub;
+});
+
+function billingDoc(): SnapshotBilling {
+  const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
+  const cash = pk.settings.payment_modes[0]!;
+  const digital = { payment_class: 'digital' as const, reference_required: true, is_active: true, authority_codes: [], qr_image: null, tax_rate_bp: 500 };
+  return {
+    ...pk.settings,
+    payment_modes: [
+      { ...cash, qr_image: null, tax_rate_bp: 1_600 },
+      { ...digital, mode_id: 'card', name: 'Card', kind: 'card', sort_order: 1 },
+      { ...digital, mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr', wallet: 'easypaisa', sort_order: 3 },
+      { ...digital, mode_id: 'jc', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 2 },
+    ],
+    card_machines: [
+      { machine_id: 'm1', name: 'Counter 1 machine', is_active: true },
+      { machine_id: 'm2', name: 'Counter 2 machine', is_active: true },
+    ],
+    jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest', rounding_applies_to: 'all', buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
+    tax_profiles: [
+      {
+        tax_class_id: 'tc-food',
+        taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: [...rateBpRates(1_600).filter((x) => x.payment_class === 'cash'), ...rateBpRates(500).filter((x) => x.payment_class === 'digital')] }],
+      },
+    ],
+  } as unknown as SnapshotBilling;
+}
+
+function menu(billing: SnapshotBilling): BranchConfig {
+  const m = voidsMenu();
+  return {
+    ...m,
+    tax_enabled: true,
+    tax_classes: [{ tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
+    items: m.items.map((i) => (i.item_id === FX.piece || i.item_id === FX.naan ? { ...i, tax_class_id: 'tc-food' } : i)),
+    billing,
+  };
+}
+
+let c1: Who;
+let c2: Who;
+let mgrPhone: Who;
+
+/** Counter 1: the Cashier's drawer; Counter 2: the Manager's drawer; the Manager's phone (no shift) for answers. */
+async function start(): Promise<void> {
+  hub = await startBilling({ open: false });
+  openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+  c1 = signInOn(hub, STAFF.cashier, drawerDevice(hub, 'Counter 1'));
+  ok(await post(hub, c1, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+  c2 = signInOn(hub, STAFF.manager, drawerDevice(hub, 'Counter 2'));
+  ok(await post(hub, c2, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+  mgrPhone = signIn(hub, STAFF.manager);
+}
+
+const ok = (r: Reply): Reply => {
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  return r;
+};
+
+async function read<T>(who: Who, url: string): Promise<T> {
+  const res = await hub.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+  expect(res.statusCode, res.body).toBe(200);
+  return (res.json() as { data: T }).data;
+}
+
+let seatNo = 0;
+/** Four karahis on a table: 5,040.00 by a digital mode, 5,568.00 cash. */
+function fourKarahi(table_id: string): { seating_id: string } {
+  seatNo += 1;
+  const seating_id = `SEAT_QA2_${seatNo}`;
+  openSeating(hub, { table_id, seating_id });
+  appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: `KQ2_${seatNo}`, item_id: FX.piece, quantity: 4 }] });
+  return { seating_id };
+}
+
+const DIGITAL_TOTAL = 504_000;
+const CASH_TOTAL = 556_800;
+const pay = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'add-payment', 'AddPayment', { split_no: 1, direction: 'in', ...payload });
+const db = () => hub.deps.db;
+const lastSeq = () => db().prepare('SELECT MAX(seq) FROM events').pluck().get() as number;
+const startCard = (who: Who, bill_ref: Record<string, unknown>, machine: string) => post(hub, who, 'start-card-payment', 'StartCardPayment', { bill_ref, card_machine_id: machine });
+
+type CardTag = { device_id: string; device_name: string | null; by_staff_name: string | null; since: number } | null;
+type OpenRow = { bill_id: string | null; seating_id: string | null; card_on_machine: CardTag; asked_at: number | null; due_minor: number };
+
+// ================================================================================================= QB-1 / R2-Q1
+
+describe('[05 v1.0.48 QB-1, R2-1, R2-3, R2-12] one bill, one card machine, hub-enforced', () => {
+  it('[05 v1.0.48 QB-1, R2-1] "card on Counter 2 → cash on Counter 1 refused": T7 card started on Counter 2 → Counter 1 cash AddPayment 409 CARD_ON_MACHINE { device_name, since }, nothing written; the card payment on Counter 2 passes and clears it', async () => {
+    await start();
+    const t7 = fourKarahi(VX.tables.T4);
+    const started = ok(await startCard(c2, { seating_id: t7.seating_id }, 'm2'));
+    const bill_id = started.result!['bill_id'] as string;
+    const since = hub.clock.branchNow();
+    const seq = lastSeq();
+    const cash = await pay(c1, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL });
+    expect(cash.status).toBe(409);
+    expect(cash.error).toEqual({ code: 'CARD_ON_MACHINE', details: { device_name: 'Counter 2', since } });
+    // a wallet on Counter 1 too, and a card on Counter 1's own machine
+    expect((await pay(c1, { bill_ref: { bill_id }, mode_id: 'ep', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'TX1' })).error?.code).toBe('CARD_ON_MACHINE');
+    expect((await pay(c1, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'ABC123', card_machine_id: 'm1' })).error?.code).toBe('CARD_ON_MACHINE');
+    // CloseSplit from Counter 1 is refused the same way
+    expect((await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL })).error?.code).toBe('CARD_ON_MACHINE');
+    expect(lastSeq()).toBe(seq);
+    // Counter 2's card payment completes it; then Counter 2 closes
+    ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'ABC123', card_machine_id: 'm2' }));
+    ok(await post(hub, c2, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
+  });
+
+  it('[05 v1.0.48 QB-1, R2-1] T2 the other way round: card on Counter 1 → cash on Counter 2 refused naming Counter 1; Counter 1 itself may still take it in cash (and that clears the marker)', async () => {
+    await start();
+    const t2 = fourKarahi(VX.tables.T5);
+    const bill_id = ok(await startCard(c1, { seating_id: t2.seating_id }, 'm1')).result!['bill_id'] as string;
+    const refused = await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL });
+    expect(refused.error).toMatchObject({ code: 'CARD_ON_MACHINE', details: { device_name: 'Counter 1' } });
+    ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: 100_000, expected_due_minor: CASH_TOTAL }));
+    // the cash payment on the marker's split cleared it: Counter 2 may now take the rest
+    const due = (await read<{ bills: OpenRow[] }>(c2, '/queries/open-bills')).bills.find((b) => b.bill_id === bill_id)!;
+    expect(due.card_on_machine).toBeNull();
+    ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL - 100_000, expected_due_minor: CASH_TOTAL - 100_000 }));
+  });
+
+  it('[05 v1.0.48 QB-1, R2-12] "the tag survives a reload on the other counter": open-bills rows carry card_on_machine { device_id, device_name, by_staff_name, since } | null; still 3 statements', async () => {
+    await start();
+    const t7 = fourKarahi(VX.tables.T4);
+    const t2 = fourKarahi(VX.tables.T5);
+    const started = ok(await startCard(c2, { seating_id: t7.seating_id }, 'm2'));
+    const bill_id = started.result!['bill_id'] as string;
+    const counter = statementCounter(hub.deps.readDb);
+    const rows = (await read<{ bills: OpenRow[] }>(c1, '/queries/open-bills')).bills;
+    expect(counter.count).toBe(3);
+    expect(rows.find((b) => b.bill_id === bill_id)!.card_on_machine).toEqual({ device_id: c2.deviceId, device_name: 'Counter 2', by_staff_name: 'Manager', since: hub.clock.branchNow() });
+    expect(rows.find((b) => b.seating_id === t2.seating_id)!.card_on_machine).toBeNull();
+  });
+
+  it('[05 v1.0.48 QB-1, R2-3] "the machine frees on close / cancel / manager release": a closed bill never carries the lock again (even reopened); the Cashier cannot cancel another device’s card; a close-shift-for-others holder releases it from any device', async () => {
+    await start();
+    const t7 = fourKarahi(VX.tables.T4);
+    const bill_id = ok(await startCard(c1, { seating_id: t7.seating_id }, 'm1')).result!['bill_id'] as string;
+    // the Cashier on another device (their phone) holds no close-shift-for-others: refused, naming the holding device
+    const cashierPhone = signIn(hub, STAFF.cashier);
+    const notMine = await post(hub, cashierPhone, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } });
+    expect(notMine.error).toMatchObject({ code: 'CARD_ON_MACHINE', details: { device_name: 'Counter 1' } });
+    // the manager releases it from their phone (a stuck machine)
+    expect(ok(await post(hub, mgrPhone, 'cancel-card-payment', 'CancelCardPayment', { bill_ref: { bill_id } })).result).toEqual({ bill_id, changed: true });
+    ok(await pay(c2, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+
+    // the lock ends at close and never comes back on a reopen
+    const t2 = fourKarahi(VX.tables.T5);
+    const b2 = ok(await startCard(c1, { seating_id: t2.seating_id }, 'm1')).result!['bill_id'] as string;
+    ok(await pay(c1, { bill_ref: { bill_id: b2 }, mode_id: 'ep', amount_minor: DIGITAL_TOTAL, expected_due_minor: DIGITAL_TOTAL, reference: 'TX55' }));
+    ok(await startCard(c1, { bill_id: b2 }, 'm1')); // a start on a paid split (the QA1 test's path), then the close
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: b2 }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
+    const payment_id = db().prepare(`SELECT payment_id FROM bill_payments WHERE bill_id = ? AND mode_id = 'ep'`).pluck().get(b2) as string;
+    ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
+    const reopened = (await read<{ bills: OpenRow[] }>(c2, '/queries/open-bills')).bills.find((b) => b.bill_id === b2)!;
+    expect(reopened.card_on_machine).toBeNull();
+    ok(await pay(c2, { bill_ref: { bill_id: b2 }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+  });
+});

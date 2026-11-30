@@ -32,6 +32,16 @@ export interface OpenBillRow {
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
   block_reasons: DeskPrecheckReason[];
+  /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the bill's card on a card machine (any counter's), null = none; absent = an older hub */
+  card_on_machine?: OpenBillCardTag | null;
+}
+
+/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the open-bills row's card-machine tag (the bill view's marker, fewer fields). */
+export interface OpenBillCardTag {
+  device_id: string;
+  device_name: string | null;
+  by_staff_name: string | null;
+  since: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */

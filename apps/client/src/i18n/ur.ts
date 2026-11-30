@@ -2366,6 +2366,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8): draft, see docs/plans/05-urdu-todo.md
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں',
+  'errors.CARD_ON_MACHINE': 'یہ بل دوسرے کاؤنٹر کی کارڈ مشین پر ہے',
   'billing.precheck.void_pending': 'ووئڈ منظوری کا انتظار',
   'billing.precheck.weight_pending': 'وزن درکار',
   'billing.precheck.tax_unresolved': 'ٹیکس مقرر نہیں — مالک سے پوچھیں',

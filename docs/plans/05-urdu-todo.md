@@ -238,6 +238,7 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | Key | English | Urdu (draft) |
 |---|---|---|
 | `errors.PAYMENT_REFERENCE_DUPLICATE` | This reference was already used today — check it | یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں |
+| `errors.CARD_ON_MACHINE` | This bill is on another counter's card machine | یہ بل دوسرے کاؤنٹر کی کارڈ مشین پر ہے |
 | `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
 
 ## DESK QA round 1 — the cash desk (05 v1.0.47 QA-20 – QA-29, lane-05/qa1-client-desk)

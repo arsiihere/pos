@@ -83,7 +83,7 @@ import {
   computePayment,
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 
@@ -234,7 +234,7 @@ function closeSplitCommand(log: Log) {
       const staff_id = ctx.actor.staffId;
       if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
       const db = ctx.tx.db;
-      const { head, events: opening, created } = ensureBill(ctx, p.bill_ref); // 1
+      const { head, events: opening, created, card } = ensureBill(ctx, p.bill_ref); // 1
       // rule 1: the bill open / partly paid, the split open
       // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
       if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
@@ -246,6 +246,8 @@ function closeSplitCommand(log: Log) {
       const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
       const split = splits.find((s) => s.split_no === p.split_no);
       if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
+      // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the bill's card on another device's machine refuses the close (0 statements)
+      requireCardFree(ctx, card);
 
       const { billing, rules: atDay } = billingAt(config, head.business_date);
       const rule = ruleInForce(billing, head.business_date);
