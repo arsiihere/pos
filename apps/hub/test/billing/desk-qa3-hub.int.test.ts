@@ -6,7 +6,7 @@ import { BillRouteSet, type BranchConfig, PrinterSaved, rateBpRates, type Snapsh
 import { afterEach, describe, expect, it } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
 import { hubBilling } from '../../src/billing/defaults';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, toStage, voidsMenu } from '../voids/fixtures';
 import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
@@ -263,5 +263,23 @@ describe('[05 v1.0.50 QD-12, R2-17] the average bill recomputes after returns', 
     const credit = asked.result!['credit_minor'] as number;
     expect(x.credits.value_minor).toBe(credit);
     expect(x.bills).toEqual({ count: 2, average_minor: Math.round((2 * CASH_TOTAL - credit) / 2) });
+  });
+});
+
+// ================================================================================================= QD-13 R3-25
+
+describe('[05 v1.0.50 QD-13, R3-25] Closed days name who closed the day', () => {
+  it('[05 v1.0.50 QD-13, R3-25] "Closed by —" after the manager closed the day: the z-reports row carries closed_by_name', async () => {
+    await start();
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+    for (const who of [c1, c2]) {
+      const shift_id = db().prepare(`SELECT shift_id FROM shifts WHERE staff_id = ? AND state = 'open'`).pluck().get(who.staffId) as string;
+      ok(await post(hub, who, 'count-shift', 'CountShift', { shift_id, counted_minor: 0 }));
+    }
+    for (const machine_id of ['m1', 'm2']) ok(await post(hub, mgrPhone, 'record-card-settlement', 'RecordCardSettlement', { machine_id, machine_total_minor: 0 }));
+    expect(ok(await post(hub, mgrPhone, 'close-business-day', 'CloseBusinessDay', {})).events.map((e) => e.event_type)).toContain('BusinessDayClosed');
+    const z = await read<{ reports: Array<{ z_no: number; closed_by_name: string | null }> }>(mgrPhone, '/queries/z-reports?limit=5');
+    expect(z.reports[0]).toMatchObject({ z_no: 1, closed_by_name: 'Manager' });
   });
 });

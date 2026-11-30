@@ -596,6 +596,8 @@ export interface ZReportView {
   staff_names: Record<string, string>;
   /** 05 v1.0.32 §6.26 (R-93): null = no Z print job was written (not printed) */
   print: ZPrintView | null;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day; null = unknown; absent (an older hub) = not known */
+  closed_by_name?: string | null;
 }
 
 /** §6.27 `GET /queries/fiscal-status` (never a token, never a buyer) */
