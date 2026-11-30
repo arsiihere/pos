@@ -2,7 +2,7 @@
 // regressions the hub owns, each replaying QA's steps (owner rule: every regression test failed before its fix). The
 // same set-up as desk-qa2-hub (the PK document: cash 16 %, card / Easypaisa / JazzCash 5 %; four karahis = 5,040.00 by a
 // digital mode, 5,568.00 cash; Counter 1 = the Cashier's drawer, Counter 2 = the Manager's drawer, the Manager's phone).
-import { type BranchConfig, rateBpRates, type SnapshotBilling } from '@pos/events';
+import { BillRouteSet, type BranchConfig, PrinterSaved, rateBpRates, type SnapshotBilling } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -98,6 +98,20 @@ const CASH_TOTAL = 556_800;
 const pay = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'add-payment', 'AddPayment', { split_no: 1, direction: 'in', ...payload });
 const db = () => hub.deps.db;
 
+/** 03c's printer and the P-1 default bill route, by their real events (desk-qa2-hub's helper). */
+function defaultPrinter(): void {
+  hub.clock.advance(1_000);
+  const at = hub.clock.branchNow();
+  const branch = hub.deps.config.provisioned!.branch_id;
+  const env = { stream_type: 'hub' as const, stream_id: branch, occurred_at: at, actor_id: STAFF.manager, device_id: 'D_FIXTURE' };
+  hub.deps.writer.run((tx) =>
+    tx.append([
+      { ...env, event_type: PrinterSaved.eventType, schema_version: PrinterSaved.version, payload: PrinterSaved.payload.parse({ printer_id: 'P_BILL', name: 'Bill printer', connection: 'lan', address: '192.168.1.40:9100', paper_width_mm: 80, archived: false }) },
+      { ...env, event_type: BillRouteSet.eventType, schema_version: BillRouteSet.version, payload: BillRouteSet.payload.parse({ scope: 'default', ref_id: '', printer_id: 'P_BILL' }) },
+    ]),
+  );
+}
+
 // ================================================================================================= QD-12 regressions
 
 type Entry = { action: string; device_id: string; device_name: string | null; actor_staff_id: string | null; approver_staff_id: string | null; reason: string | null; amount_minor: number | null; bill_identifier: string | null; detail_json: string; subject_type: string };
@@ -151,5 +165,34 @@ describe('[05 v1.0.50 QD-4, R3-4] the petty limit counts the shift total of cash
       { kind: 'out', amount: 500_000, who: STAFF.cashier, device: 'Counter 1' },
       { kind: 'out', amount: 500_000, who: STAFF.cashier, device: 'Counter 1' }, // the approved one: asked on Counter 1
     ]);
+  });
+});
+
+// ================================================================================================= QD-7 / R3-7
+
+describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refund', () => {
+  it('[05 v1.0.50 QD-7, R3-7] "record the give-back for Family 2 → print the credit note": the bill view return and the refund result carry credit_invoice_id; PrintBillDocument credit_note with it → printed, one credit_note job (the printed ref CN-… is not an id: 404, what the desk sent)', async () => {
+    await start();
+    defaultPrinter();
+    const t = fourKarahi(VX.tables.T4);
+    const line = `KQ3_${seatNo}`;
+    const paid = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
+    const bill_id = paid.result!['bill_id'] as string;
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
+    const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
+    const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id, lines: [{ order_item_id: line, units: 1 }], reason_code: 'cold' }));
+    ok(await answer(hub, mgrPhone, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    const return_id = asked.result!['return_id'] as string;
+    const refunded = ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id }));
+    type Ret = { return_id: string; credit_invoice_ref: string; credit_invoice_id: string };
+    const ret = (await read<{ returns: Ret[] }>(c1, `/queries/bill?bill_id=${bill_id}`)).returns.find((r) => r.return_id === return_id)!;
+    const credit = db().prepare(`SELECT invoice_id, invoice_ref FROM invoices WHERE bill_id = ? AND series = 'credit'`).get(bill_id) as { invoice_id: string; invoice_ref: string };
+    expect(ret).toMatchObject({ credit_invoice_id: credit.invoice_id, credit_invoice_ref: credit.invoice_ref });
+    expect(refunded.result!['credit_invoice_id']).toBe(credit.invoice_id);
+    // the desk sent the printed ref: not an invoice id
+    expect((await post(hub, c1, 'print-bill-document', 'PrintBillDocument', { doc: 'credit_note', ref_id: ret.credit_invoice_ref })).status).toBe(404);
+    const printed = ok(await post(hub, c1, 'print-bill-document', 'PrintBillDocument', { doc: 'credit_note', ref_id: ret.credit_invoice_id }));
+    expect(printed.result).toMatchObject({ printed: true, job_id: expect.any(String) });
+    expect(db().prepare(`SELECT doc_kind FROM bill_print_jobs WHERE job_id = ?`).pluck().get(printed.result!['job_id'])).toBe('credit'); // §6.22 DOC_KIND: credit_note → 'credit'
   });
 });

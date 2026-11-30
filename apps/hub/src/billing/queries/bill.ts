@@ -169,6 +169,9 @@ export interface BillView {
 export interface BillViewReturn {
   return_id: string;
   credit_invoice_ref: string;
+  /** ⚠️ 05 v1.0.50 QD-7 (R3-7): the credit note's invoice id — what PrintBillDocument `{ doc: 'credit_note', ref_id }`
+   *  takes (§6.22); `credit_invoice_ref` is its printed number, not an id. Additive. */
+  credit_invoice_id: string;
   credit_minor: number;
   refunds: Array<{ mode_id: string; amount_minor: number }>;
   refunded: boolean;
@@ -186,7 +189,7 @@ export interface BillViewReturn {
 // ⚠️ 05 v1.0.41 DB-12: a closed bill's returns with their credit's ref. 1 statement. (The returned units per line come
 // with SPLITS_OF_BILL's `returned_json`, DB-25.)
 const RETURNS_OF_BILL = `
-SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
+SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_invoice_id, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
   r.reason_code, r.approver_staff_id,
   (SELECT d.device_name FROM events e JOIN devices d ON d.device_id = json_extract(e.payload, '$.device_id')
     WHERE e.stream_type = 'bill' AND e.stream_id = r.bill_id AND e.event_type = 'RequestAnswered'
@@ -199,6 +202,7 @@ ORDER BY r.returned_at, r.return_id`;
 interface ReturnRow {
   return_id: string;
   credit_invoice_ref: string;
+  credit_invoice_id: string;
   credit_minor: number;
   refunds_json: string;
   refunded_at: number | null;
@@ -752,6 +756,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const returns: BillViewReturn[] = returnRows.map((r) => ({
     return_id: r.return_id,
     credit_invoice_ref: r.credit_invoice_ref,
+    credit_invoice_id: r.credit_invoice_id, // ⚠️ 05 v1.0.50 QD-7
     credit_minor: r.credit_minor,
     refunds: JSON.parse(r.refunds_json) as BillViewReturn['refunds'],
     refunded: r.refunded_at !== null,
