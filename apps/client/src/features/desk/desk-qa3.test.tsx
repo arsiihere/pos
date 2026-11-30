@@ -454,3 +454,87 @@ describe('[05 v1.0.50 R3-Q4, MUST RUN 6] Cash to safe is always reachable from t
     void data;
   });
 });
+
+describe('[05 v1.0.50 QD-12 R2-20, QD-13 R3-27] the first service-charge removal carries the picked reason; the toast’s Remove starts it', () => {
+  const svcSent = (data: Fake) => sentOf(data, 'SetServiceCharge');
+  /** Family 2 (QA): service charge on, the check bill printed */
+  async function scOnPrinted() {
+    const r = await counter1();
+    await open('T7');
+    m.click(m.button('Add service charge', $('.dk-tot')!));
+    await flush(8);
+    m.click(m.button('Check bill', $('.dk-acts')!));
+    await flush(8);
+    return r;
+  }
+  const pickAndRemove = async () => {
+    expect($('[data-svc-reason]')).not.toBeNull();
+    m.click(m.button('Customer asked', $('[data-svc-reason]')!));
+    await flush(4);
+    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
+    await flush(8);
+  };
+
+  it('the totals row’s Remove → the reason sheet → "Customer asked" → the FIRST SetServiceCharge off carries customer_request', async () => {
+    const { data } = await scOnPrinted();
+    m.click(m.button('Remove', $('.dk-tot .dk-svc')!));
+    await flush(6);
+    await pickAndRemove();
+    const offs = svcSent(data).filter((x) => x['on'] === false);
+    expect(offs).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, on: false, reason_code: 'customer_request' }]);
+  });
+
+  it('the "Service charge added" toast’s Remove starts the removal (the reason sheet), it does not just close', async () => {
+    const { data } = await counter1();
+    await open('T7');
+    m.click(m.button('Add service charge', $('.dk-tot')!));
+    await flush(8);
+    const toast = $('.dk-x-toast')!;
+    m.click(m.button('Remove', toast));
+    await flush(6);
+    await pickAndRemove();
+    const offs = svcSent(data).filter((x) => x['on'] === false);
+    expect(offs).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, on: false, reason_code: 'customer_request' }]);
+  });
+});
+
+describe('[05 v1.0.50 QD-12 R2-20] the check bill printed on another device (the tablet) after the desk read the bill', () => {
+  it('T3: service charge on; the tablet prints the check bill (no frame reached the desk); Remove → the reason sheet, never a reasonless removal', async () => {
+    const { data } = await counter1();
+    await open('T3');
+    m.click(m.button('Add service charge', $('.dk-tot')!));
+    await flush(8);
+    // the waiter's tablet asks for the bill: the hub prints the check bill (RequestBill auto-print)
+    data.internals().find({ seating_id: 'seat-T3' })!.asked_at = NOW + MIN;
+    m.click(m.button('Remove', $('.dk-tot .dk-svc')!));
+    await flush(8);
+    expect(sentOf(data, 'SetServiceCharge').filter((x) => x['on'] === false)).toEqual([]);
+    expect($('[data-svc-reason]')).not.toBeNull();
+    m.click(m.button('Customer asked', $('[data-svc-reason]')!));
+    await flush(4);
+    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
+    await flush(8);
+    expect(sentOf(data, 'SetServiceCharge').filter((x) => x['on'] === false)).toEqual([{ bill_ref: { bill_id: 'bill-seat-T3' }, on: false, reason_code: 'customer_request' }]);
+  });
+});
+
+describe('[05 v1.0.50 QD-13, R3-17] "token 7" finds Token 7', () => {
+  it('typing "token 50" in the search finds Token 50 (as "50" does); "table 7" finds T7', async () => {
+    await counter1();
+    const box = $('input[data-q]') as HTMLInputElement;
+    const typeIn = async (text: string) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      act(() => {
+        set.call(box, text);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await flush(4);
+    };
+    await typeIn('token 50');
+    expect($$('.dk-list .dk-row .dk-id').map((x) => x.textContent)).toEqual(['50']);
+    await typeIn('Token 50');
+    expect($$('.dk-list .dk-row .dk-id').map((x) => x.textContent)).toEqual(['50']);
+    await typeIn('table 7');
+    expect($$('.dk-list .dk-row .dk-id').map((x) => x.textContent)).toEqual(['T7']);
+  });
+});

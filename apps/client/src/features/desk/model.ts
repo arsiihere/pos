@@ -62,8 +62,13 @@ const digits = (s: string) => s.replace(/\D/g, '');
 /** DU-3: the search over the rail rows — identifier / place (contains, frame DeskSearch: "7" finds T7, LEA 4471, 57; case- and space-insensitive), else ≥ 4 digits
  *  matching no identifier look at `phone_last4` (last 4, 03xx…, +92… all end in the same 4). */
 export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow[]; phone: string | null } {
-  const query = q.trim().toLowerCase().replace(/\s+/g, '');
+  // ⚠️ 05 v1.0.50 QD-13 (R3-17): the words people type before a number — "token 7" is Token 7, "table 7" is T7
+  const said = q.trim().toLowerCase().replace(/\s+/g, ' ');
+  const word = /^(token|tok|ٹوکن)\s*(\d+)$/.exec(said) ?? null;
+  const table = /^(table|ٹیبل|میز)\s*(\d+)$/.exec(said) ?? null;
+  const query = word !== null ? word[2]! : table !== null ? `t${table[2]!}` : said.replace(/\s+/g, '');
   if (query === '') return { hits: [...rows], phone: null };
+  if (word !== null) return { hits: rows.filter((r) => r.order_type !== 'dine_in' && r.order_type !== 'parking' && r.identifier === query), phone: null };
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const byId = rows.filter((r) => {
     const id = norm(r.identifier);
