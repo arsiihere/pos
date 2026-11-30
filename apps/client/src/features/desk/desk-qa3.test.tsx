@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
@@ -11,7 +11,6 @@ import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 
 const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
 const PKT = 5 * 3_600_000;
-const MIN = 60_000;
 
 let m: Mounted;
 let clock = NOW;
@@ -40,8 +39,6 @@ const open = async (id: string) => {
   await flush(8);
   clock += 700; // past the 600 ms key lock
 };
-type Fake = ReturnType<typeof createFixtureDesk>;
-const sentOf = (data: Fake, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload as Record<string, unknown>);
 
 async function counter1(fx: FixtureOptions = {}, over: Partial<DeskScreenProps> = {}) {
   const data = createFixtureDesk({ now: NOW, ...fx });
@@ -125,11 +122,17 @@ async function openPaidRow(i = 0) {
 }
 
 describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refund', () => {
-  it('record the give-back of an approved return → PrintBillDocument credit_note with the credit’s invoice id → printed (never the AC1-C… ref → 404)', async () => {
+  it('record the give-back of an approved return (⚠️ S8: cash from this drawer, `{ return_id }` only) → PrintBillDocument credit_note with the credit’s invoice id → printed (never the AC1-C… ref → 404)', async () => {
     const { data } = await flowsDesk('returned');
+    const refunds: unknown[] = [];
+    const realRefund = data.recordReturnRefund.bind(data);
+    data.recordReturnRefund = async (p) => (refunds.push(p), realRefund(p));
+    // the flows fake does not log prints in `sent()`: the print's request and answer are read here
+    const prints: Array<{ doc: string; ref_id: string }> = [];
     const answers: Array<{ ok: boolean }> = [];
     const real = data.printBillDocument.bind(data);
     data.printBillDocument = async (p) => {
+      prints.push(p);
       const r = await real(p);
       answers.push({ ok: r.ok });
       return r;
@@ -137,7 +140,7 @@ describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refu
     await openPaidRow();
     await press('Enter');
     await flush(12);
-    const prints = data.sent().filter((x) => x.type === 'PrintBillDocument').map((x) => x.payload as { doc: string; ref_id: string });
+    expect(refunds).toEqual([{ return_id: 'ret-1' }]);
     expect(prints).toHaveLength(1);
     expect(prints[0]!.doc).toBe('credit_note');
     expect(prints[0]!.ref_id).toMatch(/^inv-credit-/);
