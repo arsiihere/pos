@@ -31,12 +31,7 @@ function billingDoc(): SnapshotBilling {
       { ...digital, mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr', wallet: 'easypaisa', sort_order: 3 },
       { ...digital, mode_id: 'jc', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 2 },
     ],
-    // a 5 % dine-in service charge the cashier adds with one tap (the branch default stays 'off')
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 500 },
-    card_machines: [
-      { machine_id: 'm1', name: 'Counter 1 machine', is_active: true },
-      { machine_id: 'm2', name: 'Counter 2 machine', is_active: true },
-    ],
+    service_charge_bp: 500, // ⚠️ 05 v1.0.50 S7: one rate (the setting off); S1: no card machines
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest', rounding_applies_to: 'all', buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [
       {
@@ -277,7 +272,8 @@ describe('[05 v1.0.50 QD-13, R3-25] Closed days name who closed the day', () => 
       const shift_id = db().prepare(`SELECT shift_id FROM shifts WHERE staff_id = ? AND state = 'open'`).pluck().get(who.staffId) as string;
       ok(await post(hub, who, 'count-shift', 'CountShift', { shift_id, counted_minor: 0 }));
     }
-    for (const machine_id of ['m1', 'm2']) ok(await post(hub, mgrPhone, 'record-card-settlement', 'RecordCardSettlement', { machine_id, machine_total_minor: 0 }));
+    // ⚠️ 05 v1.0.50 S1: the day-close card check is one typed total per card method
+    ok(await post(hub, mgrPhone, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 0 }));
     expect(ok(await post(hub, mgrPhone, 'close-business-day', 'CloseBusinessDay', {})).events.map((e) => e.event_type)).toContain('BusinessDayClosed');
     const z = await read<{ reports: Array<{ z_no: number; closed_by_name: string | null }> }>(mgrPhone, '/queries/z-reports?limit=5');
     expect(z.reports[0]).toMatchObject({ z_no: 1, closed_by_name: 'Manager' });

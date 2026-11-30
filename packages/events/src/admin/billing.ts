@@ -153,6 +153,21 @@ export const SERVICE_CHARGE_DEFAULT: ServiceChargeDefault = 'off';
 
 /** ⚠️ 05 v1.0.50 S1: absent `card_check_at_day_close` = on. */
 export const CARD_CHECK_AT_DAY_CLOSE_DEFAULT = true;
+/**
+ * ⚠️ 05 v1.0.50 S7 (owner 2026-11-30, final): ONE branch setting — `service_charge_on` and one rate `service_charge_bp`.
+ * ON → every bill opens with the charge at that rate; OFF → none; no per-order-type rule. R29: an old document (no
+ * `service_charge_on`, `service_charge_bp` per order type, `service_charge_default`) reads as on = 'on_dine_in', rate =
+ * the dine-in rate. 0 statements.
+ */
+export function serviceChargeSetting(doc: {
+  service_charge_on?: boolean | undefined;
+  service_charge_bp: number | Readonly<Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', number>>;
+  service_charge_default?: ServiceChargeDefault | undefined;
+}): { on: boolean; rate_bp: number } {
+  const rate_bp = typeof doc.service_charge_bp === 'number' ? doc.service_charge_bp : doc.service_charge_bp.dine_in;
+  const on = doc.service_charge_on ?? (doc.service_charge_default ?? SERVICE_CHARGE_DEFAULT) === 'on_dine_in';
+  return { on, rate_bp };
+}
 
 const documentShape = {
   jurisdiction_id: Id,
@@ -162,7 +177,11 @@ const documentShape = {
   rounding_method: z.enum(ROUNDING_METHODS).optional(),
   rounding_applies_to: z.enum(ROUNDING_APPLIES_TO).optional(),
   payment_modes: z.array(PaymentMode).superRefine(uniqueBy((m) => m.mode_id, 'mode_id')),
-  service_charge_bp: ByOrderType(ServiceChargeBp),
+  // ⚠️ 05 v1.0.50 S7: one rate (a number); an old document's per-order-type object stays readable (R29,
+  // serviceChargeSetting reads its dine-in rate)
+  service_charge_bp: z.union([ServiceChargeBp, ByOrderType(ServiceChargeBp)]),
+  // ⚠️ 05 v1.0.50 S7: the one branch switch (R29 additive; absent = read from `service_charge_default`)
+  service_charge_on: z.boolean().optional(),
   service_charge_tax_profile_id: Id.nullable(),
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (owner 2026-11-29 DESK-BUILD, R4): a new dine-in bill opens with the charge on
   // only when 'on_dine_in'; absent = 'off' (SERVICE_CHARGE_DEFAULT); R29 additive in the stored JSONB document
@@ -358,7 +377,8 @@ export function defaultBillingSettings(tenant: { currency_code: string; currency
         authority_codes: [],
       },
     ],
-    service_charge_bp: { dine_in: 0, takeaway: 0, parking: 0, delivery: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate
+    service_charge_on: false,
     service_charge_tax_profile_id: null,
     discount_reasons: [
       { code: 'regular_customer', label: 'Regular customer' },

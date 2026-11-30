@@ -11,8 +11,8 @@ import { plateOf } from '../Rail';
 
 // 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
 // on the QR (05 v1.0.41 DB-4 `GET /queries/to-verify`): time, bill, wallet, reference, amount, who took it, state;
-// Matched (`VerifyPayment { verified }`) or Not received (`{ flagged }`, which raises the reopen request — DB-28) on
-// the ones waiting. Unticked ones carry to tomorrow (never a day-close blocker). Offline: nothing sent (B12).
+// Matched (`VerifyPayment { verified }`) or Not received (`{ not_received, reason_code }`; ⚠️ 05 v1.0.50 S5: the hub
+// marks the payment — a shortage on the shift that took it — and never reopens the bill) on the ones waiting. Unticked ones carry to tomorrow (never a day-close blocker). Offline: nothing sent (B12).
 
 const WALLET_KEY: Record<NonNullable<ToVerifyRow['wallet']>, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
 const walletText = (r: ToVerifyRow) => (r.wallet === null ? r.mode_name : dt(WALLET_KEY[r.wallet]));

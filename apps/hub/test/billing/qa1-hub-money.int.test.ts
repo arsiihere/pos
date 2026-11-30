@@ -42,7 +42,7 @@ function billingDoc(): SnapshotBilling {
     ...pk.settings,
     // ⚠️ 05 v1.0.50 S1: two card METHODS (was: one card mode on two card machines M1 / M2)
     payment_modes: [{ ...cash, tax_rate_bp: 1_600 }, card, { ...card, mode_id: 'card_meezan', name: 'Card · Meezan', sort_order: 2 }],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: 'QA' },
     jurisdiction: {

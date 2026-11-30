@@ -4,9 +4,7 @@
 //   → 409 PAYMENT_NOT_VERIFIABLE { reason: 'removed' | 'not_to_verify' } (removed; not a static QR `in`) → the same
 //   outcome as the current one → `{ changed: false }` (nothing written) → `PaymentVerified` (a later answer replaces an
 //   earlier one: "flagged" can become "verified"). Statements ≤ 3: the payment with its answer (1), the note (1).
-//   ⚠️ DB-28 (round 2, G-23) "Not received": a `flagged` answer also raises the `reopen_bill` request for the payment's
-//   bill with reason `payment_not_received` (reopen-bill.ts notReceivedReopen: holders of `reopen-bill`, never the
-//   flagger; skipped when a reopen request for the bill is open or the bill cannot reopen) — + ≤ 5 and 01d's raise.
+//   ⚠️ 05 v1.0.50 S5: DB-28's reopen request on a `flagged` answer is removed (Not received never reopens a bill).
 // - ⚠️ 05 v1.0.50 S1: `RecordCardSettlement { mode_id, typed_total_minor, note? }` per card METHOD (was per machine:
 //   `{ machine_id, machine_total_minor }`; event `CardMethodSettlementRecorded`). Below, read "machine" as "card method".
 // - `RecordCardSettlement { machine_id, machine_total_minor, note? }` (DB-5; `close-shift-for-others` allowed; business
@@ -14,14 +12,13 @@
 //   ⚠️ DB-28: a non-zero difference with no note → 400 VALIDATION_FAILED { field: 'note' } (after the POS total) →
 //   `CardSettlementRecorded` with `pos_total` = Σ net card-kind payments of the day session on that machine (1
 //   statement); re-recording before the close replaces it. Statements ≤ 2: the total (1), the note (1).
-//   ⚠️ 05 v1.0.47 R-Q4 (QA-6; F27, F28, F33, F48): `outcome: 'not_received'` with `reason_code` (`not_in_account` |
-//   `wrong_amount` | `other`, required; `other` needs a note) does it all in this one transaction, past the same
-//   refusals: the bill, when the payment's split is closed (a CLOSED bill, or a closed split of a PARTLY_PAID one), is
-//   reopened directly by the verifier (reopen-bill.ts reopenNotReceived: a corrections reopen with its credit note, no
-//   request; its refusals refuse the answer), then `PaymentRemoved` v2 { reason_code: 'payment_not_received',
-//   not_received_reason } (its note in `bill_texts` under the payment_id, as every removal's): the bill is back in To
-//   pay with that amount due, the shift / To verify / X / Z drop it (the removed payment's folds), and the audit row is
-//   `payment_not_received`. No PaymentVerified, no request. Statements: the payment (1), the note (1), the reopen (5).
+//   ⚠️ 05 v1.0.50 S5 (owner 2026-11-30, DESK simplify; replaces 05 v1.0.47 R-Q4's reopen + removal): `outcome:
+//   'not_received'` with `reason_code` (`not_in_account` | `wrong_amount` | `other`, required; `other` needs a note),
+//   past the same refusals, is `PaymentVerified` v2 { outcome: 'not_received', reason_code, amount_minor }: the payment
+//   is marked (never removed), the bill stays as it is (a closed bill stays closed; Bills paid and the average keep
+//   it), and the amount is a shortage on the shift that took it (shift view `not_received_minor`, its count's expected
+//   and difference, the X / Z `not_received` line). One trail row `payment_not_received`. No reopen, no request.
+//   Statements: the payment (1), the note (1).
 // Notes go to the hub-only `bill_texts` under `note_id` (H3-5), never hashed (`hashOmit`).
 import { DomainError, VERIFY_OUTCOMES } from '@pos/domain';
 import {
@@ -29,11 +26,8 @@ import {
   CardMethodSettlementRecordedPayload,
   draftOf,
   NOT_RECEIVED_REASONS,
-  PaymentRemovedPayloadV2,
-  PaymentRemovedV2,
-  PaymentVerified,
-  PaymentVerifiedPayload,
-  type EventDraft,
+  PaymentVerifiedPayloadV2,
+  PaymentVerifiedV2,
 } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -42,7 +36,6 @@ import { commandRegistry } from '../../commands/route.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { posCardTotal } from '../queries/desk-money.js';
-import { notReceivedReopen, reopenNotReceived } from './reopen-bill.js';
 
 /** H16-13: money caps scaled for any currency. */
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
@@ -74,14 +67,10 @@ export const VerifyPaymentPayload = z
   });
 export type VerifyPaymentPayload = z.infer<typeof VerifyPaymentPayload>;
 
-// ⚠️ 05 v1.0.47 R-Q4: + the payment's facts PaymentRemoved copies (R-44) and its split's state — still 1 statement
+// ⚠️ 05 v1.0.50 S5: + the amount (the not-received answer's trail row) — 1 statement
 const PAYMENT_TO_VERIFY = `
-SELECT p.payment_id, p.bill_id, p.taken_by_staff_id, p.removed_at, p.verify_state, v.outcome,
-       p.split_no, p.shift_id, p.mode_id, p.payment_class, p.direction, p.amount_minor, p.tendered_minor,
-       b.state AS bill_state, s.state AS split_state
+SELECT p.payment_id, p.bill_id, p.taken_by_staff_id, p.removed_at, p.verify_state, v.outcome, p.amount_minor
   FROM bill_payments p LEFT JOIN payment_verifications v ON v.payment_id = p.payment_id
-  JOIN bills b ON b.bill_id = p.bill_id
-  LEFT JOIN bill_splits s ON s.bill_id = p.bill_id AND s.split_no = p.split_no
  WHERE p.payment_id = ?`;
 
 interface ToVerifyRow {
@@ -91,48 +80,7 @@ interface ToVerifyRow {
   removed_at: number | null;
   verify_state: string | null;
   outcome: string | null;
-  split_no: number;
-  shift_id: string;
-  mode_id: string;
-  payment_class: 'cash' | 'digital';
-  direction: 'in' | 'out';
   amount_minor: number;
-  tendered_minor: number | null;
-  bill_state: 'open' | 'partly_paid' | 'closed';
-  /** null: the bill has one implicit split (no bill_splits row) */
-  split_state: 'open' | 'closed' | null;
-}
-
-/**
- * ⚠️ 05 v1.0.47 R-Q4: "Not received" — the reopen (when the payment's split is closed) then the removal, one
- * transaction. The verifier is the actor of both.
- */
-function notReceived(ctx: CommandCtx, row: ToVerifyRow, staff_id: string, p: VerifyPaymentPayload): EventDraft[] {
-  const splitClosed = row.bill_state === 'closed' || row.split_state === 'closed';
-  const reopen = splitClosed ? reopenNotReceived(ctx, row.bill_id, staff_id) : []; // 5
-  const note = p.note?.trim();
-  const has_note = note !== undefined && note !== '';
-  // H3-5: the note in bill_texts under the payment_id, as every removal's; the event carries has_note only
-  if (has_note) ctx.tx.db.prepare(`INSERT INTO bill_texts (subject_id, field, text) VALUES (?, 'note', ?)`).run(row.payment_id, note); // +1
-  const payload = PaymentRemovedPayloadV2.parse({
-    payment_id: row.payment_id,
-    bill_id: row.bill_id,
-    split_no: row.split_no,
-    reason_code: 'payment_not_received',
-    not_received_reason: p.reason_code,
-    has_note,
-    shift_id: row.shift_id,
-    mode_id: row.mode_id,
-    payment_class: row.payment_class,
-    direction: row.direction,
-    amount_minor: row.amount_minor,
-    change_minor: row.tendered_minor === null ? 0 : row.tendered_minor - row.amount_minor,
-    taken_by_staff_id: row.taken_by_staff_id,
-    approver_staff_id: null,
-    alert_id: null,
-  });
-  const removed = draftOf(PaymentRemovedV2, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: staff_id, device_id: ctx.actor.deviceId });
-  return [...reopen, removed];
 }
 
 export const VerifyPayment = defineCommand({
@@ -149,15 +97,20 @@ export const VerifyPayment = defineCommand({
     if (row.taken_by_staff_id === staff_id) throw new DomainError('PERMISSION_DENIED', { permission: 'close-shift-for-others', reason: 'own_payment' });
     if (row.removed_at !== null) throw new DomainError('PAYMENT_NOT_VERIFIABLE', { reason: 'removed' });
     if (row.verify_state === null) throw new DomainError('PAYMENT_NOT_VERIFIABLE', { reason: 'not_to_verify' });
-    // ⚠️ 05 v1.0.47 R-Q4: "Not received" removes the payment (and reopens its closed bill) — no PaymentVerified
-    if (p.outcome === 'not_received') return { events: notReceived(ctx, row, staff_id, p), result: { payment_id: row.payment_id, outcome: p.outcome, changed: true } };
     if (row.outcome === p.outcome) return { events: [], result: { payment_id: row.payment_id, outcome: p.outcome, changed: false } };
     const note_id = noteOf(ctx, p.note); // +1
-    const payload = PaymentVerifiedPayload.parse({ payment_id: row.payment_id, bill_id: row.bill_id, outcome: p.outcome, by_staff_id: staff_id, note_id });
-    const event = draftOf(PaymentVerified, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: staff_id, device_id: ctx.actor.deviceId });
-    // ⚠️ DB-28 "Not received": a flag also raises the bill's reopen request (≤ 5 + 01d's raise; none when one is open)
-    const reopen = p.outcome === 'flagged' ? notReceivedReopen(ctx, row.bill_id, staff_id) : [];
-    return { events: [event, ...reopen], result: { payment_id: row.payment_id, outcome: p.outcome, changed: true } };
+    // ⚠️ 05 v1.0.50 S5: "Not received" marks the payment (reason + amount, for the shift's shortage and the one trail
+    // row); never a reopen, never a request
+    const payload = PaymentVerifiedPayloadV2.parse({
+      payment_id: row.payment_id,
+      bill_id: row.bill_id,
+      outcome: p.outcome,
+      by_staff_id: staff_id,
+      note_id,
+      ...(p.outcome === 'not_received' ? { reason_code: p.reason_code, amount_minor: row.amount_minor } : {}),
+    });
+    const event = draftOf(PaymentVerifiedV2, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: staff_id, device_id: ctx.actor.deviceId });
+    return { events: [event], result: { payment_id: row.payment_id, outcome: p.outcome, changed: true } };
   },
 });
 

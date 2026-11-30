@@ -36,8 +36,6 @@ export interface BillColProps {
   clock: (ms: number) => string;
   headChip?: ReactNode;
   extraTop?: ReactNode;
-  /** DB-6: the one-tap service charge row is shown on an open dine-in bill */
-  onServiceCharge?: ((on: boolean) => void) | null;
   onAct: (a: 'split' | 'discount' | 'check' | 'more') => void;
   footer?: ReactNode;
   /** ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill's left-to-pay, one amount per method with its word ("Rs 5,100 cash",
@@ -52,8 +50,6 @@ export interface BillColProps {
 export function BillCol(p: BillColProps) {
   const b = p.bill;
   const t: Totals = totalsFor(b, p.method);
-  const svcRow = b.order_type === 'dine_in' && p.onServiceCharge != null && b.state !== 'closed';
-  const svcOn = !b.service_charge.removed && t.service_charge_minor > 0;
   const paid = b.splits.filter((s) => s.state === 'open').flatMap((s) => s.payments).reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
   const tax = t.taxes.reduce((a, x) => a + x.tax_minor, 0);
   const rate = p.methodRate ?? t.taxes[0]?.rate_bp ?? 0;
@@ -167,27 +163,10 @@ export function BillCol(p: BillColProps) {
             <Money m={-t.discount_minor} />
           </div>
         )}
-        {svcRow && svcOn && (
-          <div className="dk-tot__r dk-svc is-on">
+        {/* ⚠️ 05 v1.0.50 S7: the charge is the branch's setting — shown, never a one-tap add / remove on the desk */}
+        {t.service_charge_minor > 0 && (
+          <div className="dk-tot__r" data-svc-row>
             <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
-            <button type="button" className="dk-svc__b" onClick={() => p.onServiceCharge?.(false)}>
-              <Ico n="x" cls="ico ico--sm" />
-              {dt('bill.svc_remove')}
-            </button>
-            <Money m={t.service_charge_minor} />
-          </div>
-        )}
-        {svcRow && !svcOn && (
-          <div className="dk-tot__r dk-svc">
-            <button type="button" className="dk-svc__b" onClick={() => p.onServiceCharge?.(true)}>
-              <Ico n="plus" cls="ico ico--sm" />
-              <DtText k="bill.svc_add" v={{ n: <Num>{pct(b.service_charge.rate_bp || 500)}</Num> }} />
-            </button>
-          </div>
-        )}
-        {!svcRow && t.service_charge_minor > 0 && (
-          <div className="dk-tot__r">
-            {dt('bill.service')}
             <Money m={t.service_charge_minor} />
           </div>
         )}

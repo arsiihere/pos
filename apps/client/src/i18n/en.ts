@@ -3480,12 +3480,8 @@ export const en = {
   'billing.j.fiscal_number': 'Fiscal number on the receipt',
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
-  'billing.service_help': 'A percentage added to the bill, 0 to 30. Leave 0 for none.',
+  'billing.service_help': 'When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
-  'billing.service_default': 'Dine-in bills start with',
-  'billing.service_default_off': 'No service charge (cashier adds it)',
-  'billing.service_default_on': 'Service charge on',
-  'billing.service_default_help': 'The cashier can add or remove the charge on a dine-in bill with one tap.',
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
   'billing.order.parking': 'Parking',
@@ -3862,9 +3858,7 @@ export const en = {
   'billing.sc.label_plain': 'Service charge',
   'billing.sc.title': 'Remove service charge',
   'billing.sc.remove': 'Remove',
-  'billing.sc.add_back': 'Add back',
   'billing.sc.removed': 'Service charge removed',
-  'billing.sc.confirm': 'Add the {rate} back?',
   'billing.sc.totals_after': 'Totals after',
   'billing.sc.from_hub': 'from the hub',
   'billing.sc.stays': 'Removed stays removed: nothing adds it back by itself. Someone allowed to remove it can tap Add back on the row.',
@@ -4766,20 +4760,10 @@ export const en = {
   'billing.desk.left_card': 'card',
   'billing.desk.credit_issued_give': 'Credit note issued · give back',
   'billing.desk.refund_cash': 'Cash {amount}',
-  'billing.desk.refund_mode': '{mode} refund {amount}',
-  'billing.desk.refund_ref': '{mode} refund reference',
-  'billing.desk.refund_ref_needed': 'Type the {mode} refund’s reference',
   'billing.desk.refund_err_title': 'Credit note issued — the money is not given back yet',
   'cd.open_scan': 'Open {name} and scan',
   'billing.desk.pra_not_needed': 'PRA invoice: Not needed',
   'billing.desk.pra_offline': 'Hub offline · PRA status not known',
-  'billing.desk.unsent': '{lines} not sent to the kitchen yet',
-  'billing.desk.unsent_badge': 'Not sent to the kitchen',
-  'billing.desk.unsent_title': 'Not everything has gone to the kitchen',
-  'billing.desk.unsent_send': 'Send now',
-  'billing.desk.unsent_void': 'Void them (manager)',
-  'billing.desk.unsent_cancel': 'Cancel',
-  'billing.desk.check_changed': 'Total changed since the check bill: {from} → {to}',
   'billing.desk.check_reprint_p': 'The total changed after the check bill was printed.',
   'billing.desk.check_reprint': 'Print the new check bill',
   'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',
@@ -4787,7 +4771,6 @@ export const en = {
   'billing.desk.shift_since_anon': 'Since {t} · started with {n}',
   'billing.desk.receipt_on': 'Receipt printing on {printer}',
   'billing.desk.receipt_printing': 'Receipt printing',
-  'billing.desk.unsent_pack': 'Pack them',
   'billing.desk.mixed_rest_live': 'Then about {amount} by {method}',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39) ----
@@ -4806,6 +4789,7 @@ export const en = {
   'billing.verify.unverified': 'Not checked yet',
   'billing.verify.flagged': 'Flagged',
   'billing.verify.verified': 'Verified',
+  'billing.verify.not_received': 'Not received', // ⚠️ 05 v1.0.50 S5: the payment stays, marked
   'billing.verify.count': '{count} not checked · {amount}',
   'billing.card_settlement.title': 'Card total', // ⚠️ 05 v1.0.50 S1: per card method
   'billing.card_settlement.not_entered': 'Not entered',
@@ -4835,7 +4819,6 @@ export const en = {
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'This reference was already used today — check it',
   // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the new error code needs its text (the error coverage test)
   'billing.precheck.void_pending': 'Void waiting for approval',
-  'billing.precheck.unsent_items': 'Not sent to the kitchen yet', // ⚠️ 05 v1.0.48 QB-13
   'billing.precheck.weight_pending': 'Weight needed',
   'billing.precheck.tax_unresolved': 'Tax not set — ask the owner',
   'billing.precheck.mode_tax_not_set': 'Cash tax rate not set — ask the owner',
@@ -4888,6 +4871,12 @@ export const en = {
   'billing.card_check.match': 'Matches',
   'billing.shift.wallets': 'Wallets', // QD-4 (R3-9, F10): wallets are their own line, never in "Card"
   // ---- end 05 v1.0.50 S1 ----
+  // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
+  'desk.s5.wallet_not_received': 'Wallet not received',
+  'desk.s7.remove_service': 'Remove service charge (manager)',
+  'billing.s7.service_on': 'Service charge on every bill',
+  'billing.s7.service_rate': 'Service charge rate (%)',
+  // ---- end 05 v1.0.50 S5 – S9 ----
 } as const;
 
 export type MessageKey = keyof typeof en;

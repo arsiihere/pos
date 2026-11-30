@@ -44,7 +44,7 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
-import { UnsentChoice, unsentStep } from '../unsent.js';
+import { firePaidStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
@@ -96,8 +96,6 @@ export const AddPaymentPayload = z
     // still ACCEPTED and IGNORED (never checked, never recorded), so a desk page loaded before the update or a queued
     // command (the Windows cashier's IndexedDB queue, D56) that still sends it is not refused under `.strict()`
     card_machine_id: z.string().min(1).optional(),
-    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the cashier's choice for a dine-in / parking split's unsent food (unsent.ts)
-    unsent: UnsentChoice.optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -228,12 +226,11 @@ export const AddPayment = defineCommand({
       if (change_minor > max_change_minor) throw new DomainError('TENDER_CONFIRM_REQUIRED', { change_minor, max_change_minor });
     }
 
-    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the payment that completes a dine-in / parking split (an `in` leaving its balance at 0)
-    // while some of its food has not gone to the kitchen needs the cashier's choice (`unsent`: send_now / pack), else
-    // 409 BILL_CLOSE_BLOCKED { reason: 'unsent_items', lines } (unsent.ts; + 1 statement only on that path); a part
-    // payment is taken as before
+    // ⚠️ 05 v1.0.50 S6 (replaces QB-13's choice): the payment that completes a dine-in / parking split (an `in` leaving
+    // its balance at 0) fires every line of it not yet sent to the kitchen, in this transaction (unsent.ts; the tickets
+    // say PAID; engine in memory, 0 statements); a part payment is taken as before
     if (p.direction === 'in' && before.balance_minor - p.amount_minor <= 0) {
-      events.push(...unsentStep(ctx, { order_type: head.order_type, bill_id, created, ids: before.lines.filter((l) => l.units > 0).map((l) => l.order_item_id), nameOf: (id) => lines.find((l) => l.order_item_id === id)?.name ?? null, choice: p.unsent }));
+      events.push(...firePaidStep(ctx, { order_type: head.order_type, ids: before.lines.filter((l) => l.units > 0).map((l) => l.order_item_id) }));
     }
 
     // C8: the scope last

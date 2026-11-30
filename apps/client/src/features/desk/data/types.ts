@@ -85,6 +85,8 @@ export interface DeskBill extends Omit<BillView, 'splits' | 'totals_by_mode' | '
 /** §6.16 (DB-4 `unverified`, DB-9, DB-20) */
 export interface DeskShift extends ShiftView {
   unverified: { count: number; amount_minor: number };
+  /** ⚠️ 05 v1.0.50 S5 */
+  not_received_minor: number;
   /** UI gap U-4: bills closed in this shift — no 05 row; the live adapter counts the shift's payments */
   bills_count: number;
 }
@@ -99,12 +101,7 @@ export type AddPaymentPayload = {
   tendered_minor?: number;
   reference?: string;
   tender_confirmed?: true;
-  /** ⚠️ 05 v1.0.48 QB-13 (R2-34): dine-in / parking lines not sent to the kitchen yet — fire them in this close, or pack */
-  unsent?: UnsentChoice;
 };
-
-/** ⚠️ 05 v1.0.48 QB-13: the cashier's answer for lines not sent yet on a closing request */
-export type UnsentChoice = 'send_now' | 'pack';
 
 /** Everything the desk screens call. One instance per desk (built over the shell's transport). */
 export interface DeskData {
@@ -124,11 +121,10 @@ export interface DeskData {
   fiscalStatus?(): Promise<HubResult<FiscalStatusView>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
-  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; unsent?: UnsentChoice }): Promise<HubResult<CloseSplitResult>>;
+  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number }): Promise<HubResult<CloseSplitResult>>;
   removePayment(p: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
-  /** DB-6 */
-  /** ⚠️ 05 v1.0.48 QB-11 (R2-20): a removal after the check bill carries the reason the cashier picked */
-  setServiceCharge(p: { bill_ref: BillRef; on: boolean; reason_code?: string; note?: string }): Promise<HubResult<{ bill_id: string; changed: boolean; pending?: { alert_id: string } }>>;
+  /** ⚠️ 05 v1.0.50 S7: removing the service charge from this bill — a manager request (reason + note), as a discount */
+  removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;
   applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;

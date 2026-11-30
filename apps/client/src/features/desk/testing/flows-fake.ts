@@ -654,25 +654,21 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         after.lines[i]![2] = base - Math.round((base * l.units) / units);
       }
       const credit = I.totalsAt(b, rate, cls).total_minor - I.totalsAt(after, rate, cls).total_minor;
-      return ok({ credit_minor: credit, refunds: [{ mode_id: mode, amount_minor: credit }] });
+      return ok({ credit_minor: credit }); // ⚠️ 05 v1.0.50 S8: the one figure; cash back
     },
     async recordReturnRefund(p) {
       for (const b of I.bills.values()) {
         const r = (returns.get(b.bill_id) ?? []).find((x) => x.return_id === p.return_id);
         if (r === undefined) continue;
         if (r.refunded) return fail(409, 'RETURN_REFUNDED');
-        // ⚠️ 05 v1.0.48 QB-2: a non-cash refund needs its reference
-        const noRef = r.refunds.find((x) => x.mode_id !== 'cash' && (p.references?.[x.mode_id] ?? p.refs?.find((y) => y.mode_id === x.mode_id)?.reference ?? '').trim() === '');
-        if (noRef !== undefined) return fail(422, 'PAYMENT_REFERENCE_REQUIRED', { mode_id: noRef.mode_id });
+        // ⚠️ 05 v1.0.50 S8: one cash payment out of the credit (no references)
         r.refunded = true;
-        for (const x of r.refunds) {
-          const pay = I.payment(b, x.mode_id, x.amount_minor, null, ME.name, now());
-          pay.direction = 'out';
-          pay.undo_until = null;
-          b.payments.push(pay);
-          paymentAt.set(pay.payment_id, now());
-        }
-        return ok({ return_id: r.return_id, refunds: r.refunds });
+        const pay = I.payment(b, 'cash', r.credit_minor, null, ME.name, now());
+        pay.direction = 'out';
+        pay.undo_until = null;
+        b.payments.push(pay);
+        paymentAt.set(pay.payment_id, now());
+        return ok({ return_id: r.return_id, refunds: [{ mode_id: 'cash', amount_minor: r.credit_minor }] });
       }
       return fail(404, 'RETURN_NOT_FOUND');
     },

@@ -10,7 +10,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { append } from '../kds/fixtures';
-import { appendOrder, drawerDevice, FX, openSeating, post, sendToKitchen, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import { appendOrder, drawerDevice, FX, openSeating, PIN, post, sendToKitchen, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -86,16 +86,17 @@ function fourKarahi(table_id: string = VX.tables.T4): { seating_id: string } {
 }
 
 const DIGITAL_TOTAL = 504_000;
-/** The open-bills row's due is at the default (cash) class: the whole bill unpaid = 5,568.00. */
-const CASH_DUE = 556_800;
 const pay = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'add-payment', 'AddPayment', { split_no: 1, direction: 'in', ...payload });
 const verify = (who: Who, payload: Record<string, unknown>): Promise<Reply> => post(hub, who, 'verify-payment', 'VerifyPayment', payload);
 const db = () => hub.deps.db;
 const billOf = (payment_id: string) => db().prepare('SELECT bill_id FROM bill_payments WHERE payment_id = ?').pluck().get(payment_id) as string;
 
-// ================================================================================================= R-Q4 / QA-6
+// ================================================================================================= S5 (was R-Q4 / QA-6)
 
-describe('[05 v1.0.47 R-Q4, QA-6] "Not received" removes the payment, reopens the closed bill, drops it from every total', () => {
+// ⚠️ 05 v1.0.50 S5 (owner 2026-11-30 DESK simplify) supersedes R-Q4 / QA-6 (F27, F33): "Not received" never reopens a
+// bill — it marks the wallet payment and books a shortage on the shift that took it. The tests of the old rule
+// (reopen + removal, the bill back in To pay, the totals dropping) are rewritten to the new rule.
+describe('[05 v1.0.50 S5] "Not received" marks the wallet payment, books a shortage on the shift that took it, never reopens the bill', () => {
   /** Token 8 in the report: the cashier's drawer takes the whole bill by Easypaisa, the bill closes. */
   async function closedByEasypaisa() {
     await start();
@@ -110,46 +111,70 @@ describe('[05 v1.0.47 R-Q4, QA-6] "Not received" removes the payment, reopens th
     return { a, m, payment_id, bill_id };
   }
 
-  const epTaken = async (who: Who) =>
-    (await read<{ takings: Array<{ mode_id: string; in_minor: number | null; payments_count: number }> }>(who, '/queries/shift')).takings.find((t) => t.mode_id === 'ep') ?? null;
-  const xEasypaisa = async (who: Who) =>
-    (await read<{ report: { payments_by_mode: Array<{ mode_name: string; in_minor: number }>; unverified: { count: number; amount_minor: number } } }>(who, '/queries/x-report')).report;
+  type ShiftRead = { takings: Array<{ mode_id: string; in_minor: number | null }>; not_received_minor: number; bills_count: number; unverified: { count: number } };
+  type XRead = {
+    report: {
+      payments_by_mode: Array<{ mode_name: string; in_minor: number }>;
+      unverified: { count: number; amount_minor: number };
+      not_received?: { count: number; amount_minor: number };
+      bills: { count: number; average_minor: number };
+    };
+  };
 
-  it('[05 v1.0.47 QA-6, F27] "Token 8 not received → To pay, totals drop, trail row": one transaction — reopen (corrections, credit note) + PaymentRemoved payment_not_received; back in To pay with the amount due; the shift / X / To verify drop it; one trail row', async () => {
+  it('[05 v1.0.50 S5, F27, F33, R2-6, R2-14] "Token 8 not received": one PaymentVerified v2 not_received; the bill stays closed (not in To pay); Bills paid / the average / Bills · my shift unchanged; the shift view not_received_minor and the X not_received line carry it; To verify moves it to not_received; one trail row, no reopen, no request', async () => {
     const { a, m, payment_id, bill_id } = await closedByEasypaisa();
-    expect((await epTaken(a.who))?.in_minor).toBe(DIGITAL_TOTAL);
-    const before = await xEasypaisa(m);
-    expect(before.payments_by_mode.find((p) => p.mode_name === 'Easypaisa')?.in_minor).toBe(DIGITAL_TOTAL);
-    expect(before.unverified).toMatchObject({ count: 1, amount_minor: DIGITAL_TOTAL });
+    const x0 = await read<XRead>(m, '/queries/x-report');
+    expect(x0.report.bills).toEqual({ count: 1, average_minor: DIGITAL_TOTAL });
+    expect(x0.report.not_received).toEqual({ count: 0, amount_minor: 0 });
 
     const r = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
     expect(r.result).toEqual({ payment_id, outcome: 'not_received', changed: true });
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillReopened', 'InvoiceCredited', 'OrdersUnbilled', 'TableMarksChanged', 'PaymentRemoved']);
-    expect(r.events[0]!.payload).toMatchObject({ bill_id, mode: 'corrections', reason_code: 'payment_not_received', requester_staff_id: STAFF.manager, approver_staff_id: null });
-    const removed = r.events.at(-1)!;
-    expect(db().prepare(`SELECT schema_version FROM events WHERE event_type = 'PaymentRemoved'`).pluck().get()).toBe(2);
-    expect(removed.payload).toMatchObject({ payment_id, reason_code: 'payment_not_received', not_received_reason: 'not_in_account', amount_minor: DIGITAL_TOTAL, has_note: false, approver_staff_id: null });
-    // no second request (the DB-28 reopen request is not raised)
-    expect(r.events.map((e) => e.event_type)).not.toContain('AlertRaised');
+    expect(r.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(r.events[0]!.payload).toEqual({ payment_id, bill_id, outcome: 'not_received', reason_code: 'not_in_account', amount_minor: DIGITAL_TOTAL, by_staff_id: STAFF.manager, note_id: null });
+    expect(db().prepare(`SELECT schema_version FROM events WHERE event_type = 'PaymentVerified'`).pluck().get()).toBe(2);
 
-    // back in To pay with that amount due
-    const open = await read<{ bills: Array<{ bill_id: string | null; due_minor: number }> }>(a.who, '/queries/open-bills');
-    expect(open.bills.find((b) => b.bill_id === bill_id)?.due_minor).toBe(CASH_DUE);
-    // the shift's wallet line, the X and To verify drop it
-    expect((await epTaken(a.who))?.in_minor ?? 0).toBe(0);
-    const after = await xEasypaisa(m);
-    expect(after.payments_by_mode.find((p) => p.mode_name === 'Easypaisa')?.in_minor ?? 0).toBe(0);
-    expect(after.unverified).toMatchObject({ count: 0, amount_minor: 0 });
-    const toVerify = await read<{ payments: Array<{ payment_id: string }> }>(m, '/queries/to-verify?state=all');
-    expect(toVerify.payments.map((p) => p.payment_id)).not.toContain(payment_id);
+    // the bill stays closed: not back in To pay, Bills paid and the average unchanged
+    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
+    const open = await read<{ bills: Array<{ bill_id: string | null }> }>(a.who, '/queries/open-bills');
+    expect(open.bills.map((b) => b.bill_id)).not.toContain(bill_id);
+    const x1 = await read<XRead>(m, '/queries/x-report');
+    expect(x1.report.bills).toEqual({ count: 1, average_minor: DIGITAL_TOTAL });
+    // the payment stays (the wallet line keeps it); it leaves the unverified count; the day report's not-received line
+    expect(x1.report.payments_by_mode.find((p) => p.mode_name === 'Easypaisa')?.in_minor).toBe(DIGITAL_TOTAL);
+    expect(x1.report.unverified).toMatchObject({ count: 0, amount_minor: 0 });
+    expect(x1.report.not_received).toEqual({ count: 1, amount_minor: DIGITAL_TOTAL });
 
-    // one trail row: payment_not_received, the verifier, the reason, the amount (the reopen keeps its own bill_reopened row)
-    const rows = db().prepare(`SELECT action, actor_staff_id, reason, amount_minor FROM audit_entries WHERE action IN ('payment_not_received', 'payment_removed') ORDER BY seq`).all();
+    // the shift that took it: a shortage (shown before the count — wallet money, not cash); Bills · my shift unchanged
+    const shift = await read<ShiftRead>(a.who, '/queries/shift');
+    expect(shift.not_received_minor).toBe(DIGITAL_TOTAL);
+    expect(shift.bills_count).toBe(1);
+    expect(shift.unverified.count).toBe(0);
+    expect(shift.takings.find((t) => t.mode_id === 'ep')?.in_minor).toBe(DIGITAL_TOTAL);
+
+    // To verify: no longer waiting; listed under not_received
+    const waiting = await read<{ payments: Array<{ payment_id: string }> }>(m, '/queries/to-verify');
+    expect(waiting.payments.map((p) => p.payment_id)).not.toContain(payment_id);
+    const marked = await read<{ payments: Array<{ payment_id: string; state: string }> }>(m, '/queries/to-verify?state=not_received');
+    expect(marked.payments).toEqual([expect.objectContaining({ payment_id, state: 'not_received' })]);
+
+    // one trail row: payment_not_received, the verifier, the reason, the amount; no removal, no reopen, no request
+    const rows = db().prepare(`SELECT action, actor_staff_id, reason, amount_minor FROM audit_entries WHERE action IN ('payment_not_received', 'payment_removed', 'payment_verified', 'bill_reopened') ORDER BY seq`).all();
     expect(rows).toEqual([{ action: 'payment_not_received', actor_staff_id: STAFF.manager, reason: 'not_in_account', amount_minor: DIGITAL_TOTAL }]);
+    expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type IN ('BillReopened', 'PaymentRemoved', 'AlertRaised')`).pluck().get()).toBe(0);
   });
 
-  it('[05 v1.0.47 QA-6, F28] the reason is required (400 VALIDATION_FAILED, nothing written); other needs a note (kept in bill_texts under the payment)', async () => {
-    const { m, payment_id, bill_id } = await closedByEasypaisa();
+  it('[05 v1.0.50 S5] the shift close: the count’s expected includes the not-received wallet money, so the difference shows the shortage and goes for sign-off over the threshold', async () => {
+    const { a, m, payment_id } = await closedByEasypaisa();
+    ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
+    const counted = ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+    expect(counted.result).toMatchObject({ expected_minor: DIGITAL_TOTAL, variance_minor: -DIGITAL_TOTAL });
+    expect(counted.result!['sign_off']).not.toBeNull();
+    const shift = await read<ShiftRead & { expected_minor: number | null; variance_minor: number | null }>(m, `/queries/shift?shift_id=${a.shift_id}`);
+    expect(shift).toMatchObject({ not_received_minor: DIGITAL_TOTAL, expected_minor: DIGITAL_TOTAL, variance_minor: -DIGITAL_TOTAL });
+  });
+
+  it('[05 v1.0.50 S5, F28] the reason is required (400 VALIDATION_FAILED, nothing written); other needs a note (in bill_texts under its note_id); the same answer again changes nothing; Matched later replaces it and the shortage goes', async () => {
+    const { a, m, payment_id, bill_id } = await closedByEasypaisa();
     const seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get();
     const bare = await verify(m, { payment_id, outcome: 'not_received' });
     expect(bare.status).toBe(400);
@@ -157,25 +182,30 @@ describe('[05 v1.0.47 R-Q4, QA-6] "Not received" removes the payment, reopens th
     expect((await verify(m, { payment_id, outcome: 'not_received', reason_code: 'other' })).status).toBe(400);
     expect((await verify(m, { payment_id, outcome: 'verified', reason_code: 'other', note: 'x' })).status).toBe(400);
     expect(db().prepare('SELECT MAX(seq) FROM events').pluck().get()).toBe(seq);
+    const r = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'other', note: 'customer showed a fake screen' }));
+    const note_id = (r.events[0]!.payload as { note_id: string }).note_id;
+    expect(db().prepare('SELECT text FROM bill_texts WHERE subject_id = ?').pluck().get(note_id)).toBe('customer showed a fake screen');
     expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
-    ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'other', note: 'customer showed a fake screen' }));
-    expect(db().prepare('SELECT text FROM bill_texts WHERE subject_id = ?').pluck().get(payment_id)).toBe('customer showed a fake screen');
-    // the payment is gone: a second answer is refused as removed
-    expect((await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' })).error).toEqual({ code: 'PAYMENT_NOT_VERIFIABLE', details: { reason: 'removed' } });
+    expect(ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' })).result).toMatchObject({ changed: false });
+    ok(await verify(m, { payment_id, outcome: 'verified' }));
+    expect((await read<ShiftRead>(a.who, '/queries/shift')).not_received_minor).toBe(0);
   });
 
-  it('[05 v1.0.47 QA-6] on an open bill: only the removal (no reopen); the due comes back; the taker still cannot answer their own payment', async () => {
+  it('[05 v1.0.50 S5] on an open bill: the payment is marked, never removed (the due is unchanged); the taker still cannot answer their own payment', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Counter 1');
     const m = signIn(hub, STAFF.manager);
     const t = fourKarahi();
     const part = ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 200_000, reference: 'TID888002' }));
     const payment_id = part.result!['payment_id'] as string;
+    const due = async () => (await read<{ bills: Array<{ bill_id: string | null; due_minor: number }> }>(a.who, '/queries/open-bills')).bills.find((b) => b.bill_id === billOf(payment_id))?.due_minor;
+    const before = await due();
     expect((await verify(a.who, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' })).status).toBe(403);
     const r = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
-    expect(r.events.map((e) => e.event_type)).toEqual(['PaymentRemoved']);
-    const open = await read<{ bills: Array<{ bill_id: string | null; due_minor: number }> }>(a.who, '/queries/open-bills');
-    expect(open.bills.find((b) => b.bill_id === billOf(payment_id))?.due_minor).toBe(CASH_DUE);
+    expect(r.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(await due()).toBe(before);
+    expect(db().prepare('SELECT removed_at FROM bill_payments WHERE payment_id = ?').pluck().get(payment_id)).toBeNull();
+    expect((await read<ShiftRead>(a.who, '/queries/shift')).not_received_minor).toBe(200_000);
   });
 });
 
@@ -198,7 +228,8 @@ describe('[05 v1.0.47 R-Q3, QA-8, F26] a wallet reference is unique per mode per
     ok(await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'jc', amount_minor: 1_000, reference: 'TID777001' }));
   });
 
-  it('[05 v1.0.47 QA-8] the refusal names a token bill as "#N"; a removed payment frees its reference; card codes may repeat', async () => {
+  // ⚠️ 05 v1.0.50 S5: "Not received" no longer removes the payment (it keeps its reference); the removal is RemovePayment
+  it('[05 v1.0.47 QA-8; 05 v1.0.50 S5] the refusal names a token bill as "#N"; a removed payment frees its reference, a Not received one keeps it; card codes may repeat', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Counter 1');
     const m = signIn(hub, STAFF.manager);
@@ -208,6 +239,11 @@ describe('[05 v1.0.47 R-Q3, QA-8, F26] a wallet reference is unique per mode per
     const dup = await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 10_000, reference: 'TID777002' });
     expect(dup.error).toEqual({ code: 'PAYMENT_REFERENCE_DUPLICATE', details: { mode_id: 'ep', identifier: `#${token.token}` } });
     ok(await verify(m, { payment_id: first.result!['payment_id'], outcome: 'not_received', reason_code: 'not_in_account' }));
+    expect((await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 10_000, reference: 'TID777002' })).status).toBe(409);
+    // the removal (a manager request on another's payment, approved on the manager's own seat)
+    const rm = ok(await post(hub, a.who, 'remove-payment', 'RemovePayment', { payment_id: first.result!['payment_id'], reason_code: 'wrong_amount' }));
+    const alert_id = (rm.result!['pending'] as { alert_id: string } | undefined)?.alert_id;
+    if (alert_id !== undefined) ok(await post(hub, m, 'answer-request', 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PIN.b }));
     ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'ep', amount_minor: 10_000, reference: 'TID777002' }));
     ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 10_000, reference: 'ABC123' }));
     ok(await pay(a.who, { bill_ref: { order_id: token.order_id }, mode_id: 'card', amount_minor: 500, reference: 'ABC123' }));

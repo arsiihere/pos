@@ -84,7 +84,7 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
-import { UnsentChoice, unsentApplies, unsentStep } from '../unsent.js';
+import { firePaidStep, unsentApplies } from '../unsent.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 
@@ -101,8 +101,6 @@ export const CloseSplitPayload = z
       })
       .strict()
       .optional(),
-    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the cashier's choice for a dine-in / parking split's unsent food (unsent.ts)
-    unsent: UnsentChoice.optional(),
   })
   .strict();
 export type CloseSplitPayload = z.infer<typeof CloseSplitPayload>;
@@ -311,10 +309,9 @@ function closeSplitCommand(log: Log) {
         for (const list of voids.values()) for (const v of list) ids.push(v.order_item_id, ...v.touched_ids);
         throw blocked('void_pending', ids);
       }
-      // ⚠️ 05 v1.0.48 QB-13 (R2-34): 2b — a dine-in / parking split's food not yet sent to the kitchen needs the
-      // cashier's choice (`unsent`: send_now fires it now, pack keeps its planned firing), else 409 unsent_items
-      // (unsent.ts; engine in memory, + 1 statement only on that path)
-      const unsentDrafts = unsentStep(ctx, { order_type: head.order_type, bill_id, created, ids: mine.lines.filter((l) => l.units > 0).map((l) => l.order_item_id), nameOf: (id) => lineById.get(id)?.name ?? null, choice: p.unsent });
+      // ⚠️ 05 v1.0.50 S6 (replaces QB-13's 2b choice / refusal): a dine-in / parking split's food not yet sent to the
+      // kitchen is fired by this close, in this transaction (unsent.ts; the tickets say PAID; engine in memory)
+      const unsentDrafts = firePaidStep(ctx, { order_type: head.order_type, ids: mine.lines.filter((l) => l.units > 0).map((l) => l.order_item_id) });
       // 3: no pending weight on a line of the split
       const weightIds = mine.lines.filter((l) => l.units > 0 && lineById.get(l.order_item_id)?.line_total_minor === null).map((l) => l.order_item_id);
       if (weightIds.length > 0) throw blocked('weight_pending', weightIds);

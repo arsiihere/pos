@@ -120,7 +120,9 @@ function blindViolations(view: ShiftView): string[] {
         path[0] === 'cash_to_safe' ||
         path[0] === 'limits' ||
         // ⚠️ 05 v1.0.48 QB-6: the number of bills paid in the shift (a count, never money)
-        p === 'bills_count';
+        p === 'bills_count' ||
+        // ⚠️ 05 v1.0.50 S5: wallet money marked Not received (digital money, no cash side)
+        p === 'not_received_minor';
       if (!permitted) bad.push(`${p}=${value}`);
       return;
     }

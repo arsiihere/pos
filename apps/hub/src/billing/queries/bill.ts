@@ -6,8 +6,6 @@
 // documentJobsStatus (2). Config and directory in memory. A projected
 // bill skips the reads that need a bill row. Never a buyer tax ID; a payment's `reference` only to `take-payment`
 // holders whose scope covers the bill (H2-20).
-import type { EngineState } from '@pos/engine';
-import { packedOf, unsentApplies, unsentLines, type UnsentLine } from '../unsent.js';
 import {
   computeBill,
   DomainError,
@@ -53,7 +51,7 @@ export interface Totals {
 }
 
 /** §6.1 / R-29 pinned `blocks` reasons, in §3.3 rule order. */
-export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'unsent_items', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.48 QB-13: + unsent_items
+export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.50 S6: QB-13's unsent_items removed (Paid fires the unsent food)
 export type BlockReason = (typeof BLOCK_REASONS)[number];
 export interface BillBlock {
   reason: BlockReason;
@@ -153,6 +151,12 @@ export interface BillView {
   open_requests: Array<{ kind: string; alert_id: string }>;
   prints: Array<{ job_id: string; doc_kind: string; state: string; printer_name: string | null; last_error: string | null }>;
   check_printed_at: number | null;
+  /**
+   * ⚠️ 05 v1.0.50 S9: the last printed check bill (its total at the default class, when; the newest `check` print row of
+   * the bill, or of its seating / key while projected); null = none. The desk compares it with the bill now ("Print the
+   * new check bill"); the scan-time comparison (bill-by-code `check_bill`) is removed.
+   */
+  check_bill: { total_minor: number; printed_at: number } | null;
   reopen_count: number;
   currency: { code: string; exponent: number };
   prices_include_tax: boolean;
@@ -284,9 +288,12 @@ LEFT JOIN invoices i ON s.state = 'closed' AND i.invoice_id = s.invoice_id
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 WHERE s.bill_id = ? ORDER BY s.split_no`;
 
+// ⚠️ 05 v1.0.50 S9: + the check print's total (QC-5's `total_minor`) and time — the bill's last check bill — and, for a
+// bill with an id, its seating's prints from before it opened (the tablet's RequestBill print, `own` 0: not in prints[])
 const PRINT_JOBS = `
-SELECT job_id, doc_kind FROM bill_print_jobs
-WHERE (@bill_id IS NOT NULL AND bill_id = @bill_id) OR (@bill_id IS NULL AND bill_id IS NULL AND ref_id = @ref_id)
+SELECT job_id, doc_kind, total_minor, created_at, (@bill_id IS NULL OR bill_id = @bill_id) AS own FROM bill_print_jobs
+WHERE (@bill_id IS NOT NULL AND (bill_id = @bill_id OR (bill_id IS NULL AND doc_kind = 'check' AND ref_id = @ref_id)))
+   OR (@bill_id IS NULL AND bill_id IS NULL AND ref_id = @ref_id)
 ORDER BY created_at DESC, job_id`;
 
 /** One SPLITS_OF_BILL row; the invoice columns are null unless the split is closed with a sale invoice. */
@@ -635,7 +642,7 @@ export const computePayment = (split_no: number, x: PaymentRow): ComputePayment 
 
 /** §6.1 `service_charge`: the bill's (B8), or for a projected bill the rate it would open with now (⚠️ 05 v1.0.41 DB-6). */
 export function scOf(head: BillHead, billing: HubBilling): { rate_bp: number; removed: boolean } {
-  return head.bill_id === null ? { rate_bp: openingScBp(billing, head.order_type), removed: false } : { rate_bp: head.sc_bp, removed: head.sc_removed };
+  return head.bill_id === null ? { rate_bp: openingScBp(billing), removed: false } : { rate_bp: head.sc_bp, removed: head.sc_removed };
 }
 
 /** The payment-mode names of the settings (for `paymentView`). */
@@ -719,8 +726,6 @@ export interface BillViewCtx {
   permissions: readonly ('take-payment' | 'take-order')[];
   /** ⚠️ 05 v1.0.41 DB-19: the hub clock now (`payments[].undo_until`) */
   now: number;
-  /** ⚠️ 05 v1.0.48 QB-13: the engine state (unsent lines, in memory); absent = not read */
-  engine?: Readonly<EngineState>;
 }
 
 /** §6.1: the bill view of `ref`, ≤ 9 statements (⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns). */
@@ -743,7 +748,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const voids = pendingVoids(db, order_ids); // 4
   const splitRows = head.bill_id === null ? [] : (db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[]); // 5, with the closed splits' invoices
   const open = head.bill_id === null ? [] : alerts.listOpen(db, { subject: { stream_type: 'bill', stream_id: head.bill_id } }); // 6
-  const jobs = db.prepare(PRINT_JOBS).all({ bill_id: head.bill_id, ref_id: head.seating_id ?? head.bill_key }) as Array<{ job_id: string; doc_kind: string }>; // 7
+  const jobs = db.prepare(PRINT_JOBS).all({ bill_id: head.bill_id, ref_id: head.seating_id ?? head.bill_key }) as Array<{ job_id: string; doc_kind: string; total_minor: number | null; created_at: number; own: number }>; // 7
   const jobStatus = documentJobsStatus(db, jobs.map((j) => j.job_id)); // 8
   // ⚠️ 05 v1.0.41 DB-12: a CLOSED bill's returns (+1)
   const returnRows = head.bill_id !== null && head.state === 'closed' ? (db.prepare(RETURNS_OF_BILL).all(head.bill_id) as ReturnRow[]) : []; // 9
@@ -815,22 +820,19 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const buyer = { required: threshold !== null && net > threshold, threshold_minor: threshold, waived: head.buyer_waived };
 
   const openRequests = open.filter((a) => (BILL_REQUEST_KINDS as readonly string[]).includes(a.kind)).map((a) => ({ kind: a.kind, alert_id: a.alert_id }));
-  // ⚠️ 05 v1.0.48 QB-13: a dine-in / parking bill's unsent food (the packed lines read only when there is a candidate)
-  const lineIds = lines.map((l) => l.order_item_id);
-  const nameOfLine = (id: string) => lines.find((l) => l.order_item_id === id)?.name ?? null;
-  const unsent =
-    c.engine === undefined || !unsentApplies(head.order_type) || unsentLines(c.engine, lineIds, nameOfLine, c.now).length === 0
-      ? []
-      : unsentLines(c.engine, lineIds, nameOfLine, c.now, packedOf(db, head.bill_id)); // + 1 only then
-  const blocks = blocksOf({ head, lines, unsent, pendingIds, result, openSplits: openSplits.map((s) => s.split_no), openRequests, buyer, net, accepted: rule?.buyer_id.accepted_types.map((t) => t.type) ?? [] });
+  const blocks = blocksOf({ head, lines, pendingIds, result, openSplits: openSplits.map((s) => s.split_no), openRequests, buyer, net, accepted: rule?.buyer_id.accepted_types.map((t) => t.type) ?? [] });
 
   const statusOf = new Map(jobStatus.map((j) => [j.job_id, j]));
   const prints = jobs.flatMap((j) => {
+    if (j.own !== 1) return [];
     const st = statusOf.get(j.job_id);
     return st === undefined ? [] : [{ job_id: j.job_id, doc_kind: j.doc_kind, state: st.state, printer_name: st.printer_name, last_error: st.last_error }];
   });
   const discountLines = new Set(head.discount_line_ids);
   const checkPrinted = [head.check_printed_at, head.seating?.bill_requested_at ?? null].filter((x): x is number => x !== null);
+  // ⚠️ 05 v1.0.50 S9: the newest check bill print with a known total (a pre-0034 print has none → null, no prompt)
+  const lastCheck = jobs.find((j) => j.doc_kind === 'check');
+  const check_bill = lastCheck === undefined || lastCheck.total_minor === null ? null : { total_minor: lastCheck.total_minor, printed_at: lastCheck.created_at };
 
   return {
     bill_id: head.bill_id,
@@ -879,6 +881,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     open_requests: openRequests,
     prints,
     check_printed_at: checkPrinted.length === 0 ? null : Math.max(...checkPrinted),
+    check_bill,
     reopen_count: head.reopen_count,
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,
@@ -950,13 +953,10 @@ export function invoiceTotals(s: SplitRow): Totals {
  * DB-13: also the cash-desk queue's pre-check (`OpenBillRow.block_reasons`), so the two never disagree. `voidIds`: the
  * bill's lines with a pending void, in bill order; `weightIds`: its lines whose weight is pending. In memory.
  */
-export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: ReadonlySet<string>; result: Pick<ComputeBillResult, 'splits'> | null; unsent?: readonly UnsentLine[] }): BillBlock[] {
+export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: ReadonlySet<string>; result: Pick<ComputeBillResult, 'splits'> | null }): BillBlock[] {
   const out: BillBlock[] = [];
   // 2: pending voids on the bill's orders (≤ 40 ids)
   if (o.voidIds.length > 0) out.push({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: o.voidIds.slice(0, 40) } });
-  // ⚠️ 05 v1.0.48 QB-13 (R2-34) 2b: lines not yet sent to the kitchen (unsent.ts; ≤ 40), CloseSplit's refusal details
-  const unsent = (o.unsent ?? []).slice(0, 40);
-  if (unsent.length > 0) out.push({ reason: 'unsent_items', split_no: null, details: { reason: 'unsent_items', order_item_ids: unsent.map((l) => l.order_item_id), lines: unsent } });
   const splits = o.result?.splits ?? [];
   // 3: a pending weight on a line of the split
   for (const s of splits) {
@@ -979,7 +979,6 @@ export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: Reado
 function blocksOf(o: {
   head: BillHead;
   lines: readonly LineView[];
-  unsent: readonly UnsentLine[];
   pendingIds: ReadonlySet<string>;
   result: ComputeBillResult | null;
   openSplits: readonly number[];
@@ -994,7 +993,6 @@ function blocksOf(o: {
     voidIds: o.lines.map((l) => l.order_item_id).filter((id) => o.pendingIds.has(id)),
     weightIds: new Set(o.lines.filter((l) => l.line_total_minor === null).map((l) => l.order_item_id)),
     result,
-    unsent: o.unsent,
   });
   const splits = result?.splits ?? [];
   // 4: an open discount request on the bill
@@ -1044,7 +1042,6 @@ export function registerBillQuery(app: FastifyInstance): void {
             openDay: ctx.state.business_day?.business_date ?? null,
             permissions: ['take-payment', 'take-order'],
             now: ctx.now,
-            engine: ctx.state, // ⚠️ 05 v1.0.48 QB-13
           },
           refOf(q),
         );

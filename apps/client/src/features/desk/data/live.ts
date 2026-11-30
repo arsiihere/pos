@@ -45,6 +45,7 @@ function asShift(s: ShiftView): DeskShift {
   return {
     ...s,
     unverified: s.unverified ?? { count: 0, amount_minor: 0 },
+    not_received_minor: s.not_received_minor ?? 0, // ⚠️ 05 v1.0.50 S5
     // ⚠️ 05 v1.0.50 QD-13 (R3-13): the hub's `bills_count` (distinct closed bills with a payment in this shift) — the
     // payments stood in before and counted each part and credit note (21 → 22 → 23 → 25…); an older hub: the payments
     bills_count: (s as { bills_count?: number }).bills_count ?? s.takings.reduce((a, t) => a + t.payments_count, 0),
@@ -94,7 +95,11 @@ export function liveDesk(d: LiveDeps): DeskData {
     addPayment: (p) => api.addPayment(p),
     closeSplit: (p) => api.closeSplit(p),
     removePayment: (p) => api.removePayment(p),
-    setServiceCharge: (p) => api.setServiceCharge(p),
+    removeServiceCharge: async (p) => {
+      const r = await api.removeServiceCharge(p); // ⚠️ 05 v1.0.50 S7
+      if (!r.ok) return r;
+      return { ok: true, data: 'pending' in r.data ? { bill_id: r.data.bill_id, pending: r.data.pending } : { bill_id: 'bill_id' in r.data ? r.data.bill_id : '', changed: true } };
+    },
     applyDiscount: (p) => api.applyDiscount(p),
     printCheckBill: (p) => api.printCheckBill(p),
     printBillDocument: (p) => api.printBillDocument(p),

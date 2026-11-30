@@ -29,7 +29,6 @@ import type {
   ReopenResult,
   RecordReturnRefundPayload,
   ReturnPreview,
-  UnsentChoice,
   RecordReturnRefundResult,
   ReturnFromInvoicePayload,
   ReturnFromInvoiceResult,
@@ -39,7 +38,6 @@ import type {
   PrintCheckBillResult,
   SetSplitsPayload,
   SetSplitsResult,
-  SetServiceChargeResult,
   SheetResult,
   ShiftView,
   VarianceReason,
@@ -100,9 +98,9 @@ export interface BillingApi {
   /** §6.9: one payment on a split (dues, rounding and change come back). */
   /** §6.9; ⚠️ v1.0.37 (R2-1): `expected_due_minor` = the due field the amount is held to, as the screen shows it */
   /** ⚠️ 05 v1.0.50 S1: no `card_machine_id` (card machines removed; the hub ignores it from an older page) */
-  addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true; unsent?: UnsentChoice }): Promise<HubResult<AddPaymentResult>>; // ⚠️ 05 v1.0.48 QB-13: + unsent
+  addPayment(payload: { bill_ref: BillRef; split_no: number; mode_id: string; direction: 'in' | 'out'; amount_minor: number; expected_due_minor: number; tendered_minor?: number; reference?: string; tender_confirmed?: true }): Promise<HubResult<AddPaymentResult>>; // ⚠️ 05 v1.0.50 S6: QB-13's unsent removed
   /** §6.12: close a split; `expected_total_minor` = the total the screen showed (rule 7). */
-  closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } }; unsent?: UnsentChoice }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.48 QB-13: + unsent
+  closeSplit(payload: { bill_ref: BillRef; split_no: number; expected_total_minor: number; buyer?: { name: string; tax_id: { type: string; value: string } } }): Promise<HubResult<CloseSplitResult>>; // ⚠️ 05 v1.0.50 S6: QB-13's unsent removed
   /** §6.13 (`reopen-bill`, approvable): reopen a CLOSED / PARTLY_PAID bill — a credit per closed split's sale invoice. */
   reopenBill(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<ReopenResult>>;
   /** ⚠️ 05 v1.0.41 §6.13b (DB-12, `take-payment`): return units (or 'all') from a CLOSED bill's sale invoice — always a manager request. */
@@ -117,10 +115,8 @@ export interface BillingApi {
   applyDiscount(payload: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   removeDiscount(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   /** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge on a dine-in bill (`take-payment`, never a request). */
-  setServiceCharge(payload: { bill_ref: BillRef; on: boolean; reason_code?: string; note?: string }): Promise<HubResult<SetServiceChargeResult>>;
-  /** §6.8; ⚠️ 05 v1.0.41 DB-6: aliases of setServiceCharge { on: false | true } under take-payment (no request). */
+  /** §6.8; ⚠️ 05 v1.0.50 S7: the manager request (remove-service-charge, approvable) to remove the charge from one bill. */
   removeServiceCharge(payload: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
-  applyServiceCharge(payload: { bill_ref: BillRef; note?: string }): Promise<HubResult<SheetResult>>;
   /** 01d: the requester takes back an open request. */
   withdrawRequest(alert_id: string): Promise<HubResult<unknown>>;
   /** §6.23a: the branch's active printers by name (the Print to picker; read when it opens). */
@@ -198,11 +194,8 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     // `buyer` too (CloseSplit `hashOmit: ['buyer']`, B19): a buyer ID is never held in this map, and a resend with a
     // corrected buyer is the same close
     // paid_to (petty cash) is free text the hub leaves out of its hash too (H-4)
-    // ⚠️ 05 v1.0.41 DB-12: a refund's `refs` (payment references) too — RecordReturnRefund `hashOmit: ['refs']`
-    // ⚠️ 05 v1.0.48 QB-2: and its `references` (RecordReturnRefund `hashOmit: ['refs', 'references']`)
-    const { note: _n, reference: _r, tendered_minor: _t, buyer: _b, paid_to: _p, refs: _f, references: _rs, ...hashed } = payload as { note?: unknown; reference?: unknown; tendered_minor?: unknown; buyer?: unknown; paid_to?: unknown; refs?: unknown; references?: unknown };
-    void _rs;
-    void _f;
+    // ⚠️ 05 v1.0.50 S8: a refund carries no references any more (RecordReturnRefund { return_id })
+    const { note: _n, reference: _r, tendered_minor: _t, buyer: _b, paid_to: _p, ...hashed } = payload as { note?: unknown; reference?: unknown; tendered_minor?: unknown; buyer?: unknown; paid_to?: unknown };
     void _p;
     void _n;
     void _r;
@@ -228,9 +221,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     recordReturnRefund: (payload) => command<RecordReturnRefundResult>('RecordReturnRefund', payload),
     applyDiscount: (payload) => command<SheetResult>('ApplyDiscount', payload),
     removeDiscount: (payload) => command<SheetResult>('RemoveDiscount', payload),
-    setServiceCharge: (payload) => command<SetServiceChargeResult>('SetServiceCharge', payload),
     removeServiceCharge: (payload) => command<SheetResult>('RemoveServiceCharge', payload),
-    applyServiceCharge: (payload) => command<SheetResult>('ApplyServiceCharge', payload),
     withdrawRequest: (alert_id) => command<unknown>('WithdrawRequest', { alert_id }),
     waiveBuyerId: (payload) => command('WaiveBuyerId', payload),
     billPrinters: () => staff.query('/queries/bill-printers'),

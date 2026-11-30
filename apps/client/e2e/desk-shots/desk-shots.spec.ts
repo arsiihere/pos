@@ -57,7 +57,7 @@ const FRAMES_EN: Frame[] = [
     }),
   },
   { name: 'DeskPayQR', desk: { qr: true }, steps: T7(async (p) => (await key(p, '-'), await keys(p, 'TID 7041 3392 18'))) },
-  { name: 'DeskServiceCharge', steps: T7(async (p) => (await p.locator('.dk-svc__b').click(), await settle(p, 500))) },
+  // ⚠️ 05 v1.0.50 S7: DeskServiceCharge (the one-tap service charge row) is removed — the frame no longer matches
   { name: 'DeskScanOpened', steps: async (p, s) => (await keys(p, `POSB:S${s.bills['T7']!.seating_id!.slice(-8)}`), await key(p, 'Enter'), await settle(p, 900)) },
   { name: 'DeskCashDrop', desk: { dropLimitMinor: 100 }, steps: T7() },
   { name: 'DeskCashConfirm', steps: T7(typed('66240', { enter: true })) },

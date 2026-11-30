@@ -35,7 +35,7 @@ function billingDoc(): SnapshotBilling {
       { ...digital, mode_id: 'jc', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 2 },
     ],
     // a 5 % dine-in service charge the cashier adds with one tap (the branch default stays 'off')
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 500 },
+    service_charge_bp: 500, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest', rounding_applies_to: 'all', buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [
       {
@@ -135,8 +135,11 @@ describe('[05 v1.0.48 QB-3, R2-5] wallet references are normalised before the du
 
 // ================================================================================================= QB-6
 
-describe('[05 v1.0.48 QB-6, R2-6, R2-14] a Not-received bill leaves Bills paid, the average and Bills · my shift, and goes back to Waiting to pay', () => {
-  it('[05 v1.0.48 QB-6, R2-6, R2-14] "#8 and #7 not received → Bills paid 3 → 1, back under Waiting to pay": the X bills count and average and the shift bills_count exclude them; their open-bills rows keep an asked_at', async () => {
+// ⚠️ 05 v1.0.50 S5 supersedes QB-6's Not-received half (R2-6, R2-14): a Not-received bill stays closed and paid — it
+// never leaves Bills paid, the average or Bills · my shift, and never goes back to Waiting to pay; the shortage is the
+// shift's (not_received_minor). Rewritten to the new rule.
+describe('[05 v1.0.50 S5; was QB-6, R2-6, R2-14] a Not-received bill stays paid: Bills paid, the average and Bills · my shift unchanged; never back in Waiting to pay', () => {
+  it('[05 v1.0.50 S5, R2-6, R2-14] "#8 and #7 not received → Bills paid stays 3": the X bills count and average and the shift bills_count keep them; no open-bills row; the shift and the X carry the shortage', async () => {
     await start();
     const close = async (seating_id: string, mode_id: string, amount: number, reference?: string) => {
       const paid = ok(await pay(c1, { bill_ref: { seating_id }, mode_id, amount_minor: amount, expected_due_minor: amount, ...(reference === undefined ? {} : { reference }) }));
@@ -147,37 +150,33 @@ describe('[05 v1.0.48 QB-6, R2-6, R2-14] a Not-received bill leaves Bills paid, 
     const t8 = await close(fourKarahi(VX.tables.T4).seating_id, 'ep', DIGITAL_TOTAL, 'TX8');
     const t7 = await close(fourKarahi(VX.tables.T6).seating_id, 'ep', DIGITAL_TOTAL, 'TX7');
     await close(fourKarahi(VX.tables.T7).seating_id, 'cash', CASH_TOTAL);
-    type X = { report: { bills: { count: number; average_minor: number } } };
-    const bills = async () => (await read<X>(mgrPhone, '/queries/x-report')).report.bills;
-    const myBills = async () => (await read<{ bills_count: number }>(c1, '/queries/shift')).bills_count;
-    expect(await bills()).toEqual({ count: 3, average_minor: Math.round((2 * DIGITAL_TOTAL + CASH_TOTAL) / 3) });
-    expect(await myBills()).toBe(3);
+    type X = { report: { bills: { count: number; average_minor: number }; not_received?: { count: number; amount_minor: number } } };
+    const x = async () => (await read<X>(mgrPhone, '/queries/x-report')).report;
+    const mine = async () => read<{ bills_count: number; not_received_minor: number }>(c1, '/queries/shift');
+    const three = { count: 3, average_minor: Math.round((2 * DIGITAL_TOTAL + CASH_TOTAL) / 3) };
+    expect((await x()).bills).toEqual(three);
+    expect((await mine()).bills_count).toBe(3);
 
     ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t8.payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
-    expect(await bills()).toEqual({ count: 2, average_minor: Math.round((DIGITAL_TOTAL + CASH_TOTAL) / 2) });
-    expect(await myBills()).toBe(2);
     ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t7.payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
-    expect(await bills()).toEqual({ count: 1, average_minor: CASH_TOTAL });
-    expect(await myBills()).toBe(1);
+    expect((await x()).bills).toEqual(three);
+    expect((await x()).not_received).toEqual({ count: 2, amount_minor: 2 * DIGITAL_TOTAL });
+    expect(await mine()).toMatchObject({ bills_count: 3, not_received_minor: 2 * DIGITAL_TOTAL });
 
-    // back in Waiting to pay: asked (asked_at set), the whole amount due
+    // never back in Waiting to pay: both bills stay closed
     const rows = (await read<{ bills: OpenRow[] }>(c1, '/queries/open-bills')).bills;
     for (const b of [t8.bill_id, t7.bill_id]) {
-      const row = rows.find((r) => r.bill_id === b)!;
-      expect(row.asked_at, b).not.toBeNull();
-      expect(row.due_minor, b).toBe(CASH_TOTAL);
+      expect(rows.find((r) => r.bill_id === b), b).toBeUndefined();
+      expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(b), b).toBe('closed');
     }
-    // a bill paid again after the reopen counts again
-    ok(await pay(c1, { bill_ref: { bill_id: t8.bill_id }, mode_id: 'cash', amount_minor: CASH_TOTAL, expected_due_minor: CASH_TOTAL }));
-    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: t8.bill_id }, split_no: 1, expected_total_minor: CASH_TOTAL }));
-    expect(await bills()).toEqual({ count: 2, average_minor: CASH_TOTAL });
-    expect(await myBills()).toBe(2);
   });
 });
 
 // ================================================================================================= QB-2 / R2-Q2
 
-describe('[05 v1.0.48 QB-2, QB-12, R2-2, R2-7] returns: one number, refunded by the original modes', () => {
+// ⚠️ 05 v1.0.50 S8 supersedes QB-2's "refunded by the original modes" (R2-2 references asked per mode): the money always
+// goes back as cash from the holder's drawer, one hub figure everywhere (R3-12, R3-37).
+describe('[05 v1.0.50 S8, QB-12, R2-7, R3-12, R3-37] returns: one hub figure everywhere, given back in cash', () => {
   /** Family 2 in the report: part cash, the rest by card, closed on Counter 1. */
   async function family2() {
     await start();
@@ -190,63 +189,80 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2, R2-7] returns: one number, refunded by 
     const total = (card.result!['totals'] as { as_paid: { total_minor: number } }).as_paid.total_minor;
     ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: total }));
     const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
-    return { bill_id, invoice_id, line, cardDue };
+    return { bill_id, invoice_id, line, cardDue, total };
   }
-  type Preview = { credit_minor: number; refunds: Array<{ mode_id: string; amount_minor: number }> };
   type XR = { report: { credits: { count: number; value_minor: number }; net_after_credits_minor: number; payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number }> } };
+  type PaidRow = { bill_id: string; total_minor: number; returned_minor: number; net_minor: number };
+  const paidRow = async (bill_id: string) => (await read<{ bills: PaidRow[] }>(c1, '/queries/bills-today?state=paid')).bills.find((r) => r.bill_id === bill_id)!;
 
-  it('[05 v1.0.48 QB-2, R2-2, R2-7] "Family 2 return: one figure (preview = card = give-back), refunds cash + card, references asked, Today so far moves at refund"', async () => {
+  it('[05 v1.0.50 S8, R2-7, R3-37] "Family 2 return (cash + card bill): one figure — preview { credit_minor } = request = manager card = credit note = the cash given back = the paid row\'s change"; Today so far moves at the refund', async () => {
     const f = await family2();
     const lines = [{ order_item_id: f.line, units: 1 }];
     const counter = statementCounter(hub.deps.readDb);
-    const preview = await read<Preview>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=${encodeURIComponent(JSON.stringify(lines))}`);
+    const preview = await read<Record<string, unknown>>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=${encodeURIComponent(JSON.stringify(lines))}`);
     expect(counter.count).toBeLessThanOrEqual(2);
-    // a mixed bill refunds by its original modes (DB-12 apportion): cash and card, summing to the credit
-    expect(preview.refunds.map((r) => r.mode_id).sort()).toEqual(['card', 'cash']);
-    expect(preview.refunds.reduce((a, r) => a + r.amount_minor, 0)).toBe(preview.credit_minor);
-    expect(preview.credit_minor).toBeGreaterThan(0);
+    expect(Object.keys(preview)).toEqual(['credit_minor']);
+    const credit = preview['credit_minor'] as number;
+    expect(credit).toBeGreaterThan(0);
 
-    // the request carries the same figure (its result, the manager card's details.amount)
     const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: f.invoice_id, lines, reason_code: 'cold' }));
-    expect(asked.result!['credit_minor']).toBe(preview.credit_minor);
+    expect(asked.result!['credit_minor']).toBe(credit);
     const { alert_id } = asked.result!['pending'] as { alert_id: string };
-    expect(JSON.parse(db().prepare('SELECT details_json FROM alerts WHERE alert_id = ?').pluck().get(alert_id) as string)).toMatchObject({ amount: preview.credit_minor });
+    expect(JSON.parse(db().prepare('SELECT details_json FROM alerts WHERE alert_id = ?').pluck().get(alert_id) as string)).toMatchObject({ amount: credit });
     const x0 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
 
-    // approved: the credit note is issued; the give-back is the same refunds
     const approve = ok(await answer(hub, mgrPhone, alert_id, 'approve'));
-    const returned = approve.events.find((e) => e.event_type === 'ItemsReturned')!.payload as { credit_minor: number; refunds: Preview['refunds'] };
-    expect(returned.credit_minor).toBe(preview.credit_minor);
-    expect(returned.refunds).toEqual(preview.refunds);
-
-    // Today so far does not move until the refund is recorded (sales and cash together)
+    expect(approve.events.find((e) => e.event_type === 'ItemsReturned')!.payload).toMatchObject({ credit_minor: credit, refunds: [{ mode_id: 'cash', amount_minor: credit }] });
+    expect(approve.events.find((e) => e.event_type === 'InvoiceCredited')!.payload).toMatchObject({ total_minor: credit });
+    // Today so far does not move until the money goes back
     const x1 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
     expect(x1.credits).toEqual(x0.credits);
-    expect(x1.net_after_credits_minor).toBe(x0.net_after_credits_minor);
 
-    // the give-back asks each non-cash refund's reference; a refusal names the field and the mode, never "nothing taken"
+    // the give-back: { return_id } — one cash payment out of the drawer, no reference asked
     const return_id = asked.result!['return_id'] as string;
-    const missing = await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id });
-    expect(missing.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'references', mode_id: 'card' } });
-    const refunded = ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id, references: { card: 'ab12cd' } }));
+    const refunded = ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id }));
     const outs = refunded.events.filter((e) => e.event_type === 'PaymentAdded').map((e) => e.payload as { mode_id: string; amount_minor: number; direction: string; has_reference: boolean });
-    expect(outs.map((o) => [o.mode_id, o.direction, o.has_reference])).toEqual(preview.refunds.map((r) => [r.mode_id, 'out', r.mode_id !== 'cash']));
+    expect(outs.every((o) => o.mode_id === 'cash' && o.direction === 'out' && !o.has_reference)).toBe(true);
+    expect(outs.reduce((a, o) => a + o.amount_minor, 0)).toBe(credit);
     const x2 = (await read<XR>(mgrPhone, '/queries/x-report')).report;
-    expect(x2.credits.value_minor - x0.credits.value_minor).toBe(preview.credit_minor);
-    expect(x0.net_after_credits_minor - x2.net_after_credits_minor).toBe(preview.credit_minor);
+    expect(x2.credits.value_minor - x0.credits.value_minor).toBe(credit);
     const cashOut = (r: XR['report']) => r.payments_by_mode.find((p) => p.mode_name === 'Cash')?.out_minor ?? 0;
-    expect(cashOut(x2) - cashOut(x0)).toBe(preview.refunds.find((r) => r.mode_id === 'cash')!.amount_minor);
+    expect(cashOut(x2) - cashOut(x0)).toBe(credit);
+    // the paid list: the same figure, taken off once
+    expect((await paidRow(f.bill_id)).net_minor).toBe(f.total - credit);
   });
 
-  it('[05 v1.0.48 QB-2] the preview refuses as ReturnFromInvoice does (units over what is left → 422; an unknown invoice → 404); all sums to its credit', async () => {
+  it('[05 v1.0.50 S8, R3-12, F43] QA T13 "return 174 → reopen → Rs 0 → Paid": the paid row is the bill as it stands (its new sale invoice), never the return taken off twice', async () => {
+    const f = await family2();
+    const lines = [{ order_item_id: f.line, units: 1 }];
+    const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: f.invoice_id, lines, reason_code: 'cold' }));
+    const credit = asked.result!['credit_minor'] as number;
+    ok(await answer(hub, mgrPhone, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    ok(await post(hub, c1, 'record-return-refund', 'RecordReturnRefund', { return_id: asked.result!['return_id'] }));
+    expect((await paidRow(f.bill_id)).net_minor).toBe(f.total - credit);
+
+    // reopen (corrections): the sale invoice is credited whole; closed again → a new sale invoice without the returned unit
+    ok(await post(hub, mgrPhone, 'reopen-bill', 'ReopenBill', { bill_id: f.bill_id, reason_code: 'wrong_payment_mode' }));
+    const view = await read<{ splits: Array<{ split_no: number; state: string; totals: { as_paid: { total_minor: number } }; balance_minor: number }> }>(c1, `/queries/bill?bill_id=${f.bill_id}`);
+    const open = view.splits.find((s) => s.state === 'open')!;
+    // the money already taken covers the bill: the desk gives the difference back (QA: "Rs 0 → Paid")
+    if (open.balance_minor < 0) ok(await pay(c1, { bill_ref: { bill_id: f.bill_id }, split_no: open.split_no, direction: 'out', mode_id: 'cash', amount_minor: -open.balance_minor, expected_due_minor: -open.balance_minor }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id: f.bill_id }, split_no: open.split_no, expected_total_minor: open.totals.as_paid.total_minor }));
+    const live = db().prepare(`SELECT COALESCE(SUM(total_minor), 0) FROM invoices WHERE bill_id = ? AND series = 'sale' AND credited_by IS NULL`).pluck().get(f.bill_id) as number;
+    const row = await paidRow(f.bill_id);
+    expect(row.net_minor).toBe(live);
+    expect(row.net_minor).not.toBe(live - credit);
+  });
+
+  it('[05 v1.0.48 QB-2] the preview refuses as ReturnFromInvoice does (units over what is left → 422; an unknown invoice → 404); all → the whole credit', async () => {
     const f = await family2();
     const over = await hub.app.inject({ method: 'GET', url: `/queries/return-preview?invoice_id=${f.invoice_id}&lines=${encodeURIComponent(JSON.stringify([{ order_item_id: f.line, units: 9 }]))}`, headers: { authorization: `Bearer ${c1.token}`, 'x-session-token': c1.sessionToken } });
     expect(over.statusCode).toBe(422);
     expect((over.json() as { error: { code: string } }).error.code).toBe('RETURN_UNITS_EXCEEDED');
     const none = await hub.app.inject({ method: 'GET', url: `/queries/return-preview?invoice_id=NOPE&lines=all`, headers: { authorization: `Bearer ${c1.token}`, 'x-session-token': c1.sessionToken } });
     expect(none.statusCode).toBe(404);
-    const all = await read<Preview>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=all`);
-    expect(all.refunds.reduce((a, r) => a + r.amount_minor, 0)).toBe(all.credit_minor);
+    const all = await read<{ credit_minor: number }>(c1, `/queries/return-preview?invoice_id=${f.invoice_id}&lines=all`);
+    expect(all).toEqual({ credit_minor: f.total });
   });
 });
 
@@ -274,7 +290,7 @@ describe('[05 v1.0.48 QB-7, R2-8] an advance names who its request went to, and 
 
 // ================================================================================================= QB-10
 
-describe('[05 v1.0.48 QB-10, R2-13, R2-20] trail rows: the requesting device, one row per service-charge tap, payment rows name their bill', () => {
+describe('[05 v1.0.48 QB-10, R2-13] trail rows: the requesting device, one row per service-charge tap, payment rows name their bill', () => {
   type Entry = { action: string; device_id: string; device_name: string | null; bill_identifier: string | null; detail_json: string };
   const log = async (from: number) => (await read<{ entries: Entry[] }>(mgrPhone, `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`)).entries;
 
@@ -290,18 +306,13 @@ describe('[05 v1.0.48 QB-10, R2-13, R2-20] trail rows: the requesting device, on
     expect([row.device_id, row.device_name]).toEqual([c1.deviceId, 'Counter 1']);
   });
 
-  it('[05 v1.0.48 QB-10, R2-13, R2-20] "two adds = two rows": every ServiceChargeSet add and remove is one trail row; "payment rows name the bill": payment added / removed rows carry bill_identifier, also once the bill is closed', async () => {
+  // ⚠️ 05 v1.0.50 S7 supersedes R2-20 ("two adds = two rows": the cashier's one-tap add / remove is removed); the
+  // removal's one trail row is pinned in service-charge.int.test.ts. The payment half stays.
+  it('[05 v1.0.48 QB-10, R2-13] "payment rows name the bill": payment added / not received rows carry bill_identifier, also once the bill is closed', async () => {
     await start();
     const from = hub.clock.branchNow() - 1;
     const t = fourKarahi(VX.tables.T12);
-    const sc = (on: boolean) => post(hub, c1, 'set-service-charge', 'SetServiceCharge', { bill_ref: { seating_id: t.seating_id }, on });
-    ok(await sc(true));
-    ok(await sc(false));
-    ok(await sc(true));
-    hub.clock.advance(1_000);
-    const scRows = (await log(from)).filter((e) => e.action === 'service_charge').map((e) => (JSON.parse(e.detail_json) as { on: boolean }).on);
-    expect(scRows.sort()).toEqual([false, true, true]);
-
+    ok(await post(hub, c1, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: t.seating_id } }));
     const bill_id = db().prepare('SELECT bill_id FROM bills').pluck().get() as string;
     const view = await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?bill_id=${bill_id}`);
     const due = view.totals_by_mode.find((m) => m.mode_id === 'ep')!.total_minor;
@@ -359,9 +370,13 @@ describe('[05 v1.0.48 QB-11, R2-18, R2-19] the hub minors: a held drawer known b
   });
 });
 
-// ================================================================================================= QB-13
+// ================================================================================================= S6 (was QB-13)
 
-describe('[05 v1.0.48 QB-13, R2-34] food before money: a dine-in bill closes with unsent food only by the cashier\'s choice', () => {
+// ⚠️ 05 v1.0.50 S6 (owner 2026-11-30 DESK simplify) supersedes QB-13 / R2-34's choice: Paid on a dine-in / parking bill
+// fires every unsent line at once, in the closing transaction; the kitchen ticket says PAID. The tests of the old rule
+// (the unsent_items block / refusal, send_now, pack with its PAID - PACK ticket and unsent_packed trail row) are
+// rewritten to the new rule; the paid-first takeaway test is kept.
+describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every unsent line at once; the ticket says PAID', () => {
   /** 4 Karahi + 6 Naan; the engine plans the Karahi 10 min later (not sent yet). Dine-in (T2 in the report) or takeaway. */
   function order(kind: 'dine_in' | 'takeaway'): { seating_id: string | null; order_id: string; karahi: string; naan: string } {
     seatNo += 1;
@@ -387,97 +402,92 @@ describe('[05 v1.0.48 QB-13, R2-34] food before money: a dine-in bill closes wit
     return doc.blocks.map((b) => ('text' in b ? b.text : '')).join('\n');
   };
 
-  it('[05 v1.0.48 QB-13, R2-34] "a dine-in bill with unsent naan → refused without a choice": the bill view / open-bills row carry unsent_items { lines }; the closing AddPayment and CloseSplit → 409 BILL_CLOSE_BLOCKED { reason: unsent_items, lines }; a part payment is taken', async () => {
+  it('[05 v1.0.50 S6, R2-34] "Paid fires everything" (QA: 2× Raita held on T14): the closing payment fires every unsent line — the planned Karahi and the held lines of an order added later — in the same transaction (FireDispatched paid: true); no unsent_items block anywhere; the tickets say PAID; the close passes', async () => {
     await start();
     const b = order('dine_in');
+    // QA's held line: a second order on the table, its 2 lines held back by the engine (a sync partner of a slow item)
+    seatNo += 1;
+    const slow = `S13_${seatNo}`;
+    const raita = `R13_${seatNo}`;
+    const later = appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, lines: [{ order_item_id: slow, item_id: VX.slow, quantity: 1 }, { order_item_id: raita, item_id: FX.naan, quantity: 2 }] });
+    for (const id of [b.karahi, slow, raita]) expect(engineLine(id).fired_at, id).toBeNull();
     const view = await read<View>(c1, `/queries/bill?seating_id=${b.seating_id}`);
-    const lines = [{ order_item_id: b.karahi, name: expect.any(String), units: 4 }];
-    expect(view.blocks.find((x) => x.reason === 'unsent_items')).toEqual({ reason: 'unsent_items', split_no: null, details: { reason: 'unsent_items', order_item_ids: [b.karahi], lines } });
+    expect(view.blocks.map((x) => x.reason)).not.toContain('unsent_items');
     const row = (await read<{ bills: Array<OpenRow & { block_reasons: string[] }> }>(c1, '/queries/open-bills')).bills.find((r) => r.seating_id === b.seating_id)!;
-    expect(row.block_reasons).toContain('unsent_items');
-    const total = await cashTotal(`seating_id=${b.seating_id}`);
-    const seq = lastSeq();
-    const whole = await payAll({ seating_id: b.seating_id }, total);
-    expect(whole.status).toBe(409);
-    expect(whole.error).toEqual({ code: 'BILL_CLOSE_BLOCKED', details: { reason: 'unsent_items', order_item_ids: [b.karahi], lines } });
-    expect(lastSeq()).toBe(seq);
-    const part = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { seating_id: b.seating_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: 100_000, expected_due_minor: total }));
-    const bill_id = part.result!['bill_id'] as string;
-    ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { bill_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: total - 100_000, expected_due_minor: total - 100_000, unsent: 'send_now' }));
-    // (the closing payment above sent it; a close with no choice now passes)
-    ok(await closeAll(bill_id, total));
-  });
+    expect(row.block_reasons).not.toContain('unsent_items');
 
-  it('[05 v1.0.48 QB-13, R2-34] "send_now fires and closes": the closing payment with unsent: send_now fires the lines in the same transaction (FireDispatched; the kitchen ticket exists before the close), then the close passes', async () => {
-    await start();
-    const b = order('dine_in');
     const total = await cashTotal(`seating_id=${b.seating_id}`);
-    const paid = ok(await payAll({ seating_id: b.seating_id }, total, { unsent: 'send_now' }));
-    const fired = paid.events.filter((e) => e.event_type === 'FireDispatched').map((e) => e.payload as { order_item_ids: string[]; reason: string });
-    expect(fired).toEqual([expect.objectContaining({ order_item_ids: [b.karahi], reason: 'pulled' })]);
-    expect(engineLine(b.karahi).fired_at).not.toBeNull();
-    expect(db().prepare('SELECT COUNT(*) FROM ticket_lines WHERE order_item_id = ?').pluck().get(b.karahi)).toBe(1);
+    const paid = ok(await payAll({ seating_id: b.seating_id }, total));
+    const fired = paid.events.filter((e) => e.event_type === 'FireDispatched').map((e) => e.payload as { order_item_ids: string[]; reason: string; paid?: boolean });
+    expect(fired.flatMap((f) => f.order_item_ids).sort()).toEqual([b.karahi, slow, raita].sort());
+    expect(fired.every((f) => f.reason === 'pulled' && f.paid === true)).toBe(true);
+    for (const id of [b.karahi, slow, raita]) expect(engineLine(id).fired_at, id).not.toBeNull();
+    expect(ticketText(b.order_id)).toContain('PAID');
+    expect(ticketText(later.order_id)).toContain('PAID');
     ok(await closeAll(paid.result!['bill_id'] as string, total));
   });
 
-  it('[05 v1.0.48 QB-13, R2-34] "pack closes, the ticket says PAID - PACK, one trail row": the closing payment with unsent: pack takes the money and keeps the planned firing; the later kitchen ticket says PAID - PACK; one unsent_packed row', async () => {
+  it('[05 v1.0.50 S6] the choice is gone: `unsent` on AddPayment / CloseSplit is a 400 (strict payloads); a part payment fires nothing; the close of the paid split fires the rest', async () => {
     await start();
     const b = order('dine_in');
     const total = await cashTotal(`seating_id=${b.seating_id}`);
-    // the payment completing the split asks too; the close carries the choice here
-    expect((await payAll({ seating_id: b.seating_id }, total)).error?.details).toMatchObject({ reason: 'unsent_items' });
-    const paid = ok(await payAll({ seating_id: b.seating_id }, total, { unsent: 'pack' }));
-    const bill_id = paid.result!['bill_id'] as string;
-    expect(paid.events.map((e) => e.event_type)).toContain('UnsentLinesPacked');
-    // packed: the close needs no choice again; the line is still planned (not fired)
-    ok(await closeAll(bill_id, total));
+    for (const unsent of ['send_now', 'pack']) {
+      const r = await payAll({ seating_id: b.seating_id }, total, { unsent });
+      expect([r.status, r.error?.code], unsent).toEqual([400, 'VALIDATION_FAILED']);
+    }
+    const part = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { seating_id: b.seating_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: 100_000, expected_due_minor: total }));
+    expect(part.events.map((e) => e.event_type)).not.toContain('FireDispatched');
     expect(engineLine(b.karahi).fired_at).toBeNull();
-    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
-    // its planned fire comes after the close: the ticket prints, and says PAID - PACK
-    sendLines(engineLine(b.karahi).station_id, [b.karahi]);
-    expect(ticketText(b.order_id)).toContain('PAID - PACK');
-    const trail = db().prepare(`SELECT action, subject_id, actor_staff_id, detail_json FROM audit_entries WHERE action = 'unsent_packed'`).all() as Array<{ subject_id: string; actor_staff_id: string; detail_json: string }>;
-    expect(trail).toHaveLength(1);
-    expect(trail[0]).toMatchObject({ subject_id: bill_id, actor_staff_id: STAFF.cashier });
-    expect(JSON.parse(trail[0]!.detail_json)).toMatchObject({ order_item_ids: [b.karahi] });
+    const bill_id = part.result!['bill_id'] as string;
+    const bad = await closeAll(bill_id, total, { unsent: 'pack' });
+    expect([bad.status, bad.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    const rest = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { bill_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: total - 100_000, expected_due_minor: total - 100_000 }));
+    expect(rest.events.filter((e) => e.event_type === 'FireDispatched')).toHaveLength(1);
+    expect(engineLine(b.karahi).fired_at).not.toBeNull();
+    ok(await closeAll(bill_id, total));
+    expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'UnsentLinesPacked'`).pluck().get()).toBe(0);
   });
 
-  it('[05 v1.0.48 QB-13, R2-34] "a paid-first takeaway with lines still planned closes and its tickets print later": no unsent block, no choice needed; the ticket after the close is a plain one', async () => {
+  it('[05 v1.0.48 QB-13, R2-34; 05 v1.0.50 S6] "a paid-first takeaway with lines still planned closes and its tickets print later": nothing fired by the payment; the ticket after the close is a plain one (no PAID)', async () => {
     await start();
     const b = order('takeaway');
     const view = await read<View>(c1, `/queries/bill?order_id=${b.order_id}`);
     expect(view.blocks.map((x) => x.reason)).not.toContain('unsent_items');
     const total = await cashTotal(`order_id=${b.order_id}`);
     const paid = ok(await payAll({ order_id: b.order_id }, total));
+    expect(paid.events.map((e) => e.event_type)).not.toContain('FireDispatched');
     ok(await closeAll(paid.result!['bill_id'] as string, total));
     expect(engineLine(b.karahi).fired_at).toBeNull();
     sendLines(engineLine(b.karahi).station_id, [b.karahi]);
     const text = ticketText(b.order_id);
     expect(text).toContain('KARAHI');
-    expect(text).not.toContain('PAID - PACK');
+    expect(text).not.toContain('PAID');
   });
 });
 
 // ================================================================================================= QB-14
 
-describe('[05 v1.0.48 QB-14, R2-27] the scan read names the last printed check bill', () => {
-  it('[05 v1.0.48 QB-14, R2-27] "scan the old T12 code → banner": bill-by-code carries check_bill { total_minor, printed_at } of the last CheckBillPrinted; null before any; the same POSB code after the bill changed', async () => {
+// ⚠️ 05 v1.0.50 S9 supersedes QB-14's scan read (bill-by-code `check_bill`): removed; the bill view carries the last
+// printed check bill instead (the desk's "Print the new check bill").
+describe('[05 v1.0.50 S9, R2-27] the bill view names the last printed check bill; the scan read does not', () => {
+  it('[05 v1.0.50 S9] "the T12 bill changed after its check bill": the bill view\'s check_bill { total_minor, printed_at } is the print\'s; the total now differs; bill-by-code has no check_bill; null before any print', async () => {
     await start();
-    defaultPrinter(); // ⚠️ 05 v1.0.49 QC-5: check_bill reads the print rows — a print needs a printer (none = nothing printed)
+    defaultPrinter(); // a print needs a printer (none = nothing printed)
     const t = fourKarahi(VX.tables.T12);
-    const code = billCodeOf({ seating_id: t.seating_id });
-    const scan = () => read<{ bill_id: string | null; check_bill: { total_minor: number; printed_at: number } | null }>(c1, `/queries/bill-by-code?code=${encodeURIComponent(code)}`);
+    type V = { bill_id: string | null; check_bill: { total_minor: number; printed_at: number } | null; totals_default: { total_minor: number } };
+    const viewOf = (seating_id: string) => read<V>(c1, `/queries/bill?seating_id=${seating_id}`);
+    expect((await viewOf(t.seating_id)).check_bill).toBeNull();
     const printed = ok(await post(hub, c1, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: t.seating_id } }));
     const at = hub.clock.branchNow();
     const total = (printed.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor;
-    expect(await scan()).toMatchObject({ check_bill: { total_minor: total, printed_at: at } });
-    // the bill changes (a part of it paid is not a change of total; a new line is): the old code still opens it and the
-    // desk compares the printed total with the bill now
+    expect((await viewOf(t.seating_id)).check_bill).toEqual({ total_minor: total, printed_at: at });
     appendOrder(hub, { order_type: 'dine_in', seating_id: t.seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: `KQ2_more_${seatNo}`, item_id: FX.piece, quantity: 1 }] });
     hub.clock.advance(60_000);
-    expect((await scan()).check_bill).toEqual({ total_minor: total, printed_at: at });
-    const t2 = fourKarahi(VX.tables.T8);
-    expect((await read<{ check_bill: unknown }>(c1, `/queries/bill-by-code?code=${encodeURIComponent(billCodeOf({ seating_id: t2.seating_id }))}`)).check_bill).toBeNull();
+    const after = await viewOf(t.seating_id);
+    expect(after.check_bill).toEqual({ total_minor: total, printed_at: at });
+    expect(after.totals_default.total_minor).not.toBe(total);
+    const scan = await read<Record<string, unknown>>(c1, `/queries/bill-by-code?code=${encodeURIComponent(billCodeOf({ seating_id: t.seating_id }))}`);
+    expect('check_bill' in scan).toBe(false);
   });
 });
 
@@ -497,11 +507,12 @@ function defaultPrinter(): void {
   );
 }
 
+// ⚠️ 05 v1.0.50 S9: the last check bill is read from the bill view (the scan read no longer carries it)
 type CheckBillRead = { bill_id: string | null; state: string; check_bill: { total_minor: number; printed_at: number } | null };
-const scanOf = (seating_id: string) => read<CheckBillRead>(c1, `/queries/bill-by-code?code=${encodeURIComponent(billCodeOf({ seating_id }))}`);
+const scanOf = (seating_id: string) => read<CheckBillRead>(c1, `/queries/bill?seating_id=${seating_id}`);
 
 describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it printed', () => {
-  it('[05 v1.0.49 QC-5] tablet RequestBill auto-print → scan → check_bill = its total (the projected bill: its seating\'s print row; the bill_print_jobs row carries total_minor)', async () => {
+  it('[05 v1.0.49 QC-5; 05 v1.0.50 S9] tablet RequestBill auto-print → the bill view\'s check_bill = its total (the projected bill: its seating\'s print row; the bill_print_jobs row carries total_minor)', async () => {
     await start();
     defaultPrinter();
     const t = fourKarahi(VX.tables.T7);
@@ -514,7 +525,7 @@ describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it
       { bill_id: null, doc_kind: 'check', ref_id: t.seating_id, total_minor: view.totals_default.total_minor },
     ]);
     hub.clock.advance(60_000);
-    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: null, state: 'projected', check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
+    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: null, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
     // the bill opens later (a part payment; ⚠️ 05 v1.0.50 S1: was a card started on it): the seating's print still names the check bill
     const opened = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: 100, expected_due_minor: CASH_TOTAL }));
     const bill_id = opened.events.find((e) => e.event_type === 'PaymentAdded')!.stream_id;

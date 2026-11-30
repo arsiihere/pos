@@ -27,8 +27,8 @@ function billingDoc(o: { sc_bp?: number; rounding?: boolean } = {}): SnapshotBil
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 0 },
-    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
+    service_charge_bp: o.sc_bp ?? 0,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     jurisdiction: {
       ...pk.jurisdiction,
       rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: o.rounding === true ? r.rounding_step_minor : null, buyer_id: { ...r.buyer_id, threshold_minor: null } })),

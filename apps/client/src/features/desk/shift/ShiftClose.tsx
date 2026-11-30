@@ -379,6 +379,10 @@ export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | nu
         <DtText k="ver.total" v={{ n: <Num>{shift.unverified.count}</Num>, m: <Rs m={shift.unverified.amount_minor} /> }} />
       </Chip>,
     ],
+    // ⚠️ 05 v1.0.50 S5: wallet money marked Not received — a shortage on this shift (its difference includes it)
+    ...(shift.not_received_minor > 0
+      ? ([[<span data-not-received-line>{t('desk.s5.wallet_not_received')}</span>, <Money m={-shift.not_received_minor} />]] as Array<[ReactNode, ReactNode]>)
+      : []),
   ];
   return (
     <div className="dk-card">

@@ -1,6 +1,6 @@
 import type { AddPaymentResult, BillRef, DeskPrecheckReason, Totals } from '../../billing/contracts';
 
-const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready', 'unsent_items'];
+const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready'];
 import type { AddPaymentPayload, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from '../data/types';
 
 // PHASE 1 FIXTURE ADAPTER (05 v1.0.43; deleted in PHASE 2 when lane-05/desk-build's api is merged): an in-memory desk
@@ -106,6 +106,8 @@ export interface FBill {
   invoice: { invoice_id: string; invoice_ref: string } | null;
   opened_at: number;
   asked_at: number | null;
+  /** ⚠️ 05 v1.0.50 S9: the last printed check bill's total (undefined: the asked bill's first read takes the total then) */
+  check_total?: number | null;
 }
 
 function linesFor(s: Seed): FBill['lines'] {
@@ -151,8 +153,12 @@ export interface FixtureDesk extends DeskData {
   internals(): FixtureInternals;
   /** ⚠️ 05 v1.0.47 QA-20 – QA-23: every command the desk sent, in order (type + payload) */
   sent(): Array<{ type: string; payload: unknown }>;
-  /** ⚠️ 05 v1.0.48 QB-13: lines of a bill not sent to the kitchen yet (the hub's `unsent_items` block) */
+  /** ⚠️ 05 v1.0.50 S7: the bill opened with the branch's service charge on (the hub's rule charge) */
+  setServiceOn(bill_id: string, on: boolean): void;
+  /** ⚠️ 05 v1.0.50 S6: lines of a bill not sent to the kitchen yet (hub state only: no block; the closing request fires them) */
   setUnsent(bill_id: string, lines: Array<{ order_item_id: string; name: string; units: number }>): void;
+  /** ⚠️ 05 v1.0.50 S6: the bill's lines still not sent (empty once its closing request fired them) */
+  unsentOf(bill_id: string): Array<{ order_item_id: string; name: string; units: number }>;
 }
 
 /** the fixture's in-memory bills and its money rules, for the flows fixture (U2) only */
@@ -243,10 +249,6 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const balance = Math.max(0, (b.payments.length ? asPaid : cash).total_minor - paid);
     const s = b.seed;
     const blocks: Array<{ reason: string; split_no: number | null; details: Record<string, unknown> }> = s.void ? [{ reason: 'void_pending', split_no: null, details: { count: 1 } }] : [];
-    // ⚠️ 05 v1.0.48 QB-13: lines not sent to the kitchen yet block the close
-    // (dine-in / parking only: a paid-first order is never blocked)
-    const notSent = s.type === 'takeaway' ? [] : (unsent.get(b.bill_id) ?? []);
-    if (notSent.length > 0) blocks.push({ reason: 'unsent_items', split_no: null, details: { lines: notSent } });
     return {
       bill_id: idOf(b),
       state: b.closed ? 'closed' : paid > 0 ? 'partly_paid' : 'open',
@@ -284,6 +286,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       blocks,
       reopen_count: 0,
       check_printed_at: b.asked_at,
+      // ⚠️ 05 v1.0.50 S9: the last check bill print's total (an asked bill printed its check bill at its total then)
+      check_bill: (b.check_total ??= b.asked_at === null ? null : cash.total_minor) === null ? null : { total_minor: b.check_total!, printed_at: b.asked_at ?? now },
       buyer: { required: false, threshold_minor: null, waived: false },
       totals_by_mode: modes.map((m) => ({
         mode_id: m.mode_id,
@@ -354,6 +358,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     drop_prompt: scenario === 'drop_prompt',
     cash_to_safe: { count: 0, amount_minor: 0, entries: [] },
     unverified: { count: 0, amount_minor: 0 },
+    not_received_minor: 0, // ⚠️ 05 v1.0.50 S5
     bills_count: 132,
   });
 
@@ -371,6 +376,11 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     setUnsent(bill_id, lines) {
       if (lines.length === 0) unsent.delete(bill_id);
       else unsent.set(bill_id, lines);
+    },
+    unsentOf: (bill_id) => [...(unsent.get(bill_id) ?? [])],
+    setServiceOn(bill_id, on) {
+      const b = [...bills.values()].find((x) => x.bill_id === bill_id);
+      if (b !== undefined) b.service_on = on;
     },
     internals: () => ({
       bills,
@@ -499,8 +509,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       log.push({ type: 'CloseSplit', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      // ⚠️ 05 v1.0.48 QB-13: the cashier's choice for lines not sent yet — send now (fired in the close) or pack
-      if (p.unsent !== undefined) unsent.delete(b.bill_id);
+      // ⚠️ 05 v1.0.50 S6: the close of a dine-in / parking bill fires its unsent lines (a paid-first one keeps them)
+      if (b.seed.type !== 'takeaway') unsent.delete(b.bill_id);
       const v = viewOf(b);
       if (p.expected_total_minor !== v.splits[0]!.totals.as_paid.total_minor) return fail(409, 'BILL_TOTAL_CHANGED', { total_minor: v.splits[0]!.totals.as_paid.total_minor });
       if (v.splits[0]!.balance_minor > 0) return fail(409, 'BILL_BALANCE_DUE', { balance_minor: v.splits[0]!.balance_minor });
@@ -531,14 +541,13 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       }
       return fail(404, 'PAYMENT_NOT_FOUND');
     },
-    async setServiceCharge(p) {
-      log.push({ type: 'SetServiceCharge', payload: p });
+    // ⚠️ 05 v1.0.50 S7: the cashier's removal is a manager request (every bill; the charge stays until approved)
+    async removeServiceCharge(p) {
+      log.push({ type: 'RemoveServiceCharge', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      if (b.seed.type !== 'dine_in') return fail(400, 'VALIDATION_FAILED', { reason: 'not_dine_in' });
-      const changed = b.service_on !== p.on;
-      b.service_on = p.on;
-      return ok({ bill_id: b.bill_id, changed });
+      if (!b.service_on) return fail(409, 'SERVICE_CHARGE_NOT_APPLIED', { bill_id: b.bill_id });
+      return ok({ bill_id: b.bill_id, pending: { alert_id: `alert-sc-${b.bill_id}` } });
     },
     async applyDiscount(p) {
       const b = find(p.bill_ref);
@@ -549,6 +558,9 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     },
     async printCheckBill(p) {
       log.push({ type: 'PrintCheckBill', payload: p });
+      // ⚠️ 05 v1.0.50 S9: the print records the bill's total now
+      const pb = find(p.bill_ref);
+      if (pb !== undefined) pb.check_total = viewOf(pb).totals_default.total_minor;
       return ok({ printed: true, job_id: 'job-check', printer_name: 'Counter printer' });
     },
     async printBillDocument() {

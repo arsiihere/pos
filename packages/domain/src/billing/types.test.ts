@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BILL_REOPEN_REASONS,
+  BILL_REOPEN_REASONS_READ,
   CARRY_OVER_REASONS,
   CHARGE_REMOVE_REASONS,
   COMP_REMOVE_REASONS,
@@ -66,16 +67,11 @@ describe('billing shared constants', () => {
   it('[05 §4.4, v1.0.41 DB-9] PETTY_KINDS is exactly advance, out, in, drop', () => {
     expect(PETTY_KINDS).toEqual(['advance', 'out', 'in', 'drop']);
   });
-  // ⚠️ 05 v1.0.41 DB-28 (G-23): + payment_not_received (a flagged QR payment raises the reopen with it)
-  it('[05 §4.4; v1.0.41 DB-28] BILL_REOPEN_REASONS holds the six reasons exactly', () => {
-    expect(BILL_REOPEN_REASONS).toEqual([
-      'wrong_item_billed',
-      'wrong_payment_mode',
-      'customer_returned_item',
-      'price_error',
-      'payment_not_received',
-      'other',
-    ]);
+  // ⚠️ 05 v1.0.50 S5: payment_not_received is retired from the askable reasons ("Not received" never reopens a bill);
+  // old events / requests keep it readable
+  it('[05 v1.0.50 S5] BILL_REOPEN_REASONS holds the five askable reasons exactly; BILL_REOPEN_REASONS_READ adds the retired payment_not_received', () => {
+    expect(BILL_REOPEN_REASONS).toEqual(['wrong_item_billed', 'wrong_payment_mode', 'customer_returned_item', 'price_error', 'other']);
+    expect(BILL_REOPEN_REASONS_READ).toEqual([...BILL_REOPEN_REASONS, 'payment_not_received']);
   });
   it('[05 §4.4] CHARGE_REMOVE_REASONS holds the four reasons exactly', () => {
     expect(CHARGE_REMOVE_REASONS).toEqual([

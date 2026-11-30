@@ -141,6 +141,16 @@ export function TodaySoFar(p: ReportProps) {
                 <Money m={a} />
               </div>
             ))}
+            {/* ⚠️ 05 v1.0.50 S5: wallet money marked Not received (a shortage on its shift; the bills stay paid) */}
+            {v.not_received.count > 0 && (
+              <div className="dk-kv" data-not-received-line>
+                {t('desk.s5.wallet_not_received')}
+                <small>
+                  · <Num>{v.not_received.count}</Num>
+                </small>
+                <Money m={v.not_received.value_minor} />
+              </div>
+            )}
             <button type="button" className="tk-btn tk-btn--block" onClick={() => p.onNavigate('/trail')}>
               <Ico n="trail" />
               {dt('today.see_trail')}

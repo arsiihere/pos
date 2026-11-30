@@ -1,5 +1,5 @@
 import {
-  BILL_REOPEN_REASONS,
+  BILL_REOPEN_REASONS_READ,
   CHARGE_REMOVE_REASONS,
   COMP_REMOVE_REASONS,
   DISCOUNT_KINDS,
@@ -75,7 +75,7 @@ export const ReopenBillValues = z
     bill_id: Id,
     invoice_ids: z.array(Id).min(1),
     credit_invoice_ids: z.array(Id).min(1),
-    reason_code: z.enum(BILL_REOPEN_REASONS),
+    reason_code: z.enum(BILL_REOPEN_REASONS_READ), // ⚠️ 05 v1.0.50 S5: an old open request's payment_not_received stays readable
     note_id: NoteId,
     has_note: z.boolean(),
   })

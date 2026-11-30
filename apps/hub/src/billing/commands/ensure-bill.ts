@@ -1,10 +1,10 @@
 // 05 §6 "Common bill-open step (ensure bill)", §6.1 `openBillOf`, B1, B8, H9-9, H16-2 (task 10). Every bill command
 // resolves its `bill_ref` here: `openBillOf` (1 statement) → the bill, or none → the seating / order checks on the same
 // row (no second read) → `BillOpened` (price mode and rounding rule in force now, frozen for the bill) +
-// `ChargeApplied { source: 'rule' }` (`service_charge_bp[order_type]`; 0 → none). The drafts are the caller's to
+// `ChargeApplied { source: 'rule' }` (⚠️ 05 v1.0.50 S7: the branch's one setting — on → its rate, every bill; 0 → none). The drafts are the caller's to
 // append in its own writer transaction; nothing is written here. The `bill` query reads the same row (projected bill).
 import { DomainError, type ComputeRules } from '@pos/domain';
-import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, SERVICE_CHARGE_DEFAULT, type BranchConfig, type EventDraft } from '@pos/events';
+import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, serviceChargeSetting, type BranchConfig, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
@@ -294,15 +294,15 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
 }
 
 /**
- * ⚠️ 05 v1.0.41 DB-6 (owner 2026-11-29 DESK-BUILD, R4): the service charge a new bill opens with. A dine-in bill opens
- * with `service_charge_bp.dine_in` only when the branch sets `service_charge_default: 'on_dine_in'` (absent = 'off':
- * rate 0, no rule ChargeApplied — the cashier adds it with one tap, SetServiceCharge); takeaway / parking keep the
- * per-type rule. The projected bill (bill view, open bills) reads the same rate. 0 statements.
+ * ⚠️ 05 v1.0.50 S7 (owner 2026-11-30, final; replaces DB-6's dine-in default and the per-order-type rule): the service
+ * charge a new bill opens with — the branch's ONE setting: on → its one rate, on EVERY bill (any order type); off → 0
+ * (no rule ChargeApplied). Frozen at bill creation: a later settings change touches only bills opened after it. The
+ * cashier never adds or removes it (removing it from one bill is a manager request, RemoveServiceCharge). The projected
+ * bill (bill view, open bills) reads the same rate. 0 statements.
  */
-export function openingScBp(billing: HubBilling, order_type: BillOrderType): number {
-  if (order_type !== 'dine_in') return billing.settings.service_charge_bp[order_type];
-  const def = billing.settings.service_charge_default ?? SERVICE_CHARGE_DEFAULT;
-  return def === 'on_dine_in' ? billing.settings.service_charge_bp.dine_in : 0;
+export function openingScBp(billing: HubBilling): number {
+  const sc = serviceChargeSetting(billing.settings);
+  return sc.on ? sc.rate_bp : 0;
 }
 
 /** The branch's billing data and the compute rules in force on `business_date` (0 statements; config in memory). */
@@ -352,7 +352,7 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
     rounding,
   });
   const events: EventDraft[] = [draftOf(BillOpened, { stream_type: 'bill', stream_id: bill_id, payload: opened, ...env })];
-  const rate_bp = openingScBp(billing, head.order_type); // ⚠️ 05 v1.0.41 DB-6: dine-in only with 'on_dine_in'
+  const rate_bp = openingScBp(billing); // ⚠️ 05 v1.0.50 S7: the branch's one setting, every bill
   if (rate_bp > 0) {
     const charge = ChargeAppliedPayload.parse({ bill_id, charge: 'service', rate_bp, source: 'rule', has_note: false, note_id: null });
     events.push(draftOf(ChargeApplied, { stream_type: 'bill', stream_id: bill_id, payload: charge, ...env }));

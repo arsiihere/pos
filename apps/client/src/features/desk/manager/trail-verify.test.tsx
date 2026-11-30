@@ -160,7 +160,8 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     expect(data.calls).toEqual([]);
   });
 
-  it('[05 v1.0.47 QA-25, F27 F48] confirmed: VerifyPayment not_received with the reason (+ note); To verify reads the hub again — the payment is gone, the counts drop', async () => {
+  // ⚠️ 05 v1.0.50 S5 (supersedes F27's "the payment is gone"): the hub marks the payment — it stays listed as Not received
+  it('[05 v1.0.47 QA-25, F48; 05 v1.0.50 S5, F27] confirmed: VerifyPayment not_received with the reason (+ note); To verify reads the hub again — the payment stays, marked Not received; the waiting counts drop', async () => {
     await verify();
     expect($('.dk-side .dk-kv--b')!.textContent).toBe('3 to verify · Rs 8,420');
     m.click(m.button('Not received', $$('.dk-tbl tbody tr')[1]!));
@@ -171,7 +172,10 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     await flush(8);
     expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-2', outcome: 'not_received', reason_code: 'not_in_account', note: 'no SMS from JazzCash' } }]);
     expect($('[data-not-received]')).toBeNull();
-    expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['T7', 'T12', 'T3', '#41', 'LEA 220']);
+    const rows = $$('.dk-tbl tbody tr');
+    expect(rows.map((r) => cells(r)[1])).toEqual(['T7', '#55', 'T12', 'T3', '#41', 'LEA 220']);
+    expect(rows[1]!.textContent).toContain('Not received');
+    expect(rows[1]!.querySelector('button')).toBeNull();
     expect($('.dk-side .dk-kv--b')!.textContent).toBe('2 to verify · Rs 7,150');
   });
 

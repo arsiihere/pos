@@ -175,7 +175,7 @@ function BillingForm({
       receipt: built.ok
         ? built.body.receipt
         : { ...stored.receipt, header_lines: splitLines(draft.header).slice(0, 6), footer_lines: splitLines(draft.footer).slice(0, 6), show: { ...draft.show }, invoice_prefix: draft.invoice_prefix.slice(0, 6), address: draft.address || null, phone: draft.phone || null },
-      dineInServiceBp: parsePercentBp(draft.service.dine_in) ?? 0,
+      dineInServiceBp: draft.service_on ? (parsePercentBp(draft.service_rate) ?? 0) : 0, // ⚠️ 05 v1.0.50 S7: the one setting
       fiscal: labels,
     },
     width,
@@ -281,19 +281,11 @@ function BillingForm({
             <h2>{t('billing.service')}</h2>
             <p>{t('billing.service_help')}</p>
           </div>
-          {ORDER_TYPES.map((o) =>
-            text(`service_charge_bp.${o}`, t(`billing.order.${o}` as MessageKey), draft.service[o], (v) => set({ service: { ...draft.service, [o]: v } }), undefined, true),
-          )}
-          {/* ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3: whether a new dine-in bill starts with the charge on */}
-          {field(
-            'service_charge_default',
-            t('billing.service_default'),
-            <select className="pos-select" name="service_charge_default" value={draft.service_default} onChange={(e) => set({ service_default: e.target.value === 'on_dine_in' ? 'on_dine_in' : 'off' })}>
-              <option value="off">{t('billing.service_default_off')}</option>
-              <option value="on_dine_in">{t('billing.service_default_on')}</option>
-            </select>,
-            t('billing.service_default_help'),
-          )}
+          {/* ⚠️ 05 v1.0.50 S7: ONE setting — on / off and one rate, for every bill (no per-order-type rule) */}
+          <div className="pos-settings__switches">
+            <Switch checked={draft.service_on} name="service_charge_on" label={t('billing.s7.service_on')} onChange={(on) => set({ service_on: on })} />
+          </div>
+          {text('service_charge_bp', t('billing.s7.service_rate'), draft.service_rate, (v) => set({ service_rate: v }), undefined, true)}
         </section>
 
         <section className="pos-section pos-settings">

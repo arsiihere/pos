@@ -12,8 +12,8 @@ export interface KitchenTicketInput {
   first: string | null;
   /** a re-sent ticket (03c §3.5) */
   reprint: boolean;
-  /** ⚠️ 05 v1.0.48 QB-13 (R2-34): the bill was paid before this food went to the kitchen, with "pack" → PAID - PACK bar */
-  paid_pack?: boolean;
+  /** ⚠️ 05 v1.0.50 S6 (replaces QB-13's PAID - PACK): the bill's closing payment fired this food → the PAID bar */
+  paid?: boolean;
   station: string;
   fired_text: string;
   /** the station's ready-by (12-hour), null when unknown → no READY BY line */
@@ -26,8 +26,8 @@ export interface KitchenTicketInput {
   note: string | null;
 }
 
-/** ⚠️ 05 v1.0.48 QB-13: the packed line's bar (ASCII: the printers' code page has no middle dot). */
-export const PAID_PACK = 'PAID - PACK';
+/** ⚠️ 05 v1.0.50 S6: the bar of food fired by the closing payment (replaces QB-13's "PAID - PACK"). */
+export const PAID = 'PAID';
 
 export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc {
   const big = cols === 48 ? { w: 2 as const, h: 2 as const } : { h: 2 as const };
@@ -35,7 +35,7 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     ...(t.reprint ? [{ text: '** REPRINT **', bold: true, align: 'center' } as const] : []),
     { text: t.bar.toUpperCase(), w: 2, h: 2, bold: true, inverse: true, align: 'center' },
     ...(t.first === null ? [] : [{ text: t.first.toUpperCase(), bold: true, inverse: true, align: 'center' } as const]),
-    ...(t.paid_pack === true ? [{ text: PAID_PACK, bold: true, inverse: true, align: 'center' } as const] : []),
+    ...(t.paid === true ? [{ text: PAID, bold: true, inverse: true, align: 'center' } as const] : []),
     ...kvBlocks(t.station.toUpperCase(), t.fired_text, cols, { bold: true }),
     ...(t.ready_by_text === null ? [] : kvBlocks('READY BY', t.ready_by_text, cols, { bold: true, h: 2 })),
     ...(t.who === null || t.who === '' ? [] : [{ text: t.who }]),

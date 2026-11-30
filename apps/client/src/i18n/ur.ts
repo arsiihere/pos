@@ -2288,20 +2288,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.left_card': 'کارڈ',
   'billing.desk.credit_issued_give': 'کریڈٹ نوٹ جاری · واپس دیں',
   'billing.desk.refund_cash': 'نقد {amount}',
-  'billing.desk.refund_mode': '{mode} واپسی {amount}',
-  'billing.desk.refund_ref': '{mode} واپسی کا حوالہ',
-  'billing.desk.refund_ref_needed': '{mode} واپسی کا حوالہ لکھیں',
   'billing.desk.refund_err_title': 'کریڈٹ نوٹ جاری ہو گیا — رقم ابھی واپس نہیں ہوئی',
   'cd.open_scan': '{name} کھولیں اور اسکین کریں',
   'billing.desk.pra_not_needed': 'PRA انوائس: ضرورت نہیں',
   'billing.desk.pra_offline': 'ہب بند ہے · PRA کی صورتحال معلوم نہیں',
-  'billing.desk.unsent': '{lines} ابھی کچن میں نہیں بھیجے گئے',
-  'billing.desk.unsent_badge': 'کچن میں نہیں بھیجا',
-  'billing.desk.unsent_title': 'سب کچھ کچن میں نہیں گیا',
-  'billing.desk.unsent_send': 'ابھی بھیجیں',
-  'billing.desk.unsent_void': 'انہیں ووئڈ کریں (منیجر)',
-  'billing.desk.unsent_cancel': 'منسوخ',
-  'billing.desk.check_changed': 'چیک بل کے بعد کل رقم بدل گئی: {from} → {to}',
   'billing.desk.check_reprint_p': 'چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔',
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',
@@ -2309,7 +2299,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
   'billing.desk.receipt_on': 'رسید {printer} پر پرنٹ ہو رہی ہے',
   'billing.desk.receipt_printing': 'رسید پرنٹ ہو رہی ہے',
-  'billing.desk.unsent_pack': 'پیک کر دیں',
   'billing.desk.mixed_rest_live': 'پھر تقریباً {amount} {method} سے',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
@@ -2328,6 +2317,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.verify.unverified': 'ابھی چیک نہیں ہوئی',
   'billing.verify.flagged': 'مشکوک',
   'billing.verify.verified': 'تصدیق شدہ',
+  'billing.verify.not_received': 'موصول نہیں ہوئی', // ⚠️ 05 v1.0.50 S5: draft, docs/plans/05-urdu-todo.md
   'billing.verify.count': '{count} چیک نہیں ہوئیں · {amount}',
   'billing.card_settlement.title': 'کارڈ کا ٹوٹل',
   'billing.card_settlement.not_entered': 'درج نہیں',
@@ -2353,10 +2343,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end lane A1 ----
   // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
   'audit.action.service_charge': 'سروس چارج آن / آف',
-  'billing.service_default': 'ڈائن اِن بل کی شروعات',
-  'billing.service_default_off': 'سروس چارج نہیں (کیشیئر لگائے گا)',
-  'billing.service_default_on': 'سروس چارج لگا ہوا',
-  'billing.service_default_help': 'کیشیئر ایک ٹیپ سے ڈائن اِن بل پر سروس چارج لگا یا ہٹا سکتا ہے۔',
   'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
   'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
   // ---- end lane D1 ----
@@ -2386,7 +2372,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8): draft, see docs/plans/05-urdu-todo.md
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں',
   'billing.precheck.void_pending': 'ووئڈ منظوری کا انتظار',
-  'billing.precheck.unsent_items': 'ابھی کچن کو نہیں بھیجا گیا', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'billing.blocks.unsent_items': '{n} آئٹم ابھی کچن کو نہیں بھیجے گئے: {items}', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'billing.precheck.weight_pending': 'وزن درکار',
   'billing.precheck.tax_unresolved': 'ٹیکس مقرر نہیں — مالک سے پوچھیں',
@@ -2443,4 +2428,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.card_check.match': 'مل گیا',
   'billing.shift.wallets': 'والیٹ',
   // ---- end 05 v1.0.50 S1 ----
+  // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
+  'desk.s5.wallet_not_received': 'والٹ کی رقم نہیں ملی',
+  'desk.s7.remove_service': 'سروس چارج ہٹائیں (منیجر)',
+  'billing.s7.service_on': 'ہر بل پر سروس چارج',
+  'billing.s7.service_rate': 'سروس چارج کی شرح (%)',
+  // ---- end 05 v1.0.50 S5 – S9 ----
 };

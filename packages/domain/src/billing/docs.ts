@@ -781,6 +781,17 @@ export interface ReportDocInput {
   card_settlement?: ReadonlyArray<ReportCardSettlement>;
   /** ⚠️ 05 v1.0.50 S1: per card METHOD, POS vs the typed total (frozen at the close); absent before v1.0.50. */
   card_methods?: ReadonlyArray<ReportCardMethod>;
+  /**
+   * ⚠️ 05 v1.0.50 S5: the day's wallet payments marked "Not received" — shortages on the shifts that took them (the
+   * bills stay paid); absent on a report issued before v1.0.50.
+   */
+  not_received?: ReportNotReceived;
+}
+
+/** ⚠️ 05 v1.0.50 S5: the X / Z "Wallet not received" line. */
+export interface ReportNotReceived {
+  count: number;
+  amount_minor: number;
 }
 
 /** ⚠️ 05 v1.0.50 S1: one card method's day (null typed total = "Not entered"). */
@@ -864,6 +875,8 @@ export function buildReportDoc(
     ...report.voids.flatMap((v) => row(`Voids ${v.disposition ?? 'no disposition'} (${v.count})`, m(v.value_minor))),
     ...row(`Reopens (${report.reopens.count})`, m(report.reopens.value_minor)),
     ...report.reopens.entries.map((e) => ({ text: `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)}` })),
+    // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
+    ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})`, m(report.not_received.amount_minor))),
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),

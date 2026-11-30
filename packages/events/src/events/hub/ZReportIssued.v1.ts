@@ -123,6 +123,8 @@ export const ZReportSchema = obj({
       }),
     )
     .optional(),
+  // ⚠️ 05 v1.0.50 S5 (R29 additive): the day's wallet payments marked Not received (shortages on their shifts)
+  not_received: obj({ count: Count, amount_minor: Minor }).optional(),
 }) satisfies z.ZodType<ReportDocInput>;
 
 export const ZReportIssuedPayload = z

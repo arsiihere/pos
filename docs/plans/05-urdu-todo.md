@@ -73,10 +73,6 @@ Each lane appends its own section. Urdu texts are drafts in `apps/client/src/i18
 | Key | English | Urdu draft |
 |---|---|---|
 | `audit.action.service_charge` | Service charge on / off | سروس چارج آن / آف |
-| `billing.service_default` | Dine-in bills start with | ڈائن اِن بل کی شروعات |
-| `billing.service_default_off` | No service charge (cashier adds it) | سروس چارج نہیں (کیشیئر لگائے گا) |
-| `billing.service_default_on` | Service charge on | سروس چارج لگا ہوا |
-| `billing.service_default_help` | The cashier can add or remove the charge on a dine-in bill with one tap. | کیشیئر ایک ٹیپ سے ڈائن اِن بل پر سروس چارج لگا یا ہٹا سکتا ہے۔ |
 | `alert.details.discount_of_total` | Rs {amount} off Rs {total} ({percent}%) | Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%) |
 | `errors.VALIDATION_FAILED.not_dine_in` | Service charge is only for dine-in bills. | سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔ |
 
@@ -242,7 +238,6 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `audit.action.payment_not_received` | Payment not received | ادائیگی موصول نہیں ہوئی |
 | `audit.action.stray_card_charge` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج ہوا |
 | `audit.action.unsent_packed` | Paid before the kitchen got it · pack | کچن کو جانے سے پہلے ادائیگی · پیک |
-| `billing.precheck.unsent_items` | Not sent to the kitchen yet | ابھی کچن کو نہیں بھیجا گیا |
 | `billing.blocks.unsent_items` | {n} items not sent to the kitchen yet: {items} | {n} آئٹم ابھی کچن کو نہیں بھیجے گئے: {items} |
 | `alert.stray_card_charge.name` | Card charged on a paid bill | ادا شدہ بل پر کارڈ چارج |
 | `alert.stray_card_charge.card` | Card charged on a paid bill: refund {amount} · {identifier} | ادا شدہ بل پر کارڈ چارج ہوا: {amount} واپس کریں · {identifier} |
@@ -306,20 +301,10 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.stray_recorded` | Card charge of {amount} recorded on a bill that was already paid. A manager was alerted to refund it. | پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔ |
 | `billing.desk.credit_issued_give` | Credit note issued · give back | کریڈٹ نوٹ جاری · واپس دیں |
 | `billing.desk.refund_cash` | Cash {amount} | نقد {amount} |
-| `billing.desk.refund_mode` | {mode} refund {amount} | {mode} واپسی {amount} |
-| `billing.desk.refund_ref` | {mode} refund reference | {mode} واپسی کا حوالہ |
-| `billing.desk.refund_ref_needed` | Type the {mode} refund’s reference | {mode} واپسی کا حوالہ لکھیں |
 | `billing.desk.refund_err_title` | Credit note issued — the money is not given back yet | کریڈٹ نوٹ جاری ہو گیا — رقم ابھی واپس نہیں ہوئی |
 | `cd.open_scan` | Open {name} and scan | {name} کھولیں اور اسکین کریں |
 | `billing.desk.pra_not_needed` | PRA invoice: Not needed | PRA انوائس: ضرورت نہیں |
 | `billing.desk.pra_offline` | Hub offline · PRA status not known | ہب بند ہے · PRA کی صورتحال معلوم نہیں |
-| `billing.desk.unsent` | {lines} not sent to the kitchen yet | {lines} ابھی کچن میں نہیں بھیجے گئے |
-| `billing.desk.unsent_badge` | Not sent to the kitchen | کچن میں نہیں بھیجا |
-| `billing.desk.unsent_title` | Not everything has gone to the kitchen | سب کچھ کچن میں نہیں گیا |
-| `billing.desk.unsent_send` | Send now | ابھی بھیجیں |
-| `billing.desk.unsent_void` | Void them (manager) | انہیں ووئڈ کریں (منیجر) |
-| `billing.desk.unsent_cancel` | Cancel | منسوخ |
-| `billing.desk.check_changed` | Total changed since the check bill: {from} → {to} | چیک بل کے بعد کل رقم بدل گئی: {from} → {to} |
 | `billing.desk.check_reprint_p` | The total changed after the check bill was printed. | چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔ |
 | `billing.desk.check_reprint` | Print the new check bill | نیا چیک بل پرنٹ کریں |
 | `billing.desk.ctx_shift` | Shift since {t} · {drawer} drawer | شفٹ {t} سے · {drawer} دراز |
@@ -327,7 +312,6 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `billing.desk.shift_since_anon` | Since {t} · started with {n} | {t} سے · {n} سے شروع |
 | `billing.desk.receipt_on` | Receipt printing on {printer} | رسید {printer} پر پرنٹ ہو رہی ہے |
 | `billing.desk.receipt_printing` | Receipt printing | رسید پرنٹ ہو رہی ہے |
-| `billing.desk.unsent_pack` | Pack them | پیک کر دیں |
 | `billing.desk.mixed_rest_live` | Then about {amount} by {method} | پھر تقریباً {amount} {method} سے |
 
 ## DESK QA2 follow-up — hub (05 v1.0.49 QC-3, lane-05/qa2-fix2-hub)
@@ -343,6 +327,7 @@ Words from the 05-DESK hand-off strings table (`petty.title` "Petty cash" → چ
 | `desk.card.save` | Save | محفوظ کریں |
 | `desk.trail.advance_to` | To {name} | {name} کو |
 | `alerts.counted_expected` | Counted {counted} · Should be {expected} | گنا {counted} · ہونا چاہیے {expected} |
+
 ## DESK simplify S1 + QD-4 (05 v1.0.50, lane-05/simplify-s1)
 
 Removed with the card machines (no longer in en.ts / ur.ts): `audit.action.stray_card_charge`, `audit.action.card_machine_released`, `alert.stray_card_charge.{name,card,lock}`, `billing.desk.card_charged_{q,p,p_anon,yes,no}`, `billing.desk.card_on_row`, `billing.desk.machines{,_free,_held,_release}`, `billing.desk.card_on_unnamed`, `billing.desk.card_on_other`, `billing.desk.stray_recorded`, `billing.pay.card_machine_pick`, `billing.pay.card_machine_unknown`, `billing.card_rule`, `billing.card_machines{,_help}`, `billing.card_machine_name`, `billing.card_machine_add`, `billing.field.machines`, `errors.CARD_ON_MACHINE`, `desk.trail.stray_card`.
@@ -370,3 +355,16 @@ Changed (Urdu redrafted): `billing.card_settlement.title` Card total · کارڈ
 | `billing.card_check.save` | Save | محفوظ کریں |
 | `billing.card_check.match` | Matches | مل گیا |
 | `billing.shift.wallets` | Wallets | والیٹ |
+
+## DESK simplify S5 – S9 (05 v1.0.50, lane-05/simplify-s5)
+
+Removed keys (features removed): `billing.desk.unsent`, `billing.desk.unsent_badge`, `billing.desk.unsent_title`, `billing.desk.unsent_send`, `billing.desk.unsent_void`, `billing.desk.unsent_cancel`, `billing.desk.unsent_pack`, `billing.precheck.unsent_items` (S6); `billing.service_default`, `billing.service_default_off`, `billing.service_default_on`, `billing.service_default_help`, `billing.sc.add_back`, `billing.sc.confirm` (S7); `billing.desk.refund_mode`, `billing.desk.refund_ref`, `billing.desk.refund_ref_needed` (S8); `billing.desk.check_changed` (S9).
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `desk.s5.wallet_not_received` | Wallet not received | والٹ کی رقم نہیں ملی |
+| `desk.s7.remove_service` | Remove service charge (manager) | سروس چارج ہٹائیں (منیجر) |
+| `billing.s7.service_on` | Service charge on every bill | ہر بل پر سروس چارج |
+| `billing.s7.service_rate` | Service charge rate (%) | سروس چارج کی شرح (%) |
+| `billing.verify.not_received` | Not received | موصول نہیں ہوئی |
+| `billing.service_help` (text changed) | When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill. | (en only; no Urdu draft yet) |

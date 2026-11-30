@@ -193,7 +193,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       issued_at: r.issued_at,
       net_minor: r.net_after_credits_minor,
       bills: r.bills.count,
-      // ⚠️ 05 v1.0.48 QB-6 (R2-6): the hub's count and average on every read (a Not received bill leaves them there);
+      // ⚠️ 05 v1.0.48 QB-6 (R2-6): the hub's count and average on every read (⚠️ 05 v1.0.50 S5: a Not received bill stays in them);
       // QB-11 (R2-17): the average in whole rupees
       average_minor: minorOf(majorOf(r.bills.average_minor)),
       open: { due_minor: open.ok ? open.data.bills.reduce((a, b) => a + b.due_minor, 0) : 0, rows },
@@ -203,6 +203,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       free: { count: null, value_minor: r.comps.value_minor },
       voids: { count: r.voids.reduce((a, v) => a + v.count, 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) },
       reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
+      not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0 }, // ⚠️ 05 v1.0.50 S5
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
       advances: { value_minor: r.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0) }, // ⚠️ 05 v1.0.48 QB-7 (R2-8)
       // the X has no shift times; open = not counted and not skipped

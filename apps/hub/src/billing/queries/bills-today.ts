@@ -25,6 +25,14 @@ import { deskFieldsOf, deskIdentifier, deskScope, deskVisible, openBillsDetail, 
 // ⚠️ 05 v1.0.41 DB-11 wiring (lead, at merge): the reprint count is lane E's DB-16 counter (print-docs.ts, receipts and
 // credit notes beyond the first print of each); the returned amount is Σ `credit_minor` of the bill's DB-12 returns.
 const RETURNED_MINOR_SQL = `COALESCE((SELECT SUM(x.credit_minor) FROM bill_returns x WHERE x.bill_id = b.bill_id), 0)`;
+/**
+ * ⚠️ 05 v1.0.50 S8 (R3-12, F43): the bill as it stands — Σ its live sale invoices − the credits of returns made on a
+ * still-live invoice. A return on an invoice a reopen later credited whole is already out of the new sale invoice
+ * (QA T13: return 174 → reopen → pay → Rs 3,932, never 3,932 − 174). The one figure the paid row shows.
+ */
+const NET_MINOR_SQL = `(COALESCE((SELECT SUM(i.total_minor) FROM invoices i WHERE i.bill_id = b.bill_id AND i.series = 'sale' AND i.credited_by IS NULL), 0)
+  - COALESCE((SELECT SUM(x.credit_minor) FROM bill_returns x JOIN invoices xi ON xi.invoice_id = x.invoice_id
+              WHERE x.bill_id = b.bill_id AND xi.credited_by IS NULL), 0))`;
 
 const DETAILS = `
 SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.closed_at, b.reopen_count,
@@ -50,6 +58,7 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        (SELECT json_group_array(DISTINCT r.placed_by) FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id)) AS placed_by,
        ${REPRINT_COUNT_SQL} AS reprint_count,
        ${RETURNED_MINOR_SQL} AS returned_minor,
+       ${NET_MINOR_SQL} AS net_minor,
        -- ⚠️ 05 v1.0.48 QB-11 (R2-19): a live payment in of this bill taken in the caller's open shift (shift=mine)
        EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open') AS in_my_shift
@@ -85,6 +94,8 @@ interface DetailRow {
   placed_by: string;
   reprint_count: number;
   returned_minor: number;
+  /** ⚠️ 05 v1.0.50 S8 */
+  net_minor: number;
   /** ⚠️ 05 v1.0.48 QB-11 */
   in_my_shift: number;
 }
@@ -119,6 +130,8 @@ export interface BillsTodayRow {
   reopen_count: number;
   reprint_count: number;
   returned_minor: number;
+  /** ⚠️ 05 v1.0.50 S8 (R3-12, F43): the bill as it stands after its returns (NET_MINOR_SQL) — the paid row's figure */
+  net_minor: number;
 }
 
 export const BillsTodayQuery = z
@@ -179,7 +192,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const exponent = billing.jurisdiction.currency_exponent;
   const after = decodeCursor(ctx.page.cursor);
 
-  const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null, engine: ctx.state }).bills; // 1–3
+  const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null }).bills; // 1–3
   const openIds = open.map((b) => b.row.bill_id).filter((id): id is string => id !== null);
   const paidOnly = q.state === 'paid';
   const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, open_ids: JSON.stringify(openIds), me: staffId }) as DetailRow[]; // 4
@@ -225,6 +238,8 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       reopen_count: d?.reopen_count ?? 0,
       reprint_count: d?.reprint_count ?? 0,
       returned_minor: d?.returned_minor ?? 0,
+      // ⚠️ 05 v1.0.50 S8: an open bill — its total so far (its open part + its live sale invoices) less returns on live invoices
+      net_minor: total_minor - ((d?.invoiced_minor ?? 0) - (d?.net_minor ?? 0)),
     });
   }
   for (const d of details) {
@@ -272,6 +287,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       reopen_count: d.reopen_count,
       reprint_count: d.reprint_count,
       returned_minor: d.returned_minor,
+      net_minor: d.net_minor,
     });
   }
   rows.sort((a, b) => compare(cursorOf(a), cursorOf(b)));
