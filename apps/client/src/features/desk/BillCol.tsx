@@ -40,6 +40,9 @@ export interface BillColProps {
   onServiceCharge?: ((on: boolean) => void) | null;
   onAct: (a: 'split' | 'discount' | 'check' | 'more') => void;
   footer?: ReactNode;
+  /** ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill's left-to-pay, one amount per method with its word ("Rs 5,100 cash",
+   *  "Rs 6,079 card"); null = nothing paid yet (the method's total as before) */
+  left?: Array<{ minor: number; word: string }> | null;
   /** lane U2: the discount reason's label (settings `discount_reasons`); absent = the code */
   discountLabel?: (code: string) => string;
 }
@@ -217,18 +220,21 @@ export function BillCol(p: BillColProps) {
                 </small>
               </div>
             )}
-            {paid > 0 && (
+            {p.left == null && paid > 0 && (
               <div className="dk-tot__r dk-tot__r--minus">
                 {dt('bill.paid_part')}
                 <Money m={-paid} />
               </div>
             )}
-            <div className="dk-tot__r dk-tot__r--big">
-              {dt(TOTAL_KEY[p.method])}
-              <Money m={p.methodDue ?? t.total_minor - paid} />
-            </div>
+            {p.left == null && (
+              <div className="dk-tot__r dk-tot__r--big">
+                {dt(TOTAL_KEY[p.method])}
+                <Money m={p.methodDue ?? t.total_minor - paid} />
+              </div>
+            )}
           </>
         )}
+        {p.left != null && <LeftRows left={p.left} paid={paid} />}
       </div>
       {p.fiscal === 'offline' ? (
         <div className="dk-fisc dk-fisc--warn">
@@ -284,5 +290,29 @@ export function IdleCol() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** ⚠️ 05 v1.0.49 QC-1 (R2-15): "Already paid Rs 5,000" told (never subtracted from a total at another rate) and "Left:
+ *  Rs 5,100 cash or Rs 6,079 card" — each amount with its method word */
+function LeftRows({ left, paid }: { left: Array<{ minor: number; word: string }>; paid: number }) {
+  return (
+    <>
+      {paid > 0 && (
+        <div className="dk-tot__r">
+          {dt('bill.paid_part')}
+          <Money m={paid} />
+        </div>
+      )}
+      <div className="dk-tot__r dk-tot__r--big dk-left" data-left>
+        {i18n('billing.desk.left')}{' '}
+        {left.map((x, i) => (
+          <span key={x.word} className="dk-left__m">
+            {i > 0 && ` ${i18n('billing.desk.left_or')} `}
+            <Money m={x.minor} /> {x.word}
+          </span>
+        ))}
+      </div>
+    </>
   );
 }

@@ -2288,6 +2288,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.card_on_row': '{device} کی کارڈ مشین پر',
+  'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
+  'billing.desk.left_or': 'یا',
+  'billing.desk.left_cash': 'کیش',
+  'billing.desk.left_card': 'کارڈ',
+  'billing.desk.machines': 'کارڈ مشینیں', // ⚠️ 05 v1.0.49 QC-3: draft, docs/plans/05-urdu-todo.md
+  'billing.desk.machines_free': 'خالی',
+  'billing.desk.machines_held': '{bill} · {device} · {who} · {time} سے',
+  'billing.desk.machines_release': 'آزاد کریں',
   'billing.desk.card_on_unnamed': 'دوسرا کاؤنٹر', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.card_on_other': 'یہ بل {time} سے {device} کی کارڈ مشین پر ہے',
   'billing.desk.stray_recorded': 'پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔',
@@ -2380,6 +2388,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.payment_not_received': 'ادائیگی موصول نہیں ہوئی', // ⚠️ 05 v1.0.47 R-Q4: draft, docs/plans/05-urdu-todo.md
   'audit.action.stray_card_charge': 'ادا شدہ بل پر کارڈ چارج ہوا', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
   'audit.action.unsent_packed': 'کچن کو جانے سے پہلے ادائیگی · پیک', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
+  'audit.action.card_machine_released': 'کارڈ مشین آزاد کی گئی', // ⚠️ 05 v1.0.49 QC-3: draft, docs/plans/05-urdu-todo.md
   'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
   'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
   'errors.INVOICE_NOT_RETURNABLE.credited': 'اس بل کا کریڈٹ پہلے ہی ہو چکا ہے — واپس کرنے کو کچھ نہیں',

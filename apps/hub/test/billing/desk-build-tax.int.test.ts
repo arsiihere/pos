@@ -21,6 +21,7 @@ import type { CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { INVOICE_TAXES_MIGRATION, undoInvoiceTaxes0033 } from '../db/invoice-taxes-0033';
+import { BILL_PRINT_TOTAL_MIGRATION, undoBillPrintTotal0034 } from '../db/bill-print-total-0034';
 import { statementCounter } from '../helpers/statement-counter';
 import { offlineCloud } from '../helpers/stub-cloud';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
@@ -388,11 +389,12 @@ describe('[05 v1.0.41 DB-26, DB-27] migration 0033 refolds billing', () => {
     const file = join(cfg.dataDir, 'hub.sqlite');
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
+    undoBillPrintTotal0034(copy); // ⚠️ 05 v1.0.49 QC-5: 0034 runs after it (undone first)
     undoInvoiceTaxes0033(copy);
     copy.prepare('DELETE FROM migration_checksums WHERE version >= 33').run(); // ⚠️ at merge: 0033 (was 0030 on lane A2)
     copy.pragma('user_version = 32');
     expect(copy.prepare('SELECT COUNT(*) FROM invoice_taxes').pluck().get(), 'the old key summed each invoice’s two digital rows into one').toBe(2);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([INVOICE_TAXES_MIGRATION]);
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([INVOICE_TAXES_MIGRATION, BILL_PRINT_TOTAL_MIGRATION]); // ⚠️ 05 v1.0.49 QC-5: + 0034
     copy.close();
 
     const booted = await boot({ configPath: cfg.path, wallNow: () => lastRecordedAt + 60_000, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
