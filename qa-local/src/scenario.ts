@@ -42,7 +42,7 @@ interface BillRead {
     balance_minor: number;
     totals: { cash: { total_minor: number }; digital: { total_minor: number } };
     payments: Array<{ direction: string; amount_minor: number }>;
-    invoice: { invoice_id: string } | null;
+    invoice: { invoice_id: string; invoice_ref?: string } | null;
   }>;
   totals_by_mode?: Array<{ mode_id: string; total_minor: number }>;
   lines: Array<{ order_item_id: string; units: number; part_of?: string | null; name: string }>;
@@ -303,6 +303,13 @@ async function main(): Promise<void> {
     await nadia.ok('RecordCardSettlement', { machine_id: 'CM_COUNTER1', machine_total_minor: cardMachine['CM_COUNTER1'] ?? 0 });
     await nadia.logout();
     summary['card_settled'] = { CM_COUNTER1: cardMachine['CM_COUNTER1'] ?? 0, CM_COUNTER2_unsettled: cardMachine['CM_COUNTER2'] ?? 0 };
+  }
+  // the sheet's numbers: each bill's invoice number(s) and Rs amounts, read back from the hub's own bill view
+  for (const b of bills) {
+    const v = await billOf(b);
+    const mode = (m: string) => v.totals_by_mode?.find((t) => t.mode_id === m)?.total_minor ?? null;
+    const paid = v.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
+    Object.assign(b, { invoices: v.splits.map((s) => s.invoice?.invoice_ref).filter((x): x is string => x != null), open_cash_minor: mode('cash'), open_card_minor: mode('card'), paid_minor: paid });
   }
   for (const s of [sana, bilal, owais, owner]) await s.logout();
   writeJson(SCENARIO_FILE, summary);
