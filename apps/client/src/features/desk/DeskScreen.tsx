@@ -20,7 +20,8 @@ import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePa
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
-import { Dlg } from './flows/parts';
+import { Dlg, Reasons } from './flows/parts';
+import { CHARGE_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
 import type { DeskTodayRow } from './data/types';
@@ -88,7 +89,7 @@ type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { ki
   | { kind: 'more' }
   | null;
 /** lane U2: a request this desk raised and waits on (the sheet's waiting card) */
-type FlowWait = { kind: 'reopen' | 'return' | 'fixcode' | 'petty' | 'settle' | 'drop'; alert_id: string; at: number; fix?: { amount: number; code: string } } | null;
+type FlowWait = { kind: 'reopen' | 'return' | 'fixcode' | 'petty' | 'settle' | 'drop'; alert_id: string; at: number; fix?: { amount: number; code: string }; sent_to?: string[] } | null;
 /** lane U2: a toast of a flow (frames DiscountWaiting dark with Open, DiscountApproved green) */
 type FlowToast = { node: ReactNode; tone: 'ok' | 'dark'; btn?: { label: ReactNode; on: () => void } } | null;
 
@@ -671,8 +672,8 @@ export function DeskScreen(p: DeskScreenProps) {
     await data.printBillDocument({ doc: 'receipt', ref_id: inv.invoice_id });
     await refreshPaid();
   };
-  const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string) => {
-    setFlowWait({ kind, alert_id, at: p.now() });
+  const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string, sent_to?: string[]) => {
+    setFlowWait({ kind, alert_id, at: p.now(), ...(sent_to !== undefined ? { sent_to } : {}) });
     void loadMine();
   };
   // DU-19: the dock's Petty cash / Open drawer, the drop banner
@@ -692,7 +693,7 @@ export function DeskScreen(p: DeskScreenProps) {
     const r = await p.flows.recordPettyCash(x);
     setFlowBusy(false);
     if (!r.ok) return setFlowErr(errText(r.error));
-    if (r.data.pending !== undefined) return raised(x.kind === 'drop' ? 'drop' : 'petty', r.data.pending.alert_id);
+    if (r.data.pending !== undefined) return raised(x.kind === 'drop' ? 'drop' : 'petty', r.data.pending.alert_id, r.data.pending.sent_to);
     setFlow(null);
     void loadShift();
   };
@@ -880,6 +881,29 @@ export function DeskScreen(p: DeskScreenProps) {
     await rereadPaid();
   };
   const fBill = bill === null ? null : asFlowBill(bill);
+  // ⚠️ 05 v1.0.48 QB-11 (R2-20; R-Q2): removing the service charge after the check bill printed asks why — the reason
+  // the cashier picks is the one sent (never a default "other"); before the check bill it stays one tap
+  const [svcAsk, setSvcAsk] = useState<{ reason: string | null; note: string } | null>(null);
+  const svcOff = async (o: { reason_code?: string; note?: string } = {}) => {
+    if (bill === null) return;
+    if (o.reason_code === undefined && bill.check_printed_at !== null) return setSvcAsk({ reason: null, note: '' });
+    setSvcAsk(null);
+    const r = await data.setServiceCharge({ bill_ref: refNow(bill), on: false, ...o });
+    if (!r.ok) return setErr(errText(r.error));
+    setToast(null);
+    if (r.data.pending !== undefined) {
+      void loadMine();
+      showToast({
+        node: (
+          <>
+            <Ico n="shield" /> {dt('disc.needs')}
+          </>
+        ),
+        tone: 'dark',
+      });
+    }
+    void reread();
+  };
   /** a payment mode's name ("Card", "Easypaisa") from the modes the desk read */
   const modeName = (mode_id: string) => {
     const m = modes.find((x) => x.mode_id === mode_id);
@@ -890,6 +914,7 @@ export function DeskScreen(p: DeskScreenProps) {
     const ref = curRef();
     if (ref === null || bill === null) return;
     const on = bill.service_charge.removed || bill.service_charge.rate_bp === 0 || totalsFor(bill, 'cash').service_charge_minor === 0;
+    if (!on) return void svcOff();
     const r = await data.setServiceCharge({ bill_ref: ref, on });
     if (r.ok) void reread();
   };
@@ -1778,6 +1803,7 @@ export function DeskScreen(p: DeskScreenProps) {
           offline || done !== null || paidRow !== null
             ? null
             : async (on) => {
+                if (!on) return void svcOff();
                 const r = await data.setServiceCharge({ bill_ref: refNow(bill), on });
                 if (r.ok) {
                   void reread();
@@ -1889,7 +1915,7 @@ export function DeskScreen(p: DeskScreenProps) {
       {toast !== null && (
         <div className="tk-toast tk-toast--ok dk-x-toast">
           <span className="grow">{toast}</span>
-          <button type="button" className="tk-btn" onClick={() => bill && void data.setServiceCharge({ bill_ref: { bill_id: bill.bill_id ?? '' }, on: false }).then(() => (setToast(null), void reread()))}>
+          <button type="button" className="tk-btn" onClick={() => void svcOff()}>
             {dt('bill.svc_remove')}
           </button>
         </div>
@@ -1973,6 +1999,7 @@ export function DeskScreen(p: DeskScreenProps) {
                   return r.ok ? r.data : null;
                 }}
                 waitingMin={waitMin('petty')}
+                {...(flowWait?.kind === 'petty' && flowWait.sent_to !== undefined ? { sentTo: flowWait.sent_to } : {})}
                 busy={flowBusy}
                 err={flowErr}
                 onClose={() => setFlow(null)}
@@ -2082,6 +2109,39 @@ export function DeskScreen(p: DeskScreenProps) {
             </button>
           </div>
         </div>
+      )}
+      {svcAsk !== null && bill !== null && (
+        <>
+          <div className="tk-scrim" onClick={() => setSvcAsk(null)} />
+          <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-svc-reason>
+            <h2>{t('billing.sc.title')}</h2>
+            <p>
+              <RowTitle r={bill} />
+            </p>
+            <Reasons items={CHARGE_REMOVE_REASONS.map((c) => [c, t(`billing.sc.reason.${c}` as const)] as [string, ReactNode])} sel={svcAsk.reason} cols={2} onSel={(c) => setSvcAsk((x) => (x === null ? x : { ...x, reason: c }))} />
+            {svcAsk.reason === 'other' && (
+              <div className="dk-in">
+                <input dir="auto" aria-label={dt('common.note')} maxLength={200} value={svcAsk.note} onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  setSvcAsk((x) => (x === null ? x : { ...x, note: v }));
+                }} />
+              </div>
+            )}
+            <div className="tk-dlg__acts">
+              <button type="button" className="tk-btn tk-btn--lg" onClick={() => setSvcAsk(null)}>
+                {dt('common.cancel')}
+              </button>
+              {(() => {
+                const ok = svcAsk.reason !== null && (svcAsk.reason !== 'other' || svcAsk.note.trim() !== '');
+                return (
+                  <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(!ok)} onClick={() => ok && void svcOff({ reason_code: svcAsk.reason!, ...(svcAsk.note.trim() ? { note: svcAsk.note.trim() } : {}) })}>
+                    {t('billing.sc.remove')}
+                  </button>
+                );
+              })()}
+            </div>
+          </div>
+        </>
       )}
       {dialog?.kind === 'unsent' && (
         <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-unsent-dlg data-desk-dlg>

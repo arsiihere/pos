@@ -119,7 +119,7 @@ export interface BillingApi {
   applyDiscount(payload: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   removeDiscount(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   /** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge on a dine-in bill (`take-payment`, never a request). */
-  setServiceCharge(payload: { bill_ref: BillRef; on: boolean }): Promise<HubResult<SetServiceChargeResult>>;
+  setServiceCharge(payload: { bill_ref: BillRef; on: boolean; reason_code?: string; note?: string }): Promise<HubResult<SetServiceChargeResult>>;
   /** §6.8; ⚠️ 05 v1.0.41 DB-6: aliases of setServiceCharge { on: false | true } under take-payment (no request). */
   removeServiceCharge(payload: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   applyServiceCharge(payload: { bill_ref: BillRef; note?: string }): Promise<HubResult<SheetResult>>;

@@ -4856,6 +4856,13 @@ export const en = {
   'alert.petty_cash.reason.advance': 'Advance',
   'alerts.amount_short': 'Short {amount}',
   'alerts.amount_over': 'Over {amount}',
+  // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
+  'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
+  'desk.trail.stray_card': 'Card charged on a paid bill', // QB-1 (R2-Q1): `stray_card_charge` in the money trail
+  'audit.action.stray_card_charge': 'Card charged on a paid bill', // QB-1 (R2-Q1): the activity log's action label
+  'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
+  'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
+  // ---- end 05 v1.0.48 QA2 client manager ----
   // ---- end 05 v1.0.47 QA1 ----
 } as const;
 

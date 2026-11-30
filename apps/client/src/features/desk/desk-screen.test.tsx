@@ -111,6 +111,11 @@ describe('[05 v1.0.43 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
     expect($$('.dk-method')[0]!.querySelector('.money')!.textContent).toBe('Rs 6,955');
     m.click($('.dk-svc.is-on .dk-svc__b'));
     await flush(8);
+    // ⚠️ 05 v1.0.48 QB-11 (R2-20): T7's check bill is printed — the removal asks why first
+    m.click(m.button('Customer asked', $('[data-svc-reason]')!));
+    await flush(2);
+    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
+    await flush(8);
     expect($('.dk-svc.is-on')).toBeNull();
   });
 });

@@ -50,6 +50,11 @@ const PEOPLE = [
   { staff_id: 'staff-usman', name: 'Usman' },
   ME,
 ];
+/** FIXTURE: the managers who answer a money request (holders of the approval right) */
+const ANSWERERS = [
+  { staff_id: 'staff-imran', name: 'Imran' },
+  { staff_id: 'staff-nadia', name: 'Nadia' },
+];
 /** FIXTURE (settings `petty_categories`, `discount_reasons`; the 05 defaults' codes) */
 const CATEGORIES = [
   { category_id: 'ice', name: 'Ice' },
@@ -668,7 +673,8 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         // DG-2: every advance asks a manager
         const alert_id = raise('petty_cash', () => advances.push({ entry_id, staff_id: p.advance_staff_id ?? '', amount_minor: p.amount_minor, recorded_at: now(), settled: false }));
         (reqs.get(alert_id) as Req & { adv?: { staff_id: string; amount: number } }).adv = { staff_id: p.advance_staff_id ?? '', amount: p.amount_minor };
-        return ok({ entry_id, pending: { alert_id } });
+        // ⚠️ 05 v1.0.48 QB-7 (R2-8): sent to the answerers other than the recipient (QA1 DN-8)
+        return ok({ entry_id, pending: { alert_id, sent_to: ANSWERERS.filter((x) => x.staff_id !== p.advance_staff_id).map((x) => x.name) } });
       }
       // DB-9: a drop always asks; out / in over `petty_cash_limit_minor` ask (R2-7)
       if (p.kind === 'drop' || p.amount_minor > 500_000) return ok({ entry_id, pending: { alert_id: raise('petty_cash', () => undefined) } });

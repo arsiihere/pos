@@ -580,6 +580,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       return fail(404, 'PAYMENT_NOT_FOUND');
     },
     async setServiceCharge(p) {
+      log.push({ type: 'SetServiceCharge', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
       if (b.seed.type !== 'dine_in') return fail(400, 'VALIDATION_FAILED', { reason: 'not_dine_in' });

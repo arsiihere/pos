@@ -608,3 +608,76 @@ describe('[05 v1.0.48 QB-11, R2-19] "Paid · my shift" lists only my shift’s b
     expect(paths).toEqual(['/queries/bills-today?state=paid&shift=mine']);
   });
 });
+
+describe('[05 v1.0.48 QB-7, R2-8] an advance request says who it was sent to — never the recipient', () => {
+  it('an advance for Nadia (a manager): "Sent to Imran · 0 min" — the raise’s sent_to, Nadia left out', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click(m.button('Petty cash', $('.dk-dock')!));
+    await flush(6);
+    m.click(m.button('Staff advance', $('.tk-sheet .dk-seg')!));
+    await flush(6);
+    m.click(m.button('Nadia', $('.tk-sheet .dk-reasons--5')!));
+    await flush(4);
+    const amt = $$('.tk-sheet .dk-fld').find((f) => f.querySelector('label')!.textContent === 'Amount')!.querySelector('input') as HTMLInputElement;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      set.call(amt, '2000');
+      amt.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush(4);
+    m.click(m.button('Ask a manager', $('.tk-sheet__f')!));
+    await flush(8);
+    expect($('.tk-sheet .dk-wait b')!.textContent).toBe('Sent to Imran · 0 min');
+    expect($('.tk-sheet .dk-wait b')!.textContent).not.toContain('Nadia');
+  });
+});
+
+describe('[05 v1.0.48 QB-11, R2-30] "Your requests waiting" always shows the number of minutes', () => {
+  it('just raised: "waiting 0 min"; 3 minutes later "waiting 3 min"', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await press('R');
+    await press('R');
+    await flush(10);
+    expect($('[data-mine] small')!.textContent).toBe('waiting 0 min');
+    clock += 3 * 60_000;
+    m.click(m.button('To pay', $('.dk-seg')!)); // a render on the new clock
+    await flush(10);
+    expect($('[data-mine] small')!.textContent).toBe('waiting 3 min');
+  });
+});
+
+describe('[05 v1.0.48 QB-11, R2-20] removing the service charge after the check bill sends the reason the cashier picked', () => {
+  it('T7 (check bill printed): Remove asks why; "Service complaint" is what is sent — never a default "other"', async () => {
+    const data = await desk();
+    await open('T7');
+    m.click($('.dk-svc__b'));
+    await flush(8);
+    m.click($('.dk-svc.is-on .dk-svc__b'));
+    await flush(6);
+    const dlg = $('[data-svc-reason]')!;
+    expect([...dlg.querySelectorAll('.dk-reasons button')].map((b) => b.textContent)).toEqual(['Customer asked', 'Service complaint', 'Staff meal', 'Other']);
+    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload)).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, on: true }]);
+    m.click(m.button('Service complaint', dlg));
+    await flush(2);
+    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
+    await flush(8);
+    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload).at(-1)).toEqual({ bill_ref: { bill_id: 'bill-seat-T7' }, on: false, reason_code: 'service_complaint' });
+    expect($('[data-svc-reason]')).toBeNull();
+  });
+
+  it('before the check bill (T3 still eating) removing stays one tap, no reason asked', async () => {
+    const data = await desk();
+    await open('T3');
+    m.click($('.dk-svc__b'));
+    await flush(8);
+    m.click($('.dk-svc.is-on .dk-svc__b'));
+    await flush(8);
+    expect($('[data-svc-reason]')).toBeNull();
+    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload).at(-1)).toEqual({ bill_ref: { bill_id: 'bill-seat-T3' }, on: false });
+  });
+});

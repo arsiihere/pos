@@ -63,6 +63,8 @@ export interface PettyProps {
   meId: string | null;
   advances: (staff_id: string) => Promise<AdvancesToday | null>;
   waitingMin: number | null;
+  /** ⚠️ 05 v1.0.48 QB-7 (R2-8): who the hub sent the request to (the raise's `sent_to`) */
+  sentTo?: string[];
   busy: boolean;
   err: ReactNode | null;
   onClose: () => void;
@@ -136,7 +138,7 @@ export function PettySheet(p: PettyProps) {
         ))}
         <TextIn label="common.note" value={note} onChange={setNote} />
         <Err err={p.err} />
-        {waiting ? <Waiting min={p.waitingMin!} onWithdraw={p.onWithdraw} /> : <AskCard icon="shield" title="adv.always" sub="mgr.answer_phone" />}
+        {waiting ? <Waiting min={p.waitingMin!} onWithdraw={p.onWithdraw} {...(p.sentTo ? { sentTo: p.sentTo } : {})} /> : <AskCard icon="shield" title="adv.always" sub="mgr.answer_phone" />}
       </>
     );
     foot = waiting ? (
@@ -175,7 +177,7 @@ export function PettySheet(p: PettyProps) {
           </div>
         )}
         <Err err={p.err} />
-        {waiting && <Waiting min={p.waitingMin!} onWithdraw={p.onWithdraw} />}
+        {waiting && <Waiting min={p.waitingMin!} onWithdraw={p.onWithdraw} {...(p.sentTo ? { sentTo: p.sentTo } : {})} />}
       </>
     );
     foot = waiting ? (

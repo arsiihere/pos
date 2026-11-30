@@ -135,7 +135,8 @@ export interface DeskData {
   closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number }): Promise<HubResult<CloseSplitResult>>;
   removePayment(p: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** DB-6 */
-  setServiceCharge(p: { bill_ref: BillRef; on: boolean }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
+  /** ⚠️ 05 v1.0.48 QB-11 (R2-20): a removal after the check bill carries the reason the cashier picked */
+  setServiceCharge(p: { bill_ref: BillRef; on: boolean; reason_code?: string; note?: string }): Promise<HubResult<{ bill_id: string; changed: boolean; pending?: { alert_id: string } }>>;
   applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;

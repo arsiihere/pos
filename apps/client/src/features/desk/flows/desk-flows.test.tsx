@@ -630,7 +630,8 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     await type(amount(), '2000');
     await tap('Ask a manager', '.tk-sheet__f');
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
-    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    // ⚠️ 05 v1.0.48 QB-7 (R2-8): the raise's sent_to (the answerers other than Ali), was "Sent to Imran (manager)"
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran, Nadia · 0 min');
   });
 
   it('settle an advance: came back + spent, a manager says yes (AdvanceSettle, DG-3)', async () => {

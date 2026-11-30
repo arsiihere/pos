@@ -2410,6 +2410,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.petty_cash.reason.advance': 'ایڈوانس',
   'alerts.amount_short': 'کم {amount}',
   'alerts.amount_over': 'زیادہ {amount}',
+  // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
+  'desk.trail.sc_on': 'سروس چارج لگایا',
+  'desk.trail.stray_card': 'ادا شدہ بل پر کارڈ چارج',
+  'audit.action.stray_card_charge': 'ادا شدہ بل پر کارڈ چارج',
+  'desk.today.advances': 'عملے کے ایڈوانس',
+  'desk.sent_to': '{names} کو بھیجا · {n} منٹ',
+  // ---- end 05 v1.0.48 QA2 client manager ----
   'alert.shift_variance.name': 'کیش کا فرق',
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
