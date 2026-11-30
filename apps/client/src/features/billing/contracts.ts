@@ -277,13 +277,6 @@ export interface BillBlock {
 }
 
 /** §6.6 / §6.8 answers: applied, unchanged, or held for approval (R-59: an open request answers the same way). */
-/** ⚠️ 05 v1.0.41 DB-6: SetServiceCharge's answer (never a request; the screen re-reads the bill, owner R-60). */
-export interface SetServiceChargeResult {
-  bill_id: string;
-  changed: boolean;
-  /** ⚠️ 05 v1.0.48 QB-11 (R2-20; R-Q2): a removal after the check bill printed raised a manager request */
-  pending?: { alert_id: string };
-}
 
 /** ⚠️ 05 v1.0.41 DB-15: one row of `GET /queries/money-flags` (oldest first). */
 export interface MoneyFlagRow {

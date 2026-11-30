@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { aBranchConfig } from '../../testing/index';
 import { BranchConfigSnapshotSchemaV4 } from '../config.js';
 import {
+  serviceChargeSetting,
   DRAWER_DROP_LIMIT_MAJOR,
   BillingSettings,
   billingSettingsConfigIssue,
@@ -251,6 +252,19 @@ describe('billing settings document — A-1 (3) bounds', () => {
     for (const v of SERVICE_CHARGE_DEFAULTS) expect(PKR.safeParse({ ...d, service_charge_default: v }).success, v).toBe(true);
     expect(issuePaths(PKR.safeParse({ ...d, service_charge_default: 'on' }))).toContain('service_charge_default');
     expect(issuePaths(PKR.safeParse({ ...d, service_charge_default: 'on_takeaway' }))).toContain('service_charge_default');
+  });
+
+  it('[05 v1.0.50 S7] one branch setting: service_charge_on (boolean) + one rate service_charge_bp 0–3 000; R29: an old per-order-type document reads as on = on_dine_in, rate = the dine-in rate', () => {
+    const d = doc();
+    expect(PKR.safeParse({ ...d, service_charge_on: true, service_charge_bp: 1_000 }).success).toBe(true);
+    expect(PKR.safeParse({ ...d, service_charge_on: 'yes', service_charge_bp: 1_000 }).success).toBe(false);
+    expect(PKR.safeParse({ ...d, service_charge_bp: 3_001 }).success).toBe(false);
+    expect(serviceChargeSetting({ service_charge_on: true, service_charge_bp: 1_000 })).toEqual({ on: true, rate_bp: 1_000 });
+    expect(serviceChargeSetting({ service_charge_on: false, service_charge_bp: 1_000 })).toEqual({ on: false, rate_bp: 1_000 });
+    const old = { dine_in: 1_000, takeaway: 700, parking: 0, delivery: 0 };
+    expect(serviceChargeSetting({ service_charge_bp: old, service_charge_default: 'on_dine_in' })).toEqual({ on: true, rate_bp: 1_000 });
+    expect(serviceChargeSetting({ service_charge_bp: old, service_charge_default: 'off' })).toEqual({ on: false, rate_bp: 1_000 });
+    expect(serviceChargeSetting({ service_charge_bp: old })).toEqual({ on: false, rate_bp: 1_000 });
   });
 
   it('[05 row A-1 (3) K-12] header_lines and footer_lines: ≤ 6 lines of ≤ 48 chars', () => {

@@ -576,14 +576,13 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       }
       return fail(404, 'PAYMENT_NOT_FOUND');
     },
-    async setServiceCharge(p) {
-      log.push({ type: 'SetServiceCharge', payload: p });
+    // ⚠️ 05 v1.0.50 S7: the cashier's removal is a manager request (every bill; the charge stays until approved)
+    async removeServiceCharge(p) {
+      log.push({ type: 'RemoveServiceCharge', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      if (b.seed.type !== 'dine_in') return fail(400, 'VALIDATION_FAILED', { reason: 'not_dine_in' });
-      const changed = b.service_on !== p.on;
-      b.service_on = p.on;
-      return ok({ bill_id: b.bill_id, changed });
+      if (!b.service_on) return fail(409, 'SERVICE_CHARGE_NOT_APPLIED', { bill_id: b.bill_id });
+      return ok({ bill_id: b.bill_id, pending: { alert_id: `alert-sc-${b.bill_id}` } });
     },
     async applyDiscount(p) {
       const b = find(p.bill_ref);

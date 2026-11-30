@@ -1,5 +1,5 @@
 import type { BillingDocument, PutBillingBody } from '../../../api/cloud-admin';
-import { SERVICE_CHARGE_DEFAULT, type ServiceChargeDefault } from '@pos/events';
+import { serviceChargeSetting } from '@pos/events';
 import { formatRupees, parseRupees } from '../money';
 
 // 01a v2.7.1 §8.1 (05 row A-1 (6)): the Billing page's draft. The owner edits text; this module turns it into the
@@ -13,9 +13,9 @@ export type ShowKey = (typeof SHOW_KEYS)[number];
 
 export interface Draft {
   jurisdiction_id: string;
-  service: Record<OrderType, string>;
-  /** ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3: a new dine-in bill opens with the service charge on ('on_dine_in') or off */
-  service_default: ServiceChargeDefault;
+  /** ⚠️ 05 v1.0.50 S7: the branch's ONE service charge setting — on / off, and one rate (percent text) for every bill */
+  service_on: boolean;
+  service_rate: string;
   max_discount_pct: string;
   variance: string;
   petty: string;
@@ -104,8 +104,9 @@ const percent = (bp: number): string => String(bp / 100);
 export function toDraft(doc: BillingDocument): Draft {
   return {
     jurisdiction_id: doc.jurisdiction_id,
-    service: Object.fromEntries(ORDER_TYPES.map((o) => [o, percent(doc.service_charge_bp[o])])) as Record<OrderType, string>,
-    service_default: doc.service_charge_default ?? SERVICE_CHARGE_DEFAULT,
+    // ⚠️ 05 v1.0.50 S7 (R29: an old per-order-type document reads as on = on_dine_in, rate = the dine-in rate)
+    service_on: serviceChargeSetting(doc).on,
+    service_rate: percent(serviceChargeSetting(doc).rate_bp),
     max_discount_pct: String(doc.max_discount_pct),
     variance: formatRupees(doc.variance_threshold_minor),
     petty: formatRupees(doc.petty_cash_limit_minor),
@@ -172,13 +173,14 @@ export type ErrorKey =
 export type FieldErrors = Record<string, ErrorKey>;
 
 /** The input names the page shows; a cloud field path lands on the one it equals or sits under. */
-export const SERVICE_FIELDS = ORDER_TYPES.map((o) => `service_charge_bp.${o}`);
+// ⚠️ 05 v1.0.50 S7: one rate field and one switch
+export const SERVICE_FIELDS = ['service_charge_bp'];
 export const REGISTRATION_PREFIX = 'receipt.tax_registrations.';
 const FIELD_NAMES: readonly string[] = [
   'jurisdiction_id',
   // ⚠️ 01a v2.13 BD-3: a card machine row (`card_machines.N`)
   ...SERVICE_FIELDS,
-  'service_charge_default',
+  'service_charge_on',
   'max_discount_pct',
   'variance_threshold_minor',
   'petty_cash_limit_minor',
@@ -216,12 +218,10 @@ export type Built = { ok: true; body: Omit<PutBillingBody, 'expected_version'> }
 
 export function build(draft: Draft, base: BillingDocument): Built {
   const errors: FieldErrors = {};
-  const service = {} as Record<OrderType, number>;
-  for (const o of ORDER_TYPES) {
-    const bp = parsePercentBp(draft.service[o]);
-    if (bp === null || bp > SERVICE_MAX_BP) errors[`service_charge_bp.${o}`] = 'service_range';
-    else service[o] = bp;
-  }
+  // ⚠️ 05 v1.0.50 S7: one rate
+  const serviceBp = parsePercentBp(draft.service_rate);
+  if (serviceBp === null || serviceBp > SERVICE_MAX_BP) errors['service_charge_bp'] = 'service_range';
+  const service = serviceBp ?? 0;
   const whole = (text: string, name: string): number => {
     if (!WHOLE_RE.test(text.trim())) {
       errors[name] = 'whole';
@@ -279,8 +279,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
   delete document.advance_daily_cap_minor;
   delete document.card_machines;
   const machines = draft.machines.map((m) => ({ machine_id: m.machine_id, name: m.name.trim(), is_active: m.is_active }));
-  // DB-6: absent = 'off'; the key is written once the owner picks 'on_dine_in' (or the loaded document had it)
-  const keepDefault = draft.service_default !== SERVICE_CHARGE_DEFAULT || base.service_charge_default !== undefined;
+  // ⚠️ 05 v1.0.50 S7: the one switch replaces DB-6's dine-in default (an old document's key is dropped on save)
   delete document.service_charge_default;
   delete document.drawer_drop_limit_minor;
   // A registration the page shows is replaced by the typed number (blank removes it); the others stay as loaded.
@@ -302,7 +301,7 @@ export function build(draft: Draft, base: BillingDocument): Built {
       jurisdiction_id: draft.jurisdiction_id,
       payment_modes,
       service_charge_bp: service,
-      ...(keepDefault ? { service_charge_default: draft.service_default } : {}),
+      service_charge_on: draft.service_on,
       max_discount_pct: maxDiscount,
       variance_threshold_minor: variance,
       petty_cash_limit_minor: petty,

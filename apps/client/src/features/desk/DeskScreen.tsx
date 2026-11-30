@@ -886,14 +886,13 @@ export function DeskScreen(p: DeskScreenProps) {
     await rereadPaid();
   };
   const fBill = bill === null ? null : asFlowBill(bill);
-  // ⚠️ 05 v1.0.48 QB-11 (R2-20; R-Q2): removing the service charge after the check bill printed asks why — the reason
-  // the cashier picks is the one sent (never a default "other"); before the check bill it stays one tap
+  // ⚠️ 05 v1.0.50 S7: removing the service charge from this bill is a manager request like a discount — always asks why
+  // (reason + note), before or after the check bill; the cashier never adds it (the branch's setting does)
   const [svcAsk, setSvcAsk] = useState<{ reason: string | null; note: string } | null>(null);
-  const svcOff = async (o: { reason_code?: string; note?: string } = {}) => {
+  const svcOff = async (o: { reason_code: string; note?: string }) => {
     if (bill === null) return;
-    if (o.reason_code === undefined && bill.check_printed_at !== null) return setSvcAsk({ reason: null, note: '' });
     setSvcAsk(null);
-    const r = await data.setServiceCharge({ bill_ref: refNow(bill), on: false, ...o });
+    const r = await data.removeServiceCharge({ bill_ref: refNow(bill), ...o });
     if (!r.ok) return setErr(errText(r.error));
     setToast(null);
     if (r.data.pending !== undefined) {
@@ -914,15 +913,8 @@ export function DeskScreen(p: DeskScreenProps) {
     const m = modes.find((x) => x.mode_id === mode_id);
     return m === undefined ? mode_id : m.kind === 'card' ? dt('pay.card') : m.kind === 'cash' ? dt('pay.cash') : walletName(m);
   };
-  /** More → Service charge on / off: the same one-tap command as the totals row (DB-6) */
-  const toggleService = async () => {
-    const ref = curRef();
-    if (ref === null || bill === null) return;
-    const on = bill.service_charge.removed || bill.service_charge.rate_bp === 0 || totalsFor(bill, 'cash').service_charge_minor === 0;
-    if (!on) return void svcOff();
-    const r = await data.setServiceCharge({ bill_ref: ref, on });
-    if (r.ok) void reread();
-  };
+  /** ⚠️ 05 v1.0.50 S7: More → Remove service charge (a manager request): the bill carries one, not yet removed */
+  const svcRemovable = bill !== null && bill.state !== 'closed' && !bill.service_charge.removed && bill.service_charge.rate_bp > 0;
   const pendingReturn = fBill?.state === 'closed' ? (fBill.returns.find((x) => !x.refunded) ?? null) : null;
   // DU-17 (build-shots A-15): a reopened bill is open again — from Paid today, or from To pay where the hub lists it
   const reopenedOpen = fBill !== null && fBill.state !== 'closed' && (paidRow !== null || fBill.reopen_count > 0);
@@ -1793,25 +1785,6 @@ export function DeskScreen(p: DeskScreenProps) {
             headChip
           )
         }
-        onServiceCharge={
-          offline || done !== null || paidRow !== null
-            ? null
-            : async (on) => {
-                if (!on) return void svcOff();
-                const r = await data.setServiceCharge({ bill_ref: refNow(bill), on });
-                if (r.ok) {
-                  void reread();
-                  if (on) {
-                    setToast(
-                      <>
-                        <Ico n="check" /> <DtText k="svc.added" v={{ n: <Num>{shownId(bill.identifier)}</Num> }} />
-                      </>,
-                    );
-                    setTimeout(() => setToast(null), 4000);
-                  }
-                }
-              }
-        }
         onAct={(a) => {
           if (a === 'check') {
             setReprintCheck(false);
@@ -1909,9 +1882,6 @@ export function DeskScreen(p: DeskScreenProps) {
       {toast !== null && (
         <div className="tk-toast tk-toast--ok dk-x-toast">
           <span className="grow">{toast}</span>
-          <button type="button" className="tk-btn" onClick={() => void svcOff()}>
-            {dt('bill.svc_remove')}
-          </button>
         </div>
       )}
       {scanFlash !== null && (
@@ -2024,10 +1994,10 @@ export function DeskScreen(p: DeskScreenProps) {
       {flow?.kind === 'more' && bill !== null && (
         <Dlg title={dt('bill.act.more')} p={<RowTitle r={bill} />} onClose={() => setFlow(null)} acts={null}>
           <div className="col">
-            {bill.order_type === 'dine_in' && (
-              <button type="button" className="tk-mi" onClick={() => (setFlow(null), void toggleService())}>
+            {svcRemovable && !offline && done === null && paidRow === null && (
+              <button type="button" className="tk-mi" data-svc-remove onClick={() => (setFlow(null), setSvcAsk({ reason: null, note: '' }))}>
                 <Ico n="percent" />
-                {dt('bill.more.service')}
+                {t('desk.s7.remove_service')}
               </button>
             )}
             {p.flows?.showBillOnScreen !== undefined && (

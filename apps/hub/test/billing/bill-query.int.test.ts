@@ -71,8 +71,8 @@ function billingDoc(o: { sc_bp?: number; threshold_minor?: number | null; prices
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 1_000 },
-    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
+    service_charge_bp: o.sc_bp ?? 1_000,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     payment_modes: [...pk.settings.payment_modes, { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] }],
     jurisdiction: {
       ...pk.jurisdiction,
@@ -325,11 +325,12 @@ describe('[05 §6] ensure bill', () => {
     expect(charge!.payload).toEqual({ bill_id: r.result!.bill_id, charge: 'service', rate_bp: 1_000, source: 'rule', has_note: false, note_id: null });
   });
 
-  it('[05 §6] a 0 rate → BillOpened only; a takeaway key bill from an order ref', async () => {
+  // ⚠️ 05 v1.0.50 S7: no per-order-type rule — the branch's one setting (on here) charges a takeaway bill too
+  it('[05 §6; 05 v1.0.50 S7] a takeaway key bill from an order ref opens with the branch\'s service charge (BillOpened + rule ChargeApplied)', async () => {
     const { root, addition } = addedTakeaway(hub);
     const r = await ensure({ order_id: addition.order_id });
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened']);
+    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'ChargeApplied']);
     expect(r.events[0]!.payload).toMatchObject({ scope: 'key', seating_id: null, bill_key: `takeaway:${root.order_id}`, order_type: 'takeaway' });
   });
 

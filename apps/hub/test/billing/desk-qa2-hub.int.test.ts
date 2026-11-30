@@ -35,7 +35,7 @@ function billingDoc(): SnapshotBilling {
       { ...digital, mode_id: 'jc', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 2 },
     ],
     // a 5 % dine-in service charge the cashier adds with one tap (the branch default stays 'off')
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 500 },
+    service_charge_bp: 500, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     card_machines: [
       { machine_id: 'm1', name: 'Counter 1 machine', is_active: true },
       { machine_id: 'm2', name: 'Counter 2 machine', is_active: true },
@@ -413,7 +413,7 @@ describe('[05 v1.0.48 QB-7, R2-8] an advance names who its request went to, and 
 
 // ================================================================================================= QB-10
 
-describe('[05 v1.0.48 QB-10, R2-13, R2-20] trail rows: the requesting device, one row per service-charge tap, payment rows name their bill', () => {
+describe('[05 v1.0.48 QB-10, R2-13] trail rows: the requesting device, one row per service-charge tap, payment rows name their bill', () => {
   type Entry = { action: string; device_id: string; device_name: string | null; bill_identifier: string | null; detail_json: string };
   const log = async (from: number) => (await read<{ entries: Entry[] }>(mgrPhone, `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`)).entries;
 
@@ -429,18 +429,13 @@ describe('[05 v1.0.48 QB-10, R2-13, R2-20] trail rows: the requesting device, on
     expect([row.device_id, row.device_name]).toEqual([c1.deviceId, 'Counter 1']);
   });
 
-  it('[05 v1.0.48 QB-10, R2-13, R2-20] "two adds = two rows": every ServiceChargeSet add and remove is one trail row; "payment rows name the bill": payment added / removed rows carry bill_identifier, also once the bill is closed', async () => {
+  // ⚠️ 05 v1.0.50 S7 supersedes R2-20 ("two adds = two rows": the cashier's one-tap add / remove is removed); the
+  // removal's one trail row is pinned in service-charge.int.test.ts. The payment half stays.
+  it('[05 v1.0.48 QB-10, R2-13] "payment rows name the bill": payment added / not received rows carry bill_identifier, also once the bill is closed', async () => {
     await start();
     const from = hub.clock.branchNow() - 1;
     const t = fourKarahi(VX.tables.T12);
-    const sc = (on: boolean) => post(hub, c1, 'set-service-charge', 'SetServiceCharge', { bill_ref: { seating_id: t.seating_id }, on });
-    ok(await sc(true));
-    ok(await sc(false));
-    ok(await sc(true));
-    hub.clock.advance(1_000);
-    const scRows = (await log(from)).filter((e) => e.action === 'service_charge').map((e) => (JSON.parse(e.detail_json) as { on: boolean }).on);
-    expect(scRows.sort()).toEqual([false, true, true]);
-
+    ok(await post(hub, c1, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: t.seating_id } }));
     const bill_id = db().prepare('SELECT bill_id FROM bills').pluck().get() as string;
     const view = await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?bill_id=${bill_id}`);
     const due = view.totals_by_mode.find((m) => m.mode_id === 'ep')!.total_minor;

@@ -4,21 +4,22 @@ import { ur } from '../../i18n/ur';
 import { billingApi } from './api';
 import { billingErrorKey } from './errors';
 
-// ⚠️ 05 v1.0.41 DB-22 (lane D1): the client contract of DB-6 (SetServiceCharge) and DB-15 (money flags).
+// ⚠️ 05 v1.0.41 DB-22 (lane D1): the client contract of DB-15 (money flags). ⚠️ 05 v1.0.50 S7: DB-6's SetServiceCharge is
+// removed; the removal is RemoveServiceCharge (a manager request).
 
 describe('[05 v1.0.41 DB-22] billing api — lane D1', () => {
-  it('[DB-6] setServiceCharge sends SetServiceCharge { bill_ref, on }; a resend after a lost reply keeps its command_id', async () => {
+  it('[05 v1.0.50 S7] removeServiceCharge sends RemoveServiceCharge { bill_ref, reason_code, note? }; a resend after a lost reply keeps its command_id; no SetServiceCharge / ApplyServiceCharge', async () => {
     const command = vi.fn(async () => ({ ok: false as const, error: { kind: 'network' as const } }));
     let n = 0;
     const api = billingApi({ query: vi.fn(), page: vi.fn(), command } as never, () => `CMD${(n += 1)}`);
-    await api.setServiceCharge({ bill_ref: { bill_id: 'B1' }, on: false });
-    await api.setServiceCharge({ bill_ref: { bill_id: 'B1' }, on: false });
-    await api.setServiceCharge({ bill_ref: { bill_id: 'B1' }, on: true });
+    await api.removeServiceCharge({ bill_ref: { bill_id: 'B1' }, reason_code: 'service_complaint', note: 'cold' });
+    await api.removeServiceCharge({ bill_ref: { bill_id: 'B1' }, reason_code: 'service_complaint', note: 'cold' });
     expect(command.mock.calls).toEqual([
-      ['SetServiceCharge', { bill_ref: { bill_id: 'B1' }, on: false }, { commandId: 'CMD1' }],
-      ['SetServiceCharge', { bill_ref: { bill_id: 'B1' }, on: false }, { commandId: 'CMD1' }],
-      ['SetServiceCharge', { bill_ref: { bill_id: 'B1' }, on: true }, { commandId: 'CMD2' }],
+      ['RemoveServiceCharge', { bill_ref: { bill_id: 'B1' }, reason_code: 'service_complaint', note: 'cold' }, { commandId: 'CMD1' }],
+      ['RemoveServiceCharge', { bill_ref: { bill_id: 'B1' }, reason_code: 'service_complaint', note: 'cold' }, { commandId: 'CMD1' }],
     ]);
+    expect('setServiceCharge' in api).toBe(false);
+    expect('applyServiceCharge' in api).toBe(false);
   });
 
   it('[DB-15] moneyFlags reads /queries/money-flags, with business_date when given', async () => {

@@ -22,18 +22,17 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(build(draft, doc)).toEqual({ ok: false, errors: { advance_daily_cap_minor: 'money' } });
   });
 
-  it('[05 v1.0.41 DB-6, 01a v2.13 BD-3] the dine-in service charge default: absent reads off and stays absent; on_dine_in is saved; a loaded key is kept', () => {
-    const draft = toDraft(doc);
-    expect(draft.service_default).toBe('off');
-    const untouched = build(draft, doc);
-    expect(untouched.ok && 'service_charge_default' in untouched.body).toBe(false);
-    draft.service_default = 'on_dine_in';
-    expect(build(draft, doc)).toMatchObject({ ok: true, body: { service_charge_default: 'on_dine_in' } });
-    const loaded = { ...doc, service_charge_default: 'on_dine_in' as const };
-    expect(toDraft(loaded).service_default).toBe('on_dine_in');
-    expect(build({ ...toDraft(loaded), service_default: 'off' }, loaded)).toMatchObject({ ok: true, body: { service_charge_default: 'off' } });
-    expect(build(toDraft(loaded), loaded)).toEqual({ ok: true, body: documentOf(loaded) });
-    expect(fieldFor('service_charge_default')).toBe('service_charge_default');
+  // ⚠️ 05 v1.0.50 S7 supersedes DB-6's dine-in default: one switch + one rate
+  it('[05 v1.0.50 S7] one toggle + one rate: saved as service_charge_on + a number service_charge_bp; an old document (per-order-type + on_dine_in) loads as on at the dine-in rate and saves in the new shape (service_charge_default dropped)', () => {
+    const old = { ...doc, service_charge_bp: { dine_in: 1_000, takeaway: 700, parking: 0, delivery: 0 }, service_charge_default: 'on_dine_in' as const };
+    const draft = toDraft(old);
+    expect([draft.service_on, draft.service_rate]).toEqual([true, '10']);
+    const saved = build(draft, old);
+    expect(saved).toMatchObject({ ok: true, body: { service_charge_on: true, service_charge_bp: 1_000 } });
+    expect(saved.ok && 'service_charge_default' in saved.body).toBe(false);
+    expect(build({ ...draft, service_on: false, service_rate: '5' }, old)).toMatchObject({ ok: true, body: { service_charge_on: false, service_charge_bp: 500 } });
+    expect(fieldFor('service_charge_bp')).toBe('service_charge_bp');
+    expect(fieldFor('service_charge_on')).toBe('service_charge_on');
   });
 
   it('[05 v1.0.41 DB-9, 01a v2.13 BD-3] the drawer limit for a cash drop: blank keeps the default (no key); a typed amount is saved in paisa; bad text is a money error', () => {
@@ -56,9 +55,9 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(parsePercentBp('-1')).toBeNull();
     expect(parsePercentBp('')).toBeNull();
     const draft = toDraft(doc);
-    draft.service.delivery = '30.01';
-    expect(build(draft, doc)).toEqual({ ok: false, errors: { 'service_charge_bp.delivery': 'service_range' } });
-    draft.service.delivery = '30';
+    draft.service_rate = '30.01';
+    expect(build(draft, doc)).toEqual({ ok: false, errors: { service_charge_bp: 'service_range' } });
+    draft.service_rate = '30';
     expect(build(draft, doc).ok).toBe(true);
   });
 

@@ -148,6 +148,7 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     ...bill(e),
     ...approved(e),
     reason: str(e.payload, 'reason_code'),
+    amount_minor: num(e.payload, 'amount_minor'), // ⚠️ 05 v1.0.50 S7: the trail's amount
     detail: { charge: str(e.payload, 'charge'), alert_id: str(e.payload, 'alert_id'), ...note(e.payload) },
   }),
 

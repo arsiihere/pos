@@ -51,7 +51,7 @@ function billingDoc(): SnapshotBilling {
   return {
     ...pk.settings,
     payment_modes: [cash, card],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: '' },
     jurisdiction: {

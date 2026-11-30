@@ -101,7 +101,11 @@ export function liveDesk(d: LiveDeps): DeskData {
     addPayment: (p) => api.addPayment(p),
     closeSplit: (p) => api.closeSplit(p),
     removePayment: (p) => api.removePayment(p),
-    setServiceCharge: (p) => api.setServiceCharge(p),
+    removeServiceCharge: async (p) => {
+      const r = await api.removeServiceCharge(p); // ⚠️ 05 v1.0.50 S7
+      if (!r.ok) return r;
+      return { ok: true, data: 'pending' in r.data ? { bill_id: r.data.bill_id, pending: r.data.pending } : { bill_id: 'bill_id' in r.data ? r.data.bill_id : '', changed: true } };
+    },
     applyDiscount: (p) => api.applyDiscount(p),
     printCheckBill: (p) => api.printCheckBill(p),
     printBillDocument: (p) => api.printBillDocument(p),

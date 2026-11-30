@@ -45,7 +45,7 @@ function billingDoc(): SnapshotBilling {
       { machine_id: 'M1', name: 'HBL machine', is_active: true },
       { machine_id: 'M2', name: 'Meezan machine', is_active: true },
     ],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: 'QA' },
     jurisdiction: {

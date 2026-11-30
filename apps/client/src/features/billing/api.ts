@@ -40,7 +40,6 @@ import type {
   PrintCheckBillResult,
   SetSplitsPayload,
   SetSplitsResult,
-  SetServiceChargeResult,
   SheetResult,
   StartCardPaymentPayload,
   ShiftView,
@@ -119,10 +118,8 @@ export interface BillingApi {
   applyDiscount(payload: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   removeDiscount(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   /** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge on a dine-in bill (`take-payment`, never a request). */
-  setServiceCharge(payload: { bill_ref: BillRef; on: boolean; reason_code?: string; note?: string }): Promise<HubResult<SetServiceChargeResult>>;
-  /** §6.8; ⚠️ 05 v1.0.41 DB-6: aliases of setServiceCharge { on: false | true } under take-payment (no request). */
+  /** §6.8; ⚠️ 05 v1.0.50 S7: the manager request (remove-service-charge, approvable) to remove the charge from one bill. */
   removeServiceCharge(payload: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
-  applyServiceCharge(payload: { bill_ref: BillRef; note?: string }): Promise<HubResult<SheetResult>>;
   /** 01d: the requester takes back an open request. */
   withdrawRequest(alert_id: string): Promise<HubResult<unknown>>;
   /** §6.23a: the branch's active printers by name (the Print to picker; read when it opens). */
@@ -235,9 +232,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     recordReturnRefund: (payload) => command<RecordReturnRefundResult>('RecordReturnRefund', payload),
     applyDiscount: (payload) => command<SheetResult>('ApplyDiscount', payload),
     removeDiscount: (payload) => command<SheetResult>('RemoveDiscount', payload),
-    setServiceCharge: (payload) => command<SetServiceChargeResult>('SetServiceCharge', payload),
     removeServiceCharge: (payload) => command<SheetResult>('RemoveServiceCharge', payload),
-    applyServiceCharge: (payload) => command<SheetResult>('ApplyServiceCharge', payload),
     withdrawRequest: (alert_id) => command<unknown>('WithdrawRequest', { alert_id }),
     waiveBuyerId: (payload) => command('WaiveBuyerId', payload),
     billPrinters: () => staff.query('/queries/bill-printers'),

@@ -3482,12 +3482,8 @@ export const en = {
   'billing.j.fiscal_number': 'Fiscal number on the receipt',
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
-  'billing.service_help': 'A percentage added to the bill, 0 to 30. Leave 0 for none.',
+  'billing.service_help': 'When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
-  'billing.service_default': 'Dine-in bills start with',
-  'billing.service_default_off': 'No service charge (cashier adds it)',
-  'billing.service_default_on': 'Service charge on',
-  'billing.service_default_help': 'The cashier can add or remove the charge on a dine-in bill with one tap.',
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
   'billing.order.parking': 'Parking',
@@ -3867,9 +3863,7 @@ export const en = {
   'billing.sc.label_plain': 'Service charge',
   'billing.sc.title': 'Remove service charge',
   'billing.sc.remove': 'Remove',
-  'billing.sc.add_back': 'Add back',
   'billing.sc.removed': 'Service charge removed',
-  'billing.sc.confirm': 'Add the {rate} back?',
   'billing.sc.totals_after': 'Totals after',
   'billing.sc.from_hub': 'from the hub',
   'billing.sc.stays': 'Removed stays removed: nothing adds it back by itself. Someone allowed to remove it can tap Add back on the row.',
@@ -4884,6 +4878,9 @@ export const en = {
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'desk.s5.wallet_not_received': 'Wallet not received',
+  'desk.s7.remove_service': 'Remove service charge (manager)',
+  'billing.s7.service_on': 'Service charge on every bill',
+  'billing.s7.service_rate': 'Service charge rate (%)',
   // ---- end 05 v1.0.50 S5 – S9 ----
 } as const;
 
