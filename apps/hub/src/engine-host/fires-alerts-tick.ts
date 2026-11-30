@@ -173,8 +173,10 @@ type Skip = { kind: string; table_key?: string; station_id?: string; order_item_
 interface SlipSeats {
   holders: ReadonlyMap<string, string>;
   tables: ReadonlyMap<string, { primary_table_id: string }>;
+  /** ⚠️ 03a v1.2.13 R-2a: a closed seating's own primary table, for the orders `tables` missed */
+  placed: ReadonlyMap<string, string>;
 }
-const NO_SEATS: SlipSeats = { holders: new Map(), tables: new Map() };
+const NO_SEATS: SlipSeats = { holders: new Map(), tables: new Map(), placed: new Map() };
 
 // The distinct oldest dine_in orders of the slips to raise: one holdersOfOrders and one currentTableOf call over them,
 // none when there is none or the readers are not registered (§4.4 stub). `db` is the tick's read-only view.
@@ -184,7 +186,12 @@ function readSlipSeats(db: Database.Database, state: EngineState, oldest: readon
   const ids = [...new Set(oldest.filter((id) => state.orders[id]?.order_type === 'dine_in'))];
   if (ids.length === 0) return NO_SEATS;
   const view = readOnlyDb(db);
-  return { holders: readers.holdersOfOrders(view, ids), tables: readers.currentTableOf(view, ids) };
+  const holders = readers.holdersOfOrders(view, ids);
+  const tables = readers.currentTableOf(view, ids);
+  // ⚠️ 03a v1.2.13 R-2a: + ≤ 1 — the seating's own table for the orders whose seating closed (none read otherwise)
+  const missed = ids.filter((id) => !tables.has(id));
+  const placed = missed.length > 0 && readers.seatingTableOf !== undefined ? readers.seatingTableOf(view, missed) : new Map<string, string>();
+  return { holders, tables, placed };
 }
 
 // §3.8 receiver: dine_in → the holder of the oldest order (no holder, or readers stubbed → placed_by, G4-2 #17; a holder
@@ -200,10 +207,12 @@ function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, inDire
 }
 
 // R-2: display.table_code = the config `name` of the oldest order's primary table (0 statements: the in-memory branch
-// config); null when stubbed, with no currentTableOf entry, when the table is not in the config, or not dine_in.
+// config); ⚠️ 03a v1.2.13 R-2a: no currentTableOf entry → the closed seating's own primary table (seatingTableOf); null
+// when stubbed, with no seating at all, when the table is not in the config, or not dine_in.
 function tableCodeOf(state: EngineState, seats: SlipSeats, oldest: string): string | null {
   if (state.orders[oldest]?.order_type !== 'dine_in') return null;
-  const table_id = seats.tables.get(oldest)?.primary_table_id;
+  // ⚠️ 03a v1.2.13 R-2a: the current primary table, else the table the closed seating was raised for
+  const table_id = seats.tables.get(oldest)?.primary_table_id ?? seats.placed.get(oldest);
   if (table_id === undefined) return null;
   for (const floor of branchConfig()?.floors ?? []) {
     const table = floor.tables.find((t) => t.table_id === table_id);
