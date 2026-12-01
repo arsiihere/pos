@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
-import { PORTS, SLIPS, setupState, sleep } from './env';
+import { PORTS, SLIPS, setupState, sleep, wallNow } from './env';
 import { renderText, type Doc } from '../../packages/domain/src/print-render';
 import { hubSqlite } from './hubdb';
 
@@ -141,24 +141,39 @@ function printer(name: string, port: number, printer_id: string) {
 
 printer('counter', PORTS.counterPrinter, st.printers.counter);
 
-/** the bills the USB thermal printer printed: a text copy of each (the hub's own renderText of the job's Doc) */
+/**
+ * Every bill meant for the USB thermal printer gets a text copy in qa-local/slips/ (the hub's own renderText of the
+ * job's Doc), printed on paper or not: written once the hub sends the job (`-USB.txt`), or after 4 s if it hasn't
+ * (`-USB-not-printed.txt`: unplugged, out of paper, failed, cancelled). A job the hub moved to another printer (fallback)
+ * is skipped: that printer is a fake one here and writes its own slip from the bytes.
+ */
 async function usbCopies(printer_id: string): Promise<void> {
-  let after = 0;
+  const done = new Set<number>();
   for (;;) {
     try {
       const db = hubSqlite();
       try {
         const rows = db
-          .prepare(`SELECT rowid AS rid, payload FROM print_jobs WHERE kind = 'document' AND sent_printer_id = ? AND acked_at IS NOT NULL AND rowid > ? ORDER BY rowid`)
-          .all(printer_id, after) as Array<{ rid: number; payload: string }>;
+          .prepare(
+            `SELECT rowid AS rid, payload, sent_at, sent_printer_id, cancelled_at, created_at FROM print_jobs
+              WHERE kind = 'document' AND (printer_id = @p OR sent_printer_id = @p) ORDER BY rowid`,
+          )
+          .all({ p: printer_id }) as Array<{ rid: number; payload: string; sent_at: number | null; sent_printer_id: string | null; cancelled_at: number | null; created_at: number }>;
         for (const r of rows) {
-          after = r.rid;
+          if (done.has(r.rid)) continue;
+          if (r.sent_printer_id !== null && r.sent_printer_id !== printer_id) {
+            done.add(r.rid);
+            continue;
+          }
+          const sent = r.sent_at !== null && r.sent_printer_id === printer_id;
+          if (!sent && r.cancelled_at === null && wallNow() - r.created_at < 4_000) continue;
+          done.add(r.rid);
           const p = JSON.parse(r.payload) as { doc: Doc; kind_label?: string };
           const text = renderText(p.doc, p.doc.width_cols ?? 48);
           const now = new Date();
           const hhmmss = [now.getHours(), now.getMinutes(), now.getSeconds()].map((x) => String(x).padStart(2, '0')).join('');
           count += 1;
-          const file = `${hhmmss}-${String(count).padStart(3, '0')}-${safe(p.kind_label ?? 'document')}-${safe(billFromText(text))}-USB.txt`;
+          const file = `${hhmmss}-${String(count).padStart(3, '0')}-${safe(p.kind_label ?? 'document')}-${safe(billFromText(text))}-USB${sent ? '' : '-not-printed'}.txt`;
           writeFileSync(join(SLIPS, file), text.endsWith('\n') ? text : text + '\n');
           console.log(`usb: ${file}`);
         }
