@@ -34,7 +34,7 @@ function deepFreeze<T>(v: T): T {
 }
 
 /** #35 frozen cart: the payload Send sends, a frozen copy — a later cart change never reaches it. */
-export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, opts: { print_slip?: boolean } = {}): SubmitOrderPayload {
+export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, opts: { print_slip?: boolean; hold?: boolean } = {}): SubmitOrderPayload {
   // ⚠️ 02b-TK L-CLIENT-3 item 2 (02b v1.0.25 §3.2 step 2b; 03c v1.0.16 §3.11, §8 Q-TK-4): Send · pay later asks for the
   // token slip (`takeaway.print_slip: true`, beside the contact); Send & pay leaves it out
   const contact = target.order_type === 'takeaway' ? takeawayContact(cart.takeaway) : undefined;
@@ -54,6 +54,8 @@ export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, 
     // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §6.1, §3.2 step 2b, §3.12; R4): the pickup, frozen with the payload; a
     // queued Send keeps it as typed and the hub checks it against the accepted queued_at
     ...(target.order_type === 'takeaway' && cart.pickup !== undefined ? { pickup_at_ms: cart.pickup.at_ms } : {}),
+    // ⚠️ 02b v1.0.38 S6b: a held round on the table's / car's open bill
+    ...(opts.hold === true && target.order_type !== 'takeaway' ? { hold: true as const } : {}),
     lines: toSubmitLines(cart),
   };
   return deepFreeze(structuredClone(payload));

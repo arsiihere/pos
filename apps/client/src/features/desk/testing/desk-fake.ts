@@ -102,7 +102,7 @@ export interface FBill {
   seed: Seed;
   ref: { seating_id: string } | { order_id: string };
   bill_id: string;
-  lines: Array<[number, string, number, ('comp' | 'pending_void')?]>;
+  lines: Array<[number, string, number, ('comp' | 'pending_void' | 'held')?]>;
   service_on: boolean;
   discount: { minor: number; reason: string } | null;
   payments: DeskPayment[];
@@ -278,7 +278,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       identifier: s.id,
       lines: b.lines.map(([units, name, base, tag], i) => ({
         order_item_id: `${b.bill_id}-l${i}`,
-        order_id: `${b.bill_id}-o`,
+        order_id: tag === 'held' ? `${b.bill_id}-held` : `${b.bill_id}-o`, // ⚠️ 02b v1.0.38 S6b: a held round is its own order
         name,
         units,
         base_minor: base * 100,
@@ -447,6 +447,18 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       const held = heldElsewhere(b);
       if (held !== null) return held;
       return ok({ bill_id: b.bill_id, hold: holdHere(b) });
+    },
+    // ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round — its lines lose the tag
+    async sendHeldOrder(p) {
+      log.push({ type: 'SendHeldOrder', payload: p });
+      for (const b of bills.values()) {
+        if (p.order_id !== `${b.bill_id}-held`) continue;
+        if (b.closed) return fail(409, 'BILL_NOT_OPEN', { bill_id: null, state: 'closed' });
+        const had = b.lines.some((l) => l[3] === 'held');
+        b.lines = b.lines.map((l) => (l[3] === 'held' ? [l[0], l[1], l[2]] : l));
+        return ok({ order_id: p.order_id, sent: had });
+      }
+      return fail(404, 'ORDER_NOT_FOUND', { order_id: p.order_id });
     },
     async stopPaying(p) {
       log.push({ type: 'StopPaying', payload: p });

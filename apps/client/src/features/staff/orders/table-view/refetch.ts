@@ -24,6 +24,8 @@ export const ORDER_FRAMES: ReadonlySet<string> = new Set([
   'ItemReturned',
   'ItemsReleased',
   'OrderBoosted',
+  'OrderHeld', // ⚠️ 02b v1.0.38 S6b: a held round joins the bill
+  'HeldOrderSent', // ⚠️ 02b v1.0.38 S6b
   'OrderCancelled',
   'OrderFoodServed',
   'OrderFoodCleared',

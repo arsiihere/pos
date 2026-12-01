@@ -60,8 +60,10 @@ class Kitchen {
   submit(order_id: string, items: Item[], now: number, o: OrderOpts = {}): PlanResult {
     const plan = planOrder(this.state, proposed(order_id, items, o), now, {});
     const proposal = proposed(order_id, items, o);
+    // ⚠️ 03a v1.2.14 S6b: a held round's OrderHeld rides right after its OrderPlaced, before its ItemAdded
+    const withHeld = (events: PosEvent[]): PosEvent[] => (o.held === true ? [events[0]!, orderEv('OrderHeld', order_id, { order_id }, now), ...events.slice(1)] : events);
     this.apply(
-      anOrderBatch({
+      withHeld(anOrderBatch({
         order_id,
         recorded_at: now,
         seq: nextSeq(items.length),
@@ -82,14 +84,14 @@ class Kitchen {
           follow_up: false,
           groups: plan.groups,
         },
-      }),
+      })),
     );
     return plan;
   }
 }
 
 type Item = { id: string; station?: string; cook: number; prep?: number; units?: number; mode?: 'sync' | 'immediate'; early?: number; late?: number | null; program?: string; alternates?: Array<{ station_id: string; carry_ms: number; home: boolean }> };
-type OrderOpts = { pickup?: number };
+type OrderOpts = { pickup?: number; held?: boolean };
 
 function itemFields(i: Item): Record<string, unknown> {
   return i.program === undefined
@@ -1786,5 +1788,31 @@ describe('@pos/engine [03a #178 (d), #186] shared pickup and the early customer,
     const s = k.apply([boost('O1', at(1))]);
     expect(s.lines.drink).toMatchObject({ fire_ms: at(1), booked: { start: at(1), end: at(3) } });
     expectRebuild(k);
+  });
+});
+
+// ⚠️ 03a v1.2.14 §3.3 S6b (02b v1.0.38; lead 2026-12-01, QA4 R4-4): a held round is on the bill but never in the
+// kitchen until Send (HeldOrderSent) or the bill's Paid (05 S6 fires it). QA: Owais held Round 2 on T14 (Paye).
+describe('[03a v1.2.14 S6b] a held round', () => {
+  const held = (order_id: string, t: number): PosEvent => orderEv('HeldOrderSent', order_id, { order_id }, t);
+  it('OrderHeld after OrderPlaced: its lines stay unplanned (fire_ms null, not booked) and no tick fires them; HeldOrderSent plans them', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 2 }]);
+    k.submit('O-PAYE', [{ id: 'PAYE', cook: 10 * M }], T0, { held: true });
+    const line = k.state.lines.PAYE!;
+    expect(k.state.orders['O-PAYE']!.held).toBe(true);
+    expect(line.fire_ms).toBeNull();
+    expect(line.booked).toBeNull();
+    expect(line.stage).toBe('added');
+    for (const t of [T0, T0 + 30 * M, T0 + 120 * M]) expect(getTickIntents(k.state, t).flatMap((d) => ((d.payload as { order_item_ids?: string[] }).order_item_ids ?? []))).not.toContain('PAYE');
+    const s = k.apply([held('O-PAYE', T0 + 5 * M)]);
+    expect(s.orders['O-PAYE']!.held).toBe(false);
+    expect(s.lines.PAYE!.fire_ms).not.toBeNull();
+    expect(s.lines.PAYE!.booked).not.toBeNull();
+  });
+  it('a round that is not held is planned at once, as before', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 2 }]);
+    k.submit('O-2', [{ id: 'NAAN', cook: 5 * M }], T0);
+    expect(k.state.lines.NAAN!.fire_ms).not.toBeNull();
+    expect(k.state.orders['O-2']!.held).toBeUndefined();
   });
 });

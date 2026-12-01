@@ -120,7 +120,8 @@ export interface BillView {
     units: number;
     base_minor: number;
     tax_profile_id: string | null;
-    tags: Array<'comp' | 'pending_void' | 'weight_needed' | 'tax_unresolved'>;
+    /** ⚠️ 05 v1.0.53 S6b (02b v1.0.38): `held` = a line of a held round (on the bill, not sent to the kitchen yet) */
+    tags: Array<'comp' | 'pending_void' | 'weight_needed' | 'tax_unresolved' | 'held'>;
     added_after_close: boolean;
     /** 05 v1.0.33 §6.1 (STAB-5): order_lines.part_of, the first part of a split line (02b v1.0.20); null = not split */
     part_of: string | null;
@@ -216,13 +217,15 @@ export interface BillOrder {
   car_number: string | null;
   car_type: string | null;
   business_date: string;
+  /** ⚠️ 02b v1.0.38 S6b: a held round (its lines wait for Send or Paid) */
+  held: number;
 }
 
 // The bill's orders, cancelled ones never (#2): its own `bill_orders` (the reopen set, a closed bill's orders), and —
 // for a live bill or a projected one — the target's orders that are neither billed nor cancelled and are not in
 // another bill's `bill_orders` (a corrections reopen keeps its own). 1 statement. Shared with the bill commands.
 export const ORDERS_OF_BILL = `
-SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date
+SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date, o.held
 FROM orders o
 WHERE o.cancelled_at IS NULL AND (
   (@bill_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = @bill_id))
@@ -730,6 +733,8 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   }
   if (head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const orders = db.prepare(ORDERS_OF_BILL).all(ordersOfBillParams(head)) as BillOrder[]; // 2
+  // ⚠️ 05 v1.0.53 S6b: the held rounds of the bill (0 statements: the column rides in the orders read)
+  const heldOrders = new Set(head.state === 'closed' ? [] : orders.filter((o) => o.held === 1).map((o) => o.order_id)); // a paid bill holds nothing (S6 fired it)
   const access = billAccess(c.directory, config, c.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, c.permissions);
 
   const order_ids = orders.map((o) => o.order_id);
@@ -849,6 +854,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
         ...(pendingIds.has(l.order_item_id) ? (['pending_void'] as const) : []),
         ...(l.line_total_minor === null ? (['weight_needed'] as const) : []),
         ...(unresolved.has(l.order_item_id) ? (['tax_unresolved'] as const) : []),
+        ...(heldOrders.has(l.order_id) ? (['held'] as const) : []),
       ],
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,

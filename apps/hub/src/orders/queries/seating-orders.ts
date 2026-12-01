@@ -54,6 +54,8 @@ export interface SeatingOrder {
   follow_up: boolean;
   cancelled: boolean;
   billed: boolean;
+  /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round — "Held" on the tablet, Send / remove; never a billed order */
+  held: boolean;
   has_phone: boolean;
   /** ⚠️ 02b v1.0.11 §6.15 (Q-7): OrderView.order_note */
   order_note: string | null;
@@ -114,6 +116,7 @@ export function toSeatingOrder(
     follow_up: o.follow_up,
     cancelled: o.cancelled,
     billed: o.billed,
+    held: o.held,
     has_phone: o.has_phone,
     order_note: o.order_note,
     promise_ms: inEngine ? state.orders[o.order_id]!.promise_ms : null,

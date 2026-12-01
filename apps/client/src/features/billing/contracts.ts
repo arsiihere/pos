@@ -174,7 +174,8 @@ export interface BillViewLine {
    *  stands now); DB-42: on a CLOSED bill the invoiced amount, `returned_units` beside it (credit: `returns[]`) */
   base_minor: number;
   tax_profile_id: string | null;
-  tags: Array<'comp' | 'pending_void' | 'weight_needed' | 'tax_unresolved'>;
+  /** ⚠️ 05 v1.0.53 S6b: `held` = a line of a held round (on the bill, not sent to the kitchen yet) */
+  tags: Array<'comp' | 'pending_void' | 'weight_needed' | 'tax_unresolved' | 'held'>;
   /** §6.1 (R-29): the line joined the open remainder after a split of this cycle closed */
   added_after_close: boolean;
   /** v1.0.33 §6.1 (STAB-5): the first part of a split line (02b v1.0.20); null / absent (an older hub) = not split */

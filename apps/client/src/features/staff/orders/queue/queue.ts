@@ -49,7 +49,7 @@ import { createMemoryQueueStore } from './memory-store';
 //   still go to the log at load (Q-2). An order a build before v1.0.32 moved to the log (`reloaded`) is queued again.
 //   The age window still applies (an order older than queue_auto_send_max_ms goes to the log, "Send again").
 
-export const QUEUEABLE: ReadonlySet<string> = new Set<QueueableCommand>(['SubmitOrder', 'MarkServed', 'RequestBill', 'CleanTable']);
+export const QUEUEABLE: ReadonlySet<string> = new Set<QueueableCommand>(['SubmitOrder', 'MarkServed', 'RequestBill', 'CleanTable', 'SendHeldOrder']); // ⚠️ 02b v1.0.38 S6b: + SendHeldOrder
 
 /** 01a default of `queue_auto_send_max_ms` (the hub's own fallback, auth/session-sweeper.ts) until a config is known. */
 export const DEFAULT_QUEUE_AUTO_SEND_MAX_MS = 14_400_000;

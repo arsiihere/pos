@@ -1,4 +1,5 @@
 // 02b §6.13 (AD-5 pattern of 02a): the zone stock kinds register at module load, before boot replays the alerts projection.
+import { registerSendHeldOrder } from './commands/send-held-order.js';
 import { registerLineMoneyChanged } from './open-order-bill.js';
 import './zone-kinds.js';
 // 02b §6.12: kind `comp`, the same way (top level, before the boot replay).
@@ -57,6 +58,8 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
   // wave 2 lane C (MarkServed, ReleaseItems, BoostOrder, ReturnToKitchen)
   registerMarkServed(app);
   registerReleaseBoost(app);
+  // ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round
+  registerSendHeldOrder(app);
   registerReturnToKitchen(app);
 
   // wave 2 lane D (AddZoneStock, SetZoneStock)

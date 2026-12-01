@@ -82,6 +82,8 @@ export interface SeatingOrder {
   follow_up: boolean;
   cancelled: boolean;
   billed: boolean;
+  /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round (on the bill, not sent to the kitchen); absent = an older hub */
+  held?: boolean;
   has_phone: boolean;
   /** EngineOrder.promise_ms while the order is in the engine, else null */
   promise_ms: number | null;
@@ -227,6 +229,8 @@ export interface SubmitOrderPayload {
   lines: SubmitLine[];
   /** ⚠️ 02b v1.0.25 §6.1, §3.2 step 2b (R4; 02b-TK L-CLIENT-5 item 1): a takeaway's pickup time (hub ms) */
   pickup_at_ms?: number | null;
+  /** ⚠️ 02b v1.0.38 S6b: Hold on a round for an existing open dine-in / parking bill — on the bill, not to the kitchen */
+  hold?: true;
 }
 
 /** 02b §3.2 step 11 (hub submit-order.ts SubmitResult). */

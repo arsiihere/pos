@@ -488,6 +488,8 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.50 S9: the bill changed after its last printed check bill (the bill view's check_bill total vs now) —
   // "Print the new check bill" until reprinted; never on a paid bill or after a split part (R3-23)
   const reprintCheck = bill !== null && paidRow === null && reprintCheckDue(bill);
+  // ⚠️ 05 v1.0.53 S6b: the bill's held rounds (their lines tagged `held`), never on a paid bill
+  const heldOrders = bill === null || bill.state === 'closed' || paidRow !== null ? [] : [...new Set(bill.lines.filter((l) => l.tags.includes('held')).map((l) => l.order_id))];
   // ⚠️ 05 v1.0.50 S2 (3), (4): another counter is taking payment for the open bill (its live hold) — frozen here; or
   // this counter's hold was taken over ("Taken over by Ali at 10:21") — frozen at once
   const holdOther =
@@ -1807,10 +1809,31 @@ export function DeskScreen(p: DeskScreenProps) {
         left={leftList}
         part={leftList !== null && methodMode !== null && !split ? partTotals(bill, { cls: methodMode.payment_class, rate: methodMode.tax_rate_bp ?? 0, due: fullDue, qr: method === 'qr' }, kinds) : null}
         kinds={kinds}
-        {...(reprintCheck && done === null
+        {...((reprintCheck || heldOrders.length > 0) && done === null
           ? {
               extraTop: (
                 <>
+                  {/* ⚠️ 05 v1.0.53 S6b (02b v1.0.38): a held round is on the bill, not in the kitchen — Send it from here */}
+                  {heldOrders.map((order_id) => (
+                    <div key={order_id} className="tk-banner tk-banner--warn dk-x-r14" data-held-banner={order_id}>
+                      <Ico n="clock" />
+                      <span className="grow">{t('held.on_bill')}</span>
+                      {data.sendHeldOrder !== undefined && (
+                        <button
+                          type="button"
+                          className="tk-btn tk-btn--primary"
+                          {...off(offline || frozen)}
+                          data-send-held={order_id}
+                          onClick={() => {
+                            if (offline || frozen) return;
+                            void data.sendHeldOrder!({ order_id }).then((r) => (r.ok ? void reread() : setErr(errText(r.error))));
+                          }}
+                        >
+                          {t('held.send')}
+                        </button>
+                      )}
+                    </div>
+                  ))}
                   {reprintCheck && (
                     <div className="tk-banner tk-banner--warn dk-x-r14" data-reprint-check>
                       <Ico n="print" />

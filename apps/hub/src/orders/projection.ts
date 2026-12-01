@@ -55,6 +55,10 @@ export const ORDERS_EVENT_TYPES: readonly string[] = [
   // and its clear (OrdersBilled / OrdersUnbilled clear it too)
   'UnpaidHandoverApproved',
   'OpenOrderBillChanged',
+  // ⚠️ 02b v1.0.38 S6b: a held round (orders.held, 0038) — set by OrderHeld, cleared by HeldOrderSent; a round fired by
+  // its bill's Paid (05 S6) keeps the flag, read as not held once the order is billed (bill view, SendHeldOrder)
+  'OrderHeld',
+  'HeldOrderSent',
 ];
 
 /** §5: the `orders` projection. */
@@ -78,6 +82,13 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
   switch (event.event_type) {
     case 'OrderPlaced':
       return applyPlaced(tx, event);
+    case 'OrderHeld':
+      tx.prepare('UPDATE orders SET held = 1 WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
+      return;
+    case 'HeldOrderSent':
+      tx.prepare('UPDATE orders SET held = 0 WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
+      return;
+
     case 'ItemAdded':
       return applyAdded(tx, event.payload as ItemAddedPayload, at);
     case 'ItemRemoved':
