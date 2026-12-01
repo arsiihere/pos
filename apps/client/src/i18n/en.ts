@@ -4889,6 +4889,9 @@ export const en = {
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
   'billing.desk.returned_row': 'Returned', // ⚠️ 05 v1.0.52 QA4-5 (R4-5): the footer's returned units, subtracted once
   'billing.desk.why_extra': 'Why is there extra cash? (needed above {n})', // ⚠️ 05 v1.0.52 QA4-9 (R4-9)
+  'billing.desk.petty_used': 'Up to {n} a shift is recorded at once · {u} already used', // ⚠️ 05 v1.0.52 QA4-21 (R4-21)
+  'billing.desk.petty_ask': 'Ask a manager · {n}', // ⚠️ 05 v1.0.52 QA4-21 (R4-21)
+  'billing.desk.done_stay': 'Staying on this bill · Enter for the next one', // ⚠️ 05 v1.0.52 QA4-16 (R4-16): after Esc
   'billing.desk.hold.offline': ' · offline', // ⚠️ 05 v1.0.52 QA4-24 (R4-24): the holder missed its heartbeat
   'billing.desk.hold.take': "I'll take it", // S2 (3): take the bill over
   'billing.desk.hold.confirm_title': 'Take this bill over?', // S2 (4): the take-over confirm's title

@@ -122,6 +122,27 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to the safe never exceeds the drawer', ()
   });
 });
 
+describe('[05 v1.0.52 QA4-21 R4-21, QD-2] the shift view says how much cash out went without a manager', () => {
+  it('[QA4-21] Rs 100 out at once → limits.petty_used_minor 10,000; a drop (always asked) is not counted', async () => {
+    await start(2_055_000);
+    ok(await post(hub, c1, 'record-petty-cash', 'RecordPettyCash', { kind: 'out', amount_minor: 10_000, category_id: 'other' }));
+    ok(await drop(c1, 50_000));
+    const v = await read<{ limits: { petty_used_minor: number } }>(c1, `/queries/shift?shift_id=${c1Shift}`);
+    expect(v.limits.petty_used_minor).toBe(10_000);
+  });
+});
+
+describe('[05 v1.0.52 QA4-23 R4-23] who can take the drawer over', () => {
+  it('[QA4-23] handover_to lists drawer people — take-payment, manage-own-shift and open-cash-drawer (the Manager), never the order taker or the shift\'s own person', async () => {
+    await start();
+    const v = await read<{ handover_to: Array<{ staff_id: string }> }>(c1, `/queries/shift?shift_id=${c1Shift}`);
+    const ids = v.handover_to.map((x) => x.staff_id);
+    expect(ids).toContain(STAFF.manager);
+    expect(ids).not.toContain(STAFF.orderTaker);
+    expect(ids).not.toContain(STAFF.cashier);
+  });
+});
+
 describe('[05 v1.0.52 QA4-3 R4-3, S3] the holder removes its own part payment', () => {
   it('[QA4-3] QA Family 2: a Rs 500 cash part of Rs 1,260 (QA: Family 2 Rs 5,000; the desk test replays that bill) → Remove (one tap, the desk\'s reason) → PaymentRemoved, one trail row, the bill back to its full amount due', async () => {
     await start();

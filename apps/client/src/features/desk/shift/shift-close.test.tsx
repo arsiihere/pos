@@ -211,6 +211,27 @@ describe('[05 v1.0.40 DG-7; D-13] Hand over the drawer (frame ShiftHandover)', (
   });
 });
 
+// ⚠️ 05 v1.0.52 QA4-23 (R4-23; docs/reviews/05-desk-qa4.md): order takers (Bilal, Owais) were offered as the next
+// cashier, and the page said "shift stays open" while the confirm said you can't take money until a new shift opens
+describe('[05 v1.0.52 QA4-23 R4-23] hand-over: only people who can run the drawer; the copy agrees', () => {
+  it('the hub\'s handover_to (Ali, Nadia) — never the roster\'s order takers; "Your shift closes here"', async () => {
+    data = createShiftFixture();
+    const shift0 = data.shift.bind(data);
+    data.shift = async (...a: Parameters<typeof shift0>) => {
+      const r = await shift0(...a);
+      return r.ok ? { ...r, data: { ...r.data, handover_to: [{ staff_id: 'S-ALI', display_name: 'Ali' }, { staff_id: 'S-NADIA', display_name: 'Nadia' }] } } : r;
+    };
+    data.roster = async () => ({ ok: true, data: [{ staff_id: 'S-ALI', display_name: 'Ali' }, { staff_id: 'S-BILAL', display_name: 'Bilal' }, { staff_id: 'S-OWAIS', display_name: 'Owais' }, { staff_id: 'S-NADIA', display_name: 'Nadia' }] });
+    m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={done} />);
+    await flush(8);
+    m.click(m.button('Hand over to next cashier'));
+    await flush(4);
+    expect($$('.dk-fld .dk-reasons button').map((b) => b.textContent)).toEqual(['Ali', 'Nadia']);
+    expect($('.dk-h p')!.textContent).toBe('Count with the next cashier. Your shift closes here and the drawer goes to their shift.');
+    expect($('.dk-h p')!.textContent).not.toContain('stays open');
+  });
+});
+
 describe('[05 §6.18] close without counting (skip-blind-count only)', () => {
   it('without the grant: no button; with it: the confirm → CloseShift skip_count', async () => {
     await screen();

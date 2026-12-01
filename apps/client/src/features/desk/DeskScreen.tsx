@@ -74,8 +74,12 @@ export interface DeskScreenProps {
  * ⚠️ 05 v1.0.50 S9: "Print the new check bill" is due when the bill changed after its last printed check bill (the bill
  * view's `check_bill` total vs its total now), until reprinted; never on a paid bill or after a split part (R3-23).
  */
-export function reprintCheckDue(b: Pick<DeskBill, 'state' | 'splits' | 'check_bill' | 'totals_default'>): boolean {
+export function reprintCheckDue(b: Pick<DeskBill, 'state' | 'splits' | 'check_bill' | 'totals_default'> & { prints?: DeskBill['prints'] }): boolean {
   if (b.state === 'closed' || b.splits.some((x) => x.state === 'closed')) return false;
+  // ⚠️ 05 v1.0.52 QA4-15 (R4-15): only a check bill that really printed (or is printing) asks for a new one — a failed or
+  // cancelled job is no paper in the customer's hand (Family 2 was never printed)
+  const checks = (b.prints ?? []).filter((x) => x.doc_kind === 'check');
+  if (checks.length > 0 && !checks.some((x) => x.state !== 'failed' && x.state !== 'cancelled')) return false;
   return b.check_bill != null && b.check_bill.total_minor !== b.totals_default.total_minor;
 }
 
@@ -1214,6 +1218,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setDone((d) => (d !== null && d.printed.state === 'ok' && d.ref === ref ? { ...d, printed: { state: 'failed', error: job.last_error, printer: job.printer_name } } : d));
   };
 
+  const goNextRef = useRef<() => void>(() => undefined);
   const goNext = () => {
     const n = nextRow();
     setAtTable(false);
@@ -1223,12 +1228,20 @@ export function DeskScreen(p: DeskScreenProps) {
     resetPay();
     if (n !== null) void openBill(refOf(n), rowKey(n));
   };
-  // D-6: exact / card / QR → next bill after 3 s; never by itself while change is due
+  goNextRef.current = goNext;
+  // D-6: exact / card / QR → next bill after 3 s; never by itself while change is due.
+  // ⚠️ 05 v1.0.52 QA4-16 (R4-16, R3-30): the 3 s count from the Paid moment (`done.at`), not from the last re-render of
+  // the done screen (a receipt check re-set it, so the countdown sat at "0 s"); Esc wins over a timer already due
+  const stayRef = useRef(false);
+  stayRef.current = stayOnPaid;
+  const doneAt = done === null || done.change > 0 ? null : done.at;
   useEffect(() => {
-    if (done === null || done.change > 0 || stayOnPaid) return;
-    const id = setTimeout(goNext, 3000);
+    if (doneAt === null || stayOnPaid) return;
+    const id = setTimeout(() => {
+      if (!stayRef.current) goNextRef.current();
+    }, Math.max(0, 3000 - (p.now() - doneAt)));
     return () => clearTimeout(id);
-  }, [done, stayOnPaid]);
+  }, [doneAt, stayOnPaid]);
   // ⚠️ 05 v1.0.50 S2 (6): Esc on the Paid screen stops the next-bill auto-open (until the next payment)
   useEffect(() => {
     if (done === null) setStayOnPaid(false);
@@ -1286,7 +1299,10 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       case 'search_clear':
         // ⚠️ 05 v1.0.50 S2 (6): Esc on the Paid screen keeps it (no next-bill auto-open)
-        if (done !== null) return setStayOnPaid(true);
+        if (done !== null) {
+          stayRef.current = true;
+          return setStayOnPaid(true);
+        }
         // ⚠️ 05 v1.0.48 QB-2: Esc with nothing typed closes a paid bill's panel (the give-back too)
         if (q === '' && paidRow !== null) {
           setPaidRow(null);
@@ -1566,7 +1582,7 @@ export function DeskScreen(p: DeskScreenProps) {
         printed={done.printed}
         next={n?.identifier ?? null}
         waitChange
-        nextIn={Math.max(0, 3 - Math.floor((now - done.at) / 1000))}
+        nextIn={stayOnPaid ? null : Math.max(1, 3 - Math.floor((now - done.at) / 1000))}
         onPrintTo={() => undefined}
         onReprint={() => act.current({ kind: 'print_again' })}
         onNext={goNext}
@@ -1996,6 +2012,7 @@ export function DeskScreen(p: DeskScreenProps) {
               <PettySheet
                 sub={sub}
                 limit={shift.limits.petty_cash_limit_minor}
+                used={shift.limits.petty_used_minor ?? 0}
                 categories={p.flows.pettyCategories()}
                 people={people}
                 meId={p.flows.me()?.staff_id ?? null}

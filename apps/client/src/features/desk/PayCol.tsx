@@ -607,7 +607,8 @@ export interface DoneProps {
   printed: ReceiptState;
   next: string | null;
   waitChange: boolean;
-  nextIn: number;
+  /** ⚠️ 05 v1.0.52 QA4-16: null = Esc kept this screen (no countdown) */
+  nextIn: number | null;
   onPrintTo: () => void;
   onReprint: () => void;
   onNext: () => void;
@@ -683,7 +684,7 @@ export function PayDone(p: DoneProps) {
         <span className="grow" />
         <div className="dk-next">
           <Ico n="info" />
-          <span className="grow">{p.change > 0 && p.waitChange ? dt('done.next_change') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
+          <span className="grow">{p.change > 0 && p.waitChange ? dt('done.next_change') : p.nextIn === null ? t('billing.desk.done_stay') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
           <button type="button" className="tk-btn" onClick={p.onReprint}>
             <Ico n="print" />
             {dt('done.reprint')}

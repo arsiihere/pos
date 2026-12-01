@@ -602,7 +602,7 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     await tap('Gas cylinder', '.tk-sheet .dk-reasons');
     await type(amount(), '6500');
     expect(txt('.tk-sheet .dk-why')).toBe('Over Rs 5,000 — a manager approves it');
-    await tap('Take out', '.tk-sheet__f');
+    await tap('Ask a manager', '.tk-sheet__f'); // ⚠️ 05 v1.0.52 QA4-21: over the limit the button asks a manager (never "Take out · open drawer")
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
     expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
     expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);

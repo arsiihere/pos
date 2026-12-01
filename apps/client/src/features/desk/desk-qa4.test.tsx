@@ -253,3 +253,71 @@ describe('[05 v1.0.52 QA4-6] methodName in both languages', () => {
     expect(methodName({ mode_id: 'card_hbl', name: 'HBL', kind: 'card' })).toBe('کارڈ · HBL');
   });
 });
+
+describe('[05 v1.0.52 QA4-21 R4-21, QD-2] petty cash: the limit is per shift and the sheet says so', () => {
+  it('QA: Rs 5,000 already taken out at once (limit Rs 5,000); a second Rs 5,000 reads "Ask a manager · Rs 5,000", never "recorded at once" / "open drawer"', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    const shift0 = data.shift.bind(data);
+    data.shift = async () => {
+      const r = await shift0();
+      return r.ok ? { ...r, data: { ...r.data, limits: { ...r.data.limits, petty_used_minor: 500_000 } } } : r;
+    };
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={() => () => undefined} />);
+    await flush(8);
+    await tap('Petty cash', '.dk-dock');
+    await type($$('.tk-sheet .dk-in input')[0] as HTMLInputElement, '5,000');
+    expect(txt('.tk-sheet')).not.toContain('is recorded at once');
+    expect(txt('.tk-sheet__f')).toContain('Ask a manager · Rs 5,000');
+    expect(txt('.tk-sheet__f')).not.toContain('open drawer');
+  });
+});
+
+describe('[05 v1.0.52 QA4-16 R4-16, R3-30] the done screen: 3 s from Paid, Esc always stops it', () => {
+  const paidT7 = async () => {
+    await open('T7');
+    await press('/');
+    m.click($$('.tk-notes button')[0]!);
+    await flush(4);
+    m.click($('.dk-paid'));
+    await flush(12);
+    expect($('.dk-done')).not.toBeNull();
+  };
+  const tick = async (ms: number) => {
+    for (let i = 0; i < ms / 500; i += 1) {
+      clock += 500;
+      await act(async () => void vi.advanceTimersByTime(500));
+    }
+    await flush(4);
+  };
+
+  it('a re-render of the done screen (a live frame at 2.5 s) never restarts the 3 s: the next bill opens at 3 s; the countdown never sits at "0 s"', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+    try {
+      await desk();
+      await paidT7();
+      await tick(2_500);
+      expect(txt('.dk-done')).not.toContain(' 0 s');
+      act(() => live?.());
+      await flush(6);
+      await tick(1_000);
+      expect($('.dk-done')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Esc at 2.5 s: the screen stays ("Staying on this bill"), even past the 3 s', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+    try {
+      await desk();
+      await paidT7();
+      await tick(2_500);
+      await press('Escape');
+      await tick(5_000);
+      expect($('.dk-done')).not.toBeNull();
+      expect(txt('.dk-done')).toContain('Staying on this bill');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

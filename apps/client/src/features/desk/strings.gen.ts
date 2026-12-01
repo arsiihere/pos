@@ -250,7 +250,7 @@ export const DESK_STRINGS = {
   "shift.petty": ["Petty cash out", "چھوٹا خرچ"],
   "shift.advances": ["Advances not settled", "ایڈوانس باقی"],
   "shift.handover_t": ["Hand over the drawer", "دراز حوالے کریں"],
-  "shift.handover_p": ["Count with the next cashier. The shift stays open; their payments show by name.", "اگلے کیشیئر کے ساتھ گنیں۔ شفٹ کھلی رہے گی؛ ان کی ادائیگیاں نام سے دکھیں گی۔"],
+  "shift.handover_p": ["Count with the next cashier. Your shift closes here and the drawer goes to their shift.", "اگلے کیشیئر کے ساتھ گنیں۔ آپ کی شفٹ یہاں بند ہو گی اور دراز ان کی شفٹ میں جائے گا۔"], // ⚠️ 05 v1.0.52 QA4-23 (R4-23): the copy agrees with the confirm (DG-7)
   "shift.handover_to": ["Next cashier", "اگلا کیشیئر"],
   "shift.handover_btn": ["Hand over to {n}", "{n} کو حوالے کریں"],
   "petty.title": ["Petty cash", "چھوٹا خرچ"],
