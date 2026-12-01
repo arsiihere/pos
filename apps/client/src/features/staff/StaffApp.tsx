@@ -14,7 +14,7 @@ import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
-import { DeskAlertStrip } from '../alerts/DeskStrip';
+import { DeskAlertStrip, InStrip } from '../alerts/DeskStrip';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
@@ -1515,11 +1515,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): on the cashier desk (not the phone) the alerts never float: a strip at the top of the
   // rail counts the open unseen ones and opens them in a sheet; the "No one can approve" line reads in it too
   const deskStrip = !phone && path === '/bills' && me !== null && !switching;
-  const stripRows = deskStrip ? snap.rows.filter((r) => r.state === 'open' && !r.seen_by_me && r.kind !== 'no_approver') : [];
+  // ⚠️ 05 v1.0.52 QA4-11 (R4-11): the strip's number is the open requests only (DeskStrip `stripCountRows`); an answered
+  // request's notice (`request_result`) is not even listed — approvals make the number go down, never up
+  const stripRows = deskStrip ? snap.rows.filter((r) => r.state === 'open' && !r.seen_by_me && r.kind !== 'no_approver' && r.kind !== 'request_result') : [];
   const banners = deskStrip ? (
     <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
-    me !== null && opened === null && !switching ? (
+    // ⚠️ 05 v1.0.52 QA4-19 (R4-19): on a phone no card floats over its LISTS (requests / FYI, approve, to verify, inbox):
+    // those screens list every alert themselves (it still sounds); a waiter's call cards elsewhere stay (01d)
+    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && ['/requests', '/approve', '/to-verify', '/inbox'].includes(path)) ? (
       <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
@@ -1595,7 +1599,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           day={dayOpen}
           startDay={startDayMode(permissions)}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}
-          shift={showsShiftBanner(me.permissions?.['take-payment'], phone) ? ownShift : null}
+          // ⚠️ 05 v1.0.52 QA4-19 (R4-19, R3-31): never on a phone DEVICE, whatever its width (the manager's phone)
+          shift={showsShiftBanner(me.permissions?.['take-payment'], phone || device.type === 'phone') ? ownShift : null}
           onOpenShift={showShift ? () => navigate(`/shift?back=${encodeURIComponent(path)}`) : null}
         />
       )}
@@ -1708,7 +1713,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       )}
       {/* IR-7: at the root, above the sign-in screen: a sign-in drain or a reconnect send shows its token here */}
       {!phone && <QueuedSentCard />}
-      {!phone && <ToastView bus={toasts} />}
+      {/* ⚠️ 05 v1.0.52 QA4-11 (F5): on the cashier desk a toast shows in the strip's line, never over the pay column */}
+      {!phone && (deskStrip ? <InStrip><ToastView bus={toasts} /></InStrip> : <ToastView bus={toasts} />)}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}
       <LiveRegion />
     </div>

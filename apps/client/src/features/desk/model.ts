@@ -68,7 +68,8 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   const table = /^(table|ٹیبل|میز)\s*(\d+)$/.exec(said) ?? null;
   const query = word !== null ? word[2]! : table !== null ? `t${table[2]!}` : said.replace(/\s+/g, '');
   if (query === '') return { hits: [...rows], phone: null };
-  if (word !== null) return { hits: rows.filter((r) => r.order_type !== 'dine_in' && r.order_type !== 'parking' && r.identifier === query), phone: null };
+  // ⚠️ 05 v1.0.52 QA4-10 (R4-10): the hub names a token "#7" (an older day's "#7 2026-11-30") — "token 7" finds it
+  if (word !== null) return { hits: rows.filter((r) => r.order_type !== 'dine_in' && r.order_type !== 'parking' && r.identifier.replace(/^#/, '').split(' ')[0] === query), phone: null };
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const byId = rows.filter((r) => {
     const id = norm(r.identifier);
@@ -82,6 +83,12 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
     return { hits: rows.filter((r) => r.phone_last4 === last4), phone: last4 };
   }
   return { hits: byId, phone: null };
+}
+
+/** ⚠️ 05 v1.0.52 QA4-10 (R4-10): what the Paid list sends the hub — "token 7" / "ٹوکن 7" is the number ("7") */
+export function hubSearchQ(q: string): string {
+  const m = /^(token|tok|ٹوکن)\s*(\d+)$/.exec(q.trim().toLowerCase().replace(/\s+/g, ' '));
+  return m === null ? q : m[2]!;
 }
 
 /**

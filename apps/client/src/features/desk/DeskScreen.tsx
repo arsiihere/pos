@@ -10,7 +10,7 @@ import { BillCol, IdleCol } from './BillCol';
 import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { cardModes, dueAt, groupRows, modeOf, openSplit, paidBillMinor, paidOn, partTotals, referenceOk, searchRows, walletModes } from './model';
+import { cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, partTotals, referenceOk, searchRows, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
@@ -21,6 +21,7 @@ import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { Dlg, Reasons } from './flows/parts';
+import { InStrip } from '../alerts/DeskStrip';
 import { CHARGE_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
@@ -684,7 +685,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const refreshPaid = useCallback(async () => {
     if (p.flows === undefined) return;
     // ⚠️ 05 v1.0.48 QB-11 (R2-19): "Paid · my shift" — only this shift's bills
-    const r = await data.billsToday({ state: 'paid', shift: 'mine', ...(q !== '' ? { q } : {}) });
+    const r = await data.billsToday({ state: 'paid', shift: 'mine', ...(q !== '' ? { q: hubSearchQ(q) } : {}) });
     if (!r.ok) return;
     setPaidRows(r.data.data);
     setPaidRow((x) => (x === null ? null : (r.data.data.find((y) => y.bill_id === x.bill_id) ?? x)));
@@ -1908,10 +1909,14 @@ export function DeskScreen(p: DeskScreenProps) {
         {billCol}
         {payCol}
       </main>
+      {/* ⚠️ 05 v1.0.52 QA4-11 (R4-11, F5): the desk's toasts show in the strip's line at the top of the rail — never over
+          the method buttons or the bill */}
       {toast !== null && (
-        <div className="tk-toast tk-toast--ok dk-x-toast">
-          <span className="grow">{toast}</span>
-        </div>
+        <InStrip>
+          <div className="tk-toast tk-toast--ok dk-x-toast">
+            <span className="grow">{toast}</span>
+          </div>
+        </InStrip>
       )}
       {scanFlash !== null && (
         <div className="dk-scanflash">
@@ -1921,14 +1926,16 @@ export function DeskScreen(p: DeskScreenProps) {
       )}
       {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} />}
       {flowToast !== null && (
-        <div className={flowToast.tone === 'ok' ? 'tk-toast tk-toast--ok dk-x-toast' : 'tk-toast dk-u2-toast'} role="status">
-          <span className="grow">{flowToast.node}</span>
-          {flowToast.btn && (
-            <button type="button" className="tk-btn" onClick={flowToast.btn.on}>
-              {flowToast.btn.label}
-            </button>
-          )}
-        </div>
+        <InStrip>
+          <div className={flowToast.tone === 'ok' ? 'tk-toast tk-toast--ok dk-x-toast' : 'tk-toast dk-u2-toast'} role="status">
+            <span className="grow">{flowToast.node}</span>
+            {flowToast.btn && (
+              <button type="button" className="tk-btn" onClick={flowToast.btn.on}>
+                {flowToast.btn.label}
+              </button>
+            )}
+          </div>
+        </InStrip>
       )}
       {flow?.kind === 'reopen' && bill !== null && paidRow !== null && (
         <ReopenSheet

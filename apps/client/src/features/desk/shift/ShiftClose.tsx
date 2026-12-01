@@ -452,7 +452,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
             <>
               <div className="dk-fld">
                 <label>
-                  <DtText k="shift.why" v={{ n: <Rs m={p.thresholdMinor} /> }} />
+                  {/* ⚠️ 05 v1.0.52 QA4-9 (R4-9): an extra asks "Why is there extra cash?", never "Why is cash short?" */}
+                  {v > 0 ? <TText k="billing.desk.why_extra" v={{ n: <Rs m={p.thresholdMinor} /> }} /> : <DtText k="shift.why" v={{ n: <Rs m={p.thresholdMinor} /> }} />}
                 </label>
                 <div className="dk-reasons dk-reasons--3">
                   {DIFF_REASONS.map((k) => (

@@ -41,6 +41,12 @@ export function tableLabel(code: string | null | undefined): string | null {
   return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : code;
 }
 
+/** ⚠️ 05 v1.0.52 QA4-19 (R4-19, R3-29): a token reads "Token 7", never "#7" (the hub's identifier of a takeaway) */
+export function tokenText(identifier: string | null): string | null {
+  const m = identifier === null ? null : /^#(\d+)$/.exec(identifier.trim());
+  return m === null ? identifier : `${t('send.token')} ${m[1]!}`;
+}
+
 function withAddition(identifier: string | null, disposition: string | null | undefined): string | null {
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
 }
@@ -62,7 +68,7 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
  * own identifier from the card details ("Token 6", "#14"): a request on a takeaway names its bill too.
  */
 export function billChip(d: AlertLock | AlertCard): string | null {
-  return tableLabel(d.table_code) ?? ('details' in d && typeof d.details?.identifier === 'string' && d.details.identifier !== '' ? d.details.identifier : null);
+  return tableLabel(d.table_code) ?? ('details' in d && typeof d.details?.identifier === 'string' && d.details.identifier !== '' ? tokenText(d.details.identifier) : null);
 }
 
 /**

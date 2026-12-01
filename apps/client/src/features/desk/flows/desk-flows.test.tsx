@@ -438,7 +438,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     m.click(lines[4]!.querySelectorAll('button')[1]!);
     await flush(4);
     expect(lines[4]!.classList.contains('dk-u2-on')).toBe(true);
-    expect(txt('.tk-sheet .dk-kv--b')).toBe('Money back · Paid by cash → give back cashRs 1,682');
+    expect(txt('.tk-sheet .dk-kv--b')).toBe('Money back · Money goes back in cashRs 1,682');
     expect($$('.tk-sheet .dk-reasons button').map((b) => b.textContent)).toEqual(['Cold / not fresh', 'Wrong item served', 'Taste / quality', 'Took too long', 'Other']);
     await tap('Cold / not fresh', '.tk-sheet .dk-reasons');
     await tap('Ask a manager', '.tk-sheet__f');

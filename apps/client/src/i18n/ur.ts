@@ -2445,6 +2445,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.method_code': '{method} · کوڈ {code}',
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
   'billing.desk.returned_row': 'واپس',
+  'billing.desk.why_extra': 'کیش زیادہ کیوں ہے؟ ({n} سے زیادہ پر ضروری)',
   'billing.desk.hold.offline': ' · آف لائن',
   'billing.desk.hold.take': 'میں لے لوں گا',
   'billing.desk.hold.confirm_title': 'یہ بل لے لیں؟',

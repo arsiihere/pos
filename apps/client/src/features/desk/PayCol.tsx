@@ -524,7 +524,9 @@ export function methodName(m: { mode_id: string; name: string; kind?: string | n
   if (kind === 'cash') return dt('pay.cash');
   if (kind === 'card') {
     const card = dt('pay.card');
-    return m.name === '' || m.name === card || /^card\b/i.test(m.name) ? (m.name === '' ? card : m.name) : `${card} · ${m.name}`;
+    // the "Card" word in the reader's language; the bank as the owner named it ("Card · Meezan" / "HBL" → "Card · HBL")
+    const bank = m.name.replace(/^card\b\s*(·\s*)?/i, '').trim();
+    return bank === '' || bank === card ? card : `${card} · ${bank}`;
   }
   return walletName({ wallet: (m.wallet ?? null) as PaymentModeRow['wallet'], name: m.name });
 }

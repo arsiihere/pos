@@ -6,6 +6,7 @@ import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import type { FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from './testing/flows-fake';
 import { NotReceivedDialog } from './manager/parts';
+import { methodName } from './PayCol';
 
 // ⚠️ 05 v1.0.52 QA4 (docs/reviews/05-desk-qa4.md; lead triage binding): the desk side of QA round 4 on the flows
 // fixture, each test replaying QA's steps (and Rs amounts where the fixture carries them). Each failed before its fix.
@@ -227,5 +228,28 @@ describe('[05 v1.0.52 QA4-7 R4-7, S5] the Not-received confirm says what really 
     m.render(<NotReceivedDialog wallet="JazzCash" amount_minor={108_000} taker="Sana" online onCancel={() => undefined} onConfirm={async () => undefined} />);
     await flush(2);
     expect(txt('[data-not-received] p')).toContain('بل ادا شدہ رہے گا');
+  });
+});
+
+describe('[05 v1.0.52 QA4-11 R4-11, F5] nothing floats over the pay panel', () => {
+  it('QA: "A manager approves…" after Remove on another\'s part shows IN the strip line at the top of the rail, never over the method buttons', async () => {
+    const fx = await desk({ flows: 'mixed' });
+    await open('T7');
+    await press('/');
+    fx.removePayment = async (x) => ({ ok: true, data: { payment_id: x.payment_id, pending: { alert_id: 'A-1' } } });
+    await tap('Remove', '.dk-pay .dk-person--done');
+    const toasts = [...document.querySelectorAll<HTMLElement>('.tk-toast')];
+    expect(toasts.length).toBe(1);
+    expect(toasts[0]!.closest('[data-alert-strip]')).not.toBeNull();
+    expect(toasts[0]!.closest('.dk-pay')).toBeNull();
+  });
+});
+
+describe('[05 v1.0.52 QA4-6] methodName in both languages', () => {
+  it('"Card" / "HBL" / "Card · Meezan" → "Card", "Card · HBL", "Card · Meezan"; Urdu reads کارڈ', () => {
+    expect([{ mode_id: 'card', name: 'Card' }, { mode_id: 'card_hbl', name: 'HBL', kind: 'card' }, { mode_id: 'card_meezan', name: 'Card · Meezan', kind: 'card' }].map(methodName)).toEqual(['Card', 'Card · HBL', 'Card · Meezan']);
+    setLanguage('ur');
+    expect(methodName({ mode_id: 'card', name: 'Card' })).toBe('کارڈ');
+    expect(methodName({ mode_id: 'card_hbl', name: 'HBL', kind: 'card' })).toBe('کارڈ · HBL');
   });
 });

@@ -475,7 +475,7 @@ export const DESK_STRINGS = {
   "ret.r.late": ["Took too long", "بہت دیر ہو گئی"],
   "ret.r.other": ["Other", "دیگر"],
   "ret.back": ["Money back", "واپس دینے ہیں"],
-  "ret.how_back": ["Paid by cash → give back cash", "کیش سے ادا ہوا → کیش واپس"],
+  "ret.how_back": ["Money goes back in cash", "رقم کیش میں واپس"], // ⚠️ 05 v1.0.52 QA4-22 (R4-22, S8): never "Paid by cash" on a card bill
   "ret.ask": ["Ask a manager", "مینیجر سے منظوری لیں"],
   "ret.approved": ["Approved by {n} on their phone", "{n} نے فون پر منظور کیا"],
   "ret.give_btn": ["Gave back {n} · print credit note", "{n} واپس دیے · کریڈٹ نوٹ پرنٹ"],

@@ -4888,6 +4888,7 @@ export const en = {
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
   'billing.desk.returned_row': 'Returned', // ⚠️ 05 v1.0.52 QA4-5 (R4-5): the footer's returned units, subtracted once
+  'billing.desk.why_extra': 'Why is there extra cash? (needed above {n})', // ⚠️ 05 v1.0.52 QA4-9 (R4-9)
   'billing.desk.hold.offline': ' · offline', // ⚠️ 05 v1.0.52 QA4-24 (R4-24): the holder missed its heartbeat
   'billing.desk.hold.take': "I'll take it", // S2 (3): take the bill over
   'billing.desk.hold.confirm_title': 'Take this bill over?', // S2 (4): the take-over confirm's title

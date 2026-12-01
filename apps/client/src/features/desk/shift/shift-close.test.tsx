@@ -237,3 +237,23 @@ describe('[05 v1.0.43 DU-29] Urdu RTL (frame ShiftCloseUrdu)', () => {
     expect($('.dk-sum .money')!.getAttribute('dir')).toBe('ltr');
   });
 });
+
+// ⚠️ 05 v1.0.52 QA4-9 (R4-9; docs/reviews/05-desk-qa4.md): "Cash difference · Extra" asked "Why is cash short?"
+describe('[05 v1.0.52 QA4-9 R4-9] an extra asks why there is extra cash', () => {
+  it('counted Rs 1,100 over → "Cash difference · Extra", "Why is there extra cash? (needed above Rs 500)"', async () => {
+    await screen();
+    const rows = $$('.dk-cnt');
+    const counts = [FRAME_NOTES.n5000, FRAME_NOTES.n1000, FRAME_NOTES.n500, FRAME_NOTES.n100, FRAME_NOTES.n50, FRAME_NOTES.n20, FRAME_NOTES.n10];
+    for (const [i, n] of counts.entries()) {
+      m.click(rows[i]);
+      await type(String(n));
+    }
+    m.click(rows[7]);
+    await type('1170');
+    await press('Enter');
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect($$('.dk-diff > div')[2]!.textContent).toContain('Extra');
+    expect($('.dk-fld label')!.textContent).toBe('Why is there extra cash? (needed above Rs 500)');
+  });
+});
