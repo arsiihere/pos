@@ -4895,6 +4895,9 @@ export const en = {
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
+  'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row
+  'billing.desk.after_return': 'After the return', // ⚠️ 05 v1.0.54 QA5-3
+  'billing.desk.left_qr': 'QR / wallet', // ⚠️ 05 v1.0.54 QA5-3
   'billing.desk.returned_row': 'Returned', // ⚠️ 05 v1.0.52 QA4-5 (R4-5): the footer's returned units, subtracted once
   'billing.desk.why_extra': 'Why is there extra cash? (needed above {n})', // ⚠️ 05 v1.0.52 QA4-9 (R4-9)
   'billing.desk.petty_used': 'Up to {n} a shift is recorded at once · {u} already used', // ⚠️ 05 v1.0.52 QA4-21 (R4-21)

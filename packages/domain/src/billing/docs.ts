@@ -492,7 +492,8 @@ export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Do
     // SL-6 golden: no rounding line on the check bill (each method's total is already rounded)
     ...totalBlocks(totals, money, { rounding: false }),
     ...(first === undefined ? [] : kv(first.name.toUpperCase(), money.total(first.total_minor), cols, { bold: true, w: 2, h: 2 })),
-    ...others.flatMap((x) => kv(`By ${x.name.toLowerCase()}${x.rate_bp === null ? '' : ` (tax ${formatRateBp(x.rate_bp)})`}`, money.total(x.total_minor), cols, { bold: true })),
+    // ⚠️ 05 v1.0.54 QA5-51 (R5-51): each method by its real name, as written ("Card · HBL"), with its tax — never lowercased
+    ...others.flatMap((x) => kv(`By ${x.name}${x.rate_bp === null ? '' : ` (tax ${formatRateBp(x.rate_bp)})`}`, money.total(x.total_minor), cols, { bold: true })),
     // ⚠️ run 3 (R3-M-1, D3; owner 2026-11-26): only once something is paid — what was paid, then what is left to pay
     ...(input.paid_minor > 0 ? [...kv('Already paid', money.m(input.paid_minor), cols), ...kv('Remaining payable', money.total(input.due_minor), cols, { bold: true })] : []),
     ...memoBlocks(totals, money),
@@ -537,6 +538,8 @@ export interface ReceiptDocInput {
   duplicate: DocDuplicate | null;
   /** ⚠️ SL-4: a takeaway receipt's token block (`TOKEN 57 - PAID`, Ready ~time); null = none */
   token_block?: DocTokenBlock | null;
+  /** ⚠️ 05 v1.0.54 QA5-56 (R5-56): a reprint after a return names its credit notes ("Credit note QAC000001  -548") */
+  credits?: ReadonlyArray<{ ref: string; amount_minor: number }>;
 }
 
 /**
@@ -662,6 +665,8 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     ...totalBlocks(totals, money),
     ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
+    // ⚠️ 05 v1.0.54 QA5-56 (R5-56): the credit notes issued against this invoice (a reprint after a return)
+    ...(input.credits ?? []).flatMap((c) => kv(`Credit note ${c.ref}`, money.m(-c.amount_minor), cols)),
     { rule: true },
     ...paymentBlocks(input.payments, input.change_minor, money),
     { rule: true },
@@ -708,6 +713,8 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...totalBlocks(totals, money),
     ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
+    // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): the money always goes back as cash from the drawer
+    { text: 'Given back in cash' },
     { rule: true },
     ...fiscalBlocks(invoice, input.fiscal, cols, { scan_line: true }),
     ...ownerLines(ctx.template.footer_lines, head.vars),

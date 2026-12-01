@@ -13,7 +13,7 @@ import { billingApi } from './api';
 import type { ZPrintView, ZReportView } from './contracts';
 import { billingErrorKey, RETURN_REASON_CODES, returnReasonKey } from './errors';
 import { BIco } from './icons';
-import { amountText, billMoney, durationText, rateText, signedAmountText, wholeAmount, wholeMoney } from './money';
+import { durationText, rateText, wholeAmount, wholeMoney } from './money';
 
 // ⚠️ 05 v1.0.54 R5-17: the day report screens show whole rupees (a rounding row signed: "+1" / "−1")
 const wholeSigned = (minor: number, code: string) => (minor > 0 ? `+${wholeAmount(minor, code)}` : wholeAmount(minor, code));

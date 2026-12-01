@@ -127,7 +127,7 @@ export interface DeskData {
   removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;
   applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
-  printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
+  printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string; once?: true }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   openShift(p: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;
   /** ⚠️ 05 v1.0.50 S2: this counter starts paying (Cash / Card / QR, split / mixed) — also the 20 s heartbeat */
   startPaying(p: { bill_ref: BillRef }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;

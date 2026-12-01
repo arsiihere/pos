@@ -8,7 +8,9 @@
 // holders whose scope covers the bill (H2-20).
 import {
   computeBill,
+  summarizeView,
   DomainError,
+  type BillSummary,
   type ComputeBillInput,
   type ComputeBillResult,
   type ComputeDiscount,
@@ -159,6 +161,14 @@ export interface BillView {
   currency: { code: string; exponent: number };
   prices_include_tax: boolean;
   as_of_seq: number;
+  /**
+   * ⚠️ 05 v1.0.54 QA5-3 (R5-3): THE bill money summary every view renders (lines, returned, discount, service, tax per
+   * method that paid, rounding, total, paid, left, credit notes) — `summary` as the bill stands (no method picked),
+   * `summary_by_mode[mode_id]` if the rest is paid by that mode. Whole rupees; its rows always add up to its total. 0
+   * statements (from the view's own figures).
+   */
+  summary: BillSummary;
+  summary_by_mode: Record<string, BillSummary>;
 }
 
 /** ⚠️ 05 v1.0.41 DB-12: one return of a closed bill (`refunded` once RecordReturnRefund wrote its payments). */
@@ -882,7 +892,14 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,
     as_of_seq: head.as_of_seq,
+    ...summariesOf(billing, viewSplits, returns),
   };
+}
+
+/** ⚠️ 05 v1.0.54 QA5-3 (R5-3): the view's summaries, from its splits and returns (domain `summarizeView`; 0 statements). */
+export function summariesOf(billing: HubBilling, splits: readonly BillViewSplit[], returns: ReadonlyArray<{ credit_invoice_ref: string; credit_minor: number }>): { summary: BillSummary; summary_by_mode: Record<string, BillSummary> } {
+  const modes = billing.settings.payment_modes.map((m) => ({ mode_id: m.mode_id, kind: m.kind, name: m.name, payment_class: m.payment_class, is_active: m.is_active }));
+  return summarizeView({ splits, returns }, modes, billing.jurisdiction.currency_exponent);
 }
 
 function billingRule(billing: HubBilling, business_date: string) {

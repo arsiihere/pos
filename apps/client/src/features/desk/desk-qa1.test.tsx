@@ -164,15 +164,16 @@ describe('[05 v1.0.47 QA-21, F2] tiles, "Say this amount" and the total show the
     expect(adds(data).at(-1)).toMatchObject({ amount_minor: 381_200 });
   });
 
-  it('a hub that still sends paisa (3,811.50): the screen shows Rs 3,811.50 — never a rounded figure while another is sent', async () => {
+  // ⚠️ 05 v1.0.54 R5-17 (QA5) supersedes the paisa display: screens show whole rupees; the amount sent stays the hub's
+  it('a hub that still sends paisa (3,811.50): the screen shows whole rupees (Rs 3,812); AddPayment still sends the hub\'s 381,150', async () => {
     const data = createFixtureDesk({ now: NOW });
     withTotals(data, 'T7', { card: 381_150, easypaisa: 381_150, jazzcash: 381_150, bank_raast: 381_150 });
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     await open('T7');
     await press('*');
-    expect($$('.dk-method')[1]!.querySelector('.money')!.textContent).toBe('Rs 3,811.50');
-    expect($('.dk-due .money')!.textContent).toBe('Rs 3,811.50');
+    expect($$('.dk-method')[1]!.querySelector('.money')!.textContent).toBe('Rs 3,812');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 3,812');
     for (const k of 'QA1234') await press(k);
     await press('Enter');
     await flush(10);

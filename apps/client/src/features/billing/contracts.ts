@@ -1,4 +1,4 @@
-import type { AfterPrintAct, DiffReason, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
+import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -223,6 +223,9 @@ export interface BillView {
   splits: BillViewSplit[];
   currency: { code: string; exponent: number };
   as_of_seq: number;
+  /** ⚠️ 05 v1.0.54 QA5-3 (R5-3): THE hub bill summary (as the bill stands) and per mode (the rest paid by it) */
+  summary?: BillSummary;
+  summary_by_mode?: Record<string, BillSummary>;
   service_charge: { rate_bp: number; removed: boolean };
   discount: BillDiscount | null;
   totals_default: Totals;

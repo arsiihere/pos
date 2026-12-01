@@ -10,7 +10,7 @@ import { BillCol, IdleCol } from './BillCol';
 import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, partTotals, referenceOk, searchRows, walletModes } from './model';
+import { cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
@@ -979,7 +979,9 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!r.ok) return setFlowErr(refundErrText(r.error));
     // ⚠️ 05 v1.0.50 QD-7 (R3-7): §6.22 takes the credit's invoice id — the desk sent its ref (AC1-C…) and got 404
     const credit = creditId ?? r.data.credit_invoice_id;
-    if (credit !== undefined) void data.printBillDocument({ doc: 'credit_note', ref_id: credit });
+    // ⚠️ 05 v1.0.54 QA5-50 (R5-50): `once` — the hub printed the credit note when it was issued; this prints it only if
+    // it never printed, so a give-back is never a "DUPLICATE #1"
+    if (credit !== undefined) void data.printBillDocument({ doc: 'credit_note', ref_id: credit, once: true });
     void loadShift();
     await rereadPaid();
   };
@@ -1794,20 +1796,22 @@ export function DeskScreen(p: DeskScreenProps) {
         </button>
       </div>
     );
+  const colBill = bill === null ? null : split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill;
   const billCol =
-    bill === null ? (
+    bill === null || colBill === null ? (
       <IdleCol />
     ) : (
       <BillCol
         frozen={frozen}
-        bill={split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill}
+        bill={colBill}
         {...(p.flows ? { discountLabel: (c: string) => reasonLabel(c, p.flows!.discountReasons()) } : {})}
         method={method ?? done?.method ?? (paidRow !== null ? paidMethod : null)}
         methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
         methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : paidRow !== null ? paidBillMinor(paidRow) : null}
         rates={rates}
         left={leftList}
-        part={leftList !== null && methodMode !== null && !split ? partTotals(bill, { cls: methodMode.payment_class, rate: methodMode.tax_rate_bp ?? 0, due: fullDue, qr: method === 'qr' }, kinds) : null}
+        // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method — the footer renders it, nothing recomputed
+        summary={summaryOf(split ? bill : colBill, modes, done === null && paidRow === null ? (methodMode?.mode_id ?? null) : null)}
         kinds={kinds}
         {...((reprintCheck || heldOrders.length > 0) && done === null
           ? {

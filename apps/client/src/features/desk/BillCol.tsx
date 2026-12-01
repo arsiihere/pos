@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from './i18n';
-import { Chip, Ico, Kbd, Money, MoneyDec, Num, off, Tm } from './parts';
+import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { billFooter, itemCount, type FooterTaxKey, type PartTotals } from './model';
+import { itemCount, summaryOf } from './model';
+import type { BillSummary } from '@pos/domain';
+import { money } from './format';
 import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
@@ -15,6 +17,9 @@ import { fill } from '../../i18n/en';
 
 const TAX_KEY: Record<DeskMethod, DeskKey> = { cash: 'bill.tax_cash', card: 'bill.tax_card', qr: 'bill.tax_qr' };
 const TOTAL_KEY: Record<DeskMethod, DeskKey> = { cash: 'bill.total_cash', card: 'bill.total_card', qr: 'bill.total_qr' };
+const LEFT_KEY = { cash: 'billing.desk.left_cash', card: 'billing.desk.left_card', qr: 'billing.desk.left_qr' } as const;
+/** the desk's mode kinds as summary modes (an older hub without `summary`) */
+const kindModes = (kinds: Readonly<Record<string, string>>) => Object.entries(kinds).map(([mode_id, kind]) => ({ mode_id, kind, name: mode_id, payment_class: kind === 'cash' ? ('cash' as const) : ('digital' as const) }));
 
 export const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
 
@@ -42,24 +47,20 @@ export interface BillColProps {
   /** ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill's left-to-pay, one amount per method with its word ("Rs 5,100 cash",
    *  "Rs 6,079 card"); null = nothing paid yet (the method's total as before) */
   left?: Array<{ minor: number; word: string }> | null;
-  /** ⚠️ 05 v1.0.50 QD-12 (R2-15): a part-paid bill with a method picked — each part's own tax line and their total */
-  part?: PartTotals | null;
   /** lane U2: the discount reason's label (settings `discount_reasons`); absent = the code */
   discountLabel?: (code: string) => string;
   /** ⚠️ 05 v1.0.52 QA4-5: mode id → kind (the modes the desk read), so every card method's tax reads "card" */
   kinds?: Readonly<Record<string, string>>;
+  /** ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's bill summary to render (DeskScreen picks the method's); absent = as the bill stands */
+  summary?: BillSummary;
 }
 
 export function BillCol(p: BillColProps) {
   const b = p.bill;
-  // ⚠️ 05 v1.0.52 QA4-5 (R4-5): one footer helper — its rows add up to its total (model.ts billFooter)
-  const f = billFooter(b, p.method, p.kinds ?? {});
-  const paid = b.splits.filter((s) => s.state === 'open').flatMap((s) => s.payments).reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
-  const paidBefore = b.splits.some((s) => s.state === 'closed') || paid > 0;
-  const taxKeyOf = (cls: 'cash' | 'digital', qr: boolean): DeskKey => (cls === 'cash' ? TAX_KEY.cash : qr || p.method === 'qr' ? TAX_KEY.qr : TAX_KEY.card);
-  const fKey = (k: FooterTaxKey): DeskKey => TAX_KEY[k];
-  // a bill paid by more than one method says "Total" (never "Total in cash")
-  const totalKey: DeskKey = b.state === 'closed' && f.methods.length > 1 ? 'bill.total' : b.state === 'closed' && f.methods.length === 1 ? TOTAL_KEY[f.methods[0]!] : TOTAL_KEY[p.method ?? 'cash'];
+  // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method (or as the bill stands) — rendered, never recomputed
+  const sum = p.summary ?? summaryOf(b, kindModes(p.kinds ?? {}), null);
+  // no method picked on an untouched open bill: the tax rows wait for the method (the rates are listed)
+  const pending = sum.tax_pending && b.state !== 'closed' && p.method === null;
   return (
     <section className={`dk-bill${p.frozen === true ? ' dk-bill--frozen' : ''}`} {...(p.frozen === true ? { 'data-frozen': '', 'aria-disabled': true } : {})}>
       <div className={`dk-bh dk-t--${b.order_type}`}>
@@ -157,100 +158,84 @@ export function BillCol(p: BillColProps) {
           );
         })}
       </div>
-      <div className="dk-tot">
-        <div className="dk-tot__r">
-          {dt('bill.subtotal')}
-          <Money m={f.lines_minor} />
-        </div>
-        {f.returned_minor > 0 && (
-          <div className="dk-tot__r dk-tot__r--minus" data-returned-row>
-            {i18n('billing.desk.returned_row')}
-            <Money m={-f.returned_minor} />
-          </div>
+      {/* ⚠️ 05 v1.0.54 QA5-3 (R5-3): the footer is the hub's bill summary, rendered — never recomputed here. Its rows add
+          up to its total in every case (part paid, split, mixed, after a return); a mixed bill says "Total". */}
+      <div className="dk-tot" data-summary>
+        {sum.rows.map((r, i) =>
+          r.kind === 'items' ? (
+            <div key={i} className="dk-tot__r" data-sum-row="items">
+              {dt('bill.subtotal')}
+              <Money m={r.minor} />
+            </div>
+          ) : r.kind === 'discount' ? (
+            <div key={i} className="dk-tot__r dk-tot__r--minus" data-sum-row="discount">
+              {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
+              <Money m={r.minor} />
+            </div>
+          ) : r.kind === 'service' ? (
+            <div key={i} className="dk-tot__r" data-svc-row data-sum-row="service">
+              <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
+              <Money m={r.minor} />
+            </div>
+          ) : r.kind === 'tax' ? (
+            pending ? null : (
+              <div key={i} className="dk-tot__r" data-tax-row={r.key} data-sum-row="tax">
+                <DtText k={TAX_KEY[r.key]} v={{ n: <Num>{pct(r.rate_bp)}</Num> }} />
+                <Money m={r.minor} />
+              </div>
+            )
+          ) : pending ? null : (
+            <div key={i} className="dk-tot__r" data-sum-row="rounding">
+              {dt('bill.round')}
+              <small dir="ltr">
+                {r.minor > 0 ? '+' : '−'}
+                {money(Math.abs(r.minor))}
+              </small>
+            </div>
+          ),
         )}
-        {f.discount_minor > 0 && (
-          <div className="dk-tot__r dk-tot__r--minus">
-            {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
-            <Money m={-f.discount_minor} />
-          </div>
-        )}
-        {/* ⚠️ 05 v1.0.50 S7: the charge is the branch's setting — shown, never a one-tap add / remove on the desk */}
-        {f.service_minor > 0 && (
-          <div className="dk-tot__r" data-svc-row>
-            <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
-            <Money m={f.service_minor} />
-          </div>
-        )}
-        {p.method === null && b.state !== 'closed' ? (
+        {pending && (
           <div className="dk-tot__r">
             {dt('bill.tax_pick')}
-            <span className="muted dk-x-rates">
-              {p.rates.map(pct).join(' · ')}
-            </span>
+            <span className="muted dk-x-rates">{p.rates.map(pct).join(' · ')}</span>
           </div>
-        ) : p.part != null ? (
+        )}
+        {p.left != null && p.method === null ? (
+          <LeftRows left={p.left} paid={sum.paid_minor} />
+        ) : b.state !== 'closed' && sum.paid_minor > 0 ? (
           <>
-            {p.part.lines.map((x) => (
-              <div key={`${x.cls}:${x.rate}`} className="dk-tot__r" data-part-tax>
-                <DtText k={taxKeyOf(x.cls, x.qr)} v={{ n: <Num>{pct(x.rate)}</Num> }} />
-                <MoneyDec m={x.minor} />
-              </div>
-            ))}
-            {p.part.rounding !== 0 && (
-              <div className="dk-tot__r">
-                {dt('bill.round')}
-                <small dir="ltr">
-                  {p.part.rounding > 0 ? '+' : '−'}
-                  {(Math.abs(p.part.rounding) / 100).toFixed(2)}
-                </small>
-              </div>
-            )}
-            <div className="dk-tot__r" data-part-total>
+            <div className="dk-tot__r" data-sum-total>
+              {/* a part-paid bill: "Total", then Already paid and Left by its method — never "Total in cash" above them */}
               {dt('bill.total')}
-              <Money m={p.part.total} />
+              <Money m={sum.total_minor} />
+            </div>
+            <div className="dk-tot__r dk-tot__r--minus" data-sum-paid>
+              {dt('bill.paid_part')}
+              <Money m={-sum.paid_minor} />
+            </div>
+            <div className="dk-tot__r dk-tot__r--big" data-foot-total>
+              {`${i18n('billing.desk.left')} ${i18n(LEFT_KEY[sum.left_key])}`}
+              <Money m={sum.left_minor} />
             </div>
           </>
         ) : (
-          <>
-            {f.taxes.length > 0 ? (
-              f.taxes.map((x) => (
-                <div key={`${x.key}:${x.rate}`} className="dk-tot__r" data-tax-row={x.key}>
-                  <DtText k={fKey(x.key)} v={{ n: <Num>{pct(x.rate)}</Num> }} />
-                  <MoneyDec m={x.minor} />
-                </div>
-              ))
-            ) : (
-              <div className="dk-tot__r">
-                <DtText k={TAX_KEY[p.method ?? 'cash']} v={{ n: <Num>{pct(p.methodRate ?? 0)}</Num> }} />
-                <MoneyDec m={0} />
-              </div>
-            )}
-            {f.rounding_minor !== 0 && (
-              <div className="dk-tot__r">
-                {dt('bill.round')}
-                <small dir="ltr">
-                  {f.rounding_minor > 0 ? '+' : '−'}
-                  {(Math.abs(f.rounding_minor) / 100).toFixed(2)}
-                </small>
-              </div>
-            )}
-            {p.left == null && paid > 0 && (
-              <div className="dk-tot__r dk-tot__r--minus">
-                {dt('bill.paid_part')}
-                <Money m={-paid} />
-              </div>
-            )}
-            {p.left == null && (
-              <div className="dk-tot__r dk-tot__r--big" data-foot-total>
-                {/* ⚠️ 05 v1.0.52 QA4-5: on an open bill with money on it this is what is LEFT, by its method ("Left: Rs 1,535
-                    cash"), never "Total in cash" under lines that add to more */}
-                {b.state !== 'closed' && paidBefore ? `${i18n('billing.desk.left')} ${i18n(p.method === 'cash' ? 'billing.desk.left_cash' : 'billing.desk.left_card')}` : dt(totalKey)}
-                <Money m={b.state === 'closed' ? (p.methodDue ?? f.total_minor) : (p.methodDue ?? f.total_minor - paid)} />
-              </div>
-            )}
-          </>
+          <div className="dk-tot__r dk-tot__r--big" data-foot-total data-sum-total>
+            {dt(sum.total_key === 'total' ? 'bill.total' : TOTAL_KEY[sum.total_key])}
+            <Money m={sum.total_minor} />
+          </div>
         )}
-        {p.left != null && <LeftRows left={p.left} paid={paid} />}
+        {sum.credits.map((c) => (
+          <div key={c.ref} className="dk-tot__r dk-tot__r--minus" data-sum-credit>
+            {fill(i18n('billing.desk.credit_row'), { ref: c.ref })}
+            <Money m={c.minor} />
+          </div>
+        ))}
+        {sum.after_return_minor !== null && (
+          <div className="dk-tot__r dk-tot__r--big" data-sum-after>
+            {i18n('billing.desk.after_return')}
+            <Money m={sum.after_return_minor} />
+          </div>
+        )}
       </div>
       {p.fiscal === 'offline' ? (
         <div className="dk-fisc dk-fisc--warn">

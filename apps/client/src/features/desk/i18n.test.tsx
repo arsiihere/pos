@@ -43,9 +43,10 @@ describe('[05 v1.0.43 DU-9] money on the desk', () => {
     expect(money(0)).toBe('Rs 0');
     expect(rs(1_000_000)).toBe('Rs 10,000');
   });
-  it('tax and rounding lines show paisa', () => {
-    expect(moneyDec(91_360)).toBe('Rs 913.60');
-    expect(moneyDec(-40)).toBe('−Rs 0.40');
+  // ⚠️ 05 v1.0.54 R5-17 (QA5): screens show whole rupees — the tax and rounding lines too (only a printed slip shows paise)
+  it('tax and rounding lines are whole rupees on the screen', () => {
+    expect(moneyDec(91_360)).toBe('Rs 914');
+    expect(moneyDec(-40)).toBe('Rs 0');
   });
   it('Exact + up to 3 smart notes (frames DeskPayCash)', () => {
     expect(quickNotes(6624)).toEqual([7000, 10000]);

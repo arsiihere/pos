@@ -180,7 +180,7 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     // ⚠️ 03c v1.0.17 SL-6 (05 v1.0.41 DB-17, DB-14): the inverse CHECK BILL bar, the totals by method, the bill code QR
     expect(text).toContain('CHECK BILL - NOT A RECEIPT');
     expect(text).toMatch(/^CASH +Rs [\d,]+$/m);
-    expect(text).toMatch(/^By card \(tax 5%\) +Rs [\d,]+$/m);
+    expect(text).toMatch(/^By Card \(tax 5%\) +Rs [\d,]+$/m); // ⚠️ 05 v1.0.54 QA5-51: the method's own name, never lowercased
     expect(text).not.toMatch(/NUMBER/);
     expect(text).not.toMatch(/-S\d{6}/); // no invoice ref
     const doc = (JSON.parse(job.payload) as { doc: Doc }).doc;

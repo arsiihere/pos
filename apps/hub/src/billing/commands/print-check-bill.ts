@@ -237,12 +237,22 @@ export function checkBillTotalsByMode(
   const rows: DocModeTotal[] = [];
   const seen = new Set<string>();
   const ordered = [...totals.filter((t) => t.class === 'cash'), ...totals.filter((t) => t.class !== 'cash')];
+  // ⚠️ 05 v1.0.54 QA5-51 (R5-51): methods at the same total print once, named by EVERY method on it ("Card · HBL /
+  // Card · Meezan") — never one bank's name for every card
+  const at = new Map<string, DocModeTotal>();
   for (const t of ordered) {
     if (t.total_minor === null) continue; // a method with no rate set takes no payment (DB-2 (5))
     const key = `${t.total_minor}|${t.tax_rate_bp}`;
-    if (seen.has(key)) continue;
+    const name = nameOf.get(t.mode_id) ?? t.mode_id;
+    const had = at.get(key);
+    if (had !== undefined) {
+      if (rows.indexOf(had) > 0) (had as { name: string }).name = `${had.name} / ${name}`;
+      continue;
+    }
     seen.add(key);
-    rows.push({ name: nameOf.get(t.mode_id) ?? t.mode_id, rate_bp: rows.length === 0 ? null : t.tax_rate_bp, total_minor: t.total_minor });
+    const row: DocModeTotal = { name, rate_bp: rows.length === 0 ? null : t.tax_rate_bp, total_minor: t.total_minor };
+    at.set(key, row);
+    rows.push(row);
   }
   return rows;
 }

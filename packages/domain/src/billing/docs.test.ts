@@ -213,7 +213,7 @@ describe('check bill (B17)', () => {
     expect(all).not.toMatch(/invoice|fiscal|AC1S/i);
     expect(all).not.toContain('QR');
     expect(lineWith(doc, 'CASH')).toContain('Rs 6,624');
-    expect(lineWith(doc, 'By card')).toContain('Rs 5,996');
+    expect(lineWith(doc, 'By Card')).toContain('Rs 5,996'); // ⚠️ 05 v1.0.54 QA5-51: as named
     expect(lineWith(doc, 'PST 16% (cash)')).toContain('913.60');
     expect(lineWith(doc, 'Rounding')).toBeUndefined();
     expect(hasDrawer(doc)).toBe(false);
@@ -221,8 +221,8 @@ describe('check bill (B17)', () => {
   });
 
   it('[05 #59 doc half] the digital-rate line is left out when the digital total is the same or absent', () => {
-    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: 662_400 }), ctx()), 'By card')).toBeUndefined();
-    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: null }), ctx()), 'By card')).toBeUndefined();
+    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: 662_400 }), ctx()), 'By Card')).toBeUndefined();
+    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: null }), ctx()), 'By Card')).toBeUndefined();
   });
 
   it('[05 #59 doc half] {bill_no} in a header line never prints a number on the check bill', () => {
@@ -727,6 +727,36 @@ describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, 
   });
 });
 
+describe('[05 v1.0.54 QA5-56 R5-56] the credit note says how the money went back; a reprinted receipt names its credit notes', () => {
+  it('the credit note: "Given back in cash" (S8: always cash from the drawer)', () => {
+    const credit = { ...sale(), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000001', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000014' };
+    const doc = buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx());
+    expect(lineWith(doc, 'Given back in cash')).toBeDefined();
+  });
+  it('a receipt reprinted after a return: "Credit note QAC000001  -548" under the total', () => {
+    const doc = buildReceiptDoc(receiptInput({ credits: [{ ref: 'QAC000001', amount_minor: 54_800 }] }), ctx());
+    expect(lineWith(doc, 'Credit note QAC000001')).toMatch(/-548$/);
+    expect(joined(buildReceiptDoc(receiptInput(), ctx()))).not.toContain('Credit note');
+  });
+});
+
+describe('[05 v1.0.54 QA5-51 R5-51] the check bill lists each method by its real name and tax', () => {
+  it('"By Card · HBL / Card · Meezan (tax 5%)", "By Easypaisa (tax 8%)" — never "By card hbl" for every card', () => {
+    const doc = buildCheckBillDoc(
+      {
+        identifier: 'T9', printed_at: ISSUED_AT, lines: [{ name: 'Naan', units: 1, unit_price_minor: 10_000, amount_minor: 10_000 }], subtotal_minor: 10_000, discount_minor: 0, service_charge_minor: 0, taxes: [], rounding_minor: 0,
+        cash_total_minor: 11_600, paid_minor: 0, due_minor: 11_600, digital_total_minor: 10_500, prices_include_tax: false, service_charge_taxes: [],
+        totals_by_mode: [{ name: 'Cash', rate_bp: null, total_minor: 11_600 }, { name: 'Card · HBL / Card · Meezan', rate_bp: 500, total_minor: 10_500 }, { name: 'Easypaisa', rate_bp: 800, total_minor: 10_800 }],
+      },
+      ctx(),
+    );
+    // the slip's character table (03c §3.6) prints "·" as a space today; the names and taxes are each method's own
+    expect(lineWith(doc, 'By Card   HBL / Card   Meezan (tax 5%)')).toContain('Rs 105');
+    expect(lineWith(doc, 'By Easypaisa (tax 8%)')).toContain('Rs 108');
+    expect(joined(doc)).not.toMatch(/By card hbl/);
+  });
+});
+
 describe('32 and 48 columns', () => {
   it.each([32, 48] as const)('[05 §3.16] %i cols: every two-column line fits the width exactly, the doc carries width_cols', (cols) => {
     const docs = [
@@ -1111,7 +1141,7 @@ describe('[05 4b] check bill digital line from totals_default_digital (G-25, P0.
       ctx(),
     );
     expect(texts(doc)).toContain(row('CASH', 'Rs 6,624', 24 as 48)); // 2×2: 24 characters on 80 mm
-    expect(texts(doc)).toContain(row('By card', 'Rs 5,996'));
+    expect(texts(doc)).toContain(row('By Card', 'Rs 5,996'));
   });
 });
 
