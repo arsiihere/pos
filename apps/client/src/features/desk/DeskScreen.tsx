@@ -1384,12 +1384,21 @@ export function DeskScreen(p: DeskScreenProps) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // ⚠️ 05 v1.0.47 QA-27 (F35): a key typed into a real text field is that field's — never a desk hotkey or search
       const el = e.target instanceof Element ? e.target : null;
+      // ⚠️ 05 v1.0.52 QA4-20 (R4-20, R3-3): in the split sheet Enter ALWAYS confirms "Split into n" — from the count field,
+      // from the "3 ways" button just tapped (its own Enter would only press it again), from anywhere but the button itself
+      if (e.key === 'Enter' && flowRef.current?.kind === 'split') {
+        const go = document.querySelector<HTMLButtonElement>('[data-split-go]');
+        if (go !== null && el !== go) {
+          e.preventDefault();
+          go.click();
+        }
+        return;
+      }
       if (el !== null && el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null) return;
       // lane U2: a flow sheet / dialog owns the keys (its fields type; Esc closes it)
       if (flowRef.current !== null) {
         if (e.key === 'Escape') setFlow(null);
-        // ⚠️ 05 v1.0.50 QD-3 (R3-3): Enter presses "Split into n" (the button shows Enter)
-        if (e.key === 'Enter' && flowRef.current.kind === 'split' && !(document.activeElement instanceof HTMLButtonElement)) document.querySelector<HTMLButtonElement>('[data-split-go]')?.click();
+        // ⚠️ 05 v1.0.50 QD-3 (R3-3): Enter presses "Split into n" — ⚠️ 05 v1.0.52 QA4-20: handled above, from any focus
         return;
       }
       // ⚠️ 05 v1.0.47 QA-29 (F3): a pay dialog owns the keys — Tab stays in it, Enter presses the focused button (the
@@ -1865,10 +1874,11 @@ export function DeskScreen(p: DeskScreenProps) {
                     <PaidList
                       rows={paidRows}
                       q={q}
-                      // ⚠️ 05 v1.0.47 QA-29 (F14): the day's list counts its own rows; the segment counts the shift's bills
-                      count={null}
+                      // ⚠️ 05 v1.0.52 QA4-17 (R4-17, F14): the header counts what the tab counts (this shift's bills)
+                      count={shift !== null && shift !== 'none' ? shift.bills_count : null}
                       selId={paidRow?.bill_id ?? null}
-                      reopenedIds={new Set(reopenedOpen && paidRow ? [paidRow.bill_id] : [])}
+                      // ⚠️ 05 v1.0.52 QA4-17 (R4-17): "Reopened" only on a bill really reopened (never a part-paid split bill)
+                      reopenedIds={new Set(reopenedOpen && paidRow && (fBill?.reopen_count ?? 0) > 0 ? [paidRow.bill_id] : [])}
                       clock={clock}
                       onPick={(r) => void openPaid(r)}
                     />

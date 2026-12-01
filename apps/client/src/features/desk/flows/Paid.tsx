@@ -1,4 +1,5 @@
 import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
@@ -35,8 +36,10 @@ function MethodChip({ m }: { m: { mode_id: string; name: string } }) {
 
 /** frames_flows.py `paid_rows`: one paid bill in the rail */
 
-export function PaidRow({ r, sel, reopened, clock, onPick }: { r: DeskTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void }) {
+export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void; invoice?: { invoice_ref: string; split_no: number; first: boolean } }) {
   const methods = [...new Map(r.methods.map((m) => [m.mode_id, m])).values()];
+  // ⚠️ 05 v1.0.52 QA4-17 (R4-17): a split bill shows one row per invoice (its own ref, whole — never "QAS000…")
+  const inv = invoice ?? { invoice_ref: r.invoices[0]?.invoice_ref ?? '', split_no: r.invoices[0]?.split_no ?? 1, first: true };
   return (
     <button type="button" className={`dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}`} onClick={onPick} data-paid-row={r.bill_id}>
       <span className={`dk-id${r.order_type === 'parking' ? ' dk-id--plate' : ''}${r.identifier.includes('+') ? ' dk-id--long' : ''}`} dir="ltr">
@@ -44,7 +47,7 @@ export function PaidRow({ r, sel, reopened, clock, onPick }: { r: DeskTodayRow; 
       </span>
       <span className="dk-row__m">
         <b className="mono dk-u2-inv" dir="ltr">
-          {r.invoices[0]?.invoice_ref ?? ''}
+          {inv.invoice_ref}
         </b>
         <small>
           <Tm>{r.closed_at === null ? '' : clock(r.closed_at)}</Tm>
@@ -53,8 +56,14 @@ export function PaidRow({ r, sel, reopened, clock, onPick }: { r: DeskTodayRow; 
       </span>
       <span className="dk-row__r">
         {/* ⚠️ 05 v1.0.50 QD-11 (R3-12, F43), S8: the one paid-bill amount — the figure the paid bill's head and footer show */}
-        <Money m={paidBillMinor(r)} />
+        {inv.first ? <Money m={paidBillMinor(r)} /> : <small className="muted">{fill(t('billing.desk.split_part'), { n: String(inv.split_no) })}</small>}
         <span className="row dk-x-gap6">
+          {/* ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): a wallet payment marked Not received is marked on its row */}
+          {inv.first && (r.not_received_minor ?? 0) > 0 && (
+            <Chip tone="warn" icon="warn">
+              {t('billing.desk.not_received_chip')}
+            </Chip>
+          )}
           {reopened && (
             <Chip tone="warn" icon="undo">
               {dt('paid.reopened')}
@@ -83,9 +92,13 @@ export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick }: 
         </Sec>
       )}
       {q !== '' && rows !== null && rows.length === 0 && <div className="tk-hint">{dt('desk.nothing')}</div>}
-      {(rows ?? []).map((r) => (
-        <PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
-      ))}
+      {(rows ?? []).flatMap((r) =>
+        r.invoices.length > 1
+          ? r.invoices.map((iv, i) => (
+              <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ invoice_ref: iv.invoice_ref, split_no: iv.split_no, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
+            ))
+          : [<PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />],
+      )}
     </>
   );
 }

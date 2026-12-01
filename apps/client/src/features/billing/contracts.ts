@@ -81,6 +81,8 @@ export interface BillsTodayRow {
   returned_minor: number;
   /** ⚠️ 05 v1.0.50 S8 (R3-12, F43): the hub's one figure of the bill after its returns; absent (an older hub) = total − returned */
   net_minor?: number;
+  /** ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): its payments marked Not received (minor); absent = an older hub */
+  not_received_minor?: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: the bills-today filters (`q` ≤ 40: bill code / invoice ref / fiscal no., table, token, plate, name, phone, amount). */

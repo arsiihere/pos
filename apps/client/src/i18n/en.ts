@@ -4892,6 +4892,8 @@ export const en = {
   'billing.desk.petty_used': 'Up to {n} a shift is recorded at once · {u} already used', // ⚠️ 05 v1.0.52 QA4-21 (R4-21)
   'billing.desk.petty_ask': 'Ask a manager · {n}', // ⚠️ 05 v1.0.52 QA4-21 (R4-21)
   'billing.desk.done_stay': 'Staying on this bill · Enter for the next one', // ⚠️ 05 v1.0.52 QA4-16 (R4-16): after Esc
+  'billing.desk.split_part': 'Person {n}', // ⚠️ 05 v1.0.52 QA4-17 (R4-17): a split bill's second / third invoice row
+  'billing.desk.not_received_chip': 'Not received', // ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5)
   'billing.desk.hold.offline': ' · offline', // ⚠️ 05 v1.0.52 QA4-24 (R4-24): the holder missed its heartbeat
   'billing.desk.hold.take': "I'll take it", // S2 (3): take the bill over
   'billing.desk.hold.confirm_title': 'Take this bill over?', // S2 (4): the take-over confirm's title

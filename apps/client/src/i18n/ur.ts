@@ -2449,6 +2449,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.petty_used': 'ایک شفٹ میں {n} تک فوراً درج ہوتا ہے · {u} استعمال ہو چکا',
   'billing.desk.petty_ask': 'مینیجر سے پوچھیں · {n}',
   'billing.desk.done_stay': 'اسی بل پر · اگلے کے لیے Enter',
+  'billing.desk.split_part': 'فرد {n}',
+  'billing.desk.not_received_chip': 'وصول نہیں ہوا',
   'billing.desk.hold.offline': ' · آف لائن',
   'billing.desk.hold.take': 'میں لے لوں گا',
   'billing.desk.hold.confirm_title': 'یہ بل لے لیں؟',

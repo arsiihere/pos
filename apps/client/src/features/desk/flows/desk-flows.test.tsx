@@ -298,7 +298,8 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
   it('the segment lists today’s paid bills: invoice no., time · who, amount, method (PaidToday)', async () => {
     await desk({ flows: 'paid_today' });
     await paidSeg();
-    expect(txt('.dk-list .tk-sec')).toBe('Paid today7');
+    // ⚠️ 05 v1.0.52 QA4-17 (R4-17): the header counts what the tab counts (the shift's bills, 132 on the fixture)
+    expect(txt('.dk-list .tk-sec')).toBe('Paid today132');
     const rows = $$('.dk-list .dk-row');
     expect(rows.map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7', '48', 'T10', 'LEB 118', '47', 'T5', 'T1']);
     expect(rows[0]!.querySelector('.dk-row__m b')!.textContent).toBe('AC1-S000419');

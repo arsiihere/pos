@@ -321,3 +321,23 @@ describe('[05 v1.0.52 QA4-16 R4-16, R3-30] the done screen: 3 s from Paid, Esc a
     }
   });
 });
+
+describe('[05 v1.0.52 QA4-20 R4-20, R3-3] Enter confirms a split', () => {
+  it('QA: T4 + T5 → Split → tap "3" (the button keeps the focus, as in Chrome) → Enter → split into 3', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, projected: ['T4+T5'] });
+    data.internals().find({ seating_id: 'seat-T4T5' })!.payments = [];
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T4+T5');
+    await press('S');
+    const three = btn('3', '.tk-sheet .dk-chips');
+    m.click(three);
+    three.focus();
+    await flush(4);
+    expect(document.activeElement).toBe(three);
+    act(() => void three.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    await flush(10);
+    expect($('.tk-sheet')).toBeNull();
+    expect($$('.dk-pay .dk-person').length).toBe(3);
+  });
+});
