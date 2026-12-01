@@ -102,6 +102,26 @@ async function main(): Promise<void> {
     count(asks) >= 2,
     `Imran's phone has the void + discount to answer (${count(asks)})`,
   );
+  // Imran's phone can approve: he answers the first open request with his PIN (a real AnswerRequest; run `rush` after
+  // smoke to have both requests waiting again)
+  const { requests } = asks as {
+    requests: Array<{ alert_id: string; state?: string | null; can_answer: boolean; answers?: string[]; title?: string }>;
+  };
+  const first = requests.find((x) => x.can_answer && (x.state ?? "open") === "open");
+  const approved =
+    first !== undefined &&
+    (await imran
+      .ok("AnswerRequest", {
+        alert_id: first.alert_id,
+        decision: (first.answers ?? []).includes("accept") ? "accept" : "approve",
+        method: "pin",
+        pin: pinOf("Imran"),
+      })
+      .then(
+        () => true,
+        (e: Error) => (console.log(`     ${e.message}`), false),
+      ));
+  check(approved, `Imran approves a request on his own phone with his PIN`);
   await imran.logout();
 
   // no unsent kitchen lines on a bill-asked (or eating) dine-in table: its food was made (QA2 R2-34)

@@ -4,6 +4,8 @@ import { DEVICES, deviceOrigin, OWNER, PEOPLE, PORTS, readJson, SCENARIO_FILE, s
 
 // QA-only: the live QA sheet (this machine's LAN address and the scenario's bills) printed after a scenario starts.
 type SheetBill = { label: string; kind: string; state: string; note?: string; invoices?: string[]; paid_minor?: number; open_cash_minor?: number | null; open_card_minor?: number | null };
+const MODE: Record<string, string> = { cash: 'cash', card: 'Card · HBL', card_meezan: 'Card · Meezan', easypaisa: 'Easypaisa', jazzcash: 'JazzCash', raast: 'Bank / Raast' };
+const modeNames = (s: string) => s.replace(/\b(card_meezan|card|easypaisa|jazzcash|raast)\b/g, (m) => MODE[m] ?? m);
 const rs = (m: number | null | undefined) => (m == null ? '' : `Rs ${(m / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`);
 
 /** the sheet's text; `host` = the address in its URLs (the LAN address for phones, localhost for the Chrome prompt) */
@@ -15,7 +17,7 @@ export function buildSheet(host?: string): string {
   const scen = existsSync(SCENARIO_FILE) ? readJson<{ scenario: string; bills: SheetBill[]; card_settled?: unknown }>(SCENARIO_FILE) : null;
 
   p(`QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: ${scen?.scenario ?? '?'}`);
-  p(`Reset / scenarios: qa-local/qa.sh fresh | ready | rush | dayclose    stop: qa-local/qa.sh stop`);
+  p(`Reset / scenarios: qa-local/qa.sh fresh | ready | rush | lowlimit | dayclose    stop: qa-local/qa.sh stop`);
   p();
   p('DEVICES (open each URL once; it installs that pre-paired device in that origin, then opens the app)');
   for (const d of DEVICES) p(`  ${d.name.padEnd(15)} ${deviceOrigin(ip, d)}/qa/device   — ${d.note}`);
@@ -30,10 +32,12 @@ export function buildSheet(host?: string): string {
   for (const x of PEOPLE) p(`  ${x.name.padEnd(8)} ${ROLE[x.role]!.padEnd(12)} ${x.pin}`);
   p();
   p(st.printers.usb != null ? 'PRINTER: bills you print now come out on the USB thermal printer (the scenario\'s seeded history went to text only)' : 'PRINTER: no USB thermal printer at set-up: bills go to text only');
-  p(`SLIPS: ${SLIPS}/  (one .txt per printed slip: <time>-<n>-<type>-<bill>.txt; ask the owner to paste them)`);
-  p('SETTINGS: Cash 16% · Card / Easypaisa / JazzCash / Bank-Raast 5% · cash rounded to Rs 1 · service charge 5% (default off)');
-  p('          petty limit Rs 5,000 · advance cap Rs 5,000/person/day · drawer limit Rs 100,000 (owner: qa.sh lowlimit = Rs 20,000)');
-  p('          card methods: Card · HBL, Card · Meezan (6-character codes); service charge ON (5 %, every bill)');
+  p(`SLIPS: ${SLIPS}/  (one .txt per printed slip: <time>-<n>-<type>-<bill>.txt)`);
+  p(`  all slips in one file, oldest first: qa-local/dump-slips.sh  →  ${SLIPS.replace(/\/slips$/, '')}/slips-all.txt`);
+  p('SETTINGS: tax by method: Cash 16% · Card · HBL 5% · Card · Meezan 5% · Easypaisa / JazzCash / Bank-Raast 5% (each wallet its own QR)');
+  p('          card codes: 6 letters / digits · cash rounded to Rs 1 · service charge ON (5%, every bill; a manager removes it per bill)');
+  p('          check card totals at day close ON · petty limit Rs 5,000 · advance cap Rs 5,000/person/day');
+  p('          drawer limit Rs 100,000 (qa.sh lowlimit or qa.sh drawer-limit low = Rs 20,000)');
   if (scen !== null && scen.bills.length > 0) {
     p();
     p('BILLS');
@@ -41,7 +45,7 @@ export function buildSheet(host?: string): string {
       const money = [b.invoices?.join(', ') ?? '', b.paid_minor ? `paid ${rs(b.paid_minor)}` : '', b.open_cash_minor != null && b.open_cash_minor > 0 ? `due cash ${rs(b.open_cash_minor)} / card ${rs(b.open_card_minor)}` : '']
         .filter((x) => x !== '')
         .join(' · ');
-      p(`  ${b.label.padEnd(16)} ${b.kind.padEnd(9)} ${b.state}${b.note === undefined ? '' : ` — ${b.note}`}${money === '' ? '' : `   [${money}]`}`);
+      p(`  ${b.label.padEnd(16)} ${b.kind.padEnd(9)} ${modeNames(b.state)}${b.note === undefined ? '' : ` — ${b.note}`}${money === '' ? '' : `   [${money}]`}`);
     }
     if (scen.card_settled !== undefined) p(`  card totals typed: ${JSON.stringify(scen.card_settled)}`);
   }

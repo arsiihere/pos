@@ -28,8 +28,8 @@ take it off one bill; returns give the money back in cash; no "total changed" ba
 | R3-12 | MAJOR | C1 T13: return 1 item → reopen → pay Rs 0 → Paid list | The row shows the same total as the bill (return subtracted once). |
 | R3-13 | MINOR | Part-pay, split, returns → Bills · my shift | Counts bills, not parts or credit notes; the Paid list header and tab agree. |
 | R3-14 | MINOR | Phone day close open; close / reopen shifts on the counters | The page updates by itself; never "All counted" while a shift is open. |
-| R3-15 | MINOR | Sign in on C1; wait for the banner / toast to go | The rail doesn't jump. |
-| R3-16 | MINOR | Let urgent toasts arrive on the phone and C1 | They never cover rows, the checklist, the stats tiles or Take back. |
+| R3-15 | MINOR — v1.0.51 QE-1 | Sign in on C1; let a request / alert arrive and go | The rail never jumps: the strip at the top of the rail is always there (fixed height, empty or not). |
+| R3-16 | MINOR — v1.0.51 QE-1 | Let urgent requests arrive on C1 and on the phone | C1: nothing floats over rows, the bill or the pay column; a one-line strip at the top of the rail says "2 requests · Open" (red when urgent); Open shows the cards in a sheet, answerable there. Phone / Manager tools keep their stack, never covering rows, the checklist, stats tiles or Take back. |
 | R3-17 | MINOR | C1 search "token 7" | Finds Token 7. |
 | R3-18 | MINOR | Token 9 JazzCash tx-10007 while Token 4 Easypaisa TX10007 exists | Accepted (the duplicate check is per app — kept). |
 | R3-19 | MINOR | Open a paid wallet bill (Token 8) | It shows its reference and "to verify". |
