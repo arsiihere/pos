@@ -142,6 +142,12 @@ export function BillCol(p: BillColProps) {
                 <span className="dk-ln__name">{l.name}</span>
                 {l.tags.includes('comp') && <Chip tone="ok" icon="gift">{dt('bill.tag.comp')}</Chip>}
                 {l.tags.includes('pending_void') && <Chip tone="warn" icon="warn">{dt('bill.tag.void')}</Chip>}
+                {/* ⚠️ 05 v1.0.53 S6b: a held round's line — on the bill, not in the kitchen yet */}
+                {l.tags.includes('held') && (
+                  <Chip tone="warn" icon="clock">
+                    {i18n('held.tag')}
+                  </Chip>
+                )}
                 {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}
                 {/* ⚠️ 05 v1.0.45 DU-37 (05 v1.0.44 DB-42): a returned line keeps its invoiced price; the returned units beside it */}
                 {returned && <Chip tone="warn" icon="undo">{fill(i18n('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + (x.returned_units ?? 0), 0)) })}</Chip>}

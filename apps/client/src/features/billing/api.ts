@@ -180,6 +180,8 @@ export interface BillingApi {
   startPaying(payload: { bill_ref: BillRef }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel → its hold ends. */
   stopPaying(payload: { bill_id: string }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
+  /** ⚠️ 02b v1.0.38 §6.6a S6b */
+  sendHeldOrder(payload: { order_id: string }): Promise<HubResult<{ order_id: string; sent: boolean }>>;
   /** ⚠️ 05 v1.0.50 S2: "I'll take it" → the hold moves here (BillTakenOver). */
   takeOverBill(payload: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the return's credit and refunds by mode, before asking (the hub's one computation). */
@@ -270,6 +272,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     // ⚠️ 05 v1.0.50 S2
     startPaying: (payload) => command<{ bill_id: string; hold: BillHold }>('StartPaying', payload),
     stopPaying: (payload) => command<{ bill_id: string; changed: boolean }>('StopPaying', payload),
+    sendHeldOrder: (payload) => command<{ order_id: string; sent: boolean }>('SendHeldOrder', payload),
     takeOverBill: (payload) => command<{ bill_id: string; hold: BillHold }>('TakeOverBill', payload),
     returnPreview: (invoice_id, lines) =>
       staff.query<ReturnPreview>(`/queries/return-preview?invoice_id=${encodeURIComponent(invoice_id)}&lines=${encodeURIComponent(lines === 'all' ? 'all' : JSON.stringify(lines))}`),

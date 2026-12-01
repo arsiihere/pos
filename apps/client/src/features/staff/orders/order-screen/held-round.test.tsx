@@ -1,0 +1,135 @@
+import type { BranchConfig } from '@pos/events';
+import { aBranchConfig } from '@pos/events/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flush, mount } from '../../../../../test/dom';
+import { ShellContext, type Shell } from '../../shell/hooks';
+import { createLiveBus } from '../../shell/live';
+import type { EnqueueResult } from '../../tables/contracts';
+import { createMemoryDraftStore } from '../drafts/memory-drafts';
+import { DraftStoreContext, OrderScreen } from './OrderScreen';
+
+// ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): Hold on a round for an EXISTING open bill goes to the hub as a held
+// round (SubmitOrder { hold: true }, queued like any command) — never a device draft that Paid can't see. QA: Owais
+// held Round 2 on T14 (Paye); it never reached the bill. A table with no bill yet keeps the device draft; an old local
+// round for a table whose bill is now paid is never attached ("This bill was paid — round not added").
+
+vi.mock('../../tables/lock/useTableLock', () => ({ useTableLock: () => ({ banner: null, canSend: true, release: async () => {} }) }));
+vi.mock('../../tables/lock/LockBanner', () => ({ LockBanner: () => null }));
+vi.mock('../../tables/offline/OfflineBar', () => ({ OfflineBar: () => null }));
+const nav = vi.hoisted(() => ({ to: [] as string[] }));
+vi.mock('../../../../app/router', async (orig) => ({ ...(await orig<object>()), navigate: (p: string) => nav.to.push(p) }));
+
+const T = Date.UTC(2025, 9, 20, 15);
+const SEAT = 'SEAT_T14';
+
+function cfg(): BranchConfig {
+  const base = aBranchConfig();
+  return { ...base, items: [...base.items, { ...base.items.find((i) => i.item_id === 'I2')!, item_id: 'I5', name: 'Paye', price_minor: 65_000 }] };
+}
+
+function shellWith(o: { answer: EnqueueResult; orders: Array<{ billed: boolean }>; calls: unknown[][]; toasts: string[] }) {
+  const config = cfg();
+  const enqueue = Object.assign(
+    async (...a: unknown[]) => {
+      o.calls.push(a);
+      return o.answer;
+    },
+    { pendingFor: () => 0, pendingCount: () => 0, subscribe: () => () => {} },
+  );
+  const tile = { table_id: 'T14', seating_id: SEAT, primary_table_id: null, name: 'T14', joined_table_names: [] };
+  return {
+    device: { token: 'tok', id: 'DV1', type: 'tablet' },
+    live: createLiveBus(),
+    config: { config: () => null, snapshot: () => config, refresh: async () => {}, subscribe: () => () => {}, dispose: () => {} },
+    orders: {
+      etaPreview: async () => ({ ok: false, error: { kind: 'network' } }),
+      seatingOrders: async () => ({ ok: true, data: { orders: o.orders.map((x, i) => ({ order_id: `R${i + 1}`, cancelled: false, billed: x.billed, lines: [] })), total_minor: 0 } }),
+    },
+    tables: { tableMap: async () => ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F', zones: [{ zone_id: 'Z1', tables: [tile] }] }] } }) },
+    toasts: { show: (x: { text: string }) => void o.toasts.push(x.text) },
+    api: { command: async () => ({ ok: true, data: {} }) },
+    permissions: { allowed: () => true, requiresApproval: () => false, resolution: () => ({ grant: 'allowed', scope: 'branch' }), scope: () => 'branch' },
+    enqueue,
+    clock: { nowMs: () => T, utcOffsetMs: 5 * 3_600_000 },
+    me: { staff_id: 'ST1', name: 'Owais' },
+    online: true,
+    phone: false,
+    portrait: false,
+  } as unknown as Shell;
+}
+
+async function screen(o: { answer: EnqueueResult; orders: Array<{ billed: boolean }> }, drafts = createMemoryDraftStore()) {
+  const calls: unknown[][] = [];
+  const toasts: string[] = [];
+  const m = mount();
+  m.render(
+    <ShellContext.Provider value={shellWith({ ...o, calls, toasts })}>
+      <DraftStoreContext.Provider value={drafts}>
+        <OrderScreen order_type="dine_in" id={SEAT} />
+      </DraftStoreContext.Provider>
+    </ShellContext.Provider>,
+  );
+  await flush(12);
+  return { m, calls, toasts, drafts };
+}
+
+describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    nav.to = [];
+  });
+
+  it('QA: Owais holds Round 2 (Paye) on T14 → SubmitOrder { hold: true } to the hub — no device draft; offline it is queued: "Held · not sent to hub yet"', async () => {
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Hold'));
+    await flush(10);
+    expect(s.calls.map((c) => c[0])).toEqual(['SubmitOrder']);
+    const payload = s.calls[0]![1] as { hold?: boolean; order_type: string; seating_id: string; lines: unknown[] };
+    expect(payload).toMatchObject({ hold: true, order_type: 'dine_in', seating_id: SEAT });
+    expect(payload.lines).toHaveLength(1);
+    expect(await s.drafts.list('DV1', 'ST1')).toEqual([]);
+    expect(s.toasts).toContain('Held · not sent to hub yet');
+  });
+
+  it('the hub took it: "Held on the bill — not sent to the kitchen"; back to the table', async () => {
+    const s = await screen({ answer: { status: 'sent', result: { order_id: 'R2', token: null, groups: [], lines: [] } }, orders: [{ billed: false }] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Hold'));
+    await flush(10);
+    expect(s.toasts).toContain('Held on the bill — not sent to the kitchen');
+    expect(nav.to.length).toBeGreaterThan(0);
+  });
+
+  it('the bill was paid meanwhile (409 BILL_NOT_OPEN closed): "This bill was paid — round not added"; the cart stays, nothing attached', async () => {
+    const s = await screen({ answer: { status: 'refused', error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { bill_id: null, state: 'closed' } } } as EnqueueResult, orders: [{ billed: false }] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Hold'));
+    await flush(10);
+    expect(s.toasts).toContain('This bill was paid — round not added');
+    // the cart stays on the screen (its working copy, never a held round): a normal Send starts a new bill
+    expect((await s.drafts.list('DV1', 'ST1')).filter((d) => d.held)).toEqual([]);
+    expect(s.m.container.querySelector('.cart')?.textContent ?? s.m.text()).toContain('Paye');
+  });
+
+  it('a table with no bill yet: Hold stays a device draft (no hub command)', async () => {
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Hold'));
+    await flush(10);
+    expect(s.calls).toEqual([]);
+    expect((await s.drafts.list('DV1', 'ST1')).map((d) => d.held)).toEqual([true]);
+  });
+
+  it('an old local round for T14 whose bill is now paid: "This bill was paid — round not added" with Discard / Start a new bill — never attached', async () => {
+    const drafts = createMemoryDraftStore();
+    await drafts.put({ draft_id: 'OLD', device_id: 'DV1', staff_id: 'ST1', order_type: 'dine_in', seating_id: SEAT, table_id: 'T14', cart: { lines: [{ key: 'L1', item_id: 'I5', quantity: 1, options: [] }] }, updated_at: T - 60_000, held: false });
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: true }] }, drafts);
+    const notice = s.m.container.querySelector<HTMLElement>('[data-held-paid]');
+    expect(notice?.textContent).toContain('This bill was paid — round not added');
+    expect(s.calls).toEqual([]);
+    s.m.click(s.m.button('Discard', notice!));
+    await flush(8);
+    expect(await drafts.list('DV1', 'ST1')).toEqual([]);
+  });
+});

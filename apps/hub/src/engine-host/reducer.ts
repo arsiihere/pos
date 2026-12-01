@@ -151,7 +151,7 @@ const QUIET_ON_UNTRACKED_ORDER: ReadonlySet<string> = new Set(['ItemAdded', 'Ite
 // absent id there is a station-less line, a header or an order out of the engine, never a fault. Every other line
 // event keeps the warn (an absent ItemMovedToStock stays one). The id set's line ids are kept but read by nothing.
 const LINE_EVENTS: ReadonlySet<string> = new Set(['ItemStarted', 'ItemDone', 'ItemDoneUndone', 'ItemMovedToStock', 'ItemReturned']);
-const ORDER_EVENTS: ReadonlySet<string> = new Set(['OrderBoosted', 'ItemsReleased']);
+const ORDER_EVENTS: ReadonlySet<string> = new Set(['OrderBoosted', 'ItemsReleased', 'OrderHeld', 'HeldOrderSent']);
 
 // §3.3 Absent ids: one line per id per event. proposed (implementer): "logged once" is read as live only: a replay
 // repeats the fold, not the line (§7.2 names the breach alone as logged again). One fold covers the transaction, so this

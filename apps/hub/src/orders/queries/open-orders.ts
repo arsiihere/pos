@@ -60,7 +60,7 @@ export interface OpenOrderRow {
 
 const COLS = `o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type,
        o.order_note, o.placed_by, o.placed_at, o.follow_up, o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone,
-       o.customer_name, o.phone, o.billed_at, o.bill_key, o.pickup_at_ms, o.pickup_boosted,
+       o.customer_name, o.phone, o.billed_at, o.held, o.bill_key, o.pickup_at_ms, o.pickup_boosted,
        o.unpaid_handover_approved_at, o.unpaid_handover_approved_due_minor,
        -- ⚠️ 02b v1.0.29 §6.16 (owner 2026-11-28 QA-R2, BUG-27): an open request holds the bill (01d alerts_open_dedupe)
        (o.bill_key IS NOT NULL AND EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'hand_over_unpaid' AND a.state = 'open'
@@ -105,6 +105,7 @@ export function openOrderView(r: OpenOrderRow, lines: LineView[]): OrderView {
     cancelled_at: null,
     billed: r.billed_at !== null,
     billed_at: r.billed_at,
+    held: (r as { held?: number }).held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b (o.held in COLS)
     day_closed_at: null,
     sent_after_reconnect: r.sent_after_reconnect === 1,
     has_phone: r.has_phone === 1,

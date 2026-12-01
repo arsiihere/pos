@@ -23,13 +23,14 @@ import { pendingComps, toSeatingOrder, type PendingCompLog, type SeatingOrder } 
 // the shared `toSeatingOrder`, so seating-orders rows keep their keys (dl plan R-1). `table_key` is not exposed.
 
 const ORDER = `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
-       o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.day_closed_at, o.sent_after_reconnect,
+       o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at, o.sent_after_reconnect,
        o.phone IS NOT NULL AS has_phone, so.seating_id
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
  WHERE o.order_id = ?`;
 
-type OrderRow = Omit<OrderView, 'follow_up' | 'cancelled' | 'billed' | 'sent_after_reconnect' | 'has_phone' | 'lines'> & {
+type OrderRow = Omit<OrderView, 'follow_up' | 'cancelled' | 'billed' | 'held' | 'sent_after_reconnect' | 'has_phone' | 'lines'> & {
+  held: number;
   follow_up: number;
   sent_after_reconnect: number;
   has_phone: number;
@@ -57,6 +58,7 @@ export function orderViewBody(ctx: QueryCtx, order_id: string, log: PendingCompL
     follow_up: r.follow_up === 1,
     cancelled: r.cancelled_at !== null,
     billed: r.billed_at !== null,
+    held: r.held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b
     sent_after_reconnect: r.sent_after_reconnect === 1,
     has_phone: r.has_phone === 1,
     lines: orderLines(ctx.db, [order_id]).get(order_id)!,

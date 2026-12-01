@@ -13,6 +13,8 @@ export const ENGINE_REPLAY_EVENTS = {
     'ItemMovedToStock',
     'ItemReturned',
     'OrderBoosted',
+    'OrderHeld', // ⚠️ 03a v1.2.14 §3.3 S6b (02b v1.0.38)
+    'HeldOrderSent', // ⚠️ 03a v1.2.14 §3.3 S6b
     'ItemsReleased',
     'SlipWarned',
     'AlertClosed',

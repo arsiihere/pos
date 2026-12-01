@@ -28,6 +28,8 @@ export interface RoundProps {
   /** 02b v1.0.15 §8 (01d v1.3 §3.13.2 rule 2, m6): a deep link to this round or one of its lines opens a folded
    *  (all served) round; the person can still fold it again. Each change to true opens it once. */
   forceOpen?: boolean;
+  /** ⚠️ 02b v1.0.38 S6b: Send on a held round (its lines go to the kitchen now) */
+  onSendHeld?: (order_id: string) => void;
 }
 
 /** Parents first, each followed by its option children / deal parts, in the hub's order. */
@@ -45,7 +47,7 @@ export const allServed = (order: SeatingOrder): boolean => {
   return counted.length > 0 && counted.every((l) => isServed(l));
 };
 
-export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false }: RoundProps) {
+export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld }: RoundProps) {
   const done = allServed(order);
   const [open, setOpen] = useState(forceOpen);
   useEffect(() => {
@@ -73,6 +75,21 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           </span>
         )}
         <span className="end">
+          {/* ⚠️ 02b v1.0.38 S6b: a held round is on the bill, not in the kitchen — "Held" and Send */}
+          {order.held === true && !order.billed && (
+            <>
+              <span className="stg c-warn" data-held-round={order.order_id}>
+                <Ico name="clock" />
+                {t('held.tag')}
+              </span>
+              {onSendHeld !== undefined && (
+                <button type="button" className="btn btn--send-held" onClick={(e) => (e.stopPropagation(), onSendHeld(order.order_id))} data-send-held={order.order_id}>
+                  <Ico name="send" />
+                  {t('held.send')}
+                </button>
+              )}
+            </>
+          )}
           {done ? (
             <>
               <span className="stg c-mute">
@@ -150,7 +167,8 @@ export function QueuedRound({ payload, n, queuedAt, by, config, utcOffsetMs }: {
         <span className="end">
           <span className="stg c-warn">
             <Ico name="send" />
-            {t('tables.flag.waiting_to_send')}
+            {/* ⚠️ 02b v1.0.38 S6b: a held round queued offline */}
+            {payload.hold === true ? t('held.queued') : t('tables.flag.waiting_to_send')}
           </span>
         </span>
       </div>

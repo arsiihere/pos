@@ -107,3 +107,22 @@ describe('[02b §8] Round forceOpen', () => {
     expect(head().hasAttribute('aria-expanded')).toBe(false);
   });
 });
+
+// ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a held round on the tablet — "Held" and Send; a billed one never
+describe('[02b v1.0.38 S6b] a held round', () => {
+  const heldRound: SeatingOrder = { ...served, order_id: 'ROUND_2', held: true, lines: [sline('PAYE', { order_id: 'ROUND_2', stage: 'added', fired: false, served_at: null })] };
+  it('QA: Round 2 (Paye) held on T14 reads "Held" with "Send to kitchen"; Send names the round', () => {
+    m = mount();
+    const sent: string[] = [];
+    show({ order: heldRound, n: 2, onSendHeld: (id) => void sent.push(id) });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held');
+    m.click(m.container.querySelector<HTMLElement>('[data-send-held="ROUND_2"]'));
+    expect(sent).toEqual(['ROUND_2']);
+  });
+  it('a paid (billed) round is never shown held', () => {
+    m = mount();
+    show({ order: { ...heldRound, billed: true }, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round]')).toBeNull();
+    expect(m.container.querySelector('[data-send-held]')).toBeNull();
+  });
+});

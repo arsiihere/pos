@@ -312,7 +312,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   }, [shell.live]);
 
   // ------------------------------------------------------------------------------------ the seating
-  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string } | null>(null);
+  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean } | null>(null);
   // dine-in: the seating on the current map; not found (moved, closed) → "This table changed — refreshed", one more
   // read, then Send stays off with a message (Global constraints, TABLE_SEATING_CHANGED rule)
   const [seatMissing, setSeatMissing] = useState(false);
@@ -328,7 +328,9 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
         for (const zone of floor.zones)
           for (const tile of zone.tables) {
             if (tile.seating_id !== id || (tile.primary_table_id !== null && tile.primary_table_id !== tile.table_id)) continue;
-            setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile) });
+            // ⚠️ 02b v1.0.38 S6b: the table's bill was paid (every live order billed) — a restored round is never added to it
+            const live = orders.ok ? orders.data.orders.filter((o) => !o.cancelled) : [];
+            setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile), paid: live.length > 0 && live.every((o) => o.billed) });
             return true;
           }
       return false;
@@ -357,6 +359,9 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   cartRef.current = cart;
   const [restored, setRestored] = useState(false);
   const [back, setBack] = useState<number | null>(null);
+  // ⚠️ 02b v1.0.38 S6b: a draft restored on this device (an old held round) — checked against the table's paid bill
+  const [restoredDraft, setRestoredDraft] = useState(false);
+  const [paidNoticeOff, setPaidNoticeOff] = useState(false);
   // L-CLIENT-6a item 9: "Your unsent order is back" goes by itself, as a toast does (OK still closes it at once)
   useEffect(() => {
     if (back === null) return;
@@ -407,6 +412,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
         const pickLine = stored.lines.find((l) => l.pick_options === true);
         if (pickLine !== undefined) setSheet({ kind: 'edit', key: pickLine.key });
         else if (stored.lines.length > 0 && !isCopy) setBack(d!.updated_at);
+        if (stored.lines.length > 0) setRestoredDraft(true);
       }
       setRestored(true);
     };
@@ -1065,6 +1071,13 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   // stays, with a fresh cart on a new draft (02b-TK C2-1)
   const onHold = async (to?: string) => {
     if (sending.current || staffId === null || cart.lines.length === 0) return;
+    // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a round for an EXISTING open bill (a table with orders, a parking
+    // car) is held on the hub — on the bill, counted, not sent to the kitchen; queued like any command when offline. A
+    // table with no bill yet (and a takeaway) stays a device draft below.
+    if (target !== null && !dayNotOpen && ((order_type === 'dine_in' && seat !== null && seat.round > 1) || order_type === 'parking')) {
+      const done = await holdOnBill(to);
+      if (done) return;
+    }
     leaving.current = true;
     await drafts
       .put({
@@ -1088,6 +1101,38 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     }
     if (to === undefined) goBack();
     else navigate(to);
+  };
+  /** ⚠️ 02b v1.0.38 S6b: SubmitOrder { hold } — true when the round is handled (held, queued, or refused on a paid bill);
+   *  false = no bill on the hub yet (state none): the caller keeps it as a device draft */
+  const holdOnBill = async (to?: string): Promise<boolean> => {
+    if (target === null) return false;
+    sending.current = true;
+    const frozen = cart;
+    const payload = freezeSubmit(frozen, target, newUlid(), { hold: true });
+    const label = `${t('held.round')} · ${order_type === 'dine_in' ? (seat?.name ?? '') : (frozen.parking?.car_number ?? '')}`;
+    const outcome = await sendOrder(shellRef.current.enqueue, payload, label).catch(() => null);
+    sending.current = false;
+    if (outcome === null) {
+      shellRef.current.toasts.show({ text: t('send.failed'), tone: 'warn' });
+      return true;
+    }
+    if (outcome.kind === 'refused' && outcome.error.code === 'BILL_NOT_OPEN' && outcome.error.details['state'] === 'none') return false;
+    if (outcome.kind === 'refused' && outcome.error.code === 'BILL_NOT_OPEN') {
+      // the bill was paid: never a round on it, never a second bill — the cart stays for a normal Send or Throw away
+      shellRef.current.toasts.show({ text: t('held.bill_paid'), tone: 'warn' });
+      return true;
+    }
+    if (outcome.kind === 'refused' || outcome.kind === 'needs_hub' || outcome.kind === 'day_not_open') {
+      shellRef.current.toasts.show({ text: outcome.kind === 'refused' ? refusalText(config, outcome, shellRef.current.clock.utcOffsetMs) : t('send.failed'), tone: 'warn' });
+      return true;
+    }
+    leaving.current = true;
+    await drafts.remove(draftId.current).catch(() => undefined);
+    setCart(EMPTY_CART);
+    shellRef.current.toasts.show(outcome.kind === 'sent' ? { text: t('held.on_bill'), tone: 'ok' } : { text: t('held.queued'), tone: 'info' });
+    if (to === undefined) goBack();
+    else navigate(to);
+    return true;
   };
   // the leave guard's Throw away: the draft goes, then the person goes where they were going
   const onDiscard = async (to: string) => {
@@ -1421,9 +1466,24 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
       )}
     </section>
   );
+  // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): an old local round for a table whose bill is now paid is never
+  // attached: the order taker discards it or starts a new bill (a normal Send)
+  const paidNotice = order_type === 'dine_in' && restoredDraft && seat?.paid === true && !paidNoticeOff && cart.lines.length > 0;
   const banners = (
     <>
       {!shell.online && <OfflineBar variant="order" />}
+      {paidNotice && (
+        <div className="tk-banner tk-banner--warn" role="alert" data-held-paid>
+          <Ico name="warn" />
+          <span className="grow">{t('held.bill_paid')}</span>
+          <button type="button" className="btn btn--lg" onClick={() => void onDiscard(seat === null ? '/tables' : tableHref(seat.ref.table_id, id))}>
+            {t('held.discard')}
+          </button>
+          <button type="button" className="btn btn--lg btn--pri" onClick={() => setPaidNoticeOff(true)}>
+            {t('held.new_bill')}
+          </button>
+        </div>
+      )}
       {order_type === 'dine_in' && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
       {addingTo !== null && (
         <div className="tk-banner tk-banner--adding" role="status">
