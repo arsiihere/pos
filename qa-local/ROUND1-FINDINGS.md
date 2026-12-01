@@ -1,4 +1,4 @@
-# Round-1 findings (F1 – F53) — re-test list for QA round 3
+# Round-1 findings (F1 – F53) — re-test list for QA round 4
 
 From `docs/reviews/05-desk-qa1.md` (hostile Chrome QA round 1, fixed in 05 v1.0.47). Run `qa.sh rush` first. One line
 each: **what to do** → **what you should see**. Amounts are the `rush` scenario's.

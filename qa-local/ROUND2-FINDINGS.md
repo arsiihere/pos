@@ -1,4 +1,4 @@
-# Round-2 findings (R2-1 – R2-38) — re-test list for QA round 3
+# Round-2 findings (R2-1 – R2-38) — re-test list for QA round 4
 
 From `docs/reviews/05-desk-qa2.md` (hostile Chrome QA round 2 + the attack-28 slips addendum), fixed in 05 v1.0.48
 (QB-1 – QB-19) and v1.0.49 (QC-1 – QC-5). Run `qa.sh rush` first. One line each: **what to do** → **what you should see**.
