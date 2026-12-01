@@ -450,20 +450,21 @@ describe('[05 v1.0.41 DB-12 #65ac] \'all\', a second return on what is left, a r
     await start();
     const b = await closedT7();
     const first = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }]);
-    // what is left: Rs 5,445 + 16 % = 6,316.20 → Rs 6,316 → credit Rs 308
-    expect(ofType(first.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBe(30_800);
+    // ⚠️ 05 v1.0.54 R5-2: the credit is its own amount to the nearest rupee — 1 Roti Rs 265 + 16 % = 307.40 → Rs 307
+    expect(ofType(first.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBe(30_700);
     refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.roti, units: 4 }], reason_code: 'cold' }), 422, 'RETURN_UNITS_EXCEEDED', { order_item_id: b.lines.roti, returnable_units: 3 });
     const second = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }, { order_item_id: b.lines.roti, units: 1 }]);
-    // left: Rs 3,200 + 2 × 265 = 3,730 + 16 % = 4,326.80 → Rs 4,327; credit = 6,316 − 4,327 = Rs 1,989
+    // Paye 1,450 + Roti 265 = 1,715 + 16 % = 1,989.40 → Rs 1,989 (R5-2)
     expect(ofType(second.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBe(198_900);
     const all = await approvedReturn(b.invoice_id, 'all', 'quality');
     expect(ofType(all.approve, 'ItemsReturned')[0]!.payload).toMatchObject({ lines: [{ order_item_id: b.lines.karahi, units: 1 }, { order_item_id: b.lines.roti, units: 2 }], credit_minor: 432_700 });
-    expect(30_800 + 198_900 + 432_700).toBe(662_400);
+    // R5-2: the last credit is capped at what is left (Rs 4,327); the credits never add up to more than was paid
+    expect(30_700 + 198_900 + 432_700).toBeLessThanOrEqual(662_400);
     refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: 'all', reason_code: 'cold' }), 409, 'INVOICE_NOT_RETURNABLE', { reason: 'nothing_left' });
     const v = await view(b.ref);
     expect(v.lines.map((l) => l.returned_units)).toEqual([1, 1, 4]);
     expect(v.returns.map((r) => [r.credit_invoice_ref, r.credit_minor])).toEqual([
-      ['C000001', 30_800],
+      ['C000001', 30_700],
       ['C000002', 198_900],
       ['C000003', 432_700],
     ]);
@@ -579,9 +580,10 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     const v = await view(b.ref);
     const roti = v.lines.find((l) => l.order_item_id === b.lines.roti)!;
     expect([roti.units, roti.returned_units, roti.base_minor]).toEqual([4, 1, 79_500]);
-    // Rs 5,445 + 16 % = 6,316.20 → Rs 6,316; paid 6,624 − 308 = 6,316 → due 0
+    // Rs 5,445 + 16 % = 6,316.20 → Rs 6,316; ⚠️ 05 v1.0.54 R5-2: paid 6,624 − 307 (the credit to the nearest rupee) =
+    // 6,317 → Re 1 over (the reopened bill owes the customer the rounding)
     expect(v.totals_default.total_minor).toBe(631_600);
-    expect(v.splits[0]!.balance_minor).toBe(0);
+    expect(v.splits[0]!.balance_minor).toBe(-100);
     const order_id = one('SELECT order_id FROM order_lines WHERE order_item_id = ?', b.lines.roti) as string;
     // 4 live, 1 returned: removing down to 0 is refused; removing 3 (leaving the returned one) is allowed
     refused(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id, seating_id: b.ref.seating_id, lines: [{ order_item_id: b.lines.roti, units: 4 }] }), 409, 'LINE_IN_CLOSED_SPLIT');

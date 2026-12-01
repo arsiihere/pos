@@ -328,11 +328,16 @@ export function returnedPart(inv: ReturnInvoiceInput, prior: ReturnedUnits, now:
   const subtotal_minor = minus0(before.subtotal_minor, after.subtotal_minor);
   const discount_minor = minus0(before.discount_minor, after.discount_minor);
   const service_charge_minor = minus0(before.service_charge_minor, after.service_charge_minor);
-  const total_minor = minus0(before.total_minor, after.total_minor);
-  // ⚠️ 05 v1.0.48 QB-18 (R2-37): the credit note's lines sum exactly to its total — the rounding line absorbs what the
-  // remainder's own rounding leaves (a mixed invoice's groups are rounded by weight, DB-37: QAC000003 printed +0.07 for
-  // +0.08). Inclusive prices carry their taxes inside the subtotal.
+  // ⚠️ 05 v1.0.48 QB-18 (R2-37): the credit note's lines sum exactly to its total — the rounding line absorbs the
+  // difference. Inclusive prices carry their taxes inside the subtotal.
   const taxSum = inv.prices_include_tax ? 0 : taxes.reduce((a, t) => a + t.tax_minor, 0);
+  // ⚠️ 05 v1.0.54 R5-2 (QA5 BLOCKER): the credit is its OWN lines' amount rounded to the NEAREST step, the same as a
+  // sale (548.10 → 548) — never T(before) − T(after), the difference of two rounded totals (QAC000001: +0.90 → Rs 549).
+  // It never gives back more than is left paid of the invoice (its remainder before this return).
+  const exact = Math.max(0, subtotal_minor - discount_minor + service_charge_minor + taxSum);
+  const r = inv.rounding;
+  const step = r.step_minor !== null && (r.applies_to === 'all' || inv.payment_class !== 'digital') ? r.step_minor : 1;
+  const total_minor = Math.min(roundToStep(BigInt(exact), 1n, step, 'nearest'), before.total_minor);
   return {
     lines,
     service_charge,
