@@ -285,3 +285,8 @@ Principle (owner): "This is a generic POS. Remove anything that only solved one 
 - **R3-Q4.** Cash to safe is always reachable (dock + My shift), CashDropSheet frame, manager confirm stays.
 - **R3-Q5 (R3-11, F45).** No "Z" / "X" anywhere: "Day report no. 1" / "DR-0001"; "Today so far".
 - R3-18: cross-app wallet references stay allowed (dedupe per app). R3-34: a service-charge change after a printed check bill is flagged "after bill printed" whatever the approval path (the flag is about paper).
+
+## DESK QA3 follow-up (owner 2026-12-01; 05 v1.0.51, lane lane-05/desk-qa3-fix2)
+
+- **R3-16 (QE-1).** On the cashier desk the alert cards never float over content: a one-line strip at the top of the rail ("2 requests · Open") opens the cards in a sheet; urgent ones make the strip red; nothing else moves. Manager tools and the phone keep their current stack.
+- **QE-2.** The "advances capped per day" e2e gives each project its own recipients so a local run of both projects passes; the assertions are unchanged.
