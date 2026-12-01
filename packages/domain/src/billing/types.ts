@@ -8,8 +8,6 @@ export const WALLETS = ['easypaisa', 'jazzcash', 'bank_raast'] as const;
 export const CARD_REFERENCE_PATTERN_DEFAULT = '^[A-Z0-9]{6}$';
 /** ⚠️ 05 v1.0.41 DB-4: a To verify answer (`VerifyPayment.outcome`). */
 export const VERIFY_OUTCOMES = ['verified', 'flagged'] as const;
-/** ⚠️ 05 v1.0.41 DB-5 / 01a v2.13 BD-3: the one machine a branch has when it lists none. */
-export const DEFAULT_CARD_MACHINE = Object.freeze({ machine_id: 'card', name: 'Card machine', is_active: true });
 export const SPLIT_MODES = ['items', 'amount', 'equal'] as const;
 export const MIXED_CLASS_RULES = ['higher_rate'] as const;
 export const ROUNDING_METHODS = ['nearest', 'down', 'up'] as const;
@@ -21,15 +19,16 @@ export const FISCAL_ROW_STATES = ['pending', 'acked', 'rejected', 'not_required'
 export const DISCOUNT_KINDS = ['amount', 'percent'] as const;
 // ⚠️ 05 v1.0.41 DB-9 (owner R7): + `drop` (cash to the safe; not an expense)
 export const PETTY_KINDS = ['advance', 'out', 'in', 'drop'] as const;
+// ⚠️ 05 v1.0.50 S5: `payment_not_received` is removed from the reasons a reopen can be asked / made with ("Not received"
+// never reopens a bill); old BillReopened events and reopen requests keep it readable (R29): BILL_REOPEN_REASONS_READ.
 export const BILL_REOPEN_REASONS = [
   'wrong_item_billed',
   'wrong_payment_mode',
   'customer_returned_item',
   'price_error',
-  // ⚠️ 05 v1.0.41 DB-28 (G-23): raised by VerifyPayment { outcome: 'flagged' } ("Not received")
-  'payment_not_received',
   'other',
 ] as const;
+export const BILL_REOPEN_REASONS_READ = [...BILL_REOPEN_REASONS, 'payment_not_received'] as const;
 export const CHARGE_REMOVE_REASONS = [
   'customer_request',
   'service_complaint',

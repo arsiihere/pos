@@ -1,8 +1,9 @@
 // ⚠️ 05 v1.0.48 QB-19 (R2-38): kitchen tickets split "CHICKEN KARAHI -" / "FULL" across two lines. An item wraps at a
-// word and its name stays together when it fits one line; and (QB-13) a packed line's ticket says PAID - PACK.
+// word and its name stays together when it fits one line; and (⚠️ 05 v1.0.50 S6, was QB-13's PAID - PACK) food fired by
+// the closing payment says PAID.
 import { layoutDoc } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
-import { buildKitchenTicketDoc, PAID_PACK, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket';
+import { buildKitchenTicketDoc, PAID, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket';
 
 const base: KitchenTicketInput = {
   bar: 'TABLE 7',
@@ -32,8 +33,10 @@ describe('[05 v1.0.48 QB-19, R2-38] kitchen ticket items wrap at a word', () => 
     expect(r.some((t) => t.includes('CHICKEN KARAHI - FULL'))).toBe(true);
   });
 
-  it('[05 v1.0.48 QB-13, R2-34] a packed ticket carries the PAID - PACK bar; an ordinary one does not', () => {
-    expect(rows({ ...base, paid_pack: true }, 48)).toContain(PAID_PACK);
-    expect(rows(base, 48)).not.toContain(PAID_PACK);
+  it('[05 v1.0.50 S6] a ticket fired by the closing payment carries the PAID bar (no more PAID - PACK); an ordinary one does not', () => {
+    expect(PAID).toBe('PAID');
+    expect(rows({ ...base, paid: true }, 48)).toContain(PAID);
+    expect(rows(base, 48)).not.toContain(PAID);
+    expect(rows({ ...base, paid: true }, 48).join('\n')).not.toContain('PACK');
   });
 });

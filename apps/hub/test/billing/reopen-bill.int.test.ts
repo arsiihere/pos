@@ -93,7 +93,7 @@ function billingDoc(o: DocOptions = {}): SnapshotBilling {
     ...pk.settings,
     jurisdiction_id,
     payment_modes: [{ ...cash, authority_codes: code('1') }, card],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: o.prefix ?? '', tax_registrations: adapter === 'none' ? [] : [{ code: 'NTN', number: '1234567' }] },
     fiscal: {

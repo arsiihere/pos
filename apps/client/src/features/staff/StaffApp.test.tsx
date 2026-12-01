@@ -46,6 +46,7 @@ beforeEach(() => {
   sockets = [];
   window.location.hash = '';
   window.localStorage.clear();
+  window.sessionStorage.clear(); // 05 v1.0.50 R3-35: a phone keeps its sign-in per tab — each test is a fresh tab
 });
 afterEach(() => m?.unmount());
 

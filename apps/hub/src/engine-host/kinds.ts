@@ -45,11 +45,20 @@ export interface LineFacts extends GoesWithLine {
  * the line's own order stream counts, the first by seq.
  */
 export function readLineFacts(db: Database.Database, state: EngineState, order_ids: readonly string[]): Map<string, LineFacts> {
+  return readSlipFacts(db, state, order_ids).facts;
+}
+
+/**
+ * readLineFacts' one statement, with ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): the orders among them already billed (02b
+ * `orders.billed_at`, by primary key per row) — a paid dine-in table's slip is not raised (the fires_alerts tick).
+ */
+export function readSlipFacts(db: Database.Database, state: EngineState, order_ids: readonly string[]): { facts: Map<string, LineFacts>; billed: Set<string> } {
   const rows = db
     .prepare(
       `SELECT stream_id, json_extract(payload, '$.order_item_id') AS order_item_id, json_extract(payload, '$.name') AS name,
               json_extract(payload, '$.item_id') AS item_id,
-              json_extract(payload, '$.category_id') AS category_id
+              json_extract(payload, '$.category_id') AS category_id,
+              (SELECT o.billed_at FROM orders o WHERE o.order_id = events.stream_id) AS billed_at
        FROM events
        WHERE stream_type = 'order' AND event_type = 'ItemAdded' AND stream_id IN (SELECT value FROM json_each(?))
        ORDER BY seq`,
@@ -60,13 +69,16 @@ export function readLineFacts(db: Database.Database, state: EngineState, order_i
     name: string;
     item_id: string | null;
     category_id: string;
+    billed_at: number | null;
   }>;
   const out = new Map<string, LineFacts>();
+  const billed = new Set<string>();
   for (const r of rows) {
+    if (r.billed_at !== null) billed.add(r.stream_id);
     if (out.has(r.order_item_id) || state.lines[r.order_item_id]?.order_id !== r.stream_id) continue;
     out.set(r.order_item_id, { name: r.name, item_id: r.item_id, category_id: r.category_id });
   }
-  return out;
+  return { facts: out, billed };
 }
 
 // AD-8: a listed line not yet filled by its ItemAdded is not a line (as the engine's isPlaceholder).

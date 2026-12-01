@@ -139,7 +139,7 @@ describe('[04 §8; VU2b] audit filters', () => {
     mm.click(flt(mm, 2));
     const groups = [...pop(mm)!.querySelectorAll('.pop__g')].map((g) => g.firstChild?.textContent);
     expect(groups).toEqual(['Voids and comps', 'Requests', 'Orders and tables', 'Day and stock', 'Kitchen and menu', 'Screens and PINs', 'Bills and payments', 'Shifts and cash']);
-    expect(pop(mm)!.querySelectorAll('.pop__r[role="checkbox"]').length).toBe(80); // ⚠️ 05 v1.0.49 QC-3: + card_machine_released; ⚠️ 05 v1.0.48 QB-13: + unsent_packed; QB-1: + stray_card_charge; ⚠️ 05 v1.0.47 R-Q4: + payment_not_received; ⚠️ 05 v1.0.46 DB-44: + shift_difference_explained; ⚠️ 05 v1.0.41 DB-4, DB-5: + payment_verified, card_settlement_recorded; DB-6: + service_charge; DB-12: + bill_items_returned; 05a row A-1: + device_profile_set; 04 v1.0.9: + the 4 takeaway pilot actions
+    expect(pop(mm)!.querySelectorAll('.pop__r[role="checkbox"]').length).toBe(79); // ⚠️ 05 v1.0.50 S2: + bill_taken_over; ⚠️ 05 v1.0.50 S1: − stray_card_charge, card_machine_released; ⚠️ 05 v1.0.49 QC-3: + card_machine_released; ⚠️ 05 v1.0.48 QB-13: + unsent_packed; QB-1: + stray_card_charge; ⚠️ 05 v1.0.47 R-Q4: + payment_not_received; ⚠️ 05 v1.0.46 DB-44: + shift_difference_explained; ⚠️ 05 v1.0.41 DB-4, DB-5: + payment_verified, card_settlement_recorded; DB-6: + service_charge; DB-12: + bill_items_returned; 05a row A-1: + device_profile_set; 04 v1.0.9: + the 4 takeaway pilot actions
     const box = (label: string) => [...pop(mm)!.querySelectorAll<HTMLElement>('.pop__r')].find((r) => r.textContent === label)!;
     for (const a of ['Void asked', 'Void answered', 'Item voided', 'Moved to ready stock']) mm.click(box(a));
     expect(box('Void asked').getAttribute('aria-checked')).toBe('true');

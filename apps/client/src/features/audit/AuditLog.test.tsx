@@ -256,7 +256,50 @@ describe('[04 §8; VU2a] audit log screen', () => {
     const mm = render(api);
     await flush();
     const rows = rowTexts(mm);
-    expect([rows[0]![2], rows[0]![3]]).toEqual(['Payment added', '#8']);
+    // ⚠️ 05 v1.0.50 QD-13 (R3-29): a token reads like the desk, "Token 8" (was '#8')
+    expect([rows[0]![2], rows[0]![3]]).toEqual(['Payment added', 'Token 8']);
     expect([rows[1]![2], rows[1]![3]]).toEqual(['Payment removed', 'T4 · QAS000011']);
+  });
+
+  it('[05 v1.0.50 QD-13, R3-29] QA\'s activity log: "regular_customer" reads Regular customer, "#6" reads Token 6, a payment row shows its method', async () => {
+    const row = (seq: number, action: string, reason: string | null, bill: string | null, extra: Record<string, unknown> = {}) => ({
+      ...ROWS[0]!,
+      seq,
+      action,
+      approver_staff_id: null,
+      approver_name: null,
+      subject_type: 'bill',
+      subject_id: `B-${seq}`,
+      order_id: null,
+      table_code: null,
+      table_id: null,
+      table_name: null,
+      reason,
+      outcome: null,
+      amount_minor: 50_000,
+      detail_json: '{}',
+      bill_identifier: bill,
+      device_name: 'Counter 1',
+      ...extra,
+    });
+    const { api } = fakeApi({
+      first: {
+        entries: [
+          row(43, 'discount_applied', 'regular_customer', 'T4'),
+          row(42, 'payment_added', null, '#6', { payment_mode_name: 'JazzCash' }),
+          row(40, 'payment_removed', 'wrong_amount', '#6', { payment_mode_name: 'Cash' }),
+        ],
+        next_cursor: null,
+      },
+    });
+    const mm = render(api);
+    await flush();
+    const text = mm.container.querySelector('.au__body')!.textContent!;
+    expect(text).not.toContain('regular_customer');
+    expect(text).not.toContain('#6');
+    expect(text).toContain('Regular customer');
+    expect(text).toContain('Wrong amount');
+    const rows = rowTexts(mm);
+    expect(rows[1]![3]).toBe('Token 6JazzCash');
   });
 });

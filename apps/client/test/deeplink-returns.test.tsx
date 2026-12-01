@@ -45,6 +45,7 @@ const media = { phone: false };
 let scrolled: Element[] = [];
 beforeEach(() => {
   hold.until = null;
+  window.sessionStorage.clear(); // 05 v1.0.50 R3-35: a phone keeps its sign-in per tab — each test is a fresh tab
   scrolled = [];
   media.phone = false;
   Element.prototype.scrollIntoView = function (this: Element) {

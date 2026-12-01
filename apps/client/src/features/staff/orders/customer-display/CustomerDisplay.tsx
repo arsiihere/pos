@@ -189,13 +189,16 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
           <>
             <div className="cd-label"><Bilingual label="cd.total" /></div>
             <Amount minor={message.total_minor} className="cd-big" />
+            {/* ⚠️ 05 v1.0.50 QD-13 (R3-33): "Ready by" only with a time (a dine-in bill from the desk has none) */}
+            {message.ready_by_ms !== null && (
             <div className="tk-readyby">
               <span className="tk-readyby__ic"><Ico name="clock" /></span>
               <div className="tk-readyby__t">
                 <small><Bilingual label="c.ready_by" /></small>
-                <bdi className="cd-time" dir="ltr">{message.ready_by_ms === null ? '—' : timeText(message.ready_by_ms, offset)}</bdi>
+                <bdi className="cd-time" dir="ltr">{timeText(message.ready_by_ms, offset)}</bdi>
               </div>
             </div>
+            )}
           </>
         )}
         {thanks === null && message.kind === 'paid' && (
@@ -209,7 +212,8 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
         )}
         {/* frame CustomerDisplay: the thanks line is Urdu only (the English "Thank you!" was extra) */}
         {/* ⚠️ 05a v1.0.11 CD-2, CD-3: the QR and Shukriya screens draw no header / footer (frames) */}
-        {thanks === null && message.kind !== 'pay_qr' && <footer className="cd-footer"><bdi lang="ur" dir="rtl">{ur['cd.thanks']}</bdi></footer>}
+        {/* ⚠️ 05 v1.0.50 QD-13 (R3-33): the line names the token slip — only on an order with a ready time (a takeaway) */}
+        {thanks === null && message.kind === 'cart' && message.ready_by_ms !== null && <footer className="cd-footer"><bdi lang="ur" dir="rtl">{ur['cd.thanks']}</bdi></footer>}
       </section>
     </main>
   );

@@ -1,0 +1,20 @@
+/* 05 v1.0.50 QD-1 – QD-13 (desk part) — the cash desk fixes of the hostile Chrome QA round 3
+   (docs/reviews/05-desk-qa3.md). Checked in a browser by apps/client/e2e/05-desk-qc2-layout.spec.ts (1456 / 1920 px,
+   en + ur). */
+
+/* R3-Q4 (MUST RUN 6): the dock has four tools (Open drawer · Petty cash · Cash to safe · My shift); each label wraps
+   under its icon so none is cut at the 440 px rail (1456 px) */
+.dk-dock { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dk-dock .tk-btn { flex-direction: column; justify-content: center; gap: 2px; min-height: 64px; padding: 4px 6px; white-space: normal; line-height: 1.15; text-align: center; }
+
+/* QD-6 (R3-Q1 (5)): a machine busy with another bill — its line under the name */
+.dk-machines button small[data-busy] { display: block; font-size: 14px; font-weight: 700; color: var(--warn-ink); }
+.dk-machines button { flex-direction: column; }
+
+/* F50 / R3-28 (regression of R2-29): at 1456 px the four bill actions (Split S · Discount · Check bill · More) are wider
+   than four equal grid tracks — "More" ran out of the row (en: past its end; ur: past its start). They now share the
+   row by their own widths and wrap to a second row when the bill column is too narrow; a label is never cut. The key
+   cap sits on its label's line (align-items center on one line, no wrap inside a button). */
+.dk-bill .dk-acts { display: flex; flex-wrap: wrap; }
+.dk-bill .dk-acts .tk-btn { flex: 1 1 auto; min-width: 0; padding: 0 10px; white-space: nowrap; align-items: center; }
+.dk-bill .dk-acts .tk-btn .tk-kbd { align-self: center; }

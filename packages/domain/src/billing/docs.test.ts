@@ -554,7 +554,8 @@ describe('X / Z report', () => {
 
   it('[05 §6.26 doc half] Z: title, date, currency, sales, tax by code / profile / class with rate, rounding on its own line', () => {
     const doc = buildReportDoc(report(), names, ctx());
-    expect(texts(doc)).toContain('Z REPORT #41');
+    expect(texts(doc)).toContain('DAY REPORT NO. 41'); // ⚠️ 05 v1.0.50 R3-Q5 (F45): was 'Z REPORT #41'
+    expect(texts(doc).join('\n')).not.toMatch(/\bZ\b/);
     expect(joined(doc)).toContain('2026-11-19');
     expect(joined(doc)).toContain('PKR');
     expect(lineWith(doc, 'Invoices')).toContain('2');
@@ -596,7 +597,7 @@ describe('X / Z report', () => {
       names,
       ctx(),
     );
-    expect(texts(doc)).toContain('X REPORT (DAY NOT CLOSED)');
+    expect(texts(doc)).toContain('TODAY SO FAR (DAY NOT CLOSED)'); // ⚠️ 05 v1.0.50 R3-Q5: was 'X REPORT (DAY NOT CLOSED)'
     const usman = texts(doc).indexOf('Usman - count skipped');
     expect(usman).toBeGreaterThan(-1);
     const nextShift = texts(doc).slice(usman + 1);

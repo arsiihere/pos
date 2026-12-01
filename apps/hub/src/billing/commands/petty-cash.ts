@@ -145,15 +145,27 @@ function capError(cap_minor: number, used_minor: number): DomainError {
 // B11 (⚠️ DG-6: the caller's own open shift; the device's drawer holder only to refuse cash at another's drawer); the device's own route printer for the
 // drawer kick (R-57 pattern, as OpenShift: no zone / floor / default fallback). 1 statement.
 // ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only (money-shift.ts); petty cash is cash.
+/**
+ * ⚠️ 05 v1.0.50 R3-Q2 (QD-4, R3-4): the caller's open shift's petty cash out taken WITHOUT a manager — out + advance
+ * entries of that shift that no `petty_cash` request approved (an approved entry carries its request's `entry_id` in
+ * the request's values). The limit compares this total + the new entry, so 5,000 + 5,000 with limit 5,000 asks.
+ */
+const SHIFT_OUT_UNAPPROVED = `(SELECT COALESCE(SUM(pc.amount_minor), 0) FROM petty_cash pc
+    WHERE pc.shift_id = (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AND pc.kind IN ('out', 'advance')
+      AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'petty_cash' AND json_extract(a.values_json, '$.entry_id') = pc.entry_id))`;
+
 const MONEY_SHIFT = `
 SELECT ${MONEY_SHIFT_COLUMNS},
   (SELECT r.printer_id FROM bill_routes r JOIN printers p ON p.printer_id = r.printer_id AND p.archived_at IS NULL
     WHERE r.scope = 'device' AND r.ref_id = @device_id) AS device_route_printer,
-  ${ADVANCE_USED} AS advance_used_minor`;
+  ${ADVANCE_USED} AS advance_used_minor,
+  ${SHIFT_OUT_UNAPPROVED} AS shift_out_unapproved_minor`;
 
 interface MoneyShiftRow extends MoneyShiftColumns {
   device_route_printer: string | null;
   advance_used_minor: number;
+  /** ⚠️ 05 v1.0.50 R3-Q2 (QD-4): SHIFT_OUT_UNAPPROVED */
+  shift_out_unapproved_minor: number;
 }
 
 // Settle: the advance and the caller's money shift in one read. 1 statement.
@@ -370,7 +382,8 @@ function recordPettyCash(
     p.kind === 'drop' ||
     ctx.permission === null ||
     ctx.permission.grant !== 'allowed' ||
-    p.amount_minor > limit;
+    // ⚠️ 05 v1.0.50 R3-Q2 (QD-4): the shift's unapproved cash out so far + this entry (an `in` never asks)
+    (p.kind === 'in' ? p.amount_minor > limit : r.shift_out_unapproved_minor + p.amount_minor > limit);
   if (needsRequest) {
     // §3.14, H3-5, R-48: values carry the entry without text; details in AlertDetailsBase keys (H2-6)
     const values: PettyCashValues = { ...entry };

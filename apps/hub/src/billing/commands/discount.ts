@@ -33,6 +33,7 @@ import { registerBillKindApply } from '../kinds/seam.js';
 import type { DiscountRequestDetails, DiscountValues } from '../kinds/values.js';
 import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, RETURNED_JSON, returnedUnitsOf, toTotals, type Totals } from '../queries/bill.js';
 import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { requireHoldFree } from '../hold.js';
 
 /**
  * ⚠️ 05 v1.0.46 DB-43 (01d v1.3.14 DN-7): the requester's approved discounts of the open business day, for the
@@ -190,7 +191,7 @@ function appliedDraft(ctx: CommandCtx, p: DiscountAppliedPayload): EventDraft {
 // ------------------------------------------------------------------------------------------------ ApplyDiscount
 
 function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]; result: unknown } {
-  const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
+  const { head, events, created, hold } = ensureBill(ctx, p.bill_ref); // 1
   const bill_id = requireOpen(head);
   if (!created) {
     const open = alerts.byDedupeKey(ctx.tx.db, 'discount', `discount:${bill_id}`); // 1
@@ -198,6 +199,8 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
   }
   const priced = priceOf(ctx, head, created, p); // 3
   requireScope(ctx, head);
+  // ⚠️ 05 v1.0.50 S2 (5): after every other rule, another device's live hold refuses it (0 statements)
+  requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
   const requester = ctx.actor.staffId as string; // requireScope refused a session with no staff
   const note = noteOf(ctx, p.note);
 

@@ -258,6 +258,12 @@ export const WsDeviceProfile = z.object({
 });
 export type WsDeviceProfile = z.infer<typeof WsDeviceProfile>;
 
+// ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's hold changed (StartPaying from a new holder, StopPaying,
+// the holder's sign-out). The hold is hub state, not events, so this frame is the bill frame those changes push; the
+// desk re-reads the bill and the open-bills list. Sent to staff sockets that hold take-payment; carries the bill id only.
+export const WsBillHold = z.object({ type: z.literal('bill_hold'), bill_id: Id });
+export type WsBillHold = z.infer<typeof WsBillHold>;
+
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('catch_up'),
@@ -294,6 +300,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsStationNotice,
   WsPrintedLines,
   WsDeviceProfile,
+  WsBillHold,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

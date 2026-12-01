@@ -246,6 +246,14 @@ export function createStaffApi(o: StaffApiOptions) {
       session = null;
     },
 
+    /**
+     * ⚠️ 05 v1.0.50 QD-13 (R3-35, lead ruling): a phone's kept session after a reload — used only until the hub's
+     * session read (the caller's next call) confirms it; a refusal there forgets it as any SESSION_* answer does.
+     */
+    restore(s: { token: string; staffId: string }): void {
+      session = { token: s.token, staffId: s.staffId };
+    },
+
     session: () => send<SessionInfo>('GET', '/queries/session'),
     /** §6.7: a page of the inbox (50), with the cursor of the next page. */
     async inbox(cursor: string | null): Promise<HubResult<{ alerts: InboxPage['data']['alerts']; next_cursor: string | null }>> {

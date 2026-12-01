@@ -12,5 +12,6 @@ export const MANY_REOPENS = 3;
 export const TENDER_FLAG_MULTIPLE = 10;
 
 /** The acts an `after_print` row names in its `detail`. */
-export const AFTER_PRINT_ACTS = ['discount', 'void', 'reopen', 'payment_removed', 'service_charge_off'] as const;
+// ⚠️ 05 v1.0.50 S7: 'service_charge_off' removed (the service charge's after-print special case is gone)
+export const AFTER_PRINT_ACTS = ['discount', 'void', 'reopen', 'payment_removed'] as const;
 export type AfterPrintAct = (typeof AFTER_PRINT_ACTS)[number];
