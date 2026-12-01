@@ -386,3 +386,14 @@ Removed keys (features removed): `billing.desk.unsent`, `billing.desk.unsent_bad
 | `billing.desk.rm.note` | Your own payment on this open bill is removed at once. Anyone else's needs a manager. | اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔ |
 
 Removed with S3 / S4 (05-DESK hand-off keys in `strings.gen.ts`): `rm.undo`, `rm.undo_note`, `pay.round_change`, `pay.round_use`.
+
+## 05 v1.0.51 QE-1 — the cashier desk's alert strip
+
+| Key | English | Urdu (draft) |
+|---|---|---|
+| `alerts.strip.n` | {n} requests | {n} درخواستیں |
+| `alerts.strip.one` | 1 request | 1 درخواست |
+| `alerts.strip.none` | No new requests | کوئی نئی درخواست نہیں |
+| `alerts.strip.n_title` | {n} requests | {n} درخواستیں |
+| `alerts.strip.one_title` | 1 request | 1 درخواست |
+| `alerts.strip.close` | Close | بند کریں |

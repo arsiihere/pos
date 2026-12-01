@@ -101,14 +101,15 @@ export function Banners({
   nowMs: number;
   /** F01: lock text only (an always-on screen, or nobody signed in) */
   lockOnly: boolean;
-  variant?: 'side' | 'wide' | 'phone';
+  /** ⚠️ 05 v1.0.51 QE-1: `sheet` = every card, in the cashier desk's strip sheet (no limit, no "more" bar, no float) */
+  variant?: 'side' | 'wide' | 'phone' | 'sheet';
   /** 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.5 R8): the device profile's screens; `takeaway` / `parking` = a counter */
   counterScreens?: readonly string[];
   onOpen: (row: AlertRow) => void;
   onOpenInbox: () => void;
 }) {
   const stackRef = useRef<HTMLDivElement | null>(null);
-  useMenuRoom(stackRef, variant !== 'phone' && !lockOnly, banners.length);
+  useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, banners.length);
   useSyncExternalStore(pendingHandovers.subscribe, pendingHandovers.version);
   useSyncExternalStore(forceMoveNotice.subscribe, forceMoveNotice.get);
   const shell = useContext(ShellContext);
@@ -130,17 +131,18 @@ export function Banners({
   // ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): one Running late banner at a time (the first in the store's
   // order, the newest); the others wait in the Inbox and count into "{n} more new"
   const firstSlip = shown.find((b) => b.kind === SLIP_KIND);
-  const listed = shown.filter((b) => b.kind !== SLIP_KIND || b === firstSlip);
+  const listed = variant === 'sheet' ? shown : shown.filter((b) => b.kind !== SLIP_KIND || b === firstSlip);
   const slipsHidden = shown.length - listed.length;
   const cards = staffShell && !lockOnly ? handoverCards() : [];
   if (listed.length === 0 && cards.length === 0) return null;
   // 01d §8.1 B01 (DQ3): the store's order is the banner order (newest on top; a reminder or escalation moves a row
   // back up) and is kept exactly. A handover card (newest first) takes a free slot, or the slot of an older
   // non-urgent row; never a slot an urgent row holds. It sits above the shown rows older than it.
-  const base = listed.slice(0, MAX_BANNERS);
+  const max = variant === 'sheet' ? Number.POSITIVE_INFINITY : MAX_BANNERS;
+  const base = listed.slice(0, max);
   const taken = new Set<string>();
   const won: typeof cards = [];
-  let free = MAX_BANNERS - base.length;
+  let free = max - base.length;
   for (const c of [...cards].reverse().sort((a, b) => b.at - a.at)) {
     if (free > 0) {
       free -= 1;
