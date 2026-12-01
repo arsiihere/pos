@@ -7,6 +7,7 @@
 #   qa-local/qa.sh reset              = fresh
 #   qa-local/qa.sh stop               stop hub, cloud, forwarder, slip printer
 #   qa-local/qa.sh status | sheet | logs | smoke | prompt   (smoke: PINs, devices, desk lists, a reprint slip; prompt: writes + prints CHROME-QA-PROMPT.md)
+#   qa-local/qa.sh hub-stop | hub-start   stop / start ONLY the hub, data kept (QA ATTACK 22: hub down mid-payment)
 #   qa-local/qa.sh drawer-limit low | high | <Rs>   (low = Rs 20,000, as the lowlimit scenario; high = 100,000)
 #
 # Ports: cloud 4300, hub 3300, devices 3301-3306, control 3399, printers 9301 / 9302. Postgres: the pos-pg-test container
@@ -185,6 +186,9 @@ case "${1:-}" in
   stop) stop_all; echo "stopped (Postgres keeps running)" ;;
   status) cmd_status ;;
   sheet) tsx_ "$QA/src/sheet.ts" ;;
+  hub-stop) stop_one hub; echo "hub stopped (cloud, forwarder, printers keep running; data kept)" ;;
+  hub-start) start_hub ready; echo "hub started: ready (same data)" ;;
+  dump-slips) "$QA/dump-slips.sh" ;;
   smoke) tsx_ "$QA/src/smoke.ts" ;;
   prompt) tsx_ "$QA/src/prompt.ts" >/dev/null && cat "$QA/CHROME-QA-PROMPT.md" ;;
   logs) tail -n 40 "$LOGS"/*.log ;;

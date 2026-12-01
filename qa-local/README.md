@@ -20,8 +20,10 @@ request, each sent by the person who would do it, signed in with their PIN on th
 | `qa-local/qa.sh reset` | Same as `fresh`. |
 | `qa-local/qa.sh stop` | Stops the cloud, hub, forwarder and printers. Postgres keeps running. |
 | `qa-local/qa.sh status` · `sheet` · `logs` | What's running · this sheet with live values (bill numbers and Rs amounts) · the last log lines. `sheet localhost` prints it on localhost URLs. |
-| `qa-local/qa.sh smoke` | After `rush`: every PIN signs in on its own device, listed devices refuse others, To pay / Paid today / To verify (3) are filled, no running-late alert on a paid bill, a reprint lands as a slip file. |
-| `qa-local/qa.sh prompt` | Writes and prints `qa-local/CHROME-QA-PROMPT.md`: the paste-ready Claude in Chrome QA prompt with this sheet on localhost URLs. |
+| `qa-local/qa.sh smoke` | After `rush`: every PIN signs in on its own device, listed devices refuse others, To pay / Paid today / To verify (3) are filled, no unsent kitchen lines on bill-asked tables, no running-late alert on a paid bill, a reprint lands as a slip file, `dump-slips.sh` works. |
+| `qa-local/dump-slips.sh` (or `qa.sh dump-slips`) | Writes every slip, oldest first, each under a `===== <file>` header, into `qa-local/slips-all.txt` and prints its path (paste that file to the QA agent). |
+| `qa-local/qa.sh hub-stop` · `hub-start` | Stops / starts **only the hub**, data kept (the "stop the hub mid-payment" attack). |
+| `qa-local/qa.sh prompt` | Writes and prints `qa-local/CHROME-QA-PROMPT.md`: the paste-ready Claude in Chrome QA prompt (round 3: the re-test lists from `ROUND1-FINDINGS.md` and `ROUND2-FINDINGS.md`) with this sheet on localhost URLs. |
 | `qa-local/qa.sh drawer-limit 20000` | The second drawer-limit preset, so the cash-drop prompt is easy to hit. `drawer-limit 100000` puts it back. The hub picks it up within about a minute. |
 
 Every scenario resets first, and the reset keeps device pairings: an open device tab just reconnects. A scenario
@@ -37,8 +39,8 @@ pre-paired token in that origin, then opens the app. After that, the plain `/sta
 | Counter 1 kiosk | `http://<LAN_IP>:3301/qa/device` | shared (everyone); the scenarios' drawer (Sana) |
 | Customer display | `http://<LAN_IP>:3301/staff/#/customer-display` | a **second window on the Counter 1 origin** (it follows Counter 1) |
 | Counter 2 kiosk | `http://<LAN_IP>:3302/qa/device` | listed: Nadia (her manager answers), Ali, Zain, Arsalan |
-| Tablet 1 | `http://<LAN_IP>:3303/qa/device` | waiters Bilal, Owais (shared) |
-| Tablet 2 | `http://<LAN_IP>:3304/qa/device` | waiters Bilal, Owais (shared) |
+| Tablet 1 | `http://<LAN_IP>:3303/qa/device` | listed: waiters Bilal, Owais only |
+| Tablet 2 | `http://<LAN_IP>:3304/qa/device` | listed: waiters Bilal, Owais only |
 | Imran's phone (approver) | `http://<LAN_IP>:3305/qa/device` | listed: Imran. Open it on a real phone on the same Wi-Fi |
 | Kitchen screen | `http://<LAN_IP>:3306/qa/device` | KDS of the Karahi station |
 | Owner app | `http://<LAN_IP>:4300/owner/` | `owner@qa-desi.test` / `qa-desi-demo-1` |
