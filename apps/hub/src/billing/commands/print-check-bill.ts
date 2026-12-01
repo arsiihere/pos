@@ -3,6 +3,7 @@
 // the live bill through the same pure `computeBill` as the bill view (#1), at the default class (cash), laid out by
 // 4a / 4b's `buildCheckBillDoc` and queued with 03c's `printDocument` (R8: a printer outage never blocks the caller).
 // ⚠️ R-30 (row T-4, §6.4a): a dine-in print on a seating that is not CLOSED also appends 02a `TableMarksChanged`.
+import { customerLabel } from '../print/ready-times.js';
 import {
   billCodeOf,
   buildCheckBillDoc,
@@ -223,7 +224,7 @@ export function checkBillIdentifier(head: BillHead, config: BranchConfig, orders
   const root = orders[0];
   if (root !== undefined && root.order_type === 'parking') return kitchenBarText({ kind: 'parking', car_number: root.car_number ?? '', car_type: 'sedan' });
   if (root === undefined) return identifierOf(head, config, orders, today);
-  return kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date });
+  return customerLabel(kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date })); // ⚠️ 05 v1.0.54 QA5-18 guard
 }
 
 /** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6, DB-2 (4): the totals by method on the check bill, from the hub's totals_by_mode. */

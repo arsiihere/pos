@@ -719,6 +719,17 @@ describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, 
     for (const doc of docs) for (const line of texts(doc)) expect(BANNED.test(line), line).toBe(false);
   });
 
+  it('[R5-18 GLOBAL GUARD] no token written "#7" on a customer slip or the day report (DUPLICATE #n is the reprint counter)', () => {
+    const credit = { ...sale(), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000001', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000014' };
+    const docs = [
+      buildReportDoc(day({ kind: 'x', z_no: null, open_bills: [{ identifier: '#7', open_minutes: 5, flagged: false }], carried_over: [{ label: '#12', carried_in: true }] }), names, ctx()),
+      buildReceiptDoc(receiptInput({ type_label: 'TAKEAWAY TOKEN 57' }), ctx()),
+      buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx()),
+    ];
+    for (const doc of docs) for (const line of texts(doc)) expect(line.replace(/DUPLICATE #\d+/, ''), line).not.toMatch(/#\d/);
+    expect(joined(docs[0]!)).toContain('Token 7 open');
+  });
+
   it('[R5-17] whole rupees on the day report: no ".00", rounding Rs 1.48 prints 1', () => {
     const doc = buildReportDoc(day(), names, ctx());
     expect(joined(doc)).not.toMatch(/\d\.\d\d\b/);
