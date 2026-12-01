@@ -286,7 +286,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         verify = v.ok ? { count: v.data.data.payments.length, amount_minor: v.data.data.payments.reduce((a, p) => a + p.amount_minor, 0) } : { count: 0, amount_minor: 0 };
       }
       const check: DayCheck = {
-        voids: { count: 0, rows: [] },
+        // ⚠️ 05 v1.0.54 QA5-9 (R5-9): the hub's waiting voids (X `waiting`), red before Close is tried
+        voids: ((w) => ({ count: w.length, rows: w.map((v) => ({ identifier: v.identifier ?? v.table_code ?? '—', item: v.item ?? '', requester_name: v.requester_name ?? '—' })) }))((x.data.waiting ?? []).filter((v) => v.kind === 'void_approval')),
         // ⚠️ 05 v1.0.47 QA-3 (F39): every open shift blocks with its person (never "All counted" while one is open)
         // the hub's own list (X `open_shifts`, with ids and drawers); an older X: its shifts not counted and not skipped
         shifts:

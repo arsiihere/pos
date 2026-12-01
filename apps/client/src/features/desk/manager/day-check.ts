@@ -49,3 +49,5 @@ export function checkRows(c: DayCheck): CheckRow[] {
 }
 
 export const blockers = (c: DayCheck) => checkRows(c).filter((r) => r.state === 'bad').length;
+/** ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row (QA: "2 to fix" with 3 red) */
+export const toFix = blockers;

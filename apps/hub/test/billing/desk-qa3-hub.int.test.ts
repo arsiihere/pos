@@ -136,6 +136,30 @@ describe('[05 v1.0.50 QD-12, F17, R2-13] the trail names the REQUESTING device f
   });
 });
 
+// ⚠️ 05 v1.0.54 QA5-9 (R5-9): QA's day close said "Void requests ✓ None waiting" while the T12 void waited — the X
+// view the check reads now lists every waiting void and money request, before Close is tried.
+describe('[05 v1.0.54 QA5-9 R5-9] the day-close check sees the waiting T12 void', () => {
+  it('a void waiting on T12 → x-report `waiting` lists it (kind void_approval, its table / item); answered → gone', async () => {
+    await start();
+    seatNo += 1;
+    const seating_id = `SEAT_QA5_V${seatNo}`;
+    openSeating(hub, { table_id: VX.tables.T12, seating_id });
+    const line = `KQ5_V${seatNo}`;
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: line, item_id: FX.piece, quantity: 4 }] });
+    toStage(hub, order_id, [line], 'cooking');
+    ok(await post(hub, c1, 'void-items', 'VoidItems', { order_id, reason_code: 'customer_changed_mind', lines: [{ order_item_id: line, units: 1, disposition: 'wastage' }] }));
+    const xr = async () => {
+      const res = await hub.app.inject({ method: 'GET', url: '/queries/x-report', headers: { authorization: `Bearer ${mgrPhone.token}`, 'x-session-token': mgrPhone.sessionToken } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as { data: { waiting: Array<{ alert_id: string; kind: string }> } }).data;
+    };
+    const waiting = (await xr()).waiting.filter((w) => w.kind === 'void_approval');
+    expect(waiting).toHaveLength(1);
+    ok(await answer(hub, mgrPhone, waiting[0]!.alert_id, 'approve'));
+    expect((await xr()).waiting.filter((w) => w.kind === 'void_approval')).toEqual([]);
+  });
+});
+
 // ================================================================================================= QD-4 / R3-Q2
 
 describe('[05 v1.0.50 QD-4, R3-4] the petty limit counts the shift total of cash out without approval', () => {

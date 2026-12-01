@@ -272,6 +272,24 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
 
 
 
+  // ⚠️ 05 v1.0.54 QA5-9 (R5-9): "Void requests ✓ None waiting" while the T12 void waited — the X's `waiting` list
+  it('[05 v1.0.54 QA5-9 R5-9] the X\'s waiting T12 void is a red row before Close is tried; "N to fix" counts every red row', async () => {
+    const x = X({ unverified: { count: 0, amount_minor: 0, entries: [] } });
+    const withWaiting: XReportView = {
+      ...x,
+      waiting: [
+        { alert_id: 'AL-V1', kind: 'void_approval', identifier: 'T12', item: 'Chicken Karahi', requester_name: 'Sana', table_code: 'T12' },
+        { alert_id: 'AL-D1', kind: 'discount', identifier: 'Family 2', item: null, requester_name: 'Ali', table_code: null },
+      ],
+    };
+    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': withWaiting })).t, modes }).dayCheck();
+    expect(r.ok && r.data.voids).toEqual({ count: 1, rows: [{ identifier: 'T12', item: 'Chicken Karahi', requester_name: 'Sana' }] });
+    const { checkRows, toFix } = await import('../manager/day-check');
+    const rows = checkRows(r.ok ? r.data : (undefined as never));
+    expect(rows.find((x) => x.id === 'voids')!.state).toBe('bad');
+    expect(toFix(r.ok ? r.data : (undefined as never))).toBe(rows.filter((x) => x.state === 'bad').length);
+  });
+
   it('[05 v1.0.47 QA-13, F42] every invoice not_required (none sent / waiting / refused): fiscal_not_needed', async () => {
     const fiscal = { pending: 0, acked: 0, rejected: 0, not_required: 12 };
     const { t } = transport(reads({ '/queries/x-report': X({ fiscal, unverified: { count: 0, amount_minor: 0, entries: [] } }) }));

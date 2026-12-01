@@ -206,6 +206,23 @@ const OPEN_SHIFTS = `SELECT s.shift_id, n.display_name AS staff_name, s.opened_a
   WHERE s.state = 'open'
   ORDER BY s.opened_at, s.shift_id`;
 
+// ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (the day close shows them before Close is tried —
+// "Void requests ✓ None waiting" while the T12 void waited). 1 statement, oldest first.
+const WAITING = `SELECT alert_id, kind, json_extract(details_json, '$.identifier') AS identifier, json_extract(details_json, '$.item') AS item,
+       json_extract(display_json, '$.requester_name') AS requester_name, json_extract(display_json, '$.table_code') AS table_code
+  FROM alerts WHERE state = 'open' AND kind IN ('void_approval', 'discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'remove_payment', 'return_items')
+  ORDER BY raised_at, raised_seq`;
+
+/** ⚠️ 05 v1.0.54 QA5-9: one waiting request on the day-close page. */
+export interface XWaitingRequest {
+  alert_id: string;
+  kind: string;
+  identifier: string | null;
+  item: string | null;
+  requester_name: string | null;
+  table_code: string | null;
+}
+
 // Z list (1): newest first by number, the stored report and the names of its staff ids (json_tree over the report).
 const STAFF_KEYS = `('staff_id', 'requester_staff_id', 'approver_staff_id', 'taken_by_staff_id', 'advance_staff_id')`;
 // 05 v1.0.32 §6.26 (R-93, G-96): each Z's `print`, in the same statement — the Z's latest `bill_print_jobs` row
@@ -497,6 +514,8 @@ export interface XOpenShift {
 /** ⚠️ 05 v1.0.47 QA-3: the X view; `open_shifts` is what the day-close check counts (any open shift blocks). */
 export interface XReportLiveView extends XReportView {
   open_shifts: XOpenShift[];
+  /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void (`kind: 'void_approval'`, blocks the close) and money request */
+  waiting: XWaitingRequest[];
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -538,7 +557,8 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const report: ReportDocInput = { ...buildReport(input, warn === undefined ? undefined : { warn }), ...desk };
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })) };
+  const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting };
 }
 
 export const XReportQuery = z.object({}).strict();

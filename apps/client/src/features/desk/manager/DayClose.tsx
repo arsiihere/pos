@@ -314,7 +314,8 @@ export function DayClose(p: DayCloseProps) {
         ) : (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" aria-disabled="true">
             <Ico n="lock" />
-            <DtText k="close.btn_off" v={{ n: <Num>{bad}</Num> }} />
+            {/* ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row */}
+            <DtText k="close.btn_off" v={{ n: <Num>{rows.filter((r) => r.state === 'bad').length}</Num> }} />
           </button>
         ))}
     </>
