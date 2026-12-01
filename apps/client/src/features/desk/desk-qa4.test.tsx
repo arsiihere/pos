@@ -387,3 +387,19 @@ describe('[05 v1.0.52 F23] the service-charge request names its bill', () => {
     expect(txt('[data-mine]')).toMatch(/T7 · Remove service charge|Table 7 · Remove service charge/);
   });
 });
+
+describe('[05 v1.0.52 QA4-26 R4-26] a duplicate-reference error goes with its wallet', () => {
+  it('QA: Easypaisa refused as a duplicate → switch to JazzCash → the red line is gone', async () => {
+    const fx = await desk();
+    await open('T7');
+    await press('-');
+    fx.addPayment = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'PAYMENT_REFERENCE_DUPLICATE', details: { mode_id: 'easypaisa', identifier: 'T9' } } });
+    for (const k of 'TX10007') await press(k);
+    await press('Enter');
+    await flush(8);
+    expect(txt('.dk-pay')).toContain('nothing was taken');
+    m.click(btn('JazzCash', '.dk-pay'));
+    await flush(6);
+    expect(txt('.dk-pay')).not.toContain('nothing was taken');
+  });
+});

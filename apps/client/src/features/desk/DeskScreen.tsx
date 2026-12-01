@@ -117,6 +117,20 @@ export function paidByText(e: HubError, utcOffsetMs: number, closedBy?: BillClos
   return paidElsewhere(e.details, utcOffsetMs) ?? (closedBy ? paidElsewhere(closedBy, utcOffsetMs) : null);
 }
 
+/** ⚠️ 05 v1.0.52 QA4-26 (R4-26): the customer display's lines — the same item at the same price is ONE row ("2× Naan"),
+ *  never one row per round / split part; free items and empty lines are left out */
+export function displayLines(lines: DeskBill['lines']): Array<{ name: string; qty: number; line_minor: number }> {
+  const out = new Map<string, { name: string; qty: number; line_minor: number }>();
+  for (const l of lines) {
+    if (l.tags.includes('comp') || l.units <= 0) continue;
+    const key = `${l.name}\u0000${Math.round(l.base_minor / l.units)}`;
+    const x = out.get(key);
+    if (x === undefined) out.set(key, { name: l.name, qty: l.units, line_minor: l.base_minor });
+    else out.set(key, { name: l.name, qty: x.qty + l.units, line_minor: x.line_minor + l.base_minor });
+  }
+  return [...out.values()];
+}
+
 /** ⚠️ 05 v1.0.50 S2 (2): a hold with no heartbeat for 60 s is gone (the hub reads it so; the desk unfreezes with it) */
 const HOLD_TTL_MS = 60_000;
 /** ⚠️ 05 v1.0.52 QA4-24 (R4-24): a holder whose last heartbeat (every 20 s) is older than 30 s is offline */
@@ -586,7 +600,7 @@ export function DeskScreen(p: DeskScreenProps) {
       if (amt !== null)
         data.showPayAmount?.({
           bill_ref: refNow(bill),
-          lines: bill.lines.filter((l) => !l.tags.includes('comp') && l.units > 0).map((l) => ({ name: l.name, qty: l.units, line_minor: l.base_minor })),
+          lines: displayLines(bill.lines),
           total_minor: amt,
         });
     }
@@ -1740,6 +1754,9 @@ export function DeskScreen(p: DeskScreenProps) {
         onMethod={pickMethod}
         onWallet={(id) => {
           setWallet(id);
+          // ⚠️ 05 v1.0.52 QA4-26 (R4-26): a refusal about the last wallet (a duplicate reference) goes with it
+          setErr(null);
+          setBlockPaid(false);
           const wm = wallets.find((x) => x.mode_id === id);
           if (wm && bill) data.showPayQr({ bill_ref: refNow(bill), mode_id: id, amount_minor: dueAt(bill, wm) ?? 0 });
         }}
