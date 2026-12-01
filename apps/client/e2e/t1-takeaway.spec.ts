@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { escapeRe, menuTile, plain, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
-import { apiSession, capture, hubPlan, planEta, queueEntry, runId, closeAll, cookLine, deviceFor, hubFire, hubNow, printMark, LANGS, passCard, passTablet, printedJob, screen, t1Key, t1Run, t1RunsHere, tr } from './t1-support';
+import { apiSession, capture, hubPlan, planEta, queueEntry, runId, closeAll, cookLine, deviceFor, hubFire, hubNow, printMark, LANGS, passCard, passTablet, printedJob, screen, t1Key, t1Run, t1RunsHere, tokenName, tr } from './t1-support';
 import { t1Station } from './t1-fixture';
 
 // L-E2E-T1 group A — the owner's dry-run checklist ("Takeaway Tier 1 — Restaurant Dry Run Checklist"), the takeaway
@@ -134,7 +134,7 @@ for (const lang of LANGS) {
       await expect(button).toBeEnabled();
       await button.click();
       const undo = pass.page.locator('.pass-undo');
-      await expect(undo).toContainText(`#${token}`);
+      await expect(undo).toContainText(tokenName(lang, token));
       await undo.getByRole('button').click();
       await expect(undo).toHaveCount(0);
       await expect(card).toBeVisible();
