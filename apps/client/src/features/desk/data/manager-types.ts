@@ -1,4 +1,3 @@
-import type { BillRef } from '../../billing/contracts';
 import type { HubResult } from '../../../api/hub-admin';
 import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
@@ -37,12 +36,15 @@ export interface ShiftData {
 /** a money row of a payment mode on Today so far */
 export interface ByMode {
   mode_name: string;
-  /** 'card' = a card-kind mode (the Card KPI) */
-  kind: 'cash' | 'card' | 'other';
+  /** 'card' = a card-kind mode (the Card KPI); ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): 'wallet' = a static-QR mode, its own line,
+   *  never in "Card" */
+  kind: 'cash' | 'card' | 'wallet' | 'other';
   net_minor: number;
   change_minor: number;
   /** null = the hub does not give a count (X report) */
   count: number | null;
+  /** ⚠️ 05 v1.0.50 QD-4: a wallet's payments not verified yet (the X's `unverified` of this mode); absent = none */
+  to_verify?: { count: number; amount_minor: number };
 }
 
 /** §6.26 X (+ DG-12: every open bill from §6.2) as Today so far / Manager home read it */
@@ -61,6 +63,8 @@ export interface TodayView {
   free: { count: number | null; value_minor: number };
   voids: { count: number; value_minor: number };
   reopens: { count: number; value_minor: number };
+  /** ⚠️ 05 v1.0.50 S5: the X's `not_received` line (wallet money marked Not received; the bills stay paid) */
+  not_received: { count: number; value_minor: number };
   petty: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
   advances: { value_minor: number };
@@ -87,8 +91,8 @@ export interface ClosedDayRow {
 
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
-/** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): `stray_card` — a card charged on a bill already paid (`stray_card_charge`), its own kind */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'stray_card' | 'card_release'; // ⚠️ 05 v1.0.49 QC-3: + card_release (card_machine_released)
+/** ⚠️ 05 v1.0.50 S1: `stray_card` (05 v1.0.48 QB-1) and `card_release` (05 v1.0.49 QC-3) removed with the card machines */
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over'; // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
 export interface TrailRow {
   id: string;
   at: number;
@@ -104,6 +108,8 @@ export interface TrailRow {
   approved: { name: string; device: string | null } | null;
   /** ⚠️ 05 v1.0.48 QB-10 (R2-13): a service-charge row — true "Service charge on", false "Service charge off" (absent: not one) */
   on?: boolean;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance row's recipient by name (null: not known) */
+  to?: string | null;
 }
 
 /** G-5: every day-close guard at once (read-only) */
@@ -121,7 +127,7 @@ export interface DayCheck {
    * which cannot tell a carried bill and name at most the root order: shown as a warning, the hub decides at Close.
    */
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
-  /** DB-5 / DB-28: one row per active card machine (a blocker until typed) */
+  /** ⚠️ 05 v1.0.50 S1 (DB-28): one row per card METHOD (a blocker until typed, while the branch's card check is on) */
   card: CardSettlementRow[];
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
   verify: { count: number; amount_minor: number };
@@ -144,25 +150,16 @@ export interface ManagerRequest {
   amount_minor: number | null;
 }
 
-/** ⚠️ 05 v1.0.49 QC-3: one active card machine; `held` = the bill on it (the open-bills row's card_on_machine) */
-export interface MachineRow {
-  machine_id: string;
-  name: string;
-  held: { bill_ref: BillRef; identifier: string; device_name: string | null; by_staff_name: string | null; since: number } | null;
-}
+
 
 export interface ManagerData {
-  /** ⚠️ 05 v1.0.49 QC-3: Card machines (payment-modes `card_machines` + the open-bills locks); absent = not offered */
-  cardMachines?(): Promise<HubResult<MachineRow[]>>;
-  /** ⚠️ 05 v1.0.49 QC-3: the hub's existing release (CancelCardPayment from the manager's device, close-shift-for-others) */
-  releaseCardMachine?(bill_ref: BillRef): Promise<HubResult<unknown>>;
   today(): Promise<HubResult<TodayView>>;
   printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
   closedDays(cursor: string | null): Promise<HubResult<{ rows: ClosedDayRow[]; next_cursor: string | null }>>;
   printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
   /** DB-4 */
   toVerify(state: 'unverified' | 'all'): Promise<HubResult<ToVerifyRow[]>>;
-  /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, QA-25): Not received = `not_received` with its reason (+ note); the hub reopens the bill */
+  /** ⚠️ 05 v1.0.47 QA-25; ⚠️ 05 v1.0.50 S5: Not received = `not_received` with its reason (+ note); the hub marks the payment (a shortage on its shift), never reopens the bill */
   verifyPayment(p: { payment_id: string; outcome: 'verified' } | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }): Promise<HubResult<{ changed: boolean }>>;
   /** G-4 */
   moneyTrail(): Promise<HubResult<TrailRow[]>>;
@@ -170,8 +167,8 @@ export interface ManagerData {
   moneyFlags(): Promise<HubResult<MoneyFlagRow[]>>;
   /** G-5 */
   dayCheck(): Promise<HubResult<DayCheck>>;
-  /** DB-5 / DB-28 (a non-zero difference needs `note`: 400 VALIDATION_FAILED { field: 'note' }) */
-  recordCardSettlement(p: { machine_id: string; machine_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
+  /** ⚠️ 05 v1.0.50 S1 / DB-28: per card method (a non-zero difference needs `note`: 400 VALIDATION_FAILED { field: 'note' }) */
+  recordCardSettlement(p: { mode_id: string; typed_total_minor: number; note?: string }): Promise<HubResult<RecordCardSettlementResult>>;
   carryOver(p: { order_ids: string[]; reason_code: string; note?: string }): Promise<HubResult<{ order_ids: string[] }>>;
   /** 01a §6.18b; 409 DAY_CLOSE_BLOCKED = a guard the check did not show (the hub's guard order) */
   closeDay(): Promise<HubResult<CloseBusinessDayResult>>;

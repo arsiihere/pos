@@ -1,6 +1,6 @@
 import type { ReportDocInput } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
-import { BILL_REOPEN_REASONS, currencyExponent } from '@pos/domain';
+import { BILL_REOPEN_REASONS_READ, currencyExponent } from '@pos/domain';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -316,8 +316,8 @@ function useDiscountLabels(code: string): Map<string, string> {
   }, [json, code]);
 }
 
-// ⚠️ 05 v1.0.41 DB-28: + payment_not_received (data only: the reopen reasons are BILL_REOPEN_REASONS)
-const CREDIT_REASONS = new Set<string>(BILL_REOPEN_REASONS);
+// ⚠️ 05 v1.0.41 DB-28: + payment_not_received; ⚠️ 05 v1.0.50 S5: retired, still read on an old day (R29)
+const CREDIT_REASONS = new Set<string>(BILL_REOPEN_REASONS_READ);
 // ⚠️ 05 v1.0.41 DB-31, DB-12: a return's partial credit counts under its return reason (RETURN_REASONS)
 const RETURN_REASON_SET = new Set<string>(RETURN_REASON_CODES);
 /** A credit's reason as staff read it: a reopen reason, else a return reason, else the hub's code as is. */
@@ -566,6 +566,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               />
             ))}
             <Row k={t('billing.report.reopens')} v={`${r.reopens.count} · ${amt(r.reopens.value_minor)}`} />
+            {/* ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (a shortage on its shift) */}
+            {r.not_received !== undefined && r.not_received.count > 0 && <Row k={t('desk.s5.wallet_not_received')} v={`${r.not_received.count} · ${amt(r.not_received.amount_minor)}`} />}
             {r.reopens.entries.map((x, i) => (
               <Row
                 key={`r${i}`}

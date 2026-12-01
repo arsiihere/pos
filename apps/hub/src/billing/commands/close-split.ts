@@ -83,8 +83,9 @@ import {
   computePayment,
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { billingAt, BillRef, ensureBill, requireCardFree, type BillHead } from './ensure-bill.js';
-import { UnsentChoice, unsentStep } from '../unsent.js';
+import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { requireHoldFree, takeHold } from '../hold.js';
+import { firePaidStep, unsentApplies } from '../unsent.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 
@@ -101,8 +102,6 @@ export const CloseSplitPayload = z
       })
       .strict()
       .optional(),
-    // ⚠️ 05 v1.0.48 QB-13 (R2-34): the cashier's choice for a dine-in / parking split's unsent food (unsent.ts)
-    unsent: UnsentChoice.optional(),
   })
   .strict();
 export type CloseSplitPayload = z.infer<typeof CloseSplitPayload>;
@@ -238,7 +237,7 @@ function closeSplitCommand(log: Log) {
       const staff_id = ctx.actor.staffId;
       if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
       const db = ctx.tx.db;
-      const { head, events: opening, created, card } = ensureBill(ctx, p.bill_ref); // 1
+      const { head, events: opening, created, hold } = ensureBill(ctx, p.bill_ref); // 1
       // rule 1: the bill open / partly paid, the split open
       // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
       if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
@@ -250,8 +249,6 @@ function closeSplitCommand(log: Log) {
       const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
       const split = splits.find((s) => s.split_no === p.split_no);
       if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
-      // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the bill's card on another device's machine refuses the close (0 statements)
-      requireCardFree(ctx, card);
 
       const { billing, rules: atDay } = billingAt(config, head.business_date);
       const rule = ruleInForce(billing, head.business_date);
@@ -283,6 +280,7 @@ function closeSplitCommand(log: Log) {
         const due = r.splits.find((s) => s.balance_minor !== 0);
         if (due !== undefined) throw new DomainError('BILL_BALANCE_DUE', { split_no: due.split_no, balance_minor: due.balance_minor });
         billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: [] }, ['take-payment']); // C8: scope last
+        requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold); // ⚠️ 05 v1.0.50 S2 (5): after the scope
         const cancelled = db.prepare(CANCELLED_ORDERS_OF_BILL).pluck().all({ bill_id, seating_id: head.seating_id, bill_key: head.bill_key }) as string[]; // 4
         ctx.tx.append(emptyCloseDrafts(ctx, { bill_id, seating: head.seating, order_ids: cancelled }));
         const result: EmptyCloseResult = { bill_state: 'closed', empty: true };
@@ -313,10 +311,9 @@ function closeSplitCommand(log: Log) {
         for (const list of voids.values()) for (const v of list) ids.push(v.order_item_id, ...v.touched_ids);
         throw blocked('void_pending', ids);
       }
-      // ⚠️ 05 v1.0.48 QB-13 (R2-34): 2b — a dine-in / parking split's food not yet sent to the kitchen needs the
-      // cashier's choice (`unsent`: send_now fires it now, pack keeps its planned firing), else 409 unsent_items
-      // (unsent.ts; engine in memory, + 1 statement only on that path)
-      const unsentDrafts = unsentStep(ctx, { order_type: head.order_type, bill_id, created, ids: mine.lines.filter((l) => l.units > 0).map((l) => l.order_item_id), nameOf: (id) => lineById.get(id)?.name ?? null, choice: p.unsent });
+      // ⚠️ 05 v1.0.50 S6 (replaces QB-13's 2b choice / refusal): a dine-in / parking split's food not yet sent to the
+      // kitchen is fired by this close, in this transaction (unsent.ts; the tickets say PAID; engine in memory)
+      const unsentDrafts = firePaidStep(ctx, { order_type: head.order_type, ids: mine.lines.filter((l) => l.units > 0).map((l) => l.order_item_id) });
       // 3: no pending weight on a line of the split
       const weightIds = mine.lines.filter((l) => l.units > 0 && lineById.get(l.order_item_id)?.line_total_minor === null).map((l) => l.order_item_id);
       if (weightIds.length > 0) throw blocked('weight_pending', weightIds);
@@ -358,6 +355,11 @@ function closeSplitCommand(log: Log) {
 
       // C8: the scope last
       billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
+      // ⚠️ 05 v1.0.50 S2 (5): after every other rule, another device's live hold refuses the close (0 statements); else
+      // the caller holds the bill (the implicit start: + 1 when it held none; the close hook releases it when this close
+      // ends the bill)
+      requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
+      takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now: ctx.clock.branchNow() }, hold);
 
       // the split's invoice lines (J-2, R-17): compute's lines of this split; amount / equal splits invoice the line's
       // live units (H1-27: the whole line freezes at each such close); ⚠️ 05 v1.0.41 DB-25: less its returned units
@@ -470,6 +472,9 @@ function closeSplitCommand(log: Log) {
             return lastOpen || (typeof id === 'string' && invoiced.has(id));
           }
           if (a.kind === HAND_OVER_UNPAID_KIND) return lastOpen && a.subject.stream_type === 'order' && orderSet.has(a.subject.stream_id);
+          // ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): a paid dine-in / parking table's "Running late" (03a slip_warning, subject the
+          // slip's oldest order) closes with the bill; the fires_alerts tick raises none for it after (bill_paid)
+          if (a.kind === 'slip_warning') return lastOpen && unsentApplies(head.order_type) && a.subject.stream_type === 'order' && orderSet.has(a.subject.stream_id);
           return lastOpen && onBill(a) && (BILL_REQUEST_KINDS as readonly string[]).includes(a.kind);
         })
         .map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const, note: 'bill_closed' }));

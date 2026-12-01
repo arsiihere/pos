@@ -774,8 +774,34 @@ export interface ReportDocInput {
    * flagged), listed; absent on a Z issued before v1.0.41.
    */
   unverified?: ReportUnverified;
-  /** ⚠️ 05 v1.0.41 DB-5 (R3): per card machine, POS vs the typed settlement (frozen at the close); absent before v1.0.41. */
+  /**
+   * ⚠️ 05 v1.0.41 DB-5 (R3): per card machine, POS vs the typed settlement (frozen at the close); absent before v1.0.41.
+   * ⚠️ 05 v1.0.50 S1: no longer written (card machines removed); a Z issued between v1.0.41 and v1.0.50 keeps it.
+   */
   card_settlement?: ReadonlyArray<ReportCardSettlement>;
+  /** ⚠️ 05 v1.0.50 S1: per card METHOD, POS vs the typed total (frozen at the close); absent before v1.0.50. */
+  card_methods?: ReadonlyArray<ReportCardMethod>;
+  /**
+   * ⚠️ 05 v1.0.50 S5: the day's wallet payments marked "Not received" — shortages on the shifts that took them (the
+   * bills stay paid); absent on a report issued before v1.0.50.
+   */
+  not_received?: ReportNotReceived;
+}
+
+/** ⚠️ 05 v1.0.50 S5: the X / Z "Wallet not received" line. */
+export interface ReportNotReceived {
+  count: number;
+  amount_minor: number;
+}
+
+/** ⚠️ 05 v1.0.50 S1: one card method's day (null typed total = "Not entered"). */
+export interface ReportCardMethod {
+  mode_id: string;
+  name: string;
+  pos_total_minor: number;
+  typed_total_minor: number | null;
+  difference_minor: number | null;
+  flagged: boolean;
 }
 
 /** ⚠️ 05 v1.0.41 DB-4: the X / Z `unverified` block (staff by id, H16-5; the mode name embedded, G-9). */
@@ -807,7 +833,8 @@ export function buildReportDoc(
   const section = (title: string): DocBlock[] => [{ rule: true }, { text: title, bold: true }];
   const s = report.sales;
   const blocks: DocBlock[] = [
-    center(report.kind === 'z' ? `Z REPORT #${report.z_no ?? ''}` : 'X REPORT (DAY NOT CLOSED)', true),
+    // ⚠️ 05 v1.0.50 R3-Q5 (R3-11, F45): no "Z" / "X" on a slip — the day report number and "Today so far"
+    center(report.kind === 'z' ? `DAY REPORT NO. ${report.z_no ?? ''}` : 'TODAY SO FAR (DAY NOT CLOSED)', true),
     center(`${report.business_date} ${report.currency_code}`),
     center(dateTime(report.issued_at, ctx.utc_offset_ms)),
     ...section('SALES'),
@@ -848,6 +875,8 @@ export function buildReportDoc(
     ...report.voids.flatMap((v) => row(`Voids ${v.disposition ?? 'no disposition'} (${v.count})`, m(v.value_minor))),
     ...row(`Reopens (${report.reopens.count})`, m(report.reopens.value_minor)),
     ...report.reopens.entries.map((e) => ({ text: `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)}` })),
+    // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
+    ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})`, m(report.not_received.amount_minor))),
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),

@@ -173,13 +173,13 @@ export const AUDIT_ACTIONS = [
   // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): "Not received" — a wallet payment removed by the verifier (PaymentRemoved v2
   // { reason_code: 'payment_not_received' }, billing's map)
   'payment_not_received',
-  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): card money charged on a bill already paid (StrayCardChargeRecorded, billing's map)
-  'stray_card_charge',
   // ⚠️ 05 v1.0.48 QB-13 (R2-34): a dine-in bill paid with its unsent food packed (UnsentLinesPacked, billing's map)
   'unsent_packed',
-  // ⚠️ 05 v1.0.49 QC-3 (R2-Q1 follow-up): a stuck card machine released by another device (CardMachineReleased,
-  // billing's map)
-  'card_machine_released',
+  // ⚠️ 05 v1.0.50 S1: 'stray_card_charge' (05 v1.0.48 QB-1) and 'card_machine_released' (05 v1.0.49 QC-3) removed with the
+  // card machines; their events stay readable and map to no action
+  // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's payment hold taken over by another counter
+  // (BillTakenOver, billing's map)
+  'bill_taken_over',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -45,12 +45,10 @@ describe('AUDIT_ACTIONS', () => {
         'shift_difference_explained',
         // 05 v1.0.47 R-Q4
         'payment_not_received',
-        // 05 v1.0.48 QB-1
-        'stray_card_charge',
         // 05 v1.0.48 QB-13
         'unsent_packed',
-        // 05 v1.0.49 QC-3
-        'card_machine_released',
+        // 05 v1.0.50 S2
+        'bill_taken_over',
       ].sort(),
     );
   });

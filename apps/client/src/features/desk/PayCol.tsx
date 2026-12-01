@@ -3,13 +3,12 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Rs } from './parts';
-import { breakdown, majorOf, minorOf, quickNotes, roundChange } from './format';
+import { breakdown, majorOf, minorOf, quickNotes } from './format';
 import { pct } from './BillCol';
-import { shownId } from './Rail';
 import type { DeskMethod } from './keymap';
 import type { PaymentModeRow } from './data/types';
 
-// 05 v1.0.43 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskCardBusy, DeskPayQR,
+// 05 v1.0.43 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskPayQR,
 // DeskPaid, DeskPrintFailed, DeskNoShift): the pay column (gen/core.py `methods`, `notes`, `pad`, `pay_pick`,
 // `pay_cash`, `pay_card`, `pay_done`; frames_more.py `pay_qr`). Every amount is the hub's (or the PHASE 1 fixture's).
 
@@ -103,6 +102,28 @@ export function PayShell({ body, foot }: { body: ReactNode; foot: ReactNode }) {
       <div className="dk-pay__b">{body}</div>
       <div className="dk-pay__f">{foot}</div>
     </section>
+  );
+}
+
+/**
+ * ⚠️ 05 v1.0.50 S2 (3), (4): one bill, one counter — the pay column of a bill another counter is taking payment for:
+ * no methods, no keypad, Paid off. `text` says who ("Counter 1 (Sana) is taking payment · 0:42") or, on the counter it
+ * was taken from, "Taken over by Ali at 10:21. Don't take money for this bill."; "I'll take it" asks first.
+ */
+export function PayFrozen({ text, taken, onTake, disabled }: { text: ReactNode; taken: boolean; onTake: () => void; disabled?: boolean }) {
+  return (
+    <PayShell
+      body={
+        <div className={`tk-banner ${taken ? 'tk-banner--danger' : 'tk-banner--warn'} dk-hold`} role="status" data-hold={taken ? 'taken' : 'other'}>
+          <Ico n={taken ? 'warn' : 'lock'} />
+          <span className="grow">{text}</span>
+          <button type="button" className="tk-btn tk-btn--lg" {...off(disabled === true)} onClick={() => disabled !== true && onTake()} data-take-over>
+            {t('billing.desk.hold.take')}
+          </button>
+        </div>
+      }
+      foot={<PaidBtn label={dt('pay.paid')} disabled onClick={() => undefined} kbd={false} />}
+    />
   );
 }
 
@@ -271,8 +292,7 @@ export function PayCash(p: CashProps) {
   const gaveM = p.gave === null ? null : majorOf(p.gave);
   const short = gaveM !== null && gaveM < dueM;
   const change = gaveM !== null && !short ? gaveM - dueM : null;
-  // ⚠️ 05 v1.0.47 QA-29 (F4): round the change only when there is change
-  const rc = gaveM !== null && gaveM > dueM && dueM % 100 !== 0 ? roundChange(dueM, gaveM) : null;
+  // ⚠️ 05 v1.0.50 S4: no round-the-change helper (removed; was QA-29 F4 / R2-6)
   const notes = quickNotes(dueM);
   const noteBtns: ReactNode[] = [
     <button key="exact" type="button" className={p.noteSel === 'exact' ? 'is-sel' : ''} onClick={() => p.onNote('exact')}>
@@ -357,17 +377,6 @@ export function PayCash(p: CashProps) {
                   </button>
                 </div>
               )}
-              {rc !== null && (
-                <div className="dk-tip">
-                  <Ico n="cash" />
-                  <span>
-                    <DtText k="pay.round_change" v={{ n: <Rs m={minorOf(rc.ask)} />, m: <Rs m={minorOf(rc.back)} /> }} />
-                  </span>
-                  <button type="button" className="tk-btn" onClick={() => p.onGave(minorOf(rc.gave))}>
-                    <DtText k="pay.round_use" v={{ n: <Rs m={minorOf(rc.gave)} /> }} />
-                  </button>
-                </div>
-              )}
             </>
           )}
           {p.showPad && <Pad onKey={p.onPad} />}
@@ -391,9 +400,6 @@ export function PayCash(p: CashProps) {
 export interface CardProps {
   totals: MethodTotals;
   due: number;
-  /** another bill holds the one card machine: "Card machine is with T9 · 1:20" */
-  busy: { identifier: string; timer: string } | null;
-  laneTimer: string;
   code: string;
   codeBad: boolean;
   err: ReactNode | null;
@@ -401,69 +407,28 @@ export interface CardProps {
   onMethod: (m: DeskMethod) => void;
   onPad: (k: string) => void;
   onDeclined: () => void;
-  onWait: () => void;
   onPaid: () => void;
   /** lane U2 (SplitPay): the people above, "n people left" above Paid, "Paid · Person n"; the split panel drops the
-   *  To pay row, the lane's line and the code hint as the frame does */
+   *  To pay row and the code hint as the frame does */
   top?: ReactNode;
   footTop?: ReactNode;
   paidLabel?: ReactNode;
   split?: boolean;
-  /** ⚠️ 05 v1.0.47 QA-20 (F1): the branch's card machines when there is more than one (the picker, on screen before
-   *  Paid; Paid waits for a pick); null = one machine (sent without asking) */
-  machines?: { list: Array<{ machine_id: string; name: string }>; sel: string | null; onPick: (machine_id: string) => void } | null;
+  /** ⚠️ 05 v1.0.50 S1: the branch's card methods when there is more than one ("Card · HBL", "Card · Meezan") — picked
+   *  like a wallet; null = one card method */
+  cards?: { list: PaymentModeRow[]; sel: string | null; onPick: (mode_id: string) => void } | null;
+  /** ⚠️ 05 v1.0.50 S1: the method's name when its reference rule is its own (not the 6-character default) */
+  ownRule?: string | null;
   /** ⚠️ 05 v1.0.48 QB-1: Paid can't go on (the reason is `err`) */
   locked?: boolean;
 }
 
-/** ⚠️ 05 v1.0.47 QA-20 (F1): which card machine the card is on */
-function MachinePick({ m }: { m: NonNullable<CardProps['machines']> }) {
-  return (
-    <div className="dk-machines" data-machines>
-      <label>{t('billing.pay.card_machine_pick')}</label>
-      <div className={`dk-reasons${m.list.length === 2 ? ' dk-reasons--2' : ''}`}>
-        {m.list.map((x) => (
-          <button key={x.machine_id} type="button" className={x.machine_id === m.sel ? 'is-sel' : ''} aria-pressed={x.machine_id === m.sel} onClick={() => m.onPick(x.machine_id)}>
-            {x.name}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
+/**
+ * ⚠️ 05 v1.0.50 S1 (owner 2026-11-30 DESK simplify): card machines are not a product concept — Card → code → Paid. No
+ * machine picker, no "card on the machine" lane or busy state (frames DeskPayCard's machine lines and DeskCardBusy no
+ * longer match). With several card methods each is its own button, picked like a wallet.
+ */
 export function PayCard(p: CardProps) {
-  if (p.busy !== null) {
-    const busyText = <DtText k="card.busy" v={{ n: <Num>{shownId(p.busy.identifier)}</Num>, t: <Num>{p.busy.timer}</Num> }} />;
-    return (
-      <PayShell
-        body={
-          <>
-            <Methods sel="card" totals={p.totals} compact onPick={p.onMethod} />
-            <Due due={p.due} />
-            <div className="dk-lane">
-              <div className="dk-lane__h">
-                <Ico n="card" />
-                <span>{busyText}</span>
-              </div>
-              <p>{dt('card.busy_p')}</p>
-              <div className="row">
-                <button type="button" className="tk-btn tk-btn--lg grow" onClick={() => p.onMethod('cash')}>
-                  <Ico n="cash" />
-                  {dt('pay.cash')} {p.totals.cash.due === null ? null : <Money m={p.totals.cash.due} />}
-                </button>
-                <button type="button" className="tk-btn tk-btn--lg grow" onClick={p.onWait}>
-                  <Ico n="clock" />
-                  {dt('card.wait_q')}
-                </button>
-              </div>
-            </div>
-          </>
-        }
-        foot={<PaidBtn label={busyText} icon="card" disabled onClick={() => undefined} kbd={false} />}
-      />
-    );
-  }
   const n = p.code.length;
   return (
     <PayShell
@@ -473,15 +438,19 @@ export function PayCard(p: CardProps) {
           {p.top}
           <Methods sel="card" totals={p.totals} compact onPick={p.onMethod} />
           {p.split !== true && <Due due={p.due} />}
-          <div className="dk-lane dk-lane--on">
-            <div className="dk-lane__h">
-              <Ico n="card" />
-              {p.split === true ? <span>{dt('card.on')}</span> : dt('card.on')}
-              <span className="num">{p.laneTimer}</span>
+          {p.cards != null && (
+            <div className="dk-fld" data-card-methods="">
+              <label>{t('billing.card_method.pick')}</label>
+              <div className={`dk-reasons${p.cards.list.length === 2 ? ' dk-reasons--2' : ' dk-reasons--3'}`}>
+                {p.cards.list.map((m) => (
+                  <button key={m.mode_id} type="button" className={`dk-x-gap8${m.mode_id === p.cards!.sel ? ' is-sel' : ''}`} aria-pressed={m.mode_id === p.cards!.sel} data-card-method={m.mode_id} onClick={() => p.cards!.onPick(m.mode_id)}>
+                    <Ico n="card" cls="ico ico--sm" />
+                    {m.name}
+                  </button>
+                ))}
+              </div>
             </div>
-            {p.split !== true && <p>{dt('card.on_p')}</p>}
-          </div>
-          {p.machines != null && <MachinePick m={p.machines} />}
+          )}
           <div className="dk-fld">
             <label>{dt('card.code')}</label>
             <div className={p.codeBad ? 'dk-ref dk-ref--err' : 'dk-ref'}>
@@ -495,7 +464,13 @@ export function PayCard(p: CardProps) {
             </div>
             {(p.split !== true || p.codeBad) && (
               <small className="muted dk-x-hint15">
-                {p.codeBad ? dt('card.code_bad').replace('5', String(n)) : dt('card.code_hint')}
+                {p.ownRule != null
+                  ? p.codeBad
+                    ? fill(t('billing.card_method.code_bad'), { name: p.ownRule })
+                    : null
+                  : p.codeBad
+                    ? dt('card.code_bad').replace('5', String(n))
+                    : dt('card.code_hint')}
               </small>
             )}
           </div>
@@ -511,7 +486,7 @@ export function PayCard(p: CardProps) {
               {dt('card.failed')}
             </button>
           )}
-          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.locked === true || p.codeBad || n === 0 || p.sending || (p.machines != null && p.machines.sel === null)} onClick={p.onPaid} />
+          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.locked === true || p.codeBad || n === 0 || p.sending} onClick={p.onPaid} />
         </>
       }
     />

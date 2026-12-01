@@ -426,13 +426,13 @@ describe('[05 v1.0.41 DB-14, #65ag] GET /queries/bill-by-code', () => {
     const t = takeaway('K1');
     const s = await byCode(billCodeOf({ seating_id: 'SEAT_CODE_01JBF3Q9' }));
     expect(s.status, s.body).toBe(200);
-    expect(s.data).toEqual({ bill_ref: { seating_id: 'SEAT_CODE_01JBF3Q9' }, bill_id: null, state: 'projected', identifier: 'T5', check_bill: null }); // ⚠️ 05 v1.0.48 QB-14: + check_bill
+    expect(s.data).toEqual({ bill_ref: { seating_id: 'SEAT_CODE_01JBF3Q9' }, bill_id: null, state: 'projected', identifier: 'T5' }); // ⚠️ 05 v1.0.48 QB-14: + check_bill // ⚠️ 05 v1.0.50 S9: no check_bill on the scan read
     const code = billCodeOf({ order_id: t });
     const token = hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(t) as number;
     for (const c of [code, ` ${code.toLowerCase()}\n`, code.slice('POSB:'.length)]) {
       const k = await byCode(c);
       expect(k.status, c).toBe(200);
-      expect(k.data).toEqual({ bill_ref: { order_id: t }, bill_id: null, state: 'projected', identifier: `#${token}`, check_bill: null }); // ⚠️ 05 v1.0.48 QB-14
+      expect(k.data).toEqual({ bill_ref: { order_id: t }, bill_id: null, state: 'projected', identifier: `#${token}` }); // ⚠️ 05 v1.0.48 QB-14 // ⚠️ 05 v1.0.50 S9: no check_bill on the scan read
     }
     const bill_id = await ensure({ order_id: t });
     expect((await byCode(code)).data).toMatchObject({ bill_id, state: 'open' });

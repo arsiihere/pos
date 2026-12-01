@@ -5,7 +5,6 @@ import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
-import { BILL_LIST_FRAMES } from '../billing/frames';
 
 // 05 v1.0.47 QA-20 – QA-29 (desk part): the hostile Chrome QA round 1 findings on the cash desk
 // (docs/reviews/05-desk-qa1.md), each test the report's steps on the PHASE 1 fixture adapter.
@@ -48,76 +47,62 @@ const open = async (id: string) => {
 };
 const adds = (data: ReturnType<typeof createFixtureDesk>) => data.sent().filter((x) => x.type === 'AddPayment').map((x) => x.payload as Record<string, unknown>);
 
-describe('[05 v1.0.47 QA-20, F1] a card payment sends the device’s card machine', () => {
-  it('one machine on the branch: AddPayment carries its card_machine_id, no picker', async () => {
-    const data = await desk('normal', {}, { cardMachines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }] });
+// ⚠️ 05 v1.0.50 S1 (replaces QA-20 "a card payment sends the device's card machine", the machine picker and its refusal
+// re-read): card machines are not a product concept. Card → code → Paid; several card methods are picked like wallets.
+const MEEZAN = { mode_id: 'card_meezan', name: 'Card · Meezan', kind: 'card' as const, payment_class: 'digital' as const, wallet: null, reference_required: true, reference_pattern: '^[0-9]{8}$', tax_rate_bp: 500, tax_set: true, qr: null };
+describe('[05 v1.0.50 S1] Card → code → Paid; several card methods, each with its own code rule', () => {
+  it('[05 v1.0.50 S1] one card method: no picker, no machine; AddPayment carries the card mode and the code only', async () => {
+    const data = await desk('normal');
     await open('T7');
     await press('*');
     expect($('.dk-machines')).toBeNull();
+    expect($('[data-card-methods]')).toBeNull();
+    expect($('.dk-lane')).toBeNull();
     for (const k of 'QA1234') await press(k);
     await press('Enter');
     await flush(10);
     expect(adds(data)).toHaveLength(1);
-    expect(adds(data)[0]).toMatchObject({ mode_id: 'card', card_machine_id: 'm-c1', reference: 'QA1234' });
+    expect(adds(data)[0]).toMatchObject({ mode_id: 'card', reference: 'QA1234' });
+    expect(adds(data)[0]).not.toHaveProperty('card_machine_id');
+    expect(data.sent().map((x) => x.type)).not.toContain('StartCardPayment');
     expect($('.dk-done')).not.toBeNull();
   });
 
-  it('more than one machine: the picker is on screen before Paid; Paid waits for a pick; the pick is sent and kept for this device', async () => {
-    const machines = [
-      { machine_id: 'm-c1', name: 'Counter 1 machine' },
-      { machine_id: 'm-c2', name: 'Counter 2 machine' },
-    ];
-    const data = await desk('normal', {}, { cardMachines: machines });
+  it('[05 v1.0.50 S1] several card methods pay with their own pattern: "Card · Meezan" takes an 8-digit code, refuses the 6-character one', async () => {
+    const data = await desk('normal', {}, { cardMethods: [MEEZAN] });
     await open('T7');
     await press('*');
-    expect($$('.dk-machines button').map((b) => b.textContent)).toEqual(['Counter 1 machine', 'Counter 2 machine']);
-    expect($('.dk-machines')!.textContent).toContain('Pick the card machine');
+    expect($$('[data-card-methods] button').map((b) => b.textContent)).toEqual(['Card', 'Card · Meezan']);
+    expect($('[data-card-methods] button.is-sel')!.textContent).toBe('Card');
+    m.click($$('[data-card-methods] button')[1]);
+    await flush(4);
+    expect($('[data-card-methods] button.is-sel')!.textContent).toBe('Card · Meezan');
     for (const k of 'QA1234') await press(k);
+    expect($('.dk-ref--err')).not.toBeNull();
+    expect($('.dk-pay')!.textContent).toContain('This code does not match the Card · Meezan rule');
     expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
-    await press('Enter');
-    expect(adds(data)).toHaveLength(0);
-    m.click($$('.dk-machines button')[1]);
-    await flush(4);
-    expect($('.dk-machines button.is-sel')!.textContent).toBe('Counter 2 machine');
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBeNull();
+    for (let i = 0; i < 6; i++) await press('Backspace');
+    for (const k of '12345678') await press(k);
+    expect($('.dk-ref--err')).toBeNull();
     await press('Enter');
     await flush(10);
-    expect(adds(data)[0]).toMatchObject({ card_machine_id: 'm-c2' });
-    // the next card bill on this device: the machine it picked is already picked
-    clock += 700;
-    await press('Enter');
-    await flush(8);
-    await open('T9');
-    await press('*');
-    expect($('.dk-machines button.is-sel')!.textContent).toBe('Counter 2 machine');
+    expect(adds(data)).toHaveLength(1);
+    expect(adds(data)[0]).toMatchObject({ mode_id: 'card_meezan', reference: '12345678' });
+    expect($('.dk-done')).not.toBeNull();
   });
 
-  it('a hub refusal "pick the card machine" never names a picker that is not on screen: the desk reads the machines again and shows it', async () => {
-    const machines = [
-      { machine_id: 'm-c1', name: 'Counter 1 machine' },
-      { machine_id: 'm-c2', name: 'Counter 2 machine' },
-    ];
-    const data = createFixtureDesk({ now: NOW, cardMachines: machines });
-    // the desk read the list before the owner set up the machines: none known, so it sends none
-    let reads = 0;
-    const real = data.cardMachines.bind(data);
-    data.cardMachines = async () => (reads++ === 0 ? { ok: true, data: [] } : real());
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
+  it('[05 v1.0.50 S1] no "card on the machine": Card declined → back to "How are they paying?", nothing sent; a reload never asks "Was the card charged?"', async () => {
+    const data = await desk('normal');
+    await open('T2');
     await press('*');
-    for (const k of 'QA1234') await press(k);
-    await press('Enter');
-    await flush(10);
-    expect(adds(data)[0]!['card_machine_id']).toBeUndefined();
-    expect($('.dk-machines')).not.toBeNull();
-    expect($('.dk-pay')!.textContent).toContain('Pick the card machine');
-    m.click($$('.dk-machines button')[0]);
-    await flush(4);
-    await press('Enter');
-    await flush(10);
-    expect(adds(data)[1]).toMatchObject({ card_machine_id: 'm-c1' });
-    expect($('.dk-done')).not.toBeNull();
+    m.click(m.button('Card declined'));
+    m.click($$('.tk-dlg__acts button')[0]);
+    await flush(8);
+    expect($('.dk-q')!.textContent).toBe('How are they paying?');
+    expect(data.sent().map((x) => x.type).filter((t) => /Card/.test(t))).toEqual([]);
+    await open('T7');
+    expect($('.tk-dlg')).toBeNull();
+    expect(m.container.textContent).not.toContain('Was the card charged?');
   });
 });
 
@@ -215,73 +200,8 @@ describe('[05 v1.0.47 QA-22, F10] "Card · my shift" is card-class modes only; w
   });
 });
 
-describe('[05 v1.0.47 QA-23, F13] the card on the machine lives on the hub; after a reload the desk asks "Was the card charged?" first', () => {
-  const sentOf = (data: ReturnType<typeof createFixtureDesk>, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload);
-
-  it('the card lane starts with StartCardPayment on this device’s machine; Card declined → not charged → CancelCardPayment', async () => {
-    const data = await desk('normal', {}, { cardMachines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }] });
-    await open('T2');
-    await press('*');
-    expect(sentOf(data, 'StartCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T2' }, split_no: 1, card_machine_id: 'm-c1' }]);
-    const on = await data.bill({ bill_id: 'bill-seat-T2' });
-    expect(on.ok && on.data.card_on_machine).toMatchObject({ device_name: 'Counter 1' });
-    m.click(m.button('Card declined'));
-    m.click($$('.tk-dlg__acts button')[0]);
-    await flush(8);
-    expect(sentOf(data, 'CancelCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T2' } }]);
-  });
-
-  it('with two machines the lane starts once the machine is picked', async () => {
-    const data = await desk('normal', {}, { cardMachines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }, { machine_id: 'm-c2', name: 'Counter 2 machine' }] });
-    await open('T7');
-    await press('*');
-    expect(sentOf(data, 'StartCardPayment')).toEqual([]);
-    m.click($$('.dk-machines button')[0]);
-    await flush(6);
-    expect(sentOf(data, 'StartCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, split_no: 1, card_machine_id: 'm-c1' }]);
-  });
-
-  it('T2 was on this device’s card machine, then the page reloaded: "Was the card charged?" — Yes → the code and Paid', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setCardOnMachine('bill-seat-T2', { device_name: 'Counter 1', by_staff_name: 'Sana', since: NOW - 2 * 60_000 });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T2');
-    expect($('.tk-dlg h2')!.textContent).toBe('Was the card charged?');
-    expect($('.tk-dlg p')!.textContent).toBe('Sana put this bill on the card machine at 2:02 PM. Look at the machine or the slip before you do anything else.');
-    expect($('.dk-pay .dk-method.is-sel')).toBeNull();
-    m.click(m.button('Yes, it was charged'));
-    await flush(6);
-    expect($('.tk-dlg')).toBeNull();
-    expect($('.dk-method.is-sel')!.textContent).toContain('Card');
-    expect($('.dk-lane--on')!.textContent).toContain('2:00');
-    expect(sentOf(data, 'StartCardPayment')).toEqual([]);
-  });
-
-  it('No, not charged → CancelCardPayment; the bill is back to "How are they paying?"', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setCardOnMachine('bill-seat-T7', { device_name: 'Counter 1', by_staff_name: 'Sana', since: NOW - 60_000 });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    m.click(m.button('No, not charged'));
-    await flush(8);
-    expect(sentOf(data, 'CancelCardPayment')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' } }]);
-    expect($('.tk-dlg')).toBeNull();
-    expect($('.dk-q')!.textContent).toBe('How are they paying?');
-    const v = await data.bill({ bill_id: 'bill-seat-T7' });
-    expect(v.ok && v.data.card_on_machine).toBeNull();
-  });
-
-  it('a card on another device’s machine does not ask here', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setCardOnMachine('bill-seat-T7', { device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 60_000 });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    expect($('.tk-dlg')).toBeNull();
-  });
-});
+// ⚠️ 05 v1.0.50 S1: QA-23 (F13, the card on the machine lives on the hub; "Was the card charged?" after a reload) is
+// removed with the card machines — "[05 v1.0.50 S1] Card → code → Paid" above pins that nothing of it is left.
 
 describe('[05 v1.0.47 QA-27, F35] with focus in a text input keys type into it; hotkeys only with no input focused', () => {
   it('T11 open, the QA types `x7#@!ZZq 99999 ;DROP` + Enter into the search: it shows that text, no Discount dialog', async () => {
@@ -349,7 +269,8 @@ describe('[05 v1.0.47 QA-26, F34] "Part cash, part card" opens the mixed-pay pan
     expect($('.dk-paid')!.textContent).toContain('Paid Rs 4,000 · then the rest by card');
     m.click($('.dk-paid'));
     await flush(12);
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'StartCardPayment']);
+    // ⚠️ 05 v1.0.50 S2: Cash starts paying (StartPaying: the hold) before the money; S1: no StartCardPayment
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment']);
     expect(adds(data)[0]).toMatchObject({ mode_id: 'cash', amount_minor: 400_000, expected_due_minor: 662_400, tendered_minor: 400_000 });
     // the rest by card: the card panel at the hub's card due of what is left
     expect($('.dk-method.is-sel')!.textContent).toContain('Card');
@@ -358,7 +279,8 @@ describe('[05 v1.0.47 QA-26, F34] "Part cash, part card" opens the mixed-pay pan
     await press('Enter');
     await flush(12);
     expect(adds(data)[1]).toMatchObject({ mode_id: 'card', amount_minor: 199_600 });
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'StartCardPayment', 'AddPayment', 'CloseSplit']);
+    // ⚠️ 05 v1.0.50 S2: the hold starts with the first method and ends with Paid; S1: no StartCardPayment
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'AddPayment', 'CloseSplit', 'StopPaying']);
     expect($('.dk-done')).not.toBeNull();
   });
 
@@ -401,20 +323,7 @@ describe('[05 v1.0.47 QA-9, F9] the open-shift card names this device’s own dr
     expect($('.dk-pay')!.textContent).not.toContain('Counter 1');
   });
 
-  it('with a shift open, this device is the shift view’s drawer_name: Counter 2’s card on its machine asks after a reload', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    const real = data.shift.bind(data);
-    data.shift = async () => {
-      const r = await real();
-      if (r.ok) r.data.drawer_name = 'Counter 2';
-      return r;
-    };
-    data.setCardOnMachine('bill-seat-T7', { device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 60_000 });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName={null} />);
-    await flush(8);
-    await open('T7');
-    expect($('.tk-dlg h2')!.textContent).toBe('Was the card charged?');
-  });
+  // ⚠️ 05 v1.0.50 S1: "Counter 2's card on its machine asks after a reload" removed with the card machines
 
   it('no device name known: "Use this device’s drawer", never a made-up name', async () => {
     await desk('no_shift', { drawerName: null });
@@ -484,7 +393,7 @@ describe('[05 v1.0.47 QA-29, F3] the "Is that right?" dialog: focus in it, Enter
   });
 });
 
-describe('[05 v1.0.47 QA-29, F4] no round-the-change helper when there is no change', () => {
+describe('[05 v1.0.47 QA-29, F4; 05 v1.0.50 S4] no round-the-change helper (removed altogether by S4)', () => {
   it('T7 cash Exact: change Rs 0 and no "take Rs 24 more" tip', async () => {
     await desk();
     await open('T7');
@@ -561,6 +470,8 @@ describe('[05 v1.0.47 QA-29, F22] a bill that changes while it is open refreshes
     await flush(10);
     expect($('.dk-due .money')!.textContent).toBe('Rs 7,204');
     expect($('.tk-change .money')!.textContent).toBe('Rs 2,796');
+    // ⚠️ 05 v1.0.50 S2 (6): the open pay panel says so
+    expect($('.dk-pay')!.textContent).toContain('The bill changed: Rs 6,624 → Rs 7,204');
   });
 });
 
@@ -578,11 +489,8 @@ describe('[05 v1.0.47 QA-29, F38] To pay and Paid today follow the hub without a
     await flush(8);
     expect($$('.dk-row .dk-id').map((x) => x.textContent)).toContain('T7');
   });
-
-  it('the card-machine frames re-read the lists too (QA-10 CardPaymentStarted / CardPaymentCleared)', () => {
-    expect(BILL_LIST_FRAMES.has('CardPaymentStarted')).toBe(true);
-    expect(BILL_LIST_FRAMES.has('CardPaymentCleared')).toBe(true);
-  });
+  // ⚠️ 05 v1.0.50 S1: "the card-machine frames re-read the lists too" (QA-10) removed with the card machines — the old
+  // events stay list frames like every bill event (OpenBills.test G-26) and nothing writes them
 });
 
 describe('[05 v1.0.47 QA-29, F43] a return strikes only what came back; the row and the header show one total', () => {

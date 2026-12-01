@@ -518,34 +518,37 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
 });
 
 describe('[05 v1.0.43 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB-19)', () => {
-  it('a part-paid bill lists its payments: own cash undoes for 2 min, the card asks a manager (MixedPay)', async () => {
+  // ⚠️ 05 v1.0.50 S3 (was: own cash undoes for 2 min, "Undo · 1:22 left"): no timer — the holder's own part payment
+  // goes with one tap ("Remove"); Ali's card (a wrong code) asks a manager to fix it
+  it('[05 v1.0.50 S3] a part-paid bill lists its payments: own cash removes with one tap, another\'s card asks a manager (MixedPay)', async () => {
     await desk({ flows: 'mixed' });
     await open('T7');
     await press('/');
     expect(txt('.dk-pay .tk-sec')).toBe('Payments on this bill');
     const rows = $$('.dk-pay .dk-person--done');
     expect(rows.map((r) => r.querySelector('b')!.textContent)).toEqual(['Card · code 48K29', 'Cash']);
-    expect(rows.map((r) => r.querySelector('small')!.textContent)).toEqual(['Sana · 2:02 PM', 'Sana · 2:03 PM']);
+    expect(rows.map((r) => r.querySelector('small')!.textContent)).toEqual(['Ali · 2:02 PM', 'Sana · 2:03 PM']);
     expect(rows.map((r) => r.querySelector('.money')!.textContent)).toEqual(['Rs 3,000', 'Rs 1,000']);
-    expect(rows.map((r) => r.querySelector('button')!.textContent)).toEqual(['Fix code', 'Undo · 1:22 left']);
+    expect(rows.map((r) => r.querySelector('button')!.textContent)).toEqual(['Fix code', 'Remove']);
     expect(rows[0]!.querySelector('.tk-chip--warn')).not.toBeNull();
-    expect(txt('.dk-pay .tk-hint')).toContain('Your own cash payment in the last 2 minutes undoes at once. Anything else needs a manager.');
+    expect(txt('.dk-pay .tk-hint')).toContain("Your own payment on this open bill is removed at once. Anyone else's needs a manager.");
     expect(txt('.dk-due .money')).toBe('Rs 2,310');
     await tap('Exact', '.tk-notes');
-    await tap('Undo', '.dk-pay .dk-person--done');
+    await tap('Remove', '.dk-pay .dk-person--done');
     expect($$('.dk-pay .dk-person--done').length).toBe(1);
     expect(txt('.tk-tendered .money')).toBe('Rs 0');
   });
 
-  it('after 2 minutes the cash payment needs a manager too', async () => {
+  // ⚠️ 05 v1.0.50 S3 (was: after 2 minutes the cash payment needs a manager too): no timer
+  it('[05 v1.0.50 S3] ten minutes later the own cash payment still removes with one tap', async () => {
     await desk({ flows: 'mixed' });
     await open('T7');
     await press('/');
-    clock += 83_000;
+    clock += 10 * 60_000;
     await flush(4);
     m.click($$('.tk-notes button')[0]); // a render on the new clock
     await flush(4);
-    expect($$('.dk-pay .dk-person--done')[1]!.querySelector('button')!.textContent).toBe('Ask a manager to change it');
+    expect($$('.dk-pay .dk-person--done')[1]!.querySelector('button')!.textContent).toBe('Remove');
   });
 
   it('Fix code: typed vs correct code, a manager says yes, the payment is taken again with the right code (FixCardCode)', async () => {
@@ -687,18 +690,15 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
 });
 
 describe('[05 v1.0.43 DU-6] More on a bill (CHANGES §1: service charge, customer screen, CNIC / NTN, undo a free item)', () => {
-  it('More lists the bill’s extra actions; service charge and the customer screen work from it', async () => {
+  // ⚠️ 05 v1.0.50 S7: no "Service charge on / off" — Remove service charge (manager) only when the bill carries one
+  it('[05 v1.0.50 S7] More lists the bill’s extra actions (no service charge on / off); the customer screen works from it', async () => {
     const fx = await desk();
     await open('T7');
     await tap('More', '.dk-acts');
-    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Service charge on / off', 'Show bill on customer screen', 'Customer CNIC / NTN', 'Undo a free item']);
+    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Show bill on customer screen', 'Customer CNIC / NTN', 'Undo a free item']);
     await tap('Show bill on customer screen', '.tk-dlg');
     expect(fx.lastScreen()).toBe('bill-seat-T7');
     expect($('.tk-dlg')).toBeNull();
-    await tap('More', '.dk-acts');
-    await tap('Service charge on / off', '.tk-dlg');
-    await flush(8);
-    expect($('.dk-svc.is-on')).not.toBeNull();
   });
 
   it('offline: the flows’ money actions are off (DU-27)', async () => {

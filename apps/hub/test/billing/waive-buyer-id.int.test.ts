@@ -115,7 +115,7 @@ function billingDoc(o: { threshold?: number | null } = {}): SnapshotBilling {
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     jurisdiction: {
       ...pk.jurisdiction,
       rules: pk.jurisdiction.rules.map((r) => ({

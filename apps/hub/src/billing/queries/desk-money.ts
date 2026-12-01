@@ -1,24 +1,24 @@
 // ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5, DB-20 (owner 2026-11-29 DESK-BUILD; R1 – R3): the cash-desk money reads.
 // - `GET /queries/payment-modes` (DB-1; `take-payment`, any grant; 0 statements — branch-config memory): the active modes
 //   by `sort_order` with their wallet, effective reference pattern, tax rate (DB-2's field, read when present) and QR.
-//   Reply `data: { modes: [rows], card_machines: [{ machine_id, name }] }` (lane decision: the spec row names only the
-//   mode rows; the DB-5 picker needs the active machines and the staff transport's query() returns `data` only).
+//   Reply `data: { modes: [rows] }` (⚠️ 05 v1.0.50 S1: `card_machines` gone with the card machines).
 // - `GET /queries/to-verify?business_date?&state=…` (DB-4; `close-shift-for-others` allowed = every row, else
 //   `take-payment` = the caller's own shifts' rows; default today and `unverified`; F §6.3 cursor, limit ≤ 100):
 //   2 statements — the page (1) and the key bills' root orders for the identifier (1).
-// - `GET /queries/card-settlement?business_date?` (DB-5; `close-shift-for-others` allowed): 1 statement (≤ 2).
-// - shared with the shift view (DB-20) and the X / Z (DB-4, DB-5): `unverifiedOfShift` (1 statement) and `deskReport`
-//   (the day's unverified list + card settlement in 1 statement).
+// - `GET /queries/card-settlement?business_date?` (DB-5; ⚠️ 05 v1.0.50 S1: per card method; `close-shift-for-others`
+//   allowed): 1 statement (≤ 2).
+// - shared with the shift view (DB-20) and the X / Z (DB-4, S1): `unverifiedOfShift` (1 statement) and `deskReport`
+//   (the day's unverified list + the card methods' check in 1 statement).
 // "Unverified" in a count = a live `static_qr` `in` (verify_state set) with no answer or a `flagged` one.
-import { DomainError, type ReportCardSettlement, type ReportUnverified } from '@pos/domain';
-import type { BillingSettings, BranchConfig } from '@pos/events';
+import { DomainError, type ReportCardMethod, type ReportNotReceived, type ReportUnverified } from '@pos/domain';
+import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, type BillingSettings, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { tableLabel } from '../../kds/details.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
-import { cardMachinesOf, effectivePattern } from '../commands/payment-desk.js';
+import { effectivePattern } from '../commands/payment-desk.js';
 import { hubBilling } from '../defaults.js';
 
 type Mode = BillingSettings['payment_modes'][number];
@@ -48,7 +48,7 @@ export function qrImageOf(config: BranchConfig, mode_id: string): { sha256: stri
 export const paymentQrUrl = (mode_id: string, sha256: string): string => `/assets/payment-qr/${encodeURIComponent(mode_id)}?v=${sha256.slice(0, 12)}`;
 
 /** DB-1: 0 statements. */
-export function paymentModes(config: BranchConfig): { modes: PaymentModeView[]; card_machines: Array<{ machine_id: string; name: string }> } {
+export function paymentModes(config: BranchConfig): { modes: PaymentModeView[] } {
   const settings = hubBilling(config).settings;
   const modes = settings.payment_modes
     .filter((m) => m.is_active)
@@ -69,8 +69,7 @@ export function paymentModes(config: BranchConfig): { modes: PaymentModeView[]; 
         qr: qr === null ? null : { url: paymentQrUrl(m.mode_id, qr.sha256), sha256: qr.sha256 },
       };
     });
-  const card_machines = cardMachinesOf(settings).filter((x) => x.is_active).map((x) => ({ machine_id: x.machine_id, name: x.name }));
-  return { modes, card_machines };
+  return { modes };
 }
 
 function requireTakePayment(directory: StaffDirectory, staffId: string | null): void {
@@ -83,7 +82,8 @@ const isManager = (directory: StaffDirectory, staffId: string | null): boolean =
 
 // ------------------------------------------------------------------------------------------------ to-verify
 
-export const TO_VERIFY_STATES = ['unverified', 'flagged', 'verified', 'all'] as const;
+// ⚠️ 05 v1.0.50 S5: + not_received (the payment stays, marked)
+export const TO_VERIFY_STATES = ['unverified', 'flagged', 'verified', 'not_received', 'all'] as const;
 const BusinessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const ToVerifyQuery = z
   .object({
@@ -106,7 +106,7 @@ export interface ToVerifyRow {
   reference: string | null;
   taken_by_name: string | null;
   recorded_at: number;
-  state: 'unverified' | 'flagged' | 'verified';
+  state: 'unverified' | 'flagged' | 'verified' | 'not_received';
   by_name: string | null;
   at: number | null;
 }
@@ -137,7 +137,7 @@ interface ToVerifySqlRow {
   taken_by_staff_id: string;
   added_at: number;
   reference: string | null;
-  outcome: 'verified' | 'flagged' | null;
+  outcome: 'verified' | 'flagged' | 'not_received' | null;
   by_staff_id: string | null;
   at: number | null;
   scope: 'seating' | 'key';
@@ -241,6 +241,14 @@ function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root
 
 // ------------------------------------------------------------------------------------------------ unverified counts
 
+/**
+ * ⚠️ 05 v1.0.50 S5: a shift's wallet money marked "Not received" (PaymentVerified v2) — a shortage on the shift that
+ * took it. A scalar subquery for the statement that reads the shift (+0 statements); `shift` is its shift_id column.
+ */
+export const notReceivedOfShift = (shift: string): string =>
+  `(SELECT COALESCE(SUM(nrp.amount_minor), 0) FROM bill_payments nrp JOIN payment_verifications nrv ON nrv.payment_id = nrp.payment_id
+     WHERE nrp.shift_id = ${shift} AND nrp.removed_at IS NULL AND nrv.outcome = 'not_received')`;
+
 const LIVE_UNVERIFIED = `bp.verify_state IS NOT NULL AND bp.removed_at IS NULL AND (pv.outcome IS NULL OR pv.outcome = 'flagged')`;
 
 const SHIFT_UNVERIFIED = `
@@ -258,19 +266,13 @@ export function unverifiedOfShift(db: Database.Database, shift_id: string): { co
 /** DB-5: the payments of the day session (R-85: a date may hold two; `opened_at` null = every shift of the date). */
 const DAY_SHIFT = `s.business_date = @day AND (@opened_at IS NULL OR s.opened_at >= @opened_at)`;
 
-// ⚠️ 05 v1.0.48 R2-Q1 (QB-1): + the day's stray card charges (StrayCardChargeRecorded, found by their audit rows'
-// action index) on their machine — card money in that no bill payment holds. Same one statement.
+// ⚠️ 05 v1.0.50 S1 (replaces the per-machine totals and the stray-charge union of v1.0.48): Σ net live payments of the
+// day session per card METHOD (a `card`-kind mode). One statement.
 const CARD_TOTALS = `
-SELECT machine_id, SUM(n) AS pos_total_minor FROM (
-  SELECT COALESCE(bp.card_machine_id, @fallback) AS machine_id,
-         CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp.amount_minor END AS n
-    FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id
-   WHERE bp.removed_at IS NULL AND bp.mode_id IN (SELECT value FROM json_each(@card_modes)) AND ${DAY_SHIFT}
-  UNION ALL
-  SELECT json_extract(e.payload, '$.card_machine_id'), json_extract(e.payload, '$.amount_minor')
-    FROM audit_entries a JOIN events e ON e.event_id = a.event_id JOIN shifts s ON s.shift_id = json_extract(e.payload, '$.shift_id')
-   WHERE a.action = 'stray_card_charge' AND ${DAY_SHIFT})
- GROUP BY 1`;
+SELECT bp.mode_id, SUM(CASE bp.direction WHEN 'in' THEN bp.amount_minor ELSE -bp.amount_minor END) AS pos_total_minor
+  FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id
+ WHERE bp.removed_at IS NULL AND bp.mode_id IN (SELECT value FROM json_each(@card_modes)) AND ${DAY_SHIFT}
+ GROUP BY bp.mode_id`;
 
 export interface CardDay {
   day: string;
@@ -278,34 +280,31 @@ export interface CardDay {
 }
 
 function cardParams(settings: BillingSettings, d: CardDay) {
-  const machines = cardMachinesOf(settings);
-  return {
-    day: d.day,
-    opened_at: d.opened_at,
-    card_modes: JSON.stringify(settings.payment_modes.filter((m) => m.kind === 'card').map((m) => m.mode_id)),
-    // a card payment recorded before 0030 names no machine: it is the branch's first active machine's
-    fallback: (machines.find((m) => m.is_active) ?? machines[0])?.machine_id ?? null,
-  };
+  return { day: d.day, opened_at: d.opened_at, card_modes: JSON.stringify(settings.payment_modes.filter((m) => m.kind === 'card').map((m) => m.mode_id)) };
 }
 
-/** DB-5: Σ net card-kind payments of the day on one machine. 1 statement. */
-export function posCardTotal(db: Database.Database, settings: BillingSettings, d: CardDay, machine_id: string): number {
-  const rows = db.prepare(CARD_TOTALS).all(cardParams(settings, d)) as Array<{ machine_id: string | null; pos_total_minor: number }>;
-  return rows.find((r) => r.machine_id === machine_id)?.pos_total_minor ?? 0;
+/** ⚠️ 05 v1.0.50 S1: Σ net payments of the day on one card method. 1 statement. */
+export function posCardTotal(db: Database.Database, settings: BillingSettings, d: CardDay, mode_id: string): number {
+  const rows = db.prepare(CARD_TOTALS).all(cardParams(settings, d)) as Array<{ mode_id: string; pos_total_minor: number }>;
+  return rows.find((r) => r.mode_id === mode_id)?.pos_total_minor ?? 0;
 }
 
-// The day's unverified list (src 'unv') + the card totals per machine (src 'pos') + the typed settlements (src 'set'),
-// one statement for the X / Z and the card-settlement query.
+// The day's unverified list (src 'unv') + the card totals per method (src 'pos') + the typed totals (src 'set'), one
+// statement for the X / Z and the card-settlement query.
 const DESK_DAY = `
 SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id AS c, bp.amount_minor AS n, COALESCE(pv.outcome, 'unverified') AS d
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE ${LIVE_UNVERIFIED} AND ${DAY_SHIFT}
 UNION ALL
-SELECT 'pos', machine_id, NULL, NULL, pos_total_minor, NULL FROM (${CARD_TOTALS})
+SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL FROM (${CARD_TOTALS})
 UNION ALL
-SELECT 'set', machine_id, NULL, NULL, machine_total_minor, NULL FROM card_settlements WHERE business_date = @day`;
+SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL FROM card_method_settlements WHERE business_date = @day
+UNION ALL
+SELECT 'nrc', bp.payment_id, NULL, NULL, bp.amount_minor, NULL
+  FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
+ WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND ${DAY_SHIFT}`;
 interface DeskDayRow {
-  src: 'unv' | 'pos' | 'set';
+  src: 'unv' | 'pos' | 'set' | 'nrc';
   a: string | null;
   b: string | null;
   c: string | null;
@@ -313,8 +312,12 @@ interface DeskDayRow {
   d: 'unverified' | 'flagged' | null;
 }
 
-/** DB-4 / DB-5: the X / Z blocks of one day session. 1 statement. */
-export function deskReport(db: Database.Database, config: BranchConfig, d: CardDay): { unverified: ReportUnverified; card_settlement: ReportCardSettlement[] } {
+/** DB-4 / ⚠️ 05 v1.0.50 S1 (`card_methods`) / S5 (+ `not_received`, src 'nrc'): the X / Z blocks of one day session. 1 statement. */
+export function deskReport(
+  db: Database.Database,
+  config: BranchConfig,
+  d: CardDay,
+): { unverified: ReportUnverified; card_methods: ReportCardMethod[]; not_received: ReportNotReceived } {
   const settings = hubBilling(config).settings;
   const rows = db.prepare(DESK_DAY).all(cardParams(settings, d)) as DeskDayRow[]; // 1
   const modeName = new Map(settings.payment_modes.map((m) => [m.mode_id, m.name]));
@@ -324,43 +327,45 @@ export function deskReport(db: Database.Database, config: BranchConfig, d: CardD
     .sort((x, y) => (x.payment_id < y.payment_id ? -1 : x.payment_id > y.payment_id ? 1 : 0));
   return {
     unverified: { count: entries.length, amount_minor: entries.reduce((s, e) => s + e.amount_minor, 0), entries },
-    card_settlement: cardSettlementRows(settings, rows),
+    card_methods: cardMethodRows(settings, rows),
+    not_received: rows.filter((r) => r.src === 'nrc').reduce((a, r) => ({ count: a.count + 1, amount_minor: a.amount_minor + r.n }), { count: 0, amount_minor: 0 }),
   };
 }
 
 /**
- * Every active machine (when the branch takes cards), and any machine with payments or a settlement; "Not entered" =
- * machine total null.
+ * ⚠️ 05 v1.0.50 S1: every active card method, and any card method with payments or a typed total, in the settings'
+ * order (sort_order, then id); "Not entered" = typed total null.
  */
-function cardSettlementRows(settings: BillingSettings, rows: readonly DeskDayRow[]): ReportCardSettlement[] {
+function cardMethodRows(settings: BillingSettings, rows: readonly DeskDayRow[]): ReportCardMethod[] {
   const pos = new Map(rows.filter((r) => r.src === 'pos' && r.a !== null).map((r) => [r.a!, r.n]));
   const typed = new Map(rows.filter((r) => r.src === 'set').map((r) => [r.a!, r.n]));
-  // a branch with no active card mode lists only a machine that has payments or a settlement
-  const takesCards = settings.payment_modes.some((m) => m.kind === 'card' && m.is_active);
-  return cardMachinesOf(settings)
-    .filter((m) => (m.is_active && takesCards) || pos.has(m.machine_id) || typed.has(m.machine_id))
+  return settings.payment_modes
+    .filter((m) => m.kind === 'card' && (m.is_active || pos.has(m.mode_id) || typed.has(m.mode_id)))
+    .sort((a, b) => a.sort_order - b.sort_order || (a.mode_id < b.mode_id ? -1 : a.mode_id > b.mode_id ? 1 : 0))
     .map((m) => {
-      const pos_total_minor = pos.get(m.machine_id) ?? 0;
-      const machine_total_minor = typed.get(m.machine_id) ?? null;
-      const difference_minor = machine_total_minor === null ? null : machine_total_minor - pos_total_minor;
-      return { machine_id: m.machine_id, name: m.name, pos_total_minor, machine_total_minor, difference_minor, flagged: difference_minor !== null && difference_minor !== 0 };
+      const pos_total_minor = pos.get(m.mode_id) ?? 0;
+      const typed_total_minor = typed.get(m.mode_id) ?? null;
+      const difference_minor = typed_total_minor === null ? null : typed_total_minor - pos_total_minor;
+      return { mode_id: m.mode_id, name: m.name, pos_total_minor, typed_total_minor, difference_minor, flagged: difference_minor !== null && difference_minor !== 0 };
     });
 }
 
 export const CardSettlementQuery = z.object({ business_date: BusinessDate.optional() }).strict();
 
-/** ⚠️ 05 v1.0.47 QA-4 (F40): a card-settlement read row names its machine (`machine_name` = the settings' name). */
-export type CardSettlementRow = ReportCardSettlement & { machine_name: string };
+/** ⚠️ 05 v1.0.50 S1: a card-settlement read row — one card method's day (the Z's `card_methods` row). */
+export type CardSettlementRow = ReportCardMethod;
 
-/** DB-5 `GET /queries/card-settlement`: `close-shift-for-others` (allowed). 1 statement (0 when refused). */
+/** ⚠️ 05 v1.0.50 S1 `GET /queries/card-settlement`: per card method; `close-shift-for-others` (allowed). 1 statement (0 when refused). */
 export function cardSettlement(ctx: QueryCtx, q: z.infer<typeof CardSettlementQuery>): CardSettlementRow[] {
   const staffId = ctx.session?.staff_id ?? null;
   if (!isManager(ctx.directory, staffId)) throw new DomainError('PERMISSION_DENIED', { permission: 'close-shift-for-others' });
   const open = ctx.state.business_day;
   const day = q.business_date ?? open?.business_date ?? null;
   if (day === null || ctx.branchConfig === null) return [];
+  // the day close asks for the typed totals only while the branch setting is on (absent = on); the X / Z still list them
+  if (!(hubBilling(ctx.branchConfig).settings.card_check_at_day_close ?? CARD_CHECK_AT_DAY_CLOSE_DEFAULT)) return [];
   const opened_at = open !== null && open.business_date === day ? open.opened_at : null;
-  return deskReport(ctx.db, ctx.branchConfig, { day, opened_at }).card_settlement.map((r) => ({ ...r, machine_name: r.name }));
+  return deskReport(ctx.db, ctx.branchConfig, { day, opened_at }).card_methods;
 }
 
 // ------------------------------------------------------------------------------------------------ registration

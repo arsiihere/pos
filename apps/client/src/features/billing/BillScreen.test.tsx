@@ -915,7 +915,7 @@ describe('[05 §8; E2E E-1] split, discount and service charge on the bill', () 
     expect(dlg(v)).toBe('Remove the discount');
   });
 
-  it('service charge: the row with Remove (remove-service-charge) → the sheet; removed → Add back', async () => {
+  it('[05 v1.0.50 S7] service charge: the row with Remove (remove-service-charge) → the sheet; removed → no Add back', async () => {
     const sc = (removed: boolean) => bill({ service_charge: { rate_bp: 500, removed } });
     let v = await show(setup({ grants: { 'remove-service-charge': grant('allowed') }, views: [sc(false)] }));
     expect(v.text()).toContain('Service charge 5 %');
@@ -925,7 +925,7 @@ describe('[05 §8; E2E E-1] split, discount and service charge on the bill', () 
     v.unmount();
     v = await show(setup({ grants: { 'remove-service-charge': grant('allowed') }, views: [sc(true)] }));
     expect(v.text()).toContain('Service charge removed');
-    expect(v.buttons().some((b) => b.textContent === 'Add back')).toBe(true);
+    expect(v.buttons().some((b) => b.textContent === 'Add back')).toBe(false);
   });
 
   it('a saved split plan or a sheet\'s answer reads the bill again', async () => {
@@ -1423,8 +1423,8 @@ describe('[05 §8 Reopen, §6.13; #37k] reopen a closed bill', () => {
     await flush();
     expect(v.container.querySelector('.dlg__t h2')?.textContent).toBe('Reopen bill');
     expect(v.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Invoice AC1-S000123');
-    // ⚠️ 05 v1.0.41 DB-28: BILL_REOPEN_REASONS gains payment_not_received ("Not received")
-    expect([...v.container.querySelectorAll('.dlg .b5-chip')].map((c) => c.textContent)).toEqual(['Wrong item billed', 'Wrong payment type', 'Customer returned an item', 'Price error', 'Payment not received', 'Other']);
+    // ⚠️ 05 v1.0.50 S5: payment_not_received is no longer a reopen reason ("Not received" never reopens a bill)
+    expect([...v.container.querySelectorAll('.dlg .b5-chip')].map((c) => c.textContent)).toEqual(['Wrong item billed', 'Wrong payment type', 'Customer returned an item', 'Price error', 'Other']);
     expect(v.text()).toContain('Each paid split gets a credit note. Payments stay. Close again to issue new invoices.');
     expect(primary(v).textContent).toBe('Pick a reason');
     v.click(chip(v, 'Other'));

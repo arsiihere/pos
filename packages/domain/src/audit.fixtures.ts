@@ -23,12 +23,10 @@ export const FROM_05 = [
   'shift_difference_explained',
   // ⚠️ 05 v1.0.47 R-Q4: billing's registerAuditAction (PaymentRemoved { reason_code: 'payment_not_received' })
   'payment_not_received',
-  // ⚠️ 05 v1.0.48 QB-1: billing's registerAuditAction (StrayCardChargeRecorded)
-  'stray_card_charge',
   // ⚠️ 05 v1.0.48 QB-13: billing's registerAuditAction (UnsentLinesPacked)
   'unsent_packed',
-  // ⚠️ 05 v1.0.49 QC-3: billing's registerAuditAction (CardMachineReleased)
-  'card_machine_released',
+  // ⚠️ 05 v1.0.50 S2: billing's registerAuditAction (BillTakenOver)
+  'bill_taken_over',
 ];
 
 export const ENV_ACTOR = 'st-env';

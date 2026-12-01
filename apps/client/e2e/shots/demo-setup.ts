@@ -252,7 +252,7 @@ function demoMenu(desk?: DeskDemo): BranchConfig {
 // ⚠️ 05 v1.0.43 DU-1 – DU-27 build shots only (desk-shots specs, `startDemo({ desk })`): the cash desk's frames
 // (docs/design/handoff/05-desk, gen/core.py) on real bills — dine-in tables T1 – T15 and the "Family 2" seating, the
 // payment modes of the frames with their tax rates (cash 16 %, card 5 %, two static-QR wallets, Easypaisa with an
-// uploaded QR image; 05 v1.0.41 DB-1 / DB-2), the 5 % dine-in service charge (DB-6), two card machines (DB-5) and the
+// uploaded QR image; 05 v1.0.41 DB-1 / DB-2), the 5 % dine-in service charge (DB-6; ⚠️ 05 v1.0.50 S1: no card machines) and the
 // frames' T7 lines at the frames' prices. Additive: the 02b-TK shots (`demoSetup`, no `desk`) keep their config.
 
 /** desk-shots options of the demo hub */
@@ -315,10 +315,6 @@ function deskMenu(base: BranchConfig, o: DeskDemo): BranchConfig {
         qr_image: png === undefined ? null : { sha256: createHash('sha256').update(png).digest('hex'), content_type: 'image/png', data_base64: png.toString('base64') },
       },
       { ...digital, mode_id: 'jazzcash', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 3 },
-    ],
-    card_machines: [
-      { machine_id: 'CM_1', name: 'Counter machine', is_active: true },
-      { machine_id: 'CM_2', name: 'Second machine', is_active: true },
     ],
     service_charge_bp: { dine_in: 500, takeaway: 0, parking: 0, delivery: 0 },
     service_charge_tax_profile_id: 'tc-food',

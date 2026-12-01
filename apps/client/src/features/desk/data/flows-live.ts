@@ -96,7 +96,10 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
     returnPreview: (invoice_id, lines) => api.returnPreview(invoice_id, lines),
     async recordReturnRefund(p) {
       const r = await api.recordReturnRefund(p);
-      return r.ok ? { ok: true, data: { return_id: r.data.return_id, refunds: r.data.payments.map((x) => ({ mode_id: x.mode_id, amount_minor: x.amount_minor })) } } : r;
+      if (!r.ok) return r;
+      // ⚠️ 05 v1.0.50 QD-7: the credit note's invoice id (additive on the hub's result; absent from an older hub)
+      const credit = (r.data as { credit_invoice_id?: string }).credit_invoice_id;
+      return { ok: true, data: { return_id: r.data.return_id, refunds: r.data.payments.map((x) => ({ mode_id: x.mode_id, amount_minor: x.amount_minor })), ...(credit !== undefined ? { credit_invoice_id: credit } : {}) } };
     },
     async recordPettyCash(p) {
       if (p.kind === 'drop') return api.recordPettyCash({ kind: 'drop', amount_minor: p.amount_minor, ...(p.bag_no ? { bag_no: p.bag_no } : {}), ...(p.note ? { note: p.note } : {}) });

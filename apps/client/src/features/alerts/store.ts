@@ -45,6 +45,8 @@ export interface IncomingRow {
   needs_pin?: AlertView['needs_pin'];
   silent?: boolean | undefined;
   raised_device_id?: string | undefined;
+  /** ⚠️ 05 v1.0.50 QD-12 (F32; 01d v1.3.15): on a `request_result` frame, who answered it by name */
+  by_name?: string | null | undefined;
   /** v1.3 §3.13.1: the place the alert is about (lock-safe); null or absent → today's tap */
   target?: AlertLinkTarget | null | undefined;
   seen_by_me?: boolean | undefined;
@@ -162,7 +164,8 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
       state: row.state ?? old?.state ?? 'open',
       close_reason: row.close_reason ?? old?.close_reason ?? null,
       decision: old?.decision ?? null,
-      by_name: old?.by_name ?? null,
+      // ⚠️ 05 v1.0.50 QD-12 (F32): the request_result frame's own by_name (who answered) — it was dropped here
+      by_name: row.by_name ?? old?.by_name ?? null,
     };
     const card = row.card ?? old?.card;
     if (card !== undefined) next.card = card;

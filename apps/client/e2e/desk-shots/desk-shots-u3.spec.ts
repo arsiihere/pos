@@ -56,14 +56,14 @@ const takings = async (s: Parameters<NonNullable<Frame['seed']>>[0]) => {
   await s.openShift('S_IMRAN', s.device('Imran tablet'), 0, false);
 };
 
-/** the day ready to close: every bill paid by Sana (no open bill), every shift counted, both card machines settled */
+/** the day ready to close: every bill paid by Sana (no open bill), every shift counted, the card method's total typed */
 const dayReady = async (s: Parameters<NonNullable<Frame['seed']>>[0]) => {
   await s.asSana(async (sana) => {
     await s.pay('T7', 'cash', 'all', { who: sana });
   });
   await s.closeShifts();
-  // the day-close guard wants every counter card machine settled (DB-5 / DB-28): no card payments today, Rs 0 each
-  for (const machine_id of ['CM_1', 'CM_2']) await s.owner.ok('RecordCardSettlement', { machine_id, machine_total_minor: 0, note: 'No card sales' });
+  // ⚠️ 05 v1.0.50 S1 (DB-28): the day-close guard wants every card METHOD's total typed: no card payments today, Rs 0
+  await s.owner.ok('RecordCardSettlement', { mode_id: 'card', typed_total_minor: 0 });
 };
 
 const FRAMES_EN: Frame[] = [

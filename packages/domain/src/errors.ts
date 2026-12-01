@@ -193,7 +193,10 @@ export const ErrorCatalogue = {
   // 05 v1.0.47 R-Q3 (lead + owner 2026-11-29 DESK QA1; QA-8, F26): a wallet reference already used today on that mode
   PAYMENT_REFERENCE_DUPLICATE: { status: 409 },
   // 05 v1.0.48 R2-Q1 (lead 2026-11-30 DESK QA2; QB-1, R2-1): a payment on a bill whose card is on another device's machine
+  // RETIRED by 05 v1.0.50 S1 (card machines removed): kept because foundation §6.2 lists it as retired; never returned
   CARD_ON_MACHINE: { status: 409 },
+  // 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a pay command from a device that is not the bill's live holder
+  BILL_HELD_ELSEWHERE: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

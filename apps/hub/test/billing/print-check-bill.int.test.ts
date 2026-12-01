@@ -43,8 +43,8 @@ function billingDoc(o: { sc_bp?: number; prices_include_tax?: boolean } = {}): S
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 1_000 },
-    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
+    service_charge_bp: o.sc_bp ?? 1_000,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     service_charge_tax_profile_id: FOOD,
     payment_modes: [...pk.settings.payment_modes, { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] }],
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, prices_include_tax: o.prices_include_tax ?? r.prices_include_tax })) },
@@ -269,7 +269,8 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     const t = takeawayOrder(hub, { prefix: 'TK' });
     const r = await print({ bill_ref: { order_id: t.order_id } });
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'CheckBillPrinted']);
+    // ⚠️ 05 v1.0.50 S7: the branch's service charge (on in these fixtures) applies to every bill, a takeaway too
+    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'ChargeApplied', 'CheckBillPrinted']);
     expect(r.result).toMatchObject({ printed: true, printer_name: `Printer ${P.device}` });
     // another device (no route of its own) → default
     const other = signIn(hub, STAFF.cashier);

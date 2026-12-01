@@ -59,7 +59,7 @@ const view = {
   order_type: 'dine_in',
   identifier: 'T7',
   lines: [],
-  splits: [{ split_no: 1, state: 'open', plan: null, payments: [{ payment_id: 'P1', mode_id: 'cash', mode_name: 'Cash', direction: 'in', amount_minor: 100, tendered_minor: null, change_minor: 0, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S', undo_until: 999 }], totals: {}, balance_minor: 0, invoice: null }],
+  splits: [{ split_no: 1, state: 'open', plan: null, payments: [{ payment_id: 'P1', mode_id: 'cash', mode_name: 'Cash', direction: 'in', amount_minor: 100, tendered_minor: null, change_minor: 0, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S' }], totals: {}, balance_minor: 0, invoice: null }],
   currency: { code: 'PKR', exponent: 2 },
   as_of_seq: 1,
   service_charge: { rate_bp: 500, removed: true },
@@ -85,13 +85,15 @@ describe('[05 v1.0.43 DU-2, DU-6] liveDesk', () => {
     expect(r.ok && r.data.read_at).toBe(7);
   });
 
-  it('the bill view takes asked-at from the last rail read; undo_until and totals_by_mode as the hub sends them', async () => {
+  // ⚠️ 05 v1.0.50 S2 / S3: no `undo_until` (the 2-minute undo is gone); the bill's `hold` as the hub sends it (none → null)
+  it('the bill view takes asked-at from the last rail read; hold and totals_by_mode as the hub sends them; no undo_until', async () => {
     const { t } = transport({ '/queries/open-bills': { bills: [row({})], as_of_seq: 1 }, '/queries/bill': view });
     const desk = liveDesk({ transport: t, now: () => 0 });
     await desk.openBills();
     const b = await desk.bill({ seating_id: 'S7' });
     expect(b.ok && b.data.asked_at).toBe(90);
-    expect(b.ok && b.data.splits[0]!.payments[0]!.undo_until).toBe(999);
+    expect(b.ok && 'undo_until' in b.data.splits[0]!.payments[0]!).toBe(false);
+    expect(b.ok && b.data.hold).toBeNull();
     expect(b.ok && b.data.totals_by_mode).toEqual(view.totals_by_mode);
     expect(b.ok && b.data.returns).toEqual([]);
   });
@@ -107,7 +109,7 @@ describe('[05 v1.0.43 DU-2, DU-6] liveDesk', () => {
 
   it('payment modes are the hub list (DB-1); Paid today drops rows with no bill yet (DB-11)', async () => {
     const { t } = transport({
-      '/queries/payment-modes': { modes: [{ mode_id: 'ep', kind: 'static_qr' }], card_machines: [] },
+      '/queries/payment-modes': { modes: [{ mode_id: 'ep', kind: 'static_qr' }] }, // ⚠️ 05 v1.0.50 S1: no card_machines
       '/queries/bills-today': { data: { bills: [{ bill_id: 'B1', state: 'paid' }, { bill_id: null, state: 'open' }] }, next_cursor: null },
     });
     const desk = liveDesk({ transport: t, now: () => 0 });
@@ -153,5 +155,32 @@ describe('[05 v1.0.43 DU-17, DU-19] liveFlows', () => {
   it('no customer-screen bill action without a 05a message (G-18)', () => {
     const { t } = transport({});
     expect(flows(t).showBillOnScreen).toBeUndefined();
+  });
+});
+
+describe('[05 v1.0.50 QD-13, R3-13] "Bills · my shift" counts bills — the hub\'s shift bills_count, never the payments', () => {
+  it('a shift with a part-paid bill (2 payments), a split bill (3 parts) and one cash bill → 3 bills, not 6', async () => {
+    const shift = {
+      shift_id: 'SH1',
+      staff_name: 'Sana',
+      state: 'open',
+      is_drawer: true,
+      opened_at: 0,
+      float_minor: 0,
+      takings: [
+        { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash', in_minor: 0, out_minor: 0, change_minor: 0, payments_count: 4, by: [] },
+        { mode_id: 'card', mode_name: 'Card', payment_class: 'digital', in_minor: 0, out_minor: 0, change_minor: 0, payments_count: 2, by: [] },
+      ],
+      petty: [],
+      open_advances_minor: 0,
+      handovers: [],
+      counted_minor: null,
+      expected_minor: null,
+      variance_minor: null,
+      bills_count: 3,
+    };
+    const { t } = transport({ '/queries/shift': shift });
+    const r = await liveDesk({ transport: t, now: () => 0 }).shift();
+    expect(r.ok && r.data.bills_count).toBe(3);
   });
 });

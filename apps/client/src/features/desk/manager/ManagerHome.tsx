@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
-import { DtText, TText, dt, type DeskKey } from '../i18n';
+import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { DeskIcon } from '../icons.gen';
-import type { MachineRow, ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
+import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
 import { dayLabel, LoadFailed, MgrRoot } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
@@ -45,8 +45,6 @@ export interface ManagerHomeProps {
    */
   shared?: boolean;
   answerPath?: string;
-  /** ⚠️ 05 v1.0.49 QC-3: the person may release a card machine (close-shift-for-others) — the Card machines card */
-  release?: boolean;
   /** ⚠️ 05 v1.0.47 QA-29 (F12): live bill frames */
   live?: ReportProps['live'];
 }
@@ -69,17 +67,7 @@ export function ManagerHome(p: ManagerHomeProps) {
   const [nVerify, setNVerify] = useState<number | null>(null);
   const [nTrail, setNTrail] = useState<number | null>(null);
   const trailOn = p.can.trail;
-  // ⚠️ 05 v1.0.49 QC-3: the card machines and the bill each one holds
-  const [machines, setMachines] = useState<MachineRow[] | null>(null);
-  const [releasing, setReleasing] = useState<string | null>(null);
-  const releaseOn = p.release === true && data.cardMachines !== undefined;
-  const loadMachines = useCallback(async () => {
-    if (!releaseOn) return;
-    const r = await data.cardMachines!();
-    if (r.ok) setMachines(r.data);
-  }, [data, releaseOn]);
   const load = useCallback(async () => {
-    void loadMachines();
     // ⚠️ 05 v1.0.47 QA-29 (F19): the Money trail badge = today's trail rows (the trail's own read), not the discounts
     const [x, c, v, tr] = await Promise.all([data.today(), data.dayCheck(), data.toVerify('unverified'), trailOn ? data.moneyTrail() : Promise.resolve(null)]);
     setFailed(!x.ok);
@@ -248,50 +236,6 @@ export function ManagerHome(p: ManagerHomeProps) {
             ))}
         </div>
         {reqs}
-        {releaseOn && machines !== null && machines.length > 0 && (
-          <div className="dk-card" data-machines>
-            <h2>
-              <Ico n="card" />
-              {t('billing.desk.machines')}
-            </h2>
-            {machines.map((x) => (
-              <div key={x.machine_id} className="dk-kv" data-machine={x.machine_id}>
-                <span>
-                  <b>{x.name}</b>
-                  <small>
-                    {' · '}
-                    {x.held === null ? (
-                      t('billing.desk.machines_free')
-                    ) : (
-                      <TText
-                        k="billing.desk.machines_held"
-                        v={{ bill: <Num>{x.held.identifier}</Num>, device: x.held.device_name ?? t('billing.desk.card_on_unnamed'), who: x.held.by_staff_name ?? '—', time: <Tm>{clockText(x.held.since, p.utcOffsetMs)}</Tm> }}
-                      />
-                    )}
-                  </small>
-                </span>
-                {x.held !== null && (
-                  <button
-                    type="button"
-                    className="tk-btn"
-                    {...off(!p.online || releasing !== null)}
-                    onClick={() => {
-                      if (!p.online || releasing !== null || x.held === null || data.releaseCardMachine === undefined) return;
-                      setReleasing(x.machine_id);
-                      void data.releaseCardMachine(x.held.bill_ref).then(() => {
-                        setReleasing(null);
-                        void loadMachines();
-                      });
-                    }}
-                  >
-                    <Ico n="undo" />
-                    {t('billing.desk.machines_release')}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
         <span className="grow" />
         {zone}
       </main>

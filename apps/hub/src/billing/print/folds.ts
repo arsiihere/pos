@@ -137,7 +137,7 @@ function printZReport(db: Database.Database, event: PosEvent): void {
     currency_exponent: currencyExponent(report.currency_code),
     utc_offset_ms: hubTime({ branchNow: () => event.recorded_at }).utc_offset_ms,
   });
-  const { job_id: printed } = printDocument(foldTx(db, event, job_id), printer.printer_id, doc, { kind_label: 'Z report' });
+  const { job_id: printed } = printDocument(foldTx(db, event, job_id), printer.printer_id, doc, { kind_label: 'Day report' }); // ⚠️ 05 v1.0.50 R3-Q5: no "Z" (was 'Z report')
   if (printed !== job_id) throw new Error('Z report: the print job id is not the claimed one');
 }
 

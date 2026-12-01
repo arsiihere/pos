@@ -21,7 +21,7 @@ import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { advanceCapOf, drawerDropLimitOf } from '../commands/petty-cash.js';
 import { hubBilling } from '../defaults.js';
-import { unverifiedOfShift } from './desk-money.js';
+import { notReceivedOfShift, unverifiedOfShift } from './desk-money.js';
 
 export const ShiftQuery = z.object({ shift_id: z.string().min(1).optional() }).strict();
 
@@ -30,6 +30,9 @@ type PaymentClass = 'cash' | 'digital';
 export interface ShiftTaking {
   mode_id: string;
   mode_name: string;
+  /** ⚠️ 05 v1.0.50 QD-4 (R3-9, F10; additive): the mode's kind — "Card" sums the card methods only, wallets (static_qr)
+   *  are their own line; null = the mode is no longer in the settings */
+  mode_kind: string | null;
   payment_class: PaymentClass;
   /** null on a cash row before the count (B23) */
   in_minor: number | null;
@@ -101,9 +104,14 @@ export interface ShiftView {
   drop_prompt: boolean;
   /**
    * ⚠️ 05 v1.0.48 QB-6 (R2-6, R2-14): "Bills · my shift" — the distinct CLOSED bills with a live `in` payment taken in
-   * this shift (a bill a "Not received" reopened is open again and leaves it; a paid-again one comes back)
+   * this shift (⚠️ 05 v1.0.50 S5: a Not received bill stays closed and stays in it)
    */
   bills_count: number;
+  /**
+   * ⚠️ 05 v1.0.50 S5: this shift's wallet money marked "Not received" — a shortage on this shift ("Wallet not received
+   * Rs 1,680"); its count's expected and difference include it. Shown before the count too (wallet money, not cash).
+   */
+  not_received_minor: number;
 }
 
 interface ShiftRow {
@@ -124,6 +132,8 @@ interface ShiftRow {
   drawer_name: string | null;
   /** ⚠️ 05 v1.0.48 QB-6 */
   bills_count: number;
+  /** ⚠️ 05 v1.0.50 S5 */
+  not_received_minor: number;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the reading device's drawer (any row, the 404 included) */
   device_drawer_shift_id: string | null;
   device_name: string | null;
@@ -144,7 +154,8 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
       ORDER BY d.closed_at DESC, d.shift_id DESC LIMIT 1) AS last_counted_minor,
     (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name,
     (SELECT COUNT(DISTINCT bp.bill_id) FROM bill_payments bp JOIN bills b ON b.bill_id = bp.bill_id
-      WHERE bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND b.state = 'closed') AS bills_count
+      WHERE bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND b.state = 'closed') AS bills_count,
+    ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor
   FROM (SELECT 1) one LEFT JOIN shifts
     ON (@shift_id IS NOT NULL AND shifts.shift_id = @shift_id) OR (@shift_id IS NULL AND shifts.staff_id = @staff_id AND shifts.state = 'open')`;
 
@@ -244,7 +255,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     const hidden = payment_class === 'cash' && !counted;
     let taking = byMode.get(row.mode_id);
     if (taking === undefined) {
-      taking = { mode_id: row.mode_id, mode_name: mode?.name ?? row.mode_id, payment_class, in_minor: null, out_minor: null, change_minor: null, payments_count: 0, by: [] };
+      taking = { mode_id: row.mode_id, mode_name: mode?.name ?? row.mode_id, mode_kind: mode?.kind ?? null, payment_class, in_minor: null, out_minor: null, change_minor: null, payments_count: 0, by: [] };
       byMode.set(row.mode_id, taking);
       sums.set(row.mode_id, { in: 0, out: 0, change: 0 });
     }
@@ -318,6 +329,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     limits,
     drop_prompt,
     bills_count: shift.bills_count,
+    not_received_minor: shift.not_received_minor ?? 0,
   };
 }
 
