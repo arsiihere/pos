@@ -693,9 +693,9 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
 // ⚠️ 05 v1.0.54 QA5-18 guard: a customer slip names a token "TOKEN 57", never "#57"
 import { customerLabel } from '../../src/billing/print/ready-times';
 describe('[05 v1.0.54 QA5-18 guard] customer slips name a token in words', () => {
-  it('"TAKEAWAY #57" → "TAKEAWAY TOKEN 57"; an older day keeps its date; a table is untouched', () => {
-    expect(customerLabel('TAKEAWAY #57')).toBe('TAKEAWAY TOKEN 57');
-    expect(customerLabel('TAKEAWAY #13 2026-11-30')).toBe('TAKEAWAY TOKEN 13 2026-11-30');
+  it('"TAKEAWAY #57" → "TOKEN 57"; an older day keeps its date; a table is untouched', () => {
+    expect(customerLabel('TAKEAWAY #57')).toBe('TOKEN 57');
+    expect(customerLabel('TAKEAWAY #13 2026-11-30')).toBe('TOKEN 13 2026-11-30');
     expect(customerLabel('TABLE 4 + 5')).toBe('TABLE 4 + 5');
   });
 });

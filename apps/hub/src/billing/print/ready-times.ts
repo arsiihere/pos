@@ -22,7 +22,7 @@ const LIVE = new Set<EngineLine['stage']>(['added', 'cooking', 'done']);
  * never "#57" — the kitchen bar's own text (03c SL-3) keeps its form on the kitchen ticket.
  */
 export function customerLabel(label: string): string {
-  return label.replace(/#(\d+)/, 'TOKEN $1');
+  return label.replace(/^TAKEAWAY #(\d+)/, 'TOKEN $1').replace(/#(\d+)/, 'TOKEN $1');
 }
 
 /** SL-4: the latest customer ready time of the invoice's live lines, or null. */
