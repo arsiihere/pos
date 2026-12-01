@@ -34,7 +34,7 @@ function deepFreeze<T>(v: T): T {
 }
 
 /** #35 frozen cart: the payload Send sends, a frozen copy — a later cart change never reaches it. */
-export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, opts: { print_slip?: boolean; hold?: boolean } = {}): SubmitOrderPayload {
+export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, opts: { print_slip?: boolean; hold?: boolean; bill_order_id?: string } = {}): SubmitOrderPayload {
   // ⚠️ 02b-TK L-CLIENT-3 item 2 (02b v1.0.25 §3.2 step 2b; 03c v1.0.16 §3.11, §8 Q-TK-4): Send · pay later asks for the
   // token slip (`takeaway.print_slip: true`, beside the contact); Send & pay leaves it out
   const contact = target.order_type === 'takeaway' ? takeawayContact(cart.takeaway) : undefined;
@@ -56,6 +56,8 @@ export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, 
     ...(target.order_type === 'takeaway' && cart.pickup !== undefined ? { pickup_at_ms: cart.pickup.at_ms } : {}),
     // ⚠️ 02b v1.0.38 S6b: a held round on the table's / car's open bill
     ...(opts.hold === true && target.order_type !== 'takeaway' ? { hold: true as const } : {}),
+    // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the bill the tablet saw — the hub refuses the round if it was paid meanwhile
+    ...(opts.bill_order_id !== undefined && target.order_type !== 'takeaway' ? { bill_order_id: opts.bill_order_id } : {}),
     lines: toSubmitLines(cart),
   };
   return deepFreeze(structuredClone(payload));
