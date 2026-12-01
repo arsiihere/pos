@@ -8,6 +8,7 @@ import {
   DiscountValues,
   FiscalOutboxStuckDetails,
   FiscalOutboxStuckValues,
+  PettyCashDetails,
   PettyCashValues,
   PettySettleValues,
   RemoveCompValues,
@@ -84,7 +85,7 @@ export const CLOSE_WITHOUT_BUYER_ID = requestKind({ kind: 'close_without_buyer_i
  * §6.20: `RecordPettyCash` (requires_approval, or over the limit; ⚠️ 05 v1.0.40 DG-2: every advance); dedupe
  * `petty:<command_id>`; answered on the manager's own device (DN-1).
  */
-export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: BillRequestDetails, answer_elsewhere: true });
+export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: PettyCashDetails, answer_elsewhere: true });
 
 /** ⚠️ 05 v1.0.40 DG-3: every `SettlePettyAdvance`; dedupe `petty_settle:<entry_id>`; on the manager's own device (DN-1). */
 export const PETTY_SETTLE = requestKind({ kind: 'petty_settle', subject: 'shift', right: holders, values_schema: PettySettleValues, details_schema: BillRequestDetails, answer_elsewhere: true });

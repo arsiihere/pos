@@ -22,6 +22,8 @@ export type FixtureScenario =
   | 'no_shift'
   | 'drawer_other'
   | 'drop_prompt'
+  /** ⚠️ 05 v1.0.52 QA4-2 (R4-2): the drawer should hold Rs 20,550 (a bigger drop is refused) */
+  | 'drawer_20550'
   | 'paid_elsewhere'
   | 'paid_elsewhere_unknown'
   | 'total_changed'

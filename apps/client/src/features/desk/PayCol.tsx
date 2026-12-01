@@ -445,7 +445,7 @@ export function PayCard(p: CardProps) {
                 {p.cards.list.map((m) => (
                   <button key={m.mode_id} type="button" className={`dk-x-gap8${m.mode_id === p.cards!.sel ? ' is-sel' : ''}`} aria-pressed={m.mode_id === p.cards!.sel} data-card-method={m.mode_id} onClick={() => p.cards!.onPick(m.mode_id)}>
                     <Ico n="card" cls="ico ico--sm" />
-                    {m.name}
+                    {methodName(m)}
                   </button>
                 ))}
               </div>
@@ -512,6 +512,22 @@ export interface QrProps {
 const WALLET_KEY: Record<string, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
 /** a static-QR mode's app by name (the hand-off's names for the known wallets, else the owner's mode name) */
 export const walletName = (m: Pick<PaymentModeRow, 'wallet' | 'name'>) => (m.wallet !== null && WALLET_KEY[m.wallet] ? dt(WALLET_KEY[m.wallet]!) : m.name);
+
+/**
+ * ⚠️ 05 v1.0.52 QA4-6 (R4-6, R4-14, S1): the FULL name of a payment method, the same everywhere (Paid list, done screen,
+ * receipt panel, payments on a bill, the return dialog): "Cash"; a card method by its bank — "Card · HBL" (a mode named
+ * "Card · Meezan" or just "Card" as it is); a wallet by its app. `kind` from the modes the desk read when known, else
+ * from the built-in ids (`cash`, `card`).
+ */
+export function methodName(m: { mode_id: string; name: string; kind?: string | null; wallet?: string | null }): string {
+  const kind = m.kind ?? (m.mode_id === 'cash' ? 'cash' : m.mode_id === 'card' ? 'card' : null);
+  if (kind === 'cash') return dt('pay.cash');
+  if (kind === 'card') {
+    const card = dt('pay.card');
+    return m.name === '' || m.name === card || /^card\b/i.test(m.name) ? (m.name === '' ? card : m.name) : `${card} · ${m.name}`;
+  }
+  return walletName({ wallet: (m.wallet ?? null) as PaymentModeRow['wallet'], name: m.name });
+}
 
 export function PayQr(p: QrProps) {
   const w = p.wallets.find((x) => x.mode_id === p.wallet) ?? null;
@@ -596,7 +612,8 @@ export interface DoneProps {
 }
 
 export function PayDone(p: DoneProps) {
-  const m = p.method === 'cash' ? dt('pay.cash') : p.method === 'card' ? dt('pay.card') : (p.wallet ?? dt('pay.qr'));
+  // ⚠️ 05 v1.0.52 QA4-6: `wallet` carries the method's full name for a card too ("Card · HBL")
+  const m = p.method === 'cash' ? dt('pay.cash') : p.method === 'card' ? (p.wallet ?? dt('pay.card')) : (p.wallet ?? dt('pay.qr'));
   return (
     <section className="dk-pay">
       <div className="dk-done">
@@ -633,7 +650,7 @@ export function PayDone(p: DoneProps) {
                 {dt('pay.cash')} · {dt('pay.gave')} <Rs m={p.gave ?? p.paid} />
               </>
             ) : p.method === 'card' ? (
-              <DtText k="card.check_ref" v={{ n: <Num>{p.code ?? ''}</Num> }} />
+              <TText k="billing.desk.method_code" v={{ method: m, code: <Num>{p.code ?? ''}</Num> }} />
             ) : (
               <>
                 {p.wallet ?? dt('pay.qr')} · <Num>{p.code ?? ''}</Num>

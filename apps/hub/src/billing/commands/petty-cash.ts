@@ -8,7 +8,8 @@
 // `advance_staff_id` in the directory (`422 … 'advance_staff_id'`) → scope (C8: the last refusal; the permission
 // takes `branch` only, 01b) → grant `allowed` and amount ≤ `petty_cash_limit_minor`: the event + the drawer kick;
 // else the `petty_cash` request (dedupe `petty:<command_id>`), answered by holders of `close-shift-for-others`.
-// H6-15: never a check against the shift's expected cash (an overdraw shows as variance at the count).
+// H6-15: never a check against the shift's expected cash (an overdraw shows as variance at the count) — ⚠️ 05 v1.0.52
+// QA4-2 (R4-2): except a drop (cash to the safe): above the expected cash → 409 DROP_OVER_DRAWER, here and at approval.
 // Settle: Zod → grant `allowed` (Settle is not approvable) → the advance (`404 PETTY_CASH_NOT_FOUND`, `409
 // PETTY_ADVANCE_SETTLED`) → spent + returned = amount (`422 PETTY_SETTLE_MISMATCH { amount_minor }`) → the money
 // shift (`409 SHIFT_NOT_OPEN`) → scope → `PettyCashSettled` with its own `note_id` (H4-4).
@@ -51,7 +52,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { registerBillKindApply } from '../kinds/seam.js';
-import type { BillRequestDetails, PettyCashValues, PettySettleValues } from '../kinds/values.js';
+import type { BillRequestDetails, PettyCashDetails, PettyCashValues, PettySettleValues } from '../kinds/values.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -356,6 +357,11 @@ function recordPettyCash(
       throw capError(cap, r.advance_used_minor);
   }
 
+  // ⚠️ 05 v1.0.52 QA4-2 (R4-2): cash to the safe never exceeds what the drawer should hold now — the shift's expected
+  // cash (1 statement, drops only); above it → 409 DROP_OVER_DRAWER { expected_cash_minor, amount_minor }
+  const drawerExpected = p.kind === 'drop' ? expectedCashOf(ctx, shift_id) : null;
+  if (drawerExpected !== null && p.amount_minor > drawerExpected) throw dropOver(drawerExpected, p.amount_minor);
+
   requireScope(ctx); // the last refusal (C8)
 
   const paid_to = present(p.paid_to) ? p.paid_to : null;
@@ -393,7 +399,7 @@ function recordPettyCash(
       entry.advance_staff_id === null
         ? null
         : (ctx.directory.get(entry.advance_staff_id)?.display_name ?? null);
-    const details: BillRequestDetails = {
+    const details: PettyCashDetails = {
       amount: p.amount_minor,
       reason:
         p.kind === 'drop'
@@ -402,6 +408,8 @@ function recordPettyCash(
             ? 'advance'
             : (p.category_id as string),
       ...(recipient === null ? {} : { identifier: recipient.slice(0, 40) }),
+      // ⚠️ 05 v1.0.52 QA4-2 (R4-8): the drop card shows the drawer's expected cash next to the amount
+      ...(drawerExpected === null ? {} : { expected_minor: drawerExpected }),
     };
     const display: AlertDisplay = {
       kind_label_key: LABELS.lock,
@@ -455,6 +463,16 @@ function recordPettyCash(
   return { events: [event], result: { entry_id: entry.entry_id } };
 }
 
+/** ⚠️ 05 v1.0.52 QA4-2 (R4-2): the shift's expected cash now (the `shifts` fold; 1 statement). */
+function expectedCashOf(ctx: { tx: { db: { prepare: CommandCtx['tx']['db']['prepare'] } } }, shift_id: string): number {
+  return (ctx.tx.db.prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(shift_id) as number | undefined) ?? 0;
+}
+
+/** ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer's expected cash. */
+function dropOver(expected_cash_minor: number, amount_minor: number): DomainError {
+  return new DomainError('DROP_OVER_DRAWER', { expected_cash_minor, amount_minor });
+}
+
 /** ⚠️ 05 v1.0.48 QB-7: the display names of a raise's step-0 answerer rows (its AttemptSent), in recipient order. */
 function sentTo(ctx: CommandCtx, events: readonly EventDraft[]): string[] {
   const names: string[] = [];
@@ -477,7 +495,7 @@ function sentTo(ctx: CommandCtx, events: readonly EventDraft[]): string[] {
  * are not re-read. Reject → [] (0 statements).
  */
 export function applyPettyCash(
-  ctx: AlertApplyCtx<PettyCashValues, BillRequestDetails>,
+  ctx: AlertApplyCtx<PettyCashValues, PettyCashDetails>,
   answer: AnswerFacts,
 ): EventDraft[] {
   if (answer.decision !== 'approve') return [];
@@ -502,6 +520,11 @@ export function applyPettyCash(
     }) as { state: string | null; recorded_minor: number }; // 1
   if (row.state !== 'open')
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
+  // ⚠️ 05 v1.0.52 QA4-2 (R4-2): re-checked at the approval — the drawer's expected cash at that moment (1 statement)
+  if (v.kind === 'drop') {
+    const expected = expectedCashOf(ctx, v.shift_id);
+    if (v.amount_minor > expected) throw dropOver(expected, v.amount_minor);
+  }
   if (v.kind === 'advance') {
     // ⚠️ 05 v1.0.40 DG-4: re-checked against the recorded entries of the day
     const config = branchConfig();

@@ -1,0 +1,231 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { setLanguage } from '../../i18n';
+import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import type { FixtureScenario } from './testing/desk-fake';
+import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from './testing/flows-fake';
+import { NotReceivedDialog } from './manager/parts';
+
+// ⚠️ 05 v1.0.52 QA4 (docs/reviews/05-desk-qa4.md; lead triage binding): the desk side of QA round 4 on the flows
+// fixture, each test replaying QA's steps (and Rs amounts where the fixture carries them). Each failed before its fix.
+
+const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
+const PKT = 5 * 3_600_000;
+
+let m: Mounted;
+let clock = NOW;
+let live: (() => void) | null = null;
+beforeEach(() => {
+  m = mount();
+  clock = NOW;
+  live = null;
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
+
+async function desk(o: { scenario?: FixtureScenario; flows?: FlowsScenario; now?: number } = {}, over: Partial<DeskScreenProps> = {}): Promise<FlowsFixtureDesk> {
+  if (o.now !== undefined) clock = o.now;
+  const data = createFlowsFixture({ scenario: o.scenario ?? 'normal', now: clock, flows: o.flows ?? 'none' });
+  m.render(
+    <DeskScreen
+      data={data}
+      flows={data}
+      online
+      dayOpen
+      now={() => clock}
+      utcOffsetMs={PKT}
+      drawerName="Counter 1"
+      subscribeLive={(cb) => {
+        live = cb;
+        return () => undefined;
+      }}
+      {...over}
+    />,
+  );
+  await flush(8);
+  return data;
+}
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+const txt = (sel: string) => $(sel)?.textContent ?? '';
+const press = async (key: string) => {
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+  await flush(6);
+};
+const open = async (id: string) => {
+  m.click($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === id));
+  await flush(6);
+  clock += 700; // past the 600 ms key lock
+};
+const btn = (label: string, within = '') => {
+  const b = $$(`${within} button`).find((x) => (x.textContent ?? '').includes(label));
+  if (b === undefined) throw new Error(`no button "${label}"`);
+  return b;
+};
+const tap = async (label: string, within = '') => {
+  m.click(btn(label, within));
+  await flush(8);
+};
+const type = async (el: HTMLInputElement | null, value: string) => {
+  if (el === null) throw new Error('no input');
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await flush(4);
+};
+void live;
+
+describe('[05 v1.0.52 QA4-2 R4-2] cash to safe above the drawer', () => {
+  it('QA: the drawer should hold Rs 20,550; a Rs 50,000 drop is refused with the drawer amount (never "Not paid"); Rs 20,000 goes to a manager', async () => {
+    const fx = await desk({ scenario: 'drawer_20550' });
+    m.click($('[data-tool="drop"]'));
+    await flush(8);
+    await tap('Rs 50,000', '.tk-sheet .dk-chips');
+    await type($$('.tk-sheet .dk-in input')[1] as HTMLInputElement, 'BAG-1');
+    await tap('Rs 50,000', '.tk-sheet__f');
+    expect(txt('.tk-sheet .dk-why--danger')).toBe("The drawer should have only Rs 20,550. Cash to safe can't be more than that.");
+    expect(txt('.tk-sheet')).not.toContain('nothing was taken');
+    expect(fx.openRequests()).toEqual([]);
+    await tap('Rs 20,000', '.tk-sheet .dk-chips');
+    await tap('Rs 20,000', '.tk-sheet__f');
+    expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
+  });
+});
+
+describe('[05 v1.0.52 QA4-3 R4-3, S3] the holder removes its own part payment', () => {
+  it('QA: own cash part on an open bill → Remove (one tap) → the hub accepts it, the bill goes back to that amount due; never "Check the fields"', async () => {
+    await desk({ flows: 'mixed' });
+    await open('T7');
+    await press('/');
+    expect(txt('.dk-due .money')).toBe('Rs 2,310');
+    await tap('Remove', '.dk-pay .dk-person--done');
+    expect(txt('.dk-pay')).not.toContain('nothing was taken');
+    expect(txt('.dk-pay')).not.toContain('Check the fields');
+    expect($$('.dk-pay .dk-person--done').length).toBe(1);
+    expect(txt('.dk-due .money')).toBe('Rs 3,624'); // the fixture's due with only Ali's card part left
+  });
+
+  it('a refused removal reads "Payment not removed · …", never "Not paid — nothing was taken"', async () => {
+    const fx = await desk({ flows: 'mixed' });
+    await open('T7');
+    await press('/');
+    fx.removePayment = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'payment_shift_closed' } } });
+    await tap('Remove', '.dk-pay .dk-person--done');
+    expect(txt('.dk-pay')).not.toContain('nothing was taken');
+    expect(txt('.dk-pay')).toContain('Payment not removed');
+  });
+});
+
+describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay screen', () => {
+  it('60 s with no key or tap on the holding counter: its pay screen closes and StopPaying ends the hold', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+    try {
+      const fx = await desk();
+      await open('T7');
+      await press('/');
+      expect($('.tk-notes')).not.toBeNull();
+      for (let i = 0; i < 61; i += 1) {
+        clock += 1_000;
+        await act(async () => void vi.advanceTimersByTime(1_000));
+      }
+      await flush(8);
+      expect($('.tk-notes')).toBeNull();
+      expect($('.dk-method.is-sel')).toBeNull();
+      expect(fx.sent().filter((x) => x.type === 'StopPaying').map((x) => x.payload)).toEqual([{ bill_id: 'bill-seat-T7' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the desk re-rendered with a new data object (the route rebuilds it on a session / config refresh) keeps its hold: no StopPaying while it stays on the cash screen', async () => {
+    const fx = await desk();
+    await open('T7');
+    await press('/');
+    for (let i = 0; i < 3; i += 1) {
+      m.render(<DeskScreen data={{ ...fx }} flows={fx} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={() => () => undefined} />);
+      await flush(8);
+    }
+    expect(fx.sent().filter((x) => x.type === 'StopPaying')).toEqual([]);
+    expect($('.tk-notes')).not.toBeNull();
+  });
+
+  it('taken over → frozen live, and it STAYS frozen when the new holder lets go (never back on the cash screen)', async () => {
+    const fx = await desk();
+    await open('T7');
+    await press('/');
+    fx.setHold('bill-seat-T7', { device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since: clock, last_seen: clock });
+    act(() => live?.());
+    await flush(10);
+    expect($('[data-hold="taken"]')).not.toBeNull();
+    fx.setHold('bill-seat-T7', null);
+    act(() => live?.());
+    await flush(10);
+    expect($('[data-hold="taken"]')).not.toBeNull();
+    expect($('.tk-notes')).toBeNull();
+    await press('/');
+    expect($('.tk-notes')).toBeNull();
+  });
+
+  it('[R4-24] the holder missed its heartbeat: "Counter 2 (Ali) is taking payment · 0:45 · offline"', async () => {
+    const fx = await desk();
+    fx.setHold('bill-seat-T7', { device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since: clock - 45_000, last_seen: clock - 40_000 });
+    await open('T7');
+    expect(txt('[data-hold="other"]')).toContain('Counter 2 (Ali) is taking payment · 0:45 · offline');
+  });
+});
+
+const HBL = { mode_id: 'card_hbl', name: 'HBL', kind: 'card' as const, payment_class: 'digital' as const, wallet: null, reference_required: true, reference_pattern: '^[A-Z0-9]{6}$', tax_rate_bp: 500, tax_set: true, qr: null };
+const MEEZAN = { mode_id: 'card_meezan', name: 'Card · Meezan', kind: 'card' as const, payment_class: 'digital' as const, wallet: null, reference_required: true, reference_pattern: '^[0-9]{8}$', tax_rate_bp: 500, tax_set: true, qr: null };
+async function cardDesk(): Promise<FlowsFixtureDesk> {
+  const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none', cardMethods: [HBL, MEEZAN] });
+  m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={() => () => undefined} />);
+  await flush(8);
+  return data;
+}
+
+describe('[05 v1.0.52 QA4-6 / QA4-14 R4-6, R4-14] the full card method name; no bank carried over', () => {
+  it('QA: Meezan on T9, then T7 → no card method pre-selected (Paid waits for the bank); HBL → the done screen says "Card · HBL · code QA1234"', async () => {
+    const data = await cardDesk();
+    await open('T9');
+    await press('*');
+    m.click($$('[data-card-methods] button').find((b) => b.textContent === 'Card · Meezan')!);
+    await flush(4);
+    expect($('[data-card-methods] button.is-sel')!.textContent).toBe('Card · Meezan');
+    await press('Escape');
+    await open('T7');
+    await press('*');
+    expect($$('[data-card-methods] button').map((b) => b.textContent)).toEqual(['Card', 'Card · HBL', 'Card · Meezan']);
+    expect($('[data-card-methods] button.is-sel')).toBeNull();
+    for (const k of 'QA1234') await press(k);
+    await press('Enter');
+    await flush(6);
+    expect(data.sent().filter((x) => x.type === 'AddPayment')).toEqual([]);
+    expect(txt('.dk-pay')).toContain('Pick the card');
+    m.click($$('[data-card-methods] button').find((b) => b.textContent === 'Card · HBL')!);
+    await flush(4);
+    await press('Enter');
+    await flush(12);
+    expect(data.sent().filter((x) => x.type === 'AddPayment').map((x) => (x.payload as { mode_id: string }).mode_id)).toEqual(['card_hbl']);
+    expect(txt('.dk-done')).toContain('Card · HBL · code QA1234');
+  });
+});
+
+describe('[05 v1.0.52 QA4-7 R4-7, S5] the Not-received confirm says what really happens', () => {
+  it('QA: Rs 1,080 JazzCash taken on Sana\'s shift → "The bill stays paid. Rs 1,080 becomes a shortage on Sana\'s shift." — never "goes back to To pay"', async () => {
+    m.render(<NotReceivedDialog wallet="JazzCash" amount_minor={108_000} taker="Sana" online onCancel={() => undefined} onConfirm={async () => undefined} />);
+    await flush(2);
+    expect(txt('[data-not-received] p')).toBe("The bill stays paid. Rs 1,080 becomes a shortage on Sana's shift.");
+    expect(txt('[data-not-received]')).not.toContain('To pay');
+  });
+  it('Urdu', async () => {
+    setLanguage('ur');
+    m.render(<NotReceivedDialog wallet="JazzCash" amount_minor={108_000} taker="Sana" online onCancel={() => undefined} onConfirm={async () => undefined} />);
+    await flush(2);
+    expect(txt('[data-not-received] p')).toContain('بل ادا شدہ رہے گا');
+  });
+});

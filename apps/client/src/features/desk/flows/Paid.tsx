@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
 import { RowTitle, shownId } from '../Rail';
-import { PayShell, Methods, type MethodTotals } from '../PayCol';
+import { methodName, PayShell, Methods, type MethodTotals } from '../PayCol';
 import { breakdown, majorOf } from '../format';
 import type { DeskTodayRow, DeskBill } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
@@ -24,10 +24,11 @@ export const methodOf = (modeId: string | undefined): PaidMethod => (modeId === 
 
 function MethodChip({ m }: { m: { mode_id: string; name: string } }) {
   if (m.mode_id === 'cash') return <Chip icon="cash">{dt('pay.cash')}</Chip>;
-  if (m.mode_id === 'card') return <Chip tone="info" icon="card">{dt('pay.card')}</Chip>;
+  // ⚠️ 05 v1.0.52 QA4-6 (R4-6): the full method name ("Card · HBL")
+  if (m.mode_id === 'card' || /^card\b/i.test(m.name)) return <Chip tone="info" icon="card">{methodName({ ...m, kind: 'card' })}</Chip>;
   return (
     <Chip tone="info" icon="qr">
-      {m.name}
+      {methodName(m)}
     </Chip>
   );
 }
@@ -131,7 +132,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
       </span>
     ) : (
       <span key={p.payment_id} data-paid-pay={p.payment_id}>
-        {p.mode_id === 'card' ? dt('pay.card') : p.mode_name} <Rs m={p.amount_minor} />
+        {methodName({ mode_id: p.mode_id, name: p.mode_name })} <Rs m={p.amount_minor} />
         {/* ⚠️ 05 v1.0.50 QD-13 (R3-19): a wallet payment's reference and its to-verify state (the hub's to-verify read) */}
         {verify?.[p.payment_id] !== undefined && (
           <>

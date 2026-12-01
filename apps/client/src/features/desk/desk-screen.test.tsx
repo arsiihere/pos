@@ -336,7 +336,7 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
     data.setScenario('paid_elsewhere');
     await press('Enter');
     // 05 v1.0.45 DU-35 (05 v1.0.44 DB-39): who and when, from the refusal (⚠️ 05 v1.0.50 S2 (6): + void a card charged here)
-    expect($('.tk-banner--danger')!.textContent).toBe('Ali paid this at 2:03 PM. If you charged a card, void it on the machine now.');
+    expect($('.tk-banner--danger')!.textContent).toBe('Ali paid this at 2:03 PM. If you charged a card, cancel that charge now.');
     expect($('.dk-bh__m .tk-chip--ok')!.textContent).toContain('Paid · Rs 6,624');
   });
 

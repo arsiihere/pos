@@ -88,6 +88,8 @@ export function printToast(r: HubResult<{ printed: boolean; printer_name: string
 export function NotReceivedDialog(p: {
   wallet: string;
   amount_minor: number;
+  /** ⚠️ 05 v1.0.52 QA4-7 (R4-7, S5): who took it — the shortage lands on their shift; null = not known */
+  taker?: string | null;
   online: boolean;
   onCancel: () => void;
   onConfirm: (reason_code: NotReceivedReason, note: string) => Promise<void>;
@@ -101,7 +103,7 @@ export function NotReceivedDialog(p: {
       <div className="tk-scrim" onClick={p.onCancel} />
       <div className="tk-dlg dk-u3-dlg680" role="dialog" aria-modal="true" data-not-received="">
         <h2>{fill(t('desk.nr.title'), { amount: money(p.amount_minor), wallet: p.wallet })}</h2>
-        <p>{t('desk.nr.what')}</p>
+        <p>{p.taker != null && p.taker !== '' ? fill(t('desk.nr.what'), { amount: money(p.amount_minor), name: p.taker }) : fill(t('desk.nr.what_any'), { amount: money(p.amount_minor) })}</p>
         <b>{t('desk.nr.why')}</b>
         <div className="dk-reasons dk-reasons--3">
           {NOT_RECEIVED_REASONS.map((r) => (
