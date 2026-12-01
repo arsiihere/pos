@@ -86,7 +86,9 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to safe above the drawer', () => {
     const fx = await desk({ scenario: 'drawer_20550' });
     m.click($('[data-tool="drop"]'));
     await flush(8);
-    await tap('Rs 50,000', '.tk-sheet .dk-chips');
+    // ⚠️ 05 v1.0.55 QA5-22 (R5-22): no quick amount above the drawer any more — Rs 50,000 is typed
+    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 20,000', 'Rs 20,550']);
+    await type($$('.tk-sheet .dk-in input')[0] as HTMLInputElement, '50,000');
     await type($$('.tk-sheet .dk-in input')[1] as HTMLInputElement, 'BAG-1');
     await tap('Rs 50,000', '.tk-sheet__f');
     expect(txt('.tk-sheet .dk-why--danger')).toBe("The drawer should have only Rs 20,550. Cash to safe can't be more than that.");

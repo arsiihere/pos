@@ -267,17 +267,29 @@ export function PayMixed(p: MixedProps) {
   );
 }
 
-const Due = ({ due }: { due: number }) => (
-  <div className="dk-due">
-    <span>
-      {dt('pay.to_pay')}
-      <small>{dt('pay.say')}</small>
-    </span>
-    <Money m={due} />
-  </div>
-);
+/** ⚠️ 05 v1.0.55 QA5-38 (R5-38): during an outage the amount is "Hub offline", never "To pay Rs 0" */
+const Due = ({ due, off }: { due: number; off?: boolean | undefined }) =>
+  off === true ? (
+    <div className="dk-due" data-due-offline="">
+      <span>{dt('shell.offline')}</span>
+      <span className="row dk-x-gap6">
+        <Ico n="wifioff" />
+        {dt('shell.offline')}
+      </span>
+    </div>
+  ) : (
+    <div className="dk-due">
+      <span>
+        {dt('pay.to_pay')}
+        <small>{dt('pay.say')}</small>
+      </span>
+      <Money m={due} />
+    </div>
+  );
 
 export interface CashProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
   /** what the customer gave, minor (null: nothing typed) */
@@ -331,7 +343,7 @@ export function PayCash(p: CashProps) {
           <ErrSlot>{p.err}</ErrSlot>
           {p.top}
           <Methods sel="cash" totals={p.totals} compact onPick={p.onMethod} />
-          <Due due={p.due} />
+          <Due due={p.due} off={p.offline} />
           <div className="tk-notes">{noteBtns}</div>
           <div className="tk-tendered">
             <span>
@@ -416,6 +428,8 @@ export function PayCash(p: CashProps) {
 }
 
 export interface CardProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
   code: string;
@@ -455,7 +469,7 @@ export function PayCard(p: CardProps) {
           <ErrSlot>{p.err}</ErrSlot>
           {p.top}
           <Methods sel="card" totals={p.totals} compact onPick={p.onMethod} />
-          {p.split !== true && <Due due={p.due} />}
+          {p.split !== true && <Due due={p.due} off={p.offline} />}
           {p.cards != null && (
             <div className="dk-fld" data-card-methods="">
               <label>{t('billing.card_method.pick')}</label>
@@ -512,6 +526,8 @@ export function PayCard(p: CardProps) {
 }
 
 export interface QrProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
   wallets: PaymentModeRow[];
@@ -558,7 +574,7 @@ export function PayQr(p: QrProps) {
         <>
           <ErrSlot>{p.err}</ErrSlot>
           <Methods sel="qr" totals={p.totals} compact onPick={p.onMethod} />
-          <Due due={p.due} />
+          <Due due={p.due} off={p.offline} />
           <div className="dk-fld">
             <label>{dt('qr.wallet')}</label>
             <div className="dk-reasons dk-reasons--3">

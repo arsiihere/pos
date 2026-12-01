@@ -424,6 +424,51 @@ function pettyRequest(who: Who, shift_id: string, n: number): string {
   }).result;
 }
 
+// ================================================================================================= QA5-44
+
+async function preview(who: Who, shift_id: string, counted: number | string): Promise<{ status: number; body: string; data: Record<string, unknown> }> {
+  const res = await hub.app.inject({
+    method: 'GET',
+    url: `/queries/shift-count-preview?shift_id=${shift_id}&counted_minor=${counted}`,
+    headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken },
+  });
+  const body = res.body;
+  return { status: res.statusCode, body, data: (JSON.parse(body) as { data?: Record<string, unknown> }).data ?? {} };
+}
+
+describe('[05 v1.0.55 QA5-44, R5-44] blind close = count → show the difference → confirm close (shift-count-preview)', () => {
+  it('QA: the count entered → the difference shown, NOTHING written (the shift stays open, no event, no request, the view still blind); the close only on CountShift', async () => {
+    const { cashier, drawer } = await start();
+    const r = await preview(cashier, drawer, 745_000);
+    expect(r.status, r.body).toBe(200);
+    expect(r.data).toEqual({ shift_id: drawer, counted_minor: 745_000, expected_minor: EXPECTED, variance_minor: -5_000, sign_off: false });
+    const over = await preview(cashier, drawer, EXPECTED + THRESHOLD + 1);
+    expect(over.data).toMatchObject({ variance_minor: THRESHOLD + 1, sign_off: true });
+    expect(eventsOf('ShiftCounted')).toHaveLength(0);
+    expect(eventsOf('ShiftClosed')).toHaveLength(0);
+    expect(varianceRequests()).toHaveLength(0);
+    expect(shiftRow(drawer)).toMatchObject({ state: 'open' });
+    const view = await shiftView(cashier, drawer);
+    blind(view.body);
+    // the confirm: CountShift closes with the same figures
+    const c = await count(cashier, { shift_id: drawer, counted_minor: 745_000 });
+    expect(c.result).toMatchObject({ closed: true, expected_minor: EXPECTED, variance_minor: -5_000 });
+    // a closed shift has no preview
+    const closed = await preview(cashier, drawer, 1);
+    expect(closed).toMatchObject({ status: 409 });
+  });
+
+  it('refusals as CountShift: unknown 404; another person\'s shift without close-shift-for-others 403 (nothing revealed); a bad count 400', async () => {
+    const { cashier, waiter, drawer } = await start();
+    expect((await preview(cashier, 'SH_NOPE', 1)).status).toBe(404);
+    const theirs = await preview(waiter, drawer, 1);
+    expect(theirs.status).toBe(403);
+    blind(theirs.body);
+    expect((await preview(cashier, drawer, -1)).status).toBe(400);
+    expect((await preview(cashier, drawer, 'x')).status).toBe(400);
+  });
+});
+
 // ================================================================================================= CountShift
 
 describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one transaction', () => {

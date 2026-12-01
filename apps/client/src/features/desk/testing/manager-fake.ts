@@ -72,6 +72,10 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
   return {
     calls,
     shift: async () => (o.none === true ? fail(404, 'SHIFT_NOT_FOUND') : ok(view())),
+    async countPreview(p) {
+      const c = counted(p);
+      return ok({ expected_minor: c.expected_minor, variance_minor: c.variance_minor, sign_off: c.sign_off !== null });
+    },
     async countShift(p) {
       calls.push({ kind: 'CountShift', payload: p });
       closed = true;

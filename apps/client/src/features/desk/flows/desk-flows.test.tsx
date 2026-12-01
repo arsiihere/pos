@@ -300,7 +300,7 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     await desk({ flows: 'paid_today' });
     await paidSeg();
     // ⚠️ 05 v1.0.52 QA4-17 (R4-17): the header counts what the tab counts (the shift's bills, 132 on the fixture)
-    expect(txt('.dk-list .tk-sec')).toBe('Paid today132');
+    expect(txt('.dk-list .tk-sec')).toBe('Paid · my shift132'); // ⚠️ 05 v1.0.55 QA5-19 (R5-19): the header is the tab's name
     const rows = $$('.dk-list .dk-row');
     expect(rows.map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7', '48', 'T10', 'LEB 118', '47', 'T5', 'T1']);
     expect(rows[0]!.querySelector('.dk-row__m b')!.textContent).toBe('AC1-S000419');
@@ -672,7 +672,9 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     const fx = await desk({ scenario: 'drop_prompt' });
     await tap('Cash drop', '.tk-banner');
     expect(txt('.tk-sheet__h h2')).toBe('Cash drop to the safe');
-    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 20,000', 'Rs 50,000', 'Rs 80,000']);
+    // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the quick amounts stop at the drawer (Rs 104,500 here), which the dialog shows
+    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 20,000', 'Rs 50,000', 'Rs 80,000', 'Rs 104,500']);
+    expect(txt('[data-drop-drawer]')).toBe('The drawer should have Rs 104,500');
     await tap('Rs 50,000', '.tk-sheet .dk-chips');
     expect((($$('.tk-sheet .dk-in input')[0]) as HTMLInputElement).value).toBe('50,000');
     await type($$('.tk-sheet .dk-in input')[1] as HTMLInputElement, 'BAG-0412');

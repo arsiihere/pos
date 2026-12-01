@@ -3,10 +3,9 @@ import type { AlertFamily } from '@pos/domain';
 import type { AlertCard, AlertLock, RequestOutcome } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { shownRupees } from '../owner/money';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
-import { billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
+import { amountText, billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
 import { helpText03b, is03bKind, printSkipAction, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
@@ -371,9 +370,8 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   return parts.flatMap((p, i) => (i === 0 ? [p] : [' · ', p]));
 }
 
-export function amountText(minor: number): string {
-  return fill(t('alerts.amount'), { amount: shownRupees(minor) });
-}
+// ⚠️ 05 v1.0.55 QA5-46 (R5-46): the one alert amount helper lives in labels.ts
+export { amountText };
 
 const activate = (fn: () => void) => (e: KeyboardEvent) => {
   if (e.key === 'Enter' || e.key === ' ') {

@@ -278,3 +278,19 @@ describe('[05 v1.0.52 QA4-9 R4-9] an extra asks why there is extra cash', () => 
     expect($('.dk-fld label')!.textContent).toBe('Why is there extra cash? (needed above Rs 500)');
   });
 });
+
+// ⚠️ 05 v1.0.55 QA5-44 (R5-44; docs/reviews/05-desk-qa5.md): "Count done — show the difference" closed the shift first
+describe('[05 v1.0.55 QA5-44 R5-44] blind close = count → show the difference → confirm close', () => {
+  it('QA: Count done shows counted · should be · difference and closes NOTHING; only "Yes, close shift" sends CountShift', async () => {
+    await screen();
+    await countFrame();
+    m.click(m.button('Count done — show the difference'));
+    await flush(6);
+    expect($$('.tk-dlg [data-diff-before-close] > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
+    expect(data.calls).toEqual([]);
+    expect(done).not.toHaveBeenCalled();
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect(data.calls.map((c) => c.kind)).toEqual(['CountShift']);
+  });
+});

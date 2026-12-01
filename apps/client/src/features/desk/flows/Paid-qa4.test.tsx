@@ -27,7 +27,7 @@ describe('[05 v1.0.52 QA4-17 R4-17] the Paid list', () => {
     ];
     m.render(<PaidList rows={rows} q="" count={17} selId={null} reopenedIds={new Set()} clock={() => '2:04 PM'} onPick={() => undefined} />);
     await flush(2);
-    expect(m.container.querySelector('.tk-sec')!.textContent).toBe('Paid today17');
+    expect(m.container.querySelector('.tk-sec')!.textContent).toBe('Paid · my shift17'); // ⚠️ 05 v1.0.55 QA5-19 (R5-19)
     const refs = [...m.container.querySelectorAll('[data-paid-row] .dk-u2-inv')].map((x) => x.textContent);
     expect(refs).toEqual(['QAS000019', 'QAS000020', 'QAS000021', 'INV-b4', 'INV-b11']);
     const t4 = [...m.container.querySelectorAll<HTMLElement>('[data-paid-row="b4"]')];

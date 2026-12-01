@@ -56,6 +56,12 @@ export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set([
   'hand_over_unpaid',
 ]);
 
+/** ⚠️ 05 v1.0.55 QA5-46 (R5-46): an alert's amount — "Rs 2,969" / "−Rs 2,969", never "Rs -2,969" (one way everywhere) */
+export function amountText(minor: number): string {
+  const text = fill(t('alerts.amount'), { amount: shownRupees(Math.abs(minor)) });
+  return minor < 0 ? `−${text}` : text;
+}
+
 /** 01d v1.2.1 P-1: "T12" only for an all-digit table_code; a table name ("Patio 3") as-is; empty → null. */
 export function tableLabel(code: string | null | undefined): string | null {
   // ⚠️ 05 v1.0.50 QD-13 (R3-20): a placeholder dash is no table ("— · Card charged on a paid bill · Zain")
@@ -135,7 +141,7 @@ function advanceText(a: Labelled, level: 'card' | 'lock'): string | null {
   const d = c?.details;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'advance') return null;
   const name = d.identifier ?? c.requester_name ?? '';
-  return fillLine(t('alert.petty_cash.advance_card'), { name, amount: d.amount === undefined ? null : fill(t('alerts.amount'), { amount: shownRupees(d.amount) }) });
+  return fillLine(t('alert.petty_cash.advance_card'), { name, amount: d.amount === undefined ? null : amountText(d.amount) });
 }
 
 /**
@@ -146,15 +152,17 @@ function dropText(a: Labelled, level: 'card' | 'lock'): string | null {
   const c = level === 'card' ? a.card : undefined;
   const d = c?.details;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'drop') return null;
-  const rs = (m: number | undefined) => (m === undefined ? null : fill(t('alerts.amount'), { amount: shownRupees(m) }));
-  return fillLine(t('alert.petty_cash.drop_card'), { amount: rs(d.amount), expected: rs(d.expected_minor) });
+  const rs = (m: number | undefined) => (m === undefined ? null : amountText(m));
+  // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the approver sees the bag number ("Bag B-12")
+  const line = fillLine(t('alert.petty_cash.drop_card'), { amount: rs(d.amount), expected: rs(d.expected_minor) });
+  return d.identifier !== undefined && d.identifier !== null && d.identifier !== '' ? `${line} · ${fill(t('alert.petty_cash.drop_bag'), { bag: d.identifier })}` : line;
 }
 
 /**
  * ⚠️ 05 v1.0.47 QA-29 (F45): a card's amount — a cash difference reads "Short Rs 468" / "Over Rs 120", never "Rs -468"
  */
 export function cardAmountText(amount: number, card: { kind_label_key: string } | null | undefined): string {
-  const rs = (m: number) => fill(t('alerts.amount'), { amount: shownRupees(m) });
+  const rs = (m: number) => amountText(m);
   if (card?.kind_label_key.startsWith('alert.shift_variance.') !== true || amount === 0) return rs(amount);
   return fill(t(amount < 0 ? 'alerts.amount_short' : 'alerts.amount_over'), { amount: rs(Math.abs(amount)) });
 }
@@ -308,7 +316,7 @@ export function handoverDetailsText(details: Pick<AlertDetails, 'quantity' | 'am
   if (details === null || details === undefined) return null;
   const parts: string[] = [];
   if (details.quantity !== undefined) parts.push(fill(t('handover.det.orders'), { n: String(details.quantity) }));
-  if (details.amount !== undefined) parts.push(fill(t('alerts.amount'), { amount: shownRupees(details.amount) }));
+  if (details.amount !== undefined) parts.push(amountText(details.amount));
   return parts.length === 0 ? null : parts.join(' · ');
 }
 

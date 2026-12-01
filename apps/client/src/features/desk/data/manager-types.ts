@@ -22,6 +22,8 @@ export interface ShiftData {
   shift(): Promise<HubResult<DeskShift>>;
   /** §6.17 + DB-10 `notes` (counted_minor = Σ notes, the screen's figure; the hub computes its own from the notes) */
   countShift(p: { shift_id: string; counted_minor: number; notes: ShiftNotes }): Promise<HubResult<CountShiftResult>>;
+  /** ⚠️ 05 v1.0.55 QA5-44 (R5-44): counted · should be · difference BEFORE the close (nothing written); absent = an older hub */
+  countPreview?(p: { shift_id: string; counted_minor: number }): Promise<HubResult<{ expected_minor: number; variance_minor: number; sign_off: boolean }>>;
   /** §6.19 DG-7 + DB-10 */
   handoverCount(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; to_staff_id: string }): Promise<HubResult<HandoverCountResult>>;
   /** §6.18 (skip-blind-count) */

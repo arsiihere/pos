@@ -408,6 +408,8 @@ function recordPettyCash(
             ? 'advance'
             : (p.category_id as string),
       ...(recipient === null ? {} : { identifier: recipient.slice(0, 40) }),
+      // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the approver sees the drop's bag number (`identifier` on a drop card)
+      ...(p.kind === 'drop' && typeof p.bag_no === 'string' && p.bag_no.trim() !== '' ? { identifier: p.bag_no.trim().slice(0, 40) } : {}),
       // ⚠️ 05 v1.0.52 QA4-2 (R4-8): the drop card shows the drawer's expected cash next to the amount
       ...(drawerExpected === null ? {} : { expected_minor: drawerExpected }),
     };

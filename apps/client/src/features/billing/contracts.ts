@@ -631,6 +631,16 @@ export interface RecordReturnRefundPayload {
 }
 
 /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): `GET /queries/return-preview?invoice_id&lines` ('all' or JSON [{ order_item_id, units }]) — the hub's one computation. */
+/** ⚠️ 05 v1.0.55 QA5-44 (R5-44): `GET /queries/shift-count-preview?shift_id&counted_minor` — the count's figures, written nowhere */
+export interface ShiftCountPreview {
+  shift_id: string;
+  counted_minor: number;
+  expected_minor: number;
+  variance_minor: number;
+  /** |variance| above the branch's threshold: the close will ask why */
+  sign_off: boolean;
+}
+
 export interface ReturnPreview {
   /** ⚠️ 05 v1.0.50 S8: the one hub figure (no per-mode refunds: cash back) */
   credit_minor: number;

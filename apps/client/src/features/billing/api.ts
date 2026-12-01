@@ -29,7 +29,7 @@ import type {
   RecordCardSettlementResult,
   ReopenResult,
   RecordReturnRefundPayload,
-  ReturnPreview,
+  ReturnPreview, ShiftCountPreview,
   RecordReturnRefundResult,
   ReturnFromInvoicePayload,
   ReturnFromInvoiceResult,
@@ -186,6 +186,8 @@ export interface BillingApi {
   takeOverBill(payload: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the return's credit and refunds by mode, before asking (the hub's one computation). */
   returnPreview(invoice_id: string, lines: Array<{ order_item_id: string; units: number }> | 'all'): Promise<HubResult<ReturnPreview>>;
+  /** ⚠️ 05 v1.0.55 QA5-44 (R5-44): the difference of a count before the close (nothing written) */
+  shiftCountPreview(shift_id: string, counted_minor: number): Promise<HubResult<ShiftCountPreview>>;
 }
 
 // One map for every billing api instance of the page (each screen builds its own over the shell's transport): a resend
@@ -274,6 +276,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     stopPaying: (payload) => command<{ bill_id: string; changed: boolean }>('StopPaying', payload),
     sendHeldOrder: (payload) => command<{ order_id: string; sent: boolean }>('SendHeldOrder', payload),
     takeOverBill: (payload) => command<{ bill_id: string; hold: BillHold }>('TakeOverBill', payload),
+    shiftCountPreview: (shift_id, counted_minor) => staff.query<ShiftCountPreview>(withQuery('/queries/shift-count-preview', { shift_id, counted_minor: String(counted_minor) })),
     returnPreview: (invoice_id, lines) =>
       staff.query<ReturnPreview>(`/queries/return-preview?invoice_id=${encodeURIComponent(invoice_id)}&lines=${encodeURIComponent(lines === 'all' ? 'all' : JSON.stringify(lines))}`),
     openBills: (floor_id, q) => staff.query<OpenBillsBody>(withQuery('/queries/open-bills', { floor_id, q })),
