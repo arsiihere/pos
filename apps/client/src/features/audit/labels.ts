@@ -1,7 +1,9 @@
 import { AUDIT_ACTIONS, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { t, type MessageKey } from '../../i18n';
-import { fill } from '../../i18n/en';
+import { en, fill } from '../../i18n/en';
 import type { AuditEntryView } from './api';
+import { dt } from '../desk/i18n';
+import { REASON_KEY as DISCOUNT_REASON_KEY } from '../desk/flows/Discount';
 import type { AuditIconName } from './icons';
 
 // 04 §3.6 action table → the words, tone and icon of an audit row (frames Audit, AuditActions); integrator O5: every
@@ -78,8 +80,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   payment_added: { group: 'bills_payments', tone: 'ok', icon: 'check' },
   payment_removed: { group: 'bills_payments', tone: 'danger', icon: 'trashx' },
   payment_not_received: { group: 'bills_payments', tone: 'danger', icon: 'trashx' }, // ⚠️ 05 v1.0.47 R-Q4
-  stray_card_charge: { group: 'bills_payments', tone: 'danger', icon: 'shield' }, // ⚠️ 05 v1.0.48 QB-1
   unsent_packed: { group: 'bills_payments', tone: 'warn', icon: 'box' }, // ⚠️ 05 v1.0.48 QB-13
+  bill_taken_over: { group: 'bills_payments', tone: 'warn', icon: 'user' }, // ⚠️ 05 v1.0.50 S2
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
@@ -190,9 +192,48 @@ export function reasonText(action: string, reason: string | null): string | null
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
-  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return reason;
+  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return codeLabel(action, code, note) ?? reason;
   const words = t(key(`audit.reason.${code}`));
   return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
+}
+
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-29): the 05 reason codes read as words (never `regular_customer`): the discount seeds the
+ * desk's chips, the payment-removal / not-received / service-charge / comp-removal / reopen / return reasons their
+ * shared en / ur keys. A code with no label (an owner's own discount reason) stays as stored.
+ */
+const REASON_KEYS: Readonly<Record<string, string>> = {
+  payment_removed: 'billing.pay_remove.reason.',
+  payment_not_received: 'desk.nr.reason.',
+  service_charge: 'billing.sc.reason.',
+  service_charge_removed: 'billing.sc.reason.',
+  comp_removed: 'billing.comp_remove.reason.',
+  bill_reopened: 'billing.report.credit_reason.',
+  invoice_credited: 'billing.report.credit_reason.',
+  bill_items_returned: 'billing.return_reason.',
+  item_returned: 'billing.return_reason.',
+};
+const DISCOUNT_ACTIONS: ReadonlySet<string> = new Set(['discount_requested', 'discount_answered', 'discount_applied', 'discount_removed']);
+
+function codeLabel(action: string, code: string, note: string | null): string | null {
+  let words: string | null = null;
+  if (DISCOUNT_ACTIONS.has(action)) {
+    const k = DISCOUNT_REASON_KEY[code];
+    if (k !== undefined) words = dt(k);
+  } else {
+    const prefix = REASON_KEYS[action];
+    const k = prefix === undefined ? null : `${prefix}${code}`;
+    if (k !== null && Object.hasOwn(en, k)) words = t(k as MessageKey);
+  }
+  if (words === null) return null;
+  return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
+}
+
+/** ⚠️ 05 v1.0.50 QD-13 (R3-29): a token bill reads like the desk — "Token 6" (the hub's "#6", "#6 2026-11-28"). */
+export function billText(bill: string | null): string | null {
+  if (bill === null) return null;
+  const m = /^#(\d+)(.*)$/.exec(bill);
+  return m === null ? bill : `${dt('bill.token', { n: m[1]! })}${m[2]!}`;
 }
 
 // ------------------------------------------------------------------------------------------------ who, target
@@ -211,15 +252,18 @@ export function detailOf(e: AuditEntryView): Record<string, unknown> {
   }
 }
 
-const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_removed', 'payment_not_received', 'stray_card_charge']);
+const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_removed', 'payment_not_received']); // ⚠️ 05 v1.0.50 S1: − stray_card_charge
 
 /** Target (frame Audit): the table chip and "item ×units" when the row holds them; a device name for screen rows. */
 export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): { table: string | null; text: string | null } {
   // ⚠️ 05 v1.0.48 QB-10 (R2-13): a payment row names its bill (the hub's `bill_identifier`: a token, a table bill's
   // identifier); any other row keeps its table, else the bill
-  const bill = e.bill_identifier ?? null;
+  // ⚠️ 05 v1.0.50 QD-13 (R3-29): a token reads "Token 6"; a payment row's text is its method (the hub's payment_mode_name)
+  const bill = billText(e.bill_identifier ?? null);
   const table = (PAYMENT_ACTIONS.has(e.action) ? bill : null) ?? e.table_name ?? e.table_code ?? bill;
-  const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : null;
+  // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient
+  const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : (e.advance_staff_name ?? null);
+  const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
   const parts = [item, units === null ? null : `×${units}`].filter((p): p is string => p !== null);
   return { table, text: parts.length === 0 ? null : parts.join(' ') };

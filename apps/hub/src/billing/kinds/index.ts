@@ -18,8 +18,6 @@ import {
   ReturnItemsValues,
   ShiftVarianceDetails,
   ShiftVarianceValues,
-  STRAY_CARD_CHARGE_KIND,
-  StrayCardChargeValues,
   type BillRequestKind,
   type BillRequestKindTypes,
 } from './values.js';
@@ -120,31 +118,4 @@ export const FISCAL_OUTBOX_STUCK = defineAlertKind<FiscalOutboxStuckValues, Fisc
   silent: false,
   labels: { card: 'alert.fiscal_outbox_stuck.card', lock: 'alert.fiscal_outbox_stuck.lock' },
   request: null,
-});
-
-/**
- * ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): card money charged on a bill already paid / closed (`RecordStrayCardCharge`). An
- * URGENT alert to the holders of close-shift-for-others: "Card charged on a paid bill: refund Rs {amount}". 01d
- * requires a request part on an urgent kind: an acknowledgement (accept = "I'll refund it", decline = "not now"), no
- * PIN, no apply (the refund is a separate act); dedupe `stray_card:<charge_id>`.
- */
-export const STRAY_CARD_CHARGE = defineAlertKind<StrayCardChargeValues, BillRequestDetails>({
-  kind: STRAY_CARD_CHARGE_KIND,
-  family: 'urgent',
-  subject: 'bill',
-  steps: APPROVAL_TIER_STEPS,
-  closes_on: 'owner',
-  values_schema: StrayCardChargeValues,
-  details_schema: BillRequestDetails,
-  lead_fallback: false,
-  expires_at_day_close: true,
-  silent: false,
-  labels: { card: `alert.${STRAY_CARD_CHARGE_KIND}.card`, lock: `alert.${STRAY_CARD_CHARGE_KIND}.lock` },
-  request: {
-    answers: ['accept', 'decline'],
-    right: holders,
-    needs_pin: 'never',
-    apply: () => [],
-    onWithdraw: () => [],
-  },
 });

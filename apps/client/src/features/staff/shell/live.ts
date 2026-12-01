@@ -14,7 +14,9 @@ export type LiveMessage =
   | { kind: 'reconnect' }
   | { kind: 'visible' }
   /** BUG-12 / BUG-5 (02b v1.0.30 §8): the session ended — page-lived stores (the token book) drop what they hold */
-  | { kind: 'forget' };
+  | { kind: 'forget' }
+  /** ⚠️ 05 v1.0.50 S2: a bill's hold changed (hub state, no event, no seq) — the desk reads the bill again */
+  | { kind: 'bill_hold'; bill_id: string };
 
 export interface LiveBus {
   /** the socket's frames (onFrame); other frame types are ignored */
@@ -53,7 +55,7 @@ export function createLiveBus(): LiveBus {
         if (frame.seq <= lastSeq) return;
         lastSeq = frame.seq;
         publish({ kind: 'event', seq: frame.seq, event: frame.event });
-      }
+      } else if (frame.type === 'bill_hold') publish({ kind: 'bill_hold', bill_id: frame.bill_id });
     },
     connection(up) {
       if (!up) {

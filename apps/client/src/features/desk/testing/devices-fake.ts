@@ -161,12 +161,8 @@ export function createVerifyFake(o: { failing?: () => boolean } = {}): VerifyFak
       calls.push({ kind: 'VerifyPayment', payload: p });
       const row = rows.find((r) => r.payment_id === p.payment_id);
       if (row === undefined) return fail(409, 'PAYMENT_NOT_VERIFIABLE', { reason: 'removed' });
-      // ⚠️ 05 v1.0.47 R-Q4 (QA-6): not_received needs its reason; the hub removes the payment (it leaves every list)
-      if (p.outcome === 'not_received') {
-        if (!('reason_code' in p)) return fail(400, 'VALIDATION_FAILED', { field: 'reason_code' });
-        rows.splice(rows.indexOf(row), 1);
-        return { ok: true, data: { payment_id: p.payment_id, outcome: p.outcome, changed: true } };
-      }
+      // ⚠️ 05 v1.0.50 S5: not_received needs its reason; the hub marks the payment (it leaves the waiting list)
+      if (p.outcome === 'not_received' && !('reason_code' in p)) return fail(400, 'VALIDATION_FAILED', { field: 'reason_code' });
       const changed = row.state !== p.outcome;
       row.state = p.outcome;
       row.by_name = 'Imran';

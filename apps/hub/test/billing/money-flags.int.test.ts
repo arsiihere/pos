@@ -6,7 +6,10 @@ import { BillReopened, CheckBillPrinted, draftOf, SnapshotBillingSchema, type Br
 import { aBillReopened, aCheckBillPrinted } from '@pos/events/testing';
 import { MANY_REOPENS, TENDER_FLAG_MULTIPLE } from '@pos/domain';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { z } from 'zod';
+import { z } from 'zod';
+import { BillRef, ensureBill } from '../../src/billing/commands/ensure-bill';
+import { defineCommand } from '../../src/commands/registry';
+import { commandRegistry } from '../../src/commands/route';
 import { hubBilling } from '../../src/billing/defaults';
 import type { MoneyFlagRow } from '../../src/billing/queries/money-flags';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -24,8 +27,8 @@ function billingDoc(): SnapshotBilling {
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 1_000 },
-    service_charge_default: 'on_dine_in',
+    service_charge_bp: 1_000,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     jurisdiction: pk.jurisdiction,
     tax_profiles: [],
   });
@@ -33,9 +36,22 @@ function billingDoc(): SnapshotBilling {
 
 const menu = (): BranchConfig => ({ ...voidsMenu(), billing: billingDoc() });
 
+// ⚠️ 05 v1.0.50 S7: the bill is opened by a test-only ensure-bill command (the one-tap SetServiceCharge that opened it is gone)
+const TestEnsureBill = defineCommand({
+  commandType: 'TestEnsureBill',
+  payloadSchema: z.object({ bill_ref: BillRef }).strict(),
+  sessionKind: 'device',
+  permission: 'take-payment',
+  handle(ctx, p) {
+    const { head, events } = ensureBill(ctx, p.bill_ref);
+    return { events, result: { bill_id: head.bill_id } };
+  },
+});
+
 async function start(): Promise<void> {
   hub = await startBilling({ open: false });
   openDay(hub, { menu: menu(), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+  commandRegistry(hub.app).register(TestEnsureBill);
   cashier = signInOn(hub, STAFF.cashier, drawerDevice(hub, 'Kiosk A'));
   const shift = await post(hub, cashier, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true });
   expect(shift.status, JSON.stringify(shift.error)).toBe(200);
@@ -60,12 +76,13 @@ function appendBill(bill_id: string, def: EventDef<z.ZodType>, payload: unknown)
   hub.deps.writer.run((tx) => tx.append([draft]));
 }
 
-const tap = (who: Who, bill_id: string, on: boolean): Promise<Reply> => post(hub, who, 'set-service-charge', 'SetServiceCharge', { bill_ref: { bill_id }, on });
+// ⚠️ 05 v1.0.50 S7: the manager's removal of the service charge from one bill (the cashier's one tap is gone)
+const removeSc = (who: Who, bill_id: string): Promise<Reply> => post(hub, who, 'remove-service-charge', 'RemoveServiceCharge', { bill_ref: { bill_id }, reason_code: 'staff_meal' });
 const nameOf = (staff_id: string) => hub.deps.db.prepare('SELECT display_name FROM staff_names WHERE staff_id = ?').pluck().get(staff_id) as string | undefined;
 
 async function openedBill(): Promise<{ seating_id: string; bill_id: string; order_id: string }> {
   const { seating_id, rounds } = dineInTwoRounds(hub);
-  const opened = await post(hub, cashier, 'set-service-charge', 'SetServiceCharge', { bill_ref: { seating_id }, on: true });
+  const opened = await post(hub, cashier, 'test-ensure-bill', 'TestEnsureBill', { bill_ref: { seating_id } });
   expect(opened.status, JSON.stringify(opened.error)).toBe(200);
   return { seating_id, bill_id: opened.result!['bill_id'] as string, order_id: rounds[0].order_id };
 }
@@ -73,20 +90,16 @@ async function openedBill(): Promise<{ seating_id: string; bill_id: string; orde
 const printCheck = (bill_id: string) => appendBill(bill_id, CheckBillPrinted as unknown as EventDef<z.ZodType>, { ...(aCheckBillPrinted().payload as object), bill_id });
 
 describe('[05 v1.0.41 DB-15 #65ah] after_print', () => {
-  it('a service charge off, a discount, a void and a reopen BEFORE the check bill print raise nothing; the same acts AFTER it are flagged with who, amount and the act', async () => {
+  // ⚠️ 05 v1.0.50 S7: the service charge's after-print case is removed — a manager's removal is never flagged
+  it('[05 v1.0.50 S7] a discount, a void and a reopen BEFORE the check bill print raise nothing; the same acts AFTER it are flagged with who, amount and the act; a manager\'s service charge removal is never flagged', async () => {
     await start();
     const { bill_id, order_id } = await openedBill();
-    // before the print
-    expect((await tap(cashier, bill_id, false)).status).toBe(200);
-    expect((await tap(cashier, bill_id, true)).status).toBe(200);
     expect((await flags(manager)).data).toEqual([]);
 
     printCheck(bill_id);
     hub.clock.advance(1_000);
-    // ⚠️ 05 v1.0.47 R-Q2 (QA-5): after the check bill a Cashier's removal asks a manager; the Manager (holds
-    // remove-service-charge) removes directly — that one-tap removal is the flagged act
-    const off = await tap(manager, bill_id, false);
-    expect(off.status).toBe(200);
+    const off = await removeSc(manager, bill_id);
+    expect(off.status, JSON.stringify(off.error)).toBe(200);
     expect(off.result).toMatchObject({ changed: true });
     const disc = await post(hub, manager, 'apply-discount', 'ApplyDiscount', { bill_ref: { bill_id }, kind: 'amount', value: 10_000, reason_code: 'regular_customer' });
     expect(disc.status, JSON.stringify(disc.error)).toBe(200);
@@ -96,14 +109,10 @@ describe('[05 v1.0.41 DB-15 #65ah] after_print', () => {
     const r = await flags(manager);
     expect(r.status).toBe(200);
     const after = r.data.filter((f) => f.flag === 'after_print');
-    expect(after.map((f) => f.detail)).toEqual(['service_charge_off', 'discount', 'void', 'reopen']);
-    expect(after[0]).toEqual({ flag: 'after_print', at: expect.any(Number), bill_id, identifier: 'T4', staff_id: STAFF.manager, staff_name: nameOf(STAFF.manager) ?? null, amount_minor: 12_600, detail: 'service_charge_off' });
-    expect(after[1]).toMatchObject({ bill_id, staff_id: STAFF.manager, amount_minor: 10_000 });
-    expect(after[2]).toMatchObject({ bill_id, identifier: 'T4' });
-    expect(after[3]).toMatchObject({ bill_id, staff_id: STAFF.manager, amount_minor: null });
-    // an "on" tap is never flagged
-    expect((await tap(cashier, bill_id, true)).status).toBe(200);
-    expect((await flags(manager)).data.filter((f) => f.flag === 'after_print')).toHaveLength(4);
+    expect(after.map((f) => f.detail)).toEqual(['discount', 'void', 'reopen']);
+    expect(after[0]).toEqual({ flag: 'after_print', at: expect.any(Number), bill_id, identifier: 'T4', staff_id: STAFF.manager, staff_name: nameOf(STAFF.manager) ?? null, amount_minor: 10_000, detail: 'discount' });
+    expect(after[1]).toMatchObject({ bill_id, identifier: 'T4' });
+    expect(after[2]).toMatchObject({ bill_id, staff_id: STAFF.manager, amount_minor: null });
   });
 });
 
@@ -160,17 +169,18 @@ describe('[05 v1.0.41 DB-15] the query', () => {
     await start();
     const { bill_id } = await openedBill();
     printCheck(bill_id);
+    // ⚠️ 05 v1.0.50 S7: three removed payments after the print (the one-tap service charge acts are gone)
     for (let i = 0; i < 3; i += 1) {
-      await tap(manager, bill_id, false); // ⚠️ 05 v1.0.47 R-Q2: after the check bill the holder removes directly
-      await tap(cashier, bill_id, true);
+      const p = await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000 * (i + 1) });
+      expect((await post(hub, cashier, 'remove-payment', 'RemovePayment', { payment_id: p.result!['payment_id'], reason_code: 'wrong_amount' })).status).toBe(200);
     }
     const counter = statementCounter(hub.deps.readDb); // queries read through readDb (bill-query pattern)
     const r = await flags(manager);
-    expect(r.data.length).toBe(3);
+    expect(r.data.filter((f) => f.flag === 'after_print').length).toBe(3);
     expect(counter.count).toBeLessThanOrEqual(5);
     expect(counter.count).toBe(4);
     const day = hub.deps.db.prepare('SELECT business_date FROM billing_day').pluck().get() as string;
-    expect((await flags(manager, { business_date: day })).data).toHaveLength(3);
+    expect((await flags(manager, { business_date: day })).data).toHaveLength(6); // 3 after_print + 3 payment_removed
     expect((await flags(manager, { business_date: '2001-01-01' })).data).toEqual([]);
     expect((await flags(manager, { business_date: 'today' })).status).toBe(400);
     // the Order taker holds no view-reports

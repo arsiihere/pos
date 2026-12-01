@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { SetSplitsPayload, Totals } from '../../billing/contracts';
+import type { BillRef, SetSplitsPayload, Totals } from '../../billing/contracts';
 import { dt, DtText } from '../i18n';
 import { Ico, Kbd, Money, Num, Rs } from '../parts';
 import { RowTitle } from '../Rail';
@@ -72,7 +72,7 @@ export function itemRows(b: DeskBill, people: number): ItemRow[] {
   return out;
 }
 
-export function SplitSheet({ bill, onCancel, onSplit, busy }: { bill: DeskBill; onCancel: () => void; onSplit: (p: SetSplitsPayload) => void; busy: boolean }) {
+export function SplitSheet({ bill, billRef, onCancel, onSplit, busy }: { bill: DeskBill; billRef?: BillRef; onCancel: () => void; onSplit: (p: SetSplitsPayload) => void; busy: boolean }) {
   const [mode, setMode] = useState<SplitMode>('eq');
   const [n, setN] = useState(2);
   const [placed, setPlaced] = useState<Record<string, number>>({});
@@ -82,7 +82,9 @@ export function SplitSheet({ bill, onCancel, onSplit, busy }: { bill: DeskBill; 
   const card = shares(t.digital.total_minor, n);
   const rows = useMemo(() => itemRows(bill, n), [bill, n]);
   const unplaced = rows.filter((r) => placed[r.key] === undefined || placed[r.key]! > n).length;
-  const ref = bill.bill_id !== null ? { bill_id: bill.bill_id } : null;
+  // ⚠️ 05 v1.0.50 QD-3 (R3-3): a merged seating with no bill row yet (T4 + T5) splits by the ref it was opened with —
+  // the sheet sent nothing when the bill had no id
+  const ref: BillRef | null = bill.bill_id !== null ? { bill_id: bill.bill_id } : (billRef ?? null);
 
   const typed = Array.from({ length: n - 1 }, (_, i) => Number((amts[i] ?? '').replace(/\D/g, '') || '0') * 100);
   const last = t.cash.total_minor - typed.reduce((a, x) => a + x, 0);

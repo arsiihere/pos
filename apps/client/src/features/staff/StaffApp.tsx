@@ -43,7 +43,7 @@ import { createRushSlot } from './shell/rush-slot';
 import { createBarSlot } from './shell/bar-slot';
 import { createInputActivity } from './shell/input-activity';
 import { readOwnShift, shiftEvent, type OwnShift } from './shell/own-shift';
-import { asksForShift, ShellBanners } from './shell/ShellBanners';
+import { asksForShift, ShellBanners, showsShiftBanner } from './shell/ShellBanners';
 import { createDayWatch } from './orders/order-screen/day-open';
 import { startDayMode } from './orders/order-screen/DayNotStarted';
 import { money } from './orders/money';
@@ -122,6 +122,22 @@ const SIGN_OUT_RELOAD_WAIT_MS = 3_000;
 const NATIVE_CONTEXT_KEY = 'pos-native-context';
 /** 05b N-9: the page's token was offered to native through /pair once in this tab */
 const NATIVE_OFFERED_KEY = 'pos-native-offered';
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-35, lead ruling 2026-11-30): a phone device keeps its staff sign-in (the /auth/pin answer,
+ * its session token) in sessionStorage — this tab only, gone when the tab closes — as the admin pages keep theirs
+ * (00 hub spec M79), so a reload does not sign the manager out. Never on a kiosk or tablet (shared devices). A page
+ * load checks it with the hub's session read before the signed-in shell shows; sign out, Switch user, an expired or
+ * revoked session (any SESSION_* answer) clear it. The hub's session expiry is unchanged.
+ */
+const KEPT_SESSION_KEY = 'pos-staff-session';
+function keptSession(): SignedIn | null {
+  try {
+    const v = JSON.parse(storageGet('session', KEPT_SESSION_KEY) ?? 'null') as Partial<SignedIn> | null;
+    return v !== null && typeof v.session_token === 'string' && typeof v.staff_id === 'string' && typeof v.display_name === 'string' && typeof v.session_id === 'string' && Array.isArray(v.role_ids) && typeof v.idle_ttl_ms === 'number' ? (v as SignedIn) : null;
+  } catch {
+    return null;
+  }
+}
 
 function storageGet(kind: 'local' | 'session', key: string): string | null {
   try {
@@ -274,6 +290,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const summaryShown = useRef(false);
 
   const api = useMemo(() => createStaffApi({ device, meta, fetch: hubFetch, onSignedOut: () => signOutRef.current() }), [device, meta, hubFetch]);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-35): a phone keeps its sign-in for this tab; the kept one is checked before it is shown
+  const keepSession = device.type === 'phone';
+  const lastSignIn = useRef<SignedIn | null>(null);
+  const [restoring, setRestoring] = useState(() => keepSession && keptSession() !== null);
+  const restoreStarted = useRef(false);
   // 02 shell services (W0.6)
   const liveBus = useMemo(() => createLiveBus(), []);
   // 03b W0.6 IR-17 / IR-17b: the page's one Pass live, made before the socket opens so it sees the first catch-up;
@@ -567,6 +588,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   );
 
   const signedIn = async (who: SignedIn) => {
+    lastSignIn.current = who;
+    if (keepSession) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(who));
     sessionGen.current += 1;
     setSwitching(false);
     closedSeen.current.clear();
@@ -620,6 +643,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
 
   const signOut = useCallback(
     (callHub: boolean) => {
+      storageSet('session', KEPT_SESSION_KEY, null); // ⚠️ 05 v1.0.50 R3-35: a sign-out (or the hub's) forgets the kept sign-in
+      lastSignIn.current = null;
       sessionGen.current += 1;
       closedSeen.current.clear();
       seenSent.current.clear();
@@ -662,6 +687,23 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (meRef.current !== null) setEndedByHub(true);
     signOut(false);
   };
+  // ⚠️ 05 v1.0.50 QD-13 (R3-35): a page load on a phone with a kept sign-in — the hub's session read confirms it
+  // (then the sign-in runs as usual) or refuses it (the sign-in screen, the kept one cleared)
+  useEffect(() => {
+    if (!restoring || restoreStarted.current) return;
+    restoreStarted.current = true;
+    const kept = keptSession();
+    if (kept === null) return setRestoring(false);
+    api.restore({ token: kept.session_token, staffId: kept.staff_id });
+    void api.session().then((info) => {
+      if (info.ok) void signedIn(kept).finally(() => setRestoring(false));
+      else {
+        storageSet('session', KEPT_SESSION_KEY, null);
+        api.drop();
+        setRestoring(false);
+      }
+    });
+  });
   // the pairing keys go (the command queue and the drafts stay), the session and the socket end, PairAgain shows
   // review #193: a ref, not the state — a queue revoke and a socket 4403 in the same tick wipe once
   const unpairedRef = useRef(false);
@@ -1220,6 +1262,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   let page: ReactNode;
   if (unpaired) {
     page = <PairAgain wipe={wipe} {...(goToPair === undefined ? {} : { go: goToPair })} />;
+  } else if (me === null && restoring) {
+    // ⚠️ 05 v1.0.50 QD-13 (R3-35): the kept sign-in is being checked — neither the shell nor the PIN yet
+    page = <main className="body body--signin" aria-busy="true" />;
   } else if (me === null) {
     // ⚠️ 01d v1.3.9 §8.1 (owner 2026-11-28 QA-R2, UX): the signed-out sign-in screen shows NO alerts (was F01's lock
     // panel: up to 3 lock lines, urgent first); alert-mode frames still arrive (sounds, §8.3)
@@ -1244,7 +1289,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (switching) {
     // 02b-TK TK-SH02 Switch user: the route's screen goes (its unsent takeaway is held, C1-5); the PIN takes over
-    page = <SignIn api={api} phone={phone} lockPanel={null} hooks={shellHooks} hubNowMs={() => clockRef.current.nowMs()} onUnpaired={onUnpaired} onSignedIn={(who) => void signedIn(who)} onBack={() => setSwitching(false)} />;
+    page = (
+      <SignIn api={api} phone={phone} lockPanel={null} hooks={shellHooks} hubNowMs={() => clockRef.current.nowMs()} onUnpaired={onUnpaired} onSignedIn={(who) => void signedIn(who)}
+        onBack={() => {
+          // ⚠️ 05 v1.0.50 R3-35: Switch user cancelled — the same person goes on, kept again
+          if (keepSession && lastSignIn.current !== null) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(lastSignIn.current));
+          setSwitching(false);
+        }}
+      />
+    );
   } else if (me.permissions !== null && (gated[path] === false || (receiptsMatch !== null && !showTest))) {
     page = <NotAllowed onHome={() => navigate(homeOf(screens))} />;
   } else if (staffRoute.name === 'me') {
@@ -1289,17 +1342,19 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       <ManagerRoute
         screen="day-close"
         onNavigate={navigate}
+        // ⚠️ 05 v1.0.50 QD-13 (R3-25): the header follows the day's state on every Manager tools screen
+        dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
         exits={{ closeShift: allowed.has('close-shift-for-others'), ownShift: showShift, bill: showBills, requests: showRequests, reports: showReports }}
       />
     );
   } else if (path === '/reports' && showReports) {
     // ⚠️ 05 v1.0.43 DU-22: Today so far (was X); Closed days (was Z) at #/days
-    page = <ManagerRoute screen="today" onNavigate={navigate} />;
+    page = <ManagerRoute screen="today" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
   } else if (path === '/days' && showReports) {
-    page = <ManagerRoute screen="days" onNavigate={navigate} />;
+    page = <ManagerRoute screen="days" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
   } else if (path === '/trail' && showReports) {
     // ⚠️ 05 v1.0.43 DU-23: Money trail; To verify
-    page = <ManagerRoute screen="trail" onNavigate={navigate} />;
+    page = <ManagerRoute screen="trail" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
   } else if (path === '/to-verify' && showVerify) {
     // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
     page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
@@ -1489,7 +1544,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         context={me !== null && !switching && fillsContext(path, routeKey) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
-          onSwitch: () => setSwitching(true),
+          onSwitch: () => {
+            // ⚠️ 05 v1.0.50 R3-35: Switch user forgets the kept sign-in (the next person's sign-in keeps theirs)
+            storageSet('session', KEPT_SESSION_KEY, null);
+            setSwitching(true);
+          },
           onLock: () => setLockTick((n) => n + 1),
           shiftSub,
           // ⚠️ 02b v1.0.30 QK-3 (BUG-16): EN / اردو, kept on the device; the page re-renders now (no sign-out)
@@ -1530,7 +1589,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           day={dayOpen}
           startDay={startDayMode(permissions)}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}
-          shift={asksForShift(me.permissions?.['take-payment']) ? ownShift : null}
+          shift={showsShiftBanner(me.permissions?.['take-payment'], phone) ? ownShift : null}
           onOpenShift={showShift ? () => navigate(`/shift?back=${encodeURIComponent(path)}`) : null}
         />
       )}

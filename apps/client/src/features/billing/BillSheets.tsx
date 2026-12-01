@@ -462,50 +462,35 @@ export function ServiceChargeSheet({ bill, billRef, onDone, onClose }: { bill: B
 
 /**
  * The service charge row of the totals (B8): "Service charge 5 %" + Remove (allowed or requires_approval: the sheet
- * asks), or "Service charge removed" + Add back (`allowed` only, §6.8) with an inline confirm → `ApplyServiceCharge`.
- * No row while the bill has no charge (rate 0, R-61). Never re-added by anything else.
+ * asks — a manager request like a discount), or "Service charge removed". ⚠️ 05 v1.0.50 S7: no Add back (the branch's
+ * one setting decides the charge; ApplyServiceCharge is gone). No row while the bill has no charge (rate 0, R-61).
  */
 export function ServiceChargeRow({
   bill,
   billRef,
   onRemove,
-  onChanged,
   amountMinor,
   readOnly,
 }: {
   bill: BillView;
   billRef: BillRef;
   onRemove: () => void;
-  onChanged: () => void;
+  /** kept for the caller's re-read after a change (⚠️ 05 v1.0.50 S7: no Add back calls it now) */
+  onChanged?: () => void;
   /** the amount shown (E-1: the bill screen's split column passes its split's own); default the whole bill's */
   amountMinor?: number;
   /** E-1 review: no Remove / Add back (offline — "Needs the hub", §8 — or a closed split, frozen, B15) */
   readOnly?: boolean;
 }) {
   const shell = useShell();
-  const api = useMemo(() => billingApi(shell.api), [shell.api]);
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
   const { rate_bp, removed } = bill.service_charge;
   if (rate_bp === 0) return null;
   // B8 / §6.8: OPEN or PARTLY_PAID (a projected bill is opened by the command); a closed bill is read-only
   const editable = bill.state !== 'closed' && readOnly !== true;
   const canRemove = editable && (shell.permissions.allowed('remove-service-charge') || shell.permissions.requiresApproval('remove-service-charge'));
-  const canAdd = editable && shell.permissions.allowed('remove-service-charge');
   const rate = rateText(rate_bp);
   const shownRemoved = removed && !(readOnly === true && (amountMinor ?? 0) > 0);
-  const addBack = async () => {
-    if (busy) return;
-    setBusy(true);
-    const answer = await api.applyServiceCharge({ bill_ref: billRef });
-    setBusy(false);
-    setConfirm(false);
-    if (!answer.ok) {
-      shell.toasts.show({ text: errorText(answer.error, bill.currency.code), tone: 'warn' });
-      return;
-    }
-    onChanged();
-  };
+  void billRef;
   return (
     <>
       {/* a closed split keeps the charge it closed with (B15): its own figure, whatever the open remainder's state */}
@@ -517,27 +502,11 @@ export function ServiceChargeRow({
               {t('billing.sc.remove')}
             </button>
           )}
-          {removed && canAdd && !confirm && (
-            <button type="button" className="btn" onClick={() => setConfirm(true)}>
-              {t('billing.sc.add_back')}
-            </button>
-          )}
         </span>
         <span className="v sp" dir={MONEY_DIR}>
           {amountText(amountMinor ?? bill.totals_default.service_charge_minor, bill.currency.code)}
         </span>
       </div>
-      {confirm && (
-        <div className="b5-confirm" role="group">
-          <span>{fill(t('billing.sc.confirm'), { rate })}</span>
-          <button type="button" className="btn" onClick={() => setConfirm(false)}>
-            {t('common.cancel')}
-          </button>
-          <button type="button" className="btn btn--primary" aria-disabled={busy} onClick={() => void addBack()}>
-            {t('billing.sc.add_back')}
-          </button>
-        </div>
-      )}
     </>
   );
 }

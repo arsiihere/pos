@@ -11,11 +11,8 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import type { BillOrderType } from '../commands/ensure-bill.js';
 import { deskIdentifier, deskScope } from './open-bills.js';
 
-// ⚠️ 05 v1.0.48 QB-14 (R2-27): the bill's last printed check bill (its CheckBillPrinted: the total it printed, at the
-// default class, and when) from the bill's own stream — the desk compares it with the bill now ("Total changed since the
-// check bill: Rs 3,086 → Rs 1,900"). Inside the one statement.
-const LAST_CHECK_BILL = `json((SELECT json_object('total_minor', json_extract(e.payload, '$.total_default_minor'), 'printed_at', e.occurred_at)
-   FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = b.bill_id AND e.event_type = 'CheckBillPrinted' ORDER BY e.seq DESC LIMIT 1))`;
+// ⚠️ 05 v1.0.50 S9: the scan-time "total changed" comparison is removed — no `check_bill` here (QB-14 / QC-5's print-row
+// read moved to the bill view, `check_bill`).
 
 // A seating is today's when one of its orders is of the open day. A key's root is its earliest order (placed_at, id),
 // as open-bills reads it; the key is today's when its root is, or still open while one of its orders is unbilled.
@@ -24,7 +21,7 @@ const LOOKUP = `
 SELECT * FROM (
   SELECT 'seating' AS kind, s.seating_id AS id, s.primary_table_id, 'dine_in' AS order_type, NULL AS token, NULL AS car_number,
          NULL AS car_type, NULL AS business_date, s.state <> 'CLOSED' AS live, s.opened_at AS at, ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids,
-         (SELECT json_object('bill_id', b.bill_id, 'state', b.state, 'check_bill', ${LAST_CHECK_BILL}) FROM bills b WHERE b.seating_id = s.seating_id AND b.absorbed_into IS NULL
+         (SELECT json_object('bill_id', b.bill_id, 'state', b.state) FROM bills b WHERE b.seating_id = s.seating_id AND b.absorbed_into IS NULL
             ORDER BY b.state <> 'closed' DESC, b.opened_at DESC LIMIT 1) AS bill
   FROM seatings s
   WHERE @kind = 'seating' AND upper(substr(s.seating_id, -8)) = @suffix
@@ -33,7 +30,7 @@ SELECT * FROM (
   UNION ALL
   SELECT 'key', r.order_id, NULL, r.order_type, r.token, r.car_number, r.car_type, r.business_date,
          EXISTS (SELECT 1 FROM orders u WHERE u.bill_key = r.bill_key AND u.billed_at IS NULL AND u.cancelled_at IS NULL), r.placed_at, NULL,
-         (SELECT json_object('bill_id', b.bill_id, 'state', b.state, 'check_bill', ${LAST_CHECK_BILL}) FROM bills b WHERE b.table_key = r.bill_key AND b.absorbed_into IS NULL
+         (SELECT json_object('bill_id', b.bill_id, 'state', b.state) FROM bills b WHERE b.table_key = r.bill_key AND b.absorbed_into IS NULL
             ORDER BY b.state <> 'closed' DESC, b.opened_at DESC LIMIT 1)
   FROM orders r
   WHERE @kind = 'key' AND upper(substr(r.order_id, -8)) = @suffix AND r.bill_key IS NOT NULL
@@ -60,8 +57,6 @@ export interface BillByCode {
   bill_id: string | null;
   state: 'projected' | 'open' | 'partly_paid' | 'closed';
   identifier: string;
-  /** ⚠️ 05 v1.0.48 QB-14 (R2-27): the last printed check bill (its total at the default class, when); null = none */
-  check_bill: { total_minor: number; printed_at: number } | null;
 }
 
 export const BillByCodeQuery = z.object({ code: z.string().max(64) }).strict();
@@ -73,7 +68,7 @@ export function billByCode(ctx: QueryCtx, q: z.infer<typeof BillByCodeQuery>): {
   const day = ctx.state.business_day?.business_date ?? null;
   const row = ctx.db.prepare(LOOKUP).get({ kind: parsed.kind, suffix: parsed.suffix, day }) as LookupRow | undefined; // 1
   if (row === undefined) throw new DomainError('BILL_CODE_NOT_FOUND', { code: q.code.trim().slice(0, 64) });
-  const bill = row.bill === null ? null : (JSON.parse(row.bill) as { bill_id: string; state: 'open' | 'partly_paid' | 'closed'; check_bill: { total_minor: number; printed_at: number } | null });
+  const bill = row.bill === null ? null : (JSON.parse(row.bill) as { bill_id: string; state: 'open' | 'partly_paid' | 'closed' });
   const nameOf = new Map((ctx.branchConfig?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
   const root = row.kind === 'key' ? { order_type: row.order_type, token: row.token, car_number: row.car_number, car_type: row.car_type, business_date: row.business_date ?? '' } : null;
   return {
@@ -82,7 +77,6 @@ export function billByCode(ctx: QueryCtx, q: z.infer<typeof BillByCodeQuery>): {
       bill_id: bill?.bill_id ?? null,
       state: bill?.state ?? 'projected',
       identifier: deskIdentifier({ order_type: row.order_type, table_ids: row.primary_table_id === null ? [] : seatingTableIds(row.table_ids, row.primary_table_id), root }, nameOf, day),
-      check_bill: bill?.check_bill ?? null,
     },
   };
 }

@@ -6,7 +6,7 @@ import { fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
-import { cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
+import { billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
 import { helpText03b, is03bKind, printSkipAction, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
@@ -353,6 +353,14 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
       </bdi>,
     );
   }
+  // ⚠️ 05 v1.0.50 QD-13 (R3-20): a cash difference card shows what was counted and what should have been there
+  if (card?.kind_label_key === 'alert.shift_variance.card' && d.counted_minor !== undefined && d.expected_minor !== undefined) {
+    parts.push(
+      <span key="ce" className="num">
+        {fill(t('alerts.counted_expected'), { counted: amountText(d.counted_minor), expected: amountText(d.expected_minor) })}
+      </span>,
+    );
+  }
   // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): a discount card reads "Rs 286 off Rs 6,624 (4.3%)" (one line, no restyle)
   const ofTotal = discountOfTotalText(d);
   if (ofTotal !== null) parts.push(<span key="t" className="num">{ofTotal}</span>);
@@ -429,7 +437,11 @@ export function OpenCard({
 }) {
   const tone = toneOf(row);
   const fresh = row.seen_by_me === false;
-  const table = tableOf(row);
+  const title = titleText(row);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-20): every request card names its bill — the table, else the bill's identifier when the
+  // title does not already say it (a void on "Token 6" read only "Void request")
+  const bill = billChip(row.card ?? row.lock);
+  const table = tableOf(row) ?? (bill !== null && !title.includes(bill) ? bill : null);
   const amount = row.card?.details?.amount;
   const det = detailLine(row.card, false);
   return (
@@ -449,7 +461,7 @@ export function OpenCard({
         <Tags row={row} readOnly={readOnly} />
         <div className="ac__title">
           {table !== null && <span className="tcode tcode--sm">{table}</span>}
-          <b>{titleText(row)}</b>
+          <b>{title}</b>
         </div>
         <FromLine row={row} utcOffsetMs={utcOffsetMs} />
         {det !== null && <div className="ac__det">{det}</div>}

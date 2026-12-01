@@ -54,6 +54,7 @@ import type {
   ShiftVarianceValues,
 } from '../kinds/values.js';
 import { MAX_FLOAT_MINOR } from './open-shift.js';
+import { notReceivedOfShift } from '../queries/desk-money.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -116,12 +117,16 @@ interface ShiftRow {
   state: 'open' | 'closed';
   expected_cash_minor: number;
   variance_state: string | null;
+  /** ⚠️ 05 v1.0.50 S5: the shift's wallet money marked Not received — a shortage the count's expected includes */
+  not_received_minor: number;
 }
 
-const SHIFT = `SELECT shift_id, staff_id, drawer_device_id, state, expected_cash_minor, variance_state FROM shifts WHERE shift_id = ?`;
+const SHIFT = `SELECT shift_id, staff_id, drawer_device_id, state, expected_cash_minor, variance_state,
+    ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor FROM shifts WHERE shift_id = ?`;
 
 /** CloseShift's one read: the shift and its open advances (G1-8: listed, never blocking). */
 const SHIFT_WITH_ADVANCES = `SELECT s.shift_id, s.staff_id, s.drawer_device_id, s.state, s.expected_cash_minor, s.variance_state,
+    ${notReceivedOfShift('s.shift_id')} AS not_received_minor,
     (SELECT json_group_array(json_object('entry_id', p.entry_id, 'amount_minor', p.amount_minor, 'advance_staff_id', p.advance_staff_id))
        FROM (SELECT entry_id, amount_minor, advance_staff_id FROM petty_cash
               WHERE shift_id = s.shift_id AND kind = 'advance' AND settled_at IS NULL ORDER BY at, entry_id) p) AS advances_json
@@ -291,7 +296,9 @@ function countAndClose(
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const threshold = hubBilling(config).settings.variance_threshold_minor;
 
-  const expected_minor = row.expected_cash_minor; // §3.7, the running fold
+  // §3.7, the running fold; ⚠️ 05 v1.0.50 S5: + the shift's wallet money marked Not received (a shortage: the
+  // cashier owes it, so the difference — and its sign-off over the threshold — includes it)
+  const expected_minor = row.expected_cash_minor + row.not_received_minor;
   const variance_minor = counted_minor - expected_minor;
 
   // R-42: the command compares (strictly greater); the request is raised in this transaction

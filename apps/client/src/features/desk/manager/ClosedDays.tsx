@@ -4,7 +4,7 @@ import { Chip, Money } from '../parts';
 import { dt } from '../i18n';
 import { money } from '../format';
 import type { ClosedDayRow } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, printToast, zLabel } from './parts';
+import { Back, dayLabel, LoadFailed, MgrRoot, printToast, reportLabel } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-22 (frame ClosedDays, "was Z reports"; gen/frames_mgr.py `closed_days`): one row per closed day —
@@ -91,7 +91,7 @@ export function ClosedDays(p: ReportProps) {
                       <b dir="ltr">{dayLabel(r.business_date)}</b>
                     </td>
                     <td className="mono" dir="ltr">
-                      {zLabel(r.z_no)}
+                      {reportLabel(r.z_no)}
                     </td>
                     <td>
                       <Money m={r.net_minor} />

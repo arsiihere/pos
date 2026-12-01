@@ -5,7 +5,8 @@ import { kindOf } from '../alerts/kinds.js';
 import { alertDirectoryOf, alerts, type CloseItem, type RaiseInput } from '../alerts/raise.js';
 import type { TickDef } from '../alerts/tick.js';
 import { hostFlags, type DroppedLine } from './host-flags.js';
-import { ENGINE_ALERT_KINDS, readLineFacts, slipDetails } from './kinds.js';
+import { ENGINE_ALERT_KINDS, readSlipFacts, slipDetails } from './kinds.js';
+import { unsentApplies } from '../billing/unsent.js';
 import { rawDbOf, readOnlyDb } from './read-only-tx.js';
 import { slipReaders } from './slip-readers.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
@@ -212,7 +213,9 @@ function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, inDire
 function tableCodeOf(state: EngineState, seats: SlipSeats, oldest: string): string | null {
   if (state.orders[oldest]?.order_type !== 'dine_in') return null;
   // ⚠️ 03a v1.2.13 R-2a: the current primary table, else the table the closed seating was raised for
-  const table_id = seats.tables.get(oldest)?.primary_table_id ?? seats.placed.get(oldest);
+  // ⚠️ 05 v1.0.50 QD-12 (F24 "Running late" with no table): else the table the order was placed at (the engine's own
+  // order, 0 statements)
+  const table_id = seats.tables.get(oldest)?.primary_table_id ?? seats.placed.get(oldest) ?? state.orders[oldest]?.table_id ?? undefined;
   if (table_id === undefined) return null;
   for (const floor of branchConfig()?.floors ?? []) {
     const table = floor.tables.find((t) => t.table_id === table_id);
@@ -275,9 +278,17 @@ export const firesAlertsTick: TickDef = {
       raisable.push({ slip, receiver, values });
     }
     // §3.8 details: one read of the ItemAdded facts of every slip order of this pass (none when no slip is raisable).
-    const facts = raisable.length > 0 && slipKind !== undefined ? readLineFacts(tx.db, state, raisable.flatMap((r) => r.slip.order_ids)) : new Map();
+    // ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): the same read names the billed orders (0 extra statements)
+    const { facts, billed } = raisable.length > 0 && slipKind !== undefined ? readSlipFacts(tx.db, state, raisable.flatMap((r) => r.slip.order_ids)) : { facts: new Map<string, never>(), billed: new Set<string>() };
     for (const { slip, receiver, values } of raisable) {
       if (slipKind === undefined) break;
+      // ⚠️ 05 v1.0.50 QD-12 (F24): a dine-in / parking table already paid (every order of the slip billed) is not
+      // "running late" for anyone — never raised (a paid-first takeaway still is). Skipped until a commit touches its
+      // orders (an unbill / reopen brings it back).
+      if (unsentApplies(state.orders[slip.order_ids[0] as string]?.order_type ?? '') && slip.order_ids.every((id) => billed.has(id))) {
+        skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'bill_paid' });
+        continue;
+      }
       const details = slipDetails(state, slip, facts);
       // proposed (implementer): details failing the kind's schema are skipped like values that fail it (§3.8).
       // Defensive, unreachable after review I3: minutes_late is a clamped int, quantity the engine units (≥ 1 on a filled

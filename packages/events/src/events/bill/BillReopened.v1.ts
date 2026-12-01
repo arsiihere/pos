@@ -1,4 +1,4 @@
-import { BILL_REOPEN_REASONS } from '@pos/domain';
+import { BILL_REOPEN_REASONS_READ } from '@pos/domain';
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
 import { NoteId } from './parts.js';
@@ -11,7 +11,7 @@ export const BillReopenedPayload = z
     bill_id: z.string(),
     order_ids: z.array(z.string()).min(1),
     mode: z.enum(['full', 'corrections']),
-    reason_code: z.enum(BILL_REOPEN_REASONS),
+    reason_code: z.enum(BILL_REOPEN_REASONS_READ), // ⚠️ 05 v1.0.50 S5: the retired payment_not_received stays readable
     has_note: z.boolean(),
     note_id: NoteId,
     requester_staff_id: z.string(),

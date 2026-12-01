@@ -1667,6 +1667,7 @@ Paginated lists add `"meta": { "next_cursor": "<opaque>" | null }` (§6.3).
 > ⚠️ Changed by 05 v1.0.47 (lead + owner 2026-11-29 DESK QA round 1, R-Q3 / QA-8): appended from 05 §9 (append only, no bump, R34; code, status, `details` and when returned are 05 v1.0.47's rows) — 409 `PAYMENT_REFERENCE_DUPLICATE` (`{ mode_id, identifier }`: AddPayment with a reference already used by a live (not removed) payment of the same `mode_id` in the open business day; `identifier` = the bill that holds it; card approval codes are not checked, R-Q3).
 >
 > ⚠️ Changed by 05 v1.0.48 (lead 2026-11-30 DESK QA round 2, R2-Q1 / QB-1): appended from 05 §9 (append only, no bump, R34; code, status, `details` and when returned are 05 v1.0.48's rows) — 409 `CARD_ON_MACHINE` (`{ device_name, since }`: AddPayment, or CloseSplit, on a bill whose `card_on_machine` is held by another device; the holding device and its card payment pass, R2-Q1).
+> ⚠️ Changed by 05 v1.0.50 (owner 2026-11-30 DESK simplify + QA round 3, S1 / S2): appended from 05 §9 (append only, no bump, R34) — 409 `BILL_HELD_ELSEWHERE` (`{ device_name, staff_name, since }`: AddPayment, CloseSplit, SetSplits, ApplyDiscount or RemovePayment from a device that is not the live holder of the bill's payment hold). `CARD_ON_MACHINE` is retired (05 S1: card machines removed; never returned).
 
 ### 6.3 Hub HTTP conventions
 

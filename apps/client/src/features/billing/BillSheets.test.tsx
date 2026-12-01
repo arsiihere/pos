@@ -366,7 +366,8 @@ describe('[05 v1.0.40 DG-11, B7] one open / approved discount request per bill',
 });
 
 describe('[05 §8; §6.8, B8] service charge (task 37)', () => {
-  it('the row: "Service charge 5 %" with its amount and Remove; removed → "Service charge removed" with Add back (allowed only)', async () => {
+  // ⚠️ 05 v1.0.50 S7: no Add back (ApplyServiceCharge is gone — the branch's setting decides the charge)
+  it('[05 v1.0.50 S7] the row: "Service charge 5 %" with its amount and Remove; removed → "Service charge removed", no Add back for anyone', async () => {
     const v = await show(setup(), <ServiceChargeRow bill={bill()} billRef={{ bill_id: 'B7' }} onRemove={() => {}} onChanged={() => {}} />);
     expect(v.container.querySelector('.b5-tr > span')?.textContent).toBe('Service charge 5 %Remove');
     expect(v.container.querySelector('.b5-tr .v')?.textContent).toBe('150.00');
@@ -375,7 +376,7 @@ describe('[05 §8; §6.8, B8] service charge (task 37)', () => {
     const removed = bill({ service_charge: { rate_bp: 500, removed: true }, totals_default: tot(647_400, 0) });
     const w = await show(setup(), <ServiceChargeRow bill={removed} billRef={{ bill_id: 'B7' }} onRemove={() => {}} onChanged={() => {}} />);
     expect(w.container.querySelector('.b5-tr')?.className).toContain('gone');
-    expect(w.container.querySelector('.b5-tr > span')?.textContent).toBe('Service charge removedAdd back');
+    expect(w.container.querySelector('.b5-tr > span')?.textContent).toBe('Service charge removed');
     w.unmount();
     view = null;
     const x = await show(setup({ grants: { 'remove-service-charge': 'requires_approval' } }), <ServiceChargeRow bill={removed} billRef={{ bill_id: 'B7' }} onRemove={() => {}} onChanged={() => {}} />);
@@ -385,20 +386,6 @@ describe('[05 §8; §6.8, B8] service charge (task 37)', () => {
   it('no charge on the bill (rate 0, R-61): no row', async () => {
     const v = await show(setup(), <ServiceChargeRow bill={bill({ service_charge: { rate_bp: 0, removed: false } })} billRef={{ bill_id: 'B7' }} onRemove={() => {}} onChanged={() => {}} />);
     expect(v.container.querySelector('.b5-tr')).toBeNull();
-  });
-
-  it('Add back: an inline confirm "Add the 5 % back?" → ApplyServiceCharge { bill_ref } → onChanged', async () => {
-    const s = setup();
-    const changed: unknown[] = [];
-    const removed = bill({ service_charge: { rate_bp: 500, removed: true } });
-    const v = await show(s, <ServiceChargeRow bill={removed} billRef={{ bill_id: 'B7' }} onRemove={() => {}} onChanged={() => changed.push(1)} />);
-    v.click(v.button('Add back'));
-    expect(v.text()).toContain('Add the 5 % back?');
-    expect(s.command).not.toHaveBeenCalled();
-    v.click([...v.container.querySelectorAll<HTMLButtonElement>('.b5-confirm button')].find((b) => b.textContent === 'Add back'));
-    await flush();
-    expect(s.command.mock.calls[0]).toEqual(['ApplyServiceCharge', { bill_ref: { bill_id: 'B7' } }, expect.anything()]);
-    expect(changed).toEqual([1]);
   });
 
   it('the remove sheet: CHARGE_REMOVE_REASONS → RemoveServiceCharge; changed → toast, changed:false → just a refresh', async () => {

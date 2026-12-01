@@ -20,7 +20,7 @@ import type {
   ItemVoidedPayload,
   OrdersBilledPayload,
   OrdersCarriedOverPayload,
-  CardSettlementRecordedPayload,
+  CardMethodSettlementRecordedPayload,
   PaymentAddedPayload,
   PaymentRemovedPayload,
   PaymentVerifiedPayload,
@@ -58,7 +58,8 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'PaymentAdded',
   'PaymentRemoved',
   'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4
-  'CardSettlementRecorded', // ⚠️ 05 v1.0.41 DB-5 (hub stream)
+  // ⚠️ 05 v1.0.50 S1: CardSettlementRecorded (machine-keyed, DB-5) is no longer folded — readable only (R29)
+  'CardMethodSettlementRecorded', // ⚠️ 05 v1.0.50 S1 (hub stream)
   'BuyerIdWaived',
   'InvoiceIssued',
   'BillReopened',
@@ -94,7 +95,7 @@ const BILLING_TABLES = [
   'z_reports',
   'billing_day',
   'payment_verifications', // ⚠️ 05 v1.0.41 DB-4 (0030)
-  'card_settlements', // ⚠️ 05 v1.0.41 DB-5 (0030)
+  'card_method_settlements', // ⚠️ 05 v1.0.50 S1 (0035; 0030's card_settlements is abandoned)
   'bill_returns', // ⚠️ 05 v1.0.41 DB-12
   'bill_return_lines',
 ] as const;
@@ -219,16 +220,16 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       ).run(p.payment_id, p.outcome, p.by_staff_id, at, p.note_id);
       return;
     }
-    case 'CardSettlementRecorded': {
-      // ⚠️ 05 v1.0.41 DB-5: re-recording before the close replaces it
-      const p = event.payload as CardSettlementRecordedPayload;
+    case 'CardMethodSettlementRecorded': {
+      // ⚠️ 05 v1.0.50 S1: one typed total per card method per day; re-recording before the close replaces it
+      const p = event.payload as CardMethodSettlementRecordedPayload;
       tx.prepare(
-        `INSERT INTO card_settlements (business_date, machine_id, pos_total_minor, machine_total_minor, difference_minor, by_staff_id, at, note_id)
+        `INSERT INTO card_method_settlements (business_date, mode_id, pos_total_minor, typed_total_minor, difference_minor, by_staff_id, at, note_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (business_date, machine_id) DO UPDATE SET pos_total_minor = excluded.pos_total_minor,
-           machine_total_minor = excluded.machine_total_minor, difference_minor = excluded.difference_minor,
+         ON CONFLICT (business_date, mode_id) DO UPDATE SET pos_total_minor = excluded.pos_total_minor,
+           typed_total_minor = excluded.typed_total_minor, difference_minor = excluded.difference_minor,
            by_staff_id = excluded.by_staff_id, at = excluded.at, note_id = excluded.note_id`,
-      ).run(p.business_date, p.machine_id, p.pos_total_minor, p.machine_total_minor, p.difference_minor, p.by_staff_id, at, p.note_id);
+      ).run(p.business_date, p.mode_id, p.pos_total_minor, p.typed_total_minor, p.difference_minor, p.by_staff_id, at, p.note_id);
       return;
     }
     case 'PaymentRemoved': {

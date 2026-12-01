@@ -32,20 +32,23 @@ export interface OpenBillRow {
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
   block_reasons: DeskPrecheckReason[];
-  /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the bill's card on a card machine (any counter's), null = none; absent = an older hub */
-  card_on_machine?: OpenBillCardTag | null;
+  /** ⚠️ 05 v1.0.50 S2: the counter taking payment for this bill (live), null = none; absent = an older hub */
+  hold?: BillHold | null;
 }
 
-/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the open-bills row's card-machine tag (the bill view's marker, fewer fields). */
-export interface OpenBillCardTag {
+/** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
+export interface BillHold {
   device_id: string;
   device_name: string | null;
-  by_staff_name: string | null;
+  staff_name: string | null;
+  /** when this device took the hold (hub clock) */
   since: number;
+  /** its last heartbeat (StartPaying); the hold is gone 60 s after it */
+  last_seen: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-13: `OpenBillRow.block_reasons` (label: `billing.precheck.<reason>`). */
-export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready' | 'unsent_items'; // ⚠️ 05 v1.0.48 QB-13: + unsent_items (dine-in / parking)
+export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unresolved' | 'mode_tax_not_set' | 'fiscal_not_ready'; // ⚠️ 05 v1.0.50 S6: QB-13's unsent_items removed
 
 export interface OpenBillsBody {
   bills: OpenBillRow[];
@@ -76,6 +79,8 @@ export interface BillsTodayRow {
   reopen_count: number;
   reprint_count: number;
   returned_minor: number;
+  /** ⚠️ 05 v1.0.50 S8 (R3-12, F43): the hub's one figure of the bill after its returns; absent (an older hub) = total − returned */
+  net_minor?: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: the bills-today filters (`q` ≤ 40: bill code / invoice ref / fiscal no., table, token, plate, name, phone, amount). */
@@ -95,8 +100,6 @@ export interface BillByCodeResult {
   bill_id: string | null;
   state: 'projected' | 'open' | 'partly_paid' | 'closed';
   identifier: string;
-  /** ⚠️ 05 v1.0.48 QB-14 (R2-27): the last printed check bill (total at the default class, when); null = none; absent = an older hub */
-  check_bill?: { total_minor: number; printed_at: number } | null;
 }
 
 /** 05 §6 header: a command or the bill query names its bill by one of these. */
@@ -141,11 +144,6 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** 05 v1.0.29 (R-90): decides "own payment" for RemovePayment by id (§6.10), never by name. */
   taken_by_staff_id: string;
-  /**
-   * ⚠️ 05 v1.0.41 DB-19 (R2-4): the end of the reader's own cash undo (hub clock, ms) — the countdown; null = no direct
-   * undo (RemovePayment asks a manager). Always sent by a v1.0.41 hub; optional for older replies.
-   */
-  undo_until?: number | null;
 }
 
 export type SplitPlan = null | { lines: Array<{ order_item_id: string; units: number }> } | { share_minor: number } | { n: number; k: number };
@@ -190,6 +188,8 @@ export interface BillViewLine {
 export interface BillViewReturn {
   return_id: string;
   credit_invoice_ref: string;
+  /** ⚠️ 05 v1.0.50 QD-7 (R3-7): the credit note's invoice id, PrintBillDocument `credit_note`'s `ref_id`; absent = older hub */
+  credit_invoice_id?: string;
   credit_minor: number;
   /** the credit by the invoice's payment modes: what RecordReturnRefund pays out, one payment per mode */
   refunds: Array<{ mode_id: string; amount_minor: number }>;
@@ -232,31 +232,16 @@ export interface BillView {
   /** R-29: the "Reopened" chip while ≥ 1 and the bill is not CLOSED */
   reopen_count: number;
   check_printed_at: number | null;
+  /** ⚠️ 05 v1.0.50 S9: the last printed check bill (total at the default class, when); null = none; absent = an older hub */
+  check_bill?: { total_minor: number; printed_at: number } | null;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
   /** ⚠️ 05 v1.0.41 §6.1 (DB-12): a CLOSED bill's returns, oldest first; absent (an older hub) = none */
   returns?: BillViewReturn[];
   /** ⚠️ 05 v1.0.44 §6.1 (DB-39): who closed a CLOSED bill, when, on which device (null fields = unknown); null while not
    *  closed; absent (an older hub) = unknown. The paid-elsewhere text: errors.ts `paidElsewhereText` */
   closed_by?: BillClosedBy | null;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): a card payment started on a card machine (StartCardPayment) and not yet added or
-   *  cancelled — which device, who, since when; null = none; absent (an older hub) = not known */
-  card_on_machine?: CardOnMachine | null;
-}
-
-/** ⚠️ 05 v1.0.47 QA-10: the bill view's card-on-the-machine marker (lives on the hub, survives a reload). */
-export interface CardOnMachine {
-  /** ⚠️ 05 v1.0.48 QB-1: the holding device's id (as on the open-bills row); absent (an older hub) = not known */
-  device_id?: string;
-  device_name: string;
-  by_staff_name: string | null;
-  since: number;
-}
-
-/** ⚠️ 05 v1.0.47 QA-10: `StartCardPayment` — the card lane started on this device's card machine. */
-export interface StartCardPaymentPayload {
-  bill_ref: BillRef;
-  split_no?: number;
-  card_machine_id: string;
+  /** ⚠️ 05 v1.0.50 S2: the counter taking payment for this bill (live), null = none; absent = an older hub */
+  hold?: BillHold | null;
 }
 
 /** ⚠️ 05 v1.0.44 DB-39: a closer — also the extra details of AddPayment / CloseSplit's `409 BILL_NOT_OPEN`. */
@@ -267,7 +252,7 @@ export interface BillClosedBy {
 }
 
 /** §6.1 pinned block reasons in §3.3 rule order (R-29). */
-export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'unsent_items', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.48 QB-13: + unsent_items
+export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.50 S6: QB-13's unsent_items removed
 export interface BillBlock {
   reason: (typeof BLOCK_REASONS)[number] | string;
   split_no: number | null;
@@ -275,13 +260,6 @@ export interface BillBlock {
 }
 
 /** §6.6 / §6.8 answers: applied, unchanged, or held for approval (R-59: an open request answers the same way). */
-/** ⚠️ 05 v1.0.41 DB-6: SetServiceCharge's answer (never a request; the screen re-reads the bill, owner R-60). */
-export interface SetServiceChargeResult {
-  bill_id: string;
-  changed: boolean;
-  /** ⚠️ 05 v1.0.48 QB-11 (R2-20; R-Q2): a removal after the check bill printed raised a manager request */
-  pending?: { alert_id: string };
-}
 
 /** ⚠️ 05 v1.0.41 DB-15: one row of `GET /queries/money-flags` (oldest first). */
 export interface MoneyFlagRow {
@@ -383,6 +361,8 @@ export type CloseSplitResult =
 export interface ShiftTaking {
   mode_id: string;
   mode_name: string;
+  /** ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): the mode's kind (card methods 'card', wallets 'static_qr'); absent = an older hub */
+  mode_kind?: string | null;
   payment_class: 'cash' | 'digital';
   /** null on a cash row before the count (B23) */
   in_minor: number | null;
@@ -476,6 +456,8 @@ export interface ShiftView {
   variance_minor: number | null;
   /** ⚠️ 05 v1.0.41 DB-4 / DB-20: this shift's live unverified + flagged QR / wallet payments (shown, not a blocker) */
   unverified?: { count: number; amount_minor: number };
+  /** ⚠️ 05 v1.0.50 S5: this shift's wallet money marked Not received — a shortage its count's difference includes */
+  not_received_minor?: number;
   /** ⚠️ 05 v1.0.41 DB-9 */
   cash_to_safe: ShiftCashToSafe;
   /** ⚠️ 05 v1.0.41 DB-20: this device's drawer is held by another person's open shift (DG-6), else null */
@@ -592,6 +574,8 @@ export interface ZReportView {
   staff_names: Record<string, string>;
   /** 05 v1.0.32 §6.26 (R-93): null = no Z print job was written (not printed) */
   print: ZPrintView | null;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day; null = unknown; absent (an older hub) = not known */
+  closed_by_name?: string | null;
 }
 
 /** §6.27 `GET /queries/fiscal-status` (never a token, never a buyer) */
@@ -634,46 +618,25 @@ export interface ReturnFromInvoiceResult {
   credit_minor: number;
 }
 
-/** ⚠️ 05 v1.0.41 §6.13c (DB-12): a reference per non-cash refund mode (card: the 6-character approval code, DB-3). */
+/** ⚠️ 05 v1.0.50 S8: §6.13c — the money goes back as cash from the holder's drawer; no refund references. */
 export interface RecordReturnRefundPayload {
   return_id: string;
-  refs?: Array<{ mode_id: string; reference: string }>;
-  /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the give-back's fields, by mode (wins over `refs`); a missing one → 400 VALIDATION_FAILED { field: 'references', mode_id } */
-  references?: Record<string, string>;
 }
 
 /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): `GET /queries/return-preview?invoice_id&lines` ('all' or JSON [{ order_item_id, units }]) — the hub's one computation. */
 export interface ReturnPreview {
+  /** ⚠️ 05 v1.0.50 S8: the one hub figure (no per-mode refunds: cash back) */
   credit_minor: number;
-  refunds: Array<{ mode_id: string; amount_minor: number }>;
 }
 
-/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a bill already paid / closed ("Yes, it was charged"). */
-export interface RecordStrayCardChargePayload {
-  bill_ref: BillRef;
-  amount_minor: number;
-  card_machine_id: string;
-  /** the card approval code (DB-3 card pattern; never echoed) */
-  reference: string;
-}
-export interface RecordStrayCardChargeResult {
-  bill_id: string;
-  alert_id: string;
-}
-
-/** ⚠️ 05 v1.0.48 QB-13 (R2-34): the closing AddPayment / CloseSplit's choice for a dine-in / parking bill's unsent food. */
-export type UnsentChoice = 'send_now' | 'pack';
-/** ⚠️ 05 v1.0.48 QB-13: `blocks[]` unsent_items details and 409 BILL_CLOSE_BLOCKED { reason: 'unsent_items' } details. */
-export interface UnsentItemsDetails {
-  reason: 'unsent_items';
-  order_item_ids: string[];
-  lines: Array<{ order_item_id: string; name: string; units: number }>;
-}
 
 /** ⚠️ 05 v1.0.41 §6.13c (DB-12): one payment out per refund mode, from the caller's own shift. */
 export interface RecordReturnRefundResult {
   return_id: string;
   payments: Array<{ payment_id: string; mode_id: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.50 QD-7 (R3-7): the credit note's invoice id — the `ref_id` of PrintBillDocument `credit_note`
+   *  (never `credit_invoice_ref`, its printed number: 404); absent (an older hub) = read the bill view's return */
+  credit_invoice_id?: string;
 }
 
 /** §6.13 ReopenBill result: the mode the hub decided (§3.10) and the credit notes it issued, or the request raised. */
@@ -704,13 +667,13 @@ export interface PaymentModeView {
   qr: { url: string; sha256: string } | null;
 }
 
-/** DB-1 / DB-5: the modes and the branch's active card machines (the card machine picker when more than one). */
+/** DB-1: the active modes (⚠️ 05 v1.0.50 S1: no card machines; each card method is its own mode). */
 export interface PaymentModesBody {
   modes: PaymentModeView[];
-  card_machines: Array<{ machine_id: string; name: string }>;
 }
 
-export type VerifyState = 'unverified' | 'flagged' | 'verified';
+/** ⚠️ 05 v1.0.50 S5: + not_received (the payment stays, marked) */
+export type VerifyState = 'unverified' | 'flagged' | 'verified' | 'not_received';
 
 /** DB-4 `GET /queries/to-verify` row. */
 export interface ToVerifyRow {
@@ -750,24 +713,23 @@ export interface VerifyPaymentResult {
   changed: boolean;
 }
 
-/** DB-5 `GET /queries/card-settlement` row (machine total null = "Not entered"; flagged = difference ≠ 0). */
+/** ⚠️ 05 v1.0.50 S1 `GET /queries/card-settlement` row — one card METHOD's day (typed total null = "Not entered";
+ *  flagged = difference ≠ 0). The X / Z `card_methods` row. */
 export interface CardSettlementRow {
-  machine_id: string;
+  mode_id: string;
   name: string;
-  /** ⚠️ 05 v1.0.47 QA-4 (F40): the machine's name on every row (additive; `name` is the older field) */
-  machine_name?: string;
   pos_total_minor: number;
-  machine_total_minor: number | null;
+  typed_total_minor: number | null;
   difference_minor: number | null;
   flagged: boolean;
 }
 
-/** DB-5 `RecordCardSettlement` result. */
+/** ⚠️ 05 v1.0.50 S1 `RecordCardSettlement { mode_id, typed_total_minor, note? }` result. */
 export interface RecordCardSettlementResult {
   business_date: string;
-  machine_id: string;
+  mode_id: string;
   pos_total_minor: number;
-  machine_total_minor: number;
+  typed_total_minor: number;
   difference_minor: number;
   flagged: boolean;
 }

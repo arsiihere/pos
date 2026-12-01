@@ -2263,11 +2263,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.take_wallets': 'والٹ · میری شفٹ',
   'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',
-  'billing.desk.card_charged_q': 'کیا کارڈ سے پیسے کٹ گئے؟',
-  'billing.desk.card_charged_p': '{name} نے یہ بل {time} پر کارڈ مشین پر ڈالا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
-  'billing.desk.card_charged_p_anon': 'یہ بل {time} پر کارڈ مشین پر گیا۔ کچھ اور کرنے سے پہلے مشین یا سلپ دیکھیں۔',
-  'billing.desk.card_charged_yes': 'ہاں، پیسے کٹ گئے',
-  'billing.desk.card_charged_no': 'نہیں، نہیں کٹے',
   'billing.desk.mixed_first': 'پہلے یہ حصہ',
   'billing.desk.mixed_amount': 'اس حصے کی رقم',
   'billing.desk.mixed_of': '{method} سے {amount} میں سے',
@@ -2287,26 +2282,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.r_miscounted': 'شاید گنتی میں غلطی ہوئی',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
-  'billing.desk.card_on_row': '{device} کی کارڈ مشین پر',
-  'billing.desk.card_on_unnamed': 'دوسرا کاؤنٹر', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
-  'billing.desk.card_on_other': 'یہ بل {time} سے {device} کی کارڈ مشین پر ہے',
-  'billing.desk.stray_recorded': 'پہلے سے ادا شدہ بل پر {amount} کا کارڈ چارج درج ہو گیا۔ منیجر کو واپس کرنے کی اطلاع دے دی گئی۔',
+  'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
+  'billing.desk.left_or': 'یا',
+  'billing.desk.left_cash': 'کیش',
+  'billing.desk.left_card': 'کارڈ',
   'billing.desk.credit_issued_give': 'کریڈٹ نوٹ جاری · واپس دیں',
   'billing.desk.refund_cash': 'نقد {amount}',
-  'billing.desk.refund_mode': '{mode} واپسی {amount}',
-  'billing.desk.refund_ref': '{mode} واپسی کا حوالہ',
-  'billing.desk.refund_ref_needed': '{mode} واپسی کا حوالہ لکھیں',
   'billing.desk.refund_err_title': 'کریڈٹ نوٹ جاری ہو گیا — رقم ابھی واپس نہیں ہوئی',
   'cd.open_scan': '{name} کھولیں اور اسکین کریں',
   'billing.desk.pra_not_needed': 'PRA انوائس: ضرورت نہیں',
   'billing.desk.pra_offline': 'ہب بند ہے · PRA کی صورتحال معلوم نہیں',
-  'billing.desk.unsent': '{lines} ابھی کچن میں نہیں بھیجے گئے',
-  'billing.desk.unsent_badge': 'کچن میں نہیں بھیجا',
-  'billing.desk.unsent_title': 'سب کچھ کچن میں نہیں گیا',
-  'billing.desk.unsent_send': 'ابھی بھیجیں',
-  'billing.desk.unsent_void': 'انہیں ووئڈ کریں (منیجر)',
-  'billing.desk.unsent_cancel': 'منسوخ',
-  'billing.desk.check_changed': 'چیک بل کے بعد کل رقم بدل گئی: {from} → {to}',
   'billing.desk.check_reprint_p': 'چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔',
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',
@@ -2314,7 +2299,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
   'billing.desk.receipt_on': 'رسید {printer} پر پرنٹ ہو رہی ہے',
   'billing.desk.receipt_printing': 'رسید پرنٹ ہو رہی ہے',
-  'billing.desk.unsent_pack': 'پیک کر دیں',
   'billing.desk.mixed_rest_live': 'پھر تقریباً {amount} {method} سے',
   // ---- end 05 v1.0.48 desk QA2 ----
   // ---- 05 v1.0.44 DESK-BUILD fix 2 (DB-39; draft Urdu, docs/plans/05-urdu-todo.md) ----
@@ -2325,8 +2309,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.PAYMENT_NOT_VERIFIABLE.removed': 'یہ ادائیگی ہٹا دی گئی تھی',
   'errors.PAYMENT_NOT_VERIFIABLE.not_to_verify': 'یہاں صرف QR / والیٹ ادائیگیاں چیک ہوتی ہیں',
   'errors.PERMISSION_DENIED.own_payment': 'اپنی ادائیگی کوئی اور چیک کرے',
-  'billing.pay.card_machine_pick': 'کارڈ مشین چنیں',
-  'billing.pay.card_machine_unknown': 'یہ کارڈ مشین سیٹ نہیں ہے',
   'billing.pay.qr_wallet': 'QR / والیٹ',
   'billing.wallet.easypaisa': 'ایزی پیسہ',
   'billing.wallet.jazzcash': 'جاز کیش',
@@ -2335,14 +2317,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.verify.unverified': 'ابھی چیک نہیں ہوئی',
   'billing.verify.flagged': 'مشکوک',
   'billing.verify.verified': 'تصدیق شدہ',
+  'billing.verify.not_received': 'موصول نہیں ہوئی', // ⚠️ 05 v1.0.50 S5: draft, docs/plans/05-urdu-todo.md
   'billing.verify.count': '{count} چیک نہیں ہوئیں · {amount}',
-  'billing.card_settlement.title': 'کارڈ مشین کا ٹوٹل',
+  'billing.card_settlement.title': 'کارڈ کا ٹوٹل',
   'billing.card_settlement.not_entered': 'درج نہیں',
   'billing.card_settlement.difference': 'کارڈ کا فرق',
   'cd.pay_qr': 'ادائیگی کے لیے اسکین کریں',
   'audit.action.payment_verified': 'QR ادائیگی چیک ہوئی',
-  'audit.action.card_settlement_recorded': 'کارڈ مشین کا ٹوٹل درج ہوا',
-  'billing.card_rule': 'کوڈ: 6 حروف یا ہندسے',
+  'audit.action.card_settlement_recorded': 'کارڈ کا ٹوٹل درج ہوا',
   'billing.qr_mode_name': 'QR / والیٹ طریقہ',
   'billing.qr_wallet': 'ایپ',
   'billing.qr_on': '{name} آن',
@@ -2352,24 +2334,15 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.qr_none': 'ابھی کوئی QR تصویر نہیں',
   'billing.qr_upload': '{name} کی QR تصویر اپ لوڈ کریں',
   'billing.qr_remove': 'QR تصویر ہٹائیں',
-  'billing.card_machines': 'کارڈ مشینیں',
-  'billing.card_machines_help': 'کاؤنٹر کی کارڈ مشینیں۔ کوئی نہ ہو تو ایک "کارڈ مشین"۔',
-  'billing.card_machine_name': 'مشین کا نام',
-  'billing.card_machine_add': 'کارڈ مشین شامل کریں',
   'billing.field.qr_modes': 'QR / والیٹ طریقے',
-  'billing.field.machines': 'کارڈ مشینیں',
   // DB-28 (round 2)
-  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing': '{count} کارڈ مشینوں کا ٹوٹل درج نہیں — پہلے درج کریں',
-  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one': '1 کارڈ مشین کا ٹوٹل درج نہیں — پہلے درج کریں',
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing': '{count} کارڈ طریقوں کا ٹوٹل درج نہیں — پہلے درج کریں',
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one': '1 کارڈ طریقے کا ٹوٹل درج نہیں — پہلے درج کریں',
   'billing.card_settlement.note_required': 'لکھیں کہ کارڈ کا ٹوٹل کیوں مختلف ہے',
   'billing.report.credit_reason.payment_not_received': 'ادائیگی نہیں ملی',
   // ---- end lane A1 ----
   // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
   'audit.action.service_charge': 'سروس چارج آن / آف',
-  'billing.service_default': 'ڈائن اِن بل کی شروعات',
-  'billing.service_default_off': 'سروس چارج نہیں (کیشیئر لگائے گا)',
-  'billing.service_default_on': 'سروس چارج لگا ہوا',
-  'billing.service_default_help': 'کیشیئر ایک ٹیپ سے ڈائن اِن بل پر سروس چارج لگا یا ہٹا سکتا ہے۔',
   'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
   'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
   // ---- end lane D1 ----
@@ -2378,7 +2351,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.46 DB-44: Urdu draft (for the 05 Urdu review list)
   'audit.action.shift_difference_explained': 'شفٹ کے فرق کی وجہ بتائی گئی',
   'audit.action.payment_not_received': 'ادائیگی موصول نہیں ہوئی', // ⚠️ 05 v1.0.47 R-Q4: draft, docs/plans/05-urdu-todo.md
-  'audit.action.stray_card_charge': 'ادا شدہ بل پر کارڈ چارج ہوا', // ⚠️ 05 v1.0.48 QB-1: draft, docs/plans/05-urdu-todo.md
   'audit.action.unsent_packed': 'کچن کو جانے سے پہلے ادائیگی · پیک', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'errors.RETURN_PENDING': 'اس بل کی واپسی پر مینیجر سے پہلے ہی پوچھا جا چکا ہے',
   'errors.RETURN_UNITS_EXCEEDED': 'اس آئٹم کے صرف {units} واپس ہو سکتے ہیں',
@@ -2390,9 +2362,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.return_items.name': 'اشیاء واپسی',
   'alert.return_items.card': 'واپسی · {identifier} · {amount} واپس · {reason}',
   'alert.return_items.lock': '{table} · اشیاء واپسی · {requester}',
-  'alert.stray_card_charge.name': 'ادا شدہ بل پر کارڈ چارج',
-  'alert.stray_card_charge.card': 'ادا شدہ بل پر کارڈ چارج ہوا: {amount} واپس کریں · {identifier}',
-  'alert.stray_card_charge.lock': '{table} · ادا شدہ بل پر کارڈ چارج · {requester}',
   'billing.return_reason.cold': 'ٹھنڈا',
   'billing.return_reason.wrong_item': 'غلط آئٹم',
   'billing.return_reason.quality': 'معیار',
@@ -2402,9 +2371,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8): draft, see docs/plans/05-urdu-todo.md
   'errors.PAYMENT_REFERENCE_DUPLICATE': 'یہ ریفرنس آج پہلے ہی استعمال ہو چکا ہے — دوبارہ دیکھیں',
-  'errors.CARD_ON_MACHINE': 'یہ بل دوسرے کاؤنٹر کی کارڈ مشین پر ہے',
   'billing.precheck.void_pending': 'ووئڈ منظوری کا انتظار',
-  'billing.precheck.unsent_items': 'ابھی کچن کو نہیں بھیجا گیا', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'billing.blocks.unsent_items': '{n} آئٹم ابھی کچن کو نہیں بھیجے گئے: {items}', // ⚠️ 05 v1.0.48 QB-13: draft, docs/plans/05-urdu-todo.md
   'billing.precheck.weight_pending': 'وزن درکار',
   'billing.precheck.tax_unresolved': 'ٹیکس مقرر نہیں — مالک سے پوچھیں',
@@ -2428,7 +2395,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.amount_over': 'زیادہ {amount}',
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'سروس چارج لگایا',
-  'desk.trail.stray_card': 'ادا شدہ بل پر کارڈ چارج',
   'desk.today.advances': 'عملے کے ایڈوانس',
   'desk.sent_to': '{names} کو بھیجا · {n} منٹ',
   // ---- end 05 v1.0.48 QA2 client manager ----
@@ -2436,4 +2402,49 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.shift_variance.card': 'کیش کا فرق · {requester} · {amount}',
   'alert.shift_variance.lock': 'کیش کا فرق · {requester}',
   // ---- end 05 v1.0.47 QA1 ----
+  // ---- 05 v1.0.50 QA3 manager lane (draft, docs/plans/05-urdu-todo.md) ----
+  'desk.card.save': 'محفوظ کریں',
+  'desk.trail.advance_to': '{name} کو',
+  'alerts.counted_expected': 'گنا {counted} · ہونا چاہیے {expected}',
+  // ---- end 05 v1.0.50 QA3 manager lane ----
+  // ---- 05 v1.0.50 S1 + QD-4 (Urdu drafts, docs/plans/05-urdu-todo.md) ----
+  'billing.card_method.pick': 'کون سا کارڈ؟',
+  'billing.card_method.code_bad': 'یہ کوڈ {name} کے اصول سے نہیں ملتا',
+  'billing.card_methods': 'کارڈ کے طریقے',
+  'billing.card_methods_help': 'ہر اُس بینک کے لیے ایک جس سے آپ کارڈ لیتے ہیں ("Card · HBL"، "Card · Meezan")۔ ہر ایک کا اپنا منظوری کوڈ کا اصول اور ٹیکس ریٹ۔',
+  'billing.card_method_name': 'کارڈ کا طریقہ',
+  'billing.card_method_new': 'کارڈ',
+  'billing.card_method_pattern': 'منظوری کوڈ کا اصول',
+  'billing.card_method_pattern_help': 'خالی = 6 حروف یا ہندسے',
+  'billing.card_method_add': 'کارڈ کا طریقہ شامل کریں',
+  'billing.card_check_setting': 'دن بند کرتے وقت کارڈ کے ٹوٹل چیک کریں',
+  'billing.card_check_setting_help': 'دن بند ہونے سے پہلے مینیجر ہر کارڈ طریقے کا ٹوٹل بینک سلپ سے لکھتا ہے۔',
+  'billing.card_check.title': 'کارڈ کے ٹوٹل',
+  'billing.card_check.bad': 'ہر کارڈ طریقے کا ٹوٹل لکھیں',
+  'billing.card_check.ok': 'سب کارڈ ٹوٹل درج ہو گئے',
+  'billing.card_check.pos': 'پی او ایس ٹوٹل',
+  'billing.card_check.typed': 'سلپ کا ٹوٹل',
+  'billing.card_check.save': 'محفوظ کریں',
+  'billing.card_check.match': 'مل گیا',
+  'billing.shift.wallets': 'والیٹ',
+  // ---- end 05 v1.0.50 S1 ----
+  // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
+  'desk.s5.wallet_not_received': 'والٹ کی رقم نہیں ملی',
+  'desk.s7.remove_service': 'سروس چارج ہٹائیں (منیجر)',
+  'billing.s7.service_on': 'ہر بل پر سروس چارج',
+  'billing.s7.service_rate': 'سروس چارج کی شرح (%)',
+  // ---- end 05 v1.0.50 S5 – S9 ----
+  // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
+  'audit.action.bill_taken_over': 'بل دوسرے کاؤنٹر نے لے لیا',
+  'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
+  'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
+  'billing.desk.hold.take': 'میں لے لوں گا',
+  'billing.desk.hold.confirm_title': 'یہ بل لے لیں؟',
+  'billing.desk.hold.confirm': '{name} کے کاؤنٹر پر یہ بل کھلا ہے۔ اگر انہوں نے مشین پر کارڈ چارج کر لیا ہے تو پہلے ان سے پوچھیں۔',
+  'billing.desk.hold.taken': '{name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔',
+  'billing.desk.paid_elsewhere': '{name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو ابھی مشین پر اسے منسوخ کریں۔',
+  'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',
+  'billing.desk.rm.remove': 'ہٹائیں',
+  'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
+  // ---- end 05 v1.0.50 S2 / S3 ----
 };

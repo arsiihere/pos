@@ -109,6 +109,22 @@ export const ZReportSchema = obj({
       }),
     )
     .optional(),
+  // ⚠️ 05 v1.0.50 S1 (R29 additive): per card METHOD, frozen at the close (a Z issued before it has `card_settlement`
+  // per machine instead, read as it was)
+  card_methods: z
+    .array(
+      obj({
+        mode_id: z.string(),
+        name: z.string(),
+        pos_total_minor: Minor,
+        typed_total_minor: Minor.nullable(),
+        difference_minor: Minor.nullable(),
+        flagged: z.boolean(),
+      }),
+    )
+    .optional(),
+  // ⚠️ 05 v1.0.50 S5 (R29 additive): the day's wallet payments marked Not received (shortages on their shifts)
+  not_received: obj({ count: Count, amount_minor: Minor }).optional(),
 }) satisfies z.ZodType<ReportDocInput>;
 
 export const ZReportIssuedPayload = z

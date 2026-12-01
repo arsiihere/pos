@@ -6,7 +6,8 @@
 //   'variance_pending'  shifts of any day with a pending sign-off (1, `shifts_signoff_pending`; R-76);
 //   'unbilled_orders'   orders with billed_at and cancelled_at NULL, not carried for the open day (1), one row per
 //                       bill with its due (⚠️ v1.0.37 BUG-11: + keyBalances, seatingBalances, 2);
-//   'card_settlement_missing' ⚠️ 05 v1.0.41 DB-28 (round 2; replaces DB-5's "not a blocker"): every active card machine
+//   'card_settlement_missing' ⚠️ 05 v1.0.41 DB-28 (round 2; replaces DB-5's "not a blocker"); ⚠️ 05 v1.0.50 S1: per active
+//                       card METHOD, only with `card_check_at_day_close` on: `{ mode_ids, count }` (`card_method_settlements`). Was: every active card machine
 //                       of a branch that takes cards (an active `card`-kind mode, the Z's own rule) needs its typed
 //                       total for the open business date: `{ machine_ids, count }` (1, `card_settlements`). Unverified
 //                       or flagged wallet payments never block (DB-4, D-22).
@@ -21,7 +22,7 @@
 // Bound ≤ 14 (v1.0.41; v1.0.37 was 13; v1.0.18 was 11): 5 + 9 = 14.
 import { buildReport, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
-import { draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
+import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { alerts } from '../../alerts/raise.js';
 import type { DayCloseAppender, DayCloseGuard } from '../../commands/close-business-day.js';
@@ -31,7 +32,6 @@ import { COMP_KIND } from '../../orders/line-change.js';
 import type { ReadOrderHead } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { voidIdentifier } from '../../voids/identifier.js';
-import { cardMachinesOf } from '../commands/payment-desk.js';
 import { hubBilling } from '../defaults.js';
 import { BILL_REQUEST_KINDS, HAND_OVER_UNPAID_KIND } from '../kinds/values.js';
 import { keyBalances, seatingBalances } from '../queries/key-balances.js';
@@ -177,22 +177,23 @@ function identifierOf(state: Readonly<EngineState>, r: UnbilledRow): string {
 }
 
 /**
- * ⚠️ 05 v1.0.41 DB-28: the active card machines with no typed total for the open business date, in the settings'
- * order; none when the branch takes no cards (no active `card`-kind mode, cardSettlementRows' rule). 1 statement (0
- * with no machine to check).
+ * ⚠️ 05 v1.0.41 DB-28; ⚠️ 05 v1.0.50 S1 (replaces "per active card machine"): with the branch setting
+ * `card_check_at_day_close` on (absent = on), the active CARD METHODS (`card`-kind modes) with no typed total for the
+ * open business date, in the settings' order → `{ reason: 'card_settlement_missing', mode_ids, count }`; none when the
+ * check is off or the branch has no active card method. 1 statement (0 with nothing to check).
  */
 function cardSettlementMissing(db: Database.Database, state: Readonly<EngineState>): ReturnType<DayCloseGuard> {
   const day = state.business_day;
   const config = branchConfig();
   if (day === null || config === null) return null;
   const settings = hubBilling(config).settings;
-  if (!settings.payment_modes.some((m) => m.kind === 'card' && m.is_active)) return null;
-  const active = cardMachinesOf(settings).filter((m) => m.is_active);
+  if (!(settings.card_check_at_day_close ?? CARD_CHECK_AT_DAY_CLOSE_DEFAULT)) return null;
+  const active = settings.payment_modes.filter((m) => m.kind === 'card' && m.is_active);
   if (active.length === 0) return null;
-  const typed = new Set(db.prepare(`SELECT machine_id FROM card_settlements WHERE business_date = ?`).pluck().all(day.business_date) as string[]); // 1
-  const machine_ids = active.map((m) => m.machine_id).filter((id) => !typed.has(id));
-  if (machine_ids.length === 0) return null;
-  return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids, count: machine_ids.length } };
+  const typed = new Set(db.prepare(`SELECT mode_id FROM card_method_settlements WHERE business_date = ?`).pluck().all(day.business_date) as string[]); // 1
+  const mode_ids = active.map((m) => m.mode_id).filter((id) => !typed.has(id));
+  if (mode_ids.length === 0) return null;
+  return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids, count: mode_ids.length } };
 }
 
 /**

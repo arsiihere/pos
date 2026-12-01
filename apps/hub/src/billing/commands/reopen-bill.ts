@@ -26,7 +26,7 @@
 // the last live order of a bill with a `bills` row and every split's balance is 0, `BillClosedEmpty` through task 17's
 // `emptyCloseDrafts` (with `open: []`: 02b stamps or strips `alert_id` on every returned draft, so no AlertClosed may
 // ride along; the bill's open 05 requests are refused at approve (bill CLOSED) and closed at day close, §3.10).
-import { BILL_REOPEN_REASONS, computeBill, DomainError, invoiceAfterReturn, type FiscalSnapshot } from '@pos/domain';
+import { BILL_REOPEN_REASONS, BILL_REOPEN_REASONS_READ, computeBill, DomainError, invoiceAfterReturn, type FiscalSnapshot } from '@pos/domain';
 import {
   BillReopened,
   BillReopenedPayload,
@@ -218,7 +218,8 @@ function tableCodeOf(head: BillHead): string | null {
 // ------------------------------------------------------------------------------------------------ drafts
 
 interface Meta {
-  reason_code: Payload['reason_code'];
+  /** ⚠️ 05 v1.0.50 S5: an old approved request may still carry the retired payment_not_received (R29) */
+  reason_code: (typeof BILL_REOPEN_REASONS_READ)[number];
   has_note: boolean;
   note_id: string | null;
   requester_staff_id: string;
@@ -366,50 +367,8 @@ function raiseReopenRequest(
   return { alert_id: raised.alert_id, events: raised.events };
 }
 
-/**
- * ⚠️ 05 v1.0.41 DB-28 (owner 2026-11-29 DESK-BUILD, G-23) "Not received": `VerifyPayment { outcome: 'flagged' }` raises
- * the `reopen_bill` request for the payment's bill with reason `payment_not_received`, requested by the flagging person
- * and answered by a different holder of `reopen-bill` (01d `holders`), unless a reopen request for the bill is open.
- * Only a bill §6.13 can reopen gets one: CLOSED or PARTLY_PAID with current sale invoices, not refused by §6.13's
- * checks (an OPEN bill's payment is simply removed; the flag is recorded either way). Read-only but the raise; no note.
- * Statements: openBillOf (1), the open request (1), checkReopen (3) — ≤ 5, + 01d's raise.
- */
-export function notReceivedReopen(ctx: CommandCtx, bill_id: string, requester: string): EventDraft[] {
-  const { head, missing } = openBillOf(ctx.tx.db, { bill_id }, ctx.state.business_day?.business_date ?? null); // 1
-  if (missing || head.bill_id === null || head.absorbed || (head.state !== 'closed' && head.state !== 'partly_paid')) return [];
-  if (alerts.byDedupeKey(ctx.tx.db, 'reopen_bill', `reopen:${head.bill_id}`) !== null) return []; // 1
-  let c: Checked;
-  try {
-    c = checkReopen(ctx, head, head.bill_id); // 3
-  } catch (e) {
-    if (e instanceof DomainError) return [];
-    throw e;
-  }
-  return raiseReopenRequest(ctx, c, { reason_code: 'payment_not_received', note: { note_id: null, has_note: false, text: null }, requester, request: { holders: true } }).events;
-}
-
-/**
- * ⚠️ 05 v1.0.47 R-Q4 (QA-6, F27): "Not received" on a payment of a CLOSED bill (or of a closed split of a PARTLY_PAID
- * one) reopens the bill directly by the verifier, no second request: a corrections reopen (the bill alone; its
- * orders, the seating and the key stay as they are, §3.10) with its credit note(s), reason `payment_not_received`,
- * the verifier as requester, no approver. The §6.13 refusals apply (BILL_REOPEN_NOT_SUPPORTED and the rest) and
- * refuse the whole answer. Statements: openBillOf (1), checkReopen (3), the credit number (1) - 5.
- */
-export function reopenNotReceived(ctx: CommandCtx, bill_id: string, verifier: string): EventDraft[] {
-  const { head, missing } = openBillOf(ctx.tx.db, { bill_id }, ctx.state.business_day?.business_date ?? null); // 1
-  if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id });
-  const id = requireReopenable(head);
-  const c = checkReopen(ctx, head, id); // 3
-  return reopenDrafts(ctx, { ...c, mode: 'corrections' }, {
-    reason_code: 'payment_not_received',
-    has_note: false,
-    note_id: null,
-    requester_staff_id: verifier,
-    approver_staff_id: null,
-    alert_id: null,
-    credit_ids: c.sales.map(() => ctx.ids.next()),
-  }).events; // 1
-}
+// ⚠️ 05 v1.0.50 S5: "Not received" never reopens a bill — DB-28's reopen request and R-Q4's direct reopen are removed
+// (desk-money.ts VerifyPayment marks the payment and books the shift's shortage).
 
 // ------------------------------------------------------------------------------------------------ ReopenBill
 

@@ -3,7 +3,7 @@ import type { Totals } from '../billing/contracts';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, MoneyDec, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, totalsFor } from './model';
+import { itemCount, totalsFor, type PartTotals } from './model';
 import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
@@ -21,6 +21,8 @@ export const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
 
 export interface BillColProps {
   bill: DeskBill;
+  /** ⚠️ 05 v1.0.50 S2: another counter is taking payment for this bill (or took it over from this one): dimmed, inert */
+  frozen?: boolean;
   method: DeskMethod | null;
   /** the method's tax rate (DB-2) and total due (DB-2 (4)) from the hub */
   methodRate: number | null;
@@ -36,10 +38,13 @@ export interface BillColProps {
   clock: (ms: number) => string;
   headChip?: ReactNode;
   extraTop?: ReactNode;
-  /** DB-6: the one-tap service charge row is shown on an open dine-in bill */
-  onServiceCharge?: ((on: boolean) => void) | null;
   onAct: (a: 'split' | 'discount' | 'check' | 'more') => void;
   footer?: ReactNode;
+  /** ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill's left-to-pay, one amount per method with its word ("Rs 5,100 cash",
+   *  "Rs 6,079 card"); null = nothing paid yet (the method's total as before) */
+  left?: Array<{ minor: number; word: string }> | null;
+  /** ⚠️ 05 v1.0.50 QD-12 (R2-15): a part-paid bill with a method picked — each part's own tax line and their total */
+  part?: PartTotals | null;
   /** lane U2: the discount reason's label (settings `discount_reasons`); absent = the code */
   discountLabel?: (code: string) => string;
 }
@@ -47,8 +52,6 @@ export interface BillColProps {
 export function BillCol(p: BillColProps) {
   const b = p.bill;
   const t: Totals = totalsFor(b, p.method);
-  const svcRow = b.order_type === 'dine_in' && p.onServiceCharge != null && b.state !== 'closed';
-  const svcOn = !b.service_charge.removed && t.service_charge_minor > 0;
   const paid = b.splits.filter((s) => s.state === 'open').flatMap((s) => s.payments).reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
   const tax = t.taxes.reduce((a, x) => a + x.tax_minor, 0);
   const rate = p.methodRate ?? t.taxes[0]?.rate_bp ?? 0;
@@ -61,7 +64,7 @@ export function BillCol(p: BillColProps) {
       : null;
   const taxKeyOf = (cls: 'cash' | 'digital', qr: boolean): DeskKey => (cls === 'cash' ? TAX_KEY.cash : qr || p.method === 'qr' ? TAX_KEY.qr : TAX_KEY.card);
   return (
-    <section className="dk-bill">
+    <section className={`dk-bill${p.frozen === true ? ' dk-bill--frozen' : ''}`} {...(p.frozen === true ? { 'data-frozen': '', 'aria-disabled': true } : {})}>
       <div className={`dk-bh dk-t--${b.order_type}`}>
         <IdBadge r={b} />
         <div>
@@ -162,27 +165,10 @@ export function BillCol(p: BillColProps) {
             <Money m={-t.discount_minor} />
           </div>
         )}
-        {svcRow && svcOn && (
-          <div className="dk-tot__r dk-svc is-on">
+        {/* ⚠️ 05 v1.0.50 S7: the charge is the branch's setting — shown, never a one-tap add / remove on the desk */}
+        {t.service_charge_minor > 0 && (
+          <div className="dk-tot__r" data-svc-row>
             <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
-            <button type="button" className="dk-svc__b" onClick={() => p.onServiceCharge?.(false)}>
-              <Ico n="x" cls="ico ico--sm" />
-              {dt('bill.svc_remove')}
-            </button>
-            <Money m={t.service_charge_minor} />
-          </div>
-        )}
-        {svcRow && !svcOn && (
-          <div className="dk-tot__r dk-svc">
-            <button type="button" className="dk-svc__b" onClick={() => p.onServiceCharge?.(true)}>
-              <Ico n="plus" cls="ico ico--sm" />
-              <DtText k="bill.svc_add" v={{ n: <Num>{pct(b.service_charge.rate_bp || 500)}</Num> }} />
-            </button>
-          </div>
-        )}
-        {!svcRow && t.service_charge_minor > 0 && (
-          <div className="dk-tot__r">
-            {dt('bill.service')}
             <Money m={t.service_charge_minor} />
           </div>
         )}
@@ -193,6 +179,28 @@ export function BillCol(p: BillColProps) {
               {p.rates.map(pct).join(' · ')}
             </span>
           </div>
+        ) : p.part != null ? (
+          <>
+            {p.part.lines.map((x) => (
+              <div key={`${x.cls}:${x.rate}`} className="dk-tot__r" data-part-tax>
+                <DtText k={taxKeyOf(x.cls, x.qr)} v={{ n: <Num>{pct(x.rate)}</Num> }} />
+                <MoneyDec m={x.minor} />
+              </div>
+            ))}
+            {p.part.rounding !== 0 && (
+              <div className="dk-tot__r">
+                {dt('bill.round')}
+                <small dir="ltr">
+                  {p.part.rounding > 0 ? '+' : '−'}
+                  {(Math.abs(p.part.rounding) / 100).toFixed(2)}
+                </small>
+              </div>
+            )}
+            <div className="dk-tot__r" data-part-total>
+              {dt('bill.total')}
+              <Money m={p.part.total} />
+            </div>
+          </>
         ) : (
           <>
             {taxLines !== null ? (
@@ -217,18 +225,21 @@ export function BillCol(p: BillColProps) {
                 </small>
               </div>
             )}
-            {paid > 0 && (
+            {p.left == null && paid > 0 && (
               <div className="dk-tot__r dk-tot__r--minus">
                 {dt('bill.paid_part')}
                 <Money m={-paid} />
               </div>
             )}
-            <div className="dk-tot__r dk-tot__r--big">
-              {dt(TOTAL_KEY[p.method])}
-              <Money m={p.methodDue ?? t.total_minor - paid} />
-            </div>
+            {p.left == null && (
+              <div className="dk-tot__r dk-tot__r--big">
+                {dt(TOTAL_KEY[p.method])}
+                <Money m={p.methodDue ?? t.total_minor - paid} />
+              </div>
+            )}
           </>
         )}
+        {p.left != null && <LeftRows left={p.left} paid={paid} />}
       </div>
       {p.fiscal === 'offline' ? (
         <div className="dk-fisc dk-fisc--warn">
@@ -284,5 +295,29 @@ export function IdleCol() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** ⚠️ 05 v1.0.49 QC-1 (R2-15): "Already paid Rs 5,000" told (never subtracted from a total at another rate) and "Left:
+ *  Rs 5,100 cash or Rs 6,079 card" — each amount with its method word */
+function LeftRows({ left, paid }: { left: Array<{ minor: number; word: string }>; paid: number }) {
+  return (
+    <>
+      {paid > 0 && (
+        <div className="dk-tot__r">
+          {dt('bill.paid_part')}
+          <Money m={paid} />
+        </div>
+      )}
+      <div className="dk-tot__r dk-tot__r--big dk-left" data-left>
+        {i18n('billing.desk.left')}{' '}
+        {left.map((x, i) => (
+          <span key={x.word} className="dk-left__m">
+            {i > 0 && ` ${i18n('billing.desk.left_or')} `}
+            <Money m={x.minor} /> {x.word}
+          </span>
+        ))}
+      </div>
+    </>
   );
 }

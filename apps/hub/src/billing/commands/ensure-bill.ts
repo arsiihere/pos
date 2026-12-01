@@ -1,16 +1,17 @@
 // 05 §6 "Common bill-open step (ensure bill)", §6.1 `openBillOf`, B1, B8, H9-9, H16-2 (task 10). Every bill command
 // resolves its `bill_ref` here: `openBillOf` (1 statement) → the bill, or none → the seating / order checks on the same
 // row (no second read) → `BillOpened` (price mode and rounding rule in force now, frozen for the bill) +
-// `ChargeApplied { source: 'rule' }` (`service_charge_bp[order_type]`; 0 → none). The drafts are the caller's to
+// `ChargeApplied { source: 'rule' }` (⚠️ 05 v1.0.50 S7: the branch's one setting — on → its rate, every bill; 0 → none). The drafts are the caller's to
 // append in its own writer transaction; nothing is written here. The `bill` query reads the same row (projected bill).
 import { DomainError, type ComputeRules } from '@pos/domain';
-import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, SERVICE_CHARGE_DEFAULT, type BranchConfig, type EventDraft } from '@pos/events';
+import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, serviceChargeSetting, type BranchConfig, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { computeRulesAt, hubBilling, type HubBilling } from '../defaults.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
+import { BILL_HOLD_JSON, parseHold, type HoldRow } from '../hold.js';
 
 /** §6 `bill_ref`: exactly one of `{ bill_id }`, `{ seating_id }`, `{ order_id }`. */
 export const BillRef = z.union([
@@ -85,8 +86,8 @@ export interface BillHead {
 }
 
 interface OpenBillRow {
-  /** ⚠️ 05 v1.0.47 QA-10: CARD_ON_MACHINE_JSON */
-  card_json: string | null;
+  /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON (any age; liveHold decides) */
+  hold_json: string | null;
   t_seating_id: string | null;
   t_bill_key: string | null;
   o_id: string | null;
@@ -133,25 +134,6 @@ interface OpenBillRow {
 // reopen are that bill's, §3.10, as open-bills reads them), its latest bill (a closed bill
 // stays the seating's bill until a new order); else none (projected, B1).
 const TARGET_BILL = `((t.seating_id IS NOT NULL AND b.seating_id = t.seating_id) OR (t.bill_key IS NOT NULL AND b.table_key = t.bill_key))`;
-/**
- * ⚠️ 05 v1.0.47 QA-10 (F13): the card on the machine of a bill that is not CLOSED, read from its own stream inside
- * openBillOf's statement (the variance-reason precedent: events by `events_stream`, newest first): the latest
- * CardPaymentStarted / CardPaymentCleared; a Started with no later PaymentAdded on its split is the marker, with its
- * device's name (`devices`, by primary key) — else NULL. 0 extra statements.
- */
-// ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-3): the lock also ends when the bill closes — a later InvoiceIssued of that split, a
-// BillClosedEmpty or a BillReopened (a closed bill reopened never carries its old marker again). Exported: open-bills
-// reads it per row inside its BILLS statement (0 extra statements).
-export const CARD_ON_MACHINE_JSON = (billIdExpr: string): string => `(SELECT CASE WHEN c.event_type = 'CardPaymentStarted' AND NOT EXISTS (
-       SELECT 1 FROM events p WHERE p.stream_type = 'bill' AND p.stream_id = c.stream_id AND p.seq > c.seq
-          AND (p.event_type IN ('BillClosedEmpty', 'BillReopened')
-               OR (p.event_type IN ('PaymentAdded', 'InvoiceIssued') AND json_extract(p.payload, '$.split_no') = json_extract(c.payload, '$.split_no'))))
-     THEN json_object('split_no', json_extract(c.payload, '$.split_no'), 'card_machine_id', json_extract(c.payload, '$.card_machine_id'),
-            'by_staff_id', json_extract(c.payload, '$.by_staff_id'), 'device_id', json_extract(c.payload, '$.device_id'),
-            'device_name', (SELECT d.device_name FROM devices d WHERE d.device_id = json_extract(c.payload, '$.device_id')),
-            'since', c.occurred_at) END
-   FROM events c WHERE c.stream_type = 'bill' AND c.stream_id = ${billIdExpr} AND c.event_type IN ('CardPaymentStarted', 'CardPaymentCleared')
-   ORDER BY c.seq DESC LIMIT 1)`;
 
 const OPEN_BILL_OF = `
 WITH
@@ -203,28 +185,18 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
        (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'business_date', r.business_date)
           FROM orders r WHERE r.bill_key = COALESCE(b.table_key, t.bill_key) ORDER BY r.placed_at, r.order_id LIMIT 1) AS key_root,
-       CASE WHEN b.bill_id IS NULL OR b.state = 'closed' THEN NULL ELSE ${CARD_ON_MACHINE_JSON('b.bill_id')} END AS card_json
+       CASE WHEN b.bill_id IS NULL OR b.state = 'closed' THEN NULL ELSE ${BILL_HOLD_JSON('b.bill_id')} END AS hold_json
 FROM t LEFT JOIN ro ON 1 LEFT JOIN pick ON 1
 LEFT JOIN bills b ON b.bill_id = pick.bill_id
 LEFT JOIN seatings s ON s.seating_id = COALESCE(b.seating_id, t.seating_id)`;
-
-/** ⚠️ 05 v1.0.47 QA-10: a split's card on a card machine (CardPaymentStarted not yet cleared or paid). */
-export interface CardOnMachine {
-  split_no: number;
-  card_machine_id: string;
-  by_staff_id: string;
-  device_id: string;
-  device_name: string | null;
-  since: number;
-}
 
 /** What `openBillOf` resolved: the head (projected when no bill row), and whether the ref found anything at all. */
 export interface OpenBill {
   head: BillHead;
   /** a `{ bill_id }` ref naming no bill, or an `{ order_id }` ref naming no order */
   missing: boolean;
-  /** ⚠️ 05 v1.0.47 QA-10: the bill's card on the machine (never on a CLOSED or projected bill) */
-  card: CardOnMachine | null;
+  /** ⚠️ 05 v1.0.50 S2: the bill's hold row, any age (never on a CLOSED or projected bill; `liveHold` reads it) */
+  hold: HoldRow | null;
 }
 
 /** ⚠️ 05 v1.0.40 DG-14 (B22): "#53" / "#53 2026-11-28" / "PARKING ABC-123" (≤ 40), as the bill view's identifier. */
@@ -254,7 +226,6 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
   };
   const r = db.prepare(OPEN_BILL_OF).get(params) as OpenBillRow;
   const missing = (params.bill_id !== null && r.bill_id === null) || (params.order_id !== null && r.o_id === null);
-  const card = r.card_json === null ? null : (JSON.parse(r.card_json) as CardOnMachine);
   const seating =
     r.s_id === null
       ? null
@@ -276,7 +247,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
     const discount = r.discount_json === null ? null : (JSON.parse(r.discount_json) as BillDiscountState);
     return {
       missing,
-      card,
+      hold: parseHold(r.hold_json),
       head: {
         bill_id: r.bill_id,
         scope: r.scope as 'seating' | 'key',
@@ -304,7 +275,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
   const scope: 'seating' | 'key' = r.t_seating_id !== null || (ref_order !== null && ref_order.order_type === 'dine_in') || 'seating_id' in ref ? 'seating' : 'key';
   return {
     missing,
-    card: null,
+    hold: null,
     head: {
       bill_id: null,
       scope,
@@ -331,15 +302,15 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
 }
 
 /**
- * ⚠️ 05 v1.0.41 DB-6 (owner 2026-11-29 DESK-BUILD, R4): the service charge a new bill opens with. A dine-in bill opens
- * with `service_charge_bp.dine_in` only when the branch sets `service_charge_default: 'on_dine_in'` (absent = 'off':
- * rate 0, no rule ChargeApplied — the cashier adds it with one tap, SetServiceCharge); takeaway / parking keep the
- * per-type rule. The projected bill (bill view, open bills) reads the same rate. 0 statements.
+ * ⚠️ 05 v1.0.50 S7 (owner 2026-11-30, final; replaces DB-6's dine-in default and the per-order-type rule): the service
+ * charge a new bill opens with — the branch's ONE setting: on → its one rate, on EVERY bill (any order type); off → 0
+ * (no rule ChargeApplied). Frozen at bill creation: a later settings change touches only bills opened after it. The
+ * cashier never adds or removes it (removing it from one bill is a manager request, RemoveServiceCharge). The projected
+ * bill (bill view, open bills) reads the same rate. 0 statements.
  */
-export function openingScBp(billing: HubBilling, order_type: BillOrderType): number {
-  if (order_type !== 'dine_in') return billing.settings.service_charge_bp[order_type];
-  const def = billing.settings.service_charge_default ?? SERVICE_CHARGE_DEFAULT;
-  return def === 'on_dine_in' ? billing.settings.service_charge_bp.dine_in : 0;
+export function openingScBp(billing: HubBilling): number {
+  const sc = serviceChargeSetting(billing.settings);
+  return sc.on ? sc.rate_bp : 0;
 }
 
 /** The branch's billing data and the compute rules in force on `business_date` (0 statements; config in memory). */
@@ -358,11 +329,11 @@ export function billingAt(config: BranchConfig, business_date: string): { billin
  * `409 TABLE_NOT_OPEN` (a seating that is not open), `409 BILL_NOT_OPEN { bill_id: null, state: 'cancelled' }` (a
  * cancelled order), `409 BUSINESS_DAY_NOT_OPEN` (no config or no business day ever opened). 1 statement.
  */
-export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; events: EventDraft[]; created: boolean; card: CardOnMachine | null } {
-  const { head, missing, card } = openBillOf(ctx.tx.db, ref, ctx.state.business_day?.business_date ?? null);
+export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; events: EventDraft[]; created: boolean; hold: HoldRow | null } {
+  const { head, missing, hold } = openBillOf(ctx.tx.db, ref, ctx.state.business_day?.business_date ?? null);
   if (missing && 'bill_id' in ref) throw new DomainError('BILL_NOT_FOUND', { bill_id: ref.bill_id });
   if (missing && 'order_id' in ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: ref.order_id });
-  if (head.bill_id !== null) return { head, events: [], created: false, card };
+  if (head.bill_id !== null) return { head, events: [], created: false, hold };
 
   if (head.scope === 'seating') {
     if (head.seating === null || head.seating.state === 'CLOSED' || head.seating_id === null) {
@@ -389,14 +360,14 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
     rounding,
   });
   const events: EventDraft[] = [draftOf(BillOpened, { stream_type: 'bill', stream_id: bill_id, payload: opened, ...env })];
-  const rate_bp = openingScBp(billing, head.order_type); // ⚠️ 05 v1.0.41 DB-6: dine-in only with 'on_dine_in'
+  const rate_bp = openingScBp(billing); // ⚠️ 05 v1.0.50 S7: the branch's one setting, every bill
   if (rate_bp > 0) {
     const charge = ChargeAppliedPayload.parse({ bill_id, charge: 'service', rate_bp, source: 'rule', has_note: false, note_id: null });
     events.push(draftOf(ChargeApplied, { stream_type: 'bill', stream_id: bill_id, payload: charge, ...env }));
   }
   return {
     created: true,
-    card: null,
+    hold: null,
     events,
     head: {
       ...head,
@@ -408,16 +379,4 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
       rounding,
     },
   };
-}
-
-/**
- * ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1, R2-12): one bill, one card machine. While the bill's card is on a machine
- * (`card_on_machine`), a payment on it (AddPayment, CloseSplit) from another device → 409 CARD_ON_MACHINE
- * { device_name, since }. The holding device passes, and so does the card payment that completes it (a card
- * AddPayment on the marker's own machine). 0 statements (the marker came with ensure bill).
- */
-export function requireCardFree(ctx: Pick<CommandCtx, 'actor'>, card: CardOnMachine | null, o: { card_machine_id?: string | null } = {}): void {
-  if (card === null || card.device_id === ctx.actor.deviceId) return;
-  if (o.card_machine_id !== undefined && o.card_machine_id !== null && o.card_machine_id === card.card_machine_id) return;
-  throw new DomainError('CARD_ON_MACHINE', { device_name: card.device_name, since: card.since });
 }

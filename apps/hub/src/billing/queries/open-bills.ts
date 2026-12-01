@@ -7,8 +7,6 @@
 // `computeBill` (half up per tax of each profile's list,
 // capped discount spread), fed the same per-line rows in the same order through the bill view's `openComputeLines`, so
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
-import type { EngineState } from '@pos/engine';
-import { PACKED_JSON, unsentApplies, unsentLines } from '../unsent.js';
 import { billCodeOf, computeBill, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -17,7 +15,8 @@ import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { seatingTableIds, SEATING_TABLES_JSON, tablesIdentifier } from '../identifier.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
-import { billingAt, CARD_ON_MACHINE_JSON, openingScBp, type BillDiscountState, type BillOrderType, type BillRounding, type CardOnMachine } from '../commands/ensure-bill.js';
+import { BILL_HOLD_JSON, holdView, parseHold, type BillHoldView } from '../hold.js';
+import { billingAt, openingScBp, type BillDiscountState, type BillOrderType, type BillRounding } from '../commands/ensure-bill.js';
 import { hubBilling, type HubBilling } from '../defaults.js';
 import { DESK_QUERY_MAX, deskQueryMatches, type DeskSearchFields } from './desk-search.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
@@ -133,8 +132,7 @@ SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.o
          FROM orders r WHERE r.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id) ORDER BY r.placed_at, r.order_id LIMIT 1) END AS own_root,
        EXISTS (SELECT 1 FROM alerts a WHERE a.state = 'open' AND a.subject_stream_type = 'bill' AND a.subject_stream_id = b.bill_id
                  AND a.kind IN (SELECT value FROM json_each(@kinds))) AS has_open_request,
-       ${CARD_ON_MACHINE_JSON('b.bill_id')} AS card_json,
-       ${PACKED_JSON('b.bill_id')} AS packed_json
+       ${BILL_HOLD_JSON('b.bill_id')} AS hold_json
 FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
 WHERE b.state <> 'closed' AND b.absorbed_into IS NULL`;
 
@@ -218,18 +216,8 @@ interface BillRow {
   own_sums: string | null;
   own_root: string | null;
   has_open_request: number;
-  /** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): CARD_ON_MACHINE_JSON of the bill (the bill view's own read) */
-  card_json: string | null;
-  /** ⚠️ 05 v1.0.48 QB-13: the bill's packed line ids (PACKED_JSON) */
-  packed_json: string | null;
-}
-
-/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the open-bills row's card-machine tag. */
-export interface OpenBillCardTag {
-  device_id: string;
-  device_name: string | null;
-  by_staff_name: string | null;
-  since: number;
+  /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON of the bill (the bill view's own read) */
+  hold_json: string | null;
 }
 
 export interface OpenBillRow {
@@ -262,11 +250,8 @@ export interface OpenBillRow {
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check — the bill view's pre-check blocks (`precheckBlocks`) + `deskReadiness` */
   block_reasons: string[];
-  /**
-   * ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the bill's card on a card machine (StartCardPayment not yet paid, cancelled or
-   * closed), the same marker the bill view gives; null for none or a projected row
-   */
-  card_on_machine: OpenBillCardTag | null;
+  /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live), as the bill view gives it; null for none */
+  hold: BillHoldView | null;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: what a desk search matches on besides the row; hub memory only (the full phone never leaves). */
@@ -281,7 +266,7 @@ export interface OpenBillContact {
 }
 
 interface Candidate {
-  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'card_on_machine'>;
+  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold'>;
   asked: number | null;
   sums: Sum[];
   closed: Array<{ id: string; units: number; share: number }>;
@@ -303,8 +288,6 @@ export interface OpenBillsCtx {
   floorId: string | undefined;
   /** ⚠️ 05 v1.0.41 DB-13: the reading device, for its fiscal pos_id (`fiscal_not_ready`); null = the default pos_id */
   deviceId?: string | null;
-  /** ⚠️ 05 v1.0.48 QB-13: the engine state (the rows' unsent lines, in memory); absent = not read */
-  engine?: Readonly<EngineState>;
 }
 
 /** §6.2: the open-bills list, 3 statements. */
@@ -344,7 +327,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     let since = b.opened_at;
     // ⚠️ 05 v1.0.41 DB-13: asked-at — dine-in the seating's request, else the check bill; a key the check bill, else ready
     let asked = b.scope === 'seating' ? (b.bill_requested_at ?? b.check_printed_at) : b.check_printed_at;
-    // ⚠️ 05 v1.0.48 QB-6 (R2-14): a reopened bill (a "Not received", a corrections reopen) was asked for and paid once —
+    // ⚠️ 05 v1.0.48 QB-6 (R2-14): a reopened bill (a corrections reopen; ⚠️ 05 v1.0.50 S5: never a "Not received") was asked for and paid once —
     // it keeps its asked state (Waiting to pay, counted in To pay), from when the bill opened, when nothing newer says so
     if (b.reopen_count > 0) asked ??= b.opened_at;
     if (corrections) {
@@ -435,9 +418,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     const { total_default_minor, due_minor, open_total_minor, open_paid_minor, compute } = openPart(billing, rules, business_date!, { order_type: x.row.order_type, sums: x.sums, closed: x.closed, bill: x.bill });
     const open_minutes = Math.max(0, Math.floor((c.now - x.row.opened_at) / 60_000));
     // ⚠️ 05 v1.0.41 DB-13: the pre-check, by the bill view's own rule function, at read (no stored copy)
-    const packed = new Set(JSON.parse(x.bill?.packed_json ?? '[]') as string[]);
-    const unsent = c.engine === undefined || !unsentApplies(x.row.order_type) ? [] : unsentLines(c.engine, x.sums.filter((l) => l.u > 0).map((l) => l.id), () => null, c.now, packed); // ⚠️ 05 v1.0.48 QB-13
-    const blocks = precheckBlocks({ voidIds: x.sums.filter((l) => l.v === 1).map((l) => l.id), weightIds: new Set(x.sums.filter((l) => l.w === 1).map((l) => l.id)), result: compute, unsent });
+    const blocks = precheckBlocks({ voidIds: x.sums.filter((l) => l.v === 1).map((l) => l.id), weightIds: new Set(x.sums.filter((l) => l.w === 1).map((l) => l.id)), result: compute });
     const block_reasons = [...new Set(blocks.map((b) => b.reason as string)), ...deskReadiness(billing, { order_type: x.row.order_type, device_id: c.deviceId ?? null, now: c.now, credentials })];
     const phone = x.root?.phone ?? null;
     const row: OpenBillRow = {
@@ -452,7 +433,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       phone_last4: phoneLast4(phone),
       asked_at: x.asked,
       block_reasons,
-      card_on_machine: cardTagOf(x.bill?.card_json ?? null, directory),
+      // ⚠️ 05 v1.0.50 S2: the hold read in BILLS (0 statements); a name needs the directory (the X report has none)
+      hold: holdView(parseHold(x.bill?.hold_json ?? null), c.now, directory ?? { get: () => undefined }),
     };
     const contact: OpenBillContact = {
       table_id: x.seating?.primary_table_id ?? null,
@@ -478,12 +460,6 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
   return { bills: rows, as_of_seq: seatingRows[0]?.as_of_seq ?? 0 };
 }
 
-/** ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-12): the marker as the row carries it; the taker's name from the directory (0 statements). */
-function cardTagOf(json: string | null, directory: StaffDirectory | null): OpenBillCardTag | null {
-  if (json === null) return null;
-  const c = JSON.parse(json) as CardOnMachine;
-  return { device_id: c.device_id, device_name: c.device_name, by_staff_name: directory?.get(c.by_staff_id)?.display_name ?? null, since: c.since };
-}
 
 /** ⚠️ 05 v1.0.41 DB-11 (R2-5): a stored phone → its last 4 national digits (the only part a desk reader gets). */
 export function phoneLast4(phone: string | null): string | null {
@@ -603,7 +579,7 @@ export function openPart(
           value: d.value,
           frozen: d.frozen_minor === null ? null : { amount_minor: d.frozen_minor, closed_discount_minor: b!.closed_discount, line_ids: JSON.parse(b!.discount_line_ids) as string[] },
         };
-  const sc = b === null ? { rate_bp: openingScBp(billing, x.order_type), removed: false } // ⚠️ 05 v1.0.41 DB-6
+  const sc = b === null ? { rate_bp: openingScBp(billing), removed: false } // ⚠️ 05 v1.0.41 DB-6
     : { rate_bp: b.sc_bp, removed: b.sc_removed === 1 };
   const open: OpenSplit[] = b === null || b.split_count === 0 ? [{ split_no: 1, plan_json: null, plan_lines_json: [], payments: [] }] : (JSON.parse(b.open_splits) as OpenSplit[]);
   if (open.length === 0) return { total_default_minor: 0, due_minor: 0, open_total_minor: 0, open_paid_minor: 0, compute: null };
@@ -675,7 +651,6 @@ export function registerOpenBillsQuery(app: FastifyInstance): void {
           now: ctx.now,
           floorId: q.floor_id,
           deviceId: ctx.device?.device_id ?? null,
-          engine: ctx.state, // ⚠️ 05 v1.0.48 QB-13
         });
         const query = q.q ?? '';
         const exponent = hubBilling(config).jurisdiction.currency_exponent;

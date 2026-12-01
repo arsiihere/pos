@@ -3,7 +3,7 @@ import { Chip, Ico, Money, Tm } from '../parts';
 import { dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import { DESK_STRINGS } from '../strings.gen';
-import { en } from '../../../i18n/en';
+import { en, fill } from '../../../i18n/en';
 import { t, type MessageKey } from '../../../i18n';
 import type { MoneyFlagRow } from '../data/types';
 import type { TrailKind, TrailRow } from '../data/manager-types';
@@ -31,7 +31,7 @@ const FILTERS: Array<[Filter, DeskKey]> = [
   ['diff', 'trail.k.diff'],
   ['drawer', 'trail.k.drawer'],
 ];
-const KIND_KEY: Record<Exclude<TrailKind, 'stray_card'>, DeskKey> = {
+const KIND_KEY: Record<Exclude<TrailKind, 'take_over'>, DeskKey> = {
   discount: 'trail.k.discount',
   free: 'trail.k.free',
   void: 'trail.k.void',
@@ -53,9 +53,9 @@ const FLAG_KEY: Record<MoneyFlagRow['flag'], DeskKey> = {
 };
 const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
 
-/** ⚠️ 05 v1.0.48 QB-10 (R2-13): "Service charge on" / "Service charge off" by the row; QB-1: a stray card charge */
+/** ⚠️ 05 v1.0.48 QB-10 (R2-13): "Service charge on" / "Service charge off" by the row */
 function whatText(r: TrailRow): string {
-  if (r.kind === 'stray_card') return t('desk.trail.stray_card');
+  if (r.kind === 'take_over') return t('audit.action.bill_taken_over'); // ⚠️ 05 v1.0.50 S2
   if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
   return dt(KIND_KEY[r.kind]);
 }
@@ -92,7 +92,10 @@ export function MoneyTrail(p: ReportProps) {
     const m = new Map<string, { n: number; sum: number }>();
     for (const r of rows ?? []) {
       const x = m.get(r.asked.name) ?? { n: 0, sum: 0 };
-      m.set(r.asked.name, { n: x.n + 1, sum: x.sum + (r.amount_minor ?? 0) });
+      // ⚠️ 05 v1.0.50 QD-13 (R3-21): a service charge taken off counts against its add (on + off + on = one charge,
+      // QA saw Rs 1,590 for three Rs 530 rows)
+      const amount = (r.amount_minor ?? 0) * (r.kind === 'service' && r.on === false ? -1 : 1);
+      m.set(r.asked.name, { n: x.n + 1, sum: x.sum + amount });
     }
     // most entries first (the frame's order), then the day's order
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
@@ -141,7 +144,8 @@ export function MoneyTrail(p: ReportProps) {
                         </Fragment>
                       ))}
                     </td>
-                    <td dir="ltr">{r.bill ?? '—'}</td>
+                    {/* ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names who got it ("To Arsalan"), never "—" */}
+                    <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (r.bill ?? '—')}</td>
                     <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
                     <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
                     <td>
