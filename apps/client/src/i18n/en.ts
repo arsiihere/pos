@@ -4895,6 +4895,7 @@ export const en = {
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
+  'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)
   'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row
   'billing.desk.after_return': 'After the return', // ⚠️ 05 v1.0.54 QA5-3
   'billing.desk.left_qr': 'QR / wallet', // ⚠️ 05 v1.0.54 QA5-3

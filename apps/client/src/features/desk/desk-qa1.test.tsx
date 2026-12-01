@@ -6,6 +6,19 @@ import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 
+/** ⚠️ 05 v1.0.54 QA5-40 (R5-40): no round-down preset — R opens the sheet, a Rs 100 discount is asked with a reason */
+async function askDiscount(container: HTMLElement): Promise<void> {
+  const input = container.querySelector<HTMLInputElement>('.tk-sheet .dk-in input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '100');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await flush(2);
+  act(() => container.querySelector<HTMLElement>('.tk-sheet .dk-reasons button')!.click());
+  await flush(2);
+  act(() => container.querySelector<HTMLElement>('[data-disc-ask]')!.click());
+}
+
 // 05 v1.0.47 QA-20 – QA-29 (desk part): the hostile Chrome QA round 1 findings on the cash desk
 // (docs/reviews/05-desk-qa1.md), each test the report's steps on the PHASE 1 fixture adapter.
 
@@ -542,11 +555,11 @@ describe('[05 v1.0.47 QA-29, F43] a return strikes only what came back; the row 
 });
 
 describe('[05 v1.0.47 QA-29, F23] the cashier’s own waiting requests are listed with Take back', () => {
-  it('a discount asked on T7 (R R): "Discount · Sana" waits in the list; Take back withdraws it and the list empties', async () => {
+  it('a discount asked on T7 (R, then a Rs 100 ask): "Discount · Sana" waits in the list; Take back withdraws it and the list empties', async () => {
     const data = await flowsDesk('none');
     await open('T7');
     await press('R');
-    await press('R');
+    await askDiscount(m.container);
     await flush(10);
     expect(data.openRequests().map((r) => r.kind)).toEqual(['discount']);
     expect($('[data-mine]')!.textContent).toContain('Discount · Sana');

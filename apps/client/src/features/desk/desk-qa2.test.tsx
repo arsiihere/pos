@@ -10,6 +10,19 @@ import type { FiscalStatusView } from '../billing/contracts';
 import { liveDesk } from './data/live';
 import { shiftSubOf } from './shell-ctx';
 
+/** ⚠️ 05 v1.0.54 QA5-40 (R5-40): no round-down preset — R opens the sheet, a Rs 100 discount is asked with a reason */
+async function askDiscount(container: HTMLElement): Promise<void> {
+  const input = container.querySelector<HTMLInputElement>('.tk-sheet .dk-in input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '100');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await flush(2);
+  act(() => container.querySelector<HTMLElement>('.tk-sheet .dk-reasons button')!.click());
+  await flush(2);
+  act(() => container.querySelector<HTMLElement>('[data-disc-ask]')!.click());
+}
+
 // 05 v1.0.48 QB-1 – QB-17 (desk part): the hostile Chrome QA round 2 findings on the cash desk
 // (docs/reviews/05-desk-qa2.md), each test the report's steps on the desk's test fakes.
 
@@ -520,7 +533,7 @@ describe('[05 v1.0.48 QB-11, R2-30] "Your requests waiting" always shows the num
     await flush(8);
     await open('T7');
     await press('R');
-    await press('R');
+    await askDiscount(m.container);
     await flush(10);
     expect($('[data-mine] small')!.textContent).toBe('waiting 0 min');
     clock += 3 * 60_000;
