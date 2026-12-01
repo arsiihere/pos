@@ -4890,6 +4890,13 @@ export const en = {
   'billing.desk.rm.remove': 'Remove', // S3: the holder's own part payment, one tap
   'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note
   // ---- end 05 v1.0.50 S2 / S3 ----
+  // ⚠️ 05 v1.0.51 QE-1 (R3-16): the cashier desk's alert strip at the top of the rail
+  'alerts.strip.n': '{n} requests',
+  'alerts.strip.one': '1 request',
+  'alerts.strip.none': 'No new requests',
+  'alerts.strip.n_title': '{n} requests',
+  'alerts.strip.one_title': '1 request',
+  'alerts.strip.close': 'Close',
 } as const;
 
 export type MessageKey = keyof typeof en;
