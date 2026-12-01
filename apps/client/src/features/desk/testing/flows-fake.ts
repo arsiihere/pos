@@ -502,6 +502,8 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       return ok({ invoice_id: s.invoice.invoice_id, invoice_ref: s.invoice.invoice_ref, total_minor: sv.totals.as_paid.total_minor, change_minor: s.payments.reduce((a, x) => a + x.change_minor, 0), bill_state: all ? 'closed' : 'partly_paid', receipt: { job_id: 'job-split', printer_name: 'Counter printer' }, fiscal_state: 'pending' });
     },
     async removePayment(p) {
+      // ⚠️ 05 v1.0.52 QA4-3 (R4-3): as the hub's Zod — reason "other" needs a note (400 VALIDATION_FAILED)
+      if (p.reason_code === 'other' && p.note === undefined) return fail(400, 'VALIDATION_FAILED', { field: 'note' });
       for (const b of I.bills.values()) {
         const list = splits.get(b.bill_id)?.flatMap((s) => s.payments) ?? b.payments;
         const pay = list.find((x) => x.payment_id === p.payment_id);
@@ -682,6 +684,8 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         // ⚠️ 05 v1.0.48 QB-7 (R2-8): sent to the answerers other than the recipient (QA1 DN-8)
         return ok({ entry_id, pending: { alert_id, sent_to: ANSWERERS.filter((x) => x.staff_id !== p.advance_staff_id).map((x) => x.name) } });
       }
+      // ⚠️ 05 v1.0.52 QA4-2 (R4-2): the hub refuses a drop above the drawer's expected cash
+      if (p.kind === 'drop' && I.scenario() === 'drawer_20550' && p.amount_minor > 2_055_000) return fail(409, 'DROP_OVER_DRAWER', { expected_cash_minor: 2_055_000, amount_minor: p.amount_minor });
       // DB-9: a drop always asks; out / in over `petty_cash_limit_minor` ask (R2-7)
       if (p.kind === 'drop' || p.amount_minor > 500_000) return ok({ entry_id, pending: { alert_id: raise('petty_cash', () => undefined) } });
       return ok({ entry_id });

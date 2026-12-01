@@ -316,10 +316,10 @@ describe('[05 v1.0.41 DB-20, DB-9, #65an] the shift view: drawer_held_by, limits
     await start();
     expect(await handlerStatements(cashier, '/queries/shift')).toBe(5); // §6.16's 4, + 1 DB-4 unverified (lane A1), + 0 (DB-20 reads ride in the shift statement)
     const v = await shiftView(cashier);
-    expect(v.limits).toEqual({ petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 });
+    expect(v.limits).toEqual({ petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000, petty_used_minor: 0 }); // ⚠️ 05 v1.0.52 QA4-21: + the shift's used
     expect(v.drawer_held_by).toBeNull();
     setBilling({ petty_cash_limit_minor: 100_000, advance_daily_cap_minor: 200_000, drawer_drop_limit_minor: 3_000_000 });
-    expect((await shiftView(cashier)).limits).toEqual({ petty_cash_limit_minor: 100_000, advance_daily_cap_minor: 200_000, drawer_drop_limit_minor: 3_000_000 });
+    expect((await shiftView(cashier)).limits).toEqual({ petty_cash_limit_minor: 100_000, advance_daily_cap_minor: 200_000, drawer_drop_limit_minor: 3_000_000, petty_used_minor: 0 });
   });
 
   it('[#65an, DB-9] drop_prompt: a drawer shift whose expected cash is above the limit (no amount shown); a drop brings it back under; a non-drawer shift never prompts', async () => {

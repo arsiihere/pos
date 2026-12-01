@@ -90,7 +90,9 @@ describe('[05 v1.0.43 DU-18] payments on a bill (DG-5, DB-19)', () => {
     expect([card!.taken_by_name, cash!.taken_by_name]).toEqual(['Ali', 'Sana']);
     expect('undo_until' in cash!).toBe(false);
     expect(b.data.totals_by_mode.filter((m) => m.mode_id === 'cash' || m.mode_id === 'card').map((m) => m.total_minor)).toEqual([231_000, 209_100]);
-    const undo = await fx.removePayment({ payment_id: cash!.payment_id, reason_code: 'other' });
+    const undo = await fx.removePayment({ payment_id: cash!.payment_id, reason_code: 'wrong_amount' }); // ⚠️ 05 v1.0.52 QA4-3: "other" needs a note, as the hub's Zod
+    const noNote = await fx.removePayment({ payment_id: cash!.payment_id, reason_code: 'other' });
+    expect(!noNote.ok && noNote.error.kind === 'api' && noNote.error.code).toBe('VALIDATION_FAILED');
     expect(undo.ok && undo.data.pending).toBeUndefined();
     const fix = await fx.removePayment({ payment_id: card!.payment_id, reason_code: 'wrong_amount' });
     expect(fix.ok && fix.data.pending !== undefined).toBe(true);

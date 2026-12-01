@@ -3968,7 +3968,7 @@ export const en = {
   'billing.shift.payments_one': '1 payment',
   'billing.shift.payments': '{count} payments',
   'billing.shift.digital': 'Card and online',
-  'billing.shift.digital_sub': 'Check these against the card machine',
+  'billing.shift.digital_sub': 'Check these against the bank slips',
   'billing.shift.by': 'by {name}',
   'billing.shift.by_takeover': 'by {name} (takeover)',
   'billing.shift.cash': 'Cash',
@@ -4492,7 +4492,7 @@ export const en = {
   'p.short': 'Short by',
   'p.done': 'Paid · print receipt',
   'p.later': 'Pay later',
-  'p.machine': 'Card machine approved?',
+  'p.machine': 'Card approved?',
   'p.ref': 'Last 4 digits / slip no.',
   'p.paid_t': 'Paid',
   'p.change_big': 'Give change',
@@ -4727,7 +4727,7 @@ export const en = {
   'tr.go': 'Remove {n} {item}',
   'tr.go_n': 'Remove {n} items',
   'tr.keep': 'Keep',
-  'p.card_hint': 'The card is taken on the counter machine',
+  'p.card_hint': 'The card is taken at the counter',
   'tr.pick': 'Choose what to remove',
   // ---- end L-CLIENT-6b ----
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37) ----
@@ -4827,7 +4827,8 @@ export const en = {
   // ---- end lane B ----
   // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): QA-25, QA-28, QA-29 ----
   'desk.nr.title': 'Not received — {amount} by {wallet}?',
-  'desk.nr.what': 'The payment comes off the bill and the bill goes back to To pay.',
+  'desk.nr.what': "The bill stays paid. {amount} becomes a shortage on {name}'s shift.", // ⚠️ 05 v1.0.52 QA4-7 (R4-7, S5)
+  'desk.nr.what_any': 'The bill stays paid. {amount} becomes a shortage on the shift that took it.', // ⚠️ 05 v1.0.52 QA4-7
   'desk.nr.why': 'Why was it not received?',
   'desk.nr.reason.not_in_account': 'Not in the account',
   'desk.nr.reason.wrong_amount': 'Wrong amount',
@@ -4881,11 +4882,24 @@ export const en = {
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
+  'errors.DROP_OVER_DRAWER': "The drawer should have only {amount}. Cash to safe can't be more than that.", // ⚠️ 05 v1.0.52 QA4-2 (R4-2)
+  'alert.petty_cash.drop_card': 'Cash to safe · {amount} · drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"
+  'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
+  'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
+  'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
+  'billing.desk.returned_row': 'Returned', // ⚠️ 05 v1.0.52 QA4-5 (R4-5): the footer's returned units, subtracted once
+  'billing.desk.why_extra': 'Why is there extra cash? (needed above {n})', // ⚠️ 05 v1.0.52 QA4-9 (R4-9)
+  'billing.desk.petty_used': 'Up to {n} a shift is recorded at once · {u} already used', // ⚠️ 05 v1.0.52 QA4-21 (R4-21)
+  'billing.desk.petty_ask': 'Ask a manager · {n}', // ⚠️ 05 v1.0.52 QA4-21 (R4-21)
+  'billing.desk.done_stay': 'Staying on this bill · Enter for the next one', // ⚠️ 05 v1.0.52 QA4-16 (R4-16): after Esc
+  'billing.desk.split_part': 'Person {n}', // ⚠️ 05 v1.0.52 QA4-17 (R4-17): a split bill's second / third invoice row
+  'billing.desk.not_received_chip': 'Not received', // ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5)
+  'billing.desk.hold.offline': ' · offline', // ⚠️ 05 v1.0.52 QA4-24 (R4-24): the holder missed its heartbeat
   'billing.desk.hold.take': "I'll take it", // S2 (3): take the bill over
   'billing.desk.hold.confirm_title': 'Take this bill over?', // S2 (4): the take-over confirm's title
-  'billing.desk.hold.confirm': "{name}'s counter has this bill open. If they already charged a card on the machine, ask them first.", // S2 (4): the take-over confirm
+  'billing.desk.hold.confirm': "{name}'s counter has this bill open. If they already took money or a card, ask them first.", // S2 (4): the take-over confirm
   'billing.desk.hold.taken': "Taken over by {name} at {time}. Don't take money for this bill.", // S2 (4): the old counter, frozen live
-  'billing.desk.paid_elsewhere': '{name} paid this at {time}. If you charged a card, void it on the machine now.', // S2 (6): the payment race's paid-elsewhere refusal
+  'billing.desk.paid_elsewhere': '{name} paid this at {time}. If you charged a card, cancel that charge now.', // S2 (6): the payment race's paid-elsewhere refusal
   'billing.desk.bill_changed': 'The bill changed: {from} → {to}', // S2 (6): an open pay panel whose bill changed
   'billing.desk.rm.remove': 'Remove', // S3: the holder's own part payment, one tap
   'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note

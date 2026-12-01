@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n";
 import { fill } from "../../i18n/en";
@@ -25,11 +25,14 @@ export function DeskAlertStrip(p: {
     const el = document.querySelector<HTMLElement>("[data-alert-strip]");
     if (el !== host) setHost(el);
   });
-  const n = p.rows.length;
+  // ⚠️ 05 v1.0.52 QA4-11 (R4-11): the number is the OPEN REQUESTS only; other unseen alerts (a notice, a test alert)
+  // still open in the sheet ("No new requests · Open"), never counted
+  const n = stripCountRows(p.rows).length;
+  const any = p.rows.length;
   const urgent = p.rows.some((r) => r.family === "urgent");
   const strip = (
     <div
-      className={`dk-alerts__strip${urgent ? " dk-alerts__strip--urgent" : n > 0 ? " dk-alerts__strip--on" : ""}`}
+      className={`dk-alerts__strip${urgent ? " dk-alerts__strip--urgent" : any > 0 ? " dk-alerts__strip--on" : ""}`}
       data-strip=""
       role="status"
     >
@@ -47,8 +50,8 @@ export function DeskAlertStrip(p: {
           </span>
         )}
       </span>
-      {n > 0 && <span aria-hidden="true">·</span>}
-      {n > 0 && (
+      {any > 0 && <span aria-hidden="true">·</span>}
+      {any > 0 && (
         <button
           type="button"
           className="tk-btn dk-alerts__open"
@@ -61,7 +64,7 @@ export function DeskAlertStrip(p: {
   );
   // the sheet goes in the desk too (its `.dk-root .tk-sheet` / `.tk-scrim` styles), else at the page's root
   const sheetHost = host?.closest<HTMLElement>(".dk-root") ?? null;
-  const sheet = open && n > 0 && (
+  const sheet = open && any > 0 && (
     <>
       <div className="tk-scrim" onClick={() => setOpen(false)} />
       <div
@@ -72,10 +75,12 @@ export function DeskAlertStrip(p: {
       >
         <div className="dk-alerts__head">
           <h2>
-            {fill(
-              t(n === 1 ? "alerts.strip.one_title" : "alerts.strip.n_title"),
-              { n: String(n) },
-            )}
+            {n === 0
+              ? t("alerts.strip.none")
+              : fill(
+                  t(n === 1 ? "alerts.strip.one_title" : "alerts.strip.n_title"),
+                  { n: String(n) },
+                )}
           </h2>
           <button
             type="button"
@@ -106,4 +111,26 @@ export function DeskAlertStrip(p: {
         (sheetHost !== null ? createPortal(sheet, sheetHost) : sheet)}
     </>
   );
+}
+
+/**
+ * ⚠️ 05 v1.0.52 QA4-11 (R4-11, F5, R3-16): a toast on the cashier desk shows IN the strip's line at the top of the rail
+ * (over the strip, for its few seconds) — never over the pay column or the bill; nothing moves. Without a strip (the
+ * phone, a desk with no rail) it renders where it is.
+ */
+export function InStrip({ children }: { children: ReactNode }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const el = document.querySelector<HTMLElement>("[data-alert-strip]");
+    if (el !== host) setHost(el);
+  });
+  return host !== null ? createPortal(<div className="dk-alerts__toast" data-strip-toast="">{children}</div>, host) : <>{children}</>;
+}
+
+/**
+ * ⚠️ 05 v1.0.52 QA4-11 (R4-11): the strip counts OPEN REQUESTS only — an action or urgent alert, open and unseen. A notice that a request was answered (`request_result`), a running-late
+ * FYI or any other info line never counts, so an approval makes the number go DOWN, never up.
+ */
+export function stripCountRows(rows: readonly AlertRow[]): AlertRow[] {
+  return rows.filter((r) => r.state === "open" && !r.seen_by_me && r.kind !== "no_approver" && r.kind !== "request_result" && r.family !== "info");
 }
