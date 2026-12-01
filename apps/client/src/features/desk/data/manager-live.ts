@@ -208,7 +208,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
       advances: { value_minor: r.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0) }, // ⚠️ 05 v1.0.48 QB-7 (R2-8)
       // the X has no shift times; open = not counted and not skipped
-      shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor })),
+      shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
     });
   };

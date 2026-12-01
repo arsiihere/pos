@@ -13,7 +13,10 @@ import { billingApi } from './api';
 import type { ZPrintView, ZReportView } from './contracts';
 import { billingErrorKey, RETURN_REASON_CODES, returnReasonKey } from './errors';
 import { BIco } from './icons';
-import { amountText, billMoney, durationText, rateText, signedAmountText } from './money';
+import { amountText, billMoney, durationText, rateText, signedAmountText, wholeAmount, wholeMoney } from './money';
+
+// ⚠️ 05 v1.0.54 R5-17: the day report screens show whole rupees (a rounding row signed: "+1" / "−1")
+const wholeSigned = (minor: number, code: string) => (minor > 0 ? `+${wholeAmount(minor, code)}` : wholeAmount(minor, code));
 import './styles';
 
 // 05 v1.0.24 §8 "Reports" (X any time and the Z list, `view-reports`), §6.26 (R-83 field names of ReportDocInput;
@@ -199,7 +202,7 @@ function ZView({ offset }: { offset: number }) {
                 {zLine(z)}
               </span>
               <span className="v">
-                {billMoney(z.report.net_after_credits_minor, z.report.currency_code)}
+                {wholeMoney(z.report.net_after_credits_minor, z.report.currency_code)}
                 <small>{t('billing.report.net')}</small>
               </span>
               <BIco name="chev" />
@@ -365,8 +368,8 @@ function Card({ title, icon, children }: { title: string; icon: 'bill' | 'cash' 
 /** One report (X or Z): the four KPIs and the cards in the frames' order (CHANGES.md D-12). */
 export function ReportBody({ report: r, names, offset, retry }: { report: ReportDocInput; names: Record<string, string>; offset: number; retry: { busy: boolean; run: () => void } | null }) {
   const code = r.currency_code;
-  const amt = (m: number) => amountText(m, code);
-  const neg = (m: number) => (m === 0 ? amt(0) : `−${amt(m)}`);
+  const amt = (m: number) => wholeAmount(m, code);
+  const neg = (m: number) => (m === 0 ? amt(0) : `−${amt(m)}`); // ⚠️ R5-46: one minus sign
   const name = (id: string | null) => (id === null ? '—' : (names[id] ?? '—'));
   const discountLabel = useDiscountLabels(code);
   const day = (iso: string) => shortDayText(dateOf(iso), 0);
@@ -378,7 +381,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
       <div className="b5-kpis">
         <div className="b5-kpi hero">
           <span>{t('billing.report.net_after_credits')}</span>
-          <b>{billMoney(r.net_after_credits_minor, code)}</b>
+          <b>{wholeMoney(r.net_after_credits_minor, code)}</b>
           <small>{r.kind === 'x' ? t('billing.report.so_far') : zNo(r.z_no ?? 0)}</small>
         </div>
         {/* ⚠️ 05 v1.0.37 §6.26 (6) (QA-R2 BUG-20): one meaning — Bills = customer bills (a split bill once), the
@@ -393,7 +396,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
         </div>
         <div className="b5-kpi">
           <span>{t('billing.report.average')}</span>
-          <b>{billMoney(r.bills.average_minor, code)}</b>
+          <b>{wholeMoney(r.bills.average_minor, code)}</b>
           <small>{t('billing.report.per_bill')}</small>
         </div>
         <div className="b5-kpi">
@@ -425,7 +428,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             {r.sales.taxes.map((x) => (
               <Row key={`${x.tax_code}|${x.tax_profile_id}|${x.payment_class}|${x.rate_bp}|${x.label}`} k={`${x.label} · ${rateText(x.rate_bp)} · ${t(x.payment_class === 'cash' ? 'billing.report.class_cash' : 'billing.report.class_digital')}`} v={amt(x.tax_minor)} />
             ))}
-            <Row cls="rnd" k={t('billing.report.rounding')} v={signedAmountText(r.sales.rounding_minor, code)} />
+            <Row cls="rnd" k={t('billing.report.rounding')} v={wholeSigned(r.sales.rounding_minor, code)} />
             <Row cls="b" k={t('billing.report.total')} v={amt(r.sales.total_minor)} />
             <Row k={fill(t('billing.report.credits'), { count: String(r.credits.count) })} v={neg(r.credits.value_minor)} />
             {r.credits.by_reason.map((c) => (
@@ -483,6 +486,13 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                   k={
                     <>
                       <b>{name(s.staff_id)}</b> · {what}
+                      {/* ⚠️ 05 v1.0.54 R5-39: the wallet not received, its own line — never in expected cash */}
+                      {(s.not_received_minor ?? 0) > 0 && (
+                        <span data-shift-not-received>
+                          {' · '}
+                          {t('desk.s5.wallet_not_received')} {amt(s.not_received_minor ?? 0)}
+                        </span>
+                      )}
                     </>
                   }
                 >
@@ -497,13 +507,13 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               <Row
                 key={`s${i}`}
                 cls="ind"
-                k={`${name(x.staff_id)} · ${day(x.shift_date)} · ${signedAmountText(x.amount_minor, code)}`}
+                k={`${name(x.staff_id)} · ${day(x.shift_date)} · ${wholeSigned(x.amount_minor, code)}`}
                 v={`${fill(t(x.outcome === 'approved' ? 'billing.report.signed_approved' : 'billing.report.signed_disputed'), { name: name(x.approver_staff_id) })} · ${timeText(x.at, offset)}`}
               />
             ))}
             <Row k={t('billing.report.pending_signoffs')} v={String(r.pending_signoffs.length)} />
             {r.pending_signoffs.map((x, i) => (
-              <Row key={`p${i}`} cls="ind" k={`${name(x.staff_id)} · ${day(x.shift_date)}`} v={signedAmountText(x.amount_minor, code)} />
+              <Row key={`p${i}`} cls="ind" k={`${name(x.staff_id)} · ${day(x.shift_date)}`} v={wholeSigned(x.amount_minor, code)} />
             ))}
           </Card>
         </div>

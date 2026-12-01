@@ -68,7 +68,7 @@ export interface TodayView {
   petty: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
   advances: { value_minor: number };
-  shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null }>;
+  shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };
 }

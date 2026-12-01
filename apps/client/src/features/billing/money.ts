@@ -85,3 +85,21 @@ export function parsePercentBp(text: string): number | null {
 export function currencySymbol(currencyCode: string): string {
   return currencyCode === 'PKR' ? 'Rs' : currencyCode;
 }
+
+/**
+ * ⚠️ 05 v1.0.54 R5-17 (QA5): whole units for the screens that show the day report and the trail — "Rs 12,739", half
+ * away from zero; negative "−Rs 2,969" (one way, R5-46).
+ */
+export function wholeMoney(minor: number, currencyCode: string): string {
+  const text = wholeAmount(Math.abs(minor), currencyCode);
+  return `${minor < 0 && text !== '0' ? '\u2212' : ''}${currencySymbol(currencyCode)} ${text}`;
+}
+
+/** ⚠️ 05 v1.0.54 R5-17: the whole amount alone ("12,739"), no symbol; negative "−12,739". */
+export function wholeAmount(minor: number, currencyCode: string): string {
+  if (!Number.isSafeInteger(minor)) throw new Error('wholeAmount: minor units must be a safe integer');
+  const unit = 10 ** currencyExponent(currencyCode);
+  const major = Math.round(Math.abs(minor) / unit);
+  const text = String(major).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return minor < 0 && major !== 0 ? `\u2212${text}` : text;
+}

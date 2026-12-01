@@ -23,8 +23,8 @@ afterEach(() => {
   setLanguage('en');
 });
 
-async function screen(over: Partial<ShiftCloseProps> = {}) {
-  data = createShiftFixture();
+async function screen(over: Partial<ShiftCloseProps> = {}, fx: Parameters<typeof createShiftFixture>[0] = {}) {
+  data = createShiftFixture(fx);
   m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={done} {...over} />);
   await flush(8);
 }
@@ -276,5 +276,25 @@ describe('[05 v1.0.52 QA4-9 R4-9] an extra asks why there is extra cash', () => 
     await flush(6);
     expect($$('.dk-diff > div')[2]!.textContent).toContain('Extra');
     expect($('.dk-fld label')!.textContent).toBe('Why is there extra cash? (needed above Rs 500)');
+  });
+});
+
+describe('[05 v1.0.54 R5-39 BLOCKER] expected cash = cash only; the wallet not received is its own line', () => {
+  it('QA replay: Sana\'s drawer expects Rs 12,738, counted Rs 12,800 → "Extra Rs 62"; "Wallet not received Rs 3,031" separate; no sign-off', async () => {
+    await screen({}, { expected: 1_273_800, notReceived: 303_100 });
+    m.click($$('.dk-cnt')[7]!);
+    await type('12800');
+    await press('Enter');
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 12,800', 'Should beRs 12,738', 'Cash difference · ExtraRs 62']);
+    expect($('.dk-diff .is-short')).toBeNull();
+    expect($('[data-wallet-not-received]')!.textContent).toBe('Wallet not received−Rs 3,031');
+    expect(m.container.textContent).not.toContain('15,769');
+    expect(m.container.textContent).not.toContain('2,969');
+    expect($('.dk-reasons')).toBeNull();
+    const side = $$('.dk-side .dk-kv').map((d) => d.textContent);
+    expect(side).toContain('CashRs 12,738');
+    expect(side).toContain('Wallet not received−Rs 3,031');
   });
 });

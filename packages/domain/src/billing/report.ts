@@ -47,6 +47,8 @@ export interface ReportShiftRow {
   staff_id: string;
   float_minor: number;
   expected_cash_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39: the shift's wallet money marked Not received — its own line, never in expected cash (absent = 0, R29) */
+  not_received_minor?: number;
   counted_minor: number | null;
   variance_minor: number | null;
   count_skipped: boolean;
@@ -325,6 +327,8 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       expected_minor: hide ? null : int(s.expected_cash_minor, 'expected_cash_minor'),
       counted_minor: s.counted_minor === null ? null : int(s.counted_minor, 'counted_minor'),
       variance_minor: hide || s.variance_minor === null ? null : int(s.variance_minor, 'variance_minor'),
+      // ⚠️ 05 v1.0.54 R5-39: the wallet not received, its own line (only when there is some; an older report has none)
+      ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: int(s.not_received_minor!, 'not_received_minor') } : {}),
       skipped: s.count_skipped,
       signoff_state: s.variance_state === null ? null : SIGNOFF_LABEL[s.variance_state],
     };

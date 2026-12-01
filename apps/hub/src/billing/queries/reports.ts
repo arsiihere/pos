@@ -88,8 +88,8 @@ interface InvoiceRow {
 // 2. The day's shifts (shifts_day) with their takings rows.
 const SHIFTS = `
 SELECT s.shift_id, s.staff_id, s.float_minor, s.counted_minor, s.variance_minor, s.count_skipped,
-       -- ⚠️ 05 v1.0.50 S5: the expected includes the shift's wallet money marked Not received (a shortage), as its count's
-       s.expected_cash_minor + ${notReceivedOfShift('s.shift_id')} AS expected_cash_minor,
+       -- ⚠️ 05 v1.0.54 R5-39: expected cash is CASH only; the shift's wallet money marked Not received is its own line
+       s.expected_cash_minor, ${notReceivedOfShift('s.shift_id')} AS not_received_minor,
        s.variance_state,
        (SELECT json_group_array(json_object('mode_id', t.mode_id, 'taken_by_staff_id', t.taken_by_staff_id,
                'in_minor', t.in_minor, 'out_minor', t.out_minor, 'change_minor', t.change_minor))
@@ -101,6 +101,8 @@ interface ShiftRow {
   staff_id: string;
   float_minor: number;
   expected_cash_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39 */
+  not_received_minor: number;
   counted_minor: number | null;
   variance_minor: number | null;
   count_skipped: number;
@@ -224,7 +226,7 @@ const Z_PRINT = `
    LEFT JOIN printers p ON p.printer_id = pj.printer_id
   WHERE b.bill_id IS NULL AND b.doc_kind = 'report' AND b.ref_id = z.business_date AND b.created_at >= z.issued_at
     AND NOT EXISTS (SELECT 1 FROM z_reports l WHERE l.business_date = z.business_date AND l.z_no > z.z_no AND l.issued_at <= b.created_at)
-    AND (pj.job_id IS NULL OR json_extract(pj.payload, '$.kind_label') IN ('Day report', 'Z report'))
+    AND (pj.job_id IS NULL OR (json_extract(pj.payload, '$.kind_label') IN ('Day report', 'Z report') OR json_extract(pj.payload, '$.kind_label') LIKE 'Day report DR-%'))
   ORDER BY b.created_at DESC, b.job_id DESC LIMIT 1)`;
 const Z_LIST = `
 SELECT z.business_date, z.z_no, z.issued_at, z.report_json,
@@ -430,6 +432,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       staff_id: s.staff_id,
       float_minor: s.float_minor,
       expected_cash_minor: s.expected_cash_minor,
+      not_received_minor: s.not_received_minor,
       counted_minor: s.counted_minor,
       variance_minor: s.variance_minor,
       count_skipped: s.count_skipped === 1,

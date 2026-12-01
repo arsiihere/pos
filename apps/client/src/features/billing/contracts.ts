@@ -461,7 +461,7 @@ export interface ShiftView {
   variance_minor: number | null;
   /** ⚠️ 05 v1.0.41 DB-4 / DB-20: this shift's live unverified + flagged QR / wallet payments (shown, not a blocker) */
   unverified?: { count: number; amount_minor: number };
-  /** ⚠️ 05 v1.0.50 S5: this shift's wallet money marked Not received — a shortage its count's difference includes */
+  /** ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: this shift's wallet money marked Not received — its own shortage line, never in the cash difference */
   not_received_minor?: number;
   /** ⚠️ 05 v1.0.41 DB-9 */
   cash_to_safe: ShiftCashToSafe;
@@ -489,6 +489,8 @@ export interface CountShiftResult {
   closed: true;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39: the shift's wallet not received — its own line, never in expected cash (absent from an older hub) */
+  not_received_minor?: number;
   sign_off: { alert_id: string } | null;
   closed_requests: string[];
 }
@@ -532,6 +534,8 @@ export interface HandoverCountResult {
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39 */
+  not_received_minor?: number;
   /** ⚠️ 05 v1.0.40 DG-7, B16: over the threshold the giver's variance goes for sign-off, as a close */
   sign_off: { alert_id: string } | null;
   /** ⚠️ 05 v1.0.40 DG-7: the receiver's new drawer shift */

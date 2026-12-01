@@ -163,14 +163,17 @@ describe('[05 v1.0.50 S5] "Not received" marks the wallet payment, books a short
     expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type IN ('BillReopened', 'PaymentRemoved', 'AlertRaised')`).pluck().get()).toBe(0);
   });
 
-  it('[05 v1.0.50 S5] the shift close: the count’s expected includes the not-received wallet money, so the difference shows the shortage and goes for sign-off over the threshold', async () => {
+  it('[05 v1.0.54 R5-39, S5 clarified] the shift close: expected cash counts CASH only — the not-received wallet money is its own line, never in the expected or the cash difference (no false cash shortage, no sign-off for it)', async () => {
     const { a, m, payment_id } = await closedByEasypaisa();
     ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
     const counted = ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
-    expect(counted.result).toMatchObject({ expected_minor: DIGITAL_TOTAL, variance_minor: -DIGITAL_TOTAL });
-    expect(counted.result!['sign_off']).not.toBeNull();
+    expect(counted.result).toMatchObject({ expected_minor: 0, variance_minor: 0, not_received_minor: DIGITAL_TOTAL });
+    expect(counted.result!['sign_off']).toBeNull();
     const shift = await read<ShiftRead & { expected_minor: number | null; variance_minor: number | null }>(m, `/queries/shift?shift_id=${a.shift_id}`);
-    expect(shift).toMatchObject({ not_received_minor: DIGITAL_TOTAL, expected_minor: DIGITAL_TOTAL, variance_minor: -DIGITAL_TOTAL });
+    expect(shift).toMatchObject({ not_received_minor: DIGITAL_TOTAL, expected_minor: 0, variance_minor: 0 });
+    // the day report: the shift's expected is cash only, its wallet not-received its own line
+    const x = await read<{ report: { shifts: Array<{ expected_minor: number | null; variance_minor: number | null; not_received_minor?: number }> } }>(m, '/queries/x-report');
+    expect(x.report.shifts[0]).toMatchObject({ expected_minor: 0, variance_minor: 0, not_received_minor: DIGITAL_TOTAL });
   });
 
   it('[05 v1.0.50 S5, F28] the reason is required (400 VALIDATION_FAILED, nothing written); other needs a note (in bill_texts under its note_id); the same answer again changes nothing; Matched later replaces it and the shortage goes', async () => {

@@ -1622,7 +1622,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.dayclose.nav': 'دن بند',
   'billing.dayclose.open_since': '{time} سے · دراز نہیں',
   'billing.dayclose.open_since_drawer': '{time} سے · دراز',
-  'billing.dayclose.what': 'کھلی درخواستیں منسوخ ہو جاتی ہیں اور Z رپورٹ پرنٹ ہوتی ہے۔',
+  'billing.dayclose.what': 'کھلی درخواستیں منسوخ ہو جاتی ہیں اور دن کی رپورٹ پرنٹ ہوتی ہے۔',
   'billing.dayclose.step_voids': 'void کی درخواستیں',
   'billing.dayclose.step_shifts': 'کھلی شفٹیں',
   'billing.dayclose.step_orders': 'بغیر بل آرڈر',
