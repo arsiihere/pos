@@ -260,7 +260,8 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card', typed_total_minor: 4_820_000 } }]);
   });
 
-  it('[G-5] orders not paid from §6.2 alone (not the hub’s list) warn with the bills and no Carry; the hub decides at Close', async () => {
+  // ⚠️ 05 v1.0.52 QA4-25 (R4-25): red from the start (was: orange until Close was tried); Carry still waits for the hub's list
+  it('[G-5; 05 v1.0.52 QA4-25 R4-25] orders not paid from §6.2 alone are RED from the start with the bills; no Carry until the hub names them', async () => {
     data.setScenario('ready');
     const base = await data.dayCheck();
     const open: ManagerData = {
@@ -268,10 +269,10 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
       dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, unbilled: [{ order_ids: [], identifier: 'T3', due_minor: 510_400, open_minutes: 34, confirmed: false }] } } : base),
     };
     await screen({ with: open });
-    expect(checks()[3]).toEqual(['warn', 'Orders not paid', '1 still open']);
+    expect(checks()[3]).toEqual(['bad', 'Orders not paid', '1 still open']);
     expect($('.dk-sub__inline')!.textContent).toContain('T3Rs 5,104');
     expect(m.container.textContent).not.toContain('Carry to tomorrow');
-    expect($('.dk-zone h2')!.textContent).toBe('End of day');
+    expect($('.dk-zone h2')!.textContent).toBe('End of day'); // Close stays pressable: the hub decides and names them
   });
 
   it('[DB-28; 05 v1.0.50 S1] 409 DAY_CLOSE_BLOCKED card_settlement_missing reads the card methods again (their row turns red)', async () => {

@@ -168,7 +168,7 @@ describe('[05 v1.0.48 QB-1; 05 v1.0.50 S1] a Paid that cannot go on says why —
     data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
     await press('Enter');
     await flush(12);
-    expect($('.dk-pay [role="alert"]')!.textContent).toBe('Ali paid this at 2:04 PM. If you charged a card, void it on the machine now.'); // ⚠️ 05 v1.0.50 S2 (6): the race's text
+    expect($('.dk-pay [role="alert"]')!.textContent).toBe('Ali paid this at 2:04 PM. If you charged a card, cancel that charge now.'); // ⚠️ 05 v1.0.50 S2 (6): the race's text
     expect(sentOf(data, 'RecordStrayCardCharge')).toEqual([]);
     expect(m.text()).not.toContain('A manager was alerted to refund it');
   });
@@ -182,7 +182,7 @@ describe('[05 v1.0.48 QB-1; 05 v1.0.50 S1] a Paid that cannot go on says why —
     data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
     m.click($('.dk-paid'));
     await flush(10);
-    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM. If you charged a card, void it on the machine now.'); // ⚠️ 05 v1.0.50 S2 (6)
+    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM. If you charged a card, cancel that charge now.'); // ⚠️ 05 v1.0.50 S2 (6)
   });
 });
 

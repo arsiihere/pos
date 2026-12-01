@@ -47,7 +47,7 @@ import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { firePaidStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
-import { BILL_HOLD_JSON, liveHold, parseHold, requireHoldFree, takeHold } from '../hold.js';
+import { BILL_HOLD_JSON, holdFrames, liveHold, parseHold, requireHoldFree, takeHold } from '../hold.js';
 import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
 
 /** H16-13: money caps scaled for any currency. */
@@ -284,7 +284,8 @@ export const AddPayment = defineCommand({
     } else {
       // ⚠️ 05 v1.0.50 S2 (5): the caller holds the bill from here (the implicit start: + 1 when it held none; never on a
       // payment that closes the bill empty)
-      takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now }, hold);
+      // ⚠️ 05 v1.0.52 QA4-1 (R4-1): a new holder is pushed live (the `bill_hold` frame), as StartPaying's
+      if (takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
     }
     return {
       events,

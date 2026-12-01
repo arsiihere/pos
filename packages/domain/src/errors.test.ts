@@ -341,6 +341,10 @@ describe('[05 §9] billing codes', () => {
     expect(statusOf('BILL_HELD_ELSEWHERE')).toBe(409);
   });
 
+  it('[05 v1.0.52 QA4-2 R4-2] DROP_OVER_DRAWER is 409', () => {
+    expect(statusOf('DROP_OVER_DRAWER')).toBe(409);
+  });
+
   it('[05a §9] DEVICE_ACCESS_DENIED is 403 and DEVICE_ACCESS_SELF is 422; DEVICE_NOT_OWNED stays', () => {
     expect(statusOf('DEVICE_ACCESS_DENIED')).toBe(403);
     expect(statusOf('DEVICE_ACCESS_SELF')).toBe(422);

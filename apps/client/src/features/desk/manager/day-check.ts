@@ -13,6 +13,8 @@ export type CheckId = 'voids' | 'shifts' | 'diffs' | 'unbilled' | 'card' | 'refu
 export interface CheckRow {
   id: CheckId;
   state: 'ok' | 'bad' | 'warn';
+  /** ⚠️ 05 v1.0.52 QA4-25: red, yet Close stays pressable (the hub decides and names the orders to carry) */
+  soft?: boolean;
   title: DeskKey;
   /** ⚠️ 05 v1.0.50 S1: a title from the app's own strings, drawn instead of `title` (the hand-off still says "card machine") */
   titleText?: MessageKey;
@@ -27,12 +29,14 @@ export interface CheckRow {
 
 export function checkRows(c: DayCheck): CheckRow[] {
   const missing = c.card.filter((m) => m.typed_total_minor === null).length; // ⚠️ 05 v1.0.50 S1: per card method
-  const unbilled = c.unbilled.some((o) => o.confirmed) ? 'bad' : c.unbilled.length > 0 ? 'warn' : 'ok';
+  // ⚠️ 05 v1.0.52 QA4-25 (R4-25): unpaid orders block the close — red from the start (never orange until Close is
+  // tried), with Carry to tomorrow offered at once
+  const unbilled = c.unbilled.length > 0 ? 'bad' : 'ok';
   return [
     { id: 'voids', state: c.voids.count > 0 ? 'bad' : 'ok', title: 'close.voids', sub: c.voids.count > 0 ? 'close.voids_bad' : 'close.voids_ok', n: c.voids.count },
     { id: 'shifts', state: c.shifts.length > 0 ? 'bad' : 'ok', title: 'close.shifts', sub: c.shifts.length > 0 ? 'close.shifts_bad' : 'close.shifts_ok', n: c.shifts.length },
     { id: 'diffs', state: c.diffs.length > 0 ? 'bad' : 'ok', title: 'close.diffs', sub: c.diffs.length > 0 ? 'close.diffs_bad' : 'close.diffs_ok', n: c.diffs.length },
-    { id: 'unbilled', state: unbilled, title: 'close.unbilled', sub: unbilled === 'ok' ? 'close.unbilled_ok' : 'close.unbilled_bad', n: unbilled === 'bad' ? c.unbilled.filter((o) => o.confirmed).length : c.unbilled.length },
+    { id: 'unbilled', state: unbilled, soft: unbilled === 'bad' && !c.unbilled.some((o) => o.confirmed), title: 'close.unbilled', sub: unbilled === 'ok' ? 'close.unbilled_ok' : 'close.unbilled_bad', n: c.unbilled.length },
     // ⚠️ 05 v1.0.50 S1: one typed total per card METHOD; no row when the day close asks none (the branch's card check
     // off, or no card method)
     ...(c.card.length === 0 ? [] : [{ id: 'card' as const, state: missing > 0 ? ('bad' as const) : ('ok' as const), title: 'close.card' as const, titleText: 'billing.card_check.title' as const, sub: null, text: missing > 0 ? ('billing.card_check.bad' as const) : ('billing.card_check.ok' as const), n: missing }]),

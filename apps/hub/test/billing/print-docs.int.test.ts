@@ -406,6 +406,18 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(reprintCountOf(db(), [c.bill_id, 'NO_SUCH_BILL'])).toEqual(new Map([[c.bill_id, 3], ['NO_SUCH_BILL', 0]]));
   });
 
+  it('[05 v1.0.52 QA4-13, R4-13] QA T2 / Family 2: a give-back\'s credit note printed (twice) is no receipt reprint — the desk\'s DUPLICATE # stays at the receipt\'s own count', async () => {
+    await start('none');
+    const c = await closedBill();
+    const ins = db().prepare(`INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, ref_id, created_at) VALUES (?, ?, 'credit', 'CREDIT_INV_1', ?)`);
+    ins.run('job-credit-1', c.bill_id, hub.clock.branchNow());
+    ins.run('job-credit-2', c.bill_id, hub.clock.branchNow());
+    expect(reprintCountOf(db(), [c.bill_id])).toEqual(new Map([[c.bill_id, 0]]));
+    const r = await reprint({ doc: 'receipt', ref_id: c.invoice_id });
+    expect(jobDoc(r.result!['job_id'] as string).duplicate!.n).toBe(1);
+    expect(reprintCountOf(db(), [c.bill_id])).toEqual(new Map([[c.bill_id, 1]]));
+  });
+
   it('[05 DB-16] a receipt that never printed (no route at the close) is not a duplicate on its first print', async () => {
     await start('none', { route: false });
     const c = await closedBill();

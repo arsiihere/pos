@@ -59,6 +59,9 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        ${REPRINT_COUNT_SQL} AS reprint_count,
        ${RETURNED_MINOR_SQL} AS returned_minor,
        ${NET_MINOR_SQL} AS net_minor,
+       -- ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): its wallet payments marked Not received (the Paid list marks the row)
+       COALESCE((SELECT SUM(p.amount_minor) FROM bill_payments p JOIN payment_verifications v ON v.payment_id = p.payment_id
+                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND v.outcome = 'not_received'), 0) AS not_received_minor,
        -- ⚠️ 05 v1.0.48 QB-11 (R2-19): a live payment in of this bill taken in the caller's open shift (shift=mine)
        EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open') AS in_my_shift
@@ -96,6 +99,8 @@ interface DetailRow {
   returned_minor: number;
   /** ⚠️ 05 v1.0.50 S8 */
   net_minor: number;
+  /** ⚠️ 05 v1.0.52 QA4-17 */
+  not_received_minor: number;
   /** ⚠️ 05 v1.0.48 QB-11 */
   in_my_shift: number;
 }
@@ -132,6 +137,8 @@ export interface BillsTodayRow {
   returned_minor: number;
   /** ⚠️ 05 v1.0.50 S8 (R3-12, F43): the bill as it stands after its returns (NET_MINOR_SQL) — the paid row's figure */
   net_minor: number;
+  /** ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): its payments marked Not received (minor; 0 = none) */
+  not_received_minor: number;
 }
 
 export const BillsTodayQuery = z
@@ -240,6 +247,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       returned_minor: d?.returned_minor ?? 0,
       // ⚠️ 05 v1.0.50 S8: an open bill — its total so far (its open part + its live sale invoices) less returns on live invoices
       net_minor: total_minor - ((d?.invoiced_minor ?? 0) - (d?.net_minor ?? 0)),
+      not_received_minor: d?.not_received_minor ?? 0,
     });
   }
   for (const d of details) {
@@ -288,6 +296,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       reprint_count: d.reprint_count,
       returned_minor: d.returned_minor,
       net_minor: d.net_minor,
+      not_received_minor: d.not_received_minor,
     });
   }
   rows.sort((a, b) => compare(cursorOf(a), cursorOf(b)));

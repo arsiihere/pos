@@ -15,7 +15,7 @@ describe('[05 v1.0.43 DU-29] desk strings', () => {
       expect(en.trim(), k).not.toBe('');
       expect(ur.trim(), k).not.toBe('');
     }
-    expect(Object.keys(DESK_STRINGS).length).toBe(523); // ⚠️ 05 v1.0.50 S3 / S4: − rm.undo, rm.undo_note, pay.round_change, pay.round_use
+    expect(Object.keys(DESK_STRINGS).length).toBe(515); // ⚠️ 05 v1.0.52 QA4-12: − 8 card-machine keys // ⚠️ 05 v1.0.50 S3 / S4: − rm.undo, rm.undo_note, pay.round_change, pay.round_use
   });
 
   it('reads the current language and fills slots', () => {
@@ -68,6 +68,16 @@ describe('[05 v1.0.47 QA-29, F45] no banned words on staff screens', () => {
     for (const [k, [e, u]] of Object.entries(DESK_STRINGS)) {
       expect(words(e), k).not.toMatch(/\b(float|variance)\b/i);
       expect(words(u), k).not.toMatch(/فلوٹ/);
+    }
+  });
+
+  // ⚠️ 05 v1.0.52 QA4-12 (R4-12, S1): card machines are not a product concept — "machine" / "مشین" is banned too
+  it('[05 v1.0.52 QA4-12 R4-12] no "machine" in en, no "مشین" in ur, none in the desk hand-off strings', () => {
+    for (const [k, v] of Object.entries(enAll)) if (staff(k)) expect(words(v), k).not.toMatch(/\bmachines?\b/i);
+    for (const [k, v] of Object.entries(urAll)) if (staff(k) && v !== undefined) expect(words(v), k).not.toMatch(/مشین/);
+    for (const [k, [e, u]] of Object.entries(DESK_STRINGS)) {
+      expect(words(e), k).not.toMatch(/\bmachines?\b/i);
+      expect(words(u), k).not.toMatch(/مشین/);
     }
   });
 

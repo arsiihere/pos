@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import type { Totals } from '../billing/contracts';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, MoneyDec, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, totalsFor, type PartTotals } from './model';
+import { billFooter, itemCount, type FooterTaxKey, type PartTotals } from './model';
 import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
@@ -47,22 +46,20 @@ export interface BillColProps {
   part?: PartTotals | null;
   /** lane U2: the discount reason's label (settings `discount_reasons`); absent = the code */
   discountLabel?: (code: string) => string;
+  /** ⚠️ 05 v1.0.52 QA4-5: mode id → kind (the modes the desk read), so every card method's tax reads "card" */
+  kinds?: Readonly<Record<string, string>>;
 }
 
 export function BillCol(p: BillColProps) {
   const b = p.bill;
-  const t: Totals = totalsFor(b, p.method);
+  // ⚠️ 05 v1.0.52 QA4-5 (R4-5): one footer helper — its rows add up to its total (model.ts billFooter)
+  const f = billFooter(b, p.method, p.kinds ?? {});
   const paid = b.splits.filter((s) => s.state === 'open').flatMap((s) => s.payments).reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
-  const tax = t.taxes.reduce((a, x) => a + x.tax_minor, 0);
-  const rate = p.methodRate ?? t.taxes[0]?.rate_bp ?? 0;
-  // ⚠️ 05 v1.0.48 QB-11 (R2-15): a closed bill's tax is what it was paid with (its as-paid rows): one line per class and
-  // rate — a mixed bill shows cash 16 % and card 5 % as the receipt does, each label with its own figure
-  const paidTaxes = b.state === 'closed' ? (b.splits.find((s) => s.state === 'closed') ?? b.splits[0])?.totals.as_paid.taxes : undefined;
-  const taxLines =
-    paidTaxes !== undefined && paidTaxes.length > 0
-      ? [...paidTaxes.reduce((m, x) => m.set(`${x.payment_class}:${x.rate_bp}`, { cls: x.payment_class, rate: x.rate_bp, minor: (m.get(`${x.payment_class}:${x.rate_bp}`)?.minor ?? 0) + x.tax_minor, qr: x.mode_ids?.some((id) => id !== 'card') === true }), new Map<string, { cls: 'cash' | 'digital'; rate: number; minor: number; qr: boolean }>()).values()]
-      : null;
+  const paidBefore = b.splits.some((s) => s.state === 'closed') || paid > 0;
   const taxKeyOf = (cls: 'cash' | 'digital', qr: boolean): DeskKey => (cls === 'cash' ? TAX_KEY.cash : qr || p.method === 'qr' ? TAX_KEY.qr : TAX_KEY.card);
+  const fKey = (k: FooterTaxKey): DeskKey => TAX_KEY[k];
+  // a bill paid by more than one method says "Total" (never "Total in cash")
+  const totalKey: DeskKey = b.state === 'closed' && f.methods.length > 1 ? 'bill.total' : b.state === 'closed' && f.methods.length === 1 ? TOTAL_KEY[f.methods[0]!] : TOTAL_KEY[p.method ?? 'cash'];
   return (
     <section className={`dk-bill${p.frozen === true ? ' dk-bill--frozen' : ''}`} {...(p.frozen === true ? { 'data-frozen': '', 'aria-disabled': true } : {})}>
       <div className={`dk-bh dk-t--${b.order_type}`}>
@@ -157,22 +154,28 @@ export function BillCol(p: BillColProps) {
       <div className="dk-tot">
         <div className="dk-tot__r">
           {dt('bill.subtotal')}
-          <Money m={t.subtotal_minor} />
+          <Money m={f.lines_minor} />
         </div>
-        {t.discount_minor > 0 && (
+        {f.returned_minor > 0 && (
+          <div className="dk-tot__r dk-tot__r--minus" data-returned-row>
+            {i18n('billing.desk.returned_row')}
+            <Money m={-f.returned_minor} />
+          </div>
+        )}
+        {f.discount_minor > 0 && (
           <div className="dk-tot__r dk-tot__r--minus">
             {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
-            <Money m={-t.discount_minor} />
+            <Money m={-f.discount_minor} />
           </div>
         )}
         {/* ⚠️ 05 v1.0.50 S7: the charge is the branch's setting — shown, never a one-tap add / remove on the desk */}
-        {t.service_charge_minor > 0 && (
+        {f.service_minor > 0 && (
           <div className="dk-tot__r" data-svc-row>
             <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
-            <Money m={t.service_charge_minor} />
+            <Money m={f.service_minor} />
           </div>
         )}
-        {p.method === null ? (
+        {p.method === null && b.state !== 'closed' ? (
           <div className="dk-tot__r">
             {dt('bill.tax_pick')}
             <span className="muted dk-x-rates">
@@ -203,25 +206,25 @@ export function BillCol(p: BillColProps) {
           </>
         ) : (
           <>
-            {taxLines !== null ? (
-              taxLines.map((x) => (
-                <div key={`${x.cls}:${x.rate}`} className="dk-tot__r">
-                  <DtText k={taxKeyOf(x.cls, x.qr)} v={{ n: <Num>{pct(x.rate)}</Num> }} />
+            {f.taxes.length > 0 ? (
+              f.taxes.map((x) => (
+                <div key={`${x.key}:${x.rate}`} className="dk-tot__r" data-tax-row={x.key}>
+                  <DtText k={fKey(x.key)} v={{ n: <Num>{pct(x.rate)}</Num> }} />
                   <MoneyDec m={x.minor} />
                 </div>
               ))
             ) : (
               <div className="dk-tot__r">
-                <DtText k={t.taxes[0] !== undefined ? taxKeyOf(t.taxes[0].payment_class, false) : TAX_KEY[p.method]} v={{ n: <Num>{pct(t.taxes[0]?.rate_bp ?? rate)}</Num> }} />
-                <MoneyDec m={tax} />
+                <DtText k={TAX_KEY[p.method ?? 'cash']} v={{ n: <Num>{pct(p.methodRate ?? 0)}</Num> }} />
+                <MoneyDec m={0} />
               </div>
             )}
-            {t.rounding_minor !== 0 && (
+            {f.rounding_minor !== 0 && (
               <div className="dk-tot__r">
                 {dt('bill.round')}
                 <small dir="ltr">
-                  {t.rounding_minor > 0 ? '+' : '−'}
-                  {(Math.abs(t.rounding_minor) / 100).toFixed(2)}
+                  {f.rounding_minor > 0 ? '+' : '−'}
+                  {(Math.abs(f.rounding_minor) / 100).toFixed(2)}
                 </small>
               </div>
             )}
@@ -232,9 +235,11 @@ export function BillCol(p: BillColProps) {
               </div>
             )}
             {p.left == null && (
-              <div className="dk-tot__r dk-tot__r--big">
-                {dt(TOTAL_KEY[p.method])}
-                <Money m={p.methodDue ?? t.total_minor - paid} />
+              <div className="dk-tot__r dk-tot__r--big" data-foot-total>
+                {/* ⚠️ 05 v1.0.52 QA4-5: on an open bill with money on it this is what is LEFT, by its method ("Left: Rs 1,535
+                    cash"), never "Total in cash" under lines that add to more */}
+                {b.state !== 'closed' && paidBefore ? `${i18n('billing.desk.left')} ${i18n(p.method === 'cash' ? 'billing.desk.left_cash' : 'billing.desk.left_card')}` : dt(totalKey)}
+                <Money m={b.state === 'closed' ? (p.methodDue ?? f.total_minor) : (p.methodDue ?? f.total_minor - paid)} />
               </div>
             )}
           </>

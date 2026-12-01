@@ -74,6 +74,9 @@ export interface ShiftLimits {
   petty_cash_limit_minor: number;
   advance_daily_cap_minor: number;
   drawer_drop_limit_minor: number;
+  /** ⚠️ 05 v1.0.52 QA4-21 (R4-21, QD-2): the shift's cash out recorded WITHOUT a manager so far (out + advance), the
+   *  hub's own sum for the petty limit — the sheet says "recorded at once" only when it will be */
+  petty_used_minor: number;
 }
 
 export interface ShiftView {
@@ -102,6 +105,10 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** DB-9: a drawer shift whose expected cash is above the drawer limit — "Cash drop karein"; no amount */
   drop_prompt: boolean;
+  /** ⚠️ 05 v1.0.52 QA4-23 (R4-23): who can take this drawer over — people with a PIN, `take-payment`,
+   *  `manage-own-shift` and `open-cash-drawer` allowed (a drawer person: an order taker, who takes payment at their own
+   *  tables only, never opens a drawer), not this shift's person; from the directory, 0 statements */
+  handover_to: Array<{ staff_id: string; display_name: string }>;
   /**
    * ⚠️ 05 v1.0.48 QB-6 (R2-6, R2-14): "Bills · my shift" — the distinct CLOSED bills with a live `in` payment taken in
    * this shift (⚠️ 05 v1.0.50 S5: a Not received bill stays closed and stays in it)
@@ -192,9 +199,12 @@ interface PettyRow {
   advance_staff_id: string | null;
   settled_at: number | null;
   paid_to: string | null;
+  /** ⚠️ 05 v1.0.52 QA4-21: recorded through a manager request (1) or at once (0) */
+  asked: number;
 }
 
-const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, p.bag_no, p.at, bt.text AS paid_to
+const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, p.bag_no, p.at, bt.text AS paid_to,
+    EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'petty_cash' AND json_extract(a.values_json, '$.entry_id') = p.entry_id) AS asked
   FROM petty_cash p LEFT JOIN bill_texts bt ON bt.subject_id = p.entry_id AND bt.field = 'paid_to'
   WHERE p.shift_id = ? ORDER BY p.at, p.entry_id`;
 
@@ -303,6 +313,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     petty_cash_limit_minor: settings?.petty_cash_limit_minor ?? 0,
     advance_daily_cap_minor: advanceCapOf(settings, currency_code),
     drawer_drop_limit_minor: drawerDropLimitOf(settings, currency_code),
+    petty_used_minor: pettyRows.filter((p) => (p.kind === 'out' || p.kind === 'advance') && p.asked === 0).reduce((a, p) => a + p.amount_minor, 0),
   };
   const drawer_held_by =
     shift.device_drawer_staff_id !== null && shift.device_drawer_staff_id !== staffId ? { staff_name: nameOf(shift.device_drawer_staff_id) } : null;
@@ -328,6 +339,10 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     drawer_held_by,
     limits,
     drop_prompt,
+    handover_to: c.directory
+      .list()
+      .filter((s) => s.staff_id !== shift.staff_id && !c.directory.isNoPin(s.staff_id) && c.directory.resolve(s.staff_id, 'take-payment').grant === 'allowed' && c.directory.resolve(s.staff_id, 'manage-own-shift').grant === 'allowed' && c.directory.resolve(s.staff_id, 'open-cash-drawer').grant === 'allowed')
+      .map((s) => ({ staff_id: s.staff_id, display_name: s.display_name })),
     bills_count: shift.bills_count,
     not_received_minor: shift.not_received_minor ?? 0,
   };

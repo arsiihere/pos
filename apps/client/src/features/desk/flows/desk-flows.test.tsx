@@ -298,7 +298,8 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
   it('the segment lists today’s paid bills: invoice no., time · who, amount, method (PaidToday)', async () => {
     await desk({ flows: 'paid_today' });
     await paidSeg();
-    expect(txt('.dk-list .tk-sec')).toBe('Paid today7');
+    // ⚠️ 05 v1.0.52 QA4-17 (R4-17): the header counts what the tab counts (the shift's bills, 132 on the fixture)
+    expect(txt('.dk-list .tk-sec')).toBe('Paid today132');
     const rows = $$('.dk-list .dk-row');
     expect(rows.map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7', '48', 'T10', 'LEB 118', '47', 'T5', 'T1']);
     expect(rows[0]!.querySelector('.dk-row__m b')!.textContent).toBe('AC1-S000419');
@@ -438,7 +439,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     m.click(lines[4]!.querySelectorAll('button')[1]!);
     await flush(4);
     expect(lines[4]!.classList.contains('dk-u2-on')).toBe(true);
-    expect(txt('.tk-sheet .dk-kv--b')).toBe('Money back · Paid by cash → give back cashRs 1,682');
+    expect(txt('.tk-sheet .dk-kv--b')).toBe('Money back · Money goes back in cashRs 1,682');
     expect($$('.tk-sheet .dk-reasons button').map((b) => b.textContent)).toEqual(['Cold / not fresh', 'Wrong item served', 'Taste / quality', 'Took too long', 'Other']);
     await tap('Cold / not fresh', '.tk-sheet .dk-reasons');
     await tap('Ask a manager', '.tk-sheet__f');
@@ -602,7 +603,7 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     await tap('Gas cylinder', '.tk-sheet .dk-reasons');
     await type(amount(), '6500');
     expect(txt('.tk-sheet .dk-why')).toBe('Over Rs 5,000 — a manager approves it');
-    await tap('Take out', '.tk-sheet__f');
+    await tap('Ask a manager', '.tk-sheet__f'); // ⚠️ 05 v1.0.52 QA4-21: over the limit the button asks a manager (never "Take out · open drawer")
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
     expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
     expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);

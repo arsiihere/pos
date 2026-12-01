@@ -211,7 +211,7 @@ describe('[02b-TK C3-1] pay panel — card (frame PayCard)', () => {
     const m = await show(s);
     m.click(m.button('Card', m.container.querySelector('.tk-modes')!));
     expect(due(m)).toBe('Rs 3,700');
-    expect(m.text()).toContain('Card machine approved?');
+    expect(m.text()).toContain('Card approved?'); // ⚠️ 05 v1.0.52 QA4-12: no "machine"
     expect(m.container.querySelector('.tk-notes')).toBeNull();
     expect(paidBtn(m).getAttribute('aria-disabled')).toBe('true');
     typeIn(m.container.querySelector('.tk-qrbox input'), '4417');

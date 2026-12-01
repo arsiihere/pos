@@ -41,6 +41,12 @@ export function tableLabel(code: string | null | undefined): string | null {
   return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : code;
 }
 
+/** ⚠️ 05 v1.0.52 QA4-19 (R4-19, R3-29): a token reads "Token 7", never "#7" (the hub's identifier of a takeaway) */
+export function tokenText(identifier: string | null): string | null {
+  const m = identifier === null ? null : /^#(\d+)$/.exec(identifier.trim());
+  return m === null ? identifier : `${t('send.token')} ${m[1]!}`;
+}
+
 function withAddition(identifier: string | null, disposition: string | null | undefined): string | null {
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
 }
@@ -62,7 +68,7 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
  * own identifier from the card details ("Token 6", "#14"): a request on a takeaway names its bill too.
  */
 export function billChip(d: AlertLock | AlertCard): string | null {
-  return tableLabel(d.table_code) ?? ('details' in d && typeof d.details?.identifier === 'string' && d.details.identifier !== '' ? d.details.identifier : null);
+  return tableLabel(d.table_code) ?? ('details' in d && typeof d.details?.identifier === 'string' && d.details.identifier !== '' ? tokenText(d.details.identifier) : null);
 }
 
 /**
@@ -113,6 +119,18 @@ function advanceText(a: Labelled, level: 'card' | 'lock'): string | null {
 }
 
 /**
+ * ⚠️ 05 v1.0.52 QA4-2 (R4-8): a drop request reads "Cash to safe · Rs 20,000 · drawer has Rs 20,550" (the drawer's
+ * expected cash when asked, `details.expected_minor`) — never "Petty cash"; who asked is the card's own "from" line.
+ */
+function dropText(a: Labelled, level: 'card' | 'lock'): string | null {
+  const c = level === 'card' ? a.card : undefined;
+  const d = c?.details;
+  if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'drop') return null;
+  const rs = (m: number | undefined) => (m === undefined ? null : fill(t('alerts.amount'), { amount: shownRupees(m) }));
+  return fillLine(t('alert.petty_cash.drop_card'), { amount: rs(d.amount), expected: rs(d.expected_minor) });
+}
+
+/**
  * ⚠️ 05 v1.0.47 QA-29 (F45): a card's amount — a cash difference reads "Short Rs 468" / "Over Rs 120", never "Rs -468"
  */
 export function cardAmountText(amount: number, card: { kind_label_key: string } | null | undefined): string {
@@ -125,7 +143,7 @@ function textOf(a: Labelled, level: 'card' | 'lock'): string {
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
-  const advance = advanceText(a, level);
+  const advance = advanceText(a, level) ?? dropText(a, level);
   if (advance !== null) return advance;
   // AD-82: a request_result reads by its outcome (lock-safe, so on both levels)
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
@@ -150,7 +168,7 @@ export function titleText(a: Labelled): string {
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
-  const advance = advanceText(a, level);
+  const advance = advanceText(a, level) ?? dropText(a, level);
   if (advance !== null) return advance;
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;

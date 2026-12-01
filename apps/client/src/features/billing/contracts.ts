@@ -81,6 +81,8 @@ export interface BillsTodayRow {
   returned_minor: number;
   /** ⚠️ 05 v1.0.50 S8 (R3-12, F43): the hub's one figure of the bill after its returns; absent (an older hub) = total − returned */
   net_minor?: number;
+  /** ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): its payments marked Not received (minor); absent = an older hub */
+  not_received_minor?: number;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: the bills-today filters (`q` ≤ 40: bill code / invoice ref / fiscal no., table, token, plate, name, phone, amount). */
@@ -405,6 +407,8 @@ export interface ShiftLimits {
   petty_cash_limit_minor: number;
   advance_daily_cap_minor: number;
   drawer_drop_limit_minor: number;
+  /** ⚠️ 05 v1.0.52 QA4-21: the shift's cash out recorded without a manager so far (absent = an older hub) */
+  petty_used_minor?: number;
 }
 
 /** DB-10: the blind count by notes — how many of each note (`CASH_DENOMINATIONS_MAJOR`), the coins as an amount. */
@@ -466,6 +470,8 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** ⚠️ 05 v1.0.41 DB-9: "Cash drop karein" — the drawer is above the branch limit; never an amount (B23) */
   drop_prompt: boolean;
+  /** ⚠️ 05 v1.0.52 QA4-23 (R4-23): who can take this drawer over (cashiers, never an order taker); absent = an older hub */
+  handover_to?: Array<{ staff_id: string; display_name: string }>;
   /** ⚠️ 05 v1.0.47 QA-9 (F9): the drawer device's own name ("Counter 2" on Counter 2); absent (an older hub) = not known */
   drawer_name?: string | null;
 }

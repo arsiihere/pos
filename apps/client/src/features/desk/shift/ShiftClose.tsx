@@ -91,7 +91,9 @@ export function ShiftClose(p: ShiftCloseProps) {
 
   const countedMajor = COUNT_NOTES.reduce((a, v, i) => a + v * (counts[i] ?? 0), 0) + coins;
   const counted = minorOf(countedMajor);
-  const receivers = (people ?? []).filter((x) => x.display_name !== p.meName && x.display_name !== shift?.staff_name);
+  // ⚠️ 05 v1.0.52 QA4-23 (R4-23): the hub's list of who can take the drawer (take-payment + manage-own-shift) — order
+  // takers (Bilal, Owais) are never offered; an older hub: the roster as before
+  const receivers = (shift?.handover_to ?? people ?? []).filter((x) => x.display_name !== p.meName && x.display_name !== shift?.staff_name);
   const toName = receivers.find((x) => x.staff_id === to)?.display_name ?? null;
   const ready = shift !== null && p.online && !busy && (mode === 'count' || to !== null);
 
@@ -452,7 +454,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
             <>
               <div className="dk-fld">
                 <label>
-                  <DtText k="shift.why" v={{ n: <Rs m={p.thresholdMinor} /> }} />
+                  {/* ⚠️ 05 v1.0.52 QA4-9 (R4-9): an extra asks "Why is there extra cash?", never "Why is cash short?" */}
+                  {v > 0 ? <TText k="billing.desk.why_extra" v={{ n: <Rs m={p.thresholdMinor} /> }} /> : <DtText k="shift.why" v={{ n: <Rs m={p.thresholdMinor} /> }} />}
                 </label>
                 <div className="dk-reasons dk-reasons--3">
                   {DIFF_REASONS.map((k) => (

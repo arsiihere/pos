@@ -91,7 +91,7 @@ describe('[05 v1.0.50 S2] another counter is taking payment', () => {
     expect(types(data)).toEqual([]);
     m.click($('[data-take-over]'));
     await flush(4);
-    expect($('[data-takeover-dlg] p')!.textContent).toBe("Ali's counter has this bill open. If they already charged a card on the machine, ask them first.");
+    expect($('[data-takeover-dlg] p')!.textContent).toBe("Ali's counter has this bill open. If they already took money or a card, ask them first.");
     m.click($('[data-take-confirm]'));
     await flush(10);
     expect(data.sent().map((x) => [x.type, x.payload])).toEqual([['TakeOverBill', { bill_id: T7 }]]);
