@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { tokenLabel } from '../../../i18n/token-label';
 import { timeText } from '../../alerts/labels';
 import { onSlotsChanged, passCardActions, runSlotAction } from '../../kds/slots';
 import { dayLabel } from '../../kds/station/Identifier';
@@ -94,7 +95,7 @@ function Ident({ order }: { order: PointOrder }) {
   if (id.kind === 'token') {
     return (
       <span className="pc__n">
-        #{id.token}
+        {tokenLabel(id.token)}
         {id.date !== null && <small>{dayLabel(id.date)}</small>}
       </span>
     );

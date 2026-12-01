@@ -7,7 +7,7 @@ import type { ToVerifyRow } from '../data/types';
 import { Back, errText, LoadFailed, MgrRoot, NotReceivedDialog } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import type { NotReceivedReason } from '../../billing/contracts';
-import { plateOf } from '../Rail';
+import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
 // on the QR (05 v1.0.41 DB-4 `GET /queries/to-verify`): time, bill, wallet, reference, amount, who took it, state;
@@ -101,7 +101,7 @@ export function ToVerify(p: ReportProps) {
                         <Tm>{clockText(r.recorded_at, p.utcOffsetMs)}</Tm>
                       </td>
                       <td dir="ltr">
-                        <b>{plateOf(r.identifier)}</b>
+                        <b>{idName(r.identifier)}</b>
                       </td>
                       <td>{walletText(r)}</td>
                       <td className="mono" dir="ltr">

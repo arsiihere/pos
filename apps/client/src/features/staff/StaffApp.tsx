@@ -15,7 +15,7 @@ import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
 import { DeskAlertStrip, InStrip } from '../alerts/DeskStrip';
-import { setDiscountReasonLabels, timeText } from '../alerts/labels';
+import { MANAGER_REQUEST_KINDS, setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
 import { createAlertConnection, hubSocketUrl, REPLACED_REASON, type SocketLike } from '../alerts/socket';
@@ -1006,7 +1006,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
 
   const held = useMemo(() => new Map(snap.rows.map((r) => [r.alert_id, r])), [snap.rows]);
   const views = useMemo(() => requestViews(requests, held, closes), [requests, held, closes]);
-  const answerable = views.filter((v) => v.can_answer && v.state === 'open').length;
+  // ⚠️ 05 v1.0.55 QA5-12 (R5-47): the bell counts open manager requests only (never a kitchen alert)
+  const answerable = views.filter((v) => v.can_answer && v.state === 'open' && MANAGER_REQUEST_KINDS.has(v.kind)).length;
 
   const allowed = me?.allowed ?? new Set<string>();
   // AD-T41-10 (review fix): from the hub's own list, never from a permission name

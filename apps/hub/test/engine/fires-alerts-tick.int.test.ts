@@ -454,6 +454,7 @@ describe('03a task 22a: the fires_alerts tick', () => {
     ]);
     expect(slipOf('takeaway:O_T')).toMatchObject({ receiver: 'S_MGR' });
     expect(slipOf('parking:O_P')).toMatchObject({ receiver: WAITER });
+    // ⚠️ 05 v1.0.55 QA5-42: no orders row here (fakes), so no token / car to name
     for (const r of slipAlerts()) expect(displayOf(r.alert_id).table_code).toBeNull();
     expect(fake.calls).toEqual({ holdersOfOrders: [], currentTableOf: [], seatingTableOf: [] });
   });
@@ -644,6 +645,25 @@ describe('03a task 22a: the fires_alerts tick', () => {
     registerFakes({ holders: { O1: HOLDER } }); // currentTableOf / seatingTableOf have no entry
     await raiseAll([dineIn('O1', 'SEAT1', 'T4')]);
     expect(displayOf(slipOf('dine_in:SEAT1').alert_id).table_code).toBe('4');
+  });
+
+  it('[05 v1.0.55 QA5-42, R5-42] "Running late with no table" (2 of 3): a takeaway slip names its token, a parking slip its car number — read with the slip facts, no extra statement', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    registerFakes({});
+    submit({ order_id: 'O_T7', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_T7' }, lines: [{ order_item_id: 'O_T7-L1' }] });
+    submit({ order_id: 'O_P', order: { order_type: 'parking', table_id: null, table_key: 'parking:LEA4471' }, lines: [{ order_item_id: 'O_P-L1' }] });
+    await pass(hub.clock.branchNow());
+    const due = engine().next_alert_due_at!;
+    // 02b's orders rows (these fakes place orders on the engine only): token 7, car LEA 4471, not billed
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, placed_by, placed_at, follow_up) VALUES (?, ?, ?, '2025-10-20', ?, ?, ?, 0, 0)`);
+    row.run('O_T7', 'takeaway', 'takeaway:O_T7', 7, null, WAITER);
+    row.run('O_P', 'parking', 'parking:LEA4471', null, 'LEA 4471', WAITER);
+    const m = meter();
+    await pass(due + 1_000);
+    expect(displayOf(slipOf('takeaway:O_T7').alert_id).table_code).toBe('#7');
+    expect(displayOf(slipOf('parking:LEA4471').alert_id).table_code).toBe('LEA 4471');
+    expect(m.reads).toEqual([2 + 0 + 0 + 1 + 6]);
   });
 
   // ----------------------------------------------------------------------------------------------------------- AD-8

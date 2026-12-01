@@ -47,7 +47,7 @@ describe('[03b v1.0.16 §3.5 R8, frame TokenLate] the counter banner', () => {
     const b = m.container.querySelector('.abn')!;
     expect(b.classList.contains('abn--counter')).toBe(true);
     expect(b.classList.contains('c-warn')).toBe(true);
-    expect(b.querySelector('.tcode')!.textContent).toBe('#48');
+    expect(b.querySelector('.tcode')!.textContent).toBe('Token 48');
     expect(b.querySelector('.ac__title b')!.textContent).toBe('Bag ready — hand over at the counter');
     expect(b.querySelector('.ac__who')!.textContent).toBe('Not collected for 2 min — managers told');
     expect(b.textContent).toContain('Paye ×2');

@@ -1,6 +1,7 @@
 import { AUDIT_ACTIONS, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
+import { billLabel } from '../../i18n/token-label';
 import type { AuditEntryView } from './api';
 import { dt } from '../desk/i18n';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../desk/flows/Discount';
@@ -231,9 +232,8 @@ function codeLabel(action: string, code: string, note: string | null): string | 
 
 /** ⚠️ 05 v1.0.50 QD-13 (R3-29): a token bill reads like the desk — "Token 6" (the hub's "#6", "#6 2026-11-28"). */
 export function billText(bill: string | null): string | null {
-  if (bill === null) return null;
-  const m = /^#(\d+)(.*)$/.exec(bill);
-  return m === null ? bill : `${dt('bill.token', { n: m[1]! })}${m[2]!}`;
+  // ⚠️ 05 v1.0.55 QA5-18 (R5-18): the one shared helper
+  return billLabel(bill);
 }
 
 // ------------------------------------------------------------------------------------------------ who, target

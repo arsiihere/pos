@@ -2,6 +2,7 @@ import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, COMP_
 import { defaultBillingSettings } from '@pos/events';
 import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
+import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import { REASON_KEY } from '../voids/model';
@@ -34,18 +35,37 @@ interface Labelled {
 
 const isKey = (key: string): key is MessageKey => key in en;
 
+/**
+ * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47, R5-25): the manager requests — the request kinds a manager (or the drawer's
+ * holder) answers: 05's money requests, 04's void, 02b's comp and hand over unpaid. The desk strip and the bell count
+ * only these (open); the kitchen screen never shows them.
+ */
+export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set([
+  'discount',
+  'remove_service_charge',
+  'reopen_bill',
+  'remove_comp',
+  'close_without_buyer_id',
+  'petty_cash',
+  'petty_settle',
+  'shift_variance',
+  'remove_payment',
+  'return_items',
+  'void_approval',
+  'comp',
+  'hand_over_unpaid',
+]);
+
 /** 01d v1.2.1 P-1: "T12" only for an all-digit table_code; a table name ("Patio 3") as-is; empty → null. */
 export function tableLabel(code: string | null | undefined): string | null {
   // ⚠️ 05 v1.0.50 QD-13 (R3-20): a placeholder dash is no table ("— · Card charged on a paid bill · Zain")
   if (code === null || code === undefined || code === '' || code === '—') return null;
-  return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : code;
+  // ⚠️ 05 v1.0.55 QA5-18 (R5-18): a token's "#7" (the hub's ready / late alerts) reads "Token 7"
+  return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : (billLabel(code) ?? code);
 }
 
-/** ⚠️ 05 v1.0.52 QA4-19 (R4-19, R3-29): a token reads "Token 7", never "#7" (the hub's identifier of a takeaway) */
-export function tokenText(identifier: string | null): string | null {
-  const m = identifier === null ? null : /^#(\d+)$/.exec(identifier.trim());
-  return m === null ? identifier : `${t('send.token')} ${m[1]!}`;
-}
+/** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a token reads "Token 7", never "#7" — the one shared helper (i18n/token-label) */
+export const tokenText = (identifier: string | null): string | null => billLabel(identifier);
 
 function withAddition(identifier: string | null, disposition: string | null | undefined): string | null {
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
