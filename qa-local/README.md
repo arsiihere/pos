@@ -21,10 +21,11 @@ request, each sent by the person who would do it, signed in with their PIN on th
 | `qa-local/qa.sh stop` | Stops the cloud, hub, forwarder and printers. Postgres keeps running. |
 | `qa-local/qa.sh status` · `sheet` · `logs` | What's running · this sheet with live values (bill numbers and Rs amounts) · the last log lines. `sheet localhost` prints it on localhost URLs. |
 | `qa-local/qa.sh smoke` | After `rush`: every PIN signs in on its own device, listed devices refuse others, To pay / Paid today / To verify (3) are filled, no unsent kitchen lines on bill-asked tables, no running-late alert on a paid bill, a reprint lands as a slip file, `dump-slips.sh` works. |
-| `qa-local/dump-slips.sh` (or `qa.sh dump-slips`) | Writes every slip, oldest first, each under a `===== <file>` header, into `qa-local/slips-all.txt` and prints its path (paste that file to the QA agent). |
+| `qa-local/dump-slips.sh` (or `qa.sh dump-slips`) | Writes every slip, oldest first, each under a `===== <file>` header, into `qa-local/slips-all.txt` and prints its path (paste that file to the QA agent), then a count per slip type (Receipt, Token slip, Kitchen ticket, Check bill, …) and how many went to the USB printer (printed / not printed); the counts are at the end of the file too. |
+| `qa-local/qa.sh restart` | Stops the hub and starts it again **without resetting anything** (same bills, shifts, pairings, slips). |
 | `qa-local/qa.sh hub-stop` · `hub-start` | Stops / starts **only the hub**, data kept (the "stop the hub mid-payment" attack). |
 | `qa-local/qa.sh prompt` | Writes and prints `qa-local/CHROME-QA-PROMPT.md`: the paste-ready Claude in Chrome QA prompt (round 3: the re-test lists from `ROUND1-FINDINGS.md` and `ROUND2-FINDINGS.md`) with this sheet on localhost URLs. |
-| `qa-local/qa.sh drawer-limit 20000` | The second drawer-limit preset, so the cash-drop prompt is easy to hit. `drawer-limit 100000` puts it back. The hub picks it up within about a minute. |
+| `qa-local/qa.sh drawerlimit 20000` | Changes **only** the drawer limit on the **running** data — no reset, every other setting kept — and waits until the hub has applied it (Rs 20,000 makes the cash-to-safe prompt easy to hit mid-round). `drawerlimit 100000` puts it back; `low` / `high` work too; `drawer-limit` is the same command. |
 
 Every scenario resets first, and the reset keeps device pairings: an open device tab just reconnects. A scenario
 prints the live sheet at the end, with the LAN address and every bill.
@@ -119,7 +120,7 @@ keyed by **car plate**: the product has no parking-spot entity.
 | T11 | **part paid**: split by items, split 1 paid in cash |
 | T12 | bill asked, **void waiting** for a manager (1 Seekh Kabab) |
 | Family 2 | bill asked, **discount waiting** for a manager (Rs 500, regular customer) |
-| T14, Family 1 | eating, no bill asked yet |
+| T14, Family 1 | eating, no bill asked yet; T14 also has a **held round** from Owais (2 × Paye) on its open bill — on the bill, not sent to the kitchen (S6b) |
 | Token 7, 8, 9 | takeaway pay later, ready at the counter |
 | Token 10 | takeaway pay later, still cooking |
 | LEA 4471, LEB 118 | parking, ready at the counter |

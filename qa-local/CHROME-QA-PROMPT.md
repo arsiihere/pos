@@ -147,13 +147,17 @@ HOW TO USE (demo data only: every login, PIN, code and reference here is a demo 
   manager takes it off one bill.
 - Hub stop / start, a reset or anything on disk: ask the owner (ATTACK 22 / 28). Reset = the owner runs qa-local/qa.sh rush
   (1–2 min, open tabs reconnect; sign in again). After a reset the bill numbers below are the same again.
-- Drawer limit (cash to safe / petty tests): ask the owner for the lowlimit scenario (qa-local/qa.sh lowlimit = rush with the
-  drawer limit at Rs 20,000, so the drawer passes it after a few cash bills). Cash to safe is always in the dock anyway.
+- Drawer limit (cash to safe / petty tests): ask the owner to run qa-local/qa.sh drawerlimit 20000 — it changes ONLY the drawer
+  limit on the running data (no reset, nothing else changed) and the hub has it within about a minute (drawerlimit 100000 puts
+  it back). Cash to safe is always in the dock anyway.
+- Hub restart without losing anything: ask the owner to run qa-local/qa.sh restart (stop + start the hub, same data; open tabs
+  reconnect).
 - The control page cuts or restores ONE device's network (offline tests, no DevTools needed).
 - Amounts below are the dues as seeded: cash = round(base × 1.16), card / wallet = round(base × 1.05).
 
 QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: rush
 Reset / scenarios: qa-local/qa.sh fresh | ready | rush | lowlimit | dayclose    stop: qa-local/qa.sh stop
+No reset: qa-local/qa.sh restart (stop + start the hub, same data)  ·  qa-local/qa.sh drawerlimit 20000 (back: drawerlimit 100000)
 
 DEVICES (open each URL once; it installs that pre-paired device in that origin, then opens the app)
   Counter 1       http://localhost:3301/qa/device   — shared kiosk (everyone signs in); its drawer is the scenarios' drawer
@@ -183,7 +187,7 @@ SLIPS: /home/arslan/pos/qa-local/slips/  (one .txt per printed slip: <time>-<n>-
 SETTINGS: tax by method: Cash 16% · Card · HBL 5% · Card · Meezan 5% · Easypaisa / JazzCash / Bank-Raast 5% (each wallet its own QR)
           card codes: 6 letters / digits · cash rounded to Rs 1 · service charge ON (5%, every bill; a manager removes it per bill)
           check card totals at day close ON · petty limit Rs 5,000 · advance cap Rs 5,000/person/day
-          drawer limit Rs 100,000 (qa.sh lowlimit or qa.sh drawer-limit low = Rs 20,000)
+          drawer limit Rs 100,000 (mid-round, no reset: qa.sh drawerlimit 20000 — the hub has it within ~1 min; or the lowlimit scenario)
 
 BILLS
   T1               dine-in   paid today (cash)   [QAS000001 · paid Rs 2,107]
@@ -206,7 +210,7 @@ BILLS
   T11              dine-in   part paid (split 1 of 2 paid in cash)   [QAS000014 · paid Rs 1,535 · due cash Rs 633 / card Rs 573]
   T12              dine-in   bill asked — void waiting for a manager   [due cash Rs 3,240 / card Rs 2,933]
   Family 2         dine-in   bill asked — discount waiting for a manager   [due cash Rs 12,911 / card Rs 11,687]
-  T14              dine-in   eating (no bill asked)   [due cash Rs 2,777 / card Rs 2,514]
+  T14              dine-in   eating (no bill asked) — held round: 2 × Paye from Owais, not sent to the kitchen   [due cash Rs 4,360 / card Rs 3,947]
   Family 1         dine-in   eating (no bill asked)   [due cash Rs 4,287 / card Rs 3,881]
   Token 7          takeaway  ready, at counter   [due cash Rs 1,535 / card Rs 1,389]
   Token 8          takeaway  ready, at counter   [due cash Rs 1,949 / card Rs 1,764]

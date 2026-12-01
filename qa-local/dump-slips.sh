@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # QA-only: every printed slip in qa-local/slips/, oldest first, each under a "===== <file>" header, into
-# qa-local/slips-all.txt (paste it to the QA agent). Prints the file's path. DEMO DATA only.
+# qa-local/slips-all.txt (paste it to the QA agent), then a count per slip type (also at the end of that file). Prints
+# the file's path. DEMO DATA only.
 set -euo pipefail
 QA=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=$QA/slips-all.txt
@@ -11,3 +12,18 @@ if [ -d "$QA/slips" ]; then
   done < <(cd "$QA/slips" && ls -1tr -- *.txt 2>/dev/null || true)
 fi
 echo "$OUT ($(grep -c '^===== ' "$OUT" || true) slips)"
+
+# count per slip type, from the file names <HHMMSS>-<n>-<type>-<bill>[-USB[-not-printed]].txt (kitchen tickets as one
+# type, all stations together)
+COUNTS=$(cd "$QA/slips" 2>/dev/null && ls -1 -- *.txt 2>/dev/null | sed -E \
+  -e 's/^[0-9]{6}-[0-9]{3}-//' -e 's/(-USB(-not-printed)?)?\.txt$//' \
+  -e 's/^kitchen-ticket.*/Kitchen ticket/' \
+  -e 's/-(TABLE|TOKEN|token|CAR|QA[A-Z]?[0-9]|[A-Z]{3}-[0-9]|na$).*$//' -e 's/-/ /g' \
+  | sort | uniq -c | sort -rn | awk '{n=$1; $1=""; printf "  %-18s %d\n", substr($0,2), n}' || true)
+USB=$(find "$QA/slips" -maxdepth 1 -name '*-USB.txt' 2>/dev/null | wc -l)
+NOT=$(find "$QA/slips" -maxdepth 1 -name '*-USB-not-printed.txt' 2>/dev/null | wc -l)
+{
+  echo "----- slips per type"
+  [ -n "$COUNTS" ] && echo "$COUNTS"
+  echo "  (on the USB printer: $USB printed, $NOT not printed)"
+} | tee -a "$OUT"

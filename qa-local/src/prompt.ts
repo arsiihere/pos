@@ -106,8 +106,11 @@ const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference 
   manager takes it off one bill.
 - Hub stop / start, a reset or anything on disk: ask the owner (ATTACK 22 / 28). Reset = the owner runs qa-local/qa.sh rush
   (1–2 min, open tabs reconnect; sign in again). After a reset the bill numbers below are the same again.
-- Drawer limit (cash to safe / petty tests): ask the owner for the lowlimit scenario (qa-local/qa.sh lowlimit = rush with the
-  drawer limit at Rs 20,000, so the drawer passes it after a few cash bills). Cash to safe is always in the dock anyway.
+- Drawer limit (cash to safe / petty tests): ask the owner to run qa-local/qa.sh drawerlimit 20000 — it changes ONLY the drawer
+  limit on the running data (no reset, nothing else changed) and the hub has it within about a minute (drawerlimit 100000 puts
+  it back). Cash to safe is always in the dock anyway.
+- Hub restart without losing anything: ask the owner to run qa-local/qa.sh restart (stop + start the hub, same data; open tabs
+  reconnect).
 - The control page cuts or restores ONE device's network (offline tests, no DevTools needed).
 - Amounts below are the dues as seeded: cash = round(base × 1.16), card / wallet = round(base × 1.05).
 `;

@@ -248,6 +248,15 @@ async function main(): Promise<void> {
   const seated = await dineIn('T14', ['T14'], [['Chicken Handi', 1], ['Mix Sabzi', 1], ['Garlic Naan', 4]], owais);
   await ready(seated).catch(() => undefined); // QA2 R2-24: eating = served
   seated.state = 'eating (no bill asked)';
+  // S6b (02b v1.0.38): Owais holds a second round (2 × Paye) on T14's open bill — on the bill as held lines, not sent
+  // to the kitchen until Send to kitchen (desk / tablet) or Paid
+  {
+    const order_id = oid('T14-held');
+    const seating_id = (seated.ref as { seating_id: string }).seating_id;
+    await owais.ok('SubmitOrder', { order_id, order_type: 'dine_in', table_id: tableOf('T14'), seating_id, hold: true, lines: lineIds(order_id, [['Paye', 2]]) });
+    seated.order_ids.push(order_id);
+    seated.state = 'eating (no bill asked) — held round: 2 × Paye from Owais, not sent to the kitchen';
+  }
   open.push(seated);
   const fam1 = await dineIn('Family 1', ['Family 1'], [['Chicken Karahi — Half', 2], ['Naan', 8], ['Salad', 2]], bilal, 8);
   await ready(fam1).catch(() => undefined); // QA2 R2-24: eating = served

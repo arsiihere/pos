@@ -313,12 +313,36 @@ function drawerPreset(arg: string | undefined): number {
   return rs;
 }
 
+/**
+ * `qa.sh drawerlimit <Rs>` (alias `drawer-limit`) on the RUNNING data, no reset: the owner API changes ONLY
+ * drawer_drop_limit_minor in the branch's billing document (every other setting, incl. ones QA changed mid-round, is
+ * kept as read), then waits until the hub has applied the new config (read-only check of its branch config snapshot).
+ */
 async function drawerLimit(rs: number): Promise<void> {
   const st = readJson<SetupState>(SETUP_FILE);
   const c = new Cloud();
   await c.login(OWNER.email, OWNER.password);
-  await putBilling(c, st.branch_id, null, rs);
-  console.log(`drawer limit set to Rs ${rs.toLocaleString('en-PK')} (the hub applies it within about a minute)`);
+  const path = `/v1/admin/branches/${st.branch_id}/billing`;
+  const { billing } = await c.call<{ billing: Record<string, unknown> & { version: string } }>('GET', path);
+  const { version, branch_id: _b, ...doc } = billing;
+  void _b;
+  await c.call('PUT', path, { ...doc, expected_version: version, drawer_drop_limit_minor: rs * 100 });
+  console.log(`drawer limit set to Rs ${rs.toLocaleString('en-PK')} in the owner settings (nothing else changed); waiting for the hub…`);
+  const want = `"drawer_drop_limit_minor":${rs * 100}`;
+  for (let t = 0; t < 120; t += 1) {
+    const db = hubSqlite();
+    try {
+      const row = db.prepare(`SELECT s.body FROM branch_config b JOIN config_snapshots s ON s.snapshot_hash = b.snapshot_hash WHERE b.branch_id = ?`).get(st.branch_id) as { body: string } | undefined;
+      if (row?.body.includes(want) === true) {
+        console.log(`the hub has it: drawer limit Rs ${rs.toLocaleString('en-PK')} (data kept; "Cash to safe" follows it on the next desk refresh)`);
+        return;
+      }
+    } finally {
+      db.close();
+    }
+    await sleep(1_000);
+  }
+  console.log('the hub has not applied it after 2 min: is the hub running (qa.sh status)? It applies the config on its next cloud sync.');
 }
 
 const step = process.argv[2];
