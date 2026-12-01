@@ -262,11 +262,13 @@ export const retargetBillPrintCommand = defineCommand({
 });
 
 /**
- * ⚠️ 05 v1.0.41 DB-16, DB-11: a bill's reprint count — its receipt / credit-note print jobs beyond the first of each
- * document. A scalar SQL expression over a row with a `bill_id` column aliased `b` (embed it: 0 extra statements).
+ * ⚠️ 05 v1.0.41 DB-16, DB-11: a bill's reprint count — its RECEIPT print jobs beyond the first of each receipt (the
+ * desk's "Print again (DUPLICATE #n)" is about the receipt). ⚠️ 05 v1.0.52 QA4-13 (R4-13): a credit note's prints never
+ * count (a give-back prints its credit note — the receipt went to "DUPLICATE #2" with no reprint). A scalar SQL
+ * expression over a row with a `bill_id` column aliased `b` (embed it: 0 extra statements).
  */
 export const REPRINT_COUNT_SQL = `(SELECT COUNT(*) - COUNT(DISTINCT j.ref_id) FROM bill_print_jobs j
-   WHERE j.bill_id = b.bill_id AND j.doc_kind IN ('receipt', 'credit'))`;
+   WHERE j.bill_id = b.bill_id AND j.doc_kind = 'receipt')`;
 
 /** DB-16: `REPRINT_COUNT_SQL` for a list of bills, 1 statement whatever their number; a bill with none → 0. */
 export function reprintCountOf(db: Database.Database, bill_ids: readonly string[]): Map<string, number> {

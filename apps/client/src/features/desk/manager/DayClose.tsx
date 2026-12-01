@@ -88,7 +88,7 @@ export function DayClose(p: DayCloseProps) {
 
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
   const rows = check === null ? [] : checkRows(check);
-  const bad = rows.filter((r) => r.state === 'bad').length;
+  const bad = rows.filter((r) => r.state === 'bad' && r.soft !== true).length;
   const d = today === null ? '' : dayLabel(today.business_date);
 
   const closeDay = async () => {
@@ -233,7 +233,8 @@ export function DayClose(p: DayCloseProps) {
                 </span>
               </span>
             ))}
-            {r.state === 'bad' && (
+            {/* ⚠️ 05 v1.0.52 QA4-25: the row is red from the start; Carry once the hub named the orders (their ids) */}
+            {r.state === 'bad' && check.unbilled.some((o) => o.confirmed) && (
               <button type="button" className="tk-btn dk-u3-auto" {...off(!p.online)} onClick={() => p.online && setCarry(true)}>
                 <Ico n="cal" />
                 {dt('close.fix.carry')}

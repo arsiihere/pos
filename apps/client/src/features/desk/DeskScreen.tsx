@@ -231,9 +231,19 @@ export function DeskScreen(p: DeskScreenProps) {
   const [phonePaid, setPhonePaid] = useState<DeskTodayRow[]>([]);
   // ⚠️ 05 v1.0.47 QA-29 (F23): my requests still waiting (01d my-requests), each with Take back
   const [mine, setMine] = useState<MyWaiting[]>([]);
+  // ⚠️ 05 v1.0.52 F23: the bill each request of this desk was raised on (alert id → "T7", "Token 4", "Family 2"): the
+  // my-requests row is lock-only, so a bill with no table code read "— · Remove service charge"
+  const reqBill = useRef(new Map<string, string>());
   const loadMine = useCallback(async () => {
     const r = await p.flows?.myRequests?.();
-    if (r?.ok) setMine(r.data);
+    if (r?.ok)
+      setMine(
+        r.data.map((x) => {
+          const name = reqBill.current.get(x.alert_id);
+          if (name === undefined) return x;
+          return { ...x, text: x.text.startsWith('— · ') ? `${name} · ${x.text.slice(4)}` : x.text.includes(name) ? x.text : `${name} · ${x.text}` };
+        }),
+      );
   }, [p.flows]);
   useEffect(() => void loadMine(), [loadMine]);
   const now = p.now();
@@ -890,6 +900,9 @@ export function DeskScreen(p: DeskScreenProps) {
   onLive.current = () => {
     void loadMine();
     void loadFiscal();
+    // ⚠️ 05 v1.0.52 QA4-18 (R4-18, F48): the rail's takings follow the hub live — a Not received / Matched on the
+    // manager's phone (PaymentVerified) moves "to verify" at once, never only after a reload
+    void loadShift();
     // ⚠️ 05 v1.0.47 QA-29 (F22): the open bill is read again — To pay, the tiles and the change follow the hub at once
     if (bill !== null && done === null && !sending) void reread({ live: true });
     void checkWait();
@@ -965,6 +978,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!r.ok) return setErr(errText(r.error));
     setToast(null);
     if (r.data.pending !== undefined) {
+      reqBill.current.set(r.data.pending.alert_id, shownId(bill.identifier));
       void loadMine();
       showToast({
         node: (

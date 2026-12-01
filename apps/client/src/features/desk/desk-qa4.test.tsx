@@ -341,3 +341,49 @@ describe('[05 v1.0.52 QA4-20 R4-20, R3-3] Enter confirms a split', () => {
     expect($$('.dk-pay .dk-person').length).toBe(3);
   });
 });
+
+describe('[05 v1.0.52 QA4-18 R4-18, F48] the rail\'s "to verify" follows the hub live', () => {
+  it('QA: 4 to verify (Rs 5,520); Not received on the phone (a live frame) → 3 (Rs 4,440) without a reload', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    let unverified = { count: 4, amount_minor: 552_000 };
+    const shift0 = data.shift.bind(data);
+    data.shift = async () => {
+      const r = await shift0();
+      return r.ok ? { ...r, data: { ...r.data, unverified } } : r;
+    };
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live = cb), () => undefined)} />);
+    await flush(8);
+    expect(txt('[data-unverified]')).toContain('Rs 5,520');
+    unverified = { count: 3, amount_minor: 444_000 };
+    act(() => live?.());
+    await flush(8);
+    expect(txt('[data-unverified]')).toContain('Rs 4,440');
+  });
+});
+
+describe('[05 v1.0.52 F23] the service-charge request names its bill', () => {
+  it('QA: "— · Remove service charge" (a lock line with no table) → "Table 7 · Remove service charge · Sana" in my waiting requests', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    data.setServiceOn('bill-seat-T7', true);
+    const mine0 = data.myRequests!.bind(data);
+    data.myRequests = async () => {
+      const r = await mine0();
+      // the hub's my-requests row is lock-only: no table code → "— · Remove service charge · Sana"
+      const sent = data.sent().some((x) => x.type === 'RemoveServiceCharge');
+      return r.ok && sent ? { ...r, data: [...r.data, { alert_id: 'alert-sc-bill-seat-T7', kind: 'remove_service_charge', raised_at: clock, text: '— · Remove service charge · Sana' }] } : r;
+    };
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    m.click(m.button('More', $('.dk-acts')!));
+    await flush(4);
+    m.click($('[data-svc-remove]')!);
+    await flush(4);
+    m.click(m.button('Service complaint', $('[data-svc-reason]')!));
+    await flush(2);
+    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
+    await flush(10);
+    expect(txt('[data-mine]')).not.toContain('—');
+    expect(txt('[data-mine]')).toMatch(/T7 · Remove service charge|Table 7 · Remove service charge/);
+  });
+});
