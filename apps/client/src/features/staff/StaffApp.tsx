@@ -14,6 +14,7 @@ import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
+import { DeskAlertStrip } from '../alerts/DeskStrip';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
@@ -1511,8 +1512,13 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         ? t('shell.shift.closed')
         : null;
   const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
-  const banners =
-    // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
+  // ⚠️ 05 v1.0.51 QE-1 (R3-16): on the cashier desk (not the phone) the alerts never float: a strip at the top of the
+  // rail counts the open unseen ones and opens them in a sheet; the "No one can approve" line reads in it too
+  const deskStrip = !phone && path === '/bills' && me !== null && !switching;
+  const stripRows = deskStrip ? snap.rows.filter((r) => r.state === 'open' && !r.seen_by_me && r.kind !== 'no_approver') : [];
+  const banners = deskStrip ? (
+    <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
+  ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
     me !== null && opened === null && !switching ? (
       <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
@@ -1649,7 +1655,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           </div>
         </div>
       )}
-      {noApprover && (
+      {noApprover && !deskStrip && (
         <div className="staff__warn">
           <div className="warnbar" role="status">
             <Ico name="warn" />

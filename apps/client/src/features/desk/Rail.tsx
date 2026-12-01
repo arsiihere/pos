@@ -255,6 +255,9 @@ export function Rail(p: RailProps) {
 
   return (
     <aside className="dk-rail">
+      {/* ⚠️ 05 v1.0.51 QE-1 (R3-16, R3-15): the alert strip's slot — one fixed-height line, always there (the shell fills
+          it, alerts/DeskStrip.tsx), so nothing floats over the desk and the rail never jumps */}
+      <div className="dk-alerts" data-alert-strip="" />
       <div className="dk-rail__top">
         {/* ⚠️ 05 v1.0.48 QB-5 (R2-4): a real text field — a click focuses it and what is typed is its text (never a
             desk hotkey or "Customer gave"); Enter opens the top hit, Esc clears it and gives the keys back */}
