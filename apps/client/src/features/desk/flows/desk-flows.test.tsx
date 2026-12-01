@@ -144,7 +144,8 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     expect(txt('.dk-bh__m')).toContain('Part paid');
     await press('*');
     expect($('.dk-pay .dk-person.is-sel .money')!.textContent).toBe('Rs 1,998');
-    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 4,206');
+    // ⚠️ 05 v1.0.55 QA5-33 (R5-33): one method's figures — both people left at the cash figure (was card + cash)
+    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 4,416');
     expect(txt('.dk-tot__r--big')).toBe('Total by cardRs 5,996');
     for (const k of '73Q06A') await press(k);
     expect(txt('.dk-paid')).toBe('Paid · print receipt · Person 2 Enter');

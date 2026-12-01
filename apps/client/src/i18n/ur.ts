@@ -2462,6 +2462,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.hold.take': 'میں لے لوں گا',
   'billing.desk.hold.confirm_title': 'یہ بل لے لیں؟',
   'billing.desk.hold.confirm': '{name} کے کاؤنٹر پر یہ بل کھلا ہے۔ اگر انہوں نے پیسے یا کارڈ لے لیا ہے تو پہلے ان سے پوچھیں۔',
+  'billing.desk.only_alnum': 'صرف حروف اور ہندسے',
   'billing.desk.hold.taken': '{name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔',
   'billing.desk.paid_elsewhere': '{name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج ابھی منسوخ کریں۔',
   'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',

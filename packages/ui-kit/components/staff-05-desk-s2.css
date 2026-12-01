@@ -4,3 +4,14 @@
 .dk-bill--frozen { opacity: .55; pointer-events: none; user-select: none; }
 .dk-hold { align-items: center; flex-wrap: wrap; gap: 12px; font-size: 16px; font-weight: 700; }
 .dk-hold .tk-btn { margin-inline-start: auto; min-height: 56px; }
+/* 05 v1.0.55 QA5-5 (R5-5): "I'll take it" reads on any banner tone — dark text on a white button with a dark edge
+   (the danger banner's white text no longer leaks into it; contrast ≥ 4.5:1) */
+.dk-root .dk-hold .dk-hold__take, .dk-hold .dk-hold__take { background: #fff; color: #1f2329; border: 2px solid #1f2329; }
+/* 05 v1.0.55 QA5-11 (R5-11): the pay panel's message slot keeps its height whether a banner shows or not (no layout
+   shift under the cashier's finger); a long message is clamped to two lines */
+.dk-msgslot { flex: none; height: 64px; }
+.dk-msgslot > .tk-banner { height: 64px; min-height: 0; overflow: hidden; }
+.dk-msgslot > .tk-banner > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+/* 05 v1.0.55 QA5-11 (R5-11): a desk dialog keeps its top edge when its content grows (a reason picked, a note field
+   shown) — it never re-centres under the finger */
+:where(.dk-root) .tk-dlg, .tk-dlg { top: max(24px, 8vh); transform: translateX(-50%); max-height: calc(100vh - 48px); overflow: auto; }

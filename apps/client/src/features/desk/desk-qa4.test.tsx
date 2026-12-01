@@ -155,7 +155,8 @@ describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay scree
     expect($('.tk-notes')).not.toBeNull();
   });
 
-  it('taken over → frozen live, and it STAYS frozen when the new holder lets go (never back on the cash screen)', async () => {
+  // ⚠️ 05 v1.0.55 QA5-5 (R5-5): the take-over state ends with the hold (was: "STAYS frozen")
+  it('taken over → frozen live; when the new holder lets go the take-over state ends — un-frozen, never back on the cash screen', async () => {
     const fx = await desk();
     await open('T7');
     await press('/');
@@ -166,10 +167,10 @@ describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay scree
     fx.setHold('bill-seat-T7', null);
     act(() => live?.());
     await flush(10);
-    expect($('[data-hold="taken"]')).not.toBeNull();
+    expect($('[data-hold]')).toBeNull();
+    expect($('.dk-bill[data-frozen]')).toBeNull();
     expect($('.tk-notes')).toBeNull();
-    await press('/');
-    expect($('.tk-notes')).toBeNull();
+    expect($('.dk-pay .dk-method')).not.toBeNull();
   });
 
   it('[R4-24] the holder missed its heartbeat: "Counter 2 (Ali) is taking payment · 0:45 · offline"', async () => {

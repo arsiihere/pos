@@ -4906,6 +4906,7 @@ export const en = {
   'billing.desk.hold.take': "I'll take it", // S2 (3): take the bill over
   'billing.desk.hold.confirm_title': 'Take this bill over?', // S2 (4): the take-over confirm's title
   'billing.desk.hold.confirm': "{name}'s counter has this bill open. If they already took money or a card, ask them first.", // S2 (4): the take-over confirm
+  'billing.desk.only_alnum': 'Only letters and digits', // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a code / reference box refused a key
   'billing.desk.hold.taken': "Taken over by {name} at {time}. Don't take money for this bill.", // S2 (4): the old counter, frozen live
   'billing.desk.paid_elsewhere': '{name} paid this at {time}. If you charged a card, cancel that charge now.', // S2 (6): the payment race's paid-elsewhere refusal
   'billing.desk.bill_changed': 'The bill changed: {from} → {to}', // S2 (6): an open pay panel whose bill changed

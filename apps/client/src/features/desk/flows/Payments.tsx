@@ -78,17 +78,24 @@ export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFi
 /** FixCardCode: what was typed (red), the correct code typed big, a manager says yes on their phone */
 export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWithdraw }: { payment: FlowPayment; waitingMin: number | null; busy: boolean; onClose: () => void; onAsk: (code: string) => void; onWithdraw: () => void }) {
   const [code, setCode] = useState('');
+  // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits empties the box and says so — never trimmed silently
+  const [junk, setJunk] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (waitingMin !== null) return;
-      if (e.key === 'Backspace') setCode((c) => c.slice(0, -1));
-      else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
-      else if (e.key === 'Enter' && code.length === 6) onAsk(code);
+      if (e.key === 'Backspace') {
+        if (code.length <= 1) setJunk(false);
+        setCode((c) => c.slice(0, -1));
+      } else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
+      else if (e.key.length === 1) {
+        setCode('');
+        setJunk(true);
+      } else if (e.key === 'Enter' && code.length === 6 && !junk) onAsk(code);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [waitingMin, code, onAsk]);
-  const ready = code.length === 6 && !busy && waitingMin === null;
+  }, [waitingMin, code, junk, onAsk]);
+  const ready = code.length === 6 && !busy && waitingMin === null && !junk;
   return (
     <Dlg
       title={dt('fixref.title')}
@@ -125,6 +132,11 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
           <b dir="ltr">{code}</b>
           <span className="cur" />
         </div>
+        {junk && (
+          <small className="dk-x-hint15" role="alert" data-junk="">
+            {t('billing.desk.only_alnum')}
+          </small>
+        )}
         <small className="muted dk-x-hint15">{dt('card.code_hint')}</small>
       </div>
       {waitingMin === null ? <AskCard icon="phone" title="disc.needs" /> : <Waiting min={waitingMin} onWithdraw={onWithdraw} />}
