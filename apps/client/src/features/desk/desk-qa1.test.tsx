@@ -556,6 +556,8 @@ describe('[05 v1.0.47 QA-29, F23] the cashier’s own waiting requests are liste
     m.click(m.button('Take back', $('[data-mine]')!));
     await flush(10);
     expect(data.openRequests()).toEqual([]);
-    expect($('[data-mine]')).toBeNull();
+    // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the block stays (fixed height), its rows are gone
+    expect($$('[data-mine] .dk-mine__r')).toHaveLength(0);
+    expect($('[data-mine]')!.textContent).toContain('None waiting');
   });
 });

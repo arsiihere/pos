@@ -110,6 +110,15 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to the safe never exceeds the drawer', ()
     expect(expectedOf(c1Shift)).toBe(55_000);
   });
 
+  // ⚠️ 05 v1.0.55 QA5-22 (R5-22; docs/reviews/05-desk-qa5.md): the approver could not see the bag number
+  it('[05 v1.0.55 QA5-22 R5-22] a drop with a bag number: the approver\'s card carries it (`identifier`), with the amount and the drawer', async () => {
+    await start(2_055_000);
+    const r = ok(await post(hub, c1, 'record-petty-cash', 'RecordPettyCash', { kind: 'drop', amount_minor: 2_000_000, bag_no: ' B-12 ' }));
+    const alert_id = (r.result!['pending'] as { alert_id: string }).alert_id;
+    const raised = db().prepare('SELECT details_json FROM alerts WHERE alert_id = ?').get(alert_id) as { details_json: string };
+    expect(JSON.parse(raised.details_json)).toEqual({ amount: 2_000_000, reason: 'drop', expected_minor: 2_055_000, identifier: 'B-12' });
+  });
+
   it('[QA4-2] the approval re-checks the drawer at that moment: two Rs 15,000 drops asked against Rs 20,550 → the first approved, the second refused DROP_OVER_DRAWER (drawer Rs 5,550)', async () => {
     await start(2_055_000);
     const a = (ok(await drop(c1, 1_500_000)).result!['pending'] as { alert_id: string }).alert_id;

@@ -15,3 +15,7 @@
 /* 05 v1.0.55 QA5-11 (R5-11): a desk dialog keeps its top edge when its content grows (a reason picked, a note field
    shown) — it never re-centres under the finger */
 :where(.dk-root) .tk-dlg, .tk-dlg { top: max(24px, 8vh); transform: translateX(-50%); max-height: calc(100vh - 48px); overflow: auto; }
+/* 05 v1.0.55 QA5-11 (rail jump): "Your requests waiting" keeps one fixed height whether 0, 1 or 5 wait (its rows scroll
+   inside) — the rail's rows above and the takings below never move when a request comes or goes */
+.dk-mine.dk-mine--slot { height: 132px; max-height: 132px; overflow-y: auto; }
+.dk-mine__none { font-size: 14px; color: var(--ink-muted); padding: 6px 10px; }

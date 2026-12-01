@@ -2304,6 +2304,7 @@ export const en = {
   'send.new_parking': 'New parking',
   'send.queued_sent': 'Takeaway sent',
   'tv.orders': 'Orders',
+  'tv.food_late': 'Food is late', // ⚠️ 05 v1.0.55 QA5-23 (R5-23): a past ready time is never shown
   'tv.food_at': 'Food at {time}',
   'tv.to_weigh': '+ {n} to weigh',
   // 02b Q-6: no Refresh line; "Updated {time}" only while offline
@@ -4758,6 +4759,7 @@ export const en = {
   'billing.desk.paid_my_shift': 'Paid · my shift',
   'billing.desk.my_requests': 'Your requests waiting',
   'billing.desk.my_request_wait': 'waiting {n} min',
+  'billing.desk.my_requests_none': 'None waiting', // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the fixed requests block, empty
   'billing.desk.take_back': 'Take back',
   'billing.desk.r_miscounted': 'I may have miscounted',
   // ---- end 05 v1.0.47 desk ----

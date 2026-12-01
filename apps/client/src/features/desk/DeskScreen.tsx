@@ -167,6 +167,11 @@ const errText = (e: HubError): ReactNode => {
   return `${dt('pay.err.title')} · ${dt('pay.err.retry')}`;
 };
 
+/** ⚠️ 05 v1.0.55 QA5-23 (R5-23): a paid bill's lines carry no `held` tag (a stale "Held" on the T14 done screen) */
+export function withoutHeld(b: DeskBill, paid: boolean): DeskBill {
+  return paid && b.lines.some((l) => l.tags.includes('held')) ? { ...b, lines: b.lines.map((l) => (l.tags.includes('held') ? { ...l, tags: l.tags.filter((x) => x !== 'held') } : l)) } : b;
+}
+
 /** QA5-35: this desk's drop requests by alert id (kept while the page lives: a desk re-mount keeps the names) */
 const DROP_LABELS = new Map<string, string>();
 
@@ -1881,7 +1886,8 @@ export function DeskScreen(p: DeskScreenProps) {
     ) : (
       <BillCol
         frozen={frozen}
-        bill={split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill}
+        // ⚠️ 05 v1.0.55 QA5-23 (R5-23): no "Held" tag once the bill is paid (the done screen shows the bill as it was)
+        bill={withoutHeld(split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill, done !== null || paidRow !== null || bill.state === 'closed')}
         {...(p.flows ? { discountLabel: (c: string) => reasonLabel(c, p.flows!.discountReasons()) } : {})}
         method={method ?? done?.method ?? (paidRow !== null ? paidMethod : null)}
         methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
@@ -2063,13 +2069,16 @@ export function DeskScreen(p: DeskScreenProps) {
             onTool={tool}
             waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
             showAllRush={showAllRush}
-            {...(mine.length > 0 && seg === 'pay'
+            // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the block of my waiting requests is ALWAYS there with a fixed height (its
+            // rows scroll inside), so the rail's rows never move when a request comes or goes
+            {...(p.flows !== undefined
               ? {
                   mine: (
-                    <div className="dk-mine" data-mine>
+                    <div className="dk-mine dk-mine--slot" data-mine>
                       <Sec icon="shield" count={mine.length} tone="info">
                         {t('billing.desk.my_requests')}
                       </Sec>
+                      {mine.length === 0 && <div className="dk-mine__none">{t('billing.desk.my_requests_none')}</div>}
                       {mine.map((x) => (
                         <div key={x.alert_id} className="dk-mine__r">
                           <span className="grow">

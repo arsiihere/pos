@@ -85,6 +85,7 @@ import { DeviceHealth } from '../native/DeviceHealth';
 import { DeskRoute, useDeskCount } from '../desk/DeskRoute';
 import { dt } from '../desk/i18n';
 import type { BillingTransport } from '../billing/api';
+import './qa5-sizes';
 
 // 01d task 41: the hub-served staff entry /staff/ (spec §8.1; hand-off PROMPT "Staff entry shell"). Maroon 80 px
 // top bar: brand block (mark, branch, device; the third line is the B05 slot, task 42), the segmented nav
@@ -227,6 +228,9 @@ export interface StaffAppProps {
   /** 05b M-13 (tests): default `location.reload` */
   reload?: () => void;
 }
+
+/** ⚠️ 05 v1.0.55 QA5-13 (R5-13): the phone screens no floating alert card ever covers */
+export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/approve', '/to-verify', '/inbox', '/day-close', '/trail', '/days', '/reports', '/manager', '/shift', '/bills', '/bill', '/audit', '/devices', '/test-alert']);
 
 export function StaffApp(props: StaffAppProps | { device?: undefined; utcOffsetMs?: number }) {
   const route = useHashRoute();
@@ -1524,7 +1528,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
     // ⚠️ 05 v1.0.52 QA4-19 (R4-19): on a phone no card floats over its LISTS (requests / FYI, approve, to verify, inbox):
     // those screens list every alert themselves (it still sounds); a waiter's call cards elsewhere stay (01d)
-    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && ['/requests', '/approve', '/to-verify', '/inbox'].includes(path)) ? (
+    // ⚠️ 05 v1.0.55 QA5-13 (R5-13, R4-19): no floating card over ANY phone screen of the manager's / money side — day
+    // close, the trail, Today so far, the lists, My shift, the bills — those screens list or count every alert
+    // themselves (it still sounds, the badge counts it); a waiter's call cards on the table / order screens stay (01d)
+    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path)) ? (
       <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
