@@ -73,6 +73,8 @@ export * from './events/order/ItemRemoved.v1.js';
 export * from './events/order/ItemVoided.v1.js';
 export * from './events/order/ItemMovedToStock.v1.js';
 export * from './events/order/OrderBoosted.v1.js';
+export * from './events/order/OrderHeld.v1.js'; // ⚠️ 02b v1.0.38 S6b
+export * from './events/order/HeldOrderSent.v1.js'; // ⚠️ 02b v1.0.38 S6b
 export * from './events/order/PassBagReadyChanged.v1.js';
 export * from './events/order/PassPointLinesMoved.v1.js';
 export * from './events/order/ItemsReleased.v1.js';

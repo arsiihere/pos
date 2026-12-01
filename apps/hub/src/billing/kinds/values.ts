@@ -189,6 +189,10 @@ export type FiscalOutboxStuckValues = z.infer<typeof FiscalOutboxStuckValues>;
 export const BillRequestDetails = AlertDetailsBase.pick({ amount: true, reason: true, identifier: true });
 export type BillRequestDetails = z.infer<typeof BillRequestDetails>;
 
+/** ⚠️ 05 v1.0.52 QA4-2 (R4-8): the `petty_cash` card; a drop adds `expected_minor` (the drawer's expected cash then). */
+export const PettyCashDetails = AlertDetailsBase.pick({ amount: true, reason: true, identifier: true, expected_minor: true });
+export type PettyCashDetails = z.infer<typeof PettyCashDetails>;
+
 /**
  * ⚠️ 05 v1.0.41 DB-7 (owner R5; 01d v1.3.13 DN-4): the `discount` card adds `total` (the bill total before the discount
  * at the current class, minor) and `percent_bp` (round_half_up(discount × 10 000 / total); the asked percent for a
@@ -221,7 +225,7 @@ export interface BillRequestKindTypes {
   reopen_bill: { values: ReopenBillValues; details: BillRequestDetails };
   remove_comp: { values: RemoveCompValues; details: BillRequestDetails };
   close_without_buyer_id: { values: CloseWithoutBuyerIdValues; details: BillRequestDetails };
-  petty_cash: { values: PettyCashValues; details: BillRequestDetails };
+  petty_cash: { values: PettyCashValues; details: PettyCashDetails };
   shift_variance: { values: ShiftVarianceValues; details: ShiftVarianceDetails };
   petty_settle: { values: PettySettleValues; details: BillRequestDetails };
   remove_payment: { values: RemovePaymentValues; details: BillRequestDetails };

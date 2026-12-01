@@ -73,6 +73,9 @@ export const PayloadObject = z
     adds_to_order_id: z.string().min(1).optional(),
     // ⚠️ 02b v1.0.25 §3.2 step 2b (R4, G-2; m-14): takeaway only (checkOrderFields); absent or null = no pickup
     pickup_at_ms: z.number().int().nullable().optional(),
+    // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): Hold on a round for an EXISTING open dine-in / parking bill — the
+    // round goes on that bill held (OrderHeld): counted, never sent to the kitchen until Send (SendHeldOrder) or Paid
+    hold: z.literal(true).optional(),
     lines: z.array(Line).min(1).max(40),
   })
   .strict();
@@ -84,6 +87,8 @@ function checkShape(p: Payload, rc: z.RefinementCtx): void {
   if (p.order_type !== 'takeaway' && p.adds_to_order_id !== undefined) {
     rc.addIssue({ code: 'custom', path: ['adds_to_order_id'], message: 'only on takeaway' });
   }
+  // ⚠️ 02b v1.0.38 S6b: a takeaway (no bill yet) stays a device draft — a held round is dine-in or parking only
+  if (p.hold === true && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['hold'], message: 'dine-in or parking only' });
   // §3.2 step 3 (O3, C6): an id repeated inside the payload → 400 at its path, before any read (step order).
   const seen = new Set<string>([p.order_id]);
   for (const { id, path } of payloadIds(p.lines)) {
@@ -219,6 +224,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   const kitchenAdded = itemAdded.filter((a) => !zone.served.has(a.order_item_id));
   const zoneAdded = itemAdded.filter((a) => zone.served.has(a.order_item_id));
 
+  // ⚠️ 02b v1.0.38 S6b: a held round joins an OPEN bill only — never a paid / closed one, never a second bill (1)
+  if (payload.hold === true) requireOpenBillForHold(db, payload.order_type === 'dine_in' ? payload.seating_id! : null, payload.order_type === 'parking' ? `${proposed.order.table_key}:${business_date}` : null);
+
   // Step 8: engine checks, in memory.
   checkOrderable(state, proposed);
   const reserved = reserveStock(state, proposed, dayStart, config.stock_items, configStockUnits);
@@ -271,6 +279,8 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   const events: EventDraft[] = [
     ...lockDrafts,
     onOrder('OrderPlaced', placed),
+    // ⚠️ 02b v1.0.38 S6b / 03a v1.2.14: OrderHeld before its ItemAdded, so the engine never plans the round
+    ...(payload.hold === true ? [onOrder('OrderHeld', { order_id: payload.order_id })] : []),
     ...kitchenAdded.map((a) => onOrder('ItemAdded', a)),
     ...zoneAdded.map((a) => onOrder('ItemAdded', a)),
     ...reserved.drafts.map((d) => ({ ...d, payload: d.payload as Record<string, unknown>, ...envelope })),
@@ -524,4 +534,22 @@ export function registerSubmitOrder(app: FastifyInstance): void {
       handle: (ctx, payload) => handle(ctx, payload, app.log),
     }),
   );
+}
+
+/**
+ * ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a held round needs the table's / car's OPEN bill — a live order of the
+ * seating (dine-in) or of the parking key not yet billed. None, and the target has billed orders → 409 BILL_NOT_OPEN
+ * `{ bill_id: null, state: 'closed' }` (the bill was paid: never a round on a paid bill, never a second open bill); none
+ * at all → `{ state: 'none' }` (no bill yet: the round stays a device draft). 1 statement.
+ */
+function requireOpenBillForHold(db: Database.Database, seating_id: string | null, bill_key: string | null): void {
+  const r = db
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN o.billed_at IS NULL THEN 1 ELSE 0 END), 0) AS open_n, COUNT(*) AS all_n FROM orders o
+       WHERE o.cancelled_at IS NULL AND ((@seating_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = @seating_id))
+          OR (@bill_key IS NOT NULL AND o.bill_key = @bill_key))`,
+    )
+    .get({ seating_id, bill_key }) as { open_n: number; all_n: number };
+  if (r.open_n > 0) return;
+  throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: r.all_n > 0 ? 'closed' : 'none' });
 }

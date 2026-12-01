@@ -197,6 +197,8 @@ export const ErrorCatalogue = {
   CARD_ON_MACHINE: { status: 409 },
   // 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a pay command from a device that is not the bill's live holder
   BILL_HELD_ELSEWHERE: { status: 409 },
+  // 05 v1.0.52 QA4-2 (R4-2): cash to the safe above the drawer's expected cash (record and approval)
+  DROP_OVER_DRAWER: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

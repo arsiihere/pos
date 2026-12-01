@@ -295,6 +295,8 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           controls={controls(o)}
           below={below}
           forceOpen={forced === o.order_id}
+          // ⚠️ 02b v1.0.38 S6b: Send on a held round (queued like any command; the frame re-reads the rounds)
+          onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t('held.send')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
         />
       ))}
       <CompItPrompt seating_id={seating_id} orders={lineOrders} source={COMP_IT_SOURCE} onChanged={reread} />

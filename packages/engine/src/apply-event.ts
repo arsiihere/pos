@@ -170,6 +170,19 @@ function clearNightSettings(state: EngineState, event: PosEvent, o: SequenceOpti
   return replanCapacity(state, { ...state, stations }, ids, event.recorded_at, event.event_id, o);
 }
 
+// ⚠️ 03a v1.2.14 §3.3 S6b (02b v1.0.38): OrderHeld marks the order held (appended right after its OrderPlaced, so its
+// ItemAdded never plan it: planNewLines skips a held order); HeldOrderSent clears it and plans its lines now, as the
+// ItemAdded that brought awaiting to 0 would have. An absent order is a no-op (§3.3).
+function foldOrderHeld(state: EngineState, event: PosEvent, o: FoldOptions, held: boolean): EngineState {
+  const p = event.payload as { order_id: string };
+  checkStream(event, p.order_id, '');
+  const order = state.orders[p.order_id];
+  if (order === undefined || (order.held === true) === held) return state;
+  let next = setOrder(state, { ...order, held }, o);
+  if (!held && order.awaiting === 0) next = planNewLines(next, p.order_id, event.recorded_at, event.event_id, o);
+  return touchOrder(next, p.order_id, event.recorded_at, o.scope);
+}
+
 // §3.9 OrderBoosted (D4; boostOrder, plan.ts). An absent order is a no-op (§3.3); its clock refreshes (§3.3).
 function foldOrderBoosted(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
   const p = event.payload as { order_id: string };
@@ -1488,6 +1501,7 @@ const REPLANS: ReadonlySet<ReplayEventType> = new Set<ReplayEventType>([
   'ItemRemoved',
   'ItemVoided',
   'OrderBoosted',
+  'HeldOrderSent', // ⚠️ 03a v1.2.14 S6b: the held lines are planned
   'ItemsReleased',
   'StationCapacitySet',
   'LinePrioritized', // §3.5.7 PR-4: it moves other orders' hidden lines (test 106)
@@ -1570,6 +1584,10 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       return foldItemMovedToStock(state, event, o);
     case 'OrderBoosted':
       return foldOrderBoosted(state, event, o);
+    case 'OrderHeld':
+      return foldOrderHeld(state, event, o, true);
+    case 'HeldOrderSent':
+      return foldOrderHeld(state, event, o, false);
     case 'ItemsReleased':
       return foldItemsReleased(state, event, o);
     // §3.8 slip state (neither refreshes the §3.3 clock).

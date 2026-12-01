@@ -126,6 +126,7 @@ type OrderRow = LineRow & {
   follow_up: number;
   cancelled_at: number | null;
   billed_at: number | null;
+  held: number;
   day_closed_at: number | null;
   sent_after_reconnect: number;
   has_phone: number;
@@ -139,7 +140,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
   const rows = db
     .prepare(
       `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
-              o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.day_closed_at,
+              o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at,
               o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone,
               ${LINE_COLUMNS}
          FROM seating_orders so
@@ -169,6 +170,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
         cancelled_at: r.cancelled_at,
         billed: r.billed_at !== null,
         billed_at: r.billed_at,
+        held: r.held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b
         day_closed_at: r.day_closed_at,
         sent_after_reconnect: r.sent_after_reconnect === 1,
         has_phone: r.has_phone === 1,

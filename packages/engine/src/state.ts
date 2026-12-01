@@ -122,6 +122,9 @@ export interface EngineOrder {
   last_line_fold_at: number; // recorded_at of the latest fold that names the order or one of its lines
   next_group_index: number; // group ids are order_id + ':' + index
   groups: Record<string, EngineOrderGroup>;
+  /** ⚠️ 03a v1.2.14 §3.3 S6b (02b v1.0.38): a held round — its lines stay unplanned and unfired (fire_ms null) until
+   *  HeldOrderSent; 05 S6's Paid fires them. Absent = not held (older snapshots unchanged). */
+  held?: boolean;
 }
 
 // 03a §3.3.

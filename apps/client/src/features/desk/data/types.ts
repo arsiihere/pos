@@ -133,6 +133,8 @@ export interface DeskData {
   startPaying(p: { bill_ref: BillRef }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel */
   stopPaying(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
+  /** ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round of the bill */
+  sendHeldOrder?(p: { order_id: string }): Promise<HubResult<{ order_id: string; sent: boolean }>>;
   /** ⚠️ 05 v1.0.50 S2: "I'll take it" — the hold moves to this counter */
   takeOverBill(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */

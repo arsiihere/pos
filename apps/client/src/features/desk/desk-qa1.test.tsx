@@ -73,7 +73,8 @@ describe('[05 v1.0.50 S1] Card → code → Paid; several card methods, each wit
     await open('T7');
     await press('*');
     expect($$('[data-card-methods] button').map((b) => b.textContent)).toEqual(['Card', 'Card · Meezan']);
-    expect($('[data-card-methods] button.is-sel')!.textContent).toBe('Card');
+    // ⚠️ 05 v1.0.52 QA4-14 (R4-14): none pre-selected with several card methods — the cashier picks the bank
+    expect($('[data-card-methods] button.is-sel')).toBeNull();
     m.click($$('[data-card-methods] button')[1]);
     await flush(4);
     expect($('[data-card-methods] button.is-sel')!.textContent).toBe('Card · Meezan');

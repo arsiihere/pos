@@ -161,7 +161,7 @@ export interface MapStore {
 // ------------------------------------------------------------------------------------- command queue (25b)
 
 /** 02b §3.12: the only queueable commands (00 v1.8 H-1); anything else answers `needs_hub` offline. */
-export type QueueableCommand = 'RequestBill' | 'CleanTable' | 'SubmitOrder' | 'MarkServed';
+export type QueueableCommand = 'RequestBill' | 'CleanTable' | 'SubmitOrder' | 'MarkServed' | 'SendHeldOrder'; // ⚠️ 02b v1.0.38 S6b: + SendHeldOrder
 
 export interface EnqueueMeta {
   table_id?: string;

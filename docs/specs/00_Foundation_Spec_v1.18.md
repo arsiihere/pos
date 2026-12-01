@@ -1669,6 +1669,8 @@ Paginated lists add `"meta": { "next_cursor": "<opaque>" | null }` (§6.3).
 > ⚠️ Changed by 05 v1.0.48 (lead 2026-11-30 DESK QA round 2, R2-Q1 / QB-1): appended from 05 §9 (append only, no bump, R34; code, status, `details` and when returned are 05 v1.0.48's rows) — 409 `CARD_ON_MACHINE` (`{ device_name, since }`: AddPayment, or CloseSplit, on a bill whose `card_on_machine` is held by another device; the holding device and its card payment pass, R2-Q1).
 > ⚠️ Changed by 05 v1.0.50 (owner 2026-11-30 DESK simplify + QA round 3, S1 / S2): appended from 05 §9 (append only, no bump, R34) — 409 `BILL_HELD_ELSEWHERE` (`{ device_name, staff_name, since }`: AddPayment, CloseSplit, SetSplits, ApplyDiscount or RemovePayment from a device that is not the live holder of the bill's payment hold). `CARD_ON_MACHINE` is retired (05 S1: card machines removed; never returned).
 
+> ⚠️ Changed by 05 v1.0.52 (lead 2026-12-01 DESK QA round 4, QA4-2): appended from 05 §9 (append only, no bump, R34) — 409 `DROP_OVER_DRAWER` (`{ expected_cash_minor, amount_minor }`: RecordPettyCash `kind: 'drop'` or its approval above the drawer's expected cash).
+
 ### 6.3 Hub HTTP conventions
 
 **Base:** `http://<hub-ip>:3000`, LAN only, with no version prefix. KDS and kiosk clients are served by the hub from the same build, so they cannot drift from it. The Android app's **native** part is the only client that can be older than the hub (⚠️ Changed by 05b v1.0 (F-1): was "The Capacitor app … its assets are bundled on the device"; the app's page is the hub-served `/staff/`, as new as the hub). Its native HTTP calls therefore send `X-Client-Version: <semver>`, and the hub answers `426 CLIENT_UPGRADE_REQUIRED` below its configured `min_client_version`.

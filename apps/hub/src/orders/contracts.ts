@@ -92,6 +92,8 @@ export interface OrderView {
   cancelled_at: number | null;
   billed: boolean;
   billed_at: number | null;
+  /** ⚠️ 02b v1.0.38 S6b: a held round (on the bill, not sent to the kitchen); never on a billed order */
+  held: boolean;
   day_closed_at: number | null;
   sent_after_reconnect: boolean;
   has_phone: boolean;

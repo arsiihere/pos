@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { dt, DtText, type DeskKey } from '../i18n';
+import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Ico, Rs, Tm } from '../parts';
 import type { AdvancesToday } from '../data/types';
 import type { DrawerReason, PettyPayload } from '../data/flows-types';
@@ -59,6 +59,8 @@ export interface PettyProps {
   /** "Since 12:45 PM · Counter 1 drawer · started with Rs 5,000" */
   sub: ReactNode;
   limit: number;
+  /** ⚠️ 05 v1.0.52 QA4-21 (R4-21): the shift's cash out already recorded without a manager (the hub's sum) */
+  used?: number;
   categories: Array<{ category_id: string; name: string }>;
   people: Array<{ staff_id: string; name: string }> | null;
   meId: string | null;
@@ -156,7 +158,9 @@ export function PettySheet(p: PettyProps) {
       </>
     );
   } else {
-    const over = amount !== null && amount > p.limit;
+    // ⚠️ 05 v1.0.52 QA4-21 (R4-21, QD-2): the limit is per shift — the second Rs 5,000 asks a manager, and says so
+    const used = tab === 'out' ? (p.used ?? 0) : 0;
+    const over = amount !== null && used + amount > p.limit;
     const ready = !waiting && !p.busy && cat !== null && amount !== null && amount > 0;
     body = (
       <>
@@ -174,7 +178,7 @@ export function PettySheet(p: PettyProps) {
         ) : (
           <div className="dk-why dk-u2-ok">
             <Ico n="checkc" />
-            <DtText k="petty.limit_ok" v={{ n: <Rs m={p.limit} /> }} />
+            {used > 0 ? <TText k="billing.desk.petty_used" v={{ n: <Rs m={p.limit} />, u: <Rs m={used} /> }} /> : <DtText k="petty.limit_ok" v={{ n: <Rs m={p.limit} /> }} />}
           </div>
         )}
         <Err err={p.err} />
@@ -189,8 +193,11 @@ export function PettySheet(p: PettyProps) {
           {dt('common.cancel')}
         </button>
         <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={() => ready && p.onRecord({ kind: tab, amount_minor: amount!, category_id: cat!, ...(tab === 'out' && to.trim() ? { paid_to: to.trim() } : {}) })}>
-          <Ico n="drawer" />
-          {tab === 'out' ? (
+          <Ico n={over ? 'shield' : 'drawer'} />
+          {tab === 'out' && over ? (
+            // ⚠️ 05 v1.0.52 QA4-21 (R4-21): above the limit it asks a manager — never "Take out · open drawer"
+            <TText k="billing.desk.petty_ask" v={{ n: <Rs m={amount ?? 0} /> }} />
+          ) : tab === 'out' ? (
             <DtText k="petty.save" v={{ n: <Rs m={amount ?? 0} /> }} />
           ) : (
             // urdu-todo: no hand-off key for "Put in {n}"; the tab's own label and the amount
