@@ -74,7 +74,8 @@ export interface BillsTodayRow {
   total_minor: number;
   paid_minor: number;
   methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
-  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number }>;
+  /** ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): each invoice as paid (absent fields from an older hub) */
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean }>;
   taken_by_name: string | null;
   reopen_count: number;
   reprint_count: number;
