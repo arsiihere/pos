@@ -306,8 +306,7 @@ interface PaidRowRead {
   invoices: Array<{ invoice_ref: string; total_minor: number; paid_at: number; paid_by_name: string | null; mine: boolean; payers?: Array<{ name: string; amount_minor: number; mine: boolean }> }>;
 }
 
-test('[05 v1.0.57 golden day 2 · R6-3] a split paid by two cashiers, a part payment finished by the other cashier, a mixed bill: the Paid list is built from INVOICES (each its payers, amounts, paid time); "Paid · my shift" holds my invoices and my money only', async ({ request }) => {
-  test.fail(true, 'R6-3: an invoice credited to its closer only (Token 9: Ali\'s Rs 500 lost); no payers');
+test('[05 v1.0.57 golden day 2 · R6-3] a split paid by two cashiers, a part payment finished by the other cashier, a mixed bill: the Paid list is built from INVOICES (each its payers, amounts, paid time); "Paid · my shift" holds my invoices and my money only', async ({ request, browser }) => {
   // T11: split by items; split 1 (Seekh + Naan) Sana in cash at 1:47; split 2 (Daal + Raita) Ali by card at 1:49
   const t11 = await dineIn(request, 'T11', ['T11'], [['Seekh Kabab ×6', 1], ['Naan', 4], ['Daal Chana', 1], ['Raita', 1]], 500);
   const v11 = await billOf(request, t11);
@@ -355,6 +354,21 @@ test('[05 v1.0.57 golden day 2 · R6-3] a split paid by two cashiers, a part pay
       .filter((x) => x.by === who)
       .map((x) => [x.bill === 'T11' ? (x.by === 'sana' ? inv1.invoice_ref : inv2.invoice_ref) : inv9.invoice_ref, x.minor]);
     expect.soft(got.sort(), `Paid · my shift (${who})`).toEqual(want.sort());
+  }
+  // the screen: Sana's "Paid · my shift" on Counter 1 — one row per invoice, its payers, her money
+  const c1 = await deviceScreen(browser, g.counter1);
+  try {
+    await signInScreen(c1.page, sana);
+    await toDesk(c1.page);
+    await c1.page.getByRole('button', { name: /^Paid · my shift/ }).click();
+    const row = (ref: string) => c1.page.locator('[data-paid-row]', { hasText: ref });
+    await expect.soft(row(inv1.invoice_ref)).toContainText('Sana');
+    await expect.soft(row(inv1.invoice_ref)).toContainText(rs(s1));
+    await expect.soft(row(inv2.invoice_ref), 'Ali\'s invoice is not in Sana\'s shift').toHaveCount(0);
+    await expect.soft(row(inv9.invoice_ref)).toContainText(`Ali ${rs(500 * RS)} · Sana ${rs(rest9)}`);
+    await expect.soft(row(inv9.invoice_ref).locator('.dk-row__r .money').first()).toHaveText(rs(rest9));
+  } finally {
+    await c1.context.close();
   }
 });
 

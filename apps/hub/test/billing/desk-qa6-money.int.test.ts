@@ -140,3 +140,31 @@ describe('[05 v1.0.57 P1 R6-1 BLOCKER] a bill keeps the service charge and the t
     expect(closed.events.find((e) => e.event_type === 'InvoiceIssued')?.payload).toMatchObject({ total_minor: due });
   });
 });
+
+describe('[05 v1.0.57 P2 R6-3] the Paid list is built from invoices: each its payers, their own amounts, its paid time', () => {
+  it('QA QAS000026: the manager takes Rs 500 of a takeaway, the cashier the rest and closes → the invoice\'s payers are both, each at their own amount; paid_at = the invoice\'s time; "mine" per payer', async () => {
+    await start();
+    const counter2 = drawerDevice(hub, 'Counter 2');
+    const manager = signInOn(hub, STAFF.manager, counter2);
+    ok(await post(hub, manager, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+    const order_id = takeaway('TOK9');
+    const due = cashDue(await view(order_id));
+    ok(await post(hub, manager, 'add-payment', 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 10_000, expected_due_minor: due, tendered_minor: 10_000 }));
+    const bill_id = (await view(order_id)).bill_id!;
+    ok(await post(hub, manager, 'stop-paying', 'StopPaying', { bill_id }));
+    hub.clock.advance(60_000);
+    const rest = due - 10_000;
+    ok(await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: rest, expected_due_minor: rest, tendered_minor: rest }));
+    hub.clock.advance(60_000);
+    const closed = ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: { order_id }, split_no: 1, expected_total_minor: due }));
+    const issued = closed.events.find((e) => e.event_type === 'InvoiceIssued')!;
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/bills-today?state=paid&shift=mine', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    const inv = (res.json() as { data: { bills: Array<{ invoices: Array<{ paid_at: number; paid_by_name: string; payers: Array<{ staff_id: string; amount_minor: number; mine: boolean }> }> }> } }).data.bills[0]!.invoices[0]!;
+    expect(inv.payers).toEqual([
+      { staff_id: STAFF.manager, name: 'Manager', amount_minor: 10_000, mine: false },
+      { staff_id: STAFF.cashier, name: 'Cashier', amount_minor: rest, mine: true },
+    ]);
+    expect(inv.paid_by_name).toBe('Manager · Cashier');
+    expect(inv.paid_at).toBe(hub.deps.db.prepare("SELECT issued_at FROM invoices WHERE invoice_id = ?").pluck().get((issued.payload as { invoice_id: string }).invoice_id));
+  });
+});
