@@ -29,4 +29,5 @@ jobs:
       - run: pnpm --filter @pos/client build
       - name: T1 #7 --repeat-each 5 on kiosk and tablet-landscape
         working-directory: apps/client
-        run: pnpm exec playwright test t1-takeaway --grep "T1 #7" --repeat-each 5 --project kiosk --project tablet-landscape --trace off --reporter=list
+        run: |
+          pnpm exec playwright test t1-takeaway --grep "T1 #7" --repeat-each 5 --project kiosk --project tablet-landscape --trace off --reporter=list
