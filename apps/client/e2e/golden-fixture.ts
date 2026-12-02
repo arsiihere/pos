@@ -1,0 +1,289 @@
+import { createServer } from 'node:net';
+import { BUSINESS_DAY_END_LOCAL_MS_DEFAULT, businessDayLatestMs, renderText, type Doc } from '@pos/domain';
+import { rateBpRates, type BranchConfig, type ConfigItem, type DirectoryInput, type EventDraft, type SnapshotBilling } from '@pos/events';
+import { aBranchConfig } from '@pos/events/testing';
+import { hubBilling } from '../../hub/src/billing/defaults';
+import { noneAdapter } from '../../hub/src/billing/fiscal/none';
+import { registerFiscalAdapter } from '../../hub/src/billing/fiscal/port';
+import { hubTime } from '../../hub/src/lib/hub-time';
+import { cryptoSecrets } from '../../hub/src/lib/secrets';
+import { branchConfig, runBranchConfigHooks, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
+import { billingDirectory } from '../../hub/test/billing/fixtures';
+import { pinHash } from '../../hub/test/helpers/fixtures';
+import { createTestHub, pairDevice, seedDirectory, type DeviceProfileInput, type TestHub } from '../../hub/test/helpers/test-hub';
+import { openDay } from '../../hub/test/orders/fixtures';
+import { toStage } from '../../hub/test/voids/fixtures';
+import { E2E_QR } from './t1-fixture';
+
+// ⚠️ 05 v1.0.57 (QA6 lead triage, process (1)): THE GOLDEN DAY's hub — the qa-local RUSH seed (lane-05/qa-local-setup
+// qa-local/src/menu.ts + setup.ts `putBilling`), not the fixture menus: the desi menu at QA's Rs prices, the three halls,
+// Cash 16 % / Card · HBL, Card · Meezan, Easypaisa, JazzCash, Bank / Raast 5 %, Rs 1 nearest rounding on cash, the
+// service charge ON at 5 % (taxed as food), petty cash and advance limits Rs 5,000, drawer limit Rs 100,000, invoice
+// prefix QA. People as QA's: Arsalan (owner), Imran (manager), Sana and Ali (cashiers), Owais (order taker). Devices:
+// Counter 1 and Counter 2 (cashier kiosks), Owais's tablet, Imran's phone and the Karahi kitchen screen. The hub runs in
+// the spec's own worker (its own SQLite under TMPDIR, its fixed clock), so the day can close without touching the shared
+// e2e hub.
+
+export const PEOPLE = {
+  arsalan: { staff_id: 'S_ARSALAN', name: 'Arsalan', pin: '1111', role: 'R_OWNER' },
+  imran: { staff_id: 'S_IMRAN', name: 'Imran', pin: '2222', role: 'R_MGR' },
+  sana: { staff_id: 'S_SANA', name: 'Sana', pin: '4444', role: 'R_CASH' },
+  ali: { staff_id: 'S_ALI', name: 'Ali', pin: '5555', role: 'R_CASH' },
+  owais: { staff_id: 'S_OWAIS', name: 'Owais', pin: '6666', role: 'R_WAIT' },
+} as const;
+export type Who = keyof typeof PEOPLE;
+
+/** QA's menu (Rs), stations as the kitchen's: Counter items are ready at once */
+const ITEMS: Array<[string, string, number, 'kitchen' | 'counter']> = [
+  ['Paye', 'Breakfast', 650, 'kitchen'],
+  ['Beef Nihari', 'Breakfast', 750, 'kitchen'],
+  ['Halwa Puri', 'Breakfast', 450, 'kitchen'],
+  ['Chicken Karahi — Half', 'Karahi', 1450, 'kitchen'],
+  ['Chicken Karahi — Full', 'Karahi', 2700, 'kitchen'],
+  ['Mutton Karahi — Half', 'Karahi', 2400, 'kitchen'],
+  ['Mutton Karahi — Full', 'Karahi', 4600, 'kitchen'],
+  ['White Karahi', 'Karahi', 1650, 'kitchen'],
+  ['Seekh Kabab ×6', 'BBQ', 1100, 'kitchen'],
+  ['Chicken Tikka', 'BBQ', 650, 'kitchen'],
+  ['Malai Boti', 'BBQ', 950, 'kitchen'],
+  ['Reshmi Kabab ×6', 'BBQ', 1200, 'kitchen'],
+  ['Chicken Boti', 'BBQ', 900, 'kitchen'],
+  ['Daal Mash', 'Handi & Daal', 450, 'kitchen'],
+  ['Daal Chana', 'Handi & Daal', 400, 'kitchen'],
+  ['Chicken Handi', 'Handi & Daal', 1350, 'kitchen'],
+  ['Mix Sabzi', 'Handi & Daal', 450, 'kitchen'],
+  ['Naan', 'Tandoor', 40, 'kitchen'],
+  ['Roghni Naan', 'Tandoor', 80, 'kitchen'],
+  ['Garlic Naan', 'Tandoor', 120, 'kitchen'],
+  ['Kulcha', 'Tandoor', 60, 'kitchen'],
+  ['Raita', 'Sides', 120, 'counter'],
+  ['Salad', 'Sides', 150, 'counter'],
+  ['Lassi — Sweet', 'Drinks', 250, 'counter'],
+  ['Lassi — Salted', 'Drinks', 250, 'counter'],
+  ['Soft drink', 'Drinks', 150, 'counter'],
+  ['Mineral water', 'Drinks', 120, 'counter'],
+  ['Chai', 'Drinks', 110, 'counter'],
+  ['Kashmiri Chai', 'Drinks', 180, 'counter'],
+  ['Kheer', 'Desserts', 250, 'counter'],
+  ['Gulab Jamun ×2', 'Desserts', 200, 'counter'],
+];
+const CATEGORIES = ['Breakfast', 'Karahi', 'BBQ', 'Handi & Daal', 'Tandoor', 'Sides', 'Drinks', 'Desserts'];
+const FLOORS: Array<[string, Array<[string, number]>]> = [
+  ['Main Hall', [['T1', 4], ['T2', 4], ['T3', 4], ['T4', 4], ['T5', 4], ['T6', 6], ['T7', 6]]],
+  ['Upper Hall', [['T8', 4], ['T9', 4], ['T10', 4], ['T11', 4], ['T12', 6], ['T13', 6], ['T14', 8]]],
+  ['Family Hall', [['Family 1', 10], ['Family 2', 12]]],
+];
+
+const slug = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+export const itemId = (name: string): string => {
+  if (!ITEMS.some(([n]) => n === name)) throw new Error(`golden menu: no item ${name}`);
+  return `GI_${slug(name)}`;
+};
+export const priceOf = (name: string): number => ITEMS.find(([n]) => n === name)![2] * 100;
+export const tableId = (name: string): string => `GT_${slug(name)}`;
+export const KITCHEN = 'S1';
+export const COUNTER = 'S_COUNTER';
+const TAX_CLASS = 'tc-sales';
+
+/** QA's `putBilling` (qa-local/src/setup.ts) as the branch billing document; `sc_bp` = the service charge rate */
+export function rushBilling(sc_bp: number): SnapshotBilling {
+  const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
+  const qr = (mode_id: string, name: string, wallet: string, sort_order: number) => ({
+    mode_id,
+    name,
+    kind: 'static_qr' as const,
+    wallet,
+    payment_class: 'digital' as const,
+    reference_required: true,
+    is_active: true,
+    sort_order,
+    authority_codes: [],
+    tax_rate_bp: 500,
+    qr_image: { sha256: E2E_QR.sha256, content_type: E2E_QR.content_type, data_base64: E2E_QR.data_base64 },
+  });
+  return {
+    ...pk.settings,
+    payment_modes: [
+      { mode_id: 'cash', name: 'Cash', kind: 'cash', payment_class: 'cash', reference_required: false, is_active: true, sort_order: 0, authority_codes: [], tax_rate_bp: 1600 },
+      { mode_id: 'card', name: 'Card · HBL', kind: 'card', payment_class: 'digital', reference_required: true, reference_pattern: '^[A-Z0-9]{6}$', is_active: true, sort_order: 1, authority_codes: [], tax_rate_bp: 500 },
+      { mode_id: 'card_meezan', name: 'Card · Meezan', kind: 'card', payment_class: 'digital', reference_required: true, reference_pattern: '^[A-Z0-9]{6}$', is_active: true, sort_order: 1, authority_codes: [], tax_rate_bp: 500 },
+      qr('easypaisa', 'Easypaisa', 'easypaisa', 2),
+      qr('jazzcash', 'JazzCash', 'jazzcash', 3),
+      qr('raast', 'Bank / Raast', 'bank_raast', 4),
+    ],
+    card_check_at_day_close: true,
+    service_charge_on: true,
+    service_charge_bp: sc_bp,
+    service_charge_tax_profile_id: TAX_CLASS,
+    petty_cash_limit_minor: 5_000_00,
+    advance_daily_cap_minor: 5_000_00,
+    drawer_drop_limit_minor: 100_000_00,
+    receipt: {
+      ...pk.settings.receipt,
+      header_lines: ['NTN 1234567-8'],
+      footer_lines: ['Thank you! Come again.', 'QA DEMO — not a real restaurant'],
+      invoice_prefix: 'QA',
+    },
+    jurisdiction: {
+      ...pk.jurisdiction,
+      rules: pk.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor: null }, rounding_step_minor: 100, rounding_mode: 'nearest' as const, rounding_applies_to: 'cash' as const })),
+    },
+    tax_profiles: [
+      {
+        tax_class_id: TAX_CLASS,
+        taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: [...rateBpRates(1_600).filter((x) => x.payment_class === 'cash'), ...rateBpRates(500).filter((x) => x.payment_class === 'digital')] }],
+      },
+    ],
+  } as unknown as SnapshotBilling;
+}
+
+export function rushMenu(sc_bp = 500): BranchConfig {
+  const base = aBranchConfig();
+  const s1 = base.stations[0]!;
+  const plain = base.items.find((i) => i.item_id === 'I2')!;
+  const cats = CATEGORIES.map((name, i) => ({ category_id: `GC_${slug(name)}`, name, sort_order: i, availability_windows: [] }));
+  const items: ConfigItem[] = ITEMS.map(([name, category, price, where], i) => ({
+    ...plain,
+    item_id: itemId(name),
+    name,
+    sort_order: i,
+    category_id: `GC_${slug(category)}`,
+    variant_group_id: null,
+    variant_name: null,
+    price_minor: price * 100,
+    station_id: where === 'kitchen' ? KITCHEN : COUNTER,
+    cook_time_ms: where === 'kitchen' ? 600_000 : 60_000,
+    tax_class_id: TAX_CLASS,
+    stock_time_ms: null,
+    stock_draws: [],
+    max_early_ms: 3_600_000,
+  }));
+  return {
+    ...base,
+    config_version: 1,
+    tax_enabled: true,
+    day_min_gap_hours: 0,
+    tax_classes: [{ tax_class_id: TAX_CLASS, name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
+    stations: [
+      { ...s1, name: 'Karahi', capacity: 40 },
+      { ...s1, station_id: COUNTER, name: 'Counter', capacity: 40 },
+    ],
+    stock_items: [],
+    variant_groups: [],
+    categories: cats,
+    items,
+    floors: FLOORS.map(([name, tables], f) => ({
+      floor_id: `GF_${f}`,
+      name,
+      sort_order: f,
+      zones: [],
+      tables: tables.map(([t, seats], j) => ({ table_id: tableId(t), name: t, seats, sort_order: j, zone_id: null })),
+    })) as BranchConfig['floors'],
+    billing: rushBilling(sc_bp),
+  };
+}
+
+async function rushDirectory(): Promise<DirectoryInput> {
+  // the cloud's own DEFAULT_ROLES (01b §6.15) as the billing tests map them; QA's people with their own PINs
+  const base = await billingDirectory();
+  const staff = await Promise.all(
+    Object.values(PEOPLE).map(async (p) => ({ staff_id: p.staff_id, display_name: p.name, pin_hash: await pinHash(p.pin), role_ids: [p.role], denied_permissions: [], lead_staff_id: null, floor_ids: [] })),
+  );
+  return { ...base, roles: base.roles.map((r) => ({ ...r, session_idle_ttl_ms: 8 * 3_600_000 })), staff };
+}
+
+export interface GoldenDevice {
+  token: string;
+  device_id: string;
+  device_type: 'tablet' | 'cashier_kiosk' | 'phone' | 'kds';
+}
+export interface GoldenHub {
+  hub: TestHub;
+  baseURL: string;
+  tenant_id: string;
+  branch_id: string;
+  counter1: GoldenDevice;
+  counter2: GoldenDevice;
+  tablet: GoldenDevice;
+  imranPhone: GoldenDevice;
+  kds: GoldenDevice;
+  /** the hub's document print jobs after `mark`, as the paper reads */
+  jobs(mark: number): Array<{ kind_label: string | null; text: string; created_at: number }>;
+  mark(): number;
+  /** the owner changes the service charge rate (a config apply, as the cloud's next snapshot) */
+  setServiceCharge(bp: number): void;
+  /** the kitchen makes lines: they are started (a void needs a made line) */
+  cook(order_id: string, ids: string[]): void;
+  close(): Promise<void>;
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const a = probe.address();
+      const port = typeof a === 'object' && a !== null ? a.port : 0;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+const TABLET: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 'cashier', 'manager'];
+const KIOSK: DeviceProfileInput['screens'] = ['takeaway', 'parking', 'dine_in', 'cashier', 'manager'];
+const PHONE: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 'manager'];
+
+export async function bootGoldenHub(): Promise<GoldenHub> {
+  registerFiscalAdapter(noneAdapter);
+  const port = await freePort();
+  const hub = await createTestHub({ config: { advertised_host: '127.0.0.1', http_port: port } });
+  Object.assign(hub.deps.secrets, cryptoSecrets);
+  // the day opens at 1:00 pm local (QA's rush), 15 h before the business day's end (04:00), whatever the runner's zone
+  const before = 15 * 3_600_000;
+  const { now_ms, utc_offset_ms } = hubTime(hub.clock);
+  hub.clock.advance(businessDayLatestMs(now_ms + before, 0, BUSINESS_DAY_END_LOCAL_MS_DEFAULT, utc_offset_ms) - before - now_ms);
+  await seedDirectory(hub, await rushDirectory());
+  openDay(hub, { menu: rushMenu(500) });
+  const branch_id = hub.deps.config.provisioned!.branch_id;
+  const hubEvent = (event_type: string, payload: Record<string, unknown>) => {
+    hub.clock.advance(1_000);
+    hub.deps.writer.run((tx) => tx.append([{ stream_type: 'hub', stream_id: branch_id, event_type, schema_version: 1, payload, occurred_at: hub.clock.branchNow(), actor_id: null, device_id: 'hub-admin' } as EventDraft]));
+  };
+  // a counter printer (never reached: the jobs stay queued, the e2e reads them as text)
+  hubEvent('PrinterSaved', { printer_id: 'PR_QA_COUNTER', name: 'Counter printer', connection: 'lan', address: '127.0.0.1:9', paper_width_mm: 80, archived: false });
+  hubEvent('BillRouteSet', { scope: 'default', ref_id: '', printer_id: 'PR_QA_COUNTER' });
+  hubEvent('BillRouteSet', { scope: 'report', ref_id: '', printer_id: 'PR_QA_COUNTER' });
+  const everyone = Object.values(PEOPLE).map((p) => p.staff_id);
+  const counter1 = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 1', profile: { access: 'listed', staff_ids: everyone, screens: KIOSK } });
+  const counter2 = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 2', profile: { access: 'listed', staff_ids: everyone, screens: KIOSK } });
+  const tablet = pairDevice(hub, { type: 'tablet', name: 'Tablet 2', profile: { access: 'everyone', screens: TABLET } });
+  const imranPhone = pairDevice(hub, { type: 'phone', ownerStaffId: PEOPLE.imran.staff_id, name: 'Imran phone', profile: { access: 'listed', staff_ids: [PEOPLE.imran.staff_id], screens: PHONE } });
+  const kds = pairDevice(hub, { type: 'kds', stationId: KITCHEN, name: 'Karahi screen' });
+  await hub.app.listen({ host: '127.0.0.1', port });
+  const dev = (d: { deviceId: string; token: string }, device_type: GoldenDevice['device_type']): GoldenDevice => ({ token: d.token, device_id: d.deviceId, device_type });
+  return {
+    hub,
+    baseURL: `http://127.0.0.1:${port}`,
+    tenant_id: 'tenant-a',
+    branch_id,
+    counter1: dev(counter1, 'cashier_kiosk'),
+    counter2: dev(counter2, 'cashier_kiosk'),
+    tablet: dev(tablet, 'tablet'),
+    imranPhone: dev(imranPhone, 'phone'),
+    kds: dev(kds, 'kds'),
+    mark: () => hub.deps.db.prepare('SELECT COALESCE(MAX(rowid), 0) FROM print_jobs').pluck().get() as number,
+    jobs: (mark) =>
+      (hub.deps.db.prepare(`SELECT payload, created_at FROM print_jobs WHERE kind = 'document' AND rowid > ? ORDER BY rowid`).all(mark) as Array<{ payload: string; created_at: number }>).map((r) => {
+        const p = JSON.parse(r.payload) as { doc: Doc; kind_label?: string };
+        return { kind_label: p.kind_label ?? null, text: renderText(p.doc, p.doc.width_cols ?? 48), created_at: r.created_at };
+      }),
+    setServiceCharge(bp) {
+      const cur = branchConfig()!;
+      const next: BranchConfig = { ...cur, config_version: cur.config_version + 1, billing: { ...cur.billing!, service_charge_bp: bp } };
+      hub.deps.writer.run((tx) => runBranchConfigHooks(cur, next, tx));
+      swapBranchConfig({ config: next, snapshotHash: String(next.config_version).padStart(64, 'e'), configVersion: next.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
+    },
+    cook: (order_id, ids) => toStage(hub, order_id, ids, 'done'),
+    close: () => hub.close(),
+  };
+}
