@@ -145,6 +145,8 @@ export interface BillingApi {
   varianceReason(alert_id: string): Promise<HubResult<VarianceReason>>;
   /** ⚠️ 05 v1.0.56 L3 (R5-45): any manager request's reason and note (the approver's card). */
   requestNote(alert_id: string): Promise<HubResult<RequestNote>>;
+  /** ⚠️ 05 v1.0.57 P9 (R6-11): the bill's real new cash total with this discount instead of its own */
+  discountPreview(ref: BillRef, d: { kind: 'amount' | 'percent'; value: number }): Promise<HubResult<{ total_minor: number; discount_minor: number; replaces: { kind: 'amount' | 'percent'; value: number } | null }>>;
   /** ⚠️ 05 v1.0.41 DB-15 (`view-reports`): the money-trail flags of a business day (default: today). */
   moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
@@ -249,6 +251,10 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     explainDifference: (payload) => command<ExplainDifferenceResult>('ExplainDifference', payload),
     varianceReason: (alert_id) => staff.query<VarianceReason>(`/queries/variance-reason?alert_id=${encodeURIComponent(alert_id)}`),
     requestNote: (alert_id) => staff.query<RequestNote>(`/queries/request-note?alert_id=${encodeURIComponent(alert_id)}`),
+    discountPreview: (ref, d) => {
+      const [k, v] = Object.entries(ref)[0] as [string, string];
+      return staff.query(`/queries/discount-preview?${k}=${encodeURIComponent(v)}&kind=${d.kind}&value=${d.value}`);
+    },
     moneyFlags: (business_date) =>
       staff.query<MoneyFlagRow[]>(business_date === undefined ? '/queries/money-flags' : `/queries/money-flags?business_date=${encodeURIComponent(business_date)}`),
     xReport: () => staff.query<XReportView>('/queries/x-report'),

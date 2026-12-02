@@ -168,3 +168,29 @@ describe('[05 v1.0.57 P2 R6-3] the Paid list is built from invoices: each its pa
     expect(inv.paid_at).toBe(hub.deps.db.prepare("SELECT issued_at FROM invoices WHERE invoice_id = ?").pluck().get((issued.payload as { invoice_id: string }).invoice_id));
   });
 });
+
+describe('[05 v1.0.57 P9 R6-11] discount-preview: the real new total, the asked discount REPLACING the bill\'s', () => {
+  it('QA Family 2: Rs 100 approved, then 10 % asked → the preview = the bill\'s cash total with 10 % alone (never minus both); it names what it replaces', async () => {
+    await start();
+    const order_id = takeaway('FAM2');
+    const full = cashDue(await view(order_id));
+    const get = async (q: string) => {
+      const res = await hub.app.inject({ method: 'GET', url: `/queries/discount-preview?order_id=${order_id}&${q}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as { data: { total_minor: number; discount_minor: number; replaces: unknown } }).data;
+    };
+    const tenPct = await get('kind=percent&value=1000');
+    expect(tenPct.replaces).toBeNull();
+    expect(tenPct.total_minor).toBeLessThan(full);
+    // a Rs 100 discount, approved (the manager applies it directly)
+    const manager = signInOn(hub, STAFF.manager, drawerDevice(hub, 'Counter 2'));
+    ok(await post(hub, manager, 'apply-discount', 'ApplyDiscount', { bill_ref: { order_id }, kind: 'amount', value: 10_000, reason_code: 'regular_customer' }));
+    const withHundred = cashDue(await view(order_id));
+    expect(withHundred).toBeLessThan(full);
+    const again = await get('kind=percent&value=1000');
+    expect(again.total_minor, 'the 10 % replaces the Rs 100: the same total as 10 % on the bill alone').toBe(tenPct.total_minor);
+    expect(again.replaces).toEqual({ kind: 'amount', value: 10_000 });
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/discount-preview?order_id=${order_id}&kind=percent&value=20000`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode).toBe(400);
+  });
+});

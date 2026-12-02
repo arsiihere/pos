@@ -2122,7 +2122,7 @@ export function DeskScreen(p: DeskScreenProps) {
         </div>
       )}
       {rmAsk !== null && <RemoveReasonDialog payment={rmAsk.payment} own={rmAsk.own} busy={false} onClose={() => setRmAsk(null)} onPick={(r, n) => void undoPayment(rmAsk.payment, r, n)} />}
-      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} />}
+      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} {...(p.flows.discountPreview !== undefined ? { preview: (d: { kind: 'amount' | 'percent'; value: number }) => p.flows!.discountPreview!(refNow(bill), d).then((r) => (r.ok ? r.data.total_minor : null)) } : {})} />}
       {flowToast !== null && (
         <InStrip>
           <div className={flowToast.tone === 'ok' ? 'tk-toast tk-toast--ok dk-x-toast' : 'tk-toast dk-u2-toast'} role="status">

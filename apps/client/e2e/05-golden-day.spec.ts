@@ -525,7 +525,6 @@ const approve = (request: APIRequestContext, p: Person, alert_id: string) => p.o
 let family2: LedgerBill;
 
 test('[05 v1.0.57 golden day 5 · R6-11] Family 2: a Rs 500 discount approved, then 10 % asked → the preview is the hub\'s real new total; the approver\'s card says "Replaces the Rs 500 discount"', async ({ request, browser }) => {
-  test.fail(true, 'R6-11: the preview subtracts the old discount too (Rs 11,011 for Rs 11,620); the card does not say what it replaces');
   family2 = await dineIn(request, 'Family 2', ['Family 2'], [['Mutton Karahi — Full', 1], ['Chicken Karahi — Full', 1], ['Roghni Naan', 10], ['Lassi — Sweet', 6], ['Kheer', 4]], 500, 10);
   const items = itemsOf(family2.lines);
   const first = await sana.ok<{ pending: { alert_id: string } }>(request, 'ApplyDiscount', { bill_ref: family2.ref, kind: 'amount', value: 500 * RS, reason_code: 'regular_customer' });

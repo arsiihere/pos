@@ -92,7 +92,7 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to safe above the drawer', () => {
     await type($$('.tk-sheet .dk-in input')[0] as HTMLInputElement, '50,000');
     await type($$('.tk-sheet .dk-in input')[1] as HTMLInputElement, 'BAG-1');
     await tap('Rs 50,000', '.tk-sheet__f');
-    expect(txt('.tk-sheet .dk-why--danger')).toBe("The drawer should have only Rs 20,550. Cash to safe can't be more than that.");
+    expect(txt('.tk-sheet .dk-why--danger')).toBe('More than the drawer holds: Rs 20,550. Cash to safe can’t be more than that.' /* ⚠️ 05 v1.0.57 P10 (R6-13) */);
     expect(txt('.tk-sheet')).not.toContain('nothing was taken');
     expect(fx.openRequests()).toEqual([]);
     await tap('Rs 20,000', '.tk-sheet .dk-chips');

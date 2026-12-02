@@ -1,7 +1,7 @@
 import { t as i18n } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { money } from '../format';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Totals } from '../../billing/contracts';
 import { dt, type DeskKey } from '../i18n';
 import { Ico, Money, Rs } from '../parts';
@@ -45,7 +45,7 @@ export interface DiscountAsk {
   reason_code: string;
 }
 
-export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void }) {
+export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, preview }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void; /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new total */ preview?: (d: { kind: 'amount' | 'percent'; value: number }) => Promise<number | null> }) {
   const [kind, setKind] = useState<'amount' | 'percent'>('amount');
   const [text, setText] = useState('');
   const [reason, setReason] = useState<string | null>(null);
@@ -54,6 +54,19 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk }: { b
   const value = kind === 'percent' ? (text === '' ? null : Math.round(Number(text.replace(/[^\d.]/g, '')) * 100)) : minorOfText(text);
   const off = value === null ? 0 : kind === 'percent' ? Math.round((t.subtotal_minor * value) / 10_000 / 100) * 100 : value;
   const ready = value !== null && value > 0 && reason !== null && !busy && off < t.subtotal_minor;
+  // ⚠️ 05 v1.0.57 P9 (R6-11): the new total is the hub's (the asked discount REPLACES the bill's; its own rates) — never a
+  // desk sum ("New total Rs 4,933" for a real Rs 11,693); while it is read, nothing (never a guess)
+  const [hubTotal, setHubTotal] = useState<{ key: string; minor: number | null } | null>(null);
+  const key = value === null || value <= 0 ? '' : `${kind}:${value}`;
+  useEffect(() => {
+    if (preview === undefined || key === '') return;
+    let live = true;
+    void preview({ kind, value: value! }).then((m) => live && setHubTotal({ key, minor: m }));
+    return () => {
+      live = false;
+    };
+  }, [key]); // the kind and value are in `key`
+  const shownTotal = preview === undefined ? previewTotal(t, off) : hubTotal !== null && hubTotal.key === key ? hubTotal.minor : null;
   const ask = () => ready && onAsk({ kind, value: value!, reason_code: reason! });
   return (
     <Sheet
@@ -116,7 +129,7 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk }: { b
       </div>
       <div className="dk-kv dk-kv--b">
         {dt('disc.new_total')}
-        <Money m={previewTotal(t, off)} />
+        {shownTotal === null ? <span className="muted">…</span> : <Money m={key === '' ? (bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor) : shownTotal} />}
       </div>
     </Sheet>
   );
