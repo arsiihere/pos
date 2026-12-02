@@ -1622,7 +1622,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.dayclose.nav': 'دن بند',
   'billing.dayclose.open_since': '{time} سے · دراز نہیں',
   'billing.dayclose.open_since_drawer': '{time} سے · دراز',
-  'billing.dayclose.what': 'کھلی درخواستیں منسوخ ہو جاتی ہیں اور Z رپورٹ پرنٹ ہوتی ہے۔',
+  'billing.dayclose.what': 'کھلی درخواستیں منسوخ ہو جاتی ہیں اور دن کی رپورٹ پرنٹ ہوتی ہے۔',
   'billing.dayclose.step_voids': 'void کی درخواستیں',
   'billing.dayclose.step_shifts': 'کھلی شفٹیں',
   'billing.dayclose.step_orders': 'بغیر بل آرڈر',
@@ -2453,6 +2453,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',
   'billing.desk.method_code': '{method} · کوڈ {code}',
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
+  'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
+  'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
+  'billing.desk.after_return': 'واپسی کے بعد', // ⚠️ 05 v1.0.54 QA5-3: draft
+  'billing.desk.left_qr': 'کیو آر / والٹ', // ⚠️ 05 v1.0.54 QA5-3: draft
   'billing.desk.returned_row': 'واپس',
   'billing.desk.why_extra': 'کیش زیادہ کیوں ہے؟ ({n} سے زیادہ پر ضروری)',
   'billing.desk.petty_used': 'ایک شفٹ میں {n} تک فوراً درج ہوتا ہے · {u} استعمال ہو چکا',

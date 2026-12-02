@@ -134,8 +134,8 @@ export const en = {
   'admin_stock.errors.DAY_CLOSE_BLOCKED_unbilled_orders': '{count} orders are not billed yet — bill, cancel or carry them over first',
   'admin_stock.errors.DAY_CLOSE_BLOCKED_unbilled_orders_one': '1 order is not billed yet — bill, cancel or carry it over first',
   // 05 G-77 (R-76): pending variance sign-offs; 01a's row A-5 listing gains it at its next bump
-  'admin_stock.errors.DAY_CLOSE_BLOCKED_variance_pending': '{count} variance sign-offs are still pending — answer them first',
-  'admin_stock.errors.DAY_CLOSE_BLOCKED_variance_pending_one': '1 variance sign-off is still pending — answer it first',
+  'admin_stock.errors.DAY_CLOSE_BLOCKED_variance_pending': '{count} cash difference sign-offs are still waiting — answer them first',
+  'admin_stock.errors.DAY_CLOSE_BLOCKED_variance_pending_one': '1 cash difference sign-off is still waiting — answer it first',
   'admin_stock.day_close.drawer': 'drawer',
   'admin_stock.day_close.open_minutes': 'open {n} min',
   'admin_stock.status.version': 'Menu version {version}',
@@ -3445,7 +3445,7 @@ export const en = {
   'billroutes.col.printer': 'Printer',
   'billroutes.default': 'All bills',
   'billroutes.default_help': 'When nothing more specific is set',
-  'billroutes.report': 'Reports (X and Z)',
+  'billroutes.report': 'Reports (today so far and day reports)',
   'billroutes.report_help': 'No printer here means the all-bills printer',
   'billroutes.device': 'Device: {name}',
   'billroutes.archived': 'archived',
@@ -3895,7 +3895,7 @@ export const en = {
   'billing.reprint_credit': 'Reprint credit note',
   // ---- 05 client (task 43b): 05 §8 "Errors" / §9 codes of 05-2 (brief §6.8) and the 05-2 kind labels (brief §6.7). Urdu: docs/design/handoff/05/urdu-todo.md ----
   'errors.PETTY_CASH_NOT_FOUND': "This advance can't be found",
-  'errors.Z_REPORT_NOT_FOUND': "This Z report can't be found",
+  'errors.Z_REPORT_NOT_FOUND': "This day report can't be found",
   'errors.PETTY_ADVANCE_SETTLED': 'Already settled',
   'errors.PETTY_SETTLE_MISMATCH': 'Spent and returned must add up to {amount}',
   // ⚠️ 05 v1.0.40 §9 (owner 2026-11-29 DESK-QA, D-1; DG-1, DG-3, DG-4)
@@ -4012,7 +4012,7 @@ export const en = {
   'billing.shift.counted_now': 'Cash counted now',
   'billing.shift.count': 'Count',
   'billing.shift.skip_title': 'Close without counting?',
-  'billing.shift.skip_what': 'The shift closes with no count and no cash difference. It shows as skipped on the Z report. Only people allowed to skip see this.',
+  'billing.shift.skip_what': 'The shift closes with no count and no cash difference. It shows as skipped on the day report. Only people allowed to skip see this.',
   'billing.shift.skip_back': 'Back to the count',
   'billing.shift.note_ph': 'Note (optional)',
   'billing.shift.skipped': 'Shift closed without a count',
@@ -4089,15 +4089,15 @@ export const en = {
   // ---- 05 client (task 42, reports): 05 §8 Reports, §6.26–§6.28, B26; frames XReport, ZList, ZReport, OpenBillsFiscal ----
   'billing.report.nav': 'Reports',
   'billing.report.title': 'Reports',
-  'billing.report.tab_x': 'Today (X)',
-  'billing.report.tab_z': 'Z reports',
+  'billing.report.tab_x': 'Today so far',
+  'billing.report.tab_z': 'Day reports',
   'billing.report.retry_done': '{count} waiting — sending now',
-  'billing.report.x_line': 'X · {date} · issued {time} · {currency}',
+  'billing.report.x_line': 'Today so far · {date} · issued {time} · {currency}',
   'billing.report.z_line': '{z} · {date} · issued {time} · {currency}',
-  'billing.report.z_no': 'Z {no}',
-  'billing.report.z_title': 'Z reports',
+  'billing.report.z_no': 'DR-{no}',
+  'billing.report.z_title': 'Day reports',
   'billing.report.newest_first': 'newest first',
-  'billing.report.no_z': 'No Z reports yet',
+  'billing.report.no_z': 'No day reports yet',
   'billing.report.z_row': '{count} invoices · closed {time}',
   'billing.report.net': 'net',
   'billing.report.older': 'Load older',
@@ -4186,18 +4186,18 @@ export const en = {
   'billing.report.by_direct': '{name}',
   'billing.report.by_approved': 'asked {name}, approved {approver}',
   'billing.report.by_taker': 'Takings by person',
-  'billing.report.no_open_day': "No day is open, so there is no X. A closed day's figures are in its Z report.",
-  'billing.report.see_z': 'See Z reports',
+  'billing.report.no_open_day': "No day is open, so there is nothing so far today. A closed day's figures are in its day report.",
+  'billing.report.see_z': 'See day reports',
   'billing.report.print': 'Print',
   'billing.report.print_again': 'Print again',
   'billing.report.printed': 'Sent to {printer}',
   'billing.report.not_printed': 'No printer is set up for reports — nothing printed',
-  'billing.report.older_z': 'Only the latest Z of a date prints',
-  'billing.report.print_no_day': 'No day is open, so there is no X to print.',
+  'billing.report.older_z': 'Only the latest day report of a date prints',
+  'billing.report.print_no_day': 'No day is open, so there is nothing to print for today.',
   // ---- 05 client (task 41, day close): 05 §8 Day close, §3.13, §6.24, §6.25; frames DayClose … DayCloseUrdu ----
   'billing.dayclose.nav': 'Close day',
   'billing.dayclose.title': 'Close the day',
-  'billing.dayclose.what': 'Open requests are cancelled and the Z report prints.',
+  'billing.dayclose.what': 'Open requests are cancelled and the day report prints.',
   'billing.dayclose.step_voids': 'Void requests',
   'billing.dayclose.step_shifts': 'Open shifts',
   'billing.dayclose.step_signoffs': 'Pending sign-offs',
@@ -4214,7 +4214,7 @@ export const en = {
   'billing.dayclose.done': 'Day closed',
   'billing.dayclose.done_z': 'Day closed · {z}',
   'billing.dayclose.done_sub': '{date} · issued {time}',
-  'billing.dayclose.no_z': 'No Z report for this day (the branch has no billing settings yet).',
+  'billing.dayclose.no_z': 'No day report for this day (the branch has no billing settings yet).',
   'billing.dayclose.blocked_generic': 'Something still stops the day from closing. Fix it, then tap Close day again.',
   'billing.dayclose.voids_sub': 'Same list as the Stock page’s day close.',
   'billing.dayclose.void_row': '{item} · asked by {name}',
@@ -4246,10 +4246,10 @@ export const en = {
   'billing.dayclose.reason.table_still_seated': 'Table still seated',
   'billing.dayclose.reason.customer_will_pay_later': 'Customer will pay later',
   'billing.dayclose.reason.other': 'Other',
-  'billing.dayclose.carry_note': 'They move to tomorrow and stay open. Any payment already taken shows as carried forward on the Z.',
+  'billing.dayclose.carry_note': 'They move to tomorrow and stay open. Any payment already taken shows as carried forward on the day report.',
   'billing.dayclose.carry_send': 'Carry over {count} orders',
   'billing.dayclose.carry_send_one': 'Carry over 1 order',
-  'billing.dayclose.z_unread': 'The Z is saved and printed. Open it in Reports to see it here.',
+  'billing.dayclose.z_unread': 'The day report is saved and printed. Open it in Reports to see it here.',
   'billing.dayclose.ask_manager': 'Someone allowed to answer them does it in Requests.',
   'billing.dayclose.load_next': 'The listed orders are carried over — tap Close day again for the next ones',
   'billing.dayclose.refresh': 'Tap Close day again to refresh the list.',
@@ -4306,13 +4306,13 @@ export const en = {
   'billing.fiscal.last': 'last {time}',
   'billing.shift.nav': 'My shift',
   // ---- 05 client (R-93, E2E re-run R-3): the Z print state on Day close and each Z row (§8, §6.26 `print`) ----
-  'billing.zprint.none': 'Z not printed — print it from the Z screen',
-  'billing.zprint.printing': 'Z printing…',
-  'billing.zprint.printing_on': 'Z printing on {printer}…',
-  'billing.zprint.failed': 'Z printing… — printer problem on {printer}',
-  'billing.zprint.failed_plain': 'Z printing… — printer problem',
-  'billing.zprint.printed': 'Z printed on {printer}',
-  'billing.zprint.printed_plain': 'Z printed',
+  'billing.zprint.none': 'Day report not printed — print it from Day reports',
+  'billing.zprint.printing': 'Day report printing…',
+  'billing.zprint.printing_on': 'Day report printing on {printer}…',
+  'billing.zprint.failed': 'Day report printing… — printer problem on {printer}',
+  'billing.zprint.failed_plain': 'Day report printing… — printer problem',
+  'billing.zprint.printed': 'Day report printed on {printer}',
+  'billing.zprint.printed_plain': 'Day report printed',
   'billing.zprint.refresh': 'Refresh',
   // ---- 05a devices (tasks 31, 32): staff #/devices (§6.8, §6.3, §6.4, §8, M-8) ----
   'devices.title': 'Devices',
@@ -4898,6 +4898,10 @@ export const en = {
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
+  'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)
+  'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row
+  'billing.desk.after_return': 'After the return', // ⚠️ 05 v1.0.54 QA5-3
+  'billing.desk.left_qr': 'QR / wallet', // ⚠️ 05 v1.0.54 QA5-3
   'billing.desk.returned_row': 'Returned', // ⚠️ 05 v1.0.52 QA4-5 (R4-5): the footer's returned units, subtracted once
   'billing.desk.why_extra': 'Why is there extra cash? (needed above {n})', // ⚠️ 05 v1.0.52 QA4-9 (R4-9)
   'billing.desk.petty_used': 'Up to {n} a shift is recorded at once · {u} already used', // ⚠️ 05 v1.0.52 QA4-21 (R4-21)

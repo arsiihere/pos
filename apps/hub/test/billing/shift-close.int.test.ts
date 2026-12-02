@@ -441,7 +441,7 @@ describe('[05 v1.0.55 QA5-44, R5-44] blind close = count → show the difference
     const { cashier, drawer } = await start();
     const r = await preview(cashier, drawer, 745_000);
     expect(r.status, r.body).toBe(200);
-    expect(r.data).toEqual({ shift_id: drawer, counted_minor: 745_000, expected_minor: EXPECTED, variance_minor: -5_000, sign_off: false });
+    expect(r.data).toEqual({ shift_id: drawer, counted_minor: 745_000, expected_minor: EXPECTED, variance_minor: -5_000, not_received_minor: 0, sign_off: false });
     const over = await preview(cashier, drawer, EXPECTED + THRESHOLD + 1);
     expect(over.data).toMatchObject({ variance_minor: THRESHOLD + 1, sign_off: true });
     expect(eventsOf('ShiftCounted')).toHaveLength(0);
@@ -494,6 +494,7 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
       closed: true,
       expected_minor: EXPECTED,
       variance_minor: -5_000,
+      not_received_minor: 0, // ⚠️ 05 v1.0.54 R5-39: its own line, never in expected cash
       sign_off: null,
       closed_requests: [],
     });
@@ -602,6 +603,7 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
       closed: true,
       expected_minor: EXPECTED,
       variance_minor: -150_000,
+      not_received_minor: 0, // ⚠️ 05 v1.0.54 R5-39: its own line, never in expected cash
       sign_off: { alert_id },
       closed_requests: [],
     });
@@ -1175,6 +1177,7 @@ describe('[05 §6.19, #52, #64g DG-7] HandoverCount — count, close and hand th
       counted_minor: 700_000,
       expected_minor: EXPECTED,
       variance_minor: -50_000,
+      not_received_minor: 0, // ⚠️ 05 v1.0.54 R5-39: its own line, never in expected cash
       sign_off: { alert_id },
       to_shift_id,
     });

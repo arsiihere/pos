@@ -133,3 +133,62 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     expect(await drafts.list('DV1', 'ST1')).toEqual([]);
   });
 });
+
+// ⚠️ 02b v1.0.39 S6b-5 / 05 v1.0.54 R5-1 (QA5 BLOCKER): a round is tied to the bill the tablet saw. QA: Owais started a
+// round on T4 + T5, the desk paid, Owais tapped Send → "Sent" and a NEW bill (QAS000019 Halwa Puri, QAS000031 Paye).
+describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the tablet saw', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    nav.to = [];
+  });
+  const paid = { status: 'refused', error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { bill_id: null, state: 'closed' } } } as EnqueueResult;
+
+  it('Send on a table with an open bill sends bill_order_id (the open bill on the screen); Hold too', async () => {
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Hold'));
+    await flush(10);
+    expect(s.calls[0]![1]).toMatchObject({ hold: true, bill_order_id: 'R1' });
+    const t = await screen({ answer: { status: 'queued', entry_id: 'Q2' }, orders: [{ billed: false }] });
+    t.m.click(t.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    t.m.click(t.m.button('Send'));
+    await flush(10);
+    expect(t.calls[0]![0]).toBe('SubmitOrder');
+    expect(t.calls[0]![1]).toMatchObject({ bill_order_id: 'R1' });
+    expect(t.calls[0]![1]).not.toHaveProperty('hold');
+  });
+
+  it('a table with no bill yet: no bill_order_id (the first round opens the bill)', async () => {
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Send'));
+    await flush(10);
+    expect(s.calls[0]![1]).not.toHaveProperty('bill_order_id');
+  });
+
+  it('QA replay: the desk paid meanwhile → Send refused 409 → "This bill was paid — round not added" + Discard / Start a new bill; never "Sent"; Start a new bill sends WITHOUT bill_order_id', async () => {
+    const s = await screen({ answer: paid, orders: [{ billed: false }] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Send'));
+    await flush(10);
+    const notice = s.m.container.querySelector<HTMLElement>('[data-held-paid]');
+    expect(notice?.textContent).toContain('This bill was paid — round not added');
+    expect(s.m.text()).not.toMatch(/\bSent\b/);
+    expect(s.m.container.querySelector('.cart')?.textContent ?? s.m.text()).toContain('Paye');
+    s.m.click(s.m.button('Start a new bill', notice!));
+    await flush(10);
+    expect(s.calls).toHaveLength(2);
+    expect(s.calls[1]![1]).not.toHaveProperty('bill_order_id');
+  });
+
+  it('Discard after the refusal throws the round away', async () => {
+    const s = await screen({ answer: paid, orders: [{ billed: false }] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Send'));
+    await flush(10);
+    s.m.click(s.m.button('Discard', s.m.container.querySelector<HTMLElement>('[data-held-paid]')!));
+    await flush(8);
+    expect(await s.drafts.list('DV1', 'ST1')).toEqual([]);
+    expect(nav.to.length).toBeGreaterThan(0);
+  });
+});

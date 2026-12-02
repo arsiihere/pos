@@ -32,7 +32,9 @@ export interface ShiftFixture extends ShiftData {
   calls: Array<{ kind: string; payload: unknown }>;
 }
 
-export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
+/** ⚠️ 05 v1.0.54 R5-39: `expected` (the drawer's cash) and `notReceived` (wallet money marked Not received) for QA's replay */
+export function createShiftFixture(o: { none?: boolean; expected?: number; notReceived?: number } = {}): ShiftFixture {
+  const EXPECTED = o.expected ?? EXPECTED_MINOR;
   const calls: ShiftFixture['calls'] = [];
   let closed = false;
   const view = (): DeskShift => ({
@@ -58,15 +60,17 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 }, // DB-20
     drop_prompt: false, // DB-9
     unverified: { count: 3, amount_minor: 842_000 }, // DB-4
-    not_received_minor: 0, // ⚠️ 05 v1.0.50 S5
+    not_received_minor: o.notReceived ?? 0, // ⚠️ 05 v1.0.50 S5
     bills_count: 132, // U-4
   });
   const counted = (p: { counted_minor: number }): CountShiftResult => ({
     shift_id: 'SH-SANA',
     closed: true,
-    expected_minor: EXPECTED_MINOR,
-    variance_minor: p.counted_minor - EXPECTED_MINOR,
-    sign_off: Math.abs(p.counted_minor - EXPECTED_MINOR) > FIXTURE_THRESHOLD_MINOR ? { alert_id: 'AL-VAR-1' } : null,
+    // ⚠️ 05 v1.0.54 R5-39: the hub's expected is cash only; the wallet not received comes back as its own figure
+    expected_minor: EXPECTED,
+    variance_minor: p.counted_minor - EXPECTED,
+    not_received_minor: o.notReceived ?? 0,
+    sign_off: Math.abs(p.counted_minor - EXPECTED) > FIXTURE_THRESHOLD_MINOR ? { alert_id: 'AL-VAR-1' } : null,
     closed_requests: [],
   });
   return {
@@ -74,7 +78,7 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     shift: async () => (o.none === true ? fail(404, 'SHIFT_NOT_FOUND') : ok(view())),
     async countPreview(p) {
       const c = counted(p);
-      return ok({ expected_minor: c.expected_minor, variance_minor: c.variance_minor, sign_off: c.sign_off !== null });
+      return ok({ expected_minor: c.expected_minor, variance_minor: c.variance_minor, not_received_minor: o.notReceived ?? 0, sign_off: c.sign_off !== null });
     },
     async countShift(p) {
       calls.push({ kind: 'CountShift', payload: p });

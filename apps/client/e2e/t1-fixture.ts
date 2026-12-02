@@ -82,7 +82,8 @@ export function menuWithT1(menu: BranchConfig): BranchConfig {
     name: 'T1',
     sort_order: 90,
     zones: [],
-    tables: T1_PROJECTS.flatMap((project) => T1_LANGS.map((lang) => t1Table(project, lang))).map((table_id, i) => ({ table_id, name: table_id, seats: 4, sort_order: i, zone_id: null })),
+    // ⚠️ 05 v1.0.54 QA5 (05-desk-qa5-money e2e): one table per viewport for the round-after-Paid replay (R5-1)
+    tables: [...T1_PROJECTS.flatMap((project) => T1_LANGS.map((lang) => t1Table(project, lang))), ...T1_PROJECTS.flatMap((p) => [qa5Table(p, 'send'), qa5Table(p, 'hold')])].map((table_id, i) => ({ table_id, name: table_id, seats: 4, sort_order: i, zone_id: null })),
   };
   return { ...menu, billing, floors: [...menu.floors, floor] as BranchConfig['floors'], points: [...menu.points, ...points], stations: [...menu.stations, ...stations], items: [...menu.items, ...items] };
 }
@@ -90,6 +91,9 @@ export function menuWithT1(menu: BranchConfig): BranchConfig {
 export const T1_CARD = { mode_id: 'card', name: 'Card' } as const;
 /** row #26: the run's stock-tracked immediate item (K1 draws) whose pickup line the engine holds (03a PK-1) */
 export const t1Held = (key: string) => ({ item_id: `IT1H-${key}`, name: `Karahi ${key}` });
+/** ⚠️ 05 v1.0.54 QA5: the R5-1 replay's table of a viewport, on the T1 floor */
+export const qa5Table = (project: string, how: 'send' | 'hold'): string => `QA5-${project === 'kiosk' ? 'K' : 'L'}-${how.toUpperCase()}`;
+
 /** row #20's dine-in table of a (viewport, language) run, on the T1 floor */
 export const t1Table = (project: string, lang: string): string => `T1-${project === 'kiosk' ? 'K' : 'L'}-${lang.toUpperCase()}`;
 

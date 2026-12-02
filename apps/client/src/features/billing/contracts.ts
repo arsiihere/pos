@@ -1,4 +1,4 @@
-import type { AfterPrintAct, DiffReason, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
+import type { AfterPrintAct, BillSummary, DiffReason, MoneyFlag, ReportDocInput, ReturnReason } from '@pos/domain';
 
 // 05 §6.2 `GET /queries/open-bills?floor_id?` (as the hub's apps/hub/src/billing/queries/open-bills.ts answers it;
 // `state: 'projected'` is a seating / key with no bill row yet, `bill_id: null`).
@@ -74,7 +74,8 @@ export interface BillsTodayRow {
   total_minor: number;
   paid_minor: number;
   methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
-  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number }>;
+  /** ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): each invoice as paid (absent fields from an older hub) */
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean }>;
   taken_by_name: string | null;
   reopen_count: number;
   reprint_count: number;
@@ -223,6 +224,9 @@ export interface BillView {
   splits: BillViewSplit[];
   currency: { code: string; exponent: number };
   as_of_seq: number;
+  /** ⚠️ 05 v1.0.54 QA5-3 (R5-3): THE hub bill summary (as the bill stands) and per mode (the rest paid by it) */
+  summary?: BillSummary;
+  summary_by_mode?: Record<string, BillSummary>;
   service_charge: { rate_bp: number; removed: boolean };
   discount: BillDiscount | null;
   totals_default: Totals;
@@ -461,7 +465,7 @@ export interface ShiftView {
   variance_minor: number | null;
   /** ⚠️ 05 v1.0.41 DB-4 / DB-20: this shift's live unverified + flagged QR / wallet payments (shown, not a blocker) */
   unverified?: { count: number; amount_minor: number };
-  /** ⚠️ 05 v1.0.50 S5: this shift's wallet money marked Not received — a shortage its count's difference includes */
+  /** ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: this shift's wallet money marked Not received — its own shortage line, never in the cash difference */
   not_received_minor?: number;
   /** ⚠️ 05 v1.0.41 DB-9 */
   cash_to_safe: ShiftCashToSafe;
@@ -489,6 +493,8 @@ export interface CountShiftResult {
   closed: true;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39: the shift's wallet not received — its own line, never in expected cash (absent from an older hub) */
+  not_received_minor?: number;
   sign_off: { alert_id: string } | null;
   closed_requests: string[];
 }
@@ -532,6 +538,8 @@ export interface HandoverCountResult {
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39 */
+  not_received_minor?: number;
   /** ⚠️ 05 v1.0.40 DG-7, B16: over the threshold the giver's variance goes for sign-off, as a close */
   sign_off: { alert_id: string } | null;
   /** ⚠️ 05 v1.0.40 DG-7: the receiver's new drawer shift */
@@ -560,6 +568,8 @@ export interface XReportView {
   staff_names: Record<string, string>;
   /** ⚠️ 05 v1.0.47 QA-3 (F39, additive): every shift open now (`state = 'open'`), with its person and drawer */
   open_shifts?: Array<{ shift_id: string; staff_name: string | null; opened_at: number; is_drawer: boolean; drawer_device_id: string | null; drawer_name: string | null }>;
+  /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */
+  waiting?: Array<{ alert_id: string; kind: string; identifier: string | null; item: string | null; requester_name: string | null; table_code: string | null }>;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): a Z's latest print job state (03c document-job states + 'expired': swept after 7 days) */
@@ -637,6 +647,8 @@ export interface ShiftCountPreview {
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39: the wallet money marked Not received — its own line, never in expected / variance */
+  not_received_minor?: number;
   /** |variance| above the branch's threshold: the close will ask why */
   sign_off: boolean;
 }

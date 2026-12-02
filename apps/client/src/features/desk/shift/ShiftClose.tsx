@@ -131,11 +131,11 @@ export function ShiftClose(p: ShiftCloseProps) {
   // ⚠️ 05 v1.0.55 QA5-44 (R5-44): blind close = count → show the difference → confirm close. "Count done — show the
   // difference" re-reads the shift (its expected cash now) and shows counted · should be · difference; the shift
   // closes only on "Yes, close shift" (CountShift). Before the count no expected figure shows (B23).
-  const [diff, setDiff] = useState<{ expected_minor: number; variance_minor: number } | null>(null);
+  const [diff, setDiff] = useState<{ expected_minor: number; variance_minor: number; not_received_minor: number } | null>(null);
   const countDone = () => {
     setDiff(null);
     if (mode === 'count' && shift !== null)
-      void data.countPreview?.({ shift_id: shift.shift_id, counted_minor: counted }).then((r) => r.ok && setDiff({ expected_minor: r.data.expected_minor, variance_minor: r.data.variance_minor }));
+      void data.countPreview?.({ shift_id: shift.shift_id, counted_minor: counted }).then((r) => r.ok && setDiff({ expected_minor: r.data.expected_minor, variance_minor: r.data.variance_minor, not_received_minor: r.data.not_received_minor ?? 0 }));
     setDialog('confirm');
   };
   const send = async () => {
@@ -336,6 +336,13 @@ export function ShiftClose(p: ShiftCloseProps) {
               </div>
             </div>
           )}
+          {/* ⚠️ 05 v1.0.54 R5-39 in the preview: the wallet not received is its own line, never in the difference */}
+          {mode === 'count' && diff !== null && diff.not_received_minor > 0 && (
+            <div className="dk-kv" data-preview-not-received>
+              {t('desk.s5.wallet_not_received')}
+              <Money m={-diff.not_received_minor} />
+            </div>
+          )}
           <p>{dt('shiftok.p')}</p>
           <div className="tk-dlg__acts">
             <button
@@ -410,7 +417,7 @@ export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | nu
         <DtText k="ver.total" v={{ n: <Num>{shift.unverified.count}</Num>, m: <Rs m={shift.unverified.amount_minor} /> }} />
       </Chip>,
     ],
-    // ⚠️ 05 v1.0.50 S5: wallet money marked Not received — a shortage on this shift (its difference includes it)
+    // ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: wallet money marked Not received — its own shortage line (never in the cash or its difference)
     ...(shift.not_received_minor > 0
       ? ([[<span data-not-received-line>{t('desk.s5.wallet_not_received')}</span>, <Money m={-shift.not_received_minor} />]] as Array<[ReactNode, ReactNode]>)
       : []),
@@ -479,6 +486,13 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
               <Money m={v} />
             </div>
           </div>
+          {/* ⚠️ 05 v1.0.54 R5-39: the wallet not received is its own shortage line — never in "Should be" or the cash difference */}
+          {(r.not_received_minor ?? p.shift.not_received_minor) > 0 && (
+            <div className="dk-kv" data-wallet-not-received>
+              {t('desk.s5.wallet_not_received')}
+              <Money m={-(r.not_received_minor ?? p.shift.not_received_minor)} />
+            </div>
+          )}
           {signOff && (
             <>
               <div className="dk-fld">

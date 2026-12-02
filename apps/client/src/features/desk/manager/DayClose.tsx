@@ -8,7 +8,7 @@ import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import { checkRows, type CheckRow } from './day-check';
-import { dayLabel, errText, LoadFailed, MgrRoot, printToast } from './parts';
+import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
 
@@ -117,7 +117,10 @@ export function DayClose(p: DayCloseProps) {
       return;
     }
     const date = r.data.business_date;
-    const z = await data.zOf(date);
+    // ⚠️ 05 v1.0.54 R5-53: the done screen always names the number ("Day report DR-0001 is printing"); the day report
+    // is written by the close's own transaction, so a read that comes back empty is asked once more
+    let z = await data.zOf(date);
+    if (z.ok && z.data === null) z = await data.zOf(date);
     setBusy(false);
     setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null });
     p.onClosed?.(date);
@@ -135,7 +138,7 @@ export function DayClose(p: DayCloseProps) {
               <DtText k="close.done_t" v={{ d: <Tm>{dayLabel(done.date)}</Tm> }} />
             </b>
             <p className="dk-u3-w620">
-              <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : String(done.z)}</span> }} />
+              <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : reportLabel(done.z)}</span> }} />
             </p>
             {p.exits.reports && (
               <div className="row">
@@ -311,7 +314,8 @@ export function DayClose(p: DayCloseProps) {
         ) : (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" aria-disabled="true">
             <Ico n="lock" />
-            <DtText k="close.btn_off" v={{ n: <Num>{bad}</Num> }} />
+            {/* ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row */}
+            <DtText k="close.btn_off" v={{ n: <Num>{rows.filter((r) => r.state === 'bad').length}</Num> }} />
           </button>
         ))}
     </>

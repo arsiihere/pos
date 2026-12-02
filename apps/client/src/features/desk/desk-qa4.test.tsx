@@ -1,3 +1,4 @@
+import { PaymentsList, RemoveReasonDialog } from './flows/Payments';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
@@ -101,12 +102,13 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to safe above the drawer', () => {
 });
 
 describe('[05 v1.0.52 QA4-3 R4-3, S3] the holder removes its own part payment', () => {
-  it('QA: own cash part on an open bill → Remove (one tap) → the hub accepts it, the bill goes back to that amount due; never "Check the fields"', async () => {
+  it('QA: own cash part on an open bill → Remove → its reason → the hub accepts it, the bill goes back to that amount due; never "Check the fields"', async () => {
     await desk({ flows: 'mixed' });
     await open('T7');
     await press('/');
     expect(txt('.dk-due .money')).toBe('Rs 2,310');
     await tap('Remove', '.dk-pay .dk-person--done');
+    await tap('Wrong amount', '[data-rm-reasons]'); // ⚠️ 05 v1.0.54 QA5-26: the reason is asked, never invented
     expect(txt('.dk-pay')).not.toContain('nothing was taken');
     expect(txt('.dk-pay')).not.toContain('Check the fields');
     expect($$('.dk-pay .dk-person--done').length).toBe(1);
@@ -119,8 +121,62 @@ describe('[05 v1.0.52 QA4-3 R4-3, S3] the holder removes its own part payment', 
     await press('/');
     fx.removePayment = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'payment_shift_closed' } } });
     await tap('Remove', '.dk-pay .dk-person--done');
+    await tap('Wrong amount', '[data-rm-reasons]'); // ⚠️ 05 v1.0.54 QA5-26: the reason is asked, never invented
     expect(txt('.dk-pay')).not.toContain('nothing was taken');
     expect(txt('.dk-pay')).toContain('Payment not removed');
+  });
+});
+
+describe('[05 v1.0.54 QA5-7 R5-7, QA5-26 R5-26] removing a payment asks why; someone else\'s asks a manager for real', () => {
+  it('QA (T4 + T5, Rs 1,000 someone else took): their cash part offers "Ask a manager to change it" (never Remove); the dialog asks the reason before anything is sent', async () => {
+    const asked: string[] = [];
+    m.render(
+      <PaymentsList
+        payments={[{ payment_id: 'P-ALI', mode_id: 'cash', mode_name: 'Cash', direction: 'in', amount_minor: 100_000, reference: null, taken_by_name: 'Ali', taken_by_staff_id: 'S-ALI', recorded_at: null } as never]}
+        meId="S-SANA"
+        ownRemovable
+        clock={() => ''}
+        onUndo={() => asked.push('undo')}
+        onFix={() => asked.push('fix')}
+        onAsk={() => asked.push('ask')}
+      />,
+    );
+    await flush(2);
+    m.click(m.button('Ask a manager to change it'));
+    expect(asked).toEqual(['ask']);
+    m.unmount();
+    m = mount();
+    const picked: string[] = [];
+    m.render(<RemoveReasonDialog payment={{ payment_id: 'P-ALI', amount_minor: 100_000 } as never} own={false} busy={false} onClose={() => undefined} onPick={(r) => picked.push(r)} />);
+    await flush(2);
+    expect($('.tk-dlg h2')!.textContent).toBe('Ask a manager to change it');
+    expect($$('[data-rm-reason]').map((b) => b.textContent)).toEqual(['Wrong amount', 'Wrong payment type', 'Customer changed their mind', 'Other']);
+    m.click($('[data-rm-reason="wrong_mode"]'));
+    expect(picked).toEqual(['wrong_mode']);
+  });
+
+  it('"Other" needs a note; the note goes with the ask (the approver reads it, R5-45)', async () => {
+    const fx = await desk({ flows: 'mixed' });
+    await open('T7');
+    await press('/');
+    const sent: Array<Record<string, unknown>> = [];
+    fx.removePayment = async (x) => {
+      sent.push(x as Record<string, unknown>);
+      return { ok: true, data: { payment_id: x.payment_id } };
+    };
+    await tap('Remove', '.dk-pay .dk-person--done');
+    await tap('Other', '[data-rm-reasons]');
+    expect(sent).toEqual([]);
+    expect($('[data-rm-other-go]')!.getAttribute('aria-disabled')).toBe('true');
+    const input = $('.tk-dlg .dk-in input') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'typed 1000 for 100');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush(2);
+    m.click($('[data-rm-other-go]'));
+    await flush(6);
+    expect(sent).toEqual([expect.objectContaining({ reason_code: 'other', note: 'typed 1000 for 100' })]);
   });
 });
 
@@ -241,6 +297,7 @@ describe('[05 v1.0.52 QA4-11 R4-11, F5] nothing floats over the pay panel', () =
     await press('/');
     fx.removePayment = async (x) => ({ ok: true, data: { payment_id: x.payment_id, pending: { alert_id: 'A-1' } } });
     await tap('Remove', '.dk-pay .dk-person--done');
+    await tap('Wrong amount', '[data-rm-reasons]'); // ⚠️ 05 v1.0.54 QA5-26: the reason is asked, never invented
     const toasts = [...document.querySelectorAll<HTMLElement>('.tk-toast')];
     expect(toasts.length).toBe(1);
     expect(toasts[0]!.closest('[data-alert-strip]')).not.toBeNull();

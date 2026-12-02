@@ -136,8 +136,10 @@ function detailOf(e: AuditEntryView): Record<string, unknown> {
 function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
-  // petty cash: only an advance (or its settle) is a trail row; cash out / in / drops are the drawer's own lines
-  if (e.action === 'petty_cash' && detailOf(e)['kind'] !== 'advance') return null;
+  // petty cash: an advance (or its settle) and ⚠️ 05 v1.0.54 QA5-16 (R5-16) a cash drop to the safe are trail rows; cash
+  // out / in are the drawer's own lines
+  const pk = e.action === 'petty_cash' ? detailOf(e)['kind'] : undefined;
+  if (e.action === 'petty_cash' && pk !== 'advance' && pk !== 'drop') return null;
   // ⚠️ 05 v1.0.48 QB-10 (R2-13; was 05 v1.0.47 QA-11 F16: the add hidden): one tap = one row each way — the one-tap
   // service charge on (true) / off (false), an approved removal off, a manual re-add on; the rule charge a bill opens
   // with is nobody's tap (no row)
@@ -153,7 +155,7 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   return {
     id: e.event_id,
     at: e.recorded_at,
-    kind,
+    kind: pk === 'drop' ? 'drop' : kind,
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
     bill: e.bill_identifier ?? e.table_name ?? e.table_code ?? null,
@@ -209,7 +211,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
       advances: { value_minor: r.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0) }, // ⚠️ 05 v1.0.48 QB-7 (R2-8)
       // the X has no shift times; open = not counted and not skipped
-      shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor })),
+      shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
     });
   };
@@ -287,7 +289,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         verify = v.ok ? { count: v.data.data.payments.length, amount_minor: v.data.data.payments.reduce((a, p) => a + p.amount_minor, 0) } : { count: 0, amount_minor: 0 };
       }
       const check: DayCheck = {
-        voids: { count: 0, rows: [] },
+        // ⚠️ 05 v1.0.54 QA5-9 (R5-9): the hub's waiting voids (X `waiting`), red before Close is tried
+        voids: ((w) => ({ count: w.length, rows: w.map((v) => ({ identifier: v.identifier ?? v.table_code ?? '—', item: v.item ?? '', requester_name: v.requester_name ?? '—' })) }))((x.data.waiting ?? []).filter((v) => v.kind === 'void_approval')),
         // ⚠️ 05 v1.0.47 QA-3 (F39): every open shift blocks with its person (never "All counted" while one is open)
         // the hub's own list (X `open_shifts`, with ids and drawers); an older X: its shifts not counted and not skipped
         shifts:

@@ -383,7 +383,7 @@ export const DESK_STRINGS = {
   "close.btn": ["Close day {d} · print day report", "دن {d} بند کریں · رپورٹ پرنٹ"],
   "close.confirm": ["Type CLOSE to confirm", "تصدیق کے لیے CLOSE لکھیں"],
   "close.done_t": ["Day {d} closed", "دن {d} بند ہو گیا"],
-  "close.done_p": ["Day report no. {n} is printing. Tomorrow starts when someone starts the day.", "دن کی رپورٹ نمبر {n} پرنٹ ہو رہی ہے۔ کل کا دن تب شروع ہوگا جب کوئی دن شروع کرے گا۔"],
+  "close.done_p": ["Day report {n} is printing. Tomorrow starts when someone starts the day.", "دن کی رپورٹ {n} پرنٹ ہو رہی ہے۔ کل کا دن تب شروع ہوگا جب کوئی دن شروع کرے گا۔"],
   "close.carry_t": ["Carry {n} orders to tomorrow", "{n} آرڈر کل پر منتقل کریں"],
   "close.carry_r": ["Still eating", "ابھی کھا رہے ہیں"],
   "appr.title": ["Requests", "درخواستیں"],

@@ -57,7 +57,7 @@ describe('[05 #85] Bill printers section (03c §3.2, §6.13)', () => {
     expect(section().querySelector('h2')?.textContent).toBe('Bill printers');
     expect([...section().querySelectorAll('.pos-list__row strong')].map((s) => s.textContent)).toEqual([
       'All bills',
-      'Reports (X and Z)',
+      'Reports (today so far and day reports)',
       'Device: Counter kiosk',
       'Device: Waiter tablet',
       'Ground · Garden',
@@ -68,7 +68,7 @@ describe('[05 #85] Bill printers section (03c §3.2, §6.13)', () => {
       'Ground · Old patio',
     ]);
     expect(printerName('All bills')).toBe('Tandoor printer');
-    expect(printerName('Reports (X and Z)')).toBe('Same as all bills');
+    expect(printerName('Reports (today so far and day reports)')).toBe('Same as all bills');
     expect(printerName('Device: Counter kiosk')).toBe('Use the next one');
     expect(printerName('Ground · Garden')).toBe('Cold printer');
     // only active printers can be picked
@@ -81,7 +81,7 @@ describe('[05 #85] Bill printers section (03c §3.2, §6.13)', () => {
     const before = hub.reads('/admin/queries/print-config');
     choose('Device: Counter kiosk', 'P2');
     await flush();
-    choose('Reports (X and Z)', 'P1');
+    choose('Reports (today so far and day reports)', 'P1');
     await flush();
     choose('All bills', '');
     await flush();
@@ -112,7 +112,7 @@ describe('[05 #85] Bill printers section (03c §3.2, §6.13)', () => {
   it('[05 #85] the devices read failing leaves the device rows out; the default and report rows stay', async () => {
     setup({ 'GET /admin/queries/devices': refused(500, 'INTERNAL_ERROR') });
     await flush();
-    expect([...section().querySelectorAll('.pos-list__row strong')].map((s) => s.textContent)).toEqual(['All bills', 'Reports (X and Z)', 'Ground · Garden', 'Roof · Patio', 'Ground · Patio', 'Floor Ground', 'Floor Roof', 'Ground · Old patio']);
+    expect([...section().querySelectorAll('.pos-list__row strong')].map((s) => s.textContent)).toEqual(['All bills', 'Reports (today so far and day reports)', 'Ground · Garden', 'Roof · Patio', 'Ground · Patio', 'Floor Ground', 'Floor Roof', 'Ground · Old patio']);
   });
 
   it('[05 #85, 03c §6.2, R-22] archiving a printer a bill route holds → 409 CONFIG_IN_USE names the routes and offers "Go to Bill printers"', async () => {

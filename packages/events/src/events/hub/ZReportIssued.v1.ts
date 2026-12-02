@@ -64,6 +64,8 @@ export const ZReportSchema = obj({
       expected_minor: Minor.nullable(),
       counted_minor: Minor.nullable(),
       variance_minor: Minor.nullable(),
+      // ⚠️ 05 v1.0.54 R5-39 (R29 additive): the shift's wallet not received, its own line (never in expected cash)
+      not_received_minor: NonNegativeMinor.optional(),
       skipped: z.boolean(),
       signoff_state: z.string().nullable(),
     }),
