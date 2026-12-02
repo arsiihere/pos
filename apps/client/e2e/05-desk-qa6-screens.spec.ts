@@ -1,8 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
 import { t1Hub } from './hub-driver';
-import { E2E_QR } from './t1-fixture';
-import { apiSession, closeAll, hubAdvance, managerPhone, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
+import { apiSession, closeAll, hubAdvance, managerPhone, runId, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
 
 // ⚠️ 05 v1.0.58 (docs/reviews/05-desk-qa6.md; lead triage binding): QA round 6's desk MAJORs of the screens lane,
 // replayed on the real hub with two paired counters (the kiosk with the Owner = Counter 1, "Counter 2 e2e" with the
@@ -167,7 +166,7 @@ test('[05 v1.0.58 QA6-17 R6-17] My shift is live: "1 to verify" goes to 0 when t
     // paid by the wallet (to verify)
     await page.keyboard.press('-');
     await expect(page.locator('.dk-method.is-sel[data-method="qr"]')).toBeVisible();
-    await page.keyboard.type(`R6${Date.now() % 100000}`);
+    await page.keyboard.type(runId('R6').replace(/\W/g, ''));
     const closed = page.waitForResponse((r) => r.url().endsWith('/commands/close-split') && r.status() === 200);
     await page.keyboard.press('Enter');
     await closed;
@@ -262,6 +261,7 @@ test('[05 v1.0.58 QA6-22 R6-22] a hold that idles out (the holder\'s tab asleep 
     await c2.page.keyboard.press('/');
     await expect(c2.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
     await expect(c1.page.locator('[data-hold="other"]')).toBeVisible({ timeout: 2_500 });
+    // eslint-disable-next-line no-restricted-syntax -- the page's own (faked) clock, read to pause it a second later
     await c2.page.clock.pauseAt((await c2.page.evaluate(() => Date.now())) + 1_000);
     // the hub drops the hold after 60 s with no heartbeat: Counter 1 is free again (no frozen banner, its methods)
     await expect(c1.page.locator('[data-hold]')).toHaveCount(0, { timeout: 85_000 });

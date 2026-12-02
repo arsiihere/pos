@@ -2508,6 +2508,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.strip.one_title': '1 درخواست',
   'alerts.strip.close': 'بند کریں',
   // ---- ⚠️ 05 v1.0.58 QA6 screens lane ----
+  'billing.shift.float': 'ابتدائی نقد', // QA6 phone guard: was English in Urdu
   'billing.j.from_start': 'شروع سے',
   'send.not_yet_sub_no_token': 'ہب واپس آنے پر چلا جائے گا۔',
   'billing.desk.code_back': 'ہب واپس آنے سے پہلے لکھا گیا کوڈ دکھایا گیا ہے — اسے چیک کریں، یا کوڈ دوبارہ لکھیں۔',
