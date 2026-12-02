@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { hub } from './02b-support';
 import { PIN_MANAGER } from './03b-support';
-import { qa5Table } from './t1-fixture';
+import { clearStation } from './ipc';
+import { qa5Table, t1Station } from './t1-fixture';
 import { apiSession, printJobs, printMark, runId, t1Hub, t1Run, t1RunsHere, type ApiSession } from './t1-support';
 
 // ⚠️ 05 v1.0.56 L6 (lead 2026-12-02, lane qa5-leftovers; docs/reviews/05-desk-qa5.md triage process (4): every
@@ -104,6 +105,15 @@ async function managerAnswers(request: APIRequestContext, alert_id: string, deci
     await request.post(`${h.baseURL}/auth/logout`, { headers, data: {} });
   }
 }
+
+// These replays order the run's Paye / Lassi and leave some uncooked (unpaid bills, a held split): the T1 journeys that
+// follow in the shard time pickups on that same station ("[T1 #7]" read a promise 4 min past its pickup). Each
+// replay leaves the station as it found it: every live line on it cooked.
+test.afterEach(async ({ request }, info) => {
+  void request; // Playwright needs a destructured fixture first
+  if (!['kiosk', 'tablet-landscape'].includes(info.project.name)) return;
+  await clearStation(t1Station(t1Run('bag', info, 'en').key));
+});
 
 test('[05 v1.0.56 L6 R5-4, R5-43, R5-27] QA QAS000015 / QAS000016: a bill split by person, person 1 paid by the Owner, person 2 by Usman → the Paid list has one row per invoice, each with its OWN payer, amount and time; "mine" only on the caller\'s own', async ({ request }, info) => {
   t1RunsHere(info);
