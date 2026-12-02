@@ -5,6 +5,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
+import { readyAtAccept } from '../ready-at-accept.js';
 import { queueTakeawaySlipOnSubmit, type SubmitSlipResult } from '../../print/slip-hook.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
@@ -164,6 +165,12 @@ interface SubmitResult {
   lines: Array<{ order_item_id: string; eta_ms: number | null; from_stock: boolean; zone_served: boolean }>;
   /** ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): the token slip's outcome; null without `takeaway.print_slip` */
   slip: SubmitSlipResult | null;
+  /**
+   * ⚠️ 05 v1.0.56 L1 (03a v1.2.15 RT-1; additive): the order's ready time as stored at accept (`orders.ready_at_ms`,
+   * the same function as the projection) — the counter's "sent · ready …", the pay panel and the customer display show
+   * it; never a later engine estimate. Null with no kitchen line.
+   */
+  ready_at_ms: number | null;
 }
 
 function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']): { events: EventDraft[]; result: SubmitResult } {
@@ -348,6 +355,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
         zone_served: zone.served.has(a.order_item_id),
       })),
       slip,
+      ready_at_ms: readyAtAccept({ order_type: payload.order_type, groups: plan.groups, pickup_at_ms: proposed.order.pickup_at_ms, ...(addsTo === null ? {} : { adds_to_order_id: payload.adds_to_order_id! }) }, now),
     },
   };
 }

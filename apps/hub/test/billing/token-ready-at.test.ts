@@ -1,37 +1,24 @@
-// ⚠️ 05 v1.0.48 QB-16 (R2-35): token receipts printed at 2:47 said "Ready ~2:37 PM" (already past) while the token
-// slips of the same orders said ~2:51. The receipt's time is the slip's time (03c §3.11), never before the print.
-import type { EngineState } from '@pos/engine';
+// ⚠️ 05 v1.0.56 L1 (lead 2026-12-02, R5-54; supersedes 05 v1.0.48 QB-16's engine read): QA's token slips said
+// 7:19–7:46 while the receipts of Tokens 1–6 all said "Ready ~7:18", and Token 10's kitchen ticket said 7:43 against its
+// slip's 7:46. One ready time per token: computed once at accept, stored on the order, printed everywhere; a kitchen
+// delay never rewrites it.
 import { describe, expect, it } from 'vitest';
 import { tokenReadyAt } from '../../src/billing/print/ready-times';
-import { takeawaySlipReadyAt } from '../../src/print/render/ready-at';
+import { tokenReadyOf } from '../../src/print/render/ready-at';
 
 const MIN = 60_000;
-const T0 = Date.UTC(2026, 10, 30, 9, 30); // 2:30 PM PKT
+const T0 = Date.UTC(2026, 11, 1, 14, 0); // 7:00 PM PKT
+const order = (ready_at_ms: number | null) => ({ order_type: 'takeaway' as const, placed_by: 'S1', token: 10, car_number: null, ready_at_ms });
 
-/** One takeaway order, two lines: a karahi booked to land at +16 min, a naan done at +5; promise padding 5 min. */
-function state(): EngineState {
-  const line = (id: string, o: Record<string, unknown>) => ({
-    order_item_id: id, order_id: 'O7', station_id: 'S1', carry_ms: 0, cook_ms: 10 * MIN, load_id: null, booked: null,
-    done_at: null, started_at: null, fired_at: null, fire_ms: null, stage: 'added', ...o,
+describe('[05 v1.0.56 L1 R5-54] a token\'s one ready time', () => {
+  it('Token 10: the receipt prints the stored 7:46 — the same as its slip — however late the kitchen runs', () => {
+    expect(tokenReadyAt([order(T0 + 46 * MIN)])).toBe(T0 + 46 * MIN);
   });
-  return {
-    orders: { O7: { order_id: 'O7', promise_ms: T0 + 21 * MIN, target_land_ms: T0 + 16 * MIN, boosted: false, order_type: 'takeaway', pickup_at_ms: null } },
-    stations: { S1: { loads: {} } },
-    lines: {
-      K: line('K', { booked: { start: T0 + 6 * MIN, end: T0 + 16 * MIN, units: 1 } }),
-      N: line('N', { stage: 'done', done_at: T0 + 5 * MIN }),
-    },
-    config: null,
-  } as unknown as EngineState;
-}
-const invoice = { lines: [{ order_item_id: 'K' }, { order_item_id: 'N' }] } as never;
-
-describe('[05 v1.0.48 QB-16, R2-35] a token receipt\'s Ready ~ time', () => {
-  it('[05 v1.0.48 QB-16, R2-35] "receipt and slip same time, not past": at the slip time when still ahead; the print time when the slip time has passed', () => {
-    const s = state();
-    const slip = takeawaySlipReadyAt(s, ['O7'], null)!;
-    expect(slip).toBe(T0 + 21 * MIN);
-    expect(tokenReadyAt(s, invoice, T0 + 17 * MIN)).toBe(slip);
-    expect(tokenReadyAt(s, invoice, T0 + 30 * MIN)).toBe(T0 + 30 * MIN);
+  it('a token with an addition: the latest of its orders\' stored times; an order with none adds nothing', () => {
+    expect(tokenReadyAt([order(T0 + 19 * MIN), order(T0 + 31 * MIN), order(null)])).toBe(T0 + 31 * MIN);
+    expect(tokenReadyAt([order(null)])).toBeNull();
+  });
+  it('tokenReadyOf leaves cancelled orders out', () => {
+    expect(tokenReadyOf([{ cancelled_at: null, ready_at_ms: T0 + 10 * MIN }, { cancelled_at: T0, ready_at_ms: T0 + 50 * MIN }])).toBe(T0 + 10 * MIN);
   });
 });

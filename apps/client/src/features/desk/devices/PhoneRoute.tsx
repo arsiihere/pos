@@ -3,7 +3,7 @@ import type { AnswerSender, HubLink } from '../../alerts/answer';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import type { BillingTransport } from '../../billing/api';
 import { useShell } from '../../staff/shell/hooks';
-import { phoneRequests, phoneVerifyApi, withVarianceReasons } from '../data/devices-live';
+import { phoneRequests, phoneVerifyApi, withRequestNotes, withVarianceReasons } from '../data/devices-live';
 import type { PhoneRequest } from '../data/devices-types';
 import { PhoneApprovals } from './PhoneApprovals';
 import { PhoneToVerify } from './PhoneToVerify';
@@ -31,7 +31,11 @@ export function PhoneRoute(p: PhoneRouteProps) {
   useEffect(() => {
     setRequests(rowCards);
     let live = true;
-    void withVarianceReasons(shell.api as unknown as BillingTransport, rowCards).then((r) => live && setRequests(r));
+    // ⚠️ 05 v1.0.56 L3 (R5-45): every other manager card gets the cashier's reason and note too
+    const transport = shell.api as unknown as BillingTransport;
+    void withVarianceReasons(transport, rowCards)
+      .then((r) => withRequestNotes(transport, r))
+      .then((r) => live && setRequests(r));
     return () => {
       live = false;
     };

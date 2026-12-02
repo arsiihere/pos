@@ -263,6 +263,7 @@ function closeSplitCommand(log: Log) {
         placed_by: string;
         token: number | null;
         car_number: string | null;
+        ready_at_ms: number | null; // ⚠️ 05 v1.0.56 L1
       }>; // 3
       const order_ids = orders.map((o) => o.order_id);
       // §6.12 step 3 (H7-3; integrator ruling S-1 (a): built here, `emptyCloseDrafts` reused by task 19): a bill whose
@@ -621,7 +622,7 @@ function printReceipt(
     payments: readonly PaymentRow[];
     /** R-92: the change due now (`changeSinceReopen`), not `invoice.change_minor` (Σ) — a Reprint prints the same. */
     change_minor: number;
-    orders: ReadonlyArray<{ order_type: 'dine_in' | 'takeaway' | 'parking'; placed_by: string; token: number | null; car_number: string | null }>;
+    orders: ReadonlyArray<{ order_type: 'dine_in' | 'takeaway' | 'parking'; placed_by: string; token: number | null; car_number: string | null; ready_at_ms: number | null }>;
     buyer: { type_label: string; last4: string } | null;
     staff_id: string;
   },

@@ -5,7 +5,7 @@ import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { TABLE_ERROR_CODES, tableErrorKey } from '../../tables/errors';
 import type { Enqueue } from '../../tables/contracts';
-import type { CarType, Draft, DraftStore, EtaPreviewBody, LineOption, SubmitOrderPayload, SubmitResult } from '../contracts';
+import { storedReadyOf, type CarType, type Draft, type DraftStore, type EtaPreviewBody, type LineOption, type SubmitOrderPayload, type SubmitResult } from '../contracts';
 import { toSubmitLines, type Cart, type CartLine, type DraftTarget } from '../order-screen/cart';
 import { takeawayContact } from '../order-screen/contact';
 import { pickupError, pickupProblemText } from '../order-screen/pickup';
@@ -135,8 +135,9 @@ export function refusalText(config: BranchConfig, outcome: Extract<SendOutcome, 
  * (the token, the name if typed, the latest group promise); a 2xx without a result (the hub had it already) → "Sent".
  */
 export function sentToastText(result: SubmitResult | undefined, customer_name: string | undefined, utcOffsetMs: number): string {
-  if (result === undefined || result.groups.length === 0) return t('send.sent');
-  const ready = Math.max(...result.groups.map((g) => g.promise_ms));
+  // ⚠️ 05 v1.0.56 L1 (R5-54): the time the hub stored at accept — the same as the token slip and the receipt
+  const ready = result === undefined ? null : storedReadyOf(result);
+  if (result === undefined || ready === null) return t('send.sent');
   return [result.token === null ? null : String(result.token), customer_name ?? null, `${t('t.sent')} ${timeText(ready, utcOffsetMs)}`].filter((x) => x !== null).join(' · ');
 }
 

@@ -13,7 +13,7 @@ import { LockBanner } from '../../tables/lock/LockBanner';
 import { useTableLock } from '../../tables/lock/useTableLock';
 import { OfflineBar } from '../../tables/offline/OfflineBar';
 import type { SeatingRef } from '../../tables/contracts';
-import type { Draft, DraftStore, EtaDraft, EtaPreviewBody, OrderType, OrdersCatchUp, ServeMode, ZoneStockBody } from '../contracts';
+import { storedReadyOf, type Draft, type DraftStore, type EtaDraft, type EtaPreviewBody, type OrderType, type OrdersCatchUp, type ServeMode, type ZoneStockBody } from '../contracts';
 import { createAvailability, dealAvailability, itemAvailability, type ItemAvailability } from '../live/availability';
 import { createStockMirror } from '../live/stock-mirror';
 import { createIdbDraftStore } from '../drafts/idb-drafts';
@@ -1007,8 +1007,11 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
         announceCompIt(payload, frozen);
         const r = outcome.result;
         if (andPay) {
-          const promises = r?.groups.map((g) => g.promise_ms) ?? [];
-          setPay({ order_id: payload.order_id, ident: r?.token == null ? null : String(r.token), name: shownName ?? null, promise_ms: promises.length === 0 ? null : Math.max(...promises), display: paymentDisplay, send_and_pay: true });
+          // ⚠️ 05 v1.0.56 L1 (R5-54): the pay panel and the customer display show the ready time the hub stored at
+          // accept (the token slip's), never the preview's estimate frozen at Send
+          const ready = r === undefined ? null : storedReadyOf(r);
+          const display = paymentDisplay === undefined || ready === null ? paymentDisplay : { ...paymentDisplay, ready_by_ms: ready };
+          setPay({ order_id: payload.order_id, ident: r?.token == null ? null : String(r.token), name: shownName ?? null, promise_ms: ready, display, send_and_pay: true });
         }
         const moved = r === undefined ? null : timeUpdated(config, frozen, before, r);
         // ⚠️ 02b-TK L-CLIENT-3 item 2 (03c v1.0.16 §3.11 Result, §8; frame SentToast "slip printing"): the result's

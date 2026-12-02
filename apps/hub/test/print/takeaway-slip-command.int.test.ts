@@ -119,6 +119,30 @@ async function slip(who: Who, payload: Record<string, unknown>, o: { command_id?
   return { status: res.statusCode, result: body.data?.result, error: body.error };
 }
 
+describe('[03c v1.0.18 RT-2, 05 v1.0.56 L1 R5-54] one ready time per token', () => {
+  it('[L1] Token 10: the slip at accept and its reprint after the kitchen ran late print the SAME stored time (never a fresh engine read)', async () => {
+    printer('PR_DEF');
+    route('default', '', 'PR_DEF');
+    const root = takeaway({ order_id: 'T10' });
+    const stored = hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').pluck().get(root) as number;
+    expect(stored).not.toBeNull();
+    const { clock12 } = await import('../../src/print/render/jobs');
+    const { hubTime } = await import('../../src/lib/hub-time');
+    const readyOf = (payload: string) => (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text).find((t) => t?.startsWith('Ready ~')) ?? null;
+    const who = signIn(CASH);
+    expect((await slip(who, { order_id: root, reason: 'reprint' })).result).toMatchObject({ printed: true });
+    expect(readyOf(jobs().at(-1)!.payload)).toBe(`Ready ~${clock12(stored, hubTime(hub.clock).utc_offset_ms)}`);
+    // 40 minutes on, the engine's estimate has moved; the slip still prints what the customer was told
+    hub.clock.advance(40 * 60_000);
+    expect((await slip(who, { order_id: root, reason: 'reprint' })).result).toMatchObject({ printed: true });
+    expect(readyOf(jobs().at(-1)!.payload)).toBe(`Ready ~${clock12(stored, hubTime(hub.clock).utc_offset_ms)}`);
+    // the slip reads the stored value itself: a different stored time is what prints
+    hub.deps.db.prepare('UPDATE orders SET ready_at_ms = ? WHERE order_id = ?').run(stored + 7 * 60_000, root);
+    expect((await slip(who, { order_id: root, reason: 'reprint' })).result).toMatchObject({ printed: true });
+    expect(readyOf(jobs().at(-1)!.payload)).toBe(`Ready ~${clock12(stored + 7 * 60_000, hubTime(hub.clock).utc_offset_ms)}`);
+  });
+});
+
 describe('[03c #59] PrintTakeawaySlip happy path (§6.14)', () => {
   it('[03c #59] reprint on an unbilled root → one Token slip job with order_id = root, on the device route else default; printer_id wins; archived → 404; no route → no_printer; retransmit → same result', async () => {
     const root = takeaway({ order_id: 'T1' });
@@ -211,13 +235,13 @@ describe('[03c #60] refusals and skips (§6.14 steps 4–6)', () => {
     const printed = await slip(who, { order_id: add, reason: 'pay_later' });
     expect(printed.result).toMatchObject({ printed: true });
     expect(jobs().at(-1)).toMatchObject({ order_id: root, kind_label: 'Token slip' });
-    // the Ready line over the token's live (non-cancelled, engine) lines: here the addition's planned naan
-    const { takeawaySlipReadyAt } = await import('../../src/print/render/ready-at');
+    // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the Ready line is the token's ONE stored time — the latest
+    // orders.ready_at_ms over its live orders, each stored at accept — never a fresh engine read
     const { clock12 } = await import('../../src/print/render/jobs');
     const { hubTime } = await import('../../src/lib/hub-time');
-    const ready = takeawaySlipReadyAt(hub.deps.state.get() as never, [root, add], null);
+    const ready = hub.deps.db.prepare('SELECT MAX(ready_at_ms) FROM orders WHERE order_id IN (?, ?) AND cancelled_at IS NULL').pluck().get(root, add) as number | null;
     const texts = (JSON.parse(jobs().at(-1)!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text);
-    expect(ready).not.toBeNull(); // planned lines have a time (fire_ms)
+    expect(ready).not.toBeNull(); // both orders have a plan, so a stored time
     expect(texts).toContain(`Ready ~${clock12(ready!, hubTime(hub.clock).utc_offset_ms)}`);
   });
 

@@ -61,7 +61,8 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
 ];
 
 // ⚠️ 05 v1.0.47 R-Q4: the 05 events past v1 (their builders and .latest.json are at that version; the v1 fixture upcasts)
-const LATEST: Record<string, number> = { PaymentRemoved: 2, PaymentVerified: 2 }; // ⚠️ 05 v1.0.50 S5: + PaymentVerified 2
+const LATEST: Record<string, number> = { PaymentRemoved: 3, PaymentVerified: 2 }; // ⚠️ 05 v1.0.56 L4: PaymentRemoved 3
+// // ⚠️ 05 v1.0.50 S5: + PaymentVerified 2
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as PosEvent;
@@ -143,7 +144,17 @@ describe('05 events (§6.29)', () => {
     expect(schema('PaymentRemoved').safeParse({ ...p, reason_code: 'payment_not_received' }).success).toBe(false);
     expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, extra: 1 }).success).toBe(false);
     const v1 = fixture('PaymentRemoved.v1.json');
-    expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 2 });
+    expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 3 }); // ⚠️ 05 v1.0.56 L4: the latest is v3
+  });
+
+  it('[05 v1.0.56 L4, S3 restored] PaymentRemoved v3: reason_code + own_payment (D46: v2 refuses it), only for a payment in with no approver; a v2 payload upcasts unchanged', () => {
+    const p = payloadOf('PaymentRemoved');
+    expect(payloadSchema('PaymentRemoved', 3).safeParse({ ...p, reason_code: 'own_payment' }).success).toBe(true);
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, reason_code: 'own_payment' }).success).toBe(false);
+    expect(payloadSchema('PaymentRemoved', 3).safeParse({ ...p, reason_code: 'own_payment', approver_staff_id: 'M1' }).success).toBe(false);
+    expect(payloadSchema('PaymentRemoved', 3).safeParse({ ...p, reason_code: 'own_payment', direction: 'out' }).success).toBe(false);
+    const v2 = fixture('PaymentRemoved.v2.json');
+    expect(parseEvent(v2)).toEqual({ ...v2, schema_version: 3 });
   });
 
   it('[05 v1.0.50 S5] PaymentVerified v2: outcome not_received with its reason_code and amount_minor (exactly then; D46: v1 refuses it); a v1 payload upcasts unchanged', () => {

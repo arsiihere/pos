@@ -130,6 +130,7 @@ type OrderRow = LineRow & {
   day_closed_at: number | null;
   sent_after_reconnect: number;
   has_phone: number;
+  ready_at_ms: number | null;
 };
 
 /**
@@ -141,7 +142,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
     .prepare(
       `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
               o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at,
-              o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone,
+              o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone, o.ready_at_ms,
               ${LINE_COLUMNS}
          FROM seating_orders so
          JOIN orders o ON o.order_id = so.order_id
@@ -174,6 +175,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
         day_closed_at: r.day_closed_at,
         sent_after_reconnect: r.sent_after_reconnect === 1,
         has_phone: r.has_phone === 1,
+        ready_at_ms: r.ready_at_ms, // ⚠️ 05 v1.0.56 L1
         lines: [],
       };
       out.push(order);

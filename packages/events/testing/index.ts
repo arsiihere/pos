@@ -1119,7 +1119,7 @@ export function aPaymentRemoved(overrides?: Overrides): PosEvent {
       amount_minor: 695_500,
       change_minor: 4_500,
       taken_by_staff_id: CASHIER_ID,
-    }), schema_version: 2 },
+    }), schema_version: 3 }, // ⚠️ 05 v1.0.56 L4: v3 (+ own_payment; the v2 payload unchanged)
     overrides,
   );
 }

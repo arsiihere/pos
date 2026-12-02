@@ -1,4 +1,5 @@
 import { phoneKey } from './phone-key.js';
+import { readyAtAccept } from './ready-at-accept.js';
 import type {
   ItemAddedPayload,
   ItemRemovedPayload,
@@ -228,8 +229,8 @@ function applyPlaced(tx: Database.Database, event: PosEvent): void {
   if (p.order_type === 'delivery' || p.business_date === undefined || event.actor_id === null) return;
   tx.prepare(
     `INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, car_type, order_note,
-                         placed_by, placed_at, follow_up, sent_after_reconnect, bill_key, pickup_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                         placed_by, placed_at, follow_up, sent_after_reconnect, bill_key, pickup_at_ms, ready_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     p.order_id,
     p.order_type,
@@ -246,6 +247,8 @@ function applyPlaced(tx: Database.Database, event: PosEvent): void {
     billKey(tx, p),
     // ⚠️ Changed by v1.0.25 (02b-TK R4), §5: the event's pickup (null on every order logged before v1.0.25)
     p.pickup_at_ms ?? null,
+    // ⚠️ 05 v1.0.56 L1 (R5-54; 03a v1.2.15 RT-1): the order's ready time, computed once here at accept
+    readyAtAccept(p, event.recorded_at),
   );
 }
 

@@ -59,7 +59,7 @@ export interface SeatingOrder {
   has_phone: boolean;
   /** ⚠️ 02b v1.0.11 §6.15 (Q-7): OrderView.order_note */
   order_note: string | null;
-  /** S-1 (d): EngineOrder.promise_ms while the order is in the engine, else null */
+  /** S-1 (d): while the order is in the engine, ⚠️ 05 v1.0.56 L1: its ready time stored at accept (else EngineOrder.promise_ms); null out of it */
   promise_ms: number | null;
   lines: Array<LineView & { stage: LineStage; fired: boolean; pending_comp: PendingComp | null }>;
 }
@@ -119,7 +119,7 @@ export function toSeatingOrder(
     held: o.held,
     has_phone: o.has_phone,
     order_note: o.order_note,
-    promise_ms: inEngine ? state.orders[o.order_id]!.promise_ms : null,
+    promise_ms: inEngine ? (o.ready_at_ms ?? state.orders[o.order_id]!.promise_ms) : null, // ⚠️ 05 v1.0.56 L1
     lines: o.lines.map((l) => ({
       ...l,
       stage: lineStage(state, l, inEngine),
