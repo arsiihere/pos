@@ -595,7 +595,6 @@ test('[05 v1.0.57 golden day 8 · R6-2 (02b)] Owais\'s round queued offline on T
       sockets.push(ws);
     });
     await signInScreen(tab.page, owais);
-    if (process.env['GOLDEN_DEBUG'] === '1') tab.page.on('response', async (r) => { if (r.url().includes('/commands/')) console.log('CMD', r.status(), r.url(), (await r.text().catch(() => '')).slice(0, 300)); });
     await tab.page.evaluate((id) => (window.location.hash = `#/order/dine_in/${id}`), seating_id);
     await expect(tab.page.locator('.order').first()).toBeVisible({ timeout: 15_000 });
     await tab.context.setOffline(true);
@@ -622,6 +621,7 @@ test('[05 v1.0.57 golden day 8 · R6-2 (02b)] Owais\'s round queued offline on T
 });
 
 let sanaShift = '';
+let sanaExpected = 0;
 let lateWallet: { payment_id: string; minor: number } | null = null;
 
 test('[05 v1.0.57 golden day 7 · R6-9, R6-10] Not received before Sana\'s close; her count Rs 62 extra asks a reason and a manager sign-off; a wallet Not received AFTER her close is an "After close" line with its own sign-off — her closed figures never change', async ({ request }) => {
@@ -642,6 +642,7 @@ test('[05 v1.0.57 golden day 7 · R6-9, R6-10] Not received before Sana\'s close
   const shift = await sana.query<{ shift_id: string }>(request, 'shift');
   sanaShift = shift.shift_id;
   const counted = ledger.drawer.sana + 62 * RS;
+  sanaExpected = ledger.drawer.sana;
   const preview = await sana.query<{ expected_minor: number; variance_minor: number; not_received_minor: number; sign_off: boolean }>(request, `shift-count-preview?shift_id=${sanaShift}&counted_minor=${counted}`);
   expect.soft(preview.expected_minor, 'the expected cash = the ledger\'s drawer (cash only)').toBe(ledger.drawer.sana);
   expect.soft(preview.not_received_minor, 'the wallet not received, its own line').toBe(a1);
@@ -711,7 +712,6 @@ test('[05 v1.0.57 golden day 9 · R6-15, R6-34] opening a bill never prints: Ali
 });
 
 test('[05 v1.0.57 golden day 10 · R6-8, R6-9, R6-10, R6-30] the day close: the waiting discount is listed; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line', async ({ request, browser }) => {
-  test.fail(true, 'R6-8: the waiting discount is not on the day close; R6-30: Today so far has no petty cash in; R6-9 / R6-10: no sign-off for an extra, no After close line');
   // R6-8: Family 2's 10 % is still waiting — the day close lists it before Close is tried
   const c2 = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
   try {
@@ -756,11 +756,12 @@ test('[05 v1.0.57 golden day 10 · R6-8, R6-9, R6-10, R6-30] the day close: the 
   await expect.poll(() => g.jobs(mark).some((j) => /Day report/.test(j.kind_label ?? ''))).toBe(true);
   const report = g.jobs(mark).find((j) => /Day report/.test(j.kind_label ?? ''))!.text;
   const sec = (title: string) => report.slice(report.indexOf(title));
-  expect.soft(report, 'DIFFERENCE SIGN-OFFS lists Sana\'s extra Rs 62').toMatch(/DIFFERENCE SIGN-OFFS[\s\S]*Sana[^\n]*62/);
-  expect.soft(report, 'the day report shows the After close line').toMatch(/After close[^\n]*/i);
-  expect.soft(sec('PETTY'), 'petty cash in').toMatch(/in[^\n]*1,500/i);
-  // the takings by taker: the ledger to the rupee
-  const by = (who: Who) => ledger.invoices.filter((i) => i.by === who).reduce((a, i) => a + i.minor, 0);
-  expect.soft(report).toContain(`Sana`);
-  void by;
+  const signoffs = sec('DIFFERENCE SIGN-OFFS').slice(0, sec('DIFFERENCE SIGN-OFFS').indexOf('PENDING SIGN-OFFS'));
+  expect.soft(signoffs, 'DIFFERENCE SIGN-OFFS lists Sana\'s extra Rs 62').toMatch(/Sana approved[\s\S]{0,80}\+62/);
+  expect.soft(signoffs, 'the After close line, listed separately with its own sign-off').toMatch(new RegExp(`After close Sana Easypaisa approved\\s+-${(lateWallet!.minor / RS).toLocaleString('en-PK')}`));
+  expect.soft(sec('PETTY'), 'petty cash in').toMatch(/in\s+1,500/i);
+  // the drawers: the ledger to the rupee (expected = what the ledger handed over, cash only)
+  const shifts = sec('SHIFTS');
+  expect.soft(shifts, 'Sana: expected and counted as the ledger').toMatch(new RegExp(`Sana\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${(sanaExpected / RS).toLocaleString('en-PK')}\\s+Counted\\s+${((sanaExpected + 62 * RS) / RS).toLocaleString('en-PK')}\\s+Difference\\s+\\+62`));
+  expect.soft(shifts, 'Ali: expected = counted = the ledger').toMatch(new RegExp(`Ali\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${(ledger.drawer.ali / RS).toLocaleString('en-PK')}\\s+Counted\\s+${(ledger.drawer.ali / RS).toLocaleString('en-PK')}\\s+Difference\\s+0`));
 });
