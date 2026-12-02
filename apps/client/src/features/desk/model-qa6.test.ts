@@ -68,3 +68,11 @@ describe('[05 v1.0.58 QA6-20] the paid row by its bill id only', () => {
     expect([out[0]!.asked_at, out[0]!.opened_at]).toEqual([null, 10]);
   });
 });
+
+describe('[05 v1.0.58 QA6-20] equal times keep the first order', () => {
+  it('two rows with the same times stay in the order first listed when the hub lists them the other way', () => {
+    const memo = new Map();
+    stableOrder([row('A', null, 10), row('B', null, 10)], memo, key);
+    expect(stableOrder([row('B', null, 10), row('A', null, 10)], memo, key).map((r) => r.order_id)).toEqual(['A', 'B']);
+  });
+});

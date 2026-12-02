@@ -30,12 +30,13 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
  * above its neighbour while the cashier was on it. `memo` is the desk's (row key → first facts); rows gone from the
  * list leave it. While the cashier is on a pay screen (`frozen`) no known row moves at all; new rows still come in.
  */
-export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number }>, keyOf: (r: DeskRow) => string, pinned: string | readonly string[] | null = null, frozen = false): DeskRow[] {
+export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number; seq?: number }>, keyOf: (r: DeskRow) => string, pinned: string | readonly string[] | null = null, frozen = false): DeskRow[] {
   // the row the cashier is on, by every id it has had (its pick key, and its bill id once payment started — the hub's row
   // for a key bill may then carry the bill id only)
   const pins = pinned === null ? [] : typeof pinned === 'string' ? [pinned] : pinned.filter((x) => x !== '');
   // a row is known by any of its ids (a projected row gets its bill id when payment starts; its key may change)
   const idsOf = (r: DeskRow): string[] => [keyOf(r), r.seating_id, r.order_id, r.bill_id].filter((x): x is string => typeof x === 'string' && x !== '');
+  let next = Math.max(0, ...[...memo.values()].map((m) => (m.seq ?? -1) + 1));
   const seen = new Set<string>();
   const out = rows.map((r) => {
     const own = idsOf(r);
@@ -44,14 +45,17 @@ export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_
     ids.forEach((k) => seen.add(k));
     const hit = ids.find((k) => memo.has(k));
     const m = hit === undefined ? undefined : memo.get(hit)!;
-    // the row the cashier is on (`pinned`) keeps its place even if its group changes (paying turned it "asked")
     // while the cashier is on a pay screen (`frozen`) no known row moves at all, even into another group
-    const facts = m === undefined || (!isPinned && !frozen && (m.asked_at === null) !== (r.asked_at === null)) ? { asked_at: r.asked_at, opened_at: r.opened_at } : m;
+    const keep = m !== undefined && (isPinned || frozen || (m.asked_at === null) === (r.asked_at === null));
+    const facts = keep ? { asked_at: m.asked_at, opened_at: m.opened_at, seq: m.seq ?? next++ } : { asked_at: r.asked_at, opened_at: r.opened_at, seq: m?.seq ?? next++ };
     for (const k of ids) memo.set(k, facts);
-    return facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
+    const row = facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
+    return { row, seq: facts.seq };
   });
   for (const k of [...memo.keys()]) if (!seen.has(k)) memo.delete(k);
-  return out;
+  // equal times (the same second, a pinned test clock) keep the order the desk first listed them in — never the hub's
+  // list order of the moment (a bill row and a projected row are listed apart)
+  return out.sort((a, b) => a.seq - b.seq).map((x) => x.row);
 }
 
 /** DU-2 "Part paid": the hub's `partly_paid` (a split closed) or any money on the bill (a payment on an unsplit open

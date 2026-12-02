@@ -19,3 +19,9 @@
 }
 /* the waiter tablet's "needs you" card sub-line ("Yours · 1 min ago"), en + ur — 14 px floor (QA5 size guard) */
 .pu .ny__s { font-size: 14px; }
+/* 05 v1.0.58 QA6-19: the top bar keeps the desk's title whole at 1456 px when the Requests bell shows (QC-2's ≥ 80 px):
+   the tabs give up a little side padding at that width */
+@media (max-width: 1500px) {
+  .pu .top .tabs-top { gap: 2px; }
+  .pu .top .tabs-top .btn { padding-inline: 9px; }
+}

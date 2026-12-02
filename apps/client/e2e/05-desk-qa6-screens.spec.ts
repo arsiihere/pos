@@ -356,6 +356,7 @@ for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]
         await page.keyboard.press(k);
         await expect(page.locator('.dk-method.is-sel')).toBeVisible();
         await page.waitForTimeout(1500); // a live re-read of the rail lands while the method is picked
+        await page.waitForTimeout(1500); // a live re-read of the rail lands while the method is picked
         const on = await targets(page);
         if (Math.abs(tileTop(on) - tileTop(pick)) > 1) bad.push(`${k}: the method tiles' top ${tileTop(pick)} → ${tileTop(on)}`);
         bad.push(...moved(pick, on, /^(paid|pay panel|bill act|rail row|dock)/).map((x) => `${k}: ${x}`));
