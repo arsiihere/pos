@@ -133,8 +133,11 @@ export function displayLines(lines: DeskBill['lines']): Array<{ name: string; qt
 
 /** ⚠️ 05 v1.0.50 S2 (2): a hold with no heartbeat for 60 s is gone (the hub reads it so; the desk unfreezes with it) */
 const HOLD_TTL_MS = 60_000;
-/** ⚠️ 05 v1.0.52 QA4-24 (R4-24): a holder whose last heartbeat (every 20 s) is older than 30 s is offline */
-const HOLD_OFFLINE_MS = 30_000;
+/** ⚠️ 05 v1.0.52 QA4-24 (R4-24): a holder whose last heartbeat is too old is offline. ⚠️ 05 v1.0.58 QA6-28 (R6-28):
+ *  "· offline" within 10 s of the holder losing its network — a heartbeat every 3 s (HOLD_BEAT_MS), the frozen counter
+ *  reads the bill every 2 s, offline after 8 s with no heartbeat (was 20 s / 10 s / 30 s: QA saw it after ~35 s) */
+const HOLD_OFFLINE_MS = 8_000;
+const HOLD_BEAT_MS = 3_000;
 
 /** ⚠️ 05 v1.0.48 QB-12 (R2-2): a refused refund — the credit note is issued (written), only the money is not given back;
  *  never "Not paid — nothing was taken" */
@@ -543,6 +546,7 @@ export function DeskScreen(p: DeskScreenProps) {
   holdingNowRef.current = holdingNow;
   /** ⚠️ 05 v1.0.58 QA6-22 (R6-22): the page time of this counter's last StartPaying the hub took (its hold's heartbeat) */
   const lastBeatRef = useRef(0);
+  const beatBusy = useRef(false);
   // S2 (4): this counter's hold moved to another counter (BillTakenOver, read live) — frozen at once: the pay panel,
   // its keypad and Paid go, and so does what the customer display shows (it follows the holder, S2 (7))
   useEffect(() => {
@@ -1008,7 +1012,8 @@ export function DeskScreen(p: DeskScreenProps) {
     // ⚠️ 05 v1.0.55 QA5-37 (R5-37): a waiting request is read every second — the drop dialog closes within 1 s of the
     // manager's yes (it sat on "Waiting for manager" for about 4 s)
     if (flowWait !== null) void checkWait();
-    // ⚠️ 05 v1.0.50 S2 (1): the heartbeat every 20 s while the pay panel is open; a frozen bill is read again every 10 s
+    // ⚠️ 05 v1.0.50 S2 (1): the heartbeat while the pay panel is open; a frozen bill is read again (⚠️ 05 v1.0.58 QA6-28:
+    // every 3 s / every 2 s, one heartbeat in flight at a time)
     // (an expired or ended hold pushes no frame)
     const held = holdingRef.current;
     const at = p.now();
@@ -1018,12 +1023,15 @@ export function DeskScreen(p: DeskScreenProps) {
       resetPay();
       setSplitHold(null);
       setFlow((f) => (f?.kind === 'split' ? null : f));
-    } else if (holdingNow && held !== null && at - lastBeatRef.current >= 20_000)
+    } else if (holdingNow && held !== null && at - lastBeatRef.current >= HOLD_BEAT_MS && !beatBusy.current) {
+      beatBusy.current = true;
       void data.startPaying({ bill_ref: { bill_id: held } }).then((r) => {
+        beatBusy.current = false;
         if (r.ok) lastBeatRef.current = p.now();
         else if (r.error.kind === 'api' && r.error.code === 'BILL_HELD_ELSEWHERE') void reread({ live: true });
       });
-    if (frozen && tick > 0 && tick % 10 === 0) void reread();
+    }
+    if (frozen && tick > 0 && tick % 2 === 0) void reread(); // QA6-28: the holder's heartbeat, read every 2 s
     if (tick > 0 && tick % 5 === 0) void loadMine();
     if (discWait.current.size > 0 && tick % 5 === 0) void checkDiscounts();
   }, [tick]);

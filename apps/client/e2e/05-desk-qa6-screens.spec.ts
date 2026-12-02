@@ -2,7 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
 import { t1Hub } from './hub-driver';
 import { E2E_QR } from './t1-fixture';
-import { apiSession, closeAll, managerPhone, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
+import { apiSession, closeAll, hubAdvance, managerPhone, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
 
 // ⚠️ 05 v1.0.58 (docs/reviews/05-desk-qa6.md; lead triage binding): QA round 6's desk MAJORs of the screens lane,
 // replayed on the real hub with two paired counters (the kiosk with the Owner = Counter 1, "Counter 2 e2e" with the
@@ -460,5 +460,47 @@ test('[05 v1.0.58 QA6-24 R6-24] a refused code empties the box fully (no tail fr
     await expect(page.locator('[data-code]')).toHaveText('Q');
   } finally {
     await closeAll(info, lang, cash);
+  }
+});
+
+test('[05 v1.0.58 QA6-28 R6-28] the holder loses its network → "· offline" on the other counter within 10 s', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  // the e2e hub's clock is pinned: here it runs with real time from before the counters sync their clocks (a
+  // heartbeat's last_seen moves, as on a real hub)
+  let ticking = true;
+  const ticker = (async () => {
+    while (ticking) {
+      await new Promise((r) => setTimeout(r, 250));
+      await hubAdvance(250).catch(() => undefined);
+    }
+  })();
+  const { c1, c2 } = await twoCounters(browser, info, lang);
+  try {
+    const { token } = await payLater(c1.page, lang, run.items.main.name);
+    await openOnDesk(c1.page, token);
+    await openOnDesk(c2.page, token);
+    await c2.page.keyboard.press('/');
+    const banner = c1.page.locator('[data-hold="other"]');
+    await expect(banner).toBeVisible({ timeout: 2_500 });
+    const offline = tr(lang, 'billing.desk.hold.offline').replace(/^\s*·\s*/, '').trim();
+    // online: never "offline" while the holder beats (watched for 12 s)
+    for (let i = 0; i < 6; i++) {
+      await c2.page.mouse.move(10 + i, 10);
+      await c1.page.waitForTimeout(2_000);
+      await expect(banner).not.toContainText(offline);
+    }
+    await c2.context.setOffline(true);
+    try {
+      await expect(banner).toContainText(offline, { timeout: 10_000 });
+    } finally {
+      await c2.context.setOffline(false);
+    }
+  } finally {
+    ticking = false;
+    await ticker;
+    await closeAll(info, lang, c1, c2);
   }
 });
