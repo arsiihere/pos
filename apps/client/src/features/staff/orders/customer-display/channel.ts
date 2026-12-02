@@ -18,7 +18,16 @@ export interface DisplayMessage {
   total_minor: number | null;
   ready_by_ms: number | null;
   change_minor?: number;
+  /** ⚠️ 05 v1.0.58 QA6-27 (R6-27): the bill's own lines above the total — discount, service charge, tax, rounding — the
+   *  hub's summary at the method picked (never computed on the display); absent = none */
+  rows?: DisplaySumRow[];
   lang: Language;
+}
+
+export interface DisplaySumRow {
+  kind: 'discount' | 'service' | 'tax' | 'rounding';
+  minor: number;
+  rate_bp?: number;
 }
 
 /**

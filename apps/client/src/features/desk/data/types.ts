@@ -1,3 +1,4 @@
+import type { DisplaySumRow } from '../../staff/orders/customer-display/channel';
 import type { HubResult } from '../../../api/hub-admin';
 import type {
   AddPaymentResult,
@@ -87,6 +88,8 @@ export interface DeskShift extends ShiftView {
   unverified: { count: number; amount_minor: number };
   /** ⚠️ 05 v1.0.50 S5 */
   not_received_minor: number;
+  /** ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed */
+  after_close?: Array<{ payment_id: string; mode_name: string; amount_minor: number; at: number; signoff_state: 'pending' | 'approved' | 'disputed' | null }>;
   /** UI gap U-4: bills closed in this shift — no 05 row; the live adapter counts the shift's payments */
   bills_count: number;
 }
@@ -141,5 +144,5 @@ export interface DeskData {
   showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
   /** ⚠️ 05 v1.0.48 QB-8 (R2-16): a cash / card payment shows the bill and its amount at that method on the customer
    *  display (null clears it); absent = no display */
-  showPayAmount?(p: { bill_ref: BillRef; lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number } | null): void;
+  showPayAmount?(p: { bill_ref: BillRef; lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number; rows?: DisplaySumRow[]; ready_by_ms?: number | null } | null): void;
 }

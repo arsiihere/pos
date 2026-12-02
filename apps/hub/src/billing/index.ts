@@ -70,6 +70,7 @@ import { registerMoneyFlagsQuery } from './queries/money-flags.js'; // ⚠️ 05
 import { registerShiftQuery } from './queries/shift.js';
 import { registerVarianceReasonQuery } from './queries/variance-reason.js'; // ⚠️ 05 v1.0.46 DB-44
 import { registerRequestNoteQuery } from './queries/request-note.js'; // ⚠️ 05 v1.0.56 L3
+import { registerDiscountPreviewQuery } from './queries/discount-preview.js'; // ⚠️ 05 v1.0.57 P9
 // ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5 / 05a CD-2 (owner 2026-11-29 DESK-BUILD): payment modes, To verify, card settlement
 import { registerDeskMoneyCommands } from './commands/desk-money.js';
 import { registerDeskMoneyQueries } from './queries/desk-money.js';
@@ -95,6 +96,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerShiftQuery(app);
   registerVarianceReasonQuery(app); // ⚠️ 05 v1.0.46 DB-44: the variance card's reason and note
   registerRequestNoteQuery(app); // ⚠️ 05 v1.0.56 L3: every manager card's reason and note
+  registerDiscountPreviewQuery(app); // ⚠️ 05 v1.0.57 P9 (R6-11): the discount sheet's real new total
   // ⚠️ 05 v1.0.41 DB-18: the desk-guard read for advances
   registerAdvancesTodayQuery(app);
   // task 12 (§6.5): SetSplits

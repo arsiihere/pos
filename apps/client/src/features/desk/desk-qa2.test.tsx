@@ -336,6 +336,14 @@ describe('[05 v1.0.48 QB-9, R2-11 R2-21] one PRA status everywhere; offline Paid
       const r = await close(x);
       return r.ok && 'invoice_ref' in r.data ? { ok: true, data: { ...r.data, fiscal_state: 'not_required' } } : r;
     };
+    // ⚠️ 05 v1.0.57 P3 (R6-4): the done screen re-reads the closed bill — the hub's bill says the same of its invoice
+    const read = data.bill.bind(data);
+    data.bill = async (ref) => {
+      const r = await read(ref);
+      if (!r.ok || r.data.state !== 'closed') return r;
+      const splits = r.data.splits.map((x) => (x.invoice === null ? x : { ...x, invoice: { ...x.invoice, fiscal_state: 'not_required' as const, fiscal_number: null } }));
+      return { ok: true, data: { ...r.data, splits } };
+    };
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     await open('T7');

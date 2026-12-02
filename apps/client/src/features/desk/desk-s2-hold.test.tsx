@@ -63,13 +63,15 @@ describe('[05 v1.0.50 S2] the desk starts, beats and ends the hold', () => {
     expect(data.sent().filter((x) => x.type === 'StopPaying').map((x) => x.payload)).toEqual([{ bill_id: T7 }]);
   });
 
-  it('[05 v1.0.50 S2] the heartbeat: StartPaying again every 20 s while the pay panel is open', async () => {
+  // ⚠️ 05 v1.0.58 QA6-28 (R6-28): the heartbeat every 3 s (was 20 s), on the page clock
+  it('[05 v1.0.58 QA6-28] the heartbeat: StartPaying again every 3 s while the pay panel is open', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
     const data = await desk();
     await open('T7');
     await press('/');
     expect(types(data).filter((x) => x === 'StartPaying')).toHaveLength(1);
-    await act(async () => void vi.advanceTimersByTime(20_000));
+    clock += 3_000;
+    await act(async () => void vi.advanceTimersByTime(1_000));
     await flush(6);
     expect(data.sent().filter((x) => x.type === 'StartPaying').at(-1)!.payload).toEqual({ bill_ref: { bill_id: T7 } });
     expect(types(data).filter((x) => x === 'StartPaying')).toHaveLength(2);

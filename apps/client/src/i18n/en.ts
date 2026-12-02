@@ -4766,6 +4766,9 @@ export const en = {
   'billing.desk.r_miscounted': 'I may have miscounted',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
+  'billing.desk.paid_full': 'Paid in full', // ⚠️ 05 v1.0.57 P3 (R6-4): a paid bill's footer, never "Left"
+  'billing.day_close.requests_waiting': 'Requests waiting for a manager', // ⚠️ 05 v1.0.57 P6 (R6-8): voids, discounts, reopens, …
+  'desk.today.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.57 P13 (R6-30)
   'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
   'billing.desk.left_or': 'or',
   'billing.desk.left_cash': 'cash',
@@ -4848,6 +4851,9 @@ export const en = {
   'desk.card.whole_rupees': 'Whole rupees only — no paisa',
   'desk.fiscal.not_needed': 'Not needed',
   'desk.fiscal.not_needed_n': '{n} not needed',
+  'alert.petty_cash.in_card': 'Petty cash in · {name} · {amount}', // ⚠️ 05 v1.0.57 P11 (R6-14)
+  'alert.petty_cash.out_card': 'Petty cash out · {name} · {amount}', // ⚠️ 05 v1.0.57 P11 (R6-14)
+  'alert.discount.replaces': 'Replaces the {what} discount', // ⚠️ 05 v1.0.57 P9 (R6-11)
   'alert.petty_cash.advance_card': 'Advance · {name} · {amount}',
   'alert.petty_cash.reason.advance': 'Advance',
   'alerts.amount_short': 'Short {amount}',
@@ -4894,7 +4900,7 @@ export const en = {
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
-  'errors.DROP_OVER_DRAWER': "The drawer should have only {amount}. Cash to safe can't be more than that.", // ⚠️ 05 v1.0.52 QA4-2 (R4-2)
+  'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.', // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {amount} · drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
@@ -4915,7 +4921,6 @@ export const en = {
   'billing.desk.hold.take': "I'll take it", // S2 (3): take the bill over
   'billing.desk.hold.confirm_title': 'Take this bill over?', // S2 (4): the take-over confirm's title
   'billing.desk.hold.confirm': "{name}'s counter has this bill open. If they already took money or a card, ask them first.", // S2 (4): the take-over confirm
-  'billing.drop.drawer': 'The drawer should have {n}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop dialog shows the drawer amount
   'billing.desk.only_alnum': 'Only letters and digits', // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a code / reference box refused a key
   'billing.desk.hold.taken': "Taken over by {name} at {time}. Don't take money for this bill.", // S2 (4): the old counter, frozen live
   'billing.desk.paid_elsewhere': '{name} paid this at {time}. If you charged a card, cancel that charge now.', // S2 (6): the payment race's paid-elsewhere refusal
@@ -4930,6 +4935,17 @@ export const en = {
   'alerts.strip.n_title': '{n} requests',
   'alerts.strip.one_title': '1 request',
   'alerts.strip.close': 'Close',
+  // ---- ⚠️ 05 v1.0.58 QA6 screens lane (docs/reviews/05-desk-qa6.md) ----
+  'billing.j.from_start': 'From the start', // QA6 NIT: never 0001-01-01
+  'send.not_yet_sub_no_token': 'It will send when the hub is back.', // QA6 NIT: no token words on dine-in / parking
+  'billing.desk.code_back': 'The code typed before the hub came back is shown — check it, or type the code again.', // QA6-33 (R6-33)
+  'cd.row.discount': 'Discount', // QA6-27 (R6-27): the customer display's bill lines
+  'cd.row.service': 'Service charge',
+  'cd.row.tax': 'Tax',
+  'cd.row.rounding': 'Rounding',
+  'billing.desk.rm.sub': '{method} · {amount} · taken by {name}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12 (R6-12): the remove dialog names the real method and payer
+  'billing.desk.rm.sub_anon': '{method} · {amount}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12: no payer known
+  'billing.desk.rm.payment_of': '{method} · taken by {name} at {time}', // QA6-12: the phone card's payment line
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -4952,7 +4968,21 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 // Fills `{name}` placeholders in a message. ⚠️ 02b-TK L-CLIENT-6b item 1 (QA "AM 7", "Usman پر AM 12:30"): in an Urdu
 // sentence a value with Latin letters and no Urdu ones (a time, a name, money) goes in as a first-strong isolate (FSI … PDI),
 // so the bidi algorithm keeps "7:02 AM" and "Rs 1,300" whole and in place instead of reordering them with the words.
+/** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
+ *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
+ *  (and any text with Arabic script) is left as it is. */
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute' };
+export function singularFor(text: string, ones: readonly string[]): string {
+  if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
+  let out = text;
+  for (const slot of ones)
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+  return out;
+}
+const isOne = (v: unknown): boolean => v === '1' || v === 1;
+
 export function fill(text: string, values: Record<string, string>): string {
+  text = singularFor(text, Object.keys(values).filter((k) => isOne(values[k])));
   const rtl = ARABIC_SCRIPT.test(text);
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const v = values[name];

@@ -455,7 +455,10 @@ function resolveTarget(target: StepTargetValue, alert: AlertRow, reads: BatchRea
       // ⚠️ Changed by v1.2.4 (owner 2026-11-12, 03b P18-1, D-6): such a device only when its point is active (not archived)
       // in branchConfig().points; filtered in memory after read (5), no statement added. No config yet → no point.
       const active = activePointIds();
-      return { staff_ids: [], device_ids: reads.devices.filter((d) => isAlwaysOn(d, active)).map((d) => d.device_id) };
+      // ⚠️ Changed by 01d v1.3.18 DN-11 (lead 2026-12-02 R6-16): an approval request (its repeat and branch steps) and
+      // `no_approver` reach the always-on COUNTERS only — never a kitchen screen (kds) nor a Pass / kitchen tablet
+      const countersOnly = alert.request !== null || alert.kind === 'no_approver';
+      return { staff_ids: [], device_ids: reads.devices.filter((d) => isAlwaysOn(d, active) && (!countersOnly || d.device_type === 'cashier_kiosk')).map((d) => d.device_id) };
     }
     case 'table_team': {
       // D-1 (b): the resolver's staff_ids are the full set for both depths; no teamOf here, presence filter only

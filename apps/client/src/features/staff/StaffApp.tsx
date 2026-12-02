@@ -14,8 +14,8 @@ import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
-import { DeskAlertStrip, InStrip } from '../alerts/DeskStrip';
-import { MANAGER_REQUEST_KINDS, setDiscountReasonLabels, timeText } from '../alerts/labels';
+import { DeskAlertStrip, InStrip, requestCount } from '../alerts/DeskStrip';
+import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
 import { createAlertConnection, hubSocketUrl, REPLACED_REASON, type SocketLike } from '../alerts/socket';
@@ -36,6 +36,7 @@ import { IdleLock } from './orders/lock/IdleLock';
 import { letLeavePass } from './orders/order-screen/leave-pass';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
+import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
 import { createEnqueue } from './orders/queue/enqueue';
 import { createShellHooks } from './orders/queue/shell-hooks';
 import { createShellConfig, type BranchConfigReply } from './shell/config';
@@ -439,7 +440,20 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   useEffect(() => {
     setNow(clock.nowMs());
     const timer = setInterval(() => setNow(clock.nowMs()), TICK_MS);
-    return () => clearInterval(timer);
+    // ⚠️ 05 v1.0.58 QA6 NIT ("header clock one minute off from banner times"): the shell's clock also turns on each
+    // minute boundary of the hub clock (it lagged up to 15 s behind a banner stamped now)
+    let edge: ReturnType<typeof setTimeout>;
+    const atMinute = () => {
+      edge = setTimeout(() => {
+        setNow(clock.nowMs());
+        atMinute();
+      }, 60_000 - (clock.nowMs() % 60_000) + 50);
+    };
+    atMinute();
+    return () => {
+      clearInterval(timer);
+      clearTimeout(edge);
+    };
   }, [clock]);
   const offset = clock.utcOffsetMs;
   const clockRef = useRef(clock);
@@ -511,6 +525,13 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (me === null) return;
     void loadRequests();
   }, [me, requestKey, up, loadRequests]);
+  // ⚠️ 05 v1.0.58 QA6-19 (R6-19): the count never lags — a request raised or answered where this device gets no frame
+  // (another person's request, a withdrawal) is caught by a re-read every 10 s
+  useEffect(() => {
+    if (me === null) return;
+    const id = setInterval(() => void loadRequests(), 10_000);
+    return () => clearInterval(id);
+  }, [me, loadRequests]);
 
   // re-read the inbox when the hub is back (a reconnect after a drop, or after a failed read)
   const wasDown = useRef(false);
@@ -1011,7 +1032,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const held = useMemo(() => new Map(snap.rows.map((r) => [r.alert_id, r])), [snap.rows]);
   const views = useMemo(() => requestViews(requests, held, closes), [requests, held, closes]);
   // ⚠️ 05 v1.0.55 QA5-12 (R5-47): the bell counts open manager requests only (never a kitchen alert)
-  const answerable = views.filter((v) => v.can_answer && v.state === 'open' && MANAGER_REQUEST_KINDS.has(v.kind)).length;
+  // ⚠️ 05 v1.0.58 QA6-19 (R6-19): the bell and the desk strip show the SAME number (`requestCount`)
+  const answerable = requestCount({ views, rows: snap.rows });
 
   const allowed = me?.allowed ?? new Set<string>();
   // AD-T41-10 (review fix): from the hub's own list, never from a permission name
@@ -1524,7 +1546,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // request's notice (`request_result`) is not even listed — approvals make the number go down, never up
   const stripRows = deskStrip ? snap.rows.filter((r) => r.state === 'open' && !r.seen_by_me && r.kind !== 'no_approver' && r.kind !== 'request_result') : [];
   const banners = deskStrip ? (
-    <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
+    <DeskAlertStrip rows={stripRows} count={answerable} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
     // ⚠️ 05 v1.0.52 QA4-19 (R4-19): on a phone no card floats over its LISTS (requests / FYI, approve, to verify, inbox):
     // those screens list every alert themselves (it still sounds); a waiter's call cards elsewhere stay (01d)
@@ -1554,7 +1576,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         live={live}
         clock={timeText(nowMs, offset)}
         person={me === null ? null : { name: me.name }}
-        requests={showRequests ? answerable : null}
+        requests={showRequests ? answerable : null} // QA6-19: the same number as the strip (the bell only for a person who answers)
         inbox={snap.unseen}
         tabs={tabsCounted}
         currentTab={currentTab}
@@ -1685,6 +1707,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           page flow too, never over Close this shift / Carry over N or a row's actions */}
       {phone && (
         <div className="phone-flow">
+          {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
+          <QueuedPaidNotice />
           <QueuedSentCard />
           <ToastView bus={toasts} />
         </div>
@@ -1721,6 +1745,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       )}
       {/* IR-7: at the root, above the sign-in screen: a sign-in drain or a reconnect send shows its token here */}
       {!phone && <QueuedSentCard />}
+      {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
+      {!phone && me !== null && <QueuedPaidNotice />}
       {/* ⚠️ 05 v1.0.52 QA4-11 (F5): on the cashier desk a toast shows in the strip's line, never over the pay column */}
       {!phone && (deskStrip ? <InStrip><ToastView bus={toasts} /></InStrip> : <ToastView bus={toasts} />)}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}

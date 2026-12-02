@@ -71,8 +71,9 @@ acts AS (
     AND ${IN_WINDOW}
 )
 SELECT x.seq, x.recorded_at, x.action, x.actor_staff_id, x.amount_minor, x.mode_id, x.bill_id,
+       -- ⚠️ 05 v1.0.57 P15 (R6-34): "after bill printed" needs a CHECK BILL printed before the act (a receipt never counts)
        (EXISTS (SELECT 1 FROM bill_print_jobs j
-                 WHERE j.doc_kind IN ('check', 'receipt') AND j.created_at <= x.recorded_at
+                 WHERE j.doc_kind = 'check' AND j.created_at <= x.recorded_at
                    AND (j.bill_id = x.bill_id OR (j.bill_id IS NULL AND j.ref_id IN (b.seating_id, b.table_key))))
         OR EXISTS (SELECT 1 FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = x.bill_id
                     AND e.event_type = 'CheckBillPrinted' AND e.seq < x.seq)) AS printed,

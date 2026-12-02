@@ -5,7 +5,7 @@ import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
 import { RowTitle, shownId } from '../Rail';
 import { methodName, PayShell, Methods, type MethodTotals } from '../PayCol';
-import { breakdown, majorOf } from '../format';
+import { breakdown, majorOf, money } from '../format';
 import type { DeskTodayRow, DeskBill } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
 import { previewTotal } from './Discount';
@@ -41,11 +41,16 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
   // ⚠️ 05 v1.0.52 QA4-17 (R4-17): a split bill shows one row per invoice (its own ref, whole — never "QAS000…")
   const inv: RowInvoice = invoice ?? { ...(r.invoices[0] ?? { invoice_id: '', invoice_ref: '', fiscal_number: null, split_no: 1 }), first: true };
   // ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): the row IS the invoice — its own payer, amount, time and methods (QAS000015 is
-  // "Sana · Card · HBL Rs 369", never "Ali · Rs 777"; QAS000014 keeps 7:15 PM · Rs 1,535, never rewritten)
-  const own = inv.total_minor !== undefined && r.invoices.length > 1;
+  // "Sana · Card · HBL Rs 369", never "Ali · Rs 777"; QAS000014 keeps 7:15 PM · Rs 1,535, never rewritten).
+  // ⚠️ 05 v1.0.57 P2 (R6-3): EVERY invoice row (one invoice or many) — its payers with their own amounts ("Ali Rs 500 ·
+  // Sana Rs 426", never folded into the closer), its paid time (the receipt's); in "Paid · my shift" my money only
+  const own = inv.total_minor !== undefined;
   const methods = own && inv.methods !== undefined ? inv.methods : [...new Map(r.methods.map((m) => [m.mode_id, m])).values()];
   const at = own && inv.paid_at !== undefined ? inv.paid_at : r.closed_at;
-  const by = own && inv.paid_by_name !== undefined ? inv.paid_by_name : r.taken_by_name;
+  const payers = inv.payers ?? [];
+  const by = payers.length > 1 ? payers.map((x) => `${x.name ?? '—'} ${money(x.amount_minor)}`).join(' · ') : payers.length === 1 ? payers[0]!.name : own && inv.paid_by_name !== undefined ? inv.paid_by_name : r.taken_by_name;
+  const mineMinor = payers.filter((x) => x.mine).reduce((a, x) => a + x.amount_minor, 0);
+  const amount = own ? (mineMinor > 0 && mineMinor !== inv.total_minor && payers.some((x) => !x.mine) ? mineMinor : inv.total_minor!) : null;
   return (
     <button type="button" className={`dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}`} onClick={onPick} data-paid-row={r.bill_id}>
       <span className={`dk-id${r.order_type === 'parking' ? ' dk-id--plate' : ''}${r.identifier.includes('+') ? ' dk-id--long' : ''}`} dir="ltr">
@@ -63,7 +68,7 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
       </span>
       <span className="dk-row__r">
         {/* ⚠️ 05 v1.0.50 QD-11 (R3-12, F43), S8: the one paid-bill amount — the figure the paid bill's head and footer show */}
-        {own ? <Money m={inv.total_minor!} /> : inv.first ? <Money m={paidBillMinor(r)} /> : <small className="muted">{fill(t('billing.desk.split_part'), { n: String(inv.split_no) })}</small>}
+        {amount !== null ? <Money m={amount} /> : inv.first ? <Money m={paidBillMinor(r)} /> : <small className="muted">{fill(t('billing.desk.split_part'), { n: String(inv.split_no) })}</small>}
         <span className="row dk-x-gap6">
           {/* ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): a wallet payment marked Not received is marked on its row */}
           {inv.first && (r.not_received_minor ?? 0) > 0 && (
@@ -86,12 +91,12 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
 }
 
 /** the rail body of the Paid today segment (or its search) */
-export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, openHits }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void; openHits?: ReactNode }) {
+export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, openHits, openCount = 0 }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void; openHits?: ReactNode; openCount?: number }) {
   return (
     <>
       {q !== '' ? (
         <Sec icon="search">
-          <DtText k="desk.found" v={{ n: <Num>{rows?.length ?? 0}</Num> }} />
+          <DtText k="desk.found" v={{ n: <Num>{(rows?.length ?? 0) + openCount}</Num> }} />
         </Sec>
       ) : (
         // ⚠️ 05 v1.0.55 QA5-19 (R5-19): the list's header is the tab's name ("Paid · my shift", never "PAID TODAY")
@@ -100,8 +105,9 @@ export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, op
         </Sec>
       )}
       {q !== '' && rows !== null && rows.length === 0 && (openHits === undefined || openHits === null) && <div className="tk-hint">{dt('desk.nothing')}</div>}
+      {/* ⚠️ 05 v1.0.57 P2 (R6-3): one row per invoice, every bill */}
       {(rows ?? []).flatMap((r) =>
-        r.invoices.length > 1
+        r.invoices.length > 0
           ? r.invoices.map((iv, i) => (
               <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ ...iv, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
             ))
@@ -209,7 +215,9 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
         <>
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block" onClick={onReprint}>
             <Ico n="print" />
-            <DtText k="paid.duplicate" v={{ n: <Num>{row.reprint_count + 1}</Num> }} /> <Kbd k="P" />
+            {/* ⚠️ 05 v1.0.58 QA6 NIT ("DUPLICATE #" with no number): the next copy's number always shows — a row with no
+                count (an older hub, a cross-tab search row) is a first reprint */}
+            <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
           </button>
           <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
             <Ico n="undo" />

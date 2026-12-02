@@ -31,6 +31,8 @@ interface Labelled {
   card?: AlertCard | undefined;
   outcome?: RequestOutcome | null | undefined;
   answers?: readonly string[] | null | undefined;
+  /** ⚠️ 05 v1.0.57 P9–P11: a money request's facts read now (requests-to-answer `money`) */
+  money?: { direction?: 'in' | 'out' | 'advance' | 'drop' | undefined; drawer_minor?: number | undefined; replaces?: { kind: 'amount' | 'percent'; value: number } | undefined } | undefined;
 }
 
 const isKey = (key: string): key is MessageKey => key in en;
@@ -154,7 +156,8 @@ function dropText(a: Labelled, level: 'card' | 'lock'): string | null {
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'drop') return null;
   const rs = (m: number | undefined) => (m === undefined ? null : amountText(m));
   // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the approver sees the bag number ("Bag B-12")
-  const line = fillLine(t('alert.petty_cash.drop_card'), { amount: rs(d.amount), expected: rs(d.expected_minor) });
+  // ⚠️ 05 v1.0.57 P10 (R6-13): the drawer as it is NOW (requests-to-answer `money.drawer_minor`), else as when asked
+  const line = fillLine(t('alert.petty_cash.drop_card'), { amount: rs(d.amount), expected: rs(a.money?.drawer_minor ?? d.expected_minor) });
   return d.identifier !== undefined && d.identifier !== null && d.identifier !== '' ? `${line} · ${fill(t('alert.petty_cash.drop_bag'), { bag: d.identifier })}` : line;
 }
 
@@ -167,12 +170,37 @@ export function cardAmountText(amount: number, card: { kind_label_key: string } 
   return fill(t(amount < 0 ? 'alerts.amount_short' : 'alerts.amount_over'), { amount: rs(Math.abs(amount)) });
 }
 
+/**
+ * ⚠️ 05 v1.0.57 P11 (R6-14): a petty cash request says In or Out and names the person who asked — "Petty cash out ·
+ * Sana · Rs 5,500" (an advance names its recipient, a drop is "Cash to safe", above).
+ */
+function pettyText(a: Labelled, level: 'card' | 'lock'): string | null {
+  const c = level === 'card' ? a.card : undefined;
+  const dir = a.money?.direction;
+  if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || (dir !== 'in' && dir !== 'out')) return null;
+  const d = c.details;
+  return fillLine(t(dir === 'in' ? 'alert.petty_cash.in_card' : 'alert.petty_cash.out_card'), { name: c.requester_name ?? null, amount: d?.amount === undefined ? null : amountText(d.amount) });
+}
+
+/** ⚠️ 05 v1.0.57 P9 (R6-11): a discount request on a bill that has one says what it replaces ("Replaces the Rs 500 discount"). */
+export function replacesText(a: Pick<Labelled, 'kind' | 'money'>): string | null {
+  const r = a.money?.replaces;
+  if (a.kind !== 'discount' || r === undefined) return null;
+  return fill(t('alert.discount.replaces'), { what: r.kind === 'percent' ? `${Number((r.value / 100).toFixed(2))}%` : amountText(r.value) });
+}
+
 function textOf(a: Labelled, level: 'card' | 'lock'): string {
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
-  const advance = advanceText(a, level) ?? dropText(a, level);
+  const advance = advanceText(a, level) ?? dropText(a, level) ?? pettyText(a, level);
   if (advance !== null) return advance;
+  const replaces = level === 'card' ? replacesText(a) : null;
+  if (replaces !== null) {
+    const key = display.kind_label_key;
+    const base = isKey(key) ? fillLine(t(key), params(display)) : t('alerts.unknown.request');
+    return `${withKindName(a.kind, t(isKey(key) ? key : 'alerts.unknown.request').split(' · '), base)} · ${replaces}`;
+  }
   // AD-82: a request_result reads by its outcome (lock-safe, so on both levels)
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;
@@ -301,7 +329,7 @@ export function detailsText(details: AlertDetails | null | undefined, card?: { k
   const parts: string[] = [];
   // 03a §3.8 slip_warning (AD-37 (3)): "≈ N min late", against the engine target
   if (details.minutes_late !== undefined) parts.push(fill(t('alerts.minutes_late'), { n: String(details.minutes_late) }));
-  if (details.item !== undefined) parts.push(details.quantity !== undefined ? `${details.item} ×${details.quantity}` : details.item);
+  if (details.item !== undefined) parts.push(itemQty(details.item, details.quantity)); // QA6 NIT: never "×6 ×1"
   const ofTotal = discountOfTotalText(details); // ⚠️ 01d v1.3.13 DN-4: the discount card's one line
   if (ofTotal !== null) parts.push(ofTotal);
   else if (details.amount !== undefined) parts.push(cardAmountText(details.amount, card));
@@ -500,6 +528,9 @@ export function answerErrorText(
       }
     case 'ORDER_BILLED':
       return t('void.err.ORDER_BILLED');
+    // ⚠️ 05 v1.0.57 P10 (R6-13): a drop the drawer cannot give says why (never "Something went wrong"); no figure
+    case 'DROP_OVER_DRAWER':
+      return t('errors.DROP_OVER_DRAWER');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
     case 'NETWORK':
@@ -507,4 +538,11 @@ export function answerErrorText(
     default:
       return t('answer.error.failed');
   }
+}
+
+/** ⚠️ 05 v1.0.58 QA6 NIT ("Seekh Kabab ×6 ×1"): a name with its own "×n" takes the count first ("1 × Seekh Kabab ×6"),
+ *  never a second "×" after it; any other name as 01d words it ("Naan ×2") */
+export function itemQty(item: string, quantity: number | undefined): string {
+  if (quantity === undefined) return item;
+  return /×\s*\d+\s*$/.test(item) ? `${quantity} × ${item}` : `${item} ×${quantity}`;
 }

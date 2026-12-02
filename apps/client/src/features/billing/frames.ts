@@ -68,3 +68,7 @@ export const SHIFT_FRAMES: ReadonlySet<string> = new Set([
   'DrawerOpened',
 ]);
 
+
+/** ⚠️ 05 v1.0.58 QA6-17 (R6-17): a shift's figures (takings, to verify, Not received, drops) move on bill frames too —
+ *  My shift (redrawn and classic) reads again on either set. */
+export const SHIFT_LIVE_FRAMES: ReadonlySet<string> = new Set<string>([...SHIFT_FRAMES, ...BILL_LIST_FRAMES]);

@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { deviceFor, menuTile, rushOff, signInOn } from './02b-support';
 import { E2E_QR, qa5Table } from './t1-fixture';
-import { apiSession, closeAll, runId, screen, t1Hub, t1Run, t1RunsHere, type ApiSession } from './t1-support';
+import { apiSession, closeAll, hub, PIN_MANAGER, runId, screen, t1Hub, t1Run, t1RunsHere, type ApiSession } from './t1-support';
 
 // ⚠️ 05 v1.0.54 QA5 money lane (docs/reviews/05-desk-qa5.md; lead triage process (4): every BLOCKER / MAJOR replays
 // QA's steps on the real hub). The fixture menu's prices stand in for QA's where the menu differs; the assertions are
@@ -72,8 +72,10 @@ for (const how of ['send', 'hold'] as const) {
     const table = qa5Table(info.project.name, how);
     const tab = await screen(browser, info.project.use.viewport!);
     const api = await apiSession(request, 'S_OWNER');
+    let seating: string | null = null;
     try {
       const { seating_id, first } = await seatedWithRound(api, table, run.items.main.item_id);
+      seating = seating_id;
       // Owais starts round 2 on the tablet: the screen opened with the bill open
       await orderScreen(tab.page, info, seating_id);
       await menuTile(tab.page, run.items.main.name).click();
@@ -109,6 +111,9 @@ for (const how of ['send', 'hold'] as const) {
         expect((await again).status()).toBe(200);
       }
     } finally {
+      // ⚠️ 05 v1.0.58 (lead 2026-12-02): the test cleans up its own orders — the bill its "Start a new bill" opened is
+      // paid, so nothing of this run stays open on the shared hub
+      if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
       await api.close();
       await closeAll(info, 'en', tab);
     }
@@ -177,7 +182,7 @@ test('[05 v1.0.54 QA5-2 R5-2 BLOCKER] a return\'s credit is its OWN amount to th
   }
 });
 
-test('[05 v1.0.54 QA5-39 R5-39 BLOCKER] Sana\'s replay: opening Rs 5,000, a wallet bill marked Not received, counted Rs 5,062 → expected cash Rs 5,000 (cash only), "Extra Rs 62", the wallet not received its own line, no sign-off', async ({ request }, info) => {
+test('[05 v1.0.54 QA5-39 R5-39 BLOCKER] Sana\'s replay: opening Rs 5,000, a wallet bill marked Not received, counted Rs 5,062 → expected cash Rs 5,000 (cash only), "Extra Rs 62", the wallet not received its own line; ⚠️ 05 v1.0.57 P7 (R6-9): the extra asks a manager\'s sign-off', async ({ request }, info) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'one shift replay per run (the wallet mode is branch-wide)');
   const run = t1Run('bag', info, 'en');
@@ -212,8 +217,23 @@ test('[05 v1.0.54 QA5-39 R5-39 BLOCKER] Sana\'s replay: opening Rs 5,000, a wall
     cashier = await apiSession(request, 'S_USMAN');
     const counted = await cashier.command('CountShift', { shift_id, counted_minor: 506_200 });
     expect(counted.status, JSON.stringify(counted.body.error)).toBe(200);
-    expect(counted.body.data!.result).toMatchObject({ expected_minor: 500_000, variance_minor: 6_200, not_received_minor: due, sign_off: null });
+    // ⚠️ 05 v1.0.57 P7 (R6-9): ANY difference, extra too, asks a reason and a manager's sign-off
+    expect(counted.body.data!.result).toMatchObject({ expected_minor: 500_000, variance_minor: 6_200, not_received_minor: due, sign_off: { alert_id: expect.any(String) } });
     await cashier.close();
+    // the Manager signs it off on tablet 2, so no request is left waiting on the shared hub
+    const h = hub();
+    const dev = { Authorization: `Bearer ${h.device2.token}` };
+    const login = await request.post(`${h.baseURL}/auth/pin`, { headers: dev, data: { staff_id: 'S_MGR', pin: PIN_MANAGER, takeover: true } });
+    expect(login.status(), await login.text()).toBe(200);
+    const headers = { ...dev, 'X-Session-Token': ((await login.json()) as { data: { session_token: string } }).data.session_token };
+    const alert_id = (counted.body.data!.result as { sign_off: { alert_id: string } }).sign_off.alert_id;
+    const answered = await request.post(`${h.baseURL}/commands/answer-request`, {
+      headers,
+      // eslint-disable-next-line no-restricted-syntax -- the e2e client has no Clock; the hub stamps its own time
+      data: { command_id: runId('e2e-qa6-signoff'), tenant_id: h.tenant_id, branch_id: h.branch_id, command_type: 'AnswerRequest', payload: { alert_id, decision: 'approve', method: 'pin', pin: PIN_MANAGER }, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: h.device2.device_id },
+    });
+    expect(answered.status(), await answered.text()).toBe(200);
+    await request.post(`${h.baseURL}/auth/logout`, { headers, data: {} });
   } finally {
     await t1Hub({ kind: 'qrMode', on: false });
   }

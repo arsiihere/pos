@@ -2292,6 +2292,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.r_miscounted': 'شاید گنتی میں غلطی ہوئی',
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
+  'billing.desk.paid_full': 'پوری رقم ادا', // ⚠️ 05 v1.0.57 P3 (R6-4): draft, docs/plans/05-urdu-todo.md
+  'billing.day_close.requests_waiting': 'مینیجر کی منتظر درخواستیں', // ⚠️ 05 v1.0.57 P6: draft
+  'desk.today.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.57 P13: draft
   'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.left_or': 'یا',
   'billing.desk.left_cash': 'کیش',
@@ -2449,7 +2452,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.bill_taken_over': 'بل دوسرے کاؤنٹر نے لے لیا',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
-  'errors.DROP_OVER_DRAWER': 'دراز میں صرف {amount} ہونے چاہئیں۔ سیف میں اس سے زیادہ نقد نہیں جا سکتا۔',
+  'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
+  'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
+  'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
+  'errors.DROP_OVER_DRAWER': 'یہ دراز اتنا نہیں دے سکتا — مینیجر سے پوچھیں۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
   'alert.petty_cash.drop_card': 'سیف میں نقد · {amount} · دراز میں {expected}',
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',
@@ -2470,7 +2476,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.hold.take': 'میں لے لوں گا',
   'billing.desk.hold.confirm_title': 'یہ بل لے لیں؟',
   'billing.desk.hold.confirm': '{name} کے کاؤنٹر پر یہ بل کھلا ہے۔ اگر انہوں نے پیسے یا کارڈ لے لیا ہے تو پہلے ان سے پوچھیں۔',
-  'billing.drop.drawer': 'دراز میں {n} ہونے چاہئیں',
   'tv.food_late': 'کھانا لیٹ ہے',
   // ⚠️ 05 v1.0.55 QA5-29 (R5-29): the desk / shift / day-close strings that still showed in English on the Urdu desk
   'billing.shift.skipped': 'شفٹ گنے بغیر بند ہوئی',
@@ -2507,4 +2512,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.strip.n_title': '{n} درخواستیں',
   'alerts.strip.one_title': '1 درخواست',
   'alerts.strip.close': 'بند کریں',
+  // ---- ⚠️ 05 v1.0.58 QA6 screens lane ----
+  'billing.shift.float': 'ابتدائی نقد', // QA6 phone guard: was English in Urdu
+  'billing.j.from_start': 'شروع سے',
+  'send.not_yet_sub_no_token': 'ہب واپس آنے پر چلا جائے گا۔',
+  'billing.desk.code_back': 'ہب واپس آنے سے پہلے لکھا گیا کوڈ دکھایا گیا ہے — اسے چیک کریں، یا کوڈ دوبارہ لکھیں۔',
+  'cd.row.discount': 'رعایت',
+  'cd.row.service': 'سروس چارج',
+  'cd.row.tax': 'ٹیکس',
+  'cd.row.rounding': 'راؤنڈنگ',
+  'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
+  'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
+  'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
 };
