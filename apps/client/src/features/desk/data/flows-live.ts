@@ -120,6 +120,7 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
       if (!Array.isArray(list)) return DEFAULT_CATEGORIES;
       return (list as Array<{ category_id: string; name: string; is_active?: boolean }>).filter((c) => c.is_active !== false).map((c) => ({ category_id: c.category_id, name: c.name }));
     },
+    discountPreview: (ref, d) => api.discountPreview(ref, d),
     discountReasons() {
       const list = d.settings()?.discount_reasons;
       return Array.isArray(list) ? (list as Array<{ code: string; label: string }>) : DEFAULT_REASONS;

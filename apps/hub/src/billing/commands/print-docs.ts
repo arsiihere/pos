@@ -36,7 +36,8 @@ import { retargetDocumentJob } from '../../print/document-jobs.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { billAccess, ORDERS_OF_BILL, ordersOfBillParams } from '../queries/bill.js';
-import { docPayment } from './close-split.js';
+import { docPayment, receiptChange } from './close-split.js';
+import { creditCause } from '../print/folds.js';
 import { openBillOf } from './ensure-bill.js';
 import { activePrinter } from './print-check-bill.js';
 
@@ -115,16 +116,6 @@ interface PaymentRow {
   tendered_minor: number | null;
   reference: string | null;
   since_reopen: 0 | 1;
-}
-
-/**
- * §3.16, §6.22 (⚠️ 05 v1.0.31, R-92): the receipt's Change — Σ (tendered − amount) of the invoice's cash `in`
- * payments added after the bill's latest `BillReopened` before that invoice (as its close printed it, R-91).
- */
-function changeAsClosed(payments: readonly PaymentRow[]): number {
-  return payments
-    .filter((x) => x.payment_class === 'cash' && x.direction === 'in' && x.since_reopen === 1)
-    .reduce((a, x) => a + (x.tendered_minor ?? x.amount_minor) - x.amount_minor, 0);
 }
 
 /** 4b: the outbox row's state as the Doc takes it; `acked` carries the folded number and QR payload. Also the credit-note fold's. */
@@ -232,7 +223,7 @@ function printBillDocumentCommand(log: Log) {
           {
             invoice,
             payments: payments.map((x) => docPayment(x, modeName, modeKind)),
-            change_minor: changeAsClosed(payments), // R-92: not `invoice.change_minor` (Σ)
+            change_minor: receiptChange(payments), // ⚠️ 05 v1.0.57 P5 (R6-18): the receipt adds up (supersedes R-92's change since the reopen)
             cashier_name,
             // SL-4: the type line, the waiter, the token block (the state at the reprint)
             ...receiptLabels({ head, config, orders, state: ctx.state as EngineState, invoice, utc_offset_ms: docCtx.utc_offset_ms, now: ctx.clock.branchNow() }, (id) => ctx.directory.get(id)?.display_name ?? null),
@@ -244,7 +235,7 @@ function printBillDocumentCommand(log: Log) {
           docCtx,
         );
       } else {
-        doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name }, docCtx); // Q-3: the last 4
+        doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name, cause: creditCause(invoice) }, docCtx); // Q-3: the last 4 ⚠️ 05 v1.0.57 P5
       }
       if (duplicate !== null) doc = { ...doc, duplicate: { ...duplicate, by_staff_id: ctx.actor.staffId } };
 

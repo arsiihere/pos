@@ -19,6 +19,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { BILL_HOLD_JSON, holdView, parseHold, type BillHoldView } from '../hold.js';
 import { billingAt, openingScBp, type BillDiscountState, type BillOrderType, type BillRounding } from '../commands/ensure-bill.js';
 import { hubBilling, type HubBilling } from '../defaults.js';
+import { PRICING_HASH_SQL, pricedBilling, pricingOf } from '../pricing.js';
 import { DESK_QUERY_MAX, deskQueryMatches, type DeskSearchFields } from './desk-search.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { fiscalAdapterFor } from '../fiscal/port.js';
@@ -88,6 +89,7 @@ SELECT (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date, (SEL
        s.seating_id, s.primary_table_id, s.holder_staff_id, s.opened_at, s.bill_requested_at,
        ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids,
        (SELECT COUNT(*) FROM so x WHERE x.seating_id = s.seating_id) AS order_count,
+       ${PRICING_HASH_SQL('NULL', 's.seating_id', 'NULL')} AS pricing_hash,
        ${lineRows(`so x JOIN orders o ON o.order_id = x.order_id JOIN order_lines l ON l.order_id = o.order_id WHERE x.seating_id = s.seating_id`, true)} AS sums
 FROM (SELECT 1) one LEFT JOIN seatings s ON s.state <> 'CLOSED'`;
 
@@ -104,7 +106,8 @@ SELECT k.bill_key,
   (SELECT json_group_array(DISTINCT r.placed_by) FROM ko r WHERE r.bill_key = k.bill_key) AS placed_by,
   (SELECT CASE WHEN COUNT(*) = COUNT(pb.order_id) THEN MAX(pb.bag_ready_since) END
      FROM ko r LEFT JOIN pass_bag_ready pb ON pb.order_id = r.order_id WHERE r.bill_key = k.bill_key) AS ready_at,
-  ${lineRows(`ko o JOIN order_lines l ON l.order_id = o.order_id WHERE o.bill_key = k.bill_key`, true)} AS sums
+  ${lineRows(`ko o JOIN order_lines l ON l.order_id = o.order_id WHERE o.bill_key = k.bill_key`, true)} AS sums,
+  ${PRICING_HASH_SQL('NULL', 'NULL', 'k.bill_key')} AS pricing_hash
 FROM (SELECT DISTINCT bill_key FROM ko) k`;
 
 // 3: the non-closed, non-absorbed bills with their seating, payment sums, closed shares and open requests; a
@@ -112,6 +115,7 @@ FROM (SELECT DISTINCT bill_key FROM ko) k`;
 const BILLS = `
 SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, b.sc_bp, b.reopen_count,
        b.sc_removed, b.discount_json, b.reopen_mode, b.prices_include_tax, b.rounding_json,
+       ${PRICING_HASH_SQL('b.bill_id', 'b.seating_id', 'b.table_key')} AS pricing_hash,
        s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
        COALESCE((SELECT SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) FROM bill_payments p
                  WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL), 0) AS paid_minor,
@@ -164,6 +168,8 @@ interface Root {
   placed_by?: string[];
 }
 interface SeatingRow {
+  /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot it is priced by (null = the config now) */
+  pricing_hash: string | null;
   billing_date: string | null;
   as_of_seq: number;
   fiscal_credentials: string;
@@ -178,6 +184,8 @@ interface SeatingRow {
   sums: string;
 }
 interface KeyRow {
+  /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot it is priced by (null = the config now) */
+  pricing_hash: string | null;
   bill_key: string;
   root: string;
   placed_by: string;
@@ -185,6 +193,8 @@ interface KeyRow {
   sums: string;
 }
 interface BillRow {
+  /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot it is priced by (null = the config now) */
+  pricing_hash: string | null;
   bill_id: string;
   scope: 'seating' | 'key';
   seating_id: string | null;
@@ -269,6 +279,8 @@ export interface OpenBillContact {
 }
 
 interface Candidate {
+  /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot it is priced by (null = the config now) */
+  pricing_hash: string | null;
   row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold'>;
   asked: number | null;
   sums: Sum[];
@@ -375,6 +387,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       root,
       placed_by,
       bill: b,
+      pricing_hash: b.pricing_hash,
     });
   }
   for (const [seating_id, s] of seatings) {
@@ -388,6 +401,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       root: null,
       placed_by: [],
       bill: null,
+      pricing_hash: s.pricing_hash,
     });
   }
   for (const [bill_key, k] of keys) {
@@ -402,6 +416,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       root,
       placed_by: JSON.parse(k.placed_by) as string[],
       bill: null,
+      pricing_hash: k.pricing_hash,
     });
   }
 
@@ -416,8 +431,11 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
   if (visible.length > 0 && business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const at = business_date === null ? null : billingAt(config, business_date);
   const credentials = JSON.parse(seatingRows[0]?.fiscal_credentials ?? '[]') as Array<{ pos_id: string; name: string }>;
+  // ⚠️ 05 v1.0.57 P1 (R6-1): each bill priced as it was opened — its snapshots read once (≤ 1 statement, cached after)
+  const pricings = pricingOf(db, visible.map((x) => x.pricing_hash));
   const rows = visible.map((x) => {
-    const { billing, rules } = at!;
+    const billing = pricedBilling(at!.billing, x.pricing_hash === null ? null : (pricings.get(x.pricing_hash) ?? null));
+    const { rules } = at!;
     const { total_default_minor, due_minor, open_total_minor, open_paid_minor, compute } = openPart(billing, rules, business_date!, { order_type: x.row.order_type, sums: x.sums, closed: x.closed, bill: x.bill });
     const open_minutes = Math.max(0, Math.floor((c.now - x.row.opened_at) / 60_000));
     // ⚠️ 05 v1.0.41 DB-13: the pre-check, by the bill view's own rule function, at read (no stored copy)

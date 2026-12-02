@@ -49,7 +49,14 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
                  'total_minor', i.total_minor, 'issued_at', i.issued_at, 'closed_by', i.closed_by,
                  'mode_ids', json((SELECT json_group_array(x.mode_id) FROM (SELECT DISTINCT p.mode_id FROM bill_payments p WHERE p.invoice_id = i.invoice_id AND p.direction = 'in') x)),
                  'mine', EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
-                                  WHERE p.invoice_id = i.invoice_id AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open'))) FROM (
+                                  WHERE p.invoice_id = i.invoice_id AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open'),
+                 -- ⚠️ 05 v1.0.57 P2 (R6-3): who took the invoice's money, each with their own amount, in the order they took it
+                 'payers', json((SELECT json_group_array(json_object('staff_id', y.taken_by_staff_id, 'amount', y.amount, 'mine', y.mine)) FROM (
+                    SELECT p.taken_by_staff_id, SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) AS amount,
+                           MAX(CASE WHEN sh.staff_id = @me AND sh.state = 'open' THEN 1 ELSE 0 END) AS mine, MIN(p.added_at) AS first_at
+                    FROM bill_payments p LEFT JOIN shifts sh ON sh.shift_id = p.shift_id
+                    WHERE p.invoice_id = i.invoice_id AND p.removed_at IS NULL
+                    GROUP BY p.taken_by_staff_id ORDER BY first_at, p.taken_by_staff_id) y)))) FROM (
           SELECT invoice_id, invoice_ref, fiscal_number, split_no, total_minor, issued_at, closed_by FROM invoices
           WHERE bill_id = b.bill_id AND series = 'sale' AND credited_by IS NULL ORDER BY split_no, issued_at) i) AS invoices,
        (SELECT p.taken_by_staff_id FROM bill_payments p WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in'
@@ -120,6 +127,9 @@ export interface BillsTodayInvoice {
   total_minor: number;
   paid_at: number;
   paid_by_name: string | null;
+  /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each with their OWN amount (in − out), in the order they took it;
+   *  `mine` = taken into the caller's open shift */
+  payers: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>;
   methods: Array<{ mode_id: string; name: string }>;
   /** ⚠️ 05 v1.0.54 QA5-27 (R5-27): its money is in the caller's open shift ("Paid · my shift" counts it there only) */
   mine: boolean;
@@ -224,7 +234,8 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const myFloors = staffId === null ? [] : ctx.directory.floorsOf(staffId);
   const methodsOf = (d: DetailRow | undefined) =>
     d === undefined ? [] : (JSON.parse(d.methods) as Array<{ mode_id: string; amount_minor: number }>).map((m) => ({ mode_id: m.mode_id, name: modeName.get(m.mode_id) ?? m.mode_id, amount_minor: m.amount_minor }));
-  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number };
+  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; payers: Array<{ staff_id: string; amount: number; mine: number }> };
+  const nameOfStaff = (id: string) => ctx.directory.get(id)?.display_name ?? null;
   const invoicesOf = (d: DetailRow | undefined): BillsTodayInvoice[] =>
     d === undefined
       ? []
@@ -235,7 +246,9 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
           split_no: i.split_no,
           total_minor: i.total_minor,
           paid_at: i.issued_at,
-          paid_by_name: ctx.directory.get(i.closed_by)?.display_name ?? null,
+          // ⚠️ 05 v1.0.57 P2 (R6-3): its payers by name (never the closer alone); the closer when it took no money itself
+          paid_by_name: i.payers.length === 0 ? nameOfStaff(i.closed_by) : i.payers.map((x) => nameOfStaff(x.staff_id) ?? '—').join(' · '),
+          payers: i.payers.map((x) => ({ staff_id: x.staff_id, name: nameOfStaff(x.staff_id), amount_minor: x.amount, mine: x.mine === 1 })),
           methods: i.mode_ids.map((mode_id) => ({ mode_id, name: modeName.get(mode_id) ?? mode_id })),
           mine: i.mine === 1,
         }));

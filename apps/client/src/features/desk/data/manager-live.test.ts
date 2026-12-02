@@ -283,7 +283,14 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
       ],
     };
     const r = await liveManager({ transport: transport(reads({ '/queries/x-report': withWaiting })).t, modes }).dayCheck();
-    expect(r.ok && r.data.voids).toEqual({ count: 1, rows: [{ identifier: 'T12', item: 'Chicken Karahi', requester_name: 'Sana' }] });
+    // ⚠️ 05 v1.0.57 P6 (R6-8): EVERY waiting request is listed — the void by its item, Family 2's discount by its kind
+    expect(r.ok && r.data.voids).toEqual({
+      count: 2,
+      rows: [
+        { identifier: 'T12', item: 'Chicken Karahi', requester_name: 'Sana' },
+        { identifier: 'Family 2', item: 'Discount', requester_name: 'Ali' },
+      ],
+    });
     const { checkRows, toFix } = await import('../manager/day-check');
     const rows = checkRows(r.ok ? r.data : (undefined as never));
     expect(rows.find((x) => x.id === 'voids')!.state).toBe('bad');

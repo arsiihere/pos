@@ -31,7 +31,7 @@ import { ruleInForce } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, CloseWithoutBuyerIdValues } from '../kinds/values.js';
 import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow, computePayment } from '../queries/bill.js';
-import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { billingForBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
 
@@ -82,7 +82,7 @@ function buyerRule(ctx: CommandCtx, head: BillHead): { required: boolean; net_mi
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 1
   const voids = pendingVoids(db, order_ids); // 1
-  const { billing, rules } = billingAt(config, head.business_date);
+  const { billing, rules } = billingForBill(db, config, head);
   const { input } = billComputeBase({ head, billing, rules, lines: billLines(order_ids, byOrder), voids, splits });
   const openRows = splits.filter((s) => s.state === 'open');
   const closedNet = splits.filter((s) => s.state === 'closed').reduce((a, s) => a + (s.inv_subtotal_minor ?? 0) - (s.inv_discount_minor ?? 0), 0);

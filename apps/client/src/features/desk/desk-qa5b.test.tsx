@@ -8,7 +8,7 @@ import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from '.
 import { money } from './format';
 import { money as staffMoney } from '../staff/orders/money';
 import { amountText, titleText } from '../alerts/labels';
-import { dropChips } from './flows/Petty';
+import { DROP_CHIPS } from './flows/Petty';
 
 // ⚠️ 05 v1.0.55 QA5 (docs/reviews/05-desk-qa5.md; lead triage binding): the lists, the drop and the outage on the
 // desk's flows fixture — R5-19, R5-20, R5-21, R5-22, R5-35, R5-37, R5-38, R5-46.
@@ -83,11 +83,9 @@ describe('[05 v1.0.55 QA5-35 R5-35, QA5-37 R5-37] the drop in the rail; the dial
   });
 });
 
-describe('[05 v1.0.55 QA5-22 R5-22] the drop: quick amounts never over the drawer; the approver sees the bag number', () => {
-  it('drawer Rs 16,791 → only "Rs 16,791" (no Rs 20,000 / 50,000 / 80,000); unknown drawer → none', () => {
-    expect(dropChips(1_679_100)).toEqual([1_679_100]);
-    expect(dropChips(5_500_000)).toEqual([2_000_000, 5_000_000, 5_500_000]);
-    expect(dropChips(null)).toEqual([]);
+describe('[05 v1.0.55 QA5-22 R5-22; ⚠️ 05 v1.0.57 P10 R6-13 lead ruling] the drop: fixed quick amounts (never the drawer); the approver sees the bag number', () => {
+  it('quick amounts Rs 5,000 / 10,000 / 20,000, whatever the drawer (blind count: never capped to it)', () => {
+    expect(DROP_CHIPS).toEqual([500_000, 1_000_000, 2_000_000]);
   });
   it('the approver\'s card: "Cash to safe · Rs 16,791 · drawer has Rs 16,791 · Bag B-12"', () => {
     const card = { kind_label_key: 'alert.petty_cash.card', table_code: null, point_code: null, requester_name: 'Sana', device_name: null, details: { amount: 1_679_100, reason: 'drop', expected_minor: 1_679_100, identifier: 'B-12' } };

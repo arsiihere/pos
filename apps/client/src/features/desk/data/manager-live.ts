@@ -1,4 +1,4 @@
-import { t } from '../../../i18n';
+import { t, type MessageKey } from '../../../i18n';
 import { en, fill } from '../../../i18n/en';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
@@ -211,6 +211,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
       not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0 }, // ⚠️ 05 v1.0.50 S5
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
+      // ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, beside out (the day report already had it)
+      petty_in: { count: r.petty_cash.filter((p) => p.kind === 'in').length, value_minor: r.petty_cash.filter((p) => p.kind === 'in').reduce((a, p) => a + p.amount_minor, 0) },
       advances: { value_minor: r.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0) }, // ⚠️ 05 v1.0.48 QB-7 (R2-8)
       // the X has no shift times; open = not counted and not skipped
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
@@ -291,8 +293,10 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         verify = v.ok ? { count: v.data.data.payments.length, amount_minor: v.data.data.payments.reduce((a, p) => a + p.amount_minor, 0) } : { count: 0, amount_minor: 0 };
       }
       const check: DayCheck = {
-        // ⚠️ 05 v1.0.54 QA5-9 (R5-9): the hub's waiting voids (X `waiting`), red before Close is tried
-        voids: ((w) => ({ count: w.length, rows: w.map((v) => ({ identifier: v.identifier ?? v.table_code ?? '—', item: v.item ?? '', requester_name: v.requester_name ?? '—' })) }))((x.data.waiting ?? []).filter((v) => v.kind === 'void_approval')),
+        // ⚠️ 05 v1.0.54 QA5-9 (R5-9): the hub's waiting requests (X `waiting`), red before Close is tried; ⚠️ 05 v1.0.57 P6
+        // (R6-8): EVERY waiting request — voids, discounts, service-charge removals, reopens, comp and payment removals,
+        // returns — each named (a void by its item, the others by their kind)
+        voids: ((w) => ({ count: w.length, rows: w.map((v) => ({ identifier: v.identifier ?? v.table_code ?? '—', item: v.kind === 'void_approval' ? (v.item ?? '') : waitingKindName(v.kind), requester_name: v.requester_name ?? '—' })) }))(x.data.waiting ?? []),
         // ⚠️ 05 v1.0.47 QA-3 (F39): every open shift blocks with its person (never "All counted" while one is open)
         // the hub's own list (X `open_shifts`, with ids and drawers); an older X: its shifts not counted and not skipped
         shifts:
@@ -325,4 +329,10 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       return ok(z === undefined ? null : { z_no: z.z_no });
     },
   };
+}
+
+/** ⚠️ 05 v1.0.57 P6 (R6-8): a waiting request's kind as the day close names it ("Discount", "Reopen bill", …). */
+export function waitingKindName(kind: string): string {
+  const key = `alert.${kind}.name`;
+  return key in en ? t(key as MessageKey) : kind;
 }

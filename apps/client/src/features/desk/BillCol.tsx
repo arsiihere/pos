@@ -49,9 +49,6 @@ export interface BillColProps {
   extraTop?: ReactNode;
   onAct: (a: 'split' | 'discount' | 'check' | 'more') => void;
   footer?: ReactNode;
-  /** ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill's left-to-pay, one amount per method with its word ("Rs 5,100 cash",
-   *  "Rs 6,079 card"); null = nothing paid yet (the method's total as before) */
-  left?: Array<{ minor: number; word: string }> | null;
   /** lane U2: the discount reason's label (settings `discount_reasons`); absent = the code */
   discountLabel?: (code: string) => string;
   /** ⚠️ 05 v1.0.52 QA4-5: mode id → kind (the modes the desk read), so every card method's tax reads "card" */
@@ -64,8 +61,7 @@ export function BillCol(p: BillColProps) {
   const b = p.bill;
   // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method (or as the bill stands) — rendered, never recomputed
   const sum = p.summary ?? summaryOf(b, kindModes(p.kinds ?? {}), null);
-  // no method picked on an untouched open bill: the tax rows wait for the method (the rates are listed)
-  const pending = sum.tax_pending && b.state !== 'closed' && p.method === null;
+  // ⚠️ 05 v1.0.57 P3 (R6-25): the tax row always shows its amount (the summary's method: cash when none is picked)
   return (
     <section className={`dk-bill${p.frozen === true ? ' dk-bill--frozen' : ''}`} {...(p.frozen === true ? { 'data-frozen': '', 'aria-disabled': true } : {})}>
       <div className={`dk-bh dk-t--${b.order_type}`}>
@@ -188,13 +184,11 @@ export function BillCol(p: BillColProps) {
               <Money m={r.minor} />
             </div>
           ) : r.kind === 'tax' ? (
-            pending ? null : (
-              <div key={i} className="dk-tot__r" data-tax-row={r.key} data-sum-row="tax">
-                <DtText k={TAX_KEY[r.key]} v={{ n: <Num>{pct(r.rate_bp)}</Num> }} />
-                <Money m={r.minor} />
-              </div>
-            )
-          ) : pending ? null : (
+            <div key={i} className="dk-tot__r" data-tax-row={r.key} data-sum-row="tax">
+              <DtText k={TAX_KEY[r.key]} v={{ n: <Num>{pct(r.rate_bp)}</Num> }} />
+              <Money m={r.minor} />
+            </div>
+          ) : (
             <div key={i} className="dk-tot__r" data-sum-row="rounding">
               {dt('bill.round')}
               <small dir="ltr">
@@ -204,15 +198,8 @@ export function BillCol(p: BillColProps) {
             </div>
           ),
         )}
-        {pending && (
-          <div className="dk-tot__r">
-            {dt('bill.tax_pick')}
-            <span className="muted dk-x-rates">{p.rates.map(pct).join(' · ')}</span>
-          </div>
-        )}
-        {p.left != null && p.method === null ? (
-          <LeftRows left={p.left} paid={sum.paid_minor} />
-        ) : b.state !== 'closed' && sum.paid_minor > 0 ? (
+        {/* ⚠️ 05 v1.0.57 P3 (R6-5, R6-26): a part-paid bill — Total, "Already paid −Rs 500", Left in ONE method (the summary's) */}
+        {b.state !== 'closed' && sum.paid_minor > 0 ? (
           <>
             <div className="dk-tot__r" data-sum-total>
               {/* a part-paid bill: "Total", then Already paid and Left by its method — never "Total in cash" above them */}
@@ -229,10 +216,19 @@ export function BillCol(p: BillColProps) {
             </div>
           </>
         ) : (
-          <div className="dk-tot__r dk-tot__r--big" data-foot-total data-sum-total>
-            {dt(sum.total_key === 'total' ? 'bill.total' : TOTAL_KEY[sum.total_key])}
-            <Money m={sum.total_minor} />
-          </div>
+          <>
+            <div className="dk-tot__r dk-tot__r--big" data-foot-total data-sum-total>
+              {dt(sum.total_key === 'total' ? 'bill.total' : TOTAL_KEY[sum.total_key])}
+              <Money m={sum.total_minor} />
+            </div>
+            {/* ⚠️ 05 v1.0.57 P3 (R6-4): a paid bill says so — never "Left" */}
+            {b.state === 'closed' && (
+              <div className="dk-tot__r" data-paid-full>
+                <Ico n="checkc" />
+                {i18n('billing.desk.paid_full')}
+              </div>
+            )}
+          </>
         )}
         {sum.credits.map((c) => (
           <div key={c.ref} className="dk-tot__r dk-tot__r--minus" data-sum-credit>
@@ -302,29 +298,5 @@ export function IdleCol({ banner }: { banner?: ReactNode } = {}) {
         </div>
       </div>
     </section>
-  );
-}
-
-/** ⚠️ 05 v1.0.49 QC-1 (R2-15): "Already paid Rs 5,000" told (never subtracted from a total at another rate) and "Left:
- *  Rs 5,100 cash or Rs 6,079 card" — each amount with its method word */
-function LeftRows({ left, paid }: { left: Array<{ minor: number; word: string }>; paid: number }) {
-  return (
-    <>
-      {paid > 0 && (
-        <div className="dk-tot__r">
-          {dt('bill.paid_part')}
-          <Money m={paid} />
-        </div>
-      )}
-      <div className="dk-tot__r dk-tot__r--big dk-left" data-left>
-        {i18n('billing.desk.left')}{' '}
-        {left.map((x, i) => (
-          <span key={x.word} className="dk-left__m">
-            {i > 0 && ` ${i18n('billing.desk.left_or')} `}
-            <Money m={x.minor} /> {x.word}
-          </span>
-        ))}
-      </div>
-    </>
   );
 }

@@ -276,10 +276,23 @@ export const MyRequestsResponse = z.object({ data: z.object({ requests: z.array(
 
 // §6.9: rows I may answer now (can_answer true) plus read-only inbox rows with my latest set; BF-4
 // `from_business_day` (AD-5, additive).
+/**
+ * ⚠️ 05 v1.0.57 P9 / P10 / P11 (R6-11, R6-13, R6-14): a money request's facts read NOW (never stored on the alert):
+ * a petty card's direction (`in` / `out` / `advance` / `drop`), a drop's drawer as it is (the shift's expected cash less
+ * the other drops waiting), the discount a discount request replaces (the bill's applied one). Absent = none.
+ */
+export const RequestMoneyNow = z
+  .object({
+    direction: z.enum(['in', 'out', 'advance', 'drop']).optional(),
+    drawer_minor: int.optional(),
+    replaces: z.object({ kind: z.enum(['amount', 'percent']), value: int.min(0) }).optional(),
+  })
+  .strict();
 export const RequestToAnswerRow = AlertViewSchema.extend({
   can_answer: z.boolean(),
   seen_by_me: z.boolean(),
   from_business_day: FromBusinessDay,
+  money: RequestMoneyNow.optional(),
 });
 export const RequestsToAnswerResponse = z.object({ data: z.object({ requests: z.array(RequestToAnswerRow) }) });
 

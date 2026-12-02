@@ -53,6 +53,9 @@ export interface ReportShiftRow {
   variance_minor: number | null;
   count_skipped: boolean;
   variance_state: 'pending' | 'approved' | 'disputed' | null;
+  /** ⚠️ 05 v1.0.57 P8 (R6-10): wallet payments marked Not received after the shift closed — its own lines, each with its
+   *  own sign-off; the shift's figures never include them (absent = none) */
+  after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; signoff_state: 'pending' | 'approved' | 'disputed' | null }>;
 }
 
 /** A live payment on a split that is not closed (at the day's open = brought forward; at issue = carried forward). */
@@ -331,6 +334,10 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: int(s.not_received_minor!, 'not_received_minor') } : {}),
       skipped: s.count_skipped,
       signoff_state: s.variance_state === null ? null : SIGNOFF_LABEL[s.variance_state],
+      // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines, their own sign-off each
+      ...((s.after_close ?? []).length > 0
+        ? { after_close: s.after_close!.map((a) => ({ mode_name: a.mode_name, amount_minor: int(a.amount_minor, 'after_close.amount_minor'), signoff_state: a.signoff_state === null ? null : SIGNOFF_LABEL[a.signoff_state] })) }
+        : {}),
     };
   });
 
