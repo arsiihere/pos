@@ -92,23 +92,35 @@ Cross-spec rows (references only, not bumped here): 01d (QA6-19 the strip / bell
 02b (QA6-29 Round; the SendDialog sentence), 03c (none: DO-5 / SL-8 unchanged pending the ruling below).
 ```
 
-## 4. Not fixed / needs a ruling
+## 4. Lead rulings 2026-12-02 and what is left
 
-1. **R6-32 same-tab case — needs a lead ruling.** A second tab with hub admin keeps the counter signed in (e2e).
-   If the counter's OWN tab goes to /admin and back, the kiosk asks for a PIN: QD-13 (R3-35) says a kiosk / tablet
-   never keeps its staff sign-in over a page load (shared devices). Options: (a) keep it per tab on kiosks too for a
-   short window, (b) open hub admin in a new tab from the counter. I did not override QD-13.
-2. **Customer name as typed ("QA Test" → "QA") — spec conflict.** 02b DO-5 / 03c SL-8 print the first name only (no
-   phone) on purpose. Printing the whole name is a 02b / 03c change; not done without a ruling. (Slips are lane A's.)
-3. **T4+T5 twice on the tablet (R6-29) — not reproduced.** No steps in the report; the tablet's table view and sheet
-   build the merged name once. Needs QA's screen / steps.
-4. **"Wallet" as the customer name — not reproduced.** No code path writes a method name into `customer_name`;
-   autofill is now off on every customer box.
-5. **"Discounts (2)" after a replacement** — not on my screens; the hub counts discounts per invoice. If it is the day
-   report's "Discounts · {count}", it is lane A's.
-6. **Cash-in reasons** — fixed on the client by hiding the known spending categories; a real in / out field on petty
-   categories is a settings (01) change for later.
-7. **R6-33 hub restart** — I could not restart the shared e2e hub; the fix covers a desk remount (unit test) and a
-   network drop (e2e). A full page reload (kiosk asks for the PIN again) loses the code by QD-13.
-8. **R6-27 field names** — I read v1.0.54's `summary_by_mode` rows (kinds discount / service / tax / rounding); if lane
-   A renames them in v1.0.57, `displayRows` needs the new names at the merge.
+1. **R6-32:** QD-13 stays — no kept sign-in on a shared kiosk tab; hub admin opens in its own tab or window (e2e
+   `QA6-32` covers that). The same tab asking for the PIN again is not a bug.
+2. **Customer name:** first name only stays (02b DO-5 / 03c SL-8). The QA nit is withdrawn.
+3. **"T4+T5 twice on the tablet" and "Wallet as the customer name":** parked; QA7 re-checks with exact steps.
+4. **Cash-drop dialog:** lane A's (R6-13: the cashier never sees the drawer amount). Not touched here.
+5. **Shared-hub tests:** each test creates and cleans up its own requests / orders — QA6-7, QA6-19 and QA6-12 withdraw
+   the requests they raised (by alert id, as the requester), QA6-12 finds its phone card by its alert id, QA5-1 pays
+   the bill its "Start a new bill" opened.
+
+Still open:
+- **"Discounts (2)" after a replacement** — not on this lane's screens (the hub counts discounts per invoice); if it is
+  the day report's "Discounts · {count}", it is lane A's.
+- **Cash-in reasons** — fixed on the client by hiding the known spending categories; a real in / out field on petty
+  categories is a settings (01) change for later.
+- **R6-33 hub restart** — the fix covers a desk remount (unit test) and a network drop (e2e); a page reload asks for
+  the PIN (QD-13) and the code goes with it.
+- **R6-27 field names** — `displayRows` reads v1.0.54's summary row kinds (discount / service / tax / rounding); to be
+  checked against lane A's v1.0.57 at the merge.
+
+## 5. Found while making the lane e2e green (fixed)
+
+- The rail reordered while paying for two more reasons: the hub's row for a key bill can carry only its new bill id
+  once payment starts (the desk now pins the row by both ids), and bills with equal times swapped places (the hub
+  lists bill and projected rows apart; a pinned test clock gives many equal times) — equal times now keep the order the
+  desk first listed them in. While the cashier is on a pay screen no known row moves at all.
+- The phone's discount card said "Discount on #181" — now "Token 181" (QA5-18 sweep); the QA6-12 e2e fails on any
+  "#n" on the phone.
+- The bell shows only for a person who answers requests (it opens "Requests to answer"), with the strip's number; the
+  top bar keeps the desk title whole at 1456 px with it (QC-2).
+- The waiter tablet's "Yours · 1 min ago" sub-line was 13 px (QA5 size guard): 14 px.
