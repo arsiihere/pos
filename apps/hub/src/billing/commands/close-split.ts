@@ -83,7 +83,7 @@ import {
   computePayment,
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
 
@@ -250,7 +250,7 @@ function closeSplitCommand(log: Log) {
       const split = splits.find((s) => s.split_no === p.split_no);
       if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
 
-      const { billing, rules: atDay } = billingAt(config, head.business_date);
+      const { billing, rules: atDay } = billingForBill(db, config, head);
       const rule = ruleInForce(billing, head.business_date);
       if (rule === null) throw new Error(`CloseSplit: no jurisdiction rule in force on ${head.business_date}`);
       // §6.12 Validation (before any rule): the buyer's tax ID against the jurisdiction's accepted types

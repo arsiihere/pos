@@ -36,7 +36,7 @@ import { documentJobsStatus } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
-import { billingAt, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
+import { billingForBill, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
 import { holdView, type BillHoldView } from '../hold.js';
 import type { HubBilling } from '../defaults.js';
 
@@ -779,7 +779,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     approver_device_name: r.approver_device_name,
   }));
 
-  const { billing, rules: atDay } = billingAt(config, head.business_date);
+  const { billing, rules: atDay } = billingForBill(db, config, head); // ⚠️ 05 v1.0.57 P1 (R6-1): as the bill was opened
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });

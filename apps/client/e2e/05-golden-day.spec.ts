@@ -263,7 +263,6 @@ test.beforeEach(({ request }, info) => {
 });
 
 test('[05 v1.0.57 golden day 1 · R6-1 BLOCKER] the service charge 5 % → 10 % → 5 % with bills open: T12 Rs 3,240 and LEB 118 Rs 1,255 stay; Token 11 opened at 10 % stays Rs 332; every view reads the bill\'s own rate', async ({ request, browser }) => {
-  test.fail(true, 'R6-1: a bill not yet opened at the hub (projected) re-prices at the live setting');
   // the rush: T12 (Owais), LEB 118 (parking, Sana) — opened at 5 %
   const t12 = await dineIn(request, 'T12', ['T12'], [['Seekh Kabab ×6', 2], ['Naan', 4], ['Soft drink', 2]], 500, 6);
   const leb = await key(request, 'LEB 118', [['Chicken Tikka', 1], ['Soft drink', 2], ['Naan', 2]], 500, { plate: 'LEB 118' });
@@ -271,7 +270,7 @@ test('[05 v1.0.57 golden day 1 · R6-1 BLOCKER] the service charge 5 % → 10 % 
   expect(priced(itemsOf(leb.lines), 500, 'cash').total).toBe(1_255 * RS);
 
   // Arsalan sets the service charge to 10 %: only bills opened after it
-  g.setServiceCharge(1_000);
+  await g.setServiceCharge(1_000);
   const tok11 = await key(request, 'Token 11', [['Chai', 1], ['Soft drink', 1]], 1_000, { name: 'Walk-in' });
   expect(priced(itemsOf(tok11.lines), 1_000, 'cash').total).toBe(332 * RS);
   for (const b of [t12, leb, tok11]) {
@@ -281,7 +280,7 @@ test('[05 v1.0.57 golden day 1 · R6-1 BLOCKER] the service charge 5 % → 10 % 
     expect.soft(v.service_charge.rate_bp, `${b.label} rate`).toBe(b.sc_bp);
   }
   // and back to 5 %: Token 11 keeps its 10 %
-  g.setServiceCharge(500);
+  await g.setServiceCharge(500);
   for (const b of [t12, leb, tok11]) {
     const v = await billOf(request, b);
     expect.soft(dueAt(v, 'cash'), `${b.label} cash due after 10 → 5 %`).toBe(priced(itemsOf(b.lines), b.sc_bp, 'cash').total);

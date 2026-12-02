@@ -58,6 +58,7 @@ import type { BillRequestDetails, ReopenBillValues } from '../kinds/values.js';
 import { billComputeBase, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow, computePayment } from '../queries/bill.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
 import { returnedUnitsOf, returnInputOf } from './return-items.js';
+import { cachedPricing, pricedBilling } from '../pricing.js';
 import { billingAt, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
@@ -457,7 +458,9 @@ export const ReopenBill = defineCommand({
 export function everySplitSettled(head: BillHead, splits: readonly SplitRow[], extra: ReadonlyArray<{ split_no: number; payment_class: PaymentRow['payment_class']; direction: 'in' | 'out'; amount_minor: number; tendered_minor: number | null }> = []): boolean {
   const config = branchConfig();
   if (config === null || head.business_date === null) return false;
-  const { billing, rules } = billingAt(config, head.business_date);
+  // ⚠️ 05 v1.0.57 P1 (R6-1): priced as the bill was opened (the caller's head read cached its snapshot)
+  const { billing: live, rules } = billingAt(config, head.business_date);
+  const billing = pricedBilling(live, cachedPricing(head.pricing_hash ?? null));
   const { input } = billComputeBase({ head, billing, rules, lines: [], voids: new Map(), splits });
   const openRows = splits.filter((s) => s.state === 'open');
   const payments = openRows.flatMap((s) =>

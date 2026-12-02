@@ -13,6 +13,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { computeRulesAt, hubBilling, type HubBilling } from '../defaults.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { BILL_HOLD_JSON, parseHold, type HoldRow } from '../hold.js';
+import { PRICING_HASH_SQL, pricedBilling, pricingOfHash } from '../pricing.js';
 
 /** §6 `bill_ref`: exactly one of `{ bill_id }`, `{ seating_id }`, `{ order_id }`. */
 export const BillRef = z.union([
@@ -86,6 +87,8 @@ export interface BillHead {
    * per-credit rounding difference, `RETURN_CARRY_SQL`); the next close carries it in its rounding line. Absent = 0.
    */
   return_carry_minor?: number;
+  /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot the bill is priced by (its first order's; null = the config now) */
+  pricing_hash?: string | null;
   /** ⚠️ 05 v1.0.40 DG-14 (B22): a key bill's label for request cards — "#53" (+ its date when not the open day) or
    *  "PARKING ABC-123", from the key's root order in the same read; null for a seating bill or a key with no order */
   key_label: string | null;
@@ -133,6 +136,8 @@ interface OpenBillRow {
   key_root: string | null;
   /** ⚠️ 05 v1.0.56 L5 */
   return_carry: number | null;
+  /** ⚠️ 05 v1.0.57 P1 */
+  pricing_hash: string | null;
 }
 
 // The target of the ref (t): a bill's own seating / key, the seating named, or the order's seating (dine-in) or
@@ -194,7 +199,8 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
        (SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'business_date', r.business_date)
           FROM orders r WHERE r.bill_key = COALESCE(b.table_key, t.bill_key) ORDER BY r.placed_at, r.order_id LIMIT 1) AS key_root,
-       CASE WHEN b.bill_id IS NULL OR b.state = 'closed' THEN NULL ELSE ${BILL_HOLD_JSON('b.bill_id')} END AS hold_json
+       CASE WHEN b.bill_id IS NULL OR b.state = 'closed' THEN NULL ELSE ${BILL_HOLD_JSON('b.bill_id')} END AS hold_json,
+       ${PRICING_HASH_SQL('b.bill_id', 'COALESCE(b.seating_id, t.seating_id)', 'COALESCE(b.table_key, t.bill_key)')} AS pricing_hash
 FROM t LEFT JOIN ro ON 1 LEFT JOIN pick ON 1
 LEFT JOIN bills b ON b.bill_id = pick.bill_id
 LEFT JOIN seatings s ON s.seating_id = COALESCE(b.seating_id, t.seating_id)`;
@@ -234,6 +240,8 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
     order_id: 'order_id' in ref ? ref.order_id : null,
   };
   const r = db.prepare(OPEN_BILL_OF).get(params) as OpenBillRow;
+  // ⚠️ 05 v1.0.57 P1 (R6-1): the bill's pricing snapshot, cached for every later read of this bill (≤ 1 statement, once per snapshot)
+  if (r.pricing_hash !== null) pricingOfHash(db, r.pricing_hash);
   const missing = (params.bill_id !== null && r.bill_id === null) || (params.order_id !== null && r.o_id === null);
   const seating =
     r.s_id === null
@@ -251,7 +259,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
     r.o_id === null
       ? null
       : { order_id: r.o_id, order_type: r.o_type as BillOrderType, cancelled: r.o_cancelled_at !== null, placed_by: r.o_placed_by as string, business_date: r.o_business_date as string };
-  const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq, key_label: keyLabel(r.key_root, openDay ?? r.billing_date) };
+  const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq, key_label: keyLabel(r.key_root, openDay ?? r.billing_date), pricing_hash: r.pricing_hash };
   if (r.bill_id !== null) {
     const discount = r.discount_json === null ? null : (JSON.parse(r.discount_json) as BillDiscountState);
     return {
@@ -333,6 +341,15 @@ export function billingAt(config: BranchConfig, business_date: string): { billin
 }
 
 /**
+ * ⚠️ 05 v1.0.57 P1 (R6-1): the branch billing and rules for a bill — each mode's tax rate and the service charge as the
+ * bill was opened (its first order's config, `pricing.ts`). ≤ 1 statement (0 once the snapshot is cached).
+ */
+export function billingForBill(db: Database.Database, config: BranchConfig, head: Pick<BillHead, 'business_date' | 'pricing_hash'>, business_date?: string): { billing: HubBilling; rules: ComputeRules } {
+  const { billing, rules } = billingAt(config, business_date ?? head.business_date!);
+  return { billing: pricedBilling(billing, pricingOfHash(db, head.pricing_hash ?? null)), rules };
+}
+
+/**
  * §6 ensure bill. Returns the bill the ref names (any state: each command checks the state it needs), or the drafts
  * that open it: `BillOpened` + `ChargeApplied { source: 'rule' }` (none when the order type's rate is 0). Refusals,
  * in order: `404 BILL_NOT_FOUND` (unknown bill id), `404 ORDER_NOT_FOUND` (unknown order id), and with no bill:
@@ -356,7 +373,7 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
 
   const config = branchConfig();
   if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  const { billing, rules } = billingAt(config, head.business_date);
+  const { billing, rules } = billingForBill(ctx.tx.db, config, head);
   const bill_id = ctx.ids.next();
   const env = { occurred_at: ctx.clock.branchNow(), actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
   const rounding = { ...rules.rounding };
@@ -370,7 +387,8 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
     rounding,
   });
   const events: EventDraft[] = [draftOf(BillOpened, { stream_type: 'bill', stream_id: bill_id, payload: opened, ...env })];
-  const rate_bp = openingScBp(billing); // ⚠️ 05 v1.0.50 S7: the branch's one setting, every bill
+  // ⚠️ 05 v1.0.50 S7: the branch's one setting, every bill; ⚠️ 05 v1.0.57 P1 (R6-1): as it stood at the bill's first order
+  const rate_bp = openingScBp(billing);
   if (rate_bp > 0) {
     const charge = ChargeAppliedPayload.parse({ bill_id, charge: 'service', rate_bp, source: 'rule', has_note: false, note_id: null });
     events.push(draftOf(ChargeApplied, { stream_type: 'bill', stream_id: bill_id, payload: charge, ...env }));

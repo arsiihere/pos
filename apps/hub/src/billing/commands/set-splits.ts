@@ -36,7 +36,7 @@ import {
   splitDues,
   computePayment,
 } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill } from './ensure-bill.js';
 import { requireHoldFree } from '../hold.js';
 
 // ------------------------------------------------------------------------------------------------ payload
@@ -148,7 +148,7 @@ export const SetSplits = defineCommand({
     const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
 
     const lines = billLines(order_ids, byOrder);
-    const { billing, rules: atDay } = billingAt(config, head.business_date);
+    const { billing, rules: atDay } = billingForBill(db, config, head);
     const { input: computeBase, closedUnits, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
     const closedNos = new Set(splits.filter((s) => s.state === 'closed').map((s) => s.split_no));
     const openRows = splits.filter((s) => s.state === 'open');

@@ -7,7 +7,9 @@ import { noneAdapter } from '../../hub/src/billing/fiscal/none';
 import { registerFiscalAdapter } from '../../hub/src/billing/fiscal/port';
 import { hubTime } from '../../hub/src/lib/hub-time';
 import { cryptoSecrets } from '../../hub/src/lib/secrets';
-import { branchConfig, runBranchConfigHooks, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
+import { branchConfig } from '../../hub/src/sync/branch-config-holder';
+import { configPoller } from '../../hub/src/sync/config-poller';
+import type { StubConfigCloud } from '../../hub/test/helpers/stub-config-cloud';
 import { billingDirectory } from '../../hub/test/billing/fixtures';
 import { pinHash } from '../../hub/test/helpers/fixtures';
 import { createTestHub, pairDevice, seedDirectory, type DeviceProfileInput, type TestHub } from '../../hub/test/helpers/test-hub';
@@ -211,7 +213,7 @@ export interface GoldenHub {
   jobs(mark: number): Array<{ kind_label: string | null; text: string; created_at: number }>;
   mark(): number;
   /** the owner changes the service charge rate (a config apply, as the cloud's next snapshot) */
-  setServiceCharge(bp: number): void;
+  setServiceCharge(bp: number): Promise<void>;
   /** the kitchen makes lines: they are started (a void needs a made line) */
   cook(order_id: string, ids: string[]): void;
   close(): Promise<void>;
@@ -253,6 +255,26 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
   hubEvent('PrinterSaved', { printer_id: 'PR_QA_COUNTER', name: 'Counter printer', connection: 'lan', address: '127.0.0.1:9', paper_width_mm: 80, archived: false });
   hubEvent('BillRouteSet', { scope: 'default', ref_id: '', printer_id: 'PR_QA_COUNTER' });
   hubEvent('BillRouteSet', { scope: 'report', ref_id: '', printer_id: 'PR_QA_COUNTER' });
+  // a config apply as the cloud's next snapshot does it (the config poller: BranchConfigApplied, the snapshot stored) —
+  // the applied-config history a bill's pricing reads (05 v1.0.57 P1). The day's own config is applied this way first.
+  const applyConfig = async (change: (cur: BranchConfig) => Partial<BranchConfig>): Promise<void> => {
+    const cloud = hub.deps.configClient as StubConfigCloud;
+    const provisioned = hub.deps.config.provisioned!;
+    const confirmed = provisioned.confirmed_at;
+    provisioned.confirmed_at = confirmed ?? hub.clock.branchNow();
+    try {
+      const cur = branchConfig()!;
+      const next: BranchConfig = { ...cur, config_version: cur.config_version + 1, ...change(cur) };
+      cloud.respondWithSnapshot(next as unknown as Record<string, unknown>);
+      const result = await configPoller(hub.app).pollOnce();
+      if (result.outcome !== 'applied') throw new Error(`golden hub: config not applied (${JSON.stringify(result)})`);
+    } finally {
+      cloud.next = { kind: 'offline' };
+      if (confirmed === undefined) delete provisioned.confirmed_at;
+      else provisioned.confirmed_at = confirmed;
+    }
+  };
+  await applyConfig(() => ({}));
   const everyone = Object.values(PEOPLE).map((p) => p.staff_id);
   const counter1 = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 1', profile: { access: 'listed', staff_ids: everyone, screens: KIOSK } });
   const counter2 = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 2', profile: { access: 'listed', staff_ids: everyone, screens: KIOSK } });
@@ -277,12 +299,7 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
         const p = JSON.parse(r.payload) as { doc: Doc; kind_label?: string };
         return { kind_label: p.kind_label ?? null, text: renderText(p.doc, p.doc.width_cols ?? 48), created_at: r.created_at };
       }),
-    setServiceCharge(bp) {
-      const cur = branchConfig()!;
-      const next: BranchConfig = { ...cur, config_version: cur.config_version + 1, billing: { ...cur.billing!, service_charge_bp: bp } };
-      hub.deps.writer.run((tx) => runBranchConfigHooks(cur, next, tx));
-      swapBranchConfig({ config: next, snapshotHash: String(next.config_version).padStart(64, 'e'), configVersion: next.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
-    },
+    setServiceCharge: (bp) => applyConfig((cur) => ({ billing: { ...cur.billing!, service_charge_bp: bp } })),
     cook: (order_id, ids) => toStage(hub, order_id, ids, 'done'),
     close: () => hub.close(),
   };

@@ -32,7 +32,7 @@ import { hubBilling } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { DiscountRequestDetails, DiscountValues } from '../kinds/values.js';
 import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, RETURNED_JSON, returnedUnitsOf, toTotals, type Totals } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 import { requireHoldFree } from '../hold.js';
 
 /**
@@ -151,7 +151,7 @@ function priceOf(ctx: CommandCtx, head: BillHead, created: boolean, d: { kind: '
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 1
   const voids = pendingVoids(db, order_ids); // 1
-  const { billing, rules } = billingAt(config, head.business_date);
+  const { billing, rules } = billingForBill(db, config, head);
   const withDiscount: BillHead = { ...head, discount: { kind: d.kind, value: d.value, reason_code: '', alert_id: null, frozen_minor: null } };
   // ⚠️ 05 v1.0.41 DB-25: a reopened bill's returned units stay out of the discounted amount (+1 for a reopened bill only:
   // a return needs a CLOSED bill, so a bill never reopened has none)
