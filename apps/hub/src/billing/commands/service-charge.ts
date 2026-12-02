@@ -22,7 +22,7 @@ import { pendingVoids } from '../../voids/exports.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemoveServiceChargeValues } from '../kinds/values.js';
 import { billAccess, billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -136,7 +136,7 @@ function removeServiceCharge(ctx: CommandCtx, p: RemovePayload): { events: Event
   billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
 
   // the trail amount: the open part's charge taken off, default class
-  const { billing, rules } = billingAt(config, head.business_date);
+  const { billing, rules } = billingForBill(db, config, head);
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 3
   const voids = pendingVoids(db, order_ids); // 4

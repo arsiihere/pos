@@ -83,7 +83,7 @@ import {
   computePayment,
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
 
@@ -250,7 +250,7 @@ function closeSplitCommand(log: Log) {
       const split = splits.find((s) => s.split_no === p.split_no);
       if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
 
-      const { billing, rules: atDay } = billingAt(config, head.business_date);
+      const { billing, rules: atDay } = billingForBill(db, config, head);
       const rule = ruleInForce(billing, head.business_date);
       if (rule === null) throw new Error(`CloseSplit: no jurisdiction rule in force on ${head.business_date}`);
       // §6.12 Validation (before any rule): the buyer's tax ID against the jurisdiction's accepted types
@@ -510,7 +510,9 @@ function closeSplitCommand(log: Log) {
         config,
         billing,
         payments,
-        change_minor: change_now,
+        // ⚠️ 05 v1.0.57 P5 (R6-18): the receipt adds up — its Change line is every printed cash in's change (one carried
+        // across a reopen too: QAS000023 5,000 − 548 − 640 = 3,812); the result keeps the change due NOW (R-91)
+        change_minor: receiptChange(payments),
         orders,
         buyer: buyerId === null ? null : { type_label: buyerId.label, last4: buyerId.value.slice(-4) },
         staff_id,
@@ -537,6 +539,11 @@ function closeSplitCommand(log: Log) {
  * given out at the earlier close. The result and (⚠️ 05 v1.0.31, R-92) the receipt's Change line; the invoice, its
  * events, the shift and the Z keep Σ. A Reprint re-derives the same figure (print-docs.ts `PAYMENTS`).
  */
+/** ⚠️ 05 v1.0.57 P5 (R6-18): a receipt's Change line — Σ (tendered − amount) of its live cash `in` payments (all of them). */
+export function receiptChange(payments: ReadonlyArray<Pick<PaymentRow, 'payment_class' | 'direction' | 'tendered_minor' | 'amount_minor'>>): number {
+  return payments.filter((x) => x.payment_class === 'cash' && x.direction === 'in').reduce((a, x) => a + (x.tendered_minor ?? x.amount_minor) - x.amount_minor, 0);
+}
+
 function changeSinceReopen(payments: readonly PaymentRow[], since_reopen_json: string): number {
   const since = new Set(JSON.parse(since_reopen_json) as string[]);
   return payments

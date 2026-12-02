@@ -68,6 +68,8 @@ export const ZReportSchema = obj({
       not_received_minor: NonNegativeMinor.optional(),
       skipped: z.boolean(),
       signoff_state: z.string().nullable(),
+      // ⚠️ 05 v1.0.57 P8 (R6-10, R29 additive): Not received marked after the shift closed — its own lines, its own sign-off
+      after_close: z.array(obj({ mode_name: z.string(), amount_minor: NonNegativeMinor, signoff_state: z.string().nullable() })).optional(),
     }),
   ),
   variance_signoffs: z.array(

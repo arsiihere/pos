@@ -1,4 +1,4 @@
-import type { RecordPettyCashResult, ReopenResult, ReturnPreview, SetSplitsPayload, SetSplitsResult, SettlePettyAdvanceResult } from '../../billing/contracts';
+import type { BillRef, RecordPettyCashResult, ReopenResult, ReturnPreview, SetSplitsPayload, SetSplitsResult, SettlePettyAdvanceResult } from '../../billing/contracts';
 import type { DeskBill, DeskData, DeskPayment, HubResult } from './types';
 
 // 05 v1.0.43 DU-4, DU-15 – DU-19 (lane U2, desk flows): what the split / discount / paid today / reopen / return /
@@ -128,6 +128,8 @@ export interface FlowsData {
   pettyCategories(): Array<{ category_id: string; name: string }>;
   /** billing settings `discount_reasons` */
   discountReasons(): Array<{ code: string; label: string }>;
+  /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new cash total (the asked discount REPLACING the bill's); absent = a fixture without it */
+  discountPreview?(ref: BillRef, d: { kind: 'amount' | 'percent'; value: number }): Promise<HubResult<{ total_minor: number }>>;
   /** G-18 "Show bill on customer screen" (no 05a row yet) */
   /** G-18: a bill on the customer screen — no 05a message yet; absent = the desk does not offer it */
   showBillOnScreen?: (bill_id: string) => void;

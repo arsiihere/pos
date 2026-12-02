@@ -49,7 +49,7 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect($('.dk-h h1')!.textContent).toBe('Close the day · 28 Nov');
     expect($('.dk-h p')!.textContent).toBe('Everything below must be green. Fix each one here — the day closes only when all are done.');
     expect(checks()).toEqual([
-      ['ok', 'Void requests', 'None waiting'],
+      ['ok', 'Requests waiting for a manager', 'None waiting'], // ⚠️ 05 v1.0.57 P6 (R6-8): every waiting request
       ['bad', 'Open shifts', '1 still open — each person counts their drawer'],
       ['bad', 'Cash differences to sign off', '1 waiting'],
       ['bad', 'Orders not paid', '3 still open'],

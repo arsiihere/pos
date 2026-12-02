@@ -570,7 +570,12 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     expect(flagged.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
     expect(handled['verify-payment']).toBeLessThanOrEqual(3);
     const nr = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
-    expect(nr.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    // ⚠️ 05 v1.0.57 P8 (R6-10): on a payment whose shift already closed, the mark is an After close line with its own
+    // sign-off (a shift_variance request, never a reopen)
+    expect(nr.events[0]!.event_type).toBe('PaymentVerified');
+    expect(nr.events.filter((e) => e.event_type === 'AlertRaised').map((e) => (e.payload as { kind: string }).kind)).toEqual(
+      db().prepare('SELECT s.closed_at IS NOT NULL FROM bill_payments p JOIN shifts s ON s.shift_id = p.shift_id WHERE p.payment_id = ?').pluck().get(payment_id) === 1 ? ['shift_variance'] : [],
+    );
     expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'reopen_bill'").pluck().get()).toBe(0);
     expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
     // the reason is gone from ReopenBill: asking a reopen with it is a 400

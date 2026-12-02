@@ -36,7 +36,7 @@ import { documentJobsStatus } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
-import { billingAt, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
+import { billingForBill, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
 import { holdView, type BillHoldView } from '../hold.js';
 import type { HubBilling } from '../defaults.js';
 
@@ -198,6 +198,8 @@ export interface BillViewReturn {
 const RETURNS_OF_BILL = `
 SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_invoice_id, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
   r.reason_code, r.approver_staff_id,
+  -- ⚠️ 05 v1.0.57 P4 (R6-6): the return's sale invoice was credited since (a reopen): the new invoice already leaves it out
+  (SELECT o.credited_by IS NOT NULL FROM invoices o WHERE o.invoice_id = r.invoice_id) AS on_credited,
   (SELECT d.device_name FROM events e JOIN devices d ON d.device_id = json_extract(e.payload, '$.device_id')
     WHERE e.stream_type = 'bill' AND e.stream_id = r.bill_id AND e.event_type = 'RequestAnswered'
       AND json_extract(e.payload, '$.alert_id') = r.alert_id LIMIT 1) AS approver_device_name
@@ -207,6 +209,8 @@ WHERE r.bill_id = ?
 ORDER BY r.returned_at, r.return_id`;
 
 interface ReturnRow {
+  /** ⚠️ 05 v1.0.57 P4 */
+  on_credited: number | null;
   return_id: string;
   credit_invoice_ref: string;
   credit_invoice_id: string;
@@ -779,7 +783,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     approver_device_name: r.approver_device_name,
   }));
 
-  const { billing, rules: atDay } = billingAt(config, head.business_date);
+  const { billing, rules: atDay } = billingForBill(db, config, head); // ⚠️ 05 v1.0.57 P1 (R6-1): as the bill was opened
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
@@ -903,7 +907,9 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,
     as_of_seq: head.as_of_seq,
-    ...summariesOf(billing, viewSplits, returns),
+    // ⚠️ 05 v1.0.57 P4 (R6-6): a credit is subtracted ONCE — a return on an invoice a reopen credited since is already out
+    // of the new invoice (T14: Rs 3,812, never Rs 3,264)
+    ...summariesOf(billing, viewSplits, returns.filter((_, i) => returnRows[i]?.on_credited !== 1)),
   };
 }
 

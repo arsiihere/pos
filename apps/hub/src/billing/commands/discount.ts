@@ -32,7 +32,7 @@ import { hubBilling } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { DiscountRequestDetails, DiscountValues } from '../kinds/values.js';
 import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, RETURNED_JSON, returnedUnitsOf, toTotals, type Totals } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 import { requireHoldFree } from '../hold.js';
 
 /**
@@ -143,15 +143,14 @@ interface Priced {
  * `S` (`422 DISCOUNT_TOO_LARGE { max_minor }`); a percent that comes to 0 minor units is refused at `value` (Reading
  * R13-a: `DiscountApplied.amount_minor` is positive). Reads orders, orderLines, pendingVoids (3); compute is pure.
  */
-function priceOf(ctx: CommandCtx, head: BillHead, created: boolean, d: { kind: 'amount' | 'percent'; value: number }): Priced {
-  const db = ctx.tx.db;
+export function priceOf(db: CommandCtx['tx']['db'], head: BillHead, created: boolean, d: { kind: 'amount' | 'percent'; value: number }): Priced {
   const config = branchConfig();
   if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id: created ? null : head.bill_id }) as Array<{ order_id: string }>; // 1
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 1
   const voids = pendingVoids(db, order_ids); // 1
-  const { billing, rules } = billingAt(config, head.business_date);
+  const { billing, rules } = billingForBill(db, config, head);
   const withDiscount: BillHead = { ...head, discount: { kind: d.kind, value: d.value, reason_code: '', alert_id: null, frozen_minor: null } };
   // ⚠️ 05 v1.0.41 DB-25: a reopened bill's returned units stay out of the discounted amount (+1 for a reopened bill only:
   // a return needs a CLOSED bill, so a bill never reopened has none)
@@ -197,7 +196,7 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
     const open = alerts.byDedupeKey(ctx.tx.db, 'discount', `discount:${bill_id}`); // 1
     if (open !== null) throw new DomainError('DISCOUNT_PENDING', { alert_id: open });
   }
-  const priced = priceOf(ctx, head, created, p); // 3
+  const priced = priceOf(ctx.tx.db, head, created, p); // 3
   requireScope(ctx, head);
   // ⚠️ 05 v1.0.50 S2 (5): after every other rule, another device's live hold refuses it (0 statements)
   requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
@@ -269,7 +268,7 @@ export function applyDiscountRequest(ctx: AlertApplyCtx<DiscountValues, Discount
   const { head, missing } = openBillOf(ctx.tx.db, { bill_id: v.bill_id }, ctx.state.business_day?.business_date ?? null); // 1
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: v.bill_id });
   requireOpen(head);
-  const priced = priceOf(ctx, head, false, v); // 3
+  const priced = priceOf(ctx.tx.db, head, false, v); // 3
   return [
     appliedDraft(ctx, {
       bill_id: v.bill_id,

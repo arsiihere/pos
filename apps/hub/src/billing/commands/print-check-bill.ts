@@ -50,6 +50,7 @@ import {
 } from '../queries/bill.js';
 import type { HubBilling } from '../defaults.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { cachedPricing, pricedBilling } from '../pricing.js';
 import { billTablesLabel } from '../queries/bill.js';
 import { kitchenBarText } from '../../print/render/jobs.js';
 
@@ -125,7 +126,9 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
   const openSplits = splits.filter((s) => s.state === 'open');
   if (openSplits.length === 0) throw new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.state });
 
-  const { billing, rules: atDay } = billingAt(config, business_date);
+  // ⚠️ 05 v1.0.57 P1 (R6-1): priced as the bill was opened (openBillOf cached its snapshot)
+  const { billing: live, rules: atDay } = billingAt(config, business_date);
+  const billing = pricedBilling(live, cachedPricing(head.pricing_hash ?? null));
   const lines = [...billLines(order_ids, byOrder), ...extra];
   const byId = new Map<string, LineView>(lines.map((l) => [l.order_item_id, l]));
   const { input } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });

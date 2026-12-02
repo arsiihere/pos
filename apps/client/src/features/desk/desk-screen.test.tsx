@@ -98,7 +98,9 @@ describe('[05 v1.0.43 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
     expect($('.dk-lines__h')!.textContent).toContain('15 items');
     expect($('.dk-svc__b')).toBeNull();
     expect($('[data-svc-row]')).toBeNull();
-    expect($('.dk-tot')!.textContent).toContain('Sales tax · pick cash or card16% · 5%');
+    // ⚠️ 05 v1.0.57 P3 (R6-25): no method picked → the cash tax line WITH its amount (never "16% · 5%" alone)
+    expect($('.dk-tot')!.textContent).toContain('Sales tax · cash 16%Rs 914');
+    expect($('.dk-tot')!.textContent).not.toContain('16% · 5%');
     expect($$('.dk-method').map((b) => b.querySelector('.money')!.textContent)).toEqual(['Rs 6,624', 'Rs 5,996', 'Rs 5,996']);
   });
 

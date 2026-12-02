@@ -56,7 +56,10 @@ describe('[05 v1.0.52 QA4-5 R4-5] one footer helper: the rows add up', () => {
     const b0 = await base();
     const asPaid = tot({ subtotal_minor: 613_500, taxes: [tax('cash', 1600, 431_000, ['cash']), tax('digital', 500, 182_500, ['card_hbl'])], rounding_minor: -85, total_minor: 691_500 });
     const bill: DeskBill = { ...b0, state: 'closed', lines: lines([300_000, 200_000, 113_500]), splits: [{ ...b0.splits[0]!, state: 'closed', payments: [pay('cash', 500_000), pay('card_hbl', 191_500)], totals: { cash: tot({ subtotal_minor: 613_500 }), digital: tot({ subtotal_minor: 613_500, taxes: [tax('digital', 500, 613_500, ['card_hbl'])] }), as_paid: asPaid } }] };
-    const rows = await render(bill, 'cash', 691_500);
+    const all = await render(bill, 'cash', 691_500);
+    // ⚠️ 05 v1.0.57 P3 (R6-4): a paid bill ends with "Paid in full" under its total
+    expect(all.at(-1)).toBe('Paid in full');
+    const rows = all.slice(0, -1);
     expect(rows.join('|')).not.toContain('QR / wallet');
     expect(rows.join('|')).not.toContain('Total in cash');
     expect(rows[0]).toBe('ItemsRs 6,135');

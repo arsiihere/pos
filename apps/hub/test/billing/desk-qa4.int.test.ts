@@ -98,7 +98,8 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to the safe never exceeds the drawer', ()
     await start(2_055_000);
     const big = await drop(c1, 5_000_000);
     expect(big.status).toBe(409);
-    expect(big.error).toMatchObject({ code: 'DROP_OVER_DRAWER', details: { expected_cash_minor: 2_055_000, amount_minor: 5_000_000 } });
+    // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling 2026-12-02): the refusal carries no figure (blind count)
+    expect(big.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
     expect(db().prepare(`SELECT COUNT(*) FROM alerts WHERE kind = 'petty_cash'`).pluck().get()).toBe(0);
 
     const r = ok(await drop(c1, 2_000_000));
@@ -119,15 +120,18 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to the safe never exceeds the drawer', ()
     expect(JSON.parse(raised.details_json)).toEqual({ amount: 2_000_000, reason: 'drop', expected_minor: 2_055_000, identifier: 'B-12' });
   });
 
-  it('[QA4-2] the approval re-checks the drawer at that moment: two Rs 15,000 drops asked against Rs 20,550 → the first approved, the second refused DROP_OVER_DRAWER (drawer Rs 5,550)', async () => {
+  it('[QA4-2; ⚠️ 05 v1.0.57 P10 R6-13] a drop waiting for a manager counts against the drawer: two Rs 15,000 drops against Rs 20,550 → the second is refused at once, DROP_OVER_DRAWER with no figure', async () => {
     await start(2_055_000);
     const a = (ok(await drop(c1, 1_500_000)).result!['pending'] as { alert_id: string }).alert_id;
-    const b = (ok(await drop(c1, 1_500_000)).result!['pending'] as { alert_id: string }).alert_id;
-    ok(await answer(hub, manager, a, 'approve'));
-    const second = await answer(hub, manager, b, 'approve');
+    const second = await drop(c1, 1_500_000);
     expect(second.status).toBe(409);
-    expect(second.error).toMatchObject({ code: 'DROP_OVER_DRAWER', details: { expected_cash_minor: 555_000 } });
-    expect(expectedOf(c1Shift)).toBe(555_000);
+    // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure in the refusal — the cashier never sees the drawer (blind count)
+    expect(second.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
+    // what is left goes; then the first's approval re-checks the drawer at that moment (the other drop counted)
+    const b = (ok(await drop(c1, 555_000)).result!['pending'] as { alert_id: string }).alert_id;
+    ok(await answer(hub, manager, a, 'approve'));
+    ok(await answer(hub, manager, b, 'approve'));
+    expect(expectedOf(c1Shift)).toBe(0);
   });
 });
 

@@ -30,7 +30,7 @@ import { tableLabel } from '../../kds/details.js';
 import type { DocumentJobState } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
-import { deskReport, notReceivedOfShift } from './desk-money.js';
+import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.js';
 import { openBills } from './open-bills.js';
 
 type Warn = (w: ReportWarning) => void;
@@ -90,6 +90,7 @@ const SHIFTS = `
 SELECT s.shift_id, s.staff_id, s.float_minor, s.counted_minor, s.variance_minor, s.count_skipped,
        -- ⚠️ 05 v1.0.54 R5-39: expected cash is CASH only; the shift's wallet money marked Not received is its own line
        s.expected_cash_minor, ${notReceivedOfShift('s.shift_id')} AS not_received_minor,
+       ${afterCloseOfShift('s.shift_id')} AS after_close, -- ⚠️ 05 v1.0.57 P8 (R6-10)
        s.variance_state,
        (SELECT json_group_array(json_object('mode_id', t.mode_id, 'taken_by_staff_id', t.taken_by_staff_id,
                'in_minor', t.in_minor, 'out_minor', t.out_minor, 'change_minor', t.change_minor))
@@ -108,6 +109,8 @@ interface ShiftRow {
   count_skipped: number;
   variance_state: 'pending' | 'approved' | 'disputed' | null;
   takings: string;
+  /** ⚠️ 05 v1.0.57 P8 */
+  after_close: string | null;
 }
 
 // 3. Petty cash on the day's shifts (petty_cash_shift) + every advance not settled (petty_cash_open).
@@ -454,6 +457,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       variance_minor: s.variance_minor,
       count_skipped: s.count_skipped === 1,
       variance_state: s.variance_state,
+      // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines (Not received after the shift closed), names from the settings
+      after_close: (JSON.parse(s.after_close ?? '[]') as Array<{ mode_id: string; amount_minor: number; signoff_state: 'pending' | 'approved' | 'disputed' | null }>).map((a) => ({ mode_name: modeName.get(a.mode_id) ?? a.mode_id, amount_minor: a.amount_minor, signoff_state: a.signoff_state })),
     })),
     variance_signoffs: signoffRows
       .filter((r) => r.src === 'done')

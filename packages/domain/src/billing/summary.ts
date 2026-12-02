@@ -64,7 +64,7 @@ export interface BillSummary {
   after_return_minor: number | null;
   /** the methods that paid or will pay this summary */
   methods: SummaryMethodKey[];
-  /** no method picked on an open bill with nothing paid: the tax rows wait for the method */
+  /** ⚠️ 05 v1.0.57 P3 (R6-25): always false — an open bill with no method picked shows its cash tax row with its amount */
   tax_pending: boolean;
 }
 
@@ -85,8 +85,8 @@ interface TaxAcc {
 }
 
 /**
- * The bill's summary if the rest is paid by `mode_id` (null = no method picked: a paid / part-paid bill as it stands, an
- * untouched open bill at cash with `tax_pending`).
+ * The bill's summary if the rest is paid by `mode_id` (null = no method picked: a paid bill as it stands; an open part —
+ * untouched or part paid — with its rest at cash, ⚠️ 05 v1.0.57 P3).
  */
 export function billSummary(input: BillSummaryInput, mode_id: string | null): BillSummary {
   const exp = input.currency_exponent;
@@ -131,7 +131,7 @@ export function billSummary(input: BillSummaryInput, mode_id: string | null): Bi
   }
 
   // B. the open part: each part payment taxed at its own method (its class tax shared pro rata), the rest at the method
-  let pending = false;
+  const pending = false; // ⚠️ 05 v1.0.57 P3 (R6-25): never — the tax row shows its amount at the summary's method
   for (const s of input.open) {
     const base = s.totals.cash;
     subtotal += base.subtotal_minor;
@@ -151,11 +151,12 @@ export function billSummary(input: BillSummaryInput, mode_id: string | null): Bi
       methods.add(keyOf(id));
       for (const x of share(cls, amount)) addTax(keyOf(id), x.rate_bp, x.minor, [nameOf(id)]);
     }
-    const rest = restMode ?? (paidHere > 0 ? null : cashMode);
-    if (restMode === null && paidHere <= 0) pending = true;
+    // ⚠️ 05 v1.0.57 P3 (R6-4, R6-5, R6-25): no method picked → the rest at CASH, part paid or not (the total is never the
+    // paid part alone against the whole bill's rows: "Rounding −Rs 388, Total Rs 500"); the tax row always has its amount
+    const rest = restMode ?? cashMode;
     const due = rest === null ? 0 : (s.dues_by_mode.find((d) => d.mode_id === rest.mode_id)?.due_minor ?? s.totals[rest.payment_class].total_minor - paidHere);
     if (rest !== null && due > 0) {
-      if (!pending) methods.add(keyOf(rest.mode_id));
+      methods.add(keyOf(rest.mode_id));
       for (const x of share(rest.payment_class, due)) addTax(keyOf(rest.mode_id), x.rate_bp, x.minor, [rest.name]);
     }
     total += paidHere + Math.max(0, due);

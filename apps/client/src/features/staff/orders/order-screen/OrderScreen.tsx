@@ -69,6 +69,8 @@ import { setCurrentTakeawayDraft } from '../takeaway/current-draft';
 import { heldOnDevice } from './held-list';
 import { QueueRail, type RailVariant } from '../takeaway/QueueRail';
 import { billsOf, type QueueToken } from '../takeaway/queue-model';
+import { queueOf } from '../queue/enqueue';
+import { paidRefusals, seatingOf } from '../queue/QueuedPaidNotice';
 import { createHandovers } from '../takeaway/handover';
 import { allLiveReady, liveLines, TokenView } from '../takeaway/TokenView';
 import { candidatesOf, checkHandover, gateOf, lineIds, type Gate } from '../unpaid/candidate';
@@ -367,6 +369,24 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   const [paidNoticeOff, setPaidNoticeOff] = useState(false);
   // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the hub refused this round — the bill it was for was paid meanwhile
   const [paidRefused, setPaidRefused] = useState(false);
+  // ⚠️ 02b v1.0.40 S6b-6 (R6-2): a round of THIS seating queued offline and refused on sync comes back here — its lines
+  // into the cart with the same notice (the shell's notice stays out of this screen); never dropped silently
+  const adopted = useRef<string | null>(null);
+  useEffect(() => {
+    const q = queueOf(shell.enqueue);
+    if (q === null || order_type !== 'dine_in') return;
+    const check = () => {
+      const e = paidRefusals(q.log()).find((x) => seatingOf(x) === id);
+      if (e === undefined || adopted.current === e.entry_id) return;
+      const back = toCart({ copy_of: e.payload }, newUlid);
+      if (back === null || back.lines.length === 0) return;
+      adopted.current = e.entry_id;
+      setCart((c) => ({ ...c, lines: [...back.lines, ...c.lines] }));
+      setPaidRefused(true);
+    };
+    check();
+    return q.subscribe(check);
+  }, [id, order_type]); // the shell's queue is one per page
   // L-CLIENT-6a item 9: "Your unsent order is back" goes by itself, as a toast does (OK still closes it at once)
   useEffect(() => {
     if (back === null) return;
@@ -1151,6 +1171,13 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     return true;
   };
   // the leave guard's Throw away: the draft goes, then the person goes where they were going
+  // ⚠️ 02b v1.0.40 S6b-6 (R6-2): once the waiter chose on this screen, the round's queue-log copy (a refused replay of
+  // this seating) is settled too — never a second notice for the same round
+  const settleQueued = () => {
+    const q = queueOf(shellRef.current.enqueue);
+    if (q === null || order_type !== 'dine_in') return;
+    for (const e of paidRefusals(q.log())) if (seatingOf(e) === id) void q.discard(e.entry_id).catch(() => undefined);
+  };
   const onDiscard = async (to: string) => {
     if (sending.current) return;
     leaving.current = true;
@@ -1493,7 +1520,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
         <div className="tk-banner tk-banner--warn" role="alert" data-held-paid>
           <Ico name="warn" />
           <span className="grow">{t('held.bill_paid')}</span>
-          <button type="button" className="btn btn--lg" onClick={() => void onDiscard(seat === null ? '/tables' : tableHref(seat.ref.table_id, id))}>
+          <button type="button" className="btn btn--lg" onClick={() => (settleQueued(), void onDiscard(seat === null ? '/tables' : tableHref(seat.ref.table_id, id)))}>
             {t('held.discard')}
           </button>
           <button
@@ -1504,6 +1531,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
               // ⚠️ 05 v1.0.54 R5-1: after a refusal "Start a new bill" sends this round as a new bill — the only way one is made
               if (paidRefused) {
                 setPaidRefused(false);
+                settleQueued(); // ⚠️ 02b v1.0.40 S6b-6
                 void onSend({ newBill: true });
               }
             }}
