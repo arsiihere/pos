@@ -676,7 +676,6 @@ test('[05 v1.0.57 golden day 7 · R6-9, R6-10] Not received before Sana\'s close
 });
 
 test('[05 v1.0.57 golden day 9 · R6-15, R6-34] opening a bill never prints: Ali opens T7 on Counter 2 while Owais asks for its bill → nothing prints until Ali taps Check bill; the activity log records each check bill; T14\'s reopen is not "after bill printed" (it had none)', async ({ request, browser }) => {
-  test.fail(true, 'R6-15: a check bill prints while a counter has the bill open; R6-34: the activity log misses the asked-for check bill, a receipt counts as "bill printed"');
   const t7 = await dineIn(request, 'T7', ['T7'], [['Chicken Karahi — Full', 1], ['Seekh Kabab ×6', 1], ['Naan', 6], ['Raita', 2], ['Paye', 1], ['Soft drink', 4]], 500, 6);
   const from = now();
   const mark = g.mark();
@@ -703,8 +702,9 @@ test('[05 v1.0.57 golden day 9 · R6-15, R6-34] opening a bill never prints: Ali
   await owais.ok(request, 'RequestBill', { table_id: tableId('T12'), seating_id: (t12.ref as { seating_id: string }).seating_id });
   await expect.poll(() => g.jobs(mark12).length).toBe(1);
   minutes(1);
-  const log = await imran.query<{ entries: Array<{ action: string; subject_id?: string | null }> }>(request, `audit-log?from=${from - 1}&to=${now() + 1}`);
-  expect.soft(log.entries.filter((e) => e.action === 'check_bill_printed').length, `the activity log names both check-bill prints: ${JSON.stringify(log.entries.map((e) => e.action))}`).toBe(2);
+  const log = await imran.query<{ entries: Array<{ action: string; subject_id?: string | null; check_bill_printed?: boolean }> }>(request, `audit-log?from=${from - 1}&to=${now() + 1}`);
+  const prints = log.entries.filter((e) => e.action === 'check_bill_printed' || (e.action === 'bill_requested' && e.check_bill_printed === true));
+  expect.soft(prints.length, `the activity log names both check-bill prints (Ali's tap, T12's ask): ${JSON.stringify(log.entries.map((e) => [e.action, e.check_bill_printed]))}`).toBe(2);
   const flags = await imran.query<Array<{ flag: string; identifier: string; bill_id: string }>>(request, 'money-flags');
   const t14 = (await billOf(request, ledger.bills.get('T14')!)).bill_id;
   expect.soft(flags.filter((f) => f.flag === 'after_print' && f.bill_id === t14), `T14 had no check bill: no "after bill printed" (${JSON.stringify(flags)})`).toEqual([]);

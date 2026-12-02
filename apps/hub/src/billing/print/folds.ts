@@ -30,6 +30,7 @@ import type { HubConfig } from '../../config/schema.js';
 import type { WriterTx } from '../../engine-host/writer.js';
 import type { Projection, ProjectionRegistry } from '../../projections/registry.js';
 import { billPrinterFor, printDocument } from '../../print/api.js';
+import { liveHold } from '../hold.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { hubBilling } from '../defaults.js';
@@ -102,8 +103,11 @@ function printRequestedBill(db: Database.Database, event: PosEvent, hub: HubConf
   if (typeof p.seating_id !== 'string' || p.seating_id.length === 0) throw new Skip('bad_payload');
   const config = branchConfig();
   if (config === null) throw new Skip('no_config');
-  const { head } = openBillOf(db, { seating_id: p.seating_id }, null);
+  const { head, hold } = openBillOf(db, { seating_id: p.seating_id }, null);
   if (head.state === 'closed' || head.absorbed || head.seating === null || head.seating.state === 'CLOSED') throw new Skip('bill_not_open');
+  // ⚠️ 05 v1.0.57 P12 (R6-15): opening a bill never prints — a counter has it open (a live hold, S2): the ask prints
+  // nothing; the counter's Check bill tap does (QA: T2 printed at 1:50 when Counter 2 opened it)
+  if (liveHold(hold, event.recorded_at) !== null) throw new Skip('bill_held');
   const check = checkBillOf(db, config, head, false);
   const routed = billPrinterFor(db, tableRouteOf(config, head.seating.primary_table_id));
   const printer = routed === null ? null : activePrinter(db, routed);
