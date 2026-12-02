@@ -8,7 +8,7 @@ import type { SeatingLine, SeatingOrder, SubmitOrderPayload } from '../contracts
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, configUnits, type CartLine } from '../order-screen/cart';
 import { LineRow } from '../view/LineRow';
-import { isServed } from '../view/stage';
+import { isReady, isServed } from '../view/stage';
 
 // 02b v1.0.11 §8 Table view (02-S06 TableView, TableViewOffline; E2-ADD AC4; #36): one round = one order, headed by
 // its number, time and person, the order note (Q-7; none until H2) and its promise as a clock time ("Food at 8:29
@@ -47,6 +47,16 @@ export function linesInOrder(lines: readonly SeatingLine[]): SeatingLine[] {
 export const allServed = (order: SeatingOrder): boolean => {
   const counted = order.lines.filter((l) => l.line_kind !== 'deal' && l.live_units > 0);
   return counted.length > 0 && counted.every((l) => isServed(l));
+};
+
+/**
+ * ⚠️ 05 v1.0.58 QA6-29 (R6-29): a round whose food is out of the kitchen (every counted line ready or served) or that
+ * is paid shows no ready time at all — never "Food is late" on a Ready or paid round.
+ */
+export const noEta = (order: SeatingOrder): boolean => {
+  if (order.billed) return true;
+  const counted = order.lines.filter((l) => l.line_kind !== 'deal' && l.live_units > 0);
+  return counted.length > 0 && counted.every((l) => isServed(l) || isReady(l));
 };
 
 export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs }: RoundProps) {
@@ -103,6 +113,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             </>
           ) : (
             order.promise_ms !== null &&
+            !noEta(order) &&
             // ⚠️ 05 v1.0.55 QA5-23 (R5-23): never a time in the past ("Food at 7:23 PM" at 7:40) — once it is past, "Food is late"
             (nowMs !== undefined && order.promise_ms < nowMs ? (
               <span className="eta c-warn" data-food-late="">

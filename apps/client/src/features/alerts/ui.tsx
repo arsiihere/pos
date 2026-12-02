@@ -285,7 +285,15 @@ export function isRequest(row: { family: AlertFamily; answers?: readonly string[
 
 /** The table chip "T12" (or the table name, 01d v1.2.1 P-1) from the lock-safe display (empty for test alerts and warnings). */
 export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }): string | null {
-  return tableLabel((row.card ?? row.lock).table_code);
+  // ⚠️ 05 v1.0.58 QA6-29 (R6-29): a parking order's card names its car — the lock-safe code is only "PARKING"; the card's
+  // identifier ("PARKING LEA 4471 SEDAN") gives the plate ("LEA 4471"). A lock view keeps "PARKING".
+  const code = (row.card ?? row.lock).table_code;
+  const id = row.card?.details?.identifier;
+  if (code === 'PARKING' && typeof id === 'string') {
+    const plate = /^PARKING\s+(.+?)(?:\s+[A-Z]+)?$/.exec(id.trim())?.[1];
+    if (plate !== undefined && plate !== '') return plate;
+  }
+  return tableLabel(code);
 }
 
 function requesterOf(row: { kind?: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
