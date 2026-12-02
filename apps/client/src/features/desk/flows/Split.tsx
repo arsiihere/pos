@@ -302,9 +302,9 @@ export function SplitPeople({ bill, method, dueNow }: { bill: DeskBill; method: 
 /** "2 people left · Rs 4,206" + Change split. ⚠️ 05 v1.0.55 QA5-33 (R5-33): ONE method's figures — every person left
  *  at the cash figure (was the person paying now at the picked method + the others in cash: a card share + a cash
  *  share, "Rs 777" on T9) */
-export function SplitLeft({ bill, onChange }: { bill: DeskBill; dueNow?: number | null; onChange: () => void }) {
+export function SplitLeft({ bill, onChange, leftMinor }: { bill: DeskBill; dueNow?: number | null; onChange: () => void; /** ⚠️ 05 v1.0.57 P3 (R6-26): the footer's Left (the hub summary's, its method) */ leftMinor?: number }) {
   const open = bill.splits.filter((s) => s.state === 'open');
-  const left = open.reduce((a, s) => a + (s.dues?.cash_due_minor ?? s.totals.cash.total_minor), 0);
+  const left = leftMinor ?? open.reduce((a, s) => a + (s.dues?.cash_due_minor ?? s.totals.cash.total_minor), 0);
   return (
     <div className="row dk-u2-between">
       <span>

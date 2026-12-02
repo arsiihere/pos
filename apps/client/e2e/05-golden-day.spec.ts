@@ -386,7 +386,6 @@ async function footer(page: Page): Promise<Array<[string, string]>> {
 const tokenId = (b: { token: number | null }) => String(b.token);
 
 test('[05 v1.0.57 golden day 3 · R6-4, R6-5, R6-25, R6-26] done screens and part-paid views render the hub summary: "Paid in full" (never "Left"), card tax on a card bill, "Already paid −Rs 500", the rounding line only the real rounding, the tax line with its amount', async ({ request, browser }) => {
-  test.fail(true, 'R6-4 / R6-5 / R6-25 / R6-26: the done screen shows the bill before its close; an invented rounding; "Already paid" without its minus; Left in two methods; the tax line without its amount');
   const t9 = await dineIn(request, 'T9', ['T9'], [['Chai', 2], ['Halwa Puri', 1]], 500);
   const t2 = await dineIn(request, 'T2', ['T2'], [['Chicken Karahi — Full', 1], ['Naan', 6], ['Raita', 2], ['Soft drink', 3]], 500);
   const tok12 = await key(request, 'Token 12', [['Chicken Boti', 1], ['Naan', 2], ['Lassi — Sweet', 1]], 500, { name: 'Walk-in' });
@@ -414,7 +413,8 @@ test('[05 v1.0.57 golden day 3 · R6-4, R6-5, R6-25, R6-26] done screens and par
     const done9 = await footer(page);
     expect.soft(done9.find(([l]) => /total/i.test(l))?.[1], 'T9 done: the total in cash').toBe(rs(t9Cash.total));
     const round9 = done9.find(([l]) => /round/i.test(l));
-    expect.soft(round9 === undefined || /^[+−-]0?\.?\d{0,2}$|^[+−-]1$/.test(round9[1].replace(/\s/g, '')), `T9 done: the rounding line is the real rounding only (${round9?.[1]})`).toBe(true);
+    // the rows are whole rupees (R5-17): the rounding row is the bill's own rounding plus the rows' — never more than Re 1
+    expect.soft(round9 === undefined || /^[+−-](Rs)?[01]$/.test(round9[1].replace(/\s/g, '')), `T9 done: the rounding line is the real rounding only (${round9?.[1]})`).toBe(true);
     await page.keyboard.press('Escape');
 
     // T2 paid by card (Card · HBL) on the desk → card tax, "Total by card", never "Total in cash"
@@ -430,9 +430,10 @@ test('[05 v1.0.57 golden day 3 · R6-4, R6-5, R6-25, R6-26] done screens and par
     ledger.invoices.push({ bill: 'T2', by: 'sana', minor: t2Card.total, at: now(), mode: 'card' });
     const done2 = await footer(page);
     expect.soft(done2.map(([l]) => l).join(' | '), 'T2 done: no cash wording').not.toMatch(/in cash|16%/);
-    expect.soft(done2.find(([l]) => /5%/.test(l))?.[1], 'T2 done: the card tax').toBe(rs(t2Card.tax));
+    expect.soft(done2.find(([l]) => /tax · card 5%/i.test(l))?.[1], 'T2 done: the card tax').toBe(rs(t2Card.tax));
     expect.soft(done2.find(([l]) => /total/i.test(l))?.[1], 'T2 done: the card total').toBe(rs(t2Card.total));
     await expect.soft(page.locator('[data-summary]')).not.toContainText('Left');
+    await expect.soft(page.locator('[data-summary] [data-paid-full]')).toContainText('Paid in full');
     await page.keyboard.press('Escape');
 
     // Token 12: Ali took Rs 500; Sana opens it, no method picked → "Already paid −Rs 500", Left in one method, no fake rounding

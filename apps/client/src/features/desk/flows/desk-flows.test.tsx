@@ -144,8 +144,10 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     expect(txt('.dk-bh__m')).toContain('Part paid');
     await press('*');
     expect($('.dk-pay .dk-person.is-sel .money')!.textContent).toBe('Rs 1,998');
-    // ⚠️ 05 v1.0.55 QA5-33 (R5-33): one method's figures — both people left at the cash figure (was card + cash)
-    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 4,416');
+    // ⚠️ 05 v1.0.55 QA5-33 (R5-33): one method's figures; ⚠️ 05 v1.0.57 P3 (R6-26): the footer's method — the card is
+    // picked, so the people left read the card figure, the same as the footer's "Left: card"
+    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 3,998');
+    expect($$('.dk-tot__r').map((r) => r.textContent ?? '').at(-1)).toBe('Left: cardRs 3,998');
     // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the footer is the hub's summary of the WHOLE bill — Person 1's cash part taxed at cash,
     // the rest at card; "Total" (mixed), Already paid, Left by card; its rows add up (never a desk-summed "Total by card")
     expect($$('.dk-tot__r').map((r) => r.textContent)).toEqual(['ItemsRs 5,710', 'Sales tax · cash 16%Rs 304', 'Sales tax · card 5%Rs 191', 'Rounding+Rs 1', 'TotalRs 6,206', 'Already paid−Rs 2,208', 'Left: cardRs 3,998']);

@@ -99,10 +99,32 @@ describe('[05 v1.0.54 QA5-3 R5-3] billSummary — the footer is the sum of its l
     whole(s);
   });
 
-  it('an untouched open bill with no method: the cash figure, the tax waits for the method', () => {
+  it('⚠️ 05 v1.0.57 P3 (R6-25): an untouched open bill with no method — the cash summary WITH its tax line\'s amount (never "16% · 5%" alone)', () => {
     const s = billSummary(input({ open: [{ totals: { cash: tot(100_000, 1_600, 'cash', 116_000), digital: tot(100_000, 500, 'digital', 105_000) }, payments: [], dues_by_mode: [{ mode_id: 'cash', due_minor: 116_000 }] }] }), null);
-    expect(s.tax_pending).toBe(true);
+    expect(s.tax_pending).toBe(false);
+    expect(s.rows.find((r) => r.kind === 'tax')).toMatchObject({ key: 'cash', rate_bp: 1_600, minor: 16_000 });
     expect(s.total_minor).toBe(116_000);
+    expect(s.total_key).toBe('cash');
     adds(s);
+  });
+});
+
+describe('[05 v1.0.57 P3 R6-4 / R6-5 / R6-26] a part-paid open bill with no method picked', () => {
+  it('QA Token 9: Rs 500 cash taken, no method picked → the rest at cash: Total = 500 + the cash due, "Left" in cash; no invented rounding (never "Rounding −Rs 388, Total Rs 500")', () => {
+    const cashT = tot(80_000, 1_600, 'cash', 92_800);
+    const cardT = tot(80_000, 500, 'digital', 84_000);
+    const s = billSummary(
+      input({ open: [{ totals: { cash: cashT, digital: cardT }, payments: [{ mode_id: 'cash', direction: 'in', amount_minor: 50_000 }], dues_by_mode: [{ mode_id: 'cash', due_minor: 42_800 }, { mode_id: 'card_hbl', due_minor: 38_700 }] }] }),
+      null,
+    );
+    expect(s.total_minor).toBe(92_800);
+    expect(s.paid_minor).toBe(50_000);
+    expect(s.left_minor).toBe(42_800);
+    expect(s.left_key).toBe('cash');
+    expect(s.tax_pending).toBe(false);
+    const rounding = s.rows.find((r) => r.kind === 'rounding');
+    expect(Math.abs(rounding?.minor ?? 0)).toBeLessThanOrEqual(R);
+    adds(s);
+    whole(s);
   });
 });
