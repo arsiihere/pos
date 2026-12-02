@@ -218,3 +218,38 @@ test('[05 v1.0.54 QA5-39 R5-39 BLOCKER] Sana\'s replay: opening Rs 5,000, a wall
     await t1Hub({ kind: 'qrMode', on: false });
   }
 });
+
+test('[05 v1.0.54 QA5-7 R5-7, QA5-9 R5-9] T4 + T5 replay on the real hub: the Owner takes Rs 1,000 → Usman\'s "Ask a manager to change it" is a real request the day close lists before Close', async ({ request }, info) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'one replay per run (shared shifts)');
+  const run = t1Run('bag', info, 'en');
+  await t1Hub({ kind: 'closeShifts', staff_id: 'S_USMAN' });
+  const order_id = runId('QA5-ASK');
+  // the Owner (Sana's part) opens a shift and takes Rs 1,000 in cash on the bill
+  let owner = await apiSession(request, 'S_OWNER');
+  await owner.command('OpenShift', { float_minor: 0, as_drawer: false });
+  const placed = await owner.command('SubmitOrder', { order_id, order_type: 'takeaway', lines: [{ order_item_id: `${order_id}-M`, item_id: run.items.main.item_id, quantity: 4 }] });
+  expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
+  const b = await owner.query<Bill>(`bill?order_id=${order_id}`);
+  const part = Math.min(100_000, Math.floor(b.splits[0]!.balance_minor / 200) * 100);
+  const paid = await owner.command('AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: part, expected_due_minor: b.splits[0]!.dues?.cash_due_minor ?? b.splits[0]!.balance_minor, tendered_minor: part });
+  expect(paid.status, JSON.stringify(paid.body.error)).toBe(200);
+  const payment_id = (paid.body.data!.result as { payment_id: string }).payment_id;
+  await owner.command('StopPaying', { bill_id: (paid.body.data!.result as { bill_id: string }).bill_id });
+  await owner.close();
+
+  // Usman (Ali's part) asks a manager to change the Owner's payment: a real remove_payment request, nothing removed
+  const usman = await apiSession(request, 'S_USMAN');
+  const asked = await usman.command('RemovePayment', { payment_id, reason_code: 'wrong_amount' });
+  expect(asked.status, JSON.stringify(asked.body.error)).toBe(200);
+  const alert_id = (asked.body.data!.result as { pending?: { alert_id: string } }).pending?.alert_id;
+  expect(alert_id).toEqual(expect.any(String));
+  await usman.close();
+
+  // the day close sees it before Close is tried (QA: "None waiting" while requests waited)
+  owner = await apiSession(request, 'S_OWNER');
+  const x = await owner.query<{ waiting: Array<{ alert_id: string; kind: string }> }>('x-report');
+  expect(x.waiting).toEqual(expect.arrayContaining([expect.objectContaining({ alert_id, kind: 'remove_payment' })]));
+  await owner.command('AnswerAlert', { alert_id, answer: 'reject' }).catch(() => undefined);
+  await owner.close();
+});
