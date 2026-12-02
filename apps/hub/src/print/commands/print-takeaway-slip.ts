@@ -132,7 +132,7 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
 export function slipParts(orders: ReadonlyArray<TokenOrder & TokenOrderSlipPart>, root_order_id: string): TokenOrderSlipPart[] {
   return [...orders]
     .sort((a, b) => (a.order_id === root_order_id ? -1 : b.order_id === root_order_id ? 1 : 0))
-    .map((o) => ({ customer_name: o.customer_name, item_count: o.item_count, total_minor: o.total_minor }));
+    .map((o) => ({ customer_name: o.customer_name, item_count: o.item_count, total_minor: o.total_minor, ready_at_ms: o.ready_at_ms }));
 }
 
 /** §3.11 Job: `printDocument(tx, printer_id, doc, { kind_label: 'Token slip', order_id: root })` (2 statements). */
