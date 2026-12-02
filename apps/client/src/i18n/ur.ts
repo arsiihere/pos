@@ -2293,6 +2293,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.47 desk ----
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.paid_full': 'پوری رقم ادا', // ⚠️ 05 v1.0.57 P3 (R6-4): draft, docs/plans/05-urdu-todo.md
+  'billing.day_close.requests_waiting': 'مینیجر کی منتظر درخواستیں', // ⚠️ 05 v1.0.57 P6: draft
+  'desk.today.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.57 P13: draft
   'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.left_or': 'یا',
   'billing.desk.left_cash': 'کیش',

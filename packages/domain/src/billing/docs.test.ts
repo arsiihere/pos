@@ -1245,3 +1245,14 @@ describe('[05 v1.0.57 P5 R6-18] a reopen is not a give-back', () => {
     expect(ret).not.toContain('Bill reopened');
   });
 });
+
+describe('[05 v1.0.57 P14 R6-31] receipts: paise only on the tax and rounding lines', () => {
+  it('a service charge of 86.50 prints 87 and a discount of 500.06 prints −500; the rounding line takes the difference', () => {
+    const invoice = sale({ discount_minor: 50_006, service_charge: { amount_minor: 8_650, tax_profile_id: null, taxes: [] }, rounding_minor: -40 });
+    const doc = buildReceiptDoc(receiptInput({ invoice }), ctx());
+    expect(lineWith(doc, 'Service charge')).toMatch(/ 87$/);
+    expect(lineWith(doc, 'Discount')).toMatch(/ -500$/);
+    // the receipt still adds up: −0.40 − (87.00 − 86.50) − (500.06 − 500.00) = −0.96
+    expect(lineWith(doc, 'Rounding')).toMatch(/-0\.96$/);
+  });
+});

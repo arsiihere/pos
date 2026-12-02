@@ -247,6 +247,8 @@ function taxRows(taxes: ReadonlyArray<Pick<FiscalInvoiceTax, 'label' | 'rate_bp'
 
 interface Money {
   cols: number;
+  /** ⚠️ 05 v1.0.57 P14: one currency unit in minor units (Rs 1 = 100) */
+  unit: number;
   /** SL-4: whole rupees; the decimals only when the value has them */
   m: (minor: number, o?: { signed?: boolean }) => string;
   /** "Rs 6,624" */
@@ -255,7 +257,7 @@ interface Money {
 
 function moneyOf(ctx: DocContext, currency_code: string): Money {
   const m = (v: number, o: { signed?: boolean } = {}) => formatMoney(v, ctx.currency_exponent, o);
-  return { cols: ctx.width_cols, m, total: (v) => `${currencyText(currency_code)} ${m(v)}` };
+  return { cols: ctx.width_cols, unit: 10 ** ctx.currency_exponent, m, total: (v) => `${currencyText(currency_code)} ${m(v)}` };
 }
 
 /** SL-4: one row per (grouped) line — ` 6 Naan   360` — the units right-aligned in 2 columns, the line's amount. */
@@ -304,11 +306,18 @@ function totalBlocks(t: Totals, money: Money, o: { rounding: boolean } = { round
   const { cols, m } = money;
   const added = t.inclusive === null ? t.taxes : taxRows(t.inclusive.service_charge_taxes);
   const suffix = t.inclusive === null ? '' : ' on service charge';
+  // ⚠️ 05 v1.0.57 P14 (R6-31): paise only on the tax and rounding lines — the service charge and the discount print in
+  // whole units (86.50 → 87, −500.06 → −500); the rounding line takes what they moved, so the paper still adds up
+  // (a paper without a rounding line keeps them exact, so it still adds up)
+  const whole = (v: number) => (o.rounding ? Math.sign(v) * Math.round(Math.abs(v) / money.unit) * money.unit : v);
+  const disc = whole(t.discount_minor);
+  const svc = whole(t.service_charge_minor);
+  const shownRounding = t.rounding_minor - (svc - t.service_charge_minor) + (disc - t.discount_minor);
   const between: DocBlock[] = [
-    ...(t.discount_minor !== 0 ? kv('Discount', m(-t.discount_minor), cols) : []),
-    ...(t.service_charge_minor !== 0 ? kv('Service charge', m(t.service_charge_minor), cols) : []),
+    ...(t.discount_minor !== 0 ? kv('Discount', m(-disc), cols) : []),
+    ...(t.service_charge_minor !== 0 ? kv('Service charge', m(svc), cols) : []),
     ...added.flatMap((x) => kv(rowLabel(x) + suffix, m(x.tax_minor), cols)),
-    ...(o.rounding && t.rounding_minor !== 0 ? kv('Rounding', m(t.rounding_minor, { signed: true }), cols) : []),
+    ...(o.rounding && shownRounding !== 0 ? kv('Rounding', m(shownRounding, { signed: true }), cols) : []),
   ];
   return between.length === 0 ? [] : [...kv('Items', m(t.subtotal_minor), cols), ...between];
 }

@@ -33,7 +33,8 @@ export function checkRows(c: DayCheck): CheckRow[] {
   // tried), with Carry to tomorrow offered at once
   const unbilled = c.unbilled.length > 0 ? 'bad' : 'ok';
   return [
-    { id: 'voids', state: c.voids.count > 0 ? 'bad' : 'ok', title: 'close.voids', sub: c.voids.count > 0 ? 'close.voids_bad' : 'close.voids_ok', n: c.voids.count },
+    // ⚠️ 05 v1.0.57 P6 (R6-8): every request waiting for a manager, not only voids
+    { id: 'voids', state: c.voids.count > 0 ? 'bad' : 'ok', title: 'close.voids', titleText: 'billing.day_close.requests_waiting', sub: c.voids.count > 0 ? 'close.voids_bad' : 'close.voids_ok', n: c.voids.count },
     { id: 'shifts', state: c.shifts.length > 0 ? 'bad' : 'ok', title: 'close.shifts', sub: c.shifts.length > 0 ? 'close.shifts_bad' : 'close.shifts_ok', n: c.shifts.length },
     { id: 'diffs', state: c.diffs.length > 0 ? 'bad' : 'ok', title: 'close.diffs', sub: c.diffs.length > 0 ? 'close.diffs_bad' : 'close.diffs_ok', n: c.diffs.length },
     { id: 'unbilled', state: unbilled, soft: unbilled === 'bad' && !c.unbilled.some((o) => o.confirmed), title: 'close.unbilled', sub: unbilled === 'ok' ? 'close.unbilled_ok' : 'close.unbilled_bad', n: c.unbilled.length },
