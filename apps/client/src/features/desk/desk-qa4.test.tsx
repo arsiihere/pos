@@ -170,23 +170,24 @@ describe('[05 v1.0.54 QA5-7 R5-7, QA5-26 R5-26] removing a payment asks why; som
   });
 
   it('"Other" needs a note; the note goes with the ask (the approver reads it, R5-45)', async () => {
-    const fx = await desk({ flows: 'mixed' });
-    await open('T7');
-    await press('/');
-    const sent: Array<Record<string, unknown>> = [];
-    fx.removePayment = async (x) => {
-      sent.push(x as Record<string, unknown>);
-      return { ok: true, data: { payment_id: x.payment_id } };
-    };
-    await tap('Remove', '.dk-pay .dk-person--done');
-    await tap('Other', '[data-rm-reasons]');
-    expect(sent).toEqual([]);
+    // ⚠️ 05 v1.0.56 L4: one's own payment asks nothing — the reason dialog is the ask about someone else's
+    const picked: Array<[string, string | undefined]> = [];
+    m.render(<RemoveReasonDialog payment={{ payment_id: 'P-ALI', amount_minor: 100_000 } as never} own={false} busy={false} onClose={() => undefined} onPick={(r, n) => picked.push([r, n])} />);
+    await flush(2);
+    m.click($('[data-rm-reason="other"]'));
+    await flush(2);
+    expect(picked).toEqual([]);
     expect($('[data-rm-other-go]')!.getAttribute('aria-disabled')).toBe('true');
     const input = $('.tk-dlg .dk-in input') as HTMLInputElement;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'typed 1000 for 100');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    await flush(2);
+    m.click($('[data-rm-other-go]'));
+    await flush(2);
+    expect(picked).toEqual([['other', 'typed 1000 for 100']]);
+  });
     await flush(2);
     m.click($('[data-rm-other-go]'));
     await flush(6);

@@ -15,7 +15,7 @@
     "payment_id": "01J00000000000000000000023",
     "bill_id": "01J00000000000000000000020",
     "split_no": 1,
-    "reason_code": "own_payment",
+    "reason_code": "wrong_mode",
     "has_note": false,
     "shift_id": "01J00000000000000000000022",
     "mode_id": "cash",
