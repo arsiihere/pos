@@ -188,11 +188,6 @@ describe('[05 v1.0.54 QA5-7 R5-7, QA5-26 R5-26] removing a payment asks why; som
     await flush(2);
     expect(picked).toEqual([['other', 'typed 1000 for 100']]);
   });
-    await flush(2);
-    m.click($('[data-rm-other-go]'));
-    await flush(6);
-    expect(sent).toEqual([expect.objectContaining({ reason_code: 'other', note: 'typed 1000 for 100' })]);
-  });
 });
 
 describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay screen', () => {
