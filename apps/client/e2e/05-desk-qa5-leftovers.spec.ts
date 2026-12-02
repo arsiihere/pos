@@ -16,7 +16,7 @@ import { apiSession, printJobs, printMark, runId, t1Hub, t1Run, t1RunsHere, type
 //         the same seating never reads "printed"
 //   R5-40 one discount per bill: asking again after an approved one is a manager request that REPLACES it (never two)
 //   R5-50 the credit note prints once: the give-back's "print credit note" prints nothing more (never DUPLICATE #1)
-//   R5-52 a split-by-person receipt prints the person's real quantity ("1 Paye" of 2), never the bill's
+//   R5-52 a shared line prints the person's real share ("1/2 Paye"), never the bill's full quantity at half price
 
 interface Split {
   split_no: number;
@@ -269,23 +269,15 @@ test('[05 v1.0.56 L6 R5-50] QA QAC000001 (slips 048 / 049): the return\'s credit
   }
 });
 
-test('[05 v1.0.56 L6 R5-52] QA QAS000015 / 16: split by person, the receipt prints the person\'s real quantity — "1 Paye" of the bill\'s 2 — never "2 Paye" at half price (the "1/2" share of an equal split: domain docs.test)', async ({ request }, info) => {
+test('[05 v1.0.56 L6 R5-52] QA QAS000015 (slip 038): a bill split between two people, a 1-unit Paye and a 1-unit Lassi each shared — person 1\'s receipt prints "1/2 Paye" and "1/2 Lassi", never "1 Halwa Puri 225" (the full quantity at half price)', async ({ request }, info) => {
   t1RunsHere(info);
   const run = t1Run('bag', info, 'en');
   const api = await apiSession(request, 'S_OWNER');
   try {
     await api.command('OpenShift', { float_minor: 0, as_drawer: false });
-    const order_id = await takeaway(api, 'QA5L-R552', [{ item_id: run.items.main.item_id, quantity: 2 }, { item_id: run.items.drink.item_id, quantity: 1 }]);
-    // split by person (QA): person 1 had one Paye, person 2 the other Paye and the Lassi
-    const by = await api.command('SetSplits', {
-      bill_ref: { order_id },
-      mode: 'items',
-      splits: [
-        { split_no: 1, lines: [{ order_item_id: `${order_id}-0`, units: 1 }] },
-        { split_no: 2, lines: [{ order_item_id: `${order_id}-0`, units: 1 }, { order_item_id: `${order_id}-1`, units: 1 }] },
-      ],
-    });
-    ok(by, 'SetSplits');
+    // one of each (a slot station makes every unit its own one-unit line, so the shares are per unit)
+    const order_id = await takeaway(api, 'QA5L-R552', [{ item_id: run.items.main.item_id, quantity: 1 }, { item_id: run.items.drink.item_id, quantity: 1 }]);
+    ok(await api.command('SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 }), 'SetSplits');
     const mark = await printMark();
     await paySplit(api, { order_id }, 1);
     let receipt: string | undefined;
@@ -295,10 +287,10 @@ test('[05 v1.0.56 L6 R5-52] QA QAS000015 / 16: split by person, the receipt prin
     }).toPass({ timeout: 10_000 });
     const lines = receipt!.split('\n');
     const lineOf = (name: string) => lines.find((l) => l.includes(name)) ?? '';
-    // "1 Paye", never the bill's "2 Paye" at half price; the Lassi is person 2's, not on this receipt
-    expect(lineOf(run.items.main.name)).toMatch(new RegExp(`^\\s*1 ${run.items.main.name}`));
-    expect(receipt).not.toMatch(new RegExp(`^\\s*2 ${run.items.main.name}`, 'm'));
-    expect(lineOf(run.items.drink.name)).toBe('');
+    for (const name of [run.items.main.name, run.items.drink.name]) {
+      expect(lineOf(name), name).toMatch(new RegExp(`^1/2 ${name}`));
+      expect(receipt, name).not.toMatch(new RegExp(`^\\s*1 ${name}`, 'm'));
+    }
   } finally {
     await api.close();
   }
