@@ -1018,7 +1018,7 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
     expect(s.query).toHaveBeenCalledTimes(2);
   });
 
-  const CASH_PAID = { payment_id: 'P2', mode_id: 'cash', mode_name: 'Cash', direction: 'in' as const, amount_minor: 100_000, tendered_minor: 500_000, change_minor: 400_000, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' };
+  const CASH_PAID = { payment_id: 'P2', mode_id: 'cash', mode_name: 'Cash', direction: 'in' as const, amount_minor: 100_000, tendered_minor: 500_000, change_minor: 400_000, has_reference: false, taken_by_name: 'Usman', taken_by_staff_id: 'S_USMAN' }; // ⚠️ 05 v1.0.56 L4: someone else's (one's own goes with one tap, no sheet)
   const ADDED = { ok: true as const, data: { bill_id: 'B7', payment_id: 'P2', split_no: 1, totals: { as_paid: CASH }, balance_minor: 562_400, card_due_minor: 562_400, cash_due_minor: 562_400, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 40, change_due_minor: 400_000 } };
 
   async function paidThenRemove(answer: Answer) {
