@@ -135,8 +135,10 @@ function detailOf(e: AuditEntryView): Record<string, unknown> {
 function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
-  // petty cash: only an advance (or its settle) is a trail row; cash out / in / drops are the drawer's own lines
-  if (e.action === 'petty_cash' && detailOf(e)['kind'] !== 'advance') return null;
+  // petty cash: an advance (or its settle) and ⚠️ 05 v1.0.54 QA5-16 (R5-16) a cash drop to the safe are trail rows; cash
+  // out / in are the drawer's own lines
+  const pk = e.action === 'petty_cash' ? detailOf(e)['kind'] : undefined;
+  if (e.action === 'petty_cash' && pk !== 'advance' && pk !== 'drop') return null;
   // ⚠️ 05 v1.0.48 QB-10 (R2-13; was 05 v1.0.47 QA-11 F16: the add hidden): one tap = one row each way — the one-tap
   // service charge on (true) / off (false), an approved removal off, a manual re-add on; the rule charge a bill opens
   // with is nobody's tap (no row)
@@ -152,7 +154,7 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   return {
     id: e.event_id,
     at: e.recorded_at,
-    kind,
+    kind: pk === 'drop' ? 'drop' : kind,
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
     bill: e.bill_identifier ?? e.table_name ?? e.table_code ?? null,

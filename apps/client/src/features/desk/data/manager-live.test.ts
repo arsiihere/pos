@@ -405,6 +405,19 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     expect(staff).toHaveBeenCalledTimes(1);
   });
 
+  // ⚠️ 05 v1.0.54 QA5-16 (R5-16, R5-36): QA's Money trail had neither cash drop (Rs 16,791, Rs 20,000) nor the T14 return
+  it('[05 v1.0.54 QA5-16 R5-16 R5-36] a cash drop is its own trail row ("drop", its amount); a return is a row', async () => {
+    const rows = [
+      entry({ event_id: 'D1', action: 'petty_cash', amount_minor: 1_679_100, detail_json: JSON.stringify({ kind: 'drop' }) }),
+      entry({ event_id: 'R1', action: 'bill_items_returned', reason: 'cold', amount_minor: 54_800 }),
+      entry({ event_id: 'O1', action: 'petty_cash', amount_minor: 50_000, detail_json: JSON.stringify({ kind: 'out' }) }),
+    ];
+    const { trail } = source([{ entries: rows, next_cursor: null }]);
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.amount_minor])).toEqual(expect.arrayContaining([['D1', 'drop', 1_679_100], ['R1', 'return', 54_800]]));
+    expect(r.ok && r.data.some((x) => x.id === 'O1')).toBe(false);
+  });
+
   it('05 v1.0.46 DU-43 (R2-1): the hub’s reason codes are i18n label keys (desk key, else the shared billing / audit label), never the raw code', async () => {
     const { trail } = source([
       {
