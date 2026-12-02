@@ -28,7 +28,7 @@ describe('[05 §8 Errors; §9] 05-2 error and kind strings (task 43b)', () => {
   it('[brief §6.6–§6.8] the English copy', () => {
     expect(EN['errors.PETTY_SETTLE_MISMATCH']).toBe('Spent and returned must add up to {amount}');
     expect(EN['errors.PETTY_CASH_NOT_FOUND']).toBe("This advance can't be found");
-    expect(EN['errors.Z_REPORT_NOT_FOUND']).toBe("This Z report can't be found");
+    expect(EN['errors.Z_REPORT_NOT_FOUND']).toBe("This day report can't be found");
     expect(EN['errors.PETTY_ADVANCE_SETTLED']).toBe('Already settled');
     expect(EN['errors.DAY_CLOSE_BLOCKED.shift_open_one']).toBe('1 shift is still open — close it first');
     expect(EN['errors.DAY_CLOSE_BLOCKED.shift_open']).toBe('{count} shifts are still open — close them first');

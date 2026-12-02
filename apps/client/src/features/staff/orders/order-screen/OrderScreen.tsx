@@ -312,7 +312,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   }, [shell.live]);
 
   // ------------------------------------------------------------------------------------ the seating
-  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean } | null>(null);
+  // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): `bill_order_id` = an order of the open bill on this screen (the bill the round is for)
+  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean; bill_order_id?: string } | null>(null);
   // dine-in: the seating on the current map; not found (moved, closed) → "This table changed — refreshed", one more
   // read, then Send stays off with a message (Global constraints, TABLE_SEATING_CHANGED rule)
   const [seatMissing, setSeatMissing] = useState(false);
@@ -330,7 +331,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
             if (tile.seating_id !== id || (tile.primary_table_id !== null && tile.primary_table_id !== tile.table_id)) continue;
             // ⚠️ 02b v1.0.38 S6b: the table's bill was paid (every live order billed) — a restored round is never added to it
             const live = orders.ok ? orders.data.orders.filter((o) => !o.cancelled) : [];
-            setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile), paid: live.length > 0 && live.every((o) => o.billed) });
+            const open = live.find((o) => !o.billed);
+            setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile), paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
             return true;
           }
       return false;
@@ -362,6 +364,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   // ⚠️ 02b v1.0.38 S6b: a draft restored on this device (an old held round) — checked against the table's paid bill
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [paidNoticeOff, setPaidNoticeOff] = useState(false);
+  // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the hub refused this round — the bill it was for was paid meanwhile
+  const [paidRefused, setPaidRefused] = useState(false);
   // L-CLIENT-6a item 9: "Your unsent order is back" goes by itself, as a toast does (OK still closes it at once)
   useEffect(() => {
     if (back === null) return;
@@ -951,7 +955,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   // addition to a token keeps its one "Add to token 53" (it is paid from the token view)
   const canPay = order_type === 'takeaway' && cart.adds_to === undefined && shell.permissions.allowed('take-payment');
   // 26d: Send freezes the cart (#35), enqueues it first (stored before the first send, 25b), then the queue submits
-  const onSend = async (opts: { pay?: boolean } = {}) => {
+  const onSend = async (opts: { pay?: boolean; newBill?: boolean } = {}) => {
     // the button's state is not the only guard: lock, line problems and the day are checked here too
     if (sending.current || target === null || cart.lines.length === 0 || !canSend || problems.size > 0 || dayNotOpen) return;
     // 02b-TK C3-1 (05 B12): money is never queued — Send & pay only for a take-payment holder while the hub is live
@@ -961,7 +965,9 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     const before = body;
     // ⚠️ 02b-TK L-CLIENT-3 item 2 (02b v1.0.25 §3.2 step 2b; 03c v1.0.16 §3.11, §8 Q-TK-4): every takeaway Send that is
     // not Send & pay is pay later (an addition, a Send without take-payment, offline): it asks for the token slip
-    const payload = freezeSubmit(frozen, target, newUlid(), { print_slip: order_type === 'takeaway' && !andPay });
+    // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the round is for the bill on this screen; only "Start a new bill" leaves it out
+    const billSeen = opts.newBill === true ? undefined : seat?.bill_order_id;
+    const payload = freezeSubmit(frozen, target, newUlid(), { print_slip: order_type === 'takeaway' && !andPay, ...(billSeen === undefined ? {} : { bill_order_id: billSeen }) });
     const shownName = railVariant === 'column' || seeContact ? payload.takeaway?.customer_name : undefined;
     const title = order_type === 'dine_in' ? (seat?.name ?? null) : null;
     const label =
@@ -1049,6 +1055,11 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
       sending.current = false;
       setSend(null);
       restore();
+      // ⚠️ 05 v1.0.54 R5-1: the bill was paid meanwhile — "This bill was paid — round not added" + Discard / Start a new bill
+      if (outcome.kind === 'refused' && outcome.error.code === 'BILL_NOT_OPEN' && outcome.error.details['state'] === 'closed') {
+        setPaidRefused(true);
+        return;
+      }
       shellRef.current.toasts.show({ text: refusalText(config, outcome, shellRef.current.clock.utcOffsetMs), tone: 'warn' });
       if (outcome.kind === 'refused' && outcome.error.code === 'TABLE_SEATING_CHANGED') setSeatReload((n) => n + 1);
       // a line refusal: the preview runs again so the line shows its problem (B05 / B07)
@@ -1108,7 +1119,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     if (target === null) return false;
     sending.current = true;
     const frozen = cart;
-    const payload = freezeSubmit(frozen, target, newUlid(), { hold: true });
+    const payload = freezeSubmit(frozen, target, newUlid(), { hold: true, ...(seat?.bill_order_id === undefined ? {} : { bill_order_id: seat.bill_order_id }) });
     const label = `${t('held.round')} · ${order_type === 'dine_in' ? (seat?.name ?? '') : (frozen.parking?.car_number ?? '')}`;
     const outcome = await sendOrder(shellRef.current.enqueue, payload, label).catch(() => null);
     sending.current = false;
@@ -1120,6 +1131,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     if (outcome.kind === 'refused' && outcome.error.code === 'BILL_NOT_OPEN') {
       // the bill was paid: never a round on it, never a second bill — the cart stays for a normal Send or Throw away
       shellRef.current.toasts.show({ text: t('held.bill_paid'), tone: 'warn' });
+      setPaidRefused(true); // ⚠️ 05 v1.0.54 R5-1: Discard / Start a new bill
       return true;
     }
     if (outcome.kind === 'refused' || outcome.kind === 'needs_hub' || outcome.kind === 'day_not_open') {
@@ -1468,7 +1480,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   );
   // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): an old local round for a table whose bill is now paid is never
   // attached: the order taker discards it or starts a new bill (a normal Send)
-  const paidNotice = order_type === 'dine_in' && restoredDraft && seat?.paid === true && !paidNoticeOff && cart.lines.length > 0;
+  // ⚠️ 05 v1.0.54 R5-1: also after the hub refused a Send / Hold because the bill was paid meanwhile
+  const paidNotice = cart.lines.length > 0 && (paidRefused || (order_type === 'dine_in' && restoredDraft && seat?.paid === true && !paidNoticeOff));
   const banners = (
     <>
       {!shell.online && <OfflineBar variant="order" />}
@@ -1479,7 +1492,18 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
           <button type="button" className="btn btn--lg" onClick={() => void onDiscard(seat === null ? '/tables' : tableHref(seat.ref.table_id, id))}>
             {t('held.discard')}
           </button>
-          <button type="button" className="btn btn--lg btn--pri" onClick={() => setPaidNoticeOff(true)}>
+          <button
+            type="button"
+            className="btn btn--lg btn--pri"
+            onClick={() => {
+              setPaidNoticeOff(true);
+              // ⚠️ 05 v1.0.54 R5-1: after a refusal "Start a new bill" sends this round as a new bill — the only way one is made
+              if (paidRefused) {
+                setPaidRefused(false);
+                void onSend({ newBill: true });
+              }
+            }}
+          >
             {t('held.new_bill')}
           </button>
         </div>

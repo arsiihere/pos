@@ -43,8 +43,14 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        (SELECT json_group_array(json_object('mode_id', m.mode_id, 'amount_minor', m.amount)) FROM (
           SELECT p.mode_id, SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) AS amount FROM bill_payments p
           WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL GROUP BY p.mode_id ORDER BY MIN(p.added_at), p.mode_id) m) AS methods,
-       (SELECT json_group_array(json_object('invoice_id', i.invoice_id, 'invoice_ref', i.invoice_ref, 'fiscal_number', i.fiscal_number, 'split_no', i.split_no)) FROM (
-          SELECT invoice_id, invoice_ref, fiscal_number, split_no FROM invoices
+       -- ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43, R5-27): each invoice as it was paid — its own amount, time, payer, methods and
+       -- whether its money is in the caller's open shift; never the bill's latest payer or total
+       (SELECT json_group_array(json_object('invoice_id', i.invoice_id, 'invoice_ref', i.invoice_ref, 'fiscal_number', i.fiscal_number, 'split_no', i.split_no,
+                 'total_minor', i.total_minor, 'issued_at', i.issued_at, 'closed_by', i.closed_by,
+                 'mode_ids', json((SELECT json_group_array(x.mode_id) FROM (SELECT DISTINCT p.mode_id FROM bill_payments p WHERE p.invoice_id = i.invoice_id AND p.direction = 'in') x)),
+                 'mine', EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
+                                  WHERE p.invoice_id = i.invoice_id AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open'))) FROM (
+          SELECT invoice_id, invoice_ref, fiscal_number, split_no, total_minor, issued_at, closed_by FROM invoices
           WHERE bill_id = b.bill_id AND series = 'sale' AND credited_by IS NULL ORDER BY split_no, issued_at) i) AS invoices,
        (SELECT p.taken_by_staff_id FROM bill_payments p WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in'
           ORDER BY p.added_at DESC, p.payment_id DESC LIMIT 1) AS taken_by,
@@ -110,6 +116,13 @@ export interface BillsTodayInvoice {
   invoice_ref: string;
   fiscal_number: string | null;
   split_no: number;
+  /** ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): the invoice as paid — never rewritten by a later split or payment */
+  total_minor: number;
+  paid_at: number;
+  paid_by_name: string | null;
+  methods: Array<{ mode_id: string; name: string }>;
+  /** ⚠️ 05 v1.0.54 QA5-27 (R5-27): its money is in the caller's open shift ("Paid · my shift" counts it there only) */
+  mine: boolean;
 }
 
 /** §6.2b one row; `bill_id` null for a projected bill (no `bills` row yet), opened by `seating_id` / `order_id`. */
@@ -211,7 +224,21 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const myFloors = staffId === null ? [] : ctx.directory.floorsOf(staffId);
   const methodsOf = (d: DetailRow | undefined) =>
     d === undefined ? [] : (JSON.parse(d.methods) as Array<{ mode_id: string; amount_minor: number }>).map((m) => ({ mode_id: m.mode_id, name: modeName.get(m.mode_id) ?? m.mode_id, amount_minor: m.amount_minor }));
-  const invoicesOf = (d: DetailRow | undefined) => (d === undefined ? [] : (JSON.parse(d.invoices) as BillsTodayInvoice[]));
+  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number };
+  const invoicesOf = (d: DetailRow | undefined): BillsTodayInvoice[] =>
+    d === undefined
+      ? []
+      : (JSON.parse(d.invoices) as RawInvoice[]).map((i) => ({
+          invoice_id: i.invoice_id,
+          invoice_ref: i.invoice_ref,
+          fiscal_number: i.fiscal_number,
+          split_no: i.split_no,
+          total_minor: i.total_minor,
+          paid_at: i.issued_at,
+          paid_by_name: ctx.directory.get(i.closed_by)?.display_name ?? null,
+          methods: i.mode_ids.map((mode_id) => ({ mode_id, name: modeName.get(mode_id) ?? mode_id })),
+          mine: i.mine === 1,
+        }));
   const takerOf = (d: DetailRow | undefined) => (d?.taken_by == null ? null : (ctx.directory.get(d.taken_by)?.display_name ?? null));
   const refsOf = (invoices: readonly BillsTodayInvoice[]) => invoices.flatMap((i) => [i.invoice_ref, ...(i.fiscal_number === null ? [] : [i.fiscal_number])]);
 
@@ -259,7 +286,9 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
     const placed_by = JSON.parse(d.placed_by) as string[];
     const seating = d.primary_table_id === null ? null : { primary_table_id: d.primary_table_id, holder_staff_id: d.holder_staff_id ?? '' };
     if (!deskVisible({ scope, staffId, myFloors, floorOf }, { order_type: d.order_type, seating, placed_by })) continue;
-    const invoices = invoicesOf(d);
+    // ⚠️ 05 v1.0.54 QA5-27 (R5-27): "Paid · my shift" lists only the invoices paid into my shift — a shared bill's other
+    // invoices are the other shift's (QAS000016, Ali's cash, never in Sana's list)
+    const invoices = mineOnly ? invoicesOf(d).filter((i) => i.mine) : invoicesOf(d);
     const order_id = d.scope === 'key' ? (root?.order_id ?? null) : null;
     const code = d.seating_id !== null ? billCodeOf({ seating_id: d.seating_id }) : order_id !== null ? billCodeOf({ order_id }) : null;
     const table_name = d.primary_table_id === null ? null : (nameOf.get(d.primary_table_id) ?? null);

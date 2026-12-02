@@ -14,7 +14,7 @@ import { billingApi } from './api';
 import type { ZReportView } from './contracts';
 import { billingErrorKey } from './errors';
 import { BIco } from './icons';
-import { billMoney, durationText } from './money';
+import { durationText, wholeMoney } from './money'; // ⚠️ 05 v1.0.54 R5-17: whole rupees on the day close
 import { Dlg } from './PettySheets';
 import { dateOf, PrintReportButton, ReportBody, zLine, zNo, zPrintPending } from './ReportsScreen';
 import './styles';
@@ -563,7 +563,7 @@ function BlockedList(p: {
               </button>
               <span className={o.identifier.startsWith('#') ? 'tcode q' : 'tcode'}>{o.identifier}</span>
               <div>
-                <b className="amt">{billMoney(o.total_minor, p.code)}</b>
+                <b className="amt">{wholeMoney(o.total_minor, p.code)}</b>
                 <span>{fill(t('billing.dayclose.placed'), { time: timeText(o.placed_at, p.offset), open: durationText(o.open_minutes) })}</span>
                 {(() => {
                   const f = p.factsOf?.(o.order_ids) ?? null;
@@ -627,7 +627,7 @@ function CarrySheet({ rows, code, offset, onClose, onDone }: { rows: OrderRow[];
               <span>
                 <span className="tcode tcode--sm">{o.identifier}</span> {fill(t('billing.dayclose.placed_short'), { time: timeText(o.placed_at, offset) })}
               </span>
-              <b className="num">{billMoney(o.total_minor, code)}</b>
+              <b className="num">{wholeMoney(o.total_minor, code)}</b>
             </div>
           ))}
         </div>

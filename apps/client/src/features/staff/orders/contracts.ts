@@ -231,6 +231,8 @@ export interface SubmitOrderPayload {
   pickup_at_ms?: number | null;
   /** ⚠️ 02b v1.0.38 S6b: Hold on a round for an existing open dine-in / parking bill — on the bill, not to the kitchen */
   hold?: true;
+  /** ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): an order of the open bill the tablet saw; absent = a new bill (explicit) */
+  bill_order_id?: string;
 }
 
 /** 02b §3.2 step 11 (hub submit-order.ts SubmitResult). */

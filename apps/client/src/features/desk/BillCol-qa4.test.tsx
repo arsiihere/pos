@@ -4,10 +4,10 @@ import { setLanguage } from '../../i18n';
 import type { Totals } from '../billing/contracts';
 import { BillCol } from './BillCol';
 import type { DeskBill } from './data/types';
-import { billFooter } from './model';
 import { createFixtureDesk } from './testing/desk-fake';
 
-// ⚠️ 05 v1.0.52 QA4-5 (R4-5; docs/reviews/05-desk-qa4.md): ONE footer helper (model.ts billFooter) for the open, paid,
+// ⚠️ 05 v1.0.54 QA5-3 (R5-3) supersedes the client helper: the footer is the HUB's bill summary (domain `summarizeView`,
+// bill view `summary` / `summary_by_mode`), rendered. ⚠️ 05 v1.0.52 QA4-5 (R4-5; docs/reviews/05-desk-qa4.md): ONE footer for the open, paid,
 // return and receipt views — its rows add up to its total, each paid part taxed at its own method's rate and labelled by
 // the method that really paid it, no "Total in cash" on a mixed bill, returned units subtracted once. QA's bills:
 // Family 2 (Rs 6,135 of lines; cash Rs 5,000 at 16 % + the rest by Card · HBL at 5 % — the footer said Rs 6,609 and
@@ -35,7 +35,16 @@ async function base(): Promise<DeskBill> {
 const lines = (amounts: number[], returned: number[] = []) =>
   amounts.map((base_minor, i) => ({ order_item_id: `L${i}`, name: `Item ${i}`, units: 1, unit_minor: base_minor, base_minor, tags: [], added_after_close: false, returned_units: returned[i] ?? 0, parts: [] })) as unknown as DeskBill['lines'];
 
-const rowsSum = (f: ReturnType<typeof billFooter>) => f.lines_minor - f.returned_minor - f.discount_minor + f.service_minor + f.taxes.reduce((a, x) => a + x.minor, 0) + f.rounding_minor;
+/** the footer's rows as signed minor (whole rupees, R5-17): every row above the total, the total row last */
+const amountOf = (t: string) => {
+  const m = /(−|-|\+)?Rs ([\d,]+)$/.exec(t);
+  return m === null ? 0 : (m[1] === '−' || m[1] === '-' ? -1 : 1) * Number(m[2]!.replace(/,/g, '')) * 100;
+};
+const addsUp = (rows: string[], totalRow: string) => {
+  const i = rows.indexOf(totalRow);
+  expect(i).toBeGreaterThan(0);
+  expect(rows.slice(0, i).reduce((a, r) => a + amountOf(r), 0)).toBe(amountOf(totalRow));
+};
 const render = async (bill: DeskBill, method: 'cash' | 'card' | null, methodDue: number | null) => {
   m.render(<BillCol bill={bill} method={method} methodRate={null} methodDue={methodDue} rates={[1600, 500]} acts={false} actsDisabled={false} fiscalWaiting={null} clock={() => ''} onAct={() => undefined} kinds={KINDS} />);
   await flush(2);
@@ -47,16 +56,14 @@ describe('[05 v1.0.52 QA4-5 R4-5] one footer helper: the rows add up', () => {
     const b0 = await base();
     const asPaid = tot({ subtotal_minor: 613_500, taxes: [tax('cash', 1600, 431_000, ['cash']), tax('digital', 500, 182_500, ['card_hbl'])], rounding_minor: -85, total_minor: 691_500 });
     const bill: DeskBill = { ...b0, state: 'closed', lines: lines([300_000, 200_000, 113_500]), splits: [{ ...b0.splits[0]!, state: 'closed', payments: [pay('cash', 500_000), pay('card_hbl', 191_500)], totals: { cash: tot({ subtotal_minor: 613_500 }), digital: tot({ subtotal_minor: 613_500, taxes: [tax('digital', 500, 613_500, ['card_hbl'])] }), as_paid: asPaid } }] };
-    const f = billFooter(bill, 'cash', KINDS);
-    expect(f.lines_minor).toBe(613_500);
-    expect(f.taxes.map((x) => x.key)).toEqual(['cash', 'card']);
-    expect(rowsSum(f)).toBe(f.total_minor);
-    expect(f.total_minor).toBe(691_500);
     const rows = await render(bill, 'cash', 691_500);
     expect(rows.join('|')).not.toContain('QR / wallet');
     expect(rows.join('|')).not.toContain('Total in cash');
-    expect(rows).toContain('Sales tax · card 5%Rs 91.25');
+    expect(rows[0]).toBe('ItemsRs 6,135');
+    // ⚠️ 05 v1.0.54 R5-17: whole rupees on the screen (Rs 91.25 → Rs 91)
+    expect(rows).toContain('Sales tax · card 5%Rs 91');
     expect(rows.at(-1)).toBe('TotalRs 6,915');
+    addsUp(rows, 'TotalRs 6,915');
   });
 
   it('T11 part-paid (a split closed): the due row reads "Left: cash Rs 1,535", never "Total in cash 1,535" under lines of Rs 2,168', async () => {
@@ -73,19 +80,47 @@ describe('[05 v1.0.52 QA4-5 R4-5] one footer helper: the rows add up', () => {
     };
     const rows = await render(bill, 'cash', 153_500);
     expect(rows.join('|')).not.toContain('Total in cash');
-    expect(rows.at(-1)).toBe('Left: cashRs 1,535');
+    // ⚠️ 05 v1.0.54 R5-3: Total (the rows add up to it) − Already paid = Left, by its method
+    const total = rows.find((r) => r.startsWith('Total'))!;
+    addsUp(rows, total);
+    const paid = rows.find((r) => r.startsWith('Already paid'))!;
+    expect(rows.at(-1)).toMatch(/^Left: cashRs /);
+    expect(amountOf(total) + amountOf(paid)).toBe(amountOf(rows.at(-1)!));
   });
 
-  it('T2 after the Rs 165 return: lines still Rs 4,002 (the returned line keeps its price) → a "Returned −Rs 165" row, subtracted once; the rows add up to Rs 3,837 + tax', async () => {
+  it('T2 after the Rs 165 return: lines still Rs 4,002 (the returned line keeps its price); the invoice as paid adds up to its total; the credit note its own row; "After the return" = total − credit', async () => {
     const b0 = await base();
-    const asPaid = tot({ subtotal_minor: 383_700, taxes: [tax('digital', 500, 383_700, ['card_hbl'])], total_minor: 402_885, rounding_minor: 0 });
-    const bill: DeskBill = { ...b0, state: 'closed', lines: lines([355_200, 45_000], [0, 1]), splits: [{ ...b0.splits[0]!, state: 'closed', payments: [pay('card_hbl', 402_885)], totals: { cash: tot({}), digital: tot({}), as_paid: asPaid } }] };
-    const f = billFooter(bill, 'card', KINDS);
-    expect(f.lines_minor).toBe(400_200);
-    expect(f.returned_minor).toBe(16_500);
-    expect(rowsSum(f)).toBe(f.total_minor);
+    // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a closed split's totals are its invoice as paid (the hub's `invoiceTotals`); the return is
+    // its credit note (`returns[]`), never a client "lines − subtotal" guess (QA5: T14 "Rs 4,360" under lines of 4,909)
+    const asPaid = tot({ subtotal_minor: 400_200, taxes: [tax('digital', 500, 400_200, ['card_hbl'])], rounding_minor: -10, total_minor: 420_200 });
+    const bill: DeskBill = { ...b0, state: 'closed', lines: lines([355_200, 45_000], [0, 1]), returns: [{ credit_invoice_ref: 'C000001', credit_minor: 17_300 } as DeskBill['returns'][number]], splits: [{ ...b0.splits[0]!, state: 'closed', payments: [pay('card_hbl', 420_200)], totals: { cash: tot({}), digital: tot({}), as_paid: asPaid } }] };
     const rows = await render(bill, 'card', null);
     expect(rows).toContain('ItemsRs 4,002');
-    expect(rows).toContain('Returned−Rs 165');
+    addsUp(rows, 'Total by cardRs 4,202');
+    expect(rows).toContain('Credit note C000001−Rs 173');
+    expect(rows.at(-1)).toBe('After the returnRs 4,029');
+  });
+});
+
+// ⚠️ 05 v1.0.54 QA5-14 (R5-14): QA's T9 at 7:35 — a check bill printed after Enter on a refused card payment (the
+// focused Check bill button took the desk's Enter). It prints only on a tap.
+describe('[05 v1.0.54 QA5-14 R5-14] Check bill prints only on a tap', () => {
+  it('a tap prints and lets go of the focus; Enter / Space on it do nothing', async () => {
+    const b0 = await base();
+    const acts: string[] = [];
+    m.render(<BillCol bill={b0} method={null} methodRate={null} methodDue={null} rates={[1600, 500]} acts actsDisabled={false} fiscalWaiting={null} clock={() => ''} onAct={(a) => acts.push(a)} kinds={KINDS} />);
+    await flush(2);
+    const btn = m.container.querySelector<HTMLButtonElement>('[data-check-bill]')!;
+    btn.focus();
+    m.click(btn);
+    expect(acts).toEqual(['check']);
+    expect(document.activeElement).not.toBe(btn);
+    btn.focus();
+    for (const key of ['Enter', ' ']) {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      btn.dispatchEvent(e);
+      expect(e.defaultPrevented, key).toBe(true);
+    }
+    expect(acts).toEqual(['check']);
   });
 });

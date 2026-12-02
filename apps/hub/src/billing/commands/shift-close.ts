@@ -117,7 +117,7 @@ interface ShiftRow {
   state: 'open' | 'closed';
   expected_cash_minor: number;
   variance_state: string | null;
-  /** ⚠️ 05 v1.0.50 S5: the shift's wallet money marked Not received — a shortage the count's expected includes */
+  /** ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: the shift's wallet money marked Not received — its own line, never in expected cash */
   not_received_minor: number;
 }
 
@@ -247,6 +247,8 @@ export interface CountShiftResult {
   closed: true;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39: the shift's wallet money marked Not received — its own shortage line, never in the cash difference */
+  not_received_minor: number;
   sign_off: { alert_id: string } | null;
   /** H7-6: the petty_cash requests closed obsolete by this count */
   closed_requests: string[];
@@ -273,6 +275,7 @@ function countShift(
       closed: true,
       expected_minor: c.expected_minor,
       variance_minor: c.variance_minor,
+      not_received_minor: c.not_received_minor,
       sign_off: c.sign_off,
       closed_requests: c.closed_requests,
     },
@@ -291,14 +294,14 @@ function countAndClose(
   by: string,
   note: { note_id: string | null; has_note: boolean },
   notes?: CashNotes | undefined,
-): { events: EventDraft[]; expected_minor: number; variance_minor: number; sign_off: { alert_id: string } | null; closed_requests: string[] } {
+): { events: EventDraft[]; expected_minor: number; variance_minor: number; not_received_minor: number; sign_off: { alert_id: string } | null; closed_requests: string[] } {
   const config = branchConfig();
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const threshold = hubBilling(config).settings.variance_threshold_minor;
 
-  // §3.7, the running fold; ⚠️ 05 v1.0.50 S5: + the shift's wallet money marked Not received (a shortage: the
-  // cashier owes it, so the difference — and its sign-off over the threshold — includes it)
-  const expected_minor = row.expected_cash_minor + row.not_received_minor;
+  // §3.7, the running fold. ⚠️ 05 v1.0.54 R5-39 (S5 clarified): expected cash counts CASH only — the shift's wallet
+  // money marked Not received is its own line (the result's `not_received_minor`), never in the expected or the difference
+  const expected_minor = row.expected_cash_minor;
   const variance_minor = counted_minor - expected_minor;
 
   // R-42: the command compares (strictly greater); the request is raised in this transaction
@@ -358,6 +361,7 @@ function countAndClose(
     events,
     expected_minor,
     variance_minor,
+    not_received_minor: row.not_received_minor,
     sign_off: raised === null ? null : { alert_id: raised.alert_id },
     closed_requests: petty.closed,
   };
@@ -426,6 +430,8 @@ export interface HandoverCountResult {
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39 */
+  not_received_minor: number;
   /** ⚠️ DG-7, B16: the giver's shortage / overage over the threshold goes for sign-off, as a close */
   sign_off: { alert_id: string } | null;
   /** ⚠️ DG-7: the receiver's new drawer shift on the same device */
@@ -499,6 +505,7 @@ function handoverCount(
       counted_minor,
       expected_minor: c.expected_minor,
       variance_minor: c.variance_minor,
+      not_received_minor: c.not_received_minor,
       sign_off: c.sign_off,
       to_shift_id,
     },

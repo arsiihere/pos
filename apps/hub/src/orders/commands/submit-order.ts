@@ -76,6 +76,10 @@ export const PayloadObject = z
     // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): Hold on a round for an EXISTING open dine-in / parking bill — the
     // round goes on that bill held (OrderHeld): counted, never sent to the kitchen until Send (SendHeldOrder) or Paid
     hold: z.literal(true).optional(),
+    // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1, QA5 BLOCKER): the bill the tablet saw — an order of the open dine-in /
+    // parking bill on its screen when the round started. Billed when the round arrives (Send, Hold or a queued submit)
+    // → 409 BILL_NOT_OPEN { state: 'closed' }: never a new bill by accident. Absent = "Start a new bill" (explicit).
+    bill_order_id: z.string().min(1).optional(),
     lines: z.array(Line).min(1).max(40),
   })
   .strict();
@@ -89,6 +93,7 @@ function checkShape(p: Payload, rc: z.RefinementCtx): void {
   }
   // ⚠️ 02b v1.0.38 S6b: a takeaway (no bill yet) stays a device draft — a held round is dine-in or parking only
   if (p.hold === true && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['hold'], message: 'dine-in or parking only' });
+  if (p.bill_order_id !== undefined && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['bill_order_id'], message: 'dine-in or parking only' });
   // §3.2 step 3 (O3, C6): an id repeated inside the payload → 400 at its path, before any read (step order).
   const seen = new Set<string>([p.order_id]);
   for (const { id, path } of payloadIds(p.lines)) {
@@ -179,6 +184,10 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     const day = state.business_day;
     checkPickup(payload.pickup_at_ms, day, pickupBounds(day, config, ctx.queuedAt ?? now, utc_offset_ms));
   }
+
+  // ⚠️ Step 1b (02b v1.0.39 S6b-5, 05 v1.0.54 R5-1): the bill the tablet saw must still be open — before the seating
+  // and the lock, so a round sent (or queued) after Paid reads "This bill was paid", never a cleaning / seating refusal (1)
+  if (payload.bill_order_id !== undefined) requireSeenBillOpen(db, payload.bill_order_id);
 
   // Step 2: dine-in seating (T18) and the lock (02a requireLock; AD-1: a queued call never takes or moves a lock).
   let lockDrafts: EventDraft[] = [];
@@ -542,6 +551,12 @@ export function registerSubmitOrder(app: FastifyInstance): void {
  * `{ bill_id: null, state: 'closed' }` (the bill was paid: never a round on a paid bill, never a second open bill); none
  * at all → `{ state: 'none' }` (no bill yet: the round stays a device draft). 1 statement.
  */
+/** ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the order of the bill the tablet saw is not billed — else 409 closed. 1 statement. */
+function requireSeenBillOpen(db: Database.Database, order_id: string): void {
+  const billed = db.prepare('SELECT billed_at FROM orders WHERE order_id = ?').pluck().get(order_id) as number | null | undefined;
+  if (billed !== undefined && billed !== null) throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: 'closed' });
+}
+
 function requireOpenBillForHold(db: Database.Database, seating_id: string | null, bill_key: string | null): void {
   const r = db
     .prepare(

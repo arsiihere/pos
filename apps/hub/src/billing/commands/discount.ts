@@ -205,9 +205,9 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
   const note = noteOf(ctx, p.note);
 
   if (ctx.permission !== null && ctx.permission.grant === 'requires_approval') {
-    // ⚠️ 05 v1.0.40 DG-11 (owner 2026-11-29 DESK-QA, B7): one open / approved discount request per bill — the bill's
-    // discount already came from an approved request → remove it first to ask again (0 statements: the head's own row)
-    if (head.discount !== null && head.discount.alert_id !== null) throw new DomainError('DISCOUNT_APPROVED', { alert_id: head.discount.alert_id });
+    // ⚠️ 05 v1.0.54 QA5-40 (R5-40; supersedes DG-11's "remove it first"): ONE discount per bill — one open request at a
+    // time (DISCOUNT_PENDING above); asking again after an approved one is a new manager request that REPLACES it
+    // (DiscountApplied.replaces), never a second discount beside it. DISCOUNT_APPROVED is no longer returned.
     // §3.14: values ids / codes / amounts only (H3-5, H4-4); details in AlertDetailsBase keys (H2-6)
     const values: DiscountValues = { bill_id, kind: p.kind, value: p.value, reason_code: p.reason_code, note_id: note.note_id, has_note: note.has_note };
     const table_code = tableCodeOf(head);

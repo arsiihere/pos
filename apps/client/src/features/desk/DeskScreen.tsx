@@ -6,11 +6,11 @@ import { billingErrorKey, CARD_CODE_PATTERN, refusalName } from '../billing/erro
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, Rail, rowKey, shownId, type RailSeg } from './Rail';
-import { BillCol, IdleCol } from './BillCol';
+import { BillCol, IdleCol, tapOnly } from './BillCol';
 import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, partTotals, referenceOk, searchRows, walletModes } from './model';
+import { cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
@@ -18,7 +18,7 @@ import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from 
 import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
 import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
-import { FixCodeDialog, PaymentsList } from './flows/Payments';
+import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { Dlg, Reasons } from './flows/parts';
 import { InStrip } from '../alerts/DeskStrip';
@@ -694,8 +694,9 @@ export function DeskScreen(p: DeskScreenProps) {
         // ⚠️ 05 v1.0.50 S3: the holder's own part payment on an open bill (never closed) goes with one tap
         ownRemovable={bill !== null && bill.state !== 'closed' && bill.reopen_count === 0 && !frozen}
         clock={clock}
-        onUndo={(x) => void undoPayment(x)}
-        onAsk={(x) => void undoPayment(x)}
+        // ⚠️ 05 v1.0.54 QA5-26 / QA5-7: both ask why first (the reason picker), then remove / ask a manager
+        onUndo={(x) => setRmAsk({ payment: x, own: true })}
+        onAsk={(x) => setRmAsk({ payment: x, own: false })}
         onFix={(x) => (setFlowWait(null), setFlow({ kind: 'fixcode', payment: x }))}
       />
     ) : undefined;
@@ -805,9 +806,11 @@ export function DeskScreen(p: DeskScreenProps) {
   const curRef = (): BillRef | null => (bill === null ? null : refNow(bill));
   // ⚠️ 05 v1.0.52 QA4-3 (R4-3, S3): the one tap sends a reason the hub takes without a note ("other" needs one — the
   // 400 QA saw as "Not paid — nothing was taken · Check the fields"); a refusal reads "Payment not removed · …"
-  const undoPayment = async (x: FlowPayment, reason: 'wrong_amount' | 'wrong_mode' = 'wrong_amount') => {
+  const [rmAsk, setRmAsk] = useState<{ payment: FlowPayment; own: boolean } | null>(null);
+  const undoPayment = async (x: FlowPayment, reason: RmReason, note?: string) => {
     ownChangeAt.current = p.now();
-    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: reason });
+    setRmAsk(null);
+    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: reason, ...(note === undefined ? {} : { note }) });
     if (!r.ok) return setErr(rmErrText(r.error));
     // DG-9: after a removal the amount, cash given and change reset
     setGave(null);
@@ -979,7 +982,9 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!r.ok) return setFlowErr(refundErrText(r.error));
     // ⚠️ 05 v1.0.50 QD-7 (R3-7): §6.22 takes the credit's invoice id — the desk sent its ref (AC1-C…) and got 404
     const credit = creditId ?? r.data.credit_invoice_id;
-    if (credit !== undefined) void data.printBillDocument({ doc: 'credit_note', ref_id: credit });
+    // ⚠️ 05 v1.0.54 QA5-50 (R5-50): `once` — the hub printed the credit note when it was issued; this prints it only if
+    // it never printed, so a give-back is never a "DUPLICATE #1"
+    if (credit !== undefined) void data.printBillDocument({ doc: 'credit_note', ref_id: credit, once: true });
     void loadShift();
     await rereadPaid();
   };
@@ -1794,20 +1799,22 @@ export function DeskScreen(p: DeskScreenProps) {
         </button>
       </div>
     );
+  const colBill = bill === null ? null : split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill;
   const billCol =
-    bill === null ? (
+    bill === null || colBill === null ? (
       <IdleCol />
     ) : (
       <BillCol
         frozen={frozen}
-        bill={split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill}
+        bill={colBill}
         {...(p.flows ? { discountLabel: (c: string) => reasonLabel(c, p.flows!.discountReasons()) } : {})}
         method={method ?? done?.method ?? (paidRow !== null ? paidMethod : null)}
         methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
         methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : paidRow !== null ? paidBillMinor(paidRow) : null}
         rates={rates}
         left={leftList}
-        part={leftList !== null && methodMode !== null && !split ? partTotals(bill, { cls: methodMode.payment_class, rate: methodMode.tax_rate_bp ?? 0, due: fullDue, qr: method === 'qr' }, kinds) : null}
+        // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method — the footer renders it, nothing recomputed
+        summary={summaryOf(split ? bill : colBill, modes, done === null && paidRow === null ? (methodMode?.mode_id ?? null) : null)}
         kinds={kinds}
         {...((reprintCheck || heldOrders.length > 0) && done === null
           ? {
@@ -1842,7 +1849,9 @@ export function DeskScreen(p: DeskScreenProps) {
                         type="button"
                         className="tk-btn tk-btn--primary"
                         {...off(offline)}
-                        onClick={() => {
+                        onKeyDown={tapOnly} // ⚠️ 05 v1.0.54 QA5-14: a tap only, never Enter
+                        onClick={(e) => {
+                          e.currentTarget.blur();
                           if (offline) return;
                           void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
                         }}
@@ -2004,6 +2013,7 @@ export function DeskScreen(p: DeskScreenProps) {
           <DtText k="scan.opened" v={{ n: <Num>{scanFlash}</Num> }} />
         </div>
       )}
+      {rmAsk !== null && <RemoveReasonDialog payment={rmAsk.payment} own={rmAsk.own} busy={false} onClose={() => setRmAsk(null)} onPick={(r, n) => void undoPayment(rmAsk.payment, r, n)} />}
       {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} />}
       {flowToast !== null && (
         <InStrip>
