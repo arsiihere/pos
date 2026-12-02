@@ -2,6 +2,7 @@ import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, COMP_
 import { defaultBillingSettings } from '@pos/events';
 import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
+import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import { REASON_KEY } from '../voids/model';
@@ -34,18 +35,43 @@ interface Labelled {
 
 const isKey = (key: string): key is MessageKey => key in en;
 
+/**
+ * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47, R5-25): the manager requests — the request kinds a manager (or the drawer's
+ * holder) answers: 05's money requests, 04's void, 02b's comp and hand over unpaid. The desk strip and the bell count
+ * only these (open); the kitchen screen never shows them.
+ */
+export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set([
+  'discount',
+  'remove_service_charge',
+  'reopen_bill',
+  'remove_comp',
+  'close_without_buyer_id',
+  'petty_cash',
+  'petty_settle',
+  'shift_variance',
+  'remove_payment',
+  'return_items',
+  'void_approval',
+  'comp',
+  'hand_over_unpaid',
+]);
+
+/** ⚠️ 05 v1.0.55 QA5-46 (R5-46): an alert's amount — "Rs 2,969" / "−Rs 2,969", never "Rs -2,969" (one way everywhere) */
+export function amountText(minor: number): string {
+  const text = fill(t('alerts.amount'), { amount: shownRupees(Math.abs(minor)) });
+  return minor < 0 ? `−${text}` : text;
+}
+
 /** 01d v1.2.1 P-1: "T12" only for an all-digit table_code; a table name ("Patio 3") as-is; empty → null. */
 export function tableLabel(code: string | null | undefined): string | null {
   // ⚠️ 05 v1.0.50 QD-13 (R3-20): a placeholder dash is no table ("— · Card charged on a paid bill · Zain")
   if (code === null || code === undefined || code === '' || code === '—') return null;
-  return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : code;
+  // ⚠️ 05 v1.0.55 QA5-18 (R5-18): a token's "#7" (the hub's ready / late alerts) reads "Token 7"
+  return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : (billLabel(code) ?? code);
 }
 
-/** ⚠️ 05 v1.0.52 QA4-19 (R4-19, R3-29): a token reads "Token 7", never "#7" (the hub's identifier of a takeaway) */
-export function tokenText(identifier: string | null): string | null {
-  const m = identifier === null ? null : /^#(\d+)$/.exec(identifier.trim());
-  return m === null ? identifier : `${t('send.token')} ${m[1]!}`;
-}
+/** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a token reads "Token 7", never "#7" — the one shared helper (i18n/token-label) */
+export const tokenText = (identifier: string | null): string | null => billLabel(identifier);
 
 function withAddition(identifier: string | null, disposition: string | null | undefined): string | null {
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
@@ -59,7 +85,7 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
     device: d.device_name ?? null,
     // 02b-TK L-CLIENT-2 item 4 (02b v1.0.25 §6.12a, R3-m-4): "Hand over unpaid {identifier}" — card details only
     // ⚠️ 02b v1.0.27 §6.12a (owner 2026-11-28 Q10): a request for an addition-only bill reads "#14 (addition)"
-    identifier: 'details' in d ? withAddition(d.details?.identifier ?? null, d.details?.disposition) : null,
+    identifier: 'details' in d ? withAddition(billLabel(d.details?.identifier ?? null), d.details?.disposition) : null, // ⚠️ 05 v1.0.55 QA5-18: "Token 14"
   };
 }
 
@@ -115,7 +141,7 @@ function advanceText(a: Labelled, level: 'card' | 'lock'): string | null {
   const d = c?.details;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'advance') return null;
   const name = d.identifier ?? c.requester_name ?? '';
-  return fillLine(t('alert.petty_cash.advance_card'), { name, amount: d.amount === undefined ? null : fill(t('alerts.amount'), { amount: shownRupees(d.amount) }) });
+  return fillLine(t('alert.petty_cash.advance_card'), { name, amount: d.amount === undefined ? null : amountText(d.amount) });
 }
 
 /**
@@ -126,15 +152,17 @@ function dropText(a: Labelled, level: 'card' | 'lock'): string | null {
   const c = level === 'card' ? a.card : undefined;
   const d = c?.details;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'drop') return null;
-  const rs = (m: number | undefined) => (m === undefined ? null : fill(t('alerts.amount'), { amount: shownRupees(m) }));
-  return fillLine(t('alert.petty_cash.drop_card'), { amount: rs(d.amount), expected: rs(d.expected_minor) });
+  const rs = (m: number | undefined) => (m === undefined ? null : amountText(m));
+  // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the approver sees the bag number ("Bag B-12")
+  const line = fillLine(t('alert.petty_cash.drop_card'), { amount: rs(d.amount), expected: rs(d.expected_minor) });
+  return d.identifier !== undefined && d.identifier !== null && d.identifier !== '' ? `${line} · ${fill(t('alert.petty_cash.drop_bag'), { bag: d.identifier })}` : line;
 }
 
 /**
  * ⚠️ 05 v1.0.47 QA-29 (F45): a card's amount — a cash difference reads "Short Rs 468" / "Over Rs 120", never "Rs -468"
  */
 export function cardAmountText(amount: number, card: { kind_label_key: string } | null | undefined): string {
-  const rs = (m: number) => fill(t('alerts.amount'), { amount: shownRupees(m) });
+  const rs = (m: number) => amountText(m);
   if (card?.kind_label_key.startsWith('alert.shift_variance.') !== true || amount === 0) return rs(amount);
   return fill(t(amount < 0 ? 'alerts.amount_short' : 'alerts.amount_over'), { amount: rs(Math.abs(amount)) });
 }
@@ -288,7 +316,7 @@ export function handoverDetailsText(details: Pick<AlertDetails, 'quantity' | 'am
   if (details === null || details === undefined) return null;
   const parts: string[] = [];
   if (details.quantity !== undefined) parts.push(fill(t('handover.det.orders'), { n: String(details.quantity) }));
-  if (details.amount !== undefined) parts.push(fill(t('alerts.amount'), { amount: shownRupees(details.amount) }));
+  if (details.amount !== undefined) parts.push(amountText(details.amount));
   return parts.length === 0 ? null : parts.join(' · ');
 }
 

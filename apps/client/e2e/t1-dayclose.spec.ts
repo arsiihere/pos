@@ -156,7 +156,7 @@ for (const lang of LANGS) {
       const card = passCard(pass.page, token);
       await expect(card).toBeVisible({ timeout: 15_000 });
       // the date beside the token (its business date, not today's)
-      await expect(card.locator('.pc__n')).not.toHaveText(new RegExp(`^#?${token}$`));
+      await expect(card.locator('.pc__n')).not.toHaveText(new RegExp(`^(?:#|\\S+\\s)?${token}$`));
       await capture(pass.page, info, `T1-26-next-day-pass-${lang}`);
     } finally {
       await api.close();

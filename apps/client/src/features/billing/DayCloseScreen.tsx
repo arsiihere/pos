@@ -2,6 +2,7 @@ import { CARRY_OVER_REASONS } from '@pos/domain';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
+import { billLabel } from '../../i18n/token-label';
 import { fill, type MessageKey } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
 import { Ico, initial } from '../alerts/ui';
@@ -561,7 +562,7 @@ function BlockedList(p: {
                 {/* ⚠️ 05 v1.0.37 §8 (QA-R2 BUG-11): the ✓ only while ticked — never a mark on an unticked row */}
                 {on && <BIco name="check" />}
               </button>
-              <span className={o.identifier.startsWith('#') ? 'tcode q' : 'tcode'}>{o.identifier}</span>
+              <span className={o.identifier.startsWith('#') ? 'tcode q' : 'tcode'}>{billLabel(o.identifier)}</span>
               <div>
                 <b className="amt">{wholeMoney(o.total_minor, p.code)}</b>
                 <span>{fill(t('billing.dayclose.placed'), { time: timeText(o.placed_at, p.offset), open: durationText(o.open_minutes) })}</span>

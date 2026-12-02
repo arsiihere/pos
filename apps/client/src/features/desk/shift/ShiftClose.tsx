@@ -117,7 +117,7 @@ export function ShiftClose(p: ShiftCloseProps) {
     } else if (e.key === 'ArrowDown') setSel((s) => Math.min(ROWS - 1, s + 1));
     else if (e.key === 'ArrowUp') setSel((s) => Math.max(0, s - 1));
     else if (e.key === 'Enter') {
-      if (ready) setDialog('confirm');
+      if (ready) countDone();
     } else if (e.key === 'Escape' && mode === 'handover') setMode('count');
     else return;
     e.preventDefault();
@@ -128,6 +128,16 @@ export function ShiftClose(p: ShiftCloseProps) {
     return () => window.removeEventListener('keydown', on);
   }, []);
 
+  // ⚠️ 05 v1.0.55 QA5-44 (R5-44): blind close = count → show the difference → confirm close. "Count done — show the
+  // difference" re-reads the shift (its expected cash now) and shows counted · should be · difference; the shift
+  // closes only on "Yes, close shift" (CountShift). Before the count no expected figure shows (B23).
+  const [diff, setDiff] = useState<{ expected_minor: number; variance_minor: number; not_received_minor: number } | null>(null);
+  const countDone = () => {
+    setDiff(null);
+    if (mode === 'count' && shift !== null)
+      void data.countPreview?.({ shift_id: shift.shift_id, counted_minor: counted }).then((r) => r.ok && setDiff({ expected_minor: r.data.expected_minor, variance_minor: r.data.variance_minor, not_received_minor: r.data.not_received_minor ?? 0 }));
+    setDialog('confirm');
+  };
   const send = async () => {
     if (shift === null || busy || !p.online) return;
     setBusy(true);
@@ -244,7 +254,7 @@ export function ShiftClose(p: ShiftCloseProps) {
         {grid}
         {sum}
         {errLine}
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && setDialog('confirm')}>
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && countDone()}>
           <Ico n="switch" />
           {toName === null ? t('billing.shift.pick_receiver') : dt('shift.handover_btn', { n: toName })}
         </button>
@@ -271,7 +281,7 @@ export function ShiftClose(p: ShiftCloseProps) {
         {grid}
         {sum}
         {errLine}
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && setDialog('confirm')}>
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && countDone()}>
           {dt('shift.count_done')} <Kbd k="Enter" />
         </button>
       </>
@@ -307,6 +317,32 @@ export function ShiftClose(p: ShiftCloseProps) {
       {dialog === 'confirm' && (
         <div className="tk-dlg dk-u3-dlg680" role="dialog">
           <h2>{mode === 'handover' ? fill(t('billing.shift.confirm_handover'), { name: toName ?? '', amount: money(counted) }) : dt('shiftok.title', { n: money(counted) })}</h2>
+          {mode === 'count' && diff !== null && (
+            <div className="dk-diff" data-diff-before-close="">
+              <div>
+                <small>{dt('shift.counted')}</small>
+                <Money m={counted} />
+              </div>
+              <div>
+                <small>{dt('shift.expected')}</small>
+                <Money m={diff.expected_minor} />
+              </div>
+              <div className={diff.variance_minor < 0 ? 'is-short' : undefined}>
+                <small>
+                  {dt('shift.diff')}
+                  {diff.variance_minor !== 0 && ` · ${dt(diff.variance_minor < 0 ? 'shift.short' : 'shift.over')}`}
+                </small>
+                <Money m={diff.variance_minor} />
+              </div>
+            </div>
+          )}
+          {/* ⚠️ 05 v1.0.54 R5-39 in the preview: the wallet not received is its own line, never in the difference */}
+          {mode === 'count' && diff !== null && diff.not_received_minor > 0 && (
+            <div className="dk-kv" data-preview-not-received>
+              {t('desk.s5.wallet_not_received')}
+              <Money m={-diff.not_received_minor} />
+            </div>
+          )}
           <p>{dt('shiftok.p')}</p>
           <div className="tk-dlg__acts">
             <button

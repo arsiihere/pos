@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { navigate } from '../../../../app/router';
 import { t } from '../../../../i18n';
+import { tokenLabel } from '../../../../i18n/token-label';
 import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
@@ -349,7 +350,7 @@ function ReadyTile({ q, selected, owed, late, whole, onOpen, onHandOver, onPay }
         </button>
       )}
       {!q.part && onHandOver !== undefined && !whole.ok && whole.reason === 'due' && (
-        <AskManager order_id={whole.order_id} due_minor={whole.due_minor} ident={q.order_ids.length > 1 ? `#${q.token ?? '—'}` : undefined} variant="tile" />
+        <AskManager order_id={whole.order_id} due_minor={whole.due_minor} ident={q.order_ids.length > 1 ? (q.token === null ? '—' : tokenLabel(q.token)) : undefined} variant="tile" />
       )}
     </div>
   );

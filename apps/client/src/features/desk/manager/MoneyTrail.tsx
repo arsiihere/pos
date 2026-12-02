@@ -5,6 +5,7 @@ import { clockText } from '../format';
 import { DESK_STRINGS } from '../strings.gen';
 import { en, fill } from '../../../i18n/en';
 import { t, type MessageKey } from '../../../i18n';
+import { billLabel } from '../../../i18n/token-label';
 import type { MoneyFlagRow } from '../data/types';
 import type { TrailKind, TrailRow } from '../data/manager-types';
 import { Back, LoadFailed, MgrRoot } from './parts';
@@ -146,7 +147,7 @@ export function MoneyTrail(p: ReportProps) {
                       ))}
                     </td>
                     {/* ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names who got it ("To Arsalan"), never "—" */}
-                    <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (r.bill ?? '—')}</td>
+                    <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (billLabel(r.bill) ?? '—')}</td>
                     <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
                     <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
                     <td>

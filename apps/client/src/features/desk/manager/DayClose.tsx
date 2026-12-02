@@ -10,7 +10,7 @@ import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import { checkRows, type CheckRow } from './day-check';
 import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
-import { plateOf } from '../Rail';
+import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
@@ -166,7 +166,7 @@ export function DayClose(p: DayCloseProps) {
         p.exits.requests && (
           <div className="dk-sub">
             <div>
-              {check.voids.rows.map((v) => `${plateOf(v.identifier)} · ${v.item}`).join(', ')}
+              {check.voids.rows.map((v) => `${idName(v.identifier)} · ${v.item}`).join(', ')}
               <button type="button" className="tk-btn dk-u3-fix" onClick={() => p.onNavigate('/requests')}>
                 {dt('close.fix.open')}
               </button>
@@ -229,7 +229,7 @@ export function DayClose(p: DayCloseProps) {
           <div className="dk-sub__inline">
             {check.unbilled.map((o) => (
               <span key={o.order_ids.join(',')} className="dk-x-contents">
-                <b dir="ltr">{plateOf(o.identifier)}</b>
+                <b dir="ltr">{idName(o.identifier)}</b>
                 <Money m={o.due_minor} />
                 <span className="muted dk-u3-me18">
                   <Num>{durationText(o.open_minutes)}</Num>

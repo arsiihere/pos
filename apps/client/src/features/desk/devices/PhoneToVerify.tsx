@@ -9,7 +9,7 @@ import { PhoneTop } from './PhoneApprovals';
 import { NotReceivedDialog } from '../manager/parts';
 import type { NotReceivedReason } from '../../billing/contracts';
 import './styles';
-import { plateOf } from '../Rail';
+import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-25, DU-27 (lane U4; frame PhoneToVerify, gen/frames_more.py `phone_verify`; CHANGES D-22): the manager
 // ticks wallet payments on the phone — the ones waiting (05 v1.0.41 DB-4 `GET /queries/to-verify?state=unverified`,
@@ -113,7 +113,7 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
             </div>
             <div className="row">
               <b dir="ltr" className="dk-u4-bill">
-                {plateOf(r.identifier)}
+                {idName(r.identifier)}
               </b>
               <span className="ph-amt dk-u4-amt30" dir="ltr">
                 {money(r.amount_minor)}

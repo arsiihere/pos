@@ -290,6 +290,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           order={o}
           n={numberOf.get(o.order_id) ?? 0}
           utcOffsetMs={offset}
+          nowMs={shell.clock.nowMs()}
           selected={selected}
           onSelect={select}
           controls={controls(o)}

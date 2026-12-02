@@ -374,7 +374,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     open_advances_minor: 0,
     handovers: [],
     counted_minor: null,
-    expected_minor: null,
+    // ⚠️ 05 v1.0.55 QA5-22: the drawer's expected cash now (the drop dialog shows it and caps its quick amounts)
+    expected_minor: scenario === 'drawer_20550' ? 2_055_000 : scenario === 'drop_prompt' ? 10_450_000 : null,
     variance_minor: null,
     drawer_name: deviceName,
     drawer_held_by: scenario === 'drawer_other' ? { staff_name: 'Ali' } : null,

@@ -6,8 +6,8 @@ import { apiSession, closeAll, screen, t1Run, t1RunsHere, tr, type Lang } from '
 // steps on the real hub, two paired counters (the kiosk with the Owner = Counter 1, "Counter 2 e2e" with the Manager):
 // Counter 2 already has the bill open (no reload), Counter 1 starts paying (Cash / Card / split) → Counter 2 frozen
 // within 2 s; Counter 2 can't start a payment (its key does nothing; the hub refuses another device with 409
-// BILL_HELD_ELSEWHERE); "I'll take it" → Counter 1 frozen live and it STAYS frozen (never back on a ready-to-pay
-// screen, even after Counter 2 cancels); the 60 s expiry leaves neither counter on a pay screen.
+// BILL_HELD_ELSEWHERE); "I'll take it" → Counter 1 frozen live (⚠️ 05 v1.0.55 QA5-5: until the taker's hold ends —
+// then un-frozen, never back on a ready-to-pay screen); the 60 s expiry leaves neither counter on a pay screen.
 
 async function payLater(page: Page, lang: Lang, item: string): Promise<{ order_id: string; token: string }> {
   await takeawayTab(page);
@@ -40,7 +40,7 @@ type How = 'cash' | 'card' | 'split';
 const KEY: Record<How, string> = { cash: '/', card: '*', split: 's' };
 
 for (const how of ['cash', 'card', 'split'] as const) {
-  test(`[05 v1.0.52 QA4-1 R4-1] the hold is live on the other counter (${how}): C2 open → C1 starts → C2 frozen ≤ 2 s; C2 can't start; take-over → C1 frozen live and stays frozen`, async ({ browser, request }, info: TestInfo) => {
+  test(`[05 v1.0.52 QA4-1 R4-1] the hold is live on the other counter (${how}): C2 open → C1 starts → C2 frozen ≤ 2 s; C2 can't start; take-over → C1 frozen live until the hold ends`, async ({ browser, request }, info: TestInfo) => {
     t1RunsHere(info);
     test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
     const lang: Lang = 'en';
@@ -91,22 +91,20 @@ for (const how of ['cash', 'card', 'split'] as const) {
       const took = c2.page.waitForResponse((r) => r.url().endsWith('/commands/take-over-bill') && r.status() === 200);
       await c2.page.locator('[data-take-confirm]').click();
       await took;
+      await c2.page.waitForTimeout(700); // DU-14: the bill re-opens on the taker; keys wait 600 ms
       const taken = c1.page.locator('[data-hold="taken"]');
       await expect(taken).toBeVisible({ timeout: 2_000 });
       await expect(taken).toContainText("Don't take money for this bill.");
       await expect(payScreen(c1.page)).toHaveCount(0);
 
-      // Counter 2 starts and cancels: Counter 1 stays frozen — never falls back to a ready-to-pay screen
+      // ⚠️ 05 v1.0.55 QA5-5 (R5-5; replaces "stays frozen"): the take-over state ends with the hold — Counter 2 starts
+      // and cancels → Counter 1 is un-frozen within 2 s and is never put back on a ready-to-pay screen it had
       await c2.page.keyboard.press('/');
       await expect(c2.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
       const stopped = c2.page.waitForResponse((r) => r.url().endsWith('/commands/stop-paying'));
       await c2.page.keyboard.press('Escape');
       await stopped;
-      await c1.page.waitForTimeout(2_500);
-      await expect(taken).toBeVisible();
-      await expect(payScreen(c1.page)).toHaveCount(0);
-      await c1.page.keyboard.press('/');
-      await c1.page.waitForTimeout(300);
+      await expect(taken).toHaveCount(0, { timeout: 2_000 });
       await expect(payScreen(c1.page)).toHaveCount(0);
     } finally {
       await api.close();

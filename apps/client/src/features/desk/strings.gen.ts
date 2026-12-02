@@ -1,5 +1,7 @@
 // GENERATED from docs/design/handoff/05-desk/gen/strings.py (origin/lane-05-desk/design @ 682b8b74; strings-table.md):
 // ⚠️ 05 v1.0.52 QA4-12 (R4-12, S1): the card-machine keys removed and two reworded by hand (no "machine").
+// ⚠️ 05 v1.0.55 QA5-29 (R5-29): "میز 2" keeps its space in a flex row — the Urdu word and its number joined by a no-break
+// space (bill.table, bill.token, bill.car), by hand.
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -71,9 +73,9 @@ export const DESK_STRINGS = {
   "desk.failed": ["Bills didn’t load", "بل لوڈ نہیں ہوئے"],
   "desk.retry": ["Try again", "دوبارہ کوشش کریں"],
   "desk.as_of": ["as of {t}", "{t} تک"],
-  "bill.table": ["Table {n}", "میز {n}"],
-  "bill.token": ["Token {n}", "ٹوکن {n}"],
-  "bill.car": ["Car {n}", "گاڑی {n}"],
+  "bill.table": ["Table {n}", "میز\u00a0{n}"],
+  "bill.token": ["Token {n}", "ٹوکن\u00a0{n}"],
+  "bill.car": ["Car {n}", "گاڑی\u00a0{n}"],
   "bill.waiter": ["by {n}", "{n} نے لیا"],
   "bill.asked_at": ["Bill asked {t}", "بل {t} پر مانگا"],
   "bill.guests": ["{n} guests", "{n} مہمان"],

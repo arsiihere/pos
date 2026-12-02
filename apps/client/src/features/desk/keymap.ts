@@ -39,7 +39,12 @@ export type DeskKeyAction =
   | { kind: 'split' }
   | { kind: 'round_off' }
   | { kind: 'print_again' }
-  | { kind: 'scan'; code: string };
+  | { kind: 'scan'; code: string }
+  /** ⚠️ 05 v1.0.55 QA5-34 (R5-34): Esc on a pay screen (cash, card, wallet) leaves it — back to the bill */
+  | { kind: 'pay_back' }
+  /** ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits in the card code / the wallet reference — refused */
+  | { kind: 'code_junk' }
+  | { kind: 'ref_junk' };
 
 export const KEY_LOCK_MS = 600;
 /** a scanner types a key every few ms; a person far slower */
@@ -82,19 +87,23 @@ function mapKey(key: string, c: DeskKeyContext, now: number): DeskKeyAction[] {
       if (key === '/') return [];
       if (key === '*') return [{ kind: 'method', method: 'card' }];
       if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
-      if (key === 'Escape') return [{ kind: 'search_clear' }];
+      if (key === 'Escape') return [{ kind: 'pay_back' }];
       return [];
     }
     case 'card': {
+      if (key === 'Escape') return [{ kind: 'pay_back' }];
       if (isAlnum(key)) return [{ kind: 'code_char', ch: up }];
       if (key === 'Backspace') return [{ kind: 'code_back' }];
       if (key === 'Enter') return [{ kind: 'paid' }];
       if (key === '/') return [{ kind: 'method', method: 'cash' }];
       if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
+      if (key.length === 1 && key !== '*') return [{ kind: 'code_junk' }];
       return [];
     }
     case 'qr': {
-      if (key.length === 1 && key !== '/' && key !== '*') return [{ kind: 'ref_char', ch: key }];
+      if (key === 'Escape') return [{ kind: 'pay_back' }];
+      if (isAlnum(key)) return [{ kind: 'ref_char', ch: key }];
+      if (key.length === 1 && key !== '/' && key !== '*') return [{ kind: 'ref_junk' }];
       if (key === 'Backspace') return [{ kind: 'ref_back' }];
       if (key === 'Enter') return [{ kind: 'paid' }];
       if (key === '/') return [{ kind: 'method', method: 'cash' }];

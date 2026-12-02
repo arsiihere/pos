@@ -210,8 +210,10 @@ function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, inDire
 // R-2: display.table_code = the config `name` of the oldest order's primary table (0 statements: the in-memory branch
 // config); ⚠️ 03a v1.2.13 R-2a: no currentTableOf entry → the closed seating's own primary table (seatingTableOf); null
 // when stubbed, with no seating at all, when the table is not in the config, or not dine_in.
-function tableCodeOf(state: EngineState, seats: SlipSeats, oldest: string): string | null {
-  if (state.orders[oldest]?.order_type !== 'dine_in') return null;
+function tableCodeOf(state: EngineState, seats: SlipSeats, oldest: string, idents?: ReadonlyMap<string, string>): string | null {
+  // ⚠️ 05 v1.0.55 QA5-42 (R5-42): every "Running late" names its bill — a takeaway its token ("#7", shown "Token 7"),
+  // a parking order its car number (read with the slip's facts, 0 extra statements)
+  if (state.orders[oldest]?.order_type !== 'dine_in') return idents?.get(oldest) ?? null;
   // ⚠️ 03a v1.2.13 R-2a: the current primary table, else the table the closed seating was raised for
   // ⚠️ 05 v1.0.50 QD-12 (F24 "Running late" with no table): else the table the order was placed at (the engine's own
   // order, 0 statements)
@@ -279,7 +281,7 @@ export const firesAlertsTick: TickDef = {
     }
     // §3.8 details: one read of the ItemAdded facts of every slip order of this pass (none when no slip is raisable).
     // ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): the same read names the billed orders (0 extra statements)
-    const { facts, billed } = raisable.length > 0 && slipKind !== undefined ? readSlipFacts(tx.db, state, raisable.flatMap((r) => r.slip.order_ids)) : { facts: new Map<string, never>(), billed: new Set<string>() };
+    const { facts, billed, idents } = raisable.length > 0 && slipKind !== undefined ? readSlipFacts(tx.db, state, raisable.flatMap((r) => r.slip.order_ids)) : { facts: new Map<string, never>(), billed: new Set<string>(), idents: new Map<string, string>() };
     for (const { slip, receiver, values } of raisable) {
       if (slipKind === undefined) break;
       // ⚠️ 05 v1.0.50 QD-12 (F24): a dine-in / parking table already paid (every order of the slip billed) is not
@@ -303,7 +305,7 @@ export const firesAlertsTick: TickDef = {
         subject: { stream_type: 'order', stream_id: slip.order_ids[0] as string }, // §3.8: the oldest order of the group
         target: { kind: 'person', staff_id: receiver },
         values,
-        display: { kind_label_key: slipKind.labels.lock, table_code: tableCodeOf(state, seats, slip.order_ids[0] as string) },
+        display: { kind_label_key: slipKind.labels.lock, table_code: tableCodeOf(state, seats, slip.order_ids[0] as string, idents) },
         details,
         dedupe_key: `slip:${slip.table_key}`,
         request: { receiver_staff_id: receiver },
