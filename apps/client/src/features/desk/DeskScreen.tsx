@@ -26,6 +26,7 @@ import { CHARGE_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
 import type { DeskTodayRow } from './data/types';
+import type { DisplaySumRow } from '../staff/orders/customer-display/channel';
 import './styles';
 import './flows/styles';
 import './devices/styles';
@@ -129,6 +130,15 @@ export function displayLines(lines: DeskBill['lines']): Array<{ name: string; qt
     else out.set(key, { name: l.name, qty: x.qty + l.units, line_minor: x.line_minor + l.base_minor });
   }
   return [...out.values()];
+}
+
+/** ⚠️ 05 v1.0.58 QA6-27 (R6-27): the customer display's lines above the total — the hub summary's discount, service
+ *  charge, tax (per rate) and rounding rows, as they are (never recomputed); items and zero rows left out */
+export function displayRows(sum: { rows: ReadonlyArray<{ kind: string; minor: number; rate_bp?: number }> } | null): DisplaySumRow[] {
+  if (sum === null) return [];
+  return sum.rows
+    .filter((r): r is { kind: DisplaySumRow['kind']; minor: number; rate_bp?: number } => (r.kind === 'discount' || r.kind === 'service' || r.kind === 'tax' || r.kind === 'rounding') && r.minor !== 0)
+    .map((r) => (r.kind === 'tax' && r.rate_bp !== undefined ? { kind: 'tax', minor: r.minor, rate_bp: r.rate_bp } : { kind: r.kind, minor: r.minor }));
 }
 
 /** ⚠️ 05 v1.0.50 S2 (2): a hold with no heartbeat for 60 s is gone (the hub reads it so; the desk unfreezes with it) */
@@ -663,6 +673,9 @@ export function DeskScreen(p: DeskScreenProps) {
           bill_ref: refNow(bill),
           lines: displayLines(bill.lines),
           total_minor: amt,
+          // ⚠️ 05 v1.0.58 QA6-27 (R6-27): the hub's summary rows at this method and a token's ready time
+          rows: displayRows(mm === null ? null : summaryOf(bill, modes, mm.mode_id)),
+          ready_by_ms: bill.ready_at_ms ?? null,
         });
     }
   };

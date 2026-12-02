@@ -1,3 +1,4 @@
+import type { DisplaySumRow } from '../../staff/orders/customer-display/channel';
 import type { HubResult } from '../../../api/hub-admin';
 import type {
   AddPaymentResult,
@@ -141,5 +142,5 @@ export interface DeskData {
   showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
   /** ⚠️ 05 v1.0.48 QB-8 (R2-16): a cash / card payment shows the bill and its amount at that method on the customer
    *  display (null clears it); absent = no display */
-  showPayAmount?(p: { bill_ref: BillRef; lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number } | null): void;
+  showPayAmount?(p: { bill_ref: BillRef; lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number; rows?: DisplaySumRow[]; ready_by_ms?: number | null } | null): void;
 }

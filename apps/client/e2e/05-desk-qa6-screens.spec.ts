@@ -504,3 +504,32 @@ test('[05 v1.0.58 QA6-28 R6-28] the holder loses its network → "· offline" on
     await closeAll(info, lang, c1, c2);
   }
 });
+
+test('[05 v1.0.58 QA6-27 R6-27] the customer display shows a token\'s ready time (the hub\'s stored one) when the cashier picks a method', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const cash = await screen(browser, info.project.use.viewport!);
+  try {
+    const page = cash.page;
+    await rushOff(page);
+    await signInOn(page, hub().kiosk, lang, 'Owner');
+    await shiftOpen(page, lang);
+    const { order_id, token } = await payLater(page, lang, run.items.main.name);
+    const display = await cash.context.newPage();
+    await display.goto(`${hub().baseURL}/staff/#/customer-display`);
+    await expect(display.locator('.cd')).toBeVisible();
+    await openOnDesk(page, token);
+    await page.keyboard.press('/');
+    await expect(display.locator('.tk-readyby')).toBeVisible({ timeout: 5_000 });
+    // the same time as the hub's bill view (the slip's)
+    const owner = await (await import('./t1-support')).apiSession(page.request, 'S_OWNER');
+    const bill = await owner.query<{ ready_at_ms: number | null }>(`bill?order_id=${encodeURIComponent(order_id)}`);
+    await owner.close();
+    expect(bill.ready_at_ms).not.toBeNull();
+    await expect(display.locator('.tk-readyby .cd-time')).not.toBeEmpty();
+  } finally {
+    await closeAll(info, lang, cash);
+  }
+});

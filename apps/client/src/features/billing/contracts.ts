@@ -227,6 +227,8 @@ export interface BillView {
   /** ⚠️ 05 v1.0.54 QA5-3 (R5-3): THE hub bill summary (as the bill stands) and per mode (the rest paid by it) */
   summary?: BillSummary;
   summary_by_mode?: Record<string, BillSummary>;
+  /** ⚠️ 05 v1.0.58 QA6-27 (R6-27): a token's stored ready / pickup time (null: dine-in, parking, none) */
+  ready_at_ms?: number | null;
   service_charge: { rate_bp: number; removed: boolean };
   discount: BillDiscount | null;
   totals_default: Totals;

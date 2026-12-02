@@ -6,6 +6,7 @@
 // documentJobsStatus (2). Config and directory in memory. A projected
 // bill skips the reads that need a bill row. Never a buyer tax ID; a payment's `reference` only to `take-payment`
 // holders whose scope covers the bill (H2-20).
+import { tokenReadyOf } from '../../print/render/ready-at.js';
 import { returnCarry } from '../return-carry.js';
 import {
   computeBill,
@@ -170,6 +171,12 @@ export interface BillView {
    */
   summary: BillSummary;
   summary_by_mode: Record<string, BillSummary>;
+  /**
+   * ⚠️ 05 v1.0.58 QA6-27 (R6-27; additive, R29): a token's ready / pickup time — the one stored value of its live
+   * orders (05 v1.0.56 L1, 03c RT-2 `tokenReadyOf`), the same as its slip, receipt and kitchen ticket; null on a dine-in
+   * or parking bill and when no order has one. 0 statements (the orders' row).
+   */
+  ready_at_ms: number | null;
 }
 
 /** ⚠️ 05 v1.0.41 DB-12: one return of a closed bill (`refunded` once RecordReturnRefund wrote its payments). */
@@ -230,6 +237,8 @@ export interface BillOrder {
   business_date: string;
   /** ⚠️ 02b v1.0.38 S6b: a held round (its lines wait for Send or Paid) */
   held: number;
+  /** ⚠️ 05 v1.0.56 L1: the order's stored ready time (read by the same statement) */
+  ready_at_ms?: number | null;
 }
 
 // The bill's orders, cancelled ones never (#2): its own `bill_orders` (the reopen set, a closed bill's orders), and —
@@ -903,6 +912,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,
     as_of_seq: head.as_of_seq,
+    ready_at_ms: head.order_type === 'takeaway' ? tokenReadyOf(orders.map((o) => ({ cancelled_at: null, ready_at_ms: o.ready_at_ms ?? null }))) : null,
     ...summariesOf(billing, viewSplits, returns),
   };
 }
