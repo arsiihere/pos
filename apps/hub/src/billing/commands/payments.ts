@@ -343,6 +343,9 @@ interface PaymentOfRow {
   shift_id: string;
   added_at: number;
   removed_at: number | null;
+  /** ⚠️ 05 v1.0.58 QA6-12: the shift's business date and the bill's identifier facts (BILL_IDENTIFIER_JSON) */
+  shift_day: string | null;
+  ident_json: string | null;
   bill_state: 'open' | 'partly_paid' | 'closed';
   absorbed_into: string | null;
   reopen_count: number;
@@ -376,7 +379,8 @@ SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direct
                AND ((b.seating_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = b.seating_id))
                  OR (b.table_key IS NOT NULL AND o.bill_key = b.table_key))
                AND NOT EXISTS (SELECT 1 FROM bill_orders bo WHERE bo.order_id = o.order_id AND bo.bill_id IS NOT b.bill_id)))) AS placed_by_json,
-       ${BILL_HOLD_JSON('b.bill_id')} AS hold_json
+       ${BILL_HOLD_JSON('b.bill_id')} AS hold_json,
+       sh.business_date AS shift_day, ${BILL_IDENTIFIER_JSON('b.bill_id')} AS ident_json
 FROM bill_payments p
 JOIN bills b ON b.bill_id = p.bill_id
 LEFT JOIN bill_splits s ON s.bill_id = p.bill_id AND s.split_no = p.split_no
@@ -491,7 +495,10 @@ export const RemovePayment = defineCommand({
     if (open !== null) throw new DomainError('REMOVE_PAYMENT_PENDING', { alert_id: open });
     const values: RemovePaymentValues = { ...base, reason_code: p.reason_code, has_note: p.note !== undefined };
     const table_code = tableCodeOf(row);
-    const details: BillRequestDetails = { amount: row.amount_minor, reason: p.reason_code, ...(table_code === null ? {} : { identifier: table_code }) };
+    // ⚠️ 05 v1.0.58 QA6-12 (R6-12): the card names its bill on every kind — a token or a car too ("#7", "T4 + T5",
+    // "PARKING …"; the phone reads "Token 7"), never only a seating's table (a token's removal card named no bill)
+    const identifier = billIdentifierOf(row.ident_json, tableNamesOf(config), row.shift_day) || table_code;
+    const details: BillRequestDetails = { amount: row.amount_minor, reason: p.reason_code, ...(identifier === null || identifier === '' ? {} : { identifier }) };
     const display: AlertDisplay = { kind_label_key: 'alert.remove_payment.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'remove_payment',

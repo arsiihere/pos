@@ -1,3 +1,4 @@
+import { itemQty } from './labels';
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
 import type { AlertCard, AlertLock, RequestOutcome } from '@pos/events';
@@ -285,7 +286,15 @@ export function isRequest(row: { family: AlertFamily; answers?: readonly string[
 
 /** The table chip "T12" (or the table name, 01d v1.2.1 P-1) from the lock-safe display (empty for test alerts and warnings). */
 export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }): string | null {
-  return tableLabel((row.card ?? row.lock).table_code);
+  // ⚠️ 05 v1.0.58 QA6-29 (R6-29): a parking order's card names its car — the lock-safe code is only "PARKING"; the card's
+  // identifier ("PARKING LEA 4471 SEDAN") gives the plate ("LEA 4471"). A lock view keeps "PARKING".
+  const code = (row.card ?? row.lock).table_code;
+  const id = row.card?.details?.identifier;
+  if (code === 'PARKING' && typeof id === 'string') {
+    const plate = /^PARKING\s+(.+?)(?:\s+[A-Z]+)?$/.exec(id.trim())?.[1];
+    if (plate !== undefined && plate !== '') return plate;
+  }
+  return tableLabel(code);
 }
 
 function requesterOf(row: { kind?: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
@@ -337,7 +346,7 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   const parts: ReactNode[] = [];
   // 03b v1.0.10 §3.5 step 5 (STAB-2): a ready card lists what is ready, "Seekh kebab ×2 · Naan ×4"
   if (card?.kind_label_key === 'alert.ready_to_serve.card' && d.lines !== undefined && d.lines.length > 0) {
-    parts.push(<bdi key="l">{d.lines.map((l) => `${l.name} ×${l.quantity}`).join(' · ')}</bdi>);
+    parts.push(<bdi key="l">{d.lines.map((l) => itemQty(l.name, l.quantity)).join(' · ')}</bdi>);
   }
   if (d.item !== undefined) {
     parts.push(

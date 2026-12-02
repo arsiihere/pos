@@ -125,7 +125,7 @@ describe('[05 v1.0.56 L3, R5-45] the approver\'s card reads the cashier\'s reaso
     for (const who of [manager, c2]) {
       const r = await get(who, `/queries/request-note?alert_id=${alert_id}`);
       expect(r.status, JSON.stringify(r.error)).toBe(200);
-      expect(r.data).toEqual({ alert_id, kind: 'remove_payment', reason_code: 'other', note: 'customer paid by card instead' });
+      expect(r.data).toMatchObject({ alert_id, kind: 'remove_payment', reason_code: 'other', note: 'customer paid by card instead' }); // + QA6-12 `payment`
     }
   });
 
@@ -133,7 +133,7 @@ describe('[05 v1.0.56 L3, R5-45] the approver\'s card reads the cashier\'s reaso
     await start();
     const { alert_id } = await askOthers({ reason_code: 'wrong_mode' });
     const r = await get(manager, `/queries/request-note?alert_id=${alert_id}`);
-    expect(r.data).toEqual({ alert_id, kind: 'remove_payment', reason_code: 'wrong_mode', note: null });
+    expect(r.data).toMatchObject({ alert_id, kind: 'remove_payment', reason_code: 'wrong_mode', note: null }); // + QA6-12 `payment`
   });
 
   it('[L3] a person who can neither answer nor asked → 403 PERMISSION_DENIED; an unknown alert → 404 ALERT_NOT_FOUND', async () => {
@@ -153,5 +153,34 @@ describe('[05 v1.0.56 L3, R5-45] the approver\'s card reads the cashier\'s reaso
     ok(await answer(hub, manager, alert_id, 'approve'));
     expect(db().prepare('SELECT removed_at IS NOT NULL FROM bill_payments WHERE payment_id = ?').pluck().get(payment_id)).toBe(1);
     expect((await get(c2, `/queries/request-note?alert_id=${alert_id}`)).data).toMatchObject({ note: 'double tap' });
+  });
+});
+
+describe('[05 v1.0.58 QA6-12, R6-12] a removal card names the bill, the method and who took it', () => {
+  it('[QA6-12] the request-note of a removal adds { payment: method, payer, amount, time }; the card names the bill (table here)', async () => {
+    await start();
+    const { alert_id, payment_id } = await askOthers({ reason_code: 'other', note: 'customer paid twice' });
+    const r = await get(manager, `/queries/request-note?alert_id=${alert_id}`);
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const added = db().prepare('SELECT added_at FROM bill_payments WHERE payment_id = ?').pluck().get(payment_id) as number;
+    expect(r.data).toEqual({
+      alert_id,
+      kind: 'remove_payment',
+      reason_code: 'other',
+      note: 'customer paid twice',
+      payment: { mode_id: 'cash', mode_name: expect.any(String) as string, mode_kind: 'cash', wallet: null, amount_minor: 100_000, taken_by_name: expect.any(String) as string, taken_at: added },
+    });
+    const payer = (r.data as { payment: { taken_by_name: string } }).payment.taken_by_name;
+    expect(payer).toBe(db().prepare('SELECT display_name FROM staff WHERE staff_id = ?').pluck().get(STAFF.manager) ?? payer);
+    const details = JSON.parse(db().prepare('SELECT details_json FROM alerts WHERE alert_id = ?').pluck().get(alert_id) as string) as { identifier?: string };
+    expect(details.identifier).toBeTruthy();
+  });
+
+  it('[QA6-12] another kind carries no `payment`', async () => {
+    await start();
+    const { alert_id } = await askOthers({ reason_code: 'wrong_mode' });
+    db().prepare(`UPDATE alerts SET kind = 'discount' WHERE alert_id = ?`).run(alert_id);
+    const r = await get(manager, `/queries/request-note?alert_id=${alert_id}`);
+    expect(r.data).not.toHaveProperty('payment');
   });
 });

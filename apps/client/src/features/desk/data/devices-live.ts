@@ -1,11 +1,12 @@
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { DESK_STRINGS } from '../strings.gen';
 import { dt, type DeskKey } from '../i18n';
-import { alertText, reasonText } from '../../alerts/labels';
+import { alertText, itemQty, reasonText } from '../../alerts/labels';
 import { t, type MessageKey } from '../../../i18n';
 import { en } from '../../../i18n/en';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import type { PhoneRequest, PhoneVerifyApi } from './devices-types';
+import { methodName } from '../PayCol';
 
 // 05 v1.0.43 DU-25 (PHASE 2): the approver's phone over the hub. A request is the 01d request row (`GET
 // /queries/requests-to-answer`, live through the shell's alert store) as the phone card; To verify is desk-build's
@@ -28,6 +29,9 @@ function chipOf(kind: string): { chip?: string } {
   return Object.hasOwn(en, key) ? { chip: t(key as MessageKey) } : {};
 }
 
+/** ⚠️ 05 v1.0.58 QA6 NIT: the item and its count, as the alert labels word it (`itemQty`) */
+const itemText = (item: string | undefined, quantity: number | undefined): string | null => (item === undefined ? null : itemQty(item, quantity));
+
 export function phoneRequestOf(v: RequestView): PhoneRequest {
   const d = v.card?.details ?? {};
   const accept = (v.answers ?? []).includes('accept');
@@ -38,7 +42,7 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
     title: alertText(v),
     ...chipOf(v.kind),
     bill: d.identifier !== undefined || v.card?.table_code != null ? { label: d.identifier ?? v.card?.table_code ?? '' } : null,
-    item: d.item === undefined ? null : d.quantity === undefined ? d.item : `${d.item} ×${d.quantity}`, // ⚠️ 05 v1.0.47 QA-14 (F44)
+    item: itemText(d.item, d.quantity), // ⚠️ 05 v1.0.47 QA-14 (F44)
     amount_minor: d.amount ?? null,
     total_minor: d.total ?? null, // 05 v1.0.41 DB-7 (01d v1.3.13 DN-4) `details.total`
     // ⚠️ 05 v1.0.46 DU-44 (lead ruling): the total after the discount = before − the discount, on the client
@@ -75,7 +79,10 @@ export async function withRequestNotes(transport: BillingTransport, requests: re
       const v = await api.requestNote(r.alert_id);
       if (!v.ok) return r;
       const reason = v.data.reason_code === null ? r.reason : (reasonText(v.data.reason_code, { kind_label_key: `alert.${r.kind}.card` }) ?? r.reason);
-      return { ...r, reason, note: v.data.note };
+      // ⚠️ 05 v1.0.58 QA6-12 (R6-12): a removal names the payment — its real method and who took it
+      const pay = v.data.payment;
+      const payment_of = pay === undefined ? null : { method: methodName({ mode_id: pay.mode_id, name: pay.mode_name, kind: pay.mode_kind, wallet: pay.wallet }), name: pay.taken_by_name, at: pay.taken_at };
+      return { ...r, reason, note: v.data.note, ...(payment_of === null ? {} : { payment_of, amount_minor: r.amount_minor ?? pay!.amount_minor }) };
     }),
   );
 }

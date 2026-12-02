@@ -289,7 +289,7 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     m.click(go);
     await flush();
     expect(other(calls)[0]).toEqual({ name: 'splitSeating', payload: { from_table_id: 'TB4', seating_id: 'S1', to_table_id: 'TB5', order_ids: ['O2'] } });
-    expect(shell.toasts.current()?.text).toBe('1 orders moved to F5');
+    expect(shell.toasts.current()?.text).toBe('1 order moved to F5');
 
     more('Split the party');
     m.click(pick('F5'));

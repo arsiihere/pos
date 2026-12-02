@@ -437,8 +437,8 @@ describe('[05 §8; §6.12, §3.3] close', () => {
     expect(v.button('Close bill').getAttribute('aria-disabled')).toBe('true');
     expect(all(v, '.b5-why li').map((l) => l.textContent)).toEqual([
       'Can’t close yet',
-      '1 items waiting for void approval: Raita',
-      '1 items need a weight: Fish',
+      '1 item waiting for void approval: Raita', // ⚠️ 05 v1.0.58 QA6 NIT: singular
+      '1 item needs a weight: Fish',
       'Tax is not set for the service charge — ask the owner',
       'A discount is waiting for approval',
       'Buyer details needed above Rs 50,000.00',
@@ -573,7 +573,7 @@ describe('[05 §8] several splits, offline, Urdu', () => {
     const v = await show(s);
     v.click(v.button('Close bill'));
     await flush();
-    expect(text(v, '.b5-close .msg')).toBe("Can't close yet: 1 items waiting for void approval: Naan");
+    expect(text(v, '.b5-close .msg')).toBe("Can't close yet: 1 item waiting for void approval: Naan");
     expect(s.query).toHaveBeenCalledTimes(2);
     v.click(v.button('Close bill'));
     await flush();

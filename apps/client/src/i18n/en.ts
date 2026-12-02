@@ -4935,6 +4935,17 @@ export const en = {
   'alerts.strip.n_title': '{n} requests',
   'alerts.strip.one_title': '1 request',
   'alerts.strip.close': 'Close',
+  // ---- ⚠️ 05 v1.0.58 QA6 screens lane (docs/reviews/05-desk-qa6.md) ----
+  'billing.j.from_start': 'From the start', // QA6 NIT: never 0001-01-01
+  'send.not_yet_sub_no_token': 'It will send when the hub is back.', // QA6 NIT: no token words on dine-in / parking
+  'billing.desk.code_back': 'The code typed before the hub came back is shown — check it, or type the code again.', // QA6-33 (R6-33)
+  'cd.row.discount': 'Discount', // QA6-27 (R6-27): the customer display's bill lines
+  'cd.row.service': 'Service charge',
+  'cd.row.tax': 'Tax',
+  'cd.row.rounding': 'Rounding',
+  'billing.desk.rm.sub': '{method} · {amount} · taken by {name}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12 (R6-12): the remove dialog names the real method and payer
+  'billing.desk.rm.sub_anon': '{method} · {amount}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12: no payer known
+  'billing.desk.rm.payment_of': '{method} · taken by {name} at {time}', // QA6-12: the phone card's payment line
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -4957,7 +4968,21 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 // Fills `{name}` placeholders in a message. ⚠️ 02b-TK L-CLIENT-6b item 1 (QA "AM 7", "Usman پر AM 12:30"): in an Urdu
 // sentence a value with Latin letters and no Urdu ones (a time, a name, money) goes in as a first-strong isolate (FSI … PDI),
 // so the bidi algorithm keeps "7:02 AM" and "Rs 1,300" whole and in place instead of reordering them with the words.
+/** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
+ *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
+ *  (and any text with Arabic script) is left as it is. */
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute' };
+export function singularFor(text: string, ones: readonly string[]): string {
+  if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
+  let out = text;
+  for (const slot of ones)
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+  return out;
+}
+const isOne = (v: unknown): boolean => v === '1' || v === 1;
+
 export function fill(text: string, values: Record<string, string>): string {
+  text = singularFor(text, Object.keys(values).filter((k) => isOne(values[k])));
   const rtl = ARABIC_SCRIPT.test(text);
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const v = values[name];

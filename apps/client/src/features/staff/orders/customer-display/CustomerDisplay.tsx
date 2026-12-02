@@ -187,6 +187,18 @@ export function CustomerDisplay({ utcOffsetMs }: { utcOffsetMs?: number } = {}) 
         {thanks === null && message.kind === 'pay_qr' && <PayQrView qr={message} src={qrSrc} />}
         {message.kind === 'cart' && (
           <>
+            {/* ⚠️ 05 v1.0.58 QA6-27 (R6-27): the bill's service charge, tax, discount and rounding lines (the hub's summary) */}
+            {(message.rows ?? []).length > 0 && (
+              <ul className="cd-sum" data-cd-sum="">
+                {(message.rows ?? []).map((r, i) => (
+                  <li key={i} className="cd-label" data-cd-row={r.kind}>
+                    <Bilingual label={`cd.row.${r.kind}`} />
+                    {r.rate_bp !== undefined && <bdi dir="ltr"> {`${r.rate_bp / 100}%`}</bdi>}{' '}
+                    <Amount minor={r.minor} />
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="cd-label"><Bilingual label="cd.total" /></div>
             <Amount minor={message.total_minor} className="cd-big" />
             {/* ⚠️ 05 v1.0.50 QD-13 (R3-33): "Ready by" only with a time (a dine-in bill from the desk has none) */}

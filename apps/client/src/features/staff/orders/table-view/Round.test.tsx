@@ -142,3 +142,23 @@ describe('[05 v1.0.55 QA5-23 R5-23] no past times on the tablet', () => {
     expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
   });
 });
+
+// ⚠️ 05 v1.0.58 QA6-29 (R6-29; docs/reviews/05-desk-qa6.md): "Food is late" showed on rounds that were Ready or paid
+describe('[05 v1.0.58 QA6-29 R6-29] no ready time on a Ready or paid round', () => {
+  const late = NOW + 17 * 60_000;
+  it('every line ready (done) → no "Food is late"', () => {
+    m = mount();
+    show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'done' })] }, nowMs: late });
+    expect(m.container.querySelector('.eta')).toBeNull();
+  });
+  it('a paid (billed) round → no "Food is late"', () => {
+    m = mount();
+    show({ order: { ...served, billed: true, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'cooking' })] }, nowMs: late });
+    expect(m.container.querySelector('.eta')).toBeNull();
+  });
+  it('one line still cooking → "Food is late" stays', () => {
+    m = mount();
+    show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'done' }), sline('L2', { served_at: null, stage: 'cooking' })] }, nowMs: late });
+    expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
+  });
+});

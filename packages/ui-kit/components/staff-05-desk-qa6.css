@@ -1,0 +1,15 @@
+/* 05 v1.0.58 QA6 NIT ("unstyled input boxes"): a text box with no style of its own on the desk, its dialogs and sheets,
+   the manager screens and the billing screens reads as the desk's input — never the browser's inset default. Zero
+   specificity (:where), so every styled box (.dk-in, .tk-search, .inp, …) keeps its own look. */
+:where(.dk-root, .tk-dlg, .tk-sheet, .bill-screen, .pos-billing) :where(input:not([type=checkbox], [type=radio], [type=hidden], [type=range]), textarea, select):where(:not(.dk-in *, .tk-search *, .fld *, [class])) {
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 0 14px;
+  border: 1.5px solid var(--control-edge, #d9c9b8);
+  border-radius: 12px;
+  background: var(--surface-raised, #fff);
+  color: var(--ink, inherit);
+  font: inherit;
+  font-size: 18px;
+}
+:where(.dk-root, .tk-dlg, .tk-sheet, .bill-screen, .pos-billing) textarea:where(:not([class])) { padding: 12px 14px; }

@@ -439,3 +439,12 @@ describe('[05 v1.0.48 QB-11, R2-30] no doubled identifier on a request card', ()
     expect(alertText(sc('T12', 'T12'))).toBe('Remove service charge · T12');
   });
 });
+
+import { itemQty } from './labels';
+describe('[05 v1.0.58 QA6 NIT] never "×6 ×1"', () => {
+  it('a name with its own ×n takes the count first', () => {
+    expect(itemQty('Seekh Kabab ×6', 1)).toBe('1 × Seekh Kabab ×6');
+    expect(itemQty('Naan', 2)).toBe('Naan ×2');
+    expect(itemQty('Naan', undefined)).toBe('Naan');
+  });
+});

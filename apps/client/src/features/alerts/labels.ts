@@ -329,7 +329,7 @@ export function detailsText(details: AlertDetails | null | undefined, card?: { k
   const parts: string[] = [];
   // 03a §3.8 slip_warning (AD-37 (3)): "≈ N min late", against the engine target
   if (details.minutes_late !== undefined) parts.push(fill(t('alerts.minutes_late'), { n: String(details.minutes_late) }));
-  if (details.item !== undefined) parts.push(details.quantity !== undefined ? `${details.item} ×${details.quantity}` : details.item);
+  if (details.item !== undefined) parts.push(itemQty(details.item, details.quantity)); // QA6 NIT: never "×6 ×1"
   const ofTotal = discountOfTotalText(details); // ⚠️ 01d v1.3.13 DN-4: the discount card's one line
   if (ofTotal !== null) parts.push(ofTotal);
   else if (details.amount !== undefined) parts.push(cardAmountText(details.amount, card));
@@ -538,4 +538,11 @@ export function answerErrorText(
     default:
       return t('answer.error.failed');
   }
+}
+
+/** ⚠️ 05 v1.0.58 QA6 NIT ("Seekh Kabab ×6 ×1"): a name with its own "×n" takes the count first ("1 × Seekh Kabab ×6"),
+ *  never a second "×" after it; any other name as 01d words it ("Naan ×2") */
+export function itemQty(item: string, quantity: number | undefined): string {
+  if (quantity === undefined) return item;
+  return /×\s*\d+\s*$/.test(item) ? `${quantity} × ${item}` : `${item} ×${quantity}`;
 }

@@ -23,6 +23,41 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
   return { asked, manager, eating };
 }
 
+/**
+ * ⚠️ 05 v1.0.58 QA6-20 (R6-20): the rail never reorders under the finger — a row keeps the sort facts (`asked_at`,
+ * `opened_at`) it had when the desk first listed it, as long as it stays in the same group (asked or still eating).
+ * Starting a payment turns a projected row into a bill whose times the hub reads again; that once moved the paid row
+ * above its neighbour while the cashier was on it. `memo` is the desk's (row key → first facts); rows gone from the
+ * list leave it. While the cashier is on a pay screen (`frozen`) no known row moves at all; new rows still come in.
+ */
+export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number; seq?: number }>, keyOf: (r: DeskRow) => string, pinned: string | readonly string[] | null = null, frozen = false): DeskRow[] {
+  // the row the cashier is on, by every id it has had (its pick key, and its bill id once payment started — the hub's row
+  // for a key bill may then carry the bill id only)
+  const pins = pinned === null ? [] : typeof pinned === 'string' ? [pinned] : pinned.filter((x) => x !== '');
+  // a row is known by any of its ids (a projected row gets its bill id when payment starts; its key may change)
+  const idsOf = (r: DeskRow): string[] => [keyOf(r), r.seating_id, r.order_id, r.bill_id].filter((x): x is string => typeof x === 'string' && x !== '');
+  let next = Math.max(0, ...[...memo.values()].map((m) => (m.seq ?? -1) + 1));
+  const seen = new Set<string>();
+  const out = rows.map((r) => {
+    const own = idsOf(r);
+    const isPinned = own.some((k) => pins.includes(k));
+    const ids = isPinned ? [...new Set([...own, ...pins])] : own;
+    ids.forEach((k) => seen.add(k));
+    const hit = ids.find((k) => memo.has(k));
+    const m = hit === undefined ? undefined : memo.get(hit)!;
+    // while the cashier is on a pay screen (`frozen`) no known row moves at all, even into another group
+    const keep = m !== undefined && (isPinned || frozen || (m.asked_at === null) === (r.asked_at === null));
+    const facts = keep ? { asked_at: m.asked_at, opened_at: m.opened_at, seq: m.seq ?? next++ } : { asked_at: r.asked_at, opened_at: r.opened_at, seq: m?.seq ?? next++ };
+    for (const k of ids) memo.set(k, facts);
+    const row = facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
+    return { row, seq: facts.seq };
+  });
+  for (const k of [...memo.keys()]) if (!seen.has(k)) memo.delete(k);
+  // equal times (the same second, a pinned test clock) keep the order the desk first listed them in — never the hub's
+  // list order of the moment (a bill row and a projected row are listed apart)
+  return out.sort((a, b) => a.seq - b.seq).map((x) => x.row);
+}
+
 /** DU-2 "Part paid": the hub's `partly_paid` (a split closed) or any money on the bill (a payment on an unsplit open
  *  bill keeps the state `open`, build-shots A-2) */
 export const partPaid = (r: Pick<DeskRow, 'partly_paid' | 'paid_minor'>) => r.partly_paid || r.paid_minor > 0;
@@ -84,6 +119,30 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
     return { hits: rows.filter((r) => r.phone_last4 === last4), phone: last4 };
   }
   return { hits: byId, phone: null };
+}
+
+/**
+ * ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the BEST match across both tabs, never just the top row of the tab shown —
+ * a bill whose name is exactly what was typed ("7", "token 7", "T7", "LEA 4471") wins wherever it is (the tab shown on a
+ * tie); else the first match of the tab shown; else the other tab's first. null = nothing matches.
+ */
+export function bestMatch<O extends { identifier: string }, P extends { identifier: string }>(q: string, open: readonly O[], paid: readonly P[], tab: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null {
+  const said = q.trim().toLowerCase().replace(/\s+/g, ' ');
+  const m = /^(token|tok|ٹوکن|table|ٹیبل|میز)\s*(\d+)$/.exec(said);
+  const want = (m !== null ? m[2]! : said.replace(/\s+/g, '')).replace(/^#/, '');
+  const exact = (id: string) => {
+    const n = id.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1').toLowerCase().replace(/\s+/g, '').replace(/^#/, '').split(/(?=\d{4}-)/)[0]!;
+    return n === want || n.replace(/^t(?=\d)/, '') === want;
+  };
+  const o = open.find((r) => exact(r.identifier));
+  const p = paid.find((r) => exact(r.identifier));
+  const pick = (first: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null =>
+    first === 'pay' ? (open[0] !== undefined ? { tab: 'pay', row: open[0] } : paid[0] !== undefined ? { tab: 'paid', row: paid[0] } : null) : paid[0] !== undefined ? { tab: 'paid', row: paid[0] } : open[0] !== undefined ? { tab: 'pay', row: open[0] } : null;
+  if (tab === 'pay' && o !== undefined) return { tab: 'pay', row: o };
+  if (tab === 'paid' && p !== undefined) return { tab: 'paid', row: p };
+  if (o !== undefined) return { tab: 'pay', row: o };
+  if (p !== undefined) return { tab: 'paid', row: p };
+  return pick(tab);
 }
 
 /** ⚠️ 05 v1.0.52 QA4-10 (R4-10): what the Paid list sends the hub — "token 7" / "ٹوکن 7" is the number ("7") */
