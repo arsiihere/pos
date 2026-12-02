@@ -585,7 +585,6 @@ test('[05 v1.0.57 golden day 6 · R6-13, R6-14] cash drops: a pending drop count
 });
 
 test('[05 v1.0.57 golden day 8 · R6-2 (02b)] Owais\'s round queued offline on T4 + T5; the desk pays it meanwhile (a mixed bill: Sana Rs 1,000 cash, Ali the rest by card) → on sync the round is refused and STAYS on the tablet: "This bill was paid — round not added", Discard / Start a new bill; never dropped', async ({ request, browser }) => {
-  test.fail(true, 'R6-2: a queued round refused on sync vanishes without a word');
   const t45 = await dineIn(request, 'T4 + T5', ['T4', 'T5'], [['Paye', 1], ['Seekh Kabab ×6', 1], ['Naan', 7], ['Raita', 2], ['Soft drink', 1]], 500, 8);
   const seating_id = (t45.ref as { seating_id: string }).seating_id;
   const tab = await deviceScreen(browser, g.tablet, { width: 1280, height: 800 });
@@ -596,6 +595,7 @@ test('[05 v1.0.57 golden day 8 · R6-2 (02b)] Owais\'s round queued offline on T
       sockets.push(ws);
     });
     await signInScreen(tab.page, owais);
+    if (process.env['GOLDEN_DEBUG'] === '1') tab.page.on('response', async (r) => { if (r.url().includes('/commands/')) console.log('CMD', r.status(), r.url(), (await r.text().catch(() => '')).slice(0, 300)); });
     await tab.page.evaluate((id) => (window.location.hash = `#/order/dine_in/${id}`), seating_id);
     await expect(tab.page.locator('.order').first()).toBeVisible({ timeout: 15_000 });
     await tab.context.setOffline(true);
