@@ -188,7 +188,7 @@ function printCreditNote(db: Database.Database, event: PosEvent, hub: HubConfig 
       ? null
       : { type_label: types.find((t) => t.type === row.buyer_type)?.label ?? row.buyer_type, last4: row.buyer_last4.slice(-4) };
   const doc = buildCreditNoteDoc(
-    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name }, // Q-3: the last 4
+    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name, cause: creditCause(invoice) }, // Q-3: the last 4
     {
       width_cols: printer.paper_width_mm === 58 ? 32 : 48,
       currency_exponent: currencyExponent(invoice.currency_code),
@@ -215,4 +215,10 @@ function foldTx(db: Database.Database, event: PosEvent, job_id: string): WriterT
     append: refuse,
     onCommit: refuse,
   };
+}
+
+/** ⚠️ 05 v1.0.57 P5 (R6-18): a return's credit carries its `return_id`; a reopen's has none (no money moved). */
+export function creditCause(payload: unknown): 'return' | 'reopen' {
+  const id = (payload as { return_id?: unknown } | null)?.return_id;
+  return typeof id === 'string' && id !== '' ? 'return' : 'reopen';
 }

@@ -1233,3 +1233,15 @@ describe('[05 v1.0.48 QB-15, R2-11] the receipt prints the PRA block only when P
     expect(plain.blocks.some((b) => 'qr' in b)).toBe(false);
   });
 });
+
+describe('[05 v1.0.57 P5 R6-18] a reopen is not a give-back', () => {
+  it('the reopen\'s credit note says "Bill reopened"; a return\'s says "Given back in cash"', () => {
+    const credit = { ...sale({ fiscal: snapshot({ adapter_key: 'none', required: false }) }), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000002', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000022' };
+    const reopen = joined(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, cause: 'reopen' }, ctx()));
+    expect(reopen).toContain('Bill reopened');
+    expect(reopen).not.toContain('Given back in cash');
+    const ret = joined(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, cause: 'return' }, ctx()));
+    expect(ret).toContain('Given back in cash');
+    expect(ret).not.toContain('Bill reopened');
+  });
+});

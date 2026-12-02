@@ -466,7 +466,6 @@ test('[05 v1.0.57 golden day 3 · R6-4, R6-5, R6-25, R6-26] done screens and par
 });
 
 test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix Sabzi, Rs 548), reopened and closed again → Rs 3,812 (the credit note subtracted ONCE); the reopen paper says "Bill reopened"; the receipt adds up (cash given, refund, change)', async ({ request }) => {
-  test.fail(true, 'R6-6: after return + reopen Rs 3,264 (the credit note subtracted twice); R6-18: the reopen paper says "Given back in cash", the receipt has no change line');
   const t14 = await dineIn(request, 'T14', ['T14'], [['Chicken Handi', 1], ['Mix Sabzi', 1], ['Garlic Naan', 4], ['Paye', 2]], 500, 8);
   const total = priced(itemsOf(t14.lines), 500, 'cash').total;
   expect(total).toBe(4_360 * RS);

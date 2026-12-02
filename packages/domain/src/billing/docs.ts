@@ -721,6 +721,9 @@ export interface CreditNoteDocInput {
   /** ⚠️ 05 v1.0.41 DB-16, SL-5: a reprint (the `DUPLICATE #n` bar); null = the first print */
   duplicate: DocDuplicate | null;
   cashier_name: string | null;
+  /** ⚠️ 05 v1.0.57 P5 (R6-18): `return` — items given back, cash out of the drawer ("Given back in cash"); `reopen` —
+   *  the bill was reopened, no money moved ("Bill reopened"). Absent = `return`. */
+  cause?: 'return' | 'reopen';
 }
 
 /** ⚠️ 05 v1.0.41 DB-17: the credit note in the receipt's layout — the inverse `CREDIT NOTE` bar, the refs, TOTAL CREDIT 2×2. */
@@ -743,8 +746,9 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...totalBlocks(totals, money),
     ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
-    // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): the money always goes back as cash from the drawer
-    { text: 'Given back in cash' },
+    // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): a return's money goes back as cash from the drawer; ⚠️ 05 v1.0.57 P5 (R6-18): a
+    // reopen is not a give-back — no money moved, the paper says so
+    { text: input.cause === 'reopen' ? 'Bill reopened' : 'Given back in cash' },
     { rule: true },
     ...fiscalBlocks(invoice, input.fiscal, cols, { scan_line: true }),
     ...ownerLines(ctx.template.footer_lines, head.vars),
