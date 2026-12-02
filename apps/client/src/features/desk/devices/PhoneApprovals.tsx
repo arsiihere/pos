@@ -166,6 +166,12 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           </b>
         </div>
       )}
+      {/* ⚠️ 05 v1.0.58 QA6-12 (R6-12): the payment to remove — its method and who took it, when */}
+      {r.payment_of != null && (
+        <div className="dk-kv" data-payment-of="">
+          <b dir="auto">{r.payment_of.name === null ? r.payment_of.method : fill(t('billing.desk.rm.payment_of'), { method: r.payment_of.method, name: r.payment_of.name, time: clock(r.payment_of.at) })}</b>
+        </div>
+      )}
       {/* ⚠️ 05 v1.0.56 L3 (R5-45): the cashier's own note, as typed */}
       {r.note !== null && (
         <div className="dk-kv dk-u4-small" data-note="">

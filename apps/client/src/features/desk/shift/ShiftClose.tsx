@@ -33,6 +33,8 @@ const MAX_COUNT = 99_999;
 
 export interface ShiftCloseProps {
   data: ShiftData;
+  /** ⚠️ 05 v1.0.58 QA6-17: the hub's bill and shift frames (the route subscribes); absent = only the 15 s re-read */
+  subscribeLive?: (onChange: () => void) => () => void;
   online: boolean;
   utcOffsetMs: number;
   /** 05 §3.11 `variance_threshold_minor` (the "needed above" line) */
@@ -84,6 +86,15 @@ export function ShiftClose(p: ShiftCloseProps) {
     else setFailed(true);
   }, [data, p.onNone]);
   useEffect(() => void load(), [load]);
+  // ⚠️ 05 v1.0.58 QA6-17 (R6-17): My shift follows the hub live — a wallet payment verified or marked Not received on the
+  // manager's phone, a payment, a drop, a petty entry: the shift is read again on its frames (and every 15 s, a frame
+  // lost while the socket was down), never only after a reload. The counts typed so far stay.
+  const subscribeLive = p.subscribeLive;
+  useEffect(() => subscribeLive?.(() => void load()), [subscribeLive, load]);
+  useEffect(() => {
+    const id = setInterval(() => void load(), 15_000);
+    return () => clearInterval(id);
+  }, [load]);
   useEffect(() => {
     if (mode !== 'handover' || people !== null) return;
     void data.roster().then((r) => setPeople(r.ok ? r.data : []));

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import { money } from '../format';
 import { dt, DtText, TText } from '../i18n';
 import { methodName } from '../PayCol';
 import { Ico, Money, Rs, Tm } from '../parts';
@@ -149,9 +151,16 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
  * someone else's — always asks WHY: the trail and the approver read the cashier's own reason (and note), never an
  * invented "Wrong amount". "Other" needs a note.
  */
+/** ⚠️ 05 v1.0.58 QA6-12: "Cash · Rs 500 · taken by Ali. A manager has to say yes; …" */
+export function rmSubText(payment: FlowPayment, kinds?: Record<string, string>): string {
+  const method = methodName({ mode_id: payment.mode_id, name: payment.mode_name, kind: kinds?.[payment.mode_id] ?? null });
+  const v = { method, amount: money(payment.amount_minor) };
+  return payment.taken_by_name ? fill(t('billing.desk.rm.sub'), { ...v, name: payment.taken_by_name }) : fill(t('billing.desk.rm.sub_anon'), v);
+}
+
 export const RM_REASONS = ['wrong_amount', 'wrong_mode', 'customer_changed', 'other'] as const;
 export type RmReason = (typeof RM_REASONS)[number];
-export function RemoveReasonDialog({ payment, own, busy, onClose, onPick }: { payment: FlowPayment; own: boolean; busy: boolean; onClose: () => void; onPick: (reason: RmReason, note: string | undefined) => void }) {
+export function RemoveReasonDialog({ payment, own, busy, kinds, onClose, onPick }: { payment: FlowPayment; own: boolean; busy: boolean; kinds?: Record<string, string>; onClose: () => void; onPick: (reason: RmReason, note: string | undefined) => void }) {
   const [other, setOther] = useState(false);
   const [note, setNote] = useState('');
   const pick = (r: RmReason) => {
@@ -162,7 +171,9 @@ export function RemoveReasonDialog({ payment, own, busy, onClose, onPick }: { pa
   return (
     <Dlg
       title={own ? t('billing.desk.rm.remove') : dt('rm.ask')}
-      p={<DtText k="fixref.sub" v={{ n: <Rs m={payment.amount_minor} /> }} />}
+      // ⚠️ 05 v1.0.58 QA6-12 (R6-12): the payment as it is — its real method and who took it ("Cash · Rs 500 · taken by
+      // Ali"), never "a card payment" (the card-code fix's sentence)
+      p={<span data-rm-sub="">{rmSubText(payment, kinds)}</span>}
       onClose={onClose}
       acts={
         <>

@@ -4930,6 +4930,10 @@ export const en = {
   'alerts.strip.n_title': '{n} requests',
   'alerts.strip.one_title': '1 request',
   'alerts.strip.close': 'Close',
+  // ---- ⚠️ 05 v1.0.58 QA6 screens lane (docs/reviews/05-desk-qa6.md) ----
+  'billing.desk.rm.sub': '{method} · {amount} · taken by {name}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12 (R6-12): the remove dialog names the real method and payer
+  'billing.desk.rm.sub_anon': '{method} · {amount}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12: no payer known
+  'billing.desk.rm.payment_of': '{method} · taken by {name} at {time}', // QA6-12: the phone card's payment line
 } as const;
 
 export type MessageKey = keyof typeof en;

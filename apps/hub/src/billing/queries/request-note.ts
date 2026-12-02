@@ -6,12 +6,14 @@
 // (`note_id`, a petty entry's `entry_id`, a removal's `payment_id`) and `has_note`, never the text.
 // Permission: the request's requester, or a person who may answer it now (01d §3.3 `mayAnswer` over the stored
 // request part); anyone else → 403 PERMISSION_DENIED, after the request is found. Not a 05 manager request → 404
-// ALERT_NOT_FOUND. Statements: the request (1), its note (1, only with a note) = 1 / 2 (a cash difference: DB-44's 2 / 3).
+// ALERT_NOT_FOUND. Statements: the request (1), its note (1, only with a note), ⚠️ 05 v1.0.58 QA6-12 a removal's
+// payment (1) = 1 – 3 (a cash difference: DB-44's 2 / 3).
 import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { mayAnswer, type AlertRequestPart } from '../../alerts/targets.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { hubBilling } from '../defaults.js';
 import { varianceReason } from './variance-reason.js';
 
 export const RequestNoteQuery = z.object({ alert_id: z.string().min(1).max(64) }).strict();
@@ -23,6 +25,12 @@ export interface RequestNote {
   reason_code: string | null;
   /** the note's text (bill_texts); null without one */
   note: string | null;
+  /**
+   * ⚠️ 05 v1.0.58 QA6-12 (R6-12; additive, R29): a payment removal's payment — its method (the mode as the owner named
+   * it, with its kind) and who took it, so the approver's card says "Cash · taken by Ali · Rs 500". Only on
+   * `remove_payment`; absent on every other kind.
+   */
+  payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number };
 }
 
 /** the key the kind's note is stored under in `bill_texts`, from the request's values */
@@ -40,6 +48,7 @@ const NOTE_KEY: Readonly<Record<string, (v: Record<string, unknown>) => unknown>
 
 const REQUEST = `SELECT kind, values_json, request_json, requester_staff_id FROM alerts WHERE alert_id = ?`;
 const NOTE = `SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`;
+const PAYMENT = `SELECT mode_id, amount_minor, taken_by_staff_id, added_at FROM bill_payments WHERE payment_id = ?`;
 
 export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   const row = ctx.db.prepare(REQUEST).get(alert_id) as { kind: string; values_json: string; request_json: string | null; requester_staff_id: string | null } | undefined; // 1
@@ -59,7 +68,26 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   const reason_code = typeof values.reason_code === 'string' ? values.reason_code : null;
   const key = values.has_note === true ? NOTE_KEY[row.kind]!(values) : null;
   const note = typeof key === 'string' ? ((ctx.db.prepare(NOTE).pluck().get(key) as string | undefined) ?? null) : null; // 2
-  return { alert_id, kind: row.kind, reason_code, note };
+  if (row.kind !== 'remove_payment' || typeof values.payment_id !== 'string') return { alert_id, kind: row.kind, reason_code, note };
+  // QA6-12: the payment's method and payer (+1 statement, a removal only)
+  const pay = ctx.db.prepare(PAYMENT).get(values.payment_id) as { mode_id: string; amount_minor: number; taken_by_staff_id: string; added_at: number } | undefined; // 3
+  if (pay === undefined) return { alert_id, kind: row.kind, reason_code, note };
+  const mode = ctx.branchConfig === null ? undefined : hubBilling(ctx.branchConfig).settings.payment_modes.find((m) => m.mode_id === pay.mode_id);
+  return {
+    alert_id,
+    kind: row.kind,
+    reason_code,
+    note,
+    payment: {
+      mode_id: pay.mode_id,
+      mode_name: mode?.name ?? pay.mode_id,
+      mode_kind: mode?.kind ?? null,
+      wallet: (mode as { wallet?: string } | undefined)?.wallet ?? null,
+      amount_minor: pay.amount_minor,
+      taken_by_name: ctx.directory.get(pay.taken_by_staff_id)?.display_name ?? null,
+      taken_at: pay.added_at,
+    },
+  };
 }
 
 export function registerRequestNoteQuery(app: FastifyInstance): void {

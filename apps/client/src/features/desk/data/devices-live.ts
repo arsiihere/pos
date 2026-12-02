@@ -6,6 +6,7 @@ import { t, type MessageKey } from '../../../i18n';
 import { en } from '../../../i18n/en';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import type { PhoneRequest, PhoneVerifyApi } from './devices-types';
+import { methodName } from '../PayCol';
 
 // 05 v1.0.43 DU-25 (PHASE 2): the approver's phone over the hub. A request is the 01d request row (`GET
 // /queries/requests-to-answer`, live through the shell's alert store) as the phone card; To verify is desk-build's
@@ -75,7 +76,10 @@ export async function withRequestNotes(transport: BillingTransport, requests: re
       const v = await api.requestNote(r.alert_id);
       if (!v.ok) return r;
       const reason = v.data.reason_code === null ? r.reason : (reasonText(v.data.reason_code, { kind_label_key: `alert.${r.kind}.card` }) ?? r.reason);
-      return { ...r, reason, note: v.data.note };
+      // ⚠️ 05 v1.0.58 QA6-12 (R6-12): a removal names the payment — its real method and who took it
+      const pay = v.data.payment;
+      const payment_of = pay === undefined ? null : { method: methodName({ mode_id: pay.mode_id, name: pay.mode_name, kind: pay.mode_kind, wallet: pay.wallet }), name: pay.taken_by_name, at: pay.taken_at };
+      return { ...r, reason, note: v.data.note, ...(payment_of === null ? {} : { payment_of, amount_minor: r.amount_minor ?? pay!.amount_minor }) };
     }),
   );
 }

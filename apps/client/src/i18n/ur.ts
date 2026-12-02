@@ -2507,4 +2507,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.strip.n_title': '{n} درخواستیں',
   'alerts.strip.one_title': '1 درخواست',
   'alerts.strip.close': 'بند کریں',
+  // ---- ⚠️ 05 v1.0.58 QA6 screens lane ----
+  'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
+  'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
+  'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
 };
