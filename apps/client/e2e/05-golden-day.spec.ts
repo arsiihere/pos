@@ -609,7 +609,7 @@ test('[05 v1.0.57 golden day 8 · R6-2 (02b)] Owais\'s round queued offline on T
     ledger.invoices.push({ bill: 'T4 + T5', by: 'sana', minor: 1_000 * RS, at: now(), mode: 'cash' }, { bill: 'T4 + T5', by: 'ali', minor: rest, at: now(), mode: 'card' });
     // back online: the queue drains, the hub refuses the round — the tablet says so and keeps it
     await tab.context.setOffline(false);
-    const notice = tab.page.locator('[data-held-paid]');
+    const notice = tab.page.locator('[data-held-paid], [data-queued-paid]');
     await expect.soft(notice).toContainText('This bill was paid — round not added', { timeout: 30_000 });
     await expect.soft(notice.getByRole('button', { name: 'Discard' })).toBeVisible();
     await expect.soft(notice.getByRole('button', { name: 'Start a new bill' })).toBeVisible();

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useHashRoute } from '../../../../app/router';
 import { t } from '../../../../i18n';
 import { Ico } from '../../../alerts/ui';
 import { useShell } from '../../shell/hooks';
@@ -16,18 +17,31 @@ import { copyPayload } from './QueueLog';
 /** a queued round the hub refused because its bill was paid (the queue log's entries with that code) */
 export const paidRefusals = (log: readonly QueueEntry[]): QueueEntry[] => log.filter((e) => e.state === 'log' && e.command_type === 'SubmitOrder' && e.log_reason === 'BILL_NOT_OPEN');
 
+/** the seating a refused round was for (its entry's, else its payload's) */
+export const seatingOf = (e: QueueEntry): string | null => e.seating_id ?? (e.payload as { seating_id?: string } | null)?.seating_id ?? null;
+
+/**
+ * S6b-6: the order screen of that seating shows its own notice (the live refusal, S6b-5) — the shell's stays out of its
+ * way there, so one round never has two "Start a new bill" buttons. `route` is the hash path ("/order/dine_in/<id>").
+ */
+export const shownHere = (e: QueueEntry, route: string): boolean => {
+  const seating = seatingOf(e);
+  return seating !== null && route.replace(/^#/, '').startsWith(`/order/dine_in/${seating}`);
+};
+
 export function QueuedPaidNotice() {
   const shell = useShell();
   const queue = queueOf(shell.enqueue);
   const [list, setList] = useState<QueueEntry[]>(() => (queue === null ? [] : paidRefusals(queue.log())));
   const [busy, setBusy] = useState(false);
+  const route = useHashRoute();
   useEffect(() => {
     if (queue === null) return;
     const read = () => setList(paidRefusals(queue.log()));
     read();
     return queue.subscribe(read);
   }, [queue]);
-  const e = list[0];
+  const e = list.find((x) => !shownHere(x, route));
   if (queue === null || e === undefined) return null;
   const discard = async () => {
     setBusy(true);
@@ -43,7 +57,7 @@ export function QueuedPaidNotice() {
     setBusy(false);
   };
   return (
-    <div className="tk-banner tk-banner--warn" role="alert" data-held-paid data-queued-paid={e.entry_id}>
+    <div className="tk-banner tk-banner--warn" role="alert" data-queued-paid={e.entry_id}>
       <Ico name="warn" />
       <span className="grow">
         <b>{e.label}</b> · {t('held.bill_paid')}
