@@ -15,7 +15,7 @@ import { apiSession, printJobs, printMark, runId, t1Hub, t1Run, t1RunsHere, type
 //         the same seating never reads "printed"
 //   R5-40 one discount per bill: asking again after an approved one is a manager request that REPLACES it (never two)
 //   R5-50 the credit note prints once: the give-back's "print credit note" prints nothing more (never DUPLICATE #1)
-//   R5-52 a split-by-person receipt prints the person's real quantity ("1 Paye", "1/2 Lassi"), never the bill's
+//   R5-52 a split-by-person receipt prints the person's real quantity ("1 Paye" of 2), never the bill's
 
 interface Split {
   split_no: number;
@@ -182,37 +182,42 @@ test('[05 v1.0.56 L6 R5-14] QA T9 / T4 + T5 #2: payments, a refused card and the
 test('[05 v1.0.56 L6 R5-40] QA Family 2: a discount approved, then asked again → a manager request that REPLACES it; the bill has one discount (the new one), never two', async ({ request }, info) => {
   t1RunsHere(info);
   const run = t1Run('bag', info, 'en');
-  const owner = await apiSession(request, 'S_OWNER');
-  const cashier = await apiSession(request, 'S_CASH', '999999'); // apply-discount needs a manager (fixture R_CASH)
-  try {
-    const order_id = await takeaway(owner, 'QA5L-R540', [{ item_id: run.items.main.item_id, quantity: 4 }]);
-    const ref = { order_id };
-    const before = await owner.query<Bill & { totals_default: { total_minor: number; discount_minor: number } }>(`bill?order_id=${order_id}`);
-    const ask = async (value: number) => {
-      const r = await cashier.command('ApplyDiscount', { bill_ref: ref, kind: 'percent', value, reason_code: 'regular_customer' });
+  // the API sessions share the counter device (one session per device): each person signs in for their own step
+  const as = async <T>(staff_id: string, pin: string, fn: (api: ApiSession) => Promise<T>): Promise<T> => {
+    const api = await apiSession(request, staff_id, pin);
+    try {
+      return await fn(api);
+    } finally {
+      await api.close();
+    }
+  };
+  type Read = Bill & { totals_default: { total_minor: number; discount_minor: number } };
+  const order_id = await as('S_OWNER', '1234', (api) => takeaway(api, 'QA5L-R540', [{ item_id: run.items.main.item_id, quantity: 4 }]));
+  const ref = { order_id };
+  const read = () => as('S_OWNER', '1234', (api) => api.query<Read>(`bill?order_id=${order_id}`));
+  // the cashier (fixture R_CASH: apply-discount needs a manager) asks; a manager request every time
+  const ask = (value: number) =>
+    as('S_CASH', '999999', async (api) => {
+      const r = await api.command('ApplyDiscount', { bill_ref: ref, kind: 'percent', value, reason_code: 'regular_customer' });
       ok(r, 'ApplyDiscount');
       const pending = resultOf<{ pending?: { alert_id: string } }>(r).pending;
       expect(pending, 'a manager request').toBeDefined();
       return pending!.alert_id;
-    };
-    // 10 % asked and approved
-    await managerAnswers(request, await ask(1_000), 'approve');
-    const first = await owner.query<Bill & { totals_default: { discount_minor: number } }>(`bill?order_id=${order_id}`);
-    expect(first.discount).toMatchObject({ kind: 'percent', value: 1_000 });
-    // asked again (QA: the dialog allowed a second discount on Family 2): a request, never DISCOUNT_APPROVED / a second one
-    const again = await ask(500);
-    expect((await owner.query<Bill>(`bill?order_id=${order_id}`)).discount).toMatchObject({ value: 1_000 }); // nothing changes until the manager says yes
-    await managerAnswers(request, again, 'approve');
-    const after = await owner.query<Bill & { totals_default: { discount_minor: number } }>(`bill?order_id=${order_id}`);
-    expect(after.discount).toMatchObject({ kind: 'percent', value: 500 });
-    // one discount: 5 % of the bill, not 10 % + 5 %
-    expect(after.totals_default.discount_minor).toBeLessThan(first.totals_default.discount_minor);
-    expect(after.totals_default.discount_minor).toBeGreaterThan(0);
-    expect(before.discount).toBeNull();
-  } finally {
-    await owner.close();
-    await cashier.close();
-  }
+    });
+  expect((await read()).discount).toBeNull();
+  // 10 % asked and approved
+  await managerAnswers(request, await ask(1_000), 'approve');
+  const first = await read();
+  expect(first.discount).toMatchObject({ kind: 'percent', value: 1_000 });
+  // asked again (QA: the dialog allowed a second discount on Family 2): a request, never DISCOUNT_APPROVED / a second one
+  const again = await ask(500);
+  expect((await read()).discount).toMatchObject({ value: 1_000 }); // nothing changes until the manager says yes
+  await managerAnswers(request, again, 'approve');
+  const after = await read();
+  expect(after.discount).toMatchObject({ kind: 'percent', value: 500 });
+  // one discount: 5 % of the bill, not 10 % + 5 %
+  expect(after.totals_default.discount_minor).toBeLessThan(first.totals_default.discount_minor);
+  expect(after.totals_default.discount_minor).toBeGreaterThan(0);
 });
 
 test('[05 v1.0.56 L6 R5-50] QA QAC000001 (slips 048 / 049): the return\'s credit note prints once; "Gave back · print credit note" prints nothing more — DUPLICATE #1 only on a real reprint', async ({ request }, info) => {
@@ -251,14 +256,23 @@ test('[05 v1.0.56 L6 R5-50] QA QAC000001 (slips 048 / 049): the return\'s credit
   }
 });
 
-test('[05 v1.0.56 L6 R5-52] QA QAS000015 / 16: split by person, the receipt prints the person\'s real quantity — "1 Paye" of 2, "1/2 Lassi" of 1 — never the bill\'s "2 Paye" at half price', async ({ request }, info) => {
+test('[05 v1.0.56 L6 R5-52] QA QAS000015 / 16: split by person, the receipt prints the person\'s real quantity — "1 Paye" of the bill\'s 2 — never "2 Paye" at half price (the "1/2" share of an equal split: domain docs.test)', async ({ request }, info) => {
   t1RunsHere(info);
   const run = t1Run('bag', info, 'en');
   const api = await apiSession(request, 'S_OWNER');
   try {
     await api.command('OpenShift', { float_minor: 0, as_drawer: false });
     const order_id = await takeaway(api, 'QA5L-R552', [{ item_id: run.items.main.item_id, quantity: 2 }, { item_id: run.items.drink.item_id, quantity: 1 }]);
-    ok(await api.command('SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 }), 'SetSplits');
+    // split by person (QA): person 1 had one Paye, person 2 the other Paye and the Lassi
+    const by = await api.command('SetSplits', {
+      bill_ref: { order_id },
+      mode: 'items',
+      splits: [
+        { split_no: 1, lines: [{ order_item_id: `${order_id}-0`, units: 1 }] },
+        { split_no: 2, lines: [{ order_item_id: `${order_id}-0`, units: 1 }, { order_item_id: `${order_id}-1`, units: 1 }] },
+      ],
+    });
+    ok(by, 'SetSplits');
     const mark = await printMark();
     await paySplit(api, { order_id }, 1);
     let receipt: string | undefined;
@@ -268,9 +282,10 @@ test('[05 v1.0.56 L6 R5-52] QA QAS000015 / 16: split by person, the receipt prin
     }).toPass({ timeout: 10_000 });
     const lines = receipt!.split('\n');
     const lineOf = (name: string) => lines.find((l) => l.includes(name)) ?? '';
+    // "1 Paye", never the bill's "2 Paye" at half price; the Lassi is person 2's, not on this receipt
     expect(lineOf(run.items.main.name)).toMatch(new RegExp(`^\\s*1 ${run.items.main.name}`));
-    expect(lineOf(run.items.drink.name)).toMatch(new RegExp(`^1/2 ${run.items.drink.name}`));
     expect(receipt).not.toMatch(new RegExp(`^\\s*2 ${run.items.main.name}`, 'm'));
+    expect(lineOf(run.items.drink.name)).toBe('');
   } finally {
     await api.close();
   }
