@@ -85,7 +85,8 @@ describe('[05 v1.0.50 S2] another counter is taking payment', () => {
     expect($('[data-hold="other"]')!.textContent).toContain('Counter 2 (Ali) is taking payment · 0:4');
     expect($('.dk-method')).toBeNull();
     expect($('.tk-pad, .dk-pad')).toBeNull();
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    // ⚠️ 05 v1.0.55 QA5-31 (R5-31): no Paid button at all on a frozen counter
+    expect($('.dk-paid')).toBeNull();
     // the keys take no money either
     await press('/');
     expect(types(data)).toEqual([]);
@@ -124,7 +125,7 @@ describe('[05 v1.0.50 S2] another counter is taking payment', () => {
     await flush(10);
     expect($('[data-hold="taken"]')!.textContent).toContain("Taken over by Ali at 2:04 PM. Don't take money for this bill.");
     expect($('.tk-notes')).toBeNull();
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    expect($('.dk-paid')).toBeNull(); // QA5-31
     expect(data.lastPayAmount()).toBeNull();
     await press('Enter');
     expect(types(data)).not.toContain('AddPayment');

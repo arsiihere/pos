@@ -176,6 +176,18 @@ describe('[05 v1.0.50 S5] "Not received" marks the wallet payment, books a short
     expect(x.report.shifts[0]).toMatchObject({ expected_minor: 0, variance_minor: 0, not_received_minor: DIGITAL_TOTAL });
   });
 
+  // ⚠️ 05 v1.0.55 QA5-44 (lead 2026-12-02): the preview is CountShift's own countFigures — R5-39 shows in it too
+  it('[05 v1.0.55 QA5-44, R5-39] shift-count-preview with a wallet Not received: expected_minor excludes it (its own line), the same figures CountShift then returns; nothing written', async () => {
+    const { a, m, payment_id } = await closedByEasypaisa();
+    ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
+    const seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get();
+    const preview = await read<{ expected_minor: number; variance_minor: number; not_received_minor: number; sign_off: boolean }>(a.who, `/queries/shift-count-preview?shift_id=${a.shift_id}&counted_minor=0`);
+    expect(preview).toMatchObject({ counted_minor: 0, expected_minor: 0, variance_minor: 0, not_received_minor: DIGITAL_TOTAL, sign_off: false });
+    expect(db().prepare('SELECT MAX(seq) FROM events').pluck().get()).toBe(seq);
+    const counted = ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+    expect(counted.result).toMatchObject({ expected_minor: preview.expected_minor, variance_minor: preview.variance_minor, not_received_minor: preview.not_received_minor });
+  });
+
   it('[05 v1.0.50 S5, F28] the reason is required (400 VALIDATION_FAILED, nothing written); other needs a note (in bill_texts under its note_id); the same answer again changes nothing; Matched later replaces it and the shortage goes', async () => {
     const { a, m, payment_id, bill_id } = await closedByEasypaisa();
     const seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get();

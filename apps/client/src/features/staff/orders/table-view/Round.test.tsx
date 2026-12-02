@@ -126,3 +126,19 @@ describe('[02b v1.0.38 S6b] a held round', () => {
     expect(m.container.querySelector('[data-send-held]')).toBeNull();
   });
 });
+
+// ⚠️ 05 v1.0.55 QA5-23 (R5-23; docs/reviews/05-desk-qa5.md): the tablet said "Food at 7:23 PM" at 7:40 PM
+describe('[05 v1.0.55 QA5-23 R5-23] no past times on the tablet', () => {
+  const cooking: SeatingOrder = { ...served, promise_ms: NOW + 8 * 60_000, lines: [sline('L1', { served_at: null, stage: 'cooking' })] };
+  it('a ready time still ahead reads "Food at …"', () => {
+    m = mount();
+    show({ order: cooking, nowMs: NOW });
+    expect(m.container.querySelector('.eta')!.textContent).toMatch(/^Food at /);
+  });
+  it('QA: the ready time already past → "Food is late", never the past time', () => {
+    m = mount();
+    show({ order: cooking, nowMs: NOW + 17 * 60_000 });
+    expect(m.container.querySelector('.eta')!.textContent).toBe('Food is late');
+    expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
 import { t } from '../../../i18n';
-import { lockText, timeText } from '../../alerts/labels';
+import { lockText, MANAGER_REQUEST_KINDS, timeText } from '../../alerts/labels';
 import type { ToneContext } from '../../alerts/sounds';
 import type { AlertRow } from '../../alerts/store';
 import { FamilyPill, Tag } from '../../alerts/ui';
@@ -38,7 +38,8 @@ export function TapForSound({ audio, onTurnedOn }: { audio: () => ToneContext | 
  * session answers nothing.
  */
 export function LockLines({ rows, utcOffsetMs }: { rows: readonly AlertRow[]; utcOffsetMs: number }) {
-  const open = rows.filter((r) => r.state === 'open');
+  // ⚠️ 05 v1.0.55 QA5-25 (R5-25): the kitchen screen never shows a manager request (a discount, a void, …)
+  const open = rows.filter((r) => r.state === 'open' && !MANAGER_REQUEST_KINDS.has(r.kind));
   if (open.length === 0) return null;
   return (
     <>

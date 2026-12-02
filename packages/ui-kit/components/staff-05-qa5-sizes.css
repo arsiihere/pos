@@ -1,0 +1,64 @@
+/* 05 v1.0.55 QA5-30 (R5-30, R5-29; docs/reviews/05-desk-qa5.md; guarded by apps/client/e2e/05-desk-qa5-guard.spec.ts):
+   on the desk, the manager's phone and the waiter tablet every text is at least 14 px and every target at least 56 px
+   tall, en and ur. One layer after the screens' own (loaded by the staff app last), raising only what measured below
+   the floor: header sub-lines, badges, avatars, tab labels, field hints, chips, keyboard hints, item counts; the desk
+   search box, the phone's icon buttons and filter chips, the "Print the new check bill" button, the cart's controls. */
+
+/* ---- text: 14 px floor ---- */
+.pu small { font-size: max(14px, 0.8333em); }
+.pu .brand span,
+.pu[lang="ur"] .top .brand span,
+.pu .bind,
+.pu .bind .num,
+.pu .av--sm,
+.pu .btn .badge,
+.pu .rail__item .badge,
+.pu .tab .badge,
+.pu .tab,
+.pu .zone__h .end,
+.pu .tt__s,
+.pu[lang="ur"] .tt__s,
+.pu .tt__seats,
+.pu .ptabs .n,
+.pu .fld__l small,
+.pu .fld__l .cntr,
+.pu .fld__count,
+.pu .ph-top .sub,
+.pu .ph-top__live,
+.pu .tk-kbd,
+.pu .tk-chip,
+.pu .num.n { font-size: 14px; }
+.pu .btn .badge, .pu .rail__item .badge { height: 24px; line-height: 24px; min-width: 24px; }
+.pu .tab .badge { height: 22px; line-height: 22px; min-width: 22px; }
+.pu .av--sm { width: 34px; height: 34px; }
+.pu .tk-kbd { height: 26px; }
+.pu .tab { line-height: 1.2; }
+
+/* ---- targets: 56 px tall ---- */
+.pu .dk-rail input.dk-x-typed { min-height: 56px; }
+.pu .tk-ibtn { min-width: 56px; min-height: 56px; }
+.pu .tk-btn { min-height: 56px; }
+.pu .dk-filters button,
+.pu .dk-chips button,
+.pu .dk-u3-fix { min-height: 56px; }
+.pu .top .live.tk-live { min-height: 56px; }
+.pu .osc--tk > .cart .cust .inp, .pu .inp { min-height: 56px; height: auto; }
+.pu .tk-pick button, .pu .tk-serve button { min-height: 56px; }
+.pu .cart .btn, .pu .osc--tk > .cart .btn { min-height: 56px; }
+.pu .ptabs button, .pu .ph-tabs button, .pu .tk-ptabs button { min-height: 56px; }
+.pu [data-reprint-check] .tk-btn, .pu .tk-banner .tk-btn { min-height: 56px; }
+/* the takeaway order screen on the tablet (1280 × 800 compacts the cart): its controls stay 56 px, its hints 14 px */
+.pu .osc--tk > .cart .tk-serve[data-pickup-row] .tk-pick button,
+.pu .osc--tk > .cart .cart__foot .btn,
+.pu .osc--tk > .cart .cart__foot .tk-btn,
+.pu .tk-rt .tk-btn[data-ask] { min-height: 56px; }
+.pu .osc--tk > .cart .cust .inp { height: 56px; min-height: 56px; }
+.pu .osc--tk > .cart .cust .fld__l, .pu .osc--tk > .cart .cust .fld__l small,
+.pu .osc--tk .tk-chip, .pu .tk-rt .tk-chip, .pu .osc--tk .menu > .tk-hint { font-size: 14px; }
+/* the menu search: the box itself is the target, not only its frame */
+.pu .tk-search input, .pu .menu .tk-search input { min-height: 56px; }
+.pu header.top small, .pu .tk-ctx small, .pu .tk-notes button small,
+.pu[lang="ur"] .bind, .pu[lang="ur"] .bind .num { font-size: 14px; }
+.pu .top .tk-ctx > div > small, .pu[dir="rtl"] .top .tk-ctx small, [dir="rtl"] .pu .top .tk-ctx small, .pu [dir="rtl"] .top .tk-ctx small { font-size: 14px; }
+.pu.staff:has(.dk-root) .top .tk-ctx > div > small, .pu.staff[dir="rtl"]:has(.dk-root) .top .tk-ctx > div > small { font-size: 14px; }
+.pu[lang="ur"] .top .bind, .pu[lang="ur"] .top .bind .num { font-size: 14px; }

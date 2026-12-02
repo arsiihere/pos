@@ -279,6 +279,22 @@ describe('[05 v1.0.52 QA4-9 R4-9] an extra asks why there is extra cash', () => 
   });
 });
 
+// ⚠️ 05 v1.0.55 QA5-44 (R5-44; docs/reviews/05-desk-qa5.md): "Count done — show the difference" closed the shift first
+describe('[05 v1.0.55 QA5-44 R5-44] blind close = count → show the difference → confirm close', () => {
+  it('QA: Count done shows counted · should be · difference and closes NOTHING; only "Yes, close shift" sends CountShift', async () => {
+    await screen();
+    await countFrame();
+    m.click(m.button('Count done — show the difference'));
+    await flush(6);
+    expect($$('.tk-dlg [data-diff-before-close] > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
+    expect(data.calls).toEqual([]);
+    expect(done).not.toHaveBeenCalled();
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect(data.calls.map((c) => c.kind)).toEqual(['CountShift']);
+  });
+});
+
 describe('[05 v1.0.54 R5-39 BLOCKER] expected cash = cash only; the wallet not received is its own line', () => {
   it('QA replay: Sana\'s drawer expects Rs 12,738, counted Rs 12,800 → "Extra Rs 62"; "Wallet not received Rs 3,031" separate; no sign-off', async () => {
     await screen({}, { expected: 1_273_800, notReceived: 303_100 });
@@ -296,5 +312,16 @@ describe('[05 v1.0.54 R5-39 BLOCKER] expected cash = cash only; the wallet not r
     const side = $$('.dk-side .dk-kv').map((d) => d.textContent);
     expect(side).toContain('CashRs 12,738');
     expect(side).toContain('Wallet not received−Rs 3,031');
+  });
+
+  it('[05 v1.0.55 QA5-44] the difference BEFORE the close follows R5-39 too: Should be Rs 12,738, Extra Rs 62, the wallet its own line; nothing sent yet', async () => {
+    await screen({}, { expected: 1_273_800, notReceived: 303_100 });
+    m.click($$('.dk-cnt')[7]!);
+    await type('12800');
+    await press('Enter');
+    await flush(6);
+    expect($$('.tk-dlg [data-diff-before-close] > div').map((d) => d.textContent)).toEqual(['CountedRs 12,800', 'Should beRs 12,738', 'Cash difference · ExtraRs 62']);
+    expect($('.tk-dlg [data-preview-not-received]')!.textContent).toBe('Wallet not received−Rs 3,031');
+    expect(data.calls).toEqual([]);
   });
 });

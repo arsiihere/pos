@@ -6,7 +6,7 @@ import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
 import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
-import { plateOf } from '../Rail';
+import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
 // (DU-28) — four KPIs, money by how it was paid (change given on cash), discounts · free items · voids · reopens with
@@ -165,7 +165,7 @@ export function TodaySoFar(p: ReportProps) {
             <div className="dk-u3-two">
               {v.open.rows.map((b, i) => (
                 <div key={`${b.identifier}-${i}`} className="dk-kv dk-u3-kv40">
-                  <b dir="ltr">{plateOf(b.identifier)}</b>
+                  <b dir="ltr">{idName(b.identifier)}</b>
                   <small>· {tm(b.opened_at)}</small>
                   {b.flagged && (
                     <Chip tone="danger" icon="clock">

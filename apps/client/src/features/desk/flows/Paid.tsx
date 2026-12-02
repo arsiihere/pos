@@ -56,7 +56,8 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
           {inv.invoice_ref}
         </b>
         <small>
-          <Tm>{at === null ? '' : clock(at)}</Tm>
+          {/* ⚠️ 05 v1.0.55 QA5-19 (R5-19): every row has a time (a bill not closed yet: when it opened) */}
+          <Tm>{clock(at ?? r.opened_at)}</Tm>
           {by !== null && <> · {by}</>}
         </small>
       </span>
@@ -85,7 +86,7 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
 }
 
 /** the rail body of the Paid today segment (or its search) */
-export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void }) {
+export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, openHits }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void; openHits?: ReactNode }) {
   return (
     <>
       {q !== '' ? (
@@ -93,11 +94,12 @@ export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick }: 
           <DtText k="desk.found" v={{ n: <Num>{rows?.length ?? 0}</Num> }} />
         </Sec>
       ) : (
+        // ⚠️ 05 v1.0.55 QA5-19 (R5-19): the list's header is the tab's name ("Paid · my shift", never "PAID TODAY")
         <Sec icon="checkc" count={count ?? rows?.length ?? 0} tone="ok">
-          {dt('desk.paid_today')}
+          {t('billing.desk.paid_my_shift')}
         </Sec>
       )}
-      {q !== '' && rows !== null && rows.length === 0 && <div className="tk-hint">{dt('desk.nothing')}</div>}
+      {q !== '' && rows !== null && rows.length === 0 && (openHits === undefined || openHits === null) && <div className="tk-hint">{dt('desk.nothing')}</div>}
       {(rows ?? []).flatMap((r) =>
         r.invoices.length > 1
           ? r.invoices.map((iv, i) => (
@@ -105,6 +107,7 @@ export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick }: 
             ))
           : [<PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />],
       )}
+      {q !== '' && openHits}
     </>
   );
 }

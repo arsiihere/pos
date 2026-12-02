@@ -5,11 +5,12 @@ import { shownRupees } from '../../owner/money';
 // Urdu and English, set LTR (`MONEY_DIR` on the element) so an Urdu line never mirrors it. Amounts are minor units
 // (paisa); the hub's numbers are shown, never recomputed, except the §3.4 share rule below.
 
-/** "Rs 3,200" for 320000; "Rs 12.50" for 1250; a negative amount "-Rs 200". */
+/** "Rs 3,200" for 320000; "Rs 12.50" for 1250; a negative amount "−Rs 200" (⚠️ 05 v1.0.55 QA5-46 (R5-46): one way to
+ *  write negative money everywhere — the minus sign before "Rs", never "Rs -200" or "-Rs 200"). */
 export function money(minor: number): string {
   if (!Number.isSafeInteger(minor)) throw new Error('money: minor units must be a safe integer');
   const text = `Rs ${shownRupees(Math.abs(minor))}`;
-  return minor < 0 ? `-${text}` : text;
+  return minor < 0 ? `−${text}` : text;
 }
 
 /** The `dir` of an element that shows money, in both languages. */

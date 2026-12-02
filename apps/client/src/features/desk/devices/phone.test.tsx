@@ -221,7 +221,7 @@ describe('[05 v1.0.43 DU-27] states: offline, Urdu', () => {
     await phone();
     expect($('.ph-top2 b')!.textContent).toBe('درخواستیں');
     const card = $$('.ph-b > .ph-card')[0]!;
-    expect(card.querySelector('h2')!.textContent).toBe('میز 7 پر رعایت');
+    expect(card.querySelector('h2')!.textContent).toBe('میز\u00a07 پر رعایت') // ⚠️ 05 v1.0.55 QA5-29 (R5-29): a no-break space;
     expect(card.querySelector('.tk-chip')!.textContent).toBe('رعایت');
     expect(txt('.ph-b > .ph-card:first-child .ph-acts button')).toEqual(['انکار', 'منظور کریں']);
     expect(card.querySelector('.ph-amt')!.getAttribute('dir')).toBe('ltr');

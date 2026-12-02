@@ -51,6 +51,7 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
     shift: () => desk.shift(),
     // DB-10: the count by notes; the hub computes the amount (counted_minor may be left out with notes)
     countShift: (p) => api.countShift({ shift_id: p.shift_id, notes: p.notes }),
+    countPreview: (p) => api.shiftCountPreview(p.shift_id, p.counted_minor),
     handoverCount: (p) => api.handoverCount({ shift_id: p.shift_id, notes: p.notes, to_staff_id: p.to_staff_id }),
     skipCount: (p) => api.closeShift({ shift_id: p.shift_id, skip_count: true, ...(p.note === undefined ? {} : { note: p.note }) }),
     // G-13: no hub field carries the reason of a difference after the count (spec question U3-Q1) — never claimed saved

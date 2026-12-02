@@ -107,7 +107,8 @@ describe('[05 v1.0.50 S1] Card → code → Paid; several card methods, each wit
 
   it('[05 v1.0.50 S1] no "card on the machine": Card declined → back to "How are they paying?", nothing sent; a reload never asks "Was the card charged?"', async () => {
     const data = await desk('normal');
-    await open('T2');
+    // ⚠️ 05 v1.0.55 QA5-8 (R5-8): T2 has a void waiting — no payment starts there; T7 does
+    await open('T7');
     await press('*');
     m.click(m.button('Card declined'));
     m.click($$('.tk-dlg__acts button')[0]);
@@ -320,8 +321,11 @@ describe('[05 v1.0.47 QA-24, F21] while a void waits the desk shows the bill as 
     expect(row.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 4,280');
     await open('T2');
     expect($$('.dk-method')[0]!.querySelector('.money')!.textContent).toBe('Rs 4,280');
+    // ⚠️ 05 v1.0.55 QA5-8 (R5-8): with a void waiting no payment starts — the reason shows before any amount
     await press('/');
-    expect($('.dk-tot__r--big .money')!.textContent).toBe('Rs 4,280');
+    expect($('.tk-notes')).toBeNull();
+    expect(m.text()).toContain('Can’t close yet: 1 void is waiting for a manager');
+    expect($$('.dk-method').every((b) => b.getAttribute('aria-disabled') === 'true' || (b as HTMLButtonElement).disabled)).toBe(true);
     const first = $$('.dk-ln')[0]!;
     expect(first.textContent).toContain('Void waiting');
     expect(first.classList.contains('dk-ln--off')).toBe(false);
@@ -566,6 +570,8 @@ describe('[05 v1.0.47 QA-29, F23] the cashier’s own waiting requests are liste
     m.click(m.button('Take back', $('[data-mine]')!));
     await flush(10);
     expect(data.openRequests()).toEqual([]);
-    expect($('[data-mine]')).toBeNull();
+    // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the block stays (fixed height), its rows are gone
+    expect($$('[data-mine] .dk-mine__r')).toHaveLength(0);
+    expect($('[data-mine]')!.textContent).toContain('None waiting');
   });
 });

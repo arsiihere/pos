@@ -5,6 +5,7 @@ import { fill } from "../../i18n/en";
 import { Banners } from "./Banner";
 import type { AlertRow } from "./store";
 import { Ico } from "./ui";
+import { MANAGER_REQUEST_KINDS } from "./labels";
 
 // ⚠️ 05 v1.0.51 QE-1 (owner 2026-12-01, R3-16; R3-15): on the cashier desk the alert cards never float over content. A
 // one-line strip at the top of the rail (the desk's `[data-alert-strip]` slot, a fixed height that is always there)
@@ -131,6 +132,11 @@ export function InStrip({ children }: { children: ReactNode }) {
  * ⚠️ 05 v1.0.52 QA4-11 (R4-11): the strip counts OPEN REQUESTS only — an action or urgent alert, open and unseen. A notice that a request was answered (`request_result`), a running-late
  * FYI or any other info line never counts, so an approval makes the number go DOWN, never up.
  */
+/**
+ * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47): the strip's and the bell's number is the OPEN MANAGER REQUESTS only — a request
+ * kind a manager answers (`MANAGER_REQUEST_KINDS`) that is still open; never a kitchen alert (Running late, Ready, a
+ * station or printer alert), a notice or an answered request: 0 once every request is answered.
+ */
 export function stripCountRows(rows: readonly AlertRow[]): AlertRow[] {
-  return rows.filter((r) => r.state === "open" && !r.seen_by_me && r.kind !== "no_approver" && r.kind !== "request_result" && r.family !== "info");
+  return rows.filter((r) => r.state === "open" && MANAGER_REQUEST_KINDS.has(r.kind));
 }

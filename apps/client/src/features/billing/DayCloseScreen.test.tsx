@@ -351,8 +351,8 @@ describe('[05 §8, §6] unbilled orders and Carry over (frames DayCloseUnbilled,
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('2 bills are not paid — take payment or carry them over');
     const rows = [...v.container.querySelectorAll('.b5-br')];
     expect(rows.map((r) => [r.querySelector('.tcode')?.textContent, r.querySelector('.amt')?.textContent])).toEqual([
-      ['#4', 'Rs 90'],
-      ['#2', 'Rs 30'],
+      ['Token 4', 'Rs 90'],
+      ['Token 2', 'Rs 30'],
     ]);
     v.click(rows[0]!.querySelector('.b5-tick')!);
     await flush();
@@ -364,7 +364,7 @@ describe('[05 §8, §6] unbilled orders and Carry over (frames DayCloseUnbilled,
     await flush();
     const carried = s.command.mock.calls.find((c) => c[0] === 'CarryOverOrders')!;
     expect((carried[1] as { order_ids: string[] }).order_ids).toEqual(['O4', 'O4a', 'O4b']);
-    expect([...v.container.querySelectorAll('.b5-br')].map((r) => r.querySelector('.tcode')?.textContent)).toEqual(['#2']);
+    expect([...v.container.querySelectorAll('.b5-br')].map((r) => r.querySelector('.tcode')?.textContent)).toEqual(['Token 2']);
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('1 bill is not paid — take payment or carry it over');
   });
 

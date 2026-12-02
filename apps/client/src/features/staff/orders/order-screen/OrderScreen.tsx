@@ -3,6 +3,7 @@ import type { BranchConfig, ConfigItem } from '@pos/events';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { navigate } from '../../../../app/router';
 import { language, t } from '../../../../i18n';
+import { tokenLabel } from '../../../../i18n/token-label';
 import { errorKey, fill } from '../../../../i18n/en';
 import { Ico, Ring } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
@@ -1526,7 +1527,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
             {/* frame TokenAddItems "Ready by #53: 1:31 PM → 1:33 PM": the token's time before and with these items */}
             {adding?.promise_ms != null && ready !== null && ready > adding.promise_ms && (
               <small className="tk-banner__delta">
-                {fill(t('c.add_delta'), { token: `#${addingToken}` })}{' '}
+                {fill(t('c.add_delta'), { token: tokenLabel(addingToken) })}{' '}
                 <span dir="ltr" className="num">
                   {timeText(adding.promise_ms, utcOffsetMs)} → {timeText(ready, utcOffsetMs)}
                 </span>

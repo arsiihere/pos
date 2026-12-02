@@ -87,7 +87,9 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to safe above the drawer', () => {
     const fx = await desk({ scenario: 'drawer_20550' });
     m.click($('[data-tool="drop"]'));
     await flush(8);
-    await tap('Rs 50,000', '.tk-sheet .dk-chips');
+    // ⚠️ 05 v1.0.55 QA5-22 (R5-22): no quick amount above the drawer any more — Rs 50,000 is typed
+    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 20,000', 'Rs 20,550']);
+    await type($$('.tk-sheet .dk-in input')[0] as HTMLInputElement, '50,000');
     await type($$('.tk-sheet .dk-in input')[1] as HTMLInputElement, 'BAG-1');
     await tap('Rs 50,000', '.tk-sheet__f');
     expect(txt('.tk-sheet .dk-why--danger')).toBe("The drawer should have only Rs 20,550. Cash to safe can't be more than that.");
@@ -211,7 +213,8 @@ describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay scree
     expect($('.tk-notes')).not.toBeNull();
   });
 
-  it('taken over → frozen live, and it STAYS frozen when the new holder lets go (never back on the cash screen)', async () => {
+  // ⚠️ 05 v1.0.55 QA5-5 (R5-5): the take-over state ends with the hold (was: "STAYS frozen")
+  it('taken over → frozen live; when the new holder lets go the take-over state ends — un-frozen, never back on the cash screen', async () => {
     const fx = await desk();
     await open('T7');
     await press('/');
@@ -222,10 +225,10 @@ describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay scree
     fx.setHold('bill-seat-T7', null);
     act(() => live?.());
     await flush(10);
-    expect($('[data-hold="taken"]')).not.toBeNull();
+    expect($('[data-hold]')).toBeNull();
+    expect($('.dk-bill[data-frozen]')).toBeNull();
     expect($('.tk-notes')).toBeNull();
-    await press('/');
-    expect($('.tk-notes')).toBeNull();
+    expect($('.dk-pay .dk-method')).not.toBeNull();
   });
 
   it('[R4-24] the holder missed its heartbeat: "Counter 2 (Ali) is taking payment · 0:45 · offline"', async () => {

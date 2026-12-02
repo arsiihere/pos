@@ -167,6 +167,14 @@ const errText = (e: HubError): ReactNode => {
   return `${dt('pay.err.title')} · ${dt('pay.err.retry')}`;
 };
 
+/** ⚠️ 05 v1.0.55 QA5-23 (R5-23): a paid bill's lines carry no `held` tag (a stale "Held" on the T14 done screen) */
+export function withoutHeld(b: DeskBill, paid: boolean): DeskBill {
+  return paid && b.lines.some((l) => l.tags.includes('held')) ? { ...b, lines: b.lines.map((l) => (l.tags.includes('held') ? { ...l, tags: l.tags.filter((x) => x !== 'held') } : l)) } : b;
+}
+
+/** QA5-35: this desk's drop requests by alert id (kept while the page lives: a desk re-mount keeps the names) */
+const DROP_LABELS = new Map<string, string>();
+
 const refOf = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
   r.seating_id !== null ? { seating_id: r.seating_id } : r.order_id !== null ? { order_id: r.order_id } : { bill_id: r.bill_id! };
 
@@ -195,6 +203,10 @@ export function DeskScreen(p: DeskScreenProps) {
   // reference pattern and rate); null = the first card method
   const [cardSel, setCardSel] = useState<string | null>(null);
   const [reference, setReference] = useState('');
+  // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a code / reference box refused a key outside letters and digits — the box is emptied
+  // and says "Only letters and digits" (never trimmed silently: scanner junk `]C1POSB<>&"';9x` was accepted as C1POSB);
+  // Paid waits until the box is cleared
+  const [junk, setJunk] = useState(false);
   const [err, setErr] = useState<ReactNode | null>(null);
   const [blockPaid, setBlockPaid] = useState(false);
   const [headChip, setHeadChip] = useState<ReactNode | null>(null);
@@ -209,6 +221,9 @@ export function DeskScreen(p: DeskScreenProps) {
   // when), "Esc" on the Paid screen (no next-bill auto-open), and when this desk last changed a bill's money itself (a
   // live "The bill changed" is another device's change only)
   const holdingRef = useRef<string | null>(null);
+  // ⚠️ 05 v1.0.55 QA5-6 (R5-6): a split is ONE hold for the whole bill — after Person 1 is paid this counter keeps the
+  // hold (heartbeat and all) until the bill is Paid or its cashier leaves it; Person 2 elsewhere needs "I'll take it"
+  const [splitHold, setSplitHold] = useState<string | null>(null);
   const [takenOver, setTakenOver] = useState<{ key: string; by: string | null; at: number } | null>(null);
   const [stayOnPaid, setStayOnPaid] = useState(false);
   const ownChangeAt = useRef(0);
@@ -248,11 +263,16 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.52 F23: the bill each request of this desk was raised on (alert id → "T7", "Token 4", "Family 2"): the
   // my-requests row is lock-only, so a bill with no table code read "— · Remove service charge"
   const reqBill = useRef(new Map<string, string>());
+  // ⚠️ 05 v1.0.55 QA5-35 (R5-35): a request's own name when the hub's lock line names only its kind ("Petty cash · Sana"
+  // for a drop) — alert id → "Cash to safe · Rs 16,791"
+  const reqLabel = useRef(DROP_LABELS);
   const loadMine = useCallback(async () => {
     const r = await p.flows?.myRequests?.();
     if (r?.ok)
       setMine(
         r.data.map((x) => {
+          const own = reqLabel.current.get(x.alert_id);
+          if (own !== undefined) return { ...x, text: x.text.startsWith(t('alert.petty_cash.name')) ? `${own}${x.text.slice(t('alert.petty_cash.name').length)}` : own };
           const name = reqBill.current.get(x.alert_id);
           if (name === undefined) return x;
           return { ...x, text: x.text.startsWith('— · ') ? `${name} · ${x.text.slice(4)}` : x.text.includes(name) ? x.text : `${name} · ${x.text}` };
@@ -371,6 +391,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setNoteSel(null);
     setCode('');
     setReference('');
+    setJunk(false);
     setErr(null);
     setBlockPaid(false);
     setHeadChip(null);
@@ -484,6 +505,10 @@ export function DeskScreen(p: DeskScreenProps) {
           ? 'pay.why.discount'
           : null;
 
+  // ⚠️ 05 v1.0.55 QA5-8 (R5-8): a bill with a discount or a void waiting for a manager can't START a payment (whole or
+  // part): the methods and "Pay part …" are off and the reason shows BEFORE any amount is entered (Family 2: the
+  // part flow took Rs 5,000, then Paid was off with "discount waiting" — a dead end)
+  const reqBlock = whyKey === 'pay.why.void' || whyKey === 'pay.why.discount';
   const phase: DeskPhase = done !== null ? 'paid' : bill === null ? 'idle' : method === null ? 'bill' : method;
   // ⚠️ 05 v1.0.50 S9: the bill changed after its last printed check bill (the bill view's check_bill total vs now) —
   // "Print the new check bill" until reprinted; never on a paid bill or after a split part (R3-23)
@@ -494,14 +519,21 @@ export function DeskScreen(p: DeskScreenProps) {
   // this counter's hold was taken over ("Taken over by Ali at 10:21") — frozen at once
   const holdOther =
     bill !== null && bill.state !== 'closed' && done === null && paidRow === null && bill.hold != null && !isMine(bill.hold) && now <= bill.hold.last_seen + HOLD_TTL_MS ? bill.hold : null;
-  const taken = takenOver !== null && takenOver.key === selKey && done === null && bill?.state !== 'closed' ? takenOver : null;
-  const frozen = holdOther !== null || taken !== null;
+  // ⚠️ 05 v1.0.55 QA5-5 (R5-5): the take-over state ends WITH the hold — "Taken over by Ali …" only while Ali's hold is
+  // live; once it ends (Paid, Ali leaves, 60 s idle / no heartbeat) this counter un-freezes (live frame, else the
+  // frozen re-read and this tick), also after a reload (the hub's hold is the only source)
+  const taken = takenOver !== null && takenOver.key === selKey && holdOther !== null ? takenOver : null;
+  const frozen = holdOther !== null;
+  const reqBlockRef = useRef(false);
   const frozenRef = useRef(frozen);
   frozenRef.current = frozen;
+  reqBlockRef.current = reqBlock;
   // ⚠️ 05 v1.0.50 S2 (6): a bill paid on another counter while open here: the paid-elsewhere text, never a pay panel
   const paidHere = bill !== null && bill.state === 'closed' && done === null && paidRow === null;
   const paidText = paidHere ? (paidElsewhere(bill.closed_by ?? {}, p.utcOffsetMs) ?? t('errors.BILL_NOT_OPEN')) : null;
   const paying = bill !== null && done === null && paidRow === null && !frozen && bill.state !== 'closed' && (method !== null || mixed !== null || flow?.kind === 'split');
+  // QA5-6: this counter still holds the bill between the people of a split (no method picked yet)
+  const holdingNow = paying || (bill !== null && splitHold !== null && splitHold === bill.bill_id && bill.state !== 'closed' && done === null && paidRow === null && !frozen);
   // S2 (4): this counter's hold moved to another counter (BillTakenOver, read live) — frozen at once: the pay panel,
   // its keypad and Paid go, and so does what the customer display shows (it follows the holder, S2 (7))
   useEffect(() => {
@@ -513,9 +545,13 @@ export function DeskScreen(p: DeskScreenProps) {
       resetPay();
       setFlow((f) => (f?.kind === 'split' ? null : f));
     } else if (takenOver !== null && takenOver.key === selKey && h !== null && isMine(h)) setTakenOver(null);
-    // ⚠️ 05 v1.0.52 QA4-1 (R4-1): the losing counter STAYS frozen ("Taken over by …") until its cashier leaves the bill
-    // or takes it back — a hold that ends elsewhere (cancel, expiry) never puts it back on a ready-to-pay screen
+    // ⚠️ 05 v1.0.55 QA5-5 (R5-5; replaces QA4-1's "stays frozen until its cashier leaves"): the losing counter is frozen
+    // while the taker's hold lives; when it ends it is back on the bill's normal view (no method picked — never a
+    // ready-to-pay screen it had before)
   }, [bill]);
+  useEffect(() => {
+    if (holdOther === null && takenOver !== null) setTakenOver(null);
+  }, [holdOther === null]);
   // ⚠️ 05 v1.0.52 QA4-1 (R4-1): a bill that freezes here drops whatever pay screen it had (never left ready-to-pay)
   useEffect(() => {
     if (!frozen) return;
@@ -541,10 +577,11 @@ export function DeskScreen(p: DeskScreenProps) {
   const billId = bill?.bill_id ?? null;
   useEffect(() => {
     const held = holdingRef.current;
-    if (held === null || (paying && (billId === held || billId === null))) return;
+    if (held === null || (holdingNow && (billId === held || billId === null))) return;
     holdingRef.current = null;
+    setSplitHold(null);
     void data.stopPaying({ bill_id: held });
-  }, [paying, billId]);
+  }, [holdingNow, billId]);
   // ⚠️ 05 v1.0.52 QA4-1 (R4-1): only leaving the desk (unmount) ends the hold here — a new `data` object (the route
   // rebuilds it when the shell's session / config refresh) is the same desk; releasing on it dropped the hold every few
   // seconds while this counter stayed on its cash screen, so the other counter saw the bill un-held
@@ -584,6 +621,7 @@ export function DeskScreen(p: DeskScreenProps) {
     // ⚠️ 05 v1.0.50 S2: a frozen bill takes no payment here; a paid bill never shows a pay panel
     if (frozenRef.current || bill.state === 'closed') return;
     if (m === 'cash' && drawerOther !== null) return;
+    if (reqBlockRef.current) return; // QA5-8
     startPay(bill);
     setMethod(m);
     setErr(null);
@@ -678,6 +716,8 @@ export function DeskScreen(p: DeskScreenProps) {
     }
     setFlow(null);
     resetPay();
+    // ⚠️ 05 v1.0.55 QA5-6 (R5-6): the split keeps this counter's hold for its people (one hold for the whole bill)
+    if (holdingRef.current !== null) setSplitHold(holdingRef.current);
     await reread();
   };
   const split = bill !== null && isSplit(bill);
@@ -781,6 +821,8 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!r.ok && r.error.kind === 'api' && r.error.code === 'DROP_OVER_DRAWER')
       return setFlowErr(fill(t('errors.DROP_OVER_DRAWER'), { amount: money(Number(r.error.details['expected_cash_minor'] ?? 0)) }));
     if (!r.ok) return setFlowErr(errText(r.error));
+    // ⚠️ 05 v1.0.55 QA5-35 (R5-35): this desk's drop request is "Cash to safe · Rs 16,791" in its rail, never "Petty cash"
+    if (r.data.pending !== undefined && x.kind === 'drop') reqLabel.current.set(r.data.pending.alert_id, `${t('alert.petty_cash.reason.drop')} · ${money(x.amount_minor)}`);
     if (r.data.pending !== undefined) return raised(x.kind === 'drop' ? 'drop' : 'petty', r.data.pending.alert_id, r.data.pending.sent_to);
     setFlow(null);
     void loadShift();
@@ -935,15 +977,18 @@ export function DeskScreen(p: DeskScreenProps) {
       void loadRows();
       if (seg === 'paid') void refreshPaid();
     }
-    if (flowWait !== null && tick % 5 === 0) void checkWait();
+    // ⚠️ 05 v1.0.55 QA5-37 (R5-37): a waiting request is read every second — the drop dialog closes within 1 s of the
+    // manager's yes (it sat on "Waiting for manager" for about 4 s)
+    if (flowWait !== null) void checkWait();
     // ⚠️ 05 v1.0.50 S2 (1): the heartbeat every 20 s while the pay panel is open; a frozen bill is read again every 10 s
     // (an expired or ended hold pushes no frame)
     const held = holdingRef.current;
     tickRef.current = tick;
-    if (paying && held !== null && (tick - lastActRef.current) * 1_000 >= HOLD_TTL_MS) {
+    if (holdingNow && held !== null && (tick - lastActRef.current) * 1_000 >= HOLD_TTL_MS) {
       resetPay();
+      setSplitHold(null);
       setFlow((f) => (f?.kind === 'split' ? null : f));
-    } else if (paying && held !== null && tick > 0 && tick % 20 === 0)
+    } else if (holdingNow && held !== null && tick > 0 && tick % 20 === 0)
       void data.startPaying({ bill_ref: { bill_id: held } }).then((r) => {
         if (!r.ok && r.error.kind === 'api' && r.error.code === 'BILL_HELD_ELSEWHERE') void reread({ live: true });
       });
@@ -1035,22 +1080,26 @@ export function DeskScreen(p: DeskScreenProps) {
   const paidMethod = methodOf(bill?.splits.flatMap((x) => x.payments).find((x) => x.direction === 'in')?.mode_id);
 
   // DU-3 / D-31: a phone search also lists today's paid bills of that phone (DB-11 `q`)
+  // ⚠️ 05 v1.0.55 QA5-20 (R5-20): any search on To pay also finds the paid bills of the "Paid · my shift" tab and says
+  // where they are ("Family 2 · Paid"); a search on the Paid tab lists the open bills it matches under "To pay"
   const phone = search?.phone ?? null;
+  const crossQ = p.flows === undefined || q.trim() === '' ? null : (phone ?? hubSearchQ(q.trim()));
   useEffect(() => {
-    if (phone === null || p.flows === undefined) return setPhonePaid([]);
+    if (crossQ === null) return setPhonePaid([]);
     let live = true;
-    void data.billsToday({ q: phone, state: 'paid' }).then((r) => live && setPhonePaid(r.ok ? r.data.data : []));
+    void data.billsToday({ q: crossQ, state: 'paid', ...(phone === null ? { shift: 'mine' as const } : {}) }).then((r) => live && setPhonePaid(r.ok ? r.data.data : []));
     return () => void (live = false);
-  }, [phone, data, p.flows]);
+  }, [crossQ, phone, data]);
   const searchShown =
-    search === null || phone === null || phonePaid.length === 0
+    search === null || phonePaid.length === 0
       ? search
       : {
           ...search,
+          paidAny: true,
           paidToday: (
             <>
               <Sec icon="checkc" count={phonePaid.length} tone="ok">
-                {dt('desk.paid_today')}
+                {phone !== null ? dt('desk.paid_today') : t('billing.desk.paid_my_shift')}
               </Sec>
               {phonePaid.map((r) => (
                 <BillRow
@@ -1062,6 +1111,8 @@ export function DeskScreen(p: DeskScreenProps) {
                   extras={{
                     extraChip: (
                       <Chip tone={r.methods[0]?.mode_id === 'cash' ? '' : 'info'} icon={r.methods[0]?.mode_id === 'cash' ? 'cash' : 'card'}>
+                        {/* QA5-20: where it is — "Paid" */}
+                        {t('q.paid')} ·{' '}
                         {r.methods.length === 0 ? '' : r.methods.map((x) => methodName({ ...x, kind: modes.find((y) => y.mode_id === x.mode_id)?.kind ?? null })).join(' + ')}
                         {r.closed_at !== null && <> · {clock(r.closed_at).replace(/ [AP]M$/, '')}</>}
                       </Chip>
@@ -1082,6 +1133,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (frozenRef.current) return;
     if (whyKey !== null) return setErr(dt(whyKey));
     if (cardUnpicked) return setErr(t('billing.desk.pick_card'));
+    if (junk) return; // QA5-41: the box says "Only letters and digits" until it is cleared
     if (blockPaid) return;
     const split = openSplit(bill);
     if (split === null || bill.state === 'closed') {
@@ -1207,6 +1259,8 @@ export function DeskScreen(p: DeskScreenProps) {
     // lane U2 (DU-15): a split person paid — the bill stays open; the next person's card is current
     if (c.bill_state !== 'closed') {
       resetPay();
+      // ⚠️ 05 v1.0.55 QA5-6 (R5-6): the hold stays with this counter for the next person
+      if (holdingRef.current !== null) setSplitHold(holdingRef.current);
       data.showPayQr(null);
       void reread();
       void loadRows();
@@ -1295,7 +1349,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const sixRule = methodMode === null || methodMode.reference_pattern === null || methodMode.reference_pattern === CARD_CODE_PATTERN;
   const typeCode = (ch: string) => setCode((c) => (c.length >= (sixRule ? 6 : 20) ? c : `${c}${ch.toUpperCase()}`));
   const onCashPad = (k: string) => (k === '⌫' ? backGave() : k === '00' ? (typeGave('0'), typeGave('0')) : typeGave(k));
-  const onCardPad = (k: string) => (k === '⌫' ? setCode((c) => c.slice(0, -1)) : k === 'A–Z' ? undefined : typeCode(k));
+  const onCardPad = (k: string) => (k === '⌫' ? act.current({ kind: 'code_back' }) : k === 'A–Z' ? undefined : typeCode(k));
 
   // ⚠️ 05 v1.0.48 QB-11 (R2-23): the mixed-pay amount — the pad and the keyboard's digits both type it
   const mixedPad = (k: string) =>
@@ -1349,15 +1403,28 @@ export function DeskScreen(p: DeskScreenProps) {
         }
         setQ('');
         return;
+      case 'pay_back':
+        // ⚠️ 05 v1.0.55 QA5-34 (R5-34): Esc leaves the pay screen (cash, card, wallet, a mixed part) — the bill stays
+        // open with its methods; the hold ends (StopPaying by the leave effect)
+        resetPay();
+        setSplitHold(null);
+        setFlow((f) => (f?.kind === 'split' ? null : f));
+        return;
       case 'search_open': {
         if (q === '' && giveRef.current !== null) return giveRef.current();
         if (seg === 'paid' && p.flows !== undefined) {
           const first = paidRows?.[0];
+          if (first && document.activeElement instanceof HTMLInputElement && document.activeElement.closest('.dk-rail') !== null) document.activeElement.blur(); // QA5-21
           if (first) void openPaid(first);
           return;
         }
         const top = search?.hits[0];
-        if (top) void openBill(refOf(top), rowKey(top));
+        if (top) {
+          // ⚠️ 05 v1.0.55 QA5-21 (R5-21): Enter opened a bill — the cursor leaves the search box ("/5000" went into it)
+          const el = document.activeElement;
+          if (el instanceof HTMLInputElement && el.closest('.dk-rail') !== null) el.blur();
+          void openBill(refOf(top), rowKey(top));
+        }
         return;
       }
       case 'method':
@@ -1373,13 +1440,27 @@ export function DeskScreen(p: DeskScreenProps) {
         typeCode(a.ch);
         return;
       case 'code_back':
-        setCode((c) => c.slice(0, -1));
+        setCode((c) => {
+          if (c.length <= 1) setJunk(false);
+          return c.slice(0, -1);
+        });
+        return;
+      case 'code_junk':
+        setCode('');
+        setJunk(true);
         return;
       case 'ref_char':
         setReference((r) => (r.length >= 60 ? r : r + a.ch));
         return;
       case 'ref_back':
-        setReference((r) => r.slice(0, -1));
+        setReference((r) => {
+          if (r.length <= 1) setJunk(false);
+          return r.slice(0, -1);
+        });
+        return;
+      case 'ref_junk':
+        setReference('');
+        setJunk(true);
         return;
       case 'paid':
         if (frozenRef.current) return; // ⚠️ 05 v1.0.50 S2: never on a frozen bill
@@ -1678,18 +1759,19 @@ export function DeskScreen(p: DeskScreenProps) {
     payCol = (
       <PayPick
         totals={totals}
-        disabled={offline || shift === 'none' || p.dayOpen === false}
+        disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock}
         why={offline ? 'pay.why.offline' : whyKey}
         whyDanger={offline}
         onPick={pickMethod}
         top={splitTop}
         footTop={splitFoot}
-        {...(split || reopenedOpen ? {} : { onMixed: () => (resetPay(), startPay(bill), setMixed({ first: 'cash', then: 'card', amount: null })) })}
+        {...(split || reopenedOpen || reqBlock ? {} : { onMixed: () => (resetPay(), startPay(bill), setMixed({ first: 'cash', then: 'card', amount: null })) })}
       />
     );
   else if (method === 'cash')
     payCol = (
       <PayCash
+        offline={offline}
         totals={totals}
         due={due}
         gave={gave}
@@ -1726,12 +1808,15 @@ export function DeskScreen(p: DeskScreenProps) {
   else if (method === 'card')
     payCol = (
       <PayCard
+        offline={offline}
         totals={totals}
         due={due}
         code={code}
         codeBad={codeBad}
-        err={err ?? (whyKey !== null ? dt(whyKey) : cardUnpicked ? t('billing.desk.pick_card') : null)}
-        locked={whyKey !== null || cardUnpicked}
+        // ⚠️ 05 v1.0.55 QA5-32 (R5-32): no "Pick the card's bank first" before the cashier does anything — it shows
+        // only when Paid is tried with no bank picked (pay() says it)
+        err={err ?? (whyKey !== null ? dt(whyKey) : junk ? t('billing.desk.only_alnum') : null)}
+        locked={whyKey !== null || junk}
         sending={sending}
         onMethod={pickMethod}
         onPad={onCardPad}
@@ -1749,14 +1834,15 @@ export function DeskScreen(p: DeskScreenProps) {
   else
     payCol = (
       <PayQr
+        offline={offline}
         totals={totals}
         due={due}
         wallets={wallets}
         wallet={wallet}
         reference={reference}
         qrImage={qrMode !== null ? (p.qrImage?.(qrMode) ?? null) : null}
-        err={err ?? (whyKey !== null ? dt(whyKey) : null)}
-        locked={whyKey !== null}
+        err={err ?? (whyKey !== null ? dt(whyKey) : junk ? t('billing.desk.only_alnum') : null)}
+        locked={whyKey !== null || junk}
         sending={sending}
         onMethod={pickMethod}
         onWallet={(id) => {
@@ -1806,7 +1892,8 @@ export function DeskScreen(p: DeskScreenProps) {
     ) : (
       <BillCol
         frozen={frozen}
-        bill={colBill}
+        // ⚠️ 05 v1.0.55 QA5-23 (R5-23): no "Held" tag once the bill is paid (the done screen shows the bill as it was)
+        bill={withoutHeld(colBill, done !== null || paidRow !== null || bill.state === 'closed')}
         {...(p.flows ? { discountLabel: (c: string) => reasonLabel(c, p.flows!.discountReasons()) } : {})}
         method={method ?? done?.method ?? (paidRow !== null ? paidMethod : null)}
         methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
@@ -1944,6 +2031,30 @@ export function DeskScreen(p: DeskScreenProps) {
                       reopenedIds={new Set(reopenedOpen && paidRow && (fBill?.reopen_count ?? 0) > 0 ? [paidRow.bill_id] : [])}
                       clock={clock}
                       onPick={(r) => void openPaid(r)}
+                      // ⚠️ 05 v1.0.55 QA5-20 (R5-20): the open bills this search matches, under "To pay"
+                      openHits={
+                        search !== null && search.hits.length > 0 ? (
+                          <>
+                            <Sec icon="bill" count={search.hits.length}>
+                              {dt('desk.to_pay')}
+                            </Sec>
+                            {search.hits.map((r) => (
+                              <BillRow
+                                key={rowKey(r)}
+                                r={r}
+                                now={now}
+                                sel={false}
+                                quiet
+                                extras={{ extraChip: <Chip icon="bill">{dt('desk.to_pay')}</Chip> }}
+                                onPick={() => {
+                                  setSeg('pay');
+                                  void openBill(refOf(r), rowKey(r));
+                                }}
+                              />
+                            ))}
+                          </>
+                        ) : null
+                      }
                     />
                   ),
                 }
@@ -1967,13 +2078,16 @@ export function DeskScreen(p: DeskScreenProps) {
             onTool={tool}
             waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
             showAllRush={showAllRush}
-            {...(mine.length > 0 && seg === 'pay'
+            // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the block of my waiting requests is ALWAYS there with a fixed height (its
+            // rows scroll inside), so the rail's rows never move when a request comes or goes
+            {...(p.flows !== undefined
               ? {
                   mine: (
-                    <div className="dk-mine" data-mine>
+                    <div className="dk-mine dk-mine--slot" data-mine>
                       <Sec icon="shield" count={mine.length} tone="info">
                         {t('billing.desk.my_requests')}
                       </Sec>
+                      {mine.length === 0 && <div className="dk-mine__none">{t('billing.desk.my_requests_none')}</div>}
                       {mine.map((x) => (
                         <div key={x.alert_id} className="dk-mine__r">
                           <span className="grow">
@@ -2081,7 +2195,7 @@ export function DeskScreen(p: DeskScreenProps) {
             );
             const waitMin = (k: 'petty' | 'drop') => (flowWait !== null && flowWait.kind === k ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null);
             return flow.kind === 'drop' ? (
-              <DropSheet sub={sub} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
+              <DropSheet sub={sub} drawer={shift.expected_minor ?? null} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
             ) : (
               <PettySheet
                 sub={sub}
