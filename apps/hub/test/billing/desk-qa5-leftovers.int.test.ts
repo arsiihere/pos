@@ -82,7 +82,7 @@ describe('[05 v1.0.56 L4, S3 restored] one\'s own part payment: one tap, no reas
   it('[L4] Counter 1 removes its own Rs 500 cash part with NO reason → PaymentRemoved v3 reason_code own_payment, no approver; one trail row with reason own_payment; the bill back to its full amount', async () => {
     await start();
     const bill_id = await openBill();
-    const before = db().prepare('SELECT COUNT(*) FROM payments WHERE bill_id = ? AND removed_at IS NULL').pluck().get(bill_id) as number;
+    const before = db().prepare('SELECT COUNT(*) FROM bill_payments WHERE bill_id = ? AND removed_at IS NULL').pluck().get(bill_id) as number;
     const payment_id = ok(await pay(c1, bill_id, 'cash', 50_000)).result!['payment_id'] as string;
     const r = ok(await post(hub, c1, 'remove-payment', 'RemovePayment', { payment_id }));
     expect(r.events.map((e) => e.event_type)).toEqual(['PaymentRemoved']);
@@ -92,7 +92,7 @@ describe('[05 v1.0.56 L4, S3 restored] one\'s own part payment: one tap, no reas
     expect(stored).toBe(3);
     const rows = db().prepare(`SELECT reason, actor_staff_id FROM audit_entries WHERE action = 'payment_removed'`).all() as Array<{ reason: string; actor_staff_id: string }>;
     expect(rows).toEqual([{ reason: 'own_payment', actor_staff_id: STAFF.manager }]);
-    expect(db().prepare('SELECT COUNT(*) FROM payments WHERE bill_id = ? AND removed_at IS NULL').pluck().get(bill_id)).toBe(before);
+    expect(db().prepare('SELECT COUNT(*) FROM bill_payments WHERE bill_id = ? AND removed_at IS NULL').pluck().get(bill_id)).toBe(before);
   });
 
   it('[L4] someone else\'s payment with no reason → 400 VALIDATION_FAILED (reason_code); nothing raised', async () => {
@@ -151,7 +151,7 @@ describe('[05 v1.0.56 L3, R5-45] the approver\'s card reads the cashier\'s reaso
     await start();
     const { alert_id, payment_id } = await askOthers({ reason_code: 'other', note: 'double tap' });
     ok(await answer(hub, manager, alert_id, 'approve'));
-    expect(db().prepare('SELECT removed_at IS NOT NULL FROM payments WHERE payment_id = ?').pluck().get(payment_id)).toBe(1);
+    expect(db().prepare('SELECT removed_at IS NOT NULL FROM bill_payments WHERE payment_id = ?').pluck().get(payment_id)).toBe(1);
     expect((await get(c2, `/queries/request-note?alert_id=${alert_id}`)).data).toMatchObject({ note: 'double tap' });
   });
 });

@@ -580,10 +580,11 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     const v = await view(b.ref);
     const roti = v.lines.find((l) => l.order_item_id === b.lines.roti)!;
     expect([roti.units, roti.returned_units, roti.base_minor]).toEqual([4, 1, 79_500]);
-    // Rs 5,445 + 16 % = 6,316.20 → Rs 6,316; ⚠️ 05 v1.0.54 R5-2: paid 6,624 − 307 (the credit to the nearest rupee) =
-    // 6,317 → Re 1 over (the reopened bill owes the customer the rounding)
-    expect(v.totals_default.total_minor).toBe(631_600);
-    expect(v.splits[0]!.balance_minor).toBe(-100);
+    // Rs 5,445 + 16 % = 6,316.20 → Rs 6,316; paid 6,624 − 307 (⚠️ 05 v1.0.54 R5-2: the credit to the nearest rupee) =
+    // 6,317. ⚠️ 05 v1.0.56 L5 (lead 2026-12-02): the Re 1 the per-credit rounding left goes into the bill's rounding
+    // line — the reopened bill is Rs 6,317 and owes nothing either way (was: −Re 1, the customer owed the rounding)
+    expect(v.totals_default.total_minor).toBe(631_700);
+    expect(v.splits[0]!.balance_minor).toBe(0);
     const order_id = one('SELECT order_id FROM order_lines WHERE order_item_id = ?', b.lines.roti) as string;
     // 4 live, 1 returned: removing down to 0 is refused; removing 3 (leaving the returned one) is allowed
     refused(await post(hub, manager, 'remove-items', 'RemoveItems', { order_id, seating_id: b.ref.seating_id, lines: [{ order_item_id: b.lines.roti, units: 4 }] }), 409, 'LINE_IN_CLOSED_SPLIT');
@@ -594,6 +595,39 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     // a discount on the reopened bill counts only what is billable: 10 % of Rs 1,450 + 3,200 = Rs 465 (never the returned Roti)
     const d = ok(await post(hub, manager, 'apply-discount', 'ApplyDiscount', { bill_ref: b.ref, kind: 'percent', value: 1_000, reason_code: 'regular_customer' }));
     expect(ofType(d, 'DiscountApplied')[0]!.payload).toMatchObject({ amount_minor: 46_500 });
+  });
+});
+
+// ================================================================================================= L5
+
+describe('[05 v1.0.56 L5, R5-2 follow-up] after a return, reopen → re-close never leaves the customer owed or owing Re 1', () => {
+  it('QA\'s case (QAC000001: a return credit to the nearest rupee, 548.10 → 548): T7 Rs 6,624 cash, 1 Roti returned (307.40 → Rs 307 back) → reopen → the bill reads Rs 6,317, due 0 → re-close with no money: the new invoice is Rs 6,317 with the Re 1 in its rounding line', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }]);
+    expect((ofType(approve, 'InvoiceCredited')[0]!.payload as { total_minor: number }).total_minor).toBe(30_700);
+    ok(await refund({ return_id }));
+    ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
+    const v = await view(b.ref);
+    // the money already settled: Rs 6,624 in − Rs 307 back = Rs 6,317 — the reopened bill asks for exactly that
+    expect(v.totals_default.total_minor).toBe(631_700);
+    expect(v.splits[0]!.balance_minor).toBe(0);
+    const closed = ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: b.ref, split_no: 1, expected_total_minor: 631_700 }));
+    const row = hub.deps.db.prepare('SELECT total_minor, rounding_minor FROM invoices WHERE invoice_id = ?').get(closed.result!['invoice_id']) as { total_minor: number; rounding_minor: number };
+    // 6,316.20 → 6,316 (−0.20) and + Re 1 carried = +0.80 on the rounding line; the total is what the customer paid net
+    expect(row).toEqual({ total_minor: 631_700, rounding_minor: 80 });
+    const after = await view(b.ref);
+    expect(after.state).toBe('closed');
+    expect(after.splits.every((sp) => sp.balance_minor === 0)).toBe(true);
+  });
+
+  it('a reopen with no return carries nothing (the credit is the whole invoice)', async () => {
+    await start();
+    const b = await closedT7();
+    ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
+    const v = await view(b.ref);
+    expect(v.totals_default.total_minor).toBe(662_400);
+    expect(v.splits[0]!.balance_minor).toBe(0);
   });
 });
 
