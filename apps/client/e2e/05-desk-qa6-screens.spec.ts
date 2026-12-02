@@ -187,3 +187,91 @@ test('[05 v1.0.58 QA6-17 R6-17] My shift is live: "1 to verify" goes to 0 when t
     await t1Hub({ kind: 'qrMode', on: false });
   }
 });
+
+test('[05 v1.0.58 QA6-21 R6-21] Esc leaves the pay screen and ends the hold — also pressed before the hub answered, and on a split\'s people', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const api = await apiSession(request, 'S_OWNER');
+  const { c1, c2 } = await twoCounters(browser, info, lang);
+  try {
+    const { order_id, token } = await payLater(c1.page, lang, run.items.main.name);
+    await openOnDesk(c2.page, token);
+    await openOnDesk(c1.page, token);
+    const other = c2.page.locator('[data-hold="other"]');
+    // card, then Esc at once (before StartPaying's answer)
+    for (const k of ['*', '/', '-']) {
+      await c1.page.keyboard.press(k);
+      await c1.page.keyboard.press('Escape');
+      await expect(c1.page.locator('.dk-method.is-sel')).toHaveCount(0);
+      await expect(other).toHaveCount(0, { timeout: 2_500 });
+    }
+    // Esc with the focus in the search box
+    await c1.page.keyboard.press('*');
+    await expect(other).toBeVisible({ timeout: 2_500 });
+    await c1.page.locator('.dk-rail input').first().focus();
+    await c1.page.keyboard.press('Escape');
+    await expect(c1.page.locator('.dk-method.is-sel')).toHaveCount(0);
+    await expect(other).toHaveCount(0, { timeout: 2_500 });
+    // a split's people (no method picked): Esc ends the split's one hold
+    const split = await api.command('SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 });
+    expect(split.status, JSON.stringify(split.body)).toBe(200);
+    await openOnDesk(c1.page, token);
+    await c1.page.keyboard.press('/');
+    await expect(other).toBeVisible({ timeout: 2_500 });
+    await c1.page.locator('.tk-notes button').first().click();
+    const closed = c1.page.waitForResponse((r) => r.url().endsWith('/commands/close-split') && r.status() === 200);
+    await c1.page.keyboard.press('Enter');
+    await closed;
+    await c1.page.waitForTimeout(1_500);
+    await expect(other).toBeVisible(); // QA5-6: one hold between the people
+    await c1.page.keyboard.press('Escape');
+    await expect(other).toHaveCount(0, { timeout: 2_500 });
+  } finally {
+    await api.close();
+    await closeAll(info, lang, c1, c2);
+  }
+});
+
+test('[05 v1.0.58 QA6-22 R6-22] a hold that idles out (the holder\'s tab asleep past 60 s) closes the pay panel on BOTH counters', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info, 240_000);
+  test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const c1 = await screen(browser, info.project.use.viewport!);
+  const c2 = await screen(browser, info.project.use.viewport!);
+  // Counter 2's page clock is ours: paused = a background tab whose timers the browser stopped (no heartbeat, no tick);
+  // one jump forward = the tab waking up (each due timer fires once, as after a laptop lid)
+  await c2.page.clock.install();
+  try {
+    const h = hub();
+    await rushOff(c1.page);
+    await signInOn(c1.page, h.kiosk, lang, 'Owner');
+    await shiftOpen(c1.page, lang);
+    await rushOff(c2.page);
+    await signInOn(c2.page, h.kiosk2, lang, 'Manager', '0123');
+    await shiftOpen(c2.page, lang);
+    const { token } = await payLater(c1.page, lang, run.items.main.name);
+    await openOnDesk(c1.page, token);
+    await openOnDesk(c2.page, token);
+    await c2.page.keyboard.press('/');
+    await expect(c2.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+    await expect(c1.page.locator('[data-hold="other"]')).toBeVisible({ timeout: 2_500 });
+    await c2.page.clock.pauseAt((await c2.page.evaluate(() => Date.now())) + 1_000);
+    // the hub drops the hold after 60 s with no heartbeat: Counter 1 is free again (no frozen banner, its methods)
+    await expect(c1.page.locator('[data-hold]')).toHaveCount(0, { timeout: 85_000 });
+    await expect(c1.page.locator('.dk-pay .dk-method').first()).toBeVisible();
+    // Counter 2 wakes up: its pay panel closes at once and it takes no hold back (no heartbeat on a lost hold)
+    let starts = 0;
+    c2.page.on('request', (r) => r.url().endsWith('/commands/start-paying') && (starts += 1));
+    await c2.page.clock.fastForward(70_000);
+    await c2.page.clock.resume();
+    await expect(c2.page.locator('.dk-method.is-sel')).toHaveCount(0, { timeout: 3_000 });
+    await c2.page.waitForTimeout(2_000);
+    expect(starts).toBe(0);
+    await expect(c1.page.locator('[data-hold]')).toHaveCount(0);
+  } finally {
+    await closeAll(info, lang, c1, c2);
+  }
+});
