@@ -131,3 +131,55 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
     </Dlg>
   );
 }
+
+/**
+ * ⚠️ 05 v1.0.54 QA5-26 (R5-26) + QA5-7 (R5-7): removing a payment — your own (at once) or asking a manager about
+ * someone else's — always asks WHY: the trail and the approver read the cashier's own reason (and note), never an
+ * invented "Wrong amount". "Other" needs a note.
+ */
+export const RM_REASONS = ['wrong_amount', 'wrong_mode', 'customer_changed', 'other'] as const;
+export type RmReason = (typeof RM_REASONS)[number];
+export function RemoveReasonDialog({ payment, own, busy, onClose, onPick }: { payment: FlowPayment; own: boolean; busy: boolean; onClose: () => void; onPick: (reason: RmReason, note: string | undefined) => void }) {
+  const [other, setOther] = useState(false);
+  const [note, setNote] = useState('');
+  const pick = (r: RmReason) => {
+    if (busy) return;
+    if (r === 'other') return setOther(true);
+    onPick(r, undefined);
+  };
+  return (
+    <Dlg
+      title={own ? t('billing.desk.rm.remove') : dt('rm.ask')}
+      p={<DtText k="fixref.sub" v={{ n: <Rs m={payment.amount_minor} /> }} />}
+      onClose={onClose}
+      acts={
+        <>
+          <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
+            {dt('common.cancel')}
+          </button>
+          {other && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-rm-other-go {...(note.trim() === '' || busy ? { 'aria-disabled': true as const } : {})} onClick={() => note.trim() !== '' && !busy && onPick('other', note.trim())}>
+              {own ? t('billing.desk.rm.remove') : dt('rm.ask')}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="dk-reasons dk-reasons--2" data-rm-reasons>
+        {RM_REASONS.map((r) => (
+          <button key={r} type="button" className={`tk-btn tk-btn--lg${other && r === 'other' ? ' is-sel' : ''}`} data-rm-reason={r} onClick={() => pick(r)}>
+            {t(`billing.pay_remove.reason.${r}`)}
+          </button>
+        ))}
+      </div>
+      {other && (
+        <div className="dk-fld">
+          <label>{dt('common.note')}</label>
+          <div className="dk-in">
+            <input dir="auto" maxLength={200} autoFocus value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          </div>
+        </div>
+      )}
+    </Dlg>
+  );
+}

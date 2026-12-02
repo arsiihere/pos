@@ -18,7 +18,7 @@ import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from 
 import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
 import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
-import { FixCodeDialog, PaymentsList } from './flows/Payments';
+import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { Dlg, Reasons } from './flows/parts';
 import { InStrip } from '../alerts/DeskStrip';
@@ -694,8 +694,9 @@ export function DeskScreen(p: DeskScreenProps) {
         // ⚠️ 05 v1.0.50 S3: the holder's own part payment on an open bill (never closed) goes with one tap
         ownRemovable={bill !== null && bill.state !== 'closed' && bill.reopen_count === 0 && !frozen}
         clock={clock}
-        onUndo={(x) => void undoPayment(x)}
-        onAsk={(x) => void undoPayment(x)}
+        // ⚠️ 05 v1.0.54 QA5-26 / QA5-7: both ask why first (the reason picker), then remove / ask a manager
+        onUndo={(x) => setRmAsk({ payment: x, own: true })}
+        onAsk={(x) => setRmAsk({ payment: x, own: false })}
         onFix={(x) => (setFlowWait(null), setFlow({ kind: 'fixcode', payment: x }))}
       />
     ) : undefined;
@@ -805,9 +806,11 @@ export function DeskScreen(p: DeskScreenProps) {
   const curRef = (): BillRef | null => (bill === null ? null : refNow(bill));
   // ⚠️ 05 v1.0.52 QA4-3 (R4-3, S3): the one tap sends a reason the hub takes without a note ("other" needs one — the
   // 400 QA saw as "Not paid — nothing was taken · Check the fields"); a refusal reads "Payment not removed · …"
-  const undoPayment = async (x: FlowPayment, reason: 'wrong_amount' | 'wrong_mode' = 'wrong_amount') => {
+  const [rmAsk, setRmAsk] = useState<{ payment: FlowPayment; own: boolean } | null>(null);
+  const undoPayment = async (x: FlowPayment, reason: RmReason, note?: string) => {
     ownChangeAt.current = p.now();
-    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: reason });
+    setRmAsk(null);
+    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: reason, ...(note === undefined ? {} : { note }) });
     if (!r.ok) return setErr(rmErrText(r.error));
     // DG-9: after a removal the amount, cash given and change reset
     setGave(null);
@@ -2008,6 +2011,7 @@ export function DeskScreen(p: DeskScreenProps) {
           <DtText k="scan.opened" v={{ n: <Num>{scanFlash}</Num> }} />
         </div>
       )}
+      {rmAsk !== null && <RemoveReasonDialog payment={rmAsk.payment} own={rmAsk.own} busy={false} onClose={() => setRmAsk(null)} onPick={(r, n) => void undoPayment(rmAsk.payment, r, n)} />}
       {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} />}
       {flowToast !== null && (
         <InStrip>
