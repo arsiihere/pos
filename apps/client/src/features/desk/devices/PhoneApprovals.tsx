@@ -8,6 +8,7 @@ import { clockText, money } from '../format';
 import { dt, DtText } from '../i18n';
 import { Chip, Ico, Money, Rs, Tm, off } from '../parts';
 import { RowTitle } from '../Rail';
+import { billLabel } from '../../../i18n/token-label';
 import type { PhoneAnswering, PhoneBill, PhoneRequest } from '../data/devices-types';
 import './styles';
 
@@ -57,7 +58,8 @@ export function PhoneTop({ title, sub, count, onBack, onInbox }: { title: ReactN
 
 function BillName({ bill }: { bill: PhoneBill | null }) {
   if (bill === null) return null;
-  return 'label' in bill ? <>{bill.label}</> : <RowTitle r={bill} />;
+  // ⚠️ 05 v1.0.58 (QA5-18 sweep): the hub's "#181" reads "Token 181" here too ("Discount on #181" on the phone)
+  return 'label' in bill ? <>{billLabel(bill.label) ?? bill.label}</> : <RowTitle r={bill} />;
 }
 
 const isDiscount = (r: PhoneRequest) => r.kind === 'discount';
@@ -195,7 +197,7 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
 /** a request under the current one: kind chip, title, one line (frame PhoneApprove's cash difference card) */
 function MiniCard({ r, onOpen }: { r: PhoneRequest; onOpen: () => void }) {
   return (
-    <button type="button" className="ph-card dk-u4-mini" onClick={onOpen}>
+    <button type="button" className="ph-card dk-u4-mini" data-alert-id={r.alert_id} data-mini="" onClick={onOpen}>
       {isVariance(r) ? <Chip tone="danger">{dt('shift.diff')}</Chip> : isDiscount(r) ? <Chip tone="brand" icon="percent">{dt('trail.k.discount')}</Chip> : <Chip tone="brand">{r.chip ?? r.title}</Chip>}
       <b>
         {isVariance(r) ? (
@@ -353,7 +355,7 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
   else
     body = (
       <>
-        <div className="ph-card">
+        <div className="ph-card" data-alert-id={current.alert_id}>
           <Facts r={current} clock={clock} />
           {!up && (
             <div className="tk-hint dk-u4-err" role="alert">

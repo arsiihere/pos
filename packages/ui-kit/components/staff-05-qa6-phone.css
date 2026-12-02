@@ -17,3 +17,5 @@
 @media (max-width: 520px) {
   .pu .aur--t > *, .pu .aur--t .stack, .pu .aur--t .stack > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
+/* the waiter tablet's "needs you" card sub-line ("Yours · 1 min ago"), en + ur — 14 px floor (QA5 size guard) */
+.pu .ny__s { font-size: 14px; }

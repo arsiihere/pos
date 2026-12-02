@@ -28,9 +28,9 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
  * `opened_at`) it had when the desk first listed it, as long as it stays in the same group (asked or still eating).
  * Starting a payment turns a projected row into a bill whose times the hub reads again; that once moved the paid row
  * above its neighbour while the cashier was on it. `memo` is the desk's (row key → first facts); rows gone from the
- * list leave it.
+ * list leave it. While the cashier is on a pay screen (`frozen`) no known row moves at all; new rows still come in.
  */
-export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number }>, keyOf: (r: DeskRow) => string, pinned: string | null = null): DeskRow[] {
+export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number }>, keyOf: (r: DeskRow) => string, pinned: string | null = null, frozen = false): DeskRow[] {
   // a row is known by any of its ids (a projected row gets its bill id when payment starts; its key may change)
   const idsOf = (r: DeskRow): string[] => [keyOf(r), r.seating_id, r.order_id, r.bill_id].filter((x): x is string => typeof x === 'string' && x !== '');
   const seen = new Set<string>();
@@ -41,7 +41,8 @@ export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_
     const m = hit === undefined ? undefined : memo.get(hit)!;
     const isPinned = pinned !== null && ids.includes(pinned);
     // the row the cashier is on (`pinned`) keeps its place even if its group changes (paying turned it "asked")
-    const facts = m === undefined || (!isPinned && (m.asked_at === null) !== (r.asked_at === null)) ? { asked_at: r.asked_at, opened_at: r.opened_at } : m;
+    // while the cashier is on a pay screen (`frozen`) no known row moves at all, even into another group
+    const facts = m === undefined || (!isPinned && !frozen && (m.asked_at === null) !== (r.asked_at === null)) ? { asked_at: r.asked_at, opened_at: r.opened_at } : m;
     for (const k of ids) memo.set(k, facts);
     return facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
   });

@@ -72,8 +72,10 @@ for (const how of ['send', 'hold'] as const) {
     const table = qa5Table(info.project.name, how);
     const tab = await screen(browser, info.project.use.viewport!);
     const api = await apiSession(request, 'S_OWNER');
+    let seating: string | null = null;
     try {
       const { seating_id, first } = await seatedWithRound(api, table, run.items.main.item_id);
+      seating = seating_id;
       // Owais starts round 2 on the tablet: the screen opened with the bill open
       await orderScreen(tab.page, info, seating_id);
       await menuTile(tab.page, run.items.main.name).click();
@@ -109,6 +111,9 @@ for (const how of ['send', 'hold'] as const) {
         expect((await again).status()).toBe(200);
       }
     } finally {
+      // ⚠️ 05 v1.0.58 (lead 2026-12-02): the test cleans up its own orders — the bill its "Start a new bill" opened is
+      // paid, so nothing of this run stays open on the shared hub
+      if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
       await api.close();
       await closeAll(info, 'en', tab);
     }

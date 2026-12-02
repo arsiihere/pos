@@ -1575,7 +1575,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         live={live}
         clock={timeText(nowMs, offset)}
         person={me === null ? null : { name: me.name }}
-        requests={showRequests || answerable > 0 ? answerable : null} // QA6-19: the same number as the strip
+        requests={showRequests ? answerable : null} // QA6-19: the same number as the strip (the bell only for a person who answers)
         inbox={snap.unseen}
         tabs={tabsCounted}
         currentTab={currentTab}

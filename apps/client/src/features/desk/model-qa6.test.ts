@@ -49,3 +49,12 @@ describe('[05 v1.0.58 QA6-23 R6-23] bestMatch — Enter opens the best match acr
     expect(bestMatch('1', [], [], 'pay')).toBeNull();
   });
 });
+
+describe('[05 v1.0.58 QA6-20] stableOrder while paying', () => {
+  it('no known row changes group while the cashier is on a pay screen; a new row still comes in', () => {
+    const memo = new Map();
+    stableOrder([row('A', null, 10), row('B', 50, 20)], memo, key);
+    const out = stableOrder([row('A', 70, 10), row('B', 50, 20), row('C', null, 30)], memo, key, 'B', true);
+    expect(out.map((r) => r.asked_at)).toEqual([null, 50, null]);
+  });
+});

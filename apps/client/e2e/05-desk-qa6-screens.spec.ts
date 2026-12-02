@@ -35,6 +35,21 @@ async function openOnDesk(page: Page, token: string) {
   await expect(page.locator('.dk-bh .dk-id')).toHaveText(new RegExp(`^(#|Token )?${escapeRe(token)}$`), { timeout: 15_000 });
   await page.waitForTimeout(700); // DU-14: keys are ignored for 600 ms after a bill opens
 }
+/** this test's own requests (by alert id) withdrawn by their requester — nothing it raised stays open on the shared hub
+ *  (a leftover request floats a card over another test's screen). A fresh session: another API session on the same
+ *  device has replaced the one that raised them. */
+async function withdraw(request: import('@playwright/test').APIRequestContext, staff: string, pin: string, ids: ReadonlyArray<string | undefined>): Promise<void> {
+  const own = ids.filter((x): x is string => x !== undefined);
+  if (own.length === 0) return;
+  const api = await apiSession(request, staff, pin);
+  try {
+    for (const alert_id of own) await api.command('WithdrawRequest', { alert_id }).catch(() => undefined);
+  } finally {
+    await api.close();
+  }
+}
+const pendingId = (r: { body: unknown }): string | undefined => (r.body as { data?: { result?: { pending?: { alert_id?: string } } } }).data?.result?.pending?.alert_id;
+
 async function twoCounters(browser: import('@playwright/test').Browser, info: TestInfo, lang: Lang) {
   const c1 = await screen(browser, info.project.use.viewport!);
   const c2 = await screen(browser, info.project.use.viewport!);
@@ -54,11 +69,13 @@ test('[05 v1.0.58 QA6-7 R6-7] a discount waiting: Split (button and S) holds not
   const lang: Lang = 'en';
   const run = t1Run('bag', info, lang);
   const api = await apiSession(request, 'S_CASH', '999999');
+  const raised: Array<string | undefined> = [];
   const { c1, c2 } = await twoCounters(browser, info, lang);
   try {
     const { order_id, token } = await payLater(c1.page, lang, run.items.main.name);
     const asked = await api.command('ApplyDiscount', { bill_ref: { order_id }, kind: 'amount', value: 1_000, reason_code: 'regular_customer' });
     expect([200, 202]).toContain(asked.status);
+    raised.push(pendingId(asked));
     await openOnDesk(c2.page, token);
     await openOnDesk(c1.page, token);
     let starts = 0;
@@ -78,18 +95,20 @@ test('[05 v1.0.58 QA6-7 R6-7] a discount waiting: Split (button and S) holds not
     await owner.close();
     expect(bill.hold ?? null).toBeNull();
   } finally {
+    await withdraw(request, 'S_CASH', '999999', raised);
     await api.close();
     await closeAll(info, lang, c1, c2);
   }
 });
 
-test('[05 v1.0.58 QA6-12 R6-12] removing someone else\'s payment: the real method and payer in the dialog, the request in the waiting list, the phone card with the bill, payer, amount and note', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.58 QA6-12 R6-12] removing someone else\'s payment: the real method and payer in the dialog, the request in the waiting list, the phone card with the bill, payer, amount and note', async ({ browser, request }, info: TestInfo) => {
   t1RunsHere(info, 240_000);
   test.skip(info.project.name !== 'kiosk', 'two counters + the phone: the kiosk viewport');
   const lang: Lang = 'en';
   const run = t1Run('bag', info, lang);
   const { c1, c2 } = await twoCounters(browser, info, lang);
   const phone = await screen(browser, { width: 390, height: 844 });
+  let alertId: string | undefined;
   try {
     const { token } = await payLater(c1.page, lang, run.items.main.name);
     // Counter 2 (the Manager) takes Rs 10 cash as a part payment, then leaves the pay screen
@@ -120,7 +139,9 @@ test('[05 v1.0.58 QA6-12 R6-12] removing someone else\'s payment: the real metho
     await dlg.locator('input').fill('Customer paid twice');
     const ask = c1.page.waitForResponse((r) => r.url().endsWith('/commands/remove-payment'));
     await dlg.locator('[data-rm-other-go]').click();
-    expect((await ask).status()).toBe(200);
+    const asked = await ask;
+    expect(asked.status()).toBe(200);
+    alertId = ((await asked.json()) as { data: { result: { pending: { alert_id: string } } } }).data.result.pending.alert_id;
     // the cashier's waiting list names it with its bill
     const mine = c1.page.locator('[data-mine] .dk-mine__r', { hasText: 'Remove payment' });
     await expect(mine).toHaveCount(1, { timeout: 3_000 });
@@ -130,18 +151,21 @@ test('[05 v1.0.58 QA6-12 R6-12] removing someone else\'s payment: the real metho
     await closeAll(info, lang, c2);
     await managerPhone(phone.page, lang);
     await phone.page.evaluate(() => (window.location.hash = '#/approve'));
-    // other runs' requests may come first (oldest is the full card): open this one
-    const mini = phone.page.locator('.dk-u4-mini', { hasText: 'Remove payment' });
-    await expect(phone.page.locator('.ph-card', { hasText: 'Remove payment' }).first()).toBeVisible({ timeout: 15_000 });
-    if ((await mini.count()) > 0) await mini.last().click();
-    const card = phone.page.locator('.ph-card:not(.dk-u4-mini)', { hasText: 'Remove payment' }).first();
+    // other tests' requests may be open on the shared hub: this test's own card, by its alert id
+    const own = phone.page.locator(`[data-alert-id="${alertId}"]`);
+    await expect(own.first()).toBeAttached({ timeout: 20_000 });
+    if ((await own.first().getAttribute('data-mini')) !== null) await own.first().click();
+    const card = phone.page.locator(`.ph-card[data-alert-id="${alertId}"]:not([data-mini])`);
     await expect(card).toBeVisible({ timeout: 15_000 });
     await expect(card).toContainText(`Token ${token}`);
     await expect(card.locator('[data-payment-of]')).toContainText('Cash');
     await expect(card.locator('[data-payment-of]')).toContainText('Manager');
     await expect(card).toContainText('Rs 10');
     await expect(card).toContainText('Customer paid twice');
+    // QA5-18: every bill on the phone reads "Token n", never "#n"
+    await expect(phone.page.locator('main')).not.toContainText(/#\d+/);
   } finally {
+    await withdraw(request, 'S_OWNER', '1234', [alertId]);
     await closeAll(info, lang, c1, c2, phone);
   }
 });
@@ -331,6 +355,7 @@ for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]
       for (const k of ['/', '*']) {
         await page.keyboard.press(k);
         await expect(page.locator('.dk-method.is-sel')).toBeVisible();
+        await page.waitForTimeout(1500); // a live re-read of the rail lands while the method is picked
         const on = await targets(page);
         if (Math.abs(tileTop(on) - tileTop(pick)) > 1) bad.push(`${k}: the method tiles' top ${tileTop(pick)} → ${tileTop(on)}`);
         bad.push(...moved(pick, on, /^(paid|pay panel|bill act|rail row|dock)/).map((x) => `${k}: ${x}`));
@@ -359,10 +384,12 @@ test('[05 v1.0.58 QA6-19 R6-19] the strip and the bell show the same number of o
   const run = t1Run('bag', info, lang);
   const cash = await screen(browser, info.project.use.viewport!);
   const api = await apiSession(request, 'S_CASH', '999999');
+  const raised: Array<string | undefined> = [];
   try {
     const page = cash.page;
     await rushOff(page);
-    await signInOn(page, hub().kiosk, lang, 'Owner');
+    // the Manager answers discounts: the bell shows (it is only for a person who answers requests)
+    await signInOn(page, hub().kiosk2, lang, 'Manager', '0123');
     await shiftOpen(page, lang);
     const a = await payLater(page, lang, run.items.main.name);
     const b = await payLater(page, lang, run.items.main.name);
@@ -377,6 +404,7 @@ test('[05 v1.0.58 QA6-19 R6-19] the strip and the bell show the same number of o
     for (const o of [a, b]) {
       const r = await api.command('ApplyDiscount', { bill_ref: { order_id: o.order_id }, kind: 'amount', value: 1_000, reason_code: 'regular_customer' });
       expect([200, 202]).toContain(r.status);
+      raised.push(pendingId(r));
     }
     await expect.poll(stripN, { timeout: 15_000 }).toBe(before + 2);
     await expect.poll(bellN, { timeout: 15_000 }).toBe(before + 2);
@@ -388,13 +416,12 @@ test('[05 v1.0.58 QA6-19 R6-19] the strip and the bell show the same number of o
     await page.waitForTimeout(2_000);
     expect(await stripN()).toBe(before + 2);
     // one taken back → both go down by one
-    const mine = await api.query<{ requests: Array<{ alert_id: string; state: string; kind: string }> }>('my-requests');
-    const one = mine.requests.find((x) => x.state === 'pending' && x.kind === 'discount');
-    const w = await api.command('WithdrawRequest', { alert_id: one!.alert_id });
+    const w = await api.command('WithdrawRequest', { alert_id: raised[0]! });
     expect(w.status, JSON.stringify(w.body)).toBe(200);
     await expect.poll(stripN, { timeout: 15_000 }).toBe(before + 1);
     await expect.poll(bellN, { timeout: 15_000 }).toBe(before + 1);
   } finally {
+    await withdraw(request, 'S_CASH', '999999', raised.slice(1));
     await api.close();
     await closeAll(info, lang, cash);
   }
