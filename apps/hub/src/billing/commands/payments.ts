@@ -11,7 +11,7 @@
 // RemovePayment ≤ 2: the payment with its bill, split, shift, seating and order placers (1), the bill_texts note (1,
 // with a note only).
 import { computeBill, DomainError, refundRateParts, type ComputeBillResult, type ComputePayment } from '@pos/domain';
-import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemovedPayload, PaymentRemovedPayloadV2, PaymentRemovedV2, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
+import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemovedPayload, PaymentRemovedPayloadV3, PaymentRemovedV3, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
@@ -319,7 +319,9 @@ function splitOf(r: ComputeBillResult, split_no: number): ComputeBillResult['spl
 export const RemovePaymentPayload = z
   .object({
     payment_id: z.string().min(1),
-    reason_code: PaymentRemovedPayload.shape.reason_code,
+    // ⚠️ 05 v1.0.56 L4 (S3 restored): optional — the holder's own part payment on an open bill is removed with one
+    // tap and no reason (the event says `own_payment`); someone else's payment still needs one (VALIDATION_FAILED)
+    reason_code: PaymentRemovedPayload.shape.reason_code.optional(),
     note: z.string().min(1).max(200).optional(),
   })
   .strict()
@@ -409,11 +411,11 @@ function isOwnDirect(row: PaymentOfRow, staff_id: string, deviceId: string, now:
 function removedDraft(
   ctx: CommandCtx,
   row: PaymentOfRow,
-  r: { reason_code: RemovePaymentPayload['reason_code']; has_note: boolean },
+  r: { reason_code: PaymentRemovedPayloadV3['reason_code']; has_note: boolean },
   who: { actor: string; approver: string | null; alert_id: string | null },
 ): EventDraft {
-  // ⚠️ 05 v1.0.47 R-Q4: written at the latest version, v2 (the v1 reasons only on this path)
-  const payload = PaymentRemovedPayloadV2.parse({
+  // ⚠️ 05 v1.0.47 R-Q4: written at the latest version (⚠️ 05 v1.0.56 L4: v3, + own_payment)
+  const payload = PaymentRemovedPayloadV3.parse({
     payment_id: row.payment_id,
     bill_id: row.bill_id,
     split_no: row.split_no,
@@ -429,7 +431,7 @@ function removedDraft(
     approver_staff_id: who.approver,
     alert_id: who.alert_id,
   });
-  return draftOf(PaymentRemovedV2, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: who.actor, device_id: ctx.actor.deviceId });
+  return draftOf(PaymentRemovedV3, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: who.actor, device_id: ctx.actor.deviceId });
 }
 
 /** §3.12 lock-safe label: the seating's primary table by its config name (as the other bill kinds); a key bill has none. */
@@ -476,7 +478,12 @@ export const RemovePayment = defineCommand({
 
     if (isOwnDirect(row, staff_id, ctx.actor.deviceId, ctx.clock.branchNow())) {
       writeNote();
-      return { events: [removedDraft(ctx, row, { reason_code: p.reason_code, has_note: p.note !== undefined }, { actor: staff_id, approver: null, alert_id: null })], result: base };
+      // ⚠️ 05 v1.0.56 L4: no reason asked → `own_payment` ("Removed by <name> (own payment)"), never an invented one
+      return { events: [removedDraft(ctx, row, { reason_code: p.reason_code ?? 'own_payment', has_note: p.note !== undefined }, { actor: staff_id, approver: null, alert_id: null })], result: base };
+    }
+    // ⚠️ 05 v1.0.56 L4: someone else's payment (or a bill closed once) asks a manager — with a reason, always
+    if (p.reason_code === undefined) {
+      throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'reason_code', message: "a reason is needed to remove someone else's payment" }] });
     }
 
     // ⚠️ 05 v1.0.40 DG-5 (D-2): a manager approves (holders of close-shift-for-others); one open request per payment

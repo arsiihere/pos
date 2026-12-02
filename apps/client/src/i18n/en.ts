@@ -4283,6 +4283,8 @@ export const en = {
   'billing.pay_remove.reason.wrong_amount': 'Wrong amount',
   'billing.pay_remove.reason.customer_changed': 'Customer changed their mind',
   'billing.pay_remove.reason.other': 'Other',
+  'billing.pay_remove.reason.own_payment': 'Own payment', // ⚠️ 05 v1.0.56 L4: the one-tap removal of one's own payment (no reason asked)
+  'billing.pay_remove.own_row': 'Removed by {name} (own payment)', // ⚠️ 05 v1.0.56 L4: its trail row, never an invented reason
   // ---- 05 client (36c, R-89): Reopen (§8, §6.13; frames Reopen, ReopenWaiting, ReopenCorrections, ReopenNotSupported) ----
   'billing.reopen.button': 'Reopen',
   'billing.reopen.title': 'Reopen bill',

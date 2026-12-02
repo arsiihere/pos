@@ -734,8 +734,9 @@ export function DeskScreen(p: DeskScreenProps) {
         // ⚠️ 05 v1.0.50 S3: the holder's own part payment on an open bill (never closed) goes with one tap
         ownRemovable={bill !== null && bill.state !== 'closed' && bill.reopen_count === 0 && !frozen}
         clock={clock}
-        // ⚠️ 05 v1.0.54 QA5-26 / QA5-7: both ask why first (the reason picker), then remove / ask a manager
-        onUndo={(x) => setRmAsk({ payment: x, own: true })}
+        // ⚠️ 05 v1.0.56 L4 (S3 restored; supersedes QA5-26 for one's own): one's OWN part payment goes with ONE tap and
+        // no reason asked (the trail: "Removed by <name> (own payment)"); someone else's asks why, then a manager (QA5-7)
+        onUndo={(x) => void undoPayment(x)}
         onAsk={(x) => setRmAsk({ payment: x, own: false })}
         onFix={(x) => (setFlowWait(null), setFlow({ kind: 'fixcode', payment: x }))}
       />
@@ -849,10 +850,11 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.52 QA4-3 (R4-3, S3): the one tap sends a reason the hub takes without a note ("other" needs one — the
   // 400 QA saw as "Not paid — nothing was taken · Check the fields"); a refusal reads "Payment not removed · …"
   const [rmAsk, setRmAsk] = useState<{ payment: FlowPayment; own: boolean } | null>(null);
-  const undoPayment = async (x: FlowPayment, reason: RmReason, note?: string) => {
+  const undoPayment = async (x: FlowPayment, reason?: RmReason, note?: string) => {
     ownChangeAt.current = p.now();
     setRmAsk(null);
-    const r = await data.removePayment({ payment_id: x.payment_id, reason_code: reason, ...(note === undefined ? {} : { note }) });
+    // ⚠️ 05 v1.0.56 L4: no reason on one's own one-tap removal (the hub records `own_payment`)
+    const r = await data.removePayment({ payment_id: x.payment_id, ...(reason === undefined ? {} : { reason_code: reason }), ...(note === undefined ? {} : { note }) });
     if (!r.ok) return setErr(rmErrText(r.error));
     // DG-9: after a removal the amount, cash given and change reset
     setGave(null);

@@ -549,8 +549,7 @@ describe('[05 v1.0.43 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB
     expect(txt('.dk-pay .tk-hint')).toContain("Your own payment on this open bill is removed at once. Anyone else's needs a manager.");
     expect(txt('.dk-due .money')).toBe('Rs 2,310');
     await tap('Exact', '.tk-notes');
-    await tap('Remove', '.dk-pay .dk-person--done');
-    await tap('Wrong amount', '[data-rm-reasons]'); // ⚠️ 05 v1.0.54 QA5-26: the reason is asked, never invented
+    await tap('Remove', '.dk-pay .dk-person--done'); // ⚠️ 05 v1.0.56 L4: one tap, no reason asked
     expect($$('.dk-pay .dk-person--done').length).toBe(1);
     expect(txt('.tk-tendered .money')).toBe('Rs 0');
   });

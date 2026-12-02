@@ -232,6 +232,8 @@ const KIND_REASONS: ReadonlyArray<{ prefix: string; codes: readonly string[]; ke
   { prefix: 'alert.remove_comp.', codes: COMP_REMOVE_REASONS, key: (c) => `billing.comp_remove.reason.${c}` as MessageKey },
   // ⚠️ 05 v1.0.41 DB-12: a return's reason reads its billing.return_reason.* label
   { prefix: 'alert.return_items.', codes: RETURN_REASONS, key: (c) => `billing.return_reason.${c}` as MessageKey },
+  // ⚠️ 05 v1.0.56 L3 (R5-45): a payment removal's reason in words ("Wrong amount"), never the raw code
+  { prefix: 'alert.remove_payment.', codes: ['wrong_mode', 'wrong_amount', 'customer_changed', 'other'], key: (c) => `billing.pay_remove.reason.${c}` as MessageKey },
 ];
 
 /**

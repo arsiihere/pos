@@ -107,8 +107,7 @@ describe('[05 v1.0.52 QA4-3 R4-3, S3] the holder removes its own part payment', 
     await open('T7');
     await press('/');
     expect(txt('.dk-due .money')).toBe('Rs 2,310');
-    await tap('Remove', '.dk-pay .dk-person--done');
-    await tap('Wrong amount', '[data-rm-reasons]'); // ⚠️ 05 v1.0.54 QA5-26: the reason is asked, never invented
+    await tap('Remove', '.dk-pay .dk-person--done'); // ⚠️ 05 v1.0.56 L4: one tap, no reason asked
     expect(txt('.dk-pay')).not.toContain('nothing was taken');
     expect(txt('.dk-pay')).not.toContain('Check the fields');
     expect($$('.dk-pay .dk-person--done').length).toBe(1);
@@ -120,10 +119,25 @@ describe('[05 v1.0.52 QA4-3 R4-3, S3] the holder removes its own part payment', 
     await open('T7');
     await press('/');
     fx.removePayment = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'payment_shift_closed' } } });
-    await tap('Remove', '.dk-pay .dk-person--done');
-    await tap('Wrong amount', '[data-rm-reasons]'); // ⚠️ 05 v1.0.54 QA5-26: the reason is asked, never invented
+    await tap('Remove', '.dk-pay .dk-person--done'); // ⚠️ 05 v1.0.56 L4: one tap, no reason asked
     expect(txt('.dk-pay')).not.toContain('nothing was taken');
     expect(txt('.dk-pay')).toContain('Payment not removed');
+  });
+});
+
+describe('[05 v1.0.56 L4, S3 restored] one\'s own part payment: ONE tap, no reason asked', () => {
+  it('QA Family 2: Sana\'s own cash part → Remove → removed at once; no reason dialog; RemovePayment carries no reason_code', async () => {
+    const fx = await desk({ flows: 'mixed' });
+    await open('T7');
+    await press('/');
+    const sent: Array<Record<string, unknown>> = [];
+    const real = fx.removePayment.bind(fx);
+    fx.removePayment = async (x) => (sent.push(x as never), real(x));
+    await tap('Remove', '.dk-pay .dk-person--done');
+    expect(document.querySelector('[data-rm-reasons]')).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toHaveProperty('reason_code');
+    expect(document.querySelectorAll('.dk-pay .dk-person--done').length).toBe(1);
   });
 });
 
@@ -296,8 +310,7 @@ describe('[05 v1.0.52 QA4-11 R4-11, F5] nothing floats over the pay panel', () =
     await open('T7');
     await press('/');
     fx.removePayment = async (x) => ({ ok: true, data: { payment_id: x.payment_id, pending: { alert_id: 'A-1' } } });
-    await tap('Remove', '.dk-pay .dk-person--done');
-    await tap('Wrong amount', '[data-rm-reasons]'); // ⚠️ 05 v1.0.54 QA5-26: the reason is asked, never invented
+    await tap('Remove', '.dk-pay .dk-person--done'); // ⚠️ 05 v1.0.56 L4: one tap, no reason asked
     const toasts = [...document.querySelectorAll<HTMLElement>('.tk-toast')];
     expect(toasts.length).toBe(1);
     expect(toasts[0]!.closest('[data-alert-strip]')).not.toBeNull();

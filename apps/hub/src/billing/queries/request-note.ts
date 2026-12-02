@@ -1,0 +1,77 @@
+// ⚠️ 05 v1.0.56 L3 (lead 2026-12-02, R5-45; 01d v1.3.17 DN-10): `GET /queries/request-note?alert_id=` — the reason
+// code and the note the cashier gave for a manager request, for the approver's card (every manager request that has
+// one: a payment removal, a discount, a service-charge removal, a reopen, a comp removal, closing without a buyer
+// id, petty cash, a petty settle, a return; a cash difference reads DB-44's `variance-reason`, folded in here so one
+// read serves every card). Notes stay in the hub-only `bill_texts` (H3-5): the alert's values carry the note's key
+// (`note_id`, a petty entry's `entry_id`, a removal's `payment_id`) and `has_note`, never the text.
+// Permission: the request's requester, or a person who may answer it now (01d §3.3 `mayAnswer` over the stored
+// request part); anyone else → 403 PERMISSION_DENIED, after the request is found. Not a 05 manager request → 404
+// ALERT_NOT_FOUND. Statements: the request (1), its note (1, only with a note) = 1 / 2 (a cash difference: DB-44's 2 / 3).
+import { DomainError } from '@pos/domain';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { mayAnswer, type AlertRequestPart } from '../../alerts/targets.js';
+import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { varianceReason } from './variance-reason.js';
+
+export const RequestNoteQuery = z.object({ alert_id: z.string().min(1).max(64) }).strict();
+
+export interface RequestNote {
+  alert_id: string;
+  kind: string;
+  /** the request's reason code as asked (a removal's `wrong_amount`, …); null when the kind has none */
+  reason_code: string | null;
+  /** the note's text (bill_texts); null without one */
+  note: string | null;
+}
+
+/** the key the kind's note is stored under in `bill_texts`, from the request's values */
+const NOTE_KEY: Readonly<Record<string, (v: Record<string, unknown>) => unknown>> = {
+  discount: (v) => v.note_id,
+  remove_service_charge: (v) => v.note_id,
+  reopen_bill: (v) => v.note_id,
+  remove_comp: (v) => v.note_id,
+  close_without_buyer_id: (v) => v.note_id,
+  petty_settle: (v) => v.note_id,
+  return_items: (v) => v.note_id,
+  petty_cash: (v) => v.entry_id,
+  remove_payment: (v) => v.payment_id,
+};
+
+const REQUEST = `SELECT kind, values_json, request_json, requester_staff_id FROM alerts WHERE alert_id = ?`;
+const NOTE = `SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`;
+
+export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
+  const row = ctx.db.prepare(REQUEST).get(alert_id) as { kind: string; values_json: string; request_json: string | null; requester_staff_id: string | null } | undefined; // 1
+  if (row === undefined || row.request_json === null || (row.kind !== 'shift_variance' && !Object.hasOwn(NOTE_KEY, row.kind))) {
+    throw new DomainError('ALERT_NOT_FOUND', { alert_id });
+  }
+  if (row.kind === 'shift_variance') {
+    const v = varianceReason(ctx, alert_id);
+    return { alert_id, kind: row.kind, reason_code: v.reason_code, note: v.note };
+  }
+  const caller = ctx.session?.staff_id ?? null;
+  const request = JSON.parse(row.request_json) as AlertRequestPart;
+  if (caller === null || (caller !== row.requester_staff_id && !mayAnswer(ctx.directory, request, row.requester_staff_id, caller).ok)) {
+    throw new DomainError('PERMISSION_DENIED', { permission: 'answer-request' });
+  }
+  const values = JSON.parse(row.values_json) as Record<string, unknown>;
+  const reason_code = typeof values.reason_code === 'string' ? values.reason_code : null;
+  const key = values.has_note === true ? NOTE_KEY[row.kind]!(values) : null;
+  const note = typeof key === 'string' ? ((ctx.db.prepare(NOTE).pluck().get(key) as string | undefined) ?? null) : null; // 2
+  return { alert_id, kind: row.kind, reason_code, note };
+}
+
+export function registerRequestNoteQuery(app: FastifyInstance): void {
+  queryRegistry(app).register(
+    defineQuery({
+      resource: 'request-note',
+      sessionKind: 'device',
+      session: 'required',
+      querySchema: RequestNoteQuery,
+      handle(ctx: QueryCtx, q) {
+        return { data: requestNote(ctx, q.alert_id) };
+      },
+    }),
+  );
+}

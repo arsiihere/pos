@@ -291,6 +291,23 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     expect($('.ph-card .ph-amt')!.textContent).toBe('Rs 2,000');
   });
 
+  it('[05 v1.0.56 L3 R5-45] a payment removal\'s card shows the cashier\'s reason AND note ("Wrong payment type", “customer paid by card instead”)', async () => {
+    const rp = { table_code: 'T4', point_code: null, requester_name: 'Ali', device_name: 'Counter 2' };
+    const row = phoneRequestOf(
+      view({
+        kind: 'remove_payment',
+        lock: { ...rp, kind_label_key: 'alert.remove_payment.lock' },
+        card: { ...rp, kind_label_key: 'alert.remove_payment.card', details: { amount: 100_000, reason: 'wrong_mode', identifier: 'T4 + T5' } },
+      } as Partial<RequestView>),
+    );
+    expect(row.reason).toBe('Wrong payment type'); // never the raw code wrong_mode
+    const fx = createPhoneFake({ requests: [{ ...row, note: 'customer paid by card instead' }] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    expect(m.text()).toContain('Wrong payment type');
+    expect($('.ph-card [data-note]')!.textContent).toBe('“customer paid by card instead”');
+  });
+
   it('[05 v1.0.48 QB-11, R2-30] the phone card names T12 once: the chip is the kind ("Remove service charge"), the heading the request ("Remove service charge · T12")', async () => {
     const sc = { table_code: 'T12', point_code: null, requester_name: 'Sana', device_name: 'Counter 1' };
     const r = phoneRequestOf(

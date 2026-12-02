@@ -680,6 +680,18 @@ describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, 
     expect(texts(buildReportDoc(day(), names, ctx()))).toContain('DAY REPORT DR-0001');
   });
 
+  it('[05 v1.0.56 L2 R5-51] the day report\'s methods print "Card - HBL" (payments by mode, brought / carried forward)', () => {
+    const all = joined(buildReportDoc(day({
+      payments_by_mode: [{ mode_name: 'Card · HBL', in_minor: 449_300, out_minor: 0, change_minor: 0 }],
+      brought_forward: [{ mode_name: 'Card · Meezan', staff_id: 'sana', amount_minor: 100 }],
+      carried_forward: [{ mode_name: 'Card · Meezan', staff_id: 'ali', amount_minor: 100 }],
+    }), names, ctx()));
+    expect(all).toMatch(/^Card - HBL$/m);
+    expect(all).toContain('Brought forward Card - Meezan Sana');
+    expect(all).toContain('Carried forward Card - Meezan Ali');
+    expect(all).not.toContain('·');
+  });
+
   it('[R5-39 BLOCKER] Sana: Expected 12,738 (cash only), Counted 12,800, Difference +62, Wallet not received 3,031 its own line', () => {
     const doc = buildReportDoc(day(), names, ctx());
     expect(lineWith(doc, 'Expected cash')).toMatch(/12,738$/);
@@ -761,10 +773,34 @@ describe('[05 v1.0.54 QA5-51 R5-51] the check bill lists each method by its real
       },
       ctx(),
     );
-    // the slip's character table (03c §3.6) prints "·" as a space today; the names and taxes are each method's own
-    expect(lineWith(doc, 'By Card   HBL / Card   Meezan (tax 5%)')).toContain('Rs 105');
+    // ⚠️ 05 v1.0.56 L2 (R5-51): on paper "·" in a method name prints "-" (never the space of 03c §3.6's table)
+    expect(lineWith(doc, 'By Card - HBL / Card - Meezan (tax 5%)')).toContain('Rs 105');
     expect(lineWith(doc, 'By Easypaisa (tax 8%)')).toContain('Rs 108');
     expect(joined(doc)).not.toMatch(/By card hbl/);
+  });
+});
+
+describe('[05 v1.0.56 L2 R5-51] "·" in a method name prints "-" on every slip ("Card - HBL"); screens keep "·"', () => {
+  const hbl = { mode_name: 'Card · HBL', payment_class: 'digital', direction: 'in', amount_minor: 36_900, reference: '48K291', mode_kind: 'card' } as const;
+  it('the receipt: "Card - HBL  369", never "Card   HBL"', () => {
+    const doc = buildReceiptDoc(receiptInput({ payments: [hbl] }), ctx());
+    expect(lineWith(doc, 'Card - HBL')).toMatch(/^Card - HBL +369$/);
+    expect(joined(doc)).not.toMatch(/Card {2,}HBL|Card · HBL/);
+  });
+  it('a refund out on a card method: "Card - Meezan refund"', () => {
+    const out = { ...hbl, mode_name: 'Card · Meezan', direction: 'out', amount_minor: 10_000 } as const;
+    expect(lineWith(buildReceiptDoc(receiptInput({ payments: [hbl, out] }), ctx()), 'Card - Meezan refund')).toBeDefined();
+  });
+  it('the check bill\'s first (2×2) method too', () => {
+    const doc = buildCheckBillDoc(
+      {
+        identifier: 'T9', printed_at: ISSUED_AT, lines: [{ name: 'Naan', units: 1, unit_price_minor: 10_000, amount_minor: 10_000 }], subtotal_minor: 10_000, discount_minor: 0, service_charge_minor: 0, taxes: [], rounding_minor: 0,
+        cash_total_minor: 10_500, paid_minor: 0, due_minor: 10_500, digital_total_minor: 10_500, prices_include_tax: false, service_charge_taxes: [],
+        totals_by_mode: [{ name: 'Card · HBL', rate_bp: null, total_minor: 10_500 }],
+      },
+      ctx(),
+    );
+    expect(lineWith(doc, 'CARD - HBL')).toContain('Rs 105');
   });
 });
 

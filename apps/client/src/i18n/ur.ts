@@ -2256,6 +2256,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.pay_remove.reason.wrong_amount': 'غلط رقم',
   'billing.pay_remove.reason.customer_changed': 'گاہک نے ارادہ بدل لیا',
   'billing.pay_remove.reason.other': 'دیگر',
+  'billing.pay_remove.reason.own_payment': 'اپنی ادائیگی',
+  'billing.pay_remove.own_row': '{name} نے ہٹائی (اپنی ادائیگی)',
   'billing.report.credit_reason.wrong_item_billed': 'غلط آئٹم بل میں',
   'billing.report.credit_reason.wrong_payment_mode': 'غلط ادائیگی کی قسم',
   'billing.report.credit_reason.customer_returned_item': 'گاہک نے آئٹم واپس کیا',
