@@ -196,7 +196,7 @@ describe('[02b §8 Ordering screen] Hold, Held, day not started', () => {
     live.frame({ type: 'catch_up', as_of_seq: 1, state: { stock: { business_day: { business_date: '2025-10-20', opened_at: T - 3_600_000, closed_at: null, stock_units: {}, draws: { I5: { sale_unit: 'g', stock_draws: [] } } }, business_day_started_at: T - 3_600_000, items: {} } } });
     const m = renderHeld(drafts, { live });
     await flush();
-    expect(m.container.querySelector('.ql small')?.textContent).toBe('1 items · Rs 20');
+    expect(m.container.querySelector('.ql small')?.textContent).toBe('1 item · Rs 20');
     m.unmount();
   });
 

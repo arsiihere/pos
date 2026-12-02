@@ -91,12 +91,12 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
 }
 
 /** the rail body of the Paid today segment (or its search) */
-export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, openHits }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void; openHits?: ReactNode }) {
+export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, openHits, openCount = 0 }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void; openHits?: ReactNode; openCount?: number }) {
   return (
     <>
       {q !== '' ? (
         <Sec icon="search">
-          <DtText k="desk.found" v={{ n: <Num>{rows?.length ?? 0}</Num> }} />
+          <DtText k="desk.found" v={{ n: <Num>{(rows?.length ?? 0) + openCount}</Num> }} />
         </Sec>
       ) : (
         // ⚠️ 05 v1.0.55 QA5-19 (R5-19): the list's header is the tab's name ("Paid · my shift", never "PAID TODAY")
@@ -215,7 +215,9 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
         <>
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block" onClick={onReprint}>
             <Ico n="print" />
-            <DtText k="paid.duplicate" v={{ n: <Num>{row.reprint_count + 1}</Num> }} /> <Kbd k="P" />
+            {/* ⚠️ 05 v1.0.58 QA6 NIT ("DUPLICATE #" with no number): the next copy's number always shows — a row with no
+                count (an older hub, a cross-tab search row) is a first reprint */}
+            <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
           </button>
           <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
             <Ico n="undo" />

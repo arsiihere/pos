@@ -106,7 +106,7 @@ export type RailSeg = 'pay' | 'paid';
 export interface RailProps {
   rows: readonly DeskRow[];
   /** search results (null = no search typed) */
-  search: { q: string; hits: readonly DeskRow[]; phone: string | null; paidToday?: ReactNode; paidAny?: boolean } | null;
+  search: { q: string; hits: readonly DeskRow[]; phone: string | null; paidToday?: ReactNode; paidAny?: boolean; paidCount?: number } | null;
   mode: RailMode;
   rush: boolean;
   now: number;
@@ -188,7 +188,7 @@ export function Rail(p: RailProps) {
           </Sec>
         ) : (
           <Sec icon="search">
-            <DtText k="desk.found" v={{ n: <Num>{s.hits.length}</Num> }} />
+            <DtText k="desk.found" v={{ n: <Num>{s.hits.length + (s.paidCount ?? 0)}</Num> }} />
           </Sec>
         )}
         {s.hits.length === 0 && s.paidAny !== true && <div className="tk-hint">{dt('desk.nothing')}</div>}

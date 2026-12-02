@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import { money } from '../format';
 import { dt, DtText, TText } from '../i18n';
 import { methodName } from '../PayCol';
 import { Ico, Money, Rs, Tm } from '../parts';
@@ -80,16 +82,29 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
   const [code, setCode] = useState('');
   // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits empties the box and says so — never trimmed silently
   const [junk, setJunk] = useState(false);
+  const junkAt = useRef<number | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (waitingMin !== null) return;
       if (e.key === 'Backspace') {
+        junkAt.current = null; // QA6-24: a person's key ends a refused burst
         if (code.length <= 1) setJunk(false);
         setCode((c) => c.slice(0, -1));
-      } else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
-      else if (e.key.length === 1) {
+      } else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) {
+        // ⚠️ 05 v1.0.58 QA6-24 (R6-24): the rest of a refused burst is dropped; the next keystroke clears the message
+        if (junkAt.current !== null && e.timeStamp - junkAt.current < 80) {
+          junkAt.current = e.timeStamp;
+          return;
+        }
+        junkAt.current = null;
+        if (junk) {
+          setJunk(false);
+          setCode(e.key.toUpperCase());
+        } else setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
+      } else if (e.key.length === 1) {
         setCode('');
         setJunk(true);
+        junkAt.current = e.timeStamp;
       } else if (e.key === 'Enter' && code.length === 6 && !junk) onAsk(code);
     };
     window.addEventListener('keydown', onKey);
@@ -149,9 +164,16 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
  * someone else's — always asks WHY: the trail and the approver read the cashier's own reason (and note), never an
  * invented "Wrong amount". "Other" needs a note.
  */
+/** ⚠️ 05 v1.0.58 QA6-12: "Cash · Rs 500 · taken by Ali. A manager has to say yes; …" */
+export function rmSubText(payment: FlowPayment, kinds?: Record<string, string>): string {
+  const method = methodName({ mode_id: payment.mode_id, name: payment.mode_name, kind: kinds?.[payment.mode_id] ?? null });
+  const v = { method, amount: money(payment.amount_minor) };
+  return payment.taken_by_name ? fill(t('billing.desk.rm.sub'), { ...v, name: payment.taken_by_name }) : fill(t('billing.desk.rm.sub_anon'), v);
+}
+
 export const RM_REASONS = ['wrong_amount', 'wrong_mode', 'customer_changed', 'other'] as const;
 export type RmReason = (typeof RM_REASONS)[number];
-export function RemoveReasonDialog({ payment, own, busy, onClose, onPick }: { payment: FlowPayment; own: boolean; busy: boolean; onClose: () => void; onPick: (reason: RmReason, note: string | undefined) => void }) {
+export function RemoveReasonDialog({ payment, own, busy, kinds, onClose, onPick }: { payment: FlowPayment; own: boolean; busy: boolean; kinds?: Record<string, string>; onClose: () => void; onPick: (reason: RmReason, note: string | undefined) => void }) {
   const [other, setOther] = useState(false);
   const [note, setNote] = useState('');
   const pick = (r: RmReason) => {
@@ -162,7 +184,9 @@ export function RemoveReasonDialog({ payment, own, busy, onClose, onPick }: { pa
   return (
     <Dlg
       title={own ? t('billing.desk.rm.remove') : dt('rm.ask')}
-      p={<DtText k="fixref.sub" v={{ n: <Rs m={payment.amount_minor} /> }} />}
+      // ⚠️ 05 v1.0.58 QA6-12 (R6-12): the payment as it is — its real method and who took it ("Cash · Rs 500 · taken by
+      // Ali"), never "a card payment" (the card-code fix's sentence)
+      p={<span data-rm-sub="">{rmSubText(payment, kinds)}</span>}
       onClose={onClose}
       acts={
         <>

@@ -227,6 +227,8 @@ export interface BillView {
   /** ⚠️ 05 v1.0.54 QA5-3 (R5-3): THE hub bill summary (as the bill stands) and per mode (the rest paid by it) */
   summary?: BillSummary;
   summary_by_mode?: Record<string, BillSummary>;
+  /** ⚠️ 05 v1.0.58 QA6-27 (R6-27): a token's stored ready / pickup time (null: dine-in, parking, none) */
+  ready_at_ms?: number | null;
   service_charge: { rate_bp: number; removed: boolean };
   discount: BillDiscount | null;
   totals_default: Totals;
@@ -534,6 +536,8 @@ export interface RequestNote {
   kind: string;
   reason_code: string | null;
   note: string | null;
+  /** ⚠️ 05 v1.0.58 QA6-12 (R6-12): a payment removal's payment — method and who took it (absent on other kinds) */
+  payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number };
 }
 
 /** §6.18 (R-78: `closed_requests`, `open_advances`; never blocking, no `pending`) */

@@ -15,7 +15,7 @@ import { BIco } from './icons';
 import { billMoney, MONEY_DIR, parseCount } from './money';
 import { PettySheet, SettleSheet, type Raised } from './PettySheets';
 import { useLiveRefetch } from '../staff/orders/lists/OpenOrders';
-import { SHIFT_FRAMES } from './frames';
+import { SHIFT_LIVE_FRAMES } from './frames';
 import './styles';
 
 // 05 v1.0.21 §8 "Shift", §3.11, §6.15–§6.19, B23 (plan §4.1 task 39, after hub task 21; frames ShiftOpen,
@@ -89,7 +89,7 @@ export function ShiftScreen({ shiftId, back }: { shiftId?: string; back?: string
     void load();
   }, [meId, shiftId, load]);
   // a petty entry approved elsewhere, a settle on another device, a reconnect: read again (the hub's own view)
-  useLiveRefetch(shell.live, () => void load(), SHIFT_FRAMES);
+  useLiveRefetch(shell.live, () => void load(), SHIFT_LIVE_FRAMES); // ⚠️ 05 v1.0.58 QA6-17: + bill frames (a verify moves "to verify")
   const [petty, setPetty] = useState<{ name: 'record' } | { name: 'settle'; advance: ShiftPetty } | null>(null);
   const [raised, setRaised] = useState<Raised | null>(null);
 

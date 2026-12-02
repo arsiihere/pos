@@ -19,3 +19,5 @@
    inside) — the rail's rows above and the takings below never move when a request comes or goes */
 .dk-mine.dk-mine--slot { height: 132px; max-height: 132px; overflow-y: auto; }
 .dk-mine__none { font-size: 14px; color: var(--ink-muted); padding: 6px 10px; }
+/* 05 v1.0.58 QA6-20 (R6-20): the pick screen's question in the same fixed slot as the pay screens' message */
+.dk-msgslot.dk-msgslot--q { display: flex; align-items: center; }

@@ -2512,4 +2512,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.strip.n_title': '{n} درخواستیں',
   'alerts.strip.one_title': '1 درخواست',
   'alerts.strip.close': 'بند کریں',
+  // ---- ⚠️ 05 v1.0.58 QA6 screens lane ----
+  'billing.shift.float': 'ابتدائی نقد', // QA6 phone guard: was English in Urdu
+  'billing.j.from_start': 'شروع سے',
+  'send.not_yet_sub_no_token': 'ہب واپس آنے پر چلا جائے گا۔',
+  'billing.desk.code_back': 'ہب واپس آنے سے پہلے لکھا گیا کوڈ دکھایا گیا ہے — اسے چیک کریں، یا کوڈ دوبارہ لکھیں۔',
+  'cd.row.discount': 'رعایت',
+  'cd.row.service': 'سروس چارج',
+  'cd.row.tax': 'ٹیکس',
+  'cd.row.rounding': 'راؤنڈنگ',
+  'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
+  'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
+  'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
 };

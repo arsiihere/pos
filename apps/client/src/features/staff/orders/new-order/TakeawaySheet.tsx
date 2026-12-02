@@ -34,11 +34,11 @@ export function TakeawaySheet({ sheet, onNext, onClose }: { sheet: boolean; onNe
           {t('order.takeaway.name')}
           <span className="cntr num">{fill(t('note.count'), { n: String([...name].length), max: String(NAME_MAX) })}</span>
         </span>
-        <input className="inp" dir="auto" maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="inp" dir="auto" autoComplete="off" maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="fld">
         <span className="fld__l">{t('order.takeaway.phone')}</span>
-        <input className={bad ? 'inp err num' : 'inp num'} dir="ltr" inputMode="tel" value={phone} aria-invalid={bad} onChange={(e) => setPhone(e.target.value)} />
+        <input className={bad ? 'inp err num' : 'inp num'} dir="ltr" inputMode="tel" autoComplete="off" value={phone} aria-invalid={bad} onChange={(e) => setPhone(e.target.value)} />
         {bad && (
           <span className="fld__e">
             <Ico name="warn" />
