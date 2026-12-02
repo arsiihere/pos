@@ -235,7 +235,7 @@ export interface BillOrder {
 // for a live bill or a projected one — the target's orders that are neither billed nor cancelled and are not in
 // another bill's `bill_orders` (a corrections reopen keeps its own). 1 statement. Shared with the bill commands.
 export const ORDERS_OF_BILL = `
-SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date, o.held
+SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date, o.held, o.ready_at_ms -- ⚠️ 05 v1.0.56 L1
 FROM orders o
 WHERE o.cancelled_at IS NULL AND (
   (@bill_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = @bill_id))

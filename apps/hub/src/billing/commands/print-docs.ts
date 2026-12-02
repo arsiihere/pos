@@ -176,6 +176,7 @@ function printBillDocumentCommand(log: Log) {
         placed_by: string;
         token: number | null;
         car_number: string | null;
+        ready_at_ms: number | null; // ⚠️ 05 v1.0.56 L1
       }>; // 3
       const invoice = JSON.parse(row.payload) as InvoiceIssuedPayload | InvoiceCreditedPayload;
       const payments =
