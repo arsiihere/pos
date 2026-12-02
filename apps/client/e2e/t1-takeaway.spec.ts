@@ -199,11 +199,17 @@ for (const lang of LANGS) {
       await expect(later).toContainText(tr(lang, 'c.ready_later'));
       await expect(later.locator('b')).toHaveText(/^\d{1,2}:\d{2}\s?(AM|PM)$/);
       await capture(page, info, `PickupCart-${info.project.name}-${lang}`, page.locator('.cart'));
-      const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/commands/submit-order'));
+      const sent = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/submit-order'));
       await page.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'c.send_later'))}`) }).click();
-      const pickup = ((await sent).postDataJSON() as { payload: { pickup_at_ms?: number } }).payload.pickup_at_ms;
+      const res = await sent;
+      expect(res.ok(), 'the hub took the order').toBe(true);
+      const pickup = (res.request().postDataJSON() as { payload: { pickup_at_ms?: number } }).payload.pickup_at_ms;
       expect(pickup).toBeGreaterThan(await hubNow());
-      const token = await sentToken(page);
+      // the token from the hub's answer, never the "sent" card: that card can still show the previous order's token
+      // (lead 2026-12-02 L7; the same read as 05-desk-qa5-desk.spec.ts)
+      const hubToken = ((await res.json()) as { data?: { result?: { token?: number | null } } }).data?.result?.token;
+      expect(hubToken, "the hub's answer names the token").toEqual(expect.any(Number));
+      const token = String(hubToken);
       const api = await apiSession(request, 'S_OWNER');
       try {
         const { orders } = await api.query<{ orders: Array<{ token: number | null; promise_ms: number | null; effective_pickup_at_ms: number | null }> }>('open-orders?order_type=takeaway');

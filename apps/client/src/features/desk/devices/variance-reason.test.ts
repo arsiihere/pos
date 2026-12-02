@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { HubResult } from '../../../api/hub-admin';
 import { setLanguage } from '../../../i18n';
 import type { BillingTransport } from '../../billing/api';
-import { withVarianceReasons } from '../data/devices-live';
+import { withRequestNotes, withVarianceReasons } from '../data/devices-live';
 import type { PhoneRequest } from '../data/devices-types';
 
 // ⚠️ 05 v1.0.46 DU-44 (DB-44 (3)): a cash-difference card reads its reason and note by alert id
@@ -73,5 +73,24 @@ describe('[05 v1.0.46 DU-44, DB-44] the cash-difference card’s reason and note
     setLanguage('ur');
     const { t } = transport({ '/queries/variance-reason?alert_id=V1': { ok: true, data: { alert_id: 'V1', shift_id: 'SH1', reason_code: 'unknown', note: null } } });
     expect((await withVarianceReasons(t, [card({})]))[0]!.reason).toBe('معلوم نہیں');
+  });
+});
+
+describe('[05 v1.0.56 L3 R5-45] every manager card reads the cashier\'s reason and note', () => {
+  it('QA T4+T5: a payment removal ("Other" + note) → the card says "Other" and the note; a kind with none is not read', async () => {
+    const { t, paths } = transport({
+      '/queries/request-note?alert_id=R1': { ok: true, data: { alert_id: 'R1', kind: 'remove_payment', reason_code: 'other', note: 'customer paid by card instead' } },
+      '/queries/request-note?alert_id=R2': { ok: true, data: { alert_id: 'R2', kind: 'remove_payment', reason_code: 'wrong_amount', note: null } },
+    });
+    const out = await withRequestNotes(t, [card({ alert_id: 'R1', kind: 'remove_payment' }), card({ alert_id: 'R2', kind: 'remove_payment' }), card({ alert_id: 'K1', kind: 'running_late' })]);
+    expect(paths).toEqual(['/queries/request-note?alert_id=R1', '/queries/request-note?alert_id=R2']);
+    expect(out[0]).toMatchObject({ reason: 'Other', note: 'customer paid by card instead' });
+    expect(out[1]).toMatchObject({ reason: 'Wrong amount', note: null });
+    expect(out[2]).toMatchObject({ alert_id: 'K1', note: null });
+  });
+
+  it('a failed read leaves the card as the row has it', async () => {
+    const { t } = transport({});
+    expect((await withRequestNotes(t, [card({ alert_id: 'R1', kind: 'remove_payment', reason: 'Wrong amount' })]))[0]).toMatchObject({ reason: 'Wrong amount', note: null });
   });
 });

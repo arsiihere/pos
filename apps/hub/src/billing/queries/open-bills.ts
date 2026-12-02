@@ -8,6 +8,7 @@
 // capped discount spread), fed the same per-line rows in the same order through the bill view's `openComputeLines`, so
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
 import { billCodeOf, computeBill, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
+import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -67,6 +68,7 @@ const PRECHECK_FLAGS = `CASE WHEN l.line_total_minor IS NULL THEN 1 ELSE 0 END A
 export const OPEN_SPLIT_COLUMNS = `(SELECT COUNT(*) FROM bill_splits s WHERE s.bill_id = b.bill_id) AS split_count,
   COALESCE((SELECT SUM(i.rounding_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
             WHERE bs.bill_id = b.bill_id AND bs.state = 'closed'), 0) AS closed_rounding,
+  CASE WHEN b.reopen_count = 0 THEN 0 ELSE ${RETURN_CARRY_SQL('b.bill_id')} END AS return_carry,
   (SELECT json_group_array(json_object('split_no', s.split_no, 'plan_json', s.plan_json,
             'plan_lines_json', json((SELECT json_group_array(json_object('order_item_id', pl.order_item_id, 'units', pl.units))
                                   FROM (SELECT order_item_id, units FROM bill_split_lines
@@ -211,6 +213,7 @@ interface BillRow {
   split_mode: 'items' | 'amount' | 'equal' | null;
   split_count: number;
   closed_rounding: number;
+  return_carry: number; // ⚠️ 05 v1.0.56 L5
   open_splits: string;
   returned_json: string; // ⚠️ 05 v1.0.41 DB-25
   own_sums: string | null;
@@ -530,6 +533,8 @@ export interface OpenPartBill {
   split_mode: 'items' | 'amount' | 'equal' | null;
   split_count: number;
   closed_rounding: number;
+  /** ⚠️ 05 v1.0.56 L5: RETURN_CARRY_SQL of a reopened bill (0 otherwise) */
+  return_carry: number;
   open_splits: string;
   /** ⚠️ 05 v1.0.41 DB-25: RETURNED_JSON of the bill */
   returned_json: string;
@@ -597,7 +602,8 @@ export function openPart(
     ),
     payments,
     modes: computeModes(billing), // ⚠️ 05 v1.0.41 DB-2: the modes' rates
-    closed_rounding_minor: b === null ? 0 : b.closed_rounding,
+    // ⚠️ 05 v1.0.56 L5: the reopened bill's per-credit rounding carry (≤ Rs 1), as billComputeBase
+    closed_rounding_minor: b === null ? 0 : b.closed_rounding - returnCarry(b.return_carry, billing.jurisdiction.currency_exponent),
   });
   const sum = (f: (s: (typeof result.splits)[number]) => number) => result.splits.reduce((a, s) => a + f(s), 0);
   return {

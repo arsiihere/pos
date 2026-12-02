@@ -166,6 +166,12 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           </b>
         </div>
       )}
+      {/* ⚠️ 05 v1.0.56 L3 (R5-45): the cashier's own note, as typed */}
+      {r.note !== null && (
+        <div className="dk-kv dk-u4-small" data-note="">
+          “<span dir="auto">{r.note}</span>”
+        </div>
+      )}
       {r.requester_name !== null && (
         <div className="dk-kv dk-u4-small">
           <DtText k="appr.asked_by" v={{ n: r.requester_name, t: <Tm>{clock(r.raised_at)}</Tm> }} />

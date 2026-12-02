@@ -334,7 +334,9 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
         zone_served: false,
       })),
       slip: null, // ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): additive, null without takeaway.print_slip
+      ready_at_ms: Math.max(...groups.map((g) => g.promise_ms)), // ⚠️ 05 v1.0.56 L1: the time stored at accept
     });
+    expect(hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').pluck().get('O1')).toBe(Math.max(...groups.map((g) => g.promise_ms)));
     expect(JSON.stringify(r.body)).not.toContain('target_land_ms');
     expect(state.orders.O1).toMatchObject({ table_key: 'dine_in:SEAT1', table_id: FX.table, placed_by: 'S_ALI' });
     expect(orderRow('O1')).toMatchObject({ order_type: 'dine_in', table_key: 'dine_in:SEAT1', token: null, follow_up: 0 });

@@ -88,6 +88,7 @@ describe('[02b §4.2] contracts', () => {
       day_closed_at: number | null;
       sent_after_reconnect: boolean;
       has_phone: boolean;
+      ready_at_ms: number | null; // ⚠️ 05 v1.0.56 L1 (0039_orders_ready_at)
       lines: LineView[];
     }>();
     expectTypeOf<SeatingTotals>().toEqualTypeOf<(db: Database.Database, seating_id: string) => { total_minor: number; order_count: number }>();

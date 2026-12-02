@@ -24,7 +24,7 @@ import { pendingComps, toSeatingOrder, type PendingCompLog, type SeatingOrder } 
 
 const ORDER = `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
        o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at, o.sent_after_reconnect,
-       o.phone IS NOT NULL AS has_phone, so.seating_id
+       o.phone IS NOT NULL AS has_phone, o.ready_at_ms, so.seating_id
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
  WHERE o.order_id = ?`;

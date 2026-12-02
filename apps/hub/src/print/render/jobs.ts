@@ -122,6 +122,7 @@ interface Row {
   r_tables: string;
   earlier_cancelled: number; // Σ units of the cancel jobs of this line before the one rendered (0 for other kinds)
   paid: number; // ⚠️ 05 v1.0.50 S6: 1 = fired by the bill's closing payment (or an old QB-13 "pack")
+  token_ready_at_ms: number | null; // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): a takeaway token's stored ready time
 }
 
 interface OrderPart {
@@ -149,6 +150,8 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
                  ORDER BY c0.added_at, c0.rowid) c) AS options,
        o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
        s.display_name AS placed_by_name, se.primary_table_id, se.party_size, o.customer_name,
+       (SELECT MAX(tk.ready_at_ms) FROM orders tk WHERE o.order_type = 'takeaway' AND tk.order_type = 'takeaway'
+           AND tk.business_date = o.business_date AND tk.token = o.token AND tk.cancelled_at IS NULL) AS token_ready_at_ms,
        (SELECT json_group_array(st.table_id)
           FROM (SELECT st0.table_id FROM seating_tables st0 WHERE st0.seating_id = se.seating_id
                  ORDER BY st0.joined_at, st0.table_id) st) AS tables,
@@ -216,6 +219,8 @@ interface Ticket {
   show_taker: boolean;
   show_order_id: boolean;
   order_note: string | null;
+  /** ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the takeaway token's one stored ready time; null on any other ticket */
+  token_ready_at_ms: number | null;
   lines: TicketLine[];
 }
 
@@ -274,6 +279,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
     show_taker: first.show_taker !== 0,
     show_order_id: first.show_order_id !== 0,
     order_note: first.order_note,
+    token_ready_at_ms: first.token_ready_at_ms ?? null,
     lines: rows.map((r): TicketLine => {
       const d = details.get(r.order_item_id);
       const mark = state.lines[r.order_item_id]?.mark ?? null;
@@ -380,7 +386,9 @@ function whoOf(t: Ticket): string | null {
 // prints `#…`; options and the kitchen note are `»` lines; the order note closes the ticket.
 function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: boolean): Doc {
   const bar = kitchenBarText(t.identifier);
-  const ready = readyByOf(ctx.state, lines);
+  // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): a takeaway ticket prints the token's ONE stored time (its slip's and
+  // receipt's: QA's Token 10 ticket said 7:43, its slip 7:46); a table / parking ticket keeps the station's ready-by
+  const ready = t.order_type === 'takeaway' && t.token_ready_at_ms !== null ? t.token_ready_at_ms : readyByOf(ctx.state, lines);
   return buildKitchenTicketDoc(
     {
       bar,

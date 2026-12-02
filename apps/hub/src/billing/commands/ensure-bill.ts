@@ -4,6 +4,7 @@
 // `ChargeApplied { source: 'rule' }` (⚠️ 05 v1.0.50 S7: the branch's one setting — on → its rate, every bill; 0 → none). The drafts are the caller's to
 // append in its own writer transaction; nothing is written here. The `bill` query reads the same row (projected bill).
 import { DomainError, type ComputeRules } from '@pos/domain';
+import { RETURN_CARRY_SQL } from '../return-carry.js';
 import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, serviceChargeSetting, type BranchConfig, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
@@ -80,6 +81,11 @@ export interface BillHead {
   /** the open business day, else the last one opened (`billing_day`); null before any */
   business_date: string | null;
   as_of_seq: number;
+  /**
+   * ⚠️ 05 v1.0.56 L5: original − Σ credits over the bill's sale invoices with a return that a reopen credited (the
+   * per-credit rounding difference, `RETURN_CARRY_SQL`); the next close carries it in its rounding line. Absent = 0.
+   */
+  return_carry_minor?: number;
   /** ⚠️ 05 v1.0.40 DG-14 (B22): a key bill's label for request cards — "#53" (+ its date when not the open day) or
    *  "PARKING ABC-123", from the key's root order in the same read; null for a seating bill or a key with no order */
   key_label: string | null;
@@ -125,6 +131,8 @@ interface OpenBillRow {
   billing_date: string | null;
   as_of_seq: number;
   key_root: string | null;
+  /** ⚠️ 05 v1.0.56 L5 */
+  return_carry: number | null;
 }
 
 // The target of the ref (t): a bill's own seating / key, the seating named, or the order's seating (dine-in) or
@@ -177,6 +185,7 @@ SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        b.bill_id, b.scope, b.seating_id AS b_seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.sc_bp, b.sc_removed,
        b.discount_json, b.split_mode, b.buyer_waived, b.check_printed_at, b.reopen_count, b.reopen_mode, b.absorbed_into,
        b.prices_include_tax, b.rounding_json,
+       CASE WHEN b.bill_id IS NULL OR b.reopen_count = 0 THEN 0 ELSE ${RETURN_CARRY_SQL('b.bill_id')} END AS return_carry,
        (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
        s.seating_id AS s_id, s.state AS s_state, s.holder_staff_id AS s_holder, s.primary_table_id AS s_primary_table_id,
        s.bill_requested_at AS s_bill_requested_at, s.opened_at AS s_opened_at,
@@ -268,6 +277,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
         prices_include_tax: r.prices_include_tax === 1,
         rounding: JSON.parse(r.rounding_json as string) as BillRounding,
         discount_line_ids: JSON.parse(r.discount_line_ids ?? '[]') as string[],
+        return_carry_minor: r.return_carry ?? 0, // ⚠️ 05 v1.0.56 L5
         ...common,
       },
     };

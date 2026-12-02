@@ -525,6 +525,17 @@ export interface VarianceReason {
   note: string | null;
 }
 
+/**
+ * ⚠️ 05 v1.0.56 L3 (R5-45) `GET /queries/request-note?alert_id` (the requester or a person who may answer it): the
+ * reason code and the note the cashier gave for a manager request; null when there is none.
+ */
+export interface RequestNote {
+  alert_id: string;
+  kind: string;
+  reason_code: string | null;
+  note: string | null;
+}
+
 /** §6.18 (R-78: `closed_requests`, `open_advances`; never blocking, no `pending`) */
 export interface CloseShiftResult {
   closed: { shift_id: string };

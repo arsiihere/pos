@@ -57,6 +57,29 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
   };
 }
 
+/**
+ * ⚠️ 05 v1.0.56 L3 (lead 2026-12-02, R5-45): every manager request that has a reason or a note shows them on the
+ * approver's card — a payment removal, a discount, a service-charge removal, a reopen, a comp removal, closing without
+ * a buyer id, petty cash and its settle, a return — read by alert id (`GET /queries/request-note`, the note from the
+ * hub's bill_texts); a cash difference keeps DB-44's read (`withVarianceReasons`). One read per such card; a failed
+ * read leaves the card as the row has it.
+ */
+export const NOTE_KINDS: ReadonlySet<string> = new Set([
+  'remove_payment', 'discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'petty_settle', 'return_items',
+]);
+export async function withRequestNotes(transport: BillingTransport, requests: readonly PhoneRequest[]): Promise<PhoneRequest[]> {
+  const api = billingApi(transport);
+  return Promise.all(
+    requests.map(async (r) => {
+      if (!NOTE_KINDS.has(r.kind)) return r;
+      const v = await api.requestNote(r.alert_id);
+      if (!v.ok) return r;
+      const reason = v.data.reason_code === null ? r.reason : (reasonText(v.data.reason_code, { kind_label_key: `alert.${r.kind}.card` }) ?? r.reason);
+      return { ...r, reason, note: v.data.note };
+    }),
+  );
+}
+
 /** 05 v1.0.41 DB-4: To verify on the phone — desk-build's `toVerify` / `verifyPayment` on the shell's transport */
 export function phoneVerifyApi(transport: BillingTransport): PhoneVerifyApi {
   const api = billingApi(transport);

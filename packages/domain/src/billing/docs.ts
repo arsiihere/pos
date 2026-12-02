@@ -392,6 +392,16 @@ function nameBlocks(ctx: DocContext, vars: Vars, o: { w: 1 | 2; h: 1 | 2 }): Doc
   ];
 }
 
+/**
+ * ⚠️ 05 v1.0.56 L2 (lead 2026-12-02, R5-51): a payment method's name as a slip prints it — "·" becomes "-"
+ * ("Card · HBL" → "Card - HBL"), never the space of 03c §3.6's table ("Card   HBL"). Screens keep "·". Every slip
+ * place that prints a method name goes through this one function (receipt payments, check bill totals by method,
+ * the day report's payments by mode and brought / carried forward).
+ */
+export function slipMethodName(name: string): string {
+  return name.replace(/\s*\u00b7\s*/g, ' - ');
+}
+
 // ---------------------------------------------------------------------------------------------------- check bill
 
 /** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6: a total by payment method (05 DB-2 `totals_by_mode`), the default first. */
@@ -493,9 +503,9 @@ export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Do
     { rule: true },
     // SL-6 golden: no rounding line on the check bill (each method's total is already rounded)
     ...totalBlocks(totals, money, { rounding: false }),
-    ...(first === undefined ? [] : kv(first.name.toUpperCase(), money.total(first.total_minor), cols, { bold: true, w: 2, h: 2 })),
+    ...(first === undefined ? [] : kv(slipMethodName(first.name).toUpperCase(), money.total(first.total_minor), cols, { bold: true, w: 2, h: 2 })),
     // ⚠️ 05 v1.0.54 QA5-51 (R5-51): each method by its real name, as written ("Card · HBL"), with its tax — never lowercased
-    ...others.flatMap((x) => kv(`By ${x.name}${x.rate_bp === null ? '' : ` (tax ${formatRateBp(x.rate_bp)})`}`, money.total(x.total_minor), cols, { bold: true })),
+    ...others.flatMap((x) => kv(`By ${slipMethodName(x.name)}${x.rate_bp === null ? '' : ` (tax ${formatRateBp(x.rate_bp)})`}`, money.total(x.total_minor), cols, { bold: true })),
     // ⚠️ run 3 (R3-M-1, D3; owner 2026-11-26): only once something is paid — what was paid, then what is left to pay
     ...(input.paid_minor > 0 ? [...kv('Already paid', money.m(input.paid_minor), cols), ...kv('Remaining payable', money.total(input.due_minor), cols, { bold: true })] : []),
     ...memoBlocks(totals, money),
@@ -654,11 +664,13 @@ const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
 function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { cols, m }: Money): DocBlock[] {
   return [
     ...payments.flatMap((p) => {
-      if (p.direction === 'out') return kv(`${p.mode_name} refund`, m(-p.amount_minor), cols);
-      if (p.payment_class === 'cash') return kv(`${p.mode_name} given`, m(p.tendered_minor ?? p.amount_minor), cols);
+      // ⚠️ 05 v1.0.56 L2: the method's name as the slip prints it ("Card - HBL")
+      const mode = slipMethodName(p.mode_name);
+      if (p.direction === 'out') return kv(`${mode} refund`, m(-p.amount_minor), cols);
+      if (p.payment_class === 'cash') return kv(`${mode} given`, m(p.tendered_minor ?? p.amount_minor), cols);
       // ⚠️ 05 v1.0.48 QB-19 (R2-38): a wallet / QR reference is a "Reference", only a card's is an "Approval code"
       const label = p.mode_kind === undefined || p.mode_kind === 'card' ? 'Approval code' : 'Reference';
-      return [...kv(p.mode_name, m(p.amount_minor), cols), ...(p.reference === undefined || p.reference === null || p.reference === '' ? [] : kv(label, p.reference, cols))];
+      return [...kv(mode, m(p.amount_minor), cols), ...(p.reference === undefined || p.reference === null || p.reference === '' ? [] : kv(label, p.reference, cols))];
     }),
     ...(change_minor !== 0 ? kv('Change', m(change_minor), cols, { bold: true }) : []),
   ];
@@ -917,13 +929,13 @@ export function buildReportDoc(
     ...spread('Net (sales - credits)', m(report.net_after_credits_minor), cols, true),
     ...section('PAYMENTS BY MODE'),
     ...report.payments_by_mode.flatMap((p) => [
-      { text: p.mode_name },
+      { text: slipMethodName(p.mode_name) }, // ⚠️ 05 v1.0.56 L2
       ...row('  In', m(p.in_minor)),
       ...row('  Out', m(-p.out_minor)),
       ...row('  Change', m(p.change_minor)),
     ]),
-    ...report.brought_forward.flatMap((b) => row(`Brought forward ${b.mode_name} ${name(b.staff_id)}`, m(b.amount_minor))),
-    ...report.carried_forward.flatMap((c) => row(`Carried forward ${c.mode_name} ${name(c.staff_id)}`, m(c.amount_minor))),
+    ...report.brought_forward.flatMap((b) => row(`Brought forward ${slipMethodName(b.mode_name)} ${name(b.staff_id)}`, m(b.amount_minor))),
+    ...report.carried_forward.flatMap((c) => row(`Carried forward ${slipMethodName(c.mode_name)} ${name(c.staff_id)}`, m(c.amount_minor))),
     // ⚠️ 05 v1.0.41 DB-9: drops to the safe, their own line (not petty cash)
     ...(report.cash_to_safe === undefined ? [] : row(`Cash to safe (${report.cash_to_safe.count})`, m(report.cash_to_safe.amount_minor))),
     ...section('TAKINGS BY TAKER'),
