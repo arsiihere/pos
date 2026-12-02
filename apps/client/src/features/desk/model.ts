@@ -23,6 +23,30 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
   return { asked, manager, eating };
 }
 
+/**
+ * ⚠️ 05 v1.0.58 QA6-20 (R6-20): the rail never reorders under the finger — a row keeps the sort facts (`asked_at`,
+ * `opened_at`) it had when the desk first listed it, as long as it stays in the same group (asked or still eating).
+ * Starting a payment turns a projected row into a bill whose times the hub reads again; that once moved the paid row
+ * above its neighbour while the cashier was on it. `memo` is the desk's (row key → first facts); rows gone from the
+ * list leave it.
+ */
+export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number }>, keyOf: (r: DeskRow) => string, pinned: string | null = null): DeskRow[] {
+  const seen = new Set<string>();
+  const out = rows.map((r) => {
+    const k = keyOf(r);
+    seen.add(k);
+    const m = memo.get(k);
+    // the row the cashier is on (`pinned`) keeps its place even if its group changes (paying turned it "asked")
+    if (m === undefined || (k !== pinned && (m.asked_at === null) !== (r.asked_at === null))) {
+      memo.set(k, { asked_at: r.asked_at, opened_at: r.opened_at });
+      return r;
+    }
+    return m.asked_at === r.asked_at && m.opened_at === r.opened_at ? r : { ...r, asked_at: m.asked_at, opened_at: m.opened_at };
+  });
+  for (const k of [...memo.keys()]) if (!seen.has(k)) memo.delete(k);
+  return out;
+}
+
 /** DU-2 "Part paid": the hub's `partly_paid` (a split closed) or any money on the bill (a payment on an unsplit open
  *  bill keeps the state `open`, build-shots A-2) */
 export const partPaid = (r: Pick<DeskRow, 'partly_paid' | 'paid_minor'>) => r.partly_paid || r.paid_minor > 0;

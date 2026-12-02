@@ -18,6 +18,9 @@ export function DeskAlertStrip(p: {
   nowMs: number;
   noApprover: boolean;
   onOpen: (row: AlertRow) => void;
+  /** ⚠️ 05 v1.0.58 QA6-19 (R6-19): the number — the SAME count as the top bar's bell (`requestCount`), seen or not;
+   *  absent: the open manager requests among `rows` */
+  count?: number;
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -28,7 +31,7 @@ export function DeskAlertStrip(p: {
   });
   // ⚠️ 05 v1.0.52 QA4-11 (R4-11): the number is the OPEN REQUESTS only; other unseen alerts (a notice, a test alert)
   // still open in the sheet ("No new requests · Open"), never counted
-  const n = stripCountRows(p.rows).length;
+  const n = p.count ?? stripCountRows(p.rows).length;
   const any = p.rows.length;
   const urgent = p.rows.some((r) => r.family === "urgent");
   const strip = (
@@ -139,4 +142,18 @@ export function InStrip({ children }: { children: ReactNode }) {
  */
 export function stripCountRows(rows: readonly AlertRow[]): AlertRow[] {
   return rows.filter((r) => r.state === "open" && MANAGER_REQUEST_KINDS.has(r.kind));
+}
+
+/**
+ * ⚠️ 05 v1.0.58 QA6-19 (R6-19): ONE number for the desk strip and the top bar's bell — the open manager requests
+ * (`MANAGER_REQUEST_KINDS`), seen or not (opening the sheet never lowers it; only an answer, a withdrawal or a close
+ * does): the ones this device holds (the alert store) and the ones this person may answer now (requests-to-answer,
+ * read live), each once. Never a kitchen alert or a notice.
+ */
+export function requestCount(o: { views: ReadonlyArray<{ alert_id: string; kind: string; state: string; can_answer: boolean }>; rows: readonly AlertRow[] }): number {
+  const ids = new Set(stripCountRows(o.rows).map((r) => r.alert_id));
+  for (const v of o.views) if (v.can_answer && v.state === "open" && MANAGER_REQUEST_KINDS.has(v.kind)) ids.add(v.alert_id);
+  // a request the device holds as open but the hub's list shows answered is not counted
+  for (const v of o.views) if (v.state !== "open") ids.delete(v.alert_id);
+  return ids.size;
 }

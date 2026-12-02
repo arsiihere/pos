@@ -150,8 +150,12 @@ export function PayPick({ totals, disabled, why, whyDanger, whyText, onPick, top
     <PayShell
       body={
         <>
+          {/* ⚠️ 05 v1.0.58 QA6-20 (R6-20): the question sits in the pay screens' fixed message slot — the method tiles
+              start at the same place before and after a method is picked (they moved 57 px) */}
+          <div className="dk-msgslot dk-msgslot--q">
+            <h2 className="dk-q">{dt('pay.how')}</h2>
+          </div>
           {top}
-          <h2 className="dk-q">{dt('pay.how')}</h2>
           <Methods sel={null} totals={totals} disabled={disabled} onPick={onPick} />
           <div className="tk-hint">
             <Ico n="info" cls="ico ico--sm" />

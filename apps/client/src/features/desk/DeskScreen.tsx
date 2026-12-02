@@ -10,7 +10,7 @@ import { BillCol, IdleCol, tapOnly } from './BillCol';
 import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, summaryOf, walletModes } from './model';
+import { cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
@@ -188,6 +188,9 @@ export function DeskScreen(p: DeskScreenProps) {
   const [seg, setSeg] = useState<RailSeg>('pay');
   const [q, setQ] = useState('');
   const [selKey, setSelKey] = useState<string | null>(null);
+  // QA6-20: the row the cashier is on keeps its place in the rail (stableOrder's `pinned`)
+  const selKeyRef = useRef<string | null>(null);
+  selKeyRef.current = selKey;
   // the ref the bill was opened with (seating / key / bill): commands on a bill with no id yet send it as it came
   const [openRefState, setOpenRef] = useState<BillRef | null>(null);
   const [bill, setBill] = useState<DeskBill | null>(null);
@@ -294,10 +297,12 @@ export function DeskScreen(p: DeskScreenProps) {
   ownIdRef.current = p.deviceId ?? null;
   const isMine = (c: { device_id?: string; device_name: string | null }): boolean => (ownIdRef.current !== null && c.device_id !== undefined ? c.device_id === ownIdRef.current : c.device_name === deviceRef.current);
   // ---- reads
+  const sortMemo = useRef(new Map<string, { asked_at: number | null; opened_at: number }>());
   const loadRows = useCallback(async () => {
     const r = await data.openBills();
     if (r.ok) {
-      setRows(r.data.bills.map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
+      // ⚠️ 05 v1.0.58 QA6-20: a row keeps its place (stableOrder)
+      setRows(stableOrder(r.data.bills, sortMemo.current, rowKey, selKeyRef.current).map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
       setRead('ok');
       setReadAt(r.data.read_at);
     } else setRead(r.error.kind === 'network' ? 'offline' : 'error');
@@ -1922,7 +1927,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const colBill = bill === null ? null : split ? wholeBill(bill) : reopenedOpen && refundDue > 0 ? { ...bill, splits: bill.splits.map((x) => ({ ...x, payments: [] })) } : bill;
   const billCol =
     bill === null || colBill === null ? (
-      <IdleCol />
+      <IdleCol banner={pre} />
     ) : (
       <BillCol
         frozen={frozen}
@@ -1937,12 +1942,15 @@ export function DeskScreen(p: DeskScreenProps) {
         // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method — the footer renders it, nothing recomputed
         summary={summaryOf(split ? bill : colBill, modes, done === null && paidRow === null ? (methodMode?.mode_id ?? null) : null)}
         kinds={kinds}
-        {...((reprintCheck || heldOrders.length > 0) && done === null
+        {...((reprintCheck || heldOrders.length > 0 || pre !== null) && (done === null || pre !== null)
           ? {
               extraTop: (
                 <>
+                  {/* ⚠️ 05 v1.0.58 QA6-20 (R6-20): the desk's own banner (Cash to safe, offline, drawer in use) is here,
+                      below the bill's actions — it no longer pushes the whole desk down (54 – 63 px) */}
+                  {pre}
                   {/* ⚠️ 05 v1.0.53 S6b (02b v1.0.38): a held round is on the bill, not in the kitchen — Send it from here */}
-                  {heldOrders.map((order_id) => (
+                  {done === null && heldOrders.map((order_id) => (
                     <div key={order_id} className="tk-banner tk-banner--warn dk-x-r14" data-held-banner={order_id}>
                       <Ico n="clock" />
                       <span className="grow">{t('held.on_bill')}</span>
@@ -1962,7 +1970,7 @@ export function DeskScreen(p: DeskScreenProps) {
                       )}
                     </div>
                   ))}
-                  {reprintCheck && (
+                  {done === null && reprintCheck && (
                     <div className="tk-banner tk-banner--warn dk-x-r14" data-reprint-check>
                       <Ico n="print" />
                       <span className="grow">{t('billing.desk.check_reprint_p')}</span>
@@ -2039,7 +2047,6 @@ export function DeskScreen(p: DeskScreenProps) {
 
   return (
     <div ref={rootRef} className={`dk-root dk-root--${p.tablet ? 'tablet' : 'kiosk'}`} data-desk-phase={phase}>
-      {pre}
       <main className="dk-body">
         {!tabletPaying && (
           <Rail

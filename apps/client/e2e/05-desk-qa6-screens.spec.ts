@@ -131,7 +131,11 @@ test('[05 v1.0.58 QA6-12 R6-12] removing someone else\'s payment: the real metho
     await closeAll(info, lang, c2);
     await managerPhone(phone.page, lang);
     await phone.page.evaluate(() => (window.location.hash = '#/approve'));
-    const card = phone.page.locator('.ph-card', { hasText: 'Remove payment' }).first();
+    // other runs' requests may come first (oldest is the full card): open this one
+    const mini = phone.page.locator('.dk-u4-mini', { hasText: 'Remove payment' });
+    await expect(phone.page.locator('.ph-card', { hasText: 'Remove payment' }).first()).toBeVisible({ timeout: 15_000 });
+    if ((await mini.count()) > 0) await mini.last().click();
+    const card = phone.page.locator('.ph-card:not(.dk-u4-mini)', { hasText: 'Remove payment' }).first();
     await expect(card).toBeVisible({ timeout: 15_000 });
     await expect(card).toContainText(`Token ${token}`);
     await expect(card.locator('[data-payment-of]')).toContainText('Cash');
@@ -273,5 +277,125 @@ test('[05 v1.0.58 QA6-22 R6-22] a hold that idles out (the holder\'s tab asleep 
     await expect(c1.page.locator('[data-hold]')).toHaveCount(0);
   } finally {
     await closeAll(info, lang, c1, c2);
+  }
+});
+
+/** the page boxes of the desk's stable targets, by a stable name (what must never move under the finger) */
+async function targets(page: Page): Promise<Record<string, [number, number]>> {
+  return page.evaluate(() => {
+    const out: Record<string, [number, number]> = {};
+    const add = (name: string, sel: string) =>
+      document.querySelectorAll(sel).forEach((e, i) => {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) out[`${name}#${i}`] = [Math.round(r.x), Math.round(r.y)];
+      });
+    // rail rows by their bill (a row's index moves when another bill comes or goes on the shared hub)
+    document.querySelectorAll('.dk-list .dk-row').forEach((e) => {
+      const r = e.getBoundingClientRect();
+      const id = (e.querySelector('.dk-id')?.textContent ?? '').trim();
+      if (r.width > 0 && r.height > 0 && id !== '') out[`rail row ${id}`] = [Math.round(r.x), Math.round(r.y)];
+    });
+    add('takings', '.dk-take');
+    add('dock', '.dk-dock button');
+    add('bill act', '.dk-acts button');
+    add('method', '.dk-pay .dk-method');
+    add('paid', '.dk-pay [data-paid]');
+    add('pay panel', '.dk-pay');
+    return out;
+  });
+}
+function moved(a: Record<string, [number, number]>, b: Record<string, [number, number]>, only?: RegExp): string[] {
+  return Object.keys(a)
+    .filter((k) => b[k] !== undefined && (only === undefined || only.test(k)))
+    .filter((k) => Math.abs(a[k]![0] - b[k]![0]) > 1 || Math.abs(a[k]![1] - b[k]![1]) > 1)
+    .map((k) => `${k} ${a[k]!.join(',')} → ${b[k]!.join(',')}`);
+}
+
+for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]) {
+  test(`[05 v1.0.58 QA6-20 R6-20 GUARD] nothing moves under the finger at ${size.width}: picking a method keeps the tiles' top and Paid; a desk banner moves no action, rail row or pay panel`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+    const lang: Lang = 'en';
+    const run = t1Run('bag', info, lang);
+    const cash = await screen(browser, size);
+    try {
+      const page = cash.page;
+      await rushOff(page);
+      await signInOn(page, hub().kiosk, lang, 'Owner');
+      await shiftOpen(page, lang);
+      const { token } = await payLater(page, lang, run.items.main.name);
+      await openOnDesk(page, token);
+      const bad: string[] = [];
+      const pick = await targets(page);
+      const tileTop = (t: Record<string, [number, number]>) => Math.min(...Object.entries(t).filter(([k]) => k.startsWith('method#')).map(([, v]) => v[1]));
+      for (const k of ['/', '*']) {
+        await page.keyboard.press(k);
+        await expect(page.locator('.dk-method.is-sel')).toBeVisible();
+        const on = await targets(page);
+        if (Math.abs(tileTop(on) - tileTop(pick)) > 1) bad.push(`${k}: the method tiles' top ${tileTop(pick)} → ${tileTop(on)}`);
+        bad.push(...moved(pick, on, /^(paid|pay panel|bill act|rail row|dock)/).map((x) => `${k}: ${x}`));
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.dk-method.is-sel')).toHaveCount(0);
+      }
+      // a desk banner comes (the hub goes offline) and goes: nothing tappable moves
+      const before = await targets(page);
+      await cash.context.setOffline(true);
+      await expect(page.locator('.dk-root .tk-banner--danger')).toBeVisible({ timeout: 40_000 });
+      bad.push(...moved(before, await targets(page), /^(bill act|rail row|takings|dock|method|paid|pay panel)/).map((x) => `banner: ${x}`));
+      await cash.context.setOffline(false);
+      await expect(page.locator('.dk-root .tk-banner--danger')).toHaveCount(0, { timeout: 40_000 });
+      bad.push(...moved(before, await targets(page), /^(bill act|rail row|takings|dock|pay panel)/).map((x) => `banner gone: ${x}`));
+      expect(bad).toEqual([]);
+    } finally {
+      await closeAll(info, lang, cash);
+    }
+  });
+}
+
+test('[05 v1.0.58 QA6-19 R6-19] the strip and the bell show the same number of open manager requests, live; opening the sheet never lowers it', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const cash = await screen(browser, info.project.use.viewport!);
+  const api = await apiSession(request, 'S_CASH', '999999');
+  try {
+    const page = cash.page;
+    await rushOff(page);
+    await signInOn(page, hub().kiosk, lang, 'Owner');
+    await shiftOpen(page, lang);
+    const a = await payLater(page, lang, run.items.main.name);
+    const b = await payLater(page, lang, run.items.main.name);
+    await toDesk(page);
+    const strip = page.locator('[data-strip]');
+    const bell = page.getByRole('button', { name: /^Requests\b/ });
+    const stripN = async () => Number(/(\d+) requests?/.exec((await strip.textContent()) ?? '')?.[1] ?? 0);
+    // no request to answer → no bell at all (0)
+    const bellN = async () => ((await bell.count()) === 0 ? 0 : Number(/(\d+)/.exec((await bell.first().textContent()) ?? '')?.[1] ?? 0));
+    await expect.poll(async () => (await stripN()) === (await bellN()), { timeout: 15_000 }).toBe(true);
+    const before = await stripN();
+    for (const o of [a, b]) {
+      const r = await api.command('ApplyDiscount', { bill_ref: { order_id: o.order_id }, kind: 'amount', value: 1_000, reason_code: 'regular_customer' });
+      expect([200, 202]).toContain(r.status);
+    }
+    await expect.poll(stripN, { timeout: 15_000 }).toBe(before + 2);
+    await expect.poll(bellN, { timeout: 15_000 }).toBe(before + 2);
+    // seen ≠ answered: the sheet opened and closed, the number stays
+    await strip.locator('button').click();
+    await expect(page.locator('[data-strip-sheet]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.locator('.tk-scrim').first().click({ force: true }).catch(() => undefined);
+    await page.waitForTimeout(2_000);
+    expect(await stripN()).toBe(before + 2);
+    // one taken back → both go down by one
+    const mine = await api.query<{ requests: Array<{ alert_id: string; state: string; kind: string }> }>('my-requests');
+    const one = mine.requests.find((x) => x.state === 'pending' && x.kind === 'discount');
+    const w = await api.command('WithdrawRequest', { alert_id: one!.alert_id });
+    expect(w.status, JSON.stringify(w.body)).toBe(200);
+    await expect.poll(stripN, { timeout: 15_000 }).toBe(before + 1);
+    await expect.poll(bellN, { timeout: 15_000 }).toBe(before + 1);
+  } finally {
+    await api.close();
+    await closeAll(info, lang, cash);
   }
 });

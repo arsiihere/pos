@@ -103,7 +103,6 @@ export function BillCol(p: BillColProps) {
           </div>
         </div>
       </div>
-      {p.extraTop}
       {p.acts && (
         <div className="dk-acts">
           <button type="button" className="tk-btn" {...off(p.actsDisabled)} onClick={() => !p.actsDisabled && p.onAct('split')}>
@@ -129,6 +128,10 @@ export function BillCol(p: BillColProps) {
           </button>
         </div>
       )}
+      {/* ⚠️ 05 v1.0.58 QA6-20 (R6-20): banners (a held round, "Print the new check bill", the desk's own: Cash to safe,
+          offline, drawer in use) come BELOW the bill's actions — Split / Discount / Check bill never move under the finger
+          when one comes or goes (a Discount tap landed on a banner) */}
+      {p.extraTop}
       <div className="dk-lines">
         <div className="dk-lines__h">
           <span>{dt('bill.on_bill')}</span>
@@ -270,7 +273,7 @@ export function BillCol(p: BillColProps) {
   );
 }
 
-export function IdleCol() {
+export function IdleCol({ banner }: { banner?: ReactNode } = {}) {
   const keys: Array<[string, DeskKey]> = [
     ['7', 'desk.keys.type'],
     ['Enter', 'desk.keys.open'],
@@ -282,6 +285,7 @@ export function IdleCol() {
   ];
   return (
     <section className="dk-bill">
+      {banner}
       <div className="dk-idle">
         <div className="tk-empty__ic">
           <Ico n="bill" />
