@@ -61,8 +61,8 @@ export function SendDialog(p: SendDialogProps) {
             <Ico name="wifioff" />
           </Ring>
           <strong id="send-t">{t(p.view.logged === true ? 'queue.title' : 'send.not_yet')}</strong>
-          {/* ⚠️ 05 v1.0.58 QA6 NIT: "Token after sending." only on a takeaway order (never on dine-in / parking) */}
-          <span>{t(p.view.logged === true ? 'queue.in_log' : p.order_type === 'takeaway' ? 'send.not_yet_sub' : 'send.not_yet_sub_no_token')}</span>
+          {/* ⚠️ 05 v1.0.58 QA6 NIT: "Token after sending." never on a dine-in order (takeaway and parking keep it) */}
+          <span>{t(p.view.logged === true ? 'queue.in_log' : p.order_type !== 'dine_in' ? 'send.not_yet_sub' : 'send.not_yet_sub_no_token')}</span>
         </div>
         <div className="acts acts--1">
           <button type="button" className="btn btn--primary" onClick={p.onDone}>

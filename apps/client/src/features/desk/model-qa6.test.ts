@@ -17,7 +17,14 @@ describe('[05 v1.0.58 QA6-20] stableOrder', () => {
     const memo = new Map();
     stableOrder([row('A', null, 10), row('B', null, 20)], memo, key);
     expect(stableOrder([row('A', 300, 10)], memo, key)[0]!.asked_at).toBe(300);
-    expect([...memo.keys()]).toEqual(['A']);
+    expect([...memo.keys()]).toContain('A');
+    expect([...memo.keys()]).not.toContain('B');
+  });
+  it('a row that gets its bill id (payment started) is still the same row', () => {
+    const memo = new Map();
+    stableOrder([{ ...row('A', null, 10) }], memo, key);
+    const again = stableOrder([{ ...row('A', 300, 99), bill_id: 'B1' } as DeskRow], memo, (r) => r.bill_id ?? r.order_id ?? '', 'A');
+    expect([again[0]!.asked_at, again[0]!.opened_at]).toEqual([null, 10]);
   });
   it('the row the cashier is on keeps its place even when it turns "asked" (paying it)', () => {
     const memo = new Map();

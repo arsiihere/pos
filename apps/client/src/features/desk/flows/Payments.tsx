@@ -87,6 +87,7 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
     const onKey = (e: KeyboardEvent) => {
       if (waitingMin !== null) return;
       if (e.key === 'Backspace') {
+        junkAt.current = null; // QA6-24: a person's key ends a refused burst
         if (code.length <= 1) setJunk(false);
         setCode((c) => c.slice(0, -1));
       } else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) {

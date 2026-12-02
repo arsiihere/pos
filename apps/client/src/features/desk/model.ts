@@ -31,17 +31,19 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
  * list leave it.
  */
 export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number }>, keyOf: (r: DeskRow) => string, pinned: string | null = null): DeskRow[] {
+  // a row is known by any of its ids (a projected row gets its bill id when payment starts; its key may change)
+  const idsOf = (r: DeskRow): string[] => [keyOf(r), r.seating_id, r.order_id, r.bill_id].filter((x): x is string => typeof x === 'string' && x !== '');
   const seen = new Set<string>();
   const out = rows.map((r) => {
-    const k = keyOf(r);
-    seen.add(k);
-    const m = memo.get(k);
+    const ids = idsOf(r);
+    ids.forEach((k) => seen.add(k));
+    const hit = ids.find((k) => memo.has(k));
+    const m = hit === undefined ? undefined : memo.get(hit)!;
+    const isPinned = pinned !== null && ids.includes(pinned);
     // the row the cashier is on (`pinned`) keeps its place even if its group changes (paying turned it "asked")
-    if (m === undefined || (k !== pinned && (m.asked_at === null) !== (r.asked_at === null))) {
-      memo.set(k, { asked_at: r.asked_at, opened_at: r.opened_at });
-      return r;
-    }
-    return m.asked_at === r.asked_at && m.opened_at === r.opened_at ? r : { ...r, asked_at: m.asked_at, opened_at: m.opened_at };
+    const facts = m === undefined || (!isPinned && (m.asked_at === null) !== (r.asked_at === null)) ? { asked_at: r.asked_at, opened_at: r.opened_at } : m;
+    for (const k of ids) memo.set(k, facts);
+    return facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
   });
   for (const k of [...memo.keys()]) if (!seen.has(k)) memo.delete(k);
   return out;

@@ -1556,6 +1556,7 @@ export function DeskScreen(p: DeskScreenProps) {
         typeCode(a.ch);
         return;
       case 'code_back':
+        junkAtRef.current = null; // QA6-24: a Backspace is a person's key — the refused burst is over
         setCode((c) => {
           if (c.length <= 1) setJunk(false);
           return c.slice(0, -1);
@@ -1576,6 +1577,7 @@ export function DeskScreen(p: DeskScreenProps) {
         setReference((r) => (r.length >= 60 ? r : r + a.ch));
         return;
       case 'ref_back':
+        junkAtRef.current = null; // QA6-24
         setReference((r) => {
           if (r.length <= 1) setJunk(false);
           return r.slice(0, -1);
