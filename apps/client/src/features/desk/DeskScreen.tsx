@@ -10,7 +10,7 @@ import { BillCol, IdleCol, tapOnly } from './BillCol';
 import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
+import { bestMatch, cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
@@ -1127,6 +1127,7 @@ export function DeskScreen(p: DeskScreenProps) {
       : {
           ...search,
           paidAny: true,
+          paidCount: phonePaid.length, // QA6-23: "n found" counts both tabs' results
           paidToday: (
             <>
               <Sec icon="checkc" count={phonePaid.length} tone="ok">
@@ -1399,6 +1400,20 @@ export function DeskScreen(p: DeskScreenProps) {
     pickMethod(x.first);
     setPart({ amount: x.amount, then: x.then });
   };
+  // QA6-24: when the last refused key of a burst came; a key within 80 ms of it is part of that burst (dropped, and the
+  // burst goes on from it)
+  const junkAtRef = useRef<number | null>(null);
+  const junkBurst = (): boolean => {
+    const at = junkAtRef.current;
+    if (at === null) return false;
+    const t = p.now();
+    if (t - at < 80) {
+      junkAtRef.current = t;
+      return true;
+    }
+    junkAtRef.current = null;
+    return false;
+  };
   const keys = useRef(createDeskKeys());
   const act = useRef<(a: DeskKeyAction) => void>(() => undefined);
   act.current = (a) => {
@@ -1451,6 +1466,19 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       case 'search_open': {
         if (q === '' && giveRef.current !== null) return giveRef.current();
+        // ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the BEST match across both tabs (bestMatch), never just the top row
+        // of the tab shown
+        if (q.trim() !== '' && p.flows !== undefined) {
+          const best = bestMatch(q, search?.hits ?? [], seg === 'paid' ? (paidRows ?? []) : phonePaid, seg === 'paid' ? 'paid' : 'pay');
+          if (best === null) return;
+          const el = document.activeElement;
+          if (el instanceof HTMLInputElement && el.closest('.dk-rail') !== null) el.blur(); // QA5-21
+          if (best.tab === 'pay') {
+            setSeg('pay');
+            void openBill(refOf(best.row), rowKey(best.row));
+          } else void openPaid(best.row);
+          return;
+        }
         if (seg === 'paid' && p.flows !== undefined) {
           const first = paidRows?.[0];
           if (first && document.activeElement instanceof HTMLInputElement && document.activeElement.closest('.dk-rail') !== null) document.activeElement.blur(); // QA5-21
@@ -1476,6 +1504,14 @@ export function DeskScreen(p: DeskScreenProps) {
         backGave();
         return;
       case 'code_char':
+        // ⚠️ 05 v1.0.58 QA6-24 (R6-24): after a refused key the rest of that burst (a scanner's keys, < 80 ms apart) is
+        // dropped — never a code-looking tail ("AB12CD"); the next keystroke clears the message and types anew
+        if (junkBurst()) return;
+        if (junk) {
+          setJunk(false);
+          setCode(a.ch.toUpperCase());
+          return;
+        }
         typeCode(a.ch);
         return;
       case 'code_back':
@@ -1487,8 +1523,15 @@ export function DeskScreen(p: DeskScreenProps) {
       case 'code_junk':
         setCode('');
         setJunk(true);
+        junkAtRef.current = p.now();
         return;
       case 'ref_char':
+        if (junkBurst()) return; // QA6-24
+        if (junk) {
+          setJunk(false);
+          setReference(a.ch);
+          return;
+        }
         setReference((r) => (r.length >= 60 ? r : r + a.ch));
         return;
       case 'ref_back':
@@ -1500,6 +1543,7 @@ export function DeskScreen(p: DeskScreenProps) {
       case 'ref_junk':
         setReference('');
         setJunk(true);
+        junkAtRef.current = p.now();
         return;
       case 'paid':
         if (frozenRef.current) return; // ⚠️ 05 v1.0.50 S2: never on a frozen bill
@@ -2072,6 +2116,9 @@ export function DeskScreen(p: DeskScreenProps) {
                       reopenedIds={new Set(reopenedOpen && paidRow && (fBill?.reopen_count ?? 0) > 0 ? [paidRow.bill_id] : [])}
                       clock={clock}
                       onPick={(r) => void openPaid(r)}
+                      // ⚠️ 05 v1.0.58 QA6-23 (R6-23): "n found" counts the open bills listed under it too ("0 found" sat
+                      // above 2 results)
+                      openCount={search?.hits.length ?? 0}
                       // ⚠️ 05 v1.0.55 QA5-20 (R5-20): the open bills this search matches, under "To pay"
                       openHits={
                         search !== null && search.hits.length > 0 ? (

@@ -86,12 +86,12 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
 }
 
 /** the rail body of the Paid today segment (or its search) */
-export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, openHits }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void; openHits?: ReactNode }) {
+export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, openHits, openCount = 0 }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void; openHits?: ReactNode; openCount?: number }) {
   return (
     <>
       {q !== '' ? (
         <Sec icon="search">
-          <DtText k="desk.found" v={{ n: <Num>{rows?.length ?? 0}</Num> }} />
+          <DtText k="desk.found" v={{ n: <Num>{(rows?.length ?? 0) + openCount}</Num> }} />
         </Sec>
       ) : (
         // ⚠️ 05 v1.0.55 QA5-19 (R5-19): the list's header is the tab's name ("Paid · my shift", never "PAID TODAY")

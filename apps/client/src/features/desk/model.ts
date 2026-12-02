@@ -110,6 +110,30 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   return { hits: byId, phone: null };
 }
 
+/**
+ * ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the BEST match across both tabs, never just the top row of the tab shown —
+ * a bill whose name is exactly what was typed ("7", "token 7", "T7", "LEA 4471") wins wherever it is (the tab shown on a
+ * tie); else the first match of the tab shown; else the other tab's first. null = nothing matches.
+ */
+export function bestMatch<O extends { identifier: string }, P extends { identifier: string }>(q: string, open: readonly O[], paid: readonly P[], tab: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null {
+  const said = q.trim().toLowerCase().replace(/\s+/g, ' ');
+  const m = /^(token|tok|ٹوکن|table|ٹیبل|میز)\s*(\d+)$/.exec(said);
+  const want = (m !== null ? m[2]! : said.replace(/\s+/g, '')).replace(/^#/, '');
+  const exact = (id: string) => {
+    const n = id.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1').toLowerCase().replace(/\s+/g, '').replace(/^#/, '').split(/(?=\d{4}-)/)[0]!;
+    return n === want || n.replace(/^t(?=\d)/, '') === want;
+  };
+  const o = open.find((r) => exact(r.identifier));
+  const p = paid.find((r) => exact(r.identifier));
+  const pick = (first: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null =>
+    first === 'pay' ? (open[0] !== undefined ? { tab: 'pay', row: open[0] } : paid[0] !== undefined ? { tab: 'paid', row: paid[0] } : null) : paid[0] !== undefined ? { tab: 'paid', row: paid[0] } : open[0] !== undefined ? { tab: 'pay', row: open[0] } : null;
+  if (tab === 'pay' && o !== undefined) return { tab: 'pay', row: o };
+  if (tab === 'paid' && p !== undefined) return { tab: 'paid', row: p };
+  if (o !== undefined) return { tab: 'pay', row: o };
+  if (p !== undefined) return { tab: 'paid', row: p };
+  return pick(tab);
+}
+
 /** ⚠️ 05 v1.0.52 QA4-10 (R4-10): what the Paid list sends the hub — "token 7" / "ٹوکن 7" is the number ("7") */
 export function hubSearchQ(q: string): string {
   const m = /^(token|tok|ٹوکن)\s*(\d+)$/.exec(q.trim().toLowerCase().replace(/\s+/g, ' '));

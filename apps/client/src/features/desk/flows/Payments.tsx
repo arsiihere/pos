@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { money } from '../format';
@@ -82,16 +82,28 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
   const [code, setCode] = useState('');
   // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits empties the box and says so — never trimmed silently
   const [junk, setJunk] = useState(false);
+  const junkAt = useRef<number | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (waitingMin !== null) return;
       if (e.key === 'Backspace') {
         if (code.length <= 1) setJunk(false);
         setCode((c) => c.slice(0, -1));
-      } else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
-      else if (e.key.length === 1) {
+      } else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) {
+        // ⚠️ 05 v1.0.58 QA6-24 (R6-24): the rest of a refused burst is dropped; the next keystroke clears the message
+        if (junkAt.current !== null && e.timeStamp - junkAt.current < 80) {
+          junkAt.current = e.timeStamp;
+          return;
+        }
+        junkAt.current = null;
+        if (junk) {
+          setJunk(false);
+          setCode(e.key.toUpperCase());
+        } else setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
+      } else if (e.key.length === 1) {
         setCode('');
         setJunk(true);
+        junkAt.current = e.timeStamp;
       } else if (e.key === 'Enter' && code.length === 6 && !junk) onAsk(code);
     };
     window.addEventListener('keydown', onKey);

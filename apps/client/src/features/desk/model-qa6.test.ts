@@ -25,3 +25,20 @@ describe('[05 v1.0.58 QA6-20] stableOrder', () => {
     expect(stableOrder([row('A', 300, 10)], memo, key, 'A')[0]!.asked_at).toBeNull();
   });
 });
+
+import { bestMatch } from './model';
+describe('[05 v1.0.58 QA6-23 R6-23] bestMatch — Enter opens the best match across tabs', () => {
+  const o = (identifier: string) => ({ identifier });
+  it('an exact name wins on either tab', () => {
+    expect(bestMatch('12', [o('#120'), o('#112')], [o('#12')], 'pay')).toEqual({ tab: 'paid', row: o('#12') });
+    expect(bestMatch('token 7', [o('#7')], [o('#70')], 'paid')).toEqual({ tab: 'pay', row: o('#7') });
+    expect(bestMatch('t7', [o('T17')], [o('T7')], 'pay')).toEqual({ tab: 'paid', row: o('T7') });
+    expect(bestMatch('LEA4471', [], [o('PARKING LEA 4471 SEDAN')], 'pay')).toEqual({ tab: 'paid', row: o('PARKING LEA 4471 SEDAN') });
+  });
+  it('a tie goes to the tab shown; no exact → the tab shown first, else the other tab', () => {
+    expect(bestMatch('7', [o('#7')], [o('#7 2026-11-30')], 'paid')).toEqual({ tab: 'paid', row: o('#7 2026-11-30') });
+    expect(bestMatch('1', [o('#13')], [o('#14')], 'paid')).toEqual({ tab: 'paid', row: o('#14') });
+    expect(bestMatch('1', [], [o('#14')], 'pay')).toEqual({ tab: 'paid', row: o('#14') });
+    expect(bestMatch('1', [], [], 'pay')).toBeNull();
+  });
+});

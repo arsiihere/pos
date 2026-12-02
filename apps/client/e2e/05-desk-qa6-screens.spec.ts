@@ -399,3 +399,66 @@ test('[05 v1.0.58 QA6-19 R6-19] the strip and the bell show the same number of o
     await closeAll(info, lang, cash);
   }
 });
+
+test('[05 v1.0.58 QA6-23 R6-23] search: Enter opens the best match across tabs (a paid token typed on To pay); "n found" counts every result', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const cash = await screen(browser, info.project.use.viewport!);
+  try {
+    const page = cash.page;
+    await rushOff(page);
+    await signInOn(page, hub().kiosk, lang, 'Owner');
+    await shiftOpen(page, lang);
+    const paid = await payLater(page, lang, run.items.main.name);
+    await payLater(page, lang, run.items.main.name);
+    await openOnDesk(page, paid.token);
+    await page.keyboard.press('/');
+    await page.locator('.tk-notes button').first().click();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press('Escape');
+    // To pay: type the paid token's number → it is listed under "Paid · my shift"; the count says every result
+    await page.locator('.dk-rail input').first().fill(paid.token);
+    const rail = page.locator('.dk-rail');
+    await expect(rail.locator('.dk-row', { hasText: `Token ${paid.token}` }).first()).toBeVisible({ timeout: 10_000 });
+    const listed = await rail.locator('.dk-row').count();
+    await expect(rail).toContainText(new RegExp(`${listed} found`, 'i'));
+    // Enter opens THAT bill (the paid one), not the top open bill of the tab
+    await page.locator('.dk-rail input').first().press('Enter');
+    await expect(page.locator('.dk-bh .dk-id')).toHaveText(new RegExp(`^(Token )?${escapeRe(paid.token)}$`), { timeout: 10_000 });
+    await expect(page.locator('.dk-pay')).not.toContainText('How are they paying');
+  } finally {
+    await closeAll(info, lang, cash);
+  }
+});
+
+test('[05 v1.0.58 QA6-24 R6-24] a refused code empties the box fully (no tail from the same scan); the message goes on the next keystroke', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const cash = await screen(browser, info.project.use.viewport!);
+  try {
+    const page = cash.page;
+    await rushOff(page);
+    await signInOn(page, hub().kiosk, lang, 'Owner');
+    await shiftOpen(page, lang);
+    const { token } = await payLater(page, lang, run.items.main.name);
+    await openOnDesk(page, token);
+    await page.keyboard.press('*');
+    await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
+    // a scan with junk in its middle: refused, the box empty — no "AB12CD" tail
+    await page.keyboard.type('XY<AB12CD');
+    await expect(page.locator('.dk-pay [role=alert]')).toContainText('Only letters and digits');
+    await expect(page.locator('[data-code]')).toHaveText('');
+    await page.waitForTimeout(300);
+    // the next keystroke clears the message and types
+    await page.keyboard.press('q');
+    await expect(page.locator('.dk-pay [role=alert]')).toHaveCount(0);
+    await expect(page.locator('[data-code]')).toHaveText('Q');
+  } finally {
+    await closeAll(info, lang, cash);
+  }
+});
