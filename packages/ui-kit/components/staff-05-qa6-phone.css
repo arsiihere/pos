@@ -25,3 +25,5 @@
   .pu .top .tabs-top { gap: 2px; }
   .pu .top .tabs-top .btn { padding-inline: 9px; }
 }
+/* day close's "Open" on a row to fix (v1.0.57 lists a waiting discount there too) — a 56 px target */
+.pu .dk-u3-fix { min-height: 56px; }
