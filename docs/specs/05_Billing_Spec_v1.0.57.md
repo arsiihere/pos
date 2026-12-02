@@ -25,13 +25,28 @@
 | P15 | R6-34 (MINOR) | **The activity log records every check-bill print** (the Check bill tap's `CheckBillPrinted` and the §6.4 fold's print on an ask: `check_bill_printed`, the bill and the time); the Money trail's "after bill printed" needs a CHECK BILL printed before the act (a receipt never counts). QA: T14's reopen is not flagged. | hub P15; golden day 9 |
 
 ### Changelog v1.0.57 (QA6 money)
+- **Contract changes (lead-approved 2026-12-02):** migration 0040 `config_applied`; `ZReportIssued` v1 R29-additive `report.shifts[].after_close[]` ({ mode_name, amount_minor, signoff_state }); `requests-to-answer` rows gain optional `money` ({ direction?, drawer_minor?, replaces? }) — read at answer time, never stored; the shift view gains `after_close`; `bills-today` invoices gain `payers`; new query `discount-preview`; `DROP_OVER_DRAWER` details are now `{}` (no figure). No new event type, no new error code.
 - P1 → migration 0040 `config_applied`, projection `projections/branch-config.ts`, `billing/pricing.ts`; `ensure-bill.ts` (`pricing_hash`, `billingForBill`), `queries/bill.ts`, `queries/open-bills.ts`, `queries/key-balances.ts`, `commands/{payments,close-split,set-splits,discount,service-charge,waive-buyer-id,print-check-bill,reopen-bill}.ts`.
 - P2 → `queries/bills-today.ts` (`payers`); client `flows/Paid.tsx`. P3 → domain `billing/summary.ts`; client `BillCol.tsx`, `DeskScreen.tsx` (done re-read, left). P4 → `queries/bill.ts` returns / summary. P5 → domain docs (credit note method line, receipt change). P6 → client `data/manager-live.ts`, `manager/day-check.ts`, `manager/DayClose.tsx`. P7 / P8 → `commands/shift-close.ts`, `commands/desk-money.ts` (VerifyPayment), `queries/shift.ts`, `queries/reports.ts`, domain report. P9 → `queries/discount-preview.ts`, `alerts` requests read; client `flows/Discount.tsx`, `alerts/labels.ts`. P10 / P11 → `commands/petty-cash.ts`, requests read; client drop dialog, `alerts/labels.ts`. P12 → `print/folds.ts`. P13 → client `TodaySoFar.tsx`. P14 → domain receipt. P15 → `audit`, `queries/money-flags.ts`.
 
 ### Sweep (every place each item shows)
 | Item | Places swept |
 |---|---|
-| P1 | (filled at the end of the lane) |
+| P1 | `ensureBill` (ChargeApplied rate), bill view + summaries (`queries/bill.ts`), open bills / desk rail + open pane (`open-bills.ts`), key + seating balances / day close (`key-balances.ts`), check bill (`print-check-bill.ts`), AddPayment (payment `tax_rate_bp`), CloseSplit + receipt, SetSplits, discount pricing, service-charge removal, buyer-id waiver, `everySplitSettled` (reopen); customer display reads the bill view. Cart check bill (no bill yet) keeps the config now |
+| P2 | hub `bills-today` (invoices `payers`, `paid_by_name`, `paid_at`); desk Paid list rows (`PaidRow`, every invoice), "Paid · my shift" amount; phone search list uses the same rows |
+| P3 | domain `billSummary`; desk `BillCol` (part paid, done screen "Paid in full", tax line), `DeskScreen` (done re-read, the per-method Left list removed), `SplitLeft` ("n people left") |
+| P4 | bill view summaries (`summariesOf` input); the returns list itself is unchanged |
+| P5 | credit note (fold print + reprint), receipt (CloseSplit + PrintBillDocument reprint) |
+| P6 | desk day close (`manager-live` dayCheck, `day-check.ts` row title); hub X `waiting` already listed every kind |
+| P7 | CountShift, HandoverCount, `shift-count-preview` |
+| P8 | VerifyPayment (raise), `notReceivedOfShift` (shift view, CountShift, X / Z shifts), `afterCloseOfShift` (shift view, X / Z), report doc DIFFERENCE SIGN-OFFS, ZReportIssued schema (R29 additive), `applyShiftVariance` |
+| P9 | hub `discount-preview`; desk Discount sheet; approver card text (`alerts/labels.ts`, phone approvals, desk strip sheet, inbox) |
+| P10 | RecordPettyCash drop (ask), `applyPettyCash` (approval re-check), drop dialog (desk), refusal text (desk + approver answer), approver drop card (`money.drawer_minor`); shift view carries no drawer figure (guards: hub + client) |
+| P11 | approver petty card (`money.direction`): phone, desk strip sheet, inbox |
+| P12 | §6.4 BillRequested fold (`print/folds.ts`); the desk's Check bill tap unchanged |
+| P13 | Today so far (desk manager + phone `/reports`) |
+| P14 | receipt and credit note totals (domain `totalBlocks`); check bill unchanged (screens rule R5-17) |
+| P15 | audit-log query (`check_bill_printed` on an ask), client activity log row; money-flags `after_print` |
 
 
 ## Lead rulings 2026-12-02 DESK QA round 5 — leftovers (lane `lane-05/qa5-leftovers`) — v1.0.56
