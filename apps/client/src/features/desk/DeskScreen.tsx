@@ -463,20 +463,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const qrMode = modeOf(modes, 'qr', wallet);
   // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill says what is left per method, labelled ("Left: Rs 5,100 cash or Rs 6,079
   // card") — the hub's due per mode; a wallet only when its due differs from the card's. Never a bare sum.
-  const leftList = ((): Array<{ minor: number; word: string }> | null => {
-    if (bill === null || bill.state === 'closed' || done !== null || paidRow !== null || isSplit(bill) || bill.reopen_count > 0) return null;
-    if (!bill.splits.some((x) => x.state === 'closed' || x.payments.some((y) => y.direction === 'in'))) return null;
-    const out: Array<{ minor: number; word: string }> = [];
-    const cash = dueAt(bill, cashMode);
-    const card = dueAt(bill, cardMode);
-    if (cash !== null) out.push({ minor: cash, word: t('billing.desk.left_cash') });
-    if (card !== null) out.push({ minor: card, word: t('billing.desk.left_card') });
-    for (const w of wallets) {
-      const d = dueAt(bill, w);
-      if (d !== null && d !== card) out.push({ minor: d, word: walletName(w) });
-    }
-    return out.length === 0 ? null : out;
-  })();
+  // ⚠️ 05 v1.0.57 P3 (R6-5, R6-26): left to pay is the hub summary's, in ONE method (QC-1's per-method list is gone)
   const totals: MethodTotals | null =
     bill === null
       ? null
@@ -741,7 +728,8 @@ export function DeskScreen(p: DeskScreenProps) {
         onFix={(x) => (setFlowWait(null), setFlow({ kind: 'fixcode', payment: x }))}
       />
     ) : undefined;
-  const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
+  // ⚠️ 05 v1.0.57 P3 (R6-26): "n people left" at the same method as the footer's Left (the summary's)
+  const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} leftMinor={summaryOf(bill, modes, methodMode?.mode_id ?? null).left_minor} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
   // QA-26: the first part of a mixed payment says what comes next
   const partPaid =
     part !== null && due < fullDue ? <TText k="billing.desk.mixed_part_paid" v={{ amount: <Rs m={due} />, method: dt(part.then === 'cash' ? 'pay.cash' : part.then === 'card' ? 'pay.card' : 'pay.qr').toLowerCase() }} /> : undefined;
@@ -820,7 +808,8 @@ export function DeskScreen(p: DeskScreenProps) {
     setFlowBusy(false);
     // ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer says what the drawer should hold (never "Not paid")
     if (!r.ok && r.error.kind === 'api' && r.error.code === 'DROP_OVER_DRAWER')
-      return setFlowErr(fill(t('errors.DROP_OVER_DRAWER'), { amount: money(Number(r.error.details['expected_cash_minor'] ?? 0)) }));
+      // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): why, with no figure — the cashier never sees the drawer (blind count)
+      return setFlowErr(t('errors.DROP_OVER_DRAWER'));
     if (!r.ok) return setFlowErr(errText(r.error));
     // ⚠️ 05 v1.0.55 QA5-35 (R5-35): this desk's drop request is "Cash to safe · Rs 16,791" in its rail, never "Petty cash"
     if (r.data.pending !== undefined && x.kind === 'drop') reqLabel.current.set(r.data.pending.alert_id, `${t('alert.petty_cash.reason.drop')} · ${money(x.amount_minor)}`);
@@ -1277,6 +1266,10 @@ export function DeskScreen(p: DeskScreenProps) {
       return;
     }
     const closedFiscal = 'empty' in c ? null : null;
+    // ⚠️ 05 v1.0.57 P3 (R6-4): the done screen renders the CLOSED bill's summary (its methods' tax, "Paid in full"),
+    // never the bill as it stood before the close ("Left: cash …", "Total in cash" on a card bill)
+    const after = await data.bill(ref);
+    if (after.ok) setBill(after.data);
     setDone({
       method: method!,
       // ⚠️ 05 v1.0.47 QA-29 (F29): the wallet's app by name ("Easypaisa"), never "QR / wallet"
@@ -1901,7 +1894,6 @@ export function DeskScreen(p: DeskScreenProps) {
         methodRate={methodMode?.tax_rate_bp ?? (paidRow !== null ? (modeOf(modes, paidMethod)?.tax_rate_bp ?? null) : null)}
         methodDue={done !== null ? done.paid : method !== null ? (split ? wholeAt(bill, methodMode) : due) : paidRow !== null ? paidBillMinor(paidRow) : null}
         rates={rates}
-        left={leftList}
         // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method — the footer renders it, nothing recomputed
         summary={summaryOf(split ? bill : colBill, modes, done === null && paidRow === null ? (methodMode?.mode_id ?? null) : null)}
         kinds={kinds}
@@ -2130,7 +2122,7 @@ export function DeskScreen(p: DeskScreenProps) {
         </div>
       )}
       {rmAsk !== null && <RemoveReasonDialog payment={rmAsk.payment} own={rmAsk.own} busy={false} onClose={() => setRmAsk(null)} onPick={(r, n) => void undoPayment(rmAsk.payment, r, n)} />}
-      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} />}
+      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} {...(p.flows.discountPreview !== undefined ? { preview: (d: { kind: 'amount' | 'percent'; value: number }) => p.flows!.discountPreview!(refNow(bill), d).then((r) => (r.ok ? r.data.total_minor : null)) } : {})} />}
       {flowToast !== null && (
         <InStrip>
           <div className={flowToast.tone === 'ok' ? 'tk-toast tk-toast--ok dk-x-toast' : 'tk-toast dk-u2-toast'} role="status">
@@ -2197,7 +2189,7 @@ export function DeskScreen(p: DeskScreenProps) {
             );
             const waitMin = (k: 'petty' | 'drop') => (flowWait !== null && flowWait.kind === k ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null);
             return flow.kind === 'drop' ? (
-              <DropSheet sub={sub} drawer={shift.expected_minor ?? null} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
+              <DropSheet sub={sub} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
             ) : (
               <PettySheet
                 sub={sub}

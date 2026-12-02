@@ -50,10 +50,13 @@ describe('[05 v1.0.49 QC-1, R2-15] a part-paid bill says what is left by each me
     const bill = await data.bill({ seating_id: 'seat-T4T5' });
     if (!bill.ok) throw new Error('bill');
     const at = (mode: string) => bill.data.totals_by_mode.find((x) => x.mode_id === mode)!.total_minor!;
-    const want = `Left: ${rs(at('cash'))} cash or ${rs(at('card'))} card`;
     expect(at('cash')).not.toBe(at('card'));
-    const left = () => $('[data-left]')?.textContent ?? null;
-    expect(left()).toBe(want);
+    // ⚠️ 05 v1.0.57 P3 (R6-5, R6-26; supersedes QC-1's per-method list): before a method is picked, Left in ONE method —
+    // cash, the summary's — and "Already paid" with its minus
+    expect($('[data-left]')).toBeNull();
+    const before = $$('.dk-tot__r').map((r) => r.textContent ?? '');
+    expect(before.at(-1)).toBe(`Left: cash${rs(at('cash'))}`);
+    expect(before.find((r) => r.startsWith('Already paid'))).toMatch(/^Already paid−Rs /);
     // ⚠️ 05 v1.0.54 QA5-3 (R5-3, QA5 T4 + T5 "Left: card Rs 1,763; lines = 1,668, the cash tax line missing"): once a
     // method is picked the footer is the hub's summary for it — the paid part at its own rate, the rest at the picked
     // one; Total (its rows add up) − Already paid = Left by that method, the hub's due at it

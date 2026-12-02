@@ -562,10 +562,11 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
 
     const stationWs = await stationSocket(kds);
     const stationRows = catchUpOf(stationWs);
-    // the request's escalation step (sent at once: no answerer had a route, G1-9d) includes always_on → the KDS
-    expect(idsOf(stationRows).sort()).toEqual([request, toKds].sort());
+    // ⚠️ Changed by 01d v1.3.18 DN-11 (R6-16): the request's escalation step (sent at once: no answerer had a route,
+    // G1-9d) reaches the always-on COUNTERS only — never the kitchen screen; the KDS keeps its own device alert
+    expect(idsOf(stationRows).sort()).toEqual([toKds]);
     expect(stationRows.find((r) => r.alert_id === toKds)).toMatchObject({ kind: 't_info', set: 'recipient', seen_by_me: false, lock: { kind_label_key: 'alert.t_info.lock' } });
-    expect(stationRows.find((r) => r.alert_id === request)).toMatchObject({ kind: 't_approval', escalation: true, lock: { kind_label_key: 'alert.t_approval.lock' } });
+    expect(stationRows.find((r) => r.alert_id === request)).toBeUndefined();
     expectLockOnly(stationRows);
 
     // a receipt for the may-answer row (sent only through the catch-up) is accepted
@@ -595,7 +596,7 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
     // an alert-mode socket is not in the catch-up path
     const kdsAlert = await alertSocket(kds);
     expect(kdsAlert.messages.some((m) => (m as Frame).type === 'catch_up')).toBe(false);
-    expect(idsOf(openRows(kdsAlert)).sort()).toEqual([request, toKds].sort());
+    expect(idsOf(openRows(kdsAlert)).sort()).toEqual([toKds]); // ⚠️ 01d v1.3.18 DN-11 (R6-16): never the request
   });
 
   it('[01d AD-23] alert-mode frames (alerts_open, and alert to alert-mode sockets) never carry card, details, answers, needs_pin or silent; the signed-in card frame does carry the AD-23 fields', async () => {

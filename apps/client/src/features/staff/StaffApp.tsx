@@ -36,6 +36,7 @@ import { IdleLock } from './orders/lock/IdleLock';
 import { letLeavePass } from './orders/order-screen/leave-pass';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
+import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
 import { createEnqueue } from './orders/queue/enqueue';
 import { createShellHooks } from './orders/queue/shell-hooks';
 import { createShellConfig, type BranchConfigReply } from './shell/config';
@@ -1685,6 +1686,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           page flow too, never over Close this shift / Carry over N or a row's actions */}
       {phone && (
         <div className="phone-flow">
+          {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
+          <QueuedPaidNotice />
           <QueuedSentCard />
           <ToastView bus={toasts} />
         </div>
@@ -1721,6 +1724,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       )}
       {/* IR-7: at the root, above the sign-in screen: a sign-in drain or a reconnect send shows its token here */}
       {!phone && <QueuedSentCard />}
+      {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
+      {!phone && me !== null && <QueuedPaidNotice />}
       {/* ⚠️ 05 v1.0.52 QA4-11 (F5): on the cashier desk a toast shows in the strip's line, never over the pay column */}
       {!phone && (deskStrip ? <InStrip><ToastView bus={toasts} /></InStrip> : <ToastView bus={toasts} />)}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}

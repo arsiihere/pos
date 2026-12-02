@@ -223,6 +223,16 @@ export function TodaySoFar(p: ReportProps) {
               </small>
               <Money m={v.petty.value_minor} />
             </div>
+            {/* ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, never "0 · Rs 0" while cash came in */}
+            {v.petty_in !== undefined && v.petty_in.count > 0 && (
+              <div className="dk-kv" data-petty-in>
+                {t('desk.today.petty_in')}
+                <small>
+                  · <Num>{v.petty_in.count}</Num>
+                </small>
+                <Money m={v.petty_in.value_minor} />
+              </div>
+            )}
             {/* ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's approved staff advances, under petty cash */}
             {v.advances.value_minor > 0 && (
               <div className="dk-kv">

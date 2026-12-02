@@ -321,18 +321,14 @@ export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; er
   );
 }
 
-/** the bag presets of the frame (amounts, not limits; the limit is `drawer_drop_limit_minor`, DB-20) */
-const DROP_CHIPS = [2_000_000, 5_000_000, 8_000_000];
+/**
+ * ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling 2026-12-02, reverses R5-22): the quick amounts are plain fixed values — Rs 5,000,
+ * Rs 10,000, Rs 20,000 — never capped to the drawer: the cashier never sees what the drawer should hold (blind count,
+ * B23). A drop over the drawer is refused with no figure; only the manager's approval card shows the drawer.
+ */
+export const DROP_CHIPS: readonly number[] = [500_000, 1_000_000, 2_000_000];
 
-/** ⚠️ 05 v1.0.55 QA5-22 (R5-22): the quick amounts never exceed the drawer — the presets at or under it, then the
- *  drawer's whole cash; none when the drawer is not known */
-export function dropChips(drawer: number | null): number[] {
-  if (drawer === null || drawer <= 0) return [];
-  const under = DROP_CHIPS.filter((c) => c <= drawer);
-  return under.includes(drawer) ? under : [...under, drawer];
-}
-
-export function DropSheet({ sub, drawer, waitingMin, busy, err, onClose, onDrop, onWithdraw }: { sub: ReactNode; drawer: number | null; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onDrop: (p: PettyPayload) => void; onWithdraw: () => void }) {
+export function DropSheet({ sub, waitingMin, busy, err, onClose, onDrop, onWithdraw }: { sub: ReactNode; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onDrop: (p: PettyPayload) => void; onWithdraw: () => void }) {
   const [amt, setAmt] = useState('');
   const [bag, setBag] = useState('');
   const amount = minorOfText(amt);
@@ -361,15 +357,9 @@ export function DropSheet({ sub, drawer, waitingMin, busy, err, onClose, onDrop,
       }
     >
       <p className="muted dk-x-p17">{dt('drop.p')}</p>
-      {/* ⚠️ 05 v1.0.55 QA5-22 (R5-22): the dialog says what the drawer should hold */}
-      {drawer !== null && (
-        <p className="dk-x-p17" data-drop-drawer="">
-          <TText k="billing.drop.drawer" v={{ n: <Rs m={drawer} /> }} />
-        </p>
-      )}
       <AmountIn label="drop.amount" value={amt} onChange={(v) => !waiting && setAmt(v)} />
       <div className="dk-chips">
-        {dropChips(drawer).map((c) => (
+        {DROP_CHIPS.map((c) => (
           <button key={c} type="button" className={amount === c ? 'is-sel' : ''} dir="ltr" onClick={() => !waiting && setAmt(grouped(String(c / 100)))}>
             {`Rs ${(c / 100).toLocaleString('en-US')}`}
           </button>

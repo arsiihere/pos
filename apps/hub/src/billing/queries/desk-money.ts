@@ -247,7 +247,26 @@ function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root
  */
 export const notReceivedOfShift = (shift: string): string =>
   `(SELECT COALESCE(SUM(nrp.amount_minor), 0) FROM bill_payments nrp JOIN payment_verifications nrv ON nrv.payment_id = nrp.payment_id
-     WHERE nrp.shift_id = ${shift} AND nrp.removed_at IS NULL AND nrv.outcome = 'not_received')`;
+     WHERE nrp.shift_id = ${shift} AND nrp.removed_at IS NULL AND nrv.outcome = 'not_received'
+       -- ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift never changes — only the marks made up to its close
+       AND nrv.at <= COALESCE((SELECT nrs.closed_at FROM shifts nrs WHERE nrs.shift_id = ${shift}), nrv.at))`;
+
+/**
+ * ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's "After close" lines — its wallet payments marked Not received AFTER it
+ * closed, each with its own sign-off (`shift_variance`, dedupe `after_close:<payment_id>`): `pending`, `approved`,
+ * `disputed`, or null (none raised). JSON array, oldest first; one SQL expression.
+ */
+export const afterCloseOfShift = (shift: string): string =>
+  `(SELECT json_group_array(json_object('payment_id', y.payment_id, 'mode_id', y.mode_id, 'amount_minor', y.amount_minor, 'at', y.at, 'signoff_state', y.signoff_state)) FROM (
+     SELECT acp.payment_id, acp.mode_id, acp.amount_minor, acv.at,
+            (SELECT CASE WHEN a.state = 'open' THEN 'pending' WHEN a.decision = 'approve' THEN 'approved' WHEN a.decision = 'reject' THEN 'disputed' END
+               FROM alerts a WHERE a.kind = 'shift_variance' AND a.dedupe_key = 'after_close:' || acp.payment_id
+               ORDER BY a.raised_at DESC LIMIT 1) AS signoff_state
+       FROM bill_payments acp JOIN payment_verifications acv ON acv.payment_id = acp.payment_id
+       JOIN shifts acs ON acs.shift_id = acp.shift_id
+      WHERE acp.shift_id = ${shift} AND acp.removed_at IS NULL AND acv.outcome = 'not_received'
+        AND acs.closed_at IS NOT NULL AND acv.at > acs.closed_at
+      ORDER BY acv.at, acp.payment_id) y)`;
 
 const LIVE_UNVERIFIED = `bp.verify_state IS NOT NULL AND bp.removed_at IS NULL AND (pv.outcome IS NULL OR pv.outcome = 'flagged')`;
 

@@ -1140,7 +1140,8 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
     hub.clock.advance(1_000);
     // ⚠️ DG-7: the handover counts and closes A; the Owner's drawer shift opens on Kiosk A with the counted Rs 2,640
     const h = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: 264_000, to_staff_id: 'S_OWNER' }), 'handover');
-    expect(h.result).toMatchObject({ expected_minor: 264_400, variance_minor: -400, sign_off: null });
+    // ⚠️ 05 v1.0.57 P7 (R6-9): any difference asks a manager's sign-off, Rs 4 too
+    expect(h.result).toMatchObject({ expected_minor: 264_400, variance_minor: -400, sign_off: { alert_id: expect.any(String) } });
     expect(db().prepare('SELECT state, counted_minor, variance_minor FROM shifts WHERE shift_id = ?').get(cashierShift)).toEqual({ state: 'closed', counted_minor: 264_000, variance_minor: -400 });
     const shiftA2 = h.result!['to_shift_id'] as string;
     expect(expected(shiftA2)).toBe(264_000);

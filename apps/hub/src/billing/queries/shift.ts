@@ -21,7 +21,7 @@ import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { advanceCapOf, drawerDropLimitOf } from '../commands/petty-cash.js';
 import { hubBilling } from '../defaults.js';
-import { notReceivedOfShift, unverifiedOfShift } from './desk-money.js';
+import { afterCloseOfShift, notReceivedOfShift, unverifiedOfShift } from './desk-money.js';
 
 export const ShiftQuery = z.object({ shift_id: z.string().min(1).optional() }).strict();
 
@@ -119,6 +119,8 @@ export interface ShiftView {
    * Rs 1,680"); its count's expected and difference include it. Shown before the count too (wallet money, not cash).
    */
   not_received_minor: number;
+  /** ⚠️ 05 v1.0.57 P8 (R6-10) */
+  after_close: ShiftAfterClose[];
 }
 
 interface ShiftRow {
@@ -141,6 +143,8 @@ interface ShiftRow {
   bills_count: number;
   /** ⚠️ 05 v1.0.50 S5 */
   not_received_minor: number;
+  /** ⚠️ 05 v1.0.57 P8 */
+  after_close: string | null;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the reading device's drawer (any row, the 404 included) */
   device_drawer_shift_id: string | null;
   device_name: string | null;
@@ -162,7 +166,8 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
     (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name,
     (SELECT COUNT(DISTINCT bp.bill_id) FROM bill_payments bp JOIN bills b ON b.bill_id = bp.bill_id
       WHERE bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND b.state = 'closed') AS bills_count,
-    ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor
+    ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor,
+    ${afterCloseOfShift('shifts.shift_id')} AS after_close
   FROM (SELECT 1) one LEFT JOIN shifts
     ON (@shift_id IS NOT NULL AND shifts.shift_id = @shift_id) OR (@shift_id IS NULL AND shifts.staff_id = @staff_id AND shifts.state = 'open')`;
 
@@ -345,7 +350,23 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       .map((s) => ({ staff_id: s.staff_id, display_name: s.display_name })),
     bills_count: shift.bills_count,
     not_received_minor: shift.not_received_minor ?? 0,
+    // ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed — its own lines, its figures untouched
+    after_close: (JSON.parse(shift.after_close ?? '[]') as Array<{ payment_id: string; mode_id: string; amount_minor: number; at: number; signoff_state: ShiftAfterClose['signoff_state'] }>).map((x) => ({ ...x, mode_name: modeNameOf(c, x.mode_id) })),
   };
+}
+
+/** ⚠️ 05 v1.0.57 P8: one After close line. */
+export interface ShiftAfterClose {
+  payment_id: string;
+  mode_id: string;
+  mode_name: string;
+  amount_minor: number;
+  at: number;
+  signoff_state: 'pending' | 'approved' | 'disputed' | null;
+}
+
+function modeNameOf(c: { config: { billing?: { payment_modes: ReadonlyArray<{ mode_id: string; name: string }> } } | null }, mode_id: string): string {
+  return c.config?.billing?.payment_modes.find((m) => m.mode_id === mode_id)?.name ?? mode_id;
 }
 
 export function registerShiftQuery(app: FastifyInstance): void {

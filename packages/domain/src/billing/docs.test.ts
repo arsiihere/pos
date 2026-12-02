@@ -1233,3 +1233,26 @@ describe('[05 v1.0.48 QB-15, R2-11] the receipt prints the PRA block only when P
     expect(plain.blocks.some((b) => 'qr' in b)).toBe(false);
   });
 });
+
+describe('[05 v1.0.57 P5 R6-18] a reopen is not a give-back', () => {
+  it('the reopen\'s credit note says "Bill reopened"; a return\'s says "Given back in cash"', () => {
+    const credit = { ...sale({ fiscal: snapshot({ adapter_key: 'none', required: false }) }), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000002', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000022' };
+    const reopen = joined(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, cause: 'reopen' }, ctx()));
+    expect(reopen).toContain('Bill reopened');
+    expect(reopen).not.toContain('Given back in cash');
+    const ret = joined(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, cause: 'return' }, ctx()));
+    expect(ret).toContain('Given back in cash');
+    expect(ret).not.toContain('Bill reopened');
+  });
+});
+
+describe('[05 v1.0.57 P14 R6-31] receipts: paise only on the tax and rounding lines', () => {
+  it('a service charge of 86.50 prints 87 and a discount of 500.06 prints −500; the rounding line takes the difference', () => {
+    const invoice = sale({ discount_minor: 50_006, service_charge: { amount_minor: 8_650, tax_profile_id: null, taxes: [] }, rounding_minor: -40 });
+    const doc = buildReceiptDoc(receiptInput({ invoice }), ctx());
+    expect(lineWith(doc, 'Service charge')).toMatch(/ 87$/);
+    expect(lineWith(doc, 'Discount')).toMatch(/ -500$/);
+    // the receipt still adds up: −0.40 − (87.00 − 86.50) − (500.06 − 500.00) = −0.96
+    expect(lineWith(doc, 'Rounding')).toMatch(/-0\.96$/);
+  });
+});
