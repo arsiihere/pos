@@ -185,6 +185,10 @@ export function withoutHeld(b: DeskBill, paid: boolean): DeskBill {
   return paid && b.lines.some((l) => l.tags.includes('held')) ? { ...b, lines: b.lines.map((l) => (l.tags.includes('held') ? { ...l, tags: l.tags.filter((x) => x !== 'held') } : l)) } : b;
 }
 
+/** ⚠️ 05 v1.0.58 QA6-33 (R6-33): a card code typed and not yet paid, by bill (row key) — kept for the page's life, so a
+ *  desk that is mounted again (the hub restarted, the shell re-read the session) gives it back on that bill's Card */
+const TYPED_CODES = new Map<string, string>();
+
 /** QA5-35: this desk's drop requests by alert id (kept while the page lives: a desk re-mount keeps the names) */
 const DROP_LABELS = new Map<string, string>();
 
@@ -282,6 +286,8 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.55 QA5-35 (R5-35): a request's own name when the hub's lock line names only its kind ("Petty cash · Sana"
   // for a drop) — alert id → "Cash to safe · Rs 16,791"
   const reqLabel = useRef(DROP_LABELS);
+  // QA6-33: the code typed on the open bill's card panel, kept beyond this mount (TYPED_CODES)
+  const [codeBack, setCodeBack] = useState(false);
   const loadMine = useCallback(async () => {
     const r = await p.flows?.myRequests?.();
     if (r?.ok)
@@ -410,6 +416,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setCode('');
     setReference('');
     setJunk(false);
+    setCodeBack(false);
     setErr(null);
     setBlockPaid(false);
     setHeadChip(null);
@@ -657,6 +664,11 @@ export function DeskScreen(p: DeskScreenProps) {
     setMethod(m);
     setErr(null);
     setBlockPaid(false);
+    // ⚠️ 05 v1.0.58 QA6-33 (R6-33): the code typed on this bill before the desk was mounted again comes back, and says so
+    if (m === 'card' && selKey !== null && code === '' && TYPED_CODES.has(selKey)) {
+      setCode(TYPED_CODES.get(selKey)!);
+      setCodeBack(true);
+    }
     if (m === 'qr') {
       const w = wallet ?? wallets[0]?.mode_id ?? null;
       setWallet(w);
@@ -687,6 +699,14 @@ export function DeskScreen(p: DeskScreenProps) {
     setBlockPaid(false);
   };
 
+  useEffect(() => {
+    if (selKey === null || method !== 'card') return;
+    if (code === '') TYPED_CODES.delete(selKey);
+    else TYPED_CODES.set(selKey, code);
+  }, [code, method, selKey]);
+  useEffect(() => {
+    if (done !== null && selKey !== null) TYPED_CODES.delete(selKey);
+  }, [done]);
   const pickMethodRef = useRef(pickMethod);
   pickMethodRef.current = pickMethod;
 
@@ -1400,7 +1420,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const backGave = () => setGave((g) => (g === null ? null : String(majorOf(g)).length <= 1 ? null : minorOf(Number(String(majorOf(g)).slice(0, -1)))));
   // ⚠️ 05 v1.0.50 S1: a card method with its own reference rule takes a longer code (up to 20; the default rule is 6)
   const sixRule = methodMode === null || methodMode.reference_pattern === null || methodMode.reference_pattern === CARD_CODE_PATTERN;
-  const typeCode = (ch: string) => setCode((c) => (c.length >= (sixRule ? 6 : 20) ? c : `${c}${ch.toUpperCase()}`));
+  const typeCode = (ch: string) => (setCodeBack(false), setCode((c) => (c.length >= (sixRule ? 6 : 20) ? c : `${c}${ch.toUpperCase()}`)));
   const onCashPad = (k: string) => (k === '⌫' ? backGave() : k === '00' ? (typeGave('0'), typeGave('0')) : typeGave(k));
   const onCardPad = (k: string) => (k === '⌫' ? act.current({ kind: 'code_back' }) : k === 'A–Z' ? undefined : typeCode(k));
 
@@ -1919,7 +1939,7 @@ export function DeskScreen(p: DeskScreenProps) {
         codeBad={codeBad}
         // ⚠️ 05 v1.0.55 QA5-32 (R5-32): no "Pick the card's bank first" before the cashier does anything — it shows
         // only when Paid is tried with no bank picked (pay() says it)
-        err={err ?? (whyKey !== null ? dt(whyKey) : junk ? t('billing.desk.only_alnum') : null)}
+        err={err ?? (whyKey !== null ? dt(whyKey) : junk ? t('billing.desk.only_alnum') : codeBack ? t('billing.desk.code_back') : null)}
         locked={whyKey !== null || junk}
         sending={sending}
         onMethod={pickMethod}

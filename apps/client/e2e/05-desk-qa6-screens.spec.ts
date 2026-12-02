@@ -340,10 +340,10 @@ for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]
       // a desk banner comes (the hub goes offline) and goes: nothing tappable moves
       const before = await targets(page);
       await cash.context.setOffline(true);
-      await expect(page.locator('.dk-root .tk-banner--danger')).toBeVisible({ timeout: 40_000 });
+      await expect(page.locator('.dk-root .tk-banner--danger:not([role=alert])', { hasText: 'Hub offline' })).toBeVisible({ timeout: 40_000 });
       bad.push(...moved(before, await targets(page), /^(bill act|rail row|takings|dock|method|paid|pay panel)/).map((x) => `banner: ${x}`));
       await cash.context.setOffline(false);
-      await expect(page.locator('.dk-root .tk-banner--danger')).toHaveCount(0, { timeout: 40_000 });
+      await expect(page.locator('.dk-root .tk-banner--danger:not([role=alert])', { hasText: 'Hub offline' })).toHaveCount(0, { timeout: 40_000 });
       bad.push(...moved(before, await targets(page), /^(bill act|rail row|takings|dock|pay panel)/).map((x) => `banner gone: ${x}`));
       expect(bad).toEqual([]);
     } finally {
@@ -529,6 +529,59 @@ test('[05 v1.0.58 QA6-27 R6-27] the customer display shows a token\'s ready time
     await owner.close();
     expect(bill.ready_at_ms).not.toBeNull();
     await expect(display.locator('.tk-readyby .cd-time')).not.toBeEmpty();
+  } finally {
+    await closeAll(info, lang, cash);
+  }
+});
+
+test('[05 v1.0.58 QA6-32 R6-32] signing into hub admin in another tab of a counter\'s browser keeps the counter\'s cashier signed in', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const c2 = await screen(browser, info.project.use.viewport!);
+  try {
+    await rushOff(c2.page);
+    await signInOn(c2.page, hub().kiosk2, lang, 'Manager', '0123');
+    await shiftOpen(c2.page, lang);
+    await toDesk(c2.page);
+    const admin = await c2.context.newPage();
+    await admin.goto(`${hub().baseURL}/admin`);
+    await admin.getByText('Owner', { exact: true }).first().click();
+    for (const d of '1234') await admin.getByRole('button', { name: d, exact: true }).click();
+    await admin.getByRole('button', { name: 'Sign in' }).click();
+    await expect(admin.getByRole('button', { name: 'Sign out' }).first()).toBeVisible({ timeout: 10_000 });
+    await c2.page.bringToFront();
+    await c2.page.waitForTimeout(3_000);
+    await expect(c2.page.locator('.pin__keys')).toHaveCount(0);
+    await expect(c2.page.locator('.dk-root .dk-rail')).toBeVisible();
+  } finally {
+    await closeAll(info, lang, c2);
+  }
+});
+
+test('[05 v1.0.58 QA6-33 R6-33] a card code typed before the hub drops out is still there when it is back (or a notice says to type it again)', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const cash = await screen(browser, info.project.use.viewport!);
+  try {
+    const page = cash.page;
+    await rushOff(page);
+    await signInOn(page, hub().kiosk, lang, 'Owner');
+    await shiftOpen(page, lang);
+    const { token } = await payLater(page, lang, run.items.main.name);
+    await openOnDesk(page, token);
+    await page.keyboard.press('*');
+    await page.keyboard.type('QA1234');
+    await expect(page.locator('[data-code]')).toHaveText('QA1234');
+    await cash.context.setOffline(true);
+    await expect(page.locator('.dk-root .tk-banner--danger:not([role=alert])', { hasText: 'Hub offline' })).toBeVisible({ timeout: 40_000 });
+    await cash.context.setOffline(false);
+    await expect(page.locator('.dk-root .tk-banner--danger:not([role=alert])', { hasText: 'Hub offline' })).toHaveCount(0, { timeout: 40_000 });
+    await page.waitForTimeout(3_000);
+    const kept = (await page.locator('[data-code]').count()) > 0 && (await page.locator('[data-code]').textContent()) === 'QA1234';
+    if (!kept) await expect(page.locator('.dk-pay')).toContainText('Type the code again');
   } finally {
     await closeAll(info, lang, cash);
   }

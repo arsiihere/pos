@@ -4931,6 +4931,7 @@ export const en = {
   'alerts.strip.one_title': '1 request',
   'alerts.strip.close': 'Close',
   // ---- ⚠️ 05 v1.0.58 QA6 screens lane (docs/reviews/05-desk-qa6.md) ----
+  'billing.desk.code_back': 'The code typed before the hub came back is shown — check it, or type the code again.', // QA6-33 (R6-33)
   'cd.row.discount': 'Discount', // QA6-27 (R6-27): the customer display's bill lines
   'cd.row.service': 'Service charge',
   'cd.row.tax': 'Tax',
