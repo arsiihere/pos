@@ -180,7 +180,7 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     // ⚠️ 03c v1.0.17 SL-6 (05 v1.0.41 DB-17, DB-14): the inverse CHECK BILL bar, the totals by method, the bill code QR
     expect(text).toContain('CHECK BILL - NOT A RECEIPT');
     expect(text).toMatch(/^CASH +Rs [\d,]+$/m);
-    expect(text).toMatch(/^By card \(tax 5%\) +Rs [\d,]+$/m);
+    expect(text).toMatch(/^By Card \(tax 5%\) +Rs [\d,]+$/m); // ⚠️ 05 v1.0.54 QA5-51: the method's own name, never lowercased
     expect(text).not.toMatch(/NUMBER/);
     expect(text).not.toMatch(/-S\d{6}/); // no invoice ref
     const doc = (JSON.parse(job.payload) as { doc: Doc }).doc;
@@ -687,5 +687,15 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
     expect(amount(scTax!)).toBe(Math.floor((t.service_charge_minor * 1_600 + 5_000) / 10_000));
     expect(lines.some((l) => l.startsWith('incl. sales tax 16% (cash)'))).toBe(true); // ⚠️ SL-4: the incl. memo
     expect((r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor).toBe(t.total_minor);
+  });
+});
+
+// ⚠️ 05 v1.0.54 QA5-18 guard: a customer slip names a token "TOKEN 57", never "#57"
+import { customerLabel } from '../../src/billing/print/ready-times';
+describe('[05 v1.0.54 QA5-18 guard] customer slips name a token in words', () => {
+  it('"TAKEAWAY #57" → "TOKEN 57"; an older day keeps its date; a table is untouched', () => {
+    expect(customerLabel('TAKEAWAY #57')).toBe('TOKEN 57');
+    expect(customerLabel('TAKEAWAY #13 2026-11-30')).toBe('TOKEN 13 2026-11-30');
+    expect(customerLabel('TABLE 4 + 5')).toBe('TABLE 4 + 5');
   });
 });

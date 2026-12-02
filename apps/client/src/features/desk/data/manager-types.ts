@@ -68,7 +68,7 @@ export interface TodayView {
   petty: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
   advances: { value_minor: number };
-  shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null }>;
+  shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };
 }
@@ -92,7 +92,7 @@ export interface ClosedDayRow {
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
 /** ⚠️ 05 v1.0.50 S1: `stray_card` (05 v1.0.48 QB-1) and `card_release` (05 v1.0.49 QC-3) removed with the card machines */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over'; // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop'; // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
 export interface TrailRow {
   id: string;
   at: number;

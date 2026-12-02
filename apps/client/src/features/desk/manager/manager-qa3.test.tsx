@@ -124,7 +124,8 @@ describe('[05 v1.0.50 QD-13, R3-11, F45, R3-Q5] no "Z" on screen: the day report
     typeInto($('#dk-close-word') as HTMLInputElement, 'CLOSE');
     m.click(m.button('Close day 28 Nov · print day report'));
     await flush(10);
-    expect(m.container.textContent).toContain('Day report no. 1 is printing.');
+    expect(m.container.textContent).toContain('Day report DR-0001 is printing.'); // ⚠️ 05 v1.0.54 R5-53: the number on the done screen
+    expect(m.container.textContent).not.toContain('Day report no.');
     expect(m.container.textContent).not.toMatch(/\bZ-?\d/);
   });
 

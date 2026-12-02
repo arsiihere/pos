@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { t as i18n } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import { money } from '../format';
+import { useState, type ReactNode } from 'react';
 import type { Totals } from '../../billing/contracts';
-import { dt, DtText, type DeskKey } from '../i18n';
-import { Ico, Kbd, Money, Rs } from '../parts';
+import { dt, type DeskKey } from '../i18n';
+import { Ico, Money, Rs } from '../parts';
 import { RowTitle } from '../Rail';
 import { totalsFor } from '../model';
 import type { DeskBill } from '../data/types';
 import { minorOfText, Reasons, SegLocal, Sheet } from './parts';
 
-// 05 v1.0.43 DU-16 (frames DiscountSheet, DiscountUrdu; gen/frames_flows.py `disc_body`): the round-off preset on top
-// ("Round down to Rs 6,600 · Rs 24 off", R), then amount / percent, reason chips and the new total in cash. Every
+// 05 v1.0.43 DU-16 (frames DiscountSheet, DiscountUrdu; gen/frames_flows.py `disc_body`): ⚠️ 05 v1.0.54 QA5-40 (R5-40,
+// S4): no round-off preset any more; amount / percent, reason chips and the new total in cash. Every
 // discount asks a manager (OA-7, 05 v1.0.41 DB-7) — the round-off preset too. The "− Rs 571" and the new total are a
 // preview from the hub's cash totals of the bill; the hub's figures replace them once the manager says yes.
 
@@ -26,7 +29,6 @@ export const REASON_KEY: Record<string, DeskKey> = {
   other: 'disc.r.other',
 };
 export const reasonLabel = (code: string, reasons: ReadonlyArray<{ code: string; label: string }>) => (REASON_KEY[code] ? dt(REASON_KEY[code]) : (reasons.find((r) => r.code === code)?.label ?? code));
-const roundCode = (reasons: ReadonlyArray<{ code: string }>) => reasons.find((r) => REASON_KEY[r.code] === 'disc.r.round')?.code ?? reasons.find((r) => r.code === 'other')?.code ?? reasons[0]?.code ?? 'other';
 
 /** the cash total after a discount of `d` minor: the bill's own rate and service charge share, whole rupees (preview) */
 export function previewTotal(t: Totals, d: number): number {
@@ -49,26 +51,10 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk }: { b
   const [reason, setReason] = useState<string | null>(null);
   const t = totalsFor(bill, 'cash');
   const total = bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor;
-  const roundOff = total % 10_000;
   const value = kind === 'percent' ? (text === '' ? null : Math.round(Number(text.replace(/[^\d.]/g, '')) * 100)) : minorOfText(text);
   const off = value === null ? 0 : kind === 'percent' ? Math.round((t.subtotal_minor * value) / 10_000 / 100) * 100 : value;
   const ready = value !== null && value > 0 && reason !== null && !busy && off < t.subtotal_minor;
   const ask = () => ready && onAsk({ kind, value: value!, reason_code: reason! });
-  const askRound = () => !busy && roundOff > 0 && onAsk({ kind: 'amount', value: roundOff, reason_code: roundCode(reasons) });
-  // R in the sheet: the round-off preset (the desk's keys are off while a sheet is open)
-  const roundRef = useRef(askRound);
-  roundRef.current = askRound;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'r' && e.key !== 'R') return;
-      if (e.target instanceof HTMLInputElement) return;
-      e.preventDefault();
-      roundRef.current();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   return (
     <Sheet
       title={dt('disc.title')}
@@ -96,24 +82,13 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk }: { b
           {err}
         </div>
       )}
-      {roundOff > 0 && (
-        <div className="dk-round">
+      {/* ⚠️ 05 v1.0.54 QA5-40 (R5-40): one discount per bill — a new one replaces it (a manager approves); no round-down helper (S4) */}
+      {bill.discount !== null && bill.discount.discount_minor > 0 && (
+        <div className="dk-why" data-disc-replaces>
           <Ico n="percent" />
-          <div>
-            <b>
-              <DtText k="disc.round" v={{ n: <Rs m={total - roundOff} /> }} />
-            </b>
-            <small className="muted dk-u2-sub">
-              <DtText k="disc.round_sub_ask" v={{ n: <Rs m={roundOff} /> }} />
-            </small>
-          </div>
-          <button type="button" className="tk-btn tk-btn--lg tk-btn--ok" onClick={askRound}>
-            <Ico n="shield" />
-            {dt('disc.ask_short')} <Kbd k="R" />
-          </button>
+          {fill(i18n('billing.desk.disc_replaces'), { amount: money(bill.discount.discount_minor), reason: reasonLabel(bill.discount.reason_code, reasons) })}
         </div>
       )}
-      <div className="tk-sec">{dt('disc.or')}</div>
       <SegLocal<'amount' | 'percent'>
         items={[
           ['amount', dt('disc.amount')],

@@ -17,6 +17,14 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 
 const LIVE = new Set<EngineLine['stage']>(['added', 'cooking', 'done']);
 
+/**
+ * ⚠️ 05 v1.0.54 QA5-18 guard (lead triage process (3)): a customer slip (receipt, check bill) names a token "TOKEN 57",
+ * never "#57" — the kitchen bar's own text (03c SL-3) keeps its form on the kitchen ticket.
+ */
+export function customerLabel(label: string): string {
+  return label.replace(/^TAKEAWAY #(\d+)/, 'TOKEN $1').replace(/#(\d+)/, 'TOKEN $1');
+}
+
 /** SL-4: the latest customer ready time of the invoice's live lines, or null. */
 export function customerReadyAtOf(state: EngineState, invoice: Pick<FiscalSaleInvoiceFields, 'lines'>): number | null {
   if ((branchConfig()?.engine_settings.show_part_times_to_customers ?? true) === false) return null;
@@ -69,7 +77,7 @@ export function receiptLabels(
   const token = o.invoice.order_type === 'takeaway' ? (first?.token ?? null) : null;
   const ready = token === null ? null : tokenReadyAt(o.state, o.invoice, o.now); // ⚠️ 05 v1.0.48 QB-16
   return {
-    type_label: id === null ? null : kitchenBarText(id),
+    type_label: id === null ? null : customerLabel(kitchenBarText(id)), // ⚠️ 05 v1.0.54 QA5-18 guard
     waiter_name: o.head.seating !== null && first !== undefined ? nameOf(first.placed_by) : null,
     token_block: token === null ? null : { token, ready_text: ready === null ? null : clock12(ready, o.utc_offset_ms) },
   };

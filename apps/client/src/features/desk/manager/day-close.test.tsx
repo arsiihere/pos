@@ -312,7 +312,7 @@ describe('[05 v1.0.43 DU-24; D-14] all green → type CLOSE (frames DayCloseRead
     await flush(10);
     expect(data.calls).toEqual([{ kind: 'CloseBusinessDay', payload: {} }]);
     expect($('.tk-empty b')!.textContent).toBe('Day 28 Nov closed');
-    expect($('.tk-empty p')!.textContent).toBe('Day report no. 214 is printing. Tomorrow starts when someone starts the day.');
+    expect($('.tk-empty p')!.textContent).toBe('Day report DR-0214 is printing. Tomorrow starts when someone starts the day.');
     m.click(m.button('Print again'));
     await flush(4);
     expect(data.calls.at(-1)).toEqual({ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: '2026-11-28' } });

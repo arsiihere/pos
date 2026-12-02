@@ -1,3 +1,4 @@
+import { summarizeView, type BillSummary } from '@pos/domain';
 import type { Totals } from '../billing/contracts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill, DeskRow, PaymentModeRow } from './data/types';
@@ -125,105 +126,24 @@ export function totalsFor(bill: DeskBill, method: DeskMethod | null): Totals {
   return method === 'cash' ? s.totals.cash : s.totals.digital;
 }
 
-/** ⚠️ 05 v1.0.50 QD-12 (R2-15): a part-paid bill's footer that adds up — the part paid by each class with its own tax
- *  line, the rest at the picked method with its own, and their sum as the total. Each tax line is the hub's class tax
- *  shared pro rata to that part (the hub's cash / digital totals of the open split, its due at the picked mode); the
- *  total is the money (paid + due), the rounding row what is left between. null = nothing paid on the open split. */
-export interface PartTotals {
-  lines: Array<{ cls: 'cash' | 'digital'; rate: number; minor: number; qr: boolean }>;
-  rounding: number;
-  total: number;
-}
-export function partTotals(bill: DeskBill, rest: { cls: 'cash' | 'digital'; rate: number; due: number; qr: boolean } | null, kinds: Readonly<Record<string, string>> = {}): PartTotals | null {
-  const s = openSplit(bill);
-  if (s == null) return null;
-  const paidBy = new Map<'cash' | 'digital', { amount: number; qr: boolean }>();
-  for (const p of s.payments) {
-    const cls = p.mode_id === 'cash' ? 'cash' : 'digital';
-    const x = paidBy.get(cls) ?? { amount: 0, qr: false };
-    paidBy.set(cls, { amount: x.amount + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), qr: x.qr || (cls === 'digital' && methodKeyOf(p.mode_id, kinds) === 'qr') });
-  }
-  const paid = [...paidBy.values()].reduce((a, x) => a + x.amount, 0);
-  if (paid <= 0) return null;
-  const share = (cls: 'cash' | 'digital', amount: number) => {
-    const t = s.totals[cls];
-    const tax = t.taxes.reduce((a, x) => a + x.tax_minor, 0);
-    return { rate: t.taxes[0]?.rate_bp ?? 0, minor: t.total_minor === 0 ? 0 : Math.round((tax * amount) / t.total_minor) };
-  };
-  const lines: PartTotals['lines'] = [];
-  for (const [cls, x] of paidBy) if (x.amount > 0) lines.push({ cls, qr: x.qr, ...share(cls, x.amount) });
-  if (rest !== null && rest.due > 0) {
-    const r = share(rest.cls, rest.due);
-    const same = lines.find((l) => l.cls === rest.cls && l.rate === r.rate);
-    if (same !== undefined) same.minor += r.minor;
-    else lines.push({ cls: rest.cls, rate: r.rate, minor: r.minor, qr: rest.qr });
-  }
-  const total = paid + (rest?.due ?? 0);
-  const t0 = s.totals.cash;
-  const base = t0.subtotal_minor - t0.discount_minor + t0.service_charge_minor;
-  return { lines, rounding: total - base - lines.reduce((a, l) => a + l.minor, 0), total };
-}
+// ⚠️ 05 v1.0.54 QA5-3 (R5-3): the desk's own footer (billFooter / partTotals, QA4-5 / QD-12) is gone — the footer is the
+// hub's bill summary (`summaryOf`).
+export type FooterTaxKey = 'cash' | 'card' | 'qr';
 
 /**
- * ⚠️ 05 v1.0.52 QA4-5 (R4-5; was QD-7 F43 / QD-12 R2-15 in pieces): THE bill footer, one pure function for the open,
- * paid, return and receipt views. Its rows always add up: the lines as shown (a returned line keeps its price) −
- * returned − discount + service + each tax line + rounding = the total. A paid bill's footer is what it was paid as: the
- * as-paid totals of EVERY closed split (never the first split's card class over the whole bill); each tax line is
- * labelled by the methods that really paid it (a card method of any id is "card", never "QR / wallet"); a bill paid
- * by more than one method says "Total", never "Total in cash".
+ * ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's bill summary for the picked method (`summary_by_mode`), else as the bill stands
+ * (`summary`). An older hub (or a test fake) without the field: the hub's own function (`summarizeView`) over the same
+ * view figures — never a desk-made footer.
  */
-export type FooterTaxKey = 'cash' | 'card' | 'qr';
-export interface BillFooter {
-  lines_minor: number;
-  returned_minor: number;
-  discount_minor: number;
-  service_minor: number;
-  taxes: Array<{ key: FooterTaxKey; rate: number; minor: number }>;
-  rounding_minor: number;
-  total_minor: number;
-  /** the payments' methods (cash / card / qr) — more than one = mixed */
-  methods: FooterTaxKey[];
+export function summaryOf(bill: DeskBill, modes: ReadonlyArray<{ mode_id: string; kind: string; name: string; payment_class: 'cash' | 'digital' }>, mode_id: string | null): BillSummary {
+  const hub = mode_id === null ? bill.summary : bill.summary_by_mode?.[mode_id];
+  if (hub !== undefined) return hub;
+  // the open split's dues by mode: its own, else the bill's `totals_by_mode` (the hub's due at each mode, DB-2 (4))
+  const byMode = bill.totals_by_mode.filter((t) => t.total_minor !== null).map((t) => ({ mode_id: t.mode_id, due_minor: t.total_minor! }));
+  const view = { returns: bill.returns, splits: bill.splits.map((x) => (x.state === 'open' && (x.dues_by_mode ?? []).length === 0 && bill.splits.filter((y) => y.state === 'open').length === 1 ? { ...x, dues_by_mode: byMode } : x)) };
+  const s = summarizeView(view, modes, bill.currency?.exponent ?? 2);
+  return mode_id === null ? s.summary : (s.summary_by_mode[mode_id] ?? s.summary);
 }
-const sumTotals = (ts: readonly Totals[]): Totals => ({
-  subtotal_minor: ts.reduce((a, x) => a + x.subtotal_minor, 0),
-  discount_minor: ts.reduce((a, x) => a + x.discount_minor, 0),
-  service_charge_minor: ts.reduce((a, x) => a + x.service_charge_minor, 0),
-  taxes: ts.flatMap((x) => x.taxes),
-  rounding_minor: ts.reduce((a, x) => a + x.rounding_minor, 0),
-  total_minor: ts.reduce((a, x) => a + x.total_minor, 0),
-});
-export function methodKeyOf(mode_id: string, kinds: Readonly<Record<string, string>>): FooterTaxKey {
-  const k = kinds[mode_id] ?? (mode_id === 'cash' ? 'cash' : mode_id === 'card' ? 'card' : 'static_qr');
-  return k === 'cash' ? 'cash' : k === 'card' ? 'card' : 'qr';
-}
-export function billFooter(bill: DeskBill, method: DeskMethod | null, kinds: Readonly<Record<string, string>> = {}): BillFooter {
-  const closed = bill.splits.filter((s) => s.state === 'closed');
-  const paidView = bill.state === 'closed' && closed.length > 0;
-  const t = paidView ? sumTotals(closed.map((s) => s.totals.as_paid)) : totalsFor(bill, method);
-  const linesMinor = bill.lines.reduce((a, l) => a + l.base_minor, 0);
-  const hasReturn = bill.lines.some((l) => (l.returned_units ?? 0) > 0);
-  const returned = hasReturn ? Math.max(0, linesMinor - t.subtotal_minor) : 0;
-  const pays = (paidView ? closed : bill.splits).flatMap((s) => s.payments).filter((p) => p.direction === 'in');
-  const methods = [...new Set(pays.map((p) => methodKeyOf(p.mode_id, kinds)))];
-  const taxes = new Map<string, { key: FooterTaxKey; rate: number; minor: number }>();
-  for (const x of t.taxes) {
-    const key: FooterTaxKey =
-      x.payment_class === 'cash' ? 'cash' : x.mode_ids !== undefined && x.mode_ids.length > 0 ? (x.mode_ids.every((id) => methodKeyOf(id, kinds) === 'card') ? 'card' : 'qr') : method === 'qr' ? 'qr' : 'card';
-    const k = `${key}:${x.rate_bp}`;
-    taxes.set(k, { key, rate: x.rate_bp, minor: (taxes.get(k)?.minor ?? 0) + x.tax_minor });
-  }
-  return {
-    lines_minor: hasReturn ? linesMinor : t.subtotal_minor,
-    returned_minor: returned,
-    discount_minor: t.discount_minor,
-    service_minor: t.service_charge_minor,
-    taxes: [...taxes.values()],
-    rounding_minor: t.rounding_minor,
-    total_minor: t.total_minor,
-    methods,
-  };
-}
-
 /** net paid on the open split */
 export function paidOn(bill: DeskBill): number {
   const s = openSplit(bill);

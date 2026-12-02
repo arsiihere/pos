@@ -676,7 +676,7 @@ describe('[05 §6.9] AddPayment — statements and retransmit', () => {
 // ================================================================================================= RemovePayment
 
 describe('[05 §6.10, R-44] RemovePayment', () => {
-  it('[05 #25, #47b command half] own removal: PaymentRemoved copies the payment; another’s needs close-shift-for-others (not_own_payment)', async () => {
+  it('[05 #25, #47b command half; ⚠️ 05 v1.0.54 QA5-7 R5-7] own removal: PaymentRemoved copies the payment; another’s is a manager request (amount, bill, who), never a silent refusal', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const t = table7();
@@ -690,11 +690,17 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
     expect(takings(a.shift_id)).toHaveLength(1);
     expect(takings(b.shift_id)).toHaveLength(1);
 
-    // the cashier (no close-shift-for-others) cannot remove the Manager's payment
+    // ⚠️ 05 v1.0.54 QA5-7 (R5-7): the cashier asks a manager to change the Manager's payment — a real remove_payment
+    // request with its amount, bill and asker (QA: "Ask a manager to change it" sent nothing, 2/2); nothing removed yet
     const c = a.who;
     const notOwn = await removePayment(c, { payment_id: p2.result!['payment_id'], reason_code: 'wrong_mode' });
-    expect(notOwn.status).toBe(403);
-    expect(notOwn.error).toEqual({ code: 'PERMISSION_DENIED', details: { reason: 'not_own_payment' } });
+    expect(notOwn.status, JSON.stringify(notOwn.error)).toBe(200);
+    expect(notOwn.result!['pending']).toEqual({ alert_id: expect.any(String) });
+    const raised = notOwn.events.find((e) => e.event_type === 'AlertRaised')!.payload as { kind: string; details: { amount: number; reason: string } };
+    expect(raised.kind).toBe('remove_payment');
+    expect(raised.details).toMatchObject({ amount: 30_000, reason: 'wrong_mode' });
+    expect(notOwn.events.map((e) => e.event_type)).not.toContain('PaymentRemoved');
+    expect((await answer(hub, c, (notOwn.result!['pending'] as { alert_id: string }).alert_id, 'withdraw')).status).toBe(200);
 
     // own: the cash payment
     const r1 = await removePayment(c, { payment_id: p1.result!['payment_id'], reason_code: 'wrong_amount' });

@@ -3,6 +3,7 @@
 // the live bill through the same pure `computeBill` as the bill view (#1), at the default class (cash), laid out by
 // 4a / 4b's `buildCheckBillDoc` and queued with 03c's `printDocument` (R8: a printer outage never blocks the caller).
 // ⚠️ R-30 (row T-4, §6.4a): a dine-in print on a seating that is not CLOSED also appends 02a `TableMarksChanged`.
+import { customerLabel } from '../print/ready-times.js';
 import {
   billCodeOf,
   buildCheckBillDoc,
@@ -223,7 +224,7 @@ export function checkBillIdentifier(head: BillHead, config: BranchConfig, orders
   const root = orders[0];
   if (root !== undefined && root.order_type === 'parking') return kitchenBarText({ kind: 'parking', car_number: root.car_number ?? '', car_type: 'sedan' });
   if (root === undefined) return identifierOf(head, config, orders, today);
-  return kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date });
+  return customerLabel(kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date })); // ⚠️ 05 v1.0.54 QA5-18 guard
 }
 
 /** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6, DB-2 (4): the totals by method on the check bill, from the hub's totals_by_mode. */
@@ -237,12 +238,22 @@ export function checkBillTotalsByMode(
   const rows: DocModeTotal[] = [];
   const seen = new Set<string>();
   const ordered = [...totals.filter((t) => t.class === 'cash'), ...totals.filter((t) => t.class !== 'cash')];
+  // ⚠️ 05 v1.0.54 QA5-51 (R5-51): methods at the same total print once, named by EVERY method on it ("Card · HBL /
+  // Card · Meezan") — never one bank's name for every card
+  const at = new Map<string, DocModeTotal>();
   for (const t of ordered) {
     if (t.total_minor === null) continue; // a method with no rate set takes no payment (DB-2 (5))
     const key = `${t.total_minor}|${t.tax_rate_bp}`;
-    if (seen.has(key)) continue;
+    const name = nameOf.get(t.mode_id) ?? t.mode_id;
+    const had = at.get(key);
+    if (had !== undefined) {
+      if (rows.indexOf(had) > 0) (had as { name: string }).name = `${had.name} / ${name}`;
+      continue;
+    }
     seen.add(key);
-    rows.push({ name: nameOf.get(t.mode_id) ?? t.mode_id, rate_bp: rows.length === 0 ? null : t.tax_rate_bp, total_minor: t.total_minor });
+    const row: DocModeTotal = { name, rate_bp: rows.length === 0 ? null : t.tax_rate_bp, total_minor: t.total_minor };
+    at.set(key, row);
+    rows.push(row);
   }
   return rows;
 }

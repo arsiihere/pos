@@ -453,9 +453,8 @@ export const RemovePayment = defineCommand({
     const db = ctx.tx.db;
     const found = db.prepare(PAYMENT_OF).get(p.payment_id) as PaymentOfRow | undefined; // 1
     if (found === undefined || found.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id: p.payment_id });
-    if (found.taken_by_staff_id !== staff_id && ctx.directory.resolve(staff_id, 'close-shift-for-others').grant !== 'allowed') {
-      throw new DomainError('PERMISSION_DENIED', { reason: 'not_own_payment' });
-    }
+    // ⚠️ 05 v1.0.54 QA5-7 (R5-7): someone else's payment is never a silent 403 — the ask goes on as DG-5's manager
+    // request below (holders of close-shift-for-others approve); `not_own_payment` is no longer returned
     const row = requireRemovable(found, p.payment_id);
 
     // C8: the scope last

@@ -41,7 +41,9 @@ import { openBillOf } from './ensure-bill.js';
 import { activePrinter } from './print-check-bill.js';
 
 export const PrintBillDocumentPayload = z
-  .object({ doc: z.enum(['receipt', 'credit_note']), ref_id: z.string().min(1), printer_id: z.string().min(1).optional() })
+  // ⚠️ 05 v1.0.54 QA5-50 (R5-50): `once` = print only a document that never printed (the give-back's credit note: the
+  // hub printed it when the credit was issued, so the give-back prints nothing — DUPLICATE is a real reprint only)
+  .object({ doc: z.enum(['receipt', 'credit_note']), ref_id: z.string().min(1), printer_id: z.string().min(1).optional(), once: z.literal(true).optional() })
   .strict();
 
 export const RetargetBillPrintPayload = z.object({ job_id: z.string().min(1), printer_id: z.string().min(1) }).strict();
@@ -51,6 +53,8 @@ export interface PrintBillDocumentResult {
   printed: boolean;
   job_id: string | null;
   printer_name: string | null;
+  /** ⚠️ 05 v1.0.54 QA5-50: `once` and the document printed before — nothing printed */
+  already_printed?: true;
 }
 
 type Log = Pick<FastifyInstance['log'], 'info'>;
@@ -61,7 +65,10 @@ type Log = Pick<FastifyInstance['log'], 'info'>;
 const INVOICE = `
 SELECT i.invoice_id, i.bill_id, i.series, f.state AS fiscal_state, f.ord, i.fiscal_number, i.qr_payload, e.event_type, e.payload,
        b.id_type AS buyer_type, substr(b.id_value, -4) AS buyer_last4,
-       (SELECT COUNT(*) FROM bill_print_jobs j WHERE j.ref_id = i.invoice_id AND j.doc_kind = @doc_kind) AS earlier_prints
+       (SELECT COUNT(*) FROM bill_print_jobs j WHERE j.ref_id = i.invoice_id AND j.doc_kind = @doc_kind) AS earlier_prints,
+       -- ⚠️ 05 v1.0.54 QA5-56 (R5-56): the credit notes issued against a sale invoice (a reprint names them)
+       (SELECT json_group_array(json_object('ref', c.invoice_ref, 'amount_minor', c.total_minor)) FROM invoices c
+         WHERE c.ref_invoice_id = i.invoice_id AND c.series = 'credit') AS credits_json
 FROM invoices i
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 LEFT JOIN events e ON e.branch_id = @branch_id AND e.seq = f.ord
@@ -81,6 +88,8 @@ interface InvoiceRow {
   buyer_last4: string | null;
   /** DB-16: the document's print jobs before this one */
   earlier_prints: number;
+  /** ⚠️ 05 v1.0.54 QA5-56 */
+  credits_json: string;
 }
 
 // The receipt's payments: the invoice's `payment_ids` joined by id, in the invoice's order, regardless of `removed_at`
@@ -185,6 +194,8 @@ function printBillDocumentCommand(log: Log) {
       // C8: the scope of the take-payment grant over the invoice's bill, last (the grant itself was resolved by 00)
       billAccess(ctx.directory, config, ctx.actor.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
 
+      // ⚠️ 05 v1.0.54 QA5-50 (R5-50): printed once already → nothing (never a DUPLICATE the person did not ask for)
+      if (p.once === true && row.earlier_prints > 0) return { events: [], result: { printed: false, job_id: null, printer_name: null, already_printed: true } };
       const ids = { bill_id: row.bill_id, invoice_id: row.invoice_id, doc: p.doc, command_type: 'PrintBillDocument' };
       if (printer === null) {
         log.info(ids, 'reprint skipped: no bill printer routed');
@@ -227,6 +238,7 @@ function printBillDocumentCommand(log: Log) {
             fiscal,
             buyer, // the fill block's mask; the worker fills the full ID at send for this invoice only (row P-5)
             duplicate,
+            credits: JSON.parse(row.credits_json) as Array<{ ref: string; amount_minor: number }>, // ⚠️ 05 v1.0.54 QA5-56
           },
           docCtx,
         );

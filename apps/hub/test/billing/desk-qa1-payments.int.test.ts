@@ -163,14 +163,17 @@ describe('[05 v1.0.50 S5] "Not received" marks the wallet payment, books a short
     expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type IN ('BillReopened', 'PaymentRemoved', 'AlertRaised')`).pluck().get()).toBe(0);
   });
 
-  it('[05 v1.0.50 S5] the shift close: the count’s expected includes the not-received wallet money, so the difference shows the shortage and goes for sign-off over the threshold', async () => {
+  it('[05 v1.0.54 R5-39, S5 clarified] the shift close: expected cash counts CASH only — the not-received wallet money is its own line, never in the expected or the cash difference (no false cash shortage, no sign-off for it)', async () => {
     const { a, m, payment_id } = await closedByEasypaisa();
     ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
     const counted = ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
-    expect(counted.result).toMatchObject({ expected_minor: DIGITAL_TOTAL, variance_minor: -DIGITAL_TOTAL });
-    expect(counted.result!['sign_off']).not.toBeNull();
+    expect(counted.result).toMatchObject({ expected_minor: 0, variance_minor: 0, not_received_minor: DIGITAL_TOTAL });
+    expect(counted.result!['sign_off']).toBeNull();
     const shift = await read<ShiftRead & { expected_minor: number | null; variance_minor: number | null }>(m, `/queries/shift?shift_id=${a.shift_id}`);
-    expect(shift).toMatchObject({ not_received_minor: DIGITAL_TOTAL, expected_minor: DIGITAL_TOTAL, variance_minor: -DIGITAL_TOTAL });
+    expect(shift).toMatchObject({ not_received_minor: DIGITAL_TOTAL, expected_minor: 0, variance_minor: 0 });
+    // the day report: the shift's expected is cash only, its wallet not-received its own line
+    const x = await read<{ report: { shifts: Array<{ expected_minor: number | null; variance_minor: number | null; not_received_minor?: number }> } }>(m, '/queries/x-report');
+    expect(x.report.shifts[0]).toMatchObject({ expected_minor: 0, variance_minor: 0, not_received_minor: DIGITAL_TOTAL });
   });
 
   it('[05 v1.0.50 S5, F28] the reason is required (400 VALIDATION_FAILED, nothing written); other needs a note (in bill_texts under its note_id); the same answer again changes nothing; Matched later replaces it and the shortage goes', async () => {
@@ -351,5 +354,41 @@ describe('[05 v1.0.50 QD-4, R3-9 F10] the shift view names each taking\'s kind: 
     const of = (id: string) => view.takings.find((x) => x.mode_id === id)!;
     expect([of('card').mode_kind, of('card').payment_class, of('card').in_minor]).toEqual(['card', 'digital', 300_000]);
     expect([of('ep').mode_kind, of('ep').payment_class, of('ep').in_minor]).toEqual(['static_qr', 'digital', 100_000]);
+  });
+});
+
+// ⚠️ 05 v1.0.54 QA5-3 (R5-3): ONE hub-computed bill summary on the bill view — part payment (Family 2's steps: cash
+// first, the rest by card) and the paid mixed bill; its rows add up to its total, whole rupees, never "Total in cash".
+describe('[05 v1.0.54 QA5-3 R5-3] the bill view carries the summary every view renders', () => {
+  type Sum = { rows: Array<{ kind: string; minor: number; key?: string; rate_bp?: number }>; total_minor: number; total_key: string; paid_minor: number; left_minor: number; left_key: string };
+  type V = { bill_id: string | null; summary: Sum; summary_by_mode: Record<string, Sum>; splits: Array<{ dues_by_mode: Array<{ mode_id: string; due_minor: number }> }> };
+  const adds = (s: Sum) => expect(s.rows.reduce((a, r) => a + r.minor, 0)).toBe(s.total_minor);
+
+  it('cash Rs 2,000 paid, the rest by card: cash 16 % for the cash part, card 5 % for the rest; Total = 2,000 + the card due; then paid → "Total" (mixed)', async () => {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const t = fourKarahi();
+    const first = ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: 200_000, tendered_minor: 200_000 }));
+    const bill_id = first.result!['bill_id'] as string;
+    const v = await read<V>(a.who, `/queries/bill?seating_id=${t.seating_id}`);
+    const card = v.summary_by_mode['card']!;
+    const cardDue = v.splits[0]!.dues_by_mode.find((d) => d.mode_id === 'card')!.due_minor;
+    expect(card.paid_minor).toBe(200_000);
+    expect(card.left_minor).toBe(cardDue);
+    expect(card.left_key).toBe('card');
+    expect(card.total_minor).toBe(200_000 + cardDue);
+    expect(card.total_key).toBe('total');
+    expect(card.rows.filter((r) => r.kind === 'tax').map((r) => [r.key, r.rate_bp])).toEqual([['cash', 1_600], ['card', 500]]);
+    adds(card);
+    for (const r of card.rows) expect(r.minor % 100).toBe(0);
+    adds(v.summary_by_mode['cash']!);
+
+    ok(await pay(a.who, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: cardDue, reference: 'QA1234' }));
+    ok(await post(hub, a.who, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: 200_000 + cardDue }));
+    const paid = await read<V>(a.who, `/queries/bill?bill_id=${bill_id}`);
+    expect(paid.summary.total_key).toBe('total');
+    expect(paid.summary.total_minor).toBe(200_000 + cardDue);
+    expect(paid.summary.left_minor).toBe(0);
+    adds(paid.summary);
   });
 });

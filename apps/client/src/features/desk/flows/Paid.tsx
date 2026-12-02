@@ -36,10 +36,16 @@ function MethodChip({ m }: { m: { mode_id: string; name: string } }) {
 
 /** frames_flows.py `paid_rows`: one paid bill in the rail */
 
-export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void; invoice?: { invoice_ref: string; split_no: number; first: boolean } }) {
-  const methods = [...new Map(r.methods.map((m) => [m.mode_id, m])).values()];
+type RowInvoice = DeskTodayRow['invoices'][number] & { first: boolean };
+export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void; invoice?: RowInvoice }) {
   // ⚠️ 05 v1.0.52 QA4-17 (R4-17): a split bill shows one row per invoice (its own ref, whole — never "QAS000…")
-  const inv = invoice ?? { invoice_ref: r.invoices[0]?.invoice_ref ?? '', split_no: r.invoices[0]?.split_no ?? 1, first: true };
+  const inv: RowInvoice = invoice ?? { ...(r.invoices[0] ?? { invoice_id: '', invoice_ref: '', fiscal_number: null, split_no: 1 }), first: true };
+  // ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): the row IS the invoice — its own payer, amount, time and methods (QAS000015 is
+  // "Sana · Card · HBL Rs 369", never "Ali · Rs 777"; QAS000014 keeps 7:15 PM · Rs 1,535, never rewritten)
+  const own = inv.total_minor !== undefined && r.invoices.length > 1;
+  const methods = own && inv.methods !== undefined ? inv.methods : [...new Map(r.methods.map((m) => [m.mode_id, m])).values()];
+  const at = own && inv.paid_at !== undefined ? inv.paid_at : r.closed_at;
+  const by = own && inv.paid_by_name !== undefined ? inv.paid_by_name : r.taken_by_name;
   return (
     <button type="button" className={`dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}`} onClick={onPick} data-paid-row={r.bill_id}>
       <span className={`dk-id${r.order_type === 'parking' ? ' dk-id--plate' : ''}${r.identifier.includes('+') ? ' dk-id--long' : ''}`} dir="ltr">
@@ -50,13 +56,13 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
           {inv.invoice_ref}
         </b>
         <small>
-          <Tm>{r.closed_at === null ? '' : clock(r.closed_at)}</Tm>
-          {r.taken_by_name !== null && <> · {r.taken_by_name}</>}
+          <Tm>{at === null ? '' : clock(at)}</Tm>
+          {by !== null && <> · {by}</>}
         </small>
       </span>
       <span className="dk-row__r">
         {/* ⚠️ 05 v1.0.50 QD-11 (R3-12, F43), S8: the one paid-bill amount — the figure the paid bill's head and footer show */}
-        {inv.first ? <Money m={paidBillMinor(r)} /> : <small className="muted">{fill(t('billing.desk.split_part'), { n: String(inv.split_no) })}</small>}
+        {own ? <Money m={inv.total_minor!} /> : inv.first ? <Money m={paidBillMinor(r)} /> : <small className="muted">{fill(t('billing.desk.split_part'), { n: String(inv.split_no) })}</small>}
         <span className="row dk-x-gap6">
           {/* ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): a wallet payment marked Not received is marked on its row */}
           {inv.first && (r.not_received_minor ?? 0) > 0 && (
@@ -95,7 +101,7 @@ export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick }: 
       {(rows ?? []).flatMap((r) =>
         r.invoices.length > 1
           ? r.invoices.map((iv, i) => (
-              <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ invoice_ref: iv.invoice_ref, split_no: iv.split_no, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
+              <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ ...iv, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
             ))
           : [<PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />],
       )}

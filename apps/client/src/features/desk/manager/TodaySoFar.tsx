@@ -206,6 +206,14 @@ export function TodaySoFar(p: ReportProps) {
                     </Chip>
                   )
                 )}
+                {/* ⚠️ 05 v1.0.54 R5-39: the shift's wallet not received — its own line, never in the cash difference */}
+                {(s.not_received_minor ?? 0) > 0 && (
+                  <Chip tone="danger">
+                    <span data-shift-not-received>
+                      {t('desk.s5.wallet_not_received')} <Rs m={s.not_received_minor ?? 0} />
+                    </span>
+                  </Chip>
+                )}
               </div>
             ))}
             <div className="dk-kv">
