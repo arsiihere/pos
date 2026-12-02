@@ -362,7 +362,7 @@ function recordPettyCash(
   // the drawer once approved) → 409 DROP_OVER_DRAWER {} (no figure: blind count)
   const drawer = p.kind === 'drop' ? drawerNowOf(ctx.tx.db, shift_id) : null;
   const drawerExpected = drawer === null ? null : drawer.expected_minor;
-  if (drawer !== null && p.amount_minor > drawer.available_minor) throw dropOver(drawer, p.amount_minor);
+  if (drawer !== null && p.amount_minor > drawer.available_minor) throw dropOver();
 
   requireScope(ctx); // the last refusal (C8)
 
@@ -491,7 +491,7 @@ export function drawerNowOf(db: { prepare: CommandCtx['tx']['db']['prepare'] }, 
  * reverses R5-22's figure): less the drops waiting — and the refusal carries NO figure (blind count, B23): the cashier
  * reads "More than this drawer can drop — ask a manager". Only the manager's approval card shows the drawer.
  */
-function dropOver(_d: { expected_minor: number; pending_minor: number; available_minor: number }, _amount_minor: number): DomainError {
+function dropOver(): DomainError {
   return new DomainError('DROP_OVER_DRAWER', {});
 }
 
@@ -546,7 +546,7 @@ export function applyPettyCash(
   // ⚠️ 05 v1.0.57 P10 (R6-13): less the OTHER drops still waiting
   if (v.kind === 'drop') {
     const drawer = drawerNowOf(ctx.tx.db, v.shift_id, ctx.alert.alert_id);
-    if (v.amount_minor > drawer.available_minor) throw dropOver(drawer, v.amount_minor);
+    if (v.amount_minor > drawer.available_minor) throw dropOver();
   }
   if (v.kind === 'advance') {
     // ⚠️ 05 v1.0.40 DG-4: re-checked against the recorded entries of the day
