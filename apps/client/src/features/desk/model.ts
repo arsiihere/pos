@@ -30,16 +30,20 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
  * above its neighbour while the cashier was on it. `memo` is the desk's (row key → first facts); rows gone from the
  * list leave it. While the cashier is on a pay screen (`frozen`) no known row moves at all; new rows still come in.
  */
-export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number }>, keyOf: (r: DeskRow) => string, pinned: string | null = null, frozen = false): DeskRow[] {
+export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number }>, keyOf: (r: DeskRow) => string, pinned: string | readonly string[] | null = null, frozen = false): DeskRow[] {
+  // the row the cashier is on, by every id it has had (its pick key, and its bill id once payment started — the hub's row
+  // for a key bill may then carry the bill id only)
+  const pins = pinned === null ? [] : typeof pinned === 'string' ? [pinned] : pinned.filter((x) => x !== '');
   // a row is known by any of its ids (a projected row gets its bill id when payment starts; its key may change)
   const idsOf = (r: DeskRow): string[] => [keyOf(r), r.seating_id, r.order_id, r.bill_id].filter((x): x is string => typeof x === 'string' && x !== '');
   const seen = new Set<string>();
   const out = rows.map((r) => {
-    const ids = idsOf(r);
+    const own = idsOf(r);
+    const isPinned = own.some((k) => pins.includes(k));
+    const ids = isPinned ? [...new Set([...own, ...pins])] : own;
     ids.forEach((k) => seen.add(k));
     const hit = ids.find((k) => memo.has(k));
     const m = hit === undefined ? undefined : memo.get(hit)!;
-    const isPinned = pinned !== null && ids.includes(pinned);
     // the row the cashier is on (`pinned`) keeps its place even if its group changes (paying turned it "asked")
     // while the cashier is on a pay screen (`frozen`) no known row moves at all, even into another group
     const facts = m === undefined || (!isPinned && !frozen && (m.asked_at === null) !== (r.asked_at === null)) ? { asked_at: r.asked_at, opened_at: r.opened_at } : m;

@@ -210,6 +210,8 @@ export function DeskScreen(p: DeskScreenProps) {
   selKeyRef.current = selKey;
   /** QA6-20: this counter is on a pay screen — the rail's rows keep their places (set below with holdingNow) */
   const payingRef = useRef(false);
+  /** QA6-20: the open bill's id once it has one (the rail's row may then carry only that id) */
+  const billIdRef = useRef<string | null>(null);
   // the ref the bill was opened with (seating / key / bill): commands on a bill with no id yet send it as it came
   const [openRefState, setOpenRef] = useState<BillRef | null>(null);
   const [bill, setBill] = useState<DeskBill | null>(null);
@@ -323,7 +325,7 @@ export function DeskScreen(p: DeskScreenProps) {
     const r = await data.openBills();
     if (r.ok) {
       // ⚠️ 05 v1.0.58 QA6-20: a row keeps its place (stableOrder)
-      setRows(stableOrder(r.data.bills, sortMemo.current, rowKey, selKeyRef.current, payingRef.current).map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
+      setRows(stableOrder(r.data.bills, sortMemo.current, rowKey, [selKeyRef.current ?? '', billIdRef.current ?? ''], payingRef.current).map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
       setRead('ok');
       setReadAt(r.data.read_at);
     } else setRead(r.error.kind === 'network' ? 'offline' : 'error');
@@ -564,6 +566,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const holdingNowRef = useRef(holdingNow);
   holdingNowRef.current = holdingNow;
   payingRef.current = holdingNow;
+  billIdRef.current = bill?.bill_id ?? null;
   /** ⚠️ 05 v1.0.58 QA6-22 (R6-22): the page time of this counter's last StartPaying the hub took (its hold's heartbeat) */
   const lastBeatRef = useRef(0);
   const beatBusy = useRef(false);

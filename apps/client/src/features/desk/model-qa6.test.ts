@@ -58,3 +58,13 @@ describe('[05 v1.0.58 QA6-20] stableOrder while paying', () => {
     expect(out.map((r) => r.asked_at)).toEqual([null, 50, null]);
   });
 });
+
+describe('[05 v1.0.58 QA6-20] the paid row by its bill id only', () => {
+  it('a row that comes back with only its new bill id is still the picked row (pinned by both ids)', () => {
+    const memo = new Map();
+    stableOrder([row('A', null, 10)], memo, key);
+    const billRow = { order_id: null, seating_id: null, bill_id: 'B1', asked_at: 300, opened_at: 99 } as unknown as DeskRow;
+    const out = stableOrder([billRow], memo, (r) => r.order_id ?? r.bill_id ?? '', ['A', 'B1'], true);
+    expect([out[0]!.asked_at, out[0]!.opened_at]).toEqual([null, 10]);
+  });
+});

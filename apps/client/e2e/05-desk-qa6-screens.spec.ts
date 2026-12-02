@@ -163,7 +163,7 @@ test('[05 v1.0.58 QA6-12 R6-12] removing someone else\'s payment: the real metho
     await expect(card).toContainText('Rs 10');
     await expect(card).toContainText('Customer paid twice');
     // QA5-18: every bill on the phone reads "Token n", never "#n"
-    await expect(phone.page.locator('main')).not.toContainText(/#\d+/);
+    await expect(phone.page.locator('body')).not.toContainText(/#\d+/);
   } finally {
     await withdraw(request, 'S_OWNER', '1234', [alertId]);
     await closeAll(info, lang, c1, c2, phone);
