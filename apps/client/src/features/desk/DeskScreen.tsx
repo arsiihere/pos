@@ -808,7 +808,8 @@ export function DeskScreen(p: DeskScreenProps) {
     setFlowBusy(false);
     // ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer says what the drawer should hold (never "Not paid")
     if (!r.ok && r.error.kind === 'api' && r.error.code === 'DROP_OVER_DRAWER')
-      return setFlowErr(fill(t('errors.DROP_OVER_DRAWER'), { amount: money(Number(r.error.details['expected_cash_minor'] ?? 0)) }));
+      // ⚠️ 05 v1.0.57 P10 (R6-13): what the drawer can still give (its drops waiting for a manager counted)
+      return setFlowErr(fill(t('errors.DROP_OVER_DRAWER'), { amount: money(Number(r.error.details['available_minor'] ?? r.error.details['expected_cash_minor'] ?? 0)) }));
     if (!r.ok) return setFlowErr(errText(r.error));
     // ⚠️ 05 v1.0.55 QA5-35 (R5-35): this desk's drop request is "Cash to safe · Rs 16,791" in its rail, never "Petty cash"
     if (r.data.pending !== undefined && x.kind === 'drop') reqLabel.current.set(r.data.pending.alert_id, `${t('alert.petty_cash.reason.drop')} · ${money(x.amount_minor)}`);
@@ -2188,7 +2189,7 @@ export function DeskScreen(p: DeskScreenProps) {
             );
             const waitMin = (k: 'petty' | 'drop') => (flowWait !== null && flowWait.kind === k ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null);
             return flow.kind === 'drop' ? (
-              <DropSheet sub={sub} drawer={shift.expected_minor ?? null} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
+              <DropSheet sub={sub} drawer={shift.drop_available_minor ?? shift.expected_minor ?? null} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
             ) : (
               <PettySheet
                 sub={sub}

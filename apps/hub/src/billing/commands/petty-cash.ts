@@ -358,9 +358,11 @@ function recordPettyCash(
   }
 
   // ⚠️ 05 v1.0.52 QA4-2 (R4-2): cash to the safe never exceeds what the drawer should hold now — the shift's expected
-  // cash (1 statement, drops only); above it → 409 DROP_OVER_DRAWER { expected_cash_minor, amount_minor }
-  const drawerExpected = p.kind === 'drop' ? expectedCashOf(ctx, shift_id) : null;
-  if (drawerExpected !== null && p.amount_minor > drawerExpected) throw dropOver(drawerExpected, p.amount_minor);
+  // cash (1 statement, drops only); ⚠️ 05 v1.0.57 P10 (R6-13): less the drops still waiting for a manager (they leave
+  // the drawer once approved) → 409 DROP_OVER_DRAWER { expected_cash_minor, amount_minor, pending_minor, available_minor }
+  const drawer = p.kind === 'drop' ? drawerNowOf(ctx.tx.db, shift_id) : null;
+  const drawerExpected = drawer === null ? null : drawer.expected_minor;
+  if (drawer !== null && p.amount_minor > drawer.available_minor) throw dropOver(drawer, p.amount_minor);
 
   requireScope(ctx); // the last refusal (C8)
 
@@ -465,14 +467,28 @@ function recordPettyCash(
   return { events: [event], result: { entry_id: entry.entry_id } };
 }
 
-/** ⚠️ 05 v1.0.52 QA4-2 (R4-2): the shift's expected cash now (the `shifts` fold; 1 statement). */
-function expectedCashOf(ctx: { tx: { db: { prepare: CommandCtx['tx']['db']['prepare'] } } }, shift_id: string): number {
-  return (ctx.tx.db.prepare('SELECT expected_cash_minor FROM shifts WHERE shift_id = ?').pluck().get(shift_id) as number | undefined) ?? 0;
+/**
+ * ⚠️ 05 v1.0.57 P10 (R6-13): the drawer now — the shift's expected cash (the `shifts` fold) and its drops still waiting
+ * for a manager (open `petty_cash` requests of kind drop), `except` one request (a card read for itself). 1 statement.
+ */
+export function drawerNowOf(db: { prepare: CommandCtx['tx']['db']['prepare'] }, shift_id: string, except: string | null = null): { expected_minor: number; pending_minor: number; available_minor: number } {
+  const r = db
+    .prepare(
+      `SELECT s.expected_cash_minor AS expected,
+              COALESCE((SELECT SUM(json_extract(a.values_json, '$.amount_minor')) FROM alerts a
+                WHERE a.kind = 'petty_cash' AND a.state = 'open' AND json_extract(a.values_json, '$.kind') = 'drop'
+                  AND json_extract(a.values_json, '$.shift_id') = s.shift_id AND a.alert_id IS NOT @except), 0) AS pending
+       FROM shifts s WHERE s.shift_id = @shift_id`,
+    )
+    .get({ shift_id, except }) as { expected: number; pending: number } | undefined;
+  const expected_minor = r?.expected ?? 0;
+  const pending_minor = r?.pending ?? 0;
+  return { expected_minor, pending_minor, available_minor: Math.max(0, expected_minor - pending_minor) };
 }
 
-/** ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer's expected cash. */
-function dropOver(expected_cash_minor: number, amount_minor: number): DomainError {
-  return new DomainError('DROP_OVER_DRAWER', { expected_cash_minor, amount_minor });
+/** ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer's expected cash; ⚠️ 05 v1.0.57 P10: less the drops waiting. */
+function dropOver(d: { expected_minor: number; pending_minor: number; available_minor: number }, amount_minor: number): DomainError {
+  return new DomainError('DROP_OVER_DRAWER', { expected_cash_minor: d.expected_minor, amount_minor, pending_minor: d.pending_minor, available_minor: d.available_minor });
 }
 
 /** ⚠️ 05 v1.0.48 QB-7: the display names of a raise's step-0 answerer rows (its AttemptSent), in recipient order. */
@@ -523,9 +539,10 @@ export function applyPettyCash(
   if (row.state !== 'open')
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
   // ⚠️ 05 v1.0.52 QA4-2 (R4-2): re-checked at the approval — the drawer's expected cash at that moment (1 statement)
+  // ⚠️ 05 v1.0.57 P10 (R6-13): less the OTHER drops still waiting
   if (v.kind === 'drop') {
-    const expected = expectedCashOf(ctx, v.shift_id);
-    if (v.amount_minor > expected) throw dropOver(expected, v.amount_minor);
+    const drawer = drawerNowOf(ctx.tx.db, v.shift_id, ctx.alert.alert_id);
+    if (v.amount_minor > drawer.available_minor) throw dropOver(drawer, v.amount_minor);
   }
   if (v.kind === 'advance') {
     // ⚠️ 05 v1.0.40 DG-4: re-checked against the recorded entries of the day

@@ -178,6 +178,9 @@ export const ShiftVarianceValues = z.object({
   shift_id: Id,
   note_id: NoteId,
   has_note: z.boolean(),
+  // ⚠️ 05 v1.0.57 P8 (R6-10): an After close line's sign-off (a payment marked Not received after the shift closed)
+  payment_id: Id.optional(),
+  after_close: z.literal(true).optional(),
 });
 export type ShiftVarianceValues = z.infer<typeof ShiftVarianceValues>;
 

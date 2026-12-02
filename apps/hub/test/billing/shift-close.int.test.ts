@@ -350,6 +350,8 @@ async function shiftView(
 
 /** B23: a response before the count carries no expected / variance and no cash sum (the Rs 2,500 sale, the Rs 7,500). */
 function blind(text: string): void {
+  // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): the open drawer's drop dialog shows what it can drop — the one figure allowed
+  text = text.replace(/"drop_available_minor":-?\d+/g, '"drop_available_minor":0');
   expect(text).not.toMatch(/"expected_minor":\d/);
   expect(text).not.toMatch(/"variance_minor":-?\d/);
   expect(text).not.toContain(String(EXPECTED));
@@ -441,7 +443,9 @@ describe('[05 v1.0.55 QA5-44, R5-44] blind close = count → show the difference
     const { cashier, drawer } = await start();
     const r = await preview(cashier, drawer, 745_000);
     expect(r.status, r.body).toBe(200);
-    expect(r.data).toEqual({ shift_id: drawer, counted_minor: 745_000, expected_minor: EXPECTED, variance_minor: -5_000, not_received_minor: 0, sign_off: false });
+    // ⚠️ 05 v1.0.57 P7 (R6-9): ANY difference asks a manager — Rs 50 short too; only an exact count does not
+    expect(r.data).toEqual({ shift_id: drawer, counted_minor: 745_000, expected_minor: EXPECTED, variance_minor: -5_000, not_received_minor: 0, sign_off: true });
+    expect((await preview(cashier, drawer, EXPECTED)).data).toMatchObject({ variance_minor: 0, sign_off: false });
     const over = await preview(cashier, drawer, EXPECTED + THRESHOLD + 1);
     expect(over.data).toMatchObject({ variance_minor: THRESHOLD + 1, sign_off: true });
     expect(eventsOf('ShiftCounted')).toHaveLength(0);
@@ -472,7 +476,7 @@ describe('[05 v1.0.55 QA5-44, R5-44] blind close = count → show the difference
 // ================================================================================================= CountShift
 
 describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one transaction', () => {
-  it('[05 #46, #50] within the threshold: ShiftCounted { variance_alert_id: null } + ShiftClosed, no request, the drawer free at once; the response is the first to reveal expected', async () => {
+  it('[05 #46, #50; ⚠️ 05 v1.0.57 P7] an exact count: ShiftCounted { variance_alert_id: null } + ShiftClosed, no request, the drawer free at once; the response is the first to reveal expected', async () => {
     const { cashier, drawer } = await start();
     // #46: every read before the count is blind
     const before = await shiftView(cashier, drawer);
@@ -486,14 +490,14 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
 
     const r = await count(cashier, {
       shift_id: drawer,
-      counted_minor: 745_000,
+      counted_minor: EXPECTED,
     });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.result).toEqual({
       shift_id: drawer,
       closed: true,
       expected_minor: EXPECTED,
-      variance_minor: -5_000,
+      variance_minor: 0,
       not_received_minor: 0, // ⚠️ 05 v1.0.54 R5-39: its own line, never in expected cash
       sign_off: null,
       closed_requests: [],
@@ -509,9 +513,9 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
     });
     expect(r.events[0]!.payload).toEqual({
       shift_id: drawer,
-      counted_minor: 745_000,
+      counted_minor: EXPECTED,
       expected_minor: EXPECTED,
-      variance_minor: -5_000,
+      variance_minor: 0,
       by_staff_id: STAFF.cashier,
       variance_alert_id: null,
     });
@@ -525,8 +529,8 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
     });
     expect(shiftRow(drawer)).toMatchObject({
       state: 'closed',
-      counted_minor: 745_000,
-      variance_minor: -5_000,
+      counted_minor: EXPECTED,
+      variance_minor: 0,
       variance_state: null,
       variance_alert_id: null,
       closed_by: STAFF.cashier,
@@ -537,9 +541,9 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
     const after = await shiftView(cashier, drawer);
     expect(after.data).toMatchObject({
       state: 'closed',
-      counted_minor: 745_000,
+      counted_minor: EXPECTED,
       expected_minor: EXPECTED,
-      variance_minor: -5_000,
+      variance_minor: 0,
     });
 
     // the drawer is free at once: the next drawer shift on this kiosk opens (the Owner signs in on it)
@@ -551,14 +555,14 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
     expect(next.status, JSON.stringify(next.error)).toBe(200);
   });
 
-  it('[05 §6.17, R-42] the compare is strict: |variance| = Rs 100 → no request; Rs 100.01 over → a request (both signs)', async () => {
+  it('[05 §6.17; ⚠️ 05 v1.0.57 P7 (R6-9), replaces R-42\'s threshold] an exact count → no request; any difference → a request (both signs, Rs 100.01 too)', async () => {
     const { cashier, manager, waiter, drawer } = await start();
     const exact = await count(cashier, {
       shift_id: drawer,
-      counted_minor: EXPECTED - THRESHOLD,
+      counted_minor: EXPECTED,
     });
     expect(exact.result).toMatchObject({
-      variance_minor: -THRESHOLD,
+      variance_minor: 0,
       sign_off: null,
     });
     expect(varianceRequests()).toHaveLength(0);
@@ -1208,14 +1212,14 @@ describe('[05 §6.19, #52, #64g DG-7] HandoverCount — count, close and hand th
     expect(await handover(cashier, { shift_id: drawer, counted_minor: 1, to_staff_id: STAFF.manager })).toMatchObject({ status: 409, error: { code: 'SHIFT_NOT_OPEN', details: { reason: 'not_open' } } });
   });
 
-  it('[05 #64g] within the threshold: no sign-off (sign_off null), the giver closed clean, the receiver opens with the count', async () => {
+  it('[05 #64g; ⚠️ 05 v1.0.57 P7] an exact hand-over count: no sign-off (sign_off null), the giver closed clean, the receiver opens with the count', async () => {
     const { cashier, drawer } = await start();
-    const r = await handover(cashier, { shift_id: drawer, counted_minor: EXPECTED - THRESHOLD, to_staff_id: OWNER });
+    const r = await handover(cashier, { shift_id: drawer, counted_minor: EXPECTED, to_staff_id: OWNER });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
-    expect(r.result).toMatchObject({ variance_minor: -THRESHOLD, sign_off: null });
+    expect(r.result).toMatchObject({ variance_minor: 0, sign_off: null });
     expect(varianceRequests()).toHaveLength(0);
     expect(shiftRow(drawer)).toMatchObject({ state: 'closed', variance_state: null });
-    expect(shiftRow(r.result!['to_shift_id'] as string)).toMatchObject({ state: 'open', staff_id: OWNER, float_minor: EXPECTED - THRESHOLD });
+    expect(shiftRow(r.result!['to_shift_id'] as string)).toMatchObject({ state: 'open', staff_id: OWNER, float_minor: EXPECTED });
   });
 
   it("[05 §6.19, DG-7] refusals: no to_staff_id 400; not a drawer shift 409 no_drawer_shift; unknown 404; the shift's own person 400; unknown receiver 422; receiver with an open shift 409 SHIFT_ALREADY_OPEN; another person's drawer without close-shift-for-others 403; nothing written", async () => {

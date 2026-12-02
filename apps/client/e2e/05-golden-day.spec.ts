@@ -517,6 +517,7 @@ interface Req {
   can_answer: boolean;
   state?: string | null;
   card: { kind_label_key: string; requester_name: string | null; details?: Record<string, unknown> };
+  money?: { direction?: string; drawer_minor?: number; replaces?: { kind: string; value: number } };
 }
 const requestsOf = async (request: APIRequestContext, p: Person, kind?: string) => (await p.query<{ requests: Req[] }>(request, 'requests-to-answer')).requests.filter((r) => kind === undefined || r.kind === kind);
 const approve = (request: APIRequestContext, p: Person, alert_id: string) => p.ok(request, 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PEOPLE[p.who].pin });
@@ -547,12 +548,11 @@ test('[05 v1.0.57 golden day 5 · R6-11] Family 2: a Rs 500 discount approved, t
   }
   const second = await sana.ok<{ pending: { alert_id: string } }>(request, 'ApplyDiscount', { bill_ref: family2.ref, kind: 'percent', value: 1_000, reason_code: 'regular_customer' });
   const card = (await requestsOf(request, imran, 'discount')).find((r) => r.alert_id === second.pending.alert_id)!;
-  expect.soft(card.card.details?.['replaces_minor'], 'the approver\'s card: replaces the Rs 500 discount').toBe(500 * RS);
+  expect.soft(card.money?.replaces, 'the approver\'s card: replaces the Rs 500 discount').toEqual({ kind: 'amount', value: 500 * RS });
   // left WAITING: the day close must list it (R6-8)
 });
 
 test('[05 v1.0.57 golden day 6 · R6-13, R6-14] cash drops: a pending drop counts against the drawer; a refusal says why with the amount; the approver sees the live drawer; petty and advance cards say In / Out and name the person', async ({ request }) => {
-  test.fail(true, 'R6-13: a pending drop does not count against the drawer, the card keeps the drawer of when it was asked; R6-14: the petty card has no In / Out and no person');
   const drawer = () => sana.query<{ drawer_cash_minor?: number; cash_to_safe: { pending_minor?: number } }>(request, 'shift');
   // Sana's drawer as the ledger has it now
   const before = ledger.drawer.sana;
@@ -568,7 +568,7 @@ test('[05 v1.0.57 golden day 6 · R6-13, R6-14] cash drops: a pending drop count
   await closeSplit(request, sana, tok13);
   ledger.invoices.push({ bill: 'Token 13', by: 'sana', minor: t13, at: now(), mode: 'cash' });
   const card = (await requestsOf(request, imran, 'petty_cash')).find((r) => r.alert_id === d1.pending.alert_id)!;
-  expect.soft(card.card.details?.['expected_minor'], 'the drop card: the live drawer').toBe(ledger.drawer.sana);
+  expect.soft(card.money?.drawer_minor, 'the drop card: the live drawer').toBe(ledger.drawer.sana);
   await approve(request, imran, d1.pending.alert_id);
   ledger.drawer.sana -= 2_000 * RS;
   void drawer;
@@ -577,8 +577,8 @@ test('[05 v1.0.57 golden day 6 · R6-13, R6-14] cash drops: a pending drop count
   ledger.drawer.sana -= 300 * RS;
   const big = await sana.ok<{ pending?: { alert_id: string } }>(request, 'RecordPettyCash', { kind: 'out', amount_minor: 5_500 * RS, category_id: 'other', paid_to: 'Gas supplier' });
   const outCard = (await requestsOf(request, imran, 'petty_cash')).find((r) => r.alert_id === big.pending?.alert_id);
-  expect.soft(outCard?.card.details?.['direction'], 'the petty card says Out').toBe('out');
-  expect.soft(outCard?.card.details?.['identifier'], 'the petty card names the person').toBe('Gas supplier');
+  expect.soft(outCard?.money?.direction, 'the petty card says Out').toBe('out');
+  expect.soft(outCard?.card.requester_name, 'the petty card names the person').toBe('Sana');
   if (big.pending !== undefined) await approve(request, imran, big.pending.alert_id);
   ledger.drawer.sana -= 5_500 * RS;
   await sana.ok(request, 'RecordPettyCash', { kind: 'in', amount_minor: 1_500 * RS, category_id: 'other', paid_to: 'Arsalan' });
@@ -626,7 +626,6 @@ let sanaShift = '';
 let lateWallet: { payment_id: string; minor: number } | null = null;
 
 test('[05 v1.0.57 golden day 7 · R6-9, R6-10] Not received before Sana\'s close; her count Rs 62 extra asks a reason and a manager sign-off; a wallet Not received AFTER her close is an "After close" line with its own sign-off — her closed figures never change', async ({ request }) => {
-  test.fail(true, 'R6-9: an extra under the threshold asks nothing; R6-10: a Not received after the close rewrites the closed shift, no After close line');
   // two Easypaisa bills Sana takes (both To verify)
   const w1 = await key(request, 'Token 14', [['Chicken Boti', 1], ['Naan', 2]], 500, { name: 'Wallet customer' });
   const a1 = await take(request, sana, w1, 'easypaisa');
@@ -639,6 +638,7 @@ test('[05 v1.0.57 golden day 7 · R6-9, R6-10] Not received before Sana\'s close
   // Imran: Token 14's money never came — before Sana closes
   await imran.ok(request, 'VerifyPayment', { payment_id: await pid(w1), outcome: 'not_received', reason_code: 'not_in_account' });
   lateWallet = { payment_id: await pid(w2), minor: a2 };
+  minutes(1);
   // Sana counts: Rs 62 more than the drawer should hold → a reason and a manager's sign-off, as a shortage would
   const shift = await sana.query<{ shift_id: string }>(request, 'shift');
   sanaShift = shift.shift_id;
@@ -658,7 +658,8 @@ test('[05 v1.0.57 golden day 7 · R6-9, R6-10] Not received before Sana\'s close
   const before = closed.report.shifts.find((x) => x.staff_id === PEOPLE.sana.staff_id)!;
   const shiftView = () => sana.query<{ state: string; expected_minor: number | null; variance_minor: number | null; not_received_minor: number; after_close?: unknown[] }>(request, `shift?shift_id=${sanaShift}`);
   const viewBefore = await shiftView();
-  // after her close: Token 15's money never came either
+  // after her close (a few minutes later): Token 15's money never came either
+  minutes(3);
   await imran.ok(request, 'VerifyPayment', { payment_id: lateWallet.payment_id, outcome: 'not_received', reason_code: 'not_in_account' });
   const x = await imran.query<{ report: { shifts: Array<{ staff_id: string; expected_minor: number | null; counted_minor: number | null; variance_minor: number | null; after_close?: Array<{ amount_minor: number; signoff_state: string | null }> }> } }>(request, 'x-report');
   const after = x.report.shifts.find((s) => s.staff_id === PEOPLE.sana.staff_id)!;
@@ -667,9 +668,12 @@ test('[05 v1.0.57 golden day 7 · R6-9, R6-10] Not received before Sana\'s close
   const viewAfter = await shiftView();
   expect.soft([viewAfter.expected_minor, viewAfter.variance_minor, viewAfter.not_received_minor], 'her shift close screen keeps its figures').toEqual([viewBefore.expected_minor, viewBefore.variance_minor, viewBefore.not_received_minor]);
   expect.soft(viewAfter.after_close?.length, 'her shift shows the After close line').toBe(1);
-  const late = (await requestsOf(request, imran)).find((r) => r.kind === 'shift_variance' || r.kind === 'after_close');
+  // its own sign-off: Imran marked it, so another manager answers (Arsalan, on Counter 2)
+  const arsalan = await new Person('arsalan', g.counter2).signIn(request);
+  const late = (await requestsOf(request, arsalan, 'shift_variance')).find((r) => r.can_answer);
   expect.soft(late, 'the After close line asks its own sign-off').toBeDefined();
-  if (late !== undefined) await approve(request, imran, late.alert_id);
+  if (late !== undefined) await approve(request, arsalan, late.alert_id);
+  await ali.signIn(request);
 });
 
 test('[05 v1.0.57 golden day 9 · R6-15, R6-34] opening a bill never prints: Ali opens T7 on Counter 2 while Owais asks for its bill → nothing prints until Ali taps Check bill; the activity log records each check bill; T14\'s reopen is not "after bill printed" (it had none)', async ({ request, browser }) => {

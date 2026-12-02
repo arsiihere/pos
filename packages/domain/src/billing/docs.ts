@@ -805,6 +805,8 @@ export interface ReportDocInput {
     not_received_minor?: number;
     skipped: boolean;
     signoff_state: string | null;
+    /** ⚠️ 05 v1.0.57 P8 (R6-10): Not received after the shift closed (absent = none) */
+    after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; signoff_state: string | null }>;
   }>;
   variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; outcome: string; approver_staff_id: string | null; at: number }>;
   pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number }>;
@@ -975,6 +977,10 @@ export function buildReportDoc(
     ...section('DIFFERENCE SIGN-OFFS'),
     ...report.variance_signoffs.flatMap((v) =>
       row(`${v.shift_date} ${name(v.staff_id)} ${v.outcome} ${name(v.approver_staff_id)} ${dateTime(v.at, ctx.utc_offset_ms)}`, ms(v.amount_minor)),
+    ),
+    // ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's After close lines, listed separately, each with its own sign-off
+    ...report.shifts.flatMap((sh) =>
+      (sh.after_close ?? []).flatMap((a) => row(`After close ${name(sh.staff_id)} ${slipMethodName(a.mode_name)} ${a.signoff_state ?? ''}`.trim(), ms(-a.amount_minor))),
     ),
     ...section('PENDING SIGN-OFFS'),
     ...report.pending_signoffs.flatMap((p) => row(`${p.shift_date} ${name(p.staff_id)}`, ms(p.amount_minor))),

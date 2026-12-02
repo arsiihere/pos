@@ -48,7 +48,6 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
-import { hubBilling } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type {
   ShiftVarianceDetails,
@@ -308,13 +307,12 @@ function countAndClose(
 ): { events: EventDraft[]; expected_minor: number; variance_minor: number; not_received_minor: number; sign_off: { alert_id: string } | null; closed_requests: string[] } {
   const config = branchConfig();
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-  const threshold = hubBilling(config).settings.variance_threshold_minor;
 
   const { expected_minor, variance_minor } = countFigures(row, counted_minor);
 
-  // R-42: the command compares (strictly greater); the request is raised in this transaction
+  // ⚠️ 05 v1.0.57 P7 (R6-9, replaces R-42's threshold for the count): any difference raises the request, in this transaction
   let raised: { alert_id: string; events: EventDraft[] } | null = null;
-  if (Math.abs(variance_minor) > threshold) {
+  if (variance_minor !== 0 /* ⚠️ 05 v1.0.57 P7 (R6-9): ANY difference, short or extra */) {
     const values: ShiftVarianceValues = {
       shift_id: row.shift_id,
       note_id: note.note_id,
@@ -584,6 +582,8 @@ export function applyShiftVariance(
   answer: AnswerFacts,
 ): EventDraft[] {
   const v = ctx.alert.values;
+  // ⚠️ 05 v1.0.57 P8 (R6-10): an After close sign-off is its answer (on the alert) — the closed shift never changes
+  if (v.after_close === true) return [];
   const day = ctx.state.business_day;
   // Defence only: the event needs an open day. Unreachable under the owner ruling of 2026-11-20 (05 v1.0.18, built in
   // task 25): CloseBusinessDay is refused while any shift_variance request is pending, so an answer always has a day.
@@ -674,9 +674,7 @@ function countPreview(ctx: QueryCtx, q: z.infer<typeof ShiftCountPreviewQuery>):
   if (row.staff_id !== staff_id && ctx.directory.resolve(staff_id as string, 'close-shift-for-others').grant !== 'allowed')
     throw new DomainError('PERMISSION_DENIED', { permission: 'close-shift-for-others' });
   const { expected_minor, variance_minor, not_received_minor } = countFigures(row, q.counted_minor);
-  const config = ctx.branchConfig;
-  const threshold = config === null ? 0 : hubBilling(config).settings.variance_threshold_minor;
-  return { shift_id: row.shift_id, counted_minor: q.counted_minor, expected_minor, variance_minor, not_received_minor, sign_off: Math.abs(variance_minor) > threshold };
+  return { shift_id: row.shift_id, counted_minor: q.counted_minor, expected_minor, variance_minor, not_received_minor, sign_off: variance_minor !== 0 /* ⚠️ 05 v1.0.57 P7 (R6-9): ANY difference, short or extra */ };
 }
 
 export function registerShiftClose(app: FastifyInstance): void {

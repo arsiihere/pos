@@ -122,7 +122,9 @@ function blindViolations(view: ShiftView): string[] {
         // ⚠️ 05 v1.0.48 QB-6: the number of bills paid in the shift (a count, never money)
         p === 'bills_count' ||
         // ⚠️ 05 v1.0.50 S5: wallet money marked Not received (digital money, no cash side)
-        p === 'not_received_minor';
+        p === 'not_received_minor' ||
+        // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): the open drawer's drop dialog shows what it can drop
+        p === 'drop_available_minor';
       if (!permitted) bad.push(`${p}=${value}`);
       return;
     }
@@ -530,8 +532,10 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
     // 05 v1.0.10 §6.16, R-51: every number in the view is on a permitted path
     expect(blindViolations(v)).toEqual([]);
     // and no number of the cash side appears anywhere in the body: expected, the cash in / out / change sums, a taker's cash sum
+    // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): the drop dialog's drawer is the one cash figure an open drawer shows
+    const text = r.text.replace(/"drop_available_minor":-?\d+/g, '');
     for (const hidden of [expectedCash, 123_450 + 77_700, 123_450, 77_700, 1_111, 130_000 - 123_450, expectedCash - 500_000]) {
-      expect(r.text.includes(String(hidden)), String(hidden)).toBe(false);
+      expect(text.includes(String(hidden)), String(hidden)).toBe(false);
     }
     // by shift_id: the same view
     expect((await getShift(cashier, { shift_id })).data).toEqual(v);
@@ -599,7 +603,8 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
       { mode_id: 'wallet', mode_name: 'wallet', mode_kind: null, payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 2, by: [{ taken_by_name: 'Cashier', in_minor: null, payments_count: 2 }] },
     ]);
     expect(blindViolations(r.data)).toEqual([]);
-    for (const hidden of [4_321, 8_765, 4_321 + 8_765]) expect(r.text.includes(String(hidden)), String(hidden)).toBe(false);
+    // ⚠️ 05 v1.0.57 P10: the drop dialog's drawer excepted
+    for (const hidden of [4_321, 8_765, 4_321 + 8_765]) expect(r.text.replace(/"drop_available_minor":-?\d+/g, '').includes(String(hidden)), String(hidden)).toBe(false);
   });
 
   it('[05 §6.16] petty rows (paid_to from bill_texts only, category and advance names, settled), open advances, handovers with their own expected', async () => {

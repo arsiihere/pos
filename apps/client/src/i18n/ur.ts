@@ -2450,7 +2450,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.bill_taken_over': 'بل دوسرے کاؤنٹر نے لے لیا',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
-  'errors.DROP_OVER_DRAWER': 'دراز میں صرف {amount} ہونے چاہئیں۔ سیف میں اس سے زیادہ نقد نہیں جا سکتا۔',
+  'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
+  'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
+  'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
+  'errors.DROP_OVER_DRAWER': 'دراز میں اس سے کم ہے: {amount}۔ سیف میں اس سے زیادہ نقد نہیں جا سکتا۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
   'alert.petty_cash.drop_card': 'سیف میں نقد · {amount} · دراز میں {expected}',
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',

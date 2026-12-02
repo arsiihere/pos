@@ -4849,6 +4849,9 @@ export const en = {
   'desk.card.whole_rupees': 'Whole rupees only — no paisa',
   'desk.fiscal.not_needed': 'Not needed',
   'desk.fiscal.not_needed_n': '{n} not needed',
+  'alert.petty_cash.in_card': 'Petty cash in · {name} · {amount}', // ⚠️ 05 v1.0.57 P11 (R6-14)
+  'alert.petty_cash.out_card': 'Petty cash out · {name} · {amount}', // ⚠️ 05 v1.0.57 P11 (R6-14)
+  'alert.discount.replaces': 'Replaces the {what} discount', // ⚠️ 05 v1.0.57 P9 (R6-11)
   'alert.petty_cash.advance_card': 'Advance · {name} · {amount}',
   'alert.petty_cash.reason.advance': 'Advance',
   'alerts.amount_short': 'Short {amount}',
@@ -4895,7 +4898,7 @@ export const en = {
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
-  'errors.DROP_OVER_DRAWER': "The drawer should have only {amount}. Cash to safe can't be more than that.", // ⚠️ 05 v1.0.52 QA4-2 (R4-2)
+  'errors.DROP_OVER_DRAWER': 'More than the drawer holds: {amount}. Cash to safe can’t be more than that.', // ⚠️ 05 v1.0.52 QA4-2 (R4-2); ⚠️ 05 v1.0.57 P10 (R6-13): less the drops waiting
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {amount} · drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
