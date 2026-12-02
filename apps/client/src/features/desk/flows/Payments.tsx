@@ -78,17 +78,24 @@ export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFi
 /** FixCardCode: what was typed (red), the correct code typed big, a manager says yes on their phone */
 export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWithdraw }: { payment: FlowPayment; waitingMin: number | null; busy: boolean; onClose: () => void; onAsk: (code: string) => void; onWithdraw: () => void }) {
   const [code, setCode] = useState('');
+  // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits empties the box and says so — never trimmed silently
+  const [junk, setJunk] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (waitingMin !== null) return;
-      if (e.key === 'Backspace') setCode((c) => c.slice(0, -1));
-      else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
-      else if (e.key === 'Enter' && code.length === 6) onAsk(code);
+      if (e.key === 'Backspace') {
+        if (code.length <= 1) setJunk(false);
+        setCode((c) => c.slice(0, -1));
+      } else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
+      else if (e.key.length === 1) {
+        setCode('');
+        setJunk(true);
+      } else if (e.key === 'Enter' && code.length === 6 && !junk) onAsk(code);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [waitingMin, code, onAsk]);
-  const ready = code.length === 6 && !busy && waitingMin === null;
+  }, [waitingMin, code, junk, onAsk]);
+  const ready = code.length === 6 && !busy && waitingMin === null && !junk;
   return (
     <Dlg
       title={dt('fixref.title')}
@@ -125,9 +132,66 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
           <b dir="ltr">{code}</b>
           <span className="cur" />
         </div>
+        {junk && (
+          <small className="dk-x-hint15" role="alert" data-junk="">
+            {t('billing.desk.only_alnum')}
+          </small>
+        )}
         <small className="muted dk-x-hint15">{dt('card.code_hint')}</small>
       </div>
       {waitingMin === null ? <AskCard icon="phone" title="disc.needs" /> : <Waiting min={waitingMin} onWithdraw={onWithdraw} />}
+    </Dlg>
+  );
+}
+
+/**
+ * ⚠️ 05 v1.0.54 QA5-26 (R5-26) + QA5-7 (R5-7): removing a payment — your own (at once) or asking a manager about
+ * someone else's — always asks WHY: the trail and the approver read the cashier's own reason (and note), never an
+ * invented "Wrong amount". "Other" needs a note.
+ */
+export const RM_REASONS = ['wrong_amount', 'wrong_mode', 'customer_changed', 'other'] as const;
+export type RmReason = (typeof RM_REASONS)[number];
+export function RemoveReasonDialog({ payment, own, busy, onClose, onPick }: { payment: FlowPayment; own: boolean; busy: boolean; onClose: () => void; onPick: (reason: RmReason, note: string | undefined) => void }) {
+  const [other, setOther] = useState(false);
+  const [note, setNote] = useState('');
+  const pick = (r: RmReason) => {
+    if (busy) return;
+    if (r === 'other') return setOther(true);
+    onPick(r, undefined);
+  };
+  return (
+    <Dlg
+      title={own ? t('billing.desk.rm.remove') : dt('rm.ask')}
+      p={<DtText k="fixref.sub" v={{ n: <Rs m={payment.amount_minor} /> }} />}
+      onClose={onClose}
+      acts={
+        <>
+          <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
+            {dt('common.cancel')}
+          </button>
+          {other && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-rm-other-go {...(note.trim() === '' || busy ? { 'aria-disabled': true as const } : {})} onClick={() => note.trim() !== '' && !busy && onPick('other', note.trim())}>
+              {own ? t('billing.desk.rm.remove') : dt('rm.ask')}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="dk-reasons dk-reasons--2" data-rm-reasons>
+        {RM_REASONS.map((r) => (
+          <button key={r} type="button" className={`tk-btn tk-btn--lg${other && r === 'other' ? ' is-sel' : ''}`} data-rm-reason={r} onClick={() => pick(r)}>
+            {t(`billing.pay_remove.reason.${r}`)}
+          </button>
+        ))}
+      </div>
+      {other && (
+        <div className="dk-fld">
+          <label>{dt('common.note')}</label>
+          <div className="dk-in">
+            <input dir="auto" maxLength={200} autoFocus value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          </div>
+        </div>
+      )}
     </Dlg>
   );
 }

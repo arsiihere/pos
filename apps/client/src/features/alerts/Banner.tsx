@@ -1,6 +1,7 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { tokenLabel } from '../../i18n/token-label';
 import { CALL_KIND, CallCard } from '../staff/tables/cards/CallCard';
 import { HANDOVER_KIND, pendingHandovers } from '../staff/tables/cards/pending-handovers';
 import { forceMoveNotice, handoverCards } from '../staff/tables/cards/ResultBanner';
@@ -45,7 +46,7 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
     for (const l of d.lines) byName.set(l.name, (byName.get(l.name) ?? 0) + l.quantity);
     parts.push([...byName].map(([name, n]) => `${n}× ${name}`).join(' · '));
   }
-  return { label: token === null ? null : `#${token}`, det: parts.length === 0 ? null : parts.join(' · ') };
+  return { label: token === null ? null : tokenLabel(token), det: parts.length === 0 ? null : parts.join(' · ') };
 }
 
 /**

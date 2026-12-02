@@ -6,9 +6,12 @@
 // documentJobsStatus (2). Config and directory in memory. A projected
 // bill skips the reads that need a bill row. Never a buyer tax ID; a payment's `reference` only to `take-payment`
 // holders whose scope covers the bill (H2-20).
+import { returnCarry } from '../return-carry.js';
 import {
   computeBill,
+  summarizeView,
   DomainError,
+  type BillSummary,
   type ComputeBillInput,
   type ComputeBillResult,
   type ComputeDiscount,
@@ -159,6 +162,14 @@ export interface BillView {
   currency: { code: string; exponent: number };
   prices_include_tax: boolean;
   as_of_seq: number;
+  /**
+   * ⚠️ 05 v1.0.54 QA5-3 (R5-3): THE bill money summary every view renders (lines, returned, discount, service, tax per
+   * method that paid, rounding, total, paid, left, credit notes) — `summary` as the bill stands (no method picked),
+   * `summary_by_mode[mode_id]` if the rest is paid by that mode. Whole rupees; its rows always add up to its total. 0
+   * statements (from the view's own figures).
+   */
+  summary: BillSummary;
+  summary_by_mode: Record<string, BillSummary>;
 }
 
 /** ⚠️ 05 v1.0.41 DB-12: one return of a closed bill (`refunded` once RecordReturnRefund wrote its payments). */
@@ -225,7 +236,7 @@ export interface BillOrder {
 // for a live bill or a projected one — the target's orders that are neither billed nor cancelled and are not in
 // another bill's `bill_orders` (a corrections reopen keeps its own). 1 statement. Shared with the bill commands.
 export const ORDERS_OF_BILL = `
-SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date, o.held
+SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date, o.held, o.ready_at_ms -- ⚠️ 05 v1.0.56 L1
 FROM orders o
 WHERE o.cancelled_at IS NULL AND (
   (@bill_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = @bill_id))
@@ -290,10 +301,14 @@ WHERE s.bill_id = ? ORDER BY s.split_no`;
 
 // ⚠️ 05 v1.0.50 S9: + the check print's total (QC-5's `total_minor`) and time — the bill's last check bill — and, for a
 // bill with an id, its seating's prints from before it opened (the tablet's RequestBill print, `own` 0: not in prints[])
+// ⚠️ 05 v1.0.54 QA5-14 (R5-14): the seating's prints count only since its last OTHER bill closed — a new bill on the same
+// table never inherits "Check bill printed" / "Print the new check bill" from the paid one (QA: T4 + T5 #2)
 const PRINT_JOBS = `
 SELECT job_id, doc_kind, total_minor, created_at, (@bill_id IS NULL OR bill_id = @bill_id) AS own FROM bill_print_jobs
-WHERE (@bill_id IS NOT NULL AND (bill_id = @bill_id OR (bill_id IS NULL AND doc_kind = 'check' AND ref_id = @ref_id)))
-   OR (@bill_id IS NULL AND bill_id IS NULL AND ref_id = @ref_id)
+WHERE ((@bill_id IS NOT NULL AND (bill_id = @bill_id OR (bill_id IS NULL AND doc_kind = 'check' AND ref_id = @ref_id)))
+   OR (@bill_id IS NULL AND bill_id IS NULL AND ref_id = @ref_id))
+  AND (bill_id IS NOT NULL OR created_at > COALESCE((SELECT MAX(o.closed_at) FROM bills o
+        WHERE o.state = 'closed' AND (o.seating_id = @ref_id OR o.table_key = @ref_id) AND (@bill_id IS NULL OR o.bill_id <> @bill_id)), -1))
 ORDER BY created_at DESC, job_id`;
 
 /** One SPLITS_OF_BILL row; the invoice columns are null unless the split is closed with a sale invoice. */
@@ -617,7 +632,10 @@ export function billComputeBase(o: {
       service_charge: { rate_bp: sc.rate_bp, removed: sc.removed, tax_profile_id: billing.settings.service_charge_tax_profile_id },
       modes: computeModes(billing),
       // §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder is rounded with the closed splits' rounding
-      closed_rounding_minor: o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_rounding_minor ?? 0) : 0), 0),
+      // ⚠️ 05 v1.0.56 L5: − the per-credit rounding a return + reopen left (≤ Rs 1), so the re-close owes nothing extra
+      closed_rounding_minor:
+        o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_rounding_minor ?? 0) : 0), 0) -
+        (head.state === 'closed' ? 0 : returnCarry(head.return_carry_minor, billing.jurisdiction.currency_exponent)),
     },
   };
 }
@@ -823,7 +841,10 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     return st === undefined ? [] : [{ job_id: j.job_id, doc_kind: j.doc_kind, state: st.state, printer_name: st.printer_name, last_error: st.last_error }];
   });
   const discountLines = new Set(head.discount_line_ids);
-  const checkPrinted = [head.check_printed_at, head.seating?.bill_requested_at ?? null].filter((x): x is number => x !== null);
+  // ⚠️ 05 v1.0.54 QA5-14 (R5-14): the seating's bill request counts as "printed" only with a check print of THIS bill's
+  // time (the jobs above are this bill's and its seating's since the last other bill closed) — never a paid bill's
+  const anyCheck = jobs.some((j) => j.doc_kind === 'check');
+  const checkPrinted = [head.check_printed_at, anyCheck ? (head.seating?.bill_requested_at ?? null) : null].filter((x): x is number => x !== null);
   // ⚠️ 05 v1.0.50 S9: the newest check bill print with a known total (a pre-0034 print has none → null, no prompt)
   const lastCheck = jobs.find((j) => j.doc_kind === 'check');
   const check_bill = lastCheck === undefined || lastCheck.total_minor === null ? null : { total_minor: lastCheck.total_minor, printed_at: lastCheck.created_at };
@@ -882,7 +903,14 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,
     as_of_seq: head.as_of_seq,
+    ...summariesOf(billing, viewSplits, returns),
   };
+}
+
+/** ⚠️ 05 v1.0.54 QA5-3 (R5-3): the view's summaries, from its splits and returns (domain `summarizeView`; 0 statements). */
+export function summariesOf(billing: HubBilling, splits: readonly BillViewSplit[], returns: ReadonlyArray<{ credit_invoice_ref: string; credit_minor: number }>): { summary: BillSummary; summary_by_mode: Record<string, BillSummary> } {
+  const modes = billing.settings.payment_modes.map((m) => ({ mode_id: m.mode_id, kind: m.kind, name: m.name, payment_class: m.payment_class, is_active: m.is_active }));
+  return summarizeView({ splits, returns }, modes, billing.jurisdiction.currency_exponent);
 }
 
 function billingRule(billing: HubBilling, business_date: string) {

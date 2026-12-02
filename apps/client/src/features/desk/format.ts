@@ -4,19 +4,17 @@
 const EXP = 2;
 const group = (n: number) => n.toLocaleString('en-US');
 
-/** "Rs 6,624" / "−Rs 286" (minor in, whole rupees out). ⚠️ 05 v1.0.47 QA-21 (F2, R-Q1): the hub's figures are whole
- *  rupees; a figure that is not (an older hub) shows its paisa — the desk never shows a rounded figure while it sends
- *  another */
+/** "Rs 6,624" / "−Rs 286" (minor in, whole rupees out). ⚠️ 05 v1.0.54 R5-17 (QA5): screens, the trail and the day
+ *  report use WHOLE rupees, always — a figure with paise (Rs 276.50) is rounded half away from zero (Rs 277); only a
+ *  printed slip's tax and rounding lines show paise. Negative money is written one way: "−Rs 2,969" (R5-46). */
 export function money(minor: number, exponent = EXP): string {
-  if (minor % 10 ** exponent !== 0) return moneyDec(minor, exponent);
   const major = Math.round(Math.abs(minor) / 10 ** exponent);
   return `${minor < 0 && major !== 0 ? '−' : ''}Rs ${group(major)}`;
 }
 
-/** "Rs 913.60" — the tax and rounding lines */
+/** ⚠️ 05 v1.0.54 R5-17: was "Rs 913.60" for the tax and rounding lines — on a screen they are whole rupees too */
 export function moneyDec(minor: number, exponent = EXP): string {
-  const v = Math.abs(minor) / 10 ** exponent;
-  return `${minor < 0 ? '−' : ''}Rs ${v.toLocaleString('en-US', { minimumFractionDigits: exponent, maximumFractionDigits: exponent })}`;
+  return money(minor, exponent);
 }
 
 /** money inside a sentence (same text; the caller sets it LTR) */

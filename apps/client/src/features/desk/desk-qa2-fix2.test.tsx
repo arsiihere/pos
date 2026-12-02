@@ -42,7 +42,7 @@ const open = async (id: string) => {
 const rs = (minor: number) => `Rs ${Math.round(minor / 100).toLocaleString('en-US')}`;
 
 describe('[05 v1.0.49 QC-1, R2-15] a part-paid bill says what is left by each method, labelled — never a bare sum', () => {
-  it('T4 + T5 (part paid by card): "Left: Rs … cash or Rs … card", before and after a method is picked; no minus row', async () => {
+  it('T4 + T5 (part paid by card): "Left: Rs … cash or Rs … card" before a method is picked; after it, the hub summary for that method', async () => {
     const data = createFixtureDesk({ now: NOW });
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
@@ -54,11 +54,21 @@ describe('[05 v1.0.49 QC-1, R2-15] a part-paid bill says what is left by each me
     expect(at('cash')).not.toBe(at('card'));
     const left = () => $('[data-left]')?.textContent ?? null;
     expect(left()).toBe(want);
-    for (const key of ['/', '*']) {
+    // ⚠️ 05 v1.0.54 QA5-3 (R5-3, QA5 T4 + T5 "Left: card Rs 1,763; lines = 1,668, the cash tax line missing"): once a
+    // method is picked the footer is the hub's summary for it — the paid part at its own rate, the rest at the picked
+    // one; Total (its rows add up) − Already paid = Left by that method, the hub's due at it
+    const amount = (t: string) => {
+      const x = /(−)?Rs ([\d,]+)$/.exec(t);
+      return x === null ? 0 : (x[1] === '−' ? -1 : 1) * Number(x[2]!.replace(/,/g, ''));
+    };
+    for (const [key, mode, word] of [['/', 'cash', 'cash'], ['*', 'card', 'card']] as const) {
       await press(key);
-      expect(left(), key).toBe(want);
-      // the paid part is told, never subtracted from a total at another rate
-      expect($('.dk-tot__r--minus'), key).toBeNull();
+      expect($('[data-left]'), key).toBeNull();
+      const rows = $$('.dk-tot__r').map((r) => r.textContent ?? '');
+      const ti = rows.findIndex((r) => r.startsWith('Total'));
+      expect(rows.slice(0, ti).reduce((a, r) => a + amount(r), 0), key).toBe(amount(rows[ti]!));
+      expect(rows.at(-1), key).toBe(`Left: ${word}${rs(at(mode))}`);
+      expect(amount(rows[ti]!) + amount(rows[ti + 1]!), key).toBe(amount(rows.at(-1)!));
     }
   });
 

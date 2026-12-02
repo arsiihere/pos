@@ -144,8 +144,11 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     expect(txt('.dk-bh__m')).toContain('Part paid');
     await press('*');
     expect($('.dk-pay .dk-person.is-sel .money')!.textContent).toBe('Rs 1,998');
-    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 4,206');
-    expect(txt('.dk-tot__r--big')).toBe('Total by cardRs 5,996');
+    // ⚠️ 05 v1.0.55 QA5-33 (R5-33): one method's figures — both people left at the cash figure (was card + cash)
+    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 4,416');
+    // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the footer is the hub's summary of the WHOLE bill — Person 1's cash part taxed at cash,
+    // the rest at card; "Total" (mixed), Already paid, Left by card; its rows add up (never a desk-summed "Total by card")
+    expect($$('.dk-tot__r').map((r) => r.textContent)).toEqual(['ItemsRs 5,710', 'Sales tax · cash 16%Rs 304', 'Sales tax · card 5%Rs 191', 'Rounding+Rs 1', 'TotalRs 6,206', 'Already paid−Rs 2,208', 'Left: cardRs 3,998']);
     for (const k of '73Q06A') await press(k);
     expect(txt('.dk-paid')).toBe('Paid · print receipt · Person 2 Enter');
     await press('Enter');
@@ -178,16 +181,15 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     await tap('Regular customer', '.tk-sheet .dk-reasons');
   };
 
-  it('round-off preset on top, then amount / percent, reason chips, new total; every discount asks a manager (DiscountSheet)', async () => {
+  // ⚠️ 05 v1.0.54 QA5-40 (R5-40, S4): no round-down helper ("Round down to Rs 12,300 · Rs 2 off" broke S4)
+  it('amount / percent, reason chips, new total; no round-down helper; every discount asks a manager (DiscountSheet)', async () => {
     await desk();
     await open('T7');
     await tap('Discount', '.dk-acts');
     expect(txt('.tk-sheet__h h2')).toBe('Discount');
     expect(txt('.tk-sheet__h small')).toBe('Table 7 · Bilal · Total in cash Rs 6,624');
-    expect(txt('.dk-round b')).toBe('Round down to Rs 6,600');
-    expect(txt('.dk-round small')).toBe('Rs 24 off · a manager approves every discount');
-    expect(txt('.dk-round button')).toBe('Ask R');
-    expect(txt('.tk-sheet .tk-sec')).toBe('or a bigger discount');
+    expect($('.dk-round')).toBeNull();
+    expect(txt('.tk-sheet')).not.toContain('Round down');
     await tap('Percent', '.tk-sheet .dk-seg');
     await type($('.tk-sheet .dk-in input') as HTMLInputElement, '10');
     expect(txt('.tk-sheet .dk-in .muted')).toBe('− Rs 571');
@@ -268,14 +270,27 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     expect($$('.dk-row').some((r) => (r.textContent ?? '').includes('Approved'))).toBe(false);
   });
 
-  it('R asks the round-off preset in one tap', async () => {
+  it('[05 v1.0.54 R5-40] R opens the Discount sheet; a second R asks nothing (no round-down preset)', async () => {
     const fx = await desk();
     await open('T7');
     await press('R');
     expect(txt('.tk-sheet__h h2')).toBe('Discount');
     await press('R');
-    expect(fx.openRequests().map((r) => r.kind)).toEqual(['discount']);
-    expect($('.tk-sheet')).toBeNull();
+    expect(fx.openRequests()).toEqual([]);
+    expect($('.tk-sheet')).not.toBeNull();
+  });
+
+  it('[05 v1.0.54 QA5-40 R5-40] one discount per bill: with Rs 571 approved, the sheet says a new one replaces it (Family 2)', async () => {
+    const fx = await desk();
+    await open('T7');
+    await ask10();
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    fx.approve();
+    await frame();
+    await open('T7');
+    await tap('Discount', '.dk-acts');
+    expect(txt('[data-disc-replaces]')).toBe('This bill has Rs 571 off (Regular customer). A new discount replaces it — a manager approves.');
   });
 
   it('Urdu (DiscountUrdu)', async () => {
@@ -284,8 +299,7 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     await open('T7');
     await tap('رعایت', '.dk-acts');
     expect(txt('.tk-sheet__h h2')).toBe('رعایت');
-    expect(txt('.tk-sheet .tk-sec')).toBe('یا بڑی رعایت');
-    expect($('.dk-round b .num')!.getAttribute('dir')).toBe('ltr');
+    expect($('.dk-round')).toBeNull();
   });
 });
 
@@ -299,7 +313,7 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     await desk({ flows: 'paid_today' });
     await paidSeg();
     // ⚠️ 05 v1.0.52 QA4-17 (R4-17): the header counts what the tab counts (the shift's bills, 132 on the fixture)
-    expect(txt('.dk-list .tk-sec')).toBe('Paid today132');
+    expect(txt('.dk-list .tk-sec')).toBe('Paid · my shift132'); // ⚠️ 05 v1.0.55 QA5-19 (R5-19): the header is the tab's name
     const rows = $$('.dk-list .dk-row');
     expect(rows.map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7', '48', 'T10', 'LEB 118', '47', 'T5', 'T1']);
     expect(rows[0]!.querySelector('.dk-row__m b')!.textContent).toBe('AC1-S000419');
@@ -535,7 +549,7 @@ describe('[05 v1.0.43 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB
     expect(txt('.dk-pay .tk-hint')).toContain("Your own payment on this open bill is removed at once. Anyone else's needs a manager.");
     expect(txt('.dk-due .money')).toBe('Rs 2,310');
     await tap('Exact', '.tk-notes');
-    await tap('Remove', '.dk-pay .dk-person--done');
+    await tap('Remove', '.dk-pay .dk-person--done'); // ⚠️ 05 v1.0.56 L4: one tap, no reason asked
     expect($$('.dk-pay .dk-person--done').length).toBe(1);
     expect(txt('.tk-tendered .money')).toBe('Rs 0');
   });
@@ -671,7 +685,9 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     const fx = await desk({ scenario: 'drop_prompt' });
     await tap('Cash drop', '.tk-banner');
     expect(txt('.tk-sheet__h h2')).toBe('Cash drop to the safe');
-    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 20,000', 'Rs 50,000', 'Rs 80,000']);
+    // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the quick amounts stop at the drawer (Rs 104,500 here), which the dialog shows
+    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 20,000', 'Rs 50,000', 'Rs 80,000', 'Rs 104,500']);
+    expect(txt('[data-drop-drawer]')).toBe('The drawer should have Rs 104,500');
     await tap('Rs 50,000', '.tk-sheet .dk-chips');
     expect((($$('.tk-sheet .dk-in input')[0]) as HTMLInputElement).value).toBe('50,000');
     await type($$('.tk-sheet .dk-in input')[1] as HTMLInputElement, 'BAG-0412');

@@ -770,7 +770,23 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 {/* E-3, §6.10: before close (open split), online; another's payment needs close-shift-for-others too.
                     "Own" is the taker's staff id (R-90, §6.1 payments[].taken_by_staff_id) */}
                 {online && open && shell.permissions.allowed('take-payment') && (p.taken_by_staff_id === shell.me?.staff_id || shell.permissions.allowed('close-shift-for-others')) && (
-                  <button type="button" className="btn" onClick={() => setRemoving(p)}>
+                  <button
+                    type="button"
+                    className="btn"
+                    data-remove-own={p.direction === 'in' && p.taken_by_staff_id === shell.me?.staff_id && bill.reopen_count === 0 ? '' : undefined}
+                    onClick={() => {
+                      // ⚠️ 05 v1.0.56 L4 (S3 restored): one's OWN part payment on an open bill never closed goes with one
+                      // tap, no reason asked (the hub records `own_payment`); anyone else's opens the reason sheet
+                      if (p.direction === 'in' && p.taken_by_staff_id === shell.me?.staff_id && bill.reopen_count === 0) {
+                        void api.removePayment({ payment_id: p.payment_id }).then((r) => {
+                          if (r.ok && r.data.pending === undefined) {
+                            resetPad();
+                            void load();
+                          } else setRemoving(p);
+                        });
+                      } else setRemoving(p);
+                    }}
+                  >
                     {t('billing.pay_remove.button')}
                   </button>
                 )}

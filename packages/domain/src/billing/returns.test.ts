@@ -70,9 +70,10 @@ describe('[05 v1.0.41 DB-12 #65z] invoiceAfterReturn / returnedPart', () => {
     const first = returnedPart(inv, new Map(), new Map([['NAAN', 1]]));
     const second = returnedPart(inv, new Map([['NAAN', 1]]), new Map([['NAAN', 3], ['PAYE', 1]]));
     const left = invoiceAfterReturn(inv, new Map([['NAAN', 4], ['PAYE', 1]]));
-    // what is left: Rs 5,445 + 16 % = 6,316.20 → Rs 6,316, so the credit is 6,624 − 6,316 = Rs 308
-    expect(first.total_minor).toBe(30_800);
-    expect(first.total_minor + second.total_minor + left.total_minor).toBe(662_400);
+    // ⚠️ 05 v1.0.54 R5-2: the credit is its own amount to the nearest rupee — 1 Naan Rs 265 + 16 % = 307.40 → Rs 307
+    // (was 6,624 − 6,316 = Rs 308); the credits never add up to more than the invoice
+    expect(first.total_minor).toBe(30_700);
+    expect(first.total_minor + second.total_minor + left.total_minor).toBeLessThanOrEqual(662_400);
     expect(left.total_minor).toBe(371_200); // Rs 3,200 + 16 % = Rs 3,712
     expect(second.lines.map((l) => [l.order_item_id, l.units, l.base_minor])).toEqual([['PAYE', 1, 145_000], ['NAAN', 3, 79_500]]);
   });
@@ -83,8 +84,8 @@ describe('[05 v1.0.41 DB-12 #65z] invoiceAfterReturn / returnedPart', () => {
     const part = returnedPart(disc, new Map(), new Map([['NAAN', 1]]));
     expect(part.lines[0]).toMatchObject({ units: 1, base_minor: 26_500, discount_minor: 2_500 });
     const card = t7({ payment_class: 'digital', taxes: [{ ...base.taxes[0]!, payment_class: 'digital', rate_bp: 500, tax_minor: 28_550 }], rounding_minor: 50, total_minor: 600_000 });
-    // after: Rs 4,260 + 5 % = 4,473 → credit 6,000 − 4,473 = Rs 1,527
-    expect(returnedPart(card, new Map(), new Map([['PAYE', 1]])).total_minor).toBe(152_700);
+    // ⚠️ 05 v1.0.54 R5-2: Paye Rs 1,450 + 5 % = 1,522.50 → Rs 1,523 nearest (was 6,000 − 4,473 = Rs 1,527)
+    expect(returnedPart(card, new Map(), new Map([['PAYE', 1]])).total_minor).toBe(152_300);
     expect(invoiceAfterReturn(t7({ payment_class: 'mixed' }), new Map([['PAYE', 1]])).total_minor).toBe(494_200);
   });
 
@@ -153,5 +154,44 @@ describe('[05 v1.0.48 QB-18, R2-37] credit-note lines sum exactly to its total',
         }
       }
     }
+  });
+});
+
+// ⚠️ 05 v1.0.54 R5-2 (QA5 BLOCKER): a credit note rounds its OWN amount to the nearest step, the same as sales — never
+// the difference of two rounded totals (QAC000001 printed 548.10 + 0.90 = Rs 549); never more than the paid share.
+describe('[05 v1.0.54 R5-2] credit notes round to the nearest rupee', () => {
+  /** T14: Mix Sabzi 450 + Garlic Naan 120 + Raita 125, service charge 5 % (taxed), 16 % cash → 846.51 → Rs 847. */
+  function t14(): ReturnInvoiceInput {
+    const lines = [line('MIXSABZI', 1, 45_000), line('GARLICNAAN', 1, 12_000), line('RAITA', 1, 12_500)].map((l) => ({ ...l, taxes: [tax(l.base_minor, 1_600)] }));
+    return {
+      ...t7(),
+      lines,
+      service_charge_bp: 500,
+      service_charge: { amount_minor: 3_475, tax_profile_id: 'restaurant', taxes: [tax(3_475, 1_600)] },
+      subtotal_minor: 69_500,
+      service_charge_minor: 3_475,
+      taxes: [{ tax_profile_id: 'restaurant', tax_code: 'GST', label: 'Sales tax', seq: 1, compound: false, payment_class: 'cash', rate_bp: 1_600, base_minor: 72_975, tax_minor: 11_676, rate_ref: null }],
+      rounding_minor: 49,
+      total_minor: 84_700,
+    };
+  }
+  const sumOf = (p: ReturnType<typeof returnedPart>) => p.subtotal_minor - p.discount_minor + p.service_charge_minor + p.taxes.reduce((a, t) => a + t.tax_minor, 0);
+
+  it('QAC000001: Mix Sabzi 450 + service charge 22.50 + tax 75.60 = 548.10 → Rs 548 (rounding −0.10, never +0.90)', () => {
+    const credit = returnedPart(t14(), new Map(), new Map([['MIXSABZI', 1]]));
+    expect(sumOf(credit)).toBe(54_810);
+    expect(credit.total_minor).toBe(54_800);
+    expect(credit.rounding_minor).toBe(-10);
+  });
+
+  it('Garlic Naan on the same bill: 146.16 → Rs 146', () => {
+    expect(returnedPart(t14(), new Map(), new Map([['GARLICNAAN', 1]])).total_minor).toBe(14_600);
+  });
+
+  it('never more than the paid share: returning everything after Mix Sabzi gives back at most what is left of Rs 847', () => {
+    const first = returnedPart(t14(), new Map(), new Map([['MIXSABZI', 1]]));
+    const rest = returnedPart(t14(), new Map([['MIXSABZI', 1]]), new Map([['GARLICNAAN', 1], ['RAITA', 1]]));
+    expect(first.total_minor + rest.total_minor).toBeLessThanOrEqual(84_700);
+    expect(rest.total_minor % 100).toBe(0);
   });
 });

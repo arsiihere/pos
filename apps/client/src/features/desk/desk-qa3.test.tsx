@@ -144,6 +144,7 @@ describe('[05 v1.0.50 QD-7, R3-7] the credit note prints after every return refu
     expect(prints).toHaveLength(1);
     expect(prints[0]!.doc).toBe('credit_note');
     expect(prints[0]!.ref_id).toMatch(/^inv-credit-/);
+    expect(prints[0]).toMatchObject({ once: true }); // ⚠️ 05 v1.0.54 QA5-50 (R5-50): the give-back never makes a DUPLICATE
     expect(answers).toEqual([{ ok: true }]);
   });
 });
@@ -224,7 +225,8 @@ describe('[05 v1.0.50 QD-12, R2-15] the part-pay footer adds up: each method’s
     const parts = r.filter((x) => /^(Items|Service|Discount|Sales tax|Rounding)/.test(x[0])).reduce((a, x) => a + x[2], 0);
     expect(Math.abs(parts - total[2])).toBeLessThanOrEqual(1);
     expect(Math.abs(r.find((x) => x[0].startsWith('Rounding'))?.[2] ?? 0)).toBeLessThan(100);
-    expect($('[data-left]')!.textContent).toBe('Left: Rs 2,039 cash or Rs 1,846 card');
+    // ⚠️ 05 v1.0.54 QA5-3 (R5-3): with cash picked the footer says what is left in cash (the hub's due), after Already paid
+    expect(r.at(-1)![0]).toBe('Left: cashRs 2,039');
   });
 });
 

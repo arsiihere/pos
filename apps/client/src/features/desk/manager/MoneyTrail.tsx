@@ -5,6 +5,7 @@ import { clockText } from '../format';
 import { DESK_STRINGS } from '../strings.gen';
 import { en, fill } from '../../../i18n/en';
 import { t, type MessageKey } from '../../../i18n';
+import { billLabel } from '../../../i18n/token-label';
 import type { MoneyFlagRow } from '../data/types';
 import type { TrailKind, TrailRow } from '../data/manager-types';
 import { Back, LoadFailed, MgrRoot } from './parts';
@@ -31,7 +32,7 @@ const FILTERS: Array<[Filter, DeskKey]> = [
   ['diff', 'trail.k.diff'],
   ['drawer', 'trail.k.drawer'],
 ];
-const KIND_KEY: Record<Exclude<TrailKind, 'take_over'>, DeskKey> = {
+const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop'>, DeskKey> = {
   discount: 'trail.k.discount',
   free: 'trail.k.free',
   void: 'trail.k.void',
@@ -56,6 +57,7 @@ const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
 /** ⚠️ 05 v1.0.48 QB-10 (R2-13): "Service charge on" / "Service charge off" by the row */
 function whatText(r: TrailRow): string {
   if (r.kind === 'take_over') return t('audit.action.bill_taken_over'); // ⚠️ 05 v1.0.50 S2
+  if (r.kind === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.54 QA5-16 (R5-16)
   if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
   return dt(KIND_KEY[r.kind]);
 }
@@ -145,7 +147,7 @@ export function MoneyTrail(p: ReportProps) {
                       ))}
                     </td>
                     {/* ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names who got it ("To Arsalan"), never "—" */}
-                    <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (r.bill ?? '—')}</td>
+                    <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (billLabel(r.bill) ?? '—')}</td>
                     <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
                     <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
                     <td>

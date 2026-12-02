@@ -46,6 +46,11 @@ export function formatMoney(amount_minor: number, exponent: number, o: { signed?
   return o.signed === true && amount_minor > 0 ? `+${whole}` : whole;
 }
 
+/** ⚠️ 05 v1.0.54 R5-53: the day report's number as everyone reads it — "DR-0001" (title, screen, file name). */
+export function dayReportNo(z_no: number): string {
+  return `DR-${String(z_no).padStart(4, '0')}`;
+}
+
 /** DB-17: the currency as printed before a total — `Rs` for PKR, else the ISO code. */
 export function currencyText(currency_code: string): string {
   return currency_code === 'PKR' ? 'Rs' : currency_code;
@@ -118,6 +123,8 @@ export interface DocLine {
   amount_minor: number;
   /** 05 v1.0.33 §3.16 (STAB-5): the first part of a split line (02b v1.0.20); absent / null = not split */
   part_of?: string | null;
+  /** ⚠️ 05 v1.0.54 QA5-52: a person's fractional share of the line ("1/2"), printed instead of `units` */
+  units_text?: string;
 }
 
 /**
@@ -253,7 +260,7 @@ function moneyOf(ctx: DocContext, currency_code: string): Money {
 
 /** SL-4: one row per (grouped) line — ` 6 Naan   360` — the units right-aligned in 2 columns, the line's amount. */
 function lineBlocks(lines: readonly DocLine[], { cols, m }: Money): DocBlock[] {
-  return groupDocLines(lines).flatMap((l) => kv(`${String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols));
+  return groupDocLines(lines).flatMap((l) => kv(`${l.units_text ?? String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols));
 }
 
 interface Totals {
@@ -385,6 +392,16 @@ function nameBlocks(ctx: DocContext, vars: Vars, o: { w: 1 | 2; h: 1 | 2 }): Doc
   ];
 }
 
+/**
+ * ⚠️ 05 v1.0.56 L2 (lead 2026-12-02, R5-51): a payment method's name as a slip prints it — "·" becomes "-"
+ * ("Card · HBL" → "Card - HBL"), never the space of 03c §3.6's table ("Card   HBL"). Screens keep "·". Every slip
+ * place that prints a method name goes through this one function (receipt payments, check bill totals by method,
+ * the day report's payments by mode and brought / carried forward).
+ */
+export function slipMethodName(name: string): string {
+  return name.replace(/\s*\u00b7\s*/g, ' - ');
+}
+
 // ---------------------------------------------------------------------------------------------------- check bill
 
 /** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6: a total by payment method (05 DB-2 `totals_by_mode`), the default first. */
@@ -486,8 +503,9 @@ export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Do
     { rule: true },
     // SL-6 golden: no rounding line on the check bill (each method's total is already rounded)
     ...totalBlocks(totals, money, { rounding: false }),
-    ...(first === undefined ? [] : kv(first.name.toUpperCase(), money.total(first.total_minor), cols, { bold: true, w: 2, h: 2 })),
-    ...others.flatMap((x) => kv(`By ${x.name.toLowerCase()}${x.rate_bp === null ? '' : ` (tax ${formatRateBp(x.rate_bp)})`}`, money.total(x.total_minor), cols, { bold: true })),
+    ...(first === undefined ? [] : kv(slipMethodName(first.name).toUpperCase(), money.total(first.total_minor), cols, { bold: true, w: 2, h: 2 })),
+    // ⚠️ 05 v1.0.54 QA5-51 (R5-51): each method by its real name, as written ("Card · HBL"), with its tax — never lowercased
+    ...others.flatMap((x) => kv(`By ${slipMethodName(x.name)}${x.rate_bp === null ? '' : ` (tax ${formatRateBp(x.rate_bp)})`}`, money.total(x.total_minor), cols, { bold: true })),
     // ⚠️ run 3 (R3-M-1, D3; owner 2026-11-26): only once something is paid — what was paid, then what is left to pay
     ...(input.paid_minor > 0 ? [...kv('Already paid', money.m(input.paid_minor), cols), ...kv('Remaining payable', money.total(input.due_minor), cols, { bold: true })] : []),
     ...memoBlocks(totals, money),
@@ -532,6 +550,8 @@ export interface ReceiptDocInput {
   duplicate: DocDuplicate | null;
   /** ⚠️ SL-4: a takeaway receipt's token block (`TOKEN 57 - PAID`, Ready ~time); null = none */
   token_block?: DocTokenBlock | null;
+  /** ⚠️ 05 v1.0.54 QA5-56 (R5-56): a reprint after a return names its credit notes ("Credit note QAC000001  -548") */
+  credits?: ReadonlyArray<{ ref: string; amount_minor: number }>;
 }
 
 /**
@@ -617,8 +637,24 @@ function buyerBlocks(invoice: FiscalSaleInvoiceFields, buyer: DocBuyerMask | nul
   return [{ fill: BUYER_ID_FILL, ref: invoice.invoice_id, last4: `${buyer.type_label}: ****${buyer.last4.slice(-4)}` }];
 }
 
+/**
+ * ⚠️ 05 v1.0.54 QA5-52 (R5-52): an equal / amount split invoices the whole line's units with this person's share of the
+ * money (H1-27) — the receipt prints the person's REAL quantity: the share in units ("1 Chai" of 2 × 110 = 110), or a
+ * fraction when it is not whole ("1/2 Halwa Puri"). A line at its full price prints its units as before.
+ */
+function shareUnits(l: { units: number; unit_price_minor: number; base_minor: number }): { units: number; units_text?: string } {
+  const full = l.units * l.unit_price_minor;
+  if (l.unit_price_minor <= 0 || l.base_minor === full || l.base_minor <= 0) return { units: l.units };
+  if (l.base_minor % l.unit_price_minor === 0) return { units: l.base_minor / l.unit_price_minor };
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const g = gcd(l.base_minor, l.unit_price_minor);
+  const num = l.base_minor / g;
+  const den = l.unit_price_minor / g;
+  return den <= 12 ? { units: l.units, units_text: `${num}/${den}` } : { units: l.units };
+}
+
 const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
-  invoice.lines.map((l) => ({ name: l.name, units: l.units, unit_price_minor: l.unit_price_minor, amount_minor: l.base_minor, part_of: l.part_of ?? null }));
+  invoice.lines.map((l) => ({ name: l.name, ...shareUnits(l), unit_price_minor: l.unit_price_minor, amount_minor: l.base_minor, part_of: l.part_of ?? null }));
 
 /**
  * ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4 (README P6): the payments — a cash `in` with its tendered amount as
@@ -628,11 +664,13 @@ const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
 function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { cols, m }: Money): DocBlock[] {
   return [
     ...payments.flatMap((p) => {
-      if (p.direction === 'out') return kv(`${p.mode_name} refund`, m(-p.amount_minor), cols);
-      if (p.payment_class === 'cash') return kv(`${p.mode_name} given`, m(p.tendered_minor ?? p.amount_minor), cols);
+      // ⚠️ 05 v1.0.56 L2: the method's name as the slip prints it ("Card - HBL")
+      const mode = slipMethodName(p.mode_name);
+      if (p.direction === 'out') return kv(`${mode} refund`, m(-p.amount_minor), cols);
+      if (p.payment_class === 'cash') return kv(`${mode} given`, m(p.tendered_minor ?? p.amount_minor), cols);
       // ⚠️ 05 v1.0.48 QB-19 (R2-38): a wallet / QR reference is a "Reference", only a card's is an "Approval code"
       const label = p.mode_kind === undefined || p.mode_kind === 'card' ? 'Approval code' : 'Reference';
-      return [...kv(p.mode_name, m(p.amount_minor), cols), ...(p.reference === undefined || p.reference === null || p.reference === '' ? [] : kv(label, p.reference, cols))];
+      return [...kv(mode, m(p.amount_minor), cols), ...(p.reference === undefined || p.reference === null || p.reference === '' ? [] : kv(label, p.reference, cols))];
     }),
     ...(change_minor !== 0 ? kv('Change', m(change_minor), cols, { bold: true }) : []),
   ];
@@ -657,6 +695,8 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     ...totalBlocks(totals, money),
     ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
+    // ⚠️ 05 v1.0.54 QA5-56 (R5-56): the credit notes issued against this invoice (a reprint after a return)
+    ...(input.credits ?? []).flatMap((c) => kv(`Credit note ${c.ref}`, money.m(-c.amount_minor), cols)),
     { rule: true },
     ...paymentBlocks(input.payments, input.change_minor, money),
     { rule: true },
@@ -703,6 +743,8 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...totalBlocks(totals, money),
     ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
+    // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): the money always goes back as cash from the drawer
+    { text: 'Given back in cash' },
     { rule: true },
     ...fiscalBlocks(invoice, input.fiscal, cols, { scan_line: true }),
     ...ownerLines(ctx.template.footer_lines, head.vars),
@@ -755,6 +797,8 @@ export interface ReportDocInput {
     expected_minor: number | null;
     counted_minor: number | null;
     variance_minor: number | null;
+    /** ⚠️ 05 v1.0.54 R5-39: the shift's wallet not received, its own line (absent on a report issued before v1.0.54, R29) */
+    not_received_minor?: number;
     skipped: boolean;
     signoff_state: string | null;
   }>;
@@ -821,49 +865,77 @@ export interface ReportCardSettlement {
   flagged: boolean;
 }
 
+/**
+ * ⚠️ 05 v1.0.54 R5-17: whole units for the day report (screens, the trail and the day report use whole rupees) —
+ * rounded half away from zero, comma-grouped; `signed` prints a `+` on a positive value.
+ */
+export function formatWhole(amount_minor: number, exponent: number, o: { signed?: boolean } = {}): string {
+  if (!Number.isSafeInteger(amount_minor)) throw new RangeError(`not an integer amount: ${amount_minor}`);
+  const unit = 10 ** exponent;
+  const whole = Math.sign(amount_minor) * Math.round(Math.abs(amount_minor) / unit);
+  const text = (whole < 0 ? '-' : '') + String(Math.abs(whole)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return o.signed === true && whole > 0 ? `+${text}` : text;
+}
+
+/** ⚠️ 05 v1.0.54 R5-53: a reason / disposition code as a label ("regular_customer" → "Regular customer"); never a raw key. */
+export function codeLabel(code: string | null, none = 'No disposition'): string {
+  if (code === null || code === '') return none;
+  const words = code.replace(/[_-]+/g, ' ').trim();
+  return words === '' ? none : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** ⚠️ 05 v1.0.54 R5-18 guard on the slip: a token is "Token 7", never "#7" (the hub's list identifier). */
+function visibleLabel(label: string): string {
+  return label.replace(/^#(\d+)/, 'Token $1');
+}
+
 export function buildReportDoc(
   report: ReportDocInput,
   staff_names: Readonly<Record<string, string>>,
   ctx: Pick<DocContext, 'width_cols' | 'currency_exponent' | 'utc_offset_ms'>,
 ): Doc {
   const cols = ctx.width_cols;
-  const m = (v: number) => formatMinor(v, ctx.currency_exponent);
+  // ⚠️ 05 v1.0.54 R5-17: whole rupees on the day report, every line (rounding included)
+  const m = (v: number) => formatWhole(v, ctx.currency_exponent);
+  const ms = (v: number) => formatWhole(v, ctx.currency_exponent, { signed: true });
   const name = (id: string | null) => (id === null ? '-' : Object.hasOwn(staff_names, id) ? staff_names[id]! : id);
   const row = (left: string, right: string | number) => spread(left, String(right), cols);
   const section = (title: string): DocBlock[] => [{ rule: true }, { text: title, bold: true }];
   const s = report.sales;
   const blocks: DocBlock[] = [
-    // ⚠️ 05 v1.0.50 R3-Q5 (R3-11, F45): no "Z" / "X" on a slip — the day report number and "Today so far"
-    center(report.kind === 'z' ? `DAY REPORT NO. ${report.z_no ?? ''}` : 'TODAY SO FAR (DAY NOT CLOSED)', true),
+    // ⚠️ 05 v1.0.50 R3-Q5 (R3-11, F45): no "Z" / "X" on a slip; ⚠️ 05 v1.0.54 R5-53: the number "DR-0001" in the title
+    center(report.kind === 'z' ? `DAY REPORT ${dayReportNo(report.z_no ?? 0)}` : 'TODAY SO FAR (DAY NOT CLOSED)', true),
     center(`${report.business_date} ${report.currency_code}`),
     center(dateTime(report.issued_at, ctx.utc_offset_ms)),
     ...section('SALES'),
     ...row('Invoices', s.invoice_count),
     ...row('Gross', m(s.gross_minor)),
     ...row(`Discounts (${s.discounts.count})`, m(-s.discounts.value_minor)),
-    ...s.discounts.by_reason.flatMap((r) => row(`  ${r.reason_code} (${r.count})`, m(r.value_minor))),
+    // ⚠️ 05 v1.0.54 R5-53: labels, never raw keys
+    ...s.discounts.by_reason.flatMap((r) => row(`  ${codeLabel(r.reason_code)} (${r.count})`, m(r.value_minor))),
     ...s.discounts.entries.flatMap((e) =>
-      row(`  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)} ${e.method}`, m(e.value_minor)),
+      row(`  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)} ${codeLabel(e.method)}`, m(e.value_minor)),
     ),
     ...row('Service charge', m(s.service_charge_minor)),
     ...row('Net', m(s.net_minor)),
-    ...s.taxes.flatMap((t) => row(`${t.label} ${formatRateBp(t.rate_bp)} ${CLASS_LABEL[t.payment_class]} ${t.tax_profile_id}`, m(t.tax_minor))),
+    // ⚠️ 05 v1.0.54 R5-53: "Sales tax 16% cash" — never the tax profile's id
+    ...s.taxes.flatMap((t) => row(`${t.label} ${formatRateBp(t.rate_bp)} ${CLASS_LABEL[t.payment_class]}`, m(t.tax_minor))),
     ...row('Rounding', m(s.rounding_minor)),
     ...spread('Total', m(s.total_minor), cols, true),
     ...section('CREDITS'),
     ...row(`Credits (${report.credits.count})`, m(report.credits.value_minor)),
-    ...report.credits.by_reason.flatMap((r) => row(`  ${r.reason_code} (${r.count})`, m(r.value_minor))),
+    ...report.credits.by_reason.flatMap((r) => row(`  ${codeLabel(r.reason_code)} (${r.count})`, m(r.value_minor))),
     ...row(`Full refunds (${report.full_refunds.count})`, m(report.full_refunds.value_minor)),
     ...spread('Net (sales - credits)', m(report.net_after_credits_minor), cols, true),
     ...section('PAYMENTS BY MODE'),
     ...report.payments_by_mode.flatMap((p) => [
-      { text: p.mode_name },
+      { text: slipMethodName(p.mode_name) }, // ⚠️ 05 v1.0.56 L2
       ...row('  In', m(p.in_minor)),
       ...row('  Out', m(-p.out_minor)),
       ...row('  Change', m(p.change_minor)),
     ]),
-    ...report.brought_forward.flatMap((b) => row(`Brought forward ${b.mode_name} ${name(b.staff_id)}`, m(b.amount_minor))),
-    ...report.carried_forward.flatMap((c) => row(`Carried forward ${c.mode_name} ${name(c.staff_id)}`, m(c.amount_minor))),
+    ...report.brought_forward.flatMap((b) => row(`Brought forward ${slipMethodName(b.mode_name)} ${name(b.staff_id)}`, m(b.amount_minor))),
+    ...report.carried_forward.flatMap((c) => row(`Carried forward ${slipMethodName(c.mode_name)} ${name(c.staff_id)}`, m(c.amount_minor))),
     // ⚠️ 05 v1.0.41 DB-9: drops to the safe, their own line (not petty cash)
     ...(report.cash_to_safe === undefined ? [] : row(`Cash to safe (${report.cash_to_safe.count})`, m(report.cash_to_safe.amount_minor))),
     ...section('TAKINGS BY TAKER'),
@@ -872,7 +944,7 @@ export function buildReportDoc(
     ...row('Comps', m(report.comps.value_minor)),
     ...row('Voided comps', m(report.comps.voided_minor)),
     ...row(`Comp removals (${report.comps.removals.count})`, m(report.comps.removals.value_minor)),
-    ...report.voids.flatMap((v) => row(`Voids ${v.disposition ?? 'no disposition'} (${v.count})`, m(v.value_minor))),
+    ...report.voids.flatMap((v) => row(`Voids ${codeLabel(v.disposition).toLowerCase()} (${v.count})`, m(v.value_minor))),
     ...row(`Reopens (${report.reopens.count})`, m(report.reopens.value_minor)),
     ...report.reopens.entries.map((e) => ({ text: `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)}` })),
     // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
@@ -884,21 +956,24 @@ export function buildReportDoc(
     ...report.shifts.flatMap((sh) => {
       // B23: on the X, a shift's expected cash is hidden until it is counted
       const hide = report.kind === 'x' && sh.counted_minor === null;
+      // ⚠️ 05 v1.0.54 R5-49: the spec's words (Opening cash, Expected cash, Difference); R5-39: the wallet not
+      // received is its own line, never in the expected cash or the difference
       return [
         { text: `${name(sh.staff_id)}${sh.skipped ? ' - count skipped' : ''}`, bold: true },
-        ...row('  Float', m(sh.float_minor)),
-        ...row('  Expected', hide ? 'hidden' : sh.expected_minor === null ? '-' : m(sh.expected_minor)),
+        ...row('  Opening cash', m(sh.float_minor)),
+        ...row('  Expected cash', hide ? 'hidden' : sh.expected_minor === null ? '-' : m(sh.expected_minor)),
         ...row('  Counted', sh.counted_minor === null ? '-' : m(sh.counted_minor)),
-        ...row('  Variance', hide || sh.variance_minor === null ? '-' : m(sh.variance_minor)),
+        ...row('  Difference', hide || sh.variance_minor === null ? '-' : ms(sh.variance_minor)),
+        ...((sh.not_received_minor ?? 0) > 0 ? row('  Wallet not received', m(-(sh.not_received_minor ?? 0))) : []),
         ...(sh.signoff_state !== null ? [{ text: `  ${sh.signoff_state}` }] : []),
       ];
     }),
-    ...section('VARIANCE SIGN-OFFS'),
+    ...section('DIFFERENCE SIGN-OFFS'),
     ...report.variance_signoffs.flatMap((v) =>
-      row(`${v.shift_date} ${name(v.staff_id)} ${v.outcome} ${name(v.approver_staff_id)} ${dateTime(v.at, ctx.utc_offset_ms)}`, m(v.amount_minor)),
+      row(`${v.shift_date} ${name(v.staff_id)} ${v.outcome} ${name(v.approver_staff_id)} ${dateTime(v.at, ctx.utc_offset_ms)}`, ms(v.amount_minor)),
     ),
     ...section('PENDING SIGN-OFFS'),
-    ...report.pending_signoffs.flatMap((p) => row(`${p.shift_date} ${name(p.staff_id)}`, m(p.amount_minor))),
+    ...report.pending_signoffs.flatMap((p) => row(`${p.shift_date} ${name(p.staff_id)}`, ms(p.amount_minor))),
     ...section('FISCAL'),
     ...row('Pending', report.fiscal.pending),
     ...row('Acked', report.fiscal.acked),
@@ -908,9 +983,9 @@ export function buildReportDoc(
     ...row('Bills', report.bills.count),
     ...row('Average bill', m(report.bills.average_minor)),
     ...(report.kind === 'x'
-      ? report.open_bills.flatMap((b) => row(`${b.identifier} open ${b.open_minutes} min`, b.flagged ? 'OPEN TOO LONG' : ''))
+      ? report.open_bills.flatMap((b) => row(`${visibleLabel(b.identifier)} open ${b.open_minutes} min`, b.flagged ? 'OPEN TOO LONG' : ''))
       : []),
-    ...report.carried_over.map((c) => ({ text: `${c.label} ${c.carried_in ? 'carried in' : 'carried over'}` })),
+    ...report.carried_over.map((c) => ({ text: `${visibleLabel(c.label)} ${c.carried_in ? 'carried in' : 'carried over'}` })),
     ...END,
   ];
   return { width_cols: cols, blocks };

@@ -97,6 +97,8 @@ export interface OrderView {
   day_closed_at: number | null;
   sent_after_reconnect: boolean;
   has_phone: boolean;
+  /** ⚠️ 05 v1.0.56 L1 (03a v1.2.15 RT-1, 0039): the ready time stored once at accept; null with no kitchen line */
+  ready_at_ms: number | null;
   lines: LineView[];
 }
 

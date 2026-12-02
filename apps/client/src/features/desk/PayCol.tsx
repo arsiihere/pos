@@ -96,6 +96,22 @@ const Err = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
+/**
+ * ⚠️ 05 v1.0.55 QA5-11 (R5-11): nothing moves under the finger — a pay panel's message has its place even when there
+ * is none (a fixed-height slot, two lines at most), so the keypad, the code field and Paid never jump when a banner
+ * ("Pick the card's bank", a refusal) shows or goes. T9: a tap meant for the code field landed on "8" → "8HB100".
+ */
+const ErrSlot = ({ children }: { children: ReactNode | null }) => (
+  <div className="dk-msgslot" data-msgslot="">
+    {children !== null && children !== undefined && children !== false ? (
+      <div className="tk-banner tk-banner--danger dk-x-r14" role="alert">
+        <Ico n="warn" />
+        <span>{children}</span>
+      </div>
+    ) : null}
+  </div>
+);
+
 export function PayShell({ body, foot }: { body: ReactNode; foot: ReactNode }) {
   return (
     <section className="dk-pay">
@@ -117,12 +133,14 @@ export function PayFrozen({ text, taken, onTake, disabled }: { text: ReactNode; 
         <div className={`tk-banner ${taken ? 'tk-banner--danger' : 'tk-banner--warn'} dk-hold`} role="status" data-hold={taken ? 'taken' : 'other'}>
           <Ico n={taken ? 'warn' : 'lock'} />
           <span className="grow">{text}</span>
-          <button type="button" className="tk-btn tk-btn--lg" {...off(disabled === true)} onClick={() => disabled !== true && onTake()} data-take-over>
+          {/* ⚠️ 05 v1.0.55 QA5-5 (R5-5): readable on the red and the amber banner (was white on white) */}
+          <button type="button" className="tk-btn tk-btn--lg dk-hold__take" {...off(disabled === true)} onClick={() => disabled !== true && onTake()} data-take-over>
             {t('billing.desk.hold.take')}
           </button>
         </div>
       }
-      foot={<PaidBtn label={dt('pay.paid')} disabled onClick={() => undefined} kbd={false} />}
+      // ⚠️ 05 v1.0.55 QA5-31 (R5-31): a frozen counter shows no Paid button at all (not even a disabled one)
+      foot={null}
     />
   );
 }
@@ -249,17 +267,29 @@ export function PayMixed(p: MixedProps) {
   );
 }
 
-const Due = ({ due }: { due: number }) => (
-  <div className="dk-due">
-    <span>
-      {dt('pay.to_pay')}
-      <small>{dt('pay.say')}</small>
-    </span>
-    <Money m={due} />
-  </div>
-);
+/** ⚠️ 05 v1.0.55 QA5-38 (R5-38): during an outage the amount is "Hub offline", never "To pay Rs 0" */
+const Due = ({ due, off }: { due: number; off?: boolean | undefined }) =>
+  off === true ? (
+    <div className="dk-due" data-due-offline="">
+      <span>{dt('shell.offline')}</span>
+      <span className="row dk-x-gap6">
+        <Ico n="wifioff" />
+        {dt('shell.offline')}
+      </span>
+    </div>
+  ) : (
+    <div className="dk-due">
+      <span>
+        {dt('pay.to_pay')}
+        <small>{dt('pay.say')}</small>
+      </span>
+      <Money m={due} />
+    </div>
+  );
 
 export interface CashProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
   /** what the customer gave, minor (null: nothing typed) */
@@ -310,10 +340,10 @@ export function PayCash(p: CashProps) {
     <PayShell
       body={
         <>
-          {p.err !== null && <Err>{p.err}</Err>}
+          <ErrSlot>{p.err}</ErrSlot>
           {p.top}
           <Methods sel="cash" totals={p.totals} compact onPick={p.onMethod} />
-          <Due due={p.due} />
+          <Due due={p.due} off={p.offline} />
           <div className="tk-notes">{noteBtns}</div>
           <div className="tk-tendered">
             <span>
@@ -398,6 +428,8 @@ export function PayCash(p: CashProps) {
 }
 
 export interface CardProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
   code: string;
@@ -434,10 +466,10 @@ export function PayCard(p: CardProps) {
     <PayShell
       body={
         <>
-          {p.err !== null && <Err>{p.err}</Err>}
+          <ErrSlot>{p.err}</ErrSlot>
           {p.top}
           <Methods sel="card" totals={p.totals} compact onPick={p.onMethod} />
-          {p.split !== true && <Due due={p.due} />}
+          {p.split !== true && <Due due={p.due} off={p.offline} />}
           {p.cards != null && (
             <div className="dk-fld" data-card-methods="">
               <label>{t('billing.card_method.pick')}</label>
@@ -494,6 +526,8 @@ export function PayCard(p: CardProps) {
 }
 
 export interface QrProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
   wallets: PaymentModeRow[];
@@ -538,9 +572,9 @@ export function PayQr(p: QrProps) {
     <PayShell
       body={
         <>
-          {p.err !== null && <Err>{p.err}</Err>}
+          <ErrSlot>{p.err}</ErrSlot>
           <Methods sel="qr" totals={p.totals} compact onPick={p.onMethod} />
-          <Due due={p.due} />
+          <Due due={p.due} off={p.offline} />
           <div className="dk-fld">
             <label>{dt('qr.wallet')}</label>
             <div className="dk-reasons dk-reasons--3">

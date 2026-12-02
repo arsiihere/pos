@@ -29,7 +29,7 @@ import type {
   RecordCardSettlementResult,
   ReopenResult,
   RecordReturnRefundPayload,
-  ReturnPreview,
+  ReturnPreview, ShiftCountPreview,
   RecordReturnRefundResult,
   ReturnFromInvoicePayload,
   ReturnFromInvoiceResult,
@@ -42,6 +42,7 @@ import type {
   SheetResult,
   ShiftView,
   VarianceReason,
+  RequestNote,
   ToVerifyRow,
   VerifyPaymentPayload,
   VerifyPaymentResult,
@@ -109,7 +110,7 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.41 §6.13c (DB-12, `take-payment`): give a return's money back, per mode, from the caller's own shift; once only. */
   recordReturnRefund(payload: RecordReturnRefundPayload): Promise<HubResult<RecordReturnRefundResult>>;
   /** §6.10 (take-payment; another's payment also close-shift-for-others): remove a payment of an open split, with its reason. */
-  removePayment(payload: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; bill_id: string; split_no: number; pending?: { alert_id: string } }>>;
+  removePayment(payload: { payment_id: string; reason_code?: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; bill_id: string; split_no: number; pending?: { alert_id: string } }>>;
   /** §6.11 (approvable): close without buyer details; holds for every later split and after a reopen. */
   waiveBuyerId(payload: { bill_id: string; note?: string }): Promise<HubResult<SheetResult | { bill_id: string; changed: false; reason: 'not_required' }>>;
   /** §6.6 (approvable) / §6.7: the whole bill's discount. */
@@ -127,7 +128,7 @@ export interface BillingApi {
   /** §6.22: reprint a receipt / credit note (REPRINT; the full buyer ID only on that customer's receipt). */
   /** §6.22: `ref_id` is the invoice id (a receipt: the sale invoice's; ⚠️ 05 v1.0.50 QD-7: a credit note: the return's
    *  `credit_invoice_id`, never the printed `credit_invoice_ref` → 404 INVOICE_NOT_FOUND) */
-  printBillDocument(payload: { doc: 'receipt' | 'credit_note'; ref_id: string; printer_id?: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
+  printBillDocument(payload: { doc: 'receipt' | 'credit_note'; ref_id: string; printer_id?: string; once?: true }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   /** §6.16: a shift (absent → the caller's open one; none → 404 SHIFT_NOT_FOUND). Blind until counted (B23). */
   shift(shift_id?: string): Promise<HubResult<ShiftView>>;
   /** §6.15: open the caller's shift with its starting cash; `as_drawer` takes this device's drawer. */
@@ -142,6 +143,8 @@ export interface BillingApi {
   explainDifference(payload: ExplainDifferencePayload): Promise<HubResult<ExplainDifferenceResult>>;
   /** ⚠️ 05 v1.0.46 DB-44: the variance request's latest reason and note (the approver's card). */
   varianceReason(alert_id: string): Promise<HubResult<VarianceReason>>;
+  /** ⚠️ 05 v1.0.56 L3 (R5-45): any manager request's reason and note (the approver's card). */
+  requestNote(alert_id: string): Promise<HubResult<RequestNote>>;
   /** ⚠️ 05 v1.0.41 DB-15 (`view-reports`): the money-trail flags of a business day (default: today). */
   moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
@@ -186,6 +189,8 @@ export interface BillingApi {
   takeOverBill(payload: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the return's credit and refunds by mode, before asking (the hub's one computation). */
   returnPreview(invoice_id: string, lines: Array<{ order_item_id: string; units: number }> | 'all'): Promise<HubResult<ReturnPreview>>;
+  /** ⚠️ 05 v1.0.55 QA5-44 (R5-44): the difference of a count before the close (nothing written) */
+  shiftCountPreview(shift_id: string, counted_minor: number): Promise<HubResult<ShiftCountPreview>>;
 }
 
 // One map for every billing api instance of the page (each screen builds its own over the shell's transport): a resend
@@ -243,6 +248,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     handoverCount: (payload) => command<HandoverCountResult>('HandoverCount', payload),
     explainDifference: (payload) => command<ExplainDifferenceResult>('ExplainDifference', payload),
     varianceReason: (alert_id) => staff.query<VarianceReason>(`/queries/variance-reason?alert_id=${encodeURIComponent(alert_id)}`),
+    requestNote: (alert_id) => staff.query<RequestNote>(`/queries/request-note?alert_id=${encodeURIComponent(alert_id)}`),
     moneyFlags: (business_date) =>
       staff.query<MoneyFlagRow[]>(business_date === undefined ? '/queries/money-flags' : `/queries/money-flags?business_date=${encodeURIComponent(business_date)}`),
     xReport: () => staff.query<XReportView>('/queries/x-report'),
@@ -274,6 +280,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     stopPaying: (payload) => command<{ bill_id: string; changed: boolean }>('StopPaying', payload),
     sendHeldOrder: (payload) => command<{ order_id: string; sent: boolean }>('SendHeldOrder', payload),
     takeOverBill: (payload) => command<{ bill_id: string; hold: BillHold }>('TakeOverBill', payload),
+    shiftCountPreview: (shift_id, counted_minor) => staff.query<ShiftCountPreview>(withQuery('/queries/shift-count-preview', { shift_id, counted_minor: String(counted_minor) })),
     returnPreview: (invoice_id, lines) =>
       staff.query<ReturnPreview>(`/queries/return-preview?invoice_id=${encodeURIComponent(invoice_id)}&lines=${encodeURIComponent(lines === 'all' ? 'all' : JSON.stringify(lines))}`),
     openBills: (floor_id, q) => staff.query<OpenBillsBody>(withQuery('/queries/open-bills', { floor_id, q })),

@@ -84,7 +84,7 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-4] phoneVerifyApi over a scripted tra
     m.render(<PhoneToVerify api={phoneVerifyApi(transport)} online utcOffsetMs={PKT} onInbox={() => undefined} toast={() => undefined} />);
     await flush(8);
     expect(log).toEqual(['GET /queries/to-verify?limit=50&state=unverified', 'GET /queries/to-verify?limit=50&state=unverified&cursor=c2']);
-    expect($$('.ph-b > .ph-card .dk-u4-bill').map((e) => e.textContent)).toEqual(['T7', '#55', 'T12']);
+    expect($$('.ph-b > .ph-card .dk-u4-bill').map((e) => e.textContent)).toEqual(['T7', 'Token 55', 'T12']);
     expect(m.container.querySelector('.ph-top2 small')!.textContent).toBe('3 to verify · Rs 8,420');
   });
 

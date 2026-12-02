@@ -584,6 +584,27 @@ describe('[05 §6.22] PrintBillDocument — the credit note reprint', () => {
   });
 });
 
+// ⚠️ 05 v1.0.54 QA5-50 (R5-50): QA's credit note printed twice — the original (048), then "DUPLICATE #1" (049) 8 s later
+// when the cashier tapped "Gave back · print credit note", with no reprint. The give-back asks with `once: true`: it
+// prints only a document that never printed (then as the original); DUPLICATE #n is a real reprint only.
+describe('[05 v1.0.54 QA5-50 R5-50] the credit note prints once; DUPLICATE only on a real reprint', () => {
+  it('once: the first print is the original; a give-back after it prints nothing (already_printed); a real reprint is DUPLICATE #1', async () => {
+    await start('FAKE');
+    const c = await closedBill();
+    const cr = credit(c);
+    const first = await reprint({ doc: 'credit_note', ref_id: cr, once: true });
+    expect(first.status, JSON.stringify(first.error)).toBe(200);
+    expect(first.result).toMatchObject({ printed: true });
+    expect(jobDoc(first.result!['job_id'] as string).duplicate ?? null).toBeNull();
+    const giveBack = await reprint({ doc: 'credit_note', ref_id: cr, once: true });
+    expect(giveBack.result).toEqual({ printed: false, job_id: null, printer_name: null, already_printed: true });
+    const jobs = db().prepare(`SELECT COUNT(*) FROM bill_print_jobs WHERE doc_kind = 'credit' AND ref_id = ?`).pluck().get(cr);
+    expect(jobs).toBe(1);
+    const real = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(jobDoc(real.result!['job_id'] as string).duplicate!.n).toBe(1);
+  });
+});
+
 // ================================================================================================= RetargetBillPrint
 
 describe('[05 §6.23, #60, B18] RetargetBillPrint — Print to', () => {

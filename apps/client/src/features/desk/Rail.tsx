@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
+import { billLabel } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
@@ -32,9 +33,11 @@ export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }
 /** the hub writes a token "#12" and a parking key "PARKING LEA 4471 SEDAN" (open-bills `deskIdentifier`); the desk badge
  *  and title show "12" and the plate "LEA 4471" (frames DeskHome, PaidToday; build-shots A-4) */
 export const shownId = (identifier: string) => plateOf(identifier).replace(/^#/, '');
-/** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is (the
- *  manager screens keep a token's "#66", frame TodaySoFar) */
+/** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is */
 export const plateOf = (identifier: string) => identifier.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
+/** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a bill's name in a list (the manager's phone, To verify, day close, Today so far) —
+ *  "Token 7" (never "#7"), a plate, a table code as it is; the one shared helper */
+export const idName = (identifier: string) => billLabel(plateOf(identifier)) ?? '—';
 
 function AgeText({ kind, min }: { kind: AgeKind; min: number }) {
   if (min === 0) return <>{dt('desk.just_now')}</>;
@@ -103,7 +106,7 @@ export type RailSeg = 'pay' | 'paid';
 export interface RailProps {
   rows: readonly DeskRow[];
   /** search results (null = no search typed) */
-  search: { q: string; hits: readonly DeskRow[]; phone: string | null; paidToday?: ReactNode } | null;
+  search: { q: string; hits: readonly DeskRow[]; phone: string | null; paidToday?: ReactNode; paidAny?: boolean } | null;
   mode: RailMode;
   rush: boolean;
   now: number;
@@ -188,7 +191,7 @@ export function Rail(p: RailProps) {
             <DtText k="desk.found" v={{ n: <Num>{s.hits.length}</Num> }} />
           </Sec>
         )}
-        {s.hits.length === 0 && <div className="tk-hint">{dt('desk.nothing')}</div>}
+        {s.hits.length === 0 && s.paidAny !== true && <div className="tk-hint">{dt('desk.nothing')}</div>}
         {s.hits.map((r) => row(r, { extraChip: s.phone !== null ? <Chip icon="phone">{`•••• ${s.phone}`}</Chip> : undefined }))}
         {s.paidToday}
         <div className="tk-hint">

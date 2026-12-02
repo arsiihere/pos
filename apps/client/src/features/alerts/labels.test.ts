@@ -350,14 +350,14 @@ describe('[02b-TK L-CLIENT-2 item 4; 02b §6.12a] hand_over_unpaid labels', () =
       ...(card ? { card: { kind_label_key: 'alert.hand_over_unpaid.card', table_code: null, point_code: null, requester_name: 'Ali', details: { identifier: '#48', amount: 119_000 } } } : {}),
     });
   it('signed-in card "Hand over unpaid {identifier}" with the amount; the lock is label-only; EN and UR', () => {
-    expect(alertText(row(true))).toBe('Hand over unpaid #48');
-    expect(titleText(row(true))).toBe('Hand over unpaid #48');
+    expect(alertText(row(true))).toBe('Hand over unpaid Token 48');
+    expect(titleText(row(true))).toBe('Hand over unpaid Token 48');
     expect(detailsText(row(true).card!.details)).toBe('Rs 1,190');
     expect(lockText(row(true))).toBe('Unpaid hand-over request');
     expect(alertText(row(false))).toBe('Unpaid hand-over request');
     expect(inPersonTitle(row(false))).toContain('Unpaid hand-over');
     setLanguage('ur');
-    expect(alertText(row(true))).toBe('#48 بغیر ادائیگی حوالے کریں');
+    expect(alertText(row(true))).toBe('ٹوکن 48 بغیر ادائیگی حوالے کریں');
     expect(lockText(row(true))).toBe('بغیر ادائیگی حوالگی کی درخواست');
   });
   it('the identifier is PARKING for a parking order', () => {
@@ -378,8 +378,8 @@ describe('[01d v1.3.8 owner 2026-11-28 Q10] hand_over_unpaid manager card', () =
       card: { kind_label_key: 'alert.hand_over_unpaid.card', table_code: null, point_code: null, requester_name: 'Ali', details: { identifier: '#14', amount: 4_000, ...(disposition === undefined ? {} : { disposition }) } },
     });
   it('"Hand over unpaid #14 (addition)" for an addition-only bill; plain "#14" otherwise', () => {
-    expect(titleText(unpaidView('alert.hand_over_unpaid.addition'))).toBe('Hand over unpaid #14 (addition)');
-    expect(titleText(unpaidView())).toBe('Hand over unpaid #14');
+    expect(titleText(unpaidView('alert.hand_over_unpaid.addition'))).toBe('Hand over unpaid Token 14 (addition)');
+    expect(titleText(unpaidView())).toBe('Hand over unpaid Token 14');
   });
 });
 
@@ -434,7 +434,7 @@ describe('[05 v1.0.48 QB-11, R2-30] no doubled identifier on a request card', ()
     expect(titleText(sc('12', 'T12'))).toBe('Remove service charge');
   });
   it('a token (no table chip) or a bill named apart from its table keeps its identifier; the full text (phone, banner) keeps it', () => {
-    expect(titleText(sc(null, '#53'))).toBe('Remove service charge · #53');
+    expect(titleText(sc(null, '#53'))).toBe('Remove service charge · Token 53');
     expect(titleText(sc('T4', 'T4 · QAS000011'))).toBe('Remove service charge · T4 · QAS000011');
     expect(alertText(sc('T12', 'T12'))).toBe('Remove service charge · T12');
   });

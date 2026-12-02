@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type TestInfo } from '@playwright/test';
+import { tokenName } from './t1-support';
 import {
   dialog,
   escapeRe,
@@ -76,7 +77,7 @@ async function askAndApprove(page: Page, manager: Page, info: TestInfo, lang: (t
   await pairAs(manager, hub().device2, lang);
   await signIn(manager, 'Manager', MANAGER_PIN);
   await manager.locator('header.top').getByRole('button', { name: new RegExp(tr(lang, 'alerts.nav.requests')) }).click();
-  await manager.locator('main').getByText(tr(lang, 'alert.hand_over_unpaid.card', { identifier: `#${token}` })).first().click();
+  await manager.locator('main').getByText(tr(lang, 'alert.hand_over_unpaid.card', { identifier: tokenName(lang, token) })).first().click();
   const sheet = dialog(manager);
   await sheet.getByRole('button', { name: tr(lang, 'answer.approve') }).click();
   const keys = manager.locator('.pin__keys');
@@ -198,7 +199,7 @@ for (const lang of LANGS) {
 
       // the Manager on the second listed tablet (signed in above): Requests → "Hand over unpaid #N" → Approve → PIN
       await manager.locator('header.top').getByRole('button', { name: new RegExp(tr(lang, 'alerts.nav.requests')) }).click();
-      const card = tr(lang, 'alert.hand_over_unpaid.card', { identifier: `#${token}` });
+      const card = tr(lang, 'alert.hand_over_unpaid.card', { identifier: tokenName(lang, token) });
       await manager.locator('main').getByText(card).first().click();
       const sheet = dialog(manager);
       await expect(sheet).toContainText(card);

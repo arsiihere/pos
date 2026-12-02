@@ -46,6 +46,7 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts, type CloseItem } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
@@ -117,7 +118,7 @@ interface ShiftRow {
   state: 'open' | 'closed';
   expected_cash_minor: number;
   variance_state: string | null;
-  /** ⚠️ 05 v1.0.50 S5: the shift's wallet money marked Not received — a shortage the count's expected includes */
+  /** ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: the shift's wallet money marked Not received — its own line, never in expected cash */
   not_received_minor: number;
 }
 
@@ -133,6 +134,16 @@ const SHIFT_WITH_ADVANCES = `SELECT s.shift_id, s.staff_id, s.drawer_device_id, 
   FROM shifts s WHERE s.shift_id = ?`;
 
 type Db = CommandCtx['tx']['db'];
+
+/**
+ * The count's figures — ONE function for CountShift and its preview (⚠️ 05 v1.0.55 QA5-44): §3.7, the running fold.
+ * ⚠️ 05 v1.0.54 R5-39 (S5 clarified): expected cash counts CASH only — the shift's wallet money marked Not received is
+ * its own line (`not_received_minor`), never in the expected or the difference.
+ */
+export function countFigures(row: Pick<ShiftRow, 'expected_cash_minor' | 'not_received_minor'>, counted_minor: number): { expected_minor: number; variance_minor: number; not_received_minor: number } {
+  const expected_minor = row.expected_cash_minor;
+  return { expected_minor, variance_minor: counted_minor - expected_minor, not_received_minor: row.not_received_minor };
+}
 
 /** 404 / 409 not_open. */
 function requireOpen(row: ShiftRow | undefined, shift_id: string): ShiftRow {
@@ -247,6 +258,8 @@ export interface CountShiftResult {
   closed: true;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39: the shift's wallet money marked Not received — its own shortage line, never in the cash difference */
+  not_received_minor: number;
   sign_off: { alert_id: string } | null;
   /** H7-6: the petty_cash requests closed obsolete by this count */
   closed_requests: string[];
@@ -273,6 +286,7 @@ function countShift(
       closed: true,
       expected_minor: c.expected_minor,
       variance_minor: c.variance_minor,
+      not_received_minor: c.not_received_minor,
       sign_off: c.sign_off,
       closed_requests: c.closed_requests,
     },
@@ -291,15 +305,12 @@ function countAndClose(
   by: string,
   note: { note_id: string | null; has_note: boolean },
   notes?: CashNotes | undefined,
-): { events: EventDraft[]; expected_minor: number; variance_minor: number; sign_off: { alert_id: string } | null; closed_requests: string[] } {
+): { events: EventDraft[]; expected_minor: number; variance_minor: number; not_received_minor: number; sign_off: { alert_id: string } | null; closed_requests: string[] } {
   const config = branchConfig();
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const threshold = hubBilling(config).settings.variance_threshold_minor;
 
-  // §3.7, the running fold; ⚠️ 05 v1.0.50 S5: + the shift's wallet money marked Not received (a shortage: the
-  // cashier owes it, so the difference — and its sign-off over the threshold — includes it)
-  const expected_minor = row.expected_cash_minor + row.not_received_minor;
-  const variance_minor = counted_minor - expected_minor;
+  const { expected_minor, variance_minor } = countFigures(row, counted_minor);
 
   // R-42: the command compares (strictly greater); the request is raised in this transaction
   let raised: { alert_id: string; events: EventDraft[] } | null = null;
@@ -358,6 +369,7 @@ function countAndClose(
     events,
     expected_minor,
     variance_minor,
+    not_received_minor: row.not_received_minor,
     sign_off: raised === null ? null : { alert_id: raised.alert_id },
     closed_requests: petty.closed,
   };
@@ -426,6 +438,8 @@ export interface HandoverCountResult {
   counted_minor: number;
   expected_minor: number;
   variance_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39 */
+  not_received_minor: number;
   /** ⚠️ DG-7, B16: the giver's shortage / overage over the threshold goes for sign-off, as a close */
   sign_off: { alert_id: string } | null;
   /** ⚠️ DG-7: the receiver's new drawer shift on the same device */
@@ -499,6 +513,7 @@ function handoverCount(
       counted_minor,
       expected_minor: c.expected_minor,
       variance_minor: c.variance_minor,
+      not_received_minor: c.not_received_minor,
       sign_off: c.sign_off,
       to_shift_id,
     },
@@ -638,7 +653,44 @@ export const ExplainDifference = defineCommand({
   handle: (ctx, p) => explainDifference(ctx, p),
 });
 
+// ------------------------------------------------------------------------------------------------ the preview
+
+/**
+ * ⚠️ 05 v1.0.55 QA5-44 (R5-44; lead ruling: blind close = count → show the difference → confirm close; the shift
+ * closes only on the confirm): `GET /queries/shift-count-preview?shift_id&counted_minor` → `{ shift_id, counted_minor,
+ * expected_minor, variance_minor, not_received_minor, sign_off }` — CountShift's own figures (`countFigures`) for a count the cashier has
+ * ALREADY entered, written nowhere: no event, no request, the shift stays open. B23 holds: the expected figure is
+ * only ever read back with a count. Order as CountShift: the grant `manage-own-shift` (403) → the shift (404
+ * SHIFT_NOT_FOUND) → open (409 SHIFT_NOT_OPEN not_open) → another person's shift: `close-shift-for-others` (403, last).
+ * `sign_off` = |variance| > the branch's `variance_threshold_minor` (the reason the close will ask). 1 statement.
+ */
+export const ShiftCountPreviewQuery = z.object({ shift_id: z.string().min(1).max(64), counted_minor: z.coerce.number().int().min(0).max(MAX_FLOAT_MINOR) }).strict();
+
+function countPreview(ctx: QueryCtx, q: z.infer<typeof ShiftCountPreviewQuery>): { shift_id: string; counted_minor: number; expected_minor: number; variance_minor: number; not_received_minor: number; sign_off: boolean } {
+  const staff_id = ctx.session?.staff_id ?? null;
+  const grant = staff_id === null ? 'not_granted' : ctx.directory.resolve(staff_id, 'manage-own-shift').grant;
+  if (grant !== 'allowed') throw new DomainError('PERMISSION_DENIED', { permission: 'manage-own-shift', grant });
+  const row = requireOpen(ctx.db.prepare(SHIFT).get(q.shift_id) as ShiftRow | undefined, q.shift_id); // 1
+  if (row.staff_id !== staff_id && ctx.directory.resolve(staff_id as string, 'close-shift-for-others').grant !== 'allowed')
+    throw new DomainError('PERMISSION_DENIED', { permission: 'close-shift-for-others' });
+  const { expected_minor, variance_minor, not_received_minor } = countFigures(row, q.counted_minor);
+  const config = ctx.branchConfig;
+  const threshold = config === null ? 0 : hubBilling(config).settings.variance_threshold_minor;
+  return { shift_id: row.shift_id, counted_minor: q.counted_minor, expected_minor, variance_minor, not_received_minor, sign_off: Math.abs(variance_minor) > threshold };
+}
+
 export function registerShiftClose(app: FastifyInstance): void {
+  queryRegistry(app).register(
+    defineQuery({
+      resource: 'shift-count-preview',
+      sessionKind: 'device',
+      session: 'required',
+      querySchema: ShiftCountPreviewQuery,
+      handle(ctx: QueryCtx, q) {
+        return { data: countPreview(ctx, q) };
+      },
+    }),
+  );
   const registry = commandRegistry(app);
   registry.register(CountShift);
   registry.register(ExplainDifference); // ⚠️ 05 v1.0.46 DB-44

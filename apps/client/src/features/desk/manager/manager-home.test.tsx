@@ -146,7 +146,7 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     const open = [...cards[2]!.querySelectorAll('.dk-kv')];
     expect(open).toHaveLength(13);
     expect(open[0]!.textContent).toBe('T3· 11:30 AMOpen too long');
-    expect(open[2]!.textContent).toBe('#66· 12:40 PM');
+    expect(open[2]!.textContent).toBe('Token 66· 12:40 PM');
     expect([...cards[3]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Ali· 7:02 AM – 12:45 PMShort Rs 550', 'Sana· Shift since 12:45 PM · drawer open', 'Petty cash· 3Rs 1,150']);
     expect(cards[4]!.textContent).toBe('PRA129 sent · 3 waiting · 0 refused');
   });
@@ -180,7 +180,7 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     await today();
     const open = [...$$('.dk-card')[2]!.querySelectorAll('.dk-kv b')].map((b) => b.textContent);
     expect(open[1]).toBe('LEA 4471');
-    expect(open[2]).toBe('#66');
+    expect(open[2]).toBe('Token 66');
   });
 
   it('Print → PrintReport x_report, "Sent to Office printer"; See who gave them → Money trail; back → Manager tools', async () => {

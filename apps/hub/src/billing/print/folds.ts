@@ -23,7 +23,7 @@
 // H9-6), the credit's outbox state, and the buyer's type and last 4 of the original's `invoice_buyers` row (SQLite
 // hands back `substr(…, -4)` only; no full ID enters this file). Its `bill_print_jobs` row (`doc_kind 'credit'`,
 // `ref_id` = the credit invoice) is claimed first under `<event_id>:credit`. Live only, as the Z.
-import { buildCreditNoteDoc, buildReportDoc, currencyExponent, DomainError, type DocBuyerMask } from '@pos/domain';
+import { buildCreditNoteDoc, buildReportDoc, currencyExponent, dayReportNo, DomainError, type DocBuyerMask } from '@pos/domain';
 import type { BillRequestedPayload, InvoiceCreditedPayload, PosEvent, ZReportIssuedPayload } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { HubConfig } from '../../config/schema.js';
@@ -137,7 +137,7 @@ function printZReport(db: Database.Database, event: PosEvent): void {
     currency_exponent: currencyExponent(report.currency_code),
     utc_offset_ms: hubTime({ branchNow: () => event.recorded_at }).utc_offset_ms,
   });
-  const { job_id: printed } = printDocument(foldTx(db, event, job_id), printer.printer_id, doc, { kind_label: 'Day report' }); // ⚠️ 05 v1.0.50 R3-Q5: no "Z" (was 'Z report')
+  const { job_id: printed } = printDocument(foldTx(db, event, job_id), printer.printer_id, doc, { kind_label: `Day report ${dayReportNo(report.z_no ?? 0)}` }); // ⚠️ 05 v1.0.50 R3-Q5: no "Z"; ⚠️ v1.0.54 R5-53: the DR number
   if (printed !== job_id) throw new Error('Z report: the print job id is not the claimed one');
 }
 

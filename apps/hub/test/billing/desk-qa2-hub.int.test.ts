@@ -531,6 +531,29 @@ describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it
     expect(await scanOf(t.seating_id)).toMatchObject({ bill_id, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
   });
 
+  // ⚠️ 05 v1.0.54 QA5-14 (R5-14): QA's T4 + T5 #2 — a brand-new bill showed "Check bill printed" and "Print the new
+  // check bill" from the paid bill's check print. The state belongs to that bill only.
+  it('[05 v1.0.54 QA5-14 R5-14] a new bill on the same table after Paid: check_bill null, no check_printed_at — never the paid bill\'s', async () => {
+    await start();
+    defaultPrinter();
+    const t = fourKarahi(VX.tables.T7);
+    const waiter = signIn(hub, STAFF.orderTaker);
+    ok(await post(hub, waiter, 'request-bill', 'RequestBill', { table_id: VX.tables.T7, seating_id: t.seating_id }));
+    const first = await read<{ check_bill: unknown; check_printed_at: number | null; splits: Array<{ dues_by_mode: Array<{ mode_id: string; due_minor: number }> }> }>(c1, `/queries/bill?seating_id=${t.seating_id}`);
+    expect(first.check_bill).not.toBeNull();
+    const due = first.splits[0]!.dues_by_mode.find((d) => d.mode_id === 'cash')!.due_minor;
+    const paid = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: due, expected_due_minor: due, tendered_minor: due }));
+    const bill_id = paid.events.find((e) => e.event_type === 'PaymentAdded')!.stream_id;
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due }));
+    hub.clock.advance(60_000);
+    // the next round on the same seating is a new bill (T4 + T5 #2)
+    appendOrder(hub, { order_type: 'dine_in', seating_id: t.seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'R2_NAAN', item_id: FX.naan, quantity: 1 }] });
+    const second = await read<{ bill_id: string | null; check_bill: unknown; check_printed_at: number | null }>(c1, `/queries/bill?seating_id=${t.seating_id}`);
+    expect(second.bill_id).not.toBe(bill_id);
+    expect(second.check_bill).toBeNull();
+    expect(second.check_printed_at).toBeNull();
+  });
+
   it('[05 v1.0.49 QC-5] desk print and reprint: desk print, then a removal, then a reprint → check_bill is the newest print\'s total; one bill_print_jobs row per print, each with its total', async () => {
     await start();
     defaultPrinter();
@@ -557,5 +580,41 @@ describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it
       { doc_kind: 'check', total_minor: printTotal(first), created_at: firstAt },
       { doc_kind: 'check', total_minor: printTotal(again), created_at: againAt },
     ]);
+  });
+});
+
+// ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43, R5-27): QA's T9 split — QAS000015 (Sana, Card Rs …) showed as "Ali · Rs 777", and
+// QAS000016 (Ali, cash) sat in Sana's "Paid · my shift". Each paid-list invoice is the invoice itself.
+describe('[05 v1.0.54 QA5-4 R5-4 R5-43 R5-27] the Paid list row is the invoice: its payer, amount, time, methods; my shift lists my invoices only', () => {
+  type Inv = { invoice_ref: string; split_no: number; total_minor: number; paid_at: number; paid_by_name: string | null; methods: Array<{ mode_id: string }>; mine: boolean };
+  type Rows = { bills: Array<{ bill_id: string; invoices: Inv[] }> };
+  it('split in two: person 1 by card on Counter 1 (Cashier), person 2 in cash on Counter 2 (Manager)', async () => {
+    await start();
+    const t = fourKarahi(VX.tables.T4); // QA's T9
+    const ref = { seating_id: t.seating_id };
+    const splitR = ok(await post(hub, c1, 'set-splits', 'SetSplits', { bill_ref: ref, mode: 'equal', n: 2 }));
+    const bill_id = (splitR.result!['bill_id'] as string | undefined) ?? (db().prepare('SELECT bill_id FROM bills WHERE seating_id = ?').pluck().get(t.seating_id) as string);
+    const v1 = await read<{ splits: Array<{ split_no: number; dues_by_mode: Array<{ mode_id: string; due_minor: number }> }> }>(c1, `/queries/bill?bill_id=${bill_id}`);
+    const card1 = v1.splits.find((x) => x.split_no === 1)!.dues_by_mode.find((d) => d.mode_id === 'card')!.due_minor;
+    ok(await pay(c1, { bill_ref: { bill_id }, split_no: 1, mode_id: 'card', amount_minor: card1, expected_due_minor: card1, reference: 'QA1234' }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: card1 }));
+    ok(await post(hub, c1, 'stop-paying', 'StopPaying', { bill_id }));
+    const v2 = await read<{ splits: Array<{ split_no: number; dues_by_mode: Array<{ mode_id: string; due_minor: number }> }> }>(c2, `/queries/bill?bill_id=${bill_id}`);
+    const cash2 = v2.splits.find((x) => x.split_no === 2)!.dues_by_mode.find((d) => d.mode_id === 'cash')!.due_minor;
+    ok(await pay(c2, { bill_ref: { bill_id }, split_no: 2, mode_id: 'cash', amount_minor: cash2, expected_due_minor: cash2, tendered_minor: cash2 }));
+    ok(await post(hub, c2, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 2, expected_total_minor: cash2 }));
+
+    const all = (await read<Rows>(c1, '/queries/bills-today?state=paid')).bills.find((b) => b.bill_id === bill_id)!;
+    expect(all.invoices.map((i) => [i.split_no, i.total_minor, i.paid_by_name, i.methods.map((m) => m.mode_id)])).toEqual([
+      [1, card1, 'Cashier', ['card']],
+      [2, cash2, 'Manager', ['cash']],
+    ]);
+    // each its own time (never rewritten to the last payment's)
+    expect(all.invoices[0]!.paid_at).toBeLessThanOrEqual(all.invoices[1]!.paid_at);
+    // "Paid · my shift": the Cashier sees only split 1, the Manager only split 2 — the shared bill counted once per shift
+    const mine1 = (await read<Rows>(c1, '/queries/bills-today?state=paid&shift=mine')).bills.find((b) => b.bill_id === bill_id)!;
+    expect(mine1.invoices.map((i) => i.split_no)).toEqual([1]);
+    const mine2 = (await read<Rows>(c2, '/queries/bills-today?state=paid&shift=mine')).bills.find((b) => b.bill_id === bill_id)!;
+    expect(mine2.invoices.map((i) => i.split_no)).toEqual([2]);
   });
 });

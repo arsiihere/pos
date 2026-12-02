@@ -487,12 +487,12 @@ describe('/admin/stock business day', () => {
     await flush();
 
     await closeDay();
-    const banner = bannerWith('2 variance sign-offs are still pending — answer them first');
+    const banner = bannerWith('2 cash difference sign-offs are still waiting — answer them first');
     expect(banner).toBeDefined();
     expect([...banner!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Ali', 'Sara']);
     expect(container.textContent).not.toContain('void requests are still open');
     await closeDay();
-    expect(container.textContent).toContain('1 variance sign-off is still pending — answer it first');
+    expect(container.textContent).toContain('1 cash difference sign-off is still waiting — answer it first');
     expect([...container.querySelectorAll('.pos-banner li')].map((li) => li.textContent)).toEqual(['Ali']);
   });
 

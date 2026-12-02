@@ -6,6 +6,19 @@ import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 
+/** ⚠️ 05 v1.0.54 QA5-40 (R5-40): no round-down preset — R opens the sheet, a Rs 100 discount is asked with a reason */
+async function askDiscount(container: HTMLElement): Promise<void> {
+  const input = container.querySelector<HTMLInputElement>('.tk-sheet .dk-in input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '100');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await flush(2);
+  act(() => container.querySelector<HTMLElement>('.tk-sheet .dk-reasons button')!.click());
+  await flush(2);
+  act(() => container.querySelector<HTMLElement>('[data-disc-ask]')!.click());
+}
+
 // 05 v1.0.47 QA-20 – QA-29 (desk part): the hostile Chrome QA round 1 findings on the cash desk
 // (docs/reviews/05-desk-qa1.md), each test the report's steps on the PHASE 1 fixture adapter.
 
@@ -94,7 +107,8 @@ describe('[05 v1.0.50 S1] Card → code → Paid; several card methods, each wit
 
   it('[05 v1.0.50 S1] no "card on the machine": Card declined → back to "How are they paying?", nothing sent; a reload never asks "Was the card charged?"', async () => {
     const data = await desk('normal');
-    await open('T2');
+    // ⚠️ 05 v1.0.55 QA5-8 (R5-8): T2 has a void waiting — no payment starts there; T7 does
+    await open('T7');
     await press('*');
     m.click(m.button('Card declined'));
     m.click($$('.tk-dlg__acts button')[0]);
@@ -164,15 +178,16 @@ describe('[05 v1.0.47 QA-21, F2] tiles, "Say this amount" and the total show the
     expect(adds(data).at(-1)).toMatchObject({ amount_minor: 381_200 });
   });
 
-  it('a hub that still sends paisa (3,811.50): the screen shows Rs 3,811.50 — never a rounded figure while another is sent', async () => {
+  // ⚠️ 05 v1.0.54 R5-17 (QA5) supersedes the paisa display: screens show whole rupees; the amount sent stays the hub's
+  it('a hub that still sends paisa (3,811.50): the screen shows whole rupees (Rs 3,812); AddPayment still sends the hub\'s 381,150', async () => {
     const data = createFixtureDesk({ now: NOW });
     withTotals(data, 'T7', { card: 381_150, easypaisa: 381_150, jazzcash: 381_150, bank_raast: 381_150 });
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     await open('T7');
     await press('*');
-    expect($$('.dk-method')[1]!.querySelector('.money')!.textContent).toBe('Rs 3,811.50');
-    expect($('.dk-due .money')!.textContent).toBe('Rs 3,811.50');
+    expect($$('.dk-method')[1]!.querySelector('.money')!.textContent).toBe('Rs 3,812');
+    expect($('.dk-due .money')!.textContent).toBe('Rs 3,812');
     for (const k of 'QA1234') await press(k);
     await press('Enter');
     await flush(10);
@@ -306,8 +321,11 @@ describe('[05 v1.0.47 QA-24, F21] while a void waits the desk shows the bill as 
     expect(row.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 4,280');
     await open('T2');
     expect($$('.dk-method')[0]!.querySelector('.money')!.textContent).toBe('Rs 4,280');
+    // ⚠️ 05 v1.0.55 QA5-8 (R5-8): with a void waiting no payment starts — the reason shows before any amount
     await press('/');
-    expect($('.dk-tot__r--big .money')!.textContent).toBe('Rs 4,280');
+    expect($('.tk-notes')).toBeNull();
+    expect(m.text()).toContain('Can’t close yet: 1 void is waiting for a manager');
+    expect($$('.dk-method').every((b) => b.getAttribute('aria-disabled') === 'true' || (b as HTMLButtonElement).disabled)).toBe(true);
     const first = $$('.dk-ln')[0]!;
     expect(first.textContent).toContain('Void waiting');
     expect(first.classList.contains('dk-ln--off')).toBe(false);
@@ -541,17 +559,19 @@ describe('[05 v1.0.47 QA-29, F43] a return strikes only what came back; the row 
 });
 
 describe('[05 v1.0.47 QA-29, F23] the cashier’s own waiting requests are listed with Take back', () => {
-  it('a discount asked on T7 (R R): "Discount · Sana" waits in the list; Take back withdraws it and the list empties', async () => {
+  it('a discount asked on T7 (R, then a Rs 100 ask): "Discount · Sana" waits in the list; Take back withdraws it and the list empties', async () => {
     const data = await flowsDesk('none');
     await open('T7');
     await press('R');
-    await press('R');
+    await askDiscount(m.container);
     await flush(10);
     expect(data.openRequests().map((r) => r.kind)).toEqual(['discount']);
     expect($('[data-mine]')!.textContent).toContain('Discount · Sana');
     m.click(m.button('Take back', $('[data-mine]')!));
     await flush(10);
     expect(data.openRequests()).toEqual([]);
-    expect($('[data-mine]')).toBeNull();
+    // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the block stays (fixed height), its rows are gone
+    expect($$('[data-mine] .dk-mine__r')).toHaveLength(0);
+    expect($('[data-mine]')!.textContent).toContain('None waiting');
   });
 });

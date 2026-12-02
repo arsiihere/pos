@@ -1,5 +1,6 @@
 import type { Identifier as Id } from '@pos/domain';
 import { t } from '../../../i18n';
+import { tokenLabel } from '../../../i18n/token-label';
 
 // 03b §4.4 (K2; frame 03b-C02): the identifier block of a KDS row — a table label ("T4 + T5", "Family 2"), a token
 // "#12" with its day, or a parking plate with the car type. Identifiers are LTR (pulse-03 sets the direction).
@@ -16,7 +17,8 @@ export function identifierText(id: Id): string {
     case 'table':
       return id.label;
     case 'token':
-      return `#${id.token}`;
+      // ⚠️ 05 v1.0.55 QA5-18 (R5-18): "Token 7" on the kitchen screen too, never "#7"
+      return tokenLabel(id.token);
     case 'parking':
       return id.car_number;
   }
@@ -34,7 +36,7 @@ export function Identifier({ id }: { id: Id }) {
   if (id.kind === 'token') {
     return (
       <span className="kl__n">
-        #{id.token}
+        {tokenLabel(id.token)}
         {id.date !== null && <small>{dayLabel(id.date)}</small>}
       </span>
     );

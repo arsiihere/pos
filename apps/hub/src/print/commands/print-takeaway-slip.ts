@@ -1,5 +1,4 @@
 import { billCodeOf, currencyExponent, currencyText, DomainError, formatMoney, type Doc } from '@pos/domain';
-import type { EngineState } from '@pos/engine';
 import { HUB_ENGINE_SETTING_DEFAULTS } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -13,7 +12,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { printDocument } from '../api.js';
 import { slipPrinterRow } from '../bill-routes.js';
 import { clock12 } from '../render/jobs.js';
-import { takeawaySlipReadyAt } from '../render/ready-at.js';
+import { tokenReadyOf } from '../render/ready-at.js';
 import { buildTakeawaySlipDoc, customerFirstName, printableBranchName } from '../render/takeaway-slip.js';
 
 // 03c v1.0.16 §3.11 (Takeaway token slip, P15), §6.14 `PrintTakeawaySlip`, §3.10 (task 31; 02b-TK R6; hostile runs 1–2).
@@ -43,10 +42,12 @@ export interface TokenOrderSlipPart {
   customer_name: string | null;
   item_count: number;
   total_minor: number;
+  /** ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the order's ready time stored at accept */
+  ready_at_ms: number | null;
 }
 
 /** SL-7: SQL columns over an `orders t` row (embedded in the token reads, 0 extra statements). */
-export const TOKEN_SLIP_COLUMNS = `t.customer_name,
+export const TOKEN_SLIP_COLUMNS = `t.customer_name, t.ready_at_ms,
        (SELECT COUNT(*) FROM order_lines l WHERE l.order_id = t.order_id AND l.line_kind IN ('item', 'deal')
            AND l.units - l.removed_units - l.voided_units > 0) AS item_count,
        (SELECT COALESCE(SUM(CASE WHEN l.units = 0 THEN 0
@@ -131,7 +132,7 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
 export function slipParts(orders: ReadonlyArray<TokenOrder & TokenOrderSlipPart>, root_order_id: string): TokenOrderSlipPart[] {
   return [...orders]
     .sort((a, b) => (a.order_id === root_order_id ? -1 : b.order_id === root_order_id ? 1 : 0))
-    .map((o) => ({ customer_name: o.customer_name, item_count: o.item_count, total_minor: o.total_minor }));
+    .map((o) => ({ customer_name: o.customer_name, item_count: o.item_count, total_minor: o.total_minor, ready_at_ms: o.ready_at_ms }));
 }
 
 /** §3.11 Job: `printDocument(tx, printer_id, doc, { kind_label: 'Token slip', order_id: root })` (2 statements). */
@@ -201,8 +202,9 @@ function handle(ctx: CommandCtx, payload: z.infer<typeof Payload>, log: FastifyI
   }
   // Step 9: build (memory) and queue (2).
   const liveRows = (rows as Array<TokenOrder & TokenOrderSlipPart>).filter((o) => o.cancelled_at === null);
-  const live = liveRows.map((o) => o.order_id);
-  const ready_at = takeawaySlipReadyAt(ctx.state as EngineState, live, root.pickup_at_ms);
+  // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): the token's stored time, the same as at send — never re-read from the
+  // engine (a reprint after a kitchen delay prints the time the customer was given)
+  const ready_at = tokenReadyOf(liveRows);
   const parts = slipParts(liveRows, root.order_id);
   const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, ready_at, parts }, printer.paper_width_mm, log);
   const { job_id } = queueSlipJob(ctx.tx, printer.printer_id, doc, root.order_id);

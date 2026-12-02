@@ -173,7 +173,7 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-2', outcome: 'not_received', reason_code: 'not_in_account', note: 'no SMS from JazzCash' } }]);
     expect($('[data-not-received]')).toBeNull();
     const rows = $$('.dk-tbl tbody tr');
-    expect(rows.map((r) => cells(r)[1])).toEqual(['T7', '#55', 'T12', 'T3', '#41', 'LEA 220']);
+    expect(rows.map((r) => cells(r)[1])).toEqual(['T7', 'Token 55', 'T12', 'T3', 'Token 41', 'LEA 220']);
     expect(rows[1]!.textContent).toContain('Not received');
     expect(rows[1]!.querySelector('button')).toBeNull();
     expect($('.dk-side .dk-kv--b')!.textContent).toBe('2 to verify · Rs 7,150');

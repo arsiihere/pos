@@ -231,6 +231,8 @@ export interface SubmitOrderPayload {
   pickup_at_ms?: number | null;
   /** ⚠️ 02b v1.0.38 S6b: Hold on a round for an existing open dine-in / parking bill — on the bill, not to the kitchen */
   hold?: true;
+  /** ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): an order of the open bill the tablet saw; absent = a new bill (explicit) */
+  bill_order_id?: string;
 }
 
 /** 02b §3.2 step 11 (hub submit-order.ts SubmitResult). */
@@ -241,6 +243,17 @@ export interface SubmitResult {
   lines: Array<{ order_item_id: string; eta_ms: number | null; from_stock: boolean; zone_served: boolean }>;
   /** ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): the token slip's outcome; null (or absent on an older hub) without the flag */
   slip?: { printed: boolean; job_id: string | null; skipped: string | null } | null;
+  /**
+   * ⚠️ 05 v1.0.56 L1 (R5-54): the order's ready time as the hub stored it at accept — the token slip's, receipt's and
+   * kitchen ticket's time; absent on an older hub (then the latest group promise)
+   */
+  ready_at_ms?: number | null;
+}
+
+/** ⚠️ 05 v1.0.56 L1: the ready time the hub stored at accept (else, from an older hub, the latest group promise). */
+export function storedReadyOf(result: Pick<SubmitResult, 'groups' | 'ready_at_ms'>): number | null {
+  if (result.ready_at_ms !== undefined) return result.ready_at_ms;
+  return result.groups.length === 0 ? null : Math.max(...result.groups.map((g) => g.promise_ms));
 }
 
 /** 02b §6.14 draft: a SubmitOrder payload without ids; each line, option and deal choice has a temp `key`. */

@@ -87,9 +87,11 @@ for (const lang of LANGS) {
       await expect(taken).toContainText('Manager');
       for (const w of words(lang, 'billing.desk.hold.taken')) await expect(taken).toContainText(w);
       await expect(c1.page.locator('.tk-notes')).toHaveCount(0);
-      await expect(c1.page.locator('.dk-paid')).toHaveAttribute('aria-disabled', 'true');
+      // ⚠️ 05 v1.0.55 QA5-31 (R5-31): no Paid button at all on the frozen counter
+      await expect(c1.page.locator('.dk-paid')).toHaveCount(0);
 
       // Counter 2 takes the money; the hub's bill is closed
+      await c2.page.waitForTimeout(700); // DU-14: the bill re-opens on the taker; keys wait 600 ms
       await c2.page.keyboard.press('/');
       await expect(c2.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
       await c2.page.locator('.tk-notes button').first().click(); // Exact

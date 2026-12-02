@@ -19,6 +19,8 @@ export interface RoundProps {
   order: SeatingOrder;
   n: number;
   utcOffsetMs: number;
+  /** ⚠️ 05 v1.0.55 QA5-23 (R5-23): the hub clock now — a "Food at" time already past is never shown */
+  nowMs?: number;
   selected: string | null;
   onSelect(order_item_id: string): void;
   /** the selected line's controls */
@@ -47,7 +49,7 @@ export const allServed = (order: SeatingOrder): boolean => {
   return counted.length > 0 && counted.every((l) => isServed(l));
 };
 
-export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld }: RoundProps) {
+export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs }: RoundProps) {
   const done = allServed(order);
   const [open, setOpen] = useState(forceOpen);
   useEffect(() => {
@@ -100,12 +102,19 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
               <Ico name={open ? 'down' : 'chev'} />
             </>
           ) : (
-            order.promise_ms !== null && (
+            order.promise_ms !== null &&
+            // ⚠️ 05 v1.0.55 QA5-23 (R5-23): never a time in the past ("Food at 7:23 PM" at 7:40) — once it is past, "Food is late"
+            (nowMs !== undefined && order.promise_ms < nowMs ? (
+              <span className="eta c-warn" data-food-late="">
+                <Ico name="clock" />
+                {t('tv.food_late')}
+              </span>
+            ) : (
               <span className="eta">
                 <Ico name="clock" />
                 {fill(t('tv.food_at'), { time: timeText(order.promise_ms, utcOffsetMs) })}
               </span>
-            )
+            ))
           )}
         </span>
       </div>
