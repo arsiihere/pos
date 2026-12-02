@@ -531,6 +531,29 @@ describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it
     expect(await scanOf(t.seating_id)).toMatchObject({ bill_id, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
   });
 
+  // ⚠️ 05 v1.0.54 QA5-14 (R5-14): QA's T4 + T5 #2 — a brand-new bill showed "Check bill printed" and "Print the new
+  // check bill" from the paid bill's check print. The state belongs to that bill only.
+  it('[05 v1.0.54 QA5-14 R5-14] a new bill on the same table after Paid: check_bill null, no check_printed_at — never the paid bill\'s', async () => {
+    await start();
+    defaultPrinter();
+    const t = fourKarahi(VX.tables.T7);
+    const waiter = signIn(hub, STAFF.orderTaker);
+    ok(await post(hub, waiter, 'request-bill', 'RequestBill', { table_id: VX.tables.T7, seating_id: t.seating_id }));
+    const first = await read<{ check_bill: unknown; check_printed_at: number | null; splits: Array<{ dues_by_mode: Array<{ mode_id: string; due_minor: number }> }> }>(c1, `/queries/bill?seating_id=${t.seating_id}`);
+    expect(first.check_bill).not.toBeNull();
+    const due = first.splits[0]!.dues_by_mode.find((d) => d.mode_id === 'cash')!.due_minor;
+    const paid = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: due, expected_due_minor: due, tendered_minor: due }));
+    const bill_id = paid.events.find((e) => e.event_type === 'PaymentAdded')!.stream_id;
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due }));
+    hub.clock.advance(60_000);
+    // the next round on the same seating is a new bill (T4 + T5 #2)
+    appendOrder(hub, { order_type: 'dine_in', seating_id: t.seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'R2_NAAN', item_id: FX.naan, quantity: 1 }] });
+    const second = await read<{ bill_id: string | null; check_bill: unknown; check_printed_at: number | null }>(c1, `/queries/bill?seating_id=${t.seating_id}`);
+    expect(second.bill_id).not.toBe(bill_id);
+    expect(second.check_bill).toBeNull();
+    expect(second.check_printed_at).toBeNull();
+  });
+
   it('[05 v1.0.49 QC-5] desk print and reprint: desk print, then a removal, then a reprint → check_bill is the newest print\'s total; one bill_print_jobs row per print, each with its total', async () => {
     await start();
     defaultPrinter();

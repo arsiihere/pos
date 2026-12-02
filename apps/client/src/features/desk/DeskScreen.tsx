@@ -6,7 +6,7 @@ import { billingErrorKey, CARD_CODE_PATTERN, refusalName } from '../billing/erro
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, Rail, rowKey, shownId, type RailSeg } from './Rail';
-import { BillCol, IdleCol } from './BillCol';
+import { BillCol, IdleCol, tapOnly } from './BillCol';
 import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
@@ -1849,7 +1849,9 @@ export function DeskScreen(p: DeskScreenProps) {
                         type="button"
                         className="tk-btn tk-btn--primary"
                         {...off(offline)}
-                        onClick={() => {
+                        onKeyDown={tapOnly} // ⚠️ 05 v1.0.54 QA5-14: a tap only, never Enter
+                        onClick={(e) => {
+                          e.currentTarget.blur();
                           if (offline) return;
                           void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
                         }}

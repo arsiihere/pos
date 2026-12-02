@@ -300,10 +300,14 @@ WHERE s.bill_id = ? ORDER BY s.split_no`;
 
 // ⚠️ 05 v1.0.50 S9: + the check print's total (QC-5's `total_minor`) and time — the bill's last check bill — and, for a
 // bill with an id, its seating's prints from before it opened (the tablet's RequestBill print, `own` 0: not in prints[])
+// ⚠️ 05 v1.0.54 QA5-14 (R5-14): the seating's prints count only since its last OTHER bill closed — a new bill on the same
+// table never inherits "Check bill printed" / "Print the new check bill" from the paid one (QA: T4 + T5 #2)
 const PRINT_JOBS = `
 SELECT job_id, doc_kind, total_minor, created_at, (@bill_id IS NULL OR bill_id = @bill_id) AS own FROM bill_print_jobs
-WHERE (@bill_id IS NOT NULL AND (bill_id = @bill_id OR (bill_id IS NULL AND doc_kind = 'check' AND ref_id = @ref_id)))
-   OR (@bill_id IS NULL AND bill_id IS NULL AND ref_id = @ref_id)
+WHERE ((@bill_id IS NOT NULL AND (bill_id = @bill_id OR (bill_id IS NULL AND doc_kind = 'check' AND ref_id = @ref_id)))
+   OR (@bill_id IS NULL AND bill_id IS NULL AND ref_id = @ref_id))
+  AND (bill_id IS NOT NULL OR created_at > COALESCE((SELECT MAX(o.closed_at) FROM bills o
+        WHERE o.state = 'closed' AND (o.seating_id = @ref_id OR o.table_key = @ref_id) AND (@bill_id IS NULL OR o.bill_id <> @bill_id)), -1))
 ORDER BY created_at DESC, job_id`;
 
 /** One SPLITS_OF_BILL row; the invoice columns are null unless the split is closed with a sale invoice. */
@@ -833,7 +837,10 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     return st === undefined ? [] : [{ job_id: j.job_id, doc_kind: j.doc_kind, state: st.state, printer_name: st.printer_name, last_error: st.last_error }];
   });
   const discountLines = new Set(head.discount_line_ids);
-  const checkPrinted = [head.check_printed_at, head.seating?.bill_requested_at ?? null].filter((x): x is number => x !== null);
+  // ⚠️ 05 v1.0.54 QA5-14 (R5-14): the seating's bill request counts as "printed" only with a check print of THIS bill's
+  // time (the jobs above are this bill's and its seating's since the last other bill closed) — never a paid bill's
+  const anyCheck = jobs.some((j) => j.doc_kind === 'check');
+  const checkPrinted = [head.check_printed_at, anyCheck ? (head.seating?.bill_requested_at ?? null) : null].filter((x): x is number => x !== null);
   // ⚠️ 05 v1.0.50 S9: the newest check bill print with a known total (a pre-0034 print has none → null, no prompt)
   const lastCheck = jobs.find((j) => j.doc_kind === 'check');
   const check_bill = lastCheck === undefined || lastCheck.total_minor === null ? null : { total_minor: lastCheck.total_minor, printed_at: lastCheck.created_at };

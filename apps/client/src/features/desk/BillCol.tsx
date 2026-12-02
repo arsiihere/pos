@@ -21,6 +21,11 @@ const LEFT_KEY = { cash: 'billing.desk.left_cash', card: 'billing.desk.left_card
 /** the desk's mode kinds as summary modes (an older hub without `summary`) */
 const kindModes = (kinds: Readonly<Record<string, string>>) => Object.entries(kinds).map(([mode_id, kind]) => ({ mode_id, kind, name: mode_id, payment_class: kind === 'cash' ? ('cash' as const) : ('digital' as const) }));
 
+/** ⚠️ 05 v1.0.54 QA5-14: a button that acts on a pointer tap only (Enter / Space do nothing) */
+export const tapOnly = (e: { key: string; preventDefault: () => void }) => {
+  if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
+};
+
 export const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
 
 export interface BillColProps {
@@ -112,7 +117,9 @@ export function BillCol(p: BillColProps) {
               <Ico n="shield" />
             </span>
           </button>
-          <button type="button" className="tk-btn" {...off(p.actsDisabled)} onClick={() => !p.actsDisabled && p.onAct('check')}>
+          {/* ⚠️ 05 v1.0.54 QA5-14 (R5-14): a check bill prints ONLY on a tap — the button never keeps the focus and ignores
+              Enter / Space, so the desk's Enter (Paid, a refused card) can never print one (QA: T9 at 7:35, slip 037) */}
+          <button type="button" className="tk-btn" data-check-bill {...off(p.actsDisabled)} onKeyDown={tapOnly} onClick={(e) => (e.currentTarget.blur(), !p.actsDisabled && p.onAct('check'))}>
             <Ico n="print" />
             {dt('bill.act.check')}
           </button>

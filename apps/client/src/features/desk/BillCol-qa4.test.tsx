@@ -101,3 +101,26 @@ describe('[05 v1.0.52 QA4-5 R4-5] one footer helper: the rows add up', () => {
     expect(rows.at(-1)).toBe('After the returnRs 4,029');
   });
 });
+
+// ⚠️ 05 v1.0.54 QA5-14 (R5-14): QA's T9 at 7:35 — a check bill printed after Enter on a refused card payment (the
+// focused Check bill button took the desk's Enter). It prints only on a tap.
+describe('[05 v1.0.54 QA5-14 R5-14] Check bill prints only on a tap', () => {
+  it('a tap prints and lets go of the focus; Enter / Space on it do nothing', async () => {
+    const b0 = await base();
+    const acts: string[] = [];
+    m.render(<BillCol bill={b0} method={null} methodRate={null} methodDue={null} rates={[1600, 500]} acts actsDisabled={false} fiscalWaiting={null} clock={() => ''} onAct={(a) => acts.push(a)} kinds={KINDS} />);
+    await flush(2);
+    const btn = m.container.querySelector<HTMLButtonElement>('[data-check-bill]')!;
+    btn.focus();
+    m.click(btn);
+    expect(acts).toEqual(['check']);
+    expect(document.activeElement).not.toBe(btn);
+    btn.focus();
+    for (const key of ['Enter', ' ']) {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      btn.dispatchEvent(e);
+      expect(e.defaultPrevented, key).toBe(true);
+    }
+    expect(acts).toEqual(['check']);
+  });
+});
