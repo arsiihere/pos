@@ -123,6 +123,8 @@ export interface DocLine {
   amount_minor: number;
   /** 05 v1.0.33 §3.16 (STAB-5): the first part of a split line (02b v1.0.20); absent / null = not split */
   part_of?: string | null;
+  /** ⚠️ 05 v1.0.54 QA5-52: a person's fractional share of the line ("1/2"), printed instead of `units` */
+  units_text?: string;
 }
 
 /**
@@ -258,7 +260,7 @@ function moneyOf(ctx: DocContext, currency_code: string): Money {
 
 /** SL-4: one row per (grouped) line — ` 6 Naan   360` — the units right-aligned in 2 columns, the line's amount. */
 function lineBlocks(lines: readonly DocLine[], { cols, m }: Money): DocBlock[] {
-  return groupDocLines(lines).flatMap((l) => kv(`${String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols));
+  return groupDocLines(lines).flatMap((l) => kv(`${l.units_text ?? String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols));
 }
 
 interface Totals {
@@ -625,8 +627,24 @@ function buyerBlocks(invoice: FiscalSaleInvoiceFields, buyer: DocBuyerMask | nul
   return [{ fill: BUYER_ID_FILL, ref: invoice.invoice_id, last4: `${buyer.type_label}: ****${buyer.last4.slice(-4)}` }];
 }
 
+/**
+ * ⚠️ 05 v1.0.54 QA5-52 (R5-52): an equal / amount split invoices the whole line's units with this person's share of the
+ * money (H1-27) — the receipt prints the person's REAL quantity: the share in units ("1 Chai" of 2 × 110 = 110), or a
+ * fraction when it is not whole ("1/2 Halwa Puri"). A line at its full price prints its units as before.
+ */
+function shareUnits(l: { units: number; unit_price_minor: number; base_minor: number }): { units: number; units_text?: string } {
+  const full = l.units * l.unit_price_minor;
+  if (l.unit_price_minor <= 0 || l.base_minor === full || l.base_minor <= 0) return { units: l.units };
+  if (l.base_minor % l.unit_price_minor === 0) return { units: l.base_minor / l.unit_price_minor };
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const g = gcd(l.base_minor, l.unit_price_minor);
+  const num = l.base_minor / g;
+  const den = l.unit_price_minor / g;
+  return den <= 12 ? { units: l.units, units_text: `${num}/${den}` } : { units: l.units };
+}
+
 const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
-  invoice.lines.map((l) => ({ name: l.name, units: l.units, unit_price_minor: l.unit_price_minor, amount_minor: l.base_minor, part_of: l.part_of ?? null }));
+  invoice.lines.map((l) => ({ name: l.name, ...shareUnits(l), unit_price_minor: l.unit_price_minor, amount_minor: l.base_minor, part_of: l.part_of ?? null }));
 
 /**
  * ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4 (README P6): the payments — a cash `in` with its tendered amount as

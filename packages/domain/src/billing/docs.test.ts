@@ -768,6 +768,22 @@ describe('[05 v1.0.54 QA5-51 R5-51] the check bill lists each method by its real
   });
 });
 
+describe('[05 v1.0.54 QA5-52 R5-52] a split-by-person receipt shows the person\'s real quantities', () => {
+  it('QAS000015: "1 Halwa Puri 225" was a half share → "1/2 Halwa Puri 225"; "2 Chai 110" (2 × 110 on the bill, half each) → "1 Chai 110"', () => {
+    const inv = sale({
+      lines: [
+        { order_item_id: 'HP', item_id: 'HP', name: 'Halwa Puri', units: 1, unit_price_minor: 45_000, base_minor: 22_500, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+        { order_item_id: 'CH', item_id: 'CH', name: 'Chai', units: 2, unit_price_minor: 11_000, base_minor: 11_000, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+        { order_item_id: 'NA', item_id: 'NA', name: 'Naan', units: 3, unit_price_minor: 6_000, base_minor: 18_000, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+      ],
+    } as never);
+    const doc = buildReceiptDoc(receiptInput({ invoice: inv }), ctx());
+    expect(lineWith(doc, 'Halwa Puri')).toMatch(/^1\/2 Halwa Puri +225$/);
+    expect(lineWith(doc, 'Chai')).toMatch(/^ 1 Chai +110$/);
+    expect(lineWith(doc, 'Naan')).toMatch(/^ 3 Naan +180$/);
+  });
+});
+
 describe('32 and 48 columns', () => {
   it.each([32, 48] as const)('[05 §3.16] %i cols: every two-column line fits the width exactly, the doc carries width_cols', (cols) => {
     const docs = [
