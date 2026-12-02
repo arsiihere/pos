@@ -121,8 +121,6 @@ export interface ShiftView {
   not_received_minor: number;
   /** ⚠️ 05 v1.0.57 P8 (R6-10) */
   after_close: ShiftAfterClose[];
-  /** ⚠️ 05 v1.0.57 P10 (R6-13) */
-  drop_available_minor: number | null;
 }
 
 interface ShiftRow {
@@ -145,9 +143,8 @@ interface ShiftRow {
   bills_count: number;
   /** ⚠️ 05 v1.0.50 S5 */
   not_received_minor: number;
-  /** ⚠️ 05 v1.0.57 P8 / P10 */
+  /** ⚠️ 05 v1.0.57 P8 */
   after_close: string | null;
-  pending_drops: number | null;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the reading device's drawer (any row, the 404 included) */
   device_drawer_shift_id: string | null;
   device_name: string | null;
@@ -170,10 +167,7 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
     (SELECT COUNT(DISTINCT bp.bill_id) FROM bill_payments bp JOIN bills b ON b.bill_id = bp.bill_id
       WHERE bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND b.state = 'closed') AS bills_count,
     ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor,
-    ${afterCloseOfShift('shifts.shift_id')} AS after_close,
-    -- ⚠️ 05 v1.0.57 P10 (R6-13): the drops of this shift still waiting for a manager (the drop dialog's drawer)
-    COALESCE((SELECT SUM(json_extract(a.values_json, '$.amount_minor')) FROM alerts a WHERE a.kind = 'petty_cash' AND a.state = 'open'
-              AND json_extract(a.values_json, '$.kind') = 'drop' AND json_extract(a.values_json, '$.shift_id') = shifts.shift_id), 0) AS pending_drops
+    ${afterCloseOfShift('shifts.shift_id')} AS after_close
   FROM (SELECT 1) one LEFT JOIN shifts
     ON (@shift_id IS NOT NULL AND shifts.shift_id = @shift_id) OR (@shift_id IS NULL AND shifts.staff_id = @staff_id AND shifts.state = 'open')`;
 
@@ -358,8 +352,6 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     not_received_minor: shift.not_received_minor ?? 0,
     // ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed — its own lines, its figures untouched
     after_close: (JSON.parse(shift.after_close ?? '[]') as Array<{ payment_id: string; mode_id: string; amount_minor: number; at: number; signoff_state: ShiftAfterClose['signoff_state'] }>).map((x) => ({ ...x, mode_name: modeNameOf(c, x.mode_id) })),
-    // ⚠️ 05 v1.0.57 P10 (R6-13): what an open drawer can still drop (its expected cash less the drops waiting); null otherwise
-    drop_available_minor: shift.drawer_device_id !== null && shift.state === 'open' ? Math.max(0, shift.expected_cash_minor - (shift.pending_drops ?? 0)) : null,
   };
 }
 

@@ -551,7 +551,7 @@ test('[05 v1.0.57 golden day 5 · R6-11] Family 2: a Rs 500 discount approved, t
   // left WAITING: the day close must list it (R6-8)
 });
 
-test('[05 v1.0.57 golden day 6 · R6-13, R6-14] cash drops: a pending drop counts against the drawer; a refusal says why with the amount; the approver sees the live drawer; petty and advance cards say In / Out and name the person', async ({ request }) => {
+test('[05 v1.0.57 golden day 6 · R6-13, R6-14] cash drops: a pending drop counts against the drawer; a refusal says why with no figure (blind count); only the approver sees the live drawer; petty and advance cards say In / Out and name the person', async ({ request }) => {
   const drawer = () => sana.query<{ drawer_cash_minor?: number; cash_to_safe: { pending_minor?: number } }>(request, 'shift');
   // Sana's drawer as the ledger has it now
   const before = ledger.drawer.sana;
@@ -560,7 +560,8 @@ test('[05 v1.0.57 golden day 6 · R6-13, R6-14] cash drops: a pending drop count
   const over = await sana.command(request, 'RecordPettyCash', { kind: 'drop', amount_minor: before - 1_000 * RS, bag_no: 'B-2' });
   expect.soft(over.status, 'a drop above the drawer minus the pending drop is refused').toBe(409);
   expect.soft(over.body.error?.code).toBe('DROP_OVER_DRAWER');
-  expect.soft(over.body.error?.details?.['available_minor'], 'the refusal names what the drawer can give').toBe(before - 2_000 * RS);
+  // lead ruling 2026-12-02 (blind count): the refusal names no figure; only the manager's card shows the drawer
+  expect.soft(over.body.error?.details, 'the refusal carries no drawer figure').toEqual({});
   // the approver's card shows the drawer as it is NOW (Sana takes Rs 1,000 more cash meanwhile)
   const tok13 = await key(request, 'Token 13', [['Daal Mash', 1], ['Naan', 2], ['Lassi — Salted', 1]], 500, { name: 'Walk-in' });
   const t13 = await take(request, sana, tok13, 'cash');

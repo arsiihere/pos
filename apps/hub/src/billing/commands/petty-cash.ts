@@ -359,7 +359,7 @@ function recordPettyCash(
 
   // ⚠️ 05 v1.0.52 QA4-2 (R4-2): cash to the safe never exceeds what the drawer should hold now — the shift's expected
   // cash (1 statement, drops only); ⚠️ 05 v1.0.57 P10 (R6-13): less the drops still waiting for a manager (they leave
-  // the drawer once approved) → 409 DROP_OVER_DRAWER { expected_cash_minor, amount_minor, pending_minor, available_minor }
+  // the drawer once approved) → 409 DROP_OVER_DRAWER {} (no figure: blind count)
   const drawer = p.kind === 'drop' ? drawerNowOf(ctx.tx.db, shift_id) : null;
   const drawerExpected = drawer === null ? null : drawer.expected_minor;
   if (drawer !== null && p.amount_minor > drawer.available_minor) throw dropOver(drawer, p.amount_minor);
@@ -486,9 +486,13 @@ export function drawerNowOf(db: { prepare: CommandCtx['tx']['db']['prepare'] }, 
   return { expected_minor, pending_minor, available_minor: Math.max(0, expected_minor - pending_minor) };
 }
 
-/** ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer's expected cash; ⚠️ 05 v1.0.57 P10: less the drops waiting. */
-function dropOver(d: { expected_minor: number; pending_minor: number; available_minor: number }, amount_minor: number): DomainError {
-  return new DomainError('DROP_OVER_DRAWER', { expected_cash_minor: d.expected_minor, amount_minor, pending_minor: d.pending_minor, available_minor: d.available_minor });
+/**
+ * ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer's expected cash; ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling 2026-12-02,
+ * reverses R5-22's figure): less the drops waiting — and the refusal carries NO figure (blind count, B23): the cashier
+ * reads "More than this drawer can drop — ask a manager". Only the manager's approval card shows the drawer.
+ */
+function dropOver(_d: { expected_minor: number; pending_minor: number; available_minor: number }, _amount_minor: number): DomainError {
+  return new DomainError('DROP_OVER_DRAWER', {});
 }
 
 /** ⚠️ 05 v1.0.48 QB-7: the display names of a raise's step-0 answerer rows (its AttemptSent), in recipient order. */

@@ -194,3 +194,27 @@ describe('[05 v1.0.57 P9 R6-11] discount-preview: the real new total, the asked 
     expect(res.statusCode).toBe(400);
   });
 });
+
+describe('[05 v1.0.57 P10 R6-13, lead ruling 2026-12-02] blind count guard: the cashier never sees the drawer; only the approver does', () => {
+  it('the shift view and a drop refusal carry no drawer figure; a drop over the drawer (pending drops counted) is refused at the ask and at the approval; the manager\'s card shows the live drawer', async () => {
+    await start();
+    const order_id = takeaway('BLIND');
+    const due = cashDue(await view(order_id));
+    ok(await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: due, tendered_minor: due }));
+    const expected = 500_000 + due;
+    const shiftRes = await hub.app.inject({ method: 'GET', url: '/queries/shift', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(shiftRes.statusCode).toBe(200);
+    for (const hidden of [expected, expected - 100_000]) expect(shiftRes.body.includes(String(hidden)), `shift view shows ${hidden}`).toBe(false);
+    expect(shiftRes.body).not.toContain('drop_available');
+    // a pending drop, then one more than what is left → refused at once, no figure
+    const first = ok(await post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'drop', amount_minor: 400_000, bag_no: 'B1' }));
+    const over = await post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'drop', amount_minor: expected - 300_000, bag_no: 'B2' });
+    expect(over.status).toBe(409);
+    expect(over.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
+    // the manager's card: the live drawer (the other drops waiting counted — none besides this one)
+    const manager = signInOn(hub, STAFF.manager, drawerDevice(hub, 'Counter 2'));
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/requests-to-answer', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    const card = (res.json() as { data: { requests: Array<{ alert_id: string; money?: { drawer_minor?: number } }> } }).data.requests.find((r) => r.alert_id === (first.result!['pending'] as { alert_id: string }).alert_id)!;
+    expect(card.money?.drawer_minor).toBe(expected);
+  });
+});

@@ -2455,7 +2455,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
-  'errors.DROP_OVER_DRAWER': 'دراز میں اس سے کم ہے: {amount}۔ سیف میں اس سے زیادہ نقد نہیں جا سکتا۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
+  'errors.DROP_OVER_DRAWER': 'یہ دراز اتنا نہیں دے سکتا — مینیجر سے پوچھیں۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
   'alert.petty_cash.drop_card': 'سیف میں نقد · {amount} · دراز میں {expected}',
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',
@@ -2476,7 +2476,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.hold.take': 'میں لے لوں گا',
   'billing.desk.hold.confirm_title': 'یہ بل لے لیں؟',
   'billing.desk.hold.confirm': '{name} کے کاؤنٹر پر یہ بل کھلا ہے۔ اگر انہوں نے پیسے یا کارڈ لے لیا ہے تو پہلے ان سے پوچھیں۔',
-  'billing.drop.drawer': 'دراز میں {n} ہونے چاہئیں',
   'tv.food_late': 'کھانا لیٹ ہے',
   // ⚠️ 05 v1.0.55 QA5-29 (R5-29): the desk / shift / day-close strings that still showed in English on the Urdu desk
   'billing.shift.skipped': 'شفٹ گنے بغیر بند ہوئی',

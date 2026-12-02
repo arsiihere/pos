@@ -528,9 +528,9 @@ export function answerErrorText(
       }
     case 'ORDER_BILLED':
       return t('void.err.ORDER_BILLED');
-    // ⚠️ 05 v1.0.57 P10 (R6-13): a drop the drawer cannot give says why, with the amount (never "Something went wrong")
+    // ⚠️ 05 v1.0.57 P10 (R6-13): a drop the drawer cannot give says why (never "Something went wrong"); no figure
     case 'DROP_OVER_DRAWER':
-      return fill(t('errors.DROP_OVER_DRAWER'), { amount: amountText(Number(details['available_minor'] ?? details['expected_cash_minor'] ?? 0)) });
+      return t('errors.DROP_OVER_DRAWER');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
     case 'NETWORK':

@@ -4900,7 +4900,7 @@ export const en = {
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
-  'errors.DROP_OVER_DRAWER': 'More than the drawer holds: {amount}. Cash to safe can’t be more than that.', // ⚠️ 05 v1.0.52 QA4-2 (R4-2); ⚠️ 05 v1.0.57 P10 (R6-13): less the drops waiting
+  'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.', // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {amount} · drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
@@ -4921,7 +4921,6 @@ export const en = {
   'billing.desk.hold.take': "I'll take it", // S2 (3): take the bill over
   'billing.desk.hold.confirm_title': 'Take this bill over?', // S2 (4): the take-over confirm's title
   'billing.desk.hold.confirm': "{name}'s counter has this bill open. If they already took money or a card, ask them first.", // S2 (4): the take-over confirm
-  'billing.drop.drawer': 'The drawer should have {n}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop dialog shows the drawer amount
   'billing.desk.only_alnum': 'Only letters and digits', // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a code / reference box refused a key
   'billing.desk.hold.taken': "Taken over by {name} at {time}. Don't take money for this bill.", // S2 (4): the old counter, frozen live
   'billing.desk.paid_elsewhere': '{name} paid this at {time}. If you charged a card, cancel that charge now.', // S2 (6): the payment race's paid-elsewhere refusal

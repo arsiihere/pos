@@ -350,8 +350,6 @@ async function shiftView(
 
 /** B23: a response before the count carries no expected / variance and no cash sum (the Rs 2,500 sale, the Rs 7,500). */
 function blind(text: string): void {
-  // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): the open drawer's drop dialog shows what it can drop — the one figure allowed
-  text = text.replace(/"drop_available_minor":-?\d+/g, '"drop_available_minor":0');
   expect(text).not.toMatch(/"expected_minor":\d/);
   expect(text).not.toMatch(/"variance_minor":-?\d/);
   expect(text).not.toContain(String(EXPECTED));

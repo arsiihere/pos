@@ -92,6 +92,7 @@ const ALLOWED_NAME_KEYS: Record<string, string[]> = {
   ZReportIssued: [
     'report.payments_by_mode[].mode_name',
     'report.petty_cash[].category_name',
+    'report.shifts[].after_close[].mode_name', // ⚠️ 05 v1.0.57 P8 (R6-10): a payment method's name, never a person's
     'report.brought_forward[].mode_name',
     'report.carried_forward[].mode_name',
     // ⚠️ 05 v1.0.41 DB-4, DB-5: the mode and card machine names the Z embeds (G-9)

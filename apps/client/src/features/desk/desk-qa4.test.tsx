@@ -83,16 +83,17 @@ const type = async (el: HTMLInputElement | null, value: string) => {
 void live;
 
 describe('[05 v1.0.52 QA4-2 R4-2] cash to safe above the drawer', () => {
-  it('QA: the drawer should hold Rs 20,550; a Rs 50,000 drop is refused with the drawer amount (never "Not paid"); Rs 20,000 goes to a manager', async () => {
+  it('QA: the drawer should hold Rs 20,550; a Rs 50,000 drop is refused, saying why with no figure (never "Not paid"); Rs 20,000 goes to a manager', async () => {
     const fx = await desk({ scenario: 'drawer_20550' });
     m.click($('[data-tool="drop"]'));
     await flush(8);
-    // ⚠️ 05 v1.0.55 QA5-22 (R5-22): no quick amount above the drawer any more — Rs 50,000 is typed
-    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 20,000', 'Rs 20,550']);
+    // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling, reverses R5-22): fixed quick amounts; the drawer is never shown (blind count)
+    expect($$('.tk-sheet .dk-chips button').map((b) => b.textContent)).toEqual(['Rs 5,000', 'Rs 10,000', 'Rs 20,000']);
+    expect(txt('.tk-sheet')).not.toContain('20,550');
     await type($$('.tk-sheet .dk-in input')[0] as HTMLInputElement, '50,000');
     await type($$('.tk-sheet .dk-in input')[1] as HTMLInputElement, 'BAG-1');
     await tap('Rs 50,000', '.tk-sheet__f');
-    expect(txt('.tk-sheet .dk-why--danger')).toBe('More than the drawer holds: Rs 20,550. Cash to safe can’t be more than that.' /* ⚠️ 05 v1.0.57 P10 (R6-13) */);
+    expect(txt('.tk-sheet .dk-why--danger')).toBe('More than this drawer can drop — ask a manager.' /* ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure */);
     expect(txt('.tk-sheet')).not.toContain('nothing was taken');
     expect(fx.openRequests()).toEqual([]);
     await tap('Rs 20,000', '.tk-sheet .dk-chips');
