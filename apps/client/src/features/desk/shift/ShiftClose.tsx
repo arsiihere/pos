@@ -418,7 +418,14 @@ export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | nu
     // ⚠️ 05 v1.0.50 R3-Q4 (MUST RUN 6): the cash taken to the safe this shift
     [
       <>
-        {t('billing.shift.cash_to_safe')} · <Num>{shift.cash_to_safe.count}</Num>
+        {t('billing.shift.cash_to_safe')}
+        {/* ⚠️ 05 v1.0.58 QA6 NIT: the number of drops only when there were some (never "Cash to safe · 0") */}
+        {shift.cash_to_safe.count > 0 && (
+          <>
+            {' · '}
+            <Num>{shift.cash_to_safe.count}</Num>
+          </>
+        )}
       </>,
       <Money m={shift.cash_to_safe.amount_minor} />,
     ],

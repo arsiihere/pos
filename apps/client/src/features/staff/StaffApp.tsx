@@ -439,7 +439,20 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   useEffect(() => {
     setNow(clock.nowMs());
     const timer = setInterval(() => setNow(clock.nowMs()), TICK_MS);
-    return () => clearInterval(timer);
+    // ⚠️ 05 v1.0.58 QA6 NIT ("header clock one minute off from banner times"): the shell's clock also turns on each
+    // minute boundary of the hub clock (it lagged up to 15 s behind a banner stamped now)
+    let edge: ReturnType<typeof setTimeout>;
+    const atMinute = () => {
+      edge = setTimeout(() => {
+        setNow(clock.nowMs());
+        atMinute();
+      }, 60_000 - (clock.nowMs() % 60_000) + 50);
+    };
+    atMinute();
+    return () => {
+      clearInterval(timer);
+      clearTimeout(edge);
+    };
   }, [clock]);
   const offset = clock.utcOffsetMs;
   const clockRef = useRef(clock);

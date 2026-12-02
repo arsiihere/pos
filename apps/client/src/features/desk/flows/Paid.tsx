@@ -209,7 +209,9 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
         <>
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block" onClick={onReprint}>
             <Ico n="print" />
-            <DtText k="paid.duplicate" v={{ n: <Num>{row.reprint_count + 1}</Num> }} /> <Kbd k="P" />
+            {/* ⚠️ 05 v1.0.58 QA6 NIT ("DUPLICATE #" with no number): the next copy's number always shows — a row with no
+                count (an older hub, a cross-tab search row) is a first reprint */}
+            <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
           </button>
           <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
             <Ico n="undo" />

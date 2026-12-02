@@ -1,7 +1,7 @@
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { DESK_STRINGS } from '../strings.gen';
 import { dt, type DeskKey } from '../i18n';
-import { alertText, reasonText } from '../../alerts/labels';
+import { alertText, itemQty, reasonText } from '../../alerts/labels';
 import { t, type MessageKey } from '../../../i18n';
 import { en } from '../../../i18n/en';
 import { billingApi, type BillingTransport } from '../../billing/api';
@@ -29,6 +29,9 @@ function chipOf(kind: string): { chip?: string } {
   return Object.hasOwn(en, key) ? { chip: t(key as MessageKey) } : {};
 }
 
+/** ⚠️ 05 v1.0.58 QA6 NIT: the item and its count, as the alert labels word it (`itemQty`) */
+const itemText = (item: string | undefined, quantity: number | undefined): string | null => (item === undefined ? null : itemQty(item, quantity));
+
 export function phoneRequestOf(v: RequestView): PhoneRequest {
   const d = v.card?.details ?? {};
   const accept = (v.answers ?? []).includes('accept');
@@ -39,7 +42,7 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
     title: alertText(v),
     ...chipOf(v.kind),
     bill: d.identifier !== undefined || v.card?.table_code != null ? { label: d.identifier ?? v.card?.table_code ?? '' } : null,
-    item: d.item === undefined ? null : d.quantity === undefined ? d.item : `${d.item} ×${d.quantity}`, // ⚠️ 05 v1.0.47 QA-14 (F44)
+    item: itemText(d.item, d.quantity), // ⚠️ 05 v1.0.47 QA-14 (F44)
     amount_minor: d.amount ?? null,
     total_minor: d.total ?? null, // 05 v1.0.41 DB-7 (01d v1.3.13 DN-4) `details.total`
     // ⚠️ 05 v1.0.46 DU-44 (lead ruling): the total after the discount = before − the discount, on the client
