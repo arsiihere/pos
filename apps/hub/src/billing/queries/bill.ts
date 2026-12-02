@@ -6,8 +6,8 @@
 // documentJobsStatus (2). Config and directory in memory. A projected
 // bill skips the reads that need a bill row. Never a buyer tax ID; a payment's `reference` only to `take-payment`
 // holders whose scope covers the bill (H2-20).
-import {
 import { returnCarry } from '../return-carry.js';
+import {
   computeBill,
   summarizeView,
   DomainError,
