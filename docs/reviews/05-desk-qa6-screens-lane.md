@@ -4,9 +4,9 @@ Lane B ("qa6-screens"), on `module-02b-tk` @ 71913205 (05 v1.0.56). Source: `doc
 binding). Lane A ("qa6-money") owns money figures, footers, done screens, the Paid list, slips, the day report and the
 golden-day e2e — none touched here except where noted (the Paid list's "n found" count, one line).
 
-**Spec:** 05 v1.0.58 is written ON TOP of lane A's v1.0.57. A is not merged yet, so the spec text is held in this report
-(section 3). When the lead says "A is merged": `git merge origin/module-02b-tk`, then this text becomes
-`docs/specs/05_Billing_Spec_v1.0.58.md` + the README row.
+**Spec:** 05 v1.0.58 on top of lane A's v1.0.57 — A merged into `module-02b-tk` at 92aa2dc3, merged here, and the
+text of section 3 (with the lead's rulings of 2026-12-02 folded in) is now `docs/specs/05_Billing_Spec_v1.0.58.md` + the
+README row.
 
 New e2e: `apps/client/e2e/05-desk-qa6-screens.spec.ts` (13 tests, kiosk) and `apps/client/e2e/05-desk-qa6-phone.spec.ts`
 (the phone guard, en + ur). Both match the lane-e2e `05-` prefix, so lane-e2e runs them.
@@ -58,7 +58,7 @@ Found and fixed (`staff-05-qa6-phone.css`): the "Info" family chip 12 px (en + u
 the classic My shift label 13 px and its box 38 px tall, "Starting cash" in English on the Urdu phone, the audit
 header "What" × "Who" and a row title over the avatar. Both languages green.
 
-## 3. Spec text — 05 v1.0.58 (to apply on top of v1.0.57 when A is merged)
+## 3. Spec text — 05 v1.0.58 (as drafted before A merged; the spec file is the source)
 
 ```
 ## Lead rulings 2026-12-02 DESK QA round 6 — screens (lane `lane-05/qa6-screens`) — v1.0.58
