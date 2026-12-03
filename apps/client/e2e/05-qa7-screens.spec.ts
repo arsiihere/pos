@@ -1,10 +1,20 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { deviceFor, escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, signOut, takeawayTab } from './02b-support';
-import { qa7Table } from './t1-fixture';
+import { clearStation } from './ipc';
+import { qa7Table, t1Station } from './t1-fixture';
 import { apiSession, closeAll, managerPhone, PIN_MANAGER, runId, screen, t1Hub, t1Run, t1RunsHere, tr, type ApiSession, type Lang } from './t1-support';
 
 // ⚠️ 05 v1.0.60 / 02b v1.0.41 (docs/reviews/05-desk-qa7.md; the lead rulings are binding): QA round 7's screens-lane
 // findings, each replayed through the UI the way QA played it, on the real hub.
+
+// These replays order the run's items on the shared `bag` station and leave some uncooked: the T1 journeys that follow
+// in the shard time pickups on that same station (CI: "[T1 #7]" read a promise 13 min past its pickup). Each replay
+// leaves the station as it found it: every live line on it cooked (as 05-desk-qa5-leftovers).
+test.afterEach(async ({ request }, info) => {
+  void request; // Playwright needs a destructured fixture first
+  if (!['kiosk', 'tablet-landscape'].includes(info.project.name)) return;
+  for (const lang of ['en', 'ur'] as const) await clearStation(t1Station(t1Run('bag', info, lang).key));
+});
 
 async function payLater(page: Page, lang: Lang, item: string): Promise<{ order_id: string; token: string }> {
   await takeawayTab(page);
@@ -125,7 +135,9 @@ test('[05 v1.0.60 QA7-2 R7-2] the customer display shows only the bill being pai
     await expect(display.locator('[data-cd-thanks]')).not.toContainText('Rs 0');
     await expect(cd).not.toContainText(/Rs 0\b/);
 
-    // a sign-out while a method is picked: idle
+    // a sign-out while a method is picked: idle (the rail search still holds the first token: cleared first)
+    await page.locator('.dk-rail input').first().fill('');
+    await page.locator('.dk-rail input').first().press('Escape');
     await openOnDesk(page, second.token);
     await page.keyboard.press('/');
     await expect(display.locator('.cd-u4-big')).toHaveText(rs(secondCash), { timeout: 5_000 });
@@ -730,8 +742,17 @@ test('[05 v1.0.60 QA7-27 R7-27c] the manager\'s phone names a joined table\'s re
     expect(alert_id).not.toBeNull();
 
     await managerPhone(phone.page, lang);
-    await go(phone.page, '#/approve');
-    await expect(phone.page.locator('body')).toContainText(`${m4} + ${m5}`, { timeout: 15_000 });
+    // other tests' requests may be open on the shared hub: this test's own card, by its alert id (as 05-desk-qa6-screens);
+    // the hash again until it holds (the phone's home route can land just after the sign-in)
+    const own = phone.page.locator(`[data-alert-id="${alert_id}"]`);
+    await expect(async () => {
+      await go(phone.page, '#/approve');
+      await expect(own.first()).toBeAttached({ timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
+    if ((await own.first().getAttribute('data-mini')) !== null) await own.first().click();
+    const card = phone.page.locator(`.ph-card[data-alert-id="${alert_id}"]:not([data-mini])`);
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card).toContainText(`${m4} + ${m5}`);
   } finally {
     if (alert_id !== null) await managerAnswers(request, alert_id, 'reject').catch(() => undefined);
     await cashierApi?.close();
