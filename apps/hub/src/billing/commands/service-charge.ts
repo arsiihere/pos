@@ -7,6 +7,7 @@
 // (approved on the manager's own device; `apply` writes ChargeRemoved), `allowed` removes directly. Either way one
 // trail row `service_charge_removed`: who asked, who approved, the amount. "Applied" = not removed and a rate above 0
 // (owner R-61).
+import { seatingCode } from '../identifier.js';
 import { CHARGE_REMOVE_REASONS, computeBill, DomainError } from '@pos/domain';
 import { ChargeRemoved, ChargeRemovedPayload, draftOf, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -15,7 +16,6 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
@@ -72,8 +72,8 @@ const LABELS = { lock: 'alert.remove_service_charge.lock' } as const;
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 /**

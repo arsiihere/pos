@@ -715,6 +715,31 @@ describe('[05 §6.2] GET /queries/open-bills', () => {
     expect(await list()).toEqual([]);
   });
 
+  it('[05 v1.0.60 QA7-26; R7-26] a new bill on a table after its paid bill is open since its own first order — never the old bill\'s age', async () => {
+    const { seating_id, rounds } = dineInTwoRounds(hub, { prefix: 'NB' });
+    const bill_id = (await ensure({ seating_id })).result!.bill_id as string;
+    const v0 = (await bill(cashier, { seating_id })).data;
+    pay(bill_id, 1, v0.splits[0].balance_minor, 'P_NB1');
+    closeInTest(bill_id, 1, v0.lines.map((l) => ({ order_item_id: l.order_item_id, units: 1, base_minor: l.base_minor })), null);
+    const order_ids = rounds.map((r) => r.order_id);
+    hub.deps.writer.run((tx) =>
+      tx.append([draftOf(OrdersBilled, { stream_type: 'order', stream_id: order_ids[0]!, payload: OrdersBilledPayload.parse({ order_ids, bill_id }), occurred_at: hub.clock.branchNow(), actor_id: STAFF.cashier, device_id: 'D_FIXTURE' })]),
+    );
+    expect(await list()).toEqual([]);
+    // 38 minutes later the table orders again on the same seating ("Start a new bill"): the row is that bill's, 0 min old
+    hub.clock.advance(38 * 60_000);
+    cashier = signIn(hub, STAFF.cashier);
+    const placed_at = hub.clock.branchNow();
+    appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, follow_up: true, lines: [{ order_item_id: 'NB3_N', item_id: FX.naan }] });
+    const projected = (await list()).find((r) => r.seating_id === seating_id)!;
+    expect(projected).toMatchObject({ bill_id: null, opened_at: placed_at, open_minutes: 0 });
+    hub.clock.advance(2 * 60_000);
+    const fresh = (await ensure({ seating_id })).result!.bill_id as string;
+    expect(fresh).not.toBe(bill_id);
+    const row = (await list()).find((r) => r.seating_id === seating_id)!;
+    expect(row).toMatchObject({ bill_id: fresh, opened_at: placed_at, open_minutes: 2 });
+  });
+
   it('[05 §6.2, H6-9] ordered by check_printed_at desc nulls last, then opened_at; flagged past open_bill_flag_minutes', async () => {
     const a = dineInTwoRounds(hub, { prefix: 'OA' });
     hub.clock.advance(60_000);

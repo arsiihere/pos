@@ -89,7 +89,7 @@ export async function signIn(page: Page, name: string, pin: string = PIN_ALI): P
   await Promise.race([gone.waitFor({ state: 'detached' }), taken.waitFor({ state: 'visible' })]);
   if (await taken.isVisible()) await enter();
   await expect(page.locator('.who__t')).toHaveCount(0);
-  await expect(page.locator('.tt').first()).toBeVisible();
+  await expect(page.locator('.tt, .dn-t').first()).toBeVisible();
 }
 
 /** Best effort: the person leaves, so the next run finds the name list (the hub keeps one session per device). */
@@ -118,7 +118,7 @@ export function tile(page: Page, table: string): Locator {
 
 export async function goFloorOf(page: Page, table: string): Promise<void> {
   // the map has drawn (its first tiles) before the floor is chosen, so the choice is not lost to the first load
-  await page.locator('.tt').first().waitFor();
+  await page.locator('.tt, .dn-t').first().waitFor();
   await page.evaluate((id) => {
     window.location.hash = `#/tables?floor=${id}`;
   }, floorOfTable(table));

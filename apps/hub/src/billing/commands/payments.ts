@@ -10,6 +10,7 @@
 // ⚠️ 05 v1.0.47 R-Q3: + 1 (≤ 8) for a non-card `in` with a reference: the duplicate-reference read (REFERENCE_HELD).
 // RemovePayment ≤ 2: the payment with its bill, split, shift, seating and order placers (1), the bill_texts note (1,
 // with a note only).
+import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { computeBill, DomainError, refundRateParts, type ComputeBillResult, type ComputePayment } from '@pos/domain';
 import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemovedPayload, PaymentRemovedPayloadV3, PaymentRemovedV3, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -18,7 +19,6 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
@@ -358,6 +358,8 @@ interface PaymentOfRow {
   s_primary_table_id: string | null;
   s_bill_requested_at: number | null;
   s_opened_at: number | null;
+  /** ⚠️ 05 v1.0.60 QA7-27: the seating's tables (SEATING_TABLES_JSON), for the card's "T4 + T5" */
+  s_table_ids: string | null;
   placed_by_json: string;
   /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON of the payment's bill */
   hold_json: string | null;
@@ -372,6 +374,7 @@ SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direct
        s.state AS split_state, sh.state AS shift_state,
        st.seating_id AS s_id, st.state AS s_state, st.holder_staff_id AS s_holder, st.primary_table_id AS s_primary_table_id,
        st.bill_requested_at AS s_bill_requested_at, st.opened_at AS s_opened_at,
+       ${SEATING_TABLES_JSON('st.seating_id')} AS s_table_ids,
        (SELECT json_group_array(o.placed_by) FROM orders o
          WHERE o.cancelled_at IS NULL AND (
            o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id)
@@ -441,9 +444,8 @@ function removedDraft(
 /** §3.12 lock-safe label: the seating's primary table by its config name (as the other bill kinds); a key bill has none. */
 function tableCodeOf(row: PaymentOfRow): string | null {
   if (row.s_primary_table_id === null || row.scope !== 'seating') return null;
-  const table = row.s_primary_table_id;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((x) => x.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(seatingTableIds(row.s_table_ids, row.s_primary_table_id));
 }
 
 export const RemovePayment = defineCommand({

@@ -52,6 +52,9 @@ export interface Shell {
   closeRouteSheet?: (fallback: string) => void;
   /** 02b-TK TK-SH01: the top bar's context slot the screen on the route fills (and clears); absent outside StaffApp */
   contextSlot?: ContextSlotStore;
+  /** ⚠️ 02a-DINE DN-G1 client half (lane U1a): the device profile's screens (05a §3.6, before the mask); exactly
+   *  ['dine_in'] = the one-screen Dine in shell (no tab bar, Seat a table, dine-in rows only) */
+  screens?: readonly string[];
   /** 02b-TK A2 item 4: the takeaway screen's rush state for the Live / Rush pill; absent outside StaffApp */
   rush?: RushSlotStore;
   /** ⚠️ 03b v1.0.17 §8: a row of the screen's own controls in the top bar (the Pass's type tabs); absent outside StaffApp */
