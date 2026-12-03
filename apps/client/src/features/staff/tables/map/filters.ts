@@ -169,7 +169,9 @@ export interface NeedsItem {
   who?: string | null;
 }
 
-const ORDER: NeedsKind[] = ['bill', 'late', 'call', 'clean', 'ordering'];
+// ⚠️ 02a-DINE DN-4 (lane U1a): one list by urgency — late, then Bill asked, the calls, someone ordering, To clean;
+// inside a kind the oldest first. Food ready, naan waiting and payments wait for the U1b tile fields (DN-G3).
+const ORDER: NeedsKind[] = ['late', 'bill', 'call', 'ordering', 'clean'];
 
 export const tileName = (t: MapTile): string => names(t).join(' + ');
 
@@ -203,7 +205,7 @@ export function needsYou(o: {
     const mine = isMine(t, o.staffId);
     if (o.role === 'taker') {
       if (t.state === 'BILL_REQUESTED' && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
-      if (mine && o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null });
+      if (mine && o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, mine: true });
       if (t.state === 'NEEDS_CLEANING' && mine) add(t, 'clean');
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
     } else if (o.role === 'cashier') {
@@ -219,7 +221,16 @@ export function needsYou(o: {
       if (t !== undefined) items.push({ key: `call:${c.alert_id}`, kind: 'call', table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: minutesSince(c.raised_at, o.nowMs), who: c.requester });
     }
   }
-  return items.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+  // ⚠️ 02a-DINE DN-4, DN-G15: one row per seating (a merged party's tables are one row), oldest first in a kind
+  const seen = new Set<string>();
+  const once = items.filter((item) => {
+    const tile = o.tiles.find((x) => x.table_id === item.table_id);
+    const key = item.kind === 'call' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return once.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (b.minutes ?? -1) - (a.minutes ?? -1));
 }
 
 // ---------------------------------------------------------------------------------------------- floor selection
@@ -233,6 +244,127 @@ export function floorOf(route: string): string | null {
   const [path = '', search = ''] = route.split('?');
   if (path !== '/tables') return null;
   return new URLSearchParams(search).get('floor');
+}
+
+/**
+ * ⚠️ 02a-DINE DN-1 (lane U1a): the floor filter stays in the route while a table sheet is open — the floor's tile tap
+ * carries `&floor=<floor_id>` on `#/tables/<id>`, and closing the sheet returns to `#/tables?floor=<floor_id>`.
+ * `undefined` = the route says nothing about the floor (a sheet opened by a deep link, or another route).
+ */
+export function routeFloor(route: string): string | null | undefined {
+  const [path = '', search = ''] = route.split('?');
+  if (path === '/tables') return new URLSearchParams(search).get('floor');
+  if (path.startsWith('/tables/')) return new URLSearchParams(search).get('floor') ?? undefined;
+  return undefined;
+}
+
+/** `href` with `floor=<floor_id>` added (null = all floors: nothing added). */
+export function withFloor(href: string, floor_id: string | null): string {
+  if (floor_id === null) return href;
+  return `${href}${href.includes('?') ? '&' : '?'}floor=${encodeURIComponent(floor_id)}`;
+}
+
+// ------------------------------------------------------------------------------------------- 02a-DINE floor
+
+/** ⚠️ 02a-DINE (lane U1a): the legend's state filter (null = every state). */
+export type StateFilter = TableState | null;
+
+/** A floor heading's section: the floor name, the zone name when there is one (never "No zone", DN-1 / G17). */
+export interface FloorSection {
+  key: string;
+  kind: 'floor' | 'archived';
+  floor_id: string | null;
+  floor: string | null;
+  zone: string | null;
+  tiles: MapTile[];
+}
+
+/**
+ * ⚠️ 02a-DINE DN-G15 (D1-32): one tile per seating. The map lists every table of a merged seating; the floor keeps the
+ * primary table's tile (or the first one listed when the primary is missing) and drops the others.
+ */
+export function oneTilePerSeating(map: TableMapBody | null): Set<string> {
+  const keep = new Set<string>();
+  if (map === null) return keep;
+  const first = new Map<string, MapTile>();
+  const primary = new Map<string, MapTile>();
+  for (const floor of map.floors)
+    for (const zone of floor.zones)
+      for (const tile of zone.tables) {
+        if (tile.seating_id === null) {
+          keep.add(tile.table_id);
+          continue;
+        }
+        if (!first.has(tile.seating_id)) first.set(tile.seating_id, tile);
+        if (tile.primary_table_id === tile.table_id) primary.set(tile.seating_id, tile);
+      }
+  for (const [seating, tile] of first) keep.add((primary.get(seating) ?? tile).table_id);
+  return keep;
+}
+
+/** Mine on the dine-in floor = my tables (held or assigned) and every free table (anyone may seat one). */
+export const mineOrFree = (tile: MapTile, staffId: string | null): boolean => (tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
+
+/**
+ * ⚠️ 02a-DINE DN-1, DN-G15, DN-G17 (lane U1a): the floor's sections — per configured floor, its named zones in setup
+ * order (heading "Ground · Cabins"), then its tables without a zone (heading = the floor name alone), then the archived
+ * group last. One tile per seating; Mine keeps my tables and the free ones; the legend's state filter keeps one state.
+ */
+export function floorSections(map: TableMapBody | null, o: { floor_id: string | null; filter: MapFilter; staffId: string | null; state: StateFilter }): FloorSection[] {
+  if (map === null) return [];
+  const one = oneTilePerSeating(map);
+  const keep = (tiles: readonly MapTile[]) =>
+    tiles.filter((t) => one.has(t.table_id) && (o.filter !== 'mine' || mineOrFree(t, o.staffId)) && (o.state === null || t.state === o.state));
+  const out: FloorSection[] = [];
+  const archived: MapTile[] = [];
+  for (const floor of map.floors) {
+    if (floor.archived) {
+      for (const zone of floor.zones) archived.push(...zone.tables);
+      continue;
+    }
+    if (o.floor_id !== null && floor.floor_id !== o.floor_id) continue;
+    for (const zone of floor.zones.filter((z) => z.zone_id !== null)) {
+      const tiles = keep(zone.tables);
+      if (tiles.length > 0) out.push({ key: `${floor.floor_id}:${zone.zone_id ?? ''}`, kind: 'floor', floor_id: floor.floor_id, floor: floor.name, zone: zone.name === floor.name ? null : zone.name, tiles });
+    }
+    const loose = keep(floor.zones.filter((z) => z.zone_id === null).flatMap((z) => z.tables));
+    if (loose.length > 0) out.push({ key: `${floor.floor_id}:none`, kind: 'floor', floor_id: floor.floor_id, floor: floor.name, zone: null, tiles: loose });
+  }
+  const tail = keep(archived);
+  if (tail.length > 0) out.push({ key: 'archived', kind: 'archived', floor_id: null, floor: null, zone: null, tiles: tail });
+  return out;
+}
+
+/** The free tables a party can be seated at, by floor (archived tables never): Seat a table's picker. */
+export function freeByFloor(map: TableMapBody | null): Array<{ floor_id: string; name: string | null; tiles: MapTile[] }> {
+  if (map === null) return [];
+  return map.floors
+    .filter((f) => !f.archived)
+    .map((f) => ({ floor_id: f.floor_id, name: f.name, tiles: f.zones.flatMap((z) => z.tables).filter((t) => t.state === 'FREE' && !t.archived) }))
+    .filter((f) => f.tiles.length > 0);
+}
+
+/**
+ * ⚠️ 02a-DINE DN-G15 (D1-33): one label order everywhere — the primary table's name first, then the others as listed.
+ * Applied once to the map the store holds, so the floor, Needs you and the sheet all read "T7 + T1" the same way.
+ */
+export function primaryFirst(map: TableMapBody): TableMapBody {
+  const nameOf = new Map<string, string>();
+  for (const floor of map.floors) for (const zone of floor.zones) for (const tile of zone.tables) nameOf.set(tile.table_id, tile.name);
+  let changed = false;
+  const floors = map.floors.map((floor) => ({
+    ...floor,
+    zones: floor.zones.map((zone) => ({
+      ...zone,
+      tables: zone.tables.map((tile) => {
+        const lead = tile.primary_table_id === null ? undefined : nameOf.get(tile.primary_table_id);
+        if (lead === undefined || tile.joined_table_names.length < 2 || tile.joined_table_names[0] === lead || !tile.joined_table_names.includes(lead)) return tile;
+        changed = true;
+        return { ...tile, joined_table_names: [lead, ...tile.joined_table_names.filter((n) => n !== lead)] };
+      }),
+    })),
+  }));
+  return changed ? { ...map, floors } : map;
 }
 
 export function floorHref(floor_id: string | null): string {

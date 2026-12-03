@@ -507,18 +507,20 @@ describe('[02a §8 Top bar] map wiring', () => {
     await signIn();
     sockets[0]!.frame({ type: 'catch_up', as_of_seq: 1, state: { tables: MAP } });
     await flush(6);
-    const seg = m.container.querySelector('header.top .seg')!;
-    expect([...seg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Ground floor2', 'Rooftop1']);
+    // ⚠️ 02a-DINE DN-G17 (lane U1a): the floor control is the Dine in floor's own bar (All floors + the floors), not the top bar's
+    expect(m.container.querySelector('header.top .seg')).toBeNull();
+    const seg = m.container.querySelector('main.dn-floor .dn-floors')!;
+    expect([...seg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['All floors 3', 'Ground floor 2', 'Rooftop 1']);
     m.click(m.button('Rooftop', seg));
     await flush();
     expect(window.location.hash).toBe('#/tables?floor=FL2');
-    expect(m.container.querySelector('header.top .seg button[aria-pressed="true"]')?.textContent).toContain('Rooftop');
+    expect(m.container.querySelector('.dn-floors button[aria-pressed="true"]')?.textContent).toContain('Rooftop');
     // not on the inbox
     act(() => {
       window.location.hash = '#/inbox';
     });
     await flush();
-    expect(m.container.querySelector('header.top .seg')).toBeNull();
+    expect(m.container.querySelector('.dn-floors')).toBeNull();
   });
 
   it('[02a §8 Table map] the alert store rows reach the map (a call_waiter row shows in Needs you)', async () => {
@@ -530,7 +532,7 @@ describe('[02a §8 Top bar] map wiring', () => {
       alert: { alert_id: 'C1', kind: 'call_waiter', family: 'info', step: 0, escalation: false, set: 'recipient', for_staff_id: null, lock: { kind_label_key: 'alert.call_waiter.lock', table_code: 'T2', requester_name: 'Ali' }, raised_at: NOW - 120_000 },
     });
     await flush(6);
-    expect(m.container.querySelector('.side2')?.textContent).toContain('T2');
+    expect(m.container.querySelector('.dn-side')?.textContent).toContain('T2');
   });
 });
 

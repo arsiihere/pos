@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import type { MapTile, TableMapBody } from '../contracts';
-import { floorHref, floorOf, isMine, lateTables, minutesOpen, needsYou, sectionsOf, stateCounts, zoneAssignee, type MapAlertRow } from './filters';
+import {
+  floorHref,
+  floorOf,
+  floorSections,
+  freeByFloor,
+  isMine,
+  lateTables,
+  minutesOpen,
+  needsYou,
+  oneTilePerSeating,
+  primaryFirst,
+  routeFloor,
+  sectionsOf,
+  stateCounts,
+  withFloor,
+  zoneAssignee,
+  type MapAlertRow,
+} from './filters';
 
 // 02a v1.1.6 §8 Table map, Q-17, Q-25: the map's pure rules.
 
@@ -152,10 +169,11 @@ describe('[02a §8 Table map] Needs you', () => {
       tile('F20', { state: 'BILL_REQUESTED', holder: SARA, bill_requested_at: NOW - 60_000 }),
     ];
     const items = base({ tiles, late: new Map([['F4', 6]]) });
-    expect(items.map((i) => `${i.table_id}:${i.kind}`)).toEqual(['F6:bill', 'F4:late', 'F8:clean', 'F7:ordering']);
-    expect(items[0]).toMatchObject({ minutes: 4, mine: true });
-    expect(items[1]).toMatchObject({ minutes: 6 });
-    expect(items[3]).toMatchObject({ who: 'Bilal' });
+    // ⚠️ 02a-DINE DN-4 (lane U1a): sorted by urgency — late, Bill asked, someone ordering, To clean
+    expect(items.map((i) => `${i.table_id}:${i.kind}`)).toEqual(['F4:late', 'F6:bill', 'F7:ordering', 'F8:clean']);
+    expect(items[1]).toMatchObject({ minutes: 4, mine: true });
+    expect(items[0]).toMatchObject({ minutes: 6 });
+    expect(items[2]).toMatchObject({ who: 'Bilal' });
   });
 
   it('[02a §8 Table map] waiter (no take-order): no New order; Needs you = calls and cleaning', () => {
@@ -190,5 +208,96 @@ describe('[02a §8 Table map] Needs you', () => {
     const paid = [tile('T4', { ...joined, state: 'NEEDS_CLEANING', holder: ALI, seating_id: null }), tile('T5', { ...joined, state: 'NEEDS_CLEANING', holder: ALI, seating_id: null })];
     expect(base({ tiles: paid }).map((i) => `${i.name}:${i.kind}`)).toEqual(['T4 + T5:clean']);
     expect(base({ role: 'cashier', tiles: paid }).map((i) => `${i.name}:${i.kind}`)).toEqual(['T4 + T5:clean']);
+  });
+});
+
+// ⚠️ 02a-DINE (lane U1a): the Dine in floor's rules — DN-1 / G17 headings, DN-G15 one tile per seating, Mine with the
+// free tables, the legend's state filter, the floor kept in the sheet's route, the picker's free tables.
+describe('[02a-DINE U1a] floor rules', () => {
+  const ME = 'ST-ALI';
+  const DINE: TableMapBody = {
+    as_of_seq: 1,
+    floors: [
+      {
+        floor_id: 'G',
+        name: 'Ground',
+        archived: false,
+        zones: [
+          { zone_id: null, name: null, tables: [tile('G1', { state: 'ORDERED', seating_id: 'S1', holder: ALI, primary_table_id: 'G1', joined_table_names: ['G1'] }), tile('G2'), tile('G3', { seats: null })] },
+        ],
+      },
+      {
+        floor_id: 'F',
+        name: 'Family Hall',
+        archived: false,
+        zones: [
+          {
+            zone_id: 'ZC',
+            name: 'Cabins',
+            tables: [
+              // a merged party listed on both tables, the joined table first (D1-33)
+              tile('F2', { state: 'FOOD_ON_TABLE', seating_id: 'S9', holder: BILAL, primary_table_id: 'F1', joined_table_names: ['F2', 'F1'] }),
+              tile('F1', { state: 'FOOD_ON_TABLE', seating_id: 'S9', holder: BILAL, primary_table_id: 'F1', joined_table_names: ['F2', 'F1'] }),
+              tile('F3', { state: 'BILL_REQUESTED', seating_id: 'S3', holder: SARA }),
+            ],
+          },
+          { zone_id: null, name: null, tables: [tile('F5', { seats: 6 })] },
+        ],
+      },
+      { floor_id: '', name: null, archived: true, zones: [{ zone_id: null, name: null, tables: [tile('OLD', { archived: true })] }] },
+    ],
+  };
+
+  it('[02a-DINE DN-1 G17] headings are the floor name, then the zone when there is one — never "No zone"; archived last', () => {
+    const s = floorSections(DINE, { floor_id: null, filter: 'all', staffId: ME, state: null });
+    expect(s.map((x) => `${x.floor ?? ''}|${x.zone ?? ''}|${x.kind}`)).toEqual(['Ground||floor', 'Family Hall|Cabins|floor', 'Family Hall||floor', '||archived']);
+    expect(floorSections(DINE, { floor_id: 'F', filter: 'all', staffId: ME, state: null }).map((x) => x.key)).toEqual(['F:ZC', 'F:none', 'archived']);
+  });
+
+  it('[02a-DINE DN-G15 D1-32] a merged seating is ONE tile — its primary table\'s', () => {
+    expect([...oneTilePerSeating(DINE)].sort()).toEqual(['F1', 'F3', 'F5', 'G1', 'G2', 'G3', 'OLD']);
+    const cabins = floorSections(DINE, { floor_id: 'F', filter: 'all', staffId: ME, state: null })[0];
+    expect(cabins?.tiles.map((x) => x.table_id)).toEqual(['F1', 'F3']);
+  });
+
+  it('[02a-DINE DN-G15 D1-33] one label order everywhere: the primary table first', () => {
+    const tidy = primaryFirst(DINE);
+    const f2 = tidy.floors[1]?.zones[0]?.tables[0];
+    expect(f2?.joined_table_names).toEqual(['F1', 'F2']);
+    // nothing to change → the same object (no re-render for the readers)
+    expect(primaryFirst(tidy)).toBe(tidy);
+  });
+
+  it('[02a-DINE] Mine keeps my tables and every free table; the legend keeps one state', () => {
+    const mine = floorSections(DINE, { floor_id: null, filter: 'mine', staffId: ME, state: null }).flatMap((x) => x.tiles.map((t) => t.table_id));
+    expect(mine).toEqual(['G1', 'G2', 'G3', 'F5']);
+    const bills = floorSections(DINE, { floor_id: null, filter: 'all', staffId: ME, state: 'BILL_REQUESTED' }).flatMap((x) => x.tiles.map((t) => t.table_id));
+    expect(bills).toEqual(['F3']);
+  });
+
+  it('[02a-DINE DN-1] the floor stays in the sheet\'s route; a sheet without it says nothing', () => {
+    expect(withFloor('/tables/F1?seating_id=S9', 'F')).toBe('/tables/F1?seating_id=S9&floor=F');
+    expect(withFloor('/tables/G2', 'G')).toBe('/tables/G2?floor=G');
+    expect(withFloor('/tables/G2', null)).toBe('/tables/G2');
+    expect(routeFloor('/tables/F1?seating_id=S9&floor=F')).toBe('F');
+    expect(routeFloor('/tables/F1?seating_id=S9')).toBeUndefined();
+    expect(routeFloor('/tables?floor=G')).toBe('G');
+    expect(routeFloor('/tables')).toBeNull();
+    expect(routeFloor('/orders')).toBeUndefined();
+  });
+
+  it('[02a-DINE DN-G1] Seat a table lists the free tables by floor (archived never)', () => {
+    expect(freeByFloor(DINE).map((f) => `${f.name ?? ''}:${f.tiles.map((t) => t.table_id).join(',')}`)).toEqual(['Ground:G2,G3', 'Family Hall:F5']);
+  });
+
+  it('[02a-DINE DN-4] Needs you: one row per seating (a merged party once), the oldest bill first', () => {
+    const NOW = 10_000_000;
+    const tiles = [
+      tile('F1', { state: 'BILL_REQUESTED', seating_id: 'S9', holder: ALI, bill_requested_at: NOW - 2 * 60_000, joined_table_names: ['F1', 'F2'] }),
+      tile('F2', { state: 'BILL_REQUESTED', seating_id: 'S9', holder: ALI, bill_requested_at: NOW - 2 * 60_000, joined_table_names: ['F1', 'F2'] }),
+      tile('G4', { state: 'BILL_REQUESTED', seating_id: 'S4', holder: ALI, bill_requested_at: NOW - 9 * 60_000 }),
+    ];
+    const items = needsYou({ tiles, staffId: ME, role: 'taker', nowMs: NOW, late: new Map(), calls: [] });
+    expect(items.map((i) => `${i.name}:${i.minutes}`)).toEqual(['G4:9', 'F1 + F2:2']);
   });
 });

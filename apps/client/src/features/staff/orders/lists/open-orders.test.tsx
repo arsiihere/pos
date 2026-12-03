@@ -51,6 +51,7 @@ interface Opts {
   roster?: Array<{ staff_id: string; display_name: string }>;
   device?: 'cashier_kiosk' | 'tablet';
   takeOrder?: boolean;
+  screens?: string[];
 }
 
 function setup(o: Opts = {}) {
@@ -77,6 +78,7 @@ function setup(o: Opts = {}) {
     online: o.online ?? true,
     phone: o.phone ?? false,
     portrait: false,
+    ...(o.screens === undefined ? {} : { screens: o.screens }),
   } as unknown as Shell;
   return { shell, live, openOrders, roster, tableMap };
 }
@@ -127,6 +129,20 @@ describe('[02b §8 Open orders] open orders list', () => {
     // a tap opens the token view
     v.click(rowsOf(v)[0]);
     expect(window.location.hash).toBe('#/orders/P1');
+  });
+
+  it('[02a-DINE DN-G1] a Dine-in-only device lists dine-in rows only, with no Takeaway / Parking tab', async () => {
+    const DINE = row({ order_id: 'D1', order_type: 'dine_in', table_key: 'dine_in:S1', token: null, promise_ms: at(20, 20), table_id: 'T9' });
+    const v = await show(setup({ rows: [...ROWS, DINE], screens: ['dine_in'] }));
+    expect(rowsOf(v).map((r) => r.dataset['order'])).toEqual(['D1']);
+    expect(v.text()).toContain('All 1');
+    expect(v.text()).not.toContain('Takeaway');
+    expect(v.text()).not.toContain('Parking');
+    // a many-screen profile keeps today's list (no dine-in row)
+    v.unmount();
+    view = null;
+    const w = await show(setup({ rows: [...ROWS, DINE], screens: ['dine_in', 'takeaway'] }));
+    expect(rowsOf(w).map((r) => r.dataset['order'])).toEqual(['P1', 'T57', 'T58', 'T41']);
   });
 
   it('[02b §8 Open orders] "from <date>" on a carried order', async () => {
