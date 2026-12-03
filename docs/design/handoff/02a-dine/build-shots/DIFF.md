@@ -47,6 +47,9 @@ They come from `apps/client/playwright.dine-shots.config.ts` (a demo hub per sce
 - The kiosk shows its brand block (ruling 4), not "Dine in · 20 tables · 13 seated"; the kiosk's brand block is cut
   at the top ("Main" / "Main · Cashier kiosk" / "Customer screen" in 80 px). That block belongs to the shell / desk
   lanes and is not changed here (open).
+- "Check bill printed" on G4 / F4 (Floor, FloorOffline, FloorKiosk, Urdu) comes from today's base, where Ask for bill
+  still records a print. Once lane qa7-money (05 R7-4) lands, Ask for bill records none, so these tiles show the mark
+  only after a real Check bill tap; the frames show none. The tile only reads the printed time (no change here).
 - The build's numbers differ where the demo data differs (e.g. "your 7 tables" vs the frame's 9).
 
 ## Data the hub does not send today → U1b
