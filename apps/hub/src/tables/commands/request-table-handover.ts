@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { checkReceiver, HANDOVER_KIND, handoverDedupeKey, scopeCoversFloor, seatingTotalMinor, type HandoverValues } from '../handover.js';
 import { TABLE_HANDOVER, type HandoverDetails } from '../kinds.js';
@@ -71,7 +72,10 @@ function handle(ctx: CommandCtx, payload: RequestTableHandoverPayload): { alert_
   checkReceiver(ctx.tx.db, ctx.directory, { table_id, holder_staff_id: row.holder_staff_id, sender_staff_id: caller, to_staff_id });
 
   // 4. raise; deduped → 409 with the pending request's receiver
-  const values: HandoverValues = { table_id, seating_id, from_staff_id: row.holder_staff_id };
+  // ⚠️ 02a v1.1.13 TQ1-4 (D1-11): + table_label, the seating's tables primary first (memory)
+  const tableIds = JSON.parse(row.table_ids) as string[];
+  const ordered = [row.primary_table_id, ...tableIds.filter((t) => t !== row.primary_table_id)];
+  const values: HandoverValues = { table_id, seating_id, from_staff_id: row.holder_staff_id, table_label: ordered.map((t) => tableLabel(tableCode([t]))).join(' + ') };
   const display: AlertDisplay = {
     kind_label_key: TABLE_HANDOVER.labels.lock,
     table_code: tableCode(JSON.parse(row.table_ids) as string[]),

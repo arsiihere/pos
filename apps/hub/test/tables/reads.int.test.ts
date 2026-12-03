@@ -14,7 +14,7 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { currentTableOf, holdersOfOrders, seatingOf, seatingTableOf, tableOwners, zoneOf } from '../../src/tables/reads';
 import { registerTables } from '../../src/tables/index';
 import { statementCounter } from '../helpers/statement-counter';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
 registerEngineBootSteps(() => performance.now());
 registerRestaurantBootSteps();
@@ -186,6 +186,7 @@ describe('02a slip reader registration (SG-6, §11 step 1)', () => {
         tx.append([anEngineConfigApplied({ payload: cfg as unknown as Record<string, unknown> }), aBusinessDayOpened()].map((e) => draftOf(e, hub.clock.branchNow()))),
       );
       hub.deps.db.prepare('UPDATE alert_flags SET dirty = 0').run();
+      pairDevice(hub, { type: 'kds', stationId: 'S1' }); // ⚠️ 03a v1.2.16 EQ1-7: S1 has a screen, not counter-only
       const config = {
         ...aBranchConfig(),
         floors: [{ floor_id: 'F1', name: 'Main', sort_order: 0, zones: [], tables: [{ table_id: 'T1', name: 'Window 1', seats: 4, sort_order: 0, zone_id: null }, { table_id: 'T2', name: 'Window 2', seats: 4, sort_order: 1, zone_id: null }] }],
