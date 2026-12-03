@@ -501,3 +501,47 @@ test('[02b v1.0.41 QA7-15 QA7-20 R7-15 R7-20] Tablet 1: the table panel keeps it
     await closeAll(info, 'en', tab);
   }
 });
+
+test('[02b v1.0.41 QA7-23 R7-23] Tablet 2 → Dine in: a joined T4 + T5 with the bill asked is one "Needs you" line, counted once — and once more after it is paid', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info, 200_000);
+  const run = t1Run('bag', info, 'en');
+  const [t4, t5] = [qa7Table(info.project.name, 'j4'), qa7Table(info.project.name, 'j5')];
+  const tab = await tablet(browser, info);
+  const api = await apiSession(request, 'S_OWNER');
+  let seating: string | null = null;
+  try {
+    const opened = await api.command('OpenTable', { table_id: t4, party_size: 4 });
+    expect(opened.status, JSON.stringify(opened.body.error)).toBe(200);
+    const seating_id = opened.body.data!.result['seating_id'] as string;
+    seating = seating_id;
+    const merged = await api.command('MergeTables', { into_table_id: t4, into_seating_id: seating_id, table_id: t5, table_seating_id: null });
+    expect(merged.status, JSON.stringify(merged.body.error)).toBe(200);
+    const order = runId('QA7-J');
+    const placed = await api.command('SubmitOrder', { order_id: order, order_type: 'dine_in', table_id: t4, seating_id, lines: [{ order_item_id: `${order}-M`, item_id: run.items.main.item_id, quantity: 1 }] });
+    expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
+    const asked = await api.command('RequestBill', { table_id: t4, seating_id });
+    expect(asked.status, JSON.stringify(asked.body.error)).toBe(200);
+
+    await go(tab.page, '#/tables');
+    const needs = tab.page.locator('.card.needs');
+    const ours = needs.locator('.ny').filter({ hasText: `${t4}+${t5}` });
+    await expect(ours).toHaveCount(1, { timeout: 15_000 });
+    await tab.page.waitForTimeout(1_500);
+    await expect(ours).toHaveCount(1);
+    const others = await needs.locator('.ny').count();
+    await expect(needs.locator('.needs__h .cnt')).toHaveText(String(others));
+
+    // paid: T4 + T5 waits for cleaning — still one line
+    await deskPays(api, seating_id);
+    seating = null;
+    await expect(ours).toHaveCount(1, { timeout: 15_000 });
+    await expect(ours).toContainText(/clean/i);
+    await tab.page.waitForTimeout(1_500);
+    await expect(ours).toHaveCount(1);
+    await expect(needs.locator('.needs__h .cnt')).toHaveText(String(await needs.locator('.ny').count()));
+  } finally {
+    if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
+    await api.close();
+    await closeAll(info, 'en', tab);
+  }
+});
