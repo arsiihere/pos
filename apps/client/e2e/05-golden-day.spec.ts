@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { bootGoldenHub, itemId, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
+import { bootGoldenHub, itemId, KITCHEN_PRINTER, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
 
 // ⚠️ 05 v1.0.57 THE GOLDEN DAY (docs/reviews/05-desk-qa6.md, lead triage process (1), binding): QA6's day replayed on
 // the RUSH seed (golden-fixture.ts: QA's menu, prices, billing, people and devices) on a hub of its own. Two cashiers
@@ -13,6 +13,8 @@ import { bootGoldenHub, itemId, PEOPLE, priceOf, tableId, type GoldenDevice, typ
 
 test.describe.configure({ mode: 'serial' });
 test.use({ actionTimeout: 15_000 });
+/** ⚠️ 05 v1.0.61 QA8 process (1): a step fails first, marked with its R8 ids; QA8_DIAG=1 runs it plain to read why */
+const qa8Fails = (why: string) => test.fail(!(process.env['QA8_DIAG'] ?? '').split(',').some((id) => id !== '' && why.startsWith(id)), why);
 
 const RS = 100;
 const rs = (minor: number) => `Rs ${Math.round(minor / RS).toLocaleString('en-PK')}`;
@@ -792,7 +794,10 @@ let sanaShift = '';
 let sanaExpected = 0;
 let lateWallet: { payment_id: string; minor: number } | null = null;
 
+const R8_3_NOTE = 'Recounted twice, still over';
+
 test('[05 v1.0.59 golden day 7 · R7-3, R6-9, R7-1, R7-22, R6-10] Sana closes on Counter 1 with Rs 62 extra → the close asks a reason FIRST (no reason, no close); Imran\'s phone card says Extra · Rs 62 · the reason; Token 15 marked Not received on Imran\'s phone AFTER her close → "After close on Sana\'s shift", no request, her closed figures never change', async ({ request, browser }) => {
+  qa8Fails('R8-3: "Don\'t know" alone unlocks the close; the note is lost'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   // two Easypaisa bills Sana takes (both To verify)
   const w1 = await key(request, 'Token 14', [['Chicken Boti', 1], ['Naan', 2]], 500, { name: 'Wallet customer' });
   const a1 = await take(request, sana, w1, 'easypaisa');
@@ -829,7 +834,11 @@ test('[05 v1.0.59 golden day 7 · R7-3, R6-9, R7-1, R7-22, R6-10] Sana closes on
     const reasons = dlg.locator('[data-diff-reason]');
     await expect.soft(reasons.first(), 'the close asks the reason first').toBeVisible({ timeout: 3_000 });
     await expect.soft(yes, 'no reason → no close').toHaveAttribute('aria-disabled', 'true');
-    if ((await reasons.count()) > 0) await reasons.filter({ hasText: 'Wrong change given' }).click();
+    // ⚠️ 05 v1.0.61 R8-3: "Don't know" is a reason only WITH a typed note — the note is stored and shown
+    if ((await reasons.count()) > 0) await reasons.filter({ hasText: /Don.t know/ }).click();
+    await expect.soft(yes, 'R8-3: "Don\'t know" alone never unlocks the close').toHaveAttribute('aria-disabled', 'true');
+    await dlg.locator('input.dk-u3-note').fill(R8_3_NOTE);
+    await expect(yes).not.toHaveAttribute('aria-disabled', 'true');
     const sent = c1.page.waitForResponse((r) => r.url().endsWith('/commands/count-shift'));
     await yes.click();
     const res = await sent;
@@ -852,7 +861,8 @@ test('[05 v1.0.59 golden day 7 · R7-3, R6-9, R7-1, R7-22, R6-10] Sana closes on
       expect.soft(v, 'the difference card: Extra (never "− Rs 62")').toMatch(/Extra/);
       expect.soft(v, 'the difference card: never a minus on an extra').not.toMatch(/−\s*Rs 62/);
       expect.soft(v, 'the difference card: the amount').toContain(rs(62 * RS));
-      expect.soft(v, 'the difference card: the reason').toContain('Wrong change given');
+      expect.soft(v, 'R8-3: the difference card: the reason').toMatch(/Don.t know/);
+      expect.soft(v, 'R8-3: the difference card: the typed note').toContain(R8_3_NOTE);
       expect.soft(v, 'the difference card: Sana').toContain('Sana');
       await phoneAnswer(phone.page, variance, true);
       await expect(phone.page.locator(`[data-alert-id="${variance}"]`)).toHaveCount(0, { timeout: 10_000 });
@@ -936,7 +946,389 @@ test('[05 v1.0.59 golden day 9 · R7-4, R6-15, R6-34] "Ask for bill" never print
   expect.soft(flags.filter((f) => f.flag === 'after_print' && f.bill_id === t14), `T14 had no check bill: no "after bill printed" (${JSON.stringify(flags)})`).toEqual([]);
 });
 
+// ------------------------------------------------------------------------------------------------ QA8 (05 v1.0.61)
+// ⚠️ 05 v1.0.61 DESK QA round 8 (docs/reviews/05-desk-qa8.md, lead rulings + process binding): QA8's paths replayed on
+// the same day, through the screens, BEFORE the day close (golden day 10). Ali on Counter 2 (Sana closed in 7).
+
+/** the text of a locator, isolates and runs of spaces flattened */
+const flat = (s: string | null) => (s ?? '').replace(/[⁦-⁩]/g, '').replace(/\s+/g, ' ').trim();
+/** the Paid list on the desk: `id`'s row opened (its done screen) */
+async function openPaid(page: Page, id: string): Promise<void> {
+  await toDesk(page);
+  await page.getByRole('button', { name: /^Paid · my shift/ }).click();
+  const row = page.locator('[data-paid-row]').filter({ has: page.locator('.dk-id', { hasText: new RegExp(`^(#|Token )?${escapeRe(id)}$`) }) }).first();
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await row.click();
+  await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 10_000 });
+}
+
+let tok7: LedgerBill & { token: number | null };
+const qa8 = { reopen7: '', creditNotes: [] as string[] };
+
+test('[05 v1.0.61 golden day 12 · R8-2 BLOCKER, R8-1 BLOCKER, R8-16, R8-17, R8-5] a CARD · HBL bill: 1 Naan returned twice → each credit note Rs 44 (its rounding line), the cash given back Rs 44, Ali\'s drawer whole rupees; reopen asked on Counter 2 (the waiting state stays on THIS bill), Imran approves on his phone → reopened (never a 500), closed again', async ({ request, browser }) => {
+  qa8Fails('R8-2 card credit 44.10, R8-1 reopen 500, R8-5 waiting leaks, R8-16 card not named, R8-17 amounts unlabelled'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
+  // Token 7 (QA: Card · HBL): Chicken Tikka, Daal Mash, 2 Naan → Rs 1,301 by card (1,180 + 59 service + 62 tax)
+  tok7 = await key(request, 'Token 7 card', [['Chicken Tikka', 1], ['Daal Mash', 1], ['Naan', 2]], 500, { name: 'Card customer' });
+  const total = priced(itemsOf(tok7.lines), 500, 'digital').total;
+  expect(total).toBe(1_301 * RS);
+  const paid = await take(request, ali, tok7, 'card');
+  const sale = await closeSplit(request, ali, tok7);
+  ledger.invoices.push({ bill: 'Token 7 card', by: 'ali', minor: paid, at: now(), mode: 'card' });
+  // 1 Naan at the card rate: 40 + 2 service + 2.10 tax = 44.10 → Rs 44 (R8-2: whole rupees, every method)
+  const naanCredit = Math.round((priceOf('Naan') * 1.05 * 1.05) / RS) * RS;
+  expect(naanCredit).toBe(44 * RS);
+  const mark = g.mark();
+  const c2 = await deviceScreen(browser, g.counter2);
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await signInScreen(phone.page, imran);
+    // the first return through the desk: Paid → Token 7 → Return an item → + Naan → Cold → Ask a manager
+    await openPaid(page, tokenId(tok7));
+    await page.getByRole('button', { name: /Return an item/ }).click();
+    const sheet = page.locator('.tk-sheet[role="dialog"]').filter({ hasText: 'Return from bill' }).last();
+    await expect(sheet).toBeVisible();
+    // R8-16: the dialog names the card as paid ("Card · HBL"), never just "Card"
+    await expect.soft(sheet, 'R8-16: the return dialog names the card').toContainText('Card · HBL');
+    await sheet.locator('.dk-u2-ret', { hasText: 'Naan' }).getByRole('button', { name: '+' }).click();
+    await sheet.getByRole('button', { name: 'Cold / not fresh' }).click();
+    await expect.soft(sheet.locator('.dk-kv--b'), 'R8-2: the preview is Rs 44').toContainText(rs(naanCredit), { timeout: 5_000 });
+    const asked = page.waitForResponse((r) => r.url().endsWith('/commands/return-from-invoice'));
+    await sheet.locator('[data-ret-ask]').click();
+    const r1 = (await (await asked).json()) as { data: { result: { pending: { alert_id: string }; return_id: string; credit_minor: number } } };
+    expect.soft(r1.data.result.credit_minor, 'R8-2: the request is Rs 44').toBe(naanCredit);
+    // Imran's phone: the return card — Rs 44 (never 44.10), the card named (R8-16)
+    const rc = await cardText(await phoneCard(phone.page, r1.data.result.pending.alert_id));
+    expect.soft(rc, 'R8-2: the phone card says Rs 44').toContain(rs(naanCredit));
+    expect.soft(rc, 'R8-2: never paise on the card').not.toMatch(/44\.10/);
+    expect.soft(rc, 'R8-16: the phone card names the card').toContain('Card · HBL');
+    await phoneAnswer(phone.page, r1.data.result.pending.alert_id, true);
+    await expect(phone.page.locator(`[data-alert-id="${r1.data.result.pending.alert_id}"]`)).toHaveCount(0, { timeout: 10_000 });
+    // the desk: give back Rs 44 · print the credit note
+    const give = page.getByRole('button', { name: /Gave back .* print credit note/ });
+    await expect(give).toBeVisible({ timeout: 15_000 });
+    await expect.soft(give, 'R8-2: the give-back is Rs 44').toContainText(rs(naanCredit));
+    const refunded = page.waitForResponse((r) => r.url().endsWith('/commands/record-return-refund'));
+    await give.click();
+    expect((await refunded).status()).toBe(200);
+    ledger.drawer.ali -= naanCredit;
+    // the second return (QA: 1 more Naan), by the hub's commands
+    const v = await billOf(request, tok7, ali);
+    // a line's units can be parts of their own (one row on the screen): the part with a unit left
+    const naan = (v.lines as Array<BillView['lines'][number] & { returned_units?: number }>).find((l) => l.name === 'Naan' && l.units - (l.returned_units ?? 0) > 0)!;
+    const r2 = await ali.ok<{ return_id: string; pending: { alert_id: string }; credit_minor: number }>(request, 'ReturnFromInvoice', { invoice_id: sale.invoice_id, lines: [{ order_item_id: naan.order_item_id, units: 1 }], reason_code: 'cold' });
+    expect.soft(r2.credit_minor, 'R8-2: the second credit is Rs 44 too').toBe(naanCredit);
+    await approve(request, imran, r2.pending.alert_id);
+    await ali.ok(request, 'RecordReturnRefund', { return_id: r2.return_id });
+    ledger.drawer.ali -= naanCredit;
+    // the credit notes: TOTAL CREDIT 44, a rounding line (−0.10), as a cash bill's
+    await expect.poll(() => g.jobs(mark).filter((j) => j.kind_label === 'Credit note').length).toBe(2);
+    for (const cn of g.jobs(mark).filter((j) => j.kind_label === 'Credit note')) {
+      qa8.creditNotes.push(cn.text);
+      expect.soft(cn.text, `R8-2: TOTAL CREDIT 44 (never 44.10):\n${cn.text}`).toMatch(/TOTAL CREDIT\s+(Rs\s?)?44(?![.\d])/);
+      expect.soft(cn.text, `R8-2: the rounding line:\n${cn.text}`).toMatch(/Rounding\s+-?−?0\.10/);
+    }
+    // (Ali's drawer = the ledger to the rupee: his count in golden day 10 has no difference; the money guard scans paise)
+    // R8-17: the done screen labels both amounts — the bill after returns and each credit note
+    await page.keyboard.press('Escape').catch(() => undefined);
+    await openPaid(page, tokenId(tok7));
+    const done = flat(await page.locator('.dk-pay').textContent());
+    expect.soft(done, 'R8-17: the bill total is labelled').toContain(`Bill ${rs(total)}`);
+    expect.soft(done, 'R8-17: each credit note line').toMatch(new RegExp(`Credit note QAC\\d+ −${escapeRe(rs(naanCredit))}`));
+    expect.soft(done, 'R8-17: the amount after returns is labelled').toContain(`After returns ${rs(total - 2 * naanCredit)}`);
+    // the reopen, asked on Counter 2 (QA: "Wrong item billed")
+    await page.getByRole('button', { name: /^Reopen/ }).click();
+    const ro = page.locator('.tk-sheet[role="dialog"]').filter({ hasText: 'Reopen bill' }).last();
+    await ro.getByRole('button', { name: 'Wrong item billed' }).click();
+    const reopenAsked = page.waitForResponse((r) => r.url().endsWith('/commands/reopen-bill'));
+    await ro.getByRole('button', { name: /Ask a manager to reopen/ }).click();
+    const ra = (await (await reopenAsked).json()) as { data: { result: { pending?: { alert_id: string } } } };
+    qa8.reopen7 = ra.data.result.pending?.alert_id ?? '';
+    expect(qa8.reopen7, 'a cashier\'s reopen asks a manager').not.toBe('');
+    await expect(ro).toContainText(/Waiting/i);
+    await page.keyboard.press('Escape').catch(() => undefined);
+    // R8-5: another paid bill's Reopen is a FRESH dialog; the waiting list names the bill
+    await toDesk(page);
+    await page.getByRole('button', { name: /^Paid · my shift/ }).click();
+    const other = page.locator('[data-paid-row]').filter({ hasNot: page.locator('.dk-id', { hasText: new RegExp(`^(#|Token )?${escapeRe(tokenId(tok7))}$`) }) }).first();
+    await other.click();
+    await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: /^Reopen/ }).click();
+    const fresh = page.locator('.tk-sheet[role="dialog"]').filter({ hasText: 'Reopen bill' }).last();
+    await expect(fresh).toBeVisible();
+    await expect.soft(fresh, 'R8-5: another bill\'s reopen is a fresh dialog').not.toContainText(/Waiting for manager|Sent to/);
+    await expect.soft(fresh.getByRole('button', { name: /Ask a manager to reopen/ }), 'R8-5: it can be asked').toBeVisible();
+    await page.keyboard.press('Escape').catch(() => undefined);
+    // R8-1: Imran approves on his phone → 200, reopened, never "Something went wrong"
+    const answered = phone.page.waitForResponse((r) => r.url().endsWith('/commands/answer-request'));
+    await phoneAnswer(phone.page, qa8.reopen7, true);
+    const res = await answered;
+    expect.soft(res.status(), `R8-1: the reopen approval is not a 500: ${await res.text()}`).toBe(200);
+    await expect.soft(phone.page.getByText('Something went wrong')).toHaveCount(0);
+    await expect(phone.page.locator(`[data-alert-id="${qa8.reopen7}"]`)).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await phone.context.close();
+    await c2.context.close();
+    // a reopen left open by a failed answer (R8-1: QA withdrew it) never holds the rest of the day
+    if (qa8.reopen7 !== '' && (await requestsOf(request, imran)).some((r) => r.alert_id === qa8.reopen7)) await ali.command(request, 'WithdrawRequest', { alert_id: qa8.reopen7 });
+  }
+  // reopened, then closed again: nothing to pay (the card stays, the Rs 88 given back is on the bill)
+  const reopened = await billOf(request, tok7, ali);
+  expect(reopened.state, 'R8-1: Token 7 is open again').toBe('open');
+  expect.soft(reopened.summary.total_minor - reopened.summary.paid_minor, 'nothing left to pay').toBe(0);
+  await closeSplit(request, ali, tok7);
+  const after = await billOf(request, tok7, ali);
+  expect.soft(after.summary.after_return_minor ?? after.summary.total_minor, 'Token 7 after two returns: Rs 1,213').toBe(total - 2 * naanCredit);
+});
+
+test('[05 v1.0.61 golden day 13 · R8-4] Ali asks Cash to safe Rs 400 on Counter 2; Imran says no on his phone → Counter 2 says "Rejected by Imran" (never a silent "Drop · open drawer" again); the bell history names it "Cash to safe", never "Petty cash"', async ({ browser }) => {
+  qa8Fails('R8-4: a rejected drop resets silently'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
+  const c2 = await deviceScreen(browser, g.counter2);
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await signInScreen(phone.page, imran);
+    await toDesk(page);
+    await page.locator('[data-tool="drop"]').click();
+    const sheetEl = page.locator('.tk-sheet[role="dialog"]').filter({ hasText: 'Cash drop to the safe' }).last();
+    await sheetEl.locator('input.money').fill('400');
+    await sheetEl.locator('input.mono').fill('B-40');
+    const asked = page.waitForResponse((r) => r.url().endsWith('/commands/record-petty-cash'));
+    await sheetEl.locator('.tk-btn--primary').last().click();
+    const body = (await (await asked).json()) as { data?: { result?: { pending?: { alert_id: string } } } };
+    const alert_id = body.data?.result?.pending?.alert_id ?? '';
+    expect(alert_id, 'the drop asks a manager').not.toBe('');
+    await expect(sheetEl).toContainText('Sent to a manager', { timeout: 5_000 });
+    // Imran says no
+    await phoneAnswer(phone.page, alert_id, false);
+    await expect(phone.page.locator(`[data-alert-id="${alert_id}"]`)).toHaveCount(0, { timeout: 10_000 });
+    // R8-4: the cashier is told, on the dialog that asked (it does not reset to the ask)
+    await expect.soft(sheetEl, 'R8-4: "Rejected by Imran" on Counter 2').toContainText('Rejected by Imran', { timeout: 15_000 });
+    await expect.soft(sheetEl, 'R8-4: never the ask again, silently').not.toContainText(/open drawer/i);
+    await page.keyboard.press('Escape').catch(() => undefined);
+    // R8-4: the bell's history names a drop "Cash to safe"
+    await page.locator('[data-bell], .tk-bell, button[aria-label*="lert" i]').first().click().catch(() => undefined);
+    const hist = page.locator(`[data-alert-id="${alert_id}"]`).first();
+    if ((await hist.count()) > 0) {
+      await expect.soft(hist, 'R8-4: the bell history says Cash to safe').toContainText('Cash to safe');
+      await expect.soft(hist, 'R8-4: never "Petty cash" for a drop').not.toContainText('Petty cash');
+    }
+  } finally {
+    await phone.context.close();
+    await c2.context.close();
+  }
+});
+
+test('[05 v1.0.61 golden day 14 · R8-9, R4-4] the kitchen printer is offline; T10 has Owais\'s HELD 2 × Paye; Ali takes Card · Meezan on Counter 2 → the Paye fires (the KDS has it), the done screen and the tablet say "Not printed · Kitchen printer"; the printer comes back → the queued ticket prints, marked PAID', async ({ request, browser }) => {
+  qa8Fails('R8-9: nobody is told the kitchen ticket did not print'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
+  const t10 = await dineIn(request, 'T10', ['T10'], [['Chicken Karahi — Half', 1], ['Naan', 4]], 500, 4);
+  // Owais holds Round 2 (2 × Paye) on T10: on the bill, not sent to the kitchen (S6b)
+  const held = oid('T10 held');
+  const seating_id = (t10.ref as { seating_id: string }).seating_id;
+  await owais.ok(request, 'SubmitOrder', { order_id: held, order_type: 'dine_in', table_id: tableId('T10'), seating_id, hold: true, lines: lineIds(held, [['Paye', 2]]) });
+  t10.lines = [...t10.lines, ['Paye', 2]];
+  t10.order_ids.push(held);
+  const printer = g.printing();
+  try {
+    // the kitchen printer goes offline; its queue head keeps failing past the 30 s alert
+    printer.down();
+    printer.pass();
+    await expect.poll(() => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs j WHERE COALESCE(j.printer_id, (SELECT o.printer_id FROM station_outputs o WHERE o.station_id = j.station_id)) = ? AND j.attempts > 0 AND j.acked_at IS NULL`).pluck().get(KITCHEN_PRINTER) as number, { timeout: 20_000 }).toBeGreaterThan(0);
+    minutes(1);
+    printer.pass();
+    const c2 = await deviceScreen(browser, g.counter2);
+    const tab = await deviceScreen(browser, g.tablet, { width: 1280, height: 800 });
+    try {
+      const page = c2.page;
+      await signInScreen(page, ali);
+      await openOnDesk(page, 'T10');
+      const v = await billOf(request, t10, ali);
+      const due = dueAt(v, 'card_meezan')!;
+      await page.keyboard.press('*');
+      const methods = page.locator('[data-card-methods]');
+      if (await methods.isVisible()) await methods.locator('[data-card-method="card_meezan"]').click();
+      await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
+      await page.keyboard.type(cardCode());
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+      await page.keyboard.press('Escape'); // "Stay here": the done screen stays (no jump to the next bill)
+      ledger.invoices.push({ bill: 'T10', by: 'ali', minor: due, at: now(), mode: 'card_meezan' });
+      // R4-4: the Paye fired at Paid (the KDS has it: fired lines are the station's)
+      const order = await owais.query<{ orders: Array<{ order_id: string; lines: Array<{ name?: string; fired: boolean }> }> }>(request, `seating-orders?seating_id=${encodeURIComponent(seating_id)}`);
+      const paye = order.orders.find((o) => o.order_id === held)?.lines ?? [];
+      expect.soft(paye.length > 0 && paye.every((l) => l.fired), `R4-4: the held Paye fired at Paid (${JSON.stringify(paye)})`).toBe(true);
+      // R8-9: the counter is told at Paid
+      printer.pass();
+      await expect.soft(page.locator('.dk-pay'), 'R8-9: the done screen says the kitchen ticket did not print').toContainText('Not printed · Kitchen printer', { timeout: 15_000 });
+      // R8-9: the tablet's "Sent to kitchen" becomes "Not printed · Kitchen printer"
+      await signInScreen(tab.page, owais);
+      await tab.page.evaluate(() => (window.location.hash = '#/tables?floor=GF_1'));
+      const tile = tab.page.getByRole('button', { name: /^T10(,|$)/ }).first();
+      await expect(tile).toBeVisible({ timeout: 15_000 });
+      await tile.click();
+      const sh = tab.page.locator('section.tv[role="dialog"]');
+      await expect.soft(sh, 'R8-9: the tablet says Not printed').toContainText('Not printed · Kitchen printer', { timeout: 15_000 });
+    } finally {
+      await tab.context.close();
+      await c2.context.close();
+    }
+    // the printer comes back: the queued ticket prints, marked PAID, with the Paye
+    printer.up();
+    minutes(1);
+    printer.pass();
+    await expect.poll(() => printer.printed.some((t) => /PAID/.test(t) && /Paye/.test(t)), { timeout: 30_000, message: 'R8-9: the Paye ticket prints PAID once the printer is back' }).toBe(true);
+  } finally {
+    printer.stop();
+  }
+});
+
+test('[05 v1.0.61 golden day 15 · R8-7, R8-12, R8-18] Counter 2, T12 in cash: "70" then "-", "/", "*" typed into Customer gave → ignored, still Cash, Rs 70 kept; a method switch empties the box (never Rs 700,070); "AB" then "-" in the card code keeps "AB"', async ({ browser }) => {
+  qa8Fails('R8-7 "-" switches to QR, R8-12 a refused key wipes the code, R8-18 the cash box keeps its amount'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await openOnDesk(page, 'T12');
+    const sel = (m: string) => page.locator(`.dk-method.is-sel[data-method="${m}"]`);
+    const gave = page.locator('.dk-pay .tk-tendered');
+    await page.keyboard.press('/');
+    await expect(sel('cash')).toBeVisible();
+    await page.keyboard.type('70', { delay: 120 });
+    await expect(gave).toContainText('Rs 70');
+    for (const k of ['-', '/', '*']) {
+      await page.keyboard.press(k);
+      await page.waitForTimeout(250);
+      await expect.soft(sel('cash'), `R8-7: "${k}" in Customer gave keeps Cash`).toBeVisible();
+      await expect.soft(page.locator('.dk-method.is-sel[data-method="qr"], .dk-method.is-sel[data-method="card"]'), `R8-7: "${k}" never switches`).toHaveCount(0);
+      await expect.soft(gave, `R8-7: "${k}" keeps the digits`).toContainText('Rs 70');
+    }
+    await page.keyboard.type('0', { delay: 120 });
+    await expect.soft(gave, 'the digits go on after a refused key').toContainText('Rs 700');
+    // R8-18: a method switch (a tap on Card, then back to Cash) empties the box
+    await page.locator('.dk-method[data-method="card"]').first().click();
+    await expect(sel('card')).toBeVisible();
+    // R8-12: "AB" then "-" keeps "AB"
+    await page.keyboard.type('AB', { delay: 120 });
+    await page.keyboard.press('-');
+    await page.waitForTimeout(250);
+    await expect.soft(page.locator('.dk-pay [data-code]'), 'R8-12: a refused character never wipes the code').toHaveText('AB');
+    await expect.soft(sel('card'), 'R8-12: still Card').toBeVisible();
+    await page.locator('.dk-method[data-method="cash"]').first().click();
+    await expect(sel('cash')).toBeVisible();
+    await expect.soft(gave, 'R8-18: back on Cash, the box is empty').toContainText('Rs 0');
+    await page.keyboard.type('70', { delay: 120 });
+    await expect.soft(gave, 'R8-18: new digits start afresh (never Rs 700,070)').toContainText('Rs 70');
+    await expect.soft(gave).not.toContainText('700');
+    await page.keyboard.press('Escape');
+  } finally {
+    await c2.context.close();
+  }
+});
+
+// ------------------------------------------------------------------------------------------------ QA8 guards
+// ⚠️ 05 v1.0.61 QA8 STEP 2 (lead process, binding): guards that fail on any NEW leak of the kinds QA8 found next to a
+// fixed path. They scan what the golden day itself produced, so every new path the day plays is covered.
+
+/** money keys that may carry paise: tax rows and their bases, the rounding, the exact (pre-rounding) amounts */
+const PAISE_OK = /(^|_)(tax|taxes|base|rounding|exact|rate|service_charge|discount|subtotal|weight|bp|ms|at|count|units|seq|no)(_|$)|^(at|n)$/;
+/** every number under a money key (`*_minor`, `amount`) of `json` that is not whole rupees, with its path */
+function paiseIn(json: unknown, path = ''): string[] {
+  if (Array.isArray(json)) return json.flatMap((x, i) => paiseIn(x, `${path}[${i}]`));
+  if (json === null || typeof json !== 'object') return [];
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(json as Record<string, unknown>)) {
+    const at = path === '' ? k : `${path}.${k}`;
+    if (typeof v === 'number' && (/_minor$/.test(k) || k === 'amount') && !PAISE_OK.test(k.replace(/_minor$/, '')) && !/taxes|tax_rows|lines\[\d+\]\.(base|tax)/.test(at) && v % RS !== 0) out.push(`${at} = ${v}`);
+    else if (typeof v === 'object') out.push(...paiseIn(v, at));
+  }
+  return out;
+}
+/** a slip's lines with paise that are not a tax, rounding or incl. memo line */
+const slipPaise = (text: string) => text.split('\n').filter((l) => /\d\.\d{2}\b/.test(l) && !/tax|rounding|incl\.|%|\d{1,2}:\d{2}|\d{2}\/\d{2}/i.test(l));
+/** a raw code (snake_case), a "#<n>" token, or a drop named "Petty cash" in a text a person reads */
+const rawCodes = (text: string) => [...new Set(text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])];
+const hashTokens = (text: string) => [...new Set(text.match(/#\s?\d+\b/g) ?? [])];
+
+test('[05 v1.0.61 golden day 16 · GUARDS R8-2 R8-8 R8-20 R8-7] money: no paise in any hub read or slip of the day (outside tax / rounding lines); labels: no raw code, no "#<n>", no drop called "Petty cash" in the log, the request cards and the kitchen tickets; keys: no shortcut changes the method from any box of the pay panel', async ({ request, browser }) => {
+  qa8Fails('R8-2 GUARD paise, R8-8 GUARD raw codes, R8-7 GUARD keys'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
+  // ---- money: the hub reads the day played
+  const leaks: string[] = [];
+  const read = async (who: Person, path: string) => leaks.push(...paiseIn(await who.query<unknown>(request, path)).map((x) => `${path}: ${x}`));
+  for (const b of ledger.bills.values()) await read(ali, `bill?${refQuery(b.ref)}`);
+  for (const path of ['open-bills', 'bills-today', 'shift', 'x-report', 'requests-to-answer', 'my-requests', `audit-log?from=${now() - 86_400_000}&to=${now() + 1}&limit=500`]) await read(path === 'shift' || path === 'my-requests' ? ali : imran, path);
+  await read(sana, `shift?shift_id=${sanaShift}`);
+  for (const r of await requestsOf(request, imran)) await read(imran, `request-note?alert_id=${r.alert_id}`);
+  expect.soft(leaks, 'R8-2 GUARD: whole rupees in every hub read (paise only in tax / rounding / exact fields)').toEqual([]);
+  // ---- money: every slip of the day
+  const slips = g.jobs(0);
+  const paperLeaks = slips.flatMap((j) => slipPaise(j.text).map((l) => `${j.kind_label}: ${l.trim()}`));
+  expect.soft(paperLeaks, 'R8-2 GUARD: paise on a slip only on its tax and rounding lines').toEqual([]);
+  // ---- labels: kitchen tickets
+  for (const t of g.kitchenTickets()) {
+    expect.soft(hashTokens(t), `R8-20 GUARD: a kitchen ticket names a token "TOKEN n", never "#n":\n${t}`).toEqual([]);
+    expect.soft(rawCodes(t), `R8-20 GUARD: no raw code on a kitchen ticket:\n${t}`).toEqual([]);
+  }
+  // ---- labels: the activity log and the request cards on Imran's phone
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/audit'));
+    const rows = phone.page.locator('.aur:not(.th):not(.aur--sk)');
+    await expect(rows.first()).toBeVisible({ timeout: 20_000 });
+    const more = phone.page.getByRole('button', { name: /more/i });
+    for (let i = 0; i < 10 && (await more.isVisible().catch(() => false)); i += 1) await more.click();
+    const texts = (await rows.allTextContents()).map(flat);
+    expect.soft(texts.flatMap(rawCodes), 'R8-8 GUARD: no raw code in the activity log').toEqual([]);
+    expect.soft(texts.flatMap(hashTokens), 'R8-8 GUARD: no "#n" token in the activity log').toEqual([]);
+    expect.soft(texts.filter((t) => /Petty cash/.test(t) && /B-\d+|safe/i.test(t)), 'R8-8 GUARD: a drop is "Cash to safe", never "Petty cash"').toEqual([]);
+    expect.soft(texts.filter((t) => /T\d+[A-Z][a-z]/.test(t)), 'R8-8 GUARD: targets are spaced ("T7 · Cash", never "T7Cash")').toEqual([]);
+    await phone.page.evaluate(() => (window.location.hash = '#/approve'));
+    await phone.page.waitForTimeout(1_000);
+    const cards = (await phone.page.locator('.ph-card').allTextContents()).map(flat);
+    expect.soft(cards.flatMap(rawCodes), 'R8-8 GUARD: no raw code on a request card').toEqual([]);
+    expect.soft(cards.filter((t) => /Petty cash/.test(t) && /safe|bag/i.test(t)), 'R8-4 GUARD: a drop card never says "Petty cash"').toEqual([]);
+  } finally {
+    await phone.context.close();
+  }
+  // ---- keys: every box of the pay panel, every method (Counter 2, T12)
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await openOnDesk(page, 'T12');
+    const sel = (m: string) => page.locator(`.dk-method.is-sel[data-method="${m}"]`);
+    for (const [key, m] of [['/', 'cash'], ['*', 'card'], ['-', 'qr']] as const) {
+      await page.keyboard.press(key);
+      if (m === 'card' && (await page.locator('[data-card-methods]').isVisible())) await page.locator('[data-card-method="card"]').click();
+      await expect(sel(m)).toBeVisible();
+      await page.keyboard.type(m === 'cash' ? '12' : 'AB', { delay: 80 });
+      const before = flat(await page.locator('.dk-pay').textContent());
+      for (const ch of ['-', '/', '*', '+']) {
+        await page.keyboard.press(ch);
+        await page.waitForTimeout(150);
+        await expect.soft(sel(m), `R8-7 GUARD: "${ch}" in the ${m} box keeps ${m}`).toBeVisible();
+      }
+      const after = flat(await page.locator('.dk-pay').textContent());
+      expect.soft(after.replace('Only letters and digits', ''), `R8-12 GUARD: the ${m} box keeps what was typed`).toContain(m === 'cash' ? 'Rs 12' : 'AB');
+      void before;
+      // every real input on the panel: a shortcut character typed there never switches the method
+      for (const input of await page.locator('.dk-pay input:visible').all()) {
+        await input.focus();
+        for (const ch of ['-', '/', '*']) await page.keyboard.press(ch);
+        await expect.soft(sel(m), `R8-7 GUARD: a shortcut typed into a ${m} panel box keeps ${m}`).toBeVisible();
+      }
+      await page.keyboard.press('Escape');
+      if (await sel(m).isVisible().catch(() => false)) await page.keyboard.press('Escape');
+    }
+  } finally {
+    await c2.context.close();
+  }
+});
+
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close on Imran\'s phone: EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
+  qa8Fails('R8-6: Running late notices block the day close'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   await imran.signIn(request);
   for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash') await approve(request, imran, r.alert_id);
   for (const r of await requestsOf(request, imran, 'petty_cash')) await imran.command(request, 'AnswerRequest', { alert_id: r.alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
@@ -969,8 +1361,21 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
     const m = x.report.payments_by_mode.find((p) => p.mode_name === name);
     await imran.ok(request, 'RecordCardSettlement', { mode_id, typed_total_minor: m === undefined ? 0 : m.in_minor - m.out_minor });
   }
+  // ⚠️ 05 v1.0.61 R8-6: two "Running late" notices are open (QA: Token 10, LED 909) — notices, never requests a manager answers
+  const late10 = await key(request, 'Token 10 late', [['Seekh Kabab ×6', 1]], 500, { name: 'Walk-in' });
+  const lateIds = [g.slip(late10.order_ids[0]!, `takeaway:${late10.order_ids[0]!}`, `Token ${late10.token}`)];
+  const late909 = await key(request, 'Token 909 late', [['Seekh Kabab ×6', 1]], 500, { name: 'Walk-in' });
+  lateIds.push(g.slip(late909.order_ids[0]!, `takeaway:${late909.order_ids[0]!}`, `Token ${late909.token}`));
+  for (const b of [late10, late909]) {
+    const paidLate = await take(request, ali, b, 'cash');
+    await closeSplit(request, ali, b);
+    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paidLate, at: now(), mode: 'cash' });
+  }
   // R7-1: the hub refuses the close while any request is open; the phone's checklist lists it and offers no Close
   const early = await imran.command(request, 'CloseBusinessDay', {});
+  const blocking = (early.body.error?.details?.['requests'] ?? []) as Array<{ alert_id: string; kind: string }>;
+  void lateIds;
+  expect.soft(blocking.map((r) => r.kind), 'R8-6: only requests a manager answers block the close (never Running late)').toEqual(['reopen_bill']);
   expect.soft(early.status, 'R7-1: an open request blocks the close').toBe(409);
   expect.soft(early.body.error?.details?.['reason'], 'R7-1: the reason names the open requests').toBe('requests_open');
   const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
@@ -979,6 +1384,8 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
     await phone.page.evaluate(() => (window.location.hash = '#/day-close'));
     await expect.soft(phone.page.locator('main'), 'R7-1: the open reopen request is listed').toContainText(/T9[^\n]*Reopen|Reopen[^\n]*T9/, { timeout: 15_000 });
     await expect.soft(phone.page.locator('#dk-close-word'), 'R7-1: an open request blocks the close').toHaveCount(0);
+    await expect.soft(phone.page.locator('main'), 'R8-6: one request waits (never the Running late notices)').toContainText(/1 waiting for a manager/i);
+    await expect.soft(phone.page.locator('main'), 'R8-6: never a raw code on screen').not.toContainText(/\b[a-z]+_[a-z_]+\b/);
     await phone.page.evaluate(() => (window.location.hash = '#/reports'));
     await expect.soft(phone.page.locator('main'), 'Today so far: petty cash in').toContainText(/cash in[^\n]*Rs 1,500/i, { timeout: 15_000 });
   } finally {
@@ -1015,6 +1422,7 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
 // ------------------------------------------------------------------------------------------------ day 2
 
 test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9] the next day, all through the screens: Imran starts the day on Counter 2 → Sana opens her shift with Rs 5,000 on Counter 1 — no Day-1 tokens in Ready / hand over, no Day-1 alerts or toasts → T3 paid in cash, Token 21 by card → Sana closes Rs 10 SHORT (a reason first; Imran signs off on his phone: Short · Rs 10 · the reason) → Imran closes the day on his phone: the card totals start EMPTY → DR-0002 to the rupee', async ({ request, browser }) => {
+  qa8Fails('follows R8-6: day 1 did not close'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   minutes(60);
   const day1Tokens = [...ledger.bills.values()].filter((b) => 'order_id' in b.ref && (b as { token?: number | null }).token != null).map((b) => (b as unknown as { token: number }).token);
   // Imran starts the day on Counter 2, from the shell's banner
