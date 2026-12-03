@@ -158,19 +158,23 @@ interface Reply {
 type Lines = Array<{ order_id: string; order_item_ids: string[] }>;
 let commandSeq = 0;
 
-async function serve(who: Who, lines: Lines, o: { commandId?: string; type?: 'MarkServed' | 'TestMarkServedCounted' } = {}): Promise<Reply> {
+async function serve(
+  who: Who,
+  lines: Lines,
+  o: { commandId?: string; type?: 'MarkServed' | 'TestMarkServedCounted'; customer_handover?: boolean; queuedAt?: number } = {},
+): Promise<Reply> {
   commandSeq += 1;
   const type = o.type ?? 'MarkServed';
   const res = await hub.app.inject({
     method: 'POST',
     url: `/commands/${type === 'MarkServed' ? 'mark-served' : 'test-mark-served-counted'}`,
-    headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken },
+    headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken, ...(o.queuedAt === undefined ? {} : { 'x-queued-at': String(o.queuedAt) }) },
     payload: {
       command_id: o.commandId ?? `cmd-${commandSeq}`,
       tenant_id: 'tenant-a',
       branch_id: 'branch-1',
       command_type: type,
-      payload: { lines },
+      payload: { lines, ...(o.customer_handover === undefined ? {} : { customer_handover: o.customer_handover }) },
       occurred_at: hub.clock.branchNow(),
       actor_id: who.staffId,
       device_id: who.deviceId,
@@ -198,7 +202,7 @@ async function serve(who: Who, lines: Lines, o: { commandId?: string; type?: 'Ma
 // ------------------------------------------------------------------------------------------- §3.7 / §6.4
 
 describe('MarkServed (02b §6.4, §3.7)', () => {
-  // ⚠️ D1-9 (owner 2026-12-03; 02b row in dine-specs v1.0.42): a line waiting for its weight is never served.
+  // ⚠️ D1-9 (owner 2026-12-03; 02b v1.0.42 §6.4 DN-9, DN-B22, DN-B23): a line waiting for its weight is never served.
   it('[D1-9] a line waiting for its weight → 409 ITEM_WRONG_STAGE { order_item_id, stage: weight_pending }, nothing appended; served once weighed', async () => {
     openDay(hub);
     const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'W1', item_id: FX.gram }] }).order_id;
@@ -213,6 +217,22 @@ describe('MarkServed (02b §6.4, §3.7)', () => {
     append(draft('order', order_id, 'LineWeightSet', { order_item_id: 'W1', quantity: 750, line_total_minor: 30_000 }));
     expect((await serve(waiter, [{ order_id, order_item_ids: ['W1'] }])).status).toBe(200);
     expect(servedAt('W1').served_at).not.toBeNull();
+  });
+
+  it('[D1-9; 02b v1.0.42 §6.4 order per line] an unweighed line not fired yet reads stage added (unfired before weight_pending); the same refusal with customer_handover and on a queued replay', async () => {
+    openDay(hub);
+    const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'W1', item_id: FX.gram }] }).order_id;
+    const waiter = signIn('S_WAITER');
+    const n = eventCount();
+    const early = await serve(waiter, [{ order_id, order_item_ids: ['W1'] }]);
+    expect(early.status).toBe(409);
+    expect(early.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'added' } });
+    fire(engine().lines.W1!.station_id, 'W1');
+    const handover = await serve(waiter, [{ order_id, order_item_ids: ['W1'] }], { customer_handover: true });
+    expect(handover.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'weight_pending' } });
+    const queued = await serve(waiter, [{ order_id, order_item_ids: ['W1'] }], { queuedAt: hub.clock.branchNow() });
+    expect(queued.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'weight_pending' } });
+    expect(eventCount()).toBe(n + 1); // the fire only
   });
 
   it('[02b #22] lines of 2 orders: one ItemServed per order, OrderFoodServed after it, stockEffects in array form; a from-stock line with no Start consumes (AD-29 Q7)', async () => {
