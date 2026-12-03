@@ -1862,6 +1862,7 @@ export function DeskScreen(p: DeskScreenProps) {
         fiscalNotNeeded={bill?.splits[0]?.invoice?.fiscal_state === 'not_required' || done.fiscalNotNeeded === true}
         code={done.code}
         printed={done.printed}
+        kitchenNotPrinted={(bill?.not_printed ?? []).map((x) => x.printer_name)}
         next={n?.identifier ?? null}
         waitChange
         nextIn={stayOnPaid ? null : Math.max(1, 3 - Math.floor((now - done.at) / 1000))}

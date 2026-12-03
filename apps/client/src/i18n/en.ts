@@ -2314,6 +2314,9 @@ export const en = {
   'tv.updated': 'Updated {time}',
   'stage.later': 'Later',
   'stage.sent': 'Sent to kitchen',
+  // ⚠️ 05 v1.0.61 QA8-9 (R8-9): a fired line whose kitchen ticket did not print
+  'stage.not_printed': 'Not printed · {printer}',
+  'billing.desk.kitchen_not_printed': 'Not printed · {printer} — prints when it is back',
   'stage.cooking': 'Cooking',
   'stage.ready': 'Ready',
   'stage.served': 'Served · {time}',

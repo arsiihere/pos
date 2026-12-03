@@ -643,6 +643,8 @@ export interface DoneProps {
   fiscalNotNeeded?: boolean;
   code: string | null;
   printed: ReceiptState;
+  /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): the kitchen printers this bill's tickets wait on (the bill view's `not_printed`) */
+  kitchenNotPrinted?: readonly string[];
   next: string | null;
   waitChange: boolean;
   /** ⚠️ 05 v1.0.52 QA4-16: null = Esc kept this screen (no countdown) */
@@ -719,6 +721,14 @@ export function PayDone(p: DoneProps) {
             )}
           </dd>
         </dl>
+        {/* ⚠️ 05 v1.0.61 QA8-9 (R8-9): the counter is told a kitchen ticket did not print; it prints when the printer is back */}
+        {(p.kitchenNotPrinted ?? []).map((printer) => (
+          <div key={printer} className="dk-done__kitchen" data-not-printed>
+            <Chip tone="warn" icon="warn">
+              {fill(t('billing.desk.kitchen_not_printed'), { printer })}
+            </Chip>
+          </div>
+        ))}
         <span className="grow" />
         <div className="dk-next">
           <Ico n="info" />

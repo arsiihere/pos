@@ -3,6 +3,7 @@ import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import { PayDone } from './PayCol';
 import type { FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from './testing/flows-fake';
 
@@ -110,5 +111,37 @@ describe("[05 v1.0.61 QA8-5 R8-5] a request's waiting state belongs to its bill"
     await pick(0);
     await tap('Reopen', '.dk-pay__f');
     expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to a manager · 0 min');
+  });
+});
+
+describe('[05 v1.0.61 QA8-9 R8-9] the done screen says a kitchen ticket did not print', () => {
+  const done = (kitchenNotPrinted?: string[]) =>
+    m.render(
+      <PayDone
+        method="card"
+        wallet="Card · Meezan"
+        paid={130_100}
+        gave={null}
+        change={0}
+        invoiceRef="QA-1"
+        fiscalNumber={null}
+        code="QA1234"
+        printed={{ state: 'ok', printer: 'Counter 2' }}
+        kitchenNotPrinted={kitchenNotPrinted}
+        next={null}
+        waitChange
+        nextIn={null}
+        onPrintTo={() => undefined}
+        onReprint={() => undefined}
+        onNext={() => undefined}
+      />,
+    );
+  it('"Not printed · Kitchen printer — prints when it is back"; nothing when every ticket printed', async () => {
+    done(['Kitchen printer']);
+    await flush(2);
+    expect(txt('[data-not-printed]')).toBe('Not printed · Kitchen printer — prints when it is back');
+    done([]);
+    await flush(2);
+    expect($('[data-not-printed]')).toBeNull();
   });
 });

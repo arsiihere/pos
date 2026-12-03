@@ -1052,6 +1052,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tv.to_weigh': '+ {n} وزن باقی',
   'stage.later': 'بعد میں',
   'stage.sent': 'کچن کو گیا',
+  'stage.not_printed': 'پرنٹ نہیں ہوا · {printer}',
+  'billing.desk.kitchen_not_printed': 'پرنٹ نہیں ہوا · {printer} — واپس آنے پر چھپ جائے گا',
   'stage.cooking': 'پک رہا ہے',
   'stage.ready': 'تیار',
   'stage.weight_pending': 'وزن باقی',

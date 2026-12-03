@@ -8,7 +8,7 @@
 |---|---|---|---|
 | PQ8-1 | **R8-20.** A takeaway / parking token is named as every screen names it: the kitchen ticket bar reads `TOKEN 4` (was `TAKEAWAY #4`); a parking order keeps its car (`PARKING LED 909`); dine-in unchanged. One helper (`kitchenBarText`). | `render/jobs.ts` | `golden/kitchen-takeaway.*.txt`; 05 golden day GUARD labels |
 | PQ8-2 | **R8-21** (supersedes SL-6's "no rounding line"). The check bill's totals print as a receipt's: the service charge and discount in whole rupees and the rounding line that makes the lines add up to the first method's total. | `@pos/domain` `buildCheckBillDoc` | `golden/check-bill.*.txt`; `docs.test` QA8-21 |
-| PQ8-3 | **R8-9.** A kitchen job is *not printed* while unacked, uncancelled, and failed at least once or its printer has an open `printer_problem`; 05 v1.0.61 QA8-9 shows it on the screens that sent it. The queue and the retry are unchanged (§3.7): the job prints when the printer is back. | `print/not-printed.ts` | 05 hub `desk-qa8.int.test` QA8-9 |
+| PQ8-3 | **R8-9.** A kitchen job is *not printed* while unacked, uncancelled, and failed at least once or its printer has an open `printer_problem`; 05 v1.0.61 QA8-9 shows it on the screens that sent it. The queue and the retry are unchanged (§3.7): the job prints when the printer is back. | `print/not-printed.ts` | hub `print/not-printed.int.test` (05 QA8-9) |
 
 ## Lead ruling 2026-12-02 L1 / L2 (R5-54, R5-51; lane `lane-05/qa5-leftovers`) — v1.0.18
 

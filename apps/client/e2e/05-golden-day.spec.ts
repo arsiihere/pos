@@ -797,7 +797,6 @@ let lateWallet: { payment_id: string; minor: number } | null = null;
 const R8_3_NOTE = 'Recounted twice, still over';
 
 test('[05 v1.0.59 golden day 7 · R7-3, R6-9, R7-1, R7-22, R6-10] Sana closes on Counter 1 with Rs 62 extra → the close asks a reason FIRST (no reason, no close); Imran\'s phone card says Extra · Rs 62 · the reason; Token 15 marked Not received on Imran\'s phone AFTER her close → "After close on Sana\'s shift", no request, her closed figures never change', async ({ request, browser }) => {
-  qa8Fails('R8-3: "Don\'t know" alone unlocks the close; the note is lost'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   // two Easypaisa bills Sana takes (both To verify)
   const w1 = await key(request, 'Token 14', [['Chicken Boti', 1], ['Naan', 2]], 500, { name: 'Wallet customer' });
   const a1 = await take(request, sana, w1, 'easypaisa');
@@ -1083,7 +1082,6 @@ test('[05 v1.0.61 golden day 12 · R8-2 BLOCKER, R8-1 BLOCKER, R8-16, R8-17, R8-
 });
 
 test('[05 v1.0.61 golden day 13 · R8-4] Ali asks Cash to safe Rs 400 on Counter 2; Imran says no on his phone → Counter 2 says "Rejected by Imran" (never a silent "Drop · open drawer" again); the bell history names it "Cash to safe", never "Petty cash"', async ({ browser }) => {
-  qa8Fails('R8-4: a rejected drop resets silently'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   const c2 = await deviceScreen(browser, g.counter2);
   const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
   try {
@@ -1122,7 +1120,6 @@ test('[05 v1.0.61 golden day 13 · R8-4] Ali asks Cash to safe Rs 400 on Counter
 });
 
 test('[05 v1.0.61 golden day 14 · R8-9, R4-4] the kitchen printer is offline; T10 has Owais\'s HELD 2 × Paye; Ali takes Card · Meezan on Counter 2 → the Paye fires (the KDS has it), the done screen and the tablet say "Not printed · Kitchen printer"; the printer comes back → the queued ticket prints, marked PAID', async ({ request, browser }) => {
-  qa8Fails('R8-9: nobody is told the kitchen ticket did not print'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   const t10 = await dineIn(request, 'T10', ['T10'], [['Chicken Karahi — Half', 1], ['Naan', 4]], 500, 4);
   // Owais holds Round 2 (2 × Paye) on T10: on the bill, not sent to the kitchen (S6b)
   const held = oid('T10 held');
@@ -1178,14 +1175,13 @@ test('[05 v1.0.61 golden day 14 · R8-9, R4-4] the kitchen printer is offline; T
     printer.up();
     minutes(1);
     printer.pass();
-    await expect.poll(() => printer.printed.some((t) => /PAID/.test(t) && /Paye/.test(t)), { timeout: 30_000, message: 'R8-9: the Paye ticket prints PAID once the printer is back' }).toBe(true);
+    await expect.poll(() => printer.printed.some((t) => /PAID/.test(t) && /PAYE/i.test(t)) /* kitchen tickets print names in capitals */, { timeout: 30_000, message: 'R8-9: the Paye ticket prints PAID once the printer is back' }).toBe(true);
   } finally {
     printer.stop();
   }
 });
 
 test('[05 v1.0.61 golden day 15 · R8-7, R8-12, R8-18] Counter 2, T12 in cash: "70" then "-", "/", "*" typed into Customer gave → ignored, still Cash, Rs 70 kept; a method switch empties the box (never Rs 700,070); "AB" then "-" in the card code keeps "AB"', async ({ browser }) => {
-  qa8Fails('R8-7 "-" switches to QR, R8-12 a refused key wipes the code, R8-18 the cash box keeps its amount'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   const c2 = await deviceScreen(browser, g.counter2);
   try {
     const page = c2.page;
@@ -1328,7 +1324,6 @@ test('[05 v1.0.61 golden day 16 · GUARDS R8-2 R8-8 R8-20 R8-7] money: no paise 
 });
 
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close on Imran\'s phone: EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
-  qa8Fails('R8-6: Running late notices block the day close'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   await imran.signIn(request);
   for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash') await approve(request, imran, r.alert_id);
   for (const r of await requestsOf(request, imran, 'petty_cash')) await imran.command(request, 'AnswerRequest', { alert_id: r.alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
@@ -1422,7 +1417,6 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
 // ------------------------------------------------------------------------------------------------ day 2
 
 test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9] the next day, all through the screens: Imran starts the day on Counter 2 → Sana opens her shift with Rs 5,000 on Counter 1 — no Day-1 tokens in Ready / hand over, no Day-1 alerts or toasts → T3 paid in cash, Token 21 by card → Sana closes Rs 10 SHORT (a reason first; Imran signs off on his phone: Short · Rs 10 · the reason) → Imran closes the day on his phone: the card totals start EMPTY → DR-0002 to the rupee', async ({ request, browser }) => {
-  qa8Fails('follows R8-6: day 1 did not close'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   minutes(60);
   const day1Tokens = [...ledger.bills.values()].filter((b) => 'order_id' in b.ref && (b as { token?: number | null }).token != null).map((b) => (b as unknown as { token: number }).token);
   // Imran starts the day on Counter 2, from the shell's banner
