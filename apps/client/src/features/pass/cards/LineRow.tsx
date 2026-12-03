@@ -36,7 +36,7 @@ export function stageOf(line: PointLine): keyof typeof TONE {
   return line.stage === 'added' ? 'waiting' : line.stage;
 }
 
-export function LineRow({ line, actions, round }: { line: PointLine; actions?: ReactNode; round?: string }) {
+export function LineRow({ line, actions, round, of }: { line: PointLine; actions?: ReactNode; round?: string; of?: { done: number; all: number } }) {
   const stage = stageOf(line);
   const tags = lineTags(line);
   const extra = [...line.options, ...(line.kitchen_note === null ? [] : [`“${line.kitchen_note}”`])];
@@ -64,6 +64,12 @@ export function LineRow({ line, actions, round }: { line: PointLine; actions?: R
           </span>
         )}
         {line.priority != null && <span className="kmk c-warn kmk--prio">{priorityText(line.priority)}</span>}
+        {/* ⚠️ 03b v1.0.23 KQ1-1 (D1-1): a split line part done reads "3 of 4 done" */}
+        {of !== undefined && (
+          <span className="kround" data-of>
+            {fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}
+          </span>
+        )}
         {/* ⚠️ 03b v1.0.17 §8: the line's Start / Done / Undo in the same row as the item and its chip */}
         {actions}
         <span className={`stg ${TONE[stage]}`}>

@@ -253,7 +253,7 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
             ),
             ...g.rows.map((r) => {
               const round = r.line.load_id == null ? undefined : rounds?.get(r.line.load_id);
-              return <LineRow key={r.line.order_item_id} line={r.line} actions={lineActions?.(r.line, r.parts)} {...(round === undefined ? {} : { round })} />;
+              return <LineRow key={r.line.order_item_id} line={r.line} actions={lineActions?.(r.line, r.parts)} {...(round === undefined ? {} : { round })} {...(r.of === undefined ? {} : { of: r.of })} />;
             }),
           ];
         })}
