@@ -3177,6 +3177,7 @@ export const en = {
   // ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (on / off); Urdu draft in ur.ts, docs/plans/05-urdu-todo.md (D1)
   'audit.action.service_charge': 'Service charge on / off',
   'audit.action.payment_added': 'Payment added',
+  'audit.action.given_back': 'Given back', // ⚠️ 05 v1.0.61 QA8-8 (R8-8): a return's cash out
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
   'audit.action.unsent_packed': 'Paid before the kitchen got it · pack', // ⚠️ 05 v1.0.48 QB-13

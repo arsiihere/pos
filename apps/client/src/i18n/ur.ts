@@ -1436,6 +1436,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.date': '{d} {month}',
   'audit.date_short': '{d} {month}',
   'audit.date_long': '{d} {month} {y}',
+  'audit.action.given_back': 'واپس دیے', // ⚠️ 05 v1.0.61 QA8-8
   'audit.action.void_requested': 'ووئڈ مانگا',
   'audit.action.void_answered': 'ووئڈ کا جواب',
   'audit.action.item_voided': 'آئٹم ووئڈ',
