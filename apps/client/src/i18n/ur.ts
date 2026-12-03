@@ -1596,6 +1596,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.41 DB-31 — the 05-DESK hand-off's `petty.title` words; draft, review in docs/plans/05-urdu-todo.md.
   // `alert.petty_cash.lock` stays in 05/urdu-todo.md: it feeds the tablet's generated lock-strings.json (05b M-9).
   'alert.petty_cash.name': 'چھوٹا خرچ',
+  'alert.cash_drop.lock': 'سیف میں نقد · {requester}',
   'alert.petty_cash.card': 'چھوٹا خرچ · {amount} · {reason}',
   'billing.drop.title': 'سیف میں نقد',
   'billing.drop.bag_no': 'بیگ نمبر',

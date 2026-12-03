@@ -3915,6 +3915,7 @@ export const en = {
   'errors.PERMISSION_DENIED.skip_not_granted': "You can't skip the count",
   'alert.petty_cash.name': 'Petty cash',
   'alert.petty_cash.card': 'Petty cash · {amount} · {reason}',
+  'alert.cash_drop.lock': 'Cash to safe · {requester}', // ⚠️ 05 v1.0.61 QA8-4 (R8-4): a drop's lock-only rows
   'alert.petty_cash.lock': 'Petty cash · {requester}',
   // ⚠️ 05 v1.0.41 DB-31 (DB-9): the drop request card's reason
   'alert.petty_cash.reason.drop': 'Cash to safe',
