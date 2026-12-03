@@ -233,6 +233,9 @@ function codeLabel(action: string, code: string, note: string | null): string | 
 /** ⚠️ 05 v1.0.50 QD-13 (R3-29): a token bill reads like the desk — "Token 6" (the hub's "#6", "#6 2026-11-28"). */
 export function billText(bill: string | null): string | null {
   // ⚠️ 05 v1.0.55 QA5-18 (R5-18): the one shared helper
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a parking key reads "Parking · LEC 2210" — never the hub's raw "PARKING LEC 2210 SEDAN"
+  const parking = bill === null ? null : /^PARKING\s+(.*?)\s*\S+$/.exec(bill.trim());
+  if (parking !== null && parking[1] !== '') return `${t('order.parking')} · ${parking[1]}`;
   return billLabel(bill);
 }
 
@@ -265,6 +268,9 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : (e.advance_staff_name ?? null);
   const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a name that already ends in a count ("Seekh Kabab ×6") takes its units in front —
+  // "1 × Seekh Kabab ×6", never "Seekh Kabab ×6 ×1"
+  if (item !== null && units !== null && /×\s*\d+$/.test(item)) return { table, text: `${units} × ${item}` };
   const parts = [item, units === null ? null : `×${units}`].filter((p): p is string => p !== null);
   return { table, text: parts.length === 0 ? null : parts.join(' ') };
 }

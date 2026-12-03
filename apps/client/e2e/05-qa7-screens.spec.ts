@@ -644,3 +644,30 @@ test('[05 v1.0.60 QA7-27 R7-27a] the activity log is live — a check bill print
     await closeAll(info, lang, c);
   }
 });
+
+test('[05 v1.0.60 QA7-27 R7-27b] the activity log names a parking bill "Parking · LEC 2210" — never the raw "PARKING LEC 2210 SEDAN"', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info);
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const c = await cashier(browser, info, lang);
+  const api = await apiSession(request, 'S_OWNER');
+  try {
+    const plate = `LEC ${2200 + (info.project.name === 'kiosk' ? 10 : 11)}`;
+    const order_id = runId('QA7-PARK');
+    const placed = await api.command('SubmitOrder', { order_id, order_type: 'parking', parking: { car_number: plate, car_type: 'sedan' }, lines: [{ order_item_id: `${order_id}-M`, item_id: run.items.main.item_id, quantity: 1 }] });
+    expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
+    await api.command('OpenShift', { float_minor: 0, as_drawer: false });
+    const bill = await api.query<{ splits: Array<{ balance_minor: number; dues?: { cash_due_minor: number } }> }>(`bill?order_id=${order_id}`);
+    const due = bill.splits[0]!.balance_minor;
+    const paid = await api.command('AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: bill.splits[0]!.dues?.cash_due_minor ?? due, tendered_minor: due });
+    expect(paid.status, JSON.stringify(paid.body.error)).toBe(200);
+
+    await go(c.page, '#/audit');
+    const body = c.page.locator('.au__body');
+    await expect(body).toContainText(`Parking · ${plate}`, { timeout: 15_000 });
+    await expect(body).not.toContainText(`PARKING ${plate}`);
+  } finally {
+    await api.close();
+    await closeAll(info, lang, c);
+  }
+});
