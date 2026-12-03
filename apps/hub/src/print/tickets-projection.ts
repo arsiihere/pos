@@ -6,11 +6,17 @@ import type {
   ItemServedPayload,
   ItemsReleasedPayload,
   ItemVoidedPayload,
+  LineWeightSetPayload,
   OrderBoostedPayload,
   PosEvent,
+  SeatingSplitPayload,
+  TableMovedPayload,
+  TablesMergedPayload,
   TicketReprintedPayload,
 } from '@pos/events';
 import type Database from 'better-sqlite3';
+import { tableLabel } from '../kds/details.js';
+import { branchConfig } from '../sync/branch-config-holder.js';
 import type { Projection, ProjectionRegistry } from '../projections/registry.js';
 
 // 03c §3.3 (task c7): projection `kitchen_tickets`, forward-only (no `reset`), registered after 02b's `orders` and
@@ -67,6 +73,11 @@ export const TICKETS_EVENT_TYPES = [
   'OrderBoosted',
   'ItemsReleased',
   'TicketReprinted',
+  // ⚠️ 03c v1.0.19 PQ1-3 (D1-4), PQ1-4 (D1-9): the MOVED and WEIGHED slips
+  'TableMoved',
+  'TablesMerged',
+  'SeatingSplit',
+  'LineWeightSet',
 ] as const;
 
 export function ticketsProjection(projections: ProjectionRegistry): Projection {
@@ -135,7 +146,96 @@ function applyEvent(tx: Database.Database, event: PosEvent, mode: 'live' | 'catc
     case 'TicketReprinted':
       if (mode === 'live') applyReprint(tx, event, skip);
       return;
+    case 'TableMoved':
+    case 'TablesMerged':
+    case 'SeatingSplit':
+      if (mode === 'live') applyTableSlip(tx, event, skip);
+      return;
+    case 'LineWeightSet':
+      if (mode === 'live') applyWeighed(tx, event, skip);
+      return;
   }
+}
+
+// ⚠️ 03c v1.0.19 PQ1-3 (D1-4), PQ1-4 (D1-9): the printed tickets of `orders` (or of `seating`'s orders) with a not-done,
+// unserved live line (of `only`, when given), at a station that prints; 1 read.
+const slipTicketsSql = (): string => `SELECT t.ticket_id, t.station_id, t.order_id, group_concat(tl.order_item_id) AS order_item_ids
+  FROM tickets t
+  JOIN ticket_lines tl ON tl.ticket_id = t.ticket_id AND tl.done_at IS NULL
+  JOIN order_lines l ON l.order_item_id = tl.order_item_id AND l.served_at IS NULL AND l.units - l.removed_units - l.voided_units > 0
+  WHERE (t.order_id IN (SELECT value FROM json_each(?)) OR t.order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = ? AND cancelled = 0))
+    AND (? IS NULL OR tl.order_item_id = ?)
+    AND EXISTS (SELECT 1 FROM station_outputs so JOIN printers p ON p.printer_id = so.printer_id
+                 WHERE so.station_id = t.station_id AND so.mode IN ('both', 'printer') AND p.archived_at IS NULL)
+    AND ${PRINTED}
+  GROUP BY t.ticket_id ORDER BY t.ticket_id`;
+
+function slipJobs(
+  tx: Database.Database,
+  event: PosEvent,
+  skip: Skip,
+  where: { orders: string[]; seating: string | null; only: string | null },
+  extra: Record<string, unknown>,
+): void {
+  const tickets = tx.prepare(slipTicketsSql()).all(JSON.stringify(where.orders), where.seating, where.only, where.only) as Array<{
+    ticket_id: string;
+    station_id: string;
+    order_id: string;
+    order_item_ids: string;
+  }>;
+  if (tickets.length === 0) return;
+  const jobs = tickets.map((t, i) => ({
+    job_id: `${event.event_id}:first:${i + 1}`,
+    station_id: t.station_id,
+    ticket_id: t.ticket_id,
+    order_id: t.order_id,
+    payload: JSON.stringify({ ticket_id: t.ticket_id, order_item_ids: t.order_item_ids.split(',').sort(), ...extra }),
+  }));
+  insertJobs(skip, tickets[0]!.station_id, () =>
+    tx
+      .prepare(
+        `INSERT OR IGNORE INTO print_jobs (job_id, kind, printer_id, station_id, ticket_id, order_id, payload, created_at)
+         SELECT json_extract(value, '$.job_id'), 'first', NULL, json_extract(value, '$.station_id'), json_extract(value, '$.ticket_id'),
+                json_extract(value, '$.order_id'), json_extract(value, '$.payload'), ?
+         FROM json_each(?)`,
+      )
+      .run(event.recorded_at, JSON.stringify(jobs)),
+  );
+}
+
+/** A table's label as the KDS shows it ("T5"; a named table as named), from the applied config (memory). */
+function labelOf(table_ids: readonly string[]): string {
+  const names = new Map((branchConfig()?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+  return table_ids.map((id) => tableLabel(names.get(id) ?? id)).join(' + ');
+}
+
+// PQ1-3: TableMoved (the seating's orders), TablesMerged (the absorbed orders), SeatingSplit (the moved orders) →
+// a `first` job { slip: 'table_moved', from, to } per printed ticket with a not-done live line.
+function applyTableSlip(tx: Database.Database, event: PosEvent, skip: Skip): void {
+  if (event.event_type === 'TableMoved') {
+    const p = event.payload as TableMovedPayload;
+    slipJobs(tx, event, skip, { orders: [], seating: p.seating_id, only: null }, { slip: 'table_moved', from: labelOf([p.from_table_id]), to: labelOf([p.to_table_id]) });
+    return;
+  }
+  if (event.event_type === 'TablesMerged') {
+    const p = event.payload as TablesMergedPayload;
+    const from = p.table_ids.filter((t) => t !== p.into_table_id);
+    if (p.order_ids.length === 0 || from.length === 0) return;
+    slipJobs(tx, event, skip, { orders: p.order_ids, seating: null, only: null }, { slip: 'table_moved', from: labelOf(from), to: labelOf([p.into_table_id]) });
+    return;
+  }
+  const p = event.payload as SeatingSplitPayload;
+  const from = tx.prepare('SELECT primary_table_id FROM seatings WHERE seating_id = ?').pluck().get(p.from_seating_id) as string | undefined;
+  if (p.order_ids.length === 0 || from === undefined) return;
+  slipJobs(tx, event, skip, { orders: p.order_ids, seating: null, only: null }, { slip: 'table_moved', from: labelOf([from]), to: labelOf([p.to_table_id]) });
+}
+
+// PQ1-4: LineWeightSet on a not-done line of a printed ticket → a `first` job { slip: 'weighed' }; the weight is read at
+// render from order_lines (quantity, sale_unit).
+function applyWeighed(tx: Database.Database, event: PosEvent, skip: Skip): void {
+  const p = event.payload as LineWeightSetPayload;
+  const order_id = event.stream_id;
+  slipJobs(tx, event, skip, { orders: [order_id], seating: null, only: p.order_item_id }, { slip: 'weighed' });
 }
 
 /**
