@@ -5,6 +5,7 @@ import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { PayDone } from './PayCol';
 import type { FixtureScenario } from './testing/desk-fake';
+import { createFixtureDesk } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from './testing/flows-fake';
 
 // ⚠️ 05 v1.0.61 QA8-4 (R8-4) and QA8-5 (R8-5): the desk's ONE request wait — a no stays on the sheet that asked
@@ -143,5 +144,26 @@ describe('[05 v1.0.61 QA8-9 R8-9] the done screen says a kitchen ticket did not 
     done([]);
     await flush(2);
     expect($('[data-not-printed]')).toBeNull();
+  });
+});
+
+// ⚠️ 05 v1.0.61 QA8-15 (R8-15): the customer display shows a method only once one is picked — with several card
+// methods, "Card" alone picks none (never the first bank's "Card · HBL")
+const MEEZAN = { mode_id: 'card_meezan', name: 'Card · Meezan', kind: 'card' as const, payment_class: 'digital' as const, wallet: null, reference_required: true, reference_pattern: '^[0-9]{8}$', tax_rate_bp: 500, tax_set: true, qr: null };
+describe('[05 v1.0.61 QA8-15 R8-15] the display waits for the card method to be picked', () => {
+  it('several card methods: "*" → display idle; Card · Meezan picked → its name and due', async () => {
+    const data = createFixtureDesk({ scenario: 'normal', now: clock, cardMethods: [MEEZAN] });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click(all('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!);
+    await flush(6);
+    clock += 700;
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '*', bubbles: true })));
+    await flush(6);
+    expect(all('[data-card-methods] button').length).toBe(2);
+    expect(data.lastShown()).toBeNull();
+    m.click(all('[data-card-methods] button')[1]!);
+    await flush(6);
+    expect(data.lastShown()).toMatchObject({ kind: 'pay', mode_id: 'card_meezan' });
   });
 });

@@ -569,8 +569,11 @@ export function DeskScreen(p: DeskScreenProps) {
   // the method picked and the hub's due at it, recomputed from the live bill on every read (a re-read, a live frame);
   // a frozen / taken-over / closed bill or no method → idle. After Paid: "Thank you · Rs X" for 5 s, then idle.
   // Never a cached bill: the previous bill's "Paid · Rs 1,255" while Token 7 was paid is gone with the old messages.
+  // ⚠️ 05 v1.0.61 QA8-15 (R8-15): a method is shown only once PICKED — with several card methods (or wallets) "Card"
+  // alone picks none, never the first one's name ("Card · HBL")
+  const methodPicked = method === 'cash' || (method === 'card' ? cardSel !== null || cards.length <= 1 : method !== null && (wallet !== null || wallets.length <= 1));
   const displayNow: DeskShow | null =
-    paying && method !== null && methodMode !== null && due > 0 ? { kind: 'pay', mode_id: methodMode.mode_id, amount_minor: due } : thanks !== null ? { kind: 'paid', amount_minor: thanks } : null;
+    paying && method !== null && methodPicked && methodMode !== null && due > 0 ? { kind: 'pay', mode_id: methodMode.mode_id, amount_minor: due } : thanks !== null ? { kind: 'paid', amount_minor: thanks } : null;
   const displayKey = JSON.stringify(displayNow);
   useEffect(() => {
     data.showOnDisplay(displayNow);
