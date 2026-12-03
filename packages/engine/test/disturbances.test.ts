@@ -1809,6 +1809,15 @@ describe('[03a v1.2.14 S6b] a held round', () => {
     expect(s.lines.PAYE!.fire_ms).not.toBeNull();
     expect(s.lines.PAYE!.booked).not.toBeNull();
   });
+  it('[03a v1.2.16 EQ1-3] D1-3: a paid fire (FireDispatched paid: true) fires the held line marked paid and clears held', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 2 }]);
+    k.submit('O-PAYE', [{ id: 'PAYE', cook: 10 * M }], T0, { held: true });
+    const fired = { ...aFireDispatched(), stream_type: 'station', stream_id: 'S1', recorded_at: T0 + 5 * M, occurred_at: T0 + 5 * M, payload: { station_id: 'S1', order_item_ids: ['PAYE'], load_id: null, due_at: T0 + 5 * M, reason: 'pulled', paid: true } } as PosEvent;
+    const s = k.apply([fired]);
+    expect(s.lines.PAYE!.fired_at).toBe(T0 + 5 * M);
+    expect(s.lines.PAYE!.mark).toBe('paid');
+    expect(s.orders['O-PAYE']!.held).toBe(false);
+  });
   it('a round that is not held is planned at once, as before', () => {
     const k = new Kitchen([{ station_id: 'S1', capacity: 2 }]);
     k.submit('O-2', [{ id: 'NAAN', cook: 5 * M }], T0);

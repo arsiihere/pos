@@ -650,8 +650,12 @@ function foldFireDispatched(state: EngineState, event: PosEvent, o: FoldOptions)
     // the event's due_at); a scheduled or missed fire (recorded_at ≥ fire_ms) keeps fire_ms.
     const fire_ms = Math.min(line.fire_ms ?? event.recorded_at, event.recorded_at);
     // §3.3 D17: Give me more is a human-triggered jump, marked; a return keeps its RETURN marker (§3.8a).
-    const mark = p.reason === 'pulled' && line.return_of === null ? { mark: 'pulled' as const } : {};
+    // ⚠️ 03a v1.2.16 EQ1-3 (D1-3): a fire by the bill's closing payment (05 S6, `paid: true`) is marked `paid`, and
+    // it is the held round's send: the order's `held` clears (the KDS / Pass list it live, 03b KQ1-3).
+    const paid = (p as { paid?: boolean }).paid === true;
+    const mark = line.return_of !== null ? {} : paid ? { mark: 'paid' as const } : p.reason === 'pulled' ? { mark: 'pulled' as const } : {};
     next = moveLine(next, line, event, o, { fired_at: event.recorded_at, load_id: p.load_id, fire_ms, rounds, ...mark });
+    if (paid && next.orders[line.order_id]?.held === true) next = setOrder(next, { ...next.orders[line.order_id]!, held: false }, o);
     next = touchOrder(next, line.order_id, event.recorded_at, o.scope);
   }
   return next;
@@ -797,7 +801,8 @@ function foldItemDoneUndone(state: EngineState, event: PosEvent, o: FoldOptions)
   const p = event.payload as unknown as { order_item_id: string };
   const line = stageLine(state, event, p.order_item_id);
   if (line === undefined || line.stage !== 'done') return state;
-  const next = patchLine(state, line.order_item_id, { stage: 'cooking', done_at: null, started_at: line.started_at ?? line.done_at, done_undone: true }, o);
+  // ⚠️ 03a v1.2.16 EQ1-4 (D1-22): a line Done without a Start started when it reached the screen (its fire), not at Done
+  const next = patchLine(state, line.order_item_id, { stage: 'cooking', done_at: null, started_at: line.started_at ?? line.fired_at ?? line.done_at, done_undone: true }, o);
   return touchOrder(next, line.order_id, event.recorded_at, o.scope);
 }
 

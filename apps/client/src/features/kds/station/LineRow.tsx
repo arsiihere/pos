@@ -101,6 +101,12 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
         <bdi>{d.item_name}</bdi>
       </div>
       {sub !== null && <div className="kl__sub">{sub}</div>}
+      {/* ⚠️ 03b v1.0.23 KQ1-4 (D1-9): a weighed line waits for its weight before cooking */}
+      {d.weight_pending === true && (
+        <div className="kl__sub kl__weigh" role="status">
+          {t('kds.weigh_first')}
+        </div>
+      )}
       {d.options.length > 0 && (
         <ul className="kl__opts">
           {d.options.map((o, i) => (

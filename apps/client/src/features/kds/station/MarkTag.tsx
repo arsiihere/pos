@@ -22,6 +22,7 @@ const ICON: Record<Mark, string> = {
   expedite: 'M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z',
   pulled: 'M12 19V5M6 11l6-6 6 6',
   moved: 'M12 7v5l3.5 2',
+  paid: 'M5 12.5l4.5 4.5L19 7', // ⚠️ 03b v1.0.23 KQ1-3 (D1-3): a round fired by the bill's Paid
 };
 
 /** `extra`: the part after "·" ("new time 1:44 PM", "in 3:40") */
