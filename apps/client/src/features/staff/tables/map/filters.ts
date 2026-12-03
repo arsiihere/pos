@@ -222,12 +222,13 @@ export function needsYou(o: {
     }
   }
   // ⚠️ 02a-DINE DN-4, DN-G15: one row per seating (a merged party's tables are one row), oldest first in a kind
-  const seen = new Set<string>();
+  // (merge of desk QA7-23 + 02a-DINE DN-4: both de-dupe joined tables; this second pass also keeps one call row per alert)
+  const seenRow = new Set<string>();
   const once = items.filter((item) => {
     const tile = o.tiles.find((x) => x.table_id === item.table_id);
     const key = item.kind === 'call' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (seenRow.has(key)) return false;
+    seenRow.add(key);
     return true;
   });
   return once.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (b.minutes ?? -1) - (a.minutes ?? -1));
