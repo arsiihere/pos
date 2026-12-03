@@ -1,6 +1,6 @@
 # DRAFT — 03b KDS + Pass v1.0.24 (+ one 03c companion row) (02a-dine: U3, DN-G11 party label)
 
-> **Superseded 3 Dec (lane `lane-05/dine-specs`): ready-to-apply text is `03b-v1.0.24-ready.md` (apply on top of v1.0.23). Kept for history.**
+> **Superseded 3 Dec (lane `lane-05/dine-specs`): ready-to-apply text is `03b-v1.0.24-ready.md` (apply on top of v1.0.23), `ready_lines` reader only — the party label and the 03c row are post-pilot (owner 3 Dec Q-B1, GAPS DN-G11b). Kept for history.**
 
 **Status: DRAFT, not applied.** Docs only. Apply **after** the fix lane merges (it takes 03b v1.0.23 and 03c v1.0.19; their D1-2 / D1-4 rows change the same identifier text — re-check before applying). Needed because one GAPS row of ours needs 03b: **DN-G11, the party label** on the KDS / Pass card (and the 03c ticket) for food of a party that is no longer on the table.
 
