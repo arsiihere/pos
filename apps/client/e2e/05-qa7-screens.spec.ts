@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
-import { escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, signOut, takeawayTab } from './02b-support';
-import { apiSession, closeAll, PIN_MANAGER, runId, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
+import { deviceFor, escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, signOut, takeawayTab } from './02b-support';
+import { qa7Table } from './t1-fixture';
+import { apiSession, closeAll, PIN_MANAGER, runId, screen, t1Hub, t1Run, t1RunsHere, tr, type ApiSession, type Lang } from './t1-support';
 
 // ⚠️ 05 v1.0.60 / 02b v1.0.41 (docs/reviews/05-desk-qa7.md; the lead rulings are binding): QA round 7's screens-lane
 // findings, each replayed through the UI the way QA played it, on the real hub.
@@ -162,5 +163,125 @@ test('[05 v1.0.60 QA7-6 R7-6] "AB-" typed in the card code keeps Card — "-", "
     await expect(page.locator('.dk-method.is-sel[data-method="card"]')).toBeVisible();
   } finally {
     await closeAll(info, lang, c);
+  }
+});
+
+// ---- R7-7 / R7-13 (02b v1.0.41): the tablet's table panel and refused-round notices (QA: T2 and T11 on Tablet 1)
+
+/** a seated table with its first round, sent by the hub API */
+async function seatedWithRound(api: ApiSession, table: string, item_id: string): Promise<{ seating_id: string; first: string }> {
+  const seating_id = runId('SEAT-QA7');
+  await t1Hub({ kind: 'seat', table_id: table, seating_id, holder: 'S_OWNER' });
+  const first = runId('QA7-R1');
+  const placed = await api.command('SubmitOrder', { order_id: first, order_type: 'dine_in', table_id: table, seating_id, lines: [{ order_item_id: `${first}-M`, item_id, quantity: 3 }] });
+  expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
+  return { seating_id, first };
+}
+/** the desk pays the seating's open bill in cash and closes it */
+async function deskPays(api: ApiSession, seating_id: string): Promise<string> {
+  await api.command('OpenShift', { float_minor: 0, as_drawer: false });
+  const bill = await api.query<{ splits: Array<{ balance_minor: number; dues?: { cash_due_minor: number } }> }>(`bill?seating_id=${seating_id}`);
+  const due = bill.splits[0]!.balance_minor;
+  const paid = await api.command('AddPayment', { bill_ref: { seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: bill.splits[0]!.dues?.cash_due_minor ?? due, tendered_minor: due });
+  expect(paid.status, JSON.stringify(paid.body.error)).toBe(200);
+  const bill_id = (paid.body.data!.result as { bill_id: string }).bill_id;
+  const closed = await api.command('CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due });
+  expect(closed.status, JSON.stringify(closed.body.error)).toBe(200);
+  return bill_id;
+}
+const openBillsOf = async (api: ApiSession, seating_id: string) => (await api.query<{ bills: Array<{ seating_id: string | null }> }>('open-bills')).bills.filter((b) => b.seating_id === seating_id);
+async function tablet(browser: import('@playwright/test').Browser, info: TestInfo, sockets?: Array<{ close(o: { code: number }): Promise<void> }>) {
+  const tab = await screen(browser, info.project.use.viewport!);
+  // the live socket through Playwright, so a test can drop it (setOffline alone keeps an open socket)
+  if (sockets !== undefined)
+    await tab.page.routeWebSocket(/\/ws$/, (ws) => {
+      ws.connectToServer();
+      sockets.push(ws);
+    });
+  await rushOff(tab.page);
+  await signInOn(tab.page, deviceFor(info), 'en', 'Owner');
+  return tab;
+}
+const go = (page: Page, hash: string) => page.evaluate((h) => (window.location.hash = h), hash);
+
+test('[02b v1.0.41 QA7-7 R7-7] after a paid bill and "Start a new bill", the tablet\'s table panel shows only the new bill\'s orders and its total', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info, 200_000);
+  const run = t1Run('bag', info, 'en');
+  const table = qa7Table(info.project.name, 'paid');
+  const tab = await tablet(browser, info);
+  const api = await apiSession(request, 'S_OWNER');
+  let seating: string | null = null;
+  try {
+    const { seating_id } = await seatedWithRound(api, table, run.items.main.item_id);
+    seating = seating_id;
+    // Owais starts round 2 on the tablet; the desk pays T2 meanwhile (QAS000017)
+    await go(tab.page, `#/order/dine_in/${seating_id}`);
+    await expect(tab.page.locator('.order').first()).toBeVisible({ timeout: 15_000 });
+    await menuTile(tab.page, run.items.main.name).click();
+    await deskPays(api, seating_id);
+    const refused = tab.page.waitForResponse((r) => r.url().endsWith('/commands/submit-order'));
+    await tab.page.getByRole('button', { name: /^Send/ }).first().click();
+    expect((await refused).status()).toBe(409);
+    const again = tab.page.waitForResponse((r) => r.url().endsWith('/commands/submit-order'));
+    await tab.page.locator('[data-held-paid]').getByRole('button', { name: 'Start a new bill' }).click();
+    expect((await again).status()).toBe(200);
+    await expect.poll(async () => (await openBillsOf(api, seating_id)).length).toBe(1);
+    const fresh = await api.query<{ summary: { total_minor: number } }>(`bill?seating_id=${seating_id}`);
+
+    // the table panel: 1 order (the new bill's), its total — never the paid bill's round beside it ("2 orders · Rs 4,280")
+    await go(tab.page, `#/tables/${encodeURIComponent(table)}?seating_id=${encodeURIComponent(seating_id)}`);
+    const sec = tab.page.locator('.tv__sec').filter({ hasText: 'Orders' }).first();
+    await expect(sec).toContainText('1 order', { timeout: 15_000 });
+    await expect(sec).not.toContainText('2 orders');
+    await expect(sec).toContainText(rs(fresh.summary.total_minor));
+  } finally {
+    if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
+    await api.close();
+    await closeAll(info, 'en', tab);
+  }
+});
+
+test('[02b v1.0.41 QA7-13 R7-13] a round refused offline shows its notice while its bill is the table\'s last; once a new bill starts it is gone — it never shows a paid notice for a table with money due', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info, 200_000);
+  const run = t1Run('bag', info, 'en');
+  const table = qa7Table(info.project.name, 'stale');
+  const sockets: Array<{ close(o: { code: number }): Promise<void> }> = [];
+  const tab = await tablet(browser, info, sockets);
+  const api = await apiSession(request, 'S_OWNER');
+  let seating: string | null = null;
+  try {
+    const { seating_id } = await seatedWithRound(api, table, run.items.main.item_id);
+    seating = seating_id;
+    await go(tab.page, `#/order/dine_in/${seating_id}`);
+    await expect(tab.page.locator('.order').first()).toBeVisible({ timeout: 15_000 });
+    // the tablet loses the network, Owais sends round 2 (queued); the desk pays T11 meanwhile
+    await tab.context.setOffline(true);
+    for (const ws of sockets) await ws.close({ code: 1006 });
+    await menuTile(tab.page, run.items.main.name).click();
+    await tab.page.getByRole('button', { name: /^Send/ }).first().click();
+    await expect(tab.page.getByText('It will send when the hub is back.')).toBeVisible();
+    await deskPays(api, seating_id);
+    // back to the floor (not that table's order screen) and online: the hub refuses the queued round
+    await go(tab.page, '#/tables');
+    await tab.context.setOffline(false);
+    const notice = tab.page.locator('[data-queued-paid]');
+    await expect(notice).toContainText(table, { timeout: 30_000 });
+    await expect(notice).toContainText('This bill was paid');
+
+    // the table gets a new bill elsewhere (the desk / another waiter): money is due again — the notice is gone
+    const other = runId('QA7-R3');
+    const placed = await api.command('SubmitOrder', { order_id: other, order_type: 'dine_in', table_id: table, seating_id, lines: [{ order_item_id: `${other}-M`, item_id: run.items.main.item_id, quantity: 1 }] });
+    expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
+    await expect(notice).toHaveCount(0, { timeout: 15_000 });
+    // a reload (the sign-in QA saw it at) brings no stale notice back
+    await tab.page.reload();
+    await signInOn(tab.page, deviceFor(info), 'en', 'Owner').catch(() => undefined);
+    await go(tab.page, '#/tables');
+    await tab.page.waitForTimeout(3_000);
+    await expect(tab.page.locator('[data-queued-paid]')).toHaveCount(0);
+  } finally {
+    if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
+    await api.close();
+    await closeAll(info, 'en', tab);
   }
 });
