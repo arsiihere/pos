@@ -508,12 +508,13 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
   }
 
   // ⚠️ 05 v1.0.50 S1 (was "every active card machine"): per card METHOD
-  it('[05 v1.0.50 S1] #65ar every active card METHOD needs its typed total: 409 DAY_CLOSE_BLOCKED card_settlement_missing { mode_ids, count } after the 05 guards (4 statements); an inactive method never; settled → the day closes with a QR payment still unverified (#65as)', async () => {
+  it('[05 v1.0.50 S1] #65ar every active card METHOD needs its typed total: 409 DAY_CLOSE_BLOCKED card_settlement_missing { mode_ids, count } after the 05 guards (5 statements); an inactive method never; settled → the day closes with a QR payment still unverified (#65as)', async () => {
     const card_methods = [{ mode_id: 'card_hbl', name: 'Card · HBL' }, { mode_id: 'card_old', name: 'Card · Old', is_active: false }];
     const { m } = await closedQrAndCard({ card_methods });
     const g = guardNow();
     expect(g.value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card', 'card_hbl'], count: 2 } });
-    expect(g.statements).toBe(4); // shifts, sign-offs, unbilled, the typed totals
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (4 → 5)
+    expect(g.statements).toBe(5); // shifts, sign-offs, open requests, unbilled, the typed totals
     const r1 = await closeDay(m);
     expect([r1.status, r1.error]).toEqual([409, { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card', 'card_hbl'], count: 2 } }]);
 
@@ -545,13 +546,13 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     const billing = entry.config.billing as SnapshotBilling;
     const off = { ...billing, payment_modes: billing.payment_modes.map((x) => (x.kind === 'card' ? { ...x, is_active: false } : x)) } as SnapshotBilling;
     swapBranchConfig({ ...entry, config: { ...entry.config, billing: off } });
-    expect(guardNow()).toEqual({ value: null, statements: 3 });
+    expect(guardNow()).toEqual({ value: null, statements: 4 }); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
     ok(await closeDay(m));
   });
 
   it('[05 v1.0.50 S1] card_check_at_day_close off: the card methods never block the close (0 statements for the check); the Z still lists them', async () => {
     const { m } = await closedQrAndCard({ card_check_at_day_close: false, card_methods: [{ mode_id: 'card_hbl', name: 'Card · HBL' }] });
-    expect(guardNow()).toEqual({ value: null, statements: 3 });
+    expect(guardNow()).toEqual({ value: null, statements: 4 }); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
     // the day close asks nothing: the card-settlement read is empty
     expect((await read<unknown[]>(m, '/queries/card-settlement')).data).toEqual([]);
     const closed = ok(await closeDay(m));
@@ -570,12 +571,11 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     expect(flagged.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
     expect(handled['verify-payment']).toBeLessThanOrEqual(3);
     const nr = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
-    // ⚠️ 05 v1.0.57 P8 (R6-10): on a payment whose shift already closed, the mark is an After close line with its own
-    // sign-off (a shift_variance request, never a reopen)
-    expect(nr.events[0]!.event_type).toBe('PaymentVerified');
-    expect(nr.events.filter((e) => e.event_type === 'AlertRaised').map((e) => (e.payload as { kind: string }).kind)).toEqual(
-      db().prepare('SELECT s.closed_at IS NOT NULL FROM bill_payments p JOIN shifts s ON s.shift_id = p.shift_id WHERE p.payment_id = ?').pluck().get(payment_id) === 1 ? ['shift_variance'] : [],
-    );
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): on a payment whose shift already closed, the mark is an After close line and the
+    // manager who marks it IS the sign-off — no request at all (was: a shift_variance request)
+    expect(db().prepare('SELECT s.closed_at IS NOT NULL FROM bill_payments p JOIN shifts s ON s.shift_id = p.shift_id WHERE p.payment_id = ?').pluck().get(payment_id)).toBe(1);
+    expect(nr.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'shift_variance'").pluck().get()).toBe(0);
     expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'reopen_bill'").pluck().get()).toBe(0);
     expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
     // the reason is gone from ReopenBill: asking a reopen with it is a 400

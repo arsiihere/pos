@@ -453,7 +453,8 @@ describe('[05 v1.0.55 QA5-44, R5-44] blind close = count → show the difference
     const view = await shiftView(cashier, drawer);
     blind(view.body);
     // the confirm: CountShift closes with the same figures
-    const c = await count(cashier, { shift_id: drawer, counted_minor: 745_000 });
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const c = await count(cashier, { shift_id: drawer, counted_minor: 745_000, reason_code: 'unknown' });
     expect(c.result).toMatchObject({ closed: true, expected_minor: EXPECTED, variance_minor: -5_000 });
     // a closed shift has no preview
     const closed = await preview(cashier, drawer, 1);
@@ -569,9 +570,11 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
       float_minor: FLOAT,
       as_drawer: false,
     });
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
     const over = await count(manager, {
       shift_id: m,
       counted_minor: FLOAT + THRESHOLD + 1,
+      reason_code: 'unknown',
     });
     expect(over.result).toMatchObject({
       expected_minor: FLOAT,
@@ -582,6 +585,7 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
     const under = await count(waiter, {
       shift_id: w,
       counted_minor: FLOAT - THRESHOLD - 1,
+      reason_code: 'unknown',
     });
     expect(under.result).toMatchObject({
       variance_minor: -(THRESHOLD + 1),
@@ -593,10 +597,12 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
   it('[05 #50, #50d command half] above the threshold: the shift_variance request in the same transaction; ShiftCounted.variance_alert_id = its alert_id; the fold pending; the note only in bill_texts', async () => {
     const { cashier, drawer } = await start();
     const note = noteSecret('short by fifteen hundred 7c1d');
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
     const r = await count(cashier, {
       shift_id: drawer,
       counted_minor: 600_000,
       note,
+      reason_code: 'unknown',
     });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     const alert_id = (r.result!.sign_off as { alert_id: string }).alert_id;
@@ -609,11 +615,13 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
       sign_off: { alert_id },
       closed_requests: [],
     });
-    expect(r.events.slice(0, 2).map((e) => e.event_type)).toEqual([
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): the reason is written with the count — ShiftDifferenceExplained before the AlertRaised
+    expect(r.events.slice(0, 4).map((e) => e.event_type)).toEqual([
       'ShiftCounted',
       'ShiftClosed',
+      'ShiftDifferenceExplained',
+      'AlertRaised',
     ]);
-    expect(r.events.map((e) => e.event_type)).toContain('AlertRaised');
     const counted = r.events[0]!.payload as { variance_alert_id: string };
     expect(counted.variance_alert_id).toBe(alert_id);
     const closed = r.events[1]!.payload as {
@@ -622,6 +630,7 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
     };
     expect(closed.has_note).toBe(true);
     expect(textOf(closed.note_id)).toBe(note);
+    expect(r.events[2]!.payload).toEqual({ shift_id: drawer, alert_id, reason_code: 'unknown', note_id: closed.note_id, has_note: true });
 
     const raised = varianceRequests();
     expect(raised).toHaveLength(1);
@@ -710,12 +719,12 @@ describe('[05 §6.17, #46, #50, #50d] CountShift — counts and closes in one tr
     const { cashier, drawer } = await start();
     const first = await count(
       cashier,
-      { shift_id: drawer, counted_minor: 700_000 },
+      { shift_id: drawer, counted_minor: 700_000, reason_code: 'unknown' }, // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a difference carries its reason_code
       'cmd-count-1',
     );
     const second = await count(
       cashier,
-      { shift_id: drawer, counted_minor: 700_000 },
+      { shift_id: drawer, counted_minor: 700_000, reason_code: 'unknown' },
       'cmd-count-1',
     );
     expect(second.status).toBe(200);
@@ -758,7 +767,8 @@ describe('[05 §3.14 shift_variance, #50, #50b, #50c, #47b] the sign-off apply',
     const { cashier, manager, drawer } = await start();
     const today = hub.deps.state.get().business_day!.business_date;
     const alert_id = (
-      (await count(cashier, { shift_id: drawer, counted_minor: 700_000 }))
+      // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+      (await count(cashier, { shift_id: drawer, counted_minor: 700_000, reason_code: 'unknown' }))
         .result!.sign_off as { alert_id: string }
     ).alert_id;
     const a = await post(hub, manager, 'answer-request', 'AnswerRequest', {
@@ -805,7 +815,7 @@ describe('[05 §3.14 shift_variance, #50, #50b, #50c, #47b] the sign-off apply',
     endSessionNow(hub, cashier.sessionId);
     const managerOnKiosk = signInOn(hub, STAFF.manager, kiosk);
     seats.push(managerOnKiosk);
-    const counted = await count(managerOnKiosk, { shift_id: drawer, counted_minor: 700_000 });
+    const counted = await count(managerOnKiosk, { shift_id: drawer, counted_minor: 700_000, reason_code: 'unknown' }); // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a difference carries its reason_code
     expect(counted.status, JSON.stringify(counted.error)).toBe(200);
     const alert_id = (counted.result!.sign_off as { alert_id: string }).alert_id;
     expect(shiftRow(drawer)).toMatchObject({ state: 'closed', variance_state: 'pending' });
@@ -828,7 +838,8 @@ describe('[05 §3.14 shift_variance, #50, #50b, #50c, #47b] the sign-off apply',
   it('[05 #50, Q-4] reject → ShiftVarianceSignedOff { disputed }: a record only — the shift stays closed, no recount (a second CountShift is refused)', async () => {
     const { cashier, manager, drawer } = await start();
     const alert_id = (
-      (await count(cashier, { shift_id: drawer, counted_minor: 800_000 }))
+      // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+      (await count(cashier, { shift_id: drawer, counted_minor: 800_000, reason_code: 'unknown' }))
         .result!.sign_off as { alert_id: string }
     ).alert_id;
     const a = await answer(hub, manager, alert_id, 'reject');
@@ -859,7 +870,8 @@ describe('[05 §3.14 shift_variance, #50, #50b, #50c, #47b] the sign-off apply',
   it('[05 §3.14] re-check on approve: the variance no longer pending → the answer is refused, nothing written', async () => {
     const { cashier, manager, drawer } = await start();
     const alert_id = (
-      (await count(cashier, { shift_id: drawer, counted_minor: 700_000 }))
+      // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+      (await count(cashier, { shift_id: drawer, counted_minor: 700_000, reason_code: 'unknown' }))
         .result!.sign_off as { alert_id: string }
     ).alert_id;
     db()
@@ -877,11 +889,13 @@ describe('[05 §3.14 shift_variance, #50, #50b, #50c, #47b] the sign-off apply',
     const day1 = hub.deps.state.get().business_day!.business_date;
     const w = await openShift(waiter, { float_minor: FLOAT, as_drawer: false });
     const a1 = (
-      (await count(cashier, { shift_id: drawer, counted_minor: 700_000 }))
+      // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+      (await count(cashier, { shift_id: drawer, counted_minor: 700_000, reason_code: 'unknown' }))
         .result!.sign_off as { alert_id: string }
     ).alert_id;
     const a2 = (
-      (await count(waiter, { shift_id: w, counted_minor: 300_000 })).result!
+      // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+      (await count(waiter, { shift_id: w, counted_minor: 300_000, reason_code: 'unknown' })).result!
         .sign_off as { alert_id: string }
     ).alert_id;
 
@@ -966,7 +980,8 @@ describe('[05 §3.14 shift_variance, #50, #50b, #50c, #47b] the sign-off apply',
       as_drawer: false,
     });
     const own = (
-      (await count(manager, { shift_id: m, counted_minor: 0 })).result!
+      // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+      (await count(manager, { shift_id: m, counted_minor: 0, reason_code: 'unknown' })).result!
         .sign_off as { alert_id: string }
     ).alert_id;
     const self = await answer(hub, manager, own, 'approve');
@@ -983,7 +998,8 @@ describe('[05 §3.14 shift_variance, #50, #50b, #50c, #47b] the sign-off apply',
     expect((await answer(hub, owner, own, 'approve')).status).toBe(200);
 
     const theirs = (
-      (await count(cashier, { shift_id: drawer, counted_minor: 0 })).result!
+      // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+      (await count(cashier, { shift_id: drawer, counted_minor: 0, reason_code: 'unknown' })).result!
         .sign_off as { alert_id: string }
     ).alert_id;
     expect((await answer(hub, cashier, theirs, 'approve')).status).toBe(403);
@@ -1170,7 +1186,8 @@ describe('[05 §6.18, #51] CloseShift { skip_count } — skip-blind-count, audit
 describe('[05 §6.19, #52, #64g DG-7] HandoverCount — count, close and hand the drawer to a named person', () => {
   it('[05 #64g] over the threshold: HandoverCounted (to_staff_id, to_shift_id) + ShiftCounted (sign-off) + ShiftClosed + the receiver\'s ShiftOpened on the same drawer with float = counted; the response reveals its own expected', async () => {
     const { cashier, manager, kiosk, drawer } = await start();
-    const r = await handover(cashier, { shift_id: drawer, counted_minor: 700_000, to_staff_id: STAFF.manager });
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const r = await handover(cashier, { shift_id: drawer, counted_minor: 700_000, to_staff_id: STAFF.manager, reason_code: 'change' });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     const to_shift_id = r.result!['to_shift_id'] as string;
     const alert_id = (r.result!['sign_off'] as { alert_id: string }).alert_id;
@@ -1185,9 +1202,10 @@ describe('[05 §6.19, #52, #64g DG-7] HandoverCount — count, close and hand th
     });
     const types = r.events.map((e) => e.event_type);
     expect(types[0]).toBe('HandoverCounted');
-    expect(types.slice(1, 3)).toEqual(['ShiftCounted', 'ShiftClosed']);
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): the reason is written with the count — ShiftDifferenceExplained before the AlertRaised
+    expect(types.slice(1, 5)).toEqual(['ShiftCounted', 'ShiftClosed', 'ShiftDifferenceExplained', 'AlertRaised']);
     expect(types[types.length - 1]).toBe('ShiftOpened');
-    expect(types).toContain('AlertRaised');
+    expect(r.events[3]!.payload).toEqual({ shift_id: drawer, alert_id, reason_code: 'change', note_id: null, has_note: false });
     expect(r.events[0]!.payload).toEqual({
       shift_id: drawer,
       counted_minor: 700_000,
@@ -1251,6 +1269,33 @@ describe('[05 §6.19, #52, #64g DG-7] HandoverCount — count, close and hand th
   });
 });
 
+// ================================================================================================= QA7-3
+
+describe('[05 v1.0.59 QA7-3, R7-3] a count with a difference needs its reason', () => {
+  it('CountShift / HandoverCount with counted ≠ expected and no reason_code → 400 VALIDATION_FAILED { field: reason_code }, nothing written, no amount in the refusal; a bad reason_code 400', async () => {
+    const { cashier, drawer } = await start();
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a difference without a reason is refused; the shift stays open, no event
+    const c = await count(cashier, { shift_id: drawer, counted_minor: 745_000, note: noteSecret('short 5d2e') });
+    expect(c).toMatchObject({ status: 400, error: { code: 'VALIDATION_FAILED', details: { field: 'reason_code' } } });
+    blind(JSON.stringify(c));
+    expect(JSON.stringify(c)).not.toContain('745000');
+    const h = await handover(cashier, { shift_id: drawer, counted_minor: 745_000, to_staff_id: STAFF.manager });
+    expect(h).toMatchObject({ status: 400, error: { code: 'VALIDATION_FAILED', details: { field: 'reason_code' } } });
+    blind(JSON.stringify(h));
+    expect(JSON.stringify(h)).not.toContain('745000');
+    const bad = await count(cashier, { shift_id: drawer, counted_minor: 745_000, reason_code: 'lost' });
+    expect(bad.status).toBe(400);
+    expect(shiftRow(drawer)).toMatchObject({ state: 'open' });
+    for (const t of ['ShiftCounted', 'ShiftClosed', 'HandoverCounted', 'ShiftDifferenceExplained']) expect(eventsOf(t), t).toHaveLength(0);
+    expect(eventsOf('ShiftOpened')).toHaveLength(1); // the drawer's own open only: no receiver shift
+    expect(varianceRequests()).toHaveLength(0);
+    // an exact count needs no reason
+    const ok = await count(cashier, { shift_id: drawer, counted_minor: EXPECTED });
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+    expect(ok.events.map((e) => e.event_type)).not.toContain('ShiftDifferenceExplained');
+  });
+});
+
 // ================================================================================================= statement counts
 
 describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envelope excluded; 01d raise / closeMany their own bound)', () => {
@@ -1271,10 +1316,12 @@ describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envel
         });
         pettyRequest(manager, m, 9);
         const before01d = in01d.raise + in01d.close;
+        // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
         await count(manager, {
           shift_id: m,
           counted_minor: 900_000,
           note: noteSecret(`over by nine thousand ${n} 41aa`),
+          reason_code: 'unknown',
         });
         expect(in01d.close).toBeGreaterThan(0);
         expect(in01d.raise + in01d.close - before01d).toBeGreaterThan(
@@ -1322,7 +1369,8 @@ describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envel
   it("[05 §3.14] the kind's apply: approve 1 statement (the shift), read-only; reject 0; the approver is the answerer, never the actor; business_date from ctx.state", async () => {
     const { cashier, manager, drawer } = await start();
     const alert_id = (
-      (await count(cashier, { shift_id: drawer, counted_minor: 0 })).result!
+      // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+      (await count(cashier, { shift_id: drawer, counted_minor: 0, reason_code: 'unknown' })).result!
         .sign_off as { alert_id: string }
     ).alert_id;
     const record = alerts

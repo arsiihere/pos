@@ -144,46 +144,51 @@ describe('[05 v1.0.40 DG-13; B15] Count done asks first (frame ShiftCloseConfirm
 });
 
 describe('[05 v1.0.43 DU-20; D-13] Cash difference (frame ShiftCloseResult)', () => {
-  async function closed() {
+  // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): a difference's reason is picked in the confirm, BEFORE the close — one CountShift
+  // carries it; there is no reason step after the close
+  it('[05 v1.0.59 QA7-3] the reason first: Yes is off until a reason is picked; CountShift carries the reason and the note; the result shows counted · should be · short', async () => {
     await screen();
     await countFrame();
     await press('Enter');
-    m.click(m.button('Yes, close shift'));
     await flush(6);
-  }
-
-  it('counted · should be · short; the cash now shown; a reason needed above the threshold, then sent with the note', async () => {
-    await closed();
-    expect($('.dk-h h1')!.textContent).toBe('Cash difference');
-    expect($('.dk-h p')!.textContent).toBe('A manager signs off this difference on their phone.');
-    expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
-    expect($('.dk-diff .is-short')).not.toBeNull();
-    expect($('.dk-fld label')!.textContent).toBe('Why is cash short? (needed above Rs 500)');
-    expect($$('.dk-reasons button').map((b) => b.textContent)).toEqual(['Wrong change given', 'Petty cash not written', 'Card entered as cash', 'Don’t know', 'I may have miscounted']);
-    expect($$('.dk-side .dk-kv')[1]!.textContent).toBe('CashRs 55,050');
-    const send = m.button('Close shift · send to manager');
-    expect(send.getAttribute('aria-disabled')).toBe('true');
-    m.click(send);
-    expect(done).not.toHaveBeenCalled();
+    expect($('.tk-dlg .dk-fld label')!.textContent).toBe('Rs 550 short — why? (needed to close)');
+    expect($$('.tk-dlg [data-diff-reason]').map((b) => b.textContent)).toEqual(['Wrong change given', 'Petty cash not written', 'Card entered as cash', 'Don’t know', 'I may have miscounted']);
+    const yes = m.button('Yes, close shift');
+    expect(yes.getAttribute('aria-disabled')).toBe('true');
+    m.click(yes);
+    await flush(4);
+    expect(data.calls).toEqual([]);
     m.click(m.button('Wrong change given'));
-    const note = $('.dk-fld input')! as HTMLInputElement;
+    const note = $('.tk-dlg .dk-u3-note')! as HTMLInputElement;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, 'Gave 1000 instead of 500 at T6');
       note.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect(data.calls).toEqual([{ kind: 'CountShift', payload: { shift_id: 'SH-SANA', counted_minor: 5_450_000, notes: FRAME_NOTES, reason_code: 'change', note: 'Gave 1000 instead of 500 at T6' } }]);
+    expect($('.dk-h h1')!.textContent).toBe('Cash difference');
+    expect($('.dk-h p')!.textContent).toBe('A manager signs off this difference on their phone.');
+    expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
+    expect($('.dk-diff .is-short')).not.toBeNull();
+    expect($('.dk-reasons')).toBeNull();
+    expect($$('.dk-side .dk-kv')[1]!.textContent).toBe('CashRs 55,050');
     m.click(m.button('Close shift · send to manager'));
-    await flush(4);
-    expect(data.calls.at(-1)).toEqual({ kind: 'ExplainDifference', payload: { shift_id: 'SH-SANA', reason: 'change', note: 'Gave 1000 instead of 500 at T6' } });
     expect(done).toHaveBeenCalled();
+    expect(data.calls.map((c) => c.kind)).toEqual(['CountShift']);
   });
 
-  it('within the threshold: Extra, no reason asked; Close', async () => {
+  it('[05 v1.0.59 QA7-3] any difference asks a reason (Extra Rs 450 too, below the sign-off threshold); Close', async () => {
     await screen();
     await countFrame();
     m.click($$('.dk-cnt')[1]!.querySelectorAll('button')[1]!); // one more Rs 1,000: Rs 55,500 → Extra Rs 450
     await press('Enter');
+    await flush(6);
+    expect($('.tk-dlg .dk-fld label')!.textContent).toBe('Rs 450 extra — why? (needed to close)');
+    m.click(m.button('I may have miscounted'));
     m.click(m.button('Yes, close shift'));
     await flush(6);
+    expect(data.calls.at(-1)!.payload).toMatchObject({ reason_code: 'count_again' });
     expect($$('.dk-diff > div')[2]!.textContent).toBe('Cash difference · ExtraRs 450');
     expect($('.dk-diff .is-short')).toBeNull();
     expect($('.dk-reasons')).toBeNull();
@@ -272,10 +277,13 @@ describe('[05 v1.0.52 QA4-9 R4-9] an extra asks why there is extra cash', () => 
     m.click(rows[7]);
     await type('1170');
     await press('Enter');
+    await flush(6);
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): asked in the confirm, before the close — an extra asks about extra cash
+    expect($('.tk-dlg .dk-fld label')!.textContent).toMatch(/^Rs [\d,]+ extra — why\? \(needed to close\)$/);
+    m.click(m.button('Don’t know'));
     m.click(m.button('Yes, close shift'));
     await flush(6);
     expect($$('.dk-diff > div')[2]!.textContent).toContain('Extra');
-    expect($('.dk-fld label')!.textContent).toBe('Why is there extra cash? (needed above Rs 500)');
   });
 });
 
@@ -289,6 +297,7 @@ describe('[05 v1.0.55 QA5-44 R5-44] blind close = count → show the difference 
     expect($$('.tk-dlg [data-diff-before-close] > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
     expect(data.calls).toEqual([]);
     expect(done).not.toHaveBeenCalled();
+    m.click(m.button('Wrong change given')); // ⚠️ 05 v1.0.59 QA7-3: a difference's reason first
     m.click(m.button('Yes, close shift'));
     await flush(6);
     expect(data.calls.map((c) => c.kind)).toEqual(['CountShift']);
@@ -301,6 +310,8 @@ describe('[05 v1.0.54 R5-39 BLOCKER] expected cash = cash only; the wallet not r
     m.click($$('.dk-cnt')[7]!);
     await type('12800');
     await press('Enter');
+    await flush(6);
+    m.click(m.button('I may have miscounted')); // ⚠️ 05 v1.0.59 QA7-3: a difference's reason first
     m.click(m.button('Yes, close shift'));
     await flush(6);
     expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 12,800', 'Should beRs 12,738', 'Cash difference · ExtraRs 62']);

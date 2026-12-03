@@ -21,11 +21,12 @@ export interface ShiftData {
   /** §6.16 + DB-20 / DB-4; 404 SHIFT_NOT_FOUND = no own open shift */
   shift(): Promise<HubResult<DeskShift>>;
   /** §6.17 + DB-10 `notes` (counted_minor = Σ notes, the screen's figure; the hub computes its own from the notes) */
-  countShift(p: { shift_id: string; counted_minor: number; notes: ShiftNotes }): Promise<HubResult<CountShiftResult>>;
+  /** ⚠️ 05 v1.0.59 QA7-3: the reason (and its note) of a difference, given before the close */
+  countShift(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; reason_code?: DiffReason; note?: string }): Promise<HubResult<CountShiftResult>>;
   /** ⚠️ 05 v1.0.55 QA5-44 (R5-44): counted · should be · difference BEFORE the close (nothing written); absent = an older hub */
   countPreview?(p: { shift_id: string; counted_minor: number }): Promise<HubResult<{ expected_minor: number; variance_minor: number; not_received_minor?: number; sign_off: boolean }>>;
   /** §6.19 DG-7 + DB-10 */
-  handoverCount(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; to_staff_id: string }): Promise<HubResult<HandoverCountResult>>;
+  handoverCount(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; to_staff_id: string; reason_code?: DiffReason }): Promise<HubResult<HandoverCountResult>>;
   /** §6.18 (skip-blind-count) */
   skipCount(p: { shift_id: string; note?: string }): Promise<HubResult<CloseShiftResult>>;
   /** G-13 (no 05 row yet): the reason and note of a cash difference after the count. `saved: false` = the hub has no

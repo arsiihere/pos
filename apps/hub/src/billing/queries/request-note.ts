@@ -7,12 +7,14 @@
 // Permission: the request's requester, or a person who may answer it now (01d §3.3 `mayAnswer` over the stored
 // request part); anyone else → 403 PERMISSION_DENIED, after the request is found. Not a 05 manager request → 404
 // ALERT_NOT_FOUND. Statements: the request (1), its note (1, only with a note), ⚠️ 05 v1.0.58 QA6-12 a removal's
-// payment (1) = 1 – 3 (a cash difference: DB-44's 2 / 3).
+// payment (1) = 1 – 3 (a cash difference: DB-44's 2 / 3); ⚠️ 05 v1.0.59 QA7-11 a discount's bill now / after (≤ 10, below).
 import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { mayAnswer, type AlertRequestPart } from '../../alerts/targets.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
+import { openBillOf } from '../commands/ensure-bill.js';
+import { priceOf } from '../commands/discount.js';
 import { hubBilling } from '../defaults.js';
 import { varianceReason } from './variance-reason.js';
 
@@ -31,6 +33,12 @@ export interface RequestNote {
    * `remove_payment`; absent on every other kind.
    */
   payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number };
+  /**
+   * ⚠️ 05 v1.0.59 QA7-11 (R7-11; additive, R29): a discount request's bill as it is now and with this discount instead
+   * of the one it has (the hub's own compute, cash totals): "Replaces the Rs 500 discount · Bill Rs now → Rs after".
+   * Only on `discount` while its bill is open; absent otherwise.
+   */
+  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null };
 }
 
 /** the key the kind's note is stored under in `bill_texts`, from the request's values */
@@ -68,6 +76,7 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   const reason_code = typeof values.reason_code === 'string' ? values.reason_code : null;
   const key = values.has_note === true ? NOTE_KEY[row.kind]!(values) : null;
   const note = typeof key === 'string' ? ((ctx.db.prepare(NOTE).pluck().get(key) as string | undefined) ?? null) : null; // 2
+  if (row.kind === 'discount') return { alert_id, kind: row.kind, reason_code, note, ...discountNow(ctx, values) };
   if (row.kind !== 'remove_payment' || typeof values.payment_id !== 'string') return { alert_id, kind: row.kind, reason_code, note };
   // QA6-12: the payment's method and payer (+1 statement, a removal only)
   const pay = ctx.db.prepare(PAYMENT).get(values.payment_id) as { mode_id: string; amount_minor: number; taken_by_staff_id: string; added_at: number } | undefined; // 3
@@ -88,6 +97,26 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
       taken_at: pay.added_at,
     },
   };
+}
+
+/**
+ * ⚠️ 05 v1.0.59 QA7-11 (R7-11): the discount request's bill now and after, priced as ApplyDiscount prices it
+ * (`priceOf`, the bill's own pricing): openBillOf (1, + ≤ 1) and priceOf (3, + 1 reopened) once for the asked discount
+ * and once for the bill's own (only when it has one) — ≤ 10 statements, whatever the bill's size. A bill no longer open,
+ * or a discount the compute refuses now → nothing (the card shows the request's own amount).
+ */
+function discountNow(ctx: QueryCtx, values: Record<string, unknown>): { discount?: NonNullable<RequestNote['discount']> } {
+  const { bill_id, kind, value } = values;
+  if (typeof bill_id !== 'string' || (kind !== 'amount' && kind !== 'percent') || typeof value !== 'number') return {};
+  try {
+    const { head, missing } = openBillOf(ctx.db, { bill_id }, ctx.state.business_day?.business_date ?? null);
+    if (missing || head.state === 'closed' || head.absorbed) return {};
+    const asked = priceOf(ctx.db, head, false, { kind, value });
+    const own = head.discount === null ? null : priceOf(ctx.db, head, false, { kind: head.discount.kind, value: head.discount.value });
+    return { discount: { now_minor: own === null ? asked.total_before_minor : own.totals.total_minor, after_minor: asked.totals.total_minor, discount_minor: asked.amount_minor, replaces_minor: own === null ? null : own.amount_minor } };
+  } catch {
+    return {};
+  }
 }
 
 export function registerRequestNoteQuery(app: FastifyInstance): void {

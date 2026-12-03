@@ -1058,7 +1058,8 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
           const counted = Math.max(0, expectedOf(d) + int(rnd, -5, 5) * 100);
           const receiver = free.shift()!;
           hub.clock.advance(1_000);
-          const h = await ok(post(hub, d.who, 'handover-count', 'HandoverCount', { shift_id: d.shift_id, counted_minor: counted, to_staff_id: receiver }), 'HandoverCount');
+          // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code (given always; ignored on an exact count)
+          const h = await ok(post(hub, d.who, 'handover-count', 'HandoverCount', { shift_id: d.shift_id, counted_minor: counted, to_staff_id: receiver, reason_code: 'count_again' }), 'HandoverCount');
           expect(h.result).toMatchObject({ expected_minor: expectedOf(d), variance_minor: counted - expectedOf(d) });
           expect(db().prepare('SELECT state, counted_minor FROM shifts WHERE shift_id = ?').get(d.shift_id)).toEqual({ state: 'closed', counted_minor: counted });
           log.push(`handover ${counted} on ${d.shift_id} to ${receiver}`);
@@ -1095,7 +1096,8 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
       // CountShift on both: counts and closes; its response carries the model's expected and the variance (B23)
       for (const dr of drawers) {
         const counted = Math.max(0, expectedOf(dr) - int(rnd, 0, 50) * 100); // within the Rs 100 threshold
-        const c = await ok(post(hub, dr.who, 'count-shift', 'CountShift', { shift_id: dr.shift_id, counted_minor: counted }), 'CountShift');
+        // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code (given always; ignored on an exact count)
+        const c = await ok(post(hub, dr.who, 'count-shift', 'CountShift', { shift_id: dr.shift_id, counted_minor: counted, reason_code: 'unknown' }), 'CountShift');
         expect(c.result).toMatchObject({ expected_minor: expectedOf(dr), variance_minor: counted - expectedOf(dr) });
         expect(db().prepare('SELECT state, counted_minor, variance_minor FROM shifts WHERE shift_id = ?').get(dr.shift_id)).toEqual({
           state: 'closed',
@@ -1139,7 +1141,8 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
 
     hub.clock.advance(1_000);
     // ⚠️ DG-7: the handover counts and closes A; the Owner's drawer shift opens on Kiosk A with the counted Rs 2,640
-    const h = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: 264_000, to_staff_id: 'S_OWNER' }), 'handover');
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const h = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: 264_000, to_staff_id: 'S_OWNER', reason_code: 'change' }), 'handover');
     // ⚠️ 05 v1.0.57 P7 (R6-9): any difference asks a manager's sign-off, Rs 4 too
     expect(h.result).toMatchObject({ expected_minor: 264_400, variance_minor: -400, sign_off: { alert_id: expect.any(String) } });
     expect(db().prepare('SELECT state, counted_minor, variance_minor FROM shifts WHERE shift_id = ?').get(cashierShift)).toEqual({ state: 'closed', counted_minor: 264_000, variance_minor: -400 });
@@ -1149,7 +1152,8 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
     const owner = signInOn(hub, 'S_OWNER', { deviceId: cashier.deviceId, token: cashier.token });
     const a = await ok(post(hub, owner, 'count-shift', 'CountShift', { shift_id: shiftA2, counted_minor: 264_000 }), 'count A2');
     expect(a.result).toMatchObject({ expected_minor: 264_000, variance_minor: 0 });
-    const b = await ok(post(hub, kioskB, 'count-shift', 'CountShift', { shift_id: shiftB, counted_minor: 249_000 }), 'count B');
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const b = await ok(post(hub, kioskB, 'count-shift', 'CountShift', { shift_id: shiftB, counted_minor: 249_000, reason_code: 'unknown' }), 'count B');
     expect(b.result).toMatchObject({ expected_minor: 250_000, variance_minor: -1_000 });
     expect(db().prepare('SELECT shift_id, change_minor FROM shift_takings WHERE change_minor > 0').all()).toEqual([{ shift_id: cashierShift, change_minor: 45_600 }]);
   });

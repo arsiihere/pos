@@ -81,12 +81,6 @@ const RAISED_DEVICES = `SELECT x.alert_id, x.device_id, (SELECT d.device_name FR
           FROM json_each(@rows) j) x
  WHERE x.device_id IS NOT NULL`;
 
-/**
- * ⚠️ 05 v1.0.57 P15 (R6-34): the page's asks for a bill (`bill_requested`) whose check bill the §6.4 fold printed (its
- * job `<event_id>:check`) — 1 statement, only when the page holds an ask.
- */
-const ASK_PRINTS = `SELECT j.value AS event_id FROM json_each(@ids) j WHERE EXISTS (SELECT 1 FROM bill_print_jobs b WHERE b.job_id = j.value || ':check')`;
-
 /** ⚠️ 05 v1.0.47 QA-12: the identifier facts of the page's bill subjects (1 statement, by primary key). */
 const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
 // The upper end is the row-value cursor; with no cursor it is (to, 0), which equals recorded_at < to because event seq starts at 1.
@@ -227,10 +221,6 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     approvedRows.length === 0
       ? new Map<string, { device_id: string; device_name: string | null }>()
       : new Map((ctx.db.prepare(RAISED_DEVICES).all({ rows: JSON.stringify(approvedRows) }) as Array<{ alert_id: string; device_id: string; device_name: string | null }>).map((r) => [r.alert_id, r]));
-  // ⚠️ 05 v1.0.57 P15 (R6-34): the activity log records every check-bill print — an ask's (the fold prints it, no
-  // event of its own) rides on its `bill_requested` row as `check_bill_printed: true`
-  const askIds = page.filter((row) => row.action === 'bill_requested').map((row) => row.event_id);
-  const askPrinted = askIds.length === 0 ? new Set<string>() : new Set(ctx.db.prepare(ASK_PRINTS).pluck().all({ ids: JSON.stringify(askIds) }) as string[]);
   const nameOf = tableNamesOf(ctx.branchConfig);
   // ⚠️ 05 v1.0.50 QD-13 (R3-29): a payment row names its method — the mode's name from the branch config in memory
   // (0 statements; a mode no longer configured shows its id)
@@ -256,7 +246,6 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
     payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
     advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
-    ...(row.action === 'bill_requested' ? { check_bill_printed: askPrinted.has(row.event_id) } : {}), // ⚠️ 05 v1.0.57 P15: additive
   }));
   const last = page[page.length - 1];
   return { data: { entries }, meta: { next_cursor: more && last !== undefined ? encodeCursor(last) : null } };
