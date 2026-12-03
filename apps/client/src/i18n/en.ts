@@ -4974,6 +4974,8 @@ export const en = {
   'dn.t.you': 'You',
   'dn.t.for': 'for {name}',
   'dn.t.for_you': 'for you',
+  'dn.t.printed': 'Check bill printed',
+  'dn.t.reopened': 'Reopened',
   'dn.z.count': '{n} tables · {f} free',
   'dn.ny.title': 'Needs you',
   'dn.ny.floor': 'Floor now',

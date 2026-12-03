@@ -17,3 +17,4 @@
 | `dn.seat.pick` (U1a, no frame text) | Pick a free table | خالی میز چنیں | Seat a table picker's sub line. |
 | `dn.seat.none` (U1a, no frame text) | No free table right now | ابھی کوئی میز خالی نہیں | — |
 | `dn.t.for` / `dn.t.for_you` (U1a, Q-25, no frame text) | for {name} / for you | {name} کے لیے / آپ کے لیے | A free table's assignee, muted. |
+| `dn.t.printed` / `dn.t.reopened` (U1a tile marks; 05's `tables.mark.*` have no Urdu) | Check bill printed / Reopened | چیک بل پرنٹ / دوبارہ کھلا | "Printed" follows `cb.printed` (پرنٹ). |

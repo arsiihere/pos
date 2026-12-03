@@ -1,12 +1,13 @@
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { signInOn, tr, type Lang } from '../02b-support';
 import { EMPTY, FLOOR, RUSH, startDine, type DineDemo, type Scene } from './dine-demo';
 
 // ⚠️ 02a-DINE lane U1a: the build shots of the Floor frames (INDEX.html "Floor · 11"), one file per frame, same names.
 
-const OUT = join(__dirname, '../../../../docs/design/handoff/02a-dine/build-shots');
+const OUT = join(dirname(fileURLToPath(import.meta.url)), '../../../../docs/design/handoff/02a-dine/build-shots');
 mkdirSync(OUT, { recursive: true });
 
 const P = { width: 800, height: 1280 };
@@ -51,10 +52,9 @@ for (const shot of SHOTS) {
       await signInOn(page, shot.kiosk === true ? demo.kiosk : demo.tablet, shot.lang, shot.kiosk === true ? 'Sana' : 'Bilal');
       if (shot.kiosk === true) await page.evaluate(() => (window.location.hash = '#/tables'));
       await settle(page);
-      // the floor frames show Mine (the build opens on Everyone; see the report)
-      if (shot.rush !== true && shot.kiosk !== true) await page.getByRole('button', { name: tr(shot.lang, 'dn.f.mine'), exact: true }).first().click();
+      // a taker's one-screen tablet opens on Mine (owner ruling 1); the rush frame is Everyone with dense tiles
       if (shot.rush === true) {
-        // the frame: Everyone, dense tiles
+        await page.getByRole('button', { name: tr(shot.lang, 'dn.f.everyone'), exact: true }).first().click();
         await page.locator('.dn-icb[aria-pressed]').click();
       }
       if (shot.offline === true) {
@@ -64,6 +64,15 @@ for (const shot of SHOTS) {
       }
       await settle(page);
       await page.screenshot({ path: join(OUT, `${shot.name}.png`) });
+      if (process.env['POS_DINE_TARGETS'] === '1') {
+        const small = await page.locator('main.dn-floor button').evaluateAll((els) =>
+          els
+            .map((e) => ({ r: e.getBoundingClientRect(), c: e.className, t: (e.textContent ?? '').trim().slice(0, 20) }))
+            .filter((x) => x.r.width > 0 && (x.r.height < 56 || x.r.width < 56))
+            .map((x) => `${x.c}|${x.t}|${Math.round(x.r.width)}x${Math.round(x.r.height)}`),
+        );
+        console.log(`TARGETS ${shot.name}: ${[...new Set(small)].join(' ; ')}`);
+      }
     } finally {
       await demo?.close();
     }

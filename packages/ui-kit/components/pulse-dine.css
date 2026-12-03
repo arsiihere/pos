@@ -18,8 +18,8 @@
 .dn-floors button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
 .dn-floors button small { font-weight: 700; font-size: 14px; opacity: .75; }
 .dn-floors button .tk-count { min-width: 24px; height: 24px; font-size: 13px; }
-.dn-seg { flex: none; display: inline-flex; padding: 4px; gap: 4px; border-radius: var(--radius-pill); background: var(--surface-sunken); }
-.dn-seg button { height: 48px; padding: 0 16px; border-radius: var(--radius-pill); border: 0; background: transparent; font-weight: 800; font-size: 16px; color: var(--ink-muted); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dn-seg { flex: none; display: inline-flex; padding: 0; gap: 2px; border-radius: var(--radius-pill); background: var(--surface-sunken); }
+.dn-seg button { height: 56px; padding: 0 16px; border-radius: var(--radius-pill); border: 0; background: transparent; font-weight: 800; font-size: 16px; color: var(--ink-muted); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .dn-seg button.is-sel { background: var(--surface-raised); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 .dn-seg .ico { width: 18px; height: 18px; }
 .dn-icb { flex: none; width: 56px; height: 56px; border-radius: 16px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); display: grid; place-items: center; }
@@ -80,7 +80,8 @@
 .dn-t--wide { grid-column: span 2; }
 /* marks under the state (05 Reopened / Check bill printed, waiting to send, call sent, archived): one line, words */
 .dn-t__marks { display: flex; flex-wrap: wrap; gap: 4px; }
-.dn-t__mark { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.dn-t__mark { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; max-width: 100%; min-height: 26px; padding: 3px 8px; border-radius: 13px; background: var(--surface-sunken); color: var(--ink-muted); font-weight: 700; font-size: 14px; line-height: 1.2; }
+.dn-t__mark .ico { flex: none; }
 .dn-t__mark .ico { width: 15px; height: 15px; }
 .dn-t__mark--q { background: var(--warn-tint); color: var(--warn); }
 .dn-t__mark--info { background: var(--info-tint); color: var(--info); }
@@ -116,7 +117,7 @@
 
 /* the legend: tappable buttons that filter the floor by state */
 .dn-lgd { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
-.dn-lgd button { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: var(--radius-pill); border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 15px; }
+.dn-lgd button { display: inline-flex; align-items: center; gap: 6px; height: 56px; padding: 0 12px; border-radius: var(--radius-pill); border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 15px; }
 .dn-lgd button i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
 .dn-lgd button b { font-variant-numeric: tabular-nums; }
 .dn-lgd button.is-sel { background: var(--accent-tint); border-color: var(--accent); }
@@ -128,7 +129,7 @@
 .dn-lgd .s-clean { --c: var(--st-clean); }
 /* owner ruling 2 (U1a report): portrait legend = one line, never wraps, 56 px tall in all, scrolls sideways inside
    the row; its height is fixed, so the tiles under it never move */
-.dn-floor--p .dn-lgd { box-sizing: border-box; height: 56px; max-height: 56px; border-top: 0; border-bottom: 1px solid var(--line); padding: 0 12px; align-items: stretch; background: var(--surface-soft); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.dn-floor--p .dn-lgd { box-sizing: border-box; height: 56px; max-height: 56px; border-top: 0; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); padding: 0 12px; align-items: stretch; background: var(--surface-soft); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .dn-floor--p .dn-lgd button { flex: none; height: auto; min-height: 0; border-radius: 0; border-width: 0 0 3px; border-color: transparent; background: transparent; }
 .dn-floor--p .dn-lgd button.is-sel { border-color: var(--accent); background: var(--accent-tint); }
 
@@ -149,7 +150,7 @@
 
 /* portrait bottom bar (thumb zone) */
 .dn-pbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px 18px; background: var(--surface-raised); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(60 10 5 / .08); }
-.dn-pbar .dn-seg button { height: 52px; }
+.dn-pbar .dn-seg button { height: 56px; }
 .dn-pbar .tk-btn { min-height: 56px; }
 .dn-pbar .dn-seat { flex: 1; }
 
@@ -161,3 +162,20 @@
 .dn-pickt button b { font: 800 24px/1 var(--font-display); direction: ltr; unicode-bidi: isolate; }
 .dn-pickt button small { font-weight: 700; font-size: 14px; color: var(--ink-muted); }
 .dn-pick__none { padding: 12px 2px; font-size: 16px; color: var(--ink-muted); }
+
+/* every target on the floor is ≥ 56 px (U1a shot review): the Mine / Everyone segments and the legend buttons */
+
+/* the one-screen Dine in top bar has no tabs: its context keeps the sub line ("All floors · your 9 tables") at every
+   width (staff-02b-tk.css hides it under 1500 px to make room for the tabs) */
+.pu.staff:has(main.dn-floor) .top:not(:has(.tabs-top)) .tk-ctx small { display: block; }
+/* portrait (800 px): the alerts line ("Alerts: Bilal — pauses at …", 01d #57) goes under "Dine in" and its sub line
+   instead of beside them, so the screen's name is never cut */
+.pu.staff:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx { flex: 1 1 auto; }
+.pu.staff:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div { grid-template-columns: minmax(0, 1fr); }
+.pu.staff:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div > :not(b):not(small) { grid-column: 1; grid-row: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Urdu portrait: three Nastaliq lines need their line height, so the bar grows here instead of the lines overlapping */
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) { height: auto; min-height: 80px; padding-block: 6px; }
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx { height: auto; padding-block: 4px; }
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx b { line-height: 1.6; }
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div > * { line-height: 1.6; }
+.pu.staff[dir="rtl"]:has(main.dn-floor) .top:not(:has(.tabs-top)) .tk-ctx small { font-size: 14px; line-height: 1.35; }

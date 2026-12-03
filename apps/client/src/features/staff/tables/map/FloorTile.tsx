@@ -246,8 +246,8 @@ export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSen
   const marks: Array<{ key: string; icon: DnIconName; text: string; tone: string }> = [];
   if (waiting) marks.push({ key: 'q', icon: 'send', text: t('tables.flag.waiting_to_send'), tone: 'dn-t__mark--q' });
   if (callMin !== null) marks.push({ key: 'call', icon: 'call', text: fill(t('tables.flag.call_sent'), { n: String(callMin) }), tone: '' });
-  if (reopened) marks.push({ key: 'reopen', icon: 'reopen', text: t('tables.mark.reopened'), tone: 'dn-t__mark--info' });
-  if (printed) marks.push({ key: 'printed', icon: 'printer', text: t('tables.mark.check_printed'), tone: 'dn-t__mark--ok' });
+  if (reopened) marks.push({ key: 'reopen', icon: 'reopen', text: t('dn.t.reopened'), tone: 'dn-t__mark--info' });
+  if (printed) marks.push({ key: 'printed', icon: 'printer', text: t('dn.t.printed'), tone: 'dn-t__mark--ok' });
   if (tile.archived) marks.push({ key: 'arch', icon: 'archive', text: t('tables.flag.archived'), tone: '' });
 
   // the accessible name starts with the code and a comma (the e2e and the deep links find a tile by it)
