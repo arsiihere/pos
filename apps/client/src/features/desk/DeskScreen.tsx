@@ -672,6 +672,11 @@ export function DeskScreen(p: DeskScreenProps) {
     if (m === 'cash' && drawerOther !== null) return;
     if (reqBlockRef.current) return; // QA5-8
     startPay(bill);
+    // ⚠️ 05 v1.0.61 QA8-7 (R8-18): a method switch empties the cash box and its note pick (never Rs 700,070)
+    if (m !== method) {
+      setGave(null);
+      setNoteSel(null);
+    }
     setMethod(m);
     setErr(null);
     setBlockPaid(false);
@@ -1548,11 +1553,8 @@ export function DeskScreen(p: DeskScreenProps) {
         // ⚠️ 05 v1.0.58 QA6-24 (R6-24): after a refused key the rest of that burst (a scanner's keys, < 80 ms apart) is
         // dropped — never a code-looking tail ("AB12CD"); the next keystroke clears the message and types anew
         if (junkBurst()) return;
-        if (junk) {
-          setJunk(false);
-          setCode(a.ch.toUpperCase());
-          return;
-        }
+        // ⚠️ 05 v1.0.61 QA8-7 (R8-12): the next keystroke clears the message and types ON — a refused key never wiped it
+        if (junk) setJunk(false);
         typeCode(a.ch);
         return;
       case 'code_back':
@@ -1563,17 +1565,13 @@ export function DeskScreen(p: DeskScreenProps) {
         });
         return;
       case 'code_junk':
-        setCode('');
+        // ⚠️ 05 v1.0.61 QA8-7 (R8-12): a refused character is ignored — what was typed stays ("AB" then "-" keeps "AB")
         setJunk(true);
         junkAtRef.current = p.now();
         return;
       case 'ref_char':
         if (junkBurst()) return; // QA6-24
-        if (junk) {
-          setJunk(false);
-          setReference(a.ch);
-          return;
-        }
+        if (junk) setJunk(false); // ⚠️ 05 v1.0.61 QA8-7 (R8-12)
         setReference((r) => (r.length >= 60 ? r : r + a.ch));
         return;
       case 'ref_back':
@@ -1584,8 +1582,7 @@ export function DeskScreen(p: DeskScreenProps) {
         });
         return;
       case 'ref_junk':
-        setReference('');
-        setJunk(true);
+        setJunk(true); // ⚠️ 05 v1.0.61 QA8-7 (R8-12): never wipes the reference
         junkAtRef.current = p.now();
         return;
       case 'paid':
