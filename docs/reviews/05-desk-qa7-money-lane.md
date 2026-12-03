@@ -52,3 +52,15 @@ Test-side fixes made while the day went green (no assertion loosened):
 - The qa-local seed's old "Check bill printed" ask lines are not re-seeded here. The seed branch is not this lane's.
   With this hub the fold no longer prints or logs them.
 - `pnpm test:perf`, printer and power-loss checks: never in the cloud (CLAUDE.md). They run on the owner's machine or the pilot hardware.
+
+## CI
+- Head `8045aaad`: `gate.yml` green (typecheck, lint, test, kiosk day-close journey per language). `lane-e2e.yml` red on
+  one test only: `05-desk-qa6-screens.spec.ts:104` (QA6-12 R6-12, kiosk 2/2): the phone card `[data-alert-id]` did not
+  appear within 20 s. This lane does not touch that path (remove payment → phone card). The test passes alone. Locally,
+  a full repeat run passed 42/42 once; another run failed it 2 of 3 times. Other lanes' lane-e2e runs fail on unrelated
+  tests the same way (qa7-screens: `05-desk-build-fix2` CD-1, `t1-takeaway` #7; dinein-qa1: `05-desk-qa5-money` QA5-1).
+  It is reported as flaky, not fixed. The rule allows one re-run; this session's re-run through the API was refused
+  (403), so this report commit runs both workflows again as that re-run.
+- CI fixes made on this lane: `t1-dayclose` → every carried token, paid or not, goes under "From yesterday" (02b DC-2,
+  recorded in 05 v1.0.59 QA7-8); `05-desk-qa5-money` → CountShift now sends `reason_code` (R7-3 makes it required).
+- Local: gate green (1061 files, 10689 tests); golden day 14/14 plain on kiosk; day-close journey 4/4 (600 / 30 min × en / ur).
