@@ -2,11 +2,12 @@
 
 ### Changes in v1.3.22 (lead 2026-12-04 DESK QA round 8 R8-6; lane `lane-05/qa8-fix`, with 05 v1.0.61)
 
-On v1.3.19 (v1.3.20 and v1.3.21 are the dine-in lanes'; they merge first and this section sits on top of theirs). Marker "⚠️ Changed by 01d v1.3.22 DN-13 (lead 2026-12-04 R8-6)".
+On v1.3.19 (v1.3.20 and v1.3.21 are the dine-in lanes'; they merge first and this section sits on top of theirs). Marker "⚠️ Changed by 01d v1.3.22 DN-13 (lead 2026-12-04 R8-6)" / "… DN-14 (R8-4)".
 
 | Row | Rule | Tests |
 |---|---|---|
 | DN-13 | **Only a request a manager answers blocks the day close** (narrows DN-12). The manager request kinds are one list, `MANAGER_REQUEST_KINDS` in `@pos/domain` (05's money requests, 04's `void_approval`, 02b's `comp` and `hand_over_unpaid`), read by 05's day-close guard (`requests_open` counts and lists only these) and by the client's strip, bell and day-close list. A notice that carries a request shape for its receiver (`slip_warning` "Running late", accept kinds) never blocks the close, is never counted in "n waiting for a manager", keeps `expires_at_day_close`, and is named by its label, never its code. | 05 hub `desk-qa8.int.test` QA8-6; golden day 10 |
+| DN-14 | **A kind may name other lock keys** (05 v1.0.61 QA8-4, R8-4: a cash drop is never "Petty cash" on a lock row). `AlertKind.labels` gains optional `lock_variants: string[]`; the lock row's `kind_label_key` is the raiser's `display.kind_label_key` when it is one of them, else `labels.lock`. 05's `petty_cash` names `alert.cash_drop.lock` ("Cash to safe · {requester}"), so a drop's lock-only rows (`alerts_open`, `alert`, my-requests) say what it is. Additive: a kind without variants is unchanged. | 05 hub `desk-build-drawer.int.test` (lock key); golden day 16 GUARDS |
 
 ### Changes in v1.3.19 (lead 2026-12-03 DESK QA round 7 R7-1; lane `lane-05/qa7-money`, with 05 v1.0.59)
 
