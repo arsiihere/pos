@@ -41,3 +41,18 @@
 > **Questions for the desk lead:** (1) Is "back at the top of the queue at its old time" right for a full-edit reopen (05 H2-27), or should a reopen show as its own queue reason ("Reopened")? (2) Any 05 reader that assumes `bill_requested_at` is null after a reopen (the desk queue, the T-4 tile marks, the "reprint after the ask is cleared" To-05 row)?
 >
 > Tests (if adopted): Paid at t2 on a seating asked at t1 → NEEDS_CLEANING, no ask shown; `SeatingReopened` → BILL_REQUESTED with `bill_requested_at` = t1 (not null, not the reopen time); a seating that never asked → reopen gives no ask; replay gives the same time.
+
+## D7. 02b §8 / 02a §8 — "Ask for bill" = one tap + a 5 s Undo toast, no confirm (QA D1-14; R7-4; owner 3 Dec: proposal, QA7-20 stands for now)
+
+> **Proposal, not a ruling.** 02b v1.0.41 **QA7-20** keeps a confirm on "Ask for bill", spread across the whole action row. It stays until the desk lead decides. The 02a-dine frames (SheetBill P/L, Bill slot) are drawn one-tap and marked "one-tap pending desk lead (QA7-20)".
+>
+> **Rule.** "Ask for bill" is **one tap with no confirm**. It shows a toast for 5 s, "Bill asked for G5 · Undo", and `RequestBill` is sent only when those 5 s are up. This works like the takeaway hand-over undo (02b §8): on `visibilitychange` to hidden and on `pagehide` it is sent at once. Undo within the 5 s cancels it **unsent**: nothing reaches the hub, nothing reaches the desk queue, and no event is written. This needs no cancel-ask command, and the pilot has none (owner 3 Dec). Once sent, the ask ends only as 02a v1.1.14 §3.1 says (Paid, or every order cancelled).
+>
+> **Why.** Since R7-4 the ask **never prints**. A mis-tap only puts the table in the cash-desk queue, and Undo takes it back before it is sent. The confirm guarded against a wasted print, and that no longer exists. Dropping it also removes the squashed-confirm problem (QA D1-14) and the action-row reflow QA7-15 / QA7-20 work around.
+>
+> **Offline.** `RequestBill` is queueable (02b §3.12), so after the 5 s it goes to the device queue as today. Undo works the same offline.
+>
+> **Changes if adopted.** It supersedes 02b QA7-20 (a 02b §8 row in the next 02b version) and adds a 02a §8 client bullet. No hub change, no event, no error code.
+>
+> **Tests (if adopted).** Tap Ask for bill → toast, nothing sent for 5 s, then `RequestBill` once. Undo within 5 s → no command and the table is not in the desk queue. Page hidden within 5 s → sent at once. A second tap on an asked table → "asked · n min", nothing sent (D1-40). Offline → queued after 5 s.
+
