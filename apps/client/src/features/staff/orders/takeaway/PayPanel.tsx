@@ -14,7 +14,8 @@ import { billMoney, parseMinor } from '../../../billing/money';
 import { useShell } from '../../shell/hooks';
 import { MONEY_DIR, money } from '../money';
 import './styles';
-import { REFERENCE_MAX, referenceLength, typedReference } from '../../../billing/reference';
+import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCode, typedReference } from '../../../billing/reference';
+import { dt } from '../../../desk/i18n';
 import { TkIco } from './icons';
 
 // 02b-TK C3-1 (05 v1.0.34 §6.1, §6.9, §6.12, B12, B16; frames PayCash, PayCashShort, PayCard, PayDone, PayError,
@@ -128,6 +129,8 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   const [modeId, setModeId] = useState<string | null>(null);
   const [tendered, setTendered] = useState('');
   const [reference, setReference] = useState('');
+  // ⚠️ 05 v1.0.60 QA7-25: a refused character in the card code box ("Only letters and digits")
+  const [codeJunk, setCodeJunk] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   // ⚠️ 05 v1.0.40 DG-8 (owner 2026-11-29 DESK-QA, B4): the hub asked to confirm this tender (TENDER_CONFIRM_REQUIRED)
   const [confirmTender, setConfirmTender] = useState<{ tendered_minor: number; change_minor: number } | null>(null);
@@ -174,6 +177,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     setBanner(fill(t('p.bill_changed'), { amount: money(due) }));
     setTendered('');
     setReference('');
+    setCodeJunk(false);
   }, [split, mode, due]);
   // ⚠️ 05 v1.0.60 QA7-2 (R7-2): the display follows this panel's live bill read — the method and its due, else nothing
   const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
@@ -195,7 +199,12 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     split !== undefined &&
     mode !== null &&
     due !== null &&
-    (due === 0 || (cash ? tenderedMinor !== null && tenderedMinor >= due : !mode.reference_required || reference.trim() !== ''));
+    (due === 0 ||
+      (cash
+        ? tenderedMinor !== null && tenderedMinor >= due
+        : mode.kind === 'card'
+          ? cardCodeOk(mode as { reference_pattern?: string | null }, reference) // ⚠️ 05 v1.0.60 QA7-25: the desk's code
+          : !mode.reference_required || reference.trim() !== ''));
   const billRef = { order_id: orderId ?? '' };
   const ctxOf = (b: BillView, s: BillViewSplit) => ({ bill: b, split: s, dues: duesOf(s, null), mode, modes, direction: 'in' as const, utcOffsetMs: shell.clock.utcOffsetMs });
   const textOf = (e: HubError, b: BillView, s: BillViewSplit) => {
@@ -286,6 +295,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
             ownChange.current = true;
             setTendered('');
             setReference('');
+            setCodeJunk(false);
             setBanner(fill(t('p.bill_changed'), { amount: typeof now === 'number' ? money(now) : '' }));
             await load();
             setPhase({ kind: 'form' });
@@ -302,6 +312,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
         }
         // B30: the reference is not kept once sent
         setReference('');
+        setCodeJunk(false);
         if (answer.data.balance_minor > 0) {
           ownChange.current = true;
           setTendered('');
@@ -353,6 +364,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     setModeId(m.mode_id);
     setTendered('');
     setReference('');
+    setCodeJunk(false);
   };
   const sub = [target.name, target.promise_ms === null ? null : `${t('t.sent')} ${timeText(target.promise_ms, shell.clock.utcOffsetMs)}`].filter((x) => x !== null).join(' · ');
 
@@ -562,7 +574,27 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
             <b>{t('p.machine')}</b>
             {/* frame PayCard: where the card is taken */}
             <small className="tk-pay__hint">{t('p.card_hint')}</small>
-            {mode.reference_required && (
+            {mode.kind === 'card' ? (
+              // ⚠️ 05 v1.0.60 QA7-25 (R7-25): the same 6-character approval code as the desk (frame PayCard "card.code")
+              <label className="tk-field">
+                <span>{dt('card.code')}</span>
+                <input
+                  className="tk-input"
+                  dir="ltr"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  maxLength={CARD_CODE_MAX}
+                  value={reference}
+                  onChange={(e) => {
+                    const v = typedCardCode(e.currentTarget.value);
+                    setCodeJunk(v === null);
+                    if (v !== null) setReference(v);
+                  }}
+                />
+                <small className="tk-pay__hint">{codeJunk ? t('billing.desk.only_alnum') : dt('card.code_hint')}</small>
+              </label>
+            ) : mode.reference_required && (
               <label className="tk-field">
                 <span>{t('p.ref')}</span>
                 <input className="tk-input" dir="ltr" autoComplete="off" maxLength={REFERENCE_MAX} value={reference} onChange={(e) => setReference(typedReference(e.currentTarget.value))} />

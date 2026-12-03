@@ -576,3 +576,44 @@ test('[05 v1.0.60 QA7-26 R7-26] a new bill on a table after its paid bill shows 
     if (c !== null) await closeAll(info, lang, c);
   }
 });
+
+test('[05 v1.0.60 QA7-25 R7-25] Card on the takeaway screen asks for the same 6-character approval code as the desk', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const c = await cashier(browser, info, lang);
+  try {
+    const page = c.page;
+    await takeawayTab(page);
+    await menuTile(page, run.items.main.name).click();
+    await page.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'c.send_pay'))}`) }).click();
+    const panel = page.locator('.cart .tk-paypanel');
+    await panel.locator('.tk-modes').getByRole('button', { name: /^Card/ }).click();
+    const box = panel.locator('.tk-qrbox input');
+    await expect(panel).toContainText('Approval code from the slip');
+    await expect(panel).toContainText('6 letters or numbers');
+    await expect(panel).not.toContainText('Last 4 digits');
+    await expect(panel).not.toContainText('/60');
+    const paid = panel.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'p.done'))}`) });
+    await box.click();
+    await page.keyboard.type('4417');
+    await expect(paid).toHaveAttribute('aria-disabled', 'true');
+    await box.fill('');
+    await page.keyboard.type('AB-');
+    await expect(panel).toContainText('Only letters and digits');
+    await expect(box).toHaveValue('AB');
+    await expect(paid).toHaveAttribute('aria-disabled', 'true');
+    await box.fill('');
+    await page.keyboard.type('qa1234');
+    await expect(box).toHaveValue('QA1234');
+    await expect(paid).not.toHaveAttribute('aria-disabled', 'true');
+    const sent = page.waitForResponse((r) => r.url().endsWith('/commands/add-payment'));
+    await paid.click();
+    const res = await sent;
+    expect((res.request().postDataJSON() as { payload: { reference?: string } }).payload.reference).toBe('QA1234');
+    expect(res.status()).toBe(200);
+    await expect(panel).toContainText(/Paid · Rs/);
+  } finally {
+    await closeAll(info, lang, c);
+  }
+});
