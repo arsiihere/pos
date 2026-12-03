@@ -482,6 +482,12 @@ describe('[05 §6.25 appender] open requests refuse the close; the appender writ
     expect(blocked.status).toBe(409);
     const listed = (blocked.error!.details as { requests: Array<{ kind: string }> }).requests.map((r) => r.kind);
     expect(listed).not.toContain('slip_warning');
+    // the phone's checklist reads the X report's `waiting`: the same one filter — never the notice
+    const xr = await hub.app.inject({ method: 'GET', url: '/queries/x-report', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(xr.statusCode).toBe(200);
+    const waiting = (xr.json() as { data: { waiting: Array<{ kind: string }> } }).data.waiting.map((w) => w.kind);
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting).not.toContain('slip_warning');
     await withdrawAll(cashier, ids05);
     const { comp } = { comp: (hub.deps.db.prepare(`SELECT alert_id FROM alerts WHERE state = 'open' AND kind = 'comp'`).pluck().get() as string | undefined) ?? null };
     if (comp !== null) await withdrawAll(cashier, [comp]);

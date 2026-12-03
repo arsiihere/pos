@@ -18,7 +18,8 @@
 // Statements: the guard ≤ 6 (⚠️ v1.0.59: + `requests_open`; it stops at its first hit); the appender 8 — Z number (1),
 // buildReport's facts through 26b's loadReportInput (6, its Z statements 1–6), the Z's unverified and card
 // settlement (1). Bound ≤ 14: 6 + 8.
-import { buildReport, MANAGER_REQUEST_KINDS, type ReportWarning } from '@pos/domain';
+import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
+import { buildReport, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -79,7 +80,7 @@ const PENDING_SIGNOFFS = `SELECT s.shift_id, n.display_name AS staff_name, s.clo
 const OPEN_REQUESTS = `SELECT alert_id, kind, json_extract(details_json, '$.identifier') AS identifier,
        json_extract(display_json, '$.requester_name') AS requester_name, raised_at, COUNT(*) OVER () AS count
   FROM alerts INDEXED BY alerts_open_requests WHERE state = 'open' AND request_json IS NOT NULL
-   AND kind IN (${MANAGER_REQUEST_KINDS.map((k) => `'${k}'`).join(', ')})
+   AND ${MANAGER_REQUEST_FILTER}
   ORDER BY raised_at, raised_seq
   LIMIT ${DAY_CLOSE_LISTED}`;
 
