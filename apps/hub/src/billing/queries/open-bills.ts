@@ -86,7 +86,13 @@ WITH so AS (
   WHERE o.cancelled_at IS NULL AND o.billed_at IS NULL AND ${NOT_IN_CORRECTIONS})
 SELECT (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date, (SELECT COALESCE(MAX(seq), 0) FROM events) AS as_of_seq,
        (SELECT json_group_array(json_object('pos_id', c.pos_id, 'name', c.name)) FROM fiscal_credentials c) AS fiscal_credentials,
-       s.seating_id, s.primary_table_id, s.holder_staff_id, s.opened_at, s.bill_requested_at,
+       s.seating_id, s.primary_table_id, s.holder_staff_id, s.bill_requested_at,
+       -- ⚠️ 05 v1.0.60 QA7-26 (R7-26): the table's CURRENT bill is open since the seating opened, or — once a bill of
+       -- the seating was paid — since the first order of the new bill (never the paid bill's age)
+       COALESCE(CASE WHEN EXISTS (SELECT 1 FROM seating_orders y JOIN orders yo ON yo.order_id = y.order_id
+                                  WHERE y.seating_id = s.seating_id AND yo.billed_at IS NOT NULL)
+                     THEN (SELECT MIN(o.placed_at) FROM so x JOIN orders o ON o.order_id = x.order_id WHERE x.seating_id = s.seating_id) END,
+                s.opened_at) AS opened_at,
        ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids,
        (SELECT COUNT(*) FROM so x WHERE x.seating_id = s.seating_id) AS order_count,
        ${PRICING_HASH_SQL('NULL', 's.seating_id', 'NULL')} AS pricing_hash,
@@ -176,6 +182,7 @@ interface SeatingRow {
   seating_id: string | null;
   primary_table_id: string;
   holder_staff_id: string;
+  /** ⚠️ 05 v1.0.60 QA7-26: the current bill's start (the seating's opened_at, or the new bill's first order) */
   opened_at: number;
   bill_requested_at: number | null;
   /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON */

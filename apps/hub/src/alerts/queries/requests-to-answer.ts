@@ -33,12 +33,9 @@ import { cardRule, lockOnlyView, safeBuild, signedInView, type ViewRow } from '.
 const MONEY_NOW_COLUMN = `CASE a.kind
     WHEN 'petty_cash' THEN json_object(
       'direction', json_extract(a.values_json, '$.kind'),
+      -- ⚠️ 05 v1.0.59 QA7-5 (R7-5): the drawer's expected cash now (approved drops already out) — what the approval checks
       'drawer_minor', CASE WHEN json_extract(a.values_json, '$.kind') = 'drop' THEN (
-        SELECT s.expected_cash_minor - COALESCE((SELECT SUM(json_extract(x.values_json, '$.amount_minor')) FROM alerts x
-                 WHERE x.kind = 'petty_cash' AND x.state = 'open' AND x.alert_id <> a.alert_id
-                   AND json_extract(x.values_json, '$.kind') = 'drop'
-                   AND json_extract(x.values_json, '$.shift_id') = s.shift_id), 0)
-        FROM shifts s WHERE s.shift_id = json_extract(a.values_json, '$.shift_id')) END)
+        SELECT s.expected_cash_minor FROM shifts s WHERE s.shift_id = json_extract(a.values_json, '$.shift_id')) END)
     WHEN 'discount' THEN (SELECT CASE WHEN b.discount_json IS NULL THEN NULL
         ELSE json_object('replaces', json_object('kind', json_extract(b.discount_json, '$.kind'), 'value', json_extract(b.discount_json, '$.value'))) END
       FROM bills b WHERE b.bill_id = json_extract(a.values_json, '$.bill_id'))

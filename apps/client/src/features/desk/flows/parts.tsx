@@ -71,14 +71,14 @@ export function Reasons<K extends string>({ items, sel, cols = 3, onSel }: { ite
 }
 
 /** the waiting card of a request a manager answers on their phone: "Sent to Imran (manager) · 1 min" + Take back */
-export function Waiting({ min, onWithdraw, sentTo }: { min: number; onWithdraw?: () => void; sentTo?: string[] }) {
+export function Waiting({ min, onWithdraw, sentTo, anyManager }: { min: number; onWithdraw?: () => void; sentTo?: string[]; /** ⚠️ 05 v1.0.59 QA7-5 (R7-5): "Sent to a manager" — no names (Cash to safe) */ anyManager?: boolean }) {
   return (
     <div className="dk-wait">
       <span className="dk-wait__ring num">{`${min}′`}</span>
       <div>
         <b>
           {/* ⚠️ 05 v1.0.48 QB-7 (R2-8): who the hub sent it to (never the recipient of an advance) */}
-          {sentTo !== undefined && sentTo.length > 0 ? <TText k="desk.sent_to" v={{ names: <bdi>{sentTo.join(', ')}</bdi>, n: <Num>{min}</Num> }} /> : <DtText k="disc.sent" v={{ n: <Num>{min}</Num> }} />}
+          {anyManager === true ? <TText k="desk.sent_manager" v={{ n: <Num>{min}</Num> }} /> : sentTo !== undefined && sentTo.length > 0 ? <TText k="desk.sent_to" v={{ names: <bdi>{sentTo.join(', ')}</bdi>, n: <Num>{min}</Num> }} /> : <DtText k="disc.sent" v={{ n: <Num>{min}</Num> }} />}
         </b>
         <small>{dt('disc.needs')}</small>
       </div>

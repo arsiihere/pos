@@ -82,6 +82,8 @@ export interface SeatingOrder {
   follow_up: boolean;
   cancelled: boolean;
   billed: boolean;
+  /** ⚠️ 02b v1.0.41 QA7-7 (R7-7): when the order's bill closed (null = the open bill's); absent = an older hub */
+  billed_at?: number | null;
   /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round (on the bill, not sent to the kitchen); absent = an older hub */
   held?: boolean;
   has_phone: boolean;

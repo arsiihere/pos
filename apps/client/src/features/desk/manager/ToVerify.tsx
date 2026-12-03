@@ -158,6 +158,7 @@ export function ToVerify(p: ReportProps) {
           wallet={walletText(asking)}
           amount_minor={asking.amount_minor}
           taker={asking.taken_by_name}
+          afterClose={asking.shift_closed === true}
           online={p.online}
           onCancel={() => setAsking(null)}
           onConfirm={(reason_code, note) => answer(asking, { outcome: 'not_received', reason_code, note })}

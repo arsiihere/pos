@@ -387,8 +387,8 @@ describe('[05 v1.0.47 QA-28, QA-29] the advance card and the cash difference amo
   it('[F31] an advance reads "Advance · Ali · Rs 1,000" (card), its reason "Advance"; the lock text names no one', () => {
     const d = { table_code: null, point_code: null, requester_name: 'Sana' };
     const v = view({ alert_id: 'AP1', kind: 'petty_cash', lock: { ...d, kind_label_key: 'alert.petty_cash.lock' }, card: { ...d, device_name: null, kind_label_key: 'alert.petty_cash.card', details: { amount: 100_000, reason: 'advance', identifier: 'Ali' } } });
-    expect(alertText(v)).toBe('Advance · Ali · Rs 1,000');
-    expect(titleText(v)).toBe('Advance · Ali · Rs 1,000');
+    expect(alertText(v)).toBe('Advance · Ali · Rs 1,000 · Out of the drawer') // ⚠️ 05 v1.0.59 QA7-11 (R7-11): the direction;
+    expect(titleText(v)).toBe('Advance · Ali · Rs 1,000 · Out of the drawer') // ⚠️ 05 v1.0.59 QA7-11 (R7-11): the direction;
     expect(lockText(v)).toBe('Petty cash · Sana');
     expect(reasonText('advance', { kind_label_key: 'alert.petty_cash.card' })).toBe('Advance');
     setLanguage('ur');

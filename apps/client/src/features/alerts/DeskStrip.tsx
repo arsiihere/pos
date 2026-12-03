@@ -18,9 +18,6 @@ export function DeskAlertStrip(p: {
   nowMs: number;
   noApprover: boolean;
   onOpen: (row: AlertRow) => void;
-  /** ⚠️ 05 v1.0.58 QA6-19 (R6-19): the number — the SAME count as the top bar's bell (`requestCount`), seen or not;
-   *  absent: the open manager requests among `rows` */
-  count?: number;
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -31,7 +28,9 @@ export function DeskAlertStrip(p: {
   });
   // ⚠️ 05 v1.0.52 QA4-11 (R4-11): the number is the OPEN REQUESTS only; other unseen alerts (a notice, a test alert)
   // still open in the sheet ("No new requests · Open"), never counted
-  const n = p.count ?? stripCountRows(p.rows).length;
+  // ⚠️ 05 v1.0.59 QA7-14 (R7-14): the number is the open requests the sheet lists (QA6-19's bell count could name
+  // requests this list never shows: "1" with an empty list)
+  const n = stripCountRows(p.rows).length;
   const any = p.rows.length;
   const urgent = p.rows.some((r) => r.family === "urgent");
   const strip = (
@@ -156,4 +155,42 @@ export function requestCount(o: { views: ReadonlyArray<{ alert_id: string; kind:
   // a request the device holds as open but the hub's list shows answered is not counted
   for (const v of o.views) if (v.state !== "open") ids.delete(v.alert_id);
   return ids.size;
+}
+
+/**
+ * ⚠️ 05 v1.0.59 QA7-14 (R7-14): the bills the cash desk still has to pay — the orders (takeaway / parking) and seatings
+ * (dine in) of its open rows, published by the desk on every read (null: no desk list read yet). A Ready card shows on
+ * the desk strip only while its bill is in this set; a paid bill's Ready is on the hand-over list only.
+ */
+let toPay: ReadonlySet<string> | null = null;
+const toPayListeners = new Set<() => void>();
+export function setDeskToPay(ids: Iterable<string> | null): void {
+  const next = ids === null ? null : new Set(ids);
+  if (next !== null && toPay !== null && next.size === toPay.size && [...next].every((x) => toPay!.has(x))) return;
+  toPay = next;
+  for (const l of toPayListeners) l();
+}
+export function subscribeDeskToPay(l: () => void): () => void {
+  toPayListeners.add(l);
+  return () => void toPayListeners.delete(l);
+}
+export const deskToPay = (): ReadonlySet<string> | null => toPay;
+
+/**
+ * ⚠️ 05 v1.0.59 QA7-14 (R7-14): the desk strip's list — every open manager request (seen or not: the number is the
+ * requests this list shows, never a count with an empty list) and the other open unseen alerts; a Ready card only
+ * while its bill is still to pay (`toPay`; null = not known yet, shown).
+ */
+export function deskStripRows(rows: readonly AlertRow[], pay: ReadonlySet<string> | null): AlertRow[] {
+  return rows.filter((r) => {
+    if (r.state !== "open" || r.kind === "no_approver" || r.kind === "request_result") return false;
+    if (MANAGER_REQUEST_KINDS.has(r.kind)) return true;
+    if (r.seen_by_me) return false;
+    if (r.kind === "ready_to_serve" && pay !== null) {
+      const tg = r.target ?? null;
+      const id = tg === null ? null : tg.type === "order" ? tg.order_id : tg.type === "table" ? tg.seating_id : null;
+      if (id !== null && !pay.has(id)) return false;
+    }
+    return true;
+  });
 }

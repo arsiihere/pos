@@ -142,7 +142,7 @@ describe('[05 v1.0.47 QA-2, F37] a reopened bill whose due is Rs 0 closes with C
     expect(data.sent().filter((x) => x.type === 'AddPayment')).toEqual([]);
     expect(data.sent().filter((x) => x.type === 'CloseSplit').map((x) => x.payload)).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, split_no: 1, expected_total_minor: 494_200 }]);
     expect($('.dk-pay .tk-banner--danger')).toBeNull();
-    expect($('.dk-done__hero')!.textContent).toContain('Paid · Rs 0');
+    expect($('.dk-done__hero')!.textContent).toContain('Paid · Rs 4,942'); // ⚠️ 05 v1.0.59 QA7-10 (R7-21): the bill's total, never this part's Rs 0
     expect($$('.dk-row .dk-id').map((x) => x.textContent)).not.toContain('T7');
   });
 });
@@ -450,6 +450,7 @@ describe('[05 v1.0.47 QA-29, F7] the rail row shows the picked method’s price'
     expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 6,624');
     await press('*');
     expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,996');
+    await press('Escape'); // QA7-6: no shortcut in the code box — leave the card first
     await press('/');
     expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 6,624');
   });

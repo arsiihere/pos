@@ -16,6 +16,7 @@
 // here), orders of the bill (1), orderLines (1), pendingVoids (1), the note into `bill_texts` (1, with a note): ≤ 6.
 // The kind's `apply`: openBillOf, orders, orderLines, pendingVoids (4), read-only. RemoveDiscount: openBillOf (1) +
 // the note (1) = 2. Notes: `hashOmit: ['note']` (row H-4, H16-7): never in `payload_hash`; text only in `bill_texts`.
+import { seatingCode } from '../identifier.js';
 import { computeBill, DomainError } from '@pos/domain';
 import { DiscountApplied, DiscountAppliedPayload, DiscountRemoved, DiscountRemovedPayload, draftOf, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -24,7 +25,6 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
@@ -124,8 +124,8 @@ const envelopeOf = (ctx: CommandCtx) => ({ occurred_at: ctx.clock.branchNow(), a
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 interface Priced {

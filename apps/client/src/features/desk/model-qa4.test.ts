@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hubSearchQ, searchRows } from './model';
 import type { DeskRow } from './data/types';
 import { DESK_STRINGS } from './strings.gen';
-import { displayLines, reprintCheckDue } from './DeskScreen';
+import { reprintCheckDue } from './DeskScreen';
 
 // ⚠️ 05 v1.0.52 QA4-10 (R4-10, R3-17; docs/reviews/05-desk-qa4.md): QA searched "token 7" / "token 9" and found 0 — the
 // hub names a token "#7" (the fixture said "7"). "9" worked.
@@ -38,13 +38,3 @@ describe('[05 v1.0.52 QA4-15 R4-15, S9] "Print the new check bill" only after a 
   });
 });
 
-describe('[05 v1.0.52 QA4-26 R4-26] the customer display shows "2× Naan" as one row', () => {
-  it('two rounds of 1 Naan (Rs 60 each) → one row 2× Naan Rs 120; a free one left out; another price its own row', () => {
-    const l = (id: string, name: string, units: number, base_minor: number, tags: string[] = []) => ({ order_item_id: id, name, units, base_minor, tags }) as never;
-    expect(displayLines([l('a', 'Naan', 1, 6_000), l('b', 'Daal', 1, 45_000), l('c', 'Naan', 1, 6_000), l('d', 'Naan', 1, 6_000, ['comp']), l('e', 'Naan', 1, 8_000)])).toEqual([
-      { name: 'Naan', qty: 2, line_minor: 12_000 },
-      { name: 'Daal', qty: 1, line_minor: 45_000 },
-      { name: 'Naan', qty: 1, line_minor: 8_000 },
-    ]);
-  });
-});

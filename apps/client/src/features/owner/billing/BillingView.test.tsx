@@ -142,6 +142,8 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing settings form', () => {
     expect(body.payment_modes).toEqual(DOC.payment_modes);
     expect(body.discount_reasons).toEqual(DOC.discount_reasons);
     expect(m.container.textContent).toContain(t('billing.saved'));
+    // ⚠️ 05 v1.0.60 QA7-28 (R7-28): a setting reaches the counters within a minute — the owner app says so after Save
+    expect(m.container.textContent).toContain('Reaches the counters within a minute');
     // the answer's version is the next expected_version
     setValue(input('max_discount_pct') as HTMLInputElement, '50');
     await save();

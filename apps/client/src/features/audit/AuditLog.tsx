@@ -4,7 +4,7 @@ import { fill } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
 import { initial } from '../alerts/ui';
 import { money, MONEY_DIR } from '../staff/orders/money';
-import { useShell } from '../staff/shell/hooks';
+import { useShell, type Shell } from '../staff/shell/hooks';
 import type { AuditEntryView, AuditQuery, AuditStaffRow } from './api';
 import { dayCount, dayStart, dayText, presetOf, rangeInSentence, rangeText, todayRange, type DayRange } from './days';
 import { collect, csvOf, exportFileName, saveInBrowser } from './export';
@@ -19,6 +19,8 @@ import { actionMeta, actionText, detailOf, methodOf, outcomeOf, profileStaffIds,
 
 const TABLET = '(max-width: 1359px)';
 const SKELETON_ROWS = 10;
+/** ⚠️ 05 v1.0.60 QA7-27: a burst of hub events reads the log once */
+const LIVE_MS = 600;
 
 function useMedia(query: string): boolean {
   return useSyncExternalStore(
@@ -129,6 +131,39 @@ export function AuditLog({ save = saveInBrowser }: AuditLogProps = {}) {
   useEffect(() => {
     void loadFirst(filters);
   }, [filters, loadFirst]);
+
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): the log is live — a hub event (or the socket back, the screen shown again) reads the
+  // first page once more (debounced) and puts what is new on top; no loading state, the pages already read stay
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const refreshTop = useCallback(async () => {
+    const mine = gen.current;
+    const answer = await api.auditLog(queryOf(filtersRef.current), null);
+    if (mine !== gen.current || !answer.ok) return;
+    setList((cur) => {
+      if (cur.status !== 'ready') return cur;
+      const have = new Set(cur.entries.map((e) => e.seq));
+      const fresh = answer.data.entries.filter((e) => !have.has(e.seq));
+      return fresh.length === 0 ? cur : { ...cur, entries: [...fresh, ...cur.entries] };
+    });
+  }, [api]);
+  const live = (shell as { live?: Shell['live'] }).live;
+  useEffect(() => {
+    if (live === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = live.subscribe((m) => {
+      if (m.kind !== 'event' && m.kind !== 'reconnect' && m.kind !== 'visible') return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void refreshTop();
+      }, LIVE_MS);
+    });
+    return () => {
+      off();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [live, refreshTop]);
 
   const loadMore = useCallback(async () => {
     if (moreInFlight.current || list.status !== 'ready' || list.cursor === null || list.more === 'loading') return;
@@ -494,7 +529,8 @@ function Who({ e }: { e: AuditEntryView }) {
   );
 }
 
-function Action({ action, printed }: { action: string; /** ⚠️ 05 v1.0.57 P15 (R6-34): an ask whose check bill printed */ printed?: boolean | undefined }) {
+// ⚠️ 05 v1.0.59 QA7-4 (R7-4): an ask for the bill never prints, so its row never says "Check bill printed"
+function Action({ action }: { action: string }) {
   const m = actionMeta(action);
   return (
     <span className={`act c-${m.tone}`}>
@@ -502,7 +538,6 @@ function Action({ action, printed }: { action: string; /** ⚠️ 05 v1.0.57 P15
         <AIco name={m.icon} />
       </i>
       {actionText(action)}
-      {printed === true && <> · {t('audit.action.check_bill_printed')}</>}
     </span>
   );
 }
@@ -565,7 +600,7 @@ function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people:
     <div className="aur">
       <span className="t">{timeText(e.recorded_at, off)}</span>
       <Who e={e} />
-      <Action action={e.action} printed={(e as { check_bill_printed?: boolean }).check_bill_printed} />
+      <Action action={e.action} />
       <span className="tg">
         <Target e={e} detail={detail} people={people} />
       </span>
@@ -601,7 +636,7 @@ function TabletRow({ e, off, people }: { e: AuditEntryView; off: number; people:
     <div className="aur aur--t">
       <span className="t">{timeText(e.recorded_at, off)}</span>
       <span className="stack">
-        <Action action={e.action} printed={(e as { check_bill_printed?: boolean }).check_bill_printed} />
+        <Action action={e.action} />
         {(target.table !== null || target.text !== null) && (
           <span className="sub">
             {target.table !== null && <span className="tcode tcode--sm ltr">{target.table}</span>} {target.text !== null && <b>{target.text}</b>}

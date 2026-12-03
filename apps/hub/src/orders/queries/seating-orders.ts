@@ -54,6 +54,9 @@ export interface SeatingOrder {
   follow_up: boolean;
   cancelled: boolean;
   billed: boolean;
+  /** ⚠️ 02b v1.0.41 QA7-7 (R7-7; additive, R29): when the order's bill closed (null = on the open bill) — the tablet shows
+   *  only the current bill's orders (the unbilled ones; with none, the last closed bill's) */
+  billed_at: number | null;
   /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round — "Held" on the tablet, Send / remove; never a billed order */
   held: boolean;
   has_phone: boolean;
@@ -116,6 +119,7 @@ export function toSeatingOrder(
     follow_up: o.follow_up,
     cancelled: o.cancelled,
     billed: o.billed,
+    billed_at: o.billed_at,
     held: o.held,
     has_phone: o.has_phone,
     order_note: o.order_note,

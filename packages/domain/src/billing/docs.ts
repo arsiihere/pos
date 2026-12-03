@@ -815,7 +815,8 @@ export interface ReportDocInput {
     skipped: boolean;
     signoff_state: string | null;
     /** ⚠️ 05 v1.0.57 P8 (R6-10): Not received after the shift closed (absent = none) */
-    after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; signoff_state: string | null }>;
+    /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): + `by_staff_id`, the manager who marked it (absent on a Z issued before v1.0.59) */
+    after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; signoff_state: string | null; by_staff_id?: string }>;
   }>;
   variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; outcome: string; approver_staff_id: string | null; at: number }>;
   pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number }>;
@@ -989,7 +990,10 @@ export function buildReportDoc(
     ),
     // ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's After close lines, listed separately, each with its own sign-off
     ...report.shifts.flatMap((sh) =>
-      (sh.after_close ?? []).flatMap((a) => row(`After close ${name(sh.staff_id)} ${slipMethodName(a.mode_name)} ${a.signoff_state ?? ''}`.trim(), ms(-a.amount_minor))),
+      // ⚠️ 05 v1.0.59 QA7-1 (R7-1): "marked by <manager>" — the manager who marked it is the sign-off
+      (sh.after_close ?? []).flatMap((a) =>
+        row(`After close ${name(sh.staff_id)} ${slipMethodName(a.mode_name)} ${a.by_staff_id !== undefined ? `marked by ${name(a.by_staff_id)}` : (a.signoff_state ?? '')}`.trim(), ms(-a.amount_minor)),
+      ),
     ),
     ...section('PENDING SIGN-OFFS'),
     ...report.pending_signoffs.flatMap((p) => row(`${p.shift_date} ${name(p.staff_id)}`, ms(p.amount_minor))),

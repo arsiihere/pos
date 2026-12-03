@@ -14,7 +14,7 @@ import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
-import { DeskAlertStrip, InStrip, requestCount } from '../alerts/DeskStrip';
+import { DeskAlertStrip, deskStripRows, deskToPay, InStrip, requestCount, subscribeDeskToPay } from '../alerts/DeskStrip';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
@@ -63,7 +63,7 @@ import { NotAllowed } from './shell/NotAllowed';
 import { createToastBus, ToastView } from './shell/toast';
 import { createTablesApi } from './tables/api';
 import { HandoverLayer } from './tables/cards/HandoverLayer';
-import { floorHref, floorOf } from './tables/map/filters';
+import { floorHref, floorOf, routeFloor } from './tables/map/filters';
 import { sharedMapStore } from './tables/map/map-store';
 import { PairAgain } from './tables/PairAgain';
 import { createLocalFlags } from './tables/local-flags';
@@ -236,7 +236,7 @@ export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/appro
 export function StaffApp(props: StaffAppProps | { device?: undefined; utcOffsetMs?: number }) {
   const route = useHashRoute();
   if (route === DISPLAY_ROUTE) {
-    return <CustomerDisplay utcOffsetMs={props.device === undefined ? props.utcOffsetMs ?? 0 : props.meta.utcOffsetMs} />;
+    return <CustomerDisplay />;
   }
   return props.device === undefined ? null : <StaffSession {...props} />;
 }
@@ -1034,6 +1034,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 05 v1.0.55 QA5-12 (R5-47): the bell counts open manager requests only (never a kitchen alert)
   // ⚠️ 05 v1.0.58 QA6-19 (R6-19): the bell and the desk strip show the SAME number (`requestCount`)
   const answerable = requestCount({ views, rows: snap.rows });
+  const deskPay = useSyncExternalStore(subscribeDeskToPay, deskToPay);
 
   const allowed = me?.allowed ?? new Set<string>();
   // AD-T41-10 (review fix): from the hub's own list, never from a permission name
@@ -1211,7 +1212,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     });
   };
   /** §3.13.2 rule 6: TableSheet / OrderView closed by the person (its close button, Escape on TableSheet). */
-  const closeRouteSheet = (fallback: string) => {
+  const closeRouteSheet = (to: string) => {
+    // ⚠️ 02a-DINE DN-1 (lane U1a): the table sheet closes to the floor its route carries (`&floor=`)
+    const floor = to === '/tables' ? routeFloor(routeNow) : undefined;
+    const fallback = floor === undefined ? to : floorHref(floor);
     const rec = back;
     if (rec === null || routeNow !== rec.to) return navigate(fallback); // a sheet opened normally: today's close
     setBack(null);
@@ -1287,6 +1291,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const shiftQueryId = path === '/shift' ? new URLSearchParams(route.split('?')[1] ?? '').get('shift_id') || null : null;
   const receiptsMatch = /^\/receipts\/([^/]+)$/.exec(path);
   const staffRoute = matchStaffRoute(route, device.type);
+  // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): a profile whose only screen is Dine in hides the tab bar
+  // (the context slot names the screen, filled by the Dine in floor); other profiles keep the brand block
+  const oneScreenDine = me !== null && !phone && profileScreens.length === 1 && profileScreens[0] === 'dine_in';
+  const dineFloor = me !== null && !phone && (staffRoute.name === 'tables' || staffRoute.name === 'table');
   let page: ReactNode;
   if (unpaired) {
     page = <PairAgain wipe={wipe} {...(goToPair === undefined ? {} : { go: goToPair })} />;
@@ -1478,8 +1486,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const mapNow = useSyncExternalStore(mapStore.subscribe, mapStore.current);
   const lastFloor = useRef<string | null>(null);
   if (route.startsWith('/tables') && !route.startsWith('/tables/')) lastFloor.current = floorOf(route);
+  // ⚠️ 02a-DINE DN-1 (lane U1a): the Dine in floor draws its own floor bar (All floors + the floors) under the top
+  // bar; the bar's floor control stays for the other table routes only (none today)
   const floors =
-    me !== null && !phone && (staffRoute.name === 'tables' || staffRoute.name === 'table')
+    me !== null && !phone && !dineFloor && (staffRoute.name === 'tables' || staffRoute.name === 'table')
       ? {
           choices: (mapNow?.floors ?? []).filter((f) => !f.archived).map((f) => ({ floor_id: f.floor_id, name: f.name ?? '', count: f.zones.reduce((n, z) => n + z.tables.length, 0) })),
           selected: lastFloor.current,
@@ -1544,9 +1554,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const deskStrip = !phone && path === '/bills' && me !== null && !switching;
   // ⚠️ 05 v1.0.52 QA4-11 (R4-11): the strip's number is the open requests only (DeskStrip `stripCountRows`); an answered
   // request's notice (`request_result`) is not even listed — approvals make the number go down, never up
-  const stripRows = deskStrip ? snap.rows.filter((r) => r.state === 'open' && !r.seen_by_me && r.kind !== 'no_approver' && r.kind !== 'request_result') : [];
+  // ⚠️ 05 v1.0.59 QA7-14 (R7-14): every open request (seen or not) — the number is this list's; a Ready card only while
+  // its bill is still to pay on the desk
+  const stripRows = deskStrip ? deskStripRows(snap.rows, deskPay) : [];
   const banners = deskStrip ? (
-    <DeskAlertStrip rows={stripRows} count={answerable} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
+    <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
     // ⚠️ 05 v1.0.52 QA4-19 (R4-19): on a phone no card floats over its LISTS (requests / FYI, approve, to verify, inbox):
     // those screens list every alert themselves (it still sounds); a waiter's call cards elsewhere stay (01d)
@@ -1578,10 +1590,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         person={me === null ? null : { name: me.name }}
         requests={showRequests ? answerable : null} // QA6-19: the same number as the strip (the bell only for a person who answers)
         inbox={snap.unseen}
-        tabs={tabsCounted}
+        tabs={oneScreenDine ? [] : tabsCounted}
         currentTab={currentTab}
         shift={showShift}
-        context={me !== null && !switching && fillsContext(path, routeKey) ? ctxValue : null}
+        context={me !== null && !switching && (fillsContext(path, routeKey) || (dineFloor && oneScreenDine)) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
           onSwitch: () => {
@@ -1774,6 +1786,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     signOut: () => signOut(false),
     closeRouteSheet,
     contextSlot,
+    screens: profileScreens, // ⚠️ 02a-DINE DN-G1 (lane U1a): the profile's own screens (one-screen Dine in)
     rush: rushSlot,
     bar: barSlot,
     // BUG-5 (02b v1.0.30 §8): a fresh catch-up when contact the hub sends this device is missing

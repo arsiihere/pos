@@ -1658,6 +1658,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'q.ready': 'تیار — حوالے کریں',
   'q.cooking': 'بن رہا ہے',
   'q.later': 'فون آرڈر — بعد میں',
+  'q.yesterday': 'پچھلے دن سے',
   'q.owes': 'حوالے — باقی رقم', // 02b v1.0.29 QA-R2 BUG-7; Urdu to confirm
   'q.owes_row': 'حوالے — باقی {amount}', // Urdu to confirm
   'q.collect': 'حوالے کریں',
@@ -1679,10 +1680,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'q.tab': 'قطار',
   'v.placed': '{t} پر {who} نے لیا',
   'cd.welcome': 'خوش آمدید', // not in strings-table.md; Urdu to confirm
-  'cd.order': 'آپ کا آرڈر', // not in strings-table.md; Urdu to confirm
   'cd.total': 'کل', // not in strings-table.md; Urdu to confirm
   'cd.paid': 'ادا ہو گیا', // not in strings-table.md; Urdu to confirm
-  'cd.change': 'بقایا رقم', // not in strings-table.md; Urdu to confirm
   'cd.thanks': 'شکریہ! اپنا ٹوکن پرچی پر دیکھیں', // from CustomerDisplay.dc.html; Urdu to confirm
   'cd.open': 'گاہک کی اسکرین', // not in strings-table.md; Urdu to confirm
   'c.ready_by': 'تیار ہوگا',
@@ -2395,6 +2394,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): draft, see docs/plans/05-urdu-todo.md ----
   'desk.nr.title': 'وصول نہیں ہوا — {wallet} سے {amount}؟',
   'desk.nr.what': 'بل ادا شدہ رہے گا۔ {amount} {name} کی شفٹ میں کمی لکھی جائے گی۔',
+  'desk.nr.what_after': '{name} کی شفٹ بند ہونے کے بعد: {amount} الگ لائن پر لکھا جائے گا، بند شفٹ کے اعداد نہیں بدلیں گے۔ بل ادا شدہ رہے گا۔',
   'desk.nr.what_any': 'بل ادا شدہ رہے گا۔ {amount} اسی شفٹ میں کمی لکھی جائے گی جس نے لیا تھا۔',
   'desk.nr.why': 'کیوں وصول نہیں ہوا؟',
   'desk.nr.reason.not_in_account': 'اکاؤنٹ میں نہیں آیا',
@@ -2403,7 +2403,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.card.whole_rupees': 'صرف پورے روپے — پیسے نہیں',
   'desk.fiscal.not_needed': 'ضرورت نہیں',
   'desk.fiscal.not_needed_n': '{n} کی ضرورت نہیں',
-  'alert.petty_cash.advance_card': 'ایڈوانس · {name} · {amount}',
+  'alert.petty_cash.advance_card': 'ایڈوانس · {name} · {amount} · دراز سے باہر',
   'alert.petty_cash.reason.advance': 'ایڈوانس',
   'alerts.amount_short': 'کم {amount}',
   'alerts.amount_over': 'زیادہ {amount}',
@@ -2443,6 +2443,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.shift.wallets': 'والیٹ',
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
+  'billing.report.after_close': 'بند ہونے کے بعد · {name} · {mode} · نشان لگایا: {by}',
+  'billing.dayclose.step_requests': 'جواب کی منتظر درخواستیں',
+  'billing.dayclose.requests_one': '1 درخواست ابھی جواب کی منتظر ہے — پہلے اس کا جواب دیں',
+  'billing.dayclose.requests': '{count} درخواستیں ابھی جواب کی منتظر ہیں — پہلے ان کا جواب دیں',
+  'billing.dayclose.requests_sub': 'ہر کھلی درخواست دن بند ہونے سے روکتی ہے۔',
+  'billing.shift.why_diff': 'گنتی مختلف ہے — کیوں؟ شفٹ بند کرنے کے لیے وجہ چنیں',
+  'billing.shift.close_with_reason': 'اس وجہ کے ساتھ شفٹ بند کریں',
+  'billing.shift.why_extra_n': '{n} زیادہ — کیوں؟ (بند کرنے کے لیے ضروری)',
+  'billing.shift.why_short_n': '{n} کم — کیوں؟ (بند کرنے کے لیے ضروری)',
+  'desk.sent_manager': 'مینیجر کو بھیجا · {n} منٹ',
+  'billing.desk.variance_short_sub': '{n} نے شفٹ {m} کم پر بند کی',
+  'billing.desk.variance_extra_sub': '{n} نے شفٹ {m} زیادہ پر بند کی',
   'desk.s5.wallet_not_received': 'والٹ کی رقم نہیں ملی',
   'desk.s7.remove_service': 'سروس چارج ہٹائیں (منیجر)',
   'billing.s7.service_on': 'ہر بل پر سروس چارج',
@@ -2457,10 +2469,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
   'errors.DROP_OVER_DRAWER': 'یہ دراز اتنا نہیں دے سکتا — مینیجر سے پوچھیں۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
-  'alert.petty_cash.drop_card': 'سیف میں نقد · {amount} · دراز میں {expected}',
+  'alert.petty_cash.drop_card': 'سیف میں نقد · {name} · {amount} · دراز میں {expected}',
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',
   'billing.desk.method_code': '{method} · کوڈ {code}',
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
+  'billing.desk.disc_add_note': 'نوٹ لکھیں',
+  'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
   'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
   'billing.desk.after_return': 'واپسی کے بعد', // ⚠️ 05 v1.0.54 QA5-3: draft
@@ -2499,6 +2513,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.older': 'پرانے دکھائیں',
   'alerts.amount': 'Rs {amount}',
   'billing.desk.only_alnum': 'صرف حروف اور ہندسے',
+  'billing.desk.scan_none': 'نہیں ملا · {code}',
   'billing.desk.hold.taken': '{name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔',
   'billing.desk.paid_elsewhere': '{name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج ابھی منسوخ کریں۔',
   'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',
@@ -2517,11 +2532,52 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.j.from_start': 'شروع سے',
   'send.not_yet_sub_no_token': 'ہب واپس آنے پر چلا جائے گا۔',
   'billing.desk.code_back': 'ہب واپس آنے سے پہلے لکھا گیا کوڈ دکھایا گیا ہے — اسے چیک کریں، یا کوڈ دوبارہ لکھیں۔',
-  'cd.row.discount': 'رعایت',
-  'cd.row.service': 'سروس چارج',
-  'cd.row.tax': 'ٹیکس',
-  'cd.row.rounding': 'راؤنڈنگ',
+  'cd.to_pay': 'ادا کرنا ہے',
+  'cd.thank_you': 'شکریہ',
   'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
+  // 02a-DINE floor (lane U1a): strings-table.md Urdu; new keys (dn.ctx.* with {floor}, dn.f.dense, dn.seat.pick,
+  // dn.seat.none) are listed in docs/design/handoff/02a-dine/urdu-todo.md
+  'dn.ctx.dine': 'ڈائن اِن',
+  'dn.ctx.dine_sub': '{floor} · آپ کی {n} میزیں',
+  'dn.ctx.kiosk_sub': '{floor} · {n} میزیں · {m} پر لوگ',
+  'dn.f.all': 'سب فلور',
+  'dn.f.mine': 'میری',
+  'dn.f.everyone': 'سب کی',
+  'dn.f.held': 'رُکے آرڈر',
+  'dn.f.queue': 'بھیجنے کا انتظار',
+  'dn.f.seat': 'میز پر بٹھائیں',
+  'dn.f.dense': 'چھوٹی ٹائلیں',
+  'dn.st.free': 'خالی',
+  'dn.st.seated': 'بیٹھے ہیں',
+  'dn.st.ordered': 'بن رہا ہے',
+  'dn.st.eating': 'کھا رہے ہیں',
+  'dn.st.bill': 'بل مانگا',
+  'dn.st.clean': 'صفائی',
+  'dn.st.late': 'دیر',
+  'dn.t.bill': 'بل',
+  'dn.t.late': 'دیر',
+  'dn.t.min': '{n} منٹ',
+  'dn.t.no_order_s': 'آرڈر نہیں',
+  'dn.t.ordering': '{name} آرڈر لے رہے ہیں',
+  'dn.t.seats': '{n} نشستیں',
+  'dn.t.you': 'آپ',
+  'dn.t.for': '{name} کے لیے',
+  'dn.t.for_you': 'آپ کے لیے',
+  'dn.t.printed': 'چیک بل پرنٹ',
+  'dn.t.reopened': 'دوبارہ کھلا',
+  'dn.z.count': '{n} میزیں · {f} خالی',
+  'dn.ny.title': 'آپ کی ضرورت',
+  'dn.ny.floor': 'فلور ابھی',
+  'dn.ny.floor_sub': 'سب آرڈر لینے والے',
+  'dn.ny.bill': 'بل مانگے {n} منٹ',
+  'dn.ny.bill_sub': 'کیش یا کارڈ پوچھیں · ادائیگی کاؤنٹر پر',
+  'dn.ny.late': '{n} منٹ دیر',
+  'dn.ny.empty_t': 'آپ کی سب میزیں ٹھیک ہیں',
+  'dn.ny.empty_p': 'تیار کھانا، دیر، بل اور ادائیگی یہاں فوراً دکھیں گے۔',
+  'dn.ny.as_of': '{t} تک — بدل چکا ہو سکتا ہے',
+  'dn.ban.offline': 'ہب بند ہے — آرڈر یہیں رُکیں گے اور واپسی پر جائیں گے۔ فلور {t} تک کا ہے۔',
+  'dn.seat.pick': 'خالی میز چنیں',
+  'dn.seat.none': 'ابھی کوئی میز خالی نہیں',
 };
