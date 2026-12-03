@@ -116,7 +116,7 @@ function ThanksView({ minor }: { minor: number }) {
   );
 }
 
-export function CustomerDisplay(_: { utcOffsetMs?: number } = {}) {
+export function CustomerDisplay() {
   // The branch name is already in the staff HTML. Opening the display does not start a staff session.
   const [branch] = useState(() => document.querySelector<HTMLMetaElement>('meta[name="pos-branch-name"]')?.content ?? '');
   const [message, setMessage] = useState<DisplayMessage>(() => idleDisplay('en'));

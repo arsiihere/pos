@@ -236,7 +236,7 @@ export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/appro
 export function StaffApp(props: StaffAppProps | { device?: undefined; utcOffsetMs?: number }) {
   const route = useHashRoute();
   if (route === DISPLAY_ROUTE) {
-    return <CustomerDisplay utcOffsetMs={props.device === undefined ? props.utcOffsetMs ?? 0 : props.meta.utcOffsetMs} />;
+    return <CustomerDisplay />;
   }
   return props.device === undefined ? null : <StaffSession {...props} />;
 }

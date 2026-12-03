@@ -1,5 +1,4 @@
 import type { Language } from '../../../../i18n';
-import type { PaymentModeView } from '../../../billing/contracts';
 
 export const DISPLAY_CHANNEL = 'pos-customer-display';
 export const DISPLAY_ROUTE = '/customer-display';

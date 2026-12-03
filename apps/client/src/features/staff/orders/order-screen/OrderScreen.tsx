@@ -28,7 +28,6 @@ import {
   addTap,
   replaceLine,
   cartCount,
-  cartLineMoney,
   cartTotal,
   groupCart,
   kitchenUnits,
