@@ -4900,6 +4900,11 @@ export const en = {
   'billing.shift.close_with_reason': 'Close shift with this reason',
   'billing.shift.why_extra_n': '{n} extra — why? (needed to close)',
   'billing.shift.why_short_n': '{n} short — why? (needed to close)',
+  'desk.wait.rejected_by': 'Rejected by {name}', // ⚠️ 05 v1.0.61 QA8-4 (R8-4)
+  'desk.wait.rejected': 'Rejected by a manager',
+  'desk.wait.withdrawn': 'Taken back',
+  'desk.wait.closed': 'This request has closed',
+  'desk.wait.nothing_changed': 'Nothing changed. Close this, or ask again.',
   'desk.sent_manager': 'Sent to a manager · {n} min',
   'billing.desk.variance_short_sub': '{n} closed the shift {m} short',
   'billing.desk.variance_extra_sub': '{n} closed the shift {m} extra',

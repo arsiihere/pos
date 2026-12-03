@@ -22,7 +22,7 @@ import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePa
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
-import { Dlg, Reasons } from './flows/parts';
+import { Dlg, Reasons, WaitEndCtx, type WaitEnd } from './flows/parts';
 import { InStrip, setDeskToPay } from '../alerts/DeskStrip';
 import { CHARGE_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
@@ -103,7 +103,17 @@ type Flow = { kind: 'split' } | { kind: 'discount' } | { kind: 'reopen' } | { ki
   | { kind: 'more' }
   | null;
 /** lane U2: a request this desk raised and waits on (the sheet's waiting card) */
-type FlowWait = { kind: 'reopen' | 'return' | 'fixcode' | 'petty' | 'settle' | 'drop'; alert_id: string; at: number; fix?: { amount: number; code: string }; sent_to?: string[] } | null;
+type FlowWait = {
+  kind: 'reopen' | 'return' | 'fixcode' | 'petty' | 'settle' | 'drop';
+  alert_id: string;
+  at: number;
+  fix?: { amount: number; code: string };
+  sent_to?: string[];
+  /** ⚠️ 05 v1.0.61 QA8-5 (R8-5): the bill it was asked for — only that bill's sheet shows the wait */
+  bill_id?: string;
+  /** ⚠️ 05 v1.0.61 QA8-4 (R8-4): how it ended without a yes ("Rejected by Imran"), kept until the sheet closes */
+  end?: Exclude<WaitEnd, null>;
+} | null;
 /** lane U2: a toast of a flow (frames DiscountWaiting dark with Open, DiscountApproved green) */
 type FlowToast = { node: ReactNode; tone: 'ok' | 'dark'; btn?: { label: ReactNode; on: () => void } } | null;
 
@@ -278,6 +288,10 @@ export function DeskScreen(p: DeskScreenProps) {
   const [paidRows, setPaidRows] = useState<DeskTodayRow[] | null>(null);
   const [paidRow, setPaidRow] = useState<DeskTodayRow | null>(null);
   const [flowWait, setFlowWait] = useState<FlowWait>(null);
+  // ⚠️ 05 v1.0.61 QA8-4: an ended wait ("Rejected by Imran") lives until its sheet closes
+  useEffect(() => {
+    if (flow === null && flowWait?.end !== undefined) setFlowWait(null);
+  }, [flow, flowWait]);
   const onLive = useRef<() => void>(() => undefined);
   const [people, setPeople] = useState<Array<{ staff_id: string; name: string }> | null>(null);
   const [phonePaid, setPhonePaid] = useState<DeskTodayRow[]>([]);
@@ -851,7 +865,11 @@ export function DeskScreen(p: DeskScreenProps) {
     await refreshPaid();
   };
   const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string, sent_to?: string[]) => {
-    setFlowWait({ kind, alert_id, at: p.now(), ...(sent_to !== undefined ? { sent_to } : {}) });
+    // ⚠️ 05 v1.0.61 QA8-5 (R8-5): a bill request (reopen, return) keeps its bill — the wait shows on that bill only, and
+    // the waiting list names it ("Token 7 · Reopen bill · Ali")
+    const onBill = (kind === 'reopen' || kind === 'return') && paidRow !== null ? paidRow.bill_id : undefined;
+    if (onBill !== undefined && bill !== null) reqBill.current.set(alert_id, idName(bill.identifier));
+    setFlowWait({ kind, alert_id, at: p.now(), ...(sent_to !== undefined ? { sent_to } : {}), ...(onBill !== undefined ? { bill_id: onBill } : {}) });
     void loadMine();
   };
   // DU-19: the dock's Petty cash / Open drawer, the drop banner
@@ -973,6 +991,10 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!r.ok) return setFlowErr(errText(r.error));
     raised('return', r.data.pending.alert_id);
   };
+  /** ⚠️ 05 v1.0.61 QA8-5 (R8-5): the minutes a sheet's request has waited — only for its own kind, and for a bill
+   *  request only on its own bill (another bill's sheet is fresh) */
+  const waitMinFor = (kind: NonNullable<FlowWait>['kind'], bill_id?: string) =>
+    flowWait !== null && flowWait.kind === kind && (flowWait.bill_id === undefined || flowWait.bill_id === bill_id) ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null;
   const takeBack = async (alert_id: string) => {
     if (p.flows === undefined) return;
     const r = await p.flows.withdrawRequest(alert_id);
@@ -989,12 +1011,18 @@ export function DeskScreen(p: DeskScreenProps) {
   };
   // the manager answered on their phone: re-read (a live frame, or every 5 s while a request waits)
   const checkWait = async () => {
-    if (p.flows === undefined || flowWait === null) return;
+    if (p.flows === undefined || flowWait === null || flowWait.end !== undefined) return;
     const r = await p.flows.request(flowWait.alert_id);
     if (!r.ok || r.data.state === 'pending') return;
     const w = flowWait;
+    // ⚠️ 05 v1.0.61 QA8-4 (R8-4): a no (or a take back elsewhere) stays on the sheet that asked — "Rejected by Imran" —
+    // never a silent reset to the ask; this is the ONE poll every flow sheet's wait uses
+    if (r.data.state === 'rejected' || r.data.state === 'withdrawn') {
+      setFlowWait({ ...w, end: { state: r.data.state, by: r.data.answerer_name } });
+      void loadMine();
+      return;
+    }
     setFlowWait(null);
-    if (r.data.state === 'rejected' || r.data.state === 'withdrawn') return;
     if (w.kind === 'fixcode' && w.fix) return void refix(w.fix);
     setFlow(null);
     if (w.kind === 'petty' || w.kind === 'settle' || w.kind === 'drop') return void loadShift();
@@ -2128,7 +2156,10 @@ export function DeskScreen(p: DeskScreenProps) {
       />
     );
 
+  // QA8-4: the ended wait reaches the waiting card of its own sheet only (its kind, and for a bill request its bill)
+  const waitEnd: WaitEnd = flowWait?.end !== undefined && flow !== null && flow.kind === flowWait.kind && (flowWait.bill_id === undefined || flowWait.bill_id === paidRow?.bill_id) ? flowWait.end : null;
   return (
+    <WaitEndCtx.Provider value={waitEnd}>
     <div ref={rootRef} className={`dk-root dk-root--${p.tablet ? 'tablet' : 'kiosk'}`} data-desk-phase={phase}>
       <main className="dk-body">
         {!tabletPaying && (
@@ -2272,7 +2303,7 @@ export function DeskScreen(p: DeskScreenProps) {
         <ReopenSheet
           bill={bill}
           invoiceRef={paidRow.invoices[0]?.invoice_ref ?? ''}
-          waitingMin={flowWait?.kind === 'reopen' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          waitingMin={waitMinFor('reopen', paidRow.bill_id)}
           busy={flowBusy}
           err={flowErr}
           onClose={() => setFlow(null)}
@@ -2285,7 +2316,7 @@ export function DeskScreen(p: DeskScreenProps) {
           bill={bill}
           invoiceRef={paidRow.invoices[0]?.invoice_ref ?? ''}
           paidMethod={paidMethod}
-          waitingMin={flowWait?.kind === 'return' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          waitingMin={waitMinFor('return', paidRow.bill_id)}
           busy={flowBusy}
           err={flowErr}
           onClose={() => setFlow(null)}
@@ -2306,7 +2337,7 @@ export function DeskScreen(p: DeskScreenProps) {
         <FixCodeDialog
           payment={flow.payment}
           busy={flowBusy}
-          waitingMin={flowWait?.kind === 'fixcode' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          waitingMin={waitMinFor('fixcode')}
           onClose={() => setFlow(null)}
           onAsk={(code) => void doFix(flow.payment, code)}
           onWithdraw={() => void withdraw()}
@@ -2320,7 +2351,7 @@ export function DeskScreen(p: DeskScreenProps) {
             ) : (
               <TText k="billing.desk.shift_since_anon" v={{ t: <Tm>{clock(shift.opened_at)}</Tm>, n: <Rs m={shift.float_minor} /> }} />
             );
-            const waitMin = (k: 'petty' | 'drop') => (flowWait !== null && flowWait.kind === k ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null);
+            const waitMin = (k: 'petty' | 'drop') => waitMinFor(k);
             return flow.kind === 'drop' ? (
               <DropSheet sub={sub} waitingMin={waitMin('drop')} busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onDrop={(x) => void doPetty(x)} onWithdraw={() => void withdraw()} />
             ) : (
@@ -2351,7 +2382,7 @@ export function DeskScreen(p: DeskScreenProps) {
         <SettleSheet
           a={flow.a}
           clock={clock}
-          waitingMin={flowWait?.kind === 'settle' ? Math.max(0, Math.floor((now - flowWait.at) / 60_000)) : null}
+          waitingMin={waitMinFor('settle')}
           busy={flowBusy}
           err={flowErr}
           onClose={() => setFlow(null)}
@@ -2496,5 +2527,6 @@ export function DeskScreen(p: DeskScreenProps) {
         </div>
       )}
     </div>
+    </WaitEndCtx.Provider>
   );
 }

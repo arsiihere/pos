@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { setLanguage } from '../../i18n';
+import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import type { FixtureScenario } from './testing/desk-fake';
+import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from './testing/flows-fake';
+
+// ⚠️ 05 v1.0.61 QA8-4 (R8-4) and QA8-5 (R8-5): the desk's ONE request wait — a no stays on the sheet that asked
+// ("Rejected by Imran"), and a bill request's wait belongs to its bill (another bill's sheet is fresh). The flows
+// fixture of desk-flows.test (2:04 PM, Sana on the drawer).
+
+const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
+const PKT = 5 * 3_600_000;
+
+let m: Mounted;
+let clock = NOW;
+let live: (() => void) | null = null;
+beforeEach(() => {
+  m = mount();
+  clock = NOW;
+  live = null;
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
+
+async function desk(o: { scenario?: FixtureScenario; flows?: FlowsScenario } = {}, over: Partial<DeskScreenProps> = {}): Promise<FlowsFixtureDesk> {
+  const data = createFlowsFixture({ scenario: o.scenario ?? 'normal', now: clock, flows: o.flows ?? 'none' });
+  m.render(
+    <DeskScreen
+      data={data}
+      flows={data}
+      online
+      dayOpen
+      now={() => clock}
+      utcOffsetMs={PKT}
+      drawerName="Counter 1"
+      subscribeLive={(cb) => {
+        live = cb;
+        return () => undefined;
+      }}
+      {...over}
+    />,
+  );
+  await flush(8);
+  return data;
+}
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const all = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+const txt = (sel: string) => $(sel)?.textContent ?? '';
+const btn = (label: string, within = '') => {
+  const b = all(`${within} button`).find((x) => (x.textContent ?? '').includes(label));
+  if (b === undefined) throw new Error(`no button "${label}"`);
+  return b;
+};
+const tap = async (label: string, within = '') => {
+  m.click(btn(label, within));
+  await flush(8);
+};
+const footButtons = () => all('.tk-sheet__f button').map((b) => b.textContent);
+const paidRows = () => all('.dk-list .dk-row');
+const pick = async (i: number) => {
+  m.click(paidRows()[i]);
+  await flush(10);
+};
+const askReopen = async (fx: FlowsFixtureDesk) => {
+  await tap('Reopen', '.dk-pay__f');
+  await tap('Wrong item billed', '.tk-sheet .dk-reasons');
+  await tap('Ask a manager to reopen', '.tk-sheet__f');
+  expect(fx.openRequests().map((r) => r.kind)).toEqual(['reopen']);
+};
+
+describe('[05 v1.0.61 QA8-4 R8-4] a refused request tells the asker', () => {
+  it('Imran says no to a reopen → the sheet stays and says "Rejected by Imran"; only Close; a new sheet is the ask again', async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    await tap('Paid · my shift', '.dk-seg');
+    await pick(0);
+    await askReopen(fx);
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to a manager · 0 min');
+    fx.reject();
+    act(() => live?.());
+    await flush(10);
+    expect($('.tk-sheet')).not.toBeNull();
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Rejected by Imran');
+    expect($('.tk-sheet [data-wait-end="rejected"]')).not.toBeNull();
+    expect(footButtons()).toEqual(['Close']);
+    await tap('Close', '.tk-sheet__f');
+    await tap('Reopen', '.dk-pay__f');
+    expect($('.tk-sheet .dk-wait--end')).toBeNull();
+    expect(footButtons()).toContain('Ask a manager to reopen');
+  });
+});
+
+describe("[05 v1.0.61 QA8-5 R8-5] a request's waiting state belongs to its bill", () => {
+  it("a reopen waiting on one paid bill: another paid bill's Reopen sheet is fresh; its own still waits", async () => {
+    const fx = await desk({ flows: 'paid_today' });
+    await tap('Paid · my shift', '.dk-seg');
+    expect(paidRows().length).toBeGreaterThan(1);
+    await pick(0);
+    await askReopen(fx);
+    await tap('Close', '.tk-sheet__f');
+    await pick(1);
+    await tap('Reopen', '.dk-pay__f');
+    expect(txt('.tk-sheet .dk-wait b')).not.toMatch(/Sent to/);
+    expect(footButtons()).toContain('Ask a manager to reopen');
+    m.click(all('.tk-sheet__f button')[0]); // Cancel / Close
+    await flush(8);
+    await pick(0);
+    await tap('Reopen', '.dk-pay__f');
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to a manager · 0 min');
+  });
+});
