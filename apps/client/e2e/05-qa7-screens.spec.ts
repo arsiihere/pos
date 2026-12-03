@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { deviceFor, escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, signOut, takeawayTab } from './02b-support';
 import { qa7Table } from './t1-fixture';
-import { apiSession, closeAll, PIN_MANAGER, runId, screen, t1Hub, t1Run, t1RunsHere, tr, type ApiSession, type Lang } from './t1-support';
+import { apiSession, closeAll, managerPhone, PIN_MANAGER, runId, screen, t1Hub, t1Run, t1RunsHere, tr, type ApiSession, type Lang } from './t1-support';
 
 // ⚠️ 05 v1.0.60 / 02b v1.0.41 (docs/reviews/05-desk-qa7.md; the lead rulings are binding): QA round 7's screens-lane
 // findings, each replayed through the UI the way QA played it, on the real hub.
@@ -669,5 +669,44 @@ test('[05 v1.0.60 QA7-27 R7-27b] the activity log names a parking bill "Parking 
   } finally {
     await api.close();
     await closeAll(info, lang, c);
+  }
+});
+
+test('[05 v1.0.60 QA7-27 R7-27c] the manager\'s phone names a joined table\'s request "T4 + T5" — never "T4"', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'one phone replay is enough (the phone has its own viewport)');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const [m4, m5] = [qa7Table(info.project.name, 'm4'), qa7Table(info.project.name, 'm5')];
+  let owner: ApiSession | null = await apiSession(request, 'S_OWNER');
+  let cashierApi: ApiSession | null = null;
+  const phone = await screen(browser, { width: 390, height: 844 });
+  let alert_id: string | null = null;
+  try {
+    const opened = await owner.command('OpenTable', { table_id: m4, party_size: 4 });
+    expect(opened.status, JSON.stringify(opened.body.error)).toBe(200);
+    const seating_id = opened.body.data!.result['seating_id'] as string;
+    const merged = await owner.command('MergeTables', { into_table_id: m4, into_seating_id: seating_id, table_id: m5, table_seating_id: null });
+    expect(merged.status, JSON.stringify(merged.body.error)).toBe(200);
+    const order = runId('QA7-M');
+    const placed = await owner.command('SubmitOrder', { order_id: order, order_type: 'dine_in', table_id: m4, seating_id, lines: [{ order_item_id: `${order}-M`, item_id: run.items.main.item_id, quantity: 2 }] });
+    expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
+    // the Cashier asks for a discount on T4 + T5: it waits for a manager (one session per device: the owner's ends)
+    await owner.close();
+    owner = null;
+    cashierApi = await apiSession(request, 'S_CASH', '999999');
+    const asked = await cashierApi.command('ApplyDiscount', { bill_ref: { seating_id }, kind: 'amount', value: 1_000, reason_code: 'regular_customer' });
+    expect([200, 202], JSON.stringify(asked.body.error)).toContain(asked.status);
+    alert_id = ((asked.body.data?.result as { pending?: { alert_id: string } } | undefined)?.pending?.alert_id) ?? null;
+    expect(alert_id).not.toBeNull();
+
+    await managerPhone(phone.page, lang);
+    await go(phone.page, '#/approve');
+    await expect(phone.page.locator('body')).toContainText(`${m4} + ${m5}`, { timeout: 15_000 });
+  } finally {
+    if (alert_id !== null) await managerAnswers(request, alert_id, 'reject').catch(() => undefined);
+    await cashierApi?.close();
+    await owner?.close();
+    await closeAll(info, lang, phone);
   }
 });
