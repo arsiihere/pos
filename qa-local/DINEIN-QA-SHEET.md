@@ -1,5 +1,5 @@
 ```
-DINE-IN QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: dinein, seeded 20:12:49
+DINE-IN QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: dinein, seeded 01:08:50
 Commands: qa-local/qa.sh dinein (RESET + re-seed)  ·  qa-local/qa.sh restart (hub stop + start, NO reset)  ·  qa-local/qa.sh stop
           qa-local/qa.sh prompt-dinein (this sheet, localhost URLs)  ·  qa-local/qa.sh sheet (this sheet, LAN URLs)  ·  qa-local/dump-slips.sh
 
@@ -62,7 +62,7 @@ FLOOR (as seeded; bill so far incl. 5% service charge and tax: cash 16% / card 5
               hub now: ORDERED, holder Owais, no lock
               round 1 (cooking on the BBQ screen since the seed, 1-min item, never bumped): 1 × Chicken Wings ×6 (Less spicy)
               note: red late on the BBQ KDS ~1 min after the seed; the late alert (slip warning) reaches Owais ~2 min after the seed (T1 and T4 get one too: their cooking rounds pass their target)
-  T9        Upper    4 seats  BILL ASKED — check bill printed (by Bill asked)   holder: Owais   [cash Rs 4,604 / card Rs 4,167]
+  T9        Upper    4 seats  BILL ASKED   holder: Owais   [cash Rs 4,604 / card Rs 4,167]
               hub now: BILL_REQUESTED, holder Owais, no lock
               round 1 (cooked, served): 1 × Chicken Karahi — Full (Medium), 6 × Naan, 2 × Raita, 4 × Soft drink
   T10       Upper    4 seats  NEEDS CLEANING (paid in cash by Sana)   holder: Owais   [paid Rs 1,937]

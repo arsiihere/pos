@@ -164,9 +164,10 @@ async function main(): Promise<void> {
     ['T13', ['T13'], [['Chicken Karahi — Full', 1], ['Naan', 6], ['Soft drink', 4]], 'cash'],
   ];
   const paidToday: Bill[] = [];
+  const walkIn = ['Faisal', 'Hina', 'Tariq']; // the paid-today tokens' customer names (real-looking, generic)
   for (const [label, tables, lines0, mode] of paidPlan) {
     const lines = lines0.filter(([, q]) => q > 0);
-    const b = tables !== null ? await dineIn(label, tables, lines, bilal) : label.startsWith('L') ? await key(label, lines, { plate: label }, sana) : await key(label, lines, { name: 'Walk-in' }, sana);
+    const b = tables !== null ? await dineIn(label, tables, lines, bilal) : label.startsWith('L') ? await key(label, lines, { plate: label }, sana) : await key(label, lines, { name: walkIn.shift() ?? 'Faisal' }, sana);
     // 05-desk QA1 F24: a paid-today bill's food was made (its slips done), so 03a never sends "running late" for it
     await ready(b).catch(() => undefined);
     await payAll(b, mode, { reference: mode.startsWith('card') ? `C${String(paidToday.length).padStart(5, '0')}` : `W${paidToday.length}00001` });
@@ -198,8 +199,9 @@ async function main(): Promise<void> {
     ['Token-verify-3', [['Reshmi Kabab ×6', 1], ['Lassi — Salted', 1]], 'raast'],
   ];
   const toVerify: Bill[] = [];
+  const walletNames = ['Sadia', 'Naveed', 'Rabia']; // real-looking first names, no placeholders
   for (const [label, lines, mode] of verify) {
-    const b = await key(label, lines, { name: 'Wallet customer' }, sana);
+    const b = await key(label, lines, { name: walletNames[toVerify.length]! }, sana);
     await ready(b).catch(() => undefined); // F24: made before paid
     await payAll(b, mode, { reference: `TX${toVerify.length + 1}000${toVerify.length + 7}` });
     b.state = `paid by ${mode} — To verify`;

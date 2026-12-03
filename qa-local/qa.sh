@@ -6,7 +6,7 @@
 #                                     reset to the baseline, start everything, seed the scenario, print the QA sheet
 #   qa-local/qa.sh reset              = fresh
 #   qa-local/qa.sh stop               stop hub, cloud, forwarder, slip printer
-#   qa-local/qa.sh status | sheet | logs | smoke | prompt   (smoke: PINs, devices, desk lists, a reprint slip; prompt: writes + prints CHROME-QA-PROMPT.md)
+#   qa-local/qa.sh status | sheet | logs | smoke | prompt   (smoke: PINs, devices, desk lists, a reprint slip; prompt: writes + prints QA-SHEET.md, the QA SHEET only)
 #   qa-local/qa.sh restart            stop the hub and start it again, NO reset (same data, same pairings)
 #   qa-local/qa.sh hub-stop | hub-start   stop / start ONLY the hub, data kept (QA ATTACK 22: hub down mid-payment)
 #   qa-local/qa.sh dinein             DINE-IN: reset to the dine-in baseline (built once from the desk baseline: zones, teams,
@@ -236,7 +236,7 @@ case "${1:-}" in
   restart) stop_one hub; start_hub ready; echo "hub restarted: ready (same data, nothing reset)" ;;
   dump-slips) "$QA/dump-slips.sh" ;;
   smoke) tsx_ "$QA/src/smoke.ts" ;;
-  prompt) tsx_ "$QA/src/prompt.ts" >/dev/null && cat "$QA/CHROME-QA-PROMPT.md" ;;
+  prompt) tsx_ "$QA/src/prompt.ts" >/dev/null && cat "$QA/QA-SHEET.md" ;;
   logs) tail -n 40 "$LOGS"/*.log ;;
   drawerlimit | drawer-limit) tsx_ "$QA/src/setup.ts" drawer-limit "${2:?usage: qa.sh drawerlimit <Rs> (e.g. 20000) | low | high}" ;;
   *) sed -n '2,19p' "$0"; exit 1 ;;

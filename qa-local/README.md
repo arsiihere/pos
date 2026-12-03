@@ -24,7 +24,7 @@ request, each sent by the person who would do it, signed in with their PIN on th
 | `qa-local/dump-slips.sh` (or `qa.sh dump-slips`) | Writes every slip, oldest first, each under a `===== <file>` header, into `qa-local/slips-all.txt` and prints its path (paste that file to the QA agent), then a count per slip type (Receipt, Token slip, Kitchen ticket, Check bill, …) and how many went to the USB printer (printed / not printed); the counts are at the end of the file too. |
 | `qa-local/qa.sh restart` | Stops the hub and starts it again **without resetting anything** (same bills, shifts, pairings, slips). |
 | `qa-local/qa.sh hub-stop` · `hub-start` | Stops / starts **only the hub**, data kept (the "stop the hub mid-payment" attack). |
-| `qa-local/qa.sh prompt` | Writes and prints `qa-local/CHROME-QA-PROMPT.md`: the paste-ready Claude in Chrome QA prompt (round 3: the re-test lists from `ROUND1-FINDINGS.md` and `ROUND2-FINDINGS.md`) with this sheet on localhost URLs. |
+| `qa-local/qa.sh prompt` | Writes and prints `qa-local/QA-SHEET.md`: the QA SHEET only (how to use the kit + this sheet on localhost URLs), to paste under the owner's own round prompt. The old round prompt (`CHROME-QA-PROMPT.md`) is gone (owner 2026-12-04). |
 | `qa-local/qa.sh drawerlimit 20000` | Changes **only** the drawer limit on the **running** data — no reset, every other setting kept — and waits until the hub has applied it (Rs 20,000 makes the cash-to-safe prompt easy to hit mid-round). `drawerlimit 100000` puts it back; `low` / `high` work too; `drawer-limit` is the same command. |
 
 Every scenario resets first, and the reset keeps device pairings: an open device tab just reconnects. A scenario

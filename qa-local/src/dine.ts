@@ -318,12 +318,21 @@ async function seed(): Promise<void> {
     await who.ok('SubmitOrder', { order_id, order_type: 'dine_in', table_id: tableId(table), seating_id: seatingOf[table]!, ...(o.hold === true ? { hold: true } : {}), lines: lines(order_id, ls) });
     return order_id;
   }
-  /** Kashif's Ready at the Pass (03b §3.5: dine-in lines still at the station are made done) */
-  async function ready(order_id: string, ls: Line[]) {
-    await kashif.ok('MarkReadyToServe', { order_id, point_id: st.point_id, order_item_ids: ls.map((_, i) => `${order_id}-L${i}`) });
+  /**
+   * every unit of the order's item lines, read back from the hub (D1-1, 02b §3.2 step 4a: a piece line of n > 1 on a
+   * slot / batch station is stored as n parts `<id>`, `<id>-p2` … `<id>-pn`; marking only `<id>` left n − 1 units in
+   * the kitchen)
+   */
+  async function unitIds(order_id: string): Promise<string[]> {
+    const v = await kashif.query<{ lines: Array<{ order_item_id: string; line_kind: string }> }>(`order-view?order_id=${encodeURIComponent(order_id)}`);
+    return v.lines.filter((l) => l.line_kind === 'item').map((l) => l.order_item_id);
   }
-  async function served(who: Staff, order_id: string, ls: Line[]) {
-    await who.ok('MarkServed', { lines: [{ order_id, order_item_ids: ls.map((_, i) => `${order_id}-L${i}`) }] });
+  /** Kashif's Ready at the Pass (03b §3.5: dine-in lines still at the station are made done) — all units */
+  async function ready(order_id: string, _ls: Line[]) {
+    await kashif.ok('MarkReadyToServe', { order_id, point_id: st.point_id, order_item_ids: await unitIds(order_id) });
+  }
+  async function served(who: Staff, order_id: string, _ls: Line[]) {
+    await who.ok('MarkServed', { lines: [{ order_id, order_item_ids: await unitIds(order_id) }] });
   }
   const billOf = (table: string) => sana.query<BillRead>(`bill?seating_id=${encodeURIComponent(seatingOf[table]!)}`);
 
@@ -396,15 +405,15 @@ async function seed(): Promise<void> {
     if (!started) console.warn('T8: the wings never started on the BBQ screen (not fired?)');
   }
   row('T8', 'Owais', 'ordered — RUNNING LATE', [`round 1 (cooking on the BBQ screen since the seed, 1-min item, never bumped): ${say(t8r1)}`], 'red late on the BBQ KDS ~1 min after the seed; the late alert (slip warning) reaches Owais ~2 min after the seed (T1 and T4 get one too: their cooking rounds pass their target)');
-  // T9: bill asked, check bill printed
+  // T9: bill asked
   const t9r1: Line[] = [['Chicken Karahi — Full', 1, ['Medium']], ['Naan', 6], ['Raita', 2], ['Soft drink', 4]];
   await open(owais, 'T9', 4);
   const t9a = await round(owais, 'T9', t9r1);
   await ready(t9a, t9r1);
   await served(owais, t9a, t9r1);
   await owais.ok('RequestBill', { table_id: tableId('T9'), seating_id: seatingOf['T9']! });
-  // RequestBill prints the check bill itself (03c), no extra PrintCheckBill
-  row('T9', 'Owais', 'BILL ASKED — check bill printed (by Bill asked)', [`round 1 (cooked, served): ${say(t9r1)}`]);
+  // Ask for bill never prints (desk QA round 7, 05 v1.0.59): no check bill on T9
+  row('T9', 'Owais', 'BILL ASKED', [`round 1 (cooked, served): ${say(t9r1)}`]);
   // T10: paid in cash, waiting to be cleaned
   const t10r1: Line[] = [['Chicken Handi', 1, ['Medium']], ['Naan', 3], ['Mineral water', 1]];
   await open(owais, 'T10', 2);
