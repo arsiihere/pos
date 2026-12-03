@@ -324,6 +324,34 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     expect(field(v, 'Reference')?.value ?? '').toBe('');
   });
 
+  // ⚠️ 05 v1.0.60 QA7-25 (lead ruling 2026-12-03 on R7-25): #/bill is still linked (takeaway "Open the bill", Day
+  // close), so its Card asks for the desk's 6-character approval code — same hint, same check
+  it('[05 v1.0.60 QA7-25 R7-25] Card asks for the desk\'s 6-character approval code: refused characters say so, Add payment waits for a valid code', async () => {
+    const s = setup({ answers: [{ ok: true, data: { bill_id: 'B7', payment_id: 'P1', split_no: 1, totals: { as_paid: CARD }, balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 50, change_due_minor: 0 } }] });
+    const v = await show(s);
+    v.click(v.button('Card'));
+    const code = () => field(v, 'Approval code from the slip')!;
+    expect(code().maxLength).toBe(6);
+    expect(text(v, '.b5-fld .cntr')).toBe('6 letters or numbers, printed as “AUTH” or “APPR”');
+    expect(v.button('Enter the reference').getAttribute('aria-disabled')).toBe('true');
+    typeIn(code(), 'ab-');
+    await flush();
+    expect(text(v, '.b5-fld .cntr')).toBe('Only letters and digits');
+    typeIn(code(), '4417');
+    await flush();
+    expect(code().value).toBe('4417');
+    v.click(v.button('Enter the reference'));
+    await flush();
+    expect(s.command).not.toHaveBeenCalled();
+    typeIn(code(), 'qa1234');
+    await flush();
+    expect(code().value).toBe('QA1234');
+    v.click(v.button('Add payment'));
+    await flush();
+    expect(s.command.mock.calls[0]![1]).toMatchObject({ mode_id: 'card', direction: 'in', reference: 'QA1234' });
+    expect(code().value).toBe('');
+  });
+
   it('the AddPayment result\'s dues replace the screen\'s, and the view is read again', async () => {
     const after = split({ payments: [{ payment_id: 'P1', mode_id: 'card', mode_name: 'Card', direction: 'in', amount_minor: 300_000, tendered_minor: null, change_minor: 0, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' }], balance_minor: 299_600, totals: { cash: CASH, digital: CARD, as_paid: CARD } });
     const s = setup({
@@ -332,6 +360,7 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     });
     const v = await show(s);
     v.click(v.button('Card'));
+    typeIn(field(v, 'Approval code from the slip'), 'QA1234'); // 05 v1.0.60 QA7-25
     typeIn(field(v, 'Amount'), '3000');
     await flush();
     v.click(v.button('Add payment'));
@@ -351,6 +380,7 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     });
     const v = await show(s);
     v.click(v.button('Card'));
+    typeIn(field(v, 'Approval code from the slip'), 'QA1234'); // 05 v1.0.60 QA7-25
     typeIn(field(v, 'Amount'), '9000');
     await flush();
     v.click(v.button('Add payment'));
@@ -394,6 +424,7 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     const s = setup({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: { bill_id: 'B7', payment_id: 'P1', split_no: 1, totals: { as_paid: CARD }, balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 50, change_due_minor: 0 } }] });
     const v = await show(s);
     v.click(v.button('Card'));
+    typeIn(field(v, 'Approval code from the slip'), 'QA1234'); // 05 v1.0.60 QA7-25
     v.click(v.button('Add payment'));
     await flush();
     expect(text(v, '.b5-pad .msg')).toBe('Needs the hub');
@@ -605,6 +636,7 @@ describe('[05 §8] several splits, offline, Urdu', () => {
     const s = setup({ views: [kwd] });
     const v = await show(s);
     v.click(v.button('Card'));
+    typeIn(field(v, 'Approval code from the slip'), 'QA1234'); // 05 v1.0.60 QA7-25
     typeIn(field(v, 'Amount'), '1.5');
     await flush();
     v.click(v.button('Add payment'));
