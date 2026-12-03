@@ -1808,6 +1808,7 @@ export const en = {
   'answer.error.staff_not_found': "That person can't approve here.",
   'answer.error.busy': 'Busy — try again.',
   'answer.error.failed': 'Something went wrong. Try again.',
+  'answer.error.internal': "Couldn't apply this answer — the hub hit an error. The request is still waiting; nothing changed.", // ⚠️ 05 v1.0.61 QA8-1
   'answer.error.offline': 'No connection to the hub — try again.',
   'errors.ALERT_NOT_FOUND': 'This request is no longer there.',
   'errors.REQUEST_NOT_PENDING': 'This request is already closed.',

@@ -534,6 +534,9 @@ export function answerErrorText(
       return t('errors.DROP_OVER_DRAWER');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
+    // ⚠️ 05 v1.0.61 QA8-1 (R8-1): an answer the hub could not apply rolled back — the request still waits; say so
+    case 'INTERNAL_ERROR':
+      return t('answer.error.internal');
     case 'NETWORK':
       return t('answer.error.offline');
     default:

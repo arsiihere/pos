@@ -2039,6 +2039,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
   'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',
   'answer.error.failed': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
+  'answer.error.internal': 'یہ جواب لاگو نہیں ہو سکا — ہب میں خرابی آئی۔ درخواست ابھی انتظار میں ہے؛ کچھ نہیں بدلا۔',
   'answer.error.busy': 'مصروف — دوبارہ کوشش کریں۔',
   'staff.locked': 'لاک',
   'send.token': 'ٹوکن',

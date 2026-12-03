@@ -448,3 +448,10 @@ describe('[05 v1.0.58 QA6 NIT] never "×6 ×1"', () => {
     expect(itemQty('Naan', undefined)).toBe('Naan');
   });
 });
+
+describe('[05 v1.0.61 QA8-1 R8-1] an answer the hub could not apply says so — never "Something went wrong"', () => {
+  it('INTERNAL_ERROR: the request is still waiting; nothing changed', () => {
+    expect(answerErrorText('INTERNAL_ERROR', {})).toBe("Couldn't apply this answer — the hub hit an error. The request is still waiting; nothing changed.");
+    expect(answerErrorText('INTERNAL_ERROR', {})).not.toMatch(/Something went wrong/);
+  });
+});
