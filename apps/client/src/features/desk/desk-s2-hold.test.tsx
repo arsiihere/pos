@@ -44,7 +44,8 @@ const open = async (id: string) => {
   clock += 700; // past the 600 ms key lock
 };
 const types = (data: ReturnType<typeof createFixtureDesk>) => data.sent().map((x) => x.type);
-const ali = (since: number) => ({ device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since, last_seen: since });
+// ⚠️ 05 v1.0.61 QA8-11: a hold lives 10 s after its last heartbeat — a long-held bill has a recent `last_seen`
+const ali = (since: number, last_seen = since) => ({ device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since, last_seen });
 
 describe('[05 v1.0.50 S2] the desk starts, beats and ends the hold', () => {
   it('[05 v1.0.50 S2] view-only never holds: opening and reading a bill sends no StartPaying', async () => {
@@ -81,7 +82,7 @@ describe('[05 v1.0.50 S2] the desk starts, beats and ends the hold', () => {
 describe('[05 v1.0.50 S2] another counter is taking payment', () => {
   it('[05 v1.0.50 S2] C1 starts → C2 frozen + banner: dimmed bill, no pay panel or keypad, "Counter 2 (Ali) is taking payment · 0:42"; I\'ll take it → the confirm → TakeOverBill → paying here', async () => {
     const data = await desk();
-    data.setHold(T7, ali(NOW - 42_000));
+    data.setHold(T7, ali(NOW - 42_000, NOW - 2_000));
     await open('T7');
     expect($('.dk-bill[data-frozen]')).not.toBeNull();
     expect($('[data-hold="other"]')!.textContent).toContain('Counter 2 (Ali) is taking payment · 0:4');
@@ -102,12 +103,12 @@ describe('[05 v1.0.50 S2] another counter is taking payment', () => {
     expect($('.dk-method')).not.toBeNull();
   });
 
-  it('[05 v1.0.50 S2] the hold expires 60 s after its last heartbeat: the bill unfreezes', async () => {
+  it('[05 v1.0.50 S2 · ⚠️ 05 v1.0.61 QA8-11] the hold expires 10 s after its last heartbeat (was 60 s): the bill unfreezes', async () => {
     const data = await desk();
-    data.setHold(T7, ali(NOW - 30_000));
+    data.setHold(T7, ali(NOW - 30_000, NOW - 5_000));
     await open('T7');
     expect($('[data-hold]')).not.toBeNull();
-    clock = NOW + 31_000;
+    clock = NOW + 5_001;
     data.setNow(clock);
     await press('Escape');
     await open('T9');

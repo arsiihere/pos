@@ -138,8 +138,11 @@ export function takenIn(r: HubResult<DeskBill>, split_no: number): number | null
   return n > 0 ? n : null;
 }
 
-/** ⚠️ 05 v1.0.50 S2 (2): a hold with no heartbeat for 60 s is gone (the hub reads it so; the desk unfreezes with it) */
-const HOLD_TTL_MS = 60_000;
+/** ⚠️ 05 v1.0.50 S2 (2): a hold with no heartbeat for HOLD_TTL_MS is gone (the hub reads it so; the desk unfreezes with
+ *  it). ⚠️ 05 v1.0.61 QA8-11 (R8-11): 10 s, the hub's (was 60 s) — a closed tab frees the bill within ~10 s */
+const HOLD_TTL_MS = 10_000;
+/** ⚠️ 05 v1.0.52 QA4-1: 60 s with no key or tap closes the pay panel here (unchanged by QA8-11) */
+const IDLE_CLOSE_MS = 60_000;
 /** ⚠️ 05 v1.0.52 QA4-24 (R4-24): a holder whose last heartbeat is too old is offline. ⚠️ 05 v1.0.58 QA6-28 (R6-28):
  *  "· offline" within 10 s of the holder losing its network — a heartbeat every 3 s (HOLD_BEAT_MS), the frozen counter
  *  reads the bill every 2 s, offline after 8 s with no heartbeat (was 20 s / 10 s / 30 s: QA saw it after ~35 s) */
@@ -1079,9 +1082,9 @@ export function DeskScreen(p: DeskScreenProps) {
     // (an expired or ended hold pushes no frame)
     const held = holdingRef.current;
     const at = p.now();
-    // QA6-22: 60 s with no key or tap — or this counter's last heartbeat is 60 s old (the hub has dropped the hold, so
-    // another counter may already be paying) — closes the pay panel here; no heartbeat ever revives a dropped hold
-    if (holdingNow && held !== null && (at - lastActRef.current >= HOLD_TTL_MS || at - lastBeatRef.current >= HOLD_TTL_MS)) {
+    // QA6-22: 60 s with no key or tap — or this counter's last heartbeat is older than the hold TTL (the hub has dropped
+    // the hold, so another counter may already be paying) — closes the pay panel here; no heartbeat revives a dropped hold
+    if (holdingNow && held !== null && (at - lastActRef.current >= IDLE_CLOSE_MS || at - lastBeatRef.current >= HOLD_TTL_MS)) {
       resetPay();
       setSplitHold(null);
       setFlow((f) => (f?.kind === 'split' ? null : f));

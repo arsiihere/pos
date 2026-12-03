@@ -101,11 +101,11 @@ describe('[05 v1.0.50 S2] one bill, one counter — the bill hold', () => {
   it('[05 v1.0.50 S2] the holder\'s StartPaying is the heartbeat: last_seen moves, since stays, no event; StopPaying ends it', async () => {
     await start();
     const { bill_id, since } = await heldByC1();
-    hub.clock.advance(20_000);
+    hub.clock.advance(5_000); // ⚠️ QA8-11: inside the 10 s TTL
     const seq = lastSeq();
     const beat = ok(await startPaying(c1, { bill_id }));
     expect(beat.events).toEqual([]);
-    expect(beat.result!['hold']).toMatchObject({ device_name: 'Counter 1', since, last_seen: since + 20_000 });
+    expect(beat.result!['hold']).toMatchObject({ device_name: 'Counter 1', since, last_seen: since + 5_000 });
     expect(lastSeq()).toBe(seq);
     expect(ok(await post(hub, c1, 'stop-paying', 'StopPaying', { bill_id })).result).toEqual({ bill_id, changed: true });
     expect((await view(c2, bill_id)).hold).toBeNull();
@@ -170,6 +170,17 @@ describe('[05 v1.0.50 S2] one bill, one counter — the bill hold', () => {
     // AddPayment started the hold implicitly for C2
     expect((await view(c1, bill_id)).hold).toMatchObject({ device_id: c2.deviceId, device_name: 'Counter 2', since: hub.clock.branchNow() });
     expect((await pay(c1, bill_id, 'cash', 10_000)).error?.code).toBe('BILL_HELD_ELSEWHERE');
+  });
+
+  // ⚠️ 05 v1.0.61 QA8-11 (R8-11): a closed tab stops beating — the hold ends within ~10 s (was 60 s); the desk beats
+  // every 3 s, so an open panel never lapses
+  it('[05 v1.0.61 QA8-11 R8-11] the hold TTL is 10 s: a closed tab (no heartbeat) frees the bill 10 s later, never 60 s', async () => {
+    expect(HOLD_TTL_MS).toBe(10_000);
+    await start();
+    const { bill_id } = await heldByC1();
+    hub.clock.advance(10_001);
+    expect((await view(c2, bill_id)).hold).toBeNull();
+    ok(await pay(c2, bill_id, 'cash', 10_000));
   });
 
   it('[05 v1.0.50 S2] the holder\'s sign-out releases the hold', async () => {
