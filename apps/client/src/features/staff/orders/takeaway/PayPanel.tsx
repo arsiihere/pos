@@ -57,6 +57,9 @@ export interface PayPanelProps {
   onClosed?(payment: { kind: 'paid'; change_minor: number }, totalMinor: number): void;
   /** phone / portrait: over the whole screen (no cart column to cover) */
   fixed?: boolean;
+  /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the method picked and the hub's due at it while this panel takes money (null = none) —
+   *  the customer display shows exactly this */
+  onPaying?(p: { mode: Mode; amount_minor: number } | null): void;
 }
 
 /**
@@ -116,7 +119,7 @@ export function shiftBackRoute(hash: string = window.location.hash): string {
   return /^\/[a-z0-9/_-]+$/i.test(path) && path !== '/shift' ? `/shift?back=${encodeURIComponent(path)}` : '/shift';
 }
 
-export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelProps) {
+export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }: PayPanelProps) {
   const shell = useShell();
   const api = useMemo(() => billingApi(shell.api), [shell.api]);
   const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
@@ -172,6 +175,14 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed }: PayPanelP
     setTendered('');
     setReference('');
   }, [split, mode, due]);
+  // ⚠️ 05 v1.0.60 QA7-2 (R7-2): the display follows this panel's live bill read — the method and its due, else nothing
+  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
+  const onPayingRef = useRef(onPaying);
+  onPayingRef.current = onPaying;
+  useEffect(() => {
+    onPayingRef.current?.(payingNow === null || mode === null || due === null ? null : { mode, amount_minor: due });
+  }, [payingNow]);
+  useEffect(() => () => onPayingRef.current?.(null), []);
   const others = bill === null || split === undefined ? 0 : bill.splits.filter((s) => s.state === 'open' && s.split_no !== split.split_no).reduce((n, s) => n + Math.max(0, s.balance_minor), 0);
   const cash = mode?.payment_class === 'cash';
   const tenderedMinor = tendered.trim() === '' ? null : parseMinor(tendered, exponent);

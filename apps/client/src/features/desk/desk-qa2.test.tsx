@@ -273,22 +273,18 @@ describe('[05 v1.0.48 QB-12, R2-7; 05 v1.0.50 S8] returns: one number (the hubâ€
   });
 });
 
-describe('[05 v1.0.48 QB-8, R2-9 R2-16] the desk keeps the customer display to the bill being paid', () => {
-  it('cash shows the amount (R2-16); the QR goes when the method changes; another bill picked clears the display', async () => {
+describe('[05 v1.0.60 QA7-2 R7-2; was QB-8] the desk keeps the customer display to the bill being paid', () => {
+  it('cash shows the amount at cash; a wallet its due; card its due; another bill picked â†’ idle (no lines, ever)', async () => {
     const data = await desk();
     await open('T7');
     await press('/');
-    expect(data.lastPayAmount()).toMatchObject({ total_minor: 662_400 });
-    expect(data.lastPayAmount()!.lines.map((l) => l.name)).toContain('Paye');
+    expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'cash', amount_minor: 662_400 });
     await press('-');
-    expect(data.lastPayQr()).toMatchObject({ mode_id: 'easypaisa', amount_minor: 599_600 });
-    expect(data.lastPayAmount()).toBeNull();
+    expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'easypaisa', amount_minor: 599_600 });
     await press('*');
-    expect(data.lastPayQr()).toBeNull();
-    expect(data.lastPayAmount()).toMatchObject({ total_minor: 599_600 });
+    expect(data.lastShown()).toMatchObject({ kind: 'pay', amount_minor: 599_600 });
     await open('T9');
-    expect(data.lastPayQr()).toBeNull();
-    expect(data.lastPayAmount()).toBeNull();
+    expect(data.lastShown()).toBeNull();
   });
 });
 

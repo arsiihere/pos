@@ -83,9 +83,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
   const shown = useMemo(
     () =>
       withDisplay(data, {
-        payQr: (q) => displayRef.current?.payQr(q),
-        payAmount: (a) => displayRef.current?.payAmount(a),
-        closed: () => displayRef.current?.closed(),
+        show: (q) => displayRef.current?.show(q),
         clear: () => displayRef.current?.clear(),
         touch: () => displayRef.current?.touch(),
         close: () => undefined,

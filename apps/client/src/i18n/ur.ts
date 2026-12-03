@@ -1679,10 +1679,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'q.tab': 'قطار',
   'v.placed': '{t} پر {who} نے لیا',
   'cd.welcome': 'خوش آمدید', // not in strings-table.md; Urdu to confirm
-  'cd.order': 'آپ کا آرڈر', // not in strings-table.md; Urdu to confirm
   'cd.total': 'کل', // not in strings-table.md; Urdu to confirm
   'cd.paid': 'ادا ہو گیا', // not in strings-table.md; Urdu to confirm
-  'cd.change': 'بقایا رقم', // not in strings-table.md; Urdu to confirm
   'cd.thanks': 'شکریہ! اپنا ٹوکن پرچی پر دیکھیں', // from CustomerDisplay.dc.html; Urdu to confirm
   'cd.open': 'گاہک کی اسکرین', // not in strings-table.md; Urdu to confirm
   'c.ready_by': 'تیار ہوگا',
@@ -2517,10 +2515,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.j.from_start': 'شروع سے',
   'send.not_yet_sub_no_token': 'ہب واپس آنے پر چلا جائے گا۔',
   'billing.desk.code_back': 'ہب واپس آنے سے پہلے لکھا گیا کوڈ دکھایا گیا ہے — اسے چیک کریں، یا کوڈ دوبارہ لکھیں۔',
-  'cd.row.discount': 'رعایت',
-  'cd.row.service': 'سروس چارج',
-  'cd.row.tax': 'ٹیکس',
-  'cd.row.rounding': 'راؤنڈنگ',
+  'cd.to_pay': 'ادا کرنا ہے',
+  'cd.thank_you': 'شکریہ',
   'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',

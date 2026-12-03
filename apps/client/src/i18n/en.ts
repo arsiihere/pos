@@ -4449,10 +4449,8 @@ export const en = {
   'q.tab': 'Queue',
   'v.placed': 'Placed {t} by {who}',
   'cd.welcome': 'Welcome', // not in strings-table.md; Urdu to confirm
-  'cd.order': 'Your order', // not in strings-table.md; Urdu to confirm
   'cd.total': 'Total', // not in strings-table.md; Urdu to confirm
   'cd.paid': 'Paid', // not in strings-table.md; Urdu to confirm
-  'cd.change': 'Change', // not in strings-table.md; Urdu to confirm
   'cd.thanks': 'Thank you!', // from CustomerDisplay.dc.html; Urdu to confirm
   'cd.open': 'Customer screen', // not in strings-table.md; Urdu to confirm
   'c.ready_by': 'Ready by',
@@ -4939,10 +4937,8 @@ export const en = {
   'billing.j.from_start': 'From the start', // QA6 NIT: never 0001-01-01
   'send.not_yet_sub_no_token': 'It will send when the hub is back.', // QA6 NIT: no token words on dine-in / parking
   'billing.desk.code_back': 'The code typed before the hub came back is shown — check it, or type the code again.', // QA6-33 (R6-33)
-  'cd.row.discount': 'Discount', // QA6-27 (R6-27): the customer display's bill lines
-  'cd.row.service': 'Service charge',
-  'cd.row.tax': 'Tax',
-  'cd.row.rounding': 'Rounding',
+  'cd.to_pay': 'To pay', // QA7-2 (R7-2): the customer display — the bill being paid
+  'cd.thank_you': 'Thank you', // QA7-2 (R7-2): after Paid, "Thank you · Rs X" for 5 s
   'billing.desk.rm.sub': '{method} · {amount} · taken by {name}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12 (R6-12): the remove dialog names the real method and payer
   'billing.desk.rm.sub_anon': '{method} · {amount}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12: no payer known
   'billing.desk.rm.payment_of': '{method} · taken by {name} at {time}', // QA6-12: the phone card's payment line

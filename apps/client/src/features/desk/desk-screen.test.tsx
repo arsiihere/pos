@@ -240,14 +240,15 @@ describe('[05 v1.0.43 DU-11] QR / wallet (DeskPayQR)', () => {
     await press('-');
     expect($$('.dk-reasons button').map((b) => b.textContent)).toEqual(['Easypaisa', 'JazzCash', 'Bank / Raast']);
     expect($('.dk-qrbox')!.textContent).toContain('Easypaisa QR on the customer screen');
-    expect(data.lastPayQr()).toMatchObject({ mode_id: 'easypaisa', amount_minor: 599_600 });
+    expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'easypaisa', amount_minor: 599_600 });
     expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
     for (const k of 'TID7041') await press(k);
     expect($('.dk-paid')!.textContent).toContain('Paid · to verify · print receipt');
     await press('Enter');
     await flush(10);
     expect($('.dk-done')).not.toBeNull();
-    expect(data.lastPayQr()).toBeNull();
+    // QA7-2: Paid → "Thank you · Rs X" (the money the close took)
+    expect(data.lastShown()).toMatchObject({ kind: 'paid' });
   });
 });
 

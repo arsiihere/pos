@@ -1,4 +1,3 @@
-import type { DisplaySumRow } from '../../staff/orders/customer-display/channel';
 import type { HubResult } from '../../../api/hub-admin';
 import type {
   AddPaymentResult,
@@ -140,9 +139,13 @@ export interface DeskData {
   sendHeldOrder?(p: { order_id: string }): Promise<HubResult<{ order_id: string; sent: boolean }>>;
   /** ⚠️ 05 v1.0.50 S2: "I'll take it" — the hold moves to this counter */
   takeOverBill(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
-  /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */
-  showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
-  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): a cash / card payment shows the bill and its amount at that method on the customer
-   *  display (null clears it); absent = no display */
-  showPayAmount?(p: { bill_ref: BillRef; lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number; rows?: DisplaySumRow[]; ready_by_ms?: number | null } | null): void;
+  /**
+   * ⚠️ 05 v1.0.60 QA7-2 (R7-2; replaces CD-1's showPayQr and QB-8's showPayAmount): what the customer display shows —
+   * the bill this counter is paying now (`pay`: the mode picked and the hub's due at it, derived from the live hold on
+   * every bill read), `paid` once a close took money, null = idle. Called on every change; never a cached bill.
+   */
+  showOnDisplay(p: DeskShow | null): void;
 }
+
+/** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the one thing the customer display shows for the desk */
+export type DeskShow = { kind: 'pay'; mode_id: string; amount_minor: number } | { kind: 'paid'; amount_minor: number };
