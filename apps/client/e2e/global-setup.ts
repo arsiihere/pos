@@ -60,6 +60,8 @@ export interface E2eHub {
   kitchen: E2eDevice;
   /** L-E2E-T1 (t1-fixture.ts): `pass:<key>` / `passB:<key>` Pass tablets of the dry-run journeys, `managerPhone` */
   devicesT1: DevicesT1;
+  /** ⚠️ 02a-DINE DN-G1 (lane U1a, 02b-dine-floor): a tablet whose profile is Dine in only (the one-screen shell) */
+  dine: E2eDevice;
 }
 
 /** 02a flows: tables the specs take one by one (a flow never reuses a table another run left seated). */
@@ -485,6 +487,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   });
   // the 02b-TK kitchen tablet (the Owner reads, the Cook runs the Pass and kitchen-screen commands): shared
   const kitchen = pairDevice(hub, { type: "tablet", name: "Kitchen e2e", profile: everyoneOn(TABLET_SCREENS) });
+  // ⚠️ 02a-DINE DN-G1 (lane U1a): a floor tablet whose profile has Dine in only (no tab bar, Seat a table)
+  const dine = pairDevice(hub, { type: "tablet", name: "Dine e2e", profile: listedOn(["S_ALI", "S_SARA"], ["dine_in"]) });
   const dev = (
     d: { token: string; deviceId: string },
     device_type: E2eDevice["device_type"] = "tablet",
@@ -516,6 +520,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     devices03,
     kitchen: dev(kitchen),
     devicesT1,
+    dine: dev(dine),
   };
   const file = join(tmpdir(), `pos-e2e-hub-${process.pid}.json`);
   writeFileSync(file, JSON.stringify(info));

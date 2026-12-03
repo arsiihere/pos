@@ -26,10 +26,10 @@ export function tablePlace(table_id: string, seating_id: string | null, root: Pa
   // route): judged on the floor shown now, never on the old one. While the map is still loading → keep waiting; a
   // loaded map that does not draw the tile (the "Mine" filter hides it) → the header at once.
   if (tile === null) {
-    const map = root.querySelector('main.map');
+    const map = root.querySelector('main.map, main.dn-floor'); // ⚠️ 02a-DINE (lane U1a): the Dine in floor
     return map !== null && map.getAttribute('aria-busy') !== 'true' ? header : null;
   }
-  if (tile.classList.contains('arch')) return header;
+  if (tile.classList.contains('arch') || tile.hasAttribute('data-archived')) return header;
   // "kept in view beside the side panel": bring it into view first, then judge whether the panel still covers it
   // (if it does, the spec's header fallback)
   tile.scrollIntoView({ block: 'center', inline: 'center', behavior: 'auto' });
