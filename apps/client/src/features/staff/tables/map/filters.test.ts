@@ -204,7 +204,8 @@ describe('[02a §8 Table map] Needs you', () => {
       tile('T5', { ...joined, state: 'BILL_REQUESTED', holder: ALI, bill_requested_at: NOW - 60_000, seating_id: 'S45' }),
     ];
     const items = base({ tiles: open, late: new Map([['T4', 3], ['T5', 3]]) });
-    expect(items.map((i) => `${i.name}:${i.kind}`)).toEqual(['T4 + T5:bill', 'T4 + T5:late']);
+    // the row ORDER is 02a-DINE DN-4's (tested there); QA7-23 only asks that each need is listed once
+    expect(items.map((i) => `${i.name}:${i.kind}`).sort()).toEqual(['T4 + T5:bill', 'T4 + T5:late']);
     const paid = [tile('T4', { ...joined, state: 'NEEDS_CLEANING', holder: ALI, seating_id: null }), tile('T5', { ...joined, state: 'NEEDS_CLEANING', holder: ALI, seating_id: null })];
     expect(base({ tiles: paid }).map((i) => `${i.name}:${i.kind}`)).toEqual(['T4 + T5:clean']);
     expect(base({ role: 'cashier', tiles: paid }).map((i) => `${i.name}:${i.kind}`)).toEqual(['T4 + T5:clean']);
