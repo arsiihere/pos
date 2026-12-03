@@ -66,6 +66,8 @@ describe('[05 v1.0.50 QD-13, R3-36] no sign-off text at a difference of 0', () =
   it('C1 counts exactly what should be there → Cash difference Rs 0: no "A manager signs off this difference"', async () => {
     const data = qaShift();
     data.countShift = async (p) => ({ ok: true, data: { shift_id: p.shift_id, closed: true, expected_minor: p.counted_minor, variance_minor: 0, sign_off: null, closed_requests: [] } });
+    // ⚠️ 05 v1.0.59 QA7-3: the confirm's preview agrees (a difference of 0 asks no reason)
+    data.countPreview = async (p) => ({ ok: true, data: { expected_minor: p.counted_minor, variance_minor: 0, not_received_minor: 0, sign_off: false } });
     m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={() => undefined} modes={MODES} />);
     await flush(8);
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true })));

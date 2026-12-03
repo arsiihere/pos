@@ -2,10 +2,9 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent,
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { createPinPad, PIN_MIN, type AnswerOutcome, type PinPad } from '../../alerts/answer';
-import { discountOfTotalText } from '../../alerts/labels';
 import { pct } from '../BillCol';
 import { clockText, money } from '../format';
-import { dt, DtText } from '../i18n';
+import { dt, DtText, TText } from '../i18n';
 import { Chip, Ico, Money, Rs, Tm, off } from '../parts';
 import { RowTitle } from '../Rail';
 import { billLabel } from '../../../i18n/token-label';
@@ -103,9 +102,10 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           {dt('shift.diff')}
         </Chip>
         <h2>{dt('appr.variance', { n: r.requester_name ?? '' })}</h2>
+        {/* ⚠️ 05 v1.0.59 QA7-3 (R7-3): Short or Extra and the amount — never a minus on an extra */}
         {r.amount_minor !== null && (
-          <span className="ph-amt dk-u4-danger" dir="ltr">
-            {minus(r.amount_minor)}
+          <span className={`ph-amt${r.amount_minor < 0 ? ' dk-u4-danger' : ''}`} data-variance={r.amount_minor < 0 ? 'short' : 'extra'}>
+            {dt(r.amount_minor < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(r.amount_minor)} />
           </span>
         )}
         {r.counted_minor !== null && (
@@ -129,10 +129,6 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
         {r.note !== null && <div className="dk-kv dk-u4-small dk-u4-last">“{r.note}”</div>}
       </>
     );
-  const beforeOnly =
-    isDiscount(r) && r.after_minor === null && r.amount_minor !== null && r.total_minor !== null
-      ? discountOfTotalText({ amount: r.amount_minor, total: r.total_minor, ...(r.percent_bp !== null ? { percent_bp: r.percent_bp } : {}) })
-      : null;
   return (
     <>
       <CardHead r={r} clock={clock} />
@@ -153,10 +149,10 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           <DtText k="appr.bill_total" v={{ n: <Rs m={r.total_minor} />, m: <Rs m={r.after_minor} /> }} />
         </div>
       )}
-      {/* ⚠️ 05 v1.0.45 DU-38 (05 v1.0.41 DB-7): no after-discount total on the row — the bill before the discount and the % */}
-      {beforeOnly && (
-        <div className="dk-kv" data-disc-of="">
-          {beforeOnly}
+      {/* ⚠️ 05 v1.0.59 QA7-11 (R7-11): what it replaces ("Replaces the Rs 500 discount") */}
+      {isDiscount(r) && r.replaces != null && (
+        <div className="dk-kv" data-disc-replaces="">
+          <b>{r.replaces}</b>
         </div>
       )}
       {r.reason !== null && (
@@ -164,7 +160,7 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           {dt('appr.reason')}
           <b className="dk-u4-end">
             {r.reason}
-            {r.percent_bp !== null && beforeOnly === null && ` · ${pct(r.percent_bp)}`}
+            {r.percent_bp !== null && ` · ${pct(r.percent_bp)}`}
           </b>
         </div>
       )}
@@ -208,9 +204,10 @@ function MiniCard({ r, onOpen }: { r: PhoneRequest; onOpen: () => void }) {
           r.title
         )}
       </b>
+      {/* ⚠️ 05 v1.0.59 QA7-3 (R7-3): short or extra, never "short" on an extra */}
       {isVariance(r) && r.requester_name !== null && r.amount_minor !== null && (
         <small className="muted">
-          <DtText k="appr.variance_sub" v={{ n: r.requester_name, m: <Rs m={Math.abs(r.amount_minor)} /> }} />
+          <TText k={r.amount_minor < 0 ? 'billing.desk.variance_short_sub' : 'billing.desk.variance_extra_sub'} v={{ n: r.requester_name, m: <Rs m={Math.abs(r.amount_minor)} /> }} />
         </small>
       )}
       {isDiscount(r) && r.amount_minor !== null && (

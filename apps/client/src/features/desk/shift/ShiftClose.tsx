@@ -143,9 +143,17 @@ export function ShiftClose(p: ShiftCloseProps) {
   // difference" re-reads the shift (its expected cash now) and shows counted · should be · difference; the shift
   // closes only on "Yes, close shift" (CountShift). Before the count no expected figure shows (B23).
   const [diff, setDiff] = useState<{ expected_minor: number; variance_minor: number; not_received_minor: number } | null>(null);
+  // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): ANY difference needs a reason BEFORE the close — picked in this dialog; "Yes, close
+  // shift" stays off until one is picked (the post-close reason step is gone)
+  const [diffReason, setDiffReason] = useState<DiffReason | null>(null);
+  const [diffNote, setDiffNote] = useState('');
+  const needReason = diff !== null && diff.variance_minor !== 0;
   const countDone = () => {
     setDiff(null);
-    if (mode === 'count' && shift !== null)
+    setDiffReason(null);
+    setDiffNote('');
+    // ⚠️ 05 v1.0.59 QA7-3: a hand-over reads the difference too (its reason is asked before it closes)
+    if (shift !== null)
       void data.countPreview?.({ shift_id: shift.shift_id, counted_minor: counted }).then((r) => r.ok && setDiff({ expected_minor: r.data.expected_minor, variance_minor: r.data.variance_minor, not_received_minor: r.data.not_received_minor ?? 0 }));
     setDialog('confirm');
   };
@@ -154,15 +162,18 @@ export function ShiftClose(p: ShiftCloseProps) {
     setBusy(true);
     setErr(null);
     const notes = notesOf(counts, coins);
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): a difference closes only with its reason (the hub refuses without one)
+    if (needReason && diffReason === null) return setBusy(false);
+    const why: { reason_code?: DiffReason; note?: string } = needReason && diffReason !== null ? { reason_code: diffReason, ...(diffNote.trim() === '' ? {} : { note: diffNote.trim() }) } : {};
     if (mode === 'handover') {
       if (to === null) return setBusy(false);
-      const r = await data.handoverCount({ shift_id: shift.shift_id, counted_minor: counted, notes, to_staff_id: to });
+      const r = await data.handoverCount({ shift_id: shift.shift_id, counted_minor: counted, notes, to_staff_id: to, ...(why.reason_code === undefined ? {} : { reason_code: why.reason_code }) });
       setBusy(false);
       setDialog(null);
       if (!r.ok) return setErr(errText(r.error));
       setResult({ kind: 'handed', r: r.data, to: toName ?? '' });
     } else {
-      const r = await data.countShift({ shift_id: shift.shift_id, counted_minor: counted, notes });
+      const r = await data.countShift({ shift_id: shift.shift_id, counted_minor: counted, notes, ...why });
       setBusy(false);
       setDialog(null);
       if (!r.ok) return setErr(errText(r.error));
@@ -354,6 +365,28 @@ export function ShiftClose(p: ShiftCloseProps) {
               <Money m={-diff.not_received_minor} />
             </div>
           )}
+          {needReason && (
+            <>
+              <div className="dk-fld">
+                <label>
+                  <TText k={diff.variance_minor > 0 ? 'billing.shift.why_extra_n' : 'billing.shift.why_short_n'} v={{ n: <Rs m={Math.abs(diff.variance_minor)} /> }} />
+                </label>
+                <div className="dk-reasons dk-reasons--3">
+                  {DIFF_REASONS.map((k) => (
+                    <button key={k} type="button" data-diff-reason={k} className={k === diffReason ? 'is-sel' : ''} aria-pressed={k === diffReason} onClick={() => setDiffReason(k)}>
+                      {k === 'count_again' ? t('billing.desk.r_miscounted') : dt(REASON_KEY[k])}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="dk-fld">
+                <label>{dt('common.note')}</label>
+                <div className="dk-in">
+                  <input className="dk-u3-note" dir="auto" maxLength={200} value={diffNote} onChange={(e) => setDiffNote(e.currentTarget.value)} />
+                </div>
+              </div>
+            </>
+          )}
           <p>{dt('shiftok.p')}</p>
           <div className="tk-dlg__acts">
             <button
@@ -369,7 +402,7 @@ export function ShiftClose(p: ShiftCloseProps) {
             >
               {dt('shiftok.no')}
             </button>
-            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online)} onClick={() => void send()}>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online || (data.countPreview !== undefined && diff === null) || (needReason && diffReason === null))} onClick={() => void send()}>
               <Ico n="lock" />
               {mode === 'handover' ? t('billing.shift.confirm_handover_yes') : dt('shiftok.yes')}
             </button>
@@ -462,20 +495,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
   const counted = p.result.kind === 'handed' ? p.result.r.counted_minor : p.counted;
   const v = r.variance_minor;
   const signOff = r.sign_off !== null;
-  const [reason, setReason] = useState<DiffReason | null>(null);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const ready = !signOff || (reason !== null && !busy);
-  const finish = async () => {
-    if (!ready) return;
-    if (signOff && reason !== null) {
-      setBusy(true);
-      const n = note.trim();
-      await p.data.explainDifference({ shift_id: p.shift.shift_id, reason, ...(n === '' ? {} : { note: n }) });
-      setBusy(false);
-    }
-    p.onDone(p.result.kind);
-  };
+  // ⚠️ 05 v1.0.59 QA7-3: the reason was given before the close (in the confirm dialog) — nothing more to ask here
+  const finish = () => p.onDone(p.result.kind);
   return (
     <div className="dk-root dk-root--kiosk">
       <main className="dk-page">
@@ -511,31 +532,7 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
               <Money m={-(r.not_received_minor ?? p.shift.not_received_minor)} />
             </div>
           )}
-          {signOff && (
-            <>
-              <div className="dk-fld">
-                <label>
-                  {/* ⚠️ 05 v1.0.52 QA4-9 (R4-9): an extra asks "Why is there extra cash?", never "Why is cash short?" */}
-                  {v > 0 ? <TText k="billing.desk.why_extra" v={{ n: <Rs m={p.thresholdMinor} /> }} /> : <DtText k="shift.why" v={{ n: <Rs m={p.thresholdMinor} /> }} />}
-                </label>
-                <div className="dk-reasons dk-reasons--3">
-                  {DIFF_REASONS.map((k) => (
-                    <button key={k} type="button" className={k === reason ? 'is-sel' : ''} onClick={() => setReason(k)}>
-                      {/* ⚠️ 05 v1.0.47 QA-29 (F46): the reason "count_again" is a miscount, not a recount (the shift is closed) */}
-                      {k === 'count_again' ? t('billing.desk.r_miscounted') : dt(REASON_KEY[k])}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="dk-fld">
-                <label>{dt('common.note')}</label>
-                <div className="dk-in">
-                  <input className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-                </div>
-              </div>
-            </>
-          )}
-          <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => void finish()}>
+          <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" onClick={finish}>
             {signOff && <Ico n="shield" />}
             {signOff ? dt('shift.close_btn') : dt('common.close')}
           </button>

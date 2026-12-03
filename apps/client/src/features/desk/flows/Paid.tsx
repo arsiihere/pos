@@ -206,6 +206,13 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
               [dt('paid.col.time'), <Tm key="t">{row.closed_at === null ? '' : clock(row.closed_at)}</Tm>],
               [dt('paid.col.by'), row.taken_by_name ?? ''],
               [dt('done.method'), <span key="h">{how.map((h, i) => (i === 0 ? h : <span key={i}> + {h}</span>))}</span>],
+              // ⚠️ 05 v1.0.59 QA7-10 (R7-10): a returned bill shows its credit note line ("Credit note QAC… −Rs 548")
+              ...bill.returns.map((x): [ReactNode, ReactNode] => [
+                fill(t('billing.desk.credit_row'), { ref: x.credit_invoice_ref }),
+                <span key={x.return_id} className="money" dir="ltr" data-paid-credit>
+                  {'−' + money(x.credit_minor)}
+                </span>,
+              ]),
               [<Ico key="p" n="print" cls="ico ico--sm" />, <Chip key="c" tone="ok">{t('billing.desk.receipt_printing')}</Chip>],
             ]}
           />
