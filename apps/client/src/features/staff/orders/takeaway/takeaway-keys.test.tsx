@@ -136,19 +136,35 @@ describe('[02b-TK TK-S02] keyboard speed mode on the takeaway screen', () => {
     m.unmount();
   });
 
-  // ⚠️ 02b v1.0.33 QR3-4 (owner 2026-11-28 QA-R3, BUG-21 leftover): a phone has no "/": in the phone field (or any
-  // digits-only field) "/" focuses the item search and types nothing; the name field keeps its "/"
-  it('[BUG-21; 02b v1.0.33 QR3-4] "/" in the phone field focuses the item search and types no "/"', async () => {
+  // ⚠️ 02b v1.0.41 QA7-6b (lead R7-6, supersedes v1.0.33 QR3-4): no shortcut key fires while a text box has focus —
+  // "/" in the phone field (or a quantity box) is a typed character, never the item search
+  it('[R7-6; 02b v1.0.41 QA7-6b] "0300/123" in the phone field stays in the field; the search does not open', async () => {
     const h = screenHarness();
     const m = h.render();
     await flush();
     const phone = m.container.querySelector<HTMLInputElement>('.cust input[name="phone"]')!;
     phone.focus();
-    type(phone, '0300');
-    expect(press(phone, '/').defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(search(m));
-    expect(phone.value).toBe('0300');
+    let typed = '';
+    for (const c of '0300/123') {
+      expect(press(phone, c).defaultPrevented).toBe(false);
+      typed += c;
+      type(phone, typed);
+      expect(document.activeElement).toBe(phone);
+    }
+    expect(phone.value).toBe('0300/123');
     expect(search(m).value).toBe('');
+    expect(m.container.querySelector('.tk-sugg')).toBeNull();
+    // the quantity box too: "/" stays there
+    naan(m);
+    m.click(m.container.querySelector('.cart output.step__n'));
+    const qty = m.container.querySelector<HTMLInputElement>('.cart input[inputmode="numeric"]')!;
+    qty.focus();
+    expect(press(qty, '/').defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(qty);
+    // off any field, "/" still goes to the search (QK-5)
+    phone.blur();
+    expect(press(document.body, '/').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(search(m));
     m.unmount();
   });
 

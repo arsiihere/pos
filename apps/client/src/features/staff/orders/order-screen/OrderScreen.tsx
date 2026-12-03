@@ -179,11 +179,6 @@ function sheetTargetPresent(sheet: SheetRequest, config: BranchConfig, cart: Car
 }
 
 /** 02b-TK A2 item 2: a key typed here is text for that field (name, phone, a note…), never a shortcut or the search. */
-/** ⚠️ 02b v1.0.33 QR3-4 (QA-R3, BUG-21): a field that takes only digits (the phone, a quantity box) — it has no "/" */
-function digitsOnly(target: EventTarget | null): boolean {
-  return target instanceof HTMLInputElement && (target.type === 'tel' || target.inputMode === 'tel' || target.inputMode === 'numeric');
-}
-
 function editable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
@@ -1362,9 +1357,10 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     if (target?.closest('[role="dialog"]:not(.tk-drawer), [role="menu"], [role="alertdialog"], .idle') != null) return;
     // ⚠️ 02b v1.0.30 QK-5 (BUG-21): "/" focuses the search from anywhere on the page that is not a field (a top-bar
     // tab just clicked, a rail row), the token drawer open or not; other keys only on the screen itself
-    // ⚠️ 02b v1.0.33 QR3-4 (BUG-21): also from the phone field (or another digits-only field): it types no "/"
+    // ⚠️ 02b v1.0.41 QA7-6b (lead R7-6, supersedes v1.0.33 QR3-4): never from a text box — the phone field and a
+    // quantity box type their "/" like any other field
     // ⚠️ 02b v1.0.34 QR4-10 (B12): and in the empty search itself ("/" is never an item's first letter)
-    if (e.key === '/' && (!editable(target) || digitsOnly(target) || (target !== null && target === searchRef.current && searchRef.current.value === '')) && !overlay && searchRef.current !== null) {
+    if (e.key === '/' && (!editable(target) || (target !== null && target === searchRef.current && searchRef.current.value === '')) && !overlay && searchRef.current !== null) {
       e.preventDefault();
       return searchRef.current.focus();
     }

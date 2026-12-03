@@ -166,6 +166,35 @@ test('[05 v1.0.60 QA7-6 R7-6] "AB-" typed in the card code keeps Card — "-", "
   }
 });
 
+// ⚠️ 02b v1.0.41 QA7-6b (lead ruling on R7-6: it wins everywhere, supersedes QR3-4): "/" in the takeaway phone field
+test('[02b v1.0.41 QA7-6b R7-6] "0300/123" typed in the takeaway phone field stays in the field — the item search does not open', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const c = await cashier(browser, info, lang);
+  try {
+    const page = c.page;
+    await takeawayTab(page);
+    const phone = page.locator('.cust input[name="phone"]');
+    const who = page.locator('.cart .cust--compact').getByRole('button', { name: tr(lang, 'c.who_add') });
+    await expect(async () => {
+      if ((await phone.count()) === 0) await who.click({ timeout: 1_000 });
+      await phone.click({ timeout: 1_000 });
+      await expect(phone).toBeFocused({ timeout: 1_000 });
+    }).toPass();
+    await page.keyboard.type('0300/123', { delay: 80 });
+    await expect(phone).toBeFocused();
+    await expect(phone).toHaveValue('0300/123');
+    const search = page.locator('.menu input[type="search"]');
+    await expect(search).not.toBeFocused();
+    await expect(search).toHaveValue('');
+    await expect(page.locator('.tk-sugg')).toHaveCount(0);
+    await phone.fill('');
+  } finally {
+    await closeAll(info, lang, c);
+  }
+});
+
 // ---- R7-7 / R7-13 (02b v1.0.41): the tablet's table panel and refused-round notices (QA: T2 and T11 on Tablet 1)
 
 /** a seated table with its first round, sent by the hub API */
