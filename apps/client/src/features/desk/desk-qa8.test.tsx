@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
@@ -165,5 +165,42 @@ describe('[05 v1.0.61 QA8-15 R8-15] the display waits for the card method to be 
     m.click(all('[data-card-methods] button')[1]!);
     await flush(6);
     expect(data.lastShown()).toMatchObject({ kind: 'pay', mode_id: 'card_meezan' });
+  });
+});
+
+// ⚠️ 05 v1.0.61 QA8-19 (R8-19): nothing swaps under a tap — a pointer press while the next-bill jump is pending stops it
+describe('[05 v1.0.61 QA8-19 R8-19] a tap on the done screen stops the jump to the next bill', () => {
+  it('Paid T7 (exact cash); a press at 2.5 s → the done screen stays past 3 s ("Staying on this bill")', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+    try {
+      const data = createFixtureDesk({ scenario: 'normal', now: clock });
+      m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+      await flush(8);
+      m.click(all('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!);
+      await flush(6);
+      clock += 700;
+      act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true })));
+      await flush(6);
+      m.click(all('.tk-notes button')[0]!);
+      await flush(4);
+      m.click($('.dk-paid')!);
+      await flush(12);
+      expect($('.dk-done')).not.toBeNull();
+      const tick = async (ms: number) => {
+        for (let i = 0; i < ms / 500; i += 1) {
+          clock += 500;
+          await act(async () => void vi.advanceTimersByTime(500));
+        }
+        await flush(4);
+      };
+      await tick(2_500);
+      act(() => void $('.dk-done')!.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+      await flush(4);
+      await tick(5_000);
+      expect($('.dk-done')).not.toBeNull();
+      expect(txt('.dk-done')).toContain('Staying on this bill');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

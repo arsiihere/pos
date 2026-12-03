@@ -1444,6 +1444,17 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (done === null) setStayOnPaid(false);
   }, [done]);
+  // ⚠️ 05 v1.0.61 QA8-19 (R8-19): nothing swaps under a tap — any pointer press on the desk while the jump is pending
+  // stops it, as Esc's "Stay here" (the tap then lands on the screen the cashier saw; "Next bill" still goes next)
+  useEffect(() => {
+    if (doneAt === null || stayOnPaid) return;
+    const stay = () => {
+      stayRef.current = true;
+      setStayOnPaid(true);
+    };
+    window.addEventListener('pointerdown', stay, true);
+    return () => window.removeEventListener('pointerdown', stay, true);
+  }, [doneAt, stayOnPaid]);
 
   // ---- pad / keys
   const typeGave = (ch: string) => {
