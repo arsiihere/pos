@@ -310,6 +310,25 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
     expect(lineWith(doc, 'Change')).toBeUndefined();
   });
 
+  // ⚠️ 05 v1.0.61 QA8-22 (R8-22): T9's re-close receipt printed "Cash given 816" though no new cash was taken
+  it('[05 v1.0.61 QA8-22 R8-22] a re-close receipt: the carried payments are one "Already paid" line; Cash given / change only for this close', () => {
+    const carried = { mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 81_600, tendered_minor: 100_000, carried: true } as const;
+    const carriedCard = { ...card, amount_minor: 20_000, carried: true } as const;
+    const only = buildReceiptDoc(receiptInput({ payments: [carried, carriedCard], change_minor: 0 }), ctx());
+    expect(lineWith(only, 'Already paid')).toContain('1,016');
+    expect(lineWith(only, 'Cash given')).toBeUndefined();
+    expect(lineWith(only, 'Change')).toBeUndefined();
+    expect(texts(only).filter((t) => t.startsWith('Card'))).toEqual([]);
+    expect(hasDrawer(only), 'no cash moved at this close').toBe(false);
+    const more = buildReceiptDoc(receiptInput({ payments: [carried, { mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 30_000, tendered_minor: 50_000 }], change_minor: 20_000 }), ctx());
+    expect(lineWith(more, 'Already paid')).toContain('816');
+    expect(texts(more).filter((t) => t.startsWith('Cash given'))).toHaveLength(1);
+    expect(lineWith(more, 'Cash given')).toContain('500');
+    expect(lineWith(more, 'Change')).toContain('200');
+    expect(hasDrawer(more)).toBe(true);
+    expect(texts(more).findIndex((t) => t.startsWith('Already paid'))).toBeLessThan(texts(more).findIndex((t) => t.startsWith('Cash given')));
+  });
+
   it('[05 #20 receipt half] the rounding line is outside every tax row and no tax row changes with it (§25)', () => {
     const doc = buildReceiptDoc(receiptInput(), ctx());
     const t = texts(doc);

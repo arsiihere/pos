@@ -153,6 +153,11 @@ export interface DocPayment {
   reference?: string | null;
   /** ⚠️ 05 v1.0.48 QB-19 (R2-38): the mode's kind — a `card` reference prints "Approval code", any other "Reference"; absent = card (older callers) */
   mode_kind?: string;
+  /**
+   * ⚠️ 05 v1.0.61 QA8-22 (R8-22): an `in` payment carried over from before the bill's latest reopen — taken at an
+   * earlier close. A re-close receipt sums these into one "Already paid" line; no "Cash given", no change, no drawer.
+   */
+  carried?: boolean;
 }
 
 /**
@@ -680,8 +685,11 @@ const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
  * `<mode> refund`; then `Change` bold.
  */
 function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { cols, m }: Money): DocBlock[] {
+  // ⚠️ 05 v1.0.61 QA8-22 (R8-22): what an earlier close took is one line; the rest is this close's
+  const carried = payments.filter(isCarried).reduce((a, p) => a + p.amount_minor, 0);
   return [
-    ...payments.flatMap((p) => {
+    ...(carried !== 0 ? kv('Already paid', m(carried), cols) : []),
+    ...payments.filter((p) => !isCarried(p)).flatMap((p) => {
       // ⚠️ 05 v1.0.56 L2: the method's name as the slip prints it ("Card - HBL")
       const mode = slipMethodName(p.mode_name);
       if (p.direction === 'out') return kv(`${mode} refund`, m(-p.amount_minor), cols);
@@ -694,13 +702,15 @@ function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { 
   ];
 }
 
+const isCarried = (p: DocPayment): boolean => p.carried === true && p.direction === 'in';
+
 export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const { invoice } = input;
   const cols = ctx.width_cols;
   const money = moneyOf(ctx, invoice.currency_code);
   const token_block = input.token_block ?? null;
   const head = headerBlocks(invoice, ctx, { ...input, bill_word: 'Bill', token_block });
-  const cashMoved = input.payments.some((p) => p.payment_class === 'cash');
+  const cashMoved = input.payments.some((p) => p.payment_class === 'cash' && !isCarried(p)); // ⚠️ QA8-22: this close's cash only
   const totals = invoiceTotals(invoice);
   const fiscal = fiscalBlocks(invoice, input.fiscal, cols, { scan_line: token_block === null });
   const blocks: DocBlock[] = [

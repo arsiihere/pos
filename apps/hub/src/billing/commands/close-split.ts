@@ -498,6 +498,9 @@ function closeSplitCommand(log: Log) {
       const fiscal_state: CloseSplitResult['fiscal_state'] = isFiscalized(fiscal) ? 'pending' : 'not_required';
       // R-91 / R-92: the change due now — the result's and the receipt's (the invoice keeps Σ)
       const change_now = changeSinceReopen(payments, after.since_reopen_json);
+      // ⚠️ 05 v1.0.61 QA8-22 (R8-22): a payment taken before the bill's latest reopen is carried — the receipt prints it
+      // inside one "Already paid" line, never as "Cash given" again
+      const since = new Set(JSON.parse(after.since_reopen_json) as string[]);
 
       const receipt = printReceipt(ctx, log, {
         printer_id: after.printer_name === null ? null : printer_id,
@@ -509,10 +512,10 @@ function closeSplitCommand(log: Log) {
         head,
         config,
         billing,
-        payments,
-        // ⚠️ 05 v1.0.57 P5 (R6-18): the receipt adds up — its Change line is every printed cash in's change (one carried
-        // across a reopen too: QAS000023 5,000 − 548 − 640 = 3,812); the result keeps the change due NOW (R-91)
-        change_minor: receiptChange(payments),
+        payments: payments.map((x) => ({ ...x, carried: !since.has(x.payment_id) })),
+        // ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes 05 v1.0.57 P5 / R6-18's every printed cash in): the Change line is this
+        // close's cash only — the carried payments are one "Already paid" line, so the paper still adds up. = the result's
+        change_minor: change_now,
         orders,
         buyer: buyerId === null ? null : { type_label: buyerId.label, last4: buyerId.value.slice(-4) },
         staff_id,
@@ -539,7 +542,7 @@ function closeSplitCommand(log: Log) {
  * given out at the earlier close. The result and (⚠️ 05 v1.0.31, R-92) the receipt's Change line; the invoice, its
  * events, the shift and the Z keep Σ. A Reprint re-derives the same figure (print-docs.ts `PAYMENTS`).
  */
-/** ⚠️ 05 v1.0.57 P5 (R6-18): a receipt's Change line — Σ (tendered − amount) of its live cash `in` payments (all of them). */
+/** A receipt's Change line — Σ (tendered − amount) of the cash `in` payments given (⚠️ 05 v1.0.61 QA8-22: the reprint passes this close's only). */
 export function receiptChange(payments: ReadonlyArray<Pick<PaymentRow, 'payment_class' | 'direction' | 'tendered_minor' | 'amount_minor'>>): number {
   return payments.filter((x) => x.payment_class === 'cash' && x.direction === 'in').reduce((a, x) => a + (x.tendered_minor ?? x.amount_minor) - x.amount_minor, 0);
 }
@@ -626,7 +629,8 @@ function printReceipt(
     head: BillHead;
     config: BranchConfig;
     billing: HubBilling;
-    payments: readonly PaymentRow[];
+    /** ⚠️ 05 v1.0.61 QA8-22: `carried` = taken before the bill's latest reopen */
+    payments: ReadonlyArray<PaymentRow & { carried: boolean }>;
     /** R-92: the change due now (`changeSinceReopen`), not `invoice.change_minor` (Σ) — a Reprint prints the same. */
     change_minor: number;
     orders: ReadonlyArray<{ order_type: 'dine_in' | 'takeaway' | 'parking'; placed_by: string; token: number | null; car_number: string | null; ready_at_ms: number | null }>;
@@ -683,7 +687,7 @@ function printReceipt(
  * given`), a non-cash reference (the card approval code). Shared with the reprint (print-docs.ts).
  */
 export function docPayment(
-  x: { mode_id: string; payment_class: 'cash' | 'digital'; direction: 'in' | 'out'; amount_minor: number; tendered_minor: number | null; reference?: string | null },
+  x: { mode_id: string; payment_class: 'cash' | 'digital'; direction: 'in' | 'out'; amount_minor: number; tendered_minor: number | null; reference?: string | null; carried?: boolean },
   modeName: ReadonlyMap<string, string>,
   modeKind: ReadonlyMap<string, string> = new Map(),
 ): DocPayment {
@@ -696,6 +700,7 @@ export function docPayment(
     amount_minor: x.amount_minor,
     tendered_minor: x.tendered_minor,
     reference: x.payment_class === 'digital' ? (x.reference ?? null) : null,
+    ...(x.carried === true ? { carried: true } : {}), // ⚠️ 05 v1.0.61 QA8-22
   };
 }
 
