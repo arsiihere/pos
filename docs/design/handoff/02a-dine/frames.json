@@ -117,7 +117,7 @@
   "lang": "en",
   "group": "Seat + order",
   "state": "normal",
-  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables)"
+  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables). Party bigger than the seats: a warning at the guest count only (owner 3 Dec)"
  },
  {
   "stem": "SeatParty__1280x800__en",
@@ -127,7 +127,7 @@
   "lang": "en",
   "group": "Seat + order",
   "state": "normal",
-  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables)"
+  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables). Party bigger than the seats: a warning at the guest count only (owner 3 Dec)"
  },
  {
   "stem": "OrderNew__800x1280__en",

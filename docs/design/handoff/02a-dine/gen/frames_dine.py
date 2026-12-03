@@ -173,7 +173,7 @@ def seat(kind, lang='en'):
     mapc = f'<div class="dn-map">{zone("Ground", g)}{zone("Family Hall", f)}</div>'
     guests = ''.join(f'<button class="{"is-sel" if n == 6 else ""}">{n}</button>' for n in range(1, 13))
     body = (f'<p class="muted" style="margin:0;font-size:16px">{s("seat.q", "How many guests?", "کتنے مہمان؟")}</p><div class="dn-guests">{guests}</div>'
-            + f'<div class="dn-lock" style="background:var(--warn-tint)">{ico("warn")}<div><b>{s("seat.big", "6 guests on a 4-seat table", "4 نشستوں کی میز پر 6 مہمان")}</b><small>{s("seat.big_sub", "Free bigger tables here: F5 (6 seats). Seat here anyway, or pick F5.", "بڑی خالی میز: F5 (6 نشستیں)۔ یہیں بٹھائیں یا F5 چنیں۔")}</small></div></div>'
+            + f'<div class="dn-lock" style="background:var(--warn-tint)">{ico("warn")}<div><b>{s("seat.big", "{g} guests · {n} seats · Use {t} instead", "{g} مہمان · {n} نشستیں · {t} استعمال کریں", g=num(6), n=num(4), t=num("F5"))}</b><small>{s("seat.big_sub", "A warning only — you can still seat here and send.", "صرف انتباہ — آپ پھر بھی یہیں بٹھا کر بھیج سکتے ہیں۔")}</small></div></div>'
             + f'<div class="tk-hint">{ico("info", "ico ico--sm")}{s("seat.note", "Nothing is booked until you send or tap Seat now — leave and the table stays free.", "بھیجنے یا ‘ابھی بٹھائیں’ تک کچھ بُک نہیں ہوتا — واپس جائیں تو میز خالی رہے گی۔")}</div>')
     foot = (f'<span class="tk-btn tk-btn--primary tk-btn--xl tk-btn--block">{ico("plus")}{s("seat.start", "Start order · 6 guests", "آرڈر شروع · 6 مہمان")}</span>'
             + f'<div class="tk-grid2"><span class="tk-btn tk-btn--lg">{ico("users")}{s("seat.only", "Seat now, order later", "ابھی بٹھائیں، آرڈر بعد میں")}</span><span class="tk-btn tk-btn--lg">{ico("move")}{s("seat.pick_f5", "Use F5 instead", "F5 استعمال کریں")}</span></div>')
@@ -184,7 +184,7 @@ def seat(kind, lang='en'):
     return d.page('Seat', head + d.floors_bar(portrait=True) + f'<div class="dn-body">{mapc}</div>' + d.scrim() + f'<section class="dn-sh dn-sh--bottom" style="height:64%">{sh}</section>', 'tp')
 
 
-both('SeatParty', 'Seat + order', 'normal', 'Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables)')(lambda k: seat(k))
+both('SeatParty', 'Seat + order', 'normal', 'Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables). Party bigger than the seats: a warning at the guest count only (owner 3 Dec)')(lambda k: seat(k))
 
 
 # ================================================================== order screen
@@ -215,7 +215,7 @@ def menu_col(kind, qtys=None, cat='Top now'):
     n = 12 if kind == 'tl' else 15
     tiles = ''.join(mtile(nm_, p, w, sp, qtys.get(nm_)) for nm_, p, w, sp in MENU[:n])
     srch = f'<div class="tk-mtop"><div class="tk-search">{ico("search")}{s("m.search", "Type item — e.g. 4n for 4 naan", "آئٹم لکھیں — مثلاً 4n یعنی 4 نان")}</div></div>'
-    pin = f'<div class="tk-pinned">{ico("star", "ico ico--sm")}{s("m.pinned", "Most ordered at dinner · Ground", "رات کے کھانے پر سب سے زیادہ · گراؤنڈ")}</div>'
+    pin = f'<div class="tk-pinned">{ico("star", "ico ico--sm")}{s("m.pinned", "Most ordered at dinner", "رات کے کھانے پر سب سے زیادہ")}</div>'
     return f'<section class="tk-mid">{srch}<div class="tk-cats">{c}</div>{pin}<div class="tk-grid">{tiles}</div></section>'
 
 

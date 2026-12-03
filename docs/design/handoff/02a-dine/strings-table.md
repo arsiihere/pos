@@ -111,7 +111,7 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `m.drinks` | Drinks | مشروبات |
 | `m.min` | {n} min | {n} منٹ |
 | `m.now` | Now | ابھی |
-| `m.pinned` | Most ordered at dinner · Ground | رات کے کھانے پر سب سے زیادہ · گراؤنڈ |
+| `m.pinned` | Most ordered at dinner | رات کے کھانے پر سب سے زیادہ |
 | `m.search` | Type item — e.g. 4n for 4 naan | آئٹم لکھیں — مثلاً 4n یعنی 4 نان |
 | `m.top_now` | Top now | ابھی سب سے زیادہ |
 | `mo.call` | Call a helper | مددگار بلائیں |
@@ -209,8 +209,8 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `rd.2` | 2nd order | دوسرا آرڈر |
 | `rd.3` | 3rd order | تیسرا آرڈر |
 | `rd.ready` | 3 ready | 3 تیار |
-| `seat.big` | 6 guests on a 4-seat table | 4 نشستوں کی میز پر 6 مہمان |
-| `seat.big_sub` | Free bigger tables here: F5 (6 seats). Seat here anyway, or pick F5. | بڑی خالی میز: F5 (6 نشستیں)۔ یہیں بٹھائیں یا F5 چنیں۔ |
+| `seat.big` | {g} guests · {n} seats · Use {t} instead | {g} مہمان · {n} نشستیں · {t} استعمال کریں |
+| `seat.big_sub` | A warning only — you can still seat here and send. | صرف انتباہ — آپ پھر بھی یہیں بٹھا کر بھیج سکتے ہیں۔ |
 | `seat.note` | Nothing is booked until you send or tap Seat now — leave and the table stays free. | بھیجنے یا ‘ابھی بٹھائیں’ تک کچھ بُک نہیں ہوتا — واپس جائیں تو میز خالی رہے گی۔ |
 | `seat.only` | Seat now, order later | ابھی بٹھائیں، آرڈر بعد میں |
 | `seat.pick_f5` | Use F5 instead | F5 استعمال کریں |

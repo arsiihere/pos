@@ -38,7 +38,16 @@ The reviewer read the specs fresh, not the hand-off's conclusions. Each finding 
 - **D1-2 / D1-5 / D1-13 / D1-42:** every place that needs the fix lane's text says "depends on v1.1.13 §x" with a placeholder; none guesses it.
 - **D1-12:** held naan rounds never reach a KDS or the Pass before Send (S6b, fix lane) — DN-B12.
 
-## Open questions for the owner
+## Owner answers (3 Dec, binding) — applied
+
+| Q | Answer | Applied in |
+|---|---|---|
+| Q-1 | A merge keeps the ask; only Paid or an explicit cancel ask clears it; both asked → the earliest time. | 02a draft §3.1, §3.11, DN-T16 (R-9 closed). No cancel-ask command exists today: flagged in §3.1, not drafted. |
+| Q-2 | Warning only on the seat sheet at the guest count, no extra step, no block at Send. | 02b draft §8 DN-G2, DN-B21; SeatParty frame text. |
+| Q-3 | top-items branch-wide for the pilot; floor filter post-pilot, no 02b change. | 02b draft §8; GAPS DN-G8b post-pilot (R-18b closed). |
+| Q-4 | `seatings.last_table_names` only if v1.1.13 doesn't already give a closed seating's last tables. | 02a draft §C4b "decide at apply time". |
+
+## Open questions for the owner (as asked)
 
 | Q | Question | Default in the drafts |
 |---|---|---|
