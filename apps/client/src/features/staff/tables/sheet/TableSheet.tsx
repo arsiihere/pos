@@ -434,7 +434,9 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       >
         <Ico name={ICON[a.id] ?? 'chev'} />
         {label(a)}
-        {off && a.needsHub && model.offline && <Ico name="wifioff" />}
+        {/* ⚠️ 02b v1.0.41 QA7-15: the hub mark in the button's corner (pulse-02.css `.btn--act .hub`) — never a third row
+            that makes the buttons taller while offline */}
+        {off && a.needsHub && model.offline && <Ico name="wifioff" className="hub" />}
       </button>
     );
   };
@@ -505,12 +507,6 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 <Ico name="x" />
               </button>
             </div>
-            {model.offline && (
-              <div className="msg c-warn" role="alert">
-                <Ico name="wifioff" />
-                <span>{t('sheet.offline')}</span>
-              </div>
-            )}
             {tile.seating_id !== null && <WaitingCard table_id={table_id} seating_id={tile.seating_id} table_code={code} />}
             {model.note !== null && (
               <div className="ro" role="status">
@@ -563,6 +559,17 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 })}
               </div>
             )}
+            {/* ⚠️ 02b v1.0.41 QA7-15 (R7-15): "Hub offline" stands under the buttons in a slot that keeps its height
+                whether it shows or not — it comes and goes with the network and nothing moves (QA's tap on Add items hit
+                Call waiter when it went away) */}
+            <div className="tv__offslot" data-offslot="">
+              {model.offline && (
+                <div className="msg c-warn" role="alert">
+                  <Ico name="wifioff" />
+                  <span>{t('sheet.offline')}</span>
+                </div>
+              )}
+            </div>
           </div>
           {tile.seating_id !== null && tile.holder !== null && tile.primary_table_id !== null && (
             <div className="tv__b">

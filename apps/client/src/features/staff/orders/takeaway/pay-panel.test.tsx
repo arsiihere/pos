@@ -214,14 +214,40 @@ describe('[02b-TK C3-1] pay panel — card (frame PayCard)', () => {
     expect(m.text()).toContain('Card approved?'); // ⚠️ 05 v1.0.52 QA4-12: no "machine"
     expect(m.container.querySelector('.tk-notes')).toBeNull();
     expect(paidBtn(m).getAttribute('aria-disabled')).toBe('true');
-    typeIn(m.container.querySelector('.tk-qrbox input'), '4417');
+    typeIn(m.container.querySelector('.tk-qrbox input'), 'AB4417');
     m.click(paidBtn(m));
     await flush();
     expect(calls(s)).toEqual([
-      ['AddPayment', { bill_ref: { order_id: 'O57' }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 370_000, expected_due_minor: 370_000, reference: '4417' }],
+      ['AddPayment', { bill_ref: { order_id: 'O57' }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 370_000, expected_due_minor: 370_000, reference: 'AB4417' }],
       ['CloseSplit', { bill_ref: { order_id: 'O57' }, split_no: 1, expected_total_minor: 370_000 }],
     ]);
     expect(m.text()).toContain('Paid · Rs 3,700');
+  });
+});
+
+describe('[05 v1.0.60 QA7-25; R7-25] pay panel — card asks for the same 6-character code as the desk', () => {
+  it('"Approval code from the slip": 6 letters or digits, upper-cased; "4417" or "AB-" never lets Paid go; QA1234 does', async () => {
+    const s = setup({ answers: [PAID({ totals: { as_paid: totals(370_000) }, change_due_minor: 0 }), CLOSED({ total_minor: 370_000, change_minor: 0 })] });
+    const m = await show(s);
+    m.click(m.button('Card', m.container.querySelector('.tk-modes')!));
+    const box = m.container.querySelector<HTMLInputElement>('.tk-qrbox input')!;
+    expect(m.text()).toContain('Approval code from the slip');
+    expect(m.text()).toContain('6 letters or numbers');
+    expect(m.text()).not.toContain('Last 4 digits');
+    expect(m.text()).not.toContain('/60');
+    expect(box.maxLength).toBe(6);
+    typeIn(box, '4417');
+    expect(paidBtn(m).getAttribute('aria-disabled')).toBe('true');
+    typeIn(box, 'AB-');
+    expect(m.text()).toContain('Only letters and digits');
+    expect(box.value).not.toContain('-');
+    expect(paidBtn(m).getAttribute('aria-disabled')).toBe('true');
+    typeIn(box, 'qa1234');
+    expect(box.value).toBe('QA1234');
+    expect(m.text()).not.toContain('Only letters and digits');
+    m.click(paidBtn(m));
+    await flush();
+    expect(calls(s)[0]).toEqual(['AddPayment', { bill_ref: { order_id: 'O57' }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 370_000, expected_due_minor: 370_000, reference: 'QA1234' }]);
   });
 });
 

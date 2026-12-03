@@ -242,13 +242,13 @@ for (const lang of LANGS) {
       await shot(page, info, 'PersonMenu', lang);
       await page.keyboard.press('Escape');
       if (info.project.name !== '1920') return;
-      // BUG-11: the cart is built first, then the customer screen opens — it shows the cart at once
+      // ⚠️ 05 v1.0.60 QA7-2 (R7-2): the cart being built is never on the customer screen (was BUG-11's mirror) — idle
       await add(page, 'Paye', 'Paye', 2);
       await add(page, 'Sides', 'Raita');
       await add(page, 'Tandoor', 'Roghni Naan', 4);
       const [display] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: tr(lang, 'cd.open') }).click()]);
       await display.setViewportSize({ width: 1920, height: 1080 });
-      await expect(display.locator('.cd-row').first()).toBeVisible({ timeout: 5_000 });
+      await expect(display.locator('.cd').getByRole('heading', { name: 'Welcome · خوش آمدید' })).toBeVisible({ timeout: 5_000 });
       await display.evaluate(() => document.fonts.ready.then(() => undefined));
       await display.screenshot({ path: `${SHOTS}/CustomerDisplay${lang === 'ur' ? '-Urdu' : ''}-1920.png` });
       await display.close();

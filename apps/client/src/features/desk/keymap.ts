@@ -95,19 +95,18 @@ function mapKey(key: string, c: DeskKeyContext, now: number): DeskKeyAction[] {
       if (isAlnum(key)) return [{ kind: 'code_char', ch: up }];
       if (key === 'Backspace') return [{ kind: 'code_back' }];
       if (key === 'Enter') return [{ kind: 'paid' }];
-      if (key === '/') return [{ kind: 'method', method: 'cash' }];
-      if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
-      if (key.length === 1 && key !== '*') return [{ kind: 'code_junk' }];
+      // ⚠️ 05 v1.0.60 QA7-6 (R7-6, lead ruling): the code box has the focus — no shortcut fires in it ("AB-" switched to
+      // QR, wiped the code and hid the split's people). "/", "*", "-" are characters like any other: refused (QA5-41)
+      if (key.length === 1) return [{ kind: 'code_junk' }];
       return [];
     }
     case 'qr': {
       if (key === 'Escape') return [{ kind: 'pay_back' }];
       if (isAlnum(key)) return [{ kind: 'ref_char', ch: key }];
-      if (key.length === 1 && key !== '/' && key !== '*') return [{ kind: 'ref_junk' }];
+      // ⚠️ 05 v1.0.60 QA7-6 (R7-6): the reference box has the focus — "/" and "*" are refused characters, never Cash / Card
+      if (key.length === 1) return [{ kind: 'ref_junk' }];
       if (key === 'Backspace') return [{ kind: 'ref_back' }];
       if (key === 'Enter') return [{ kind: 'paid' }];
-      if (key === '/') return [{ kind: 'method', method: 'cash' }];
-      if (key === '*') return [{ kind: 'method', method: 'card' }];
       return [];
     }
     case 'paid': {

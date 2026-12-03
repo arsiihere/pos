@@ -26,6 +26,7 @@
 // the last live order of a bill with a `bills` row and every split's balance is 0, `BillClosedEmpty` through task 17's
 // `emptyCloseDrafts` (with `open: []`: 02b stamps or strips `alert_id` on every returned draft, so no AlertClosed may
 // ride along; the bill's open 05 requests are refused at approve (bill CLOSED) and closed at day close, §3.10).
+import { seatingCode } from '../identifier.js';
 import { BILL_REOPEN_REASONS, BILL_REOPEN_REASONS_READ, computeBill, DomainError, invoiceAfterReturn, type FiscalSnapshot } from '@pos/domain';
 import {
   BillReopened,
@@ -49,7 +50,6 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { registerOrderCancelledHook } from '../../orders/line-change.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { canCredit } from '../fiscal/outbox.js';
@@ -212,8 +212,8 @@ function writeNote(ctx: CommandCtx, n: { note_id: string | null; text: string | 
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 // ------------------------------------------------------------------------------------------------ drafts

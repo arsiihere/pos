@@ -47,7 +47,8 @@ export function AskBill({ code, seating, onClose, onFailed }: AskBillProps) {
 
   return (
     <div className="confirm c-bill" role="group" aria-label={fill(t('bill.confirm'), { table: code })}>
-      {fill(t('bill.confirm'), { table: code })}
+      {/* ⚠️ 02b v1.0.41 QA7-20 (R7-20): the question is its own column of the row's full width (staff-02-additions.css) */}
+      <span className="confirm__t">{fill(t('bill.confirm'), { table: code })}</span>
       <button type="button" className="btn" disabled={busy} onClick={close}>
         {t('common.cancel')}
       </button>

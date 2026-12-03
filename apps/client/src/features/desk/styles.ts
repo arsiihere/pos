@@ -13,3 +13,5 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa3.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-s2.css';
 // 05 v1.0.58 QA6 (screens lane): no unstyled text box
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa6.css';
+// 05 v1.0.60 QA7 (screens lane): no toast over the pay panel
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa7.css';
