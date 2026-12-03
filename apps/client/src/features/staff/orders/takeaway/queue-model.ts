@@ -113,8 +113,8 @@ export interface QueueModel {
   /** ⚠️ 02b v1.0.29 (QA-R2, BUG-7): handed over in full, still owing */
   owes: QueueToken[];
   /**
-   * ⚠️ 05 v1.0.59 QA7-8 (R7-8): an earlier business day's tokens still unpaid — only here ("From yesterday"), never in
-   * Ready / hand over, Cooking or later (so never "Running late"); a paid one from an earlier day is not listed at all.
+   * ⚠️ 05 v1.0.59 QA7-8 (R7-8): an earlier business day's tokens still open — unpaid, or paid and not handed over (02b
+   * DC-2) — only here ("From yesterday"), never in Ready / hand over, Cooking or later (so never "Running late").
    */
   yesterday: QueueToken[];
 }
@@ -225,9 +225,9 @@ export function buildQueue(orders: readonly KnownOrder[], nowMs = -Infinity): Qu
       owed_minor: owedOf(sorted.map((o) => o.row)),
     });
   }
-  // ⚠️ 05 v1.0.59 QA7-8 (R7-8): a new day starts clean — a carried token is listed only while it is still to pay
+  // ⚠️ 05 v1.0.59 QA7-8 (R7-8): a new day starts clean — a carried token (02b DC-2) is listed only under "From yesterday"
   const carried = (q: QueueToken) => q.from_date != null;
-  const yesterday = tokens.filter((q) => carried(q) && !q.paid);
+  const yesterday = tokens.filter(carried);
   tokens.splice(0, tokens.length, ...tokens.filter((q) => !carried(q)));
   const newestFirst = (a: QueueToken, b: QueueToken) => b.placed_at - a.placed_at || (a.key < b.key ? 1 : -1);
   const byPromise = (a: QueueToken, b: QueueToken) => (a.promise_ms ?? Infinity) - (b.promise_ms ?? Infinity) || a.placed_at - b.placed_at;

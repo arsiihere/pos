@@ -42,11 +42,12 @@ afterEach(() => {
 });
 
 describe('[02b-TK L-CLIENT-5 item 3; 02b §3.3, §6.16; DC-2] the carried token', () => {
-  // ⚠️ 05 v1.0.59 QA7-8 (R7-8): an earlier day's unpaid token is listed only under "From yesterday"; a paid one not at all
-  it('[§6.16 from_date; 05 v1.0.59 QA7-8] the model keeps the token\'s carried date; today\'s token has none; a carried token is "From yesterday" only while unpaid', () => {
+  // ⚠️ 05 v1.0.59 QA7-8 (R7-8): an earlier day's open token (unpaid, or paid and not handed over: DC-2) is listed only
+  // under "From yesterday" — never Ready / Cooking / later
+  it('[§6.16 from_date; 05 v1.0.59 QA7-8] the model keeps the token\'s carried date; today\'s token has none; carried tokens are "From yesterday" only', () => {
     const m = buildQueue(knownOrders(ROWS, new Map(), () => undefined));
     const all = [...m.ready, ...m.cooking, ...m.later, ...m.owes];
-    expect(m.yesterday.map((q) => q.token)).toEqual([57]);
+    expect(m.yesterday.map((q) => q.token).sort()).toEqual([57, 58]);
     expect(m.yesterday[0]!.from_date).toBe('2026-11-23');
     expect(all.map((q) => q.token)).toEqual([12]);
     expect(all.find((q) => q.token === 12)!.from_date).toBeNull();
@@ -87,7 +88,7 @@ describe('[02b-TK L-CLIENT-5 item 3; 02b §3.3, §6.16; DC-2] the carried token'
     return v;
   }
 
-  it('[§3.3; DC-2; 05 v1.0.59 QA7-8] a carried row shows "57 · 23 Nov" under "From yesterday"; today\'s row shows none; the paid carried token is in no Ready tile', async () => {
+  it('[§3.3; DC-2; 05 v1.0.59 QA7-8] a carried row shows "57 · 23 Nov" under "From yesterday"; today\'s row shows none; the paid carried token (DC-2) is there too, in no Ready tile', async () => {
     const m = await rail();
     const row = (t: number) => [...m.container.querySelectorAll<HTMLElement>('.tk-qr')].find((r) => r.querySelector('.tk-tok')?.textContent === String(t))!;
     expect(row(57).querySelector('[data-carried]')?.textContent).toBe('57 · 23 Nov');
@@ -96,12 +97,15 @@ describe('[02b-TK L-CLIENT-5 item 3; 02b §3.3, §6.16; DC-2] the carried token'
     expect(row(12).querySelector('[data-carried]')).toBeNull();
     expect(row(12).closest('[data-from-yesterday]')).toBeNull();
     expect([...m.container.querySelectorAll<HTMLElement>('.tk-rt')].some((x) => x.querySelector('.tok')?.textContent === '58')).toBe(false);
+    expect(row(58).querySelector('[data-carried]')?.textContent).toBe('58 · 23 Nov');
+    expect(row(58).closest('[data-from-yesterday]')).not.toBeNull();
   });
 
   it('[§3.3] Urdu month', async () => {
     setLanguage('ur');
     const m = await rail();
-    expect(m.container.querySelector('.tk-qr [data-carried]')?.textContent).toBe('57 · 23 نومبر');
+    const row57 = [...m.container.querySelectorAll<HTMLElement>('.tk-qr')].find((r) => r.querySelector('.tk-tok')?.textContent === '57')!;
+    expect(row57.querySelector('[data-carried]')?.textContent).toBe('57 · 23 نومبر');
   });
 
   it('[§3.3] the token view header', async () => {
