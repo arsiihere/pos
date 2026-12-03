@@ -19,7 +19,7 @@ export interface ContextSlotValue {
   back?: boolean;
   /** ⚠️ 02b v1.0.37 SH-3 (owner 2026-11-29 DESK-UI): the screen whose glyph the slot shows (Cash desk, Manager tools);
    *  absent = takeaway */
-  screen?: 'takeaway' | 'cashier' | 'manager';
+  screen?: 'takeaway' | 'cashier' | 'manager' | 'dine_in'; // ⚠️ 02a-DINE DN-G1 (lane U1a): the Dine in floor names itself
 }
 
 /** The bar's Back (`back: true`): the open takeaway layer listens on window and closes. */

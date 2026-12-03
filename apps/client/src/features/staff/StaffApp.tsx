@@ -63,7 +63,7 @@ import { NotAllowed } from './shell/NotAllowed';
 import { createToastBus, ToastView } from './shell/toast';
 import { createTablesApi } from './tables/api';
 import { HandoverLayer } from './tables/cards/HandoverLayer';
-import { floorHref, floorOf } from './tables/map/filters';
+import { floorHref, floorOf, routeFloor } from './tables/map/filters';
 import { sharedMapStore } from './tables/map/map-store';
 import { PairAgain } from './tables/PairAgain';
 import { createLocalFlags } from './tables/local-flags';
@@ -1211,7 +1211,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     });
   };
   /** §3.13.2 rule 6: TableSheet / OrderView closed by the person (its close button, Escape on TableSheet). */
-  const closeRouteSheet = (fallback: string) => {
+  const closeRouteSheet = (to: string) => {
+    // ⚠️ 02a-DINE DN-1 (lane U1a): the table sheet closes to the floor its route carries (`&floor=`)
+    const floor = to === '/tables' ? routeFloor(routeNow) : undefined;
+    const fallback = floor === undefined ? to : floorHref(floor);
     const rec = back;
     if (rec === null || routeNow !== rec.to) return navigate(fallback); // a sheet opened normally: today's close
     setBack(null);
@@ -1287,6 +1290,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const shiftQueryId = path === '/shift' ? new URLSearchParams(route.split('?')[1] ?? '').get('shift_id') || null : null;
   const receiptsMatch = /^\/receipts\/([^/]+)$/.exec(path);
   const staffRoute = matchStaffRoute(route, device.type);
+  // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): a profile whose only screen is Dine in hides the tab bar
+  // (the context slot names the screen, filled by the Dine in floor); other profiles keep the brand block
+  const oneScreenDine = me !== null && !phone && profileScreens.length === 1 && profileScreens[0] === 'dine_in';
+  const dineFloor = me !== null && !phone && (staffRoute.name === 'tables' || staffRoute.name === 'table');
   let page: ReactNode;
   if (unpaired) {
     page = <PairAgain wipe={wipe} {...(goToPair === undefined ? {} : { go: goToPair })} />;
@@ -1478,8 +1485,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const mapNow = useSyncExternalStore(mapStore.subscribe, mapStore.current);
   const lastFloor = useRef<string | null>(null);
   if (route.startsWith('/tables') && !route.startsWith('/tables/')) lastFloor.current = floorOf(route);
+  // ⚠️ 02a-DINE DN-1 (lane U1a): the Dine in floor draws its own floor bar (All floors + the floors) under the top
+  // bar; the bar's floor control stays for the other table routes only (none today)
   const floors =
-    me !== null && !phone && (staffRoute.name === 'tables' || staffRoute.name === 'table')
+    me !== null && !phone && !dineFloor && (staffRoute.name === 'tables' || staffRoute.name === 'table')
       ? {
           choices: (mapNow?.floors ?? []).filter((f) => !f.archived).map((f) => ({ floor_id: f.floor_id, name: f.name ?? '', count: f.zones.reduce((n, z) => n + z.tables.length, 0) })),
           selected: lastFloor.current,
@@ -1578,10 +1587,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         person={me === null ? null : { name: me.name }}
         requests={showRequests ? answerable : null} // QA6-19: the same number as the strip (the bell only for a person who answers)
         inbox={snap.unseen}
-        tabs={tabsCounted}
+        tabs={oneScreenDine ? [] : tabsCounted}
         currentTab={currentTab}
         shift={showShift}
-        context={me !== null && !switching && fillsContext(path, routeKey) ? ctxValue : null}
+        context={me !== null && !switching && (fillsContext(path, routeKey) || (dineFloor && oneScreenDine)) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
           onSwitch: () => {
@@ -1774,6 +1783,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     signOut: () => signOut(false),
     closeRouteSheet,
     contextSlot,
+    screens: profileScreens, // ⚠️ 02a-DINE DN-G1 (lane U1a): the profile's own screens (one-screen Dine in)
     rush: rushSlot,
     bar: barSlot,
     // BUG-5 (02b v1.0.30 §8): a fresh catch-up when contact the hub sends this device is missing

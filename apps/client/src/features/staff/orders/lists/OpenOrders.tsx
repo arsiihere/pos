@@ -165,21 +165,29 @@ export function OpenOrdersCard() {
     };
   }, [needTables, tableNames]);
 
+  // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): on a Dine-in-only device Open orders lists dine-in rows only
+  // (no Takeaway / Parking tab or row); elsewhere it stays the takeaway / parking list
+  const dineOnly = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
   const counts = useMemo(() => {
-    const own = (rows ?? []).filter((r) => r.order_type !== 'dine_in');
+    const base = (rows ?? []).filter((r) => !dineOnly || r.order_type === 'dine_in');
+    const own = base.filter((r) => (dineOnly ? true : r.order_type !== 'dine_in'));
     return {
       all: own.length,
       takeaway: own.filter((r) => r.order_type === 'takeaway').length,
       parking: own.filter((r) => r.order_type === 'parking').length,
-      abandoned: (rows ?? []).filter((r) => r.abandoned).length,
+      abandoned: base.filter((r) => r.abandoned).length,
     };
-  }, [rows]);
+  }, [rows, dineOnly]);
   const shown = useMemo(() => {
-    const list = rows ?? [];
+    const list = (rows ?? []).filter((r) => !dineOnly || r.order_type === 'dine_in');
     const pick =
-      filter === 'abandoned' ? list.filter((r) => r.abandoned) : list.filter((r) => r.order_type !== 'dine_in' && (filter === 'all' || r.order_type === filter));
+      filter === 'abandoned'
+        ? list.filter((r) => r.abandoned)
+        : dineOnly
+          ? list
+          : list.filter((r) => r.order_type !== 'dine_in' && (filter === 'all' || r.order_type === filter));
     return [...pick].sort(byPromise);
-  }, [rows, filter]);
+  }, [rows, filter, dineOnly]);
   // a manager who loses the grant while on the tab falls back to All
   const active: Filter = filter === 'abandoned' && !manager ? 'all' : filter;
 
@@ -208,8 +216,12 @@ export function OpenOrdersCard() {
 
   const tabs: Array<{ id: Filter; label: string; n: number }> = [
     { id: 'all', label: t('orders.filter_all'), n: counts.all },
-    { id: 'takeaway', label: t('order.takeaway'), n: counts.takeaway },
-    { id: 'parking', label: t('order.parking'), n: counts.parking },
+    ...(dineOnly
+      ? []
+      : [
+          { id: 'takeaway' as const, label: t('order.takeaway'), n: counts.takeaway },
+          { id: 'parking' as const, label: t('order.parking'), n: counts.parking },
+        ]),
     ...(manager ? [{ id: 'abandoned' as const, label: t('orders.abandoned'), n: counts.abandoned }] : []),
   ];
   const list = (
