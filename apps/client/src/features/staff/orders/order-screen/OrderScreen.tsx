@@ -53,7 +53,7 @@ import { NoteSheet, ORDER_NOTE_MAX } from '../sheets/NoteSheet';
 import { OptionsSheet } from '../sheets/OptionsSheet';
 import { createPreview, type PreviewState } from './preview';
 import { DayNotStarted, startDayMode } from './DayNotStarted';
-import { createDayWatch } from './day-open';
+import { createDayWatch, onDayStartedHere } from './day-open';
 import { phoneBad } from './contact';
 import { CustomerRow } from './CustomerRow';
 import { PickupRow } from './PickupRow';
@@ -507,6 +507,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   const [dayClosed, setDayClosed] = useState(false);
   // a BusinessDayOpened frame, or a catch-up after a reconnect (a frame may have been missed), lets Send try again
   useEffect(() => shell.live.subscribe((m) => ((m.kind === 'event' && m.event.event_type === 'BusinessDayOpened') || m.kind === 'catch_up' ? setDayClosed(false) : undefined)), [shell.live]);
+  // ⚠️ 02b v1.0.41 QA7-9 (R7-9): and Start day answered yes on this page — live, no reload
+  useEffect(() => onDayStartedHere(() => setDayClosed(false)), []);
   // 02b-TK C1-1 (02b §6.14, §8; audit #1): Send refused, eta-preview answered BUSINESS_DAY_NOT_OPEN, or the socket
   // says no day is open: the cart shows "Times show after Start day" and the day block instead of Send
   const dayNotOpen = dayClosed || pv.kind === 'day_not_open' || dayWatch.state() === 'closed';

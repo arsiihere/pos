@@ -285,3 +285,38 @@ test('[02b v1.0.41 QA7-13 R7-13] a round refused offline shows its notice while 
     await closeAll(info, 'en', tab);
   }
 });
+
+test('[02b v1.0.41 QA7-9 R7-9] the takeaway screen picks up "Start day" live — no reload', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the takeaway counter (kiosk)');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const c = await cashier(browser, info, lang);
+  try {
+    const page = c.page;
+    // the hub says the day is not open (QA: Day 1 closed, Day 2 not started) — eta-preview answers 409 until Start day
+    let dayOpen = false;
+    await page.route('**/queries/eta-preview?**', async (route) => {
+      if (dayOpen) return route.continue();
+      await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'BUSINESS_DAY_NOT_OPEN', message: 'BUSINESS_DAY_NOT_OPEN', details: {} } }) });
+    });
+    // Start day: the hub answers yes (the shared hub's day is open already — so no BusinessDayOpened frame comes)
+    await page.route('**/commands/open-business-day', async (route) => {
+      dayOpen = true;
+      await route.continue();
+    });
+    await takeawayTab(page);
+    await menuTile(page, run.items.main.name).click();
+    const block = page.getByText("The day hasn't started");
+    await expect(block).toBeVisible({ timeout: 10_000 });
+    const loads: string[] = [];
+    page.on('framenavigated', (f) => f === page.mainFrame() && loads.push(f.url()));
+    await page.getByRole('button', { name: 'Start day' }).first().click();
+    // live: the block goes, Send comes back — no reload, no second tap
+    await expect(block).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'c.send_later'))}`) })).toBeVisible();
+    expect(loads).toEqual([]);
+  } finally {
+    await closeAll(info, lang, c);
+  }
+});
