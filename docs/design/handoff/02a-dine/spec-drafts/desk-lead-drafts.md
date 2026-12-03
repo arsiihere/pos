@@ -31,3 +31,13 @@
 ## D5. 05 — collect and carry (GAPS DN-G6) — post-pilot
 
 > Not drafted. Kept as written in GAPS DN-G6 for when the owner brings it back.
+
+## D6. 05 (+ 02a fold) — a reopened bill brings the ask back with its original time (GAPS DN-G5; owner answer 3 Dec Q-1) — moved here from the 02a draft
+
+> Moved out of the 02a v1.1.14 text (`02a-v1.1.14-ready.md`) on 3 Dec: it **reverses 05 T-3** (05's reopen path, `SeatingReopened`, sets `bill_requested_at = NULL` today — 02a §3.1 NEEDS_CLEANING bullet and §6.19 fold, both "⚠️ Changed by 05 (row T-3)"), so it is the desk lead's call, landing as a 05 row with its 02a R26 fold.
+>
+> **Draft rule.** A reopened bill brings the ask back: `SeatingReopened` no longer sets `bill_requested_at = NULL`; it clears `bill_closed` and re-runs the state fold, so a seating that had asked returns to **BILL_REQUESTED with its original asked time** (its old place in the desk queue, DB-13), not the reopen time and not "no ask". For that to work, Paid (`BillClosed`) must **keep** the stored time (it does today: NEEDS_CLEANING is checked first in the fold and hides it; 02a v1.1.14 states this). A seating that never asked reopens to ORDERED / FOOD_ON_TABLE as today.
+>
+> **Questions for the desk lead:** (1) Is "back at the top of the queue at its old time" right for a full-edit reopen (05 H2-27), or should a reopen show as its own queue reason ("Reopened")? (2) Any 05 reader that assumes `bill_requested_at` is null after a reopen (the desk queue, the T-4 tile marks, the "reprint after the ask is cleared" To-05 row)?
+>
+> Tests (if adopted): Paid at t2 on a seating asked at t1 → NEEDS_CLEANING, no ask shown; `SeatingReopened` → BILL_REQUESTED with `bill_requested_at` = t1 (not null, not the reopen time); a seating that never asked → reopen gives no ask; replay gives the same time.

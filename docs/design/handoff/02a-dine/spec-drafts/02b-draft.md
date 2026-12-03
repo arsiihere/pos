@@ -1,5 +1,7 @@
 # DRAFT — 02b Ordering v1.0.__ (02a-dine: U2, U3)
 
+> **Superseded 3 Dec (lane `lane-05/dine-specs`): applied as `docs/specs/02b_Ordering_Spec_v1.0.42.md`, with the fixes of `docs/reviews/02b-v1.0.42-dine-hostile.md`. Kept for history.**
+
 **Status: DRAFT, not applied.** Docs only. **Version left blank:** v1.0.42 or v1.0.43, whichever is free when applied (the desk's lane-05/qa7-screens takes v1.0.41; the fix lane's Phase 2 may take v1.0.42). Base text quoted is v1.0.40; re-check against the version it lands on. Needs 02a v1.1.14 (`openSeatingForSubmit`, `held_orders`).
 
 Marker for every change: **"⚠️ Changed by v1.0.__ (owner 2026-11-30 DINE / owner 2026-12-03 rulings, DN-Gn)"**. Hostile review: `REVIEW.md` ([R-n]).

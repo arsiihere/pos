@@ -1,5 +1,7 @@
 # DRAFT — 03b KDS + Pass v1.0.24 (+ one 03c companion row) (02a-dine: U3, DN-G11 party label)
 
+> **Superseded 3 Dec (lane `lane-05/dine-specs`): ready-to-apply text is `03b-v1.0.24-ready.md` (apply on top of v1.0.23). Kept for history.**
+
 **Status: DRAFT, not applied.** Docs only. Apply **after** the fix lane merges (it takes 03b v1.0.23 and 03c v1.0.19; their D1-2 / D1-4 rows change the same identifier text — re-check before applying). Needed because one GAPS row of ours needs 03b: **DN-G11, the party label** on the KDS / Pass card (and the 03c ticket) for food of a party that is no longer on the table.
 
 Why it is still needed after the fix lane: D1-2 stops the order taker cleaning a table with food in the kitchen, but a **manager** may still approve it (ruling C-3), and a new party can then sit at T7. 03b §3.1 names a dine-in line by its **current tables** (`currentTableOf`); for an order whose seating is CLOSED that is the old table name, so the new party's T7 and the old party's T7 read the same on the card (QA D1).
