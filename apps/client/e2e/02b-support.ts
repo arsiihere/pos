@@ -62,7 +62,7 @@ export async function newOrder(page: Page, lang: Lang, info: TestInfo, type: 'ta
     return;
   }
   if (isKioskRun(info)) await page.evaluate(() => (window.location.hash = '#/tables'));
-  const bar = isPhone(info) ? page.locator('.phbar') : page.locator('main.map');
+  const bar = isPhone(info) ? page.locator('.phbar') : page.locator('main.map, main.dn-floor');
   await bar.getByRole('button', { name: tr(lang, 'order.new') }).click();
   await dialog(page).locator('.bchip', { hasText: tr(lang, `order.${type}`) }).click();
   await dialog(page).locator('input.inp--plate').fill(plate);
