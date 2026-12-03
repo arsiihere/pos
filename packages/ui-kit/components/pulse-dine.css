@@ -17,7 +17,7 @@
 .dn-floors button { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 56px; padding: 0 18px; border-radius: var(--radius-pill); border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 800; font-size: 17px; white-space: nowrap; }
 .dn-floors button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
 .dn-floors button small { font-weight: 700; font-size: 14px; opacity: .75; }
-.dn-floors button .tk-count { min-width: 24px; height: 24px; font-size: 13px; }
+.dn-floors button .tk-count { min-width: 24px; height: 24px; font-size: 14px; }
 .dn-seg { flex: none; display: inline-flex; padding: 0; gap: 2px; border-radius: var(--radius-pill); background: var(--surface-sunken); }
 .dn-seg button { height: 56px; padding: 0 16px; border-radius: var(--radius-pill); border: 0; background: transparent; font-weight: 800; font-size: 16px; color: var(--ink-muted); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .dn-seg button.is-sel { background: var(--surface-raised); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
