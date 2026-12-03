@@ -101,7 +101,7 @@ export function DayClose(p: DayCloseProps) {
       setTyped('');
       if (r.error.kind === 'api' && r.error.code === 'DAY_CLOSE_BLOCKED') {
         const b = blockedOf(r.error.details);
-        if (b.reason === 'void_pending') setHub((h) => ({ ...h, voids: { count: b.count, rows: b.rows } }));
+        if (b.reason === 'void_pending' || b.reason === 'requests_open') setHub((h) => ({ ...h, voids: { count: b.count, rows: b.rows } }));
         else if (b.reason === 'shift_open') setHub((h) => ({ ...h, shifts: b.rows.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name, opened_at: s.at, is_drawer: s.is_drawer })) }));
         else if (b.reason === 'variance_pending') setHub((h) => ({ ...h, diffs: b.rows.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name, amount_minor: 0, reason: null })) }));
         else if (b.reason === 'unbilled_orders') setHub((h) => ({ ...h, unbilled: b.rows.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.total_minor, open_minutes: o.open_minutes, confirmed: true })) }));

@@ -538,6 +538,8 @@ export interface RequestNote {
   note: string | null;
   /** ⚠️ 05 v1.0.58 QA6-12 (R6-12): a payment removal's payment — method and who took it (absent on other kinds) */
   payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number };
+  /** ⚠️ 05 v1.0.59 QA7-11 (R7-11): a discount's bill now and with this discount instead (the hub's cash totals) */
+  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null };
 }
 
 /** §6.18 (R-78: `closed_requests`, `open_advances`; never blocking, no `pending`) */
@@ -730,6 +732,8 @@ export interface ToVerifyRow {
   amount_minor: number;
   reference: string | null;
   taken_by_name: string | null;
+  /** ⚠️ 05 v1.0.59 QA7-1 (R7-22, additive): the taker's shift is already closed — Not received lands After close */
+  shift_closed?: boolean;
   recorded_at: number;
   state: VerifyState;
   by_name: string | null;

@@ -28,12 +28,7 @@ import {
   NOT_RECEIVED_REASONS,
   PaymentVerifiedPayloadV2,
   PaymentVerifiedV2,
-  type AlertDetails,
-  type AlertDisplay,
-  type EventDraft,
 } from '@pos/events';
-import { alerts } from '../../alerts/raise.js';
-import type { ShiftVarianceValues } from '../kinds/values.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
@@ -119,10 +114,9 @@ export const VerifyPayment = defineCommand({
       ...(p.outcome === 'not_received' ? { reason_code: p.reason_code, amount_minor: row.amount_minor } : {}),
     });
     const event = draftOf(PaymentVerifiedV2, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: staff_id, device_id: ctx.actor.deviceId });
-    // ⚠️ 05 v1.0.57 P8 (R6-10): Not received after its shift closed → an "After close" line on that shift (its figures
-    // never change) with its own manager sign-off
-    const afterClose = p.outcome === 'not_received' && row.shift_id !== null && row.shift_closed_at !== null ? raiseAfterClose(ctx, { shift_id: row.shift_id, payment_id: row.payment_id, amount_minor: row.amount_minor, staff_id }) : [];
-    return { events: [event, ...afterClose], result: { payment_id: row.payment_id, outcome: p.outcome, changed: true } };
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1, lead: simplified): Not received after its shift closed is an "After close" line on that
+    // shift (its figures never change), read from this mark — the manager who marks it IS the sign-off; no request
+    return { events: [event], result: { payment_id: row.payment_id, outcome: p.outcome, changed: true } };
   },
 });
 
@@ -174,25 +168,4 @@ export const RecordCardSettlement = defineCommand({
 export function registerDeskMoneyCommands(app: FastifyInstance): void {
   commandRegistry(app).register(VerifyPayment);
   commandRegistry(app).register(RecordCardSettlement);
-}
-
-/**
- * ⚠️ 05 v1.0.57 P8 (R6-10): the After close line's sign-off — a `shift_variance` request (dedupe
- * `after_close:<payment_id>`, values `{ shift_id, payment_id, after_close: true }`, details `{ amount: −amount }`).
- * Answering it records the sign-off on the alert and never touches the shift (applyShiftVariance).
- */
-function raiseAfterClose(ctx: CommandCtx, o: { shift_id: string; payment_id: string; amount_minor: number; staff_id: string }): EventDraft[] {
-  const values: ShiftVarianceValues = { shift_id: o.shift_id, note_id: null, has_note: false, payment_id: o.payment_id, after_close: true };
-  const display: AlertDisplay = { kind_label_key: 'alert.shift_variance.lock', table_code: null, point_code: null, requester_name: ctx.directory.get(o.staff_id)?.display_name ?? null, device_name: null };
-  return alerts.raise(ctx, {
-    kind: 'shift_variance',
-    subject: { stream_type: 'shift', stream_id: o.shift_id },
-    target: { kind: 'answerers' },
-    values,
-    details: { amount: -o.amount_minor } as AlertDetails,
-    display,
-    dedupe_key: `after_close:${o.payment_id}`,
-    requester_staff_id: o.staff_id,
-    request: {},
-  }).events;
 }

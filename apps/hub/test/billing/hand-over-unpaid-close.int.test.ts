@@ -3,6 +3,7 @@
 // named order belongs to the bill's orders), including the empty close, and at day close (note `day_closed`). A partial
 // close leaves it open; another token's request stays open. Both reuse the open list they already read (zero extra
 // list reads) and pass every selected kind to one `alerts.closeMany` (its request_result raises are 01d's own cost).
+// ⚠️ 05 v1.0.59 QA7-1 (R7-1): no longer at day close — an open request refuses it (`requests_open`).
 // Tests #60j, #60k. The kind is 02b's (02b §6.12a, task U-2): until it lands, this file defines the same shape
 // (request kind, subject order, holders of `hand-over-unpaid`) when it is not registered yet.
 import { AlertDetailsBase } from '@pos/events';
@@ -20,7 +21,7 @@ import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-hol
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { append } from '../voids/fixtures';
-import { appendOrder, drawerDevice, FX, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
+import { answer, appendOrder, drawerDevice, FX, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
 
 const KIND = 'hand_over_unpaid';
 let definedHere = false;
@@ -238,7 +239,9 @@ describe('[05 §6.12, #60j] the bill\'s last CloseSplit closes the open hand_ove
   });
 });
 
-describe('[05 §6.25, #60k] day close closes open hand_over_unpaid requests obsolete (day_closed)', () => {
+// ⚠️ 05 v1.0.59 QA7-1 (R7-1): an open hand_over_unpaid (or comp) request refuses the day close (`requests_open`); the
+// appender closes none (was: closed obsolete, day_closed)
+describe('[05 §6.25, #60k; ⚠️ 05 v1.0.59 QA7-1] an open hand_over_unpaid request refuses the day close; the appender closes none', () => {
   /** The appender alone in a writer transaction (nothing appended), with its statement count. */
   function appenderRun(): { closes: Array<Record<string, unknown>>; statements: number } {
     const counter = statementCounter(hub.deps.db);
@@ -250,35 +253,42 @@ describe('[05 §6.25, #60k] day close closes open hand_over_unpaid requests obso
     };
   }
 
-  it('[05 #60k] CloseBusinessDay with an open hand_over_unpaid request on a carried order → closed obsolete (day_closed) beside 02b\'s comp', async () => {
+  it('[05 #60k; ⚠️ 05 v1.0.59 QA7-1] CloseBusinessDay with an open hand_over_unpaid request on a carried order → 409 requests_open beside 02b\'s comp; withdrawn → the close succeeds and closes nothing', async () => {
     const t = lassis(1);
     const u = lassis(1);
     ok(await post(hub, manager, 'carry-over-orders', 'CarryOverOrders', { order_ids: [t.order_id, u.order_id], reason_code: 'customer_will_pay_later' }));
     const req = askHandover(t.order_id, t.token, 25_000);
     const comp = askComp(u.order_id, u.line);
     ok(await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: db().prepare(`SELECT shift_id FROM shifts WHERE state = 'open'`).pluck().get(), counted_minor: 0 }));
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): refused while the requests are open, each listed
+    const blocked = await post(hub, manager, 'close-business-day', 'CloseBusinessDay', {});
+    expect(blocked.status).toBe(409);
+    expect(blocked.error).toMatchObject({
+      code: 'DAY_CLOSE_BLOCKED',
+      details: { reason: 'requests_open', requests: [{ alert_id: req, kind: KIND, identifier: `#${t.token}` }, { alert_id: comp, kind: 'comp' }], count: 2 },
+    });
+    expect([stateOf(req), stateOf(comp)]).toEqual(['open', 'open']);
+    expect((await answer(hub, manager, req, 'withdraw')).status).toBe(200);
+    expect((await answer(hub, cashier, comp, 'withdraw')).status).toBe(200);
     const closed = await post(hub, manager, 'close-business-day', 'CloseBusinessDay', {});
     expect(closed.status, JSON.stringify(closed.error)).toBe(200);
-    const closes = closedOf(closed);
-    expect(closes.map((p) => p['alert_id']).sort()).toEqual([req, comp].sort());
-    for (const p of closes) expect(p).toMatchObject({ reason: 'obsolete', note: 'day_closed' });
-    expect([stateOf(req), stateOf(comp)]).toEqual(['closed', 'closed']);
+    expect(closedOf(closed)).toEqual([]);
   });
 
-  it('[05 #60k] appender statements: no request + one batch close = sole hand_over_unpaid = one comp = mixed', async () => {
+  // ⚠️ 05 v1.0.59 QA7-1 (R7-1): the appender reads and closes no request — the same statements whatever is open
+  it('[05 #60k; ⚠️ 05 v1.0.59 QA7-1] appender statements: no request = sole hand_over_unpaid = mixed; it closes none', async () => {
     const none = appenderRun();
     expect(none.closes).toEqual([]);
     const a = lassis(1);
     const req = askHandover(a.order_id, a.token, 25_000);
     const sole = appenderRun();
-    expect(sole.closes.map((p) => p['alert_id'])).toEqual([req]);
-    expect(sole.statements).toBeGreaterThan(none.statements);
-    // the appender ran in a transaction that appended nothing: the request is still open
+    expect(sole.closes).toEqual([]);
+    expect(sole.statements).toBe(none.statements);
     expect(stateOf(req)).toBe('open');
     const b = lassis(1);
     askComp(b.order_id, b.line);
     const mixed = appenderRun();
-    expect(mixed.closes).toHaveLength(2);
-    expect(mixed.statements).toBe(sole.statements);
+    expect(mixed.closes).toEqual([]);
+    expect(mixed.statements).toBe(none.statements);
   });
 });

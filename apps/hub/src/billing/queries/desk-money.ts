@@ -109,6 +109,8 @@ export interface ToVerifyRow {
   state: 'unverified' | 'flagged' | 'verified' | 'not_received';
   by_name: string | null;
   at: number | null;
+  /** ⚠️ 05 v1.0.59 QA7-11 (R7-22; additive, R29): the payment's shift is closed — a Not received now is an After close line */
+  shift_closed: boolean;
 }
 
 // 1. The page: the day's live static QR `in` payments in `state`, oldest first, after the cursor; the bill's scope,
@@ -116,7 +118,7 @@ export interface ToVerifyRow {
 const TO_VERIFY = `
 SELECT bp.payment_id, bp.bill_id, bp.mode_id, bp.amount_minor, bp.taken_by_staff_id, bp.added_at,
        r.reference, pv.outcome, pv.by_staff_id, pv.at,
-       b.scope, b.table_key, st.primary_table_id
+       b.scope, b.table_key, st.primary_table_id, s.closed_at IS NOT NULL AS shift_closed
   FROM bill_payments bp
   JOIN shifts s ON s.shift_id = bp.shift_id
   JOIN bills b ON b.bill_id = bp.bill_id
@@ -143,6 +145,7 @@ interface ToVerifySqlRow {
   scope: 'seating' | 'key';
   table_key: string | null;
   primary_table_id: string | null;
+  shift_closed: 0 | 1;
 }
 
 // 2. The root order (earliest placed) of each key bill on the page: token / date / plate for the identifier (§6.2).
@@ -213,6 +216,7 @@ export function toVerify(ctx: QueryCtx, q: z.infer<typeof ToVerifyQuery>): { dat
       state: r.outcome ?? 'unverified',
       by_name: nameOf(r.by_staff_id),
       at: r.at,
+      shift_closed: r.shift_closed === 1,
     };
   });
   const last = page.at(-1);
@@ -253,15 +257,12 @@ export const notReceivedOfShift = (shift: string): string =>
 
 /**
  * ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's "After close" lines — its wallet payments marked Not received AFTER it
- * closed, each with its own sign-off (`shift_variance`, dedupe `after_close:<payment_id>`): `pending`, `approved`,
- * `disputed`, or null (none raised). JSON array, oldest first; one SQL expression.
+ * closed. ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off (`by_staff_id`, no request). JSON array,
+ * oldest first; one SQL expression.
  */
 export const afterCloseOfShift = (shift: string): string =>
-  `(SELECT json_group_array(json_object('payment_id', y.payment_id, 'mode_id', y.mode_id, 'amount_minor', y.amount_minor, 'at', y.at, 'signoff_state', y.signoff_state)) FROM (
-     SELECT acp.payment_id, acp.mode_id, acp.amount_minor, acv.at,
-            (SELECT CASE WHEN a.state = 'open' THEN 'pending' WHEN a.decision = 'approve' THEN 'approved' WHEN a.decision = 'reject' THEN 'disputed' END
-               FROM alerts a WHERE a.kind = 'shift_variance' AND a.dedupe_key = 'after_close:' || acp.payment_id
-               ORDER BY a.raised_at DESC LIMIT 1) AS signoff_state
+  `(SELECT json_group_array(json_object('payment_id', y.payment_id, 'mode_id', y.mode_id, 'amount_minor', y.amount_minor, 'at', y.at, 'by_staff_id', y.by_staff_id)) FROM (
+     SELECT acp.payment_id, acp.mode_id, acp.amount_minor, acv.at, acv.by_staff_id
        FROM bill_payments acp JOIN payment_verifications acv ON acv.payment_id = acp.payment_id
        JOIN shifts acs ON acs.shift_id = acp.shift_id
       WHERE acp.shift_id = ${shift} AND acp.removed_at IS NULL AND acv.outcome = 'not_received'
@@ -317,7 +318,8 @@ SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id A
 UNION ALL
 SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL FROM (${CARD_TOTALS})
 UNION ALL
-SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL FROM card_method_settlements WHERE business_date = @day
+-- ⚠️ 05 v1.0.59 QA7-8 (R7-8): a typed total of THIS day session only (a second session on the date starts empty)
+SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
 UNION ALL
 SELECT 'nrc', bp.payment_id, NULL, NULL, bp.amount_minor, NULL
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id

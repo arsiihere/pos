@@ -153,6 +153,7 @@ describe('[05 §8 Day close, §3] Close day and the guard order (frame DayClose)
       ['Void requests', '', 'checked next'],
       ['Open shifts', '', 'checked next'],
       ['Pending sign-offs', '', 'checked next'],
+      ['Requests waiting', '', 'checked next'], // ⚠️ 05 v1.0.59 QA7-1 (R7-1): an open request blocks the close
       ['Orders not billed', '', 'checked next'],
     ]);
     expect(v.text()).not.toContain('never stops the close');
@@ -167,6 +168,7 @@ describe('[05 §8 Day close, §3] Close day and the guard order (frame DayClose)
       ['Void requests', 'ok', 'clear'],
       ['Open shifts', 'now', 'fix this'],
       ['Pending sign-offs', '', 'checked next'],
+      ['Requests waiting', '', 'checked next'], // ⚠️ 05 v1.0.59 QA7-1 (R7-1): an open request blocks the close
       ['Orders not billed', '', 'checked next'],
     ]);
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('2 shifts are still open — close them first');
@@ -435,7 +437,7 @@ describe('[05 §8, §6, R-85] day closed (frame DayCloseDone)', () => {
     const v = await show(s);
     await close(v);
     expect(s.page.mock.calls[0]![0]).toBe('/queries/z-reports?business_date=2026-11-19&limit=1');
-    expect(steps(v).map((x) => x[1])).toEqual(['ok', 'ok', 'ok', 'ok']);
+    expect(steps(v).map((x) => x[1])).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']); // ⚠️ 05 v1.0.59 QA7-1: + Requests waiting
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('Day closed · DR-0043');
     expect(v.text()).toContain('Thu 19 Nov · issued 11:58 PM');
     expect(v.text()).not.toContain('prints by itself');

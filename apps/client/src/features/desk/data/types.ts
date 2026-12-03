@@ -89,7 +89,8 @@ export interface DeskShift extends ShiftView {
   /** ⚠️ 05 v1.0.50 S5 */
   not_received_minor: number;
   /** ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed */
-  after_close?: Array<{ payment_id: string; mode_name: string; amount_minor: number; at: number; signoff_state: 'pending' | 'approved' | 'disputed' | null }>;
+  /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off */
+  after_close?: Array<{ payment_id: string; mode_name: string; amount_minor: number; at: number; by_staff_id: string; by_name: string | null }>;
   /** UI gap U-4: bills closed in this shift — no 05 row; the live adapter counts the shift's payments */
   bills_count: number;
 }
