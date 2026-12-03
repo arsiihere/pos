@@ -1,0 +1,33 @@
+# DRAFTS for the desk lead — 05 / 05a / 01d (no version)
+
+**Status: plain DRAFT text.** Not numbered, no version, not applied. The desk lead decides whether and where each lands (05 after v1.0.60; 05a after v1.0.11; 01d after the fix lane's v1.3.20). Each cites the 02a-dine GAPS row it serves. Nothing here is a ruling except where an owner ruling is named.
+
+---
+
+## D1. 05a — "Order taker tablet" preset (GAPS DN-G1)
+
+> **Order taker tablet preset.** The device form (05a §6.3, form defaults) gains a preset **"Order taker tablet"**: hardware `tablet`, access `everyone`, screens **`['dine_in']`** only. The owner may add screens afterwards. The existing `tablet` default (`dine_in` + `manager`) stays for other tablets. A profile whose only screen is `dine_in` is shown by the client without a tab bar (02b §8, client only). Deep links to a screen the device lacks (`#/orders/…`, `#/desk`) keep §… M-11's fallback to the inbox. No command, event or migration; no change to `SetDeviceProfile` validation (`['dine_in']` is already a valid list).
+>
+> Tests: the preset fills the form with `['dine_in']`; a device saved with it signs in to Dine in with no tab bar; a `#/orders/x` link on it opens the inbox.
+
+## D2. 05 — desk row "+ new items" after a kept ask (GAPS DN-G5; owner ruling 3 Dec C-1)
+
+> **The ask is kept after a new round.** From 02a v1.1.14, `OrderPlaced` / `OrderLinesAdded` no longer clear `bill_requested_at` (02a §3.1). The `open-bills` row of a BILL_REQUESTED seating keeps its `asked_at` and its place in the queue (DB-13). The row shows **"+ new items"** while the bill holds any line whose order was placed (or whose lines were added) after `asked_at` — from the bill's orders already read by `openBills` (no new statement). The flag clears when the cashier opens the bill (the bill view shows the new lines marked "new since asked"). **Nothing prints** on the ask or on the new round (R7-4); the cashier's Check bill prints the updated bill.
+>
+> **Paid-twice guard (unchanged rules, restated):** a round sent while the cashier holds the bill joins the same open bill (S6b-5 `bill_order_id`); if the bill was paid meanwhile, the round is refused `409 BILL_NOT_OPEN` and stays on the tablet (S6b-6). The "+ new items" flag is how the cashier sees that the total changed before taking money.
+>
+> Tests: ask at t1 → round 2 → row keeps t1 and order, shows "+ new items"; open the bill → flag cleared, new lines marked; a round after Paid → `BILL_NOT_OPEN`, no "+ new items"; no print job on ask or round.
+
+## D3. 05 — tablet "Print check bill" (GAPS DN-G19; R7-4) — confirmation only
+
+> The tablet's table sheet sends **`PrintCheckBill { bill_ref }`** for the seating's open bill (05 §6.3, `take-order`, as built). It prints at `billPrinterFor` (the zone / floor bill printer), appends `CheckBillPrinted { source: 'manual' }` and the T-4 tile mark. The result's `printer_name` is shown in the tablet toast ("Printed at Counter printer"); `printed: false` → "No bill printer — ask the counter". No change to 05 is needed; the desk lead only confirms the `bill_ref` form the tablet should send for a seating.
+
+## D4. 01d — `ready_to_serve` names the table; the waiter phone serves (GAPS DN-G4; QA D1-11)
+
+> `ready_to_serve`'s display carries the table label (03b identifier, incl. the DN-G11 party label) and the holder's name: "G2 · 3 dishes · Bilal's table". The toast, the inbox row and the waiter's phone use it. The phone's **"I served G2"** sends 02b `MarkServed { order_item_ids }` for the alert's lines (permission `mark-served`; the alert closes by the existing 03b `pass_closures` tick). If the fix lane's 01d v1.3.20 already names the table (D1-11), only the phone action is left. Ready always comes from the Pass (owner ruling 3 Dec #9; no `station_done` setting in the pilot).
+>
+> Tests: Pass marks G2 ready → toast and inbox read "G2 · 3 dishes"; the phone's I served → `MarkServed` with exactly those lines; the alert closes; a merged seating reads "T5 + T6".
+
+## D5. 05 — collect and carry (GAPS DN-G6) — post-pilot
+
+> Not drafted. Kept as written in GAPS DN-G6 for when the owner brings it back.
