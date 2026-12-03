@@ -1,3 +1,5 @@
+> **30 Nov record — DELTA.md / GAPS.md / CHANGES.md win where they differ.**
+
 # 02a-DINE · Dine-in · Phase 1 audit (what exists)
 
 Read only. Nothing in code, specs or tests was changed.

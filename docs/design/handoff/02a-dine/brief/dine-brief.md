@@ -1,3 +1,5 @@
+> **30 Nov record — DELTA.md / GAPS.md / CHANGES.md win where they differ.**
+
 # 02a-DINE · Brief — Phase 1b (Chrome QA folded in) and Phase 2 (the work)
 
 ## Phase 1b — what the Chrome QA run added (30 Nov 2026, 47 findings: 5 blocker · 17 major · 18 minor · 7 nit)

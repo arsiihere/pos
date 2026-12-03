@@ -319,12 +319,14 @@ def order_ur():
     return order('tp', lang='ur')
 
 
-@one('OrderRefused', 'tl', 'Order', 'error', 'Send refused: the table changed (moved / given away while ordering). The cart is kept, never sent elsewhere')
+@one('OrderRefused', 'tl', 'Order', 'error', 'Send refused: the table changed (moved / given away while ordering). The cart is kept as held; “Send it to Owais” only with take-order-anywhere (not shown)')
 def order_refused():
     head = d.top(d.ctx_table('G5', 'Ground', 6), back=d.back_floor())
     base = f'<div class="tk-body">{menu_col("tl")}{cart_col("G5", "new", "tl")}</div>'
     body = d.dlg(s('err.moved_t', 'G5 was given to Owais', 'G5 اویس کو دے دی گئی'), s('err.moved_p', 'Imran gave this table to Owais at {t}. Nothing was sent. Your 15 items are kept on this tablet.', 'عمران نے {t} پر یہ میز اویس کو دے دی۔ کچھ نہیں گیا۔ آپ کے 15 آئٹم اس ٹیبلٹ پر محفوظ ہیں۔', t=tm('9:03 PM')), '',
-                 btn(s('err.keep', 'Keep as held', 'رُکا ہوا رکھیں'), '', 'hold', 'lg') + btn(s('err.ask_owais', 'Send it to Owais', 'اویس کو بھیج دیں'), 'primary', 'send', 'lg'))
+                 btn(s('err.keep', 'Keep as held', 'رُکا ہوا رکھیں'), 'primary', 'hold', 'lg')
+                 # owner 3 Dec ruling 7: "Send it to Owais" only with take-order-anywhere (02a §8); the frame shows the default taker (no grant)
+                 + f'<small class="muted" style="display:block;margin-top:8px;font-size:14px">{s("err.no_grant", "Only a manager can send to someone else’s table.", "کسی اور کی میز پر صرف مینیجر بھیج سکتا ہے۔")}</small>')
     return d.page('Refused', head + base + d.scrim() + body, 'tl')
 
 
@@ -385,7 +387,7 @@ def sh_naan():
     return d.sheet_head('F1 + F2', 'Family Hall', 9, 'Bilal', ('8:40 PM', 24), chip(s('t.naan_wait', 'Naan waiting', 'نان رُکے ہیں'), 'warn', 'flatbread')) + f'<div class="dn-sh__b">{body}</div><div class="dn-sh__f">{foot}</div>'
 
 
-both('SheetNaan', 'Serve', 'normal', 'Naan held after the karahi as its own held round (S6b): "Send naan" (SendHeldOrder) when the karahi is ~3 min away (manual pilot)')(lambda k: sheet_frame(k, 'F1 + F2', sh_naan()))
+both('SheetNaan', 'Serve', 'normal', 'Naan as its own held round (S6b), chip “Held · after karahi”, button “Send naan” (SendHeldOrder) when the karahi is ~3 min away (manual pilot)')(lambda k: sheet_frame(k, 'F1 + F2', sh_naan()))
 
 
 def quick(kind):
@@ -569,15 +571,16 @@ both('GiveTable', 'Party', 'normal', '“Force move” renamed: Give the table t
 
 
 def clean(kind):
-    body = (f'<div class="dn-lock" style="background:var(--danger-tint);color:var(--danger)">{ico("warn", "ico ico--lg")}<div><b>{s("cl2.t", "2 dishes for this party were never served", "اس پارٹی کی 2 ڈشیں پیش نہیں ہوئیں")}</b><small>{s("cl2.s", "Chicken karahi (cooking), 4 naan. If you clean now the next party could get them.", "چکن کڑاہی (بن رہی)، 4 نان۔ ابھی صاف کیا تو اگلی پارٹی کو مل سکتی ہیں۔")}</small></div></div>'
-            + f'<div class="tk-grid2"><span class="tk-btn tk-btn--lg">{ico("bag")}{s("cl2.packed", "They took it packed", "پیک کر کے لے گئے")}</span><span class="tk-btn tk-btn--lg">{ico("x")}{s("cl2.cancel", "Cancel them (manager)", "منسوخ (مینیجر)")}</span></div>'
+    body = (f'<div class="dn-lock" style="background:var(--danger-tint);color:var(--danger)">{ico("warn", "ico ico--lg")}<div><b>{s("cl2.t", "{n} items still in the kitchen", "{n} آئٹم ابھی کچن میں ہیں", n=num(2))}</b><small>{s("cl2.s", "Chicken karahi (cooking), 4 naan. If you clean now the next party could get them.", "چکن کڑاہی (بن رہی)، 4 نان۔ ابھی صاف کیا تو اگلی پارٹی کو مل سکتی ہیں۔")}</small></div></div>'
+            # owner 3 Dec ruling 3: D1-2 / D1-8 — no packed / cancel choices; a manager approves on their own device. TO REDRAW in U3 with the fix lane's exact wording.
+            + f'<div class="tk-hint">{ico("shield", "ico ico--sm")}{s("cl2.mgr", "A manager must approve on their own phone.", "مینیجر اپنے فون پر منظور کرے۔")}</div>'
             + f'<div class="tk-hint">{ico("info", "ico ico--sm")}{s("cl2.note", "The kitchen ticket says “G7 · party of 8:05 PM”, so a new party at G7 never looks like its owner.", "کچن ٹکٹ پر ‘G7 · 8:05 PM کی پارٹی’ ہوگا، تاکہ نئی پارٹی مالک نہ لگے۔")}</div>')
     inner = (f'<div class="dn-sh__h">{code("G7", "dn-code dn-code--xl")}<div class="dn-sh__t"><b>{s("cl2.title", "Clean G7?", "G7 صاف کریں؟")}</b><small>{s("cl2.sub", "Paid {t} · Owais", "{t} پر ادا · اویس", t=tm("8:59 PM"))}</small></div><button class="tk-x">{ico("x")}</button></div>'
-             f'<div class="dn-sh__b">{body}</div><div class="dn-sh__f"><span class="tk-btn tk-btn--xl tk-btn--block" aria-disabled="true">{ico("broom")}{s("cl2.go", "Mark G7 clean", "G7 صاف")}</span></div>')
+             f'<div class="dn-sh__b">{body}</div><div class="dn-sh__f"><span class="tk-btn tk-btn--primary tk-btn--xl tk-btn--block">{ico("shield")}{s("cl2.go_mgr", "Ask a manager to clean G7", "G7 صاف کرنے کیلئے مینیجر سے پوچھیں")}</span></div>')
     return sheet_frame(kind, 'G1', inner, height='60%')
 
 
-both('CleanWarn', 'Party', 'error', 'Clean with unserved food (QA D1 blocker): warn, choose what happened, the ticket names the party')(clean)
+both('CleanWarn', 'Party', 'to-redraw', 'TO REDRAW (U3, after the fix lane’s wording) · Clean with food still in the kitchen (D1-2 / D1-8): “N items still in the kitchen” + a manager approves on their own device')(clean)
 
 
 def offline_sheet(kind):
