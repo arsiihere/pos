@@ -302,6 +302,8 @@ export async function bootDineHub(): Promise<DineHub> {
       is_reprint: number;
     }>;
     if (rows.length === 0) return;
+    // the capture is the printer: what it read is sent (03c PRINTED, so a later MOVED / WEIGHED slip follows it)
+    hub.deps.db.prepare('UPDATE print_jobs SET sent_at = ? WHERE rowid > ? AND sent_at IS NULL').run(hub.clock.branchNow(), last);
     const ctx = { db: hub.deps.db, state: hub.deps.state.get() as EngineState, now: hub.clock.branchNow(), utc_offset_ms: hubTime(hub.clock).utc_offset_ms, width_cols: 48 as const };
     for (const r of rows) {
       const p = JSON.parse(r.payload) as Record<string, unknown>;
@@ -311,7 +313,7 @@ export async function bootDineHub(): Promise<DineHub> {
       else if (r.kind === 'kitchen' || r.kind === 'reprint') doc = renderJob(ctx, { kind: r.kind, ticket_id: p['ticket_id'] as string, is_reprint });
       else if (r.kind === 'cancel')
         doc = renderJob(ctx, { kind: 'cancel', job_id: r.job_id, created_at: r.created_at, ticket_id: p['ticket_id'] as string, order_item_id: p['order_item_id'] as string, units: (p['units'] as number | null) ?? null, is_reprint, ...(p['slip'] === 'moved' ? { slip: 'moved' as const } : {}) });
-      else if (r.kind === 'first') doc = renderJob(ctx, { kind: 'first', ticket_id: p['ticket_id'] as string, order_item_ids: p['order_item_ids'] as string[], reason: p['reason'] as 'boost', is_reprint });
+      else if (r.kind === 'first') doc = renderJob(ctx, { kind: 'first', ticket_id: p['ticket_id'] as string, order_item_ids: p['order_item_ids'] as string[], reason: p['reason'] as 'boost', is_reprint, ...(p['slip'] === 'table_moved' || p['slip'] === 'weighed' ? { slip: p['slip'] } : {}), ...(typeof p['from'] === 'string' ? { from: p['from'] } : {}), ...(typeof p['to'] === 'string' ? { to: p['to'] } : {}) });
       printed.push({ rowid: r.rowid, kind: r.kind, station_id: r.station_id, text: doc === null ? '' : renderText(doc, 48) });
     }
   };
@@ -332,7 +334,10 @@ export async function bootDineHub(): Promise<DineHub> {
     imranPhone: dev(imranPhone, 'phone'),
     pass: dev(pass, 'tablet'),
     kds: { karahi: dev(kds.karahi, 'kds'), bbq: dev(kds.bbq, 'kds'), tandoor: dev(kds.tandoor, 'kds'), drinks: dev(kds.drinks, 'kds') },
-    mark: () => hub.deps.db.prepare('SELECT COALESCE(MAX(rowid), 0) FROM print_jobs').pluck().get() as number,
+    mark: () => {
+      capture();
+      return hub.deps.db.prepare('SELECT COALESCE(MAX(rowid), 0) FROM print_jobs').pluck().get() as number;
+    },
     slips: (mark) => {
       capture();
       return printed.filter((r) => r.rowid > mark).map(({ kind, station_id, text }) => ({ kind, station_id, text }));

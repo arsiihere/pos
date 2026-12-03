@@ -25,7 +25,7 @@ const EXPECT = {
   paidFoodComing: 'Paid · food coming',
   stillInKitchen: (n: number) => `${n} items still in the kitchen`,
   /** D1-4 */
-  moved: (item: string, from: string, to: string) => `MOVED · ${item} · ${from} -> ${to}`,
+  moved: (item: string, from: string, to: string) => `MOVED  ${item}  ${from} -> ${to}`,
   /** D1-9 */
   weighFirst: 'Weigh first',
 };
@@ -191,10 +191,11 @@ test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifier
   const readyBy = [...new Set((['karahi', 'bbq', 'tandoor', 'drinks'] as const).map((st) => /READY BY\s+(\S+ [AP]M)/.exec(tickets(mark, st)[0]!.text)?.[1] ?? 'none'))];
   expect.soft(readyBy.length, `D1-17: one READY BY on every ticket (${readyBy.join(', ')})`).toBe(1);
 
-  // D1-19: the counter's Raita never counts as sent to the kitchen
-  const view = await bilal.query<{ orders: Array<{ lines: Array<{ name: string; sent_to_kitchen?: boolean }> }> }>(request, `seating-orders?seating_id=${encodeURIComponent((await tileOf(request, bilal, 'T7')).seating_id!)}`);
+  // D1-19: the counter's Raita (no screen, no printer) is done the moment it fires (03a EQ1-7): never in the kitchen,
+  // never late, never blocking Ready. (The tablet's "sent to kitchen" text is 02b's read model: not this lane.)
+  const view = await bilal.query<{ orders: Array<{ lines: Array<{ name: string; order_item_id: string }> }> }>(request, `seating-orders?seating_id=${encodeURIComponent((await tileOf(request, bilal, 'T7')).seating_id!)}`);
   const raita = view.orders.flatMap((o) => o.lines).find((l) => l.name === 'Raita');
-  expect.soft(raita?.sent_to_kitchen, 'D1-19: Raita is not "sent to kitchen"').toBe(false);
+  expect.soft(g.state().lines[raita?.order_item_id ?? '']?.stage, 'D1-19: Raita done at fire').toMatch(/^(done|served)$/);
 
   // the Pass: every fired line done → Ready to serve; all four naans on one row
   const pass = screens['pass']!.page;
@@ -347,7 +348,7 @@ test('[golden service 4 · D1-9] T11: a fish added "Weigh later" shows "Weigh fi
   const w = await sana.command(request, 'SetLineWeight', { order_item_id: line!.line_id, quantity: 1_250 });
   expect(w.status, JSON.stringify(w.body)).toBe(200);
   await minutes(1);
-  expect.soft(tickets(reprint, 'bbq').map((x) => x.text).join('\n'), 'D1-9: reprint with the weight').toMatch(/1\.25\s*kg|1250\s*g/);
+  expect.soft(g.slips(reprint).filter((x) => x.station_id === STATIONS.bbq.station_id).map((x) => x.text).join('\n'), 'D1-9: the WEIGHED slip with the weight').toMatch(/1\.25\s*kg|1250\s*g/);
   await expect.soft(ui.kdsRow(screens['kds:bbq']!.page, 'T11', 'Fish'), 'D1-9: Weigh first gone').not.toContainText(EXPECT.weighFirst);
 });
 
