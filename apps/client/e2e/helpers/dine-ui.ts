@@ -142,6 +142,14 @@ export async function dismiss(page: Page): Promise<void> {
 export const kdsRow = (page: Page, table: string, item: string) => page.locator('article.kl', { hasText: table }).filter({ hasText: item });
 
 /** Start then Done (with the "Done already?" confirm) on every Now row of the table's item */
+/** the KDS row: Start only (the line is COOKING, not done) */
+export async function startCooking(page: Page, table: string, item: string): Promise<void> {
+  const row = kdsRow(page, table, item).first();
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.locator('.btn--start').click();
+  await expect(row.locator('.btn--done')).toBeVisible();
+}
+
 export async function cook(page: Page, table: string, item: string): Promise<void> {
   const row = kdsRow(page, table, item).first();
   await expect(row).toBeVisible({ timeout: 15_000 });

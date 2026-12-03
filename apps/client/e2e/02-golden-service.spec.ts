@@ -15,7 +15,8 @@ test.setTimeout(300_000);
 /** what the paper, the kitchen screens and the Pass must say (and never say) */
 const EXPECT = {
   /** D1-27: a modifier / note line starts with "- " (never "?" or "»") */
-  modLine: (text: string) => `- ${text}`,
+  /** "- " then the text; an option of a multi-unit line reads "- 2 x Extra chutney" (03c SL-8) */
+  modLine: (text: string) => new RegExp(`^- (\\d+ x )?${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'),
   badBullets: /^\s*[?»•]/m,
   /** D1-1: a split line's progress on the Pass */
   ofDone: (done: number, all: number) => `${done} of ${all} done`,
@@ -152,7 +153,6 @@ test.beforeEach(({ request }, info) => {
 // ------------------------------------------------------------------------------------------------ 1. the golden order
 
 test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifiers, multi-qty and notes → every unit cooked → Pass → Served; the tickets print "-" bullets and one ready time', async ({ request }) => {
-  test.fail(true, 'D1-1, D1-17, D1-19, D1-27: tickets print a bad bullet, four READY BY times, Raita counts as sent, a unit stays in the kitchen');
   const t1 = screens['tablet1']!.page;
   const mark = g.mark();
   await ui.openTable(t1, 'T7', floorOf('T7'));
@@ -169,8 +169,8 @@ test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifier
   // the karahi fires at once (the longest cook); the rest later, "food together"
   const karahi = tickets(mark, 'karahi');
   expect.soft(karahi.length, 'one Karahi ticket').toBe(1);
-  expect.soft(karahi[0]!.text).toContain(EXPECT.modLine('Hot'));
-  expect.soft(karahi[0]!.text).toContain(EXPECT.modLine('NOTE: less oil, no ginger'));
+  expect.soft(karahi[0]!.text).toMatch(EXPECT.modLine('Hot'));
+  expect.soft(karahi[0]!.text).toMatch(EXPECT.modLine('NOTE: less oil, no ginger'));
   expect.soft(karahi[0]!.text).toContain('Guest allergic to peanuts');
   expect.soft(karahi[0]!.text, 'D1-27: no "?" / "»" bullet').not.toMatch(EXPECT.badBullets);
   await ui.cook(screens['kds:karahi']!.page, 'T7', 'Chicken Karahi');
@@ -185,8 +185,8 @@ test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifier
     expect.soft(t.length, `one ${st} ticket`).toBe(1);
     expect.soft(t[0]!.text, `D1-27 ${st}`).not.toMatch(EXPECT.badBullets);
   }
-  expect.soft(tickets(mark, 'bbq')[0]!.text).toContain(EXPECT.modLine('Extra chutney'));
-  expect.soft(tickets(mark, 'tandoor')[0]!.text).toContain(EXPECT.modLine('Add butter'));
+  expect.soft(tickets(mark, 'bbq')[0]!.text).toMatch(EXPECT.modLine('Extra chutney'));
+  expect.soft(tickets(mark, 'tandoor')[0]!.text).toMatch(EXPECT.modLine('Add butter'));
   // D1-17: one ready time on every ticket of the round
   const readyBy = [...new Set((['karahi', 'bbq', 'tandoor', 'drinks'] as const).map((st) => /READY BY\s+(\S+ [AP]M)/.exec(tickets(mark, st)[0]!.text)?.[1] ?? 'none'))];
   expect.soft(readyBy.length, `D1-17: one READY BY on every ticket (${readyBy.join(', ')})`).toBe(1);
@@ -227,7 +227,6 @@ test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifier
 // ------------------------------------------------------------------------------------------------ 2. Hold → Paid
 
 test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reaches its station LIVE marked PAID; the paid table shows "Paid · food coming" and cannot be cleaned while food is in the kitchen', async ({ request }) => {
-  test.fail(true, 'D1-2, D1-3: the held round never reaches its station; a paid table with food pending cleans to Free');
   const t2 = screens['tablet2']!.page;
   await ui.openTable(t2, 'T12', floorOf('T12'));
   await ui.startRound(t2);
@@ -272,9 +271,7 @@ test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reache
   await ui.cook(screens['kds:tandoor']!.page, 'T12', 'Roghni Naan');
   await ui.passReady(screens['pass']!.page, 'T12');
   await ui.openTable(t2, 'T12', floorOf('T12'));
-  await ui.markServed(t2, 'Seekh Kabab ×6');
-  await ui.openTable(t2, 'T12', floorOf('T12'));
-  await ui.markServed(t2, 'Roghni Naan');
+  await ui.markServed(t2, 'Seekh Kabab ×6'); // "Mark 2 served": the round's two ready lines
   expect.soft((await tileOf(request, owais, 'T12')).food_pending, 'all served: no food pending').toBe(false);
   await ui.openTable(t2, 'T12', floorOf('T12'));
   await ui.markClean(t2);
@@ -284,7 +281,6 @@ test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reache
 // ------------------------------------------------------------------------------------------------ 3. merge → split back, move
 
 test('[golden service 3 · D1-4] T2 + T1 joined, split back ticking both of T1\'s rounds (all move); a moved party\'s KDS label follows and the station prints MOVED', async ({ request }) => {
-  test.fail(true, 'D1-4: no MOVED slip on a table change');
   const t1 = screens['tablet1']!.page;
   await ui.openTable(t1, 'T2', floorOf('T2'));
   await ui.startRound(t1);
@@ -312,7 +308,7 @@ test('[golden service 3 · D1-4] T2 + T1 joined, split back ticking both of T1\'
   await expect.soft(ui.kdsRow(screens['kds:bbq']!.page, 'T1', 'Malai Boti'), 'D1-4: the KDS label follows the split').toBeVisible();
 
   // move: T2 → T5 with the Chicken Tikka cooking; the BBQ label follows at once and the station prints MOVED
-  await ui.cook(screens['kds:bbq']!.page, 'T2', 'Chicken Tikka').catch(() => undefined);
+  await ui.startCooking(screens['kds:bbq']!.page, 'T2', 'Chicken Tikka');
   const mark = g.mark();
   await ui.openTable(t1, 'T2', floorOf('T2'));
   await ui.moveParty(t1, 'T5');
@@ -325,7 +321,6 @@ test('[golden service 3 · D1-4] T2 + T1 joined, split back ticking both of T1\'
 // ------------------------------------------------------------------------------------------------ 4. a weighed item
 
 test('[golden service 4 · D1-9] T11: a fish added "Weigh later" shows "Weigh first" on the KDS and ticket; Served is refused until weighed; weighing reprints the line', async ({ request }) => {
-  test.fail(true, 'D1-9: no Weigh first; Served accepted before the weight; no reprint on weigh');
   const t2 = screens['tablet2']!.page;
   const mark = g.mark();
   await ui.openTable(t2, 'T11', floorOf('T11'));
@@ -355,7 +350,6 @@ test('[golden service 4 · D1-9] T11: a fish added "Weigh later" shows "Weigh fi
 // ------------------------------------------------------------------------------------------------ 5. running late
 
 test('[golden service 5 · D1-5, D1-11, D1-19] T8: running late only for a FIRED line past its target, naming the table, to the holder; never for a held round or a counter item', async ({ request }) => {
-  test.fail(true, 'D1-11: the running-late alert carries no table_label');
   const t2 = screens['tablet2']!.page;
   const since = g.now();
   await ui.openTable(t2, 'T8', floorOf('T8'));
@@ -370,7 +364,10 @@ test('[golden service 5 · D1-5, D1-11, D1-19] T8: running late only for a FIRED
   await ui.hold(t2);
   await ui.dismiss(t2);
   for (let i = 0; i < 25; i += 1) await minutes(1);
-  const late = g.alerts(since).filter((a) => a.kind === 'slip_warning');
+  // T8's slips only: the tables of the earlier scenarios may run late on their own (T1's split-back food is fired)
+  const key = `dine_in:${(await tileOf(request, owais, 'T8')).seating_id}`;
+  const t8Slips = (from: number) => g.alerts(from).filter((a) => a.kind === 'slip_warning' && a.values['table_key'] === key);
+  const late = t8Slips(since);
   expect.soft(late.length, 'D1-5: the wings (fired, not done) run late').toBeGreaterThan(0);
   for (const a of late) {
     expect.soft(a.staff, 'D1-5: to the holder (Owais)').toContain(owais.staff_id);
@@ -380,14 +377,12 @@ test('[golden service 5 · D1-5, D1-11, D1-19] T8: running late only for a FIRED
   await ui.cook(screens['kds:bbq']!.page, 'T8', 'Chicken Wings');
   const after = g.now();
   for (let i = 0; i < 25; i += 1) await minutes(1);
-  expect.soft(g.alerts(after).filter((a) => a.kind === 'slip_warning'), 'D1-5: nothing late once the fired line is done').toEqual([]);
-  void request;
+  expect.soft(t8Slips(after), 'D1-5: nothing late once the fired line is done').toEqual([]);
 });
 
 // ------------------------------------------------------------------------------------------------ 6. Call waiter across teams
 
 test('[golden service 6 · D1-41, D1-11] T9 (Owais\'s): Call waiter from Bilal\'s tablet reaches the holder; the alert names the table', async ({ request }) => {
-  test.fail(true, 'D1-11: the call_waiter alert carries no table_label');
   const t1 = screens['tablet1']!.page;
   const t2 = screens['tablet2']!.page;
   await ui.openTable(t2, 'T9', floorOf('T9'));
@@ -408,7 +403,6 @@ test('[golden service 6 · D1-41, D1-11] T9 (Owais\'s): Call waiter from Bilal\'
 // ------------------------------------------------------------------------------------------------ 7. another waiter's locked table
 
 test('[golden service 7 · D1-8] T3 (Bilal\'s, seated, locked): Owais cannot clean it; a manager with force-release-table-lock can', async ({ request }) => {
-  test.fail(true, 'D1-8: a locked, seated table of another waiter cleans without force-release-table-lock');
   const t1 = screens['tablet1']!.page;
   await ui.openTable(t1, 'T3', floorOf('T3'));
   await ui.startRound(t1);
