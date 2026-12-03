@@ -1,4 +1,5 @@
 import { t, type MessageKey } from '../../../i18n';
+import { codeWords } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
@@ -334,5 +335,5 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
 /** ⚠️ 05 v1.0.57 P6 (R6-8): a waiting request's kind as the day close names it ("Discount", "Reopen bill", …). */
 export function waitingKindName(kind: string): string {
   const key = `alert.${kind}.name`;
-  return key in en ? t(key as MessageKey) : kind;
+  return key in en ? t(key as MessageKey) : codeWords(kind); // ⚠️ 05 v1.0.61 QA8-8: never the raw kind
 }

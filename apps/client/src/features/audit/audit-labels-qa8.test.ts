@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { entryActionText, entryReasonText, reasonText, targetSep } from './labels';
+import { codeWords, entryActionText, entryReasonText, reasonText, targetSep } from './labels';
+import { waitingKindName } from '../desk/data/manager-live';
 
 // ⚠️ 05 v1.0.61 QA8-8 (R8-8): the activity log's labels come from ONE helper — a drop is "Cash to safe", a return's cash
 // out "Given back", every reason code reads in words (never `wrong_item_billed`, `cold`, `drop`, `unknown`), and a row's
@@ -34,5 +35,13 @@ describe('[05 v1.0.61 QA8-8 R8-8] activity log labels from one helper', () => {
     expect(targetSep({ table: 'T7', text: 'Cash' })).toBe(' · ');
     expect(targetSep({ table: 'T12', text: '×1' })).toBe(' ');
     expect(targetSep({ table: 'T7', text: null })).toBe('');
+  });
+});
+
+describe('[05 v1.0.61 QA8-8 R8-8] a kind no label knows reads in words on the day close too', () => {
+  it('codeWords and waitingKindName: never snake_case', () => {
+    expect(codeWords('slip_warning')).toBe('Slip warning');
+    expect(waitingKindName('some_new_kind')).toBe('Some new kind');
+    expect(waitingKindName('reopen_bill')).not.toMatch(/_/);
   });
 });

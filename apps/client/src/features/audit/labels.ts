@@ -270,13 +270,18 @@ const DIFF_REASON_WORDS: Readonly<Record<string, () => string>> = {
   drop: () => t('alert.petty_cash.reason.drop'),
   advance: () => t('alert.petty_cash.reason.advance'),
 };
+/** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE last resort for a code no label knows — words, never snake_case ("slip_warning" →
+ *  "Slip warning"); the activity log, the day close's request names and the phone checklist all end here */
+export function codeWords(code: string): string {
+  return code.charAt(0).toUpperCase() + code.slice(1).replace(/_/g, ' ');
+}
 function anyCodeLabel(code: string, note: string | null): string | null {
   let words: string | null = DIFF_REASON_WORDS[code]?.() ?? null;
   if (words === null) {
     const k = ANY_REASON_PREFIXES.map((p) => `${p}${code}`).find((x) => Object.hasOwn(en, x));
     if (k !== undefined) words = t(k as MessageKey);
   }
-  if (words === null && /^[a-z]+(_[a-z]+)+$/.test(code)) words = code.charAt(0).toUpperCase() + code.slice(1).replace(/_/g, ' ');
+  if (words === null && /^[a-z]+(_[a-z]+)+$/.test(code)) words = codeWords(code);
   if (words === null) return null;
   return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
 }
