@@ -320,3 +320,109 @@ test('[02b v1.0.41 QA7-9 R7-9] the takeaway screen picks up "Start day" live —
     await closeAll(info, lang, c);
   }
 });
+
+// ---- R7-15 / R7-16 (GUARD): nothing moves under the finger on the pay panel; no message covers it
+
+/** the page boxes of the pay panel's targets and rows (what must never move or be covered) */
+async function payBoxes(page: Page): Promise<Record<string, [number, number, number, number]>> {
+  return page.evaluate(() => {
+    const out: Record<string, [number, number, number, number]> = {};
+    const add = (name: string, sel: string) =>
+      document.querySelectorAll(sel).forEach((e, i) => {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) out[`${name}#${i}`] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+      });
+    add('pay panel', '.dk-pay');
+    add('method', '.dk-pay .dk-method');
+    add('paid', '.dk-pay [data-paid]');
+    add('code', '.dk-pay [data-code]');
+    add('person', '.dk-pay [data-person], .dk-pay .dk-person, .dk-pay .dk-split-row');
+    add('bill act', '.dk-acts button');
+    return out;
+  });
+}
+const shifted = (a: Record<string, number[]>, b: Record<string, number[]>) =>
+  Object.keys(a)
+    .filter((k) => b[k] !== undefined && (Math.abs(a[k]![0]! - b[k]![0]!) > 1 || Math.abs(a[k]![1]! - b[k]![1]!) > 1))
+    .map((k) => `${k} ${a[k]!.slice(0, 2).join(',')} → ${b[k]!.slice(0, 2).join(',')}`);
+/** what is drawn over the centre of each target (a toast or banner covering it) */
+async function covered(page: Page, sel: string): Promise<string[]> {
+  return page.evaluate((s) => {
+    const bad: string[] = [];
+    document.querySelectorAll(s).forEach((e, i) => {
+      const r = e.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + Math.min(r.height / 2, 12));
+      if (top !== null && top !== e && !e.contains(top)) bad.push(`${s}#${i} under ${top.className || top.tagName}`);
+    });
+    return bad;
+  }, sel);
+}
+
+for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]) {
+  test(`[05 v1.0.60 QA7-15 QA7-16 R7-15 R7-16 GUARD] at ${size.width}: on a 2-person split by card, the offline banner and "Only letters and digits" move nothing and cover nothing`, async ({ browser, request }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+    const lang: Lang = 'en';
+    const run = t1Run('bag', info, lang);
+    const c = await screen(browser, size);
+    const sockets: Array<{ close(o: { code: number }): Promise<void> }> = [];
+    await c.page.routeWebSocket(/\/ws$/, (ws) => {
+      ws.connectToServer();
+      sockets.push(ws);
+    });
+    const owner = await apiSession(request, 'S_OWNER');
+    try {
+      const page = c.page;
+      await rushOff(page);
+      await signInOn(page, hub().kiosk, lang, 'Owner');
+      await shiftOpen(page, lang);
+      const { order_id, token } = await payLater(page, lang, run.items.main.name);
+      // T11: split in two (QA: Person 1 / Person 2), then Card
+      const split = await owner.command('SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 });
+      expect(split.status, JSON.stringify(split.body.error)).toBe(200);
+      await openOnDesk(page, token);
+      await page.keyboard.press('*');
+      await expect(page.locator('.dk-method.is-sel[data-method="card"]')).toBeVisible();
+      await page.waitForTimeout(1_500);
+      const bad: string[] = [];
+      const before = await payBoxes(page);
+      // R7-16: a refused key — the message has its own place; it covers no row of the panel
+      await page.keyboard.type('AB-', { delay: 150 });
+      await expect(page.locator('.dk-pay')).toContainText('Only letters and digits');
+      expect(await page.locator('.dk-pay [data-person]').count()).toBe(2);
+      bad.push(...shifted(before, await payBoxes(page)).map((x) => `refused key: ${x}`));
+      bad.push(...(await covered(page, '.dk-pay .dk-method, .dk-pay [data-paid], .dk-pay [data-code], .dk-pay [data-person]')).map((x) => `refused key: ${x}`));
+      // R7-16: a shell toast (the one-at-a-time bus, 02a-T01) stands over the bill column, never over the pay panel
+      await page.evaluate(() => {
+        const t = document.createElement('div');
+        t.className = 'toast toast--warn';
+        t.id = 'qa7-toast';
+        t.textContent = 'Only letters and digits';
+        document.querySelector('.pu')!.appendChild(t);
+      });
+      bad.push(...(await covered(page, '.dk-pay .dk-method, .dk-pay [data-paid], .dk-pay [data-code], .dk-pay [data-person], .dk-pay [data-msgslot]')).map((x) => `shell toast: ${x}`));
+      const pay = (await page.locator('.dk-pay').boundingBox())!;
+      const tb = (await page.locator('#qa7-toast').boundingBox())!;
+      if (tb.x + tb.width > pay.x) bad.push(`shell toast reaches into the pay column (${Math.round(tb.x + tb.width)} > ${Math.round(pay.x)})`);
+      await page.evaluate(() => document.getElementById('qa7-toast')?.remove());
+      await page.keyboard.type('QA12', { delay: 150 });
+      // R7-15: the hub goes offline and comes back with the card panel up
+      const mid = await payBoxes(page);
+      await c.context.setOffline(true);
+      for (const ws of sockets) await ws.close({ code: 1006 });
+      await expect(page.locator('.dk-root .tk-banner--danger').first()).toBeVisible({ timeout: 40_000 });
+      await page.waitForTimeout(500);
+      bad.push(...shifted(mid, await payBoxes(page)).map((x) => `offline: ${x}`));
+      bad.push(...(await covered(page, '.dk-pay .dk-method, .dk-acts button')).map((x) => `offline: ${x}`));
+      await c.context.setOffline(false);
+      await page.waitForTimeout(8_000);
+      bad.push(...shifted(mid, await payBoxes(page)).map((x) => `back online: ${x}`));
+      expect(bad).toEqual([]);
+    } finally {
+      await c.context.setOffline(false);
+      await owner.close();
+      await closeAll(info, lang, c);
+    }
+  });
+}
