@@ -338,14 +338,21 @@ function applySplit(tx: Database.Database, p: SeatingSplitPayload, at: number): 
     refold(tx, p.from_seating_id);
     return;
   }
-  tx.prepare(
-    `INSERT INTO seatings (seating_id, primary_table_id, state, holder_staff_id, party_size, opened_at)
-     SELECT ?, ?, 'SEATED', holder_staff_id, NULL, ? FROM seatings WHERE seating_id = ?`,
-  ).run(p.new_seating_id, p.to_table_id, at, p.from_seating_id);
-  tx.prepare(
-    `INSERT INTO seating_tables (table_id, seating_id, joined_at) VALUES (?, ?, ?)
-     ON CONFLICT (table_id) DO UPDATE SET seating_id = excluded.seating_id, joined_at = excluded.joined_at`,
-  ).run(p.to_table_id, p.new_seating_id, at);
+  // ⚠️ 02a v1.1.13 TQ1-6 (D1-4): new_seating_id may name an open seating split off from S (more rounds moved back):
+  // no new seating, its tables stay, a live order arrives so its bill request clears (as §3.11).
+  const existing = tx.prepare(`SELECT 1 FROM seatings WHERE seating_id = ? AND state <> 'CLOSED'`).get(p.new_seating_id) !== undefined;
+  if (existing) {
+    tx.prepare('UPDATE seatings SET bill_requested_at = NULL WHERE seating_id = ?').run(p.new_seating_id);
+  } else {
+    tx.prepare(
+      `INSERT INTO seatings (seating_id, primary_table_id, state, holder_staff_id, party_size, opened_at)
+       SELECT ?, ?, 'SEATED', holder_staff_id, NULL, ? FROM seatings WHERE seating_id = ?`,
+    ).run(p.new_seating_id, p.to_table_id, at, p.from_seating_id);
+    tx.prepare(
+      `INSERT INTO seating_tables (table_id, seating_id, joined_at) VALUES (?, ?, ?)
+       ON CONFLICT (table_id) DO UPDATE SET seating_id = excluded.seating_id, joined_at = excluded.joined_at`,
+    ).run(p.to_table_id, p.new_seating_id, at);
+  }
   tx.prepare('UPDATE seating_orders SET seating_id = ? WHERE order_id IN (SELECT value FROM json_each(?)) AND seating_id = ?').run(
     p.new_seating_id,
     JSON.stringify(p.order_ids),
