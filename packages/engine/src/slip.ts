@@ -267,10 +267,10 @@ function lineEstimate(ctx: Ctx, line: EngineLine, t: number): number | null {
 // unfired line (planned or held), a done / served / ended line and a line waiting for a weight (EQ1-8) never cross, so
 // a group slips only from its fired lines. The §3.5.7 priority crossing (PR-3) is unchanged: it reads every waiting
 // line from its planned land (`lineCrossing`).
+const inFlight = (line: EngineLine): boolean => line.weight_pending !== true && (line.stage === 'cooking' || (line.stage === 'added' && line.fired_at !== null));
+
 function slipLineCrossing(ctx: Ctx, line: EngineLine, level: number, lo: number, exit: number): number {
-  if (line.weight_pending === true) return INF;
-  if (line.stage === 'cooking' || (line.stage === 'added' && line.fired_at !== null)) return lineCrossing(ctx, line, level, lo, exit);
-  return INF;
+  return inFlight(line) ? lineCrossing(ctx, line, level, lo, exit) : INF;
 }
 
 function lineCrossing(ctx: Ctx, line: EngineLine, level: number, lo: number, exit: number): number {
@@ -403,20 +403,25 @@ export function slipDueOf(state: EngineState): Record<string, number> {
 
 // Per unresolved sync group of the key at t (orders in the engine, none awaiting): its level, crossing and estimate at
 // t. A pure reader of the same slipCrossing / estimate as getAlertIntents (the test oracle of test 92).
-export function slipGroupsAt(state: EngineState, key: string, t: number): Array<{ order_id: string; placed_at: number; level: number; crossing: number; estimate: number }> {
+export function slipGroupsAt(state: EngineState, key: string, t: number): Array<{ order_id: string; placed_at: number; level: number; crossing: number; estimate: number; in_flight_estimate: number }> {
   const th = thresholdOf(state);
   if (th === null) return [];
   const ctx = new Ctx(state);
   const slip = state.slips[key];
-  const out: Array<{ order_id: string; placed_at: number; level: number; crossing: number; estimate: number }> = [];
+  const out: Array<{ order_id: string; placed_at: number; level: number; crossing: number; estimate: number; in_flight_estimate: number }> = [];
   for (const order of ordersByKey(state, new Set([key])).get(key) ?? []) {
     if (order.awaiting > 0 || !orderInEngine(state, order, t)) continue;
     for (const g of slipGroups(state, order)) {
       if (groupResolved(g)) continue;
       const level = levelOf(g, slip, th);
       let est = Number.NEGATIVE_INFINITY;
-      for (const l of g.lines) est = Math.max(est, lineEstimate(ctx, l, t) ?? Number.NEGATIVE_INFINITY);
-      out.push({ order_id: order.order_id, placed_at: order.placed_at, level, crossing: groupCrossing(ctx, g, level), estimate: est });
+      let flying = Number.NEGATIVE_INFINITY; // EQ1-1: the estimate of the lines that can cross (in flight)
+      for (const l of g.lines) {
+        const e = lineEstimate(ctx, l, t) ?? Number.NEGATIVE_INFINITY;
+        est = Math.max(est, e);
+        if (inFlight(l)) flying = Math.max(flying, e);
+      }
+      out.push({ order_id: order.order_id, placed_at: order.placed_at, level, crossing: groupCrossing(ctx, g, level), estimate: est, in_flight_estimate: flying });
     }
   }
   return out;
