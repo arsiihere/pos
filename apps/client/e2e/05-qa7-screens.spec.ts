@@ -426,3 +426,78 @@ for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]
     }
   });
 }
+
+// ---- R7-15 (tablet) / R7-20: the table panel never moves under the finger; the "Ask for bill" confirm is laid out
+
+/** the page boxes of the table panel's buttons and its orders section */
+async function sheetBoxes(page: Page): Promise<Record<string, [number, number, number, number]>> {
+  return page.evaluate(() => {
+    const out: Record<string, [number, number, number, number]> = {};
+    const add = (name: string, sel: string) =>
+      document.querySelectorAll(sel).forEach((e, i) => {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) out[`${name}#${i}`] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+      });
+    add('main', '.tv__main button');
+    add('act', '.tv__acts > button');
+    add('orders', '.tv__b');
+    return out;
+  });
+}
+
+test('[02b v1.0.41 QA7-15 QA7-20 R7-15 R7-20] Tablet 1: the table panel keeps its buttons in place when the network goes and comes back; "Ask for bill" asks across the whole row, in place of the buttons', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info, 200_000);
+  const run = t1Run('bag', info, 'en');
+  const table = qa7Table(info.project.name, 'sheet');
+  const sockets: Array<{ close(o: { code: number }): Promise<void> }> = [];
+  const tab = await tablet(browser, info, sockets);
+  const api = await apiSession(request, 'S_OWNER');
+  let seating: string | null = null;
+  try {
+    const { seating_id } = await seatedWithRound(api, table, run.items.main.item_id);
+    seating = seating_id;
+    await go(tab.page, `#/tables/${encodeURIComponent(table)}?seating_id=${encodeURIComponent(seating_id)}`);
+    const acts = tab.page.locator('.tv__acts');
+    await expect(acts.getByRole('button', { name: 'Ask for bill' })).toBeVisible({ timeout: 15_000 });
+    await expect(tab.page.locator('.tv__sec').filter({ hasText: 'Orders' }).first()).toContainText('1 order', { timeout: 15_000 });
+    await tab.page.waitForTimeout(1_000);
+    const before = await sheetBoxes(tab.page);
+    const bad: string[] = [];
+    // R7-15: the hub goes away — "Hub offline" shows — and comes back; Add items / Call waiter / Ask for bill stay put
+    await tab.context.setOffline(true);
+    for (const ws of sockets) await ws.close({ code: 1006 });
+    await expect(tab.page.getByText(tr('en', 'sheet.offline'))).toBeVisible({ timeout: 40_000 });
+    bad.push(...shifted(before, await sheetBoxes(tab.page)).map((x) => `offline: ${x}`));
+    await tab.context.setOffline(false);
+    await expect(tab.page.getByText(tr('en', 'sheet.offline'))).toHaveCount(0, { timeout: 40_000 });
+    await tab.page.waitForTimeout(1_000);
+    bad.push(...shifted(before, await sheetBoxes(tab.page)).map((x) => `back online: ${x}`));
+
+    // R7-20: the confirm takes the whole row — its line reads across, never one letter per line — and pushes nothing down
+    const row = (await acts.boundingBox())!;
+    await acts.getByRole('button', { name: 'Ask for bill' }).click();
+    const confirm = tab.page.locator('.tv__acts > .confirm');
+    await expect(confirm).toContainText(`Ask for the bill for ${table}?`);
+    const box = (await confirm.boundingBox())!;
+    if (box.width < row.width - 2) bad.push(`confirm ${Math.round(box.width)} px wide in a ${Math.round(row.width)} px row`);
+    // the question's own height: one or two lines, never a column of letters
+    const textHeight = await confirm.evaluate((el) => {
+      const node = [...el.childNodes].find((n) => (n.textContent ?? '').includes('Ask for the bill'))!;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().height;
+    });
+    if (textHeight > 2 * 36) bad.push(`confirm text ${Math.round(textHeight)} px tall (squeezed)`);
+    const orders = before['orders#0'];
+    const now = await sheetBoxes(tab.page);
+    if (orders !== undefined && now['orders#0'] !== undefined && Math.abs(now['orders#0'][1] - orders[1]) > 1) bad.push(`orders moved ${orders[1]} → ${now['orders#0'][1]}`);
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(acts.getByRole('button', { name: 'Ask for bill' })).toBeVisible();
+    expect(bad).toEqual([]);
+  } finally {
+    await tab.context.setOffline(false);
+    if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
+    await api.close();
+    await closeAll(info, 'en', tab);
+  }
+});
