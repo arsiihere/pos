@@ -710,3 +710,41 @@ test('[05 v1.0.60 QA7-27 R7-27c] the manager\'s phone names a joined table\'s re
     await closeAll(info, lang, phone);
   }
 });
+
+for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]) {
+  test(`[05 v1.0.60 QA7-27 R7-27d] at ${size.width}: no menu name on the takeaway grid breaks inside a word`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk', 'the counter kiosk (C1)');
+    const lang: Lang = 'en';
+    const c = await screen(browser, size);
+    try {
+      await rushOff(c.page);
+      await signInOn(c.page, hub().kiosk, lang, 'Owner');
+      await shiftOpen(c.page, lang);
+      await takeawayTab(c.page);
+      await expect(c.page.locator('.mi--tk .mi__name').first()).toBeVisible();
+      // every word of every tile name: on one line (a word split over two lines has two line boxes)
+      const split = await c.page.locator('.mi--tk .mi__name').evaluateAll((els) => {
+        const bad: string[] = [];
+        for (const el of els) {
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+            const text = n.textContent ?? '';
+            // a hyphen is a break point ("bag-kiosk-en"); a break INSIDE letters is not
+            for (const m of text.matchAll(/[^\s\-‐]+/g)) {
+              const r = document.createRange();
+              r.setStart(n, m.index!);
+              r.setEnd(n, m.index! + m[0].length);
+              const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top)));
+              if (lines.size > 1) bad.push(`${el.textContent} — "${m[0]}"`);
+            }
+          }
+        }
+        return bad;
+      });
+      expect(split).toEqual([]);
+    } finally {
+      await closeAll(info, lang, c);
+    }
+  });
+}
