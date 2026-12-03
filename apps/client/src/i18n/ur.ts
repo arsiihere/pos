@@ -2487,6 +2487,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
   'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
+  'billing.desk.bill_row': 'بل',
+  'billing.desk.after_returns_row': 'واپسی کے بعد',
   'billing.desk.after_return': 'واپسی کے بعد', // ⚠️ 05 v1.0.54 QA5-3: draft
   'billing.desk.left_qr': 'کیو آر / والٹ', // ⚠️ 05 v1.0.54 QA5-3: draft
   'billing.desk.returned_row': 'واپس',
@@ -2547,6 +2549,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
+  'billing.desk.ret.paid_by': 'ادائیگی: {method}',
   // 02a-DINE floor (lane U1a): strings-table.md Urdu; new keys (dn.ctx.* with {floor}, dn.f.dense, dn.seat.pick,
   // dn.seat.none) are listed in docs/design/handoff/02a-dine/urdu-todo.md
   'dn.ctx.dine': 'ڈائن اِن',

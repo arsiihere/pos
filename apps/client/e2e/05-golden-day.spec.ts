@@ -965,7 +965,6 @@ let tok7: LedgerBill & { token: number | null };
 const qa8 = { reopen7: '', creditNotes: [] as string[] };
 
 test('[05 v1.0.61 golden day 12 · R8-2 BLOCKER, R8-1 BLOCKER, R8-16, R8-17, R8-5] a CARD · HBL bill: 1 Naan returned twice → each credit note Rs 44 (its rounding line), the cash given back Rs 44, Ali\'s drawer whole rupees; reopen asked on Counter 2 (the waiting state stays on THIS bill), Imran approves on his phone → reopened (never a 500), closed again', async ({ request, browser }) => {
-  qa8Fails('R8-2 card credit 44.10, R8-1 reopen 500, R8-5 waiting leaks, R8-16 card not named, R8-17 amounts unlabelled'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   // Token 7 (QA: Card · HBL): Chicken Tikka, Daal Mash, 2 Naan → Rs 1,301 by card (1,180 + 59 service + 62 tax)
   tok7 = await key(request, 'Token 7 card', [['Chicken Tikka', 1], ['Daal Mash', 1], ['Naan', 2]], 500, { name: 'Card customer' });
   const total = priced(itemsOf(tok7.lines), 500, 'digital').total;
@@ -1342,6 +1341,16 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
       await closeSplit(request, ali, lb, s.split_no);
     }
   }
+  // ⚠️ 05 v1.0.61 R8-6: two "Running late" notices are open (QA: Token 10, LED 909); paid while Ali's shift is open (his count includes them) — notices, never requests a manager answers
+  const late10 = await key(request, 'Token 10 late', [['Seekh Kabab ×6', 1]], 500, { name: 'Walk-in' });
+  const lateIds = [g.slip(late10.order_ids[0]!, `takeaway:${late10.order_ids[0]!}`, `Token ${late10.token}`)];
+  const late909 = await key(request, 'Token 909 late', [['Seekh Kabab ×6', 1]], 500, { name: 'Walk-in' });
+  lateIds.push(g.slip(late909.order_ids[0]!, `takeaway:${late909.order_ids[0]!}`, `Token ${late909.token}`));
+  for (const b of [late10, late909]) {
+    const paidLate = await take(request, ali, b, 'cash');
+    await closeSplit(request, ali, b);
+    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paidLate, at: now(), mode: 'cash' });
+  }
   // one request left open on purpose: Ali asks to reopen T9 (paid) — the day close must list it and refuse to close
   await ali.signIn(request);
   const reopen = await ali.ok<{ pending?: { alert_id: string } }>(request, 'ReopenBill', { bill_id: (await billOf(request, ledger.bills.get('T9')!, ali)).bill_id!, reason_code: 'wrong_item_billed' });
@@ -1355,16 +1364,6 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
   for (const [mode_id, name] of [['card', 'Card · HBL'], ['card_meezan', 'Card · Meezan']] as const) {
     const m = x.report.payments_by_mode.find((p) => p.mode_name === name);
     await imran.ok(request, 'RecordCardSettlement', { mode_id, typed_total_minor: m === undefined ? 0 : m.in_minor - m.out_minor });
-  }
-  // ⚠️ 05 v1.0.61 R8-6: two "Running late" notices are open (QA: Token 10, LED 909) — notices, never requests a manager answers
-  const late10 = await key(request, 'Token 10 late', [['Seekh Kabab ×6', 1]], 500, { name: 'Walk-in' });
-  const lateIds = [g.slip(late10.order_ids[0]!, `takeaway:${late10.order_ids[0]!}`, `Token ${late10.token}`)];
-  const late909 = await key(request, 'Token 909 late', [['Seekh Kabab ×6', 1]], 500, { name: 'Walk-in' });
-  lateIds.push(g.slip(late909.order_ids[0]!, `takeaway:${late909.order_ids[0]!}`, `Token ${late909.token}`));
-  for (const b of [late10, late909]) {
-    const paidLate = await take(request, ali, b, 'cash');
-    await closeSplit(request, ali, b);
-    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paidLate, at: now(), mode: 'cash' });
   }
   // R7-1: the hub refuses the close while any request is open; the phone's checklist lists it and offers no Close
   const early = await imran.command(request, 'CloseBusinessDay', {});

@@ -170,6 +170,12 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           <b dir="auto">{r.payment_of.name === null ? r.payment_of.method : fill(t('billing.desk.rm.payment_of'), { method: r.payment_of.method, name: r.payment_of.name, time: clock(r.payment_of.at) })}</b>
         </div>
       )}
+      {/* ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return names the money it reverses */}
+      {r.paid_by != null && (
+        <div className="dk-kv" data-paid-by="">
+          <b dir="auto">{fill(t('billing.desk.ret.paid_by'), { method: r.paid_by })}</b>
+        </div>
+      )}
       {/* ⚠️ 05 v1.0.56 L3 (R5-45): the cashier's own note, as typed */}
       {r.note !== null && (
         <div className="dk-kv dk-u4-small" data-note="">

@@ -204,3 +204,16 @@ describe('[05 v1.0.61 QA8-19 R8-19] a tap on the done screen stops the jump to t
     }
   });
 });
+
+// ⚠️ 05 v1.0.61 QA8-16 (R8-16): the return sheet names the money it reverses as paid ("Card · HBL"), never just "Card"
+describe('[05 v1.0.61 QA8-16 R8-16] the return sheet names the method as paid', () => {
+  it('paidByText: the desk\'s modeName for each payment in, once each, in order; nothing paid → null', async () => {
+    const { paidByText } = await import('./flows/Paid');
+    const pay = (mode_id: string, direction: 'in' | 'out' = 'in') => ({ mode_id, mode_name: mode_id, direction });
+    const bill = (payments: unknown[]) => ({ splits: [{ payments }] }) as unknown as Parameters<typeof paidByText>[0];
+    const modeName = (id: string) => (id === 'card_hbl' ? 'Card · HBL' : id === 'cash' ? 'Cash' : id);
+    expect(paidByText(bill([pay('card_hbl'), pay('cash', 'out')]), modeName)).toBe('Card · HBL');
+    expect(paidByText(bill([pay('cash'), pay('card_hbl'), pay('cash')]), modeName)).toBe('Cash + Card · HBL');
+    expect(paidByText(bill([]), modeName)).toBeNull();
+  });
+});

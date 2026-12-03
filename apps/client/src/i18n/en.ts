@@ -4933,6 +4933,8 @@ export const en = {
   'billing.desk.disc_err_title': 'Discount not asked', // ⚠️ 05 v1.0.59 QA7-17: never payment wording
   'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)
   'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row
+  'billing.desk.bill_row': 'Bill', // ⚠️ 05 v1.0.61 QA8-17: the invoice total on a returned bill
+  'billing.desk.after_returns_row': 'After returns', // ⚠️ 05 v1.0.61 QA8-17
   'billing.desk.after_return': 'After the return', // ⚠️ 05 v1.0.54 QA5-3
   'billing.desk.left_qr': 'QR / wallet', // ⚠️ 05 v1.0.54 QA5-3
   'billing.desk.returned_row': 'Returned', // ⚠️ 05 v1.0.52 QA4-5 (R4-5): the footer's returned units, subtracted once
@@ -4970,6 +4972,7 @@ export const en = {
   'billing.desk.rm.sub': '{method} · {amount} · taken by {name}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12 (R6-12): the remove dialog names the real method and payer
   'billing.desk.rm.sub_anon': '{method} · {amount}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12: no payer known
   'billing.desk.rm.payment_of': '{method} · taken by {name} at {time}', // QA6-12: the phone card's payment line
+  'billing.desk.ret.paid_by': 'Paid by {method}', // ⚠️ 05 v1.0.61 QA8-16: a return's phone card
   // 02a-DINE floor (lane U1a; handoff 02a-dine strings-table.md, key = 'dn.' + the table's key). New keys (no frame
   // text): dn.ctx.* take {floor}, dn.f.dense, dn.seat.pick, dn.seat.none.
   'dn.ctx.dine': 'Dine in',

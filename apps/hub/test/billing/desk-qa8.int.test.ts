@@ -114,6 +114,19 @@ describe('[05 v1.0.61 QA8-2 R8-2] a card bill\'s credit is whole rupees from the
   });
 });
 
+describe('[05 v1.0.61 QA8-16 R8-16] a return names the money it reverses', () => {
+  it('the return request\'s note read carries `paid_by`: the card mode as the owner named it (the phone card says "Paid by Card · HBL")', async () => {
+    await start();
+    const b = await cardBill();
+    const asked = ok(await post(hub, cashier, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: b.invoice_id, lines: [{ order_item_id: b.naan, units: 1 }], reason_code: 'cold' }));
+    const alert_id = (asked.result!['pending'] as { alert_id: string }).alert_id;
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/request-note?alert_id=${alert_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(res.statusCode).toBe(200);
+    const note = (res.json() as { data: { paid_by?: Array<{ mode_id: string; mode_kind: string | null }> } }).data;
+    expect(note.paid_by).toEqual([expect.objectContaining({ mode_id: 'card', mode_kind: 'card' })]);
+  });
+});
+
 describe('[05 v1.0.61 QA8-1 R8-1] a cash refund out of a card-paid bill never breaks the reopen', () => {
   it('2 returns given back in cash off a card bill, then a reopen approved → applied (never a 500), and the bill closes again', async () => {
     await start();
