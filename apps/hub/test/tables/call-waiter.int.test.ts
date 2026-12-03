@@ -373,19 +373,21 @@ describe('CallWaiter (02a §6.14, §3.13)', () => {
 
   it('[02a #35] CleanTable closes the open call_waiter `obsolete`; statements 1 + 2 byDedupeKey + closeMany bound', async () => {
     const bob = signIn('S_BOB');
+    const ali = signIn('S_ALI');
     append(opened('T1', 'S1'));
     const raised = await call(bob, 'CallWaiter', { table_id: 'T1', seating_id: 'S1' });
     const alertId = raised.result?.alert_id as string;
     expect(alertRow(alertId).state).toBe('open');
 
-    const clean = await call(bob, 'TestCleanTableCounted', { table_id: 'T1', seating_id: 'S1' });
+    // ⚠️ 02a v1.1.13 TQ1-2: the holder (Ali) cleans the seated table; Bob would get TABLE_NOT_YOURS
+    const clean = await call(ali, 'TestCleanTableCounted', { table_id: 'T1', seating_id: 'S1' });
     expect(clean.status).toBe(200);
     expect(clean.events.map((e) => e.event_type)).toEqual(['TableCleaned', 'AlertClosed']);
-    expect(clean.events[1]).toMatchObject({ stream_type: 'table', stream_id: 'T1', payload: { alert_id: alertId, reason: 'obsolete', by_staff_id: 'S_BOB' } });
+    expect(clean.events[1]).toMatchObject({ stream_type: 'table', stream_id: 'T1', payload: { alert_id: alertId, reason: 'obsolete', by_staff_id: 'S_ALI' } });
     expect(alertRow(alertId)).toMatchObject({ state: 'closed', close_reason: 'obsolete' });
-    // 1 seating read + 2 byDedupeKey + closeMany's bound for non-requests: its one alert read, no raiseMany
-    // (alerts/raise.ts closeMany; 01d close.int.test "closeMany of non-requests issues the alert read only")
-    expect(lastStatements).toBe(4);
+    // 1 seating read + 1 unserved read (02a v1.1.13 TQ1-1) + 2 byDedupeKey + closeMany's bound for non-requests: its
+    // one alert read, no raiseMany (alerts/raise.ts closeMany; 01d close.int.test "closeMany of non-requests issues the alert read only")
+    expect(lastStatements).toBe(5);
   });
 
   it('[02a #50] CallWaiter by the holder → his own devices get nothing (D-3); the rest of W do', async () => {

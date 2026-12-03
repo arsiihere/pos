@@ -35,6 +35,10 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.9 (05 row T-4, plan fix R-12): optional here so older fixtures stand; absent = no mark */
   reopened?: boolean;
   check_printed_at?: number | null;
+  /** ⚠️ 02a v1.1.13 TQ1-3 (D1-2): units of the seating's unserved kitchen lines (read model for the new floor) */
+  unserved_count?: number;
+  /** ⚠️ 02a v1.1.13 TQ1-3: paid with food not yet served / handed over ("Paid · food coming") */
+  food_pending?: boolean;
 }
 
 export interface MapZone {
