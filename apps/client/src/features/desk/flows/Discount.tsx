@@ -43,17 +43,21 @@ export interface DiscountAsk {
   kind: 'amount' | 'percent';
   value: number;
   reason_code: string;
+  /** ⚠️ 05 v1.0.59 QA7-17 (R7-17): required with reason `other` (the hub refuses it without) */
+  note?: string;
 }
 
 export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, preview }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void; /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new total */ preview?: (d: { kind: 'amount' | 'percent'; value: number }) => Promise<number | null> }) {
   const [kind, setKind] = useState<'amount' | 'percent'>('amount');
   const [text, setText] = useState('');
   const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const needNote = reason === 'other' && note.trim() === '';
   const t = totalsFor(bill, 'cash');
   const total = bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor;
   const value = kind === 'percent' ? (text === '' ? null : Math.round(Number(text.replace(/[^\d.]/g, '')) * 100)) : minorOfText(text);
   const off = value === null ? 0 : kind === 'percent' ? Math.round((t.subtotal_minor * value) / 10_000 / 100) * 100 : value;
-  const ready = value !== null && value > 0 && reason !== null && !busy && off < t.subtotal_minor;
+  const ready = value !== null && value > 0 && reason !== null && !needNote && !busy && off < t.subtotal_minor;
   // ⚠️ 05 v1.0.57 P9 (R6-11): the new total is the hub's (the asked discount REPLACES the bill's; its own rates) — never a
   // desk sum ("New total Rs 4,933" for a real Rs 11,693); while it is read, nothing (never a guess)
   const [hubTotal, setHubTotal] = useState<{ key: string; minor: number | null } | null>(null);
@@ -67,7 +71,7 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
     };
   }, [key]); // the kind and value are in `key`
   const shownTotal = preview === undefined ? previewTotal(t, off) : hubTotal !== null && hubTotal.key === key ? hubTotal.minor : null;
-  const ask = () => ready && onAsk({ kind, value: value!, reason_code: reason! });
+  const ask = () => ready && onAsk({ kind, value: value!, reason_code: reason!, ...(note.trim() !== '' ? { note: note.trim() } : {}) });
   return (
     <Sheet
       title={dt('disc.title')}
@@ -81,7 +85,7 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
       onClose={onCancel}
       foot={
         <>
-          <span className="muted dk-u2-needs">{dt('disc.needs')}</span>
+          <span className="muted dk-u2-needs" {...(needNote ? { 'data-disc-need-note': '' } : {})}>{needNote ? i18n('billing.desk.disc_add_note') : dt('disc.needs')}</span>
           <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={ask} data-disc-ask>
             <Ico n="shield" />
             {dt('disc.ask')}
@@ -127,6 +131,15 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
         <label>{dt('disc.reason')}</label>
         <Reasons items={reasons.map((r) => [r.code, reasonLabel(r.code, reasons)] as [string, ReactNode])} sel={reason} onSel={setReason} />
       </div>
+      {/* ⚠️ 05 v1.0.59 QA7-17 (R7-17): "Other" asks for a note before the Ask (never a refusal in payment words) */}
+      {reason === 'other' && (
+        <div className="dk-fld">
+          <label>{dt('common.note')}</label>
+          <div className="dk-in">
+            <input dir="auto" aria-label={dt('common.note')} data-disc-note maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          </div>
+        </div>
+      )}
       <div className="dk-kv dk-kv--b">
         {dt('disc.new_total')}
         {shownTotal === null ? <span className="muted">…</span> : <Money m={key === '' ? (bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor) : shownTotal} />}

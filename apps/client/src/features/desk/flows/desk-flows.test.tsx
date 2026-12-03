@@ -471,7 +471,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     clock += 5_000;
     await frame();
     expect($('.tk-sheet')).toBeNull();
-    expect(txt('.dk-bh__m')).toContain('Returns');
+    expect(txt('.dk-bh__m')).toContain('Paid · Rs'); // ⚠️ 05 v1.0.59 QA7-10 (R7-10): the chip says the paid total
     expect($$('.dk-ln--off').map((l) => l.querySelector('.n')!.textContent)).toEqual(['Paye1 returned']);
     expect(txt('.dk-pay .dk-why')).toBe('Approved by Imran on their phone · 2:04 PM');
     expect($$('.dk-pay .dk-kv').map((k) => k.textContent)).toEqual(['Bill nowRs 4,942', 'Customer paidRs 6,624']);
@@ -698,7 +698,8 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     expect(txt('.tk-sheet .dk-wait')).toBe('A manager approves on their own phone. You can take other bills meanwhile.');
     await tap('Drop Rs 50,000', '.tk-sheet__f');
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
-    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    // ⚠️ 05 v1.0.59 QA7-5 (R7-5): a drop goes to every manager — "Sent to a manager", never one name
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to a manager · 0 min');
   });
 
   it('Urdu: petty cash from the Urdu table', async () => {

@@ -10,7 +10,7 @@ import { BillCol, IdleCol, tapOnly } from './BillCol';
 import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { bestMatch, cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
+import { bestMatch, billPaidMinor, cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, PaymentModeRow } from './data/types';
 import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
@@ -21,7 +21,7 @@ import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { Dlg, Reasons } from './flows/parts';
-import { InStrip } from '../alerts/DeskStrip';
+import { InStrip, setDeskToPay } from '../alerts/DeskStrip';
 import { CHARGE_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
@@ -163,6 +163,16 @@ const refundErrText = (e: HubError): ReactNode => {
 /** ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment — "Payment not removed · why", never "Not paid — nothing was taken" */
 const rmErrText = (e: HubError): ReactNode => {
   const head = t('billing.desk.rm_err_title');
+  if (e.kind === 'api') {
+    const key = billingErrorKey(e.code, e.details, {});
+    if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details) })}`;
+  }
+  return `${head} · ${dt('pay.err.retry')}`;
+};
+
+/** ⚠️ 05 v1.0.59 QA7-17 (R7-17): a refused discount reads "Discount not asked · why" — never "Not paid" */
+const discErrText = (e: HubError): ReactNode => {
+  const head = t('billing.desk.disc_err_title');
   if (e.kind === 'api') {
     const key = billingErrorKey(e.code, e.details, {});
     if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details) })}`;
@@ -321,10 +331,13 @@ export function DeskScreen(p: DeskScreenProps) {
   const isMine = (c: { device_id?: string; device_name: string | null }): boolean => (ownIdRef.current !== null && c.device_id !== undefined ? c.device_id === ownIdRef.current : c.device_name === deviceRef.current);
   // ---- reads
   const sortMemo = useRef(new Map<string, { asked_at: number | null; opened_at: number; seq?: number }>());
+  useEffect(() => () => setDeskToPay(null), []); // QA7-14: no desk, no to-pay list (every Ready card shows)
   const loadRows = useCallback(async () => {
     const r = await data.openBills();
     if (r.ok) {
       // ⚠️ 05 v1.0.58 QA6-20: a row keeps its place (stableOrder)
+      // ⚠️ 05 v1.0.59 QA7-14 (R7-14): the strip shows a Ready card only while its bill is still to pay
+      setDeskToPay(r.data.bills.flatMap((b) => [b.order_id, b.seating_id].filter((x): x is string => x !== null)));
       setRows(stableOrder(r.data.bills, sortMemo.current, rowKey, [selKeyRef.current ?? '', billIdRef.current ?? ''], payingRef.current).map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
       setRead('ok');
       setReadAt(r.data.read_at);
@@ -730,7 +743,7 @@ export function DeskScreen(p: DeskScreenProps) {
     ownChangeAt.current = p.now();
     const r = await data.applyDiscount({ bill_ref: ref, ...a });
     setFlowBusy(false);
-    if (!r.ok) return setFlowErr(errText(r.error));
+    if (!r.ok) return setFlowErr(discErrText(r.error)); // ⚠️ 05 v1.0.59 QA7-17 (R7-17): discount wording
     setFlow(null);
     if (!('pending' in r.data)) return void reread();
     const key = selKey ?? '';
@@ -1352,7 +1365,8 @@ export function DeskScreen(p: DeskScreenProps) {
       // ⚠️ 05 v1.0.47 QA-29 (F29): the wallet's app by name ("Easypaisa"), never "QR / wallet"
       // ⚠️ 05 v1.0.52 QA4-6 (R4-6): a card's full method name too ("Card · HBL · code QA1234")
       wallet: method === 'qr' ? (methodMode.wallet !== null && methodMode.wallet !== undefined ? walletName(methodMode) : methodMode.name) : method === 'card' ? methodName(methodMode) : null,
-      paid: due,
+      // ⚠️ 05 v1.0.59 QA7-10 (R7-21): the BILL's total (every part, after returns), never this part's due
+      paid: after.ok ? billPaidMinor(after.data) : due,
       gave: method === 'cash' ? gave : null,
       change: changeDue,
       invoiceRef: 'empty' in c ? '' : c.invoice_ref,
@@ -2097,15 +2111,12 @@ export function DeskScreen(p: DeskScreenProps) {
             <Chip tone="ok" icon="check">
               <DtText k="done.paid" v={{ n: <Rs m={done.paid} /> }} />
             </Chip>
-          ) : paidRow !== null && fBill !== null && fBill.returns.length > 0 ? (
-            <Chip tone="warn" icon="undo">
-              {dt('trail.f.returns')}
-            </Chip>
           ) : reopenedOpen ? (
             <Chip tone="warn" icon="undo">
               {dt('paid.reopened')}
             </Chip>
           ) : paidRow !== null ? (
+            // ⚠️ 05 v1.0.59 QA7-10 (R7-10): a returned bill's chip says its paid total too (the credit note is a pay line)
             <Chip tone="ok" icon="check">
               <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(paidRow)} /> }} />
             </Chip>
