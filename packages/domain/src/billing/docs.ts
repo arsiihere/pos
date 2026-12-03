@@ -302,6 +302,13 @@ function includedRows(t: Totals): DocTaxRow[] {
  * those lines. Inclusive prices (G-24): only the charge's taxes are added here (the charge is never tax-inclusive,
  * §3.5 (4)); the rest is inside the menu prices and prints under the total as the `incl.` memo ({@link memoBlocks}).
  */
+/** ⚠️ 05 v1.0.61 QA8-21: what a paper's lines add up to before rounding — items − discount + service charge + the taxes
+ *  it adds (exclusive: every tax row; inclusive: the charge's own taxes; the rest is inside the items) */
+function linesSum(t: Totals): number {
+  const added = t.inclusive === null ? t.taxes : taxRows(t.inclusive.service_charge_taxes);
+  return t.subtotal_minor - t.discount_minor + t.service_charge_minor + added.reduce((a, x) => a + x.tax_minor, 0);
+}
+
 function totalBlocks(t: Totals, money: Money, o: { rounding: boolean } = { rounding: true }): DocBlock[] {
   const { cols, m } = money;
   const added = t.inclusive === null ? t.taxes : taxRows(t.inclusive.service_charge_taxes);
@@ -510,8 +517,10 @@ export function buildCheckBillDoc(input: CheckBillDocInput, ctx: DocContext): Do
     { rule: true },
     ...lineBlocks(input.lines, money),
     { rule: true },
-    // SL-6 golden: no rounding line on the check bill (each method's total is already rounded)
-    ...totalBlocks(totals, money, { rounding: false }),
+    // ⚠️ 03c v1.0.20 PQ8-2 (05 v1.0.61 QA8-21, R8-21; supersedes SL-6's "no rounding line"): printed as a receipt's —
+    // the service charge and discount in whole units and the rounding line that makes the lines add up to the first
+    // method's total (T7: "Service charge 276.50" and no rounding line added up to 6,735.54 against CASH 6,736)
+    ...totalBlocks(first === undefined ? totals : { ...totals, rounding_minor: first.total_minor - linesSum(totals) }, money),
     ...(first === undefined ? [] : kv(slipMethodName(first.name).toUpperCase(), money.total(first.total_minor), cols, { bold: true, w: 2, h: 2 })),
     // ⚠️ 05 v1.0.54 QA5-51 (R5-51): each method by its real name, as written ("Card · HBL"), with its tax — never lowercased
     ...others.flatMap((x) => kv(`By ${slipMethodName(x.name)}${x.rate_bp === null ? '' : ` (tax ${formatRateBp(x.rate_bp)})`}`, money.total(x.total_minor), cols, { bold: true })),
