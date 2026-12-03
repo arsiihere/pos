@@ -17,6 +17,7 @@ import {
   stateCounts,
   tileName,
   withFloor,
+  zoneAssignee,
   type MapAlertRow,
   type MapFilter,
   type NeedsItem,
@@ -50,9 +51,41 @@ export interface DineFloorProps {
 
 const SECOND = 1_000;
 
+// Owner ruling 1 (U1a report): Mine by default on an order taker's one-screen Dine in tablet; Everyone on the kiosk and
+// for a manager (branch-wide force release, as Open orders reads it). The device then keeps its last choice (local,
+// per device: browser storage, never required).
+const FILTER_KEY = 'pos.staff.dine_filter';
+
+function storedFilter(deviceId: string): MapFilter | null {
+  try {
+    const v = window.localStorage.getItem(`${FILTER_KEY}.${deviceId}`);
+    return v === 'mine' || v === 'all' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeFilter(deviceId: string, f: MapFilter): void {
+  try {
+    window.localStorage.setItem(`${FILTER_KEY}.${deviceId}`, f);
+  } catch {
+    /* private window: the default stays */
+  }
+}
+
 export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorProps) {
   const shell = useShell();
-  const [filter, setFilter] = useState<MapFilter>('all');
+  const [filter, setFilterNow] = useState<MapFilter>(() => {
+    const kioskDevice = shell.device.type === 'cashier_kiosk';
+    const manager = shell.permissions.allowed('force-release-table-lock') && shell.permissions.scope('force-release-table-lock') === 'branch';
+    const taker = shell.permissions.allowed('take-order');
+    const oneScreenDine = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
+    return storedFilter(shell.device.id) ?? (!kioskDevice && !manager && taker && oneScreenDine ? 'mine' : 'all');
+  });
+  const setFilter = (f: MapFilter) => {
+    setFilterNow(f);
+    storeFilter(shell.device.id, f);
+  };
   const [state, setState] = useState<StateFilter>(null);
   const [dense, setDense] = useState(false);
   const [seating, setSeating] = useState(false);
@@ -168,11 +201,21 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     ) : (
       sections.map((section) => {
         const free = section.tiles.filter((x) => x.state === 'FREE').length;
+        // Q-25 (owner ruling 6): the heading names the assignee only when every tile of the section has the same one
+        const assignee = section.kind === 'floor' ? zoneAssignee(section.tiles) : null;
         return (
           <section key={section.key} className="dn-zone" aria-label={section.kind === 'archived' ? t('tables.archived_group') : (section.floor ?? '')}>
             <div className="dn-zone__h">
               <b>{section.kind === 'archived' ? t('tables.archived_group') : (section.floor ?? '')}</b>
               {section.zone !== null && <small>{section.zone}</small>}
+              {assignee !== null && (
+                <span className={`dn-zone__as${assignee.staff_id === staffId ? ' is-me' : ''}`}>
+                  <span className="dn-av" aria-hidden="true">
+                    {(assignee.name ?? '?').trim().charAt(0).toUpperCase()}
+                  </span>
+                  <bdi>{assignee.staff_id === staffId ? t('tables.zone.mine') : fill(t('tables.zone.other'), { name: assignee.name ?? '' })}</bdi>
+                </span>
+              )}
               <span className="end">{fill(t('dn.z.count'), { n: String(section.tiles.length), f: String(free) })}</span>
             </div>
             <div className={`dn-tiles${dense ? ' dn-tiles--dense' : ''}`} dir="ltr">
@@ -185,6 +228,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   late={late.get(tile.table_id)}
                   waiting={shell.enqueue.pendingFor(tile.table_id) > 0}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id)}
+                  zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}
                 />
               ))}

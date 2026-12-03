@@ -4972,6 +4972,8 @@ export const en = {
   'dn.t.ordering': '{name} ordering',
   'dn.t.seats': '{n} seats',
   'dn.t.you': 'You',
+  'dn.t.for': 'for {name}',
+  'dn.t.for_you': 'for you',
   'dn.z.count': '{n} tables · {f} free',
   'dn.ny.title': 'Needs you',
   'dn.ny.floor': 'Floor now',

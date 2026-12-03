@@ -2,7 +2,7 @@ import type { TableState } from '@pos/domain';
 import type { ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
-import type { MapTile } from '../contracts';
+import type { MapPerson, MapTile } from '../contracts';
 import { minutesOpen, minutesSince, tileName } from './filters';
 
 // ⚠️ 02a-DINE DN-2, DN-3 (lane U1a; frames Floor*, FloorRush*, FloorKiosk; handoff pulse-dine.css `dn-t`): the floor
@@ -155,6 +155,8 @@ export interface FloorTileProps {
   waiting?: boolean;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
+  /** Q-25: the zone heading's assignee (null = the heading names none); undefined = not in a zone section */
+  zoneAssignee?: MapPerson | null | undefined;
   onTap(tile: MapTile): void;
 }
 
@@ -189,6 +191,24 @@ export function tileWho(tile: MapTile, staffId: string | null): { text: string; 
   return { text: tile.holder.name ?? '', me: false, lock: false };
 }
 
+/** Q-25 (owner ruling 6 on the U1a report): a FREE table's assignee, muted ("for Bilal" / "for you"); null = none. */
+export function tileFor(tile: MapTile, staffId: string | null): string | null {
+  if (tile.state !== 'FREE' || tile.assignee === null) return null;
+  return tile.assignee.staff_id === staffId ? t('dn.t.for_you') : fill(t('dn.t.for'), { name: tile.assignee.name ?? '' });
+}
+
+/** Q-25: the hollow assignee avatar on a taken table — its assignee is not the holder, or differs from the zone
+ *  heading's (no name there counts as differing). */
+export function tileHollow(tile: MapTile, zoneAssignee: MapPerson | null | undefined): MapPerson | null {
+  const a = tile.assignee;
+  if (tile.state === 'FREE' || a === null) return null;
+  if (tile.holder !== null && a.staff_id !== tile.holder.staff_id) return a;
+  if (tile.holder === null && zoneAssignee !== undefined && zoneAssignee?.staff_id !== a.staff_id) return a;
+  return null;
+}
+
+const initialOf = (p: MapPerson) => (p.name ?? '?').trim().charAt(0).toUpperCase() || '?';
+
 /** Splits "6 min" around its number, so the number renders LTR and isolated in either language. */
 function NumText({ text }: { text: string }) {
   const parts = text.split(/(\d+)/);
@@ -207,7 +227,7 @@ function NumText({ text }: { text: string }) {
   );
 }
 
-export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSentAt = null, onTap }: FloorTileProps) {
+export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
   const tone = DN_TONE[tile.state];
   const isLate = late !== undefined;
   const name = tileName(tile);
@@ -218,6 +238,9 @@ export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSen
   const reopened = tile.reopened === true;
   const printed = tile.check_printed_at !== undefined && tile.check_printed_at !== null;
   const guests = tile.state === 'FREE' ? null : tile.party_size;
+  const forWho = tileFor(tile, staffId);
+  const hollow = tileHollow(tile, zoneAssignee);
+  const hollowText = hollow === null ? null : hollow.staff_id === staffId ? t('dn.t.for_you') : fill(t('dn.t.for'), { name: hollow.name ?? '' });
   const classes = ['dn-t', `dn-t--${tone}`, isLate ? 'dn-t--late' : null, wide ? 'dn-t--wide' : null].filter((c) => c !== null).join(' ');
   const callMin = callSentAt === null ? null : Math.max(0, Math.floor((nowMs - callSentAt) / 60_000));
   const marks: Array<{ key: string; icon: DnIconName; text: string; tone: string }> = [];
@@ -228,7 +251,7 @@ export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSen
   if (tile.archived) marks.push({ key: 'arch', icon: 'archive', text: t('tables.flag.archived'), tone: '' });
 
   // the accessible name starts with the code and a comma (the e2e and the deep links find a tile by it)
-  const label = [name, word, number === null ? null : [number.label, number.value].filter((x) => x !== null).join(' '), guests === null ? null : String(guests), who?.text ?? null, ...marks.map((x) => x.text)]
+  const label = [name, word, number === null ? null : [number.label, number.value].filter((x) => x !== null).join(' '), guests === null ? null : String(guests), who?.text ?? null, hollowText, forWho, ...marks.map((x) => x.text)]
     .filter((x): x is string => x !== null && x !== '')
     .join(', ');
 
@@ -269,6 +292,16 @@ export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSen
         <span className={`dn-t__who${who.me ? ' is-me' : ''}`}>
           <DnIco name={who.lock ? 'lock' : 'person'} />
           <bdi>{who.text}</bdi>
+          {hollow !== null && (
+            <span className="dn-av dn-av--as" title={hollow.name ?? ''} aria-hidden="true">
+              {initialOf(hollow)}
+            </span>
+          )}
+        </span>
+      )}
+      {forWho !== null && (
+        <span className="dn-t__for">
+          <bdi>{forWho}</bdi>
         </span>
       )}
     </button>

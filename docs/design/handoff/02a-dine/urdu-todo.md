@@ -16,3 +16,4 @@
 | `dn.f.dense` (U1a, no frame text) | Dense tiles | چھوٹی ٹائلیں | The density button's name (icon only on screen). |
 | `dn.seat.pick` (U1a, no frame text) | Pick a free table | خالی میز چنیں | Seat a table picker's sub line. |
 | `dn.seat.none` (U1a, no frame text) | No free table right now | ابھی کوئی میز خالی نہیں | — |
+| `dn.t.for` / `dn.t.for_you` (U1a, Q-25, no frame text) | for {name} / for you | {name} کے لیے / آپ کے لیے | A free table's assignee, muted. |

@@ -2550,6 +2550,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.ordering': '{name} آرڈر لے رہے ہیں',
   'dn.t.seats': '{n} نشستیں',
   'dn.t.you': 'آپ',
+  'dn.t.for': '{name} کے لیے',
+  'dn.t.for_you': 'آپ کے لیے',
   'dn.z.count': '{n} میزیں · {f} خالی',
   'dn.ny.title': 'آپ کی ضرورت',
   'dn.ny.floor': 'فلور ابھی',

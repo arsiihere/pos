@@ -38,6 +38,10 @@
 .dn-zone__h b { font: 800 19px/1.2 var(--font-display); }
 [dir="rtl"] .dn-zone__h b { font-family: var(--font-urdu); line-height: 1.7; font-size: 18px; }
 .dn-zone__h small { font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.dn-zone__as { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.dn-zone__as.is-me { color: var(--accent-ink); }
+.dn-zone__as .dn-av { width: 24px; height: 24px; }
+.dn-av { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ink-muted); color: #fff; font: 800 14px/1 var(--font-sans); }
 .dn-zone__h .end { margin-inline-start: auto; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
 
 /* ---------- table tile ---------- */
@@ -59,6 +63,9 @@
 [dir="rtl"] .dn-t__n small { font-family: var(--font-urdu); }
 .dn-t__who { margin-top: auto; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--ink-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dn-t__who.is-me { color: var(--accent-ink); }
+/* Q-25 (owner ruling 6): an assignee who is not the holder = the hollow avatar; a free table's assignee, muted */
+.dn-t__who .dn-av--as { margin-inline-start: auto; background: transparent; color: var(--ink-muted); border: 1.5px dashed var(--ink-muted); }
+.dn-t__for { margin-top: auto; font-size: 14px; font-weight: 700; color: var(--ink-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dn-t__who .ico { width: 16px; height: 16px; }
 .dn-t--free { background: var(--surface-raised); border: 1.5px solid var(--line-strong); }
 .dn-t--free .dn-t__st { color: var(--ink-muted); }
@@ -119,8 +126,11 @@
 .dn-lgd .s-eating { --c: var(--st-eating); }
 .dn-lgd .s-bill { --c: var(--st-bill); }
 .dn-lgd .s-clean { --c: var(--st-clean); }
-.dn-floor--p .dn-lgd { border-top: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; background: var(--surface-soft); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.dn-floor--p .dn-lgd button { flex: none; }
+/* owner ruling 2 (U1a report): portrait legend = one line, never wraps, 56 px tall in all, scrolls sideways inside
+   the row; its height is fixed, so the tiles under it never move */
+.dn-floor--p .dn-lgd { box-sizing: border-box; height: 56px; max-height: 56px; border-top: 0; border-bottom: 1px solid var(--line); padding: 0 12px; align-items: stretch; background: var(--surface-soft); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.dn-floor--p .dn-lgd button { flex: none; height: auto; min-height: 0; border-radius: 0; border-width: 0 0 3px; border-color: transparent; background: transparent; }
+.dn-floor--p .dn-lgd button.is-sel { border-color: var(--accent); background: var(--accent-tint); }
 
 /* portrait: Needs you as a horizontal strip above the map */
 .dn-nys { flex: none; display: flex; gap: 8px; padding: 10px 12px; overflow: hidden; background: var(--surface-soft); border-bottom: 1px solid var(--line); }

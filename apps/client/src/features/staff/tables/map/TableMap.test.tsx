@@ -134,6 +134,7 @@ async function hashTo(hash: string) {
 const names = (c: Element) => [...c.querySelectorAll('.zones .tt__n')].map((e) => e.textContent);
 
 beforeEach(() => {
+  window.localStorage.clear(); // the floor's remembered Mine / Everyone (per device)
   window.location.hash = '#/tables';
 });
 afterEach(() => {
@@ -194,7 +195,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     // seated, no order yet, someone else ordering on it: their name in full (never one letter)
     const f7 = tileOf(c, 'F7');
     expect(f7?.querySelector('.dn-t__n')?.textContent).toBe('No order3 min');
-    expect(f7?.querySelector('.dn-t__who')?.textContent).toBe('Bilal ordering');
+    expect(f7?.querySelector('.dn-t__who bdi')?.textContent).toBe('Bilal ordering');
+    expect(f7?.querySelector('.dn-t__who .dn-av--as')?.textContent).toBe('A'); // Q-25: Ali is its assignee
     // cooking: guests and minutes seated
     const f4 = tileOf(c, 'F4 + F5');
     expect(f4?.querySelector('.dn-t__st')?.textContent).toBe('Cooking');
@@ -436,5 +438,56 @@ describe('[02a §8 Table map] the phone view', () => {
     expect(tt('F6')?.querySelector('.fl--q')?.textContent).toBe('Waiting to send');
     m.click(m.button('Mine'));
     expect(names(ph)).toEqual(['F1', 'F4 + F5', 'F6', 'F7', 'F9']);
+  });
+});
+
+describe('[02a-DINE U1a] owner rulings on the U1a report', () => {
+  const pressed = () => [...m.container.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent).filter((x) => x === 'Mine' || x === 'Everyone');
+  const MGR: Record<string, Resolution> = { ...TAKE, 'force-release-table-lock': { grant: 'allowed', scope: 'branch' } };
+
+  it('[ruling 1] Mine by default on an order taker\'s one-screen tablet; Everyone on the kiosk, for a manager and on a many-screen tablet', () => {
+    show(setup({ screens: ['dine_in'] }));
+    expect(pressed()).toEqual(['Mine']);
+    m.unmount();
+    window.localStorage.clear();
+    show(setup({ screens: ['dine_in'], perms: MGR }));
+    expect(pressed()).toEqual(['Everyone']);
+    m.unmount();
+    show(setup({ device: 'cashier_kiosk', screens: ['dine_in'] }));
+    expect(pressed()).toEqual(['Everyone']);
+    m.unmount();
+    show(setup({ screens: ['dine_in', 'takeaway'] }));
+    expect(pressed()).toEqual(['Everyone']);
+  });
+
+  it('[ruling 1] the device remembers its last choice', () => {
+    show(setup({ screens: ['dine_in'] }));
+    m.click(m.button('Everyone'));
+    expect(pressed()).toEqual(['Everyone']);
+    m.unmount();
+    show(setup({ screens: ['dine_in'] }));
+    expect(pressed()).toEqual(['Everyone']);
+    expect(window.localStorage.getItem('pos.staff.dine_filter.DEV')).toBe('all');
+  });
+
+  it('[ruling 6, Q-25] the heading names the zone\'s one assignee; a taken tile with another assignee shows the hollow avatar; a free tile "for …"', () => {
+    const c = show(setup({ me: SARA }));
+    const heads = [...c.querySelectorAll('.dn-zone__h')];
+    // Family hall: every tile assigned to Ali; Cabins: Sara and Ali → no name
+    expect(heads[0]?.querySelector('.dn-zone__as')?.textContent).toBe("AAli's zone");
+    expect(heads[1]?.querySelector('.dn-zone__as')).toBeNull();
+    const dt = (id: string) => c.querySelector(`.dn-t[data-table="${id}"]`)!;
+    // F7: Bilal holds it, Ali is its assignee → the hollow avatar, the holder's full name stays
+    expect(dt('F7').querySelector('.dn-av--as')?.textContent).toBe('A');
+    expect(dt('F7').getAttribute('aria-label')).toContain('for Ali');
+    // F4: Ali holds and is assigned → no avatar
+    expect(dt('F4').querySelector('.dn-av--as')).toBeNull();
+    // free tables: the assignee muted
+    expect(dt('F1').querySelector('.dn-t__for')?.textContent).toBe('for Ali');
+    expect(dt('R1').querySelector('.dn-t__for')).toBeNull();
+    m.unmount();
+    const a = show(setup());
+    expect(a.querySelector('.dn-zone__h .dn-zone__as')?.textContent).toBe('Ayour zone');
+    expect(a.querySelector('.dn-t[data-table="F1"] .dn-t__for')?.textContent).toBe('for you');
   });
 });
