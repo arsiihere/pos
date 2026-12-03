@@ -98,7 +98,7 @@ async function openShift(who: Who): Promise<string> {
 async function shortShift(cashier: Who): Promise<{ shift_id: string; alert_id: string; closed_at: number }> {
   const shift_id = await openShift(cashier);
   // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
-  const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: SHORT, reason_code: 'unknown' });
+  const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: SHORT, reason_code: 'change' });
   expect(r.status, JSON.stringify(r.error)).toBe(200);
   const row = hub.deps.db.prepare('SELECT variance_state, variance_alert_id, closed_at FROM shifts WHERE shift_id = ?').get(shift_id) as {
     variance_state: string;
