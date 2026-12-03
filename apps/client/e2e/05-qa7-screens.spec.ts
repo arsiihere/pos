@@ -617,3 +617,30 @@ test('[05 v1.0.60 QA7-25 R7-25] Card on the takeaway screen asks for the same 6-
     await closeAll(info, lang, c);
   }
 });
+
+test('[05 v1.0.60 QA7-27 R7-27a] the activity log is live — a check bill printed on another device shows on top without a reload', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info);
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const c = await cashier(browser, info, lang);
+  const api = await apiSession(request, 'S_OWNER');
+  try {
+    const page = c.page;
+    await go(page, '#/audit');
+    const rows = page.locator('.au__body .aur:not(.aur--sk):not(.th)');
+    await expect(rows.first()).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(1_500);
+    const before = await rows.count();
+    const order_id = runId('QA7-LOG');
+    const placed = await api.command('SubmitOrder', { order_id, order_type: 'takeaway', lines: [{ order_item_id: `${order_id}-M`, item_id: run.items.main.item_id, quantity: 1 }] });
+    expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
+    const printed = await api.command('PrintCheckBill', { bill_ref: { order_id } });
+    expect(printed.status, JSON.stringify(printed.body.error)).toBe(200);
+    // no reload, no tap: the new row is on top within seconds
+    await expect.poll(() => rows.count(), { timeout: 15_000 }).toBeGreaterThan(before);
+    await expect(page.locator('.au__body .aur--sk')).toHaveCount(0);
+  } finally {
+    await api.close();
+    await closeAll(info, lang, c);
+  }
+});
