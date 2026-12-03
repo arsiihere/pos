@@ -545,3 +545,34 @@ test('[02b v1.0.41 QA7-23 R7-23] Tablet 2 → Dine in: a joined T4 + T5 with the
     await closeAll(info, 'en', tab);
   }
 });
+
+test('[05 v1.0.60 QA7-26 R7-26] a new bill on a table after its paid bill shows its own age on the desk — never the old bill\'s "open 12 min"', async ({ browser, request }, info: TestInfo) => {
+  t1RunsHere(info, 200_000);
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const table = qa7Table(info.project.name, 'age');
+  const api = await apiSession(request, 'S_OWNER');
+  let c: Awaited<ReturnType<typeof cashier>> | null = null;
+  let seating: string | null = null;
+  try {
+    const { seating_id } = await seatedWithRound(api, table, run.items.main.item_id);
+    seating = seating_id;
+    // the first bill is 12 minutes old when the desk takes it (the desk signs in after, on the hub's time now)
+    await t1Hub({ kind: 'advance', ms: 12 * 60_000 });
+    await deskPays(api, seating_id);
+    // the table orders again (QA: "Start a new bill" on T2): a new bill, opened now
+    const again = runId('QA7-AGE');
+    const placed = await api.command('SubmitOrder', { order_id: again, order_type: 'dine_in', table_id: table, seating_id, lines: [{ order_item_id: `${again}-M`, item_id: run.items.main.item_id, quantity: 1 }] });
+    expect(placed.status, JSON.stringify(placed.body.error)).toBe(200);
+    c = await cashier(browser, info, lang);
+    await toDesk(c.page);
+    const row = c.page.locator('.dk-row').filter({ hasText: table });
+    await expect(row).toHaveCount(1, { timeout: 15_000 });
+    await expect(row).toContainText('just now'); // desk.just_now
+    await expect(row).not.toContainText(/1[2-9] min/);
+  } finally {
+    if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
+    await api.close();
+    if (c !== null) await closeAll(info, lang, c);
+  }
+});
