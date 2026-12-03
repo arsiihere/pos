@@ -4,9 +4,8 @@ Lane B of `docs/reviews/05-desk-qa7.md` (rulings and process binding). Lane A ow
 texts, cash drops, Day 2 and the golden-day file; this lane touched none of them.
 
 - **02b v1.0.41** is written (`docs/specs/02b_Ordering_Spec_v1.0.41.md`, README row updated).
-- **05 v1.0.60** goes on top of lane A's v1.0.59. Until the lead says "A is merged", its text lives here (below). On
-  "A is merged": merge `origin/module-02b-tk` (never rebase), write `05_Billing_Spec_v1.0.60.md` from this text on
-  top of v1.0.59, update the README row, keep the golden day green, push.
+- **05 v1.0.60** is written (`docs/specs/05_Billing_Spec_v1.0.60.md`, on v1.0.59 after the lead's "A is merged"; merge of
+  `origin/module-02b-tk` `d16e3b8f`, README row updated). The text below is the section as written there.
 
 Every finding is replayed through the UI in `apps/client/e2e/05-qa7-screens.spec.ts` (fixture tables
 `QA7-{K,L}-*` in `e2e/t1-fixture.ts`). Each e2e was run on the old code first and failed, except where noted.
@@ -44,7 +43,7 @@ Every finding is replayed through the UI in `apps/client/e2e/05-qa7-screens.spec
 6. Tablet table panel "Open N min": left (the new dine-in screens replace it).
 7. `DeskScreen.tsx.orig`: deleted in its own chore commit.
 
-Still open: nothing in this lane, apart from writing `05_Billing_Spec_v1.0.60.md` once the lead says "A is merged".
+Still open: nothing in this lane.
 
 ---
 
