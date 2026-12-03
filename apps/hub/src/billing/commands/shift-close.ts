@@ -87,7 +87,8 @@ export const CloseShiftPayload = z
   .strict();
 /** ⚠️ 05 v1.0.40 DG-7: `to_staff_id` (who takes over) is required. */
 export const HandoverCountPayload = z
-  .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), to_staff_id: z.string().min(1).max(64), reason_code: DiffReason.optional() })
+  // ⚠️ 05 v1.0.61 QA8-3 (R8-3): + `note` (additive, as CountShift's) — the handover's "Don't know" needs one too
+  .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), to_staff_id: z.string().min(1).max(64), reason_code: DiffReason.optional(), note: Note })
   .strict()
   .superRefine(countedOrNotes);
 /** ⚠️ 05 v1.0.46 DB-44: the counter's explanation of a pending difference (`note` ≤ 200, text only in bill_texts). */
@@ -172,6 +173,16 @@ function requireOwnOrOthers(ctx: CommandCtx, row: ShiftRow): string {
     });
   }
   return staff_id;
+}
+
+/**
+ * ⚠️ 05 v1.0.61 QA8-3 (R8-3): THE rule for a difference's reason — "Don't know" (`unknown`) is a reason only with a typed
+ * note; one check for every path that takes one (CountShift, HandoverCount, ExplainDifference). The refusal names
+ * the field only (the blind count holds).
+ */
+function requireNoteForUnknown(reason_code: string | undefined, note: string | undefined): void {
+  if (reason_code === 'unknown' && (note === undefined || note.trim() === ''))
+    throw new DomainError('VALIDATION_FAILED', { field: 'note', issues: [{ path: 'note', message: '"Don\'t know" needs a note' }] });
 }
 
 function noteOf(
@@ -277,6 +288,7 @@ function countShift(
     p.shift_id,
   ); // 1
   const by = requireOwnOrOthers(ctx, row);
+  requireNoteForUnknown(p.reason_code, p.note); // QA8-3
   const note = noteOf(ctx, p.note);
   writeNote(db, note); // 1 with a note
   const c = countAndClose(ctx, row, counted_minor, by, note, p.notes, p.reason_code);
@@ -500,7 +512,11 @@ function handoverCount(
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
 
-  const c = countAndClose(ctx, row, counted_minor, by, { note_id: null, has_note: false }, p.notes, p.reason_code); // 1
+  // ⚠️ 05 v1.0.61 QA8-3 (R8-3): the handover's note is stored as the count's (was dropped: note_id null)
+  requireNoteForUnknown(p.reason_code, p.note);
+  const note = noteOf(ctx, p.note);
+  writeNote(db, note); // 1 with a note
+  const c = countAndClose(ctx, row, counted_minor, by, note, p.notes, p.reason_code); // 1
   const to_shift_id = ctx.ids.next();
   const handed = HandoverCountedPayload.parse({
     shift_id: row.shift_id,
@@ -573,6 +589,7 @@ function explainDifference(
     throw new DomainError('VALIDATION_FAILED', { field: 'shift_id', issue: 'no_pending_difference' });
   const staff_id = ctx.actor.staffId;
   if (staff_id === null || row.closed_by !== staff_id) throw new DomainError('PERMISSION_DENIED', { reason: 'not_counter' });
+  requireNoteForUnknown(p.reason_code, p.note); // QA8-3
   const note = noteOf(ctx, p.note);
   writeNote(db, note); // 1 with a note
   const payload = ShiftDifferenceExplainedPayload.parse({

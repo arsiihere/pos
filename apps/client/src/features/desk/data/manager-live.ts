@@ -53,7 +53,7 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
     // DB-10: the count by notes; the hub computes the amount (counted_minor may be left out with notes)
     countShift: (p) => api.countShift({ shift_id: p.shift_id, notes: p.notes, ...(p.reason_code === undefined ? {} : { reason_code: p.reason_code }), ...(p.note === undefined ? {} : { note: p.note }) }),
     countPreview: (p) => api.shiftCountPreview(p.shift_id, p.counted_minor),
-    handoverCount: (p) => api.handoverCount({ shift_id: p.shift_id, notes: p.notes, to_staff_id: p.to_staff_id, ...(p.reason_code === undefined ? {} : { reason_code: p.reason_code }) }),
+    handoverCount: (p) => api.handoverCount({ shift_id: p.shift_id, notes: p.notes, to_staff_id: p.to_staff_id, ...(p.reason_code === undefined ? {} : { reason_code: p.reason_code }), ...(p.note === undefined ? {} : { note: p.note }) }),
     skipCount: (p) => api.closeShift({ shift_id: p.shift_id, skip_count: true, ...(p.note === undefined ? {} : { note: p.note }) }),
     // G-13: no hub field carries the reason of a difference after the count (spec question U3-Q1) — never claimed saved
     // ⚠️ 05 v1.0.46 DB-44 (G-13 closed): the reason and note are the hub's (ExplainDifference; the note in bill_texts)

@@ -395,10 +395,10 @@ describe('[05 v1.0.47 QA-28, QA-29] the advance card and the cash difference amo
     expect(alertText(v)).toContain('ایڈوانس');
   });
 
-  it('[F45] a cash difference card reads "Short Rs 468" / "Over Rs 120", never "Rs -468"; other cards keep "Rs n"', () => {
+  it('[F45] a cash difference card reads "Short Rs 468" / "Extra Rs 120" (05 v1.0.61 QA8-3), never "Rs -468"; other cards keep "Rs n"', () => {
     const card = { kind_label_key: 'alert.shift_variance.card' };
     expect(detailsText({ amount: -46_800 }, card)).toBe('Short Rs 468');
-    expect(detailsText({ amount: 12_000 }, card)).toBe('Over Rs 120');
+    expect(detailsText({ amount: 12_000 }, card)).toBe('Extra Rs 120');
     expect(detailsText({ amount: -46_800 }, card)).not.toContain('-');
     expect(detailsText({ amount: 46_800 }, { kind_label_key: 'alert.void_approval.card' })).toBe('Rs 468');
   });

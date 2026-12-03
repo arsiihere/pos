@@ -26,7 +26,7 @@ export interface ShiftData {
   /** ⚠️ 05 v1.0.55 QA5-44 (R5-44): counted · should be · difference BEFORE the close (nothing written); absent = an older hub */
   countPreview?(p: { shift_id: string; counted_minor: number }): Promise<HubResult<{ expected_minor: number; variance_minor: number; not_received_minor?: number; sign_off: boolean }>>;
   /** §6.19 DG-7 + DB-10 */
-  handoverCount(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; to_staff_id: string; reason_code?: DiffReason }): Promise<HubResult<HandoverCountResult>>;
+  handoverCount(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; to_staff_id: string; reason_code?: DiffReason; note?: string }): Promise<HubResult<HandoverCountResult>>;
   /** §6.18 (skip-blind-count) */
   skipCount(p: { shift_id: string; note?: string }): Promise<HubResult<CloseShiftResult>>;
   /** G-13 (no 05 row yet): the reason and note of a cash difference after the count. `saved: false` = the hub has no

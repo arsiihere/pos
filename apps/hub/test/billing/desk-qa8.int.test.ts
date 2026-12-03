@@ -129,3 +129,40 @@ describe('[05 v1.0.61 QA8-1 R8-1] a cash refund out of a card-paid bill never br
     expect((await view(b.order_id)).state).toBe('closed');
   });
 });
+
+const openShiftId = (): string => hub.deps.db.prepare('SELECT shift_id FROM shifts WHERE closed_at IS NULL ORDER BY opened_at DESC LIMIT 1').pluck().get() as string;
+
+describe('[05 v1.0.61 QA8-3 R8-3] "Don\'t know" is a reason only with a typed note — every path; the note is kept and shown', () => {
+  it('CountShift: unknown without a note → 400 VALIDATION_FAILED { field: note }, nothing closed; with one → closed, the note stored, the request note and the log carry it', async () => {
+    await start();
+    const shift_id = openShiftId();
+    for (const note of [undefined, '   ']) {
+      const refused = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: 506_200, reason_code: 'unknown', ...(note === undefined ? {} : { note }) });
+      expect(refused.status).toBe(400);
+      expect(refused.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { field: 'note' } });
+    }
+    expect(hub.deps.db.prepare('SELECT closed_at FROM shifts WHERE shift_id = ?').pluck().get(shift_id)).toBeNull();
+    const closed = ok(await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: 506_200, reason_code: 'unknown', note: 'Recounted twice, still over' }));
+    const alert_id = (closed.result!['sign_off'] as { alert_id: string }).alert_id;
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/request-note?alert_id=${alert_id}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect((res.json() as { data: unknown }).data).toMatchObject({ kind: 'shift_variance', reason_code: 'unknown', note: 'Recounted twice, still over' });
+    const log = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${hub.clock.branchNow() - 86_400_000}&to=${hub.clock.branchNow() + 1}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(log.statusCode, log.body).toBe(200);
+    const rows = (log.json() as { data: { entries: Array<{ action: string; reason: string | null; note_text: string | null }> } }).data.entries;
+    expect(rows.filter((r) => r.action === 'shift_difference_explained').map((r) => [r.reason, r.note_text])).toEqual([['unknown', 'Recounted twice, still over']]);
+  });
+
+  it('HandoverCount: unknown without a note → 400 { field: note }; with one → the note is stored with the difference (was dropped)', async () => {
+    await start();
+    const shift_id = openShiftId();
+    const base = { shift_id, counted_minor: 506_200, to_staff_id: STAFF.manager, reason_code: 'unknown' };
+    const refused = await post(hub, cashier, 'handover-count', 'HandoverCount', base);
+    expect(refused.status).toBe(400);
+    expect(refused.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { field: 'note' } });
+    const handed = ok(await post(hub, cashier, 'handover-count', 'HandoverCount', { ...base, note: 'Short change from the bank' }));
+    const explained = ofType(handed, 'ShiftDifferenceExplained').map((e) => e.payload);
+    expect(explained).toEqual([expect.objectContaining({ shift_id, reason_code: 'unknown', has_note: true })]);
+    const note_id = explained[0]!['note_id'] as string;
+    expect(hub.deps.db.prepare(`SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`).pluck().get(note_id)).toBe('Short change from the bank');
+  });
+});

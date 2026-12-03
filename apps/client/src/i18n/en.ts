@@ -4858,7 +4858,7 @@ export const en = {
   'alert.petty_cash.advance_card': 'Advance · {name} · {amount} · Out of the drawer', // ⚠️ 05 v1.0.59 QA7-11 (R7-19): In / Out on an advance
   'alert.petty_cash.reason.advance': 'Advance',
   'alerts.amount_short': 'Short {amount}',
-  'alerts.amount_over': 'Over {amount}',
+  'alerts.amount_over': 'Extra {amount}', // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Extra Rs 62" / "Short Rs …" (the ruling's words)
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
   'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
