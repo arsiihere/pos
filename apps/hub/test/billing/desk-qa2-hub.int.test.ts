@@ -511,21 +511,25 @@ type CheckBillRead = { bill_id: string | null; state: string; check_bill: { tota
 const scanOf = (seating_id: string) => read<CheckBillRead>(c1, `/queries/bill?seating_id=${seating_id}`);
 
 describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it printed', () => {
-  it('[05 v1.0.49 QC-5; 05 v1.0.50 S9] tablet RequestBill auto-print → the bill view\'s check_bill = its total (the projected bill: its seating\'s print row; the bill_print_jobs row carries total_minor)', async () => {
+  // ⚠️ 05 v1.0.59 QA7-4 (R7-4): an ask never prints — check_bill stays null after RequestBill; a later explicit
+  // PrintCheckBill (the Check bill tap) sets it (was: the ask's auto-print set it)
+  it('[05 v1.0.49 QC-5; 05 v1.0.50 S9; ⚠️ 05 v1.0.59 QA7-4] tablet RequestBill prints nothing (check_bill null, no bill_print_jobs row); a later Check bill tap → the bill view\'s check_bill = its total', async () => {
     await start();
     defaultPrinter();
     const t = fourKarahi(VX.tables.T7);
     const waiter = signIn(hub, STAFF.orderTaker);
     const asked = ok(await post(hub, waiter, 'request-bill', 'RequestBill', { table_id: VX.tables.T7, seating_id: t.seating_id }));
-    expect(asked.events.map((e) => e.event_type)).toEqual(['BillRequested']); // the fold prints; no CheckBillPrinted
-    const at = hub.clock.branchNow();
-    const view = await read<{ totals_default: { total_minor: number } }>(c1, `/queries/bill?seating_id=${t.seating_id}`);
-    expect(db().prepare(`SELECT bill_id, doc_kind, ref_id, total_minor FROM bill_print_jobs`).all()).toEqual([
-      { bill_id: null, doc_kind: 'check', ref_id: t.seating_id, total_minor: view.totals_default.total_minor },
-    ]);
+    expect(asked.events.map((e) => e.event_type)).toEqual(['BillRequested']); // no CheckBillPrinted
+    expect(db().prepare(`SELECT COUNT(*) FROM bill_print_jobs`).pluck().get()).toBe(0);
+    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: null, check_bill: null });
     hub.clock.advance(60_000);
-    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: null, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
-    // the bill opens later (a part payment; ⚠️ 05 v1.0.50 S1: was a card started on it): the seating's print still names the check bill
+    const view = await read<{ totals_default: { total_minor: number } }>(c1, `/queries/bill?seating_id=${t.seating_id}`);
+    const printed = ok(await post(hub, c1, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: t.seating_id } }));
+    const at = hub.clock.branchNow();
+    expect(db().prepare(`SELECT doc_kind, total_minor FROM bill_print_jobs`).all()).toEqual([{ doc_kind: 'check', total_minor: view.totals_default.total_minor }]);
+    hub.clock.advance(60_000);
+    expect(await scanOf(t.seating_id)).toMatchObject({ bill_id: printed.events[0]!.stream_id, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
+    // a part payment later (⚠️ 05 v1.0.50 S1: was a card started on it): the bill's print still names the check bill
     const opened = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: 100, expected_due_minor: CASH_TOTAL }));
     const bill_id = opened.events.find((e) => e.event_type === 'PaymentAdded')!.stream_id;
     expect(await scanOf(t.seating_id)).toMatchObject({ bill_id, check_bill: { total_minor: view.totals_default.total_minor, printed_at: at } });
@@ -539,6 +543,9 @@ describe('[05 v1.0.49 QC-5] every check bill print is recorded with the total it
     const t = fourKarahi(VX.tables.T7);
     const waiter = signIn(hub, STAFF.orderTaker);
     ok(await post(hub, waiter, 'request-bill', 'RequestBill', { table_id: VX.tables.T7, seating_id: t.seating_id }));
+    // ⚠️ 05 v1.0.59 QA7-4 (R7-4): the ask prints nothing — the paid bill's check print comes from a Check bill tap
+    expect((await read<{ check_bill: unknown }>(c1, `/queries/bill?seating_id=${t.seating_id}`)).check_bill).toBeNull();
+    ok(await post(hub, c1, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: t.seating_id } }));
     const first = await read<{ check_bill: unknown; check_printed_at: number | null; splits: Array<{ dues_by_mode: Array<{ mode_id: string; due_minor: number }> }> }>(c1, `/queries/bill?seating_id=${t.seating_id}`);
     expect(first.check_bill).not.toBeNull();
     const due = first.splits[0]!.dues_by_mode.find((d) => d.mode_id === 'cash')!.due_minor;

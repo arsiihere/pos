@@ -164,8 +164,16 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
     (SELECT d.counted_minor FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'closed' AND d.counted_minor IS NOT NULL
       ORDER BY d.closed_at DESC, d.shift_id DESC LIMIT 1) AS last_counted_minor,
     (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name,
-    (SELECT COUNT(DISTINCT bp.bill_id) FROM bill_payments bp JOIN bills b ON b.bill_id = bp.bill_id
-      WHERE bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND b.state = 'closed') AS bills_count,
+    -- ⚠️ 05 v1.0.59 QA7-18 (R7-18): the ROWS "Paid · my shift" shows (bills-today state=paid shift=mine): each bill with a
+    -- live payment in into this shift, not absorbed, closed or with a live sale invoice — one row per live sale invoice
+    -- paid into this shift (P2: one row per invoice), else one row. The tab's count = its rows, desk and phone alike
+    (SELECT COALESCE(SUM(MAX(pb.n, 1)), 0) FROM (
+       SELECT (SELECT COUNT(*) FROM invoices i WHERE i.bill_id = b.bill_id AND i.series = 'sale' AND i.credited_by IS NULL
+                 AND EXISTS (SELECT 1 FROM bill_payments ip WHERE ip.invoice_id = i.invoice_id AND ip.direction = 'in' AND ip.shift_id = shifts.shift_id)) AS n
+         FROM bills b
+        WHERE b.absorbed_into IS NULL
+          AND EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.bill_id AND bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL)
+          AND (b.state = 'closed' OR EXISTS (SELECT 1 FROM invoices i2 WHERE i2.bill_id = b.bill_id AND i2.series = 'sale' AND i2.credited_by IS NULL))) pb) AS bills_count,
     ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor,
     ${afterCloseOfShift('shifts.shift_id')} AS after_close
   FROM (SELECT 1) one LEFT JOIN shifts
@@ -350,8 +358,13 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       .map((s) => ({ staff_id: s.staff_id, display_name: s.display_name })),
     bills_count: shift.bills_count,
     not_received_minor: shift.not_received_minor ?? 0,
-    // ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed — its own lines, its figures untouched
-    after_close: (JSON.parse(shift.after_close ?? '[]') as Array<{ payment_id: string; mode_id: string; amount_minor: number; at: number; signoff_state: ShiftAfterClose['signoff_state'] }>).map((x) => ({ ...x, mode_name: modeNameOf(c, x.mode_id) })),
+    // ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed — its own lines, its figures untouched;
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): each names the manager who marked it (the sign-off; no request)
+    after_close: (JSON.parse(shift.after_close ?? '[]') as Array<{ payment_id: string; mode_id: string; amount_minor: number; at: number; by_staff_id: string }>).map((x) => ({
+      ...x,
+      mode_name: modeNameOf(c, x.mode_id),
+      by_name: c.directory.get(x.by_staff_id)?.display_name ?? null,
+    })),
   };
 }
 
@@ -362,7 +375,9 @@ export interface ShiftAfterClose {
   mode_name: string;
   amount_minor: number;
   at: number;
-  signoff_state: 'pending' | 'approved' | 'disputed' | null;
+  /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it — the sign-off */
+  by_staff_id: string;
+  by_name: string | null;
 }
 
 function modeNameOf(c: { config: { billing?: { payment_modes: ReadonlyArray<{ mode_id: string; name: string }> } } | null }, mode_id: string): string {

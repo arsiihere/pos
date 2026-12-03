@@ -426,7 +426,7 @@ export function QueueRail({ variant, book, selected, onOpen, heldCount, onHandOv
   // token handed over in full) — never a drawer for a token that is gone
   const goneRef = useRef(onGone);
   goneRef.current = onGone;
-  const listed = model === null || selected === null ? true : [...model.ready, ...model.cooking, ...model.later, ...model.owes].some((q) => q.key === selected);
+  const listed = model === null || selected === null ? true : [...model.ready, ...model.cooking, ...model.later, ...model.owes, ...model.yesterday].some((q) => q.key === selected);
   useEffect(() => {
     if (!listed && selected !== null) goneRef.current?.(selected);
   }, [listed, selected]);
@@ -466,6 +466,7 @@ export function QueueRail({ variant, book, selected, onOpen, heldCount, onHandOv
   const cooking = pick(model?.cooking ?? []);
   const later = pick(model?.later ?? []);
   const owes = pick(model?.owes ?? []);
+  const yesterday = pick(model?.yesterday ?? []);
   const open = (q: QueueToken) => {
     setAll(false);
     onOpen(q);
@@ -500,7 +501,7 @@ export function QueueRail({ variant, book, selected, onOpen, heldCount, onHandOv
 
   if (variant === 'strip' && !all) return strip;
 
-  const empty = model !== null && model.ready.length + model.cooking.length + model.later.length + model.owes.length === 0;
+  const empty = model !== null && model.ready.length + model.cooking.length + model.later.length + model.owes.length + model.yesterday.length === 0;
   const body = (
     <>
       <div className="tk-q__top">
@@ -573,6 +574,19 @@ export function QueueRail({ variant, book, selected, onOpen, heldCount, onHandOv
             </div>
             {owes.map((q) => (
               <OwesRow key={q.key} q={q} selected={selected === q.key} onOpen={() => open(q)} />
+            ))}
+          </div>
+        )}
+        {/* ⚠️ 05 v1.0.59 QA7-8 (R7-8): an earlier day's unpaid tokens, their own group (never Ready, never late) */}
+        {yesterday.length > 0 && (
+          <div data-from-yesterday="">
+            <div className="tk-sec">
+              <Ico name="clock" />
+              {t('q.yesterday')}
+              <span className="tk-chip tk-chip--warn num">{yesterday.length}</span>
+            </div>
+            {yesterday.map((q) => (
+              <QueueRow key={q.key} q={q} selected={selected === q.key} onOpen={() => open(q)} />
             ))}
           </div>
         )}

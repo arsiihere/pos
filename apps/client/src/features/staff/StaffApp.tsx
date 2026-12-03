@@ -14,7 +14,7 @@ import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
-import { DeskAlertStrip, InStrip, requestCount } from '../alerts/DeskStrip';
+import { DeskAlertStrip, deskStripRows, deskToPay, InStrip, requestCount, subscribeDeskToPay } from '../alerts/DeskStrip';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
@@ -1034,6 +1034,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 05 v1.0.55 QA5-12 (R5-47): the bell counts open manager requests only (never a kitchen alert)
   // ⚠️ 05 v1.0.58 QA6-19 (R6-19): the bell and the desk strip show the SAME number (`requestCount`)
   const answerable = requestCount({ views, rows: snap.rows });
+  const deskPay = useSyncExternalStore(subscribeDeskToPay, deskToPay);
 
   const allowed = me?.allowed ?? new Set<string>();
   // AD-T41-10 (review fix): from the hub's own list, never from a permission name
@@ -1544,9 +1545,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const deskStrip = !phone && path === '/bills' && me !== null && !switching;
   // ⚠️ 05 v1.0.52 QA4-11 (R4-11): the strip's number is the open requests only (DeskStrip `stripCountRows`); an answered
   // request's notice (`request_result`) is not even listed — approvals make the number go down, never up
-  const stripRows = deskStrip ? snap.rows.filter((r) => r.state === 'open' && !r.seen_by_me && r.kind !== 'no_approver' && r.kind !== 'request_result') : [];
+  // ⚠️ 05 v1.0.59 QA7-14 (R7-14): every open request (seen or not) — the number is this list's; a Ready card only while
+  // its bill is still to pay on the desk
+  const stripRows = deskStrip ? deskStripRows(snap.rows, deskPay) : [];
   const banners = deskStrip ? (
-    <DeskAlertStrip rows={stripRows} count={answerable} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
+    <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
     // ⚠️ 05 v1.0.52 QA4-19 (R4-19): on a phone no card floats over its LISTS (requests / FYI, approve, to verify, inbox):
     // those screens list every alert themselves (it still sounds); a waiter's call cards elsewhere stay (01d)

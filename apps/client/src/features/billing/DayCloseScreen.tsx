@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
-import { fill, type MessageKey } from '../../i18n/en';
+import { en, fill, type MessageKey } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
 import { Ico, initial } from '../alerts/ui';
 import { dayText } from '../audit/days';
@@ -31,12 +31,14 @@ import '../staff/orders/takeaway/styles';
 // "and N more" past the list; an unknown reason or shape → the generic text, no list. The hub shows one blocker at a
 // time; the steps before it are proven clear, the ones after it are "checked next".
 
-const GUARDS = ['void_pending', 'shift_open', 'variance_pending', 'unbilled_orders'] as const;
+// ⚠️ 05 v1.0.59 QA7-1 (R7-1): + 'requests_open' (any open request blocks the close), after the sign-offs
+const GUARDS = ['void_pending', 'shift_open', 'variance_pending', 'requests_open', 'unbilled_orders'] as const;
 type Guard = (typeof GUARDS)[number];
 const GUARD_NAME: Record<Guard, MessageKey> = {
   void_pending: 'billing.dayclose.step_voids',
   shift_open: 'billing.dayclose.step_shifts',
   variance_pending: 'billing.dayclose.step_signoffs',
+  requests_open: 'billing.dayclose.step_requests',
   unbilled_orders: 'billing.dayclose.step_orders',
 };
 
@@ -45,6 +47,11 @@ interface ShiftRow {
   staff_name: string;
   at: number | null;
   is_drawer: boolean;
+}
+interface RequestRow {
+  identifier: string;
+  item: string;
+  requester_name: string;
 }
 interface OrderRow {
   order_id: string;
@@ -57,7 +64,8 @@ interface OrderRow {
   open_minutes: number;
 }
 type Blocked =
-  | { reason: 'void_pending'; count: number; rows: Array<{ identifier: string; item: string; requester_name: string }> }
+  | { reason: 'void_pending'; count: number; rows: RequestRow[] }
+  | { reason: 'requests_open'; count: number; rows: RequestRow[] }
   | { reason: 'shift_open'; count: number; rows: ShiftRow[] }
   | { reason: 'variance_pending'; count: number; rows: ShiftRow[] }
   | { reason: 'unbilled_orders'; count: number; rows: OrderRow[] }
@@ -67,7 +75,13 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const objs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : null);
 
-/** A DAY_CLOSE_BLOCKED's details as one of the four lists; anything else → `{ reason: null }` (the generic text). */
+/** ⚠️ 05 v1.0.59 QA7-1: a request kind's name ("Reopen bill"; 01d `alert.<kind>.name`), else the kind itself */
+const requestKindName = (kind: string): string => {
+  const key = `alert.${kind}.name`;
+  return key in en ? t(key as MessageKey) : kind;
+};
+
+/** A DAY_CLOSE_BLOCKED's details as one of the five lists; anything else → `{ reason: null }` (the generic text). */
 export function blockedOf(details: Record<string, unknown>): Blocked {
   const count = details['count'];
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return { reason: null };
@@ -75,6 +89,13 @@ export function blockedOf(details: Record<string, unknown>): Blocked {
     case 'void_pending': {
       const rows = objs(details['voids']);
       return rows === null || rows.length === 0 ? { reason: null } : { reason: 'void_pending', count, rows: rows.map((v) => ({ identifier: str(v['identifier']), item: str(v['item']), requester_name: str(v['requester_name']) })) };
+    }
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): every open request, its kind named as the day close names it ("Reopen bill")
+    case 'requests_open': {
+      const rows = objs(details['requests']);
+      return rows === null || rows.length === 0
+        ? { reason: null }
+        : { reason: 'requests_open', count, rows: rows.map((v) => ({ identifier: str(v['identifier']), item: requestKindName(str(v['kind'])), requester_name: str(v['requester_name']) })) };
     }
     case 'shift_open':
     case 'variance_pending': {
@@ -481,10 +502,13 @@ function BlockedList(p: {
       {t('billing.dayclose.open_requests')}
     </button>
   ) : undefined;
-  if (b.reason === 'void_pending')
+  // ⚠️ 05 v1.0.59 QA7-1 (R7-1): every open request is listed the same way (its kind and who asked)
+  if (b.reason === 'void_pending' || b.reason === 'requests_open')
     return (
       <>
-        <Head text={sentence('admin_stock.errors.DAY_CLOSE_BLOCKED_one', 'admin_stock.errors.DAY_CLOSE_BLOCKED')} sub={t(p.exits.requests ? 'billing.dayclose.voids_sub' : 'billing.dayclose.ask_manager')} {...(requests === undefined ? {} : { action: requests })} />
+        <Head
+          text={b.reason === 'requests_open' ? sentence('billing.dayclose.requests_one', 'billing.dayclose.requests') : sentence('admin_stock.errors.DAY_CLOSE_BLOCKED_one', 'admin_stock.errors.DAY_CLOSE_BLOCKED')}
+          sub={t(!p.exits.requests ? 'billing.dayclose.ask_manager' : b.reason === 'requests_open' ? 'billing.dayclose.requests_sub' : 'billing.dayclose.voids_sub')} {...(requests === undefined ? {} : { action: requests })} />
         <div className="b5-blk__b b5-scroll">
           {b.rows.map((v, i) => (
             <div key={i} className="b5-br">

@@ -334,7 +334,8 @@ export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; er
 /**
  * ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling 2026-12-02, reverses R5-22): the quick amounts are plain fixed values — Rs 5,000,
  * Rs 10,000, Rs 20,000 — never capped to the drawer: the cashier never sees what the drawer should hold (blind count,
- * B23). A drop over the drawer is refused with no figure; only the manager's approval card shows the drawer.
+ * B23). ⚠️ 05 v1.0.59 QA7-5 (R7-5): a drop is never refused at the ask; only the approval checks it (the manager's card
+ * shows the drawer).
  */
 export const DROP_CHIPS: readonly number[] = [500_000, 1_000_000, 2_000_000];
 
@@ -377,7 +378,8 @@ export function DropSheet({ sub, waitingMin, busy, err, onClose, onDrop, onWithd
       </div>
       <TextIn label="drop.bag" value={bag} onChange={setBag} mono />
       <Err err={err} />
-      {waiting ? <Waiting min={waitingMin!} onWithdraw={onWithdraw} /> : <AskCard icon="phone" title="disc.needs" />}
+      {/* ⚠️ 05 v1.0.59 QA7-5 (R7-5): never refused at the ask; it always goes to a manager — "Sent to a manager" */}
+      {waiting ? <Waiting min={waitingMin!} onWithdraw={onWithdraw} anyManager /> : <AskCard icon="phone" title="disc.needs" />}
     </Sheet>
   );
 }

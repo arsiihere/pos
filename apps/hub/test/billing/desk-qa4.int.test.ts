@@ -94,13 +94,19 @@ describe('[05 v1.0.52 QA4-1 R4-1] the hold is pushed live whenever a counter tak
 });
 
 describe('[05 v1.0.52 QA4-2 R4-2] cash to the safe never exceeds the drawer', () => {
-  it('[QA4-2] QA: the drawer holds Rs 20,550 — a Rs 50,000 drop is refused 409 DROP_OVER_DRAWER (nothing raised); Rs 20,000 goes to a manager with the drawer amount on the card; approved → the drawer expects Rs 550', async () => {
+  // ⚠️ 05 v1.0.59 QA7-5 (R7-5): a drop is NEVER refused at the ask, whatever the amount — it always goes to a manager;
+  // the approval refuses 409 DROP_OVER_DRAWER {} (no figure) when it is more than the drawer's expected cash then
+  it('[QA4-2; ⚠️ 05 v1.0.59 QA7-5] QA: the drawer holds Rs 20,550 — a Rs 50,000 drop is accepted at the ask, refused at the approval 409 DROP_OVER_DRAWER (no figure, the card stays open); Rs 20,000 goes to a manager with the drawer amount on the card; approved → the drawer expects Rs 550', async () => {
     await start(2_055_000);
-    const big = await drop(c1, 5_000_000);
-    expect(big.status).toBe(409);
-    // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling 2026-12-02): the refusal carries no figure (blind count)
-    expect(big.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
-    expect(db().prepare(`SELECT COUNT(*) FROM alerts WHERE kind = 'petty_cash'`).pluck().get()).toBe(0);
+    const big = ok(await drop(c1, 5_000_000));
+    const bigId = (big.result!['pending'] as { alert_id: string }).alert_id;
+    const refused = await answer(hub, manager, bigId, 'approve');
+    expect(refused.status).toBe(409);
+    expect(refused.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
+    expect(JSON.stringify(refused.error)).not.toContain('2055000');
+    expect(db().prepare('SELECT state FROM alerts WHERE alert_id = ?').pluck().get(bigId)).toBe('open');
+    expect(expectedOf(c1Shift)).toBe(2_055_000);
+    ok(await answer(hub, manager, bigId, 'reject'));
 
     const r = ok(await drop(c1, 2_000_000));
     const alert_id = (r.result!['pending'] as { alert_id: string }).alert_id;
@@ -120,16 +126,20 @@ describe('[05 v1.0.52 QA4-2 R4-2] cash to the safe never exceeds the drawer', ()
     expect(JSON.parse(raised.details_json)).toEqual({ amount: 2_000_000, reason: 'drop', expected_minor: 2_055_000, identifier: 'B-12' });
   });
 
-  it('[QA4-2; ⚠️ 05 v1.0.57 P10 R6-13] a drop waiting for a manager counts against the drawer: two Rs 15,000 drops against Rs 20,550 → the second is refused at once, DROP_OVER_DRAWER with no figure', async () => {
+  // ⚠️ 05 v1.0.59 QA7-5 (R7-5): drops waiting are NOT counted at the ask (both go to a manager); the approval checks
+  // against the expected cash at that moment (approved drops already out)
+  it('[QA4-2; ⚠️ 05 v1.0.59 QA7-5] two Rs 15,000 drops against Rs 20,550 → both accepted at the ask; the first approved, the second refused at its approval DROP_OVER_DRAWER with no figure', async () => {
     await start(2_055_000);
     const a = (ok(await drop(c1, 1_500_000)).result!['pending'] as { alert_id: string }).alert_id;
-    const second = await drop(c1, 1_500_000);
-    expect(second.status).toBe(409);
-    // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure in the refusal — the cashier never sees the drawer (blind count)
-    expect(second.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
-    // what is left goes; then the first's approval re-checks the drawer at that moment (the other drop counted)
-    const b = (ok(await drop(c1, 555_000)).result!['pending'] as { alert_id: string }).alert_id;
+    const second = (ok(await drop(c1, 1_500_000)).result!['pending'] as { alert_id: string }).alert_id;
     ok(await answer(hub, manager, a, 'approve'));
+    expect(expectedOf(c1Shift)).toBe(555_000);
+    const refused = await answer(hub, manager, second, 'approve');
+    expect(refused.status).toBe(409);
+    expect(refused.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
+    expect(db().prepare('SELECT state FROM alerts WHERE alert_id = ?').pluck().get(second)).toBe('open');
+    // what is left goes
+    const b = (ok(await drop(c1, 555_000)).result!['pending'] as { alert_id: string }).alert_id;
     ok(await answer(hub, manager, b, 'approve'));
     expect(expectedOf(c1Shift)).toBe(0);
   });

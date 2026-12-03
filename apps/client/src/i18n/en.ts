@@ -4432,6 +4432,7 @@ export const en = {
   'q.later': 'Phone orders — later',
   // ⚠️ 02b v1.0.29 §8 (owner 2026-11-28 QA-R2, BUG-7): a token handed over in full that still owes
   'q.owes': 'Handed — owes',
+  'q.yesterday': 'From yesterday', // ⚠️ 05 v1.0.59 QA7-8 (R7-8)
   'q.owes_row': 'Handed — owes {amount}',
   'q.collect': 'Hand over',
   'q.collect_pay': 'Take payment',
@@ -4841,6 +4842,7 @@ export const en = {
   // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): QA-25, QA-28, QA-29 ----
   'desk.nr.title': 'Not received — {amount} by {wallet}?',
   'desk.nr.what': "The bill stays paid. {amount} becomes a shortage on {name}'s shift.", // ⚠️ 05 v1.0.52 QA4-7 (R4-7, S5)
+  'desk.nr.what_after': "After close on {name}'s shift: {amount} goes on its own line, and the closed shift's figures don't change. The bill stays paid.", // ⚠️ 05 v1.0.59 QA7-1 (R7-22)
   'desk.nr.what_any': 'The bill stays paid. {amount} becomes a shortage on the shift that took it.', // ⚠️ 05 v1.0.52 QA4-7
   'desk.nr.why': 'Why was it not received?',
   'desk.nr.reason.not_in_account': 'Not in the account',
@@ -4852,7 +4854,7 @@ export const en = {
   'alert.petty_cash.in_card': 'Petty cash in · {name} · {amount}', // ⚠️ 05 v1.0.57 P11 (R6-14)
   'alert.petty_cash.out_card': 'Petty cash out · {name} · {amount}', // ⚠️ 05 v1.0.57 P11 (R6-14)
   'alert.discount.replaces': 'Replaces the {what} discount', // ⚠️ 05 v1.0.57 P9 (R6-11)
-  'alert.petty_cash.advance_card': 'Advance · {name} · {amount}',
+  'alert.petty_cash.advance_card': 'Advance · {name} · {amount} · Out of the drawer', // ⚠️ 05 v1.0.59 QA7-11 (R7-19): In / Out on an advance
   'alert.petty_cash.reason.advance': 'Advance',
   'alerts.amount_short': 'Short {amount}',
   'alerts.amount_over': 'Over {amount}',
@@ -4889,6 +4891,18 @@ export const en = {
   'billing.shift.wallets': 'Wallets', // QD-4 (R3-9, F10): wallets are their own line, never in "Card"
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
+  'billing.report.after_close': 'After close · {name} · {mode} · marked by {by}',
+  'billing.dayclose.step_requests': 'Requests waiting',
+  'billing.dayclose.requests_one': '1 request is still waiting for an answer — answer it first',
+  'billing.dayclose.requests': '{count} requests are still waiting for an answer — answer them first',
+  'billing.dayclose.requests_sub': 'Every open request blocks the day close.',
+  'billing.shift.why_diff': 'The count differs — why? Pick a reason to close the shift',
+  'billing.shift.close_with_reason': 'Close shift with this reason',
+  'billing.shift.why_extra_n': '{n} extra — why? (needed to close)',
+  'billing.shift.why_short_n': '{n} short — why? (needed to close)',
+  'desk.sent_manager': 'Sent to a manager · {n} min',
+  'billing.desk.variance_short_sub': '{n} closed the shift {m} short',
+  'billing.desk.variance_extra_sub': '{n} closed the shift {m} extra',
   'desk.s5.wallet_not_received': 'Wallet not received',
   'desk.s7.remove_service': 'Remove service charge (manager)',
   'billing.s7.service_on': 'Service charge on every bill',
@@ -4900,10 +4914,12 @@ export const en = {
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.', // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
-  'alert.petty_cash.drop_card': 'Cash to safe · {amount} · drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"
+  'alert.petty_cash.drop_card': 'Cash to safe · {name} · {amount} · Drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"; ⚠️ 05 v1.0.59 QA7-11: who asked, the drawer now
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
+  'billing.desk.disc_add_note': 'Add a note', // ⚠️ 05 v1.0.59 QA7-17
+  'billing.desk.disc_err_title': 'Discount not asked', // ⚠️ 05 v1.0.59 QA7-17: never payment wording
   'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)
   'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row
   'billing.desk.after_return': 'After the return', // ⚠️ 05 v1.0.54 QA5-3

@@ -134,11 +134,12 @@ export interface BillingApi {
   /** §6.15: open the caller's shift with its starting cash; `as_drawer` takes this device's drawer. */
   openShift(payload: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;
   /** §6.17: the blind count, which also closes the shift (the drawer is free at once). */
-  countShift(payload: { shift_id: string; note?: string } & CountedOrNotes): Promise<HubResult<CountShiftResult>>;
+  /** ⚠️ 05 v1.0.59 QA7-3: `reason_code` is required when the count differs (the hub refuses VALIDATION_FAILED reason_code) */
+  countShift(payload: { shift_id: string; note?: string; reason_code?: string } & CountedOrNotes): Promise<HubResult<CountShiftResult>>;
   /** §6.18: close without a count (`skip-blind-count`). */
   closeShift(payload: { shift_id: string; skip_count: true; note?: string }): Promise<HubResult<CloseShiftResult>>;
   /** §6.19 (⚠️ 05 v1.0.40 DG-7): count the drawer and hand it to `to_staff_id` — the giver's shift closes, theirs opens. */
-  handoverCount(payload: { shift_id: string; to_staff_id: string } & CountedOrNotes): Promise<HubResult<HandoverCountResult>>;
+  handoverCount(payload: { shift_id: string; to_staff_id: string; reason_code?: string } & CountedOrNotes): Promise<HubResult<HandoverCountResult>>;
   /** ⚠️ 05 v1.0.46 DB-44: the counter explains a pending difference (reason chip + note); a later one replaces it. */
   explainDifference(payload: ExplainDifferencePayload): Promise<HubResult<ExplainDifferenceResult>>;
   /** ⚠️ 05 v1.0.46 DB-44: the variance request's latest reason and note (the approver's card). */

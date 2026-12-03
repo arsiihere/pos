@@ -1,7 +1,7 @@
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { DESK_STRINGS } from '../strings.gen';
 import { dt, type DeskKey } from '../i18n';
-import { alertText, itemQty, reasonText } from '../../alerts/labels';
+import { alertText, itemQty, reasonText, replacesText } from '../../alerts/labels';
 import { t, type MessageKey } from '../../../i18n';
 import { en } from '../../../i18n/en';
 import { billingApi, type BillingTransport } from '../../billing/api';
@@ -45,8 +45,10 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
     item: itemText(d.item, d.quantity), // ⚠️ 05 v1.0.47 QA-14 (F44)
     amount_minor: d.amount ?? null,
     total_minor: d.total ?? null, // 05 v1.0.41 DB-7 (01d v1.3.13 DN-4) `details.total`
-    // ⚠️ 05 v1.0.46 DU-44 (lead ruling): the total after the discount = before − the discount, on the client
-    after_minor: v.kind === 'discount' && d.total !== undefined && d.amount !== undefined ? d.total - d.amount : null,
+    // ⚠️ 05 v1.0.59 QA7-11 (R7-11): the bill now → after is the hub's (request-note `discount`), never before − amount on
+    // the client (QA: "Rs 1,000 off Rs 12,911" read the pre-discount total of a bill that had Rs 500 off)
+    after_minor: null,
+    replaces: replacesText(v),
     percent_bp: d.percent_bp ?? null, // 05 v1.0.41 DB-7 (01d v1.3.13 DN-4) `details.percent_bp`
     reason: reasonText(d.reason ?? null, v.card ?? null),
     requester_name: v.card?.requester_name ?? v.lock.requester_name ?? null,
@@ -82,7 +84,10 @@ export async function withRequestNotes(transport: BillingTransport, requests: re
       // ⚠️ 05 v1.0.58 QA6-12 (R6-12): a removal names the payment — its real method and who took it
       const pay = v.data.payment;
       const payment_of = pay === undefined ? null : { method: methodName({ mode_id: pay.mode_id, name: pay.mode_name, kind: pay.mode_kind, wallet: pay.wallet }), name: pay.taken_by_name, at: pay.taken_at };
-      return { ...r, reason, note: v.data.note, ...(payment_of === null ? {} : { payment_of, amount_minor: r.amount_minor ?? pay!.amount_minor }) };
+      // ⚠️ 05 v1.0.59 QA7-11 (R7-11): a discount's bill as it is now and with this discount instead (the hub's compute)
+      const disc = v.data.discount;
+      const totals = disc === undefined ? {} : { total_minor: disc.now_minor, after_minor: disc.after_minor, amount_minor: disc.discount_minor };
+      return { ...r, reason, note: v.data.note, ...totals, ...(payment_of === null ? {} : { payment_of, amount_minor: r.amount_minor ?? pay!.amount_minor }) };
     }),
   );
 }
