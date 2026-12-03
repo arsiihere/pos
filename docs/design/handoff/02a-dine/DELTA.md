@@ -50,7 +50,7 @@ Rebuilt with `python3 gen/build.py && python3 gen/docs.py`: 67 frames, strings t
 | D1-11 alerts don't name the table | MAJOR | fix lane (01d Phase 2) | Frames name the table on every Needs-you row and WaiterReady. |
 | D1-12 held lines on the Pass as Cooking | MAJOR | fix lane | Prerequisite for DN-G7. |
 | D1-13 Pass ready with lines waiting | MAJOR | fix lane (Pass readiness) → **DN-G4** | |
-| D1-14 Ask-for-bill confirm squashed | MINOR | frame **SheetBill** (one-tap ask, no confirm) · U3 | |
+| D1-14 Ask-for-bill confirm squashed | MINOR | frame **SheetBill** (one-tap ask, no confirm) ⚠️ **one-tap pending desk lead (QA7-20)**: 02b v1.0.41 QA7-20 keeps the confirm for now (owner 3 Dec); proposal `spec-drafts/desk-lead-drafts.md` D7. · U3 | |
 | D1-15 KDS "Done already?" grows under the finger | MINOR | fix lane (03b) | not UI here |
 | D1-16 Tandoor banner count | MINOR | fix lane (03b) | not UI here |
 | D1-17 three different times | MINOR | fix lane (03a / 03c) | Frames show one "Food together" time on tile, sheet and cart. |
@@ -101,7 +101,7 @@ Each is text the desk lead may take into the next 05 / 05a / 01d bump. Nothing h
 
 **Draft D — 05, collect and carry (DN-G6), post-pilot.** Kept as written in GAPS DN-G6; to be drafted only when the owner brings it back.
 
-## 5. Conflicts with a spec or a ruling (open)
+## 5. Conflicts with a spec or a ruling (all ruled 3 Dec — see §5a)
 
 | # | Where in the design | Conflicts with | Proposed resolution |
 |---|---|---|---|
@@ -114,14 +114,28 @@ Each is text the desk lead may take into the next 05 / 05a / 01d bump. Nothing h
 | C-7 | OrderRefused offers "Send it to Owais" | 02a §8: Send on someone else's table only with `take-order-anywhere` | Show "Send it to Owais" only with that grant (as GAPS DN-G12 says); the frame shows the granted case. |
 | C-8 | FEATURES-AUDIT.md, INHERITED.md, brief/ | Written on the 30 Nov specs; they still mention collect and carry / Bluetooth as pilot | Left as the historical Phase 1 record; this file and GAPS / CHANGES win. |
 
+## 5a. Owner rulings on §5 (3 Dec 2026, binding)
+
+| # | Ruling | Where |
+|---|---|---|
+| C-1 | Keep the bill ask after a new round. 02a ≥ v1.1.14, test 31 rewritten. Desk "+ new items" = DRAFT for desk lead (Draft B). Built in U3. | GAPS DN-G5 |
+| C-2 | Our first 02a bump (v1.1.14) adds "⚠️ Changed by R7-4: RequestBill never prints" to §6.12. | GAPS DN-G5 |
+| C-3 | CleanWarn follows D1-2 / D1-8: "N items still in the kitchen" + a manager step on the manager's own device; packed / cancel dropped. Marked **TO REDRAW** (U3, after the fix lane's wording); the frame is a placeholder in that shape now. | GAPS DN-G11; CleanWarn P/L (state `to-redraw`) |
+| C-4 | U1b adds a "Paid · food coming" tile, big number "N items", from `food_pending` / `unserved_count`. | GAPS DN-G3; U1b below |
+| C-5 | Held naan: chip **"Held · after karahi"**, button **"Send naan"**. | `stg.hold`; SheetNaan, SheetLate, OrderNaanAfter |
+| C-6 | Naan after karahi = the client chains two commands; no 02b change; if the second fails the naan stays in the cart as "not sent" (test). | GAPS DN-G7 |
+| C-7 | OrderRefused: "Send it to Owais" only with `take-order-anywhere`; otherwise only "Keep as held". | OrderRefused L; GAPS DN-G12 |
+| C-8 | FEATURES-AUDIT.md, INHERITED.md and brief/dine-brief.md carry "30 Nov record — DELTA.md / GAPS.md / CHANGES.md win where they differ." | those files |
+| G4 | No "food ready" setting in the pilot: ready always comes from the Pass (`pass_ready`); the setting is post-pilot, no 01a owner. | GAPS DN-G4 |
+
 ## 6. Build lanes
 
 | Lane | Can start | Scope | GAPS rows | Frames |
 |---|---|---|---|---|
 | **U1a · floor (client only)** | **now** | Floor heading = floor name (+ zone); merged party = one wide tile, one label order; legend as filter; density toggle; fixed tile layout (code · guests · state word · one number from today's data: opened / bill minutes); banners in a reserved row (D1-30); All floors chip kept in the route; rotation keeps the floor filter and scroll; kiosk "Floor now" for bills + clean; the one-screen shell (no tab bar for a Dine-in-only profile — the client half of DN-G1). | DN-G15, DN-G17, DN-G18 (bills / clean part), DN-G1 (client shell) | Floor P/L/ur, FloorEmpty P/L, FloorOffline P/L, FloorRush P/L (density), FloorKiosk K (partial), RotateSheet (floor half) |
-| **U1b · tile numbers** | after the fix lane merges | The DN-G3 fields (ours: `next_promise_ms`, `ready_lines`, `late_min`, `held_orders`; the fix lane's `food_pending`, `unserved_count`) and the tile / Needs-you rules on them; "Paid · food coming" tile (C-4); kiosk late / ready rows. | DN-G3, DN-G18 (rest) | Floor*, FloorRush*, FloorKiosk K, Needs you rows |
+| **U1b · tile numbers** | after the fix lane merges | The DN-G3 fields (ours: `next_promise_ms`, `ready_lines`, `late_min`, `held_orders`; the fix lane's `food_pending`, `unserved_count`) and the tile / Needs-you rules on them; the **"Paid · food coming" tile, big number "N items"** from `food_pending` / `unserved_count` (ruling C-4); kiosk late / ready rows. | DN-G3, DN-G18 (rest) | Floor*, FloorRush*, FloorKiosk K, Needs you rows |
 | **U2 · seat + order screen** | after the fix lane merges | Seat a party with no ghost seating; context slot + Back + "Send to G5" (D1-10); LeaveGuard and the cart kept on a hand-over / refusal; "Seat a table" replaces New order; one "Drinks first?" question; top items for dine-in; companion hint (if built); order note in the cart (D1-18). | DN-G2, DN-G1 (02b §8), DN-G8, DN-G10, DN-G12 | SeatParty P/L, OrderNew P/L/ur, OrderCart P, LeaveGuard P/L, OrderRefused L, RotateCart |
 | **U3 · table sheet + serve + quick add + naan** | after U2's 02b bump (shares 02b §8); hub rows after the fix lane | 4 fixed slots; promise card; stages; Bill slot asks only + Print check bill + Pay at the counter (DN-G5, DN-G19); Serve all n (DN-G4); quick add; naan as a held round (DN-G7); More sheet with holder-only Cancel / Clean (DN-G13 client); Move / Join grouped by floor, same floor only (DN-G16); Give the table to…; offline sheet pinned (DN-G14); approvals waiting; CleanWarn after C-3. | DN-G4, DN-G5, DN-G7, DN-G11 (label), DN-G13 (client), DN-G14, DN-G16, DN-G19 | SheetCooking P/L/ur, SheetLate P/L, SheetReady P/L, SheetNaan P/L, OrderNaanAfter P/L, QuickAdd P/L, SheetBill P/L, SheetLocked P/L, SheetApproval P/L, SheetOffline P/L, SheetMore P/L, MovePick P/L, JoinPick P/L, GiveTable P/L, CleanWarn P/L, WaiterReady Ph/ur, WaiterEmpty Ph, RotatePay |
-| **Post-pilot** | when the owner brings it back | Collect and carry; Bluetooth printer per taker; auto naan waves. | DN-G6, DN-G9, DN-G7b | CollectCash P/L/ur, CollectCard L, CollectSplit P, DeskCarry K, ChangeBack P/L |
+| **Post-pilot** | when the owner brings it back | Collect and carry; Bluetooth printer per taker; auto naan waves; the "food ready from station Done" setting (DN-G4). | DN-G6, DN-G9, DN-G7b, DN-G4 setting | CollectCash P/L/ur, CollectCard L, CollectSplit P, DeskCarry K, ChangeBack P/L |
 
-Order of spec bumps: fix lane (02a v1.1.13, 03a v1.2.16, 03b v1.0.23, 03c v1.0.19, then 02b v1.0.42 / 01d v1.3.20) → desk lane 02b v1.0.41 → **02a-dine**: one 02a bump (DN-G2, DN-G3, DN-G5, DN-G16, DN-G11 label), one 02b bump (DN-G1 client, DN-G2, DN-G4, DN-G7, DN-G8, DN-G12, DN-G14 client), one 03b / 03c bump (DN-G4 setting, DN-G11 label). Each cites "owner 2026-11-30 DINE" + "owner 2026-12-03 delta", gets a test list and a hostile review in a fresh session, then STOP for owner approval.
+Order of spec bumps: fix lane (02a v1.1.13, 03a v1.2.16, 03b v1.0.23, 03c v1.0.19, then 02b v1.0.42 / 01d v1.3.20) → desk lane 02b v1.0.41 → **02a-dine**: one 02a bump (DN-G2, DN-G3, DN-G5, DN-G16, DN-G11 label), one 02b bump (DN-G1 client, DN-G2, DN-G4, DN-G7, DN-G8, DN-G12, DN-G14 client), one 03b / 03c bump (DN-G4 served-by / table name, DN-G11 label). Each cites "owner 2026-11-30 DINE" + "owner 2026-12-03 delta", gets a test list and a hostile review in a fresh session, then STOP for owner approval.
