@@ -13,7 +13,7 @@ import { configPoller } from '../../src/sync/config-poller';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
 import type { StubConfigCloud } from '../helpers/stub-config-cloud';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { appendOrder, billingDirectory, drawerDevice, FX, post, signInOn, STAFF, type Reply, type Who } from './fixtures';
+import { answer, appendOrder, billingDirectory, drawerDevice, FX, post, signInOn, STAFF, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 let cashier: Who;
@@ -195,8 +195,10 @@ describe('[05 v1.0.57 P9 R6-11] discount-preview: the real new total, the asked 
   });
 });
 
-describe('[05 v1.0.57 P10 R6-13, lead ruling 2026-12-02] blind count guard: the cashier never sees the drawer; only the approver does', () => {
-  it('the shift view and a drop refusal carry no drawer figure; a drop over the drawer (pending drops counted) is refused at the ask and at the approval; the manager\'s card shows the live drawer', async () => {
+describe('[05 v1.0.57 P10 R6-13, lead ruling 2026-12-02; ⚠️ 05 v1.0.59 QA7-5] blind count guard: the cashier never sees the drawer; only the approver does', () => {
+  // ⚠️ 05 v1.0.59 QA7-5 (R7-5): a drop is never refused at the ask (waiting drops not counted); the approval refuses one
+  // over the drawer's expected cash then (DROP_OVER_DRAWER {}); the card's drawer_minor = the expected cash now
+  it('the shift view and a drop refusal carry no drawer figure; a drop over the drawer is accepted at the ask and refused at the approval; the manager\'s card shows the expected cash', async () => {
     await start();
     const order_id = takeaway('BLIND');
     const due = cashDue(await view(order_id));
@@ -206,15 +208,27 @@ describe('[05 v1.0.57 P10 R6-13, lead ruling 2026-12-02] blind count guard: the 
     expect(shiftRes.statusCode).toBe(200);
     for (const hidden of [expected, expected - 100_000]) expect(shiftRes.body.includes(String(hidden)), `shift view shows ${hidden}`).toBe(false);
     expect(shiftRes.body).not.toContain('drop_available');
-    // a pending drop, then one more than what is left → refused at once, no figure
+    // two drops, together more than the drawer: both go to a manager (no figure to the cashier either way)
     const first = ok(await post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'drop', amount_minor: 400_000, bag_no: 'B1' }));
-    const over = await post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'drop', amount_minor: expected - 300_000, bag_no: 'B2' });
-    expect(over.status).toBe(409);
-    expect(over.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
-    // the manager's card: the live drawer (the other drops waiting counted — none besides this one)
+    const over = ok(await post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'drop', amount_minor: expected - 300_000, bag_no: 'B2' }));
+    for (const r of [first, over]) for (const hidden of [expected, expected - 400_000]) expect(JSON.stringify(r.result).includes(String(hidden))).toBe(false);
+    const firstId = (first.result!['pending'] as { alert_id: string }).alert_id;
+    const overId = (over.result!['pending'] as { alert_id: string }).alert_id;
+    // the manager's card: the drawer's expected cash (the other drops waiting NOT subtracted)
     const manager = signInOn(hub, STAFF.manager, drawerDevice(hub, 'Counter 2'));
-    const res = await hub.app.inject({ method: 'GET', url: '/queries/requests-to-answer', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
-    const card = (res.json() as { data: { requests: Array<{ alert_id: string; money?: { drawer_minor?: number } }> } }).data.requests.find((r) => r.alert_id === (first.result!['pending'] as { alert_id: string }).alert_id)!;
-    expect(card.money?.drawer_minor).toBe(expected);
+    const cards = async () => {
+      const res = await hub.app.inject({ method: 'GET', url: '/queries/requests-to-answer', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+      return (res.json() as { data: { requests: Array<{ alert_id: string; money?: { drawer_minor?: number } }> } }).data.requests;
+    };
+    const before = await cards();
+    expect(before.find((r) => r.alert_id === firstId)!.money?.drawer_minor).toBe(expected);
+    expect(before.find((r) => r.alert_id === overId)!.money?.drawer_minor).toBe(expected);
+    // the first approved; the over one is refused at its approval, no figure, the card stays open
+    ok(await answer(hub, manager, firstId, 'approve'));
+    const refused = await answer(hub, manager, overId, 'approve');
+    expect(refused.status).toBe(409);
+    expect(refused.error).toEqual(expect.objectContaining({ code: 'DROP_OVER_DRAWER', details: {} }));
+    expect(hub.deps.db.prepare('SELECT state FROM alerts WHERE alert_id = ?').pluck().get(overId)).toBe('open');
+    expect((await cards()).find((r) => r.alert_id === overId)!.money?.drawer_minor).toBe(expected - 400_000);
   });
 });
