@@ -516,8 +516,9 @@ export function answerErrorText(
     case 'ORDER_BILLED':
       return t('void.err.ORDER_BILLED');
     // ⚠️ 05 v1.0.57 P10 (R6-13): a drop the drawer cannot give says why (never "Something went wrong"); no figure
+    // ⚠️ 05 v1.0.61 QA8-NIT: the approver IS the manager — never "ask a manager"
     case 'DROP_OVER_DRAWER':
-      return t('errors.DROP_OVER_DRAWER');
+      return t('answer.error.drop_over_drawer');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
     // ⚠️ 05 v1.0.61 QA8-1 (R8-1): an answer the hub could not apply rolled back — the request still waits; say so

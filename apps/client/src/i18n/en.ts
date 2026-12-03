@@ -4923,7 +4923,8 @@ export const en = {
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
-  'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.', // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
+  'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
+  'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {name} · {amount} · Drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"; ⚠️ 05 v1.0.59 QA7-11: who asked, the drawer now
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment

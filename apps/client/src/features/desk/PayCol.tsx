@@ -373,6 +373,8 @@ export function PayCash(p: CashProps) {
               </span>
             )}
           </div>
+          {/* ⚠️ 05 v1.0.61 QA8-NIT: one slot for Short / Change, its height kept (the keypad never jumps) */}
+          <div className="dk-cash-out" data-cash-out>
           {short && (
             <div className="tk-change tk-change--short">
               <span>{dt('pay.short')}</span>
@@ -413,6 +415,7 @@ export function PayCash(p: CashProps) {
               )}
             </>
           )}
+          </div>
           {p.showPad && <Pad onKey={p.onPad} />}
         </>
       }
