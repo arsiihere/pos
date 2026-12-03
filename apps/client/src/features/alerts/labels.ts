@@ -1,4 +1,4 @@
-import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
 import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
@@ -38,25 +38,11 @@ interface Labelled {
 const isKey = (key: string): key is MessageKey => key in en;
 
 /**
- * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47, R5-25): the manager requests — the request kinds a manager (or the drawer's
- * holder) answers: 05's money requests, 04's void, 02b's comp and hand over unpaid. The desk strip and the bell count
- * only these (open); the kitchen screen never shows them.
+ * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47, R5-25): the manager requests the desk strip and the bell count (open); the
+ * kitchen screen never shows them. ⚠️ 05 v1.0.61 QA8-6 (01d DN-13): the list is @pos/domain's, the one the hub's day
+ * close guard reads.
  */
-export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set([
-  'discount',
-  'remove_service_charge',
-  'reopen_bill',
-  'remove_comp',
-  'close_without_buyer_id',
-  'petty_cash',
-  'petty_settle',
-  'shift_variance',
-  'remove_payment',
-  'return_items',
-  'void_approval',
-  'comp',
-  'hand_over_unpaid',
-]);
+export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set(DOMAIN_MANAGER_REQUEST_KINDS);
 
 /** ⚠️ 05 v1.0.55 QA5-46 (R5-46): an alert's amount — "Rs 2,969" / "−Rs 2,969", never "Rs -2,969" (one way everywhere) */
 export function amountText(minor: number): string {

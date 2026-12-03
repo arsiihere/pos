@@ -456,6 +456,40 @@ describe('[05 §6.25 appender] open requests refuse the close; the appender writ
     expect(openAlerts()).toEqual([]);
   });
 
+  // ⚠️ 01d v1.3.22 DN-13 (05 v1.0.61 QA8-6, R8-6): a Running late notice carries a request (its receiver) but no
+  // manager answers it — it never blocks the close; a manager request still does
+  it('[05 v1.0.61 QA8-6 R8-6] an open Running late (slip_warning) never blocks the close; a reopen request beside it does, and is the only one listed', async () => {
+    const { manager, cashier } = await start();
+    const order_id = 'ORD_SLIP_QA8'; // the notice alone (an unbilled order would block the close on its own)
+    hub.deps.writer.run((tx) => {
+      const r = alerts.raiseMany(alerts.tickCtx(tx, hub.clock.branchNow()), [
+        {
+          kind: 'slip_warning',
+          subject: { stream_type: 'order', stream_id: order_id },
+          target: { kind: 'person', staff_id: STAFF.orderTaker },
+          values: { table_key: 'token:1', order_ids: [order_id], escalate_ms: 0 },
+          display: { kind_label_key: 'alert.slip_warning.lock', table_code: 'Token 1' },
+          details: { minutes_late: 2, lines: [{ name: 'Naan', quantity: 1, state: 'cooking' }] },
+          dedupe_key: 'slip:token:1',
+          request: { receiver_staff_id: STAFF.orderTaker },
+        },
+      ] as RaiseInput[]);
+      return tx.append(r[0]!.events);
+    });
+    expect(openAlerts()).toEqual(['slip_warning']);
+    const { ids05 } = openRequests(cashier);
+    const blocked = await closeDay(manager);
+    expect(blocked.status).toBe(409);
+    const listed = (blocked.error!.details as { requests: Array<{ kind: string }> }).requests.map((r) => r.kind);
+    expect(listed).not.toContain('slip_warning');
+    await withdrawAll(cashier, ids05);
+    const { comp } = { comp: (hub.deps.db.prepare(`SELECT alert_id FROM alerts WHERE state = 'open' AND kind = 'comp'`).pluck().get() as string | undefined) ?? null };
+    if (comp !== null) await withdrawAll(cashier, [comp]);
+    expect(openAlerts()).toEqual(['slip_warning']);
+    const closed = await closeDay(manager);
+    expect(closed.status, JSON.stringify(closed.error)).toBe(200);
+  });
+
   // ⚠️ 05 v1.0.59 QA7-1 (R7-1): no AlertClosed in the close commit (no request can be open): ZReportIssued first
   it('[05 #65, #63] event order in the close commit: ZReportIssued → StockReleased… → BusinessDayClosed; z_no 1 then 2; z_reports row = the event; carried orders carried out, then in', async () => {
     const { manager, cashier } = await start();
