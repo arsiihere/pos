@@ -1435,6 +1435,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
+        toPay={device.type === 'cashier_kiosk' ? deskPay : undefined}
       />
     );
   }

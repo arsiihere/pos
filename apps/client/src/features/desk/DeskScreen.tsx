@@ -334,7 +334,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const isMine = (c: { device_id?: string; device_name: string | null }): boolean => (ownIdRef.current !== null && c.device_id !== undefined ? c.device_id === ownIdRef.current : c.device_name === deviceRef.current);
   // ---- reads
   const sortMemo = useRef(new Map<string, { asked_at: number | null; opened_at: number; seq?: number }>());
-  useEffect(() => () => setDeskToPay(null), []); // QA7-14: no desk, no to-pay list (every Ready card shows)
+  useEffect(() => () => setDeskToPay(null), []); // QA7-14: no desk, no to-pay list (⚠️ QA8-13: then no Ready card shows)
   const loadRows = useCallback(async () => {
     const r = await data.openBills();
     if (r.ok) {
