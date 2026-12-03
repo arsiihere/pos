@@ -311,7 +311,7 @@ def stage(k, extra=''):
             'ready': chip(s('stg.ready', 'Ready', 'تیار'), 'solid-ok', 'serve'),
             'served': chip(s('stg.served', 'Served', 'دے دیا') + extra, 'ok', 'check'),
             'wait': chip(s('stg.later', 'Waiting', 'انتظار') + extra, '', 'clock'),
-            'hold': chip(s('stg.hold', 'After karahi', 'کڑاہی کے بعد'), 'warn', 'flatbread'),
+            'hold': chip(s('stg.hold', 'Held · after karahi', 'رُکا ہوا · کڑاہی کے بعد'), 'warn', 'flatbread'),  # owner 3 Dec ruling 5 (matches 02b S6b-4 "Held")
             'void': chip(s('stg.void', 'Void waiting', 'منسوخی کا انتظار'), 'warn', 'shield'),
             'late': chip(s('stg.late', 'Late {n} min', '{n} منٹ دیر', n=num(extra)), 'danger', 'clock')}[k]
 
