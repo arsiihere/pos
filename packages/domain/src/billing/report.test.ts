@@ -199,6 +199,14 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     expect(down.bills).toEqual({ count: 3, average_minor: 100 }); // 100.33 → 100
   });
 
+  // ⚠️ 05 v1.0.61 QA8-2 (R8-2 GUARD): the golden day's X report read "average_minor = 362985" (Rs 3,629.85)
+  it('[05 v1.0.61 QA8-2 R8-2] the average bill is whole currency units (half up) when the input names the unit', () => {
+    const three = [sale({ bill_id: 'a', total_minor: 362_900 }), sale({ invoice_id: 'i2', bill_id: 'b', total_minor: 363_000 }), sale({ invoice_id: 'i3', bill_id: 'c', total_minor: 363_055 })];
+    expect(buildReport(input({ invoices: three, unit_minor: 100 })).bills).toEqual({ count: 3, average_minor: 363_000 }); // 3,629.85 → 3,630
+    expect(buildReport(input({ invoices: three.slice(0, 2), unit_minor: 100 })).bills).toEqual({ count: 2, average_minor: 363_000 }); // 3,629.50 → 3,630 (half up)
+    expect(buildReport(input({ invoices: three })).bills.average_minor, 'no unit named: the minor unit, as before').toBe(362_985);
+  });
+
   it('[R-83 (6)] a day with no bills: count 0, average 0, no division by zero', () => {
     const r = buildReport(
       input({ invoices: [sale({ invoice_id: 'c', series: 'credit', bill_id: 'b3', total_minor: 50_000, credit_reason_code: 'other' })] }),

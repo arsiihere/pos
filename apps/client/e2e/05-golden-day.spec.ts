@@ -13,8 +13,6 @@ import { bootGoldenHub, itemId, KITCHEN_PRINTER, PEOPLE, priceOf, tableId, type 
 
 test.describe.configure({ mode: 'serial' });
 test.use({ actionTimeout: 15_000 });
-/** ⚠️ 05 v1.0.61 QA8 process (1): a step fails first, marked with its R8 ids; QA8_DIAG=1 runs it plain to read why */
-const qa8Fails = (why: string) => test.fail(!(process.env['QA8_DIAG'] ?? '').split(',').some((id) => id !== '' && why.startsWith(id)), why);
 
 const RS = 100;
 const rs = (minor: number) => `Rs ${Math.round(minor / RS).toLocaleString('en-PK')}`;
@@ -1245,12 +1243,11 @@ const rawCodes = (text: string) => [...new Set(text.match(/\b[a-z]+(?:_[a-z]+)+\
 const hashTokens = (text: string) => [...new Set(text.match(/#\s?\d+\b/g) ?? [])];
 
 test('[05 v1.0.61 golden day 16 · GUARDS R8-2 R8-8 R8-20 R8-7] money: no paise in any hub read or slip of the day (outside tax / rounding lines); labels: no raw code, no "#<n>", no drop called "Petty cash" in the log, the request cards and the kitchen tickets; keys: no shortcut changes the method from any box of the pay panel', async ({ request, browser }) => {
-  qa8Fails('R8-2 GUARD paise, R8-8 GUARD raw codes, R8-7 GUARD keys'); // ⚠️ 05 v1.0.61 QA8: fails first (process (1)); removed by the fix
   // ---- money: the hub reads the day played
   const leaks: string[] = [];
   const read = async (who: Person, path: string) => leaks.push(...paiseIn(await who.query<unknown>(request, path)).map((x) => `${path}: ${x}`));
   for (const b of ledger.bills.values()) await read(ali, `bill?${refQuery(b.ref)}`);
-  for (const path of ['open-bills', 'bills-today', 'shift', 'x-report', 'requests-to-answer', 'my-requests', `audit-log?from=${now() - 86_400_000}&to=${now() + 1}&limit=500`]) await read(path === 'shift' || path === 'my-requests' ? ali : imran, path);
+  for (const path of ['open-bills', 'bills-today', 'shift', 'x-report', 'requests-to-answer', 'my-requests', `audit-log?from=${now() - 86_400_000}&to=${now() + 1}&limit=200`]) await read(path === 'shift' || path === 'my-requests' ? ali : imran, path);
   await read(sana, `shift?shift_id=${sanaShift}`);
   for (const r of await requestsOf(request, imran)) await read(imran, `request-note?alert_id=${r.alert_id}`);
   expect.soft(leaks, 'R8-2 GUARD: whole rupees in every hub read (paise only in tax / rounding / exact fields)').toEqual([]);

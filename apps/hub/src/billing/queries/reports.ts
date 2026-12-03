@@ -439,6 +439,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     business_date: day.business_date,
     issued_at: day.issued_at,
     currency_code: config.currency_code,
+    unit_minor: 10 ** billing.jurisdiction.currency_exponent, // ⚠️ 05 v1.0.61 QA8-2 (R8-2): the average bill in whole rupees
     invoices,
     takings,
     comps,
