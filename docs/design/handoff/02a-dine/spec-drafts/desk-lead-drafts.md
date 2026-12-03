@@ -15,7 +15,7 @@
 
 ## D2. 05 — desk row "+ new items" after a kept ask (GAPS DN-G5; owner ruling 3 Dec C-1)
 
-**Status (desk lead, 3 Dec): APPROVED → 05 v1.0.61, built in U3.**
+**Status (desk lead, 3 Dec): APPROVED → 05 v1.0.62, built in U3** (4 Dec: the desk qa8 lane takes 05 v1.0.61; was v1.0.61).
 
 
 > **The ask is kept after a new round.** From 02a v1.1.14, `OrderPlaced` / `OrderLinesAdded` no longer clear `bill_requested_at` (02a §3.1). The `open-bills` row of a BILL_REQUESTED seating keeps its `asked_at` and its place in the queue (DB-13). The row shows **"+ new items"** while the bill holds any line whose order was placed (or whose lines were added) after `asked_at` — from the bill's orders already read by `openBills` (no new statement). The flag clears when the cashier opens the bill (the bill view shows the new lines marked "new since asked"). **Nothing prints** on the ask or on the new round (R7-4); the cashier's Check bill prints the updated bill.
@@ -33,7 +33,7 @@
 
 ## D4. 01d — `ready_to_serve` names the table; the waiter phone serves (GAPS DN-G4; QA D1-11)
 
-**Status (desk lead, 3 Dec): APPROVED → 01d v1.3.21 (the fix lane holds v1.3.20).**
+**Status (desk lead, 3 Dec): APPROVED → 01d v1.3.21, in U3.** 01d numbers (4 Dec): fix lane v1.3.20 (reserved, not used by the fix lane — whether it stays reserved is pending the desk lead, GAPS), U3 v1.3.21, desk lane v1.3.22.
 
 
 > `ready_to_serve`'s display carries the table label (03b identifier, incl. the DN-G11 party label) and the holder's name: "G2 · 3 dishes · Bilal's table". The toast, the inbox row and the waiter's phone use it. The phone's **"I served G2"** sends 02b `MarkServed { order_item_ids }` for the alert's lines (permission `mark-served`; the alert closes by the existing 03b `pass_closures` tick). If the fix lane's 01d v1.3.20 already names the table (D1-11), only the phone action is left. Ready always comes from the Pass (owner ruling 3 Dec #9; no `station_done` setting in the pilot).
