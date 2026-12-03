@@ -15,6 +15,7 @@
 // The kind's `apply`: openBillOf (1), read-only.
 // Privacy: the command takes no buyer data at all; the note is free text → `hashOmit: ['note']` (row H-4, H16-7),
 // its text only in `bill_texts` (H3-5); values / details / the event carry ids, flags and the net only.
+import { seatingCode } from '../identifier.js';
 import { computeBill, DomainError, type ComputePayment } from '@pos/domain';
 import { BuyerIdWaived, BuyerIdWaivedPayload, draftOf, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -23,7 +24,6 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
@@ -119,8 +119,8 @@ function waivedDraft(ctx: CommandCtx, p: BuyerIdWaivedPayload): EventDraft {
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 // ------------------------------------------------------------------------------------------------ WaiveBuyerId

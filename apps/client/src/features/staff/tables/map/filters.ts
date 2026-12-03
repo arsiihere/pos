@@ -187,8 +187,16 @@ export function needsYou(o: {
   calls: ReadonlyArray<{ alert_id: string; table_id: string; requester: string | null; raised_at: number }>;
 }): NeedsItem[] {
   const items: NeedsItem[] = [];
-  const add = (t: MapTile, kind: NeedsKind, extra: Partial<NeedsItem> = {}) =>
+  // ⚠️ 02b v1.0.41 QA7-23 (R7-23): a joined table has one tile per table — "T4 + T5" is one line per need, counted
+  // once (by its seating; a paid one waiting for cleaning has none, then by its joined names)
+  const seen = new Set<string>();
+  const group = (t: MapTile) => (t.seating_id !== null ? `s:${t.seating_id}` : t.joined_table_names.length > 1 ? `j:${[...t.joined_table_names].sort().join('+')}` : `t:${t.table_id}`);
+  const add = (t: MapTile, kind: NeedsKind, extra: Partial<NeedsItem> = {}) => {
+    const key = `${kind}:${group(t)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
     items.push({ key: `${kind}:${t.table_id}`, kind, table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: null, ...extra });
+  };
   const billAge = (t: MapTile) => (t.bill_requested_at === null ? null : minutesSince(t.bill_requested_at, o.nowMs));
   for (const t of o.tiles) {
     if (t.archived) continue;

@@ -22,6 +22,7 @@
 // the per-mode refund apportion and the non-cash refund references (`refs` / `references`). The credit note still
 // mirrors the original invoice's tax by method (the DB-12 recompute, unchanged). One hub figure everywhere:
 // quoteReturn's `credit_minor` (the preview, the request, the credit note, the give-back).
+import { seatingCode } from '../identifier.js';
 import {
   currencyExponent,
   DomainError,
@@ -52,7 +53,6 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { canCredit } from '../fiscal/outbox.js';
@@ -248,8 +248,8 @@ function cashModeId(): string {
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 /** C8: the bill's head and orders, then the caller's `take-payment` scope. 2 statements. */

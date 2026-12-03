@@ -28,7 +28,6 @@ import {
   addTap,
   replaceLine,
   cartCount,
-  cartLineMoney,
   cartTotal,
   groupCart,
   kitchenUnits,
@@ -53,14 +52,14 @@ import { NoteSheet, ORDER_NOTE_MAX } from '../sheets/NoteSheet';
 import { OptionsSheet } from '../sheets/OptionsSheet';
 import { createPreview, type PreviewState } from './preview';
 import { DayNotStarted, startDayMode } from './DayNotStarted';
-import { createDayWatch } from './day-open';
+import { createDayWatch, onDayStartedHere } from './day-open';
 import { phoneBad } from './contact';
 import { CustomerRow } from './CustomerRow';
 import { PickupRow } from './PickupRow';
 import { pickupPassed, type PickupBounds } from './pickup';
 import { LeaveGuard, useLeaveGuard } from './LeaveGuard';
 import { money } from '../money';
-import { cartDisplay, createDisplayPublisher, idleDisplay, type DisplayMessage } from '../customer-display/channel';
+import { createDisplayPublisher, idleDisplay, paidDisplay, payDisplay, type DisplayMessage } from '../customer-display/channel';
 import { NewOrderSheet } from '../new-order/NewOrderSheet';
 import { SendDialog, type SendView } from '../send/SendDialog';
 import { announceCompIt, freezeSubmit, refusalText, sendOrder, sentToastText, timeUpdated, toCart, zoneEmpty } from '../send/send';
@@ -180,11 +179,6 @@ function sheetTargetPresent(sheet: SheetRequest, config: BranchConfig, cart: Car
 }
 
 /** 02b-TK A2 item 2: a key typed here is text for that field (name, phone, a note…), never a shortcut or the search. */
-/** ⚠️ 02b v1.0.33 QR3-4 (QA-R3, BUG-21): a field that takes only digits (the phone, a quantity box) — it has no "/" */
-function digitsOnly(target: EventTarget | null): boolean {
-  return target instanceof HTMLInputElement && (target.type === 'tel' || target.inputMode === 'tel' || target.inputMode === 'numeric');
-}
-
 function editable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
@@ -507,6 +501,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   const [dayClosed, setDayClosed] = useState(false);
   // a BusinessDayOpened frame, or a catch-up after a reconnect (a frame may have been missed), lets Send try again
   useEffect(() => shell.live.subscribe((m) => ((m.kind === 'event' && m.event.event_type === 'BusinessDayOpened') || m.kind === 'catch_up' ? setDayClosed(false) : undefined)), [shell.live]);
+  // ⚠️ 02b v1.0.41 QA7-9 (R7-9): and Start day answered yes on this page — live, no reload
+  useEffect(() => onDayStartedHere(() => setDayClosed(false)), []);
   // 02b-TK C1-1 (02b §6.14, §8; audit #1): Send refused, eta-preview answered BUSINESS_DAY_NOT_OPEN, or the socket
   // says no day is open: the cart shows "Times show after Start day" and the day block instead of Send
   const dayNotOpen = dayClosed || pv.kind === 'day_not_open' || dayWatch.state() === 'closed';
@@ -557,27 +553,17 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   const [openToken, setOpenToken] = useState<QueueToken | null>(null);
   // 02b-TK C3-1: the pay panel over the cart (Send & pay, or Take payment of a token)
   // ⚠️ 02b-TK L-CLIENT-4 item 2 (03c v1.0.16 §8): `send_and_pay` = the panel Send & pay opened (closed unpaid → the slip)
-  const [pay, setPay] = useState<(PayTarget & { display?: DisplayMessage | undefined; send_and_pay?: true }) | null>(null);
+  const [pay, setPay] = useState<(PayTarget & { send_and_pay?: true }) | null>(null);
   const mirrorCart = order_type === 'takeaway' && shell.device.type === 'cashier_kiosk';
   const total = config === null ? null : cartTotal(config, cart, unitOf);
   const ready = readyBy(body);
-  const displayCart = !mirrorCart || config === null ? idleDisplay(lang) : cartDisplay(
-    cart,
-    (line) => line.deal_id === undefined
-      ? config.items.find((item) => item.item_id === line.item_id)?.name ?? '—'
-      : config.deals.find((deal) => deal.deal_id === line.deal_id)?.name ?? '—',
-    (line) => {
-      const price = cartLineMoney(config, line, unitOf);
-      return price.kind === 'unknown' || (price.kind === 'pending' && price.minor === 0) ? null : price.minor;
-    },
-    total,
-    ready,
-    lang,
-    (line) => line.item_id !== undefined && unitOf(line.item_id) !== 'piece' ? 1 : line.quantity ?? 1,
-  );
-  // Next customer clears the public screen even when a different unsent draft was kept behind the pay panel.
-  const [clearedDisplayCart, setClearedDisplayCart] = useState<CartModel | null>(null);
-  const displayMessage = pay?.display ?? (clearedDisplayCart === cart ? idleDisplay(lang) : displayCart);
+  // ⚠️ 05 v1.0.60 QA7-2 (R7-2, lead ruling; replaces 02b §8/O17's cart mirror): the customer display shows only the bill
+  // the pay panel is taking money for (the method picked, the hub's due at it, a wallet's QR), "Thank you · Rs X" after
+  // Paid, else idle — never the cart being built, its lines or a ready time
+  const [paidShown, setPaidShown] = useState<{ order_id: string | null; amount_minor: number } | null>(null);
+  const [payShown, setPayShown] = useState<DisplayMessage | null>(null);
+  const displayMessage: DisplayMessage =
+    pay === null ? idleDisplay(lang) : paidShown !== null && paidShown.order_id === pay.order_id ? paidDisplay(paidShown.amount_minor, lang) : (payShown ?? idleDisplay(lang));
   const publisher = useRef<ReturnType<typeof createDisplayPublisher> | null>(null);
   useEffect(() => {
     if (!mirrorCart) return;
@@ -734,14 +720,11 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
           setPay(null);
         }}
         onDone={() => {
-          if (pay.display?.kind === 'paid') setClearedDisplayCart(cart);
+          setPaidShown(null);
           setPay(null);
         }}
-        onClosed={(payment, totalMinor) => {
-          setPay((current) => mirrorCart && current !== null && current.order_id === pay.order_id
-            ? { ...current, display: { ...(current.display ?? idleDisplay(lang)), ...payment, total_minor: totalMinor } }
-            : current);
-        }}
+        onClosed={(_payment, totalMinor) => setPaidShown({ order_id: pay.order_id, amount_minor: totalMinor })}
+        onPaying={(m) => setPayShown(m === null ? null : payDisplay({ name: m.mode.name, qr: (m.mode as { qr?: { url: string } | null }).qr ?? null }, m.amount_minor, lang))}
       />
     );
   const undoToast =
@@ -1006,8 +989,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
       if (background) setCart(frozen);
     };
     // 02b-TK C3-1 (frame PayCash): the pay panel opens at once over the fresh cart; its bill is read once the order is in
-    const paymentDisplay = andPay && mirrorCart ? displayCart : undefined;
-    if (andPay) setPay({ order_id: null, ident: null, name: shownName ?? null, promise_ms: null, display: paymentDisplay, send_and_pay: true });
+    if (andPay) setPay({ order_id: null, ident: null, name: shownName ?? null, promise_ms: null, send_and_pay: true });
     if (background) setCart(EMPTY_CART);
     else setSend({ kind: 'sending', sub: [title, fill(t('cart.items'), { n: String(count) })].filter((x) => x !== null).join(' · ') });
     let outcome: Awaited<ReturnType<typeof sendOrder>>;
@@ -1030,8 +1012,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
           // ⚠️ 05 v1.0.56 L1 (R5-54): the pay panel and the customer display show the ready time the hub stored at
           // accept (the token slip's), never the preview's estimate frozen at Send
           const ready = r === undefined ? null : storedReadyOf(r);
-          const display = paymentDisplay === undefined || ready === null ? paymentDisplay : { ...paymentDisplay, ready_by_ms: ready };
-          setPay({ order_id: payload.order_id, ident: r?.token == null ? null : String(r.token), name: shownName ?? null, promise_ms: ready, display, send_and_pay: true });
+          setPay({ order_id: payload.order_id, ident: r?.token == null ? null : String(r.token), name: shownName ?? null, promise_ms: ready, send_and_pay: true });
         }
         const moved = r === undefined ? null : timeUpdated(config, frozen, before, r);
         // ⚠️ 02b-TK L-CLIENT-3 item 2 (03c v1.0.16 §3.11 Result, §8; frame SentToast "slip printing"): the result's
@@ -1376,9 +1357,10 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     if (target?.closest('[role="dialog"]:not(.tk-drawer), [role="menu"], [role="alertdialog"], .idle') != null) return;
     // ⚠️ 02b v1.0.30 QK-5 (BUG-21): "/" focuses the search from anywhere on the page that is not a field (a top-bar
     // tab just clicked, a rail row), the token drawer open or not; other keys only on the screen itself
-    // ⚠️ 02b v1.0.33 QR3-4 (BUG-21): also from the phone field (or another digits-only field): it types no "/"
+    // ⚠️ 02b v1.0.41 QA7-6b (lead R7-6, supersedes v1.0.33 QR3-4): never from a text box — the phone field and a
+    // quantity box type their "/" like any other field
     // ⚠️ 02b v1.0.34 QR4-10 (B12): and in the empty search itself ("/" is never an item's first letter)
-    if (e.key === '/' && (!editable(target) || digitsOnly(target) || (target !== null && target === searchRef.current && searchRef.current.value === '')) && !overlay && searchRef.current !== null) {
+    if (e.key === '/' && (!editable(target) || (target !== null && target === searchRef.current && searchRef.current.value === '')) && !overlay && searchRef.current !== null) {
       e.preventDefault();
       return searchRef.current.focus();
     }

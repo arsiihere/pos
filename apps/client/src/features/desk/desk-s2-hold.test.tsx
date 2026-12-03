@@ -121,14 +121,14 @@ describe('[05 v1.0.50 S2] another counter is taking payment', () => {
     const data = await desk({ subscribeLive: (cb) => ((live = cb), () => undefined) });
     await open('T7');
     await press('/');
-    expect(data.lastPayAmount()).not.toBeNull();
+    expect(data.lastShown()).toMatchObject({ kind: 'pay' });
     data.setHold(T7, ali(NOW + 700));
     act(() => live?.());
     await flush(10);
     expect($('[data-hold="taken"]')!.textContent).toContain("Taken over by Ali at 2:04 PM. Don't take money for this bill.");
     expect($('.tk-notes')).toBeNull();
     expect($('.dk-paid')).toBeNull(); // QA5-31
-    expect(data.lastPayAmount()).toBeNull();
+    expect(data.lastShown()).toBeNull();
     await press('Enter');
     expect(types(data)).not.toContain('AddPayment');
   });

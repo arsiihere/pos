@@ -155,7 +155,10 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
   const slips = caught?.open_slips === undefined && liveSlips === null ? undefined : [...(caught?.open_slips ?? []).filter((s) => !(liveSlips ?? []).some((x) => x.alert_id === s.alert_id)), ...(liveSlips ?? [])];
 
   // 02b v1.0.21 §8 (STAB-5): a split line's parts show as one row per stage (groupParts); the commands name the parts
-  const orders = useMemo(() => [...(body?.orders ?? [])].sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })), [body]);
+  // ⚠️ 02b v1.0.41 QA7-7 (R7-7): only the CURRENT bill's orders — a paid bill's rounds never show beside the new bill's
+  const orders = useMemo(() => currentBillOrders(body?.orders ?? []).sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })), [body]);
+  // the hub's seating total while the seating has one bill (DB-41 and all); after a paid bill, the current bill's lines
+  const shownTotal = useMemo(() => (body === null ? 0 : body.orders.every((x) => !x.billed) ? body.total_minor : billTotalOf(currentBillOrders(body.orders))), [body]);
   // 04 §8 Pending tag: pending-voids with every read of the seating's orders. ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): the
   // total is the bill as it stands — a waiting void is NOT taken off (the cash desk shows the same); the line is marked
   const orderIds = orders.map((o) => o.order_id);
@@ -263,7 +266,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
             <>
               {fill(t('tv.n_orders'), { n: String(orders.length) })} ·{' '}
               <b className="num" dir={MONEY_DIR}>
-                {money(body.total_minor)}
+                {money(shownTotal)}
               </b>
               {toWeigh > 0 && <small>{fill(t('tv.to_weigh'), { n: String(toWeigh) })}</small>}
               {pendingRefund > 0 && (
@@ -304,3 +307,20 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
     </>
   );
 };
+
+/**
+ * ⚠️ 02b v1.0.41 QA7-7 (R7-7, lead ruling): the table panel shows only the current bill's orders — the orders not yet on
+ * a closed bill; when every order is on a closed bill (paid, still seated), the last closed bill's. A new bill started
+ * after a paid one ("Start a new bill") never shows the paid bill's rounds or adds them to its total.
+ */
+export function currentBillOrders<T extends { billed: boolean; billed_at?: number | null }>(orders: readonly T[]): T[] {
+  const open = orders.filter((o) => !o.billed);
+  if (open.length > 0) return open;
+  const last = Math.max(...orders.map((o) => o.billed_at ?? -Infinity));
+  return Number.isFinite(last) ? orders.filter((o) => o.billed_at === last) : [...orders];
+}
+
+/** QA7-7: the shown bill's total — Σ billed_minor over its live (not cancelled) orders, as the hub's seating total sums */
+export function billTotalOf(orders: ReadonlyArray<{ cancelled: boolean; lines: ReadonlyArray<{ billed_minor: number }> }>): number {
+  return orders.filter((o) => !o.cancelled).reduce((n, o) => n + o.lines.reduce((m, l) => m + l.billed_minor, 0), 0);
+}

@@ -5,7 +5,8 @@ import type { Resolution } from '../staff/api';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import type { AuditApi, AuditPage } from './api';
 import { AuditLog } from './AuditLog';
-import { DAY, FakeIO, fakeApi, OFFSET, ROWS, shellFor, TODAY } from './test-fixtures';
+import { createLiveBus } from '../staff/shell/live';
+import { DAY, entry, FakeIO, fakeApi, OFFSET, ROWS, shellFor, TODAY } from './test-fixtures';
 
 // 04 §8 Audit log screen (VU2a; 04-S03): `view-audit-log`, default today on the hub clock ([from, to), whole day),
 // newest first, rows as the Audit frame, infinite scroll by meta.next_cursor, loading / empty / hub-down states,
@@ -301,5 +302,29 @@ describe('[04 §8; VU2a] audit log screen', () => {
     expect(text).toContain('Wrong amount');
     const rows = rowTexts(mm);
     expect(rows[1]![3]).toBe('Token 6JazzCash');
+  });
+});
+
+describe('[05 v1.0.60 QA7-27; R7-27] the activity log is live', () => {
+  it('a new hub event adds its row on top without a reload — no loading state, the rows already read stay', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const pages: Record<string, AuditPage> = { first: { entries: ROWS, next_cursor: null } };
+      const { api, calls } = fakeApi(pages);
+      const live = createLiveBus();
+      const mm = render(api, { ...shellFor(undefined, undefined, api), live } as Shell);
+      await flush();
+      const before = rowTexts(mm).length;
+      pages['first'] = { entries: [entry({ seq: 11, action: 'void_requested' }), ...ROWS], next_cursor: null };
+      live.frame({ type: 'event', seq: 11, event: { event_type: 'VoidRequested' } } as never);
+      expect(mm.container.querySelector('.aur--sk')).toBeNull();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await flush();
+      expect(calls.length).toBe(2);
+      expect(rowTexts(mm).length).toBe(before + 1);
+      expect(mm.container.querySelector('.aur--sk')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
