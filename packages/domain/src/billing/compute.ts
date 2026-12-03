@@ -1338,6 +1338,15 @@ function checkLines(lines: readonly ComputeLine[]): void {
   }
 }
 
+/**
+ * ⚠️ 05 v1.0.61 QA8-2 (R8-2 BLOCKER, "root rule"): THE money step — every amount that leaves the hub (a sale, a
+ * return's credit, the pro-rata remainder) rounds to it, for every payment class (R-Q1): the bill's frozen
+ * `step_minor`; null = the minor unit (no rounding). `applies_to` never narrows it.
+ */
+export function moneyStep(rounding: { step_minor: number | null }): number {
+  return rounding.step_minor ?? 1;
+}
+
 /** ⚠️ 05 v1.0.47 R-Q1: every class rounds by the bill's frozen step (step NULL = none); `k` kept for the call sites. */
 function roundsAt(k: PaymentClass, rules: ComputeRules): boolean {
   void k;

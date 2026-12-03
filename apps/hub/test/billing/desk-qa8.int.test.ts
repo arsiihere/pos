@@ -102,6 +102,18 @@ async function returnOne(invoice_id: string, naan: string): Promise<{ credit: nu
   return { credit, out: ofType(refund, 'PaymentAdded').reduce((a, e) => a + (e.payload['amount_minor'] as number), 0) };
 }
 
+describe('[05 v1.0.61 QA8-2 R8-2] a card bill\'s credit is whole rupees from the one rounding step', () => {
+  it('1 naan returned twice off a card bill: each credit Rs 44 (never Rs 44.10), the cash given back Rs 44', async () => {
+    await start();
+    const b = await cardBill();
+    for (let i = 0; i < 2; i += 1) {
+      const r = await returnOne(b.invoice_id, b.naan);
+      expect(r.credit, 'QA8-2: the credit from the one rounding step').toBe(4_400);
+      expect(r.out, 'the cash given back is the credit').toBe(4_400);
+    }
+  });
+});
+
 describe('[05 v1.0.61 QA8-1 R8-1] a cash refund out of a card-paid bill never breaks the reopen', () => {
   it('2 returns given back in cash off a card bill, then a reopen approved → applied (never a 500), and the bill closes again', async () => {
     await start();
