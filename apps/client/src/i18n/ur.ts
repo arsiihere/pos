@@ -2497,6 +2497,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.older': 'پرانے دکھائیں',
   'alerts.amount': 'Rs {amount}',
   'billing.desk.only_alnum': 'صرف حروف اور ہندسے',
+  'billing.desk.scan_none': 'نہیں ملا · {code}',
   'billing.desk.hold.taken': '{name} نے {time} پر یہ بل لے لیا۔ اس بل کے پیسے نہ لیں۔',
   'billing.desk.paid_elsewhere': '{name} نے یہ بل {time} پر ادا کر دیا۔ اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج ابھی منسوخ کریں۔',
   'billing.desk.bill_changed': 'بل بدل گیا: {from} → {to}',

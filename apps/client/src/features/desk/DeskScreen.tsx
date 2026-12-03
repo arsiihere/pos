@@ -1591,7 +1591,13 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       case 'scan':
         void data.billByCode(a.code).then(async (r) => {
-          if (!r.ok) return;
+          if (!r.ok) {
+            // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a code that matches no bill says so — never silence
+            const text = fill(t('billing.desk.scan_none'), { code: a.code });
+            setToast(text);
+            setTimeout(() => setToast((x) => (x === text ? null : x)), 4000);
+            return;
+          }
           setScanFlash(r.data.identifier);
           setTimeout(() => setScanFlash(null), 2000);
           // ⚠️ 05 v1.0.50 S9: the scan opens the bill only (no scan-time "total changed" comparison)

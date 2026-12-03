@@ -424,6 +424,15 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
     expect($('.dk-scanflash')!.textContent).toBe('Scanned · T7 opened');
     expect($('.dk-bh h1')!.textContent).toBe('Table 7');
   });
+
+  it('[05 v1.0.60 QA7-27; R7-27] a POSB: code that matches no bill says "Not found" — never silence', async () => {
+    await desk();
+    for (const k of 'POSB:SZZZZZZZZ') await press(k);
+    await press('Enter');
+    await flush(8);
+    expect($('.dk-scanflash')).toBeNull();
+    expect(document.body.textContent).toContain('Not found · POSB:SZZZZZZZZ');
+  });
 });
 
 describe('[05 v1.0.43 DU-29] Urdu RTL (DeskUrdu)', () => {

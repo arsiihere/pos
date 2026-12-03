@@ -748,3 +748,20 @@ for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]
     }
   });
 }
+
+test('[05 v1.0.60 QA7-27 R7-27e] a POSB code in the desk search that matches no bill says "Not found"', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cash desk kiosk');
+  const lang: Lang = 'en';
+  const c = await cashier(browser, info, lang);
+  try {
+    await toDesk(c.page);
+    const search = c.page.locator('.dk-rail input').first();
+    await search.click();
+    await search.fill('POSB:SZZZZ9999');
+    await search.press('Enter');
+    await expect(c.page.getByText('Not found · POSB:SZZZZ9999')).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await closeAll(info, lang, c);
+  }
+});
