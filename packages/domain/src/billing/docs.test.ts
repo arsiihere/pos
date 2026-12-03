@@ -314,8 +314,10 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
   it('[05 v1.0.61 QA8-22 R8-22] a re-close receipt: the carried payments are one "Already paid" line; Cash given / change only for this close', () => {
     const carried = { mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 81_600, tendered_minor: 100_000, carried: true } as const;
     const carriedCard = { ...card, amount_minor: 20_000, carried: true } as const;
-    const only = buildReceiptDoc(receiptInput({ payments: [carried, carriedCard], change_minor: 0 }), ctx());
-    expect(lineWith(only, 'Already paid')).toContain('1,016');
+    const carriedRefund = { mode_name: 'Cash', payment_class: 'cash', direction: 'out', amount_minor: 5_000, carried: true } as const;
+    const only = buildReceiptDoc(receiptInput({ payments: [carried, carriedCard, carriedRefund], change_minor: 0 }), ctx());
+    expect(lineWith(only, 'Already paid'), 'net of a refund given before the reopen').toContain('966');
+    expect(lineWith(only, 'refund')).toBeUndefined();
     expect(lineWith(only, 'Cash given')).toBeUndefined();
     expect(lineWith(only, 'Change')).toBeUndefined();
     expect(texts(only).filter((t) => t.startsWith('Card'))).toEqual([]);

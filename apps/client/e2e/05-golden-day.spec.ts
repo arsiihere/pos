@@ -476,7 +476,7 @@ test('[05 v1.0.57 golden day 3 · R6-4, R6-5, R6-25, R6-26] done screens and par
   }
 });
 
-test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix Sabzi, Rs 548), reopened and closed again → Rs 3,812 (the credit note subtracted ONCE); the reopen paper says "Bill reopened"; the receipt adds up (cash given, refund, change)', async ({ request }) => {
+test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix Sabzi, Rs 548), reopened and closed again → Rs 3,812 (the credit note subtracted ONCE); the reopen paper says "Bill reopened"; the re-close receipt adds up and prints no cash it did not take (⚠️ 05 v1.0.61 R8-22: "Already paid", no Cash given / refund / Change)', async ({ request }) => {
   const t14 = await dineIn(request, 'T14', ['T14'], [['Chicken Handi', 1], ['Mix Sabzi', 1], ['Garlic Naan', 4], ['Paye', 2]], 500, 8);
   const total = priced(itemsOf(t14.lines), 500, 'cash').total;
   expect(total).toBe(4_360 * RS);
@@ -505,7 +505,8 @@ test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix 
   const shown = after.summary.after_return_minor ?? after.summary.total_minor;
   expect.soft(shown, 'T14 after return + reopen = Rs 3,812').toBe(total - credit);
   // the paper: the return's credit note says "Given back in cash Rs 548"; the reopen's says "Bill reopened"; the new
-  // receipt adds up: cash given − change − refund = Rs 3,812
+  // receipt adds up — ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes R6-18's cash lines): no cash was taken at the re-close,
+  // so the payments of the first close and the refund are one "Already paid Rs 3,812"; no Cash given, refund or Change
   const slips = g.jobs(mark);
   const credits = slips.filter((j) => j.kind_label === 'Credit note');
   expect.soft(credits.length, 'two credit notes (the return, the reopen)').toBe(2);
@@ -515,11 +516,8 @@ test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix 
   await sana.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: again.invoice_id });
   const receipt = g.jobs(mark).filter((j) => j.kind_label !== 'Credit note').at(-1)!.text;
   const num = (re: RegExp) => Number((re.exec(receipt)?.[1] ?? 'NaN').replace(/,/g, ''));
-  const given = num(/Cash given\s+([\d,]+)/);
-  const refund = num(/refund\s+-?−?([\d,]+)/i);
-  const change = num(/Change\s+([\d,]+)/);
-  expect.soft([given, refund, change], `the receipt's cash lines:\n${receipt}`).toEqual([5_000, 548, 640]);
-  expect.soft(given - refund - change, 'the receipt adds up to Rs 3,812').toBe(3_812);
+  expect.soft(num(/Already paid\s+([\d,]+)/), `R8-22: the re-close receipt's "Already paid":\n${receipt}`).toBe(3_812);
+  expect.soft(receipt, 'R8-22: no cash was taken at the re-close').not.toMatch(/^(Cash given|\S+ refund|Change)\b/m);
 });
 
 test('[05 v1.0.59 golden day 4b · R7-10, R7-21, R7-18] the done screen\'s headline is the BILL total: Token 17 (Ali Rs 500 cash, Sana the rest by card on Counter 1) says "Paid · Rs <total>", never the last part; T14 opened from Paid: Rs 3,812 with its credit note line, the header chip the same; "Paid · my shift" counts its rows', async ({ request, browser }) => {

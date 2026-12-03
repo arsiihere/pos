@@ -154,8 +154,9 @@ export interface DocPayment {
   /** ⚠️ 05 v1.0.48 QB-19 (R2-38): the mode's kind — a `card` reference prints "Approval code", any other "Reference"; absent = card (older callers) */
   mode_kind?: string;
   /**
-   * ⚠️ 05 v1.0.61 QA8-22 (R8-22): an `in` payment carried over from before the bill's latest reopen — taken at an
-   * earlier close. A re-close receipt sums these into one "Already paid" line; no "Cash given", no change, no drawer.
+   * ⚠️ 05 v1.0.61 QA8-22 (R8-22): a payment carried over from before the bill's latest reopen — taken (or a refund
+   * given) before this close. A re-close receipt nets these into one "Already paid" line; no "Cash given", no refund
+   * line, no change, no drawer for them.
    */
   carried?: boolean;
 }
@@ -686,7 +687,7 @@ const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
  */
 function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { cols, m }: Money): DocBlock[] {
   // ⚠️ 05 v1.0.61 QA8-22 (R8-22): what an earlier close took is one line; the rest is this close's
-  const carried = payments.filter(isCarried).reduce((a, p) => a + p.amount_minor, 0);
+  const carried = payments.filter(isCarried).reduce((a, p) => a + (p.direction === 'out' ? -p.amount_minor : p.amount_minor), 0);
   return [
     ...(carried !== 0 ? kv('Already paid', m(carried), cols) : []),
     ...payments.filter((p) => !isCarried(p)).flatMap((p) => {
@@ -702,7 +703,7 @@ function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { 
   ];
 }
 
-const isCarried = (p: DocPayment): boolean => p.carried === true && p.direction === 'in';
+const isCarried = (p: DocPayment): boolean => p.carried === true;
 
 export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const { invoice } = input;
