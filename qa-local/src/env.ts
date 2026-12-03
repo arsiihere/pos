@@ -47,7 +47,7 @@ export const RESTAURANT = {
 } as const;
 export const OWNER = { email: 'owner@qa-desi.test', password: 'qa-desi-demo-1', name: 'Arsalan', pin: '1111' } as const;
 
-export type RoleKey = 'manager' | 'cashier' | 'order_taker';
+export type RoleKey = 'manager' | 'cashier' | 'order_taker' | 'pass';
 export interface PersonPlan {
   name: string;
   role: RoleKey;
@@ -62,7 +62,9 @@ export const PEOPLE: PersonPlan[] = [
   { name: 'Bilal', role: 'order_taker', pin: '7777' },
   { name: 'Owais', role: 'order_taker', pin: '8888' },
 ];
-export const pinOf = (name: string): string => (name === OWNER.name ? OWNER.pin : PEOPLE.find((p) => p.name === name)!.pin);
+/** dine-in kit only (`qa.sh dinein`): the person who runs the Pass (default role Pass, 03b §3.4) */
+export const DINE_PEOPLE: PersonPlan[] = [{ name: 'Kashif', role: 'pass', pin: '9999' }];
+export const pinOf = (name: string): string => (name === OWNER.name ? OWNER.pin : [...PEOPLE, ...DINE_PEOPLE].find((p) => p.name === name)!.pin);
 
 // ------------------------------------------------------------------------------------------------ devices
 export type DeviceType = 'tablet' | 'cashier_kiosk' | 'kds' | 'phone';
@@ -85,7 +87,7 @@ export interface DevicePlan {
 }
 const KIOSK_SCREENS = ['cashier', 'takeaway', 'parking', 'dine_in', 'manager'];
 const TABLET_SCREENS = ['dine_in', 'takeaway', 'parking'];
-export const DEVICES: DevicePlan[] = [
+export const DESK_DEVICES: DevicePlan[] = [
   { key: 'counter1', name: 'Counter 1', type: 'cashier_kiosk', port: 3301, listed: null, screens: KIOSK_SCREENS, path: '/staff/', note: 'shared kiosk (everyone signs in); its drawer is the scenarios\' drawer' },
   { key: 'counter2', name: 'Counter 2', type: 'cashier_kiosk', port: 3302, listed: ['Nadia', 'Ali', 'Zain', OWNER.name], screens: KIOSK_SCREENS, path: '/staff/', note: 'listed kiosk: Nadia (manager answers), Ali, Zain, Arsalan' },
   { key: 'tablet1', name: 'Tablet 1', type: 'tablet', port: 3303, listed: ['Bilal', 'Owais'], screens: TABLET_SCREENS, path: '/staff/', note: 'waiter tablet (Bilal, Owais)' },
@@ -93,6 +95,19 @@ export const DEVICES: DevicePlan[] = [
   { key: 'imranPhone', name: 'Imran phone', type: 'phone', port: 3305, listed: ['Imran'], owner: 'Imran', screens: ['manager', 'dine_in'], path: '/staff/', note: "Imran's own phone: the approver (open it on a real phone on the same Wi-Fi)" },
   { key: 'kitchen', name: 'Kitchen screen', type: 'kds', port: 3306, listed: null, station: 'Karahi', path: '/kds/', note: 'kitchen screen of the Karahi station' },
 ];
+/** dine-in kit only (`qa.sh dinein`): one kitchen screen per other station, and the Pass tablet (03b §3.1: a tablet
+ *  profile with the `pass` screen and the branch's point). Ports after 3306. */
+export const DINE_DEVICES: DevicePlan[] = [
+  { key: 'kdsBbq', name: 'KDS BBQ', type: 'kds', port: 3307, listed: null, station: 'BBQ', path: '/kds/', note: 'kitchen screen of the BBQ station' },
+  { key: 'kdsTandoor', name: 'KDS Tandoor', type: 'kds', port: 3308, listed: null, station: 'Tandoor', path: '/kds/', note: 'kitchen screen of the Tandoor station (batch)' },
+  { key: 'kdsHandi', name: 'KDS Handi', type: 'kds', port: 3309, listed: null, station: 'Handi', path: '/kds/', note: 'kitchen screen of the Handi station' },
+  { key: 'kdsDrinks', name: 'KDS Drinks', type: 'kds', port: 3310, listed: null, station: 'Drinks', path: '/kds/', note: 'kitchen screen of the Drinks station' },
+  { key: 'passTablet', name: 'Pass tablet', type: 'tablet', port: 3311, listed: ['Kashif', 'Imran', OWNER.name], screens: ['pass'], path: '/staff/', note: 'the Pass (assembler): Kashif; Imran, Arsalan too' },
+];
+/** which kit the running data is: `desk` (setup / fresh / ready / rush / …) or `dine` (`qa.sh dinein`); qa.sh writes it on reset */
+export const KIT_FILE = join(STATE, 'kit');
+export const KIT: 'desk' | 'dine' = existsSync(KIT_FILE) && readFileSync(KIT_FILE, 'utf8').trim() === 'dine' ? 'dine' : 'desk';
+export const DEVICES: DevicePlan[] = KIT === 'dine' ? [...DESK_DEVICES, ...DINE_DEVICES] : DESK_DEVICES;
 export const deviceOrigin = (ip: string, d: DevicePlan): string => `http://${ip}:${d.port}`;
 
 // ------------------------------------------------------------------------------------------------ state files
@@ -118,8 +133,28 @@ export interface SetupState {
   point_id: string;
   /** usb: the real USB thermal printer the bills print on, when one was found at set-up (null = bills go to the fake counter printer) */
   printers: { counter: string; kitchen: string; usb?: string | null };
+  /** dine-in kit only */
+  dine?: DineState;
 }
-export const SETUP_FILE = join(STATE, 'setup.json');
+export interface DineState {
+  /** zone name → zone_id; table name → zone name */
+  zones: Record<string, string>;
+  table_zone: Record<string, string>;
+  /** table name → seats */
+  seats: Record<string, number>;
+  archived_table: string;
+  /** option name → option_id; group name → option names; item name → group names */
+  options: Record<string, string>;
+  groups: Record<string, string[]>;
+  item_groups: Record<string, string[]>;
+  /** person → zones assigned; person → lead */
+  assigned: Record<string, string[]>;
+  leads: Record<string, string>;
+}
+export const DESK_SETUP_FILE = join(STATE, 'setup.json');
+export const DINE_DIR = join(STATE, 'dine');
+export const DINE_SETUP_FILE = join(DINE_DIR, 'setup.json');
+export const SETUP_FILE = KIT === 'dine' ? DINE_SETUP_FILE : DESK_SETUP_FILE;
 export const SCENARIO_FILE = join(STATE, 'scenario.json');
 
 export function writeJson(path: string, value: unknown): void {

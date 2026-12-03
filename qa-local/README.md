@@ -133,3 +133,23 @@ Sana's shift is open on Counter 1. Cash she took is in her drawer.
 `qa-local/.state/` holds runtime state: hub data, setup ids and device tokens, the baseline. `qa-local/logs/` holds the logs.
 Postgres is the existing `pos-pg-test` container (port 5433), databases `pos_qa` and `pos_qa_base` only. The kit never
 stops that container.
+
+## Dine-in scenario (`qa.sh dinein`, owner 2026-12-03)
+
+`qa-local/qa.sh dinein` resets to its **own baseline** and seeds a dinner service in progress. The baseline is built
+once from the desk baseline: `qa.sh setup` deletes it, and `QA_DINE_REBUILD=1` rebuilds it. `fresh` / `ready` /
+`rush` / `lowlimit` / `dayclose` are unchanged and still reset to the desk baseline. The dine-in baseline adds these
+through the owner API and hub admin:
+
+- a zone per floor (Main, Upper, Family) and T15, archived
+- two waiter teams through reports-to: Bilal → Imran (Main + Family zones), Owais → Nadia (Upper zone)
+- Kashif (role Pass, PIN 9999)
+- a Drinks station, Fresh Lime, Mint Margarita, Fish (per kg, weighed in g) and Chicken Wings ×6 (1-min cook)
+- the modifier groups Spice level, BBQ extras and Naan
+- the table lock timeout at 30 min
+- a KDS per station: BBQ `:3307`, Tandoor `:3308`, Handi `:3309`, Drinks `:3310` (Karahi stays `:3306`)
+- the Pass tablet `:3311`
+- every kitchen station on screen + kitchen printer
+
+`qa.sh prompt-dinein` writes and prints `qa-local/DINEIN-QA-SHEET.md`: devices, people, floor with live table state,
+menu and settings. `qa.sh sheet` prints the same sheet on LAN URLs while the dine-in data runs.

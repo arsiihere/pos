@@ -9,10 +9,13 @@
 #   qa-local/qa.sh status | sheet | logs | smoke | prompt   (smoke: PINs, devices, desk lists, a reprint slip; prompt: writes + prints CHROME-QA-PROMPT.md)
 #   qa-local/qa.sh restart            stop the hub and start it again, NO reset (same data, same pairings)
 #   qa-local/qa.sh hub-stop | hub-start   stop / start ONLY the hub, data kept (QA ATTACK 22: hub down mid-payment)
+#   qa-local/qa.sh dinein             DINE-IN: reset to the dine-in baseline (built once from the desk baseline: zones, teams,
+#                                     a KDS per station, the Pass tablet, modifiers, weighed fish), seed mid-service, print the sheet
+#   qa-local/qa.sh prompt-dinein      writes + prints qa-local/DINEIN-QA-SHEET.md (the dine-in QA sheet, localhost URLs)
 #   qa-local/qa.sh drawerlimit <Rs>   change the drawer limit on the RUNNING data, NO reset; waits until the hub has it
 #                                     (e.g. drawerlimit 20000; also low = 20,000 / high = 100,000; alias drawer-limit)
 #
-# Ports: cloud 4300, hub 3300, devices 3301-3306, control 3399, printers 9301 / 9302. Postgres: the pos-pg-test container
+# Ports: cloud 4300, hub 3300, devices 3301-3306 (dine-in adds 3307-3311), control 3399, printers 9301 / 9302. Postgres: the pos-pg-test container
 # (port 5433), databases pos_qa and pos_qa_base only (never pos_test or pos_manual). Never stops the container.
 set -euo pipefail
 
@@ -24,6 +27,9 @@ SLIPS=$QA/slips
 PIDS=$STATE/pids
 HUB_DIR=$STATE/hub
 BASE_DIR=$STATE/base-hub
+DINE_DIR=$STATE/dine
+DINE_BASE_DIR=$DINE_DIR/base-hub
+KIT_FILE=$STATE/kit
 export POS_HUB_CONFIG=$HUB_DIR/config.json
 TSX_CLOUD=$ROOT/apps/cloud/node_modules/.bin/tsx
 TSX_HUB=$ROOT/apps/hub/node_modules/.bin/tsx
@@ -109,7 +115,9 @@ cmd_setup() {
   ensure_pg; ensure_build
   say "fresh databases pos_qa / pos_qa_base and hub data"
   psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "DROP DATABASE IF EXISTS pos_qa_base WITH (FORCE)" -c "CREATE DATABASE pos_qa"
-  rm -rf "$HUB_DIR" "$BASE_DIR" "$STATE/setup.json" "$STATE/setup-part.json" "$STATE/scenario.json" "$SLIPS" "$LOGS"
+  psql_ -c "DROP DATABASE IF EXISTS pos_qa_dine_base WITH (FORCE)"
+  echo desk >"$KIT_FILE"
+  rm -rf "$HUB_DIR" "$BASE_DIR" "$DINE_DIR" "$STATE/setup.json" "$STATE/setup-part.json" "$STATE/scenario.json" "$SLIPS" "$LOGS"
   mkdir -p "$HUB_DIR/data" "$HUB_DIR/backup" "$STATE/qr" "$LOGS"
   say "QR images (demo)"
   "$QRCODE" -o "$STATE/qr/qa-easypaisa.png" -w 480 -d '#0a7d3b' "QA EASYPAISA" </dev/null >/dev/null
@@ -144,14 +152,17 @@ EOF
   say "setup done: run qa-local/qa.sh rush (or fresh / ready / dayclose)"
 }
 
-restore() {
+restore() { # [desk | dine] — which baseline (default desk)
+  local kit=${1:-desk} db=pos_qa_base dir=$BASE_DIR
+  [ "$kit" = dine ] && db=pos_qa_dine_base dir=$DINE_BASE_DIR
   [ -d "$BASE_DIR" ] || { echo "no baseline yet: run qa-local/qa.sh setup" >&2; exit 1; }
   check_ip
   stop_all
   ensure_pg
-  psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "CREATE DATABASE pos_qa TEMPLATE pos_qa_base"
+  psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "CREATE DATABASE pos_qa TEMPLATE $db"
   rm -rf "$HUB_DIR" "$SLIPS" "$STATE/scenario.json"
-  cp -a "$BASE_DIR" "$HUB_DIR"
+  cp -a "$dir" "$HUB_DIR"
+  echo "$kit" >"$KIT_FILE"
   mkdir -p "$SLIPS" "$LOGS"
   : >"$LOGS/hub.log"; : >"$LOGS/cloud.log"; : >"$LOGS/slips.log"; : >"$LOGS/forwarder.log"
 }
@@ -173,6 +184,36 @@ cmd_scenario() {
   tsx_ "$QA/src/sheet.ts"
 }
 
+# the dine-in baseline: the desk baseline + the dine-in setup (qa-local/src/dine.ts setup), saved once; rebuilt when
+# missing (qa.sh setup deletes it) or with QA_DINE_REBUILD=1
+build_dine_base() {
+  say "building the dine-in baseline from the desk baseline (once)"
+  restore desk
+  start_cloud
+  start_hub ready
+  tsx_ "$QA/src/dine.ts" setup
+  stop_all
+  psql_ -c "DROP DATABASE IF EXISTS pos_qa_dine_base WITH (FORCE)" -c "CREATE DATABASE pos_qa_dine_base TEMPLATE pos_qa"
+  rm -rf "$DINE_BASE_DIR"
+  cp -a "$HUB_DIR" "$DINE_BASE_DIR"
+}
+
+cmd_dinein() {
+  if [ ! -d "$DINE_BASE_DIR" ] || [ ! -f "$DINE_DIR/setup.json" ] || [ "${QA_DINE_REBUILD:-0}" = "1" ]; then build_dine_base; fi
+  say "reset to the dine-in baseline"
+  restore dine
+  say "starting cloud, hub, slip printers, device forwarder"
+  start_cloud
+  start_hub ready
+  start_sidecars
+  say "seeding the dine-in scenario through the hub's commands"
+  tsx_ "$QA/src/dine.ts" seed
+  tsx_ "$QA/src/setup.ts" usb-route
+  tsx_ "$QA/src/dine.ts" sheet
+}
+
+kit() { cat "$KIT_FILE" 2>/dev/null || echo desk; }
+
 cmd_status() {
   for n in cloud hub forwarder slips; do
     if [ -f "$PIDS/$n.pid" ] && kill -0 "$(cat "$PIDS/$n.pid")" 2>/dev/null; then echo "$n: running"; else echo "$n: stopped"; fi
@@ -187,7 +228,9 @@ case "${1:-}" in
   reset) cmd_scenario fresh ;;
   stop) stop_all; echo "stopped (Postgres keeps running)" ;;
   status) cmd_status ;;
-  sheet) tsx_ "$QA/src/sheet.ts" ;;
+  sheet) if [ "$(kit)" = dine ]; then tsx_ "$QA/src/dine.ts" sheet "${2:-}"; else tsx_ "$QA/src/sheet.ts" ${2:-}; fi ;;
+  dinein) cmd_dinein ;;
+  prompt-dinein) [ "$(kit)" = dine ] || { echo "the running data is not the dine-in scenario: run qa-local/qa.sh dinein first" >&2; exit 1; }; tsx_ "$QA/src/dine.ts" prompt ;;
   hub-stop) stop_one hub; echo "hub stopped (cloud, forwarder, printers keep running; data kept)" ;;
   hub-start) start_hub ready; echo "hub started: ready (same data)" ;;
   restart) stop_one hub; start_hub ready; echo "hub restarted: ready (same data, nothing reset)" ;;
@@ -196,5 +239,5 @@ case "${1:-}" in
   prompt) tsx_ "$QA/src/prompt.ts" >/dev/null && cat "$QA/CHROME-QA-PROMPT.md" ;;
   logs) tail -n 40 "$LOGS"/*.log ;;
   drawerlimit | drawer-limit) tsx_ "$QA/src/setup.ts" drawer-limit "${2:?usage: qa.sh drawerlimit <Rs> (e.g. 20000) | low | high}" ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,19p' "$0"; exit 1 ;;
 esac
