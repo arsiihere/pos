@@ -1658,6 +1658,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'q.ready': 'تیار — حوالے کریں',
   'q.cooking': 'بن رہا ہے',
   'q.later': 'فون آرڈر — بعد میں',
+  'q.yesterday': 'پچھلے دن سے',
   'q.owes': 'حوالے — باقی رقم', // 02b v1.0.29 QA-R2 BUG-7; Urdu to confirm
   'q.owes_row': 'حوالے — باقی {amount}', // Urdu to confirm
   'q.collect': 'حوالے کریں',
@@ -2395,6 +2396,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.47 DESK QA round 1 (lane-05/qa1-client-manager): draft, see docs/plans/05-urdu-todo.md ----
   'desk.nr.title': 'وصول نہیں ہوا — {wallet} سے {amount}؟',
   'desk.nr.what': 'بل ادا شدہ رہے گا۔ {amount} {name} کی شفٹ میں کمی لکھی جائے گی۔',
+  'desk.nr.what_after': '{name} کی شفٹ بند ہونے کے بعد: {amount} الگ لائن پر لکھا جائے گا، بند شفٹ کے اعداد نہیں بدلیں گے۔ بل ادا شدہ رہے گا۔',
   'desk.nr.what_any': 'بل ادا شدہ رہے گا۔ {amount} اسی شفٹ میں کمی لکھی جائے گی جس نے لیا تھا۔',
   'desk.nr.why': 'کیوں وصول نہیں ہوا؟',
   'desk.nr.reason.not_in_account': 'اکاؤنٹ میں نہیں آیا',
@@ -2403,7 +2405,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.card.whole_rupees': 'صرف پورے روپے — پیسے نہیں',
   'desk.fiscal.not_needed': 'ضرورت نہیں',
   'desk.fiscal.not_needed_n': '{n} کی ضرورت نہیں',
-  'alert.petty_cash.advance_card': 'ایڈوانس · {name} · {amount}',
+  'alert.petty_cash.advance_card': 'ایڈوانس · {name} · {amount} · دراز سے باہر',
   'alert.petty_cash.reason.advance': 'ایڈوانس',
   'alerts.amount_short': 'کم {amount}',
   'alerts.amount_over': 'زیادہ {amount}',
@@ -2443,6 +2445,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.shift.wallets': 'والیٹ',
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
+  'billing.report.after_close': 'بند ہونے کے بعد · {name} · {mode} · نشان لگایا: {by}',
+  'billing.dayclose.step_requests': 'جواب کی منتظر درخواستیں',
+  'billing.dayclose.requests_one': '1 درخواست ابھی جواب کی منتظر ہے — پہلے اس کا جواب دیں',
+  'billing.dayclose.requests': '{count} درخواستیں ابھی جواب کی منتظر ہیں — پہلے ان کا جواب دیں',
+  'billing.dayclose.requests_sub': 'ہر کھلی درخواست دن بند ہونے سے روکتی ہے۔',
+  'billing.shift.why_diff': 'گنتی مختلف ہے — کیوں؟ شفٹ بند کرنے کے لیے وجہ چنیں',
+  'billing.shift.close_with_reason': 'اس وجہ کے ساتھ شفٹ بند کریں',
+  'billing.shift.why_extra_n': '{n} زیادہ — کیوں؟ (بند کرنے کے لیے ضروری)',
+  'billing.shift.why_short_n': '{n} کم — کیوں؟ (بند کرنے کے لیے ضروری)',
+  'desk.sent_manager': 'مینیجر کو بھیجا · {n} منٹ',
+  'billing.desk.variance_short_sub': '{n} نے شفٹ {m} کم پر بند کی',
+  'billing.desk.variance_extra_sub': '{n} نے شفٹ {m} زیادہ پر بند کی',
   'desk.s5.wallet_not_received': 'والٹ کی رقم نہیں ملی',
   'desk.s7.remove_service': 'سروس چارج ہٹائیں (منیجر)',
   'billing.s7.service_on': 'ہر بل پر سروس چارج',
@@ -2457,10 +2471,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
   'errors.DROP_OVER_DRAWER': 'یہ دراز اتنا نہیں دے سکتا — مینیجر سے پوچھیں۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
-  'alert.petty_cash.drop_card': 'سیف میں نقد · {amount} · دراز میں {expected}',
+  'alert.petty_cash.drop_card': 'سیف میں نقد · {name} · {amount} · دراز میں {expected}',
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',
   'billing.desk.method_code': '{method} · کوڈ {code}',
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
+  'billing.desk.disc_add_note': 'نوٹ لکھیں',
+  'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
   'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
   'billing.desk.after_return': 'واپسی کے بعد', // ⚠️ 05 v1.0.54 QA5-3: draft
