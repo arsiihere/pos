@@ -3464,7 +3464,7 @@ export const en = {
   'owner.nav.billing': 'Billing',
   'billing.title': 'Billing',
   'billing.save': 'Save billing settings',
-  'billing.saved': 'Billing settings saved',
+  'billing.saved': 'Billing settings saved. Reaches the counters within a minute.', // ⚠️ 05 v1.0.60 QA7-28 (R7-28)
   'billing.dirty': 'Billing settings for {name}',
   'billing.catalog_down': 'The jurisdiction list could not be read. The settings below can still be edited.',
   'billing.jurisdiction': 'Jurisdiction',
