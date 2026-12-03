@@ -37,6 +37,17 @@ function MethodChip({ m }: { m: { mode_id: string; name: string } }) {
 /** frames_flows.py `paid_rows`: one paid bill in the rail */
 
 type RowInvoice = DeskTodayRow['invoices'][number] & { first: boolean };
+/** ⚠️ 05 v1.0.61 QA8-NIT: the Paid list's rows — one per invoice, a bill's invoices together in their order; with
+ *  `byTime`, bills newest first by the latest time their rows show (an invoice's own paid time, else the bill's close),
+ *  the hub's order breaking ties */
+type PaidInvoice = DeskTodayRow['invoices'][number];
+export function paidListRows(rows: readonly DeskTodayRow[], byTime: boolean): Array<{ r: DeskTodayRow; iv: PaidInvoice | null; i: number }> {
+  const shownAt = (r: DeskTodayRow, iv: PaidInvoice | null) => (iv !== null && iv.total_minor !== undefined && iv.paid_at !== undefined ? iv.paid_at : (r.closed_at ?? r.opened_at));
+  const keyOf = (r: DeskTodayRow) => (r.invoices.length === 0 ? shownAt(r, null) : Math.max(...r.invoices.map((iv) => shownAt(r, iv))));
+  const ordered = byTime ? rows.map((r, k) => ({ r, k, at: keyOf(r) })).sort((a, b) => b.at - a.at || a.k - b.k).map((x) => x.r) : rows;
+  return ordered.flatMap((r) => (r.invoices.length > 0 ? r.invoices.map((iv, i) => ({ r, iv: iv as PaidInvoice | null, i })) : [{ r, iv: null, i: 0 }]));
+}
+
 export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void; invoice?: RowInvoice }) {
   // ⚠️ 05 v1.0.52 QA4-17 (R4-17): a split bill shows one row per invoice (its own ref, whole — never "QAS000…")
   const inv: RowInvoice = invoice ?? { ...(r.invoices[0] ?? { invoice_id: '', invoice_ref: '', fiscal_number: null, split_no: 1 }), first: true };
@@ -105,13 +116,14 @@ export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, op
         </Sec>
       )}
       {q !== '' && rows !== null && rows.length === 0 && (openHits === undefined || openHits === null) && <div className="tk-hint">{dt('desk.nothing')}</div>}
-      {/* ⚠️ 05 v1.0.57 P2 (R6-3): one row per invoice, every bill */}
-      {(rows ?? []).flatMap((r) =>
-        r.invoices.length > 0
-          ? r.invoices.map((iv, i) => (
-              <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ ...iv, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
-            ))
-          : [<PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />],
+      {/* ⚠️ 05 v1.0.57 P2 (R6-3): one row per invoice, every bill. ⚠️ 05 v1.0.61 QA8-NIT: newest paid first, by the time
+          each row shows (a split's first part paid at 1:09 sits below the 1:20 rows; search keeps its own order) */}
+      {paidListRows(rows ?? [], q === '').map(({ r, iv, i }) =>
+        iv !== null ? (
+          <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ ...iv, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
+        ) : (
+          <PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
+        ),
       )}
       {q !== '' && openHits}
     </>

@@ -229,3 +229,17 @@ describe('[05 v1.0.61 QA8-NIT] the second credit note\'s "Why?" names the item',
     expect(m.container.textContent).toContain('1 × Naan');
   });
 });
+
+// ⚠️ 05 v1.0.61 QA8-NIT: the Paid list is newest paid first by the time each row shows
+describe('[05 v1.0.61 QA8-NIT] the Paid list orders rows by their paid time', () => {
+  it('T11 part 1 paid 1:09 (its bill closed 1:25) sits below the 1:20 and 1:21 rows; search keeps the hub order', async () => {
+    const { paidListRows } = await import('./flows/Paid');
+    const at = (h: number, mi: number) => Date.UTC(2026, 10, 28, h - 5, mi);
+    const inv = (id: string, paid_at: number) => ({ invoice_id: id, invoice_ref: id, fiscal_number: null, split_no: 1, total_minor: 100, paid_at });
+    const row = (bill_id: string, closed_at: number, invoices: unknown[]) => ({ bill_id, closed_at, opened_at: closed_at - 60_000, invoices }) as never;
+    // "Paid · my shift": only my part of T11 (paid 1:09) is on its row; the bill closed at 1:25 by another cashier
+    const rows = [row('T11', at(13, 25), [inv('T11-1', at(13, 9))]), row('T7', at(13, 21), [inv('T7-1', at(13, 21))]), row('T9', at(13, 20), [inv('T9-1', at(13, 20)), inv('T9-2', at(13, 20))])];
+    expect(paidListRows(rows, true).map((x) => x.iv!.invoice_id)).toEqual(['T7-1', 'T9-1', 'T9-2', 'T11-1']);
+    expect(paidListRows(rows, false).map((x) => x.iv!.invoice_id)).toEqual(['T11-1', 'T7-1', 'T9-1', 'T9-2']);
+  });
+});
