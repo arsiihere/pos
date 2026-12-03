@@ -28,12 +28,10 @@ import type { HubConfig } from '../../config/schema.js';
 import type { WriterTx } from '../../engine-host/writer.js';
 import type { Projection, ProjectionRegistry } from '../../projections/registry.js';
 import { billPrinterFor, printDocument } from '../../print/api.js';
-import { liveHold } from '../hold.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { hubBilling } from '../defaults.js';
-import { openBillOf } from '../commands/ensure-bill.js';
-import { activePrinter, checkBillOf, queueCheckBill, tableRouteOf } from '../commands/print-check-bill.js';
+import { activePrinter } from '../commands/print-check-bill.js';
 import { docFiscalState } from '../commands/print-docs.js';
 import { reportStaffIds, staffNamesOf } from '../queries/reports.js';
 

@@ -91,11 +91,6 @@ async function view(order_id: string): Promise<BillView> {
   expect(res.statusCode, res.body).toBe(200);
   return (res.json() as { data: BillView }).data;
 }
-async function openBillsDue(order_id: string): Promise<number> {
-  const res = await hub.app.inject({ method: 'GET', url: '/queries/open-bills', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
-  const rows = (res.json() as { data: { bills: Array<{ order_id: string | null; due_minor: number }> } }).data.bills;
-  return rows.find((r) => r.order_id === order_id)!.due_minor;
-}
 const cashDue = (v: BillView) => v.totals_by_mode.find((t) => t.mode_id === 'cash')!.total_minor!;
 const takeaway = (prefix: string) => appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: `${prefix}_N`, item_id: FX.naan, quantity: 10 }] }).order_id;
 
