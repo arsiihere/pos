@@ -560,7 +560,8 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
     if (!busy) onGive();
   };
   const paid = bill.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
-  // ⚠️ 05 v1.0.46 DU-42: the hub's return names no lines; with one return on the bill, its lines are the returned units
+  // ⚠️ 05 v1.0.46 DU-42: an older hub's return names no lines; with one return on the bill, its lines are the returned
+  // units. ⚠️ 05 v1.0.61 QA8-NIT: the hub names every return's own lines (the second credit note's "Why?" too)
   const lines = ret.lines ?? ((bill.returns ?? []).length === 1 ? bill.lines.filter((l) => (l.returned_units ?? 0) > 0).map((l) => ({ order_item_id: l.order_item_id, units: l.returned_units! })) : []);
   const what = lines
     .map((l) => {

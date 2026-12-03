@@ -217,3 +217,15 @@ describe('[05 v1.0.61 QA8-16 R8-16] the return sheet names the method as paid', 
     expect(paidByText(bill([]), modeName)).toBeNull();
   });
 });
+
+// ⚠️ 05 v1.0.61 QA8-NIT: every credit note's "Why?" names its own lines — the second return's too (it named none)
+describe('[05 v1.0.61 QA8-NIT] the second credit note\'s "Why?" names the item', () => {
+  it('two returns of 1 Naan: the second give-back reads "Why? Cold / not fresh · 1 × Naan"', async () => {
+    const { ReturnGivePanel } = await import('./flows/Paid');
+    const ret = (id: string) => ({ return_id: id, credit_invoice_ref: `QAC${id}`, credit_minor: 4_400, refunds: [], refunded: false, at: NOW, reason_code: 'cold', lines: [{ order_item_id: 'L_NAAN', units: 1 }] });
+    const bill = { splits: [{ payments: [] }], lines: [{ order_item_id: 'L_NAAN', name: 'Naan', units: 10, returned_units: 2 }], returns: [ret('1'), ret('2')] } as unknown as Parameters<typeof ReturnGivePanel>[0]['bill'];
+    m.render(<ReturnGivePanel bill={bill} ret={ret('2')} clock={() => '1:00 PM'} busy={false} err={null} onGive={() => undefined} />);
+    await flush(2);
+    expect(m.container.textContent).toContain('1 × Naan');
+  });
+});

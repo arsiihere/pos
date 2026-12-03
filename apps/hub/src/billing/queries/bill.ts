@@ -199,6 +199,8 @@ export interface BillViewReturn {
   approved_by_name: string | null;
   approved_at: number;
   approver_device_name: string | null;
+  /** ⚠️ 05 v1.0.61 QA8-NIT (additive, R29): the lines this return took back — every return names its own ("Why?") */
+  lines: Array<{ order_item_id: string; units: number }>;
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -212,7 +214,9 @@ SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_invoice_id, r.
   (SELECT o.credited_by IS NOT NULL FROM invoices o WHERE o.invoice_id = r.invoice_id) AS on_credited,
   (SELECT d.device_name FROM events e JOIN devices d ON d.device_id = json_extract(e.payload, '$.device_id')
     WHERE e.stream_type = 'bill' AND e.stream_id = r.bill_id AND e.event_type = 'RequestAnswered'
-      AND json_extract(e.payload, '$.alert_id') = r.alert_id LIMIT 1) AS approver_device_name
+      AND json_extract(e.payload, '$.alert_id') = r.alert_id LIMIT 1) AS approver_device_name,
+  -- ⚠️ 05 v1.0.61 QA8-NIT: the return's own lines, in the same statement
+  (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units)) FROM bill_return_lines l WHERE l.return_id = r.return_id) AS lines_json
 FROM bill_returns r
 JOIN invoices c ON c.invoice_id = r.credit_invoice_id
 WHERE r.bill_id = ?
@@ -231,6 +235,7 @@ interface ReturnRow {
   reason_code: string;
   approver_staff_id: string;
   approver_device_name: string | null;
+  lines_json: string;
 }
 
 export interface BillOrder {
@@ -794,6 +799,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     approved_by_name: c.directory.get(r.approver_staff_id)?.display_name ?? null,
     approved_at: r.returned_at,
     approver_device_name: r.approver_device_name,
+    lines: JSON.parse(r.lines_json) as BillViewReturn['lines'], // ⚠️ 05 v1.0.61 QA8-NIT
   }));
 
   const { billing, rules: atDay } = billingForBill(db, config, head); // ⚠️ 05 v1.0.57 P1 (R6-1): as the bill was opened

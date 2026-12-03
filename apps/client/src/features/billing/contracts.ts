@@ -204,6 +204,8 @@ export interface BillViewReturn {
   approved_by_name?: string | null;
   approved_at?: number;
   approver_device_name?: string | null;
+  /** ⚠️ 05 v1.0.61 QA8-NIT: the lines this return took back (every return); absent = an older hub */
+  lines?: Array<{ order_item_id: string; units: number }>;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */

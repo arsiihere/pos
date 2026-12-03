@@ -114,6 +114,16 @@ describe('[05 v1.0.61 QA8-2 R8-2] a card bill\'s credit is whole rupees from the
   });
 });
 
+describe('[05 v1.0.61 QA8-NIT] every return names its own lines', () => {
+  it('two returns of 1 naan: the bill view\'s returns[] each carry their lines (the second credit note\'s "Why?" names the item)', async () => {
+    await start();
+    const b = await cardBill();
+    for (let i = 0; i < 2; i += 1) await returnOne(b.invoice_id, b.naan);
+    const v = await view(b.order_id);
+    expect(v.returns.map((r) => r.lines)).toEqual([[{ order_item_id: b.naan, units: 1 }], [{ order_item_id: b.naan, units: 1 }]]);
+  });
+});
+
 describe('[05 v1.0.61 QA8-16 R8-16] a return names the money it reverses', () => {
   it('the return request\'s note read carries `paid_by`: the card mode as the owner named it (the phone card says "Paid by Card · HBL")', async () => {
     await start();
