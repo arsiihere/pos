@@ -450,6 +450,7 @@ describe('[05 v1.0.47 QA-29, F7] the rail row shows the picked method’s price'
     expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 6,624');
     await press('*');
     expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,996');
+    await press('Escape'); // QA7-6: no shortcut in the code box — leave the card first
     await press('/');
     expect(t7().querySelector('.dk-row__r .money')!.textContent).toBe('Rs 6,624');
   });

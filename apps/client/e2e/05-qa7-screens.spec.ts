@@ -135,3 +135,32 @@ test('[05 v1.0.60 QA7-2 R7-2] the customer display shows only the bill being pai
     await closeAll(info, lang, c);
   }
 });
+
+test('[05 v1.0.60 QA7-6 R7-6] "AB-" typed in the card code keeps Card — "-", "/" and "*" are characters in the box, never method keys', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const c = await cashier(browser, info, lang);
+  try {
+    const page = c.page;
+    const { token } = await payLater(page, lang, run.items.main.name);
+    await openOnDesk(page, token);
+    await page.keyboard.press('*');
+    await expect(page.locator('.dk-method.is-sel[data-method="card"]')).toBeVisible();
+    for (const typed of ['AB-', 'AB/', 'AB*']) {
+      await page.keyboard.type(typed, { delay: 150 });
+      await page.waitForTimeout(300);
+      // still on Card: no QR, no Cash
+      await expect(page.locator('.dk-method.is-sel[data-method="card"]')).toBeVisible();
+      await expect(page.locator('.dk-method.is-sel[data-method="qr"], .dk-method.is-sel[data-method="cash"]')).toHaveCount(0);
+      await expect(page.locator('.dk-pay')).toContainText('Only letters and digits');
+    }
+    // the box still takes a real code after the refusal
+    await page.keyboard.type('QA1234', { delay: 150 });
+    await expect(page.locator('.dk-pay [data-code]')).toHaveText('QA1234');
+    await expect(page.locator('.dk-method.is-sel[data-method="card"]')).toBeVisible();
+  } finally {
+    await closeAll(info, lang, c);
+  }
+});

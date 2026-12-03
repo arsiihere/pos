@@ -281,6 +281,8 @@ describe('[05 v1.0.60 QA7-2 R7-2; was QB-8] the desk keeps the customer display 
     expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'cash', amount_minor: 662_400 });
     await press('-');
     expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'easypaisa', amount_minor: 599_600 });
+    await press('Escape');
+    expect(data.lastShown()).toBeNull();
     await press('*');
     expect(data.lastShown()).toMatchObject({ kind: 'pay', amount_minor: 599_600 });
     await open('T9');
