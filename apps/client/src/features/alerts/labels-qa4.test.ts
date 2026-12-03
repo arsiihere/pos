@@ -16,12 +16,12 @@ const drop = (details: Record<string, unknown>) =>
 describe('[05 v1.0.52 QA4-2 R4-8] the cash-to-safe approval card', () => {
   it('QA: Rs 20,000 asked, drawer Rs 20,550 → "Cash to safe · Rs 20,000 · drawer has Rs 20,550", never "Petty cash"', () => {
     const v = drop({ amount: 2_000_000, reason: 'drop', expected_minor: 2_055_000 });
-    expect(alertText(v)).toBe('Cash to safe · Rs 20,000 · drawer has Rs 20,550');
-    expect(titleText(v)).toBe('Cash to safe · Rs 20,000 · drawer has Rs 20,550');
+    expect(alertText(v)).toBe('Cash to safe · Sana · Rs 20,000 · Drawer has Rs 20,550') // ⚠️ 05 v1.0.59 QA7-12 (R7-12): + who asks;
+    expect(titleText(v)).toBe('Cash to safe · Sana · Rs 20,000 · Drawer has Rs 20,550') // ⚠️ 05 v1.0.59 QA7-12 (R7-12): + who asks;
     expect(alertText(v)).not.toContain('Petty cash');
   });
   it('an old request without the drawer amount still reads "Cash to safe · Rs 50,000"', () => {
-    expect(alertText(drop({ amount: 5_000_000, reason: 'drop' }))).toBe('Cash to safe · Rs 50,000');
+    expect(alertText(drop({ amount: 5_000_000, reason: 'drop' }))).toBe('Cash to safe · Sana · Rs 50,000') // ⚠️ 05 v1.0.59 QA7-12;
   });
   it('Urdu: سیف میں نقد, money LTR digits', () => {
     setLanguage('ur');

@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { flush, mount, type Mounted } from '../../../../test/dom';
+import { setLanguage } from '../../../i18n';
+import { DeskScreen, type DeskScreenProps } from '../DeskScreen';
+import type { FixtureScenario } from '../testing/desk-fake';
+import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from '../testing/flows-fake';
+
+// (helpers as desk-flows.test.tsx) lane U2 — 05 v1.0.43 DU-4, DU-15 – DU-19, DU-27 – DU-29: every state the flows frames draw (CHANGES §4 rows Split,
+// Discount + approval, Paid today / reopen / give back, Mixed / card code, Petty / drawer, Return, Advances), on the
+// PHASE 1 flows fixture (frames' data: 2:04 PM, Sana on the drawer, T7 Bilal Rs 6,624 / 5,996), English and Urdu.
+
+const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
+const PKT = 5 * 3_600_000;
+
+let m: Mounted;
+let clock = NOW;
+beforeEach(() => {
+  m = mount();
+  clock = NOW;
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
+
+async function desk(o: { scenario?: FixtureScenario; flows?: FlowsScenario; now?: number } = {}, over: Partial<DeskScreenProps> = {}): Promise<FlowsFixtureDesk> {
+  if (o.now !== undefined) clock = o.now;
+  const data = createFlowsFixture({ scenario: o.scenario ?? 'normal', now: clock, flows: o.flows ?? 'none' });
+  m.render(
+    <DeskScreen
+      data={data}
+      flows={data}
+      online
+      dayOpen
+      now={() => clock}
+      utcOffsetMs={PKT}
+      drawerName="Counter 1"
+      subscribeLive={() => () => undefined}
+      {...over}
+    />,
+  );
+  await flush(8);
+  return data;
+}
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+const txt = (sel: string) => $(sel)?.textContent ?? '';
+const open = async (id: string) => {
+  m.click($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === id));
+  await flush(6);
+  clock += 700; // past the 600 ms key lock
+};
+const btn = (label: string, within = '') => {
+  const b = $$(`${within} button`).find((x) => (x.textContent ?? '').includes(label));
+  if (b === undefined) throw new Error(`no button "${label}"`);
+  return b;
+};
+const tap = async (label: string, within = '') => {
+  m.click(btn(label, within));
+  await flush(8);
+};
+const type = async (el: HTMLInputElement | null, value: string) => {
+  if (el === null) throw new Error('no input');
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await flush(4);
+};
+
+describe('[05 v1.0.59 QA7-17 (R7-17)] a discount with reason "Other" needs a note; a refusal is in discount words', () => {
+  const pick = async (reason: string) => {
+    await tap('Discount', '.dk-acts');
+    await tap('Percent', '.tk-sheet .dk-seg');
+    await type($('.tk-sheet .dk-in input') as HTMLInputElement, '10');
+    await tap(reason, '.tk-sheet .dk-reasons');
+  };
+
+  it('"Other" shows a note box and "Add a note"; Ask stays off until a note is typed; the note is sent', async () => {
+    const fx = await desk();
+    const sent: unknown[] = [];
+    const real = fx.applyDiscount.bind(fx);
+    fx.applyDiscount = async (p) => (sent.push(p), real(p));
+    await open('T7');
+    await pick('Other');
+    expect($('[data-disc-note]')).not.toBeNull();
+    expect(txt('.tk-sheet__f')).toContain('Add a note');
+    expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBe('true');
+    m.click($('[data-disc-ask]'));
+    await flush(6);
+    expect(sent).toHaveLength(0);
+    await type($('[data-disc-note]') as HTMLInputElement, 'Birthday');
+    expect(txt('.tk-sheet__f')).not.toContain('Add a note');
+    expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBeNull();
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    expect(sent).toEqual([expect.objectContaining({ reason_code: 'other', note: 'Birthday' })]);
+  });
+
+  it('another reason needs no note (no box)', async () => {
+    await desk();
+    await open('T7');
+    await pick('Regular customer');
+    expect($('[data-disc-note]')).toBeNull();
+    expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('a refused discount reads "Discount not asked · why" — never "Not paid"', async () => {
+    const fx = await desk();
+    fx.applyDiscount = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'DISCOUNT_PENDING', details: {} } });
+    await open('T7');
+    await pick('Regular customer');
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    const why = txt('.tk-sheet .dk-why--danger');
+    expect(why.startsWith('Discount not asked · ')).toBe(true);
+    expect(why).not.toContain('Not paid');
+  });
+});

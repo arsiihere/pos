@@ -213,7 +213,8 @@ const OPEN_SHIFTS = `SELECT s.shift_id, n.display_name AS staff_name, s.opened_a
 // "Void requests ✓ None waiting" while the T12 void waited). 1 statement, oldest first.
 const WAITING = `SELECT alert_id, kind, json_extract(details_json, '$.identifier') AS identifier, json_extract(details_json, '$.item') AS item,
        json_extract(display_json, '$.requester_name') AS requester_name, json_extract(display_json, '$.table_code') AS table_code
-  FROM alerts WHERE state = 'open' AND kind IN ('void_approval', 'discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'remove_payment', 'return_items')
+  -- ⚠️ 05 v1.0.59 QA7-1 (R7-1): EVERY open request (any kind; was a fixed list that missed the after-close sign-off)
+  FROM alerts WHERE state = 'open' AND request_json IS NOT NULL
   ORDER BY raised_at, raised_seq`;
 
 /** ⚠️ 05 v1.0.54 QA5-9: one waiting request on the day-close page. */
@@ -457,8 +458,9 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       variance_minor: s.variance_minor,
       count_skipped: s.count_skipped === 1,
       variance_state: s.variance_state,
-      // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines (Not received after the shift closed), names from the settings
-      after_close: (JSON.parse(s.after_close ?? '[]') as Array<{ mode_id: string; amount_minor: number; signoff_state: 'pending' | 'approved' | 'disputed' | null }>).map((a) => ({ mode_name: modeName.get(a.mode_id) ?? a.mode_id, amount_minor: a.amount_minor, signoff_state: a.signoff_state })),
+      // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines (Not received after the shift closed), names from the settings;
+      // ⚠️ 05 v1.0.59 QA7-1 (R7-1): each with the manager who marked it (the sign-off; no request)
+      after_close: (JSON.parse(s.after_close ?? '[]') as Array<{ mode_id: string; amount_minor: number; by_staff_id: string }>).map((a) => ({ mode_name: modeName.get(a.mode_id) ?? a.mode_id, amount_minor: a.amount_minor, by_staff_id: a.by_staff_id })),
     })),
     variance_signoffs: signoffRows
       .filter((r) => r.src === 'done')
@@ -484,6 +486,7 @@ export function reportStaffIds(r: ReportDocInput): string[] {
   }
   for (const x of [...r.open_advances, ...r.shifts, ...r.pending_signoffs, ...r.takings_by_taker, ...r.brought_forward, ...r.carried_forward]) add(x.staff_id);
   for (const u of r.unverified?.entries ?? []) add(u.taken_by_staff_id); // ⚠️ 05 v1.0.41 DB-4
+  for (const s of r.shifts) for (const a of s.after_close ?? []) add(a.by_staff_id ?? null); // ⚠️ 05 v1.0.59 QA7-1
   for (const v of r.variance_signoffs) {
     add(v.staff_id);
     add(v.approver_staff_id);

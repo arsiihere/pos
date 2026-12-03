@@ -68,6 +68,11 @@ export const partPaid = (r: Pick<DeskRow, 'partly_paid' | 'paid_minor'>) => r.pa
  *  that new invoice again (T13: Rs 3,758 for Rs 3,932). */
 export const paidBillMinor = (r: { paid_minor: number }): number => r.paid_minor;
 
+/** ⚠️ 05 v1.0.59 QA7-10 (R7-10 / R7-21): a closed bill's total as paid — every part, every split, after returns (money in −
+ *  money out): the done screen's headline and the header chip, never the last part ("Paid · Rs 407" on a Rs 907 bill) */
+export const billPaidMinor = (bill: Pick<DeskBill, 'splits'>): number =>
+  bill.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
+
 export type AgeKind = 'asked' | 'counter' | 'open';
 export function ageOf(r: Pick<DeskRow, 'asked_at' | 'opened_at' | 'order_type'>, now: number): { kind: AgeKind; min: number } {
   if (r.asked_at === null) return { kind: 'open', min: Math.max(0, Math.floor((now - r.opened_at) / MIN)) };

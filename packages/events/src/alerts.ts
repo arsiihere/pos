@@ -278,8 +278,8 @@ export const MyRequestsResponse = z.object({ data: z.object({ requests: z.array(
 // `from_business_day` (AD-5, additive).
 /**
  * ⚠️ 05 v1.0.57 P9 / P10 / P11 (R6-11, R6-13, R6-14): a money request's facts read NOW (never stored on the alert):
- * a petty card's direction (`in` / `out` / `advance` / `drop`), a drop's drawer as it is (the shift's expected cash less
- * the other drops waiting), the discount a discount request replaces (the bill's applied one). Absent = none.
+ * a petty card's direction (`in` / `out` / `advance` / `drop`), a drop's drawer as it is (⚠️ 05 v1.0.59 QA7-5: the shift's
+ * expected cash — what the approval checks), the discount a discount request replaces (the bill's applied one). Absent = none.
  */
 export const RequestMoneyNow = z
   .object({

@@ -55,7 +55,8 @@ export interface ReportShiftRow {
   variance_state: 'pending' | 'approved' | 'disputed' | null;
   /** ⚠️ 05 v1.0.57 P8 (R6-10): wallet payments marked Not received after the shift closed — its own lines, each with its
    *  own sign-off; the shift's figures never include them (absent = none) */
-  after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; signoff_state: 'pending' | 'approved' | 'disputed' | null }>;
+  /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off (`by_staff_id`); no request, no sign-off state */
+  after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; by_staff_id: string }>;
 }
 
 /** A live payment on a split that is not closed (at the day's open = brought forward; at issue = carried forward). */
@@ -336,7 +337,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       signoff_state: s.variance_state === null ? null : SIGNOFF_LABEL[s.variance_state],
       // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines, their own sign-off each
       ...((s.after_close ?? []).length > 0
-        ? { after_close: s.after_close!.map((a) => ({ mode_name: a.mode_name, amount_minor: int(a.amount_minor, 'after_close.amount_minor'), signoff_state: a.signoff_state === null ? null : SIGNOFF_LABEL[a.signoff_state] })) }
+        ? { after_close: s.after_close!.map((a) => ({ mode_name: a.mode_name, amount_minor: int(a.amount_minor, 'after_close.amount_minor'), signoff_state: null, by_staff_id: a.by_staff_id })) }
         : {}),
     };
   });

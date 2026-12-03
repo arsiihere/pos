@@ -72,8 +72,10 @@ const countedOrNotes = (p: { counted_minor?: number | undefined; notes?: CashNot
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['counted_minor'], message: 'counted_minor or notes is required' });
 };
 
+/** ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): `reason_code` — required when the count differs from the expected cash */
+const DiffReason = z.enum(DIFF_REASONS);
 export const CountShiftPayload = z
-  .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), note: Note })
+  .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), note: Note, reason_code: DiffReason.optional() })
   .strict()
   .superRefine(countedOrNotes);
 export const CloseShiftPayload = z
@@ -85,7 +87,7 @@ export const CloseShiftPayload = z
   .strict();
 /** ⚠️ 05 v1.0.40 DG-7: `to_staff_id` (who takes over) is required. */
 export const HandoverCountPayload = z
-  .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), to_staff_id: z.string().min(1).max(64) })
+  .object({ shift_id: z.string().min(1), counted_minor: Counted.optional(), notes: CashNotes.optional(), to_staff_id: z.string().min(1).max(64), reason_code: DiffReason.optional() })
   .strict()
   .superRefine(countedOrNotes);
 /** ⚠️ 05 v1.0.46 DB-44: the counter's explanation of a pending difference (`note` ≤ 200, text only in bill_texts). */
@@ -277,7 +279,7 @@ function countShift(
   const by = requireOwnOrOthers(ctx, row);
   const note = noteOf(ctx, p.note);
   writeNote(db, note); // 1 with a note
-  const c = countAndClose(ctx, row, counted_minor, by, note, p.notes);
+  const c = countAndClose(ctx, row, counted_minor, by, note, p.notes, p.reason_code);
   return {
     events: c.events,
     result: {
@@ -304,11 +306,17 @@ function countAndClose(
   by: string,
   note: { note_id: string | null; has_note: boolean },
   notes?: CashNotes | undefined,
+  reason_code?: (typeof DIFF_REASONS)[number] | undefined,
 ): { events: EventDraft[]; expected_minor: number; variance_minor: number; not_received_minor: number; sign_off: { alert_id: string } | null; closed_requests: string[] } {
   const config = branchConfig();
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
 
   const { expected_minor, variance_minor } = countFigures(row, counted_minor);
+  // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): a shift with ANY difference cannot close until a reason is given — the refusal
+  // names the field only (never a figure: the blind count holds); nothing is written
+  if (variance_minor !== 0 && reason_code === undefined) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'reason_code', issues: [{ path: 'reason_code', message: 'a reason is required when the count differs' }] });
+  }
 
   // ⚠️ 05 v1.0.57 P7 (R6-9, replaces R-42's threshold for the count): any difference raises the request, in this transaction
   let raised: { alert_id: string; events: EventDraft[] } | null = null;
@@ -360,6 +368,18 @@ function countAndClose(
       ...envelopeOf(ctx),
     }),
     closedDraft(ctx, row.shift_id, by, note),
+    // ⚠️ 05 v1.0.59 QA7-3: the reason, written with the count (ExplainDifference's event; the count's note rides with it)
+    // before the request, so the manager's card has it from the first send
+    ...(raised === null || reason_code === undefined
+      ? []
+      : [
+          draftOf(ShiftDifferenceExplained, {
+            stream_type: 'shift',
+            stream_id: row.shift_id,
+            payload: ShiftDifferenceExplainedPayload.parse({ shift_id: row.shift_id, alert_id: raised.alert_id, reason_code, note_id: note.note_id, has_note: note.has_note }),
+            ...envelopeOf(ctx),
+          }),
+        ]),
     ...(raised?.events ?? []),
     ...petty.events,
   ];
@@ -480,7 +500,7 @@ function handoverCount(
   const day = ctx.state.business_day;
   if (day === null || day.closed_at !== null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
 
-  const c = countAndClose(ctx, row, counted_minor, by, { note_id: null, has_note: false }, p.notes); // 1
+  const c = countAndClose(ctx, row, counted_minor, by, { note_id: null, has_note: false }, p.notes, p.reason_code); // 1
   const to_shift_id = ctx.ids.next();
   const handed = HandoverCountedPayload.parse({
     shift_id: row.shift_id,

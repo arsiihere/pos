@@ -357,12 +357,10 @@ function recordPettyCash(
       throw capError(cap, r.advance_used_minor);
   }
 
-  // ⚠️ 05 v1.0.52 QA4-2 (R4-2): cash to the safe never exceeds what the drawer should hold now — the shift's expected
-  // cash (1 statement, drops only); ⚠️ 05 v1.0.57 P10 (R6-13): less the drops still waiting for a manager (they leave
-  // the drawer once approved) → 409 DROP_OVER_DRAWER {} (no figure: blind count)
-  const drawer = p.kind === 'drop' ? drawerNowOf(ctx.tx.db, shift_id) : null;
-  const drawerExpected = drawer === null ? null : drawer.expected_minor;
-  if (drawer !== null && p.amount_minor > drawer.available_minor) throw dropOver();
+  // ⚠️ 05 v1.0.59 QA7-5 (R7-5, lead: simplified): Cash to safe is NEVER refused at the ask, whatever the amount — it
+  // always goes to a manager (the cashier gets no oracle: QA found the drawer to the rupee). Only the approval checks.
+  // The drop card shows the drawer's expected cash (1 statement)
+  const drawerExpected = p.kind === 'drop' ? drawerExpectedOf(ctx.tx.db, shift_id) : null;
 
   requireScope(ctx); // the last refusal (C8)
 
@@ -468,28 +466,17 @@ function recordPettyCash(
 }
 
 /**
- * ⚠️ 05 v1.0.57 P10 (R6-13): the drawer now — the shift's expected cash (the `shifts` fold) and its drops still waiting
- * for a manager (open `petty_cash` requests of kind drop), `except` one request (a card read for itself). 1 statement.
+ * ⚠️ 05 v1.0.59 QA7-5 (R7-5): the drawer now — the shift's expected cash (the `shifts` fold; approved drops are already
+ * out of it). Drops still waiting are never counted (one rule: the approval checks its own amount). 1 statement.
  */
-export function drawerNowOf(db: { prepare: CommandCtx['tx']['db']['prepare'] }, shift_id: string, except: string | null = null): { expected_minor: number; pending_minor: number; available_minor: number } {
-  const r = db
-    .prepare(
-      `SELECT s.expected_cash_minor AS expected,
-              COALESCE((SELECT SUM(json_extract(a.values_json, '$.amount_minor')) FROM alerts a
-                WHERE a.kind = 'petty_cash' AND a.state = 'open' AND json_extract(a.values_json, '$.kind') = 'drop'
-                  AND json_extract(a.values_json, '$.shift_id') = s.shift_id AND a.alert_id IS NOT @except), 0) AS pending
-       FROM shifts s WHERE s.shift_id = @shift_id`,
-    )
-    .get({ shift_id, except }) as { expected: number; pending: number } | undefined;
-  const expected_minor = r?.expected ?? 0;
-  const pending_minor = r?.pending ?? 0;
-  return { expected_minor, pending_minor, available_minor: Math.max(0, expected_minor - pending_minor) };
+export function drawerExpectedOf(db: { prepare: CommandCtx['tx']['db']['prepare'] }, shift_id: string): number {
+  const r = db.prepare(`SELECT expected_cash_minor FROM shifts WHERE shift_id = ?`).pluck().get(shift_id) as number | null | undefined;
+  return r ?? 0;
 }
 
 /**
- * ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer's expected cash; ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling 2026-12-02,
- * reverses R5-22's figure): less the drops waiting — and the refusal carries NO figure (blind count, B23): the cashier
- * reads "More than this drawer can drop — ask a manager". Only the manager's approval card shows the drawer.
+ * ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer's expected cash — ⚠️ 05 v1.0.59 QA7-5 (R7-5): refused at the
+ * approval only (the manager's card shows the drawer); the refusal carries no figure.
  */
 function dropOver(): DomainError {
   return new DomainError('DROP_OVER_DRAWER', {});
@@ -542,12 +529,9 @@ export function applyPettyCash(
     }) as { state: string | null; recorded_minor: number }; // 1
   if (row.state !== 'open')
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
-  // ⚠️ 05 v1.0.52 QA4-2 (R4-2): re-checked at the approval — the drawer's expected cash at that moment (1 statement)
-  // ⚠️ 05 v1.0.57 P10 (R6-13): less the OTHER drops still waiting
-  if (v.kind === 'drop') {
-    const drawer = drawerNowOf(ctx.tx.db, v.shift_id, ctx.alert.alert_id);
-    if (v.amount_minor > drawer.available_minor) throw dropOver();
-  }
+  // ⚠️ 05 v1.0.59 QA7-5 (R7-5): THE drop check — at the approval, against the drawer's expected cash at that moment
+  // (approved drops already out; 1 statement)
+  if (v.kind === 'drop' && v.amount_minor > drawerExpectedOf(ctx.tx.db, v.shift_id)) throw dropOver();
   if (v.kind === 'advance') {
     // ⚠️ 05 v1.0.40 DG-4: re-checked against the recorded entries of the day
     const config = branchConfig();

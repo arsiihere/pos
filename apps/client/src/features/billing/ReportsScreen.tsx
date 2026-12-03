@@ -502,6 +502,12 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 </Row>
               );
             })}
+            {/* ⚠️ 05 v1.0.59 QA7-1 (R7-1): a closed shift's After close lines — the manager who marked it is the sign-off */}
+            {r.shifts.flatMap((s, i) =>
+              (s.after_close ?? []).map((a, j) => (
+                <Row key={`ac${i}-${j}`} cls="ind" k={<span data-after-close>{fill(t('billing.report.after_close'), { name: name(s.staff_id), mode: a.mode_name, by: a.by_staff_id === undefined ? '—' : name(a.by_staff_id) })}</span>} v={neg(a.amount_minor)} />
+              )),
+            )}
             {r.variance_signoffs.length > 0 && <Row k={t('billing.report.signoffs')} v="" />}
             {r.variance_signoffs.map((x, i) => (
               <Row

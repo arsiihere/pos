@@ -197,7 +197,8 @@ const NOTES_MINOR = 784_700;
 describe('[05 v1.0.41 DB-10, #65v] blind count by notes', () => {
   it('[#65v] CountShift { notes } without counted_minor: counted = Σ notes; ShiftCounted carries notes; expected / variance returned after the write', async () => {
     await start(780_000);
-    const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES });
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, reason_code: 'unknown' });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.result).toMatchObject({ shift_id: drawerShift, expected_minor: 780_000, variance_minor: NOTES_MINOR - 780_000 });
     expect(eventsOf('ShiftCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES, expected_minor: 780_000 })]);
@@ -209,7 +210,8 @@ describe('[05 v1.0.41 DB-10, #65v] blind count by notes', () => {
     expect(bad.status).toBe(400);
     expect(bad.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'counted_minor' } });
     expect(eventsOf('ShiftCounted')).toEqual([]);
-    const ok = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, counted_minor: NOTES_MINOR });
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const ok = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, counted_minor: NOTES_MINOR, reason_code: 'unknown' });
     expect(ok.status, JSON.stringify(ok.error)).toBe(200);
   });
 
@@ -233,7 +235,8 @@ describe('[05 v1.0.41 DB-10, #65v] blind count by notes', () => {
     await start(780_000);
     const bad = await post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: drawerShift, notes: NOTES, counted_minor: 1, to_staff_id: STAFF.manager });
     expect(bad.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'counted_minor' } });
-    const r = await post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: drawerShift, notes: NOTES, to_staff_id: STAFF.manager });
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const r = await post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: drawerShift, notes: NOTES, to_staff_id: STAFF.manager, reason_code: 'unknown' });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.result).toMatchObject({ counted_minor: NOTES_MINOR, expected_minor: 780_000, variance_minor: NOTES_MINOR - 780_000 });
     expect(eventsOf('HandoverCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES })]);

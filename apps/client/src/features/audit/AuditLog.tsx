@@ -494,7 +494,8 @@ function Who({ e }: { e: AuditEntryView }) {
   );
 }
 
-function Action({ action, printed }: { action: string; /** ⚠️ 05 v1.0.57 P15 (R6-34): an ask whose check bill printed */ printed?: boolean | undefined }) {
+// ⚠️ 05 v1.0.59 QA7-4 (R7-4): an ask for the bill never prints, so its row never says "Check bill printed"
+function Action({ action }: { action: string }) {
   const m = actionMeta(action);
   return (
     <span className={`act c-${m.tone}`}>
@@ -502,7 +503,6 @@ function Action({ action, printed }: { action: string; /** ⚠️ 05 v1.0.57 P15
         <AIco name={m.icon} />
       </i>
       {actionText(action)}
-      {printed === true && <> · {t('audit.action.check_bill_printed')}</>}
     </span>
   );
 }
@@ -565,7 +565,7 @@ function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people:
     <div className="aur">
       <span className="t">{timeText(e.recorded_at, off)}</span>
       <Who e={e} />
-      <Action action={e.action} printed={(e as { check_bill_printed?: boolean }).check_bill_printed} />
+      <Action action={e.action} />
       <span className="tg">
         <Target e={e} detail={detail} people={people} />
       </span>
@@ -601,7 +601,7 @@ function TabletRow({ e, off, people }: { e: AuditEntryView; off: number; people:
     <div className="aur aur--t">
       <span className="t">{timeText(e.recorded_at, off)}</span>
       <span className="stack">
-        <Action action={e.action} printed={(e as { check_bill_printed?: boolean }).check_bill_printed} />
+        <Action action={e.action} />
         {(target.table !== null || target.text !== null) && (
           <span className="sub">
             {target.table !== null && <span className="tcode tcode--sm ltr">{target.table}</span>} {target.text !== null && <b>{target.text}</b>}
