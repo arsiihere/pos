@@ -199,7 +199,7 @@ async function serve(who: Who, lines: Lines, o: { commandId?: string; type?: 'Ma
 
 describe('MarkServed (02b §6.4, §3.7)', () => {
   // ⚠️ D1-9 (owner 2026-12-03; 02b row in dine-specs v1.0.42): a line waiting for its weight is never served.
-  it('[D1-9] a line waiting for its weight → 409 LINE_WEIGHT_PENDING { order_item_id }, nothing appended; served once weighed', async () => {
+  it('[D1-9] a line waiting for its weight → 409 ITEM_WRONG_STAGE { order_item_id, stage: weight_pending }, nothing appended; served once weighed', async () => {
     openDay(hub);
     const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'W1', item_id: FX.gram }] }).order_id;
     expect(engine().lines.W1!.weight_pending).toBe(true);
@@ -208,7 +208,7 @@ describe('MarkServed (02b §6.4, §3.7)', () => {
     const n = eventCount();
     const r = await serve(waiter, [{ order_id, order_item_ids: ['W1'] }]);
     expect(r.status).toBe(409);
-    expect(r.error).toEqual({ code: 'LINE_WEIGHT_PENDING', details: { order_item_id: 'W1' } });
+    expect(r.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'weight_pending' } });
     expect(eventCount()).toBe(n);
     append(draft('order', order_id, 'LineWeightSet', { order_item_id: 'W1', quantity: 750, line_total_minor: 30_000 }));
     expect((await serve(waiter, [{ order_id, order_item_ids: ['W1'] }])).status).toBe(200);

@@ -190,9 +190,10 @@ function markServed(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; 
       if (line.live_units === 0) {
         throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: line.voided_units > 0 ? 'voided' : 'removed' });
       }
-      // ⚠️ D1-9 (owner 2026-12-03; 02b row in dine-specs v1.0.42): a line waiting for its weight (a g / ml line with
-      // no line_total_minor yet) is never served: 409 LINE_WEIGHT_PENDING { order_item_id }. 0 statements (base read 2).
-      if (line.sale_unit !== 'piece' && line.line_total_minor === null) throw new DomainError('LINE_WEIGHT_PENDING', { order_item_id: id });
+      // ⚠️ D1-9 (owner 2026-12-03; 02b v1.0.42 §6.4, written by the spec lane): a line waiting for its weight (a g / ml
+      // line with no line_total_minor yet) is never served: 409 ITEM_WRONG_STAGE { order_item_id, stage: 'weight_pending' }.
+      // 0 statements (base read 2).
+      if (line.sale_unit !== 'piece' && line.line_total_minor === null) throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: 'weight_pending' });
       const engineLine = inEngine ? ctx.state.lines[id] : undefined;
       if (engineLine !== undefined && engineLine.stage === 'added' && engineLine.fired_at === null) {
         throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: 'added' });
