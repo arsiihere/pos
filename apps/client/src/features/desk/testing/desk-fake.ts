@@ -149,10 +149,8 @@ export interface FixtureDesk extends DeskData {
   /** test / shot hooks: the scenario's knobs */
   setScenario(s: FixtureScenario): void;
   setNow(ms: number): void;
-  /** the pay_qr hint the desk last sent (customer display) */
-  lastPayQr(): Parameters<DeskData['showPayQr']>[0];
-  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): the cash / card amount the desk last put on the customer display (null = cleared) */
-  lastPayAmount(): Parameters<NonNullable<DeskData['showPayAmount']>>[0];
+  /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): what the desk last put on the customer display (null = idle) */
+  lastShown(): Parameters<DeskData['showOnDisplay']>[0];
   /** U2 (data/flows-fixture.ts) builds the flow answers on the same in-memory bills */
   internals(): FixtureInternals;
   /** ⚠️ 05 v1.0.47 QA-20 – QA-23: every command the desk sent, in order (type + payload) */
@@ -187,8 +185,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   let now = o.now ?? Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
   let invoiceNo = 419;
   let payNo = 0;
-  let payQr: Parameters<DeskData['showPayQr']>[0] = null;
-  let payAmount: Parameters<NonNullable<DeskData['showPayAmount']>>[0] = null;
+  let shown: Parameters<DeskData['showOnDisplay']>[0] = null;
   // ⚠️ 05 v1.0.50 S1: the branch's modes — the fixture's, plus any extra card methods
   const modes: PaymentModeRow[] = [...FIXTURE_MODES, ...(o.cardMethods ?? [])];
   const deviceName = o.deviceName ?? 'Counter 1';
@@ -395,8 +392,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     setNow(ms) {
       now = ms;
     },
-    lastPayQr: () => payQr,
-    lastPayAmount: () => payAmount,
+    lastShown: () => shown,
     sent: () => [...log],
     setUnsent(bill_id, lines) {
       if (lines.length === 0) unsent.delete(bill_id);
@@ -587,7 +583,6 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (v.blocks.length > 0) return fail(409, 'BILL_CLOSE_BLOCKED', { reason: v.blocks[0]!.reason, ...v.blocks[0]!.details });
       b.closed = true;
       b.invoice = { invoice_id: `inv-${invoiceNo}`, invoice_ref: `AC1-S000${invoiceNo++}` };
-      payQr = null;
       return ok({
         invoice_id: b.invoice.invoice_id,
         invoice_ref: b.invoice.invoice_ref,
@@ -644,11 +639,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (p.float_minor < 0) return fail(400, 'VALIDATION_FAILED');
       return ok({ shift_id: 'shift-sana', opened_at: now });
     },
-    showPayQr(p) {
-      payQr = p;
-    },
-    showPayAmount(p) {
-      payAmount = p;
+    showOnDisplay(p) {
+      shown = p;
     },
   };
   return api;

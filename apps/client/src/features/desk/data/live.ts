@@ -111,6 +111,6 @@ export function liveDesk(d: LiveDeps): DeskData {
     sendHeldOrder: (p) => api.sendHeldOrder(p),
     takeOverBill: (p) => api.takeOverBill(p),
     // 05a v1.0.10 CD-1: the customer display is wired by DeskRoute (devices/display.ts `withDisplay`)
-    showPayQr: () => undefined,
+    showOnDisplay: () => undefined,
   };
 }

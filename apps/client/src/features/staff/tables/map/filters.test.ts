@@ -179,4 +179,16 @@ describe('[02a §8 Table map] Needs you', () => {
     expect(items.map((i) => `${i.table_id}:${i.kind}`)).toEqual(['F6:bill', 'F8:clean']);
     expect(items[0]).toMatchObject({ mine: false, who: 'Ali' });
   });
+  it('[02b v1.0.41 QA7-23 R7-23] a joined table (T4 + T5) is one line per need, counted once — also once it is paid and waits for cleaning', () => {
+    const joined = { joined_table_names: ['T4', 'T5'], primary_table_id: 'T4' };
+    const open = [
+      tile('T4', { ...joined, state: 'BILL_REQUESTED', holder: ALI, bill_requested_at: NOW - 60_000, seating_id: 'S45' }),
+      tile('T5', { ...joined, state: 'BILL_REQUESTED', holder: ALI, bill_requested_at: NOW - 60_000, seating_id: 'S45' }),
+    ];
+    const items = base({ tiles: open, late: new Map([['T4', 3], ['T5', 3]]) });
+    expect(items.map((i) => `${i.name}:${i.kind}`)).toEqual(['T4 + T5:bill', 'T4 + T5:late']);
+    const paid = [tile('T4', { ...joined, state: 'NEEDS_CLEANING', holder: ALI, seating_id: null }), tile('T5', { ...joined, state: 'NEEDS_CLEANING', holder: ALI, seating_id: null })];
+    expect(base({ tiles: paid }).map((i) => `${i.name}:${i.kind}`)).toEqual(['T4 + T5:clean']);
+    expect(base({ role: 'cashier', tiles: paid }).map((i) => `${i.name}:${i.kind}`)).toEqual(['T4 + T5:clean']);
+  });
 });

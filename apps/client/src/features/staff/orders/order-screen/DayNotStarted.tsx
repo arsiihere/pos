@@ -3,6 +3,7 @@ import { t } from '../../../../i18n';
 import { Ico } from '../../../alerts/ui';
 import { useShell } from '../../shell/hooks';
 import type { Permissions } from '../../shell/permissions';
+import { dayStartedHere } from './day-open';
 
 // 02b-B11 OrderDayNotStarted (02b §8 Queue, §10 #36; owner ruling Q-20): Send answered BUSINESS_DAY_NOT_OPEN. The
 // cart is kept.
@@ -30,7 +31,11 @@ export function StartDayButton({ className }: { className: string }) {
     setBusy(true);
     try {
       const answer = await shell.api.command<{ changed: boolean }>('OpenBusinessDay', {});
-      if (answer.ok) shell.toasts.show({ text: t('day.started'), tone: 'ok' });
+      if (answer.ok) {
+        // ⚠️ 02b v1.0.41 QA7-9 (R7-9): the page takes the day as open now (the frame may come later, or never: a day\n        // already open answers `changed: false` with no frame)
+        dayStartedHere();
+        shell.toasts.show({ text: t('day.started'), tone: 'ok' });
+      }
       else shell.toasts.show({ text: answer.error.kind === 'api' ? t('day.start_failed') : t('tables.toast.needs_hub'), tone: 'warn' });
     } finally {
       setBusy(false);
