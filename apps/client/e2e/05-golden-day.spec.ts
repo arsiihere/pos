@@ -618,7 +618,7 @@ test('[05 v1.0.57 golden day 6 · R6-13, R6-14] cash drops: only the approver se
 });
 
 let pettyOut = '';
-let drops: { first: string; over: string; overMinor: number } = { first: '', over: '', overMinor: 0 };
+const drops: { first: string; over: string; overMinor: number } = { first: '', over: '', overMinor: 0 };
 
 test('[05 v1.0.59 golden day 6b · R7-5] Cash to safe on Counter 1: Rs 20,000, then more than the drawer holds with the Rs 20,000 still waiting → BOTH "Sent to a manager", never refused at the ask (no oracle)', async ({ request, browser }) => {
   test.fail(true, 'known failure on 05 v1.0.58: R7-5 (docs/reviews/05-desk-qa7.md)');
@@ -804,7 +804,7 @@ test('[05 v1.0.59 golden day 7 · R7-3, R6-9, R7-1, R7-22, R6-10] Sana closes on
   const counted = ledger.drawer.sana + 62 * RS;
   // Sana counts on Counter 1: the coins row takes the whole amount (Rs), Enter = Count done
   const c1 = await deviceScreen(browser, g.counter1);
-  let variance: string | null = null;
+  let variance: string | null;
   try {
     await signInScreen(c1.page, sana);
     await c1.page.evaluate(() => (window.location.hash = '#/shift'));
@@ -1079,7 +1079,7 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9] the next day, all 
   // Sana closes Rs 10 short: a reason first, then the close
   minutes(5);
   const c1b = await deviceScreen(browser, g.counter1);
-  let variance: string | null = null;
+  let variance: string | null;
   try {
     await signInScreen(c1b.page, sana);
     await c1b.page.evaluate(() => (window.location.hash = '#/shift'));
