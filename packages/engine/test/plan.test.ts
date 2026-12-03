@@ -269,7 +269,7 @@ describe('@pos/engine planOrder / calculateETA / checkOrderable: hold-and-fire, 
       }
       if (i === 0) {
         const earliest = pickup - 180_000;
-        expect(pullEarly(state, 'S1', 1, earliest - 1)).toBeNull();
+        expect(pullEarly(state, 'S1', 1, earliest - 1)?.payload.order_item_ids).toEqual([id]); // ⚠️ 03a v1.2.16 EQ1-5: no early window
         expect(getTickIntents(state, earliest - 1).some(d => d.event_type === 'FireDispatched')).toBe(false);
         expect(pullEarly(state, 'S1', 1, earliest)?.payload.order_item_ids).toEqual([id]);
       }

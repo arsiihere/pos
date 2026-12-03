@@ -25,6 +25,7 @@ export const SlipWarningValues = z.object({
   table_key: z.string().min(1),
   order_ids: z.array(z.string().min(1)).min(1),
   escalate_ms: z.number().int().min(0),
+  table_label: z.string().optional(), // ⚠️ 03a v1.2.16 EQ1-2 (D1-11): "T8", "T7 + T1", the token / car
 });
 export type SlipWarningValues = z.infer<typeof SlipWarningValues>;
 

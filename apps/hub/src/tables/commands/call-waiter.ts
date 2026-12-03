@@ -1,11 +1,13 @@
 import { DomainError } from '@pos/domain';
-import type { AlertDisplay, EventDraft } from '@pos/events';
+import type { AlertDisplay, AlertTarget, EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { alerts } from '../../alerts/index.js';
+import { alertTxCache } from '../../alerts/targets.js';
 import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { callWaiterKind } from '../call-waiter-kind.js';
 import { checkTakeOrderScope, currentSeating } from './bill-clean.js';
@@ -44,26 +46,59 @@ function callWaiter(ctx: CommandCtx, payload: CallWaiterPayload): { events: Even
     table_code: tableCode(seating.primary_table_id),
     requester_name: ctx.actor.staffId === null ? null : (ctx.directory.get(ctx.actor.staffId)?.display_name ?? null),
   };
-  const raised = alerts.raise(ctx, {
-    kind: callWaiterKind.kind,
-    subject: { stream_type: 'table', stream_id: seating.primary_table_id },
-    target: { kind: 'table_team', table_id: payload.table_id, depth: 'direct' },
-    values: {
-      table_id: payload.table_id,
-      seating_id: seating.seating_id,
-      ...(payload.chip === undefined ? {} : { chip: payload.chip }),
-    },
-    display,
-    dedupe_key: `call_waiter:${seating.seating_id}`,
-    requester_staff_id: ctx.actor.staffId,
-  });
-  if (raised.deduped) return { events: [], result: { alert_id: raised.alert_id, repeated: true } };
+  // ⚠️ 02a v1.1.13 TQ1-4 (D1-11): + table_label, the seating's tables primary first ("T7 + T1"; memory)
+  const label = [seating.primary_table_id, ...seating.table_ids.filter((t) => t !== seating.primary_table_id)].map((t) => tableLabel(tableCode(t))).join(' + ');
+  const dedupe_key = `call_waiter:${seating.seating_id}`;
+  const raiseTo = (target: AlertTarget) =>
+    alerts.raise(ctx, {
+      kind: callWaiterKind.kind,
+      subject: { stream_type: 'table', stream_id: seating.primary_table_id },
+      target,
+      values: {
+        table_id: payload.table_id,
+        seating_id: seating.seating_id,
+        ...(payload.chip === undefined ? {} : { chip: payload.chip }),
+        table_label: label,
+      },
+      display,
+      dedupe_key,
+      requester_staff_id: ctx.actor.staffId,
+    });
   // §3.13: n = the step-0 recipients of the AttemptSent draft raise returns (0 → "Nobody else is working")
-  const sent = raised.events.find((e) => e.event_type === 'AttemptSent');
-  const rows = (sent?.payload as { recipients?: unknown } | undefined)?.recipients;
-  // a fresh raise always drafts step 0 as AttemptSent (the kind has no escalation step); anything else is a bug (500)
-  if (!Array.isArray(rows)) throw new Error(`CallWaiter: raise returned no step-0 AttemptSent draft for alert ${raised.alert_id}`);
-  const recipients = rows.length;
+  const stepOf = (r: ReturnType<typeof raiseTo>): { recipients: unknown[]; routes: Array<{ staff_id?: string | null }> } => {
+    const sent = r.events.find((e) => e.event_type === 'AttemptSent');
+    const p = sent?.payload as { recipients?: unknown; routes?: unknown } | undefined;
+    // a fresh raise always drafts step 0 as AttemptSent (the kind has no escalation step); anything else is a bug (500)
+    if (!Array.isArray(p?.recipients)) throw new Error(`CallWaiter: raise returned no step-0 AttemptSent draft for alert ${r.alert_id}`);
+    return { recipients: p.recipients, routes: Array.isArray(p.routes) ? (p.routes as Array<{ staff_id?: string | null }>) : [] };
+  };
+  const team = { kind: 'table_team', table_id: payload.table_id, depth: 'direct' } as const;
+  let raised = raiseTo(team);
+  if (raised.deduped) return { events: [], result: { alert_id: raised.alert_id, repeated: true } };
+  let recipients = stepOf(raised).recipients.length;
+  // ⚠️ 02a v1.1.13 TQ1-5 (D1-41): nobody of the table's team → any PRESENT take-order holder (any team: a staff member
+  // the step reaches, i.e. with a route), then the managers present. raise writes nothing (01d §4.2): the dropped
+  // raise's drafts are not appended and its key leaves the transaction's map (it names drafts raise returned in this
+  // transaction, 01d §4.2). Nobody present at all → the table-team raise as before (recipients 0, "Nobody else is working").
+  if (recipients === 0) {
+    const drop = (): void => void alertTxCache(ctx.tx).keys.delete(`${callWaiterKind.kind}\u0000${dedupe_key}`);
+    let found = false;
+    for (const next of [{ kind: 'permission', permission: 'take-order' }, { kind: 'managers' }] as const) {
+      drop();
+      raised = raiseTo(next);
+      const reached = new Set(stepOf(raised).routes.map((r) => r.staff_id).filter((id): id is string => typeof id === 'string'));
+      if (reached.size > 0) {
+        recipients = reached.size;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      drop();
+      raised = raiseTo(team);
+      recipients = 0;
+    }
+  }
   return { events: raised.events, result: { alert_id: raised.alert_id, repeated: false, recipients } };
 }
 

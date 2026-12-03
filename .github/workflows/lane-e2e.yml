@@ -43,9 +43,9 @@ jobs:
       - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
         run: pnpm --filter @pos/client exec playwright install --with-deps chromium
       - run: pnpm --filter @pos/client build
-      - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-), one project
+      - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-, 02-golden), one project
         working-directory: apps/client
-        run: pnpm exec playwright test --project ${{ matrix.project }} --shard ${{ matrix.shard }} --trace off 02b- t1- 03b- 05-
+        run: pnpm exec playwright test --project ${{ matrix.project }} --shard ${{ matrix.shard }} --trace off 02b- t1- 03b- 05- 02-golden
       - name: Playwright results on failure
         if: failure()
         uses: actions/upload-artifact@v4

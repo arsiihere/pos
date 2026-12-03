@@ -1,0 +1,254 @@
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+export interface Screen { context: BrowserContext; page: Page }
+
+/** a browser screen on a paired device (the pairing keys the hub's pair page writes), the app in English */
+export async function screenOn(browser: Browser, baseURL: string, device: { token: string; device_id: string; device_type: string }, o: { viewport?: { width: number; height: number }; path?: string } = {}): Promise<Screen> {
+  const context = await browser.newContext({ viewport: o.viewport ?? { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  await page.goto(`${baseURL}/staff/?lang=en`);
+  await page.evaluate(
+    (keys) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('pos-device', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('device');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('device', 'readwrite');
+          for (const [k, v] of Object.entries(keys)) tx.objectStore('device').put(v, k);
+          tx.oncomplete = () => (open.result.close(), resolve());
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { token: device.token, device_id: device.device_id, device_type: device.device_type },
+  );
+  await page.goto(`${baseURL}${o.path ?? '/staff/'}?lang=en`);
+  return { context, page };
+}
+
+/** name tile (not on a phone), PIN, Sign in */
+export async function signIn(page: Page, name: string, pin: string, phone = false): Promise<string> {
+  const pad = page.locator('.pin__keys');
+  if (!phone) await page.locator('.who__t', { hasText: name }).click();
+  const answer = page.waitForResponse((r) => r.url().endsWith('/auth/pin') && r.status() === 200);
+  for (const digit of pin) await pad.locator('.btn', { hasText: new RegExp(`^${digit}$`) }).click();
+  await pad.locator('.btn--primary').click();
+  const token = ((await (await answer).json()) as { data: { session_token: string } }).data.session_token;
+  await expect(pad).toHaveCount(0);
+  return token;
+}
+
+const sheet = (page: Page) => page.locator('section.tv[role="dialog"]');
+const dlg = (page: Page) => page.locator('.dlg[role="dialog"]');
+
+/** the floor map, the table's tile, its sheet */
+export async function openTable(page: Page, table: string, floor_id: string): Promise<void> {
+  if (!/#\/tables/.test(page.url()) || !page.url().includes(floor_id)) await page.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floor_id);
+  // the table's sheet already open (after Mark served the sheet stays): use it; the 02a-DINE floor's tiles sit under it
+  const open = sheet(page);
+  if (await open.isVisible()) {
+    if (new RegExp(`(^|\\+ )${table}( \\+|\\s·|$)`).test((await open.getAttribute('aria-label')) ?? '')) return;
+    // another table's sheet (route-based, #/tables/<id>): back to the floor's route closes it
+    await page.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floor_id);
+    await expect(open).toHaveCount(0);
+  }
+  await page.getByRole('button', { name: new RegExp(`^(\\S+ \\+ )?${table}( \\+ \\S+)?(,|$)`) }).filter({ visible: true }).first().click();
+  await expect(sheet(page)).toBeVisible();
+}
+
+/** the table's sheet: Take order (a free or seated table) or Add items (round n) */
+export async function startRound(page: Page): Promise<void> {
+  await sheet(page).getByRole('button', { name: /^(Take order|Add items)/ }).first().click();
+  await expect(page).toHaveURL(/#\/order\/dine_in\//);
+}
+
+/** search the menu, tap the item; on its sheet pick the options, the quantity, the kitchen note; Add to order */
+export async function addItem(page: Page, name: string, qty = 1, o: { options?: string[]; note?: string } = {}): Promise<void> {
+  await page.getByPlaceholder('Search the menu').fill(name);
+  const tile = page.getByRole('button', { name, exact: true }).first();
+  await tile.click();
+  const d = dlg(page);
+  const opened = await d.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false);
+  if (opened) {
+    for (const opt of o.options ?? []) await d.getByRole('button', { name: new RegExp(`^${opt}`) }).click();
+    for (let i = 1; i < qty; i += 1) await d.getByRole('button', { name: 'One more' }).click();
+    if (o.note !== undefined) {
+      await d.getByRole('button', { name: 'Kitchen note' }).click();
+      await page.locator('textarea').last().fill(o.note);
+      await page.getByRole('button', { name: 'Save note' }).click();
+    }
+    await d.getByRole('button', { name: /^Add to order/ }).click();
+    await expect(d).toHaveCount(0);
+  } else {
+    // a plain item: each tap of its tile adds one
+    for (let i = 1; i < qty; i += 1) await tile.click();
+    await expect(tile.getByLabel(`${qty} in order`)).toBeVisible();
+  }
+  await page.getByPlaceholder('Search the menu').fill('');
+}
+
+/** Send to kitchen (or Hold the round), then close the sent card */
+export async function send(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first().click();
+  const done = page.getByRole('button', { name: /^Done$/ });
+  await done.first().click({ timeout: 10_000 }).catch(() => undefined);
+}
+/** Hold: a round on an open bill is held on the hub (02b v1.0.38 S6b), not sent to the kitchen */
+export async function hold(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Hold/ }).first().click();
+  await page.waitForTimeout(800);
+}
+/** a weighed item added with "Weigh later" (02b §3.6) */
+export async function addWeighLater(page: Page, name: string): Promise<void> {
+  await page.getByPlaceholder('Search the menu').fill(name);
+  await page.getByRole('button', { name, exact: true }).first().click();
+  const d = dlg(page);
+  await d.getByRole('button', { name: 'Weigh later' }).click();
+  await d.getByRole('button', { name: /^Add to order/ }).click();
+  await expect(d).toHaveCount(0);
+  await page.getByPlaceholder('Search the menu').fill('');
+}
+/** a table-sheet action; the ones under "More" open it first */
+export async function sheetAct(page: Page, label: string | RegExp): Promise<void> {
+  const s = sheet(page);
+  const name = typeof label === 'string' ? new RegExp(`^${label}`) : label;
+  const b = s.getByRole('button', { name }).first();
+  if (!(await b.isVisible())) await s.getByRole('button', { name: /^More/ }).first().click();
+  await b.click();
+}
+/** Join: `other` (a free table or another party) joins the open table */
+export async function joinTable(page: Page, other: string): Promise<void> {
+  await sheetAct(page, 'Join a table');
+  const d = dlg(page);
+  await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${other}$`) }) }).first().click();
+  await d.getByRole('button', { name: /^Join$/ }).click();
+  await expect(d).toHaveCount(0);
+}
+/** Split the party: tick the rounds (1-based) that go back to `to`; returns any refusal text left on screen */
+export async function splitTo(page: Page, to: string, rounds: number[]): Promise<string> {
+  await sheetAct(page, 'Split the party');
+  const d = dlg(page);
+  await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${to}$`) }) }).first().click();
+  for (const n of rounds) await d.getByRole('checkbox', { name: new RegExp(`^Round ${n}\\b`) }).click();
+  await d.getByRole('button', { name: /^Split$/ }).click();
+  await page.waitForTimeout(800);
+  return (await page.locator('.dlg[role="dialog"], [role="alert"], .toast').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+}
+/** Call waiter (02a §3.13): one tap on a chip sends it; returns the toast */
+export async function callWaiter(page: Page, chip = 'Come to the table'): Promise<string> {
+  await sheetAct(page, 'Call waiter');
+  await dlg(page).getByRole('button', { name: chip }).click();
+  await page.waitForTimeout(600);
+  return (await page.locator('.toast, [role="status"]').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+}
+/** the toasts / dialogs on screen now */
+export const shown = async (page: Page): Promise<string> => (await page.locator('.dlg[role="dialog"], [role="alert"], .toast').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+/** close any open dialog / sheet */
+export async function dismiss(page: Page): Promise<void> {
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Escape');
+}
+export const kdsRow = (page: Page, table: string, item: string) => page.locator('article.kl', { hasText: table }).filter({ hasText: item });
+
+/** Start then Done (with the "Done already?" confirm) on every Now row of the table's item */
+/** the KDS row: Start only (the line is COOKING, not done) */
+export async function startCooking(page: Page, table: string, item: string): Promise<void> {
+  const row = kdsRow(page, table, item).first();
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.locator('.btn--start').click();
+  await expect(row.locator('.btn--done')).toBeVisible();
+}
+
+export async function cook(page: Page, table: string, item: string): Promise<void> {
+  const row = kdsRow(page, table, item).first();
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  const start = row.locator('.btn--start');
+  if ((await start.count()) > 0) {
+    await start.click();
+    await expect(row.locator('.btn--done')).toBeVisible();
+  }
+  await row.locator('.btn--done').click();
+  const confirm = row.locator('.btn--confirm');
+  if (await confirm.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await confirm.click();
+  await expect(row.locator('.btn--undo')).toBeVisible();
+}
+
+/** the table's sheet: tap a line (the line actions), Mark served, the ticked lines served */
+export async function markServed(page: Page, item: string): Promise<void> {
+  await sheet(page).getByText(item, { exact: true }).first().click();
+  await page.getByRole('button', { name: /^Mark served/ }).first().click();
+  await page.getByRole('button', { name: /^Mark \d+ served/ }).click();
+  await expect(page.getByRole('button', { name: /^Mark \d+ served/ })).toHaveCount(0);
+}
+
+/** the cart's Order note */
+export async function orderNote(page: Page, note: string): Promise<void> {
+  await page.getByRole('button', { name: /^Order note/ }).click();
+  await page.locator('.dlg[role="dialog"] textarea').fill(note);
+  await page.getByRole('button', { name: 'Save note' }).click();
+  await expect(page.locator('.dlg[role="dialog"]')).toHaveCount(0);
+}
+
+// ------------------------------------------------------------------------------------------- the Pass
+
+/** the Pass card of a table */
+export const passCard = (page: Page, table: string) => page.locator('article.pc', { has: page.locator('.pc__n', { hasText: new RegExp(`^${table}$`) }) });
+
+/** Ready to serve on the table's Pass card */
+export async function passReady(page: Page, table: string): Promise<void> {
+  const card = passCard(page, table);
+  await card.getByRole('button', { name: 'Ready to serve' }).click();
+  // a card with a line not done yet asks "What is ready?": the done lines are ticked; confirm them
+  const pick = page.locator('.dlg[role="dialog"]', { hasText: 'What is ready?' });
+  if (await pick.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) {
+    await pick.getByRole('button', { name: /^Ready to serve \(\d+\)/ }).click();
+    await expect(pick).toHaveCount(0);
+  }
+  await expect(card.locator('.pc__rdy')).toBeVisible();
+}
+
+// ------------------------------------------------------------------------------------------- the bill and the table
+
+/** the table's sheet: Ask for bill, then its confirm */
+export async function askForBill(page: Page): Promise<void> {
+  await sheet(page).getByRole('button', { name: 'Ask for bill' }).click();
+  const d = dlg(page);
+  if (await d.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await d.getByRole('button', { name: /^Ask/ }).last().click();
+  await expect(dlg(page)).toHaveCount(0);
+}
+
+/** the table's sheet: Mark clean, then its confirm; resolves with the text the screen answered (a refusal's message) */
+export async function markClean(page: Page): Promise<string> {
+  await sheet(page).getByRole('button', { name: /^Mark clean/ }).click();
+  const d = dlg(page);
+  await d.waitFor({ state: 'visible' });
+  const text = (await d.innerText()).replace(/\s+/g, ' ');
+  await d.getByRole('button', { name: /^(Mark clean|Clean anyway|Clean)$/ }).last().click();
+  await page.waitForTimeout(800);
+  const after = (await page.locator('.dlg[role="dialog"], [role="alert"], .toast').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+  return `${text} || ${after}`;
+}
+
+/** Counter 1's cash desk: open the table's bill, cash (/), Exact, Enter → paid in full */
+export async function payAtCounter(page: Page, table: string): Promise<void> {
+  await page.evaluate(() => (window.location.hash = '#/bills'));
+  await expect(page.locator('.dk-root .dk-rail')).toBeVisible({ timeout: 15_000 });
+  const row = page.locator('.dk-row').filter({ has: page.locator('.dk-id', { hasText: new RegExp(`^${table}$`) }) });
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await row.click();
+  await expect(page.locator('.dk-bh .dk-id')).toHaveText(new RegExp(`^${table}$`), { timeout: 15_000 });
+  await page.waitForTimeout(700);
+  await page.keyboard.press('/');
+  await expect(page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+  await page.locator('.tk-notes button').first().click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+}
+/** Move party (02a §3.11): the open table's party moves to `to` */
+export async function moveParty(page: Page, to: string): Promise<void> {
+  await sheetAct(page, 'Move party');
+  const d = dlg(page);
+  await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${to}$`) }) }).first().click();
+  await d.getByRole('button', { name: `Move to ${to}` }).click();
+  await expect(d).toHaveCount(0);
+}

@@ -57,8 +57,8 @@ describe('[03b §3.4] Pass readiness', () => {
     const imm = readiness(order([line('A', 'done', { group_id: 'G9', serve_mode: 'immediate' }), line('B', 'cooking', sync('G1'))]));
     expect(imm.state).toBe('cooking');
     expect(imm.held.has('A')).toBe(false);
-    // an immediate line cooking does not block a Ready of the done sync lines
-    expect(readiness(order([line('A', 'cooking', { group_id: 'G9', serve_mode: 'immediate' }), line('B', 'done', sync('G1'))])).state).toBe('ready');
+    // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): an immediate line cooking keeps the card from Ready (was: did not block)
+    expect(readiness(order([line('A', 'cooking', { group_id: 'G9', serve_mode: 'immediate' }), line('B', 'done', sync('G1'))])).state).toBe('cooking');
     // nothing done yet (all immediate, cooking) → cooking
     expect(readiness(order([line('A', 'cooking', { group_id: 'G9', serve_mode: 'immediate' })])).state).toBe('cooking');
     // a Ready already sent → sent; every line handed over → none
@@ -81,8 +81,10 @@ describe('[03b §3.4] Pass readiness', () => {
   });
 
   it('[03b Q-46] without group_id / serve_mode (before HK2) → no HOLD hint, each done line green alone', () => {
-    const r = readiness(order([line('A', 'done'), line('B', 'cooking'), line('C', 'added')]));
+    const r = readiness(order([line('A', 'done'), line('C', 'added')]));
     expect(r.state).toBe('ready');
+    // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): a cooking line keeps the card from Ready
+    expect(readiness(order([line('A', 'done'), line('B', 'cooking')])).state).toBe('cooking');
     expect(r.held.size).toBe(0);
     expect(readiness(order([line('B', 'cooking')])).state).toBe('cooking');
   });

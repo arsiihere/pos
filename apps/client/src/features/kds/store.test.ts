@@ -141,6 +141,23 @@ describe('[03b §3.3] KDS store', () => {
     expect(store.hold(['A', 'N1', 'ZZ'])).toEqual(['A', 'N1']);
   });
 
+  it('[03b v1.0.23 KQ1-3] D1-3: a paid FireDispatched enters a line that was never planned (a held round) live, marked paid', () => {
+    const { store } = setup();
+    store.apply(catchUp(body(), plan([])));
+    store.apply(ev('FireDispatched', { station_id: ST, order_item_ids: ['HELD'], load_id: null, due_at: 6_000, reason: 'pulled', paid: true }));
+    expect(store.snapshot().rows.map((r) => [r.order_item_id, r.mark, r.stage])).toEqual([['HELD', 'paid', 'added']]);
+  });
+
+  it('[03b v1.0.23 KQ1-7] D1-22: Undo after a Done without Start keeps the real start (the fire), never the Done time', () => {
+    const { store, at } = setup(5_000);
+    store.apply(catchUp(body(), plan([{ id: 'N1' }])));
+    store.apply(ev('FireDispatched', { station_id: ST, order_item_ids: ['N1'], load_id: null, due_at: 5_000, reason: 'scheduled' }));
+    at(65_000);
+    store.apply(ev('ItemDone', { order_item_id: 'N1', done_at: 65_000, source: 'tap' }));
+    store.apply(ev('ItemDoneUndone', { order_item_id: 'N1' }));
+    expect(store.snapshot().rows.map((r) => [r.stage, r.started_at])).toEqual([['cooking', 5_000]]);
+  });
+
   it('[03b Q-55] a live line\'s arrival time = hub clock at frame receipt', () => {
     const { store, at } = setup(5_000);
     store.apply(catchUp(body(), plan([{ id: 'N1', mark: 'boost' }, { id: 'N2' }])));

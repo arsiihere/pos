@@ -533,7 +533,7 @@ describe('§3.10, §3.11 a capacity change re-places the bookings of the old typ
     return k;
   }
 
-  it('[03a #45] slot → batch, then an override below the bookings: nothing over the new capacity, the pushed line marked moved, only later, a slip, AD-7 exact', () => {
+  it('[03a #45] slot → batch, then an override below the bookings: nothing over the new capacity, the pushed line marked moved, only later, no slip while unfired (EQ1-1), AD-7 exact', () => {
     const k = twoFrozenSlot();
     k.apply(config([batchF], T0 + 1));
     const fire = k.state.lines.a!.fire_ms!;
@@ -546,7 +546,8 @@ describe('§3.10, §3.11 a capacity change re-places the bookings of the old typ
     expect(moved[0]!.fire_ms!).toBeGreaterThanOrEqual(fire + 10 * M);
     expect(s.lines.a).toMatchObject({ fire_ms: fire, mark: null });
     expect(moved[0]!.booked!.start).toBeGreaterThanOrEqual(s.lines.a!.booked!.end);
-    expect(getAlertIntents(s, T0 + 3).slips.map((x) => x.table_key)).toEqual(['t:Ob']);
+    // ⚠️ 03a v1.2.16 EQ1-1: the pushed line is not fired yet, so it does not slip (was: a slip from its planned land).
+    expect(getAlertIntents(s, T0 + 3).slips).toEqual([]);
     k.apply(voided('Oa', 'a', 1, T0 + 4), voided('Ob', 'b', 1, T0 + 5));
     expect(k.state.stations.F!.profile).toEqual({ t: [], u: [] });
     replayEquals(k);
@@ -723,12 +724,16 @@ describe('§3.11 config alternates and carry reach hidden lines', () => {
     replayEquals(k);
   });
 
-  it('[03a §3.11] a carry change reaches the next tick: with no re-plan yet, the planned land passes T + threshold and the alert pass slips it', () => {
+  it('[03a §3.11] a carry change reaches the next tick: with no re-plan yet, the planned land passes T + threshold; the alert pass slips it once fired (EQ1-1)', () => {
     const k = hidden([A([]), B()], []);
     expect(getAlertIntents(k.state, T0 + 2).slips).toEqual([]);
     const s = k.apply(config([A([], 10 * M), B()], T0 + 1));
-    expect(getAlertIntents(s, T0 + 2).slips.map((x) => x.table_key)).toEqual(['t:O1']);
-    expect(s.next_alert_due_at).not.toBeNull();
+    // ⚠️ 03a v1.2.16 EQ1-1: the hidden line is not fired, so no slip yet; fired at its fire, it carries the new 10 min.
+    expect(getAlertIntents(s, T0 + 2).slips).toEqual([]);
+    const at = s.lines.h!.fire_ms!;
+    const f = k.apply(stationEv('FireDispatched', 'A', { station_id: 'A', order_item_ids: ['h'], load_id: null, due_at: at, reason: 'scheduled' }, at));
+    expect(getAlertIntents(f, at).slips.map((x) => x.table_key)).toEqual(['t:O1']);
+    expect(f.next_alert_due_at).not.toBeNull();
   });
 
   it('[03a §3.11] a missing carry row reads 0 (01a A-10); an alternate\'s new carry is read from the config and max_carry_ms stays the line\'s copy (#80)', () => {

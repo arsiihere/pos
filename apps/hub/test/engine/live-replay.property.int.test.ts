@@ -192,6 +192,9 @@ describe('03a #59: live state equals replayed state after a mixed day (property,
     const engine = (): EngineState => h.deps.state.get();
     const now = (): number => h.clock.branchNow();
     const device = pairDevice(h, { type: 'tablet' });
+    // ⚠️ 03a v1.2.16 EQ1-7: a station with no screen and no printer is counter-only (its fired lines are done at once);
+    // this kitchen cooks on its screens (the driver's Start / Done taps), so every station has a paired KDS.
+    for (const st of day.stations) pairDevice(h, { type: 'kds', stationId: st.station_id });
     const admin: Client = { device, session: openSession(h, { kind: 'admin', staffId: 'S_MGR', deviceId: device.deviceId }) };
     const staff: Client = { device, session: openSession(h, { kind: 'staff', staffId: 'S_MGR', deviceId: device.deviceId }) };
     let commandNo = 0;
