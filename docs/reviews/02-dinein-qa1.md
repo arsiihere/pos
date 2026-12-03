@@ -2,7 +2,7 @@
 
 Tested build: module-02b-tk @ a41c3029 + kit `qa.sh dinein`. Result: 4 BLOCKER · 9 MAJOR · 18 MINOR · 9 NIT · 8 QUESTION.
 Good: routing to stations, allergy notes on every ticket, double-tap Send, offline Send once, round to a paid bill refused, comp with manager, every bill amount matched the hand math, station-offline shown on the Pass, restart lost nothing.
-Fix lane: **lane-02/dinein-qa1** — spec versions 02a v1.1.13, 03a v1.2.16, 03b v1.0.23, 03c v1.0.19; Phase 2 only: 02b v1.0.42, 01d v1.3.20.
+Fix lane: **lane-05/dinein-qa1** (lane-05/ prefix so push CI runs) — spec versions 02a v1.1.13, 03a v1.2.16, 03b v1.0.23, 03c v1.0.19; Phase 2 only: 02b v1.0.42, 01d v1.3.20.
 
 ## Lead rulings (binding)
 - **D1-1 FIRST CHECK:** every D1-1 sighting is on SEEDED data. First reproduce on a FRESH order through the UI (4× Naan → cook → Pass → Served). If only the seed is wrong, report it (the kit gets fixed separately) and still add the guard below. Rule either way: a line is done / served only when ALL its units are; a unit of a line that was Served or whose table was cleaned NEVER fires or prints again. Slot stations may cook units in batches, but the Pass and the tablet show "3 of 4 done".
