@@ -263,6 +263,16 @@ function lineEstimate(ctx: Ctx, line: EngineLine, t: number): number | null {
   }
 }
 
+// ⚠️ 03a v1.2.16 EQ1-1 (D1-5): for the §3.8 SLIP only an IN-FLIGHT line crosses (fired, not started; or COOKING). An
+// unfired line (planned or held), a done / served / ended line and a line waiting for a weight (EQ1-8) never cross, so
+// a group slips only from its fired lines. The §3.5.7 priority crossing (PR-3) is unchanged: it reads every waiting
+// line from its planned land (`lineCrossing`).
+function slipLineCrossing(ctx: Ctx, line: EngineLine, level: number, lo: number, exit: number): number {
+  if (line.weight_pending === true) return INF;
+  if (line.stage === 'cooking' || (line.stage === 'added' && line.fired_at !== null)) return lineCrossing(ctx, line, level, lo, exit);
+  return INF;
+}
+
 function lineCrossing(ctx: Ctx, line: EngineLine, level: number, lo: number, exit: number): number {
   const state = ctx.state;
   let c = INF;
@@ -330,7 +340,7 @@ function levelOf(g: SyncGroup, slip: SlipRecord | undefined, th: number): number
 function groupCrossing(ctx: Ctx, g: SyncGroup, level: number): number {
   const exit = ctx.exitAt(g.order);
   let c = INF;
-  for (const l of g.lines) c = Math.min(c, lineCrossing(ctx, l, level, g.order.placed_at, exit));
+  for (const l of g.lines) c = Math.min(c, slipLineCrossing(ctx, l, level, g.order.placed_at, exit));
   return c;
 }
 

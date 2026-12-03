@@ -158,6 +158,8 @@ export interface EngineLine {
   started_at: number | null;
   done_at: number | null;
   mark: null | 'expedite' | 'boost' | 'pulled' | 'return' | 'moved' | 'paid'; // ⚠️ 03a v1.2.16 EQ1-3: 'paid'
+  /** ⚠️ 03a v1.2.16 EQ1-8 (D1-9): a weighed line (sale_unit not piece) added with no quantity; LineWeightSet clears it. Never slips. */
+  weight_pending?: true;
   return_of: { order_item_id: string; mode: 'fix' | 'remake' } | null; // D28
   load_id: string | null;
   // AD-7 (controller ruling 2026-11-05): the exact booking in the station profile (after occupancy(), AD-4),

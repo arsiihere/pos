@@ -451,6 +451,8 @@ function fillLine(state: EngineState, order: EngineOrder, listed: EngineLine, p:
       routed_station_id: p.station_id ?? listed.station_id,
       draws: ret !== null ? [] : p.stock_draws.map((d) => ({ stock_item_id: d.stock_item_id, quantity: d.quantity, reserved: 0 })),
       max_delay_ms: p.max_delay_ms ?? null, // 03a v1.2.10 §3.5.7 PR-1: the D25 copy; absent = null (no limit)
+      // ⚠️ 03a v1.2.16 EQ1-8 (D1-9): a weighed line with no weight yet
+      ...(p.sale_unit !== 'piece' && p.quantity === null ? { weight_pending: true as const } : {}),
     };
     checkProgram(filled, station);
     // The unqueued deadline (AD-4 occupancy); the placement at awaiting = 0 replaces it with the queued one (AD-12).
@@ -1608,10 +1610,22 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       return foldLinePrioritized(state, event, o);
     case 'PassPointLinesMoved':
       return foldPassPointLinesMoved(state, event);
+    case 'LineWeightSet':
+      return foldLineWeightSet(state, event, o);
     default:
       replayType satisfies never;
       return state;
   }
+}
+
+// ⚠️ 03a v1.2.16 EQ1-8 (D1-9): 02b LineWeightSet clears the line's weight_pending; any other effect is 02b's (a no-op here).
+function foldLineWeightSet(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
+  const p = event.payload as unknown as { order_item_id: string };
+  const line = state.lines[p.order_item_id];
+  if (line === undefined || line.weight_pending !== true) return state;
+  const rest: EngineLine = { ...line };
+  delete rest.weight_pending;
+  return touchOrder(setLine(state, rest, o), line.order_id, event.recorded_at, o.scope);
 }
 
 // AD-28: replay folds in chunks of this many events.
