@@ -240,6 +240,22 @@ export function TodaySoFar(p: ReportProps) {
                 <Money m={v.advances.value_minor} />
               </div>
             )}
+            {/* ⚠️ 05 v1.0.61 QA8-25: the returns given back and the cash to safe (a drop is not petty cash) */}
+            {(v.given_back?.value_minor ?? 0) > 0 && (
+              <div className="dk-kv" data-given-back>
+                {t('desk.today.given_back')}
+                <Money m={v.given_back!.value_minor} />
+              </div>
+            )}
+            {(v.cash_to_safe?.count ?? 0) > 0 && (
+              <div className="dk-kv" data-cash-to-safe>
+                {t('desk.today.cash_to_safe')}
+                <small>
+                  · <Num>{v.cash_to_safe!.count}</Num>
+                </small>
+                <Money m={v.cash_to_safe!.value_minor} />
+              </div>
+            )}
           </div>
           <div className="dk-card">
             <h2>

@@ -2415,6 +2415,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'سروس چارج لگایا',
   'desk.today.advances': 'عملے کے ایڈوانس',
+  'desk.today.given_back': 'واپس دیے (واپسی)', // ⚠️ 05 v1.0.61 QA8-25: draft
+  'desk.today.cash_to_safe': 'سیف میں نقد', // ⚠️ 05 v1.0.61 QA8-25
   'desk.sent_to': '{names} کو بھیجا · {n} منٹ',
   // ---- end 05 v1.0.48 QA2 client manager ----
   'alert.shift_variance.name': 'کیش کا فرق',

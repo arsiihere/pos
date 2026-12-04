@@ -566,6 +566,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             {r.petty_cash.map((p, i) => (
               <Row key={`p${i}`} k={`${PETTY_KEYS[p.kind] === undefined ? p.kind : t(PETTY_KEYS[p.kind])} · ${p.category_name}`} v={amt(p.amount_minor)} />
             ))}
+            {/* ⚠️ 05 v1.0.61 QA8-25: the day's drops to the safe (not petty cash; absent on a Z stored before v1.0.41) */}
+            {r.cash_to_safe !== undefined && r.cash_to_safe.count > 0 && <Row k={t('billing.drop.title')} v={`${r.cash_to_safe.count} · ${amt(r.cash_to_safe.amount_minor)}`} />}
             {r.open_advances.map((a, i) => (
               <Row key={`a${i}`} k={t('billing.report.open_advances')} v={`${name(a.staff_id)} · ${amt(a.amount_minor)} · ${durationText(a.age_minutes)}`} />
             ))}
