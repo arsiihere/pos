@@ -4332,6 +4332,7 @@ export const en = {
   'devices.needs_review': 'needs review',
   'devices.warn.none': 'No device can manage devices',
   'devices.warn.one': 'Only one device can manage devices — add a backup',
+  'devices.hw.order_taker': 'Order taker tablet', // ⚠️ 05a v1.0.12 OT-1
   'devices.hw.tablet': 'Tablet',
   'devices.hw.cashier_kiosk': 'Cashier kiosk',
   'devices.hw.kds': 'Kitchen screen',

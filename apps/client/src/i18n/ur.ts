@@ -2213,6 +2213,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'devices.needs_review': 'جانچ ضروری',
   'devices.warn.none': 'کوئی ڈیوائس ڈیوائسیں نہیں سنبھال سکتی',
   'devices.warn.one': 'صرف ایک ڈیوائس ڈیوائسیں سنبھال سکتی ہے — ایک بیک اپ شامل کریں',
+  'devices.hw.order_taker': 'آرڈر لینے والا ٹیبلٹ',
   'devices.hw.tablet': 'ٹیبلٹ',
   'devices.hw.cashier_kiosk': 'کیشیئر کیوسک',
   'devices.hw.kds': 'کچن اسکرین',
