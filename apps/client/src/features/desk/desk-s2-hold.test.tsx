@@ -79,6 +79,46 @@ describe('[05 v1.0.50 S2] the desk starts, beats and ends the hold', () => {
   });
 });
 
+// ⚠️ 05 v1.0.61 QA8-11 (lead 2026-12-04 check): the 10 s TTL means "no heartbeat for 10 s" (tab closed, network gone);
+// the 60 s idle rule (no key or tap while the page is open) is separate — a cashier counting notes keeps the hold
+describe('[05 v1.0.61 QA8-11] a cashier counting cash without touching keeps the hold', () => {
+  const tickFor = async (ms: number) => {
+    for (let t = 0; t < ms; t += 1_000) {
+      clock += 1_000;
+      await act(async () => void vi.advanceTimersByTime(1_000));
+      await flush(3);
+    }
+  };
+  it('30 s with no key or tap: the heartbeat keeps going every 3 s, the pay panel stays open, no StopPaying; at 60 s idle it closes', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+    const data = await desk();
+    await open('T7');
+    await press('/');
+    expect($('.dk-method.is-sel')).not.toBeNull();
+    await tickFor(30_000);
+    expect($('.dk-method.is-sel'), 'still paying after 30 s untouched').not.toBeNull();
+    expect(types(data)).not.toContain('StopPaying');
+    expect(types(data).filter((x) => x === 'StartPaying').length, 'a heartbeat every 3 s').toBeGreaterThanOrEqual(10);
+    await tickFor(31_000);
+    expect($('.dk-method.is-sel'), 'the 60 s idle close').toBeNull();
+    expect(types(data)).toContain('StopPaying');
+  });
+
+  it('no heartbeat answered for 10 s (network gone): the panel closes here, long before the idle minute', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+    const data = await desk();
+    await open('T7');
+    await press('/');
+    const real = data.startPaying.bind(data);
+    data.startPaying = () => new Promise(() => {}); // the network is gone: no heartbeat comes back
+    await tickFor(9_000);
+    expect($('.dk-method.is-sel'), 'within the TTL: still open').not.toBeNull();
+    await tickFor(2_000);
+    expect($('.dk-method.is-sel'), '10 s with no heartbeat: closed').toBeNull();
+    data.startPaying = real;
+  });
+});
+
 describe('[05 v1.0.50 S2] another counter is taking payment', () => {
   it('[05 v1.0.50 S2] C1 starts → C2 frozen + banner: dimmed bill, no pay panel or keypad, "Counter 2 (Ali) is taking payment · 0:42"; I\'ll take it → the confirm → TakeOverBill → paying here', async () => {
     const data = await desk();
