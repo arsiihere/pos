@@ -1721,7 +1721,9 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
   const stored = g.hub.deps.db.prepare(`SELECT invoice_ref AS ref, service_charge_minor AS sc, rounding_minor AS r FROM invoices WHERE series = 'sale'`).all() as Array<{ ref: string; sc: number; r: number }>;
   expect.soft(stored.filter((x) => x.sc % RS !== 0).map((x) => x.ref), 'SC-1: every receipt\'s service charge is whole rupees').toEqual([]);
   expect.soft(paperLine(report, /Service charge/), `R9-18: DR-0001 service charge = Σ the receipts (${stored.length} invoices):\n${report}`).toBe(stored.reduce((a, x) => a + x.sc, 0));
-  expect.soft(paperLine(report, /Rounding/), 'R9-18: DR-0001 rounding = Σ the receipts\' rounding lines').toBe(stored.reduce((a, x) => a + x.r, 0));
+  // the day report prints every line in whole rupees (R5-17): the SUM of the stored rounding lines, shown whole
+  const sumR = stored.reduce((a, x) => a + x.r, 0);
+  expect.soft(paperLine(report, /Rounding/), `R9-18: DR-0001 rounding = Σ the receipts' rounding lines (${sumR}), printed whole`).toBe(Math.sign(sumR) * Math.round(Math.abs(sumR) / RS) * RS);
   const signoffs = sec('DIFFERENCE SIGN-OFFS').slice(0, sec('DIFFERENCE SIGN-OFFS').indexOf('PENDING SIGN-OFFS'));
   // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the sign-off says Extra and the counter's reason (the note's text stays off the Z, H3-5)
   expect.soft(signoffs, 'DIFFERENCE SIGN-OFFS lists Sana\'s extra Rs 62').toMatch(/Sana Extra\s+\+62/);
