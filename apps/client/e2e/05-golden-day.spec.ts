@@ -1242,6 +1242,61 @@ const slipPaise = (text: string) => text.split('\n').filter((l) => /\d\.\d{2}\b/
 const rawCodes = (text: string) => [...new Set(text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])];
 const hashTokens = (text: string) => [...new Set(text.match(/#\s?\d+\b/g) ?? [])];
 
+test('[05 v1.0.61 golden day 15b · R8-13] a takeaway Ali placed is ready: his inbox on Counter 2 lists its "Ready to serve" while it is to pay; once paid it is gone (never a paid bill in Ready)', async ({ request, browser }) => {
+  const order_id = oid('Token R813');
+  const lines: Lines = [['Chai', 1]];
+  const r = await ali.ok<{ token?: number }>(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: lineIds(order_id, lines) });
+  const token = r.token!;
+  const b: LedgerBill & { token: number | null } = { label: `Token ${token}`, lines, sc_bp: 500, ref: { order_id }, order_ids: [order_id], token };
+  ledger.bills.set(b.label, b);
+  g.ready(order_id);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await page.evaluate(() => (window.location.hash = '#/inbox'));
+    // the Open section's cards: the identifier chip reads exactly "Token N"
+    const card = page.locator('main .lcard').first().locator('.ac').filter({ hasText: 'Ready to serve' }).filter({ has: page.locator('.tcode', { hasText: new RegExp(`^Token ${token}$`) }) });
+    // to pay: the Ready card is listed (the inbox knows the bill is still to pay without the desk on screen)
+    await expect(card, `Token ${token} to pay: its Ready card is in the inbox`).toHaveCount(1, { timeout: 15_000 });
+    await take(request, ali, b, 'cash');
+    await closeSplit(request, ali, b);
+    // paid: the card leaves the counter's inbox (the hand-over list keeps it)
+    await expect(card, `R8-13: Token ${token} paid — no Ready card in the inbox`).toHaveCount(0, { timeout: 15_000 });
+  } finally {
+    await c2.context.close();
+  }
+});
+
+test('[05 v1.0.61 golden day 15c · R8-15] the customer display shows a card method only once it is picked: Counter 2, a takeaway, "*" → the chooser is open, the display shows no method; Card · HBL picked → "Card · HBL"', async ({ request, browser }) => {
+  const order_id = oid('Token R815');
+  const lines: Lines = [['Chai', 2]];
+  const r = await ali.ok<{ token?: number }>(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: lineIds(order_id, lines) });
+  const b: LedgerBill & { token: number | null } = { label: `Token ${r.token}`, lines, sc_bp: 500, ref: { order_id }, order_ids: [order_id], token: r.token ?? null };
+  ledger.bills.set(b.label, b);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    const display = await c2.context.newPage();
+    await display.goto(`${g.baseURL}/staff/#/customer-display`);
+    await signInScreen(page, ali);
+    await openOnDesk(page, String(r.token));
+    await page.keyboard.press('*');
+    await expect(page.locator('[data-card-methods]'), 'several card methods: the chooser').toBeVisible();
+    await page.waitForTimeout(1_000);
+    await expect(display.locator('[data-cd-pay]'), 'R8-15: nothing picked → no method on the display').toHaveCount(0);
+    await page.locator('[data-card-methods] [data-card-method="card"]').click();
+    await expect(display.locator('[data-cd-pay]'), 'picked → the method on the display').toContainText('HBL', { timeout: 5_000 });
+    await page.keyboard.press('Escape');
+    if (await page.locator('.dk-method.is-sel').isVisible().catch(() => false)) await page.keyboard.press('Escape');
+  } finally {
+    await c2.context.close();
+  }
+  minutes(1); // the closed tab's hold lapses (HOLD_TTL 10 s on the hub clock); the bill is paid and closed for the day
+  await take(request, ali, b, 'card');
+  await closeSplit(request, ali, b);
+});
+
 test('[05 v1.0.61 golden day 16 · GUARDS R8-2 R8-8 R8-20 R8-7] money: no paise in any hub read or slip of the day (outside tax / rounding lines); labels: no raw code, no "#<n>", no drop called "Petty cash" in the log, the request cards and the kitchen tickets; keys: no shortcut changes the method from any box of the pay panel', async ({ request, browser }) => {
   // ---- money: the hub reads the day played
   const leaks: string[] = [];

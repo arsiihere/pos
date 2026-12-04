@@ -228,6 +228,11 @@ export interface GoldenHub {
   printing(): KitchenPrinter;
   /** ⚠️ 05 v1.0.61 (R8-6): a "Running late" notice on an order, raised as the engine's fires_alerts tick raises it (03a §3.8) */
   slip(order_id: string, table_key: string, label: string): string;
+  /**
+   * ⚠️ 05 v1.0.61 (R8-13 golden-day step): a takeaway bag is ready — the counter's "Ready to serve" for its placer, raised
+   * as 03b's bag-ready reconciliation raises it (kds/bag-ready.ts: counter_screen, person target, counter-ready dedupe)
+   */
+  ready(order_id: string): string;
   /** ⚠️ 05 v1.0.61 (R8-20 guard): every kitchen ticket the day queued, as the paper reads (rendered as the worker does) */
   kitchenTickets(): string[];
   /** the kitchen makes lines: they are started (a void needs a made line) */
@@ -380,6 +385,27 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
             details: { minutes_late: 2, lines: [{ name: 'Seekh Kabab ×6', quantity: 1, state: 'cooking' }] },
             dedupe_key: `slip:${table_key}`,
             request: { receiver_staff_id: PEOPLE.owais.staff_id },
+          },
+        ]);
+        id = r[0]!.alert_id;
+        return tx.append(r[0]!.events);
+      });
+      return id;
+    },
+    ready: (order_id) => {
+      const o = hub.deps.db.prepare('SELECT token, placed_by FROM orders WHERE order_id = ?').get(order_id) as { token: number | null; placed_by: string };
+      const point_id = branchConfig()?.points[0]?.point_id ?? 'P_PASS';
+      let id = '';
+      hub.deps.writer.run((tx) => {
+        const r = alerts.raiseMany(alerts.tickCtx(tx, hub.clock.branchNow()), [
+          {
+            kind: 'ready_to_serve',
+            subject: { stream_type: 'order', stream_id: order_id },
+            target: { kind: 'person', staff_id: o.placed_by },
+            values: { order_id, point_id, table_id: '', window_ms: 120_000, counter_screen: 'takeaway' },
+            display: { table_code: `#${o.token ?? 0}`, point_code: null, kind_label_key: 'alert.ready_to_serve' },
+            details: { identifier: `Token ${o.token ?? 0}`, lines: [{ name: 'Chai', quantity: 1, state: 'ready' }] },
+            dedupe_key: `counter-ready:${order_id}`,
           },
         ]);
         id = r[0]!.alert_id;
