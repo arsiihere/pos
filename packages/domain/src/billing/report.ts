@@ -57,6 +57,10 @@ export interface ReportShiftRow {
    *  own sign-off; the shift's figures never include them (absent = none) */
   /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off (`by_staff_id`); no request, no sign-off state */
   after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; by_staff_id: string }>;
+  /** ⚠️ 05 v1.0.62 QA9-20 (R9-20): when the shift opened and closed (null = still open) — two shifts of one person are told
+   *  apart by them (absent on an older caller, R29) */
+  opened_at?: number;
+  closed_at?: number | null;
 }
 
 /** A live payment on a split that is not closed (at the day's open = brought forward; at issue = carried forward). */
@@ -103,9 +107,10 @@ export interface ReportInput {
   /** The day's shifts. */
   shifts: readonly ReportShiftRow[];
   /** `shift_signoffs` of the day, any shift date. */
-  variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; outcome: string; approver_staff_id: string | null; signed_at: number }>;
+  /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): + the counter's reason code (absent / null: none, an older caller) */
+  variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; outcome: string; approver_staff_id: string | null; signed_at: number; reason_code?: string | null }>;
   /** Shifts of any date with `variance_state = 'pending'` at issue. */
-  pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number }>;
+  pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; reason_code?: string | null }>;
   /** X only (ignored for a Z). */
   open_bills: ReadonlyArray<{ identifier: string; open_minutes: number }>;
   open_bill_flag_minutes: number;
@@ -342,6 +347,8 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: int(s.not_received_minor!, 'not_received_minor') } : {}),
       skipped: s.count_skipped,
       signoff_state: s.variance_state === null ? null : SIGNOFF_LABEL[s.variance_state],
+      // ⚠️ 05 v1.0.62 QA9-20 (R9-20): the shift's times (only when the caller has them, R29)
+      ...(s.opened_at === undefined ? {} : { opened_at: s.opened_at, closed_at: s.closed_at ?? null }),
       // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines, their own sign-off each
       ...((s.after_close ?? []).length > 0
         ? { after_close: s.after_close!.map((a) => ({ mode_name: a.mode_name, amount_minor: int(a.amount_minor, 'after_close.amount_minor'), signoff_state: null, by_staff_id: a.by_staff_id })) }
@@ -419,11 +426,14 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       outcome: v.outcome,
       approver_staff_id: v.approver_staff_id,
       at: v.signed_at,
+      // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the counter's reason (only when there is one; R29)
+      ...(v.reason_code == null ? {} : { reason_code: v.reason_code }),
     })),
     pending_signoffs: sortBy(input.pending_signoffs, (p) => [p.shift_date, p.staff_id, p.variance_minor]).map((p) => ({
       shift_date: p.shift_date,
       staff_id: p.staff_id,
       amount_minor: int(p.variance_minor, 'variance_minor'),
+      ...(p.reason_code == null ? {} : { reason_code: p.reason_code }), // ⚠️ 05 v1.0.62 QA9-3
     })),
     takings_by_taker: takingsByTaker,
     full_refunds: {

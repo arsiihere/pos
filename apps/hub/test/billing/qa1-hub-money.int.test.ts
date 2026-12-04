@@ -137,6 +137,7 @@ interface XReport {
   };
   staff_names: Record<string, string>;
   open_shifts?: Array<Record<string, unknown>>;
+  day_opened_at?: number;
 }
 const xReport = () => get<XReport>(manager, '/queries/x-report');
 
@@ -265,6 +266,8 @@ describe('[05 v1.0.47 QA-3, F39] two open shifts block', () => {
       ['Cashier', true, 'Counter 1'],
       ['Manager', true, 'Counter 2'],
     ]);
+    // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the X names when the business day opened (the Money trail's "today")
+    expect(x.day_opened_at).toBe((hub.deps.db.prepare('SELECT opened_at FROM billing_day').pluck().get() as number));
     const blocked = await post(hub, m2, 'close-business-day', 'CloseBusinessDay', {});
     expect(blocked.status, JSON.stringify(blocked.result)).toBe(409);
     expect(blocked.error!.details).toMatchObject({ reason: 'shift_open', count: 2 });

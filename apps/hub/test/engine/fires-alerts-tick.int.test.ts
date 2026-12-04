@@ -631,15 +631,43 @@ describe('03a task 22a: the fires_alerts tick', () => {
     const due = engine().next_alert_due_at!;
     // the bills close before the lines go late: 02b's orders rows as its OrdersBilled fold leaves them (these fakes
     // place orders on the engine only, so the rows are written here)
-    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, placed_by, placed_at, follow_up, billed_at) VALUES (?, ?, ?, '2025-10-20', ?, 0, 0, ?)`);
-    row.run('O12', 'dine_in', 'dine_in:SEAT12', WAITER, hub.clock.branchNow());
-    row.run('O_TA', 'takeaway', 'takeaway:O_TA', WAITER, hub.clock.branchNow());
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, placed_by, placed_at, follow_up, billed_at) VALUES (?, ?, ?, '2025-10-20', ?, ?, 0, ?)`);
+    // placed today (⚠️ 05 v1.0.62 QA9-11: an order placed before the day opened is an earlier day's)
+    row.run('O12', 'dine_in', 'dine_in:SEAT12', WAITER, hub.clock.branchNow(), hub.clock.branchNow());
+    row.run('O_TA', 'takeaway', 'takeaway:O_TA', WAITER, hub.clock.branchNow(), hub.clock.branchNow());
     const m = meter();
     await pass(due + 1_000);
     expect(slipAlerts().map((r) => r.dedupe_key)).toEqual(['slip:takeaway:O_TA']);
     expect(skipLogs().filter((l) => l['reason'] === 'bill_paid').map((l) => l['table_key'])).toEqual(['dine_in:SEAT12']);
     // the same reads as any slip pass: the billed check rides on the details read
     expect(m.reads).toEqual([2 + 1 + 1 + 1 + 6]);
+  });
+
+  it('[05 v1.0.62 QA9-11, R9-11] a closed day\'s takeaway (paid, never handed over, placed before the day opened) is never "Running late" on the next day; a takeaway of the new day still is — the same reads', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    registerFakes({});
+    submit({ order_id: 'O_D1', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_D1' }, lines: [{ order_item_id: 'O_D1-L1' }] });
+    submit({ order_id: 'O_D2', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_D2' }, lines: [{ order_item_id: 'O_D2-L1' }] });
+    await pass(hub.clock.branchNow());
+    const due = engine().next_alert_due_at!;
+    // Day 1 closed with O_D1 billed (placed before the new day opened); O_D2 is placed after Day 2 opened
+    const opened = engine().business_day!.opened_at;
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, placed_by, placed_at, follow_up, billed_at) VALUES (?, 'takeaway', ?, '2025-10-20', ?, ?, 0, ?)`);
+    row.run('O_D1', 'takeaway:O_D1', WAITER, opened - 60_000, hub.clock.branchNow());
+    row.run('O_D2', 'takeaway:O_D2', WAITER, opened + 1, null);
+    const m = meter();
+    await pass(due + 1_000);
+    expect(slipAlerts().map((r) => r.dedupe_key)).toEqual(['slip:takeaway:O_D2']);
+    expect(skipLogs().filter((l) => l['reason'] === 'day_closed').map((l) => l['table_key'])).toEqual(['takeaway:O_D1']);
+    // a takeaway-only pass: listOpen 2 + the slip facts 1 (the day-closed check rides on it) + 01d's raiseMany
+    expect(m.reads).toEqual([2 + 1 + 6]);
+    // the day closes (its slips obsolete) and the next day is not started yet: no order placed before the close is
+    // "Running late" again in between (the golden day saw 8 Day-1 tokens raised at Start Day)
+    append([aBusinessDayClosed()]);
+    await pass(hub.clock.branchNow() + TICK_MS);
+    await pass(engine().next_alert_due_at ?? hub.clock.branchNow() + 10 * 60_000);
+    expect(slipAlerts().filter((r) => r.state === 'open').map((r) => r.dedupe_key)).toEqual([]);
   });
 
   it('[05 v1.0.50 QD-12, F24] "two Running late with no table": a dine-in slip whose seating readers name no table falls back to the table the order was placed at', async () => {
@@ -659,9 +687,9 @@ describe('03a task 22a: the fires_alerts tick', () => {
     await pass(hub.clock.branchNow());
     const due = engine().next_alert_due_at!;
     // 02b's orders rows (these fakes place orders on the engine only): token 7, car LEA 4471, not billed
-    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, placed_by, placed_at, follow_up) VALUES (?, ?, ?, '2025-10-20', ?, ?, ?, 0, 0)`);
-    row.run('O_T7', 'takeaway', 'takeaway:O_T7', 7, null, WAITER);
-    row.run('O_P', 'parking', 'parking:LEA4471', null, 'LEA 4471', WAITER);
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, placed_by, placed_at, follow_up) VALUES (?, ?, ?, '2025-10-20', ?, ?, ?, ?, 0)`);
+    row.run('O_T7', 'takeaway', 'takeaway:O_T7', 7, null, WAITER, hub.clock.branchNow());
+    row.run('O_P', 'parking', 'parking:LEA4471', null, 'LEA 4471', WAITER, hub.clock.branchNow());
     const m = meter();
     await pass(due + 1_000);
     expect(displayOf(slipOf('takeaway:O_T7').alert_id).table_code).toBe('#7');

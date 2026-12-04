@@ -1700,7 +1700,7 @@ export const en = {
   'alerts.amount': 'Rs {amount}',
   // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, lane D1): the discount request card
   'alert.details.discount_of_total': 'Rs {amount} off Rs {total} ({percent}%)',
-  'alert.details.discount_of_subtotal': 'Rs {amount} off Rs {total} ({percent}% of the subtotal)', // ⚠️ 05 v1.0.61 QA8-24
+  'alert.details.discount_of_subtotal': 'Rs {amount} off · bill Rs {total} · {percent}% of the subtotal', // ⚠️ 05 v1.0.62 QA9-12 (R9-12): the total is the bill's, never named as the base (was "off Rs {total} (…% of the subtotal)")
   // ⚠️ 05 v1.0.41 DB-6 (lane D1): SetServiceCharge on a bill that is not dine-in
   'errors.VALIDATION_FAILED.not_dine_in': 'Service charge is only for dine-in bills.',
   'alerts.minutes_late': '≈ {n} min late', // 03a §3.8 slip_warning card, AD-37 (3): minutes against the engine target
@@ -1725,6 +1725,10 @@ export const en = {
   'alerts.closed.bill_closed': 'Closed: bill closed',
   'alerts.closed.expired': 'Expired',
   'alerts.closed.closed': 'Closed',
+  'alerts.result.approved': 'Approved', // ⚠️ 05 v1.0.62 QA9-8 (R9-8): a request_result's outcome after its kind
+  'alerts.result.rejected': 'Rejected',
+  'alerts.result.approved_by': 'Approved by {name}',
+  'alerts.result.rejected_by': 'Rejected by {name}',
   'alerts.answer': 'Answer',
   'alerts.open': 'Open',
   'alerts.more_new': '{n} more new',
@@ -4026,6 +4030,7 @@ export const en = {
   'billing.shift.skip_what': 'The shift closes with no count and no cash difference. It shows as skipped on the day report. Only people allowed to skip see this.',
   'billing.shift.skip_back': 'Back to the count',
   'billing.shift.note_ph': 'Note (optional)',
+  'billing.shift.note_required': 'Note (required)', // ⚠️ 05 v1.0.62 QA9-13 (R9-13): after "Don't know"
   'billing.shift.skipped': 'Shift closed without a count',
   'billing.shift.expected': 'Expected',
   'billing.shift.counted_k': 'Counted',
@@ -4164,6 +4169,9 @@ export const en = {
   'billing.report.skipped': 'Skipped',
   'billing.report.skipped_count': 'skipped the count',
   'billing.report.shift_open': 'starting cash {float} · open',
+  // ⚠️ 05 v1.0.62 QA9-20 (R9-20): a shift's times on the day report
+  'billing.report.shift_times': '{from} – {to}',
+  'billing.report.shift_now': 'now',
   'billing.report.shift_counted': 'expected {expected} · counted {counted} · {variance}',
   'billing.report.signoff_pending': 'Pending sign-off',
   'billing.report.signoff_approved': 'Approved',
@@ -4778,6 +4786,7 @@ export const en = {
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.paid_full': 'Paid in full', // ⚠️ 05 v1.0.57 P3 (R6-4): a paid bill's footer, never "Left"
   'billing.day_close.requests_waiting': 'Requests waiting for a manager', // ⚠️ 05 v1.0.57 P6 (R6-8): voids, discounts, reopens, …
+  'billing.day_close.carried': 'Carried from an earlier day · {mode} · {name}', // ⚠️ 05 v1.0.62 QA9-11 (R9-11)
   'desk.today.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.57 P13 (R6-30)
   'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
   'billing.desk.left_or': 'or',
@@ -4936,9 +4945,13 @@ export const en = {
   'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {name} · {amount} · Drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"; ⚠️ 05 v1.0.59 QA7-11: who asked, the drawer now
+  'alert.petty_cash.drop_over': 'More than the drawer holds — it will be refused', // ⚠️ 05 v1.0.62 QA9-14 (R9-14)
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
+  'billing.desk.close_paid': 'Close bill · already paid', // ⚠️ 05 v1.0.62 QA9-6 (R9-6): the one button of a reopened bill already paid
+  'billing.desk.settled_q': 'Nothing left to pay', // QA9-6
+  'billing.desk.settled_hint': 'This bill is already paid. Close it — no method, no money taken.', // QA9-6
   'billing.desk.disc_add_note': 'Add a note', // ⚠️ 05 v1.0.59 QA7-17
   'billing.desk.disc_err_title': 'Discount not asked', // ⚠️ 05 v1.0.59 QA7-17: never payment wording
   'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)

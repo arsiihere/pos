@@ -107,6 +107,16 @@ describe('[05 v1.0.61 QA8-4 R8-4] a Cash to safe request reads "Cash to safe" on
     const rows = (res.json() as { data: { requests: Array<{ alert_id: string; lock: { kind_label_key: string } }> } }).data.requests;
     expect(rows.find((r) => r.alert_id === dropId)!.lock.kind_label_key).toBe('alert.cash_drop.lock');
   });
+
+  it('[05 v1.0.62 QA9-8 R9-8; 01d v1.3.24] the manager says no → the asker\'s request_result names the drop (request_label_key alert.cash_drop.lock) and who answered, in the inbox (a reload / restart) as live', async () => {
+    await start(1_000_000);
+    const dropId = pendingOf(await drop(cashier, 50_000, { bag_no: 'B-41' }));
+    expect((await answer(hub, manager, dropId, 'reject')).status).toBe(200);
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/alerts-inbox', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const rows = (res.json() as { data: { alerts: Array<{ kind: string; outcome?: string; by_name?: string; request_label_key?: string | null }> } }).data.alerts;
+    expect(rows.find((r) => r.kind === 'request_result')).toMatchObject({ outcome: 'rejected', by_name: 'Manager', request_label_key: 'alert.cash_drop.lock' });
+  });
 });
 
 describe('[05 v1.0.41 DB-9, #65t] RecordPettyCash kind drop — always a manager request, on the caller’s own shift', () => {

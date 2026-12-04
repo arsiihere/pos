@@ -41,7 +41,8 @@ export function checkRows(c: DayCheck): CheckRow[] {
     // ⚠️ 05 v1.0.50 S1: one typed total per card METHOD; no row when the day close asks none (the branch's card check
     // off, or no card method)
     ...(c.card.length === 0 ? [] : [{ id: 'card' as const, state: missing > 0 ? ('bad' as const) : ('ok' as const), title: 'close.card' as const, titleText: 'billing.card_check.title' as const, sub: null, text: missing > 0 ? ('billing.card_check.bad' as const) : ('billing.card_check.ok' as const), n: missing }]),
-    { id: 'verify', state: c.verify.count > 0 ? 'warn' : 'ok', title: 'close.verify', sub: c.verify.count > 0 ? 'close.verify_warn' : null, n: c.verify.count },
+    // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet money carried from an earlier day counts here too (named in its detail)
+    ((n) => ({ id: 'verify' as const, state: n > 0 ? ('warn' as const) : ('ok' as const), title: 'close.verify' as const, sub: n > 0 ? ('close.verify_warn' as const) : null, n }))(c.verify.count + (c.carried?.length ?? 0)),
     // ⚠️ 05 v1.0.47 QA-13 (F42): a day whose invoices are all `not_required` reads "Not needed", never "All sent"
     c.fiscal_pending === 0 && c.fiscal_not_needed === true
       ? { id: 'fiscal', state: 'ok', title: 'close.fiscal', sub: null, text: 'desk.fiscal.not_needed', n: 0 }

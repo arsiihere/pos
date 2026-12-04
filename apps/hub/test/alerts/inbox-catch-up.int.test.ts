@@ -424,7 +424,11 @@ describe('01d alerts-inbox and the alerts catch-up part (task 34)', () => {
     expect(all.next).toBeNull();
     const byId = new Map(all.rows.map((r) => [r.alert_id, r]));
     expect(byId.get(action)).toMatchObject({ family: 'action', state: 'open', close_reason: null, seen_by_me: false, for_staff_id: null, for_staff_name: null, moved_to_name: null, set: 'recipient' });
-    expect(byId.get(closedAction)).toMatchObject({ state: 'closed', close_reason: 'done' });
+    expect(byId.get(closedAction)).toMatchObject({ state: 'closed', close_reason: 'done', decision: null, closed_by_name: null });
+    // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8, R9-8): an answered request's row carries its decision and the closer's name (the
+    // alerts projection's own columns), so a reload or a hub restart reads "Rejected by Owner", never "Closed"
+    hub.deps.db.prepare(`UPDATE alerts SET close_reason = 'answered', decision = 'reject', closed_by_staff_id = ? WHERE alert_id = ?`).run(OWNER, closedAction);
+    expect((await inboxRows(mgr)).rows.find((r) => r.alert_id === closedAction)).toMatchObject({ close_reason: 'answered', decision: 'reject', closed_by_name: 'Owner' });
     expect(byId.get(forCash)).toMatchObject({ for_staff_id: CASH, for_staff_name: 'Cashier', moved_to_name: null });
     expect(byId.get('A_MOVED')).toMatchObject({ moved_to_name: 'Owner', step: 1 });
     // the person's own signed-in view: card (display + details), the AD-23 fields

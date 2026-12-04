@@ -15,6 +15,12 @@ export interface RailGroups {
 }
 
 /** DU-2: Waiting to pay (oldest asked first, DB-13) · Waiting for a manager · Still eating (oldest open first) */
+/** ⚠️ 05 v1.0.62 QA9-15 (R9-15): the ONE "bills to pay" count — the rail's To pay chip and the Cash desk tab badge
+ *  (02b SH-1) both: Waiting to pay + Waiting for a manager (the badge was one higher than the chip) */
+export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'>): number {
+  return g.asked.length + g.manager.length;
+}
+
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
   const rest = rows.filter((r) => !r.has_open_request);

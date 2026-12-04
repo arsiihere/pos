@@ -120,3 +120,13 @@ describe('[01d §8.1 S01] Inbox', () => {
     expect(onMore).toHaveBeenCalledOnce();
   });
 });
+
+describe('[05 v1.0.62 QA9-15 (R9-15)] "No one can approve" and "Running late" are listed only while open', () => {
+  it('a closed no_approver or slip_warning is not in the history; an open one is', () => {
+    const na = (id: string, state: 'open' | 'closed') => row({ alert_id: id, kind: 'no_approver', family: 'info', state, raised_at: NOW - MIN, lock: { kind_label_key: 'alert.no_approver.lock' } });
+    const late = (id: string, state: 'open' | 'closed') => row({ alert_id: id, kind: 'slip_warning', family: 'info', state, raised_at: NOW - 2 * MIN, lock: { kind_label_key: 'alert.slip_warning.lock', table_code: '10' } });
+    const ids = (s: ReturnType<typeof inboxSections>) => [...s.open, ...s.today, ...s.groups.flatMap((g) => g.rows)].map((r) => r.alert_id);
+    expect(ids(inboxSections([na('N1', 'closed'), late('L1', 'closed'), test]))).toEqual(['T1']);
+    expect(ids(inboxSections([na('N2', 'open'), late('L2', 'open')])).sort()).toEqual(['L2', 'N2']);
+  });
+});

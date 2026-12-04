@@ -19,8 +19,8 @@ const DISCOUNT_CARD = { ...VOID_CARD, kind_label_key: 'alert.discount.card', det
 
 describe('[01d DN-4, 05 DB-7 #65r] the discount card line', () => {
   // ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04): the hub's percent is of the pre-tax subtotal (QA-15) — the card says so
-  it('[05 v1.0.61 QA8-24] reads "Rs 286 off Rs 6,624 (4.3% of the subtotal)"; the percent has one decimal at most', () => {
-    expect(discountOfTotalText(DISCOUNT_CARD.details)).toBe('Rs 286 off Rs 6,624 (4.3% of the subtotal)');
+  it('[05 v1.0.61 QA8-24; 05 v1.0.62 QA9-12 R9-12] reads "Rs 286 off · bill Rs 6,624 · 4.3% of the subtotal" (the bill total never named as the base); the percent has one decimal at most', () => {
+    expect(discountOfTotalText(DISCOUNT_CARD.details)).toBe('Rs 286 off · bill Rs 6,624 · 4.3% of the subtotal');
     expect(percentText(1_000)).toBe('10');
     expect(percentText(432)).toBe('4.3');
     expect(percentText(5)).toBe('0.1');
@@ -37,11 +37,11 @@ describe('[01d DN-4, 05 DB-7 #65r] the discount card line', () => {
   it('the card detail line and the card text carry it once (no second plain amount)', () => {
     m = mount();
     m.render(<div>{detailLine(DISCOUNT_CARD, true)}</div>);
-    expect(m.text()).toContain('Rs 286 off Rs 6,624 (4.3% of the subtotal)');
+    expect(m.text()).toContain('Rs 286 off · bill Rs 6,624 · 4.3% of the subtotal');
     expect(m.text().match(/Rs 286/g)).toHaveLength(1);
     m.unmount();
     m = null;
-    expect(detailsText(DISCOUNT_CARD.details, DISCOUNT_CARD)).toMatch(/^Rs 286 off Rs 6,624 \(4\.3% of the subtotal\) · /);
+    expect(detailsText(DISCOUNT_CARD.details, DISCOUNT_CARD)).toMatch(/^Rs 286 off · bill Rs 6,624 · 4\.3% of the subtotal · /);
   });
 
   it('Urdu draft keeps the placeholders', () => {

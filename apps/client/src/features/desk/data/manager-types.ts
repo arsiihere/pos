@@ -140,6 +140,9 @@ export interface DayCheck {
   card: CardSettlementRow[];
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
   verify: { count: number; amount_minor: number };
+  /** ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet money carried in from an earlier day (the X's `brought_forward`, each
+   *  mode × person once) — named in the wallet row, never left out of Day 2's checklist */
+  carried?: Array<{ mode_name: string; name: string; amount_minor: number }>;
   fiscal_pending: number;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
   fiscal_not_needed?: boolean;
