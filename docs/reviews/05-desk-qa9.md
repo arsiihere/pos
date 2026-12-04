@@ -3,7 +3,7 @@
 Tested build: module-02b-tk @ d649832c (05 v1.0.61). Result: 1 BLOCKER · 5 MAJOR · 8 MINOR · 6 NIT; 7 regressions.
 Ledger: every receipt, credit note, DR-0001 and DR-0002 matched the hand ledger to the rupee (except R9-18's service-charge line sum).
 Environment this round: NO USB printer; a POWER CUT mid-round (laptop + hub down, restarted with `qa.sh restart`, same data). Several findings appeared only after the restart.
-Fix lane: **lane-05/qa9-fix** (one lane) — 05 v1.0.62, 03c v1.0.21, 01d v1.3.22 if needed. (Dine-in U3 moves to 05 v1.0.63.)
+Fix lane: **lane-05/qa9-fix** (one lane) — 05 v1.0.62, 03c v1.0.21, 01d v1.3.24 if needed. (01d v1.3.22 is taken by qa8; dine-in U3 moves to 05 v1.0.63 and 01d v1.3.23.)
 
 ## Lead rulings (binding)
 - **STEP 0 — app or environment?** For R9-17, R9-1 (after restart), R9-4 and R9-5, first prove whether the cause is the app or the QA kit after the power cut (e.g. the kit's slip-printer / forwarder process not restarted by `qa.sh restart`, a scenario clock offset lost on restart, a USB device path that silently accepts writes). Reproduce on a clean `qa.sh rush` + `qa.sh restart` locally and in an e2e. If the kit, write exactly what (the kit lane will fix it); the app rules below STILL apply.
