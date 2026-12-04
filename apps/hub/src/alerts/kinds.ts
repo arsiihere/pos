@@ -41,6 +41,12 @@ export interface AlertLabels {
   card: string;
   lock: string;
   short?: string;
+  /**
+   * ⚠️ 01d v1.3.22 DN-13 / 05 v1.0.61 QA8-4 (R8-4): the other lock keys a raiser may put in its display for this kind
+   * (a Cash to safe request of `petty_cash` is "Cash to safe · Sana", never "Petty cash · Sana"); the lock view uses the
+   * raised display's key when it is listed here, else `lock`.
+   */
+  lock_variants?: readonly string[];
 }
 
 /** §3.5, exactly. `answered_at` = the transaction's branchNow. */

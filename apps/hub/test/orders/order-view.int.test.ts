@@ -178,7 +178,7 @@ describe('[02b #47] order-view (§6.18a; Q-8, Q-27)', () => {
     for (const id of ['T1', 'D1']) {
       counter.reset();
       expect((await view(placer, id)).status, id).toBe(200);
-      expect(counter.count, id).toBe(3);
+      expect(counter.count, id).toBe(4); // ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     }
     activity.drain();
     await view(placer, 'T1');
@@ -297,7 +297,7 @@ describe('[02b #52] order-view carries order_type and the current seating_id (§
       counter.reset();
       const r = await view(placer, id);
       expect(r.status, id).toBe(200);
-      expect(counter.count, id).toBe(3);
+      expect(counter.count, id).toBe(4); // ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     }
     const other = await view(signIn(OTHER), 'T1');
     expect(other.status).toBe(403);

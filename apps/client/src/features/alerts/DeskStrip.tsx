@@ -175,22 +175,34 @@ export function subscribeDeskToPay(l: () => void): () => void {
   return () => void toPayListeners.delete(l);
 }
 export const deskToPay = (): ReadonlySet<string> | null => toPay;
+/** ⚠️ 05 v1.0.61 QA8-13: the ONE way an open-bills read becomes the to-pay list (the desk's and the Cash desk tab's) */
+export function publishToPay(bills: ReadonlyArray<{ order_id: string | null; seating_id: string | null }>): void {
+  setDeskToPay(bills.flatMap((b) => [b.order_id, b.seating_id].filter((x): x is string => x !== null)));
+}
 
 /**
  * ⚠️ 05 v1.0.59 QA7-14 (R7-14): the desk strip's list — every open manager request (seen or not: the number is the
  * requests this list shows, never a count with an empty list) and the other open unseen alerts; a Ready card only
- * while its bill is still to pay (`toPay`; null = not known yet, shown).
+ * while its bill is still to pay (`readyToServe`; ⚠️ QA8-13: null = not known yet, none).
  */
 export function deskStripRows(rows: readonly AlertRow[], pay: ReadonlySet<string> | null): AlertRow[] {
   return rows.filter((r) => {
     if (r.state !== "open" || r.kind === "no_approver" || r.kind === "request_result") return false;
     if (MANAGER_REQUEST_KINDS.has(r.kind)) return true;
     if (r.seen_by_me) return false;
-    if (r.kind === "ready_to_serve" && pay !== null) {
-      const tg = r.target ?? null;
-      const id = tg === null ? null : tg.type === "order" ? tg.order_id : tg.type === "table" ? tg.seating_id : null;
-      if (id !== null && !pay.has(id)) return false;
-    }
-    return true;
+    return readyToServe(r, pay);
   });
+}
+
+/**
+ * ⚠️ 05 v1.0.61 QA8-13 (R8-13): THE desk rule for a Ready card, read by the desk strip and the counter's inbox — a
+ * `ready_to_serve` card shows only while the desk still has its bill to pay (takeaway / parking order, dine-in
+ * seating); with no bill list yet (`null`), none. Every other row passes.
+ */
+export function readyToServe(r: AlertRow, pay: ReadonlySet<string> | null): boolean {
+  if (r.kind !== "ready_to_serve") return true;
+  if (pay === null) return false;
+  const tg = r.target ?? null;
+  const id = tg === null ? null : tg.type === "order" ? tg.order_id : tg.type === "table" ? tg.seating_id : null;
+  return id === null || pay.has(id);
 }

@@ -132,6 +132,31 @@ export function actionText(action: string): string {
   return isAuditAction(action) ? t(key(`audit.action.${action}`)) : action;
 }
 
+/**
+ * ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE action label of a log row (the laptop and tablet rows and the export read it): a drop
+ * to the safe is "Cash to safe" (never "Petty cash"), a return's cash out (`payment_added` with a `return_id`) is
+ * "Given back"; every other row its action's words.
+ */
+export function entryActionText(e: Pick<AuditEntryView, 'action'>, detail: Record<string, unknown>): string {
+  if (e.action === 'petty_cash' && detail['kind'] === 'drop') return t('alert.petty_cash.reason.drop');
+  if (e.action === 'payment_added' && typeof detail['return_id'] === 'string') return t('audit.action.given_back');
+  return actionText(e.action);
+}
+
+/** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE reason of a log row — the code in words, the explained difference's note after it */
+export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text'>): string | null {
+  const words = reasonText(e.action, e.reason);
+  const note = e.note_text ?? null;
+  if (note === null || note === '') return words;
+  return words === null ? note : fill(t('audit.reason.with_note'), { reason: words, note });
+}
+
+/** ⚠️ 05 v1.0.61 QA8-8 (R8-8): what goes between a row's table and its text — " · " ("T7 · Cash", never "T7Cash"); a
+ *  bare count keeps its space ("T12 ×1") */
+export function targetSep(target: { table: string | null; text: string | null }): string {
+  return target.table === null || target.text === null ? '' : target.text.startsWith('×') ? ' ' : ' · ';
+}
+
 export function actionMeta(action: string): ActionMeta {
   return isAuditAction(action) ? ACTION_META[action] : { group: 'requests', tone: 'mute', icon: 'dot' };
 }
@@ -193,7 +218,7 @@ export function reasonText(action: string, reason: string | null): string | null
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
-  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return codeLabel(action, code, note) ?? reason;
+  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return codeLabel(action, code, note) ?? anyCodeLabel(code, note) ?? reason;
   const words = t(key(`audit.reason.${code}`));
   return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
 }
@@ -226,6 +251,37 @@ function codeLabel(action: string, code: string, note: string | null): string | 
     const k = prefix === undefined ? null : `${prefix}${code}`;
     if (k !== null && Object.hasOwn(en, k)) words = t(k as MessageKey);
   }
+  if (words === null) return null;
+  return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
+}
+
+/**
+ * ⚠️ 05 v1.0.61 QA8-8 (R8-8): a reason code the row's own action does not label (a request's reason on
+ * money_request_*, a difference's reason, a drop) reads through every reason label the alerts and the desk use; a code
+ * no label knows reads as words ("wrong_item_billed" → "Wrong item billed") — never the raw code.
+ */
+const ANY_REASON_PREFIXES = ['billing.report.credit_reason.', 'billing.return_reason.', 'billing.sc.reason.', 'billing.comp_remove.reason.', 'billing.pay_remove.reason.', 'desk.nr.reason.'];
+const DIFF_REASON_WORDS: Readonly<Record<string, () => string>> = {
+  change: () => dt('shift.r.change'),
+  petty: () => dt('shift.r.petty'),
+  card_as_cash: () => dt('shift.r.card_as_cash'),
+  unknown: () => dt('shift.r.unknown'),
+  count_again: () => t('billing.desk.r_miscounted'),
+  drop: () => t('alert.petty_cash.reason.drop'),
+  advance: () => t('alert.petty_cash.reason.advance'),
+};
+/** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE last resort for a code no label knows — words, never snake_case ("slip_warning" →
+ *  "Slip warning"); the activity log, the day close's request names and the phone checklist all end here */
+export function codeWords(code: string): string {
+  return code.charAt(0).toUpperCase() + code.slice(1).replace(/_/g, ' ');
+}
+function anyCodeLabel(code: string, note: string | null): string | null {
+  let words: string | null = DIFF_REASON_WORDS[code]?.() ?? null;
+  if (words === null) {
+    const k = ANY_REASON_PREFIXES.map((p) => `${p}${code}`).find((x) => Object.hasOwn(en, x));
+    if (k !== undefined) words = t(k as MessageKey);
+  }
+  if (words === null && /^[a-z]+(_[a-z]+)+$/.test(code)) words = codeWords(code);
   if (words === null) return null;
   return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
 }

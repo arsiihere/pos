@@ -2,7 +2,7 @@ import { hubTimeText } from '../../app/hub-clock';
 import { t } from '../../i18n';
 import type { AuditApi, AuditEntryView, AuditQuery } from './api';
 import { isoDay, DAY_MS, type DayRange } from './days';
-import { actionText, detailOf, methodOf, outcomeOf, reasonText, shortId } from './labels';
+import { detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, shortId } from './labels';
 
 // 04 v1.0.4 §8 Export CSV (V17; 04-D09): the browser pages the same §6.5 audit-log query (same filters, the range is ≤ 31 days
 // by construction) by meta.next_cursor at the largest page (limit 200) and builds the file itself; no other endpoint.
@@ -53,11 +53,11 @@ export function csvOf(entries: readonly AuditEntryView[], utcOffsetMs: number): 
         isoDay(e.recorded_at, utcOffsetMs),
         hubTimeText(e.recorded_at, utcOffsetMs),
         who,
-        actionText(e.action),
+        entryActionText(e, d),
         e.table_name ?? e.table_code,
         item,
         units,
-        reasonText(e.action, e.reason),
+        entryReasonText(e),
         outcomeOf(e.outcome)?.text ?? e.outcome,
         rupees(e.amount_minor),
         approver,

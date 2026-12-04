@@ -6,6 +6,7 @@ import { createManagerFixture, FIXTURE_REQUESTS, type ManagerFixture } from '../
 import { ManagerHome, type ManagerHomeProps } from './ManagerHome';
 import { TodaySoFar } from './TodaySoFar';
 import { ClosedDays } from './ClosedDays';
+import { todayLines } from '../data/manager-live';
 
 // 05 v1.0.43 DU-21, DU-22, DU-27, DU-28 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline, TodaySoFar, ClosedDays;
 // CHANGES §4 row Manager tools): KPIs, the tools, requests waiting ("approve on your own phone"), the red End of day
@@ -159,6 +160,27 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     };
     await today();
     expect([...$$('.dk-card')[3]!.querySelectorAll('.dk-kv')].slice(-2).map((k) => k.textContent)).toEqual(['Petty cash· 3Rs 1,150', 'Staff advancesRs 2,000']);
+  });
+
+  // ⚠️ 05 v1.0.61 QA8-25 (lead 2026-12-04): the returns given back and the cash to safe, under petty cash
+  it('[05 v1.0.61 QA8-25] "Given back (returns)" and "Cash to safe · n" under petty cash; none → no line', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, given_back: { value_minor: 8_800 }, cash_to_safe: { count: 2, value_minor: 2_000_000 } } } : r;
+    };
+    await today();
+    const rows = [...$$('.dk-card')[3]!.querySelectorAll('.dk-kv')].map((k) => k.textContent);
+    expect(rows.slice(-3)).toEqual(['Petty cash· 3Rs 1,150', 'Given back (returns)Rs 88', 'Cash to safe· 2Rs 20,000']);
+  });
+
+  it('[05 v1.0.61 QA8-25] the live read: given back = the X report money out; cash to safe = its cash_to_safe', () => {
+    const pay = (mode_name: string, out_minor: number) => ({ mode_name, in_minor: 100_000, out_minor, change_minor: 0 });
+    expect(todayLines({ payments_by_mode: [pay('Cash', 4_400), pay('Card', 4_400)], cash_to_safe: { count: 1, amount_minor: 2_000_000 } })).toEqual({
+      given_back: { value_minor: 8_800 },
+      cash_to_safe: { count: 1, value_minor: 2_000_000 },
+    });
+    expect(todayLines({ payments_by_mode: [], cash_to_safe: undefined })).toEqual({ given_back: { value_minor: 0 }, cash_to_safe: { count: 0, value_minor: 0 } });
   });
 
   it('[05 v1.0.48 QB-11, R2-17] the average bill in whole rupees (the hub’s Rs 1,739.71 → Rs 1,740; never paisa)', async () => {

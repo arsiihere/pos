@@ -1,3 +1,4 @@
+import { notPrinted, notPrintedOn } from '../../print/not-printed.js';
 import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -63,7 +64,9 @@ export function orderViewBody(ctx: QueryCtx, order_id: string, log: PendingCompL
     has_phone: r.has_phone === 1,
     lines: orderLines(ctx.db, [order_id]).get(order_id)!,
   };
-  return { ...toSeatingOrder(ctx.state, ctx.directory, order, ctx.now, pendingComps(ctx.db, log)), order_type: r.order_type, seating_id };
+  // ⚠️ 05 v1.0.61 QA8-9 (R8-9): a token's lines say which printer they wait on, as a seating's (03c PQ8-3)
+  const printedOn = notPrintedOn(notPrinted(ctx.db, [order.order_id]));
+  return { ...toSeatingOrder(ctx.state, ctx.directory, order, ctx.now, pendingComps(ctx.db, log), printedOn), order_type: r.order_type, seating_id };
 }
 
 export function registerOrderViewQuery(app: FastifyInstance): void {

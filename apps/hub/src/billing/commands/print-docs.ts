@@ -222,8 +222,10 @@ function printBillDocumentCommand(log: Log) {
         doc = buildReceiptDoc(
           {
             invoice,
-            payments: payments.map((x) => docPayment(x, modeName, modeKind)),
-            change_minor: receiptChange(payments), // ⚠️ 05 v1.0.57 P5 (R6-18): the receipt adds up (supersedes R-92's change since the reopen)
+            // ⚠️ 05 v1.0.61 QA8-22 (R8-22): the reprint prints what the close printed — carried payments as "Already paid",
+            // the change of this close's cash only (supersedes 05 v1.0.57 P5 / R6-18)
+            payments: payments.map((x) => docPayment({ ...x, carried: x.since_reopen === 0 }, modeName, modeKind)),
+            change_minor: receiptChange(payments.filter((x) => x.since_reopen === 1)),
             cashier_name,
             // SL-4: the type line, the waiter, the token block (the state at the reprint)
             ...receiptLabels({ head, config, orders, state: ctx.state as EngineState, invoice, utc_offset_ms: docCtx.utc_offset_ms, now: ctx.clock.branchNow() }, (id) => ctx.directory.get(id)?.display_name ?? null),

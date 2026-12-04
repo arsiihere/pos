@@ -10,7 +10,7 @@ import { dayCount, dayStart, dayText, presetOf, rangeInSentence, rangeText, toda
 import { collect, csvOf, exportFileName, saveInBrowser } from './export';
 import { ActionsPopover, DatePopover, StaffPopover } from './Filters';
 import { AIco, type AuditIconName } from './icons';
-import { actionMeta, actionText, detailOf, methodOf, outcomeOf, profileStaffIds, reasonText, shortId, targetOf, VOIDS_PRESET, type AuditTone } from './labels';
+import { actionMeta, actionText, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, profileStaffIds, shortId, targetOf, targetSep, VOIDS_PRESET, type AuditTone } from './labels';
 
 // 04 v1.0.4 §8 Audit log screen (VU2; 04-S03, frames Audit, AuditLoading, AuditEmpty, AuditError, AuditTablet, AuditUrdu):
 // `view-audit-log` only (R5). Filters Date (default today on the hub clock, whole days, [from, to)), Staff, Actions;
@@ -530,14 +530,14 @@ function Who({ e }: { e: AuditEntryView }) {
 }
 
 // ⚠️ 05 v1.0.59 QA7-4 (R7-4): an ask for the bill never prints, so its row never says "Check bill printed"
-function Action({ action }: { action: string }) {
+function Action({ action, text }: { action: string; text: string }) {
   const m = actionMeta(action);
   return (
     <span className={`act c-${m.tone}`}>
       <i>
         <AIco name={m.icon} />
       </i>
-      {actionText(action)}
+      {text}
     </span>
   );
 }
@@ -585,6 +585,7 @@ function Target({ e, detail, people }: { e: AuditEntryView; detail: Record<strin
   return (
     <>
       {target.table !== null && <span className="tcode tcode--sm ltr">{target.table}</span>}
+      {targetSep(target)}
       {target.text !== null && <b>{target.text}</b>}
       <Staff ids={profileStaffIds(e, detail)} people={people} />
     </>
@@ -593,14 +594,14 @@ function Target({ e, detail, people }: { e: AuditEntryView; detail: Record<strin
 
 function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people: People }) {
   const detail = detailOf(e);
-  const reason = reasonText(e.action, e.reason);
+  const reason = entryReasonText(e);
   const approver = approverName(e);
   const method = methodOf(e, detail);
   return (
     <div className="aur">
       <span className="t">{timeText(e.recorded_at, off)}</span>
       <Who e={e} />
-      <Action action={e.action} />
+      <Action action={e.action} text={entryActionText(e, detail)} />
       <span className="tg">
         <Target e={e} detail={detail} people={people} />
       </span>
@@ -628,7 +629,7 @@ function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people:
 
 function TabletRow({ e, off, people }: { e: AuditEntryView; off: number; people: People }) {
   const detail = detailOf(e);
-  const reason = reasonText(e.action, e.reason);
+  const reason = entryReasonText(e);
   const approver = approverName(e);
   const method = methodOf(e, detail);
   const target = targetOf(e, detail);
@@ -636,10 +637,12 @@ function TabletRow({ e, off, people }: { e: AuditEntryView; off: number; people:
     <div className="aur aur--t">
       <span className="t">{timeText(e.recorded_at, off)}</span>
       <span className="stack">
-        <Action action={e.action} />
+        <Action action={e.action} text={entryActionText(e, detail)} />
         {(target.table !== null || target.text !== null) && (
           <span className="sub">
-            {target.table !== null && <span className="tcode tcode--sm ltr">{target.table}</span>} {target.text !== null && <b>{target.text}</b>}
+            {target.table !== null && <span className="tcode tcode--sm ltr">{target.table}</span>}
+            {targetSep(target)}
+            {target.text !== null && <b>{target.text}</b>}
           </span>
         )}
         {reason !== null && <span className="sub2">“{reason}”</span>}

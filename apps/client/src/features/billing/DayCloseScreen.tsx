@@ -1,4 +1,5 @@
 import { CARRY_OVER_REASONS } from '@pos/domain';
+import { codeWords } from '../audit/labels';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -75,10 +76,11 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const objs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : null);
 
-/** ⚠️ 05 v1.0.59 QA7-1: a request kind's name ("Reopen bill"; 01d `alert.<kind>.name`), else the kind itself */
+/** ⚠️ 05 v1.0.59 QA7-1: a request kind's name ("Reopen bill"; 01d `alert.<kind>.name`), ⚠️ 05 v1.0.61 QA8-8: else in
+ *  words (never the raw kind) */
 const requestKindName = (kind: string): string => {
   const key = `alert.${kind}.name`;
-  return key in en ? t(key as MessageKey) : kind;
+  return key in en ? t(key as MessageKey) : codeWords(kind);
 };
 
 /** A DAY_CLOSE_BLOCKED's details as one of the five lists; anything else → `{ reason: null }` (the generic text). */

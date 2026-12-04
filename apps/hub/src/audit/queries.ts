@@ -82,6 +82,8 @@ const RAISED_DEVICES = `SELECT x.alert_id, x.device_id, (SELECT d.device_name FR
  WHERE x.device_id IS NOT NULL`;
 
 /** ⚠️ 05 v1.0.47 QA-12: the identifier facts of the page's bill subjects (1 statement, by primary key). */
+/** ⚠️ 05 v1.0.61 QA8-3 (R8-3): the notes of the page's explained differences (hub-only bill_texts, H3-5), 1 statement */
+const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
 // The upper end is the row-value cursor; with no cursor it is (to, 0), which equals recorded_at < to because event seq starts at 1.
 const RANGE = `e.recorded_at >= @from AND (e.recorded_at, e.seq) < (@r, @s)`;
@@ -236,6 +238,16 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     const id = (JSON.parse(row.detail_json) as { advance_staff_id?: unknown }).advance_staff_id;
     return typeof id === 'string' ? (ctx.directory.get(id)?.display_name ?? null) : null;
   };
+  // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Difference explained · Don't know · <note>" — the typed note of an explained
+  // difference, one statement when the page has one (was lost: the row said only "unknown")
+  const noteIdOf = (row: Row): string | null => {
+    if (row.action !== 'shift_difference_explained') return null;
+    const id = (JSON.parse(row.detail_json) as { note_id?: unknown }).note_id;
+    return typeof id === 'string' ? id : null;
+  };
+  const noteIds = page.map(noteIdOf).filter((x): x is string => x !== null);
+  const noteTexts =
+    noteIds.length === 0 ? new Map<string, string>() : new Map((ctx.db.prepare(NOTE_TEXTS).all({ ids: JSON.stringify(noteIds) }) as Array<{ note_id: string; text: string }>).map((r) => [r.note_id, r.text]));
   const today = ctx.state.business_day?.business_date ?? null;
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
@@ -246,6 +258,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
     payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
     advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
+    note_text: ((id) => (id === null ? null : (noteTexts.get(id) ?? null)))(noteIdOf(row)), // ⚠️ 05 v1.0.61 QA8-3: additive
   }));
   const last = page[page.length - 1];
   return { data: { entries }, meta: { next_cursor: more && last !== undefined ? encodeCursor(last) : null } };

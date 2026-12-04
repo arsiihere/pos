@@ -1,4 +1,5 @@
 import { t, type MessageKey } from '../../../i18n';
+import { codeWords } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
@@ -53,7 +54,7 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
     // DB-10: the count by notes; the hub computes the amount (counted_minor may be left out with notes)
     countShift: (p) => api.countShift({ shift_id: p.shift_id, notes: p.notes, ...(p.reason_code === undefined ? {} : { reason_code: p.reason_code }), ...(p.note === undefined ? {} : { note: p.note }) }),
     countPreview: (p) => api.shiftCountPreview(p.shift_id, p.counted_minor),
-    handoverCount: (p) => api.handoverCount({ shift_id: p.shift_id, notes: p.notes, to_staff_id: p.to_staff_id, ...(p.reason_code === undefined ? {} : { reason_code: p.reason_code }) }),
+    handoverCount: (p) => api.handoverCount({ shift_id: p.shift_id, notes: p.notes, to_staff_id: p.to_staff_id, ...(p.reason_code === undefined ? {} : { reason_code: p.reason_code }), ...(p.note === undefined ? {} : { note: p.note }) }),
     skipCount: (p) => api.closeShift({ shift_id: p.shift_id, skip_count: true, ...(p.note === undefined ? {} : { note: p.note }) }),
     // G-13: no hub field carries the reason of a difference after the count (spec question U3-Q1) — never claimed saved
     // ⚠️ 05 v1.0.46 DB-44 (G-13 closed): the reason and note are the hub's (ExplainDifference; the note in bill_texts)
@@ -171,6 +172,20 @@ function trailRow(e: AuditEntryView): TrailRow | null {
   };
 }
 
+/**
+ * ⚠️ 05 v1.0.61 QA8-25 (lead 2026-12-04): Today so far's returns and cash to safe, from the X report — given back = Σ
+ * every method's money out (only a return pays out, S8); cash to safe = the X's `cash_to_safe` (absent on an old Z).
+ */
+export function todayLines(r: {
+  payments_by_mode: ReadonlyArray<{ out_minor: number }>;
+  cash_to_safe?: { count: number; amount_minor: number } | undefined;
+}): Pick<TodayView, 'given_back' | 'cash_to_safe'> {
+  return {
+    given_back: { value_minor: r.payments_by_mode.reduce((a, p) => a + p.out_minor, 0) },
+    cash_to_safe: { count: r.cash_to_safe?.count ?? 0, value_minor: r.cash_to_safe?.amount_minor ?? 0 },
+  };
+}
+
 export function liveManager(d: ManagerLiveDeps): ManagerData {
   const api = billingApi(d.transport);
   const today = async (): Promise<HubResult<TodayView>> => {
@@ -214,6 +229,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, beside out (the day report already had it)
       petty_in: { count: r.petty_cash.filter((p) => p.kind === 'in').length, value_minor: r.petty_cash.filter((p) => p.kind === 'in').reduce((a, p) => a + p.amount_minor, 0) },
       advances: { value_minor: r.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0) }, // ⚠️ 05 v1.0.48 QB-7 (R2-8)
+      ...todayLines(r), // ⚠️ 05 v1.0.61 QA8-25
       // the X has no shift times; open = not counted and not skipped
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
@@ -334,5 +350,5 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
 /** ⚠️ 05 v1.0.57 P6 (R6-8): a waiting request's kind as the day close names it ("Discount", "Reopen bill", …). */
 export function waitingKindName(kind: string): string {
   const key = `alert.${kind}.name`;
-  return key in en ? t(key as MessageKey) : kind;
+  return key in en ? t(key as MessageKey) : codeWords(kind); // ⚠️ 05 v1.0.61 QA8-8: never the raw kind
 }
