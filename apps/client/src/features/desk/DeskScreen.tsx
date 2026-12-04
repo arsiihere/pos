@@ -23,7 +23,7 @@ import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { Dlg, Reasons, WaitEndCtx, type WaitEnd } from './flows/parts';
-import { InStrip, setDeskToPay } from '../alerts/DeskStrip';
+import { InStrip, publishToPay } from '../alerts/DeskStrip';
 import { CHARGE_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
@@ -337,13 +337,14 @@ export function DeskScreen(p: DeskScreenProps) {
   const isMine = (c: { device_id?: string; device_name: string | null }): boolean => (ownIdRef.current !== null && c.device_id !== undefined ? c.device_id === ownIdRef.current : c.device_name === deviceRef.current);
   // ---- reads
   const sortMemo = useRef(new Map<string, { asked_at: number | null; opened_at: number; seq?: number }>());
-  useEffect(() => () => setDeskToPay(null), []); // QA7-14: no desk, no to-pay list (⚠️ QA8-13: then no Ready card shows)
+  // ⚠️ 05 v1.0.61 QA8-13: the list is NOT cleared when the desk unmounts — the Cash desk tab's read (useDeskCount) keeps
+  // it on every tab, so the counter's inbox knows which Ready cards are still to pay (was QA7-14: cleared here)
   const loadRows = useCallback(async () => {
     const r = await data.openBills();
     if (r.ok) {
       // ⚠️ 05 v1.0.58 QA6-20: a row keeps its place (stableOrder)
       // ⚠️ 05 v1.0.59 QA7-14 (R7-14): the strip shows a Ready card only while its bill is still to pay
-      setDeskToPay(r.data.bills.flatMap((b) => [b.order_id, b.seating_id].filter((x): x is string => x !== null)));
+      publishToPay(r.data.bills);
       setRows(stableOrder(r.data.bills, sortMemo.current, rowKey, [selKeyRef.current ?? '', billIdRef.current ?? ''], payingRef.current).map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
       setRead('ok');
       setReadAt(r.data.read_at);

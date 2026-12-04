@@ -175,6 +175,10 @@ export function subscribeDeskToPay(l: () => void): () => void {
   return () => void toPayListeners.delete(l);
 }
 export const deskToPay = (): ReadonlySet<string> | null => toPay;
+/** ⚠️ 05 v1.0.61 QA8-13: the ONE way an open-bills read becomes the to-pay list (the desk's and the Cash desk tab's) */
+export function publishToPay(bills: ReadonlyArray<{ order_id: string | null; seating_id: string | null }>): void {
+  setDeskToPay(bills.flatMap((b) => [b.order_id, b.seating_id].filter((x): x is string => x !== null)));
+}
 
 /**
  * ⚠️ 05 v1.0.59 QA7-14 (R7-14): the desk strip's list — every open manager request (seen or not: the number is the
