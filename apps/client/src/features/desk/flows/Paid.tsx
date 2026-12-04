@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
 import { RowTitle, shownId } from '../Rail';
-import { methodName, PayShell, Methods, type MethodTotals } from '../PayCol';
+import { methodName, PayShell, Methods, receiptStateOf, receiptText, type MethodTotals } from '../PayCol';
 import { breakdown, majorOf, money } from '../format';
 import type { DeskTodayRow, DeskBill } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
@@ -159,6 +159,7 @@ const Approver = ({ a, clock }: { a: ApprovalFacts; clock: (ms: number) => strin
 /** frames_flows.py `paid_panel`: the paid bill's facts and its actions */
 export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onScreen, offline, verify }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>> }) {
   const ins = bill.splits.flatMap((s) => s.payments).filter((p) => p.direction === 'in');
+  const receipt = receiptStateOf(bill.prints);
   const inv = row.invoices[0];
   const how: ReactNode[] = ins.map((p) =>
     p.mode_id === 'cash' ? (
@@ -234,7 +235,8 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
               ...(bill.returns.length === 0
                 ? []
                 : [[t('billing.desk.after_returns_row'), <span key="ar" className="money" dir="ltr" data-paid-after>{money(row.net_minor ?? row.total_minor - row.returned_minor)}</span>] as [ReactNode, ReactNode]]),
-              [<Ico key="p" n="print" cls="ico ico--sm" />, <Chip key="c" tone="ok">{t('billing.desk.receipt_printing')}</Chip>],
+              // ⚠️ 05 v1.0.62 QA9-1 (R9-1): the receipt's REAL state (receiptStateOf), never a fixed "Receipt printing"
+              [<Ico key="p" n="print" cls="ico ico--sm" />, <Chip key="c" tone={receipt?.state === 'failed' || receipt?.state === 'none' ? 'danger' : 'ok'}>{receipt === null ? t('billing.desk.receipt_printing') : receiptText(receipt)}</Chip>],
             ]}
           />
         </>

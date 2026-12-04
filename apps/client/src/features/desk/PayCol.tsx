@@ -7,6 +7,7 @@ import { breakdown, majorOf, minorOf, quickNotes } from './format';
 import { pct } from './BillCol';
 import type { DeskMethod } from './keymap';
 import type { PaymentModeRow } from './data/types';
+import type { BillPrint } from '../billing/contracts';
 
 // 05 v1.0.43 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskPayQR,
 // DeskPaid, DeskPrintFailed, DeskNoShift): the pay column (gen/core.py `methods`, `notes`, `pad`, `pay_pick`,
@@ -631,7 +632,28 @@ export function PayQr(p: QrProps) {
 }
 
 /** DU-32 (A-12): the receipt as the hub says — printing, no bill printer on the route, or a failed job with its reason */
-export type ReceiptState = { state: 'ok'; printer?: string | null } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
+export type ReceiptState = { state: 'ok'; printer?: string | null } | { state: 'printed'; printer: string | null } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
+
+/**
+ * ⚠️ 05 v1.0.62 QA9-1 (R9-1; 03c v1.0.21 PQ9-1): THE receipt line's state, from the bill's `prints[]` (the hub's one
+ * not-printed rule: 'failed' = the job's send failed, or its printer's did, or it has an open printer problem) — the
+ * done screen and the Paid view read it. null: no receipt job known yet. Never "printed" without the hub's ack.
+ */
+export function receiptStateOf(prints: readonly BillPrint[]): ReceiptState | null {
+  const job = prints.filter((x) => x.doc_kind === 'receipt').at(-1);
+  if (job === undefined) return null;
+  if (job.state === 'printed') return { state: 'printed', printer: job.printer_name };
+  if (job.state === 'failed') return { state: 'failed', error: job.last_error, printer: job.printer_name };
+  return { state: 'ok', printer: job.printer_name };
+}
+
+/** ⚠️ 05 v1.0.62 QA9-1: the receipt line's text — "Receipt printing on X" · "Printed on X" · "Not printed · X" */
+export function receiptText(r: ReceiptState): string {
+  if (r.state === 'none') return t('billing.no_printer');
+  if (r.state === 'printed') return fill(t('billing.print.printed'), { printer: r.printer ?? '' });
+  if (r.state === 'failed') return r.error === 'paper_out' ? dt('done.receipt_failed') : fill(t('stage.not_printed'), { printer: r.printer ?? '' });
+  return r.printer ? fill(t('billing.desk.receipt_on'), { printer: r.printer }) : t('billing.desk.receipt_printing');
+}
 
 export interface DoneProps {
   method: DeskMethod;
@@ -707,15 +729,16 @@ export function PayDone(p: DoneProps) {
             <Ico n="print" cls="ico ico--sm" />
           </dt>
           <dd>
-            {p.printed.state === 'ok' ? (
+            {p.printed.state === 'ok' || p.printed.state === 'printed' ? (
               <Chip tone="ok" icon="print">
                 {/* ⚠️ 05 v1.0.48 QB-11 (R2-22): this counter's printer, from the close's receipt.printer_name */}
-                {p.printed.printer ? fill(t('billing.desk.receipt_on'), { printer: p.printed.printer }) : t('billing.desk.receipt_printing')}
+                {receiptText(p.printed)}
               </Chip>
             ) : (
               <>
                 <Chip tone="danger" icon="warn">
-                  {p.printed.state === 'none' ? t('billing.no_printer') : p.printed.error === 'paper_out' ? dt('done.receipt_failed') : fill(t('billing.print.failed_plain'), { printer: p.printed.printer ?? '' })}
+                  {/* ⚠️ 05 v1.0.62 QA9-1 (R9-1): "Not printed · Counter printer" (03c PQ9-1) */}
+                  {receiptText(p.printed)}
                 </Chip>
                 <button type="button" className="tk-btn dk-x-h48" onClick={p.onPrintTo}>
                   {dt('done.print_to')}

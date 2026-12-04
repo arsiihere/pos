@@ -7,7 +7,7 @@ import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, idName, Rail, rowKey, shownId, type RailSeg } from './Rail';
 import { BillCol, IdleCol, tapOnly } from './BillCol';
-import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
+import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { bestMatch, billPaidMinor, cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
@@ -85,6 +85,8 @@ export function reprintCheckDue(b: Pick<DeskBill, 'state' | 'splits' | 'check_bi
   return b.check_bill != null && b.check_bill.total_minor !== b.totals_default.total_minor;
 }
 
+/** ⚠️ 05 v1.0.62 QA9-1: how often the done screen re-reads a receipt still printing (well inside the ruling's 10 s) */
+const RECEIPT_CHECK_MS = 2_000;
 type Done = { method: DeskMethod; wallet?: string | null; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; fiscalNotNeeded?: boolean; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
 type Dialog =
   | { kind: 'cashok'; gave: number; due: number; change: number }
@@ -1411,15 +1413,28 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadShift();
   };
 
-  /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print" */
+  /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print".
+   *  ⚠️ 05 v1.0.62 QA9-1 (R9-1): its state is THE rule (receiptStateOf); printed or not printed ends the check */
   const checkReceipt = async (ref: BillRef) => {
     const b = await data.bill(ref);
     if (!b.ok) return;
-    const job = b.data.prints.filter((x) => x.doc_kind === 'receipt').at(-1);
-    if (job === undefined || job.state !== 'failed') return;
-    setDone((d) => (d !== null && d.printed.state === 'ok' && d.ref === ref ? { ...d, printed: { state: 'failed', error: job.last_error, printer: job.printer_name } } : d));
+    const st = receiptStateOf(b.data.prints);
+    if (st === null || st.state === 'ok') return;
+    setDone((d) => (d !== null && d.printed.state === 'ok' && d.ref === ref ? { ...d, printed: st } : d));
   };
+  // ⚠️ 05 v1.0.62 QA9-1 (R9-1 / R9-17 ruling "a print never fails silently, said within 10 s"): while the done screen's
+  // receipt is still printing, it is read again every RECEIPT_CHECK_MS (no print job emits a live event) until the hub
+  // says printed or not printed
+  const doneRef = done?.ref ?? null;
+  const receiptOpen = done !== null && done.printed.state === 'ok';
+  useEffect(() => {
+    if (!receiptOpen || doneRef === null) return;
+    const timer = setInterval(() => void checkReceiptRef.current(doneRef), RECEIPT_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [receiptOpen, doneRef]);
 
+  const checkReceiptRef = useRef(checkReceipt);
+  checkReceiptRef.current = checkReceipt;
   const goNextRef = useRef<() => void>(() => undefined);
   const goNext = () => {
     const n = nextRow();

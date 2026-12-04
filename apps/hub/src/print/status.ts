@@ -204,6 +204,7 @@ interface PassRow {
   last_status_at: number | null;
   last_ack_at: number | null;
   problem_alert_id: string | null;
+  send_failed: 0 | 1;
   open_problem: string | null;
   waiting: number;
   skips: string;
@@ -312,7 +313,8 @@ export function createPrintStatus(o: PrintStatusOptions): PrintStatus {
            ON CONFLICT (printer_id) DO UPDATE SET
              supports_status = COALESCE(@supports, supports_status),
              last_status = @status, last_status_at = @at,
-             last_clean_at = CASE WHEN @status = 'clean' THEN MAX(COALESCE(last_clean_at, @clean), @clean) ELSE last_clean_at END`,
+             last_clean_at = CASE WHEN @status = 'clean' THEN MAX(COALESCE(last_clean_at, @clean), @clean) ELSE last_clean_at END,
+             last_error = CASE WHEN @status = 'clean' THEN NULL ELSE last_error END`,
         )
         .run({ printer_id, supports: status === 'unknown' ? null : 1, status, at, clean: at - PRINT_WRITE_TIMEOUT_MS });
       // §3.5: any clean reading recovers what is still suspect, whatever the reading before it was (bad → unknown → clean)
@@ -362,7 +364,7 @@ export function createPrintStatus(o: PrintStatusOptions): PrintStatus {
     const rows = o.db
       .prepare(
         `SELECT p.printer_id, p.name, p.connection, p.address, p.archived_at IS NOT NULL AS archived,
-                r.supports_status, r.last_status, r.last_status_at, r.last_ack_at, r.problem_alert_id,
+                r.supports_status, r.last_status, r.last_status_at, r.last_ack_at, r.problem_alert_id, r.last_error IS NOT NULL AS send_failed,
                 (SELECT json_extract(a.details_json, '$.problem') FROM alerts a
                   WHERE a.alert_id = r.problem_alert_id AND a.state = 'open') AS open_problem,
                 (SELECT COUNT(*) FROM print_jobs j LEFT JOIN station_outputs so ON j.printer_id IS NULL AND so.station_id = j.station_id
@@ -405,7 +407,9 @@ export function createPrintStatus(o: PrintStatusOptions): PrintStatus {
           return;
         }
         const quiet = p.last_status === null || !BAD.has(p.last_status);
-        if (open && p.waiting === 0 && quiet && f === undefined) close(p.printer_id, p.problem_alert_id!, 'obsolete', now);
+        // ⚠️ 03c v1.0.21 PQ9-2 (05 v1.0.62 R9-1): never `obsolete` while the printer's last send failed (unreachable:
+        // only its next ack, a clean status read or a manager closes it — a restart's empty `failing` map is not proof)
+        if (open && p.waiting === 0 && quiet && f === undefined && p.send_failed !== 1) close(p.printer_id, p.problem_alert_id!, 'obsolete', now);
         // status reads: LAN, and USB once its test print proved status (§3.7; c19, C3-1: through the worker's child)
         const capable = p.connection === 'lan' || p.supports_status === 1;
         if (!capable || reading.has(p.printer_id)) return;

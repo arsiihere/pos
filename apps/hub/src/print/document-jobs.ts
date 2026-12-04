@@ -1,6 +1,7 @@
 import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { WriterTx } from '../engine-host/writer.js';
+import { NOT_PRINTED_WHEN } from './not-printed.js';
 
 // 03c v1.0.11 §3.7 "Retarget", §4.2 (⚠️ Changed by 05 (row P-2); v1.0.13 R-35 printer_name): 05's "Print to" (B18) and the bill view's job status.
 // The worker is driven by the rows (worker.ts passOnce reads every pending job with its printer each pass), so moving
@@ -24,8 +25,11 @@ export interface DocumentJobStatus {
   last_error: string | null;
 }
 
-const STATE_SQL = `CASE WHEN j.cancelled_at IS NOT NULL THEN 'cancelled' WHEN j.acked_at IS NOT NULL THEN 'printed'
-  WHEN j.sent_at IS NOT NULL THEN 'printing' WHEN j.attempts > 0 THEN 'failed' ELSE 'waiting' END`;
+// ⚠️ 03c v1.0.21 PQ9-1 (R9-1): 'failed' is THE not-printed rule (not-printed.ts) — a job behind a failing head, or on a
+// printer whose last send failed, is failed at once (never "waiting" / "printing" while nothing can print). The
+// caller joins `printer_runtime pr` on the job's printer.
+export const STATE_SQL = `CASE WHEN j.cancelled_at IS NOT NULL THEN 'cancelled' WHEN j.acked_at IS NOT NULL THEN 'printed'
+  WHEN j.sent_at IS NOT NULL THEN 'printing' WHEN ${NOT_PRINTED_WHEN('j', 'pr')} THEN 'failed' ELSE 'waiting' END`;
 
 /**
  * §3.7: a `document` job not acked, not cancelled and not being sent moves to `printer_id` (`attempts = 0`,
@@ -45,7 +49,7 @@ export function retargetDocumentJob(tx: WriterTx, job_id: string, printer_id: st
   if (moved !== undefined) return { ...moved, state: 'waiting', last_error: null };
   const why = tx.db
     .prepare(
-      `SELECT (SELECT ${STATE_SQL} FROM print_jobs j WHERE j.job_id = ? AND j.kind = 'document') AS state,
+      `SELECT (SELECT ${STATE_SQL} FROM print_jobs j LEFT JOIN printer_runtime pr ON pr.printer_id = j.printer_id WHERE j.job_id = ? AND j.kind = 'document') AS state,
               EXISTS (SELECT 1 FROM printers WHERE printer_id = ? AND archived_at IS NULL) AS printer_ok`,
     )
     .get(job_id, printer_id) as { state: DocumentJobState | null; printer_ok: 0 | 1 };
@@ -69,6 +73,7 @@ export function documentJobsStatus(db: Database.Database, job_ids: readonly stri
       `SELECT j.job_id, j.printer_id, p.name AS printer_name, ${STATE_SQL} AS state, j.last_error
        FROM json_each(?) e JOIN print_jobs j ON j.job_id = e.value AND j.kind = 'document'
        LEFT JOIN printers p ON p.printer_id = j.printer_id
+       LEFT JOIN printer_runtime pr ON pr.printer_id = j.printer_id
        ORDER BY e.key`,
     )
     .all(JSON.stringify(job_ids)) as DocumentJobStatus[];

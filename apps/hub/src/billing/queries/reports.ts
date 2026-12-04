@@ -33,6 +33,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { hubBilling } from '../defaults.js';
 import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.js';
 import { openBills } from './open-bills.js';
+import { NOT_PRINTED_WHEN } from '../../print/not-printed.js';
 
 type Warn = (w: ReportWarning) => void;
 
@@ -238,15 +239,17 @@ const STAFF_KEYS = `('staff_id', 'requester_staff_id', 'approver_staff_id', 'tak
 // print/document-jobs.ts STATE_SQL; #67b pins them equal) and its printer's name. The 03c row gone (retention deletes
 // done jobs after 7 days) → 'expired', printer null. No row → NULL (no Z job written: not printed). Ids, state and
 // printer name only (never last_error).
+// ⚠️ 03c v1.0.21 PQ9-1 (R9-1): 'failed' is print/not-printed.ts NOT_PRINTED_WHEN ("Printed ✓" only from an ack).
 const Z_PRINT = `
 (SELECT json_object('job_id', b.job_id,
           'state', CASE WHEN pj.job_id IS NULL THEN 'expired' WHEN pj.cancelled_at IS NOT NULL THEN 'cancelled'
                         WHEN pj.acked_at IS NOT NULL THEN 'printed' WHEN pj.sent_at IS NOT NULL THEN 'printing'
-                        WHEN pj.attempts > 0 THEN 'failed' ELSE 'waiting' END,
+                        WHEN ${NOT_PRINTED_WHEN('pj', 'pr')} THEN 'failed' ELSE 'waiting' END,
           'printer_name', p.name)
    FROM bill_print_jobs b
    LEFT JOIN print_jobs pj ON pj.job_id = b.job_id AND pj.kind = 'document'
    LEFT JOIN printers p ON p.printer_id = pj.printer_id
+   LEFT JOIN printer_runtime pr ON pr.printer_id = pj.printer_id
   WHERE b.bill_id IS NULL AND b.doc_kind = 'report' AND b.ref_id = z.business_date AND b.created_at >= z.issued_at
     AND NOT EXISTS (SELECT 1 FROM z_reports l WHERE l.business_date = z.business_date AND l.z_no > z.z_no AND l.issued_at <= b.created_at)
     AND (pj.job_id IS NULL OR (json_extract(pj.payload, '$.kind_label') IN ('Day report', 'Z report') OR json_extract(pj.payload, '$.kind_label') LIKE 'Day report DR-%'))
