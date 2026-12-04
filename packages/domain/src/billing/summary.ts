@@ -34,7 +34,7 @@ export interface SummaryMode {
 
 export interface BillSummaryInput {
   closed: ReadonlyArray<{ totals: SummaryTotals; payments: readonly SummaryPayment[] }>;
-  open: ReadonlyArray<{ totals: { cash: SummaryTotals; digital: SummaryTotals }; payments: readonly SummaryPayment[]; dues_by_mode: ReadonlyArray<{ mode_id: string; due_minor: number }> }>;
+  open: ReadonlyArray<{ totals: { cash: SummaryTotals; digital: SummaryTotals; as_paid?: SummaryTotals }; payments: readonly SummaryPayment[]; dues_by_mode: ReadonlyArray<{ mode_id: string; due_minor: number }> }>;
   /** the bill's credit notes (returns), oldest first */
   returns: ReadonlyArray<{ credit_invoice_ref: string; credit_minor: number }>;
   modes: readonly SummaryMode[];
@@ -113,8 +113,14 @@ export function billSummary(input: BillSummaryInput, mode_id: string | null): Bi
   const ins = (ps: readonly SummaryPayment[]) => ps.filter((p) => p.direction === 'in');
   const net = (ps: readonly SummaryPayment[]) => ps.reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
 
+  // ⚠️ 05 v1.0.62 QA9-2 (R9-2): an open split whose money already covers it (a reopened bill, nothing left at any method)
+  // reads as the invoice its close will store — its `as_paid` totals, like a closed one — never the gross card payment's
+  // tax share beside the cash given back ("Sales tax Rs 66 · Rounding −Rs 4" on Token 7)
+  const settled = (s: BillSummaryInput['open'][number]) => s.totals.as_paid !== undefined && s.dues_by_mode.length > 0 && s.dues_by_mode.every((d) => d.due_minor <= 0) && net(s.payments) > 0;
+  const asClosed = input.open.filter(settled).map((s) => ({ totals: s.totals.as_paid as SummaryTotals, payments: s.payments }));
+
   // A. every closed invoice, as it was paid: each tax row labelled by the methods that really paid it
-  for (const c of input.closed) {
+  for (const c of [...input.closed, ...asClosed]) {
     const t = c.totals;
     subtotal += t.subtotal_minor;
     discount += t.discount_minor;
@@ -133,6 +139,7 @@ export function billSummary(input: BillSummaryInput, mode_id: string | null): Bi
   // B. the open part: each part payment taxed at its own method (its class tax shared pro rata), the rest at the method
   const pending = false; // ⚠️ 05 v1.0.57 P3 (R6-25): never — the tax row shows its amount at the summary's method
   for (const s of input.open) {
+    if (settled(s)) continue; // QA9-2: read as its invoice above
     const base = s.totals.cash;
     subtotal += base.subtotal_minor;
     discount += base.discount_minor;
@@ -206,7 +213,7 @@ export interface SummaryViewLike {
 export function summarizeView(view: SummaryViewLike, modes: readonly (SummaryMode & { is_active?: boolean })[], currency_exponent: number): { summary: BillSummary; summary_by_mode: Record<string, BillSummary> } {
   const input: BillSummaryInput = {
     closed: view.splits.filter((s) => s.state === 'closed').map((s) => ({ totals: s.totals.as_paid, payments: s.payments })),
-    open: view.splits.filter((s) => s.state === 'open').map((s) => ({ totals: { cash: s.totals.cash, digital: s.totals.digital }, payments: s.payments, dues_by_mode: s.dues_by_mode ?? [] })),
+    open: view.splits.filter((s) => s.state === 'open').map((s) => ({ totals: { cash: s.totals.cash, digital: s.totals.digital, as_paid: s.totals.as_paid }, payments: s.payments, dues_by_mode: s.dues_by_mode ?? [] })),
     returns: view.returns.map((r) => ({ credit_invoice_ref: r.credit_invoice_ref, credit_minor: r.credit_minor })),
     modes,
     currency_exponent,

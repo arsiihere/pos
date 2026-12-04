@@ -128,3 +128,38 @@ describe('[05 v1.0.57 P3 R6-4 / R6-5 / R6-26] a part-paid open bill with no meth
     whole(s);
   });
 });
+
+describe('[05 v1.0.62 QA9-2 (R9-2)] a reopened bill already paid reads as the invoice its close stores — no fake rounding', () => {
+  it('Token 7 (Card · HBL Rs 1,301, two Naan returned, Rs 88 given back in cash, reopened): tax Rs 58 (57.75 as paid), no "Rounding −Rs 4"', () => {
+    // the split's lines after the returns: items 1,100 + service 55; at cash 16 % / card 5 %; as paid (card) 57.75 → 1,213
+    const cash: SummaryTotals = { subtotal_minor: 110_000, discount_minor: 0, service_charge_minor: 5_500, taxes: [{ payment_class: 'cash', rate_bp: 1_600, tax_minor: 18_480 }], rounding_minor: 20, total_minor: 134_000 };
+    const digital: SummaryTotals = { subtotal_minor: 110_000, discount_minor: 0, service_charge_minor: 5_500, taxes: [{ payment_class: 'digital', rate_bp: 500, tax_minor: 5_775 }], rounding_minor: 25, total_minor: 121_300 };
+    const s = billSummary(
+      input({
+        open: [
+          {
+            totals: { cash, digital, as_paid: digital },
+            payments: [
+              { mode_id: 'card_hbl', direction: 'in', amount_minor: 130_100 },
+              { mode_id: 'cash', direction: 'out', amount_minor: 4_400 },
+              { mode_id: 'cash', direction: 'out', amount_minor: 4_400 },
+            ],
+            dues_by_mode: [
+              { mode_id: 'cash', due_minor: 0 },
+              { mode_id: 'card_hbl', due_minor: 0 },
+            ],
+          },
+        ],
+      }),
+      null,
+    );
+    expect(s.rows.map((r) => [r.kind, r.minor])).toEqual([
+      ['items', 110_000],
+      ['service', 5_500],
+      ['tax', 5_800],
+    ]);
+    expect(s.total_minor).toBe(121_300);
+    adds(s);
+    whole(s);
+  });
+});

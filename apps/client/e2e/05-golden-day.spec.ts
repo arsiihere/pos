@@ -1083,6 +1083,11 @@ test('[05 v1.0.61 golden day 12 · R8-2 BLOCKER, R8-1 BLOCKER, R8-16, R8-17, R8-
       const page = c2b.page;
       await signInScreen(page, ali);
       await openOnDesk(page, tokenId(tok7));
+      await expect(page.locator('[data-summary]')).toBeVisible({ timeout: 10_000 });
+      // ⚠️ 05 v1.0.62 QA9-2 (R9-2): the reopened bill's tax line is the stored figure its close keeps (as paid, after the
+      // two returns: 57.75 → Rs 58), never the first sale's tax (Rs 62) with a made-up "Rounding −Rs 4"
+      await expect.soft(page.locator('[data-summary] [data-sum-row="tax"]'), 'R9-2: the tax line as stored').toContainText(rs(58 * RS));
+      await expect.soft(page.locator('[data-summary] [data-sum-row="rounding"]'), 'R9-2: no made-up rounding').toHaveCount(0);
       const close = page.getByRole('button', { name: /Close bill · already paid/ });
       await expect.soft(close, 'R9-6: one button closes a bill already paid').toBeVisible({ timeout: 10_000 });
       await expect.soft(page.locator('.dk-pay .dk-method'), 'R9-6: no method to pick').toHaveCount(0);
