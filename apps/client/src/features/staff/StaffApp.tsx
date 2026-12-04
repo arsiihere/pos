@@ -107,6 +107,8 @@ import './qa5-sizes';
 // catch-up business day; 05 §6.16 own shift, 404 = none). Leaving the order screen holds its unsent cart (C1-5).
 
 const TICK_MS = 15_000;
+/** ⚠️ 05 v1.0.62 QA9-5: how often a screen re-reads the hub's clock besides every reconnect */
+const HUB_TIME_RESYNC_MS = 5 * 60_000;
 /** 05b M-13: the staff-build check besides every socket (re)connect */
 const STAFF_BUILD_CHECK_MS = 600_000;
 /** 05b M-18: the red bar after the alert service has been disconnected this long */
@@ -455,6 +457,23 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       clearTimeout(edge);
     };
   }, [clock]);
+  // ⚠️ 05 v1.0.62 QA9-5 (R9-5, ruling "one clock: every stamp and every screen use the hub's clock"): the page's clock is
+  // re-read from the hub on every (re)connect — a hub restart, a socket drop — and every HUB_TIME_RESYNC_MS, so a
+  // screen never keeps the base it had at sign-in while the hub's records are stamped by a moved hub clock
+  useEffect(() => {
+    if (!up) return;
+    let live = true;
+    const sync = () =>
+      void apiRef.current.hubTime().then((time) => {
+        if (live && time.ok && time.data !== null) setClock(createHubClock(time.data));
+      });
+    sync();
+    const timer = setInterval(sync, HUB_TIME_RESYNC_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [up]);
   const offset = clock.utcOffsetMs;
   const clockRef = useRef(clock);
   clockRef.current = clock;
