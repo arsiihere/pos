@@ -108,11 +108,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function show(s: ReturnType<typeof setup>, o: { target?: PayTarget; onLater?: () => void; onDone?: () => void } = {}) {
+async function show(s: ReturnType<typeof setup>, o: { target?: PayTarget; onLater?: () => void; onDone?: () => void; onPaying?: (p: { mode: { name: string }; amount_minor: number } | null) => void } = {}) {
   v = mount();
   v.render(
     <ShellContext.Provider value={s.shell}>
-      <PayPanel target={o.target ?? TARGET} onLater={o.onLater ?? (() => {})} onDone={o.onDone ?? (() => {})} />
+      <PayPanel target={o.target ?? TARGET} onLater={o.onLater ?? (() => {})} onDone={o.onDone ?? (() => {})} onPaying={o.onPaying} />
     </ShellContext.Provider>,
   );
   await flush();
@@ -367,5 +367,20 @@ describe('[02b-TK C3-1] pay panel — refusals (frame PayError)', () => {
     expect(s.query).not.toHaveBeenCalled();
     expect(m.text()).toContain('Sending');
     expect(() => paidBtn(m)).toThrow();
+  });
+});
+
+// ⚠️ 05 v1.0.61 QA8-15 (R8-15): the customer display shows a method only once one is picked (never the first mode by default)
+describe('[05 v1.0.61 QA8-15 R8-15] the pay panel publishes a method only once one is picked', () => {
+  it('opened → nothing (idle); Card picked → "Card" at its due; Cash picked → "Cash"', async () => {
+    const seen: Array<string | null> = [];
+    const m = await show(setup(), { onPaying: (p) => seen.push(p === null ? null : `${p.mode.name} ${p.amount_minor}`) });
+    expect(seen.filter((x) => x !== null)).toEqual([]);
+    m.click(m.button('Card', m.container.querySelector('.tk-modes')!));
+    await flush();
+    expect(seen.at(-1)).toBe('Card 370000');
+    m.click(m.button('Cash', m.container.querySelector('.tk-modes')!));
+    await flush();
+    expect(seen.at(-1)).toBe('Cash 365000');
   });
 });

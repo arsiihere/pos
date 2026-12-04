@@ -297,6 +297,14 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(v.container.querySelectorAll('.b5-kpi')[3]!.querySelector('b')?.textContent).toBe('All sent');
   });
 
+  // ⚠️ 05 v1.0.61 QA8-25 (lead 2026-12-04): the day's drops to the safe beside petty cash (never a petty line)
+  it('[05 v1.0.61 QA8-25] Cash to safe · n under petty cash; none → no line', async () => {
+    const v = await show(setup({ x: { ok: true, data: { report: report({ cash_to_safe: { count: 2, amount_minor: 2_000_000 } }), staff_names: NAMES } } }));
+    expect(rowText(v, 'Petty cash')).toContain('Cash to safe2 · 20,000');
+    const none = await show(setup());
+    expect(rowText(none, 'Petty cash').some((r) => r?.startsWith('Cash to safe'))).toBe(false);
+  });
+
   it('a negative net after credits (a day of refunds) reads with its sign', async () => {
     const v = await show(setup({ x: { ok: true, data: { report: report({ net_after_credits_minor: -59_960 }), staff_names: NAMES } } }));
     expect(v.container.querySelector('.b5-kpi.hero b')?.textContent).toBe('−Rs 600'); // ⚠️ 05 v1.0.54 R5-46: one minus sign (U+2212)

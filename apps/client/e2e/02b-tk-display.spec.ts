@@ -45,7 +45,10 @@ for (const lang of LANGS) {
 
         await page.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'c.send_pay'))}`) }).click();
         const panel = page.locator('.cart .tk-paypanel');
-        // the bill being paid: the method and its amount
+        // ⚠️ 05 v1.0.61 QA8-15 (R8-15): nothing until a method is picked; then the bill being paid: the method and its amount
+        await page.waitForTimeout(500);
+        await expect(screen.locator('[data-cd-pay]')).toHaveCount(0);
+        await panel.locator('.tk-modes').getByRole('button', { name: /^Cash/ }).click();
         await expect(screen.locator('[data-cd-pay]')).toContainText('Cash', { timeout: 10_000 });
         await expect(screen.locator('.cd-u4-big')).toHaveText(/^Rs [1-9]/);
         const amount = (await screen.locator('.cd-u4-big').textContent())!;

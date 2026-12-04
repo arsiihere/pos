@@ -67,6 +67,8 @@ export interface LineView {
   options?: LineOption[];
   /** H6 (Q-11); absent until H6 lands → the waiting card from this device's memory */
   pending_comp?: PendingComp | null;
+  /** ⚠️ 05 v1.0.61 QA8-9 (R8-9, 03c PQ8-3): the printer this line's kitchen ticket waits on; null / absent = printed */
+  not_printed_on?: string | null;
 }
 
 /** 02b §6.15 line stage (hub seating-orders.ts LineStage = EngineLine['stage'] (packages/engine/src/state.ts:141) | 'out_of_engine' | null). */

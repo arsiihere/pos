@@ -466,7 +466,7 @@ test('[05 v1.0.58 QA6-23 R6-23] search: Enter opens the best match across tabs (
   }
 });
 
-test('[05 v1.0.58 QA6-24 R6-24] a refused code empties the box fully (no tail from the same scan); the message goes on the next keystroke', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.58 QA6-24 R6-24, v1.0.61 QA8-7 R8-12] a refused key keeps what was typed (no tail from the same scan); the message goes on the next keystroke', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
   const lang: Lang = 'en';
@@ -481,15 +481,16 @@ test('[05 v1.0.58 QA6-24 R6-24] a refused code empties the box fully (no tail fr
     await openOnDesk(page, token);
     await page.keyboard.press('*');
     await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
-    // a scan with junk in its middle: refused, the box empty — no "AB12CD" tail
+    // a scan with junk in its middle: refused — ⚠️ 05 v1.0.61 QA8-7 (R8-12; supersedes R6-24's empty box): what was typed
+    // stays ("XY"), the rest of the burst is dropped — no "AB12CD" tail
     await page.keyboard.type('XY<AB12CD');
     await expect(page.locator('.dk-pay [role=alert]')).toContainText('Only letters and digits');
-    await expect(page.locator('[data-code]')).toHaveText('');
+    await expect(page.locator('[data-code]')).toHaveText('XY');
     await page.waitForTimeout(300);
     // the next keystroke clears the message and types
     await page.keyboard.press('q');
     await expect(page.locator('.dk-pay [role=alert]')).toHaveCount(0);
-    await expect(page.locator('[data-code]')).toHaveText('Q');
+    await expect(page.locator('[data-code]')).toHaveText('XYQ');
   } finally {
     await closeAll(info, lang, cash);
   }

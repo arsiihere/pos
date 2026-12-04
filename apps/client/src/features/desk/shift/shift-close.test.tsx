@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
-import { ShiftClose, type ShiftCloseProps } from './ShiftClose';
+import { reasonReady, ShiftClose, type ShiftCloseProps } from './ShiftClose';
 import { createShiftFixture, FIXTURE_THRESHOLD_MINOR, FRAME_NOTES, type ShiftFixture } from '../testing/manager-fake';
 
 // 05 v1.0.43 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; CHANGES §4
@@ -334,5 +334,37 @@ describe('[05 v1.0.54 R5-39 BLOCKER] expected cash = cash only; the wallet not r
     expect($$('.tk-dlg [data-diff-before-close] > div').map((d) => d.textContent)).toEqual(['CountedRs 12,800', 'Should beRs 12,738', 'Cash difference · ExtraRs 62']);
     expect($('.tk-dlg [data-preview-not-received]')!.textContent).toBe('Wallet not received−Rs 3,031');
     expect(data.calls).toEqual([]);
+  });
+});
+
+// ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Don't know" alone unlocked the close with an empty note
+describe('[05 v1.0.61 QA8-3 R8-3] "Don\'t know" is a reason only with a typed note', () => {
+  it('Yes stays off on "Don\'t know" until a note is typed; CountShift carries the reason and the note', async () => {
+    await screen();
+    await countFrame();
+    await press('Enter');
+    await flush(6);
+    m.click(m.button('Don’t know'));
+    const yes = m.button('Yes, close shift');
+    expect(yes.getAttribute('aria-disabled')).toBe('true');
+    m.click(yes);
+    await flush(4);
+    expect(data.calls).toEqual([]);
+    const note = $('.tk-dlg .dk-u3-note')! as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, 'Recounted twice');
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(m.button('Yes, close shift').getAttribute('aria-disabled')).not.toBe('true');
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect(data.calls).toEqual([{ kind: 'CountShift', payload: { shift_id: 'SH-SANA', counted_minor: 5_450_000, notes: FRAME_NOTES, reason_code: 'unknown', note: 'Recounted twice' } }]);
+  });
+
+  it('reasonReady: a reason; "Don\'t know" only with a note (spaces are no note)', () => {
+    expect(reasonReady(null, 'x')).toBe(false);
+    expect(reasonReady('change', '')).toBe(true);
+    expect(reasonReady('unknown', '  ')).toBe(false);
+    expect(reasonReady('unknown', 'Recounted')).toBe(true);
   });
 });

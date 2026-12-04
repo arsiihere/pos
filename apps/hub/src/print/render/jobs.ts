@@ -375,11 +375,12 @@ const reprintHeader = (is_reprint: boolean): DocBlock[] => (is_reprint ? [{ text
 
 /**
  * ⚠️ 03c v1.0.17 SL-8 (R14; README P10 – P13): the order-type bar text — `TABLE 7` / `TABLE 4 + 5` (a numeric table's
- * `T` dropped), `TAKEAWAY #57`, `PARKING LEA-4471` (the plate only).
+ * `T` dropped), `TOKEN 57`, `PARKING LEA-4471` (the plate only). ⚠️ 03c v1.0.20 PQ8-1 (05 v1.0.61 R8-20): a token is
+ * named as every screen and receipt names it — `TOKEN 4` (an older day keeps its date: `TOKEN 13 10 Nov`), never "#4".
  */
 export function kitchenBarText(id: Identifier): string {
   if (id.kind === 'table') return `TABLE ${id.label.split(' + ').map((p) => /^T([0-9]+)$/.exec(p)?.[1] ?? p).join(' + ')}`;
-  if (id.kind === 'token') return `TAKEAWAY ${identifierText(id)}`;
+  if (id.kind === 'token') return `TOKEN ${identifierText(id).replace(/^#/, '')}`;
   return `PARKING ${id.car_number}`;
 }
 

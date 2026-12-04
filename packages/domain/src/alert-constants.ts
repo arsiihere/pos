@@ -29,3 +29,26 @@ export const REQUEST_DECISIONS = ['approve', 'reject', 'accept', 'decline'] as c
 export const ANSWER_METHODS = ['session', 'pin', 'in_person'] as const;
 
 export const RECIPIENT_SETS = ['answerer', 'informed', 'recipient'] as const;
+
+/**
+ * ⚠️ 01d v1.3.22 DN-13 (05 v1.0.61 QA8-6, R8-6): THE manager requests — the request kinds a manager (or the drawer's
+ * holder) answers: 05's money requests, 04's void, 02b's comp and hand over unpaid. ONE list read by the hub's day
+ * close guard (only these block it) and the client's strip, bell and kitchen screen. Notices that carry a request
+ * (Running late `slip_warning`) are not in it: they never block the day close and are never "waiting for a manager".
+ */
+export const MANAGER_REQUEST_KINDS = [
+  'discount',
+  'remove_service_charge',
+  'reopen_bill',
+  'remove_comp',
+  'close_without_buyer_id',
+  'petty_cash',
+  'petty_settle',
+  'shift_variance',
+  'remove_payment',
+  'return_items',
+  'void_approval',
+  'comp',
+  'hand_over_unpaid',
+] as const;
+export type ManagerRequestKind = (typeof MANAGER_REQUEST_KINDS)[number];

@@ -244,7 +244,7 @@ describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay scree
 
   it('[R4-24] the holder missed its heartbeat: "Counter 2 (Ali) is taking payment · 0:45 · offline"', async () => {
     const fx = await desk();
-    fx.setHold('bill-seat-T7', { device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since: clock - 45_000, last_seen: clock - 40_000 });
+    fx.setHold('bill-seat-T7', { device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since: clock - 45_000, last_seen: clock - 9_000 }); // ⚠️ QA8-11: past 8 s (offline), inside the 10 s TTL
     await open('T7');
     expect(txt('[data-hold="other"]')).toContain('Counter 2 (Ali) is taking payment · 0:45 · offline');
   });

@@ -885,13 +885,30 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
   // the groups in one fixed order (cash before digital, the rate rows first, then by rate), so the apportionment's
   // "ties to the earlier group" never depends on the order the payments were taken in
   const rank = (rk: RateKey) => [rk.k === 'cash' ? 0 : 1, rk.r === null ? -1n : rk.r] as const;
-  const groups = [...groupMap.values()]
-    .filter((g) => g.net !== 0n)
-    .sort((a, b) => {
-      const [ka, ra] = rank(a.rk);
-      const [kb, rb] = rank(b.rk);
-      return ka !== kb ? ka - kb : ra < rb ? -1 : ra > rb ? 1 : 0;
-    });
+  const byRank = (a: PayGroup, b: PayGroup) => {
+    const [ka, ra] = rank(a.rk);
+    const [kb, rb] = rank(b.rk);
+    return ka !== kb ? ka - kb : ra < rb ? -1 : ra > rb ? 1 : 0;
+  };
+  // ⚠️ 05 v1.0.61 QA8-1 (R8-1 BLOCKER): money given back (an `out`) reverses money taken — a return's refund always
+  // leaves as cash (S8), on a card bill too. A group whose net is below 0 (cash out of a card-paid split) is no rate the
+  // split was paid at: its deficit comes off the other groups, in rank order, and the group drops out. Never a negative
+  // weight (that threw `compute: …` → 500 on Token 7's reopen). A group with its own `in` nets as before.
+  const ranked = [...groupMap.values()].sort(byRank);
+  for (const neg of ranked.filter((g) => g.net < 0n)) {
+    let owed = -neg.net;
+    neg.net = 0n;
+    for (const g of ranked) {
+      if (owed === 0n) break;
+      if (g.net <= 0n) continue;
+      const take = g.net < owed ? g.net : owed;
+      g.net -= take;
+      owed -= take;
+    }
+    // more out than in (a paid-back bill): the deficit stays on the group it left from, as before
+    if (owed > 0n) neg.net = -owed;
+  }
+  const groups = ranked.filter((g) => g.net !== 0n);
   for (const g of groups) g.modeIds.sort();
   // the rates a split is decided paid on: the representatives, the rated modes and the rates already paid at
   const cands = [...ctx.considered, ...groups.map((g) => g.rk).filter((rk) => !ctx.considered.some((c) => c.key === rk.key))];
@@ -1319,6 +1336,15 @@ function checkLines(lines: readonly ComputeLine[]): void {
     nonNeg('unit_price_minor', l.unit_price_minor);
     if (l.line_kind === 'deal_part' && l.base_minor !== 0) fail(`deal part ${l.order_item_id} must have base 0 (§3.4)`);
   }
+}
+
+/**
+ * ⚠️ 05 v1.0.61 QA8-2 (R8-2 BLOCKER, "root rule"): THE money step — every amount that leaves the hub (a sale, a
+ * return's credit, the pro-rata remainder) rounds to it, for every payment class (R-Q1): the bill's frozen
+ * `step_minor`; null = the minor unit (no rounding). `applies_to` never narrows it.
+ */
+export function moneyStep(rounding: { step_minor: number | null }): number {
+  return rounding.step_minor ?? 1;
 }
 
 /** ⚠️ 05 v1.0.47 R-Q1: every class rounds by the bill's frozen step (step NULL = none); `k` kept for the call sites. */

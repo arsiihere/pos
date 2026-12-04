@@ -205,12 +205,12 @@ describe('[03c #1] kitchen ticket golden bytes 32 / 48', () => {
     // ⚠️ 03c v1.0.15 §3.3 (STAB-5): naan ×3 is sent as three one-unit parts (02b v1.0.20); fired together they share a ticket
     const t = fireTicket(FX.station, 'O1', ['L1', 'L1-p2', 'L1-p3']);
     const [, m, d] = first.split('-');
-    const ident = `#1 ${Number(d)} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]}`;
+    const ident = `1 ${Number(d)} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]}`;
     const off = offsetFor(t.fired_at);
     for (const cols of [32, 48] as const) {
       const doc = renderJob(ctx(cols, off), kitchen(t.ticket_id))!;
       // ⚠️ 03c v1.0.15 §3.3 (STAB-5): the three parts on one ticket print as one row; SL-8: the order note closes it
-      expect(doc).toEqual(ticketFor(doc, cols, { bar: `TAKEAWAY ${ident}`, who: 'Owner', items: [item(3, 'Naan', 'NOTE: well done — 2×crisp, −salt')], note: 'birthday, bring together' }));
+      expect(doc).toEqual(ticketFor(doc, cols, { bar: `TOKEN ${ident}` /* ⚠️ 03c v1.0.20 PQ8-1 */, who: 'Owner', items: [item(3, 'Naan', 'NOTE: well done — 2×crisp, −salt')], note: 'birthday, bring together' }));
     }
     const bytes = [...encodeDoc(renderJob(ctx(32, off), kitchen(t.ticket_id))!, 32)];
     // ⚠️ 03c v1.0.19 PQ1-1 (D1-27): a modifier is a "- " line, so the ticket is all ASCII (was: but the » of a modifier)
@@ -499,7 +499,7 @@ describe('[03c v1.0.3 §3.3, §3.6, #9] plain options on tickets (B3-2, task P0.
     expect(counter.count, 'ticket read 1 + buildLineDetails 2').toBe(3);
     // ⚠️ 03c v1.0.17 SL-8: options and the kitchen note are their own lines (⚠️ v1.0.19 PQ1-1: "- ", was »)
     expect(doc).toEqual(
-      ticketFor(doc, 32, { bar: 'TAKEAWAY #1', who: 'Order taker', items: [item(1, 'Chicken Karahi', 'Extra butter', '2 x No onion', 'Less salt', 'NOTE: less spicy'), item(2, 'Chicken Karahi', '2 x Mild')] }),
+      ticketFor(doc, 32, { bar: 'TOKEN 1', who: 'Order taker', items: [item(1, 'Chicken Karahi', 'Extra butter', '2 x No onion', 'Less salt', 'NOTE: less spicy'), item(2, 'Chicken Karahi', '2 x Mild')] }),
     );
   });
 
@@ -516,7 +516,7 @@ describe('[03c v1.0.3 §3.3, §3.6, #9] plain options on tickets (B3-2, task P0.
     });
     const t = fireTicket(FX.station, order_id, ['K1', 'N1']);
     const off = offsetFor(t.fired_at);
-    const body: Expected = { bar: 'TAKEAWAY #1', items: [item(1, 'Chicken Karahi', '2 x Extra butter', '2 x No onion'), item(2, 'Naan')] };
+    const body: Expected = { bar: 'TOKEN 1', items: [item(1, 'Chicken Karahi', '2 x Extra butter', '2 x No onion'), item(2, 'Naan')] };
     const reprint: RenderJob = { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: false };
     const exited: EngineState = { ...engine(), orders: {}, lines: {} };
     for (const [state, job, again] of [[engine(), reprint, true], [exited, reprint, true], [exited, kitchen(t.ticket_id), false]] as const) {
@@ -542,7 +542,7 @@ describe('[03c v1.0.15 §3.3, #1b] split lines on tickets (STAB-5 phase 3)', () 
     const counter = statementCounter(hub.deps.db);
     const doc = renderJob(ctx(32, off), kitchen(t.ticket_id))!;
     expect(counter.count, 'ticket read 1 + buildLineDetails 2 (unchanged)').toBe(3);
-    const grouped: Expected = { bar: 'TAKEAWAY #1', items: [item(3, 'Naan', '3 x Butter', 'NOTE: crisp'), item(1, 'Naan')] };
+    const grouped: Expected = { bar: 'TOKEN 1', items: [item(3, 'Naan', '3 x Butter', 'NOTE: crisp'), item(1, 'Naan')] };
     expect(doc).toEqual(ticketFor(doc, 32, grouped));
     // the reprint groups the same way
     const reprint = renderJob(ctx(32, off), { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: false })!;
@@ -553,7 +553,7 @@ describe('[03c v1.0.15 §3.3, #1b] split lines on tickets (STAB-5 phase 3)', () 
 
     const t2 = fireTicket(FX.station, order_id, ['N-p4']);
     const d2 = renderJob(ctx(32, offsetFor(t2.fired_at)), kitchen(t2.ticket_id))!;
-    expect(d2).toEqual(ticketFor(d2, 32, { bar: 'TAKEAWAY #1', items: [item(1, 'Naan', 'Butter', 'NOTE: crisp')] }));
+    expect(d2).toEqual(ticketFor(d2, 32, { bar: 'TOKEN 1', items: [item(1, 'Naan', 'Butter', 'NOTE: crisp')] }));
   });
 });
 

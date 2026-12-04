@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { dt, DtText, TText, type DeskKey } from '../i18n';
+import { createContext, useContext, type ReactNode } from 'react';
+import { dt, TText, type DeskKey } from '../i18n';
 import { Ico, Num } from '../parts';
 import './styles';
 
@@ -70,15 +70,38 @@ export function Reasons<K extends string>({ items, sel, cols = 3, onSel }: { ite
   );
 }
 
-/** the waiting card of a request a manager answers on their phone: "Sent to Imran (manager) · 1 min" + Take back */
+/** ⚠️ 05 v1.0.61 QA8-4 (R8-4): how this desk's waiting request ended, when it ended without a yes — the desk's ONE
+ *  request poll (`checkWait`) sets it, and every sheet's waiting card and foot read it: "Rejected by Imran" stays on
+ *  the sheet that asked (never a silent reset to the ask) */
+export type WaitEnd = { state: 'rejected' | 'withdrawn' | 'closed'; by: string | null } | null;
+export const WaitEndCtx = createContext<WaitEnd>(null);
+
+/** the waiting card of a request a manager answers on their phone: "Sent to a manager · 1 min" + Take back; once it
+ *  ended without a yes, "Rejected by Imran" (QA8-4) */
 export function Waiting({ min, onWithdraw, sentTo, anyManager }: { min: number; onWithdraw?: () => void; sentTo?: string[]; /** ⚠️ 05 v1.0.59 QA7-5 (R7-5): "Sent to a manager" — no names (Cash to safe) */ anyManager?: boolean }) {
+  const end = useContext(WaitEndCtx);
+  if (end !== null)
+    return (
+      <div className="dk-wait dk-wait--end" role="alert" data-wait-end={end.state}>
+        <span className="dk-wait__ring">
+          <Ico n="x" />
+        </span>
+        <div>
+          <b className="danger">{end.state === 'rejected' ? end.by !== null ? <TText k="desk.wait.rejected_by" v={{ name: <bdi>{end.by}</bdi> }} /> : <TText k="desk.wait.rejected" /> : <TText k={end.state === 'withdrawn' ? 'desk.wait.withdrawn' : 'desk.wait.closed'} />}</b>
+          <small>
+            <TText k="desk.wait.nothing_changed" />
+          </small>
+        </div>
+      </div>
+    );
   return (
     <div className="dk-wait">
       <span className="dk-wait__ring num">{`${min}′`}</span>
       <div>
         <b>
-          {/* ⚠️ 05 v1.0.48 QB-7 (R2-8): who the hub sent it to (never the recipient of an advance) */}
-          {anyManager === true ? <TText k="desk.sent_manager" v={{ n: <Num>{min}</Num> }} /> : sentTo !== undefined && sentTo.length > 0 ? <TText k="desk.sent_to" v={{ names: <bdi>{sentTo.join(', ')}</bdi>, n: <Num>{min}</Num> }} /> : <DtText k="disc.sent" v={{ n: <Num>{min}</Num> }} />}
+          {/* ⚠️ 05 v1.0.48 QB-7 (R2-8): who the hub sent it to (never the recipient of an advance); ⚠️ 05 v1.0.61 QA8-5
+              (R8-5): with no names, "Sent to a manager" (never a hard-coded "Imran") */}
+          {anyManager !== true && sentTo !== undefined && sentTo.length > 0 ? <TText k="desk.sent_to" v={{ names: <bdi>{sentTo.join(', ')}</bdi>, n: <Num>{min}</Num> }} /> : <TText k="desk.sent_manager" v={{ n: <Num>{min}</Num> }} />}
         </b>
         <small>{dt('disc.needs')}</small>
       </div>
@@ -108,6 +131,13 @@ export function AskCard({ icon, title, sub }: { icon: 'phone' | 'shield'; title:
 
 /** the footer of a sheet whose request waits: Close + "Waiting for manager" (off) */
 export function WaitingFoot({ onClose }: { onClose: () => void }) {
+  // QA8-4: an ended request leaves only Close
+  if (useContext(WaitEndCtx) !== null)
+    return (
+      <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
+        {dt('common.close')}
+      </button>
+    );
   return (
     <>
       <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>

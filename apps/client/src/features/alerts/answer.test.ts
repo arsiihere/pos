@@ -203,7 +203,8 @@ describe('online-only answers', () => {
       'Wrong PIN.',
       'Already approved by Sana.',
       'Not your team — a manager can approve.',
-      'Something went wrong. Try again.',
+      // ⚠️ 05 v1.0.61 QA8-1 (R8-1): a hub 500 (INTERNAL_ERROR) rolled back — the request still waits; it says so
+      "Couldn't apply this answer — the hub hit an error. The request is still waiting; nothing changed.",
     ]);
     noStorageWrites();
   });

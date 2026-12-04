@@ -1,3 +1,4 @@
+import { notPrinted, notPrintedOn } from '../../print/not-printed.js';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -64,7 +65,8 @@ export interface SeatingOrder {
   order_note: string | null;
   /** S-1 (d): while the order is in the engine, ⚠️ 05 v1.0.56 L1: its ready time stored at accept (else EngineOrder.promise_ms); null out of it */
   promise_ms: number | null;
-  lines: Array<LineView & { stage: LineStage; fired: boolean; pending_comp: PendingComp | null }>;
+  /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): per line, the printer its kitchen ticket waits on (03c PQ8-3), null when printed */
+  lines: Array<LineView & { stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null }>;
 }
 
 /** ⚠️ 02b v1.0.11 §6.15 (Q-11): the line's open `comp` request — its id, the requested units and its amount. */
@@ -110,6 +112,7 @@ export function toSeatingOrder(
   o: OrderView,
   now: number,
   pending: ReadonlyMap<string, PendingComp>,
+  printedOn: ReadonlyMap<string, string> = new Map(),
 ): SeatingOrder {
   const inEngine = isOrderInEngine(state, o.order_id, now);
   return {
@@ -129,6 +132,7 @@ export function toSeatingOrder(
       stage: lineStage(state, l, inEngine),
       fired: lineFired(state, l, inEngine),
       pending_comp: pending.get(l.order_item_id) ?? null,
+      not_printed_on: printedOn.get(l.order_item_id) ?? null, // ⚠️ 05 v1.0.61 QA8-9
     })),
   };
 }
@@ -144,7 +148,9 @@ export function seatingOrdersBody(
   const orders = ordersOf(db, seating_id);
   const { total_minor } = seatingTotals(db, seating_id);
   const pending = pendingComps(db, log);
-  return { orders: orders.map((o) => toSeatingOrder(state, directory, o, now, pending)), total_minor };
+  // ⚠️ 05 v1.0.61 QA8-9 (R8-9): the tickets that have not printed (03c PQ8-3, one statement)
+  const printedOn = notPrintedOn(notPrinted(db, orders.map((o) => o.order_id)));
+  return { orders: orders.map((o) => toSeatingOrder(state, directory, o, now, pending, printedOn)), total_minor };
 }
 
 export function registerSeatingOrdersQuery(app: FastifyInstance): void {

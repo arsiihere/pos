@@ -496,7 +496,7 @@ describe('statement counts (§6.15–§6.18, catch-up)', () => {
       expect(r.status, path).toBe(200);
       return counter.count;
     };
-    expect(await count(mgr, 'seating-orders?seating_id=SEAT1')).toBe(3); // ⚠️ 02b v1.0.11 §6.15 (Q-11): + the open comp requests (G-2)
+    expect(await count(mgr, 'seating-orders?seating_id=SEAT1')).toBe(4); // ⚠️ 02b v1.0.11 §6.15 (Q-11): + the open comp requests (G-2) · ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     // ⚠️ 02b v1.0.25 §6.16 (run 1 B-1, M-2): + keyBalances (unbilled takeaway rows) + passReadyTimesOf → 4
     expect(await count(mgr, 'open-orders')).toBe(4);
     expect(await count(mgr, 'open-orders?abandoned=true')).toBe(4);
@@ -964,7 +964,7 @@ describe('[02b #46] line options and order note in reads (§4.2, §6.15; Q-7)', 
     const counter = statementCounter(hub.deps.readDb);
     const r = await query<Seating>(mgr, 'seating-orders?seating_id=SEAT1');
     expect(r.status).toBe(200);
-    expect(counter.count).toBe(3); // the H2 fields add none; 3 = H6's open comp requests (#50, G-2)
+    expect(counter.count).toBe(4); // the H2 fields add none; 3 = H6's open comp requests (#50, G-2) · ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     expect(r.data.orders.every((o) => o.lines[0]!.options.length === 2 && o.order_note === null)).toBe(true);
 
     const { orderLines } = await exportsOf();
@@ -1000,14 +1000,14 @@ describe('[02b #50] pending_comp statement counts (§6.15, §6.18a; Q-11)', () =
     counter.reset();
     const seated = await query<Seating>(mgr, 'seating-orders?seating_id=SEAT1');
     expect(seated.status).toBe(200);
-    expect(counter.count).toBe(3);
+    expect(counter.count).toBe(4); // ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     const marked = seated.data.orders.flatMap((o) => o.lines.filter((l) => l.pending_comp !== null).map((l) => l.order_item_id));
     expect(marked.sort()).toEqual(['D1a', 'D2b', 'D3a']);
     for (const id of ['T1', 'D1']) {
       counter.reset();
       const v = await query<Seating['orders'][number]>(mgr, `order-view?order_id=${id}`);
       expect(v.status, id).toBe(200);
-      expect(counter.count, id).toBe(3);
+      expect(counter.count, id).toBe(4); // ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
       expect(v.data.lines[0]!.pending_comp, id).toMatchObject({ units: 1 });
     }
   });

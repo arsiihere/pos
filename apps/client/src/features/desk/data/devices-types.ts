@@ -34,6 +34,8 @@ export interface PhoneRequest {
   replaces?: string | null;
   /** 01d v1.3.13 DN-4 / 05 DB-7 `details.percent_bp` */
   percent_bp: number | null;
+  /** ⚠️ 05 v1.0.61 QA8-24: the pre-tax subtotal the percent is of (request-note `discount.base_minor`); absent until read */
+  percent_base_minor?: number | null;
   /** the reason's label (settings / 01d reason label) */
   reason: string | null;
   requester_name: string | null;
@@ -48,6 +50,8 @@ export interface PhoneRequest {
   note: string | null;
   /** ⚠️ 05 v1.0.58 QA6-12 (R6-12): a payment removal — the payment's method ("Cash", "Card · HBL") and who took it, when */
   payment_of?: { method: string; name: string | null; at: number } | null;
+  /** ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return — the methods its bill was paid by, full names ("Card · HBL") */
+  paid_by?: string | null;
   /** 01d `needs_pin: 'always'` (money kinds answer with the approver's PIN) */
   needs_pin: boolean;
   /** the two answers (01d `answers`): approve / reject, or accept / decline */

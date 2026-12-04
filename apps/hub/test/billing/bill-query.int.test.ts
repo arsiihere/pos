@@ -463,7 +463,7 @@ describe('[05 §6.1] GET /queries/bill', () => {
     expect(v.splits.map((s) => s.state)).toEqual(['closed', 'open']);
     // the round joins the highest open split (§3.8): split 2 = B + D
     expect(v.splits[1].totals.as_paid.subtotal_minor).toBe((base.get(B) as number) + 3_000);
-    expect(await handlerStatements(cashier, 'bill', { seating_id })).toBe(7); // no print job: documentJobsStatus reads nothing
+    expect(await handlerStatements(cashier, 'bill', { seating_id })).toBe(8); // ⚠️ 05 v1.0.61 QA8-9: + 1, the not-printed kitchen tickets · no print job: documentJobsStatus reads nothing
     reopen(bill_id, rounds.map((r) => r.order_id));
     v = (await bill(cashier, { seating_id })).data;
     expect(v.reopen_count).toBe(1);
