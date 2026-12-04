@@ -185,6 +185,10 @@ function docOf(row: HeadRow, render: (job: RenderJob) => Doc | null): Doc | null
         order_item_ids: p.order_item_ids as string[],
         reason: p.reason as 'boost' | 'expedite',
         is_reprint,
+        // ⚠️ 03c v1.0.19 PQ1-3 / PQ1-4: the MOVED / WEIGHED slip
+        ...(p.slip === 'table_moved' || p.slip === 'weighed' ? { slip: p.slip } : {}),
+        ...(typeof p.from === 'string' ? { from: p.from } : {}),
+        ...(typeof p.to === 'string' ? { to: p.to } : {}),
       });
     case 'coming_up':
       return render({ kind: 'coming_up', station_id: (p.station_id as string | undefined) ?? row.station_id!, created_at: row.created_at, is_reprint });

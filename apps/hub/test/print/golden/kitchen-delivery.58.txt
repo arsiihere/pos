@@ -6,7 +6,7 @@
  ....|Rider Faisal - out by 2:30 PM   |
  ....|================================|
  B12.|2 x CHICKEN BIRYANI             |
- B...|» raita alag                    |
+ B...|- raita alag                    |
  B12.|1 x ZARDA                       |
      +--------------------------------+
      ✂ cut (GS V 66 0)

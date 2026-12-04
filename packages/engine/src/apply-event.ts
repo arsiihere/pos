@@ -451,6 +451,8 @@ function fillLine(state: EngineState, order: EngineOrder, listed: EngineLine, p:
       routed_station_id: p.station_id ?? listed.station_id,
       draws: ret !== null ? [] : p.stock_draws.map((d) => ({ stock_item_id: d.stock_item_id, quantity: d.quantity, reserved: 0 })),
       max_delay_ms: p.max_delay_ms ?? null, // 03a v1.2.10 §3.5.7 PR-1: the D25 copy; absent = null (no limit)
+      // ⚠️ 03a v1.2.16 EQ1-8 (D1-9): a weighed line with no weight yet
+      ...(p.sale_unit !== 'piece' && p.quantity === null ? { weight_pending: true as const } : {}),
     };
     checkProgram(filled, station);
     // The unqueued deadline (AD-4 occupancy); the placement at awaiting = 0 replaces it with the queued one (AD-12).
@@ -650,8 +652,12 @@ function foldFireDispatched(state: EngineState, event: PosEvent, o: FoldOptions)
     // the event's due_at); a scheduled or missed fire (recorded_at ≥ fire_ms) keeps fire_ms.
     const fire_ms = Math.min(line.fire_ms ?? event.recorded_at, event.recorded_at);
     // §3.3 D17: Give me more is a human-triggered jump, marked; a return keeps its RETURN marker (§3.8a).
-    const mark = p.reason === 'pulled' && line.return_of === null ? { mark: 'pulled' as const } : {};
+    // ⚠️ 03a v1.2.16 EQ1-3 (D1-3): a fire by the bill's closing payment (05 S6, `paid: true`) is marked `paid`, and
+    // it is the held round's send: the order's `held` clears (the KDS / Pass list it live, 03b KQ1-3).
+    const paid = (p as { paid?: boolean }).paid === true;
+    const mark = line.return_of !== null ? {} : paid ? { mark: 'paid' as const } : p.reason === 'pulled' ? { mark: 'pulled' as const } : {};
     next = moveLine(next, line, event, o, { fired_at: event.recorded_at, load_id: p.load_id, fire_ms, rounds, ...mark });
+    if (paid && next.orders[line.order_id]?.held === true) next = setOrder(next, { ...next.orders[line.order_id]!, held: false }, o);
     next = touchOrder(next, line.order_id, event.recorded_at, o.scope);
   }
   return next;
@@ -797,7 +803,8 @@ function foldItemDoneUndone(state: EngineState, event: PosEvent, o: FoldOptions)
   const p = event.payload as unknown as { order_item_id: string };
   const line = stageLine(state, event, p.order_item_id);
   if (line === undefined || line.stage !== 'done') return state;
-  const next = patchLine(state, line.order_item_id, { stage: 'cooking', done_at: null, started_at: line.started_at ?? line.done_at, done_undone: true }, o);
+  // ⚠️ 03a v1.2.16 EQ1-4 (D1-22): a line Done without a Start started when it reached the screen (its fire), not at Done
+  const next = patchLine(state, line.order_item_id, { stage: 'cooking', done_at: null, started_at: line.started_at ?? line.fired_at ?? line.done_at, done_undone: true }, o);
   return touchOrder(next, line.order_id, event.recorded_at, o.scope);
 }
 
@@ -1603,10 +1610,22 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       return foldLinePrioritized(state, event, o);
     case 'PassPointLinesMoved':
       return foldPassPointLinesMoved(state, event);
+    case 'LineWeightSet':
+      return foldLineWeightSet(state, event, o);
     default:
       replayType satisfies never;
       return state;
   }
+}
+
+// ⚠️ 03a v1.2.16 EQ1-8 (D1-9): 02b LineWeightSet clears the line's weight_pending; any other effect is 02b's (a no-op here).
+function foldLineWeightSet(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
+  const p = event.payload as unknown as { order_item_id: string };
+  const line = state.lines[p.order_item_id];
+  if (line === undefined || line.weight_pending !== true) return state;
+  const rest: EngineLine = { ...line };
+  delete rest.weight_pending;
+  return touchOrder(setLine(state, rest, o), line.order_id, event.recorded_at, o.scope);
 }
 
 // AD-28: replay folds in chunks of this many events.

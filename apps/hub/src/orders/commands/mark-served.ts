@@ -194,6 +194,11 @@ function markServed(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; 
       if (engineLine !== undefined && engineLine.stage === 'added' && engineLine.fired_at === null) {
         throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: 'added' });
       }
+      // ⚠️ 02b v1.0.42 §6.4 DN-9 (lead ruling D1-9; 03b v1.0.23 KQ1-4): Served is blocked until weighed — a line waiting
+      // for its weight (requires_weighing and quantity null: line_total_minor IS NULL) → 409 ITEM_WRONG_STAGE
+      // { order_item_id, stage: 'weight_pending' } for the whole request, nothing written; after the unfired check (the
+      // spec's order per line), live, queued replay and customer_handover alike. 0 statements (the lines read).
+      if (line.sale_unit !== 'piece' && line.line_total_minor === null) throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: 'weight_pending' });
       ids.push(id);
     });
     if (ids.length > 0) serves.push({ order_id: entry.order_id, ids, inEngine });

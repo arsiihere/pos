@@ -6,8 +6,8 @@
  ....|White Corolla - runner Asad     |
  ....|================================|
  B12.|2 x HALWA PURI                  |
- B...|» aloo alag                     |
+ B...|- aloo alag                     |
  B12.|2 x CHANAY                      |
- B...|» no onion                      |
+ B...|- no onion                      |
      +--------------------------------+
      ✂ cut (GS V 66 0)

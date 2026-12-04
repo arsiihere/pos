@@ -138,7 +138,8 @@ const historicalKeySets = {
 const KEY_SETS = {
   ...historicalKeySets,
   // ⚠️ 03a v1.2.14 §3.3 S6b (v6 still unreleased): + EngineOrder.held (optional; absent = not held)
-  6: { ...historicalKeySets[5], EngineLine: [...historicalKeySets[5].EngineLine, 'from_point_id', 'from_point_name'], EngineOrder: [...historicalKeySets[5].EngineOrder, 'held'] },
+  // ⚠️ 03a v1.2.16 EQ1-8 (v6 still unreleased): + EngineLine.weight_pending (optional; absent = not pending)
+  6: { ...historicalKeySets[5], EngineLine: [...historicalKeySets[5].EngineLine, 'from_point_id', 'from_point_name', 'weight_pending'], EngineOrder: [...historicalKeySets[5].EngineOrder, 'held'] },
 } as const;
 
 type Current = (typeof KEY_SETS)[typeof ENGINE_STATE_VERSION];
@@ -240,7 +241,8 @@ describe('@pos/engine EngineState v6', () => {
     }
     // "No limit" lines (max_delay_ms null) of the waiting pickup groups cross from T_L (PK-6, PR-3); the rest have started.
     expect(Object.keys(state.priority_due).sort()).toEqual(['O1:0', 'O1:1', 'O1:2', 'O1:3', 'O1:4']);
-    for (const line of Object.values(state.lines)) expect(Object.keys(line).sort()).toEqual([...KEY_SETS[6].EngineLine].sort());
+    // weight_pending is optional (EQ1-8): absent on a line not waiting for a weight, as on every line here.
+    for (const line of Object.values(state.lines)) expect(Object.keys(line).sort()).toEqual([...KEY_SETS[6].EngineLine].filter((k) => k !== 'weight_pending').sort());
     // The v5 log (frozen, R2-m-4: no pickup order) folds to the v5 state unchanged under the v6 meaning, its lines
     // with the v6 defaults (⚠️ 03a v1.2.11 §3.3 D7: from_point_id / from_point_name null, not moved).
     const { diagnostics: v5Diagnostics, ...v5 } = buildEngineState(deepFreeze((fixture('engine-log.v5.json') as unknown[]).map((e) => parseEvent(e))));
@@ -371,6 +373,7 @@ describe('@pos/engine EngineState v6', () => {
         'ItemRemoved', 'ItemVoided', 'ItemMovedToStock', 'ItemReturned', 'OrderBoosted', 'OrderHeld', 'HeldOrderSent', 'ItemsReleased', // ⚠️ 03a v1.2.14 S6b
         'SlipWarned',
         'AlertClosed', 'LinePrioritized', 'PassPointLinesMoved', // ⚠️ 03a v1.2.11 §3.12 D7
+        'LineWeightSet', // ⚠️ 03a v1.2.16 EQ1-8
       ],
       station: ['FireDispatched', 'ReservationsShifted', 'EngineConfigApplied', 'StationCapacitySet', 'StationPauseSet'],
       stock: ['StockSet', 'StockAdded', 'StockReserved', 'StockReleased', 'StockConsumed', 'StockTransferredOut'],

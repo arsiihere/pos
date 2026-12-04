@@ -114,6 +114,9 @@ describe('03a task 23: the engine alert kinds', () => {
   }
   function kitchen(c: EngineConfig = config()): void {
     append([anEngineConfigApplied({ payload: c as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    // ⚠️ 03a v1.2.16 EQ1-7: a station with no screen and no printer is counter-only (its fired lines are done at once);
+    // these kitchens have a paired KDS on every station.
+    for (const st of c.stations) pairDevice(hub, { type: 'kds', stationId: st.station_id });
     clean();
   }
   const submit = (o: FakeOrder): PosEvent[] => fakeSubmit(hub.deps, { actor_id: WAITER, ...o });
@@ -241,7 +244,7 @@ describe('03a task 23: the engine alert kinds', () => {
       { at: { ms: 0 }, to: [{ target: 'raised_target', set: 'answerer' }] },
       { at: { value: 'escalate_ms', times: 1 }, escalation: true, to: [{ target: 'raised_target', set: 'answerer' }, { target: { kind: 'managers' }, set: 'informed' }] },
     ]);
-    expect(Object.keys(slip.values_schema.shape).sort()).toEqual(['escalate_ms', 'order_ids', 'table_key']);
+    expect(Object.keys(slip.values_schema.shape).sort()).toEqual(['escalate_ms', 'order_ids', 'table_key', 'table_label']); // ⚠️ 03a v1.2.16 EQ1-2
     // details_schema picks and requires minutes_late and lines (01d v1.1.2 D-1)
     const line = { name: 'Mutton Karahi', quantity: 1, state: 'added' };
     expect(slip.details_schema!.safeParse({ minutes_late: 3, lines: [line] }).success).toBe(true);
