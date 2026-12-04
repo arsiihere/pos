@@ -4943,6 +4943,9 @@ export const en = {
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
+  'billing.desk.close_paid': 'Close bill · already paid', // ⚠️ 05 v1.0.62 QA9-6 (R9-6): the one button of a reopened bill already paid
+  'billing.desk.settled_q': 'Nothing left to pay', // QA9-6
+  'billing.desk.settled_hint': 'This bill is already paid. Close it — no method, no money taken.', // QA9-6
   'billing.desk.disc_add_note': 'Add a note', // ⚠️ 05 v1.0.59 QA7-17
   'billing.desk.disc_err_title': 'Discount not asked', // ⚠️ 05 v1.0.59 QA7-17: never payment wording
   'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)

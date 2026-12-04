@@ -2493,6 +2493,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',
   'billing.desk.method_code': '{method} · کوڈ {code}',
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
+  'billing.desk.close_paid': 'بل بند کریں · پہلے ہی ادا ہو چکا',
+  'billing.desk.settled_q': 'کچھ باقی نہیں',
+  'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
