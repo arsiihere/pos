@@ -14,14 +14,30 @@ export interface PassRow {
   line: PointLine;
   /** the lines it stands for, in line order (one for a line that was not split) */
   parts: readonly PointLine[];
+  /** ⚠️ 03b v1.0.23 KQ1-1 (D1-1): a split line part done: its done units of all its live units here ("3 of 4 done") */
+  of?: { done: number; all: number };
 }
 
 export function groupLines(lines: readonly PointLine[]): PassRow[] {
+  // ⚠️ 03b v1.0.23 KQ1-1 (D1-1): per part group, its done and live units here; a row of a group part done carries `of`
+  const units = new Map<string, { done: number; all: number }>();
+  for (const l of lines) {
+    if (l.part_of == null || l.handed_over) continue;
+    const u = units.get(l.part_of) ?? { done: 0, all: 0 };
+    u.all += l.units;
+    if (l.stage === 'done') u.done += l.units;
+    units.set(l.part_of, u);
+  }
+  const ofPart = (l: PointLine): { of?: { done: number; all: number } } => {
+    const u = l.part_of == null || l.handed_over ? undefined : units.get(l.part_of);
+    return u !== undefined && u.done > 0 && u.done < u.all ? { of: u } : {};
+  };
   // ⚠️ 03b v1.0.13 §3.4 (STAB-6): + load_id at a batch station, so each round is its own row (card, pick sheet, hand-over)
   return groupByPartOf(lines, (l) => (l.part_of === undefined || l.part_of === null ? null : `${l.part_of} ${l.stage} ${l.handed_over ? 1 : 0} ${l.load_id ?? ''}`)).map((parts) => {
     const first = parts[0]!;
-    if (parts.length === 1) return { line: first, parts };
+    if (parts.length === 1) return { line: first, parts, ...ofPart(first) };
     return {
+      ...ofPart(first),
       line: {
         ...first,
         units: parts.reduce((n, p) => n + p.units, 0),

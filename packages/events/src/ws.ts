@@ -80,7 +80,7 @@ export const StationPlanLine = z.object({
   order_id: Id,
   fire_ms: z.number().int(),
   deadline_ms: z.number().int(),
-  mark: z.enum(['expedite', 'boost', 'pulled', 'return', 'moved']).nullable(),
+  mark: z.enum(['expedite', 'boost', 'pulled', 'return', 'moved', 'paid']).nullable(), // ⚠️ 03a v1.2.16 EQ1-3: 'paid'
   frozen: z.boolean(),
   // ⚠️ 03b v1.0.13 §3.3 (STAB-6; 03a v1.2.10 To 03b #9): the line's EngineLine.load_id (a stored load's members carry it
   // before the fire; null off a batch station), so the KDS keys Next rows per round. Additive.
@@ -136,6 +136,9 @@ export const LineDetailSchema = z.object({
   part_of: Id.nullable().optional(),
   // ⚠️ 03b v1.0.16 §3.10 D7 (run 3 R3-M-1): "Moved from <old point>" on a line a Pass archive moved; additive, optional
   moved_from: z.string().optional(),
+  // ⚠️ 03b v1.0.23 KQ1-4 (D1-9): "Weigh first" until weighed; KQ1-3 (D1-3): fired by the bill's Paid. Additive, optional
+  weight_pending: z.boolean().optional(),
+  paid: z.boolean().optional(),
 });
 
 // 03b §6.16: details for the line ids a commit gained, per station socket set / per point (Pass) socket set.
@@ -212,7 +215,7 @@ export const KdsStationBody = z.object({
       stage: z.enum(['added', 'cooking', 'done', 'served', 'removed', 'voided', 'returned']),
       fired_at: z.number().int().nullable(),
       started_at: z.number().int().nullable(),
-      mark: z.enum(['expedite', 'boost', 'pulled', 'return', 'moved']).nullable(),
+      mark: z.enum(['expedite', 'boost', 'pulled', 'return', 'moved', 'paid']).nullable(), // ⚠️ 03a v1.2.16 EQ1-3: 'paid'
       // ⚠️ Changed by v1.0.5 (owner 2026-11-12, B2-3): from the engine line (03a v1.2.2); the KDS shows "tap Done" (§3.3).
       done_undone: z.boolean(),
       // ⚠️ 03b v1.0.13 §3.3 (STAB-6, STAB-7): the stationView line's load_id and priority; additive, absent = null

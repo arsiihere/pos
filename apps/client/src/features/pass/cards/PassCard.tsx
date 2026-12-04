@@ -189,6 +189,8 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
           <span className="pc__t">
             {next && <b className="pc__next">{t('pass.pack_next')}</b>}
             {!next && r.state === 'sent' && readyBy !== null && <b className="pc__next pc__next--wait">{t('pass.waiting_counter')}</b>}
+            {/* ⚠️ 03b v1.0.23 KQ1-3 (D1-3): a round the guest already paid for shows PAID */}
+            {order.lines.some((l) => l.paid === true) && <b className="pc__next pc__paid">{t('pass.paid')}</b>}
             <span className="pc__ms">
               {readyBy !== null && (
                 <span className="pc__m" {...(readyPlanned ? { 'data-planned': '' } : {})}>
@@ -251,7 +253,7 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
             ),
             ...g.rows.map((r) => {
               const round = r.line.load_id == null ? undefined : rounds?.get(r.line.load_id);
-              return <LineRow key={r.line.order_item_id} line={r.line} actions={lineActions?.(r.line, r.parts)} {...(round === undefined ? {} : { round })} />;
+              return <LineRow key={r.line.order_item_id} line={r.line} actions={lineActions?.(r.line, r.parts)} {...(round === undefined ? {} : { round })} {...(r.of === undefined ? {} : { of: r.of })} />;
             }),
           ];
         })}

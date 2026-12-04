@@ -10,6 +10,7 @@ import { unsentApplies } from '../billing/unsent.js';
 import { rawDbOf, readOnlyDb } from './read-only-tx.js';
 import { slipReaders } from './slip-readers.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { tableLabel } from '../kds/details.js';
 import type { Writer } from './writer.js';
 import type { WarnLog } from './reducer.js';
 
@@ -173,7 +174,7 @@ type Skip = { kind: string; table_key?: string; station_id?: string; order_item_
 // the pass. A group mixing types uses its oldest order's rule (its order_type, never a prefix of table_key).
 interface SlipSeats {
   holders: ReadonlyMap<string, string>;
-  tables: ReadonlyMap<string, { primary_table_id: string }>;
+  tables: ReadonlyMap<string, { primary_table_id: string; table_ids?: readonly string[] }>;
   /** ⚠️ 03a v1.2.13 R-2a: a closed seating's own primary table, for the orders `tables` missed */
   placed: ReadonlyMap<string, string>;
 }
@@ -205,6 +206,20 @@ function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, inDire
   const holder = order.order_type === 'dine_in' ? seats.holders.get(oldest) : undefined;
   if (holder !== undefined && inDirectory(holder)) return holder;
   return order.placed_by ?? null;
+}
+
+// ⚠️ 03a v1.2.16 EQ1-2 (D1-11): `values.table_label` — dine-in: the current tables' labels, primary first ("T7 + T1",
+// 02a currentTableOf as read for the slip), else the table code as "T8"; takeaway / parking: the token / car. Memory.
+function slipLabelOf(state: EngineState, seats: SlipSeats, oldest: string, idents: ReadonlyMap<string, string>): string | null {
+  if (state.orders[oldest]?.order_type !== 'dine_in') return idents.get(oldest) ?? null;
+  const names = new Map((branchConfig()?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+  const current = seats.tables.get(oldest);
+  if (current?.table_ids !== undefined && current.table_ids.length > 0) {
+    const ids = [current.primary_table_id, ...current.table_ids.filter((t) => t !== current.primary_table_id)];
+    return ids.map((t) => tableLabel(names.get(t) ?? t)).join(' + ');
+  }
+  const code = tableCodeOf(state, seats, oldest, idents);
+  return code === null ? null : tableLabel(code);
 }
 
 // R-2: display.table_code = the config `name` of the oldest order's primary table (0 statements: the in-memory branch
@@ -300,11 +315,13 @@ export const firesAlertsTick: TickDef = {
         skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'details_invalid' });
         continue;
       }
+      // ⚠️ 03a v1.2.16 EQ1-2 (D1-11): the table's label in the values (the same reads, 0 extra statements)
+      const label = slipLabelOf(state, seats, slip.order_ids[0] as string, idents);
       inputs.push({
         kind: slipKind.kind,
         subject: { stream_type: 'order', stream_id: slip.order_ids[0] as string }, // §3.8: the oldest order of the group
         target: { kind: 'person', staff_id: receiver },
-        values,
+        values: label === null ? values : { ...values, table_label: label },
         display: { kind_label_key: slipKind.labels.lock, table_code: tableCodeOf(state, seats, slip.order_ids[0] as string, idents) },
         details,
         dedupe_key: `slip:${slip.table_key}`,

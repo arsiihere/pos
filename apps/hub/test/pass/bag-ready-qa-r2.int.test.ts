@@ -118,7 +118,7 @@ async function tickAt(t: number): Promise<void> {
 }
 
 describe('[03b v1.0.20 QA-R2] pickup alerts: whole bag, one alert, counter and managers only', () => {
-  it('#133 (BUG-4): Ready of the done line while another cooks → no counter alert, and the point Ready reaches nobody, also at 2× (no escalation)', async () => {
+  it('#133 (BUG-4; KQ1-2): Ready of the done line while another waits → no counter alert, and the point Ready reaches nobody, also at 2× (no escalation)', async () => {
     const { p1 } = await start();
     const k = device('Kiosk K', 'cashier_kiosk', TAKEAWAY);
     const m = device('Kiosk M', 'cashier_kiosk', TAKEAWAY);
@@ -128,7 +128,7 @@ describe('[03b v1.0.20 QA-R2] pickup alerts: whole bag, one alert, counter and m
     const phoneWs = await socket(phone, signIn('S_MGR', phone).token);
     const order_id = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', lines: [{ order_item_id: 'A1', item_id: FX.naan }, { order_item_id: 'A2', item_id: FX.naan }] }).order_id;
     cook(order_id, ['A1']);
-    cook(order_id, ['A2'], { done: false });
+    // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): A2 waits unfired (a cooking A2 refuses the Ready)
     const r = await send(p1, 'MarkReadyToServe', { order_id, point_id: 'P1', order_item_ids: ['A1'] });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(counterAlerts(order_id)).toEqual([]);

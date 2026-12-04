@@ -169,6 +169,11 @@ describe('[02a §9] table codes', () => {
     }
   });
 
+  it('[02a v1.1.13 §9] dine-in QA1: TABLE_HAS_UNSERVED and TABLE_NOT_YOURS are 409', () => {
+    expect(ErrorCatalogue.TABLE_HAS_UNSERVED.status).toBe(409);
+    expect(ErrorCatalogue.TABLE_NOT_YOURS.status).toBe(409);
+  });
+
   it('[02a §9] TABLE_NOT_FOUND, TABLE_ALREADY_LOCKED, TABLE_LOCK_NOT_HELD unchanged', () => {
     expect(statusOf('TABLE_NOT_FOUND')).toBe(404);
     expect(statusOf('TABLE_ALREADY_LOCKED')).toBe(409);
