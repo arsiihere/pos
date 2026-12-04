@@ -147,7 +147,11 @@ function dropText(a: Labelled, level: 'card' | 'lock'): string | null {
   // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the approver sees the bag number ("Bag B-12")
   // ⚠️ 05 v1.0.57 P10 (R6-13): the drawer as it is NOW (requests-to-answer `money.drawer_minor`), else as when asked
   // ⚠️ 05 v1.0.59 QA7-11 / QA7-5: "Cash to safe · Sana · Rs 20,000 · Drawer has Rs X" — who asked, and the drawer's expected cash now
-  const line = fillLine(t('alert.petty_cash.drop_card'), { name: c.requester_name ?? null, amount: rs(d.amount), expected: rs(a.money?.drawer_minor ?? d.expected_minor) });
+  const drawer = a.money?.drawer_minor ?? d.expected_minor;
+  const base = fillLine(t('alert.petty_cash.drop_card'), { name: c.requester_name ?? null, amount: rs(d.amount), expected: rs(drawer) });
+  // ⚠️ 05 v1.0.62 QA9-14 (R9-14): more than the drawer holds — the approver reads it BEFORE the PIN (the hub refuses it
+  // at the approval; R7-5: never refused at the ask, no oracle for the cashier)
+  const line = d.amount !== undefined && drawer !== undefined && d.amount > drawer ? `${base} · ${t('alert.petty_cash.drop_over')}` : base;
   return d.identifier !== undefined && d.identifier !== null && d.identifier !== '' ? `${line} · ${fill(t('alert.petty_cash.drop_bag'), { bag: d.identifier })}` : line;
 }
 

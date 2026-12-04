@@ -388,7 +388,8 @@ export function ShiftClose(p: ShiftCloseProps) {
                 </div>
               </div>
               <div className="dk-fld">
-                <label>{dt('common.note')}</label>
+                {/* ⚠️ 05 v1.0.62 QA9-13 (R9-13): after "Don't know" the note is required — and says so (reasonReady) */}
+                <label data-diff-note-label>{diffReason === 'unknown' ? t('billing.shift.note_required') : dt('common.note')}</label>
                 <div className="dk-in">
                   <input className="dk-u3-note" dir="auto" maxLength={200} value={diffNote} onChange={(e) => setDiffNote(e.currentTarget.value)} />
                 </div>

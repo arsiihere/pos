@@ -2243,7 +2243,7 @@ export function DeskScreen(p: DeskScreenProps) {
           <Rail
             rows={rows}
             search={searchShown}
-            mode={railMode === 'loading' ? 'normal' : railMode}
+            mode={railMode}
             rush={rush}
             now={now}
             asOf={asOf}

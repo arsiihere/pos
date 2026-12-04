@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { DeskScreen } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
+import { groupRows, toPayCount } from './model';
 import { paidParts, PayDone, PaySettled, receiptStateOf, receiptText } from './PayCol';
 
 // ⚠️ 05 v1.0.62 (QA9, docs/reviews/05-desk-qa9.md): the desk's QA9 rules that live in one helper each.
@@ -84,5 +85,54 @@ describe('[05 v1.0.62 QA9-11 (R9-11)] Start day reads the bill list again — ne
     mm.render(view(true));
     await flush(8);
     expect(document.body.textContent).not.toContain('Bills didn’t load');
+  });
+});
+
+describe('[05 v1.0.62 QA9-15 (R9-15)] before the first read the rail says "Loading…" — never "No bills to pay · Rs 0"', () => {
+  let mm: Mounted | null = null;
+  afterEach(() => {
+    mm?.unmount();
+    mm = null;
+  });
+  it('the open-bills read still on its way → Loading…; back → the rows', async () => {
+    const NOW = Date.UTC(2026, 10, 28, 9, 4);
+    const data = createFixtureDesk({ scenario: 'normal', now: NOW });
+    const real = data.openBills.bind(data);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    data.openBills = async () => {
+      await gate;
+      return real();
+    };
+    mm = mount();
+    mm.render(<DeskScreen data={data} online dayOpen now={() => NOW} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" />);
+    await flush(8);
+    expect(document.querySelector('[data-rail-loading]')?.textContent).toBe('Loading…');
+    expect(document.body.textContent).not.toContain('No bills to pay');
+    release();
+    await flush(8);
+    expect(document.querySelector('[data-rail-loading]')).toBeNull();
+  });
+});
+
+describe('[05 v1.0.62 QA9-15 (R9-15); 02b SH-1] the rail\'s To pay chip and the Cash desk badge are one count (toPayCount)', () => {
+  let mm: Mounted | null = null;
+  afterEach(() => {
+    mm?.unmount();
+    mm = null;
+  });
+  it('a bill waiting for a manager counts on the chip as on the badge (Waiting to pay + Waiting for a manager)', async () => {
+    const NOW = Date.UTC(2026, 10, 28, 9, 4);
+    const data = createFixtureDesk({ scenario: 'normal', now: NOW });
+    const r = await data.openBills();
+    if (!r.ok) throw new Error('fixture');
+    const g = groupRows(r.data.bills);
+    expect(g.manager.length, 'the fixture has a bill waiting for a manager').toBeGreaterThan(0);
+    mm = mount();
+    mm.render(<DeskScreen data={data} online dayOpen now={() => NOW} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" />);
+    await flush(8);
+    const chip = document.querySelector('.dk-seg button .tk-chip')!.textContent;
+    expect(chip).toBe(String(toPayCount(g)));
+    expect(toPayCount(g)).toBe(g.asked.length + g.manager.length);
   });
 });

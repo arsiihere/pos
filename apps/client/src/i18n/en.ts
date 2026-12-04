@@ -1700,7 +1700,7 @@ export const en = {
   'alerts.amount': 'Rs {amount}',
   // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, lane D1): the discount request card
   'alert.details.discount_of_total': 'Rs {amount} off Rs {total} ({percent}%)',
-  'alert.details.discount_of_subtotal': 'Rs {amount} off Rs {total} ({percent}% of the subtotal)', // ⚠️ 05 v1.0.61 QA8-24
+  'alert.details.discount_of_subtotal': 'Rs {amount} off · bill Rs {total} · {percent}% of the subtotal', // ⚠️ 05 v1.0.62 QA9-12 (R9-12): the total is the bill's, never named as the base (was "off Rs {total} (…% of the subtotal)")
   // ⚠️ 05 v1.0.41 DB-6 (lane D1): SetServiceCharge on a bill that is not dine-in
   'errors.VALIDATION_FAILED.not_dine_in': 'Service charge is only for dine-in bills.',
   'alerts.minutes_late': '≈ {n} min late', // 03a §3.8 slip_warning card, AD-37 (3): minutes against the engine target
@@ -4030,6 +4030,7 @@ export const en = {
   'billing.shift.skip_what': 'The shift closes with no count and no cash difference. It shows as skipped on the day report. Only people allowed to skip see this.',
   'billing.shift.skip_back': 'Back to the count',
   'billing.shift.note_ph': 'Note (optional)',
+  'billing.shift.note_required': 'Note (required)', // ⚠️ 05 v1.0.62 QA9-13 (R9-13): after "Don't know"
   'billing.shift.skipped': 'Shift closed without a count',
   'billing.shift.expected': 'Expected',
   'billing.shift.counted_k': 'Counted',
@@ -4168,6 +4169,9 @@ export const en = {
   'billing.report.skipped': 'Skipped',
   'billing.report.skipped_count': 'skipped the count',
   'billing.report.shift_open': 'starting cash {float} · open',
+  // ⚠️ 05 v1.0.62 QA9-20 (R9-20): a shift's times on the day report
+  'billing.report.shift_times': '{from} – {to}',
+  'billing.report.shift_now': 'now',
   'billing.report.shift_counted': 'expected {expected} · counted {counted} · {variance}',
   'billing.report.signoff_pending': 'Pending sign-off',
   'billing.report.signoff_approved': 'Approved',
@@ -4941,6 +4945,7 @@ export const en = {
   'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {name} · {amount} · Drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"; ⚠️ 05 v1.0.59 QA7-11: who asked, the drawer now
+  'alert.petty_cash.drop_over': 'More than the drawer holds — it will be refused', // ⚠️ 05 v1.0.62 QA9-14 (R9-14)
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
   'billing.desk.method_code': '{method} · code {code}', // ⚠️ 05 v1.0.52 QA4-6 (R4-6): "Card · HBL · code QA1234"
   'billing.desk.pick_card': 'Pick the card’s bank first', // ⚠️ 05 v1.0.52 QA4-14 (R4-14)
