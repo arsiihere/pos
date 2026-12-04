@@ -318,6 +318,15 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(today.ok && today.data.fiscal).toEqual(fiscal);
   });
 
+  it('[05 v1.0.62 QA9-20 (R9-20)] Today so far: each shift with its times from the X (two shifts of one person apart)', async () => {
+    const shifts = [
+      { staff_id: 'S-ALI', float_minor: 0, expected_minor: 1, counted_minor: 1, variance_minor: 0, skipped: false, signoff_state: null, opened_at: 1_000, closed_at: 2_000 },
+      { staff_id: 'S-ALI', float_minor: 0, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null, opened_at: 3_000, closed_at: null },
+    ];
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ shifts }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.shifts.map((s) => [s.opened_at, s.closed_at, s.open])).toEqual([[1_000, 2_000, false], [3_000, null, true]]);
+  });
+
   it('an X without the DB-4 block: the count from to-verify (unverified)', async () => {
     const { t, page } = transport(reads({ '/queries/x-report': X(), '/queries/to-verify': { data: { payments: [VER, { ...VER, payment_id: 'P-2', amount_minor: 400 }] }, next_cursor: null } }));
     const r = await liveManager({ transport: t, modes }).dayCheck();

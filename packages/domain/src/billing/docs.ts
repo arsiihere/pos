@@ -72,6 +72,12 @@ function clockText(at: number, utc_offset_ms: number): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+/** ⚠️ 05 v1.0.62 QA9-20 (R9-20): " 9:00 AM-1:30 PM" / " 2:05 PM-open"; nothing on a report without times (R29) */
+function shiftTimes(sh: { opened_at?: number; closed_at?: number | null }, utc_offset_ms: number): string {
+  if (sh.opened_at === undefined) return '';
+  return ` ${clockText(sh.opened_at, utc_offset_ms)}-${sh.closed_at == null ? 'open' : clockText(sh.closed_at, utc_offset_ms)}`;
+}
+
 /** "19 Nov 2026", branch-local. */
 function dayText(at: number, utc_offset_ms: number): string {
   const d = new Date(at + utc_offset_ms);
@@ -837,6 +843,9 @@ export interface ReportDocInput {
     /** ⚠️ 05 v1.0.57 P8 (R6-10): Not received after the shift closed (absent = none) */
     /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): + `by_staff_id`, the manager who marked it (absent on a Z issued before v1.0.59) */
     after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; signoff_state: string | null; by_staff_id?: string }>;
+    /** ⚠️ 05 v1.0.62 QA9-20 (R9-20): the shift's open / close times (null = open); absent on a Z issued before v1.0.62 */
+    opened_at?: number;
+    closed_at?: number | null;
   }>;
   variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; outcome: string; approver_staff_id: string | null; at: number }>;
   pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number }>;
@@ -995,7 +1004,8 @@ export function buildReportDoc(
       // ⚠️ 05 v1.0.54 R5-49: the spec's words (Opening cash, Expected cash, Difference); R5-39: the wallet not
       // received is its own line, never in the expected cash or the difference
       return [
-        { text: `${name(sh.staff_id)}${sh.skipped ? ' - count skipped' : ''}`, bold: true },
+        // ⚠️ 05 v1.0.62 QA9-20 (R9-20): the name and the shift's times ("Ali 9:00 AM-1:30 PM") — two shifts of one person
+        { text: `${name(sh.staff_id)}${shiftTimes(sh, ctx.utc_offset_ms)}${sh.skipped ? ' - count skipped' : ''}`, bold: true },
         ...row('  Opening cash', m(sh.float_minor)),
         ...row('  Expected cash', hide ? 'hidden' : sh.expected_minor === null ? '-' : m(sh.expected_minor)),
         ...row('  Counted', sh.counted_minor === null ? '-' : m(sh.counted_minor)),

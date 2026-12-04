@@ -90,6 +90,7 @@ interface InvoiceRow {
 // 2. The day's shifts (shifts_day) with their takings rows.
 const SHIFTS = `
 SELECT s.shift_id, s.staff_id, s.float_minor, s.counted_minor, s.variance_minor, s.count_skipped,
+       s.opened_at, s.closed_at, -- ⚠️ 05 v1.0.62 QA9-20 (R9-20)
        -- ⚠️ 05 v1.0.54 R5-39: expected cash is CASH only; the shift's wallet money marked Not received is its own line
        s.expected_cash_minor, ${notReceivedOfShift('s.shift_id')} AS not_received_minor,
        ${afterCloseOfShift('s.shift_id')} AS after_close, -- ⚠️ 05 v1.0.57 P8 (R6-10)
@@ -113,6 +114,9 @@ interface ShiftRow {
   takings: string;
   /** ⚠️ 05 v1.0.57 P8 */
   after_close: string | null;
+  /** ⚠️ 05 v1.0.62 QA9-20 */
+  opened_at: number;
+  closed_at: number | null;
 }
 
 // 3. Petty cash on the day's shifts (petty_cash_shift) + every advance not settled (petty_cash_open).
@@ -464,6 +468,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       variance_minor: s.variance_minor,
       count_skipped: s.count_skipped === 1,
       variance_state: s.variance_state,
+      opened_at: s.opened_at, // ⚠️ 05 v1.0.62 QA9-20 (R9-20)
+      closed_at: s.closed_at,
       // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines (Not received after the shift closed), names from the settings;
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1): each with the manager who marked it (the sign-off; no request)
       after_close: (JSON.parse(s.after_close ?? '[]') as Array<{ mode_id: string; amount_minor: number; by_staff_id: string }>).map((a) => ({ mode_name: modeName.get(a.mode_id) ?? a.mode_id, amount_minor: a.amount_minor, by_staff_id: a.by_staff_id })),

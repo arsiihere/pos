@@ -560,6 +560,8 @@ test('[05 v1.0.59 golden day 4b · R7-10, R7-21, R7-18] the done screen\'s headl
     await expect.soft(page.locator('.dk-pay'), 'R7-10: the credit note line').toContainText(`Credit note`);
     await expect.soft(page.locator('.dk-pay'), 'R7-10: the credit note amount').toContainText(`−${rs(548 * RS)}`);
     await expect.soft(page.locator('.dk-bh'), 'R7-10: the header chip agrees (never "Paid · Rs 0")').toContainText(`Paid · ${rs(3_812 * RS)}`);
+    // ⚠️ 05 v1.0.62 QA9-16 (R9-16): "Print again (DUPLICATE #n)" always carries its number
+    await expect.soft(page.getByRole('button', { name: /Print again/ }).first(), 'R9-16: the DUPLICATE number').toHaveText(/DUPLICATE #\d+\)/);
   } finally {
     await c1.context.close();
   }
@@ -1578,6 +1580,9 @@ test('[05 v1.0.62 golden day 18 · QA9 PRINTERS DOWN · R9-17 BLOCKER, R9-1] the
   await expect.poll(() => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs WHERE order_id = ? AND acked_at IS NULL AND cancelled_at IS NULL`).pluck().get(order_id) as number, { timeout: 40_000, message: 'every job of the token printed' }).toBe(0);
 });
 
+// ⚠️ 05 v1.0.62 QA9-20 (R9-20): a shift on the day report is its name and its times — "Ali 9:00 AM-1:30 PM"
+const shiftWho = (name: string): string => `${name} \\d{1,2}:\\d{2} [AP]M-\\d{1,2}:\\d{2} [AP]M`;
+
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close on Imran\'s phone: EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   await imran.signIn(request);
   for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash') await approve(request, imran, r.alert_id);
@@ -1665,8 +1670,9 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
   expect.soft(sec('PETTY'), 'petty cash in').toMatch(/in\s+1,500/i);
   // the drawers: the ledger to the rupee (expected = what the ledger handed over, cash only)
   const shifts = sec('SHIFTS');
-  expect.soft(shifts, 'Sana: expected and counted as the ledger').toMatch(new RegExp(`Sana\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${(sanaExpected / RS).toLocaleString('en-PK')}\\s+Counted\\s+${((sanaExpected + 62 * RS) / RS).toLocaleString('en-PK')}\\s+Difference\\s+\\+62`));
-  expect.soft(shifts, 'Ali: expected = counted = the ledger').toMatch(new RegExp(`Ali\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${(ledger.drawer.ali / RS).toLocaleString('en-PK')}\\s+Counted\\s+${(ledger.drawer.ali / RS).toLocaleString('en-PK')}\\s+Difference\\s+0`));
+  // ⚠️ 05 v1.0.62 QA9-20 (R9-20): each shift's name with its times ("Sana 9:00 AM-6:15 PM")
+  expect.soft(shifts, 'Sana: expected and counted as the ledger').toMatch(new RegExp(`${shiftWho('Sana')}\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${(sanaExpected / RS).toLocaleString('en-PK')}\\s+Counted\\s+${((sanaExpected + 62 * RS) / RS).toLocaleString('en-PK')}\\s+Difference\\s+\\+62`));
+  expect.soft(shifts, 'Ali: expected = counted = the ledger').toMatch(new RegExp(`${shiftWho('Ali')}\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${(ledger.drawer.ali / RS).toLocaleString('en-PK')}\\s+Counted\\s+${(ledger.drawer.ali / RS).toLocaleString('en-PK')}\\s+Difference\\s+0`));
 });
 
 // ------------------------------------------------------------------------------------------------ day 2
@@ -1810,7 +1816,7 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9] the next day, all 
   const n = (m: number) => (m / RS).toLocaleString('en-PK');
   expect.soft(report, `DR-0002 sales = Rs ${n(day2.cash)} cash + Rs ${n(day2.card)} card`).toMatch(new RegExp(`SALES[\\s\\S]*?\\nTotal\\s+${n(day2.cash + day2.card)}\\b`));
   const shifts = report.slice(report.indexOf('SHIFTS'));
-  expect.soft(shifts, 'Sana: Rs 10 short against the ledger').toMatch(new RegExp(`Sana\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${n(ledger.drawer.sana)}\\s+Counted\\s+${n(ledger.drawer.sana - 10 * RS)}\\s+Difference\\s+-10`));
-  expect.soft(shifts, 'Day 2 lists Sana only (no Day-1 shift)').not.toMatch(/Ali\s+Opening cash/);
+  expect.soft(shifts, 'Sana: Rs 10 short against the ledger').toMatch(new RegExp(`${shiftWho('Sana')}\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${n(ledger.drawer.sana)}\\s+Counted\\s+${n(ledger.drawer.sana - 10 * RS)}\\s+Difference\\s+-10`));
+  expect.soft(shifts, 'Day 2 lists Sana only (no Day-1 shift)').not.toMatch(/^Ali\b/m);
   for (const tok of day1Tokens) expect.soft(report, `no Day-1 token ${tok} in DR-0002`).not.toMatch(new RegExp(`#${tok}\\b`));
 });

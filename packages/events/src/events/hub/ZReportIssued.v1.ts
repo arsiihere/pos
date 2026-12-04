@@ -71,6 +71,9 @@ export const ZReportSchema = obj({
       // ⚠️ 05 v1.0.57 P8 (R6-10, R29 additive): Not received marked after the shift closed — its own lines, its own sign-off
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1, R29 additive): + the manager who marked it (the sign-off); `signoff_state` null from v1.0.59
       after_close: z.array(obj({ mode_name: z.string(), amount_minor: NonNegativeMinor, signoff_state: z.string().nullable(), by_staff_id: z.string().optional() })).optional(),
+      // ⚠️ 05 v1.0.62 QA9-20 (R9-20, R29 additive): the shift's open / close times (null = open)
+      opened_at: z.number().int().optional(),
+      closed_at: z.number().int().nullable().optional(),
     }),
   ),
   variance_signoffs: z.array(
