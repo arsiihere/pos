@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { deviceFor, dialog, LANGS, menuTile, myTables, openOrder, sendCart, sheet, signInOn, signOut, tr } from './02b-support';
+import { deviceFor, dialog, LANGS, menuTile, myTables, openOrder, sendCart, sheet, signInOn, signOut, tapTile, tr } from './02b-support';
 
 // 02b §8 Zone stock (02b-S12) and the zone undo (02b-C04, §8 Table view): each floor's zone keeps Cola on its counter.
 // 1. Ali sends Cola at a zone table: it is served from the zone; in the table view the line offers "Undo · m:ss"
@@ -15,6 +15,9 @@ for (const lang of LANGS) {
       await menuTile(page, 'Cola').click();
       await sendCart(page, lang);
       await dialog(page).getByRole('button', { name: tr(lang, 'send.done') }).click();
+      // ⚠️ 02a v1.1.14 §8 (DN-7): Done goes back to the floor; the table's sheet is one tap away
+      await expect(page).toHaveURL(/#\/tables(\?|$)/);
+      await tapTile(page, table);
       await expect(sheet(page)).toBeVisible();
       // the round is served (from the zone) and folds once the view's read says so: open it, select the line, until its
       // Undo shows (the open may come before the fold)

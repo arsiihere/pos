@@ -405,8 +405,8 @@ test('[golden service 6 · D1-41, D1-11] T9 (Owais\'s): Call waiter from Bilal\'
 test('[golden service 7 · D1-8] T3 (Bilal\'s, seated, locked): Owais cannot clean it; a manager with force-release-table-lock can', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
   await ui.openTable(t1, 'T3', floorOf('T3'));
-  await ui.startRound(t1);
-  await ui.dismiss(t1);
+  // ⚠️ 02a v1.1.14 DN-6: Take order books nothing until the first Send; Seat now seats T3 with no order
+  await ui.seatOnly(t1);
   const tile = await tileOf(request, owais, 'T3');
   expect(tile.seating_id, 'T3 is seated').not.toBeNull();
   const r = await owais.command(request, 'CleanTable', { table_id: tile.table_id, seating_id: tile.seating_id });

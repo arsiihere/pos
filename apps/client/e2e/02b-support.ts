@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
-import { dialog, hub, isPhone, landing, pairAs, sheet, tapTile, tr, type Lang } from './02a-support';
+import { dialog, hub, isPhone, landing, pairAs, seatAndTakeOrder, tr, type Lang } from './02a-support';
 import { E2E_STATION, KHEER, type E2eDevice } from './global-setup';
 import { t1Hub } from './hub-driver';
 import { clearStation } from './ipc';
@@ -44,9 +44,8 @@ export const menuTile = (page: Page, name: string) => page.locator(`.mi[aria-lab
 export async function openOrder(page: Page, lang: Lang, table: string): Promise<void> {
   // the kiosk lands on its home (#/): the map first
   if (!/#\/tables/.test(page.url())) await page.evaluate(() => (window.location.hash = '#/tables'));
-  await tapTile(page, table);
-  await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
-  await expect(page).toHaveURL(/#\/order\/dine_in\//);
+  // ⚠️ 02a v1.1.14 DN-6: a free table is seated first (Seat now), so the screen holds the lock as before
+  await seatAndTakeOrder(page, lang, table);
 }
 
 /**
@@ -73,7 +72,9 @@ export async function newOrder(page: Page, lang: Lang, info: TestInfo, type: 'ta
 
 /** Send the cart (on a phone the cart is its own tab). */
 export async function sendCart(page: Page, lang: Lang): Promise<void> {
-  const send = page.getByRole('button', { name: new RegExp(`^(${tr(lang, 'cart.send')}|${tr(lang, 'cart.send_short')})`) }).first();
+  // ⚠️ 02a v1.1.14 §8 (DN-7): a dine-in Send names the table ("Send to G5", Urdu "G5 کو بھیجیں")
+  const sendTo = escapeRe(tr(lang, 'dn.c.send_to', { c: 'TABLEX' })).replace('TABLEX', '.+');
+  const send = page.getByRole('button', { name: new RegExp(`^(${tr(lang, 'cart.send')}|${tr(lang, 'cart.send_short')}|${sendTo}$)`) }).first();
   if (!(await send.isVisible())) await page.getByRole('button', { name: new RegExp(`^${tr(lang, 'order.tab.cart')}`) }).click();
   await send.click();
 }

@@ -22,7 +22,10 @@ for (const lang of LANGS) {
       await expect(sent).toContainText(tr(lang, 'send.food_together_at'));
       await sent.getByRole('button', { name: tr(lang, 'send.done') }).click();
 
-      // Done goes back to the table's sheet: round 2 on the same table, then the manager releases Ali's lock
+      // ⚠️ 02a v1.1.14 §8 (DN-7): Done goes back to the floor; round 2 from the table's sheet, then the manager
+      // releases Ali's lock
+      await expect(page).toHaveURL(/#\/tables(\?|$)/);
+      await tapTile(page, table);
       await sheet(page).getByRole('button', { name: tr(lang, 'sheet.add_items_round', { n: '2' }) }).click();
       await expect(page).toHaveURL(/#\/order\/dine_in\//);
       await menuTile(page, 'Naan').click();

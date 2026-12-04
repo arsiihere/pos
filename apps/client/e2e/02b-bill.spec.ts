@@ -14,6 +14,9 @@ for (const lang of LANGS) {
       await menuTile(page, 'Naan').click();
       await sendCart(page, lang);
       await dialog(page).getByRole('button', { name: tr(lang, 'send.done') }).click();
+      // ⚠️ 02a v1.1.14 §8 (DN-7): Done goes back to the floor; the table's sheet is one tap away
+      await expect(page).toHaveURL(/#\/tables(\?|$)/);
+      await tapTile(page, table);
       await expect(sheet(page)).toBeVisible();
       await sheetAct(page, lang, 'sheet.act.bill');
       await sheet(page).getByRole('button', { name: tr(lang, 'bill.ask') }).click();
