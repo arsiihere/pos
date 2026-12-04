@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { Staff, type HubCtx } from './api';
+import { cookOrders, Staff, type HubCtx } from './api';
 import { PORTS, SCENARIO_FILE, pinOf, setupState, wallNow, writeJson } from './env';
 
 // QA-only scenarios, seeded ONLY through the hub's real commands over HTTP (00 §6.3 envelope), each by the person who
@@ -99,12 +99,21 @@ async function main(): Promise<void> {
     bills.push(b);
     return b;
   }
-  /** the kitchen made every line (the Pass's Ready, by the Owner): a key is then asked (DB-13); a void needs a made line */
+  /**
+   * the kitchen made every line, then the Pass's Ready (the Owner): a key is then asked (DB-13); a void needs a made
+   * line. ⚠️ 03b v1.0.23 KQ1-2: Ready no longer forces a Done, so the lines are cooked first (Start / Done as each one
+   * fires, cookOrders); only the order's sent (not held) item lines are readied.
+   */
   async function ready(b: Bill) {
+    await cookOrders(owner, b.order_ids, Object.values(st.stations));
     for (const order_id of b.order_ids) {
-      const view = await owner.query<{ lines: Array<{ order_item_id: string; line_kind: string }> }>(`order-view?order_id=${encodeURIComponent(order_id)}`);
-      const ids = view.lines.filter((l) => l.line_kind !== 'deal').map((l) => l.order_item_id);
-      if (ids.length > 0) await owner.ok('MarkReadyToServe', { order_id, point_id: st.point_id, order_item_ids: ids });
+      const view = await owner.query<{ held?: boolean; lines: Array<{ order_item_id: string; line_kind: string; stage: string | null }> }>(`order-view?order_id=${encodeURIComponent(order_id)}`);
+      if (view.held === true) continue;
+      const ids = view.lines.filter((l) => l.line_kind !== 'deal' && l.line_kind !== 'option_child' && l.stage === 'done').map((l) => l.order_item_id);
+      if (ids.length === 0) continue;
+      await owner.ok('MarkReadyToServe', { order_id, point_id: st.point_id, order_item_ids: ids });
+      // QA2 R2-24: a dine-in table that is eating has its food served (every unit: 02b part_of groups, D1-1)
+      if (b.kind === 'dine-in') await owner.ok('MarkServed', { lines: [{ order_id, order_item_ids: ids }] });
     }
     if (b.kind !== 'dine-in') b.state = 'ready, at counter';
   }
@@ -169,7 +178,7 @@ async function main(): Promise<void> {
     const lines = lines0.filter(([, q]) => q > 0);
     const b = tables !== null ? await dineIn(label, tables, lines, bilal) : label.startsWith('L') ? await key(label, lines, { plate: label }, sana) : await key(label, lines, { name: walkIn.shift() ?? 'Faisal' }, sana);
     // 05-desk QA1 F24: a paid-today bill's food was made (its slips done), so 03a never sends "running late" for it
-    await ready(b).catch(() => undefined);
+    await ready(b);
     await payAll(b, mode, { reference: mode.startsWith('card') ? `C${String(paidToday.length).padStart(5, '0')}` : `W${paidToday.length}00001` });
     b.state = `paid today (${mode})`;
     paidToday.push(b);
@@ -202,7 +211,7 @@ async function main(): Promise<void> {
   const walletNames = ['Sadia', 'Naveed', 'Rabia']; // real-looking first names, no placeholders
   for (const [label, lines, mode] of verify) {
     const b = await key(label, lines, { name: walletNames[toVerify.length]! }, sana);
-    await ready(b).catch(() => undefined); // F24: made before paid
+    await ready(b); // F24: made before paid
     await payAll(b, mode, { reference: `TX${toVerify.length + 1}000${toVerify.length + 7}` });
     b.state = `paid by ${mode} — To verify`;
     toVerify.push(b);
@@ -214,7 +223,7 @@ async function main(): Promise<void> {
     const b = await dineIn(label, tables, lines, who, party);
     // QA2 R2-24 / R2-34: a table that asked for its bill has eaten — its food was made (no late slips, no lines
     // still to be sent to the kitchen after it is paid)
-    await ready(b).catch(() => undefined);
+    await ready(b);
     await askBill(b, who, tables);
     open.push(b);
     return b;
@@ -248,7 +257,7 @@ async function main(): Promise<void> {
   fam2.state = 'bill asked — discount waiting for a manager';
   // more dine-in, bill not asked yet
   const seated = await dineIn('T14', ['T14'], [['Chicken Handi', 1], ['Mix Sabzi', 1], ['Garlic Naan', 4]], owais);
-  await ready(seated).catch(() => undefined); // QA2 R2-24: eating = served
+  await ready(seated); // QA2 R2-24: eating = served
   seated.state = 'eating (no bill asked)';
   // S6b (02b v1.0.38): Owais holds a second round (2 × Paye) on T14's open bill — on the bill as held lines, not sent
   // to the kitchen until Send to kitchen (desk / tablet) or Paid
@@ -261,7 +270,7 @@ async function main(): Promise<void> {
   }
   open.push(seated);
   const fam1 = await dineIn('Family 1', ['Family 1'], [['Chicken Karahi — Half', 2], ['Naan', 8], ['Salad', 2]], bilal, 8);
-  await ready(fam1).catch(() => undefined); // QA2 R2-24: eating = served
+  await ready(fam1); // QA2 R2-24: eating = served
   fam1.state = 'eating (no bill asked)';
   open.push(fam1);
   // takeaway, pay at counter (made ready → at the desk), one still cooking
@@ -307,7 +316,7 @@ async function main(): Promise<void> {
     // the open tickets are all made, then paid (cash / both card methods)
     let i = 0;
     for (const b of open) {
-      await ready(b).catch(() => undefined);
+      await ready(b).catch((e: unknown) => console.warn(`ready ${b.label}: ${(e as Error).message}`));
       const mode = i % 3 === 1 ? (i % 2 === 0 ? 'card' : 'card_meezan') : 'cash';
       await payAll(b, mode, { reference: `D${String(i).padStart(5, '0')}` });
       i += 1;

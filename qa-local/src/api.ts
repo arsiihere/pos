@@ -182,3 +182,43 @@ export class Staff {
     await post(`${this.ctx.base}/auth/logout`, this.headers(), {}).catch(() => undefined);
   }
 }
+
+/**
+ * The kitchen cooks the orders for real (03b v1.0.23 KQ1-2: the Pass's Ready no longer forces a Done, and an unfired
+ * line can't be made ready): every FIRED line still `added` is started, every `cooking` line is done (StartItem /
+ * DoneItem, the Pass's per-line Start / Done: `who` holds run-pass), until no line of these orders waits for the
+ * kitchen. A line the engine has timed for later (03a sync: the naan waits for the karahi's planned ready) is pulled
+ * the way a cook does it: the KDS's "Give me more" (GiveMeMore, n 10) on each station. A held order (not sent) is
+ * skipped. Throws when the kitchen hasn't finished within `timeoutMs`.
+ */
+export async function cookOrders(who: Staff, order_ids: readonly string[], station_ids: readonly string[], timeoutMs = 120_000): Promise<void> {
+  type View = { held?: boolean; lines: Array<{ order_item_id: string; line_kind: string; stage: string | null; fired: boolean }> };
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const waiting: string[] = [];
+    let unfired = false;
+    for (const order_id of order_ids) {
+      const v = await who.query<View>(`order-view?order_id=${encodeURIComponent(order_id)}`);
+      if (v.held === true) continue;
+      for (const l of v.lines) {
+        if (l.line_kind === 'deal' || l.line_kind === 'option_child') continue;
+        if (l.stage === 'added' && l.fired) {
+          const r = await who.command('StartItem', { order_item_id: l.order_item_id });
+          // single_tap: a fired line is already cooking (its Start is inferred) → Done below on the next read
+          if (r.status < 300 || r.body.error?.code === 'ITEM_WRONG_STAGE') await who.command('DoneItem', { order_item_id: l.order_item_id, confirm: true }); // done before its cook time: the KDS's confirm
+          waiting.push(l.order_item_id);
+        } else if (l.stage === 'cooking') {
+          await who.command('DoneItem', { order_item_id: l.order_item_id, confirm: true }); // done before its cook time: the KDS's confirm
+          waiting.push(l.order_item_id);
+        } else if (l.stage === 'added') {
+          waiting.push(l.order_item_id);
+          unfired = true;
+        }
+      }
+    }
+    if (waiting.length === 0) return;
+    if (unfired) for (const station_id of station_ids) await who.command('GiveMeMore', { station_id, n: 10 });
+    if (Date.now() > until) throw new Error(`the kitchen did not finish within ${timeoutMs / 1000} s: ${waiting.length} lines still waiting (${waiting.slice(0, 5).join(', ')}…)`);
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+}

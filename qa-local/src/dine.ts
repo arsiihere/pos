@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ApiError, Cloud, HubAdmin, Staff, type HubCtx } from './api';
+import { ApiError, Cloud, cookOrders, HubAdmin, Staff, type HubCtx } from './api';
 import { hubSqlite } from './hubdb';
 import {
   DESK_DEVICES,
@@ -327,8 +327,12 @@ async function seed(): Promise<void> {
     const v = await kashif.query<{ lines: Array<{ order_item_id: string; line_kind: string }> }>(`order-view?order_id=${encodeURIComponent(order_id)}`);
     return v.lines.filter((l) => l.line_kind === 'item').map((l) => l.order_item_id);
   }
-  /** Kashif's Ready at the Pass (03b §3.5: dine-in lines still at the station are made done) — all units */
+  /**
+   * the kitchen cooks the round (Start / Done as each line fires: cookOrders), then Kashif's Ready at the Pass — all
+   * units (⚠️ 03b v1.0.23 KQ1-2: Ready no longer forces a Done)
+   */
   async function ready(order_id: string, _ls: Line[]) {
+    await cookOrders(kashif, [order_id], Object.values(st.stations));
     await kashif.ok('MarkReadyToServe', { order_id, point_id: st.point_id, order_item_ids: await unitIds(order_id) });
   }
   async function served(who: Staff, order_id: string, _ls: Line[]) {

@@ -1,5 +1,5 @@
 ```
-DINE-IN QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: dinein, seeded 01:08:50
+DINE-IN QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: dinein, seeded 17:38:31
 Commands: qa-local/qa.sh dinein (RESET + re-seed)  ·  qa-local/qa.sh restart (hub stop + start, NO reset)  ·  qa-local/qa.sh stop
           qa-local/qa.sh prompt-dinein (this sheet, localhost URLs)  ·  qa-local/qa.sh sheet (this sheet, LAN URLs)  ·  qa-local/dump-slips.sh
 
@@ -35,27 +35,27 @@ PEOPLE (name — role — PIN — team / zones)
 FLOOR (as seeded; bill so far incl. 5% service charge and tax: cash 16% / card 5%)
   zones: Main = Main Hall T1–T7 · Upper = Upper Hall T8–T14 (+ T15 archived) · Family = Family Hall Family 1–2
   T1        Main     4 seats  eating — round 2 cooking   holder: Bilal   [cash Rs 4,263 / card Rs 3,859]
-              hub now: ORDERED, holder Bilal, locked by Bilal
+              hub now: ORDERED, holder Bilal, no lock
               round 1 (cooked, served): 1 × Chicken Karahi — Half (Hot), 4 × Naan (Add butter), 1 × Raita, 2 × Soft drink
               round 2 (cooking): 1 × Seekh Kabab ×6 (Extra chutney), 2 × Garlic Naan
               note: CALL WAITER (water) raised by Sana at the counter → Bilal; it closes by itself after 5 min
   T2        Main     4 seats  eating — HELD round not sent   holder: Bilal   [cash Rs 2,205 / card Rs 1,996]
-              hub now: ORDERED, holder Bilal, locked by Bilal
+              hub now: ORDERED, holder Bilal, no lock
               round 1 (cooked, served): 1 × Daal Mash, 2 × Roghni Naan, 2 × Lassi — Sweet
               round 2 HELD (on the bill, not sent to the kitchen): 2 × Kheer, 1 × Gulab Jamun ×2
   T3        Main     4 seats  seated, LOCKED by Bilal on Tablet 1   holder: Bilal
-              hub now: SEATED, holder Bilal, locked by Bilal
+              hub now: SEATED, holder Bilal, no lock
               nothing ordered yet
               note: test it FIRST from Tablet 2 (Owais) or Counter 1: ANY sign-in on Tablet 1 ends Bilal's seeded session and releases ALL his locks (T1, T2, T3, T4, T5, Family 1). Re-make: Bilal on Tablet 1 opens T3. Lock timeout 30 min; idle sign-out 15 min
   T4        Main     4 seats  ordered — cooking   holder: Bilal → Owais (handover PENDING: Owais accepts / declines)   [cash Rs 6,845 / card Rs 6,196]
-              hub now: ORDERED, holder Bilal, locked by Bilal
+              hub now: ORDERED, holder Bilal, no lock
               round 1 (cooking): 1 × Mutton Karahi — Full (Medium), 4 × Roghni Naan, 2 × Mint Margarita
   T5 + T6   Main    10 seats  MERGED — food READY at the Pass, not served   holder: Bilal   [cash Rs 4,860 / card Rs 4,399]
-              hub now: ORDERED, holder Bilal, locked by Bilal
+              hub now: ORDERED, holder Bilal, no lock
               round 1 (ready to serve): 1 × White Karahi (Mild), 2 × Chicken Tikka (Extra onions), 6 × Naan, 4 × Fresh Lime
   T7        Main     6 seats  FREE   holder: —
   Family 1  Family  10 seats  eating (large party, 10)   holder: Bilal   [cash Rs 15,225 / card Rs 13,781]
-              hub now: FOOD_ON_TABLE, holder Bilal, locked by Bilal
+              hub now: FOOD_ON_TABLE, holder Bilal, no lock
               round 1 (cooked, served): Fish (per kg) 1500 g, 1 × Mutton Karahi — Half (Hot), 1 × Chicken Karahi — Full (Mild), 10 × Roghni Naan, 4 × Lassi — Salted, 4 × Fresh Lime
   Family 2  Family  12 seats  FREE   holder: —
   T8        Upper    4 seats  ordered — RUNNING LATE   holder: Owais   [cash Rs 1,096 / card Rs 992]
