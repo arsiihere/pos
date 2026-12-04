@@ -388,6 +388,18 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadFiscal();
     void data.paymentModes().then((r) => r.ok && setModes(r.data));
   }, [data, loadRows, loadShift]);
+  // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the hub refuses the bill list while no day is open and an earlier day's order is
+  // still listed (a paid takeaway waiting, DC-2) — the desk said "Bills didn't load" until a reload. The day opening
+  // reads the list again (and the shift: the new day's).
+  const dayWas = useRef(p.dayOpen);
+  useEffect(() => {
+    const was = dayWas.current;
+    dayWas.current = p.dayOpen;
+    if (p.dayOpen === true && was !== true) {
+      void loadRows();
+      void loadShift();
+    }
+  }, [p.dayOpen, loadRows, loadShift]);
   useEffect(
     () =>
       p.subscribeLive?.(() => {
@@ -1470,8 +1482,7 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (doneAt === null || stayOnPaid) return;
     let id: ReturnType<typeof setTimeout>;
-    const due = () => Math.max(0, 3000 - (Date.now() - doneWall), JUMP_STILL_MS - (Date.now() - pointerAtRef.current));
-    const doneWall = Date.now() - (p.now() - doneAt);
+    const due = () => Math.max(0, 3000 - (p.now() - doneAt), JUMP_STILL_MS - (p.now() - pointerAtRef.current));
     const tick = () => {
       if (stayRef.current) return;
       const wait = due();
@@ -1480,7 +1491,7 @@ export function DeskScreen(p: DeskScreenProps) {
     };
     id = setTimeout(tick, due());
     const moved = () => {
-      pointerAtRef.current = Date.now();
+      pointerAtRef.current = p.now();
     };
     window.addEventListener('pointermove', moved, true);
     return () => {

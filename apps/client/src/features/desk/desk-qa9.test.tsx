@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mount, type Mounted } from '../../../test/dom';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { DeskScreen } from './DeskScreen';
+import { createFixtureDesk } from './testing/desk-fake';
 import { paidParts, PayDone, PaySettled, receiptStateOf, receiptText } from './PayCol';
 
 // ⚠️ 05 v1.0.62 (QA9, docs/reviews/05-desk-qa9.md): the desk's QA9 rules that live in one helper each.
@@ -58,5 +60,29 @@ describe('[05 v1.0.62 QA9-6 (R9-6)] a reopened bill already paid: the done scree
     m = mount();
     m.render(<PaySettled disabled={false} onClose={() => undefined} />);
     expect([...document.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Close bill · already paid Enter']);
+  });
+});
+
+describe('[05 v1.0.62 QA9-11 (R9-11)] Start day reads the bill list again — never "Bills didn\'t load" left from the closed day', () => {
+  let mm: Mounted | null = null;
+  afterEach(() => {
+    mm?.unmount();
+    mm = null;
+  });
+  it('the list failed while no day was open; the day opens → the rows are there', async () => {
+    const NOW = Date.UTC(2026, 10, 28, 9, 4);
+    const data = createFixtureDesk({ scenario: 'normal', now: NOW });
+    const real = data.openBills.bind(data);
+    let closed = true;
+    data.openBills = async () => (closed ? { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } } : real());
+    mm = mount();
+    const view = (dayOpen: boolean) => <DeskScreen data={data} online dayOpen={dayOpen} now={() => NOW} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" />;
+    mm.render(view(false));
+    await flush(8);
+    expect(document.body.textContent).toContain('Bills didn’t load');
+    closed = false;
+    mm.render(view(true));
+    await flush(8);
+    expect(document.body.textContent).not.toContain('Bills didn’t load');
   });
 });
