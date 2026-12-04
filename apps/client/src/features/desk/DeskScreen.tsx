@@ -7,7 +7,7 @@ import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, idName, Rail, rowKey, shownId, type RailSeg } from './Rail';
 import { BillCol, IdleCol, tapOnly } from './BillCol';
-import { methodName, OpenShiftCard, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PayShell, walletName, type MethodTotals, type ReceiptState } from './PayCol';
+import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { bestMatch, billPaidMinor, cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
@@ -85,7 +85,9 @@ export function reprintCheckDue(b: Pick<DeskBill, 'state' | 'splits' | 'check_bi
   return b.check_bill != null && b.check_bill.total_minor !== b.totals_default.total_minor;
 }
 
-type Done = { method: DeskMethod; wallet?: string | null; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; fiscalNotNeeded?: boolean; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
+/** ⚠️ 05 v1.0.62 QA9-1: how often the done screen re-reads a receipt still printing (well inside the ruling's 10 s) */
+const RECEIPT_CHECK_MS = 2_000;
+type Done = { method: DeskMethod | null; wallet?: string | null; parts?: ReturnType<typeof paidParts>; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; fiscalNotNeeded?: boolean; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
 type Dialog =
   | { kind: 'cashok'; gave: number; due: number; change: number }
   | { kind: 'declined' }
@@ -146,6 +148,8 @@ const IDLE_CLOSE_MS = 60_000;
 /** ⚠️ 05 v1.0.52 QA4-24 (R4-24): a holder whose last heartbeat is too old is offline. ⚠️ 05 v1.0.58 QA6-28 (R6-28):
  *  "· offline" within 10 s of the holder losing its network — a heartbeat every 3 s (HOLD_BEAT_MS), the frozen counter
  *  reads the bill every 2 s, offline after 8 s with no heartbeat (was 20 s / 10 s / 30 s: QA saw it after ~35 s) */
+/** ⚠️ 05 v1.0.62 QA9-7 (R9-7): the pointer must rest this long before the next bill opens by itself */
+export const JUMP_STILL_MS = 1_000;
 const HOLD_OFFLINE_MS = 8_000;
 const HOLD_BEAT_MS = 3_000;
 
@@ -384,6 +388,18 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadFiscal();
     void data.paymentModes().then((r) => r.ok && setModes(r.data));
   }, [data, loadRows, loadShift]);
+  // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the hub refuses the bill list while no day is open and an earlier day's order is
+  // still listed (a paid takeaway waiting, DC-2) — the desk said "Bills didn't load" until a reload. The day opening
+  // reads the list again (and the shift: the new day's).
+  const dayWas = useRef(p.dayOpen);
+  useEffect(() => {
+    const was = dayWas.current;
+    dayWas.current = p.dayOpen;
+    if (p.dayOpen === true && was !== true) {
+      void loadRows();
+      void loadShift();
+    }
+  }, [p.dayOpen, loadRows, loadShift]);
   useEffect(
     () =>
       p.subscribeLive?.(() => {
@@ -1182,6 +1198,12 @@ export function DeskScreen(p: DeskScreenProps) {
         : refundDue > 0
           ? () => void giveBack(refundDue)
           : null;
+  // ⚠️ 05 v1.0.62 QA9-6 (R9-6): a reopened, unsplit bill whose money already covers it in every method — nothing to pay
+  const settled =
+    bill !== null && bill.state !== 'closed' && (paidRow !== null || bill.reopen_count > 0) && !isSplit(bill) && totals !== null &&
+    totals.cash.due === 0 && totals.card.due === 0 && (totals.qr === null || totals.qr.due === 0);
+  const settledRef = useRef(settled);
+  settledRef.current = settled;
   const paidMethod = methodOf(bill?.splits.flatMap((x) => x.payments).find((x) => x.direction === 'in')?.mode_id);
 
   // DU-3 / D-31: a phone search also lists today's paid bills of that phone (DB-11 `q`)
@@ -1233,8 +1255,11 @@ export function DeskScreen(p: DeskScreenProps) {
 
   // ---- pay
   const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager].find((r) => rowKey(r) !== selKey) ?? null;
-  const pay = async (o: { confirmed?: boolean } = {}) => {
-    if (bill === null || methodMode === null || sending) return;
+  // ⚠️ 05 v1.0.62 QA9-6 (R9-6): `settled` — a reopened bill whose money already covers it closes with ONE button and
+  // no method ("Close bill · already paid"): no method, no code, no "Customer gave"; CloseSplit alone (QA-2's zero path)
+  const pay = async (o: { confirmed?: boolean; settled?: boolean } = {}) => {
+    if (bill === null || sending) return;
+    if (methodMode === null && o.settled !== true) return;
     // ⚠️ 05 v1.0.50 S2: never on a bill another counter is taking payment for
     if (frozenRef.current) return;
     if (whyKey !== null) return setErr(dt(whyKey));
@@ -1254,7 +1279,7 @@ export function DeskScreen(p: DeskScreenProps) {
     // split with CloseSplit alone; never an AddPayment of Rs 0 (the hub refuses it)
     const zero = due === 0;
     if (method === 'cash' && !zero && (gave === null || gave < due)) return;
-    if (method === 'card' && !zero && !referenceOk(methodMode, code)) return;
+    if (method === 'card' && !zero && !referenceOk(methodMode!, code)) return;
     if (method === 'qr' && reference.trim() === '') return;
     if (method === 'cash' && !zero && !o.confirmed && gave! - due > minorOf(5000)) {
       if (bigOk !== gave) {
@@ -1271,7 +1296,7 @@ export function DeskScreen(p: DeskScreenProps) {
       : await data.addPayment({
           bill_ref: ref,
           split_no: split.split_no,
-          mode_id: methodMode.mode_id,
+          mode_id: methodMode!.mode_id,
           direction: 'in',
           amount_minor: due,
           expected_due_minor: fullDue,
@@ -1386,11 +1411,12 @@ export function DeskScreen(p: DeskScreenProps) {
     const after = await data.bill(ref);
     if (after.ok) setBill(after.data);
     setDone({
-      method: method!,
+      method: o.settled === true ? null : method!,
       // ⚠️ 05 v1.0.47 QA-29 (F29): the wallet's app by name ("Easypaisa"), never "QR / wallet"
       // ⚠️ 05 v1.0.52 QA4-6 (R4-6): a card's full method name too ("Card · HBL · code QA1234")
-      wallet: method === 'qr' ? (methodMode.wallet !== null && methodMode.wallet !== undefined ? walletName(methodMode) : methodMode.name) : method === 'card' ? methodName(methodMode) : null,
+      wallet: methodMode === null ? null : method === 'qr' ? (methodMode.wallet !== null && methodMode.wallet !== undefined ? walletName(methodMode) : methodMode.name) : method === 'card' ? methodName(methodMode) : null,
       // ⚠️ 05 v1.0.59 QA7-10 (R7-21): the BILL's total (every part, after returns), never this part's due
+      parts: after.ok ? paidParts(after.data.splits, modes) : [],
       paid: after.ok ? billPaidMinor(after.data) : due,
       gave: method === 'cash' ? gave : null,
       change: changeDue,
@@ -1411,15 +1437,28 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadShift();
   };
 
-  /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print" */
+  /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print".
+   *  ⚠️ 05 v1.0.62 QA9-1 (R9-1): its state is THE rule (receiptStateOf); printed or not printed ends the check */
   const checkReceipt = async (ref: BillRef) => {
     const b = await data.bill(ref);
     if (!b.ok) return;
-    const job = b.data.prints.filter((x) => x.doc_kind === 'receipt').at(-1);
-    if (job === undefined || job.state !== 'failed') return;
-    setDone((d) => (d !== null && d.printed.state === 'ok' && d.ref === ref ? { ...d, printed: { state: 'failed', error: job.last_error, printer: job.printer_name } } : d));
+    const st = receiptStateOf(b.data.prints);
+    if (st === null || st.state === 'ok') return;
+    setDone((d) => (d !== null && d.printed.state === 'ok' && d.ref === ref ? { ...d, printed: st } : d));
   };
+  // ⚠️ 05 v1.0.62 QA9-1 (R9-1 / R9-17 ruling "a print never fails silently, said within 10 s"): while the done screen's
+  // receipt is still printing, it is read again every RECEIPT_CHECK_MS (no print job emits a live event) until the hub
+  // says printed or not printed
+  const doneRef = done?.ref ?? null;
+  const receiptOpen = done !== null && done.printed.state === 'ok';
+  useEffect(() => {
+    if (!receiptOpen || doneRef === null) return;
+    const timer = setInterval(() => void checkReceiptRef.current(doneRef), RECEIPT_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [receiptOpen, doneRef]);
 
+  const checkReceiptRef = useRef(checkReceipt);
+  checkReceiptRef.current = checkReceipt;
   const goNextRef = useRef<() => void>(() => undefined);
   const goNext = () => {
     const n = nextRow();
@@ -1437,12 +1476,28 @@ export function DeskScreen(p: DeskScreenProps) {
   const stayRef = useRef(false);
   stayRef.current = stayOnPaid;
   const doneAt = done === null || done.change > 0 ? null : done.at;
+  // ⚠️ 05 v1.0.62 QA9-7 (R9-7, R8-19): never a swap under a hand on its way — the jump waits until the pointer has been
+  // still for JUMP_STILL_MS (a move postpones it; a press cancels it, below). THE place the jump is timed.
+  const pointerAtRef = useRef(0);
   useEffect(() => {
     if (doneAt === null || stayOnPaid) return;
-    const id = setTimeout(() => {
-      if (!stayRef.current) goNextRef.current();
-    }, Math.max(0, 3000 - (p.now() - doneAt)));
-    return () => clearTimeout(id);
+    let id: ReturnType<typeof setTimeout>;
+    const due = () => Math.max(0, 3000 - (p.now() - doneAt), JUMP_STILL_MS - (p.now() - pointerAtRef.current));
+    const tick = () => {
+      if (stayRef.current) return;
+      const wait = due();
+      if (wait > 0) id = setTimeout(tick, wait);
+      else goNextRef.current();
+    };
+    id = setTimeout(tick, due());
+    const moved = () => {
+      pointerAtRef.current = p.now();
+    };
+    window.addEventListener('pointermove', moved, true);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener('pointermove', moved, true);
+    };
   }, [doneAt, stayOnPaid]);
   // ⚠️ 05 v1.0.50 S2 (6): Esc on the Paid screen stops the next-bill auto-open (until the next payment)
   useEffect(() => {
@@ -1633,7 +1688,7 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       case 'paid':
         if (frozenRef.current) return; // ⚠️ 05 v1.0.50 S2: never on a frozen bill
-        void pay();
+        void pay(settledRef.current && method === null ? { settled: true } : {}); // QA9-6: Enter = "Close bill · already paid"
         return;
       case 'next':
         goNext();
@@ -1872,6 +1927,7 @@ export function DeskScreen(p: DeskScreenProps) {
       <PayDone
         method={done.method}
         wallet={done.wallet ?? null}
+        parts={done.parts ?? []}
         paid={done.paid}
         gave={done.gave}
         change={done.change}
@@ -1917,6 +1973,8 @@ export function DeskScreen(p: DeskScreenProps) {
       />
     );
   else if (bill === null || totals === null) payCol = <PayPick totals={{ cash: { due: null, rate: cashMode?.tax_rate_bp ?? null }, card: { due: null, rate: cardMode?.tax_rate_bp ?? null }, qr: wallets.length ? { due: null, rate: qrMode?.tax_rate_bp ?? null } : null }} disabled why={offline ? 'pay.why.offline' : null} whyDanger onPick={pickMethod} />;
+  else if (method === null && settled)
+    payCol = <PaySettled disabled={offline || shift === 'none' || p.dayOpen === false || reqBlock || sending} onClose={() => void pay({ settled: true })} />;
   else if (mixed !== null && method === null)
     payCol = (
       <PayMixed
@@ -2185,7 +2243,7 @@ export function DeskScreen(p: DeskScreenProps) {
           <Rail
             rows={rows}
             search={searchShown}
-            mode={railMode === 'loading' ? 'normal' : railMode}
+            mode={railMode}
             rush={rush}
             now={now}
             asOf={asOf}

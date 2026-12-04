@@ -7,6 +7,7 @@ import { breakdown, majorOf, minorOf, quickNotes } from './format';
 import { pct } from './BillCol';
 import type { DeskMethod } from './keymap';
 import type { PaymentModeRow } from './data/types';
+import type { BillPrint } from '../billing/contracts';
 
 // 05 v1.0.43 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskPayQR,
 // DeskPaid, DeskPrintFailed, DeskNoShift): the pay column (gen/core.py `methods`, `notes`, `pad`, `pay_pick`,
@@ -631,12 +632,36 @@ export function PayQr(p: QrProps) {
 }
 
 /** DU-32 (A-12): the receipt as the hub says — printing, no bill printer on the route, or a failed job with its reason */
-export type ReceiptState = { state: 'ok'; printer?: string | null } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
+export type ReceiptState = { state: 'ok'; printer?: string | null } | { state: 'printed'; printer: string | null } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
+
+/**
+ * ⚠️ 05 v1.0.62 QA9-1 (R9-1; 03c v1.0.21 PQ9-1): THE receipt line's state, from the bill's `prints[]` (the hub's one
+ * not-printed rule: 'failed' = the job's send failed, or its printer's did, or it has an open printer problem) — the
+ * done screen and the Paid view read it. null: no receipt job known yet. Never "printed" without the hub's ack.
+ */
+export function receiptStateOf(prints: readonly BillPrint[]): ReceiptState | null {
+  const job = prints.filter((x) => x.doc_kind === 'receipt').at(-1);
+  if (job === undefined) return null;
+  if (job.state === 'printed') return { state: 'printed', printer: job.printer_name };
+  if (job.state === 'failed') return { state: 'failed', error: job.last_error, printer: job.printer_name };
+  return { state: 'ok', printer: job.printer_name };
+}
+
+/** ⚠️ 05 v1.0.62 QA9-1: the receipt line's text — "Receipt printing on X" · "Printed on X" · "Not printed · X" */
+export function receiptText(r: ReceiptState): string {
+  if (r.state === 'none') return t('billing.no_printer');
+  if (r.state === 'printed') return fill(t('billing.print.printed'), { printer: r.printer ?? '' });
+  if (r.state === 'failed') return r.error === 'paper_out' ? dt('done.receipt_failed') : fill(t('stage.not_printed'), { printer: r.printer ?? '' });
+  return r.printer ? fill(t('billing.desk.receipt_on'), { printer: r.printer }) : t('billing.desk.receipt_printing');
+}
 
 export interface DoneProps {
-  method: DeskMethod;
+  method: DeskMethod | null;
   /** ⚠️ 05 v1.0.47 QA-29 (F29): the wallet's app ("Easypaisa") when paid by QR / wallet */
   wallet?: string | null;
+  /** ⚠️ 05 v1.0.62 QA9-10 (R9-10): every method the closed bill took money by, in order (paidParts) — two or more
+   *  are all named ("Cash Rs 1,474 · Card · HBL Rs 1,334"), never only the last part's */
+  parts?: readonly PaidPart[];
   paid: number;
   gave: number | null;
   change: number;
@@ -657,9 +682,59 @@ export interface DoneProps {
   onNext: () => void;
 }
 
+export type PaidPart = { name: string; amount: number };
+
+/** ⚠️ 05 v1.0.62 QA9-10 (R9-10): THE place a bill's methods are named on the done screen — its money in, per method, in
+ *  the order taken (net of nothing: the in-payments the bill's parts took). */
+export function paidParts(
+  splits: readonly { payments: readonly { mode_id: string; direction: string; amount_minor: number }[] }[],
+  modes: readonly { mode_id: string; name: string; kind?: string | null; wallet?: string | null }[],
+): PaidPart[] {
+  const out = new Map<string, PaidPart>();
+  for (const pay of splits.flatMap((x) => x.payments)) {
+    if (pay.direction !== 'in') continue;
+    const mode = modes.find((x) => x.mode_id === pay.mode_id);
+    const name = mode === undefined ? pay.mode_id : methodName(mode);
+    const was = out.get(name);
+    out.set(name, { name, amount: (was?.amount ?? 0) + pay.amount_minor });
+  }
+  return [...out.values()];
+}
+
+export function PaySettled({ disabled, onClose }: { disabled: boolean; onClose: () => void }) {
+  return (
+    <PayShell
+      body={
+        <>
+          <div className="dk-msgslot dk-msgslot--q">
+            <h2 className="dk-q">{t('billing.desk.settled_q')}</h2>
+          </div>
+          <div className="tk-hint" data-settled>
+            <Ico n="info" cls="ico ico--sm" />
+            {t('billing.desk.settled_hint')}
+          </div>
+        </>
+      }
+      foot={<PaidBtn label={t('billing.desk.close_paid')} disabled={disabled} onClick={onClose} />}
+    />
+  );
+}
+
 export function PayDone(p: DoneProps) {
+  const parts = p.parts ?? [];
   // ⚠️ 05 v1.0.52 QA4-6: `wallet` carries the method's full name for a card too ("Card · HBL")
-  const m = p.method === 'cash' ? dt('pay.cash') : p.method === 'card' ? (p.wallet ?? dt('pay.card')) : (p.wallet ?? dt('pay.qr'));
+  // ⚠️ 05 v1.0.62 QA9-6 (R9-6): no method (a re-close of a bill already paid) → "Already paid"; QA9-10: a mixed bill
+  // names every method
+  const m =
+    p.method === null
+      ? t('billing.already_paid')
+      : parts.length > 1
+        ? parts.map((x) => x.name).join(' + ')
+        : p.method === 'cash'
+          ? dt('pay.cash')
+          : p.method === 'card'
+            ? (p.wallet ?? dt('pay.card'))
+            : (p.wallet ?? dt('pay.qr'));
   return (
     <section className="dk-pay">
       <div className="dk-done">
@@ -690,8 +765,17 @@ export function PayDone(p: DoneProps) {
           <dt>{dt('done.fiscal')}</dt>
           <dd>{p.fiscalNumber !== null ? <span className="mono" dir="ltr">{p.fiscalNumber}</span> : p.fiscalNotNeeded === true ? t('desk.fiscal.not_needed') : dt('done.fiscal_wait')}</dd>
           <dt>{dt('done.method')}</dt>
-          <dd>
-            {p.method === 'cash' ? (
+          <dd data-paid-by>
+            {p.method === null ? (
+              t('billing.already_paid')
+            ) : parts.length > 1 ? (
+              parts.map((x, i) => (
+                <span key={x.name}>
+                  {i > 0 && ' · '}
+                  {x.name} <Rs m={x.amount} />
+                </span>
+              ))
+            ) : p.method === 'cash' ? (
               <>
                 {dt('pay.cash')} · {dt('pay.gave')} <Rs m={p.gave ?? p.paid} />
               </>
@@ -707,15 +791,16 @@ export function PayDone(p: DoneProps) {
             <Ico n="print" cls="ico ico--sm" />
           </dt>
           <dd>
-            {p.printed.state === 'ok' ? (
+            {p.printed.state === 'ok' || p.printed.state === 'printed' ? (
               <Chip tone="ok" icon="print">
                 {/* ⚠️ 05 v1.0.48 QB-11 (R2-22): this counter's printer, from the close's receipt.printer_name */}
-                {p.printed.printer ? fill(t('billing.desk.receipt_on'), { printer: p.printed.printer }) : t('billing.desk.receipt_printing')}
+                {receiptText(p.printed)}
               </Chip>
             ) : (
               <>
                 <Chip tone="danger" icon="warn">
-                  {p.printed.state === 'none' ? t('billing.no_printer') : p.printed.error === 'paper_out' ? dt('done.receipt_failed') : fill(t('billing.print.failed_plain'), { printer: p.printed.printer ?? '' })}
+                  {/* ⚠️ 05 v1.0.62 QA9-1 (R9-1): "Not printed · Counter printer" (03c PQ9-1) */}
+                  {receiptText(p.printed)}
                 </Chip>
                 <button type="button" className="tk-btn dk-x-h48" onClick={p.onPrintTo}>
                   {dt('done.print_to')}

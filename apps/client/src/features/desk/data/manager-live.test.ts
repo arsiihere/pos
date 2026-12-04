@@ -4,7 +4,7 @@ import type { HubResult } from '../../../api/hub-admin';
 import type { AuditEntryView, AuditPage, AuditQuery } from '../../audit/api';
 import type { BillingTransport } from '../../billing/api';
 import type { CardSettlementRow, MoneyFlagRow, OpenBillRow, ShiftView, ToVerifyRow, XReportView, ZReportView } from '../../billing/contracts';
-import { liveManager, liveShift, type TrailSource } from './manager-live';
+import { liveManager, liveShift, trailRow, type TrailSource } from './manager-live';
 
 // 05 v1.0.43 DU-20 – DU-24 (PHASE 2): My shift and Manager tools over desk-build's billing api (05 v1.0.41) on a
 // scripted transport — each former FIXTURE default now reads (or sends) the hub's own row: DB-10 notes, DB-4 To verify,
@@ -270,6 +270,17 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     ]);
   });
 
+  it('[05 v1.0.62 QA9-11, R9-11] Day 2: the wallet money carried from Day 1 (the X brought_forward) is in the wallet row, each named', async () => {
+    const x = X({ brought_forward: [{ mode_name: 'Easypaisa', staff_id: 'S-ALI', amount_minor: 108_000 }, { mode_name: 'JazzCash', staff_id: 'S-ALI', amount_minor: 50_000 }] } as Partial<ReportDocInput>);
+    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': x })).t, modes }).dayCheck();
+    expect(r.ok && r.data.carried).toEqual([
+      { mode_name: 'Easypaisa', name: 'Ali', amount_minor: 108_000 },
+      { mode_name: 'JazzCash', name: 'Ali', amount_minor: 50_000 },
+    ]);
+    const { checkRows } = await import('../manager/day-check');
+    expect(r.ok && checkRows(r.data).find((row) => row.id === 'verify')).toMatchObject({ state: 'warn', n: 2 });
+  });
+
 
 
   // ⚠️ 05 v1.0.54 QA5-9 (R5-9): "Void requests ✓ None waiting" while the T12 void waited — the X's `waiting` list
@@ -305,6 +316,20 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(r.ok && [r.data.fiscal_pending, r.data.fiscal_not_needed]).toEqual([0, true]);
     const today = await liveManager({ transport: transport({ '/queries/x-report': X({ fiscal }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
     expect(today.ok && today.data.fiscal).toEqual(fiscal);
+  });
+
+  it('[05 v1.0.62 QA9-20 (R9-20)] Today so far: each shift with its times from the X (two shifts of one person apart)', async () => {
+    const shifts = [
+      { staff_id: 'S-ALI', float_minor: 0, expected_minor: 1, counted_minor: 1, variance_minor: 0, skipped: false, signoff_state: null, opened_at: 1_000, closed_at: 2_000 },
+      { staff_id: 'S-ALI', float_minor: 0, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null, opened_at: 3_000, closed_at: null },
+    ];
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ shifts }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.shifts.map((s) => [s.opened_at, s.closed_at, s.open])).toEqual([[1_000, 2_000, false], [3_000, null, true]]);
+  });
+
+  it('[05 v1.0.62 QA9-3 (R9-3)] the Money trail\'s sign-off row: the signed difference as its amount, "Extra Rs 62 · Don’t know · the note" as its reason', () => {
+    const row = trailRow({ event_id: 'E9', recorded_at: 1, action: 'shift_variance_signed_off', subject_type: 'shift', subject_id: 'SH1', reason: null, amount_minor: null, detail_json: '{}', actor_staff_id: 'S-SANA', actor_name: 'Sana', approver_staff_id: 'S-IMRAN', approver_name: 'Imran', difference: { variance_minor: 6_200, reason_code: 'unknown', note_text: 'Recounted' } } as never);
+    expect(row && [row.kind, row.amount_minor, row.reason]).toEqual(['diff', 6_200, 'Extra Rs 62 · Don’t know · Recounted']);
   });
 
   it('an X without the DB-4 block: the count from to-verify (unverified)', async () => {
@@ -402,6 +427,13 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
         { id: 'E5', at: NOW - 120_000, kind: 'reopen', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'customer_left', asked: { name: 'Sana', device: null }, approved: null },
       ],
     });
+  });
+
+  it('[05 v1.0.62 QA9-11, R9-11] "today" is the business day: the trail reads from the X\'s day_opened_at (Day 2 never lists Day 1)', async () => {
+    const { trail, log } = source([{ entries: [], next_cursor: null }]);
+    const opened = NOW - 3_600_000;
+    await liveManager({ transport: transport({ '/queries/x-report': { ...X({}), day_opened_at: opened } }).t, modes, trail }).moneyTrail();
+    expect(log.mock.calls.map((c) => c[0].from)).toEqual([opened]);
   });
 
   it('[05 v1.0.50 QD-13, R3-21] an advance row names its recipient (detail advance_staff_id → the audit staff list, one read)', async () => {

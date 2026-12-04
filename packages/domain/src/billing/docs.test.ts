@@ -737,6 +737,34 @@ describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, 
     expect(joined(doc)).not.toContain('2,969');
   });
 
+  it('[05 v1.0.62 QA9-20 (R9-20)] two shifts of one person are told apart by their times: "Ali 9:00 AM-1:30 PM"; an open shift "-open"', () => {
+    const at = (h: number, m: number) => Date.UTC(2026, 10, 19, h - 5, m); // PKT
+    const sh = { float_minor: 0, expected_minor: 0, counted_minor: 0, variance_minor: 0, skipped: false, signoff_state: null };
+    const doc = buildReportDoc(day({ shifts: [
+      { staff_id: 'ali', ...sh, opened_at: at(9, 0), closed_at: at(13, 30) },
+      { staff_id: 'ali', ...sh, opened_at: at(14, 5), closed_at: null },
+      { staff_id: 'sana', ...sh },
+    ] }), names, ctx());
+    const t = texts(doc);
+    expect(t).toContain('Ali 9:00 AM-1:30 PM');
+    expect(t).toContain('Ali 2:05 PM-open');
+    expect(t, 'a Z issued before v1.0.62 has no times: the name alone (R29)').toContain('Sana');
+  });
+
+  it('[05 v1.0.62 QA9-3 (R9-3)] a sign-off line says Extra / Short and the counter\'s reason; a pending one too', () => {
+    const doc = buildReportDoc(day({
+      variance_signoffs: [{ shift_date: '2026-12-01', staff_id: 'sana', amount_minor: 6_200, outcome: 'approved', approver_staff_id: 'imran', at: ISSUED_AT, reason_code: 'unknown' }],
+      pending_signoffs: [{ shift_date: '2026-12-01', staff_id: 'ali', amount_minor: -1_000, reason_code: 'change' }],
+    }), names, ctx());
+    const t = texts(doc);
+    expect(lineWith(doc, '2026-12-01 Sana Extra')).toMatch(/\+62$/);
+    expect(t).toContain("  Don't know - approved Imran 19 Nov 2026 1:22 PM");
+    expect(lineWith(doc, '2026-12-01 Ali Short')).toMatch(/-10$/);
+    expect(t).toContain('  Wrong change given');
+    // a Z issued before v1.0.62: no reason, the line as before (Extra / Short from the sign)
+    expect(texts(buildReportDoc(day(), names, ctx()))).toContain('  approved Imran 19 Nov 2026 1:22 PM');
+  });
+
   it('[R5-49] the spec words: Opening cash, Difference, DIFFERENCE SIGN-OFFS — never Float / Variance', () => {
     const all = joined(buildReportDoc(day(), names, ctx()));
     expect(all).toContain('Opening cash');

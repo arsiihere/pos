@@ -3,6 +3,7 @@ import { t, type MessageKey } from '../../i18n';
 import { en, fill } from '../../i18n/en';
 import { billLabel } from '../../i18n/token-label';
 import type { AuditEntryView } from './api';
+import { amountText } from '../alerts/labels';
 import { dt } from '../desk/i18n';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../desk/flows/Discount';
 import type { AuditIconName } from './icons';
@@ -143,8 +144,19 @@ export function entryActionText(e: Pick<AuditEntryView, 'action'>, detail: Recor
   return actionText(e.action);
 }
 
+/**
+ * ⚠️ 05 v1.0.62 QA9-3 (R9-3): THE text of a signed-off cash difference — "Extra Rs 62 · Don’t know · <note>" — read by the
+ * activity log and the phone's Money trail (the sign-off row named only "approved")
+ */
+export function differenceText(d: NonNullable<AuditEntryView['difference']>): string {
+  const side = d.variance_minor === null ? null : fill(t(d.variance_minor < 0 ? 'alerts.amount_short' : 'alerts.amount_over'), { amount: amountText(Math.abs(d.variance_minor)) });
+  return [side, reasonText('shift_difference_explained', d.reason_code), d.note_text === '' ? null : d.note_text].filter((x): x is string => x !== null).join(' · ');
+}
+
 /** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE reason of a log row — the code in words, the explained difference's note after it */
-export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text'>): string | null {
+export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference'>): string | null {
+  // ⚠️ 05 v1.0.62 QA9-3: a sign-off names the difference it signed
+  if (e.action === 'shift_variance_signed_off' && e.difference != null) return differenceText(e.difference);
   const words = reasonText(e.action, e.reason);
   const note = e.note_text ?? null;
   if (note === null || note === '') return words;

@@ -296,7 +296,7 @@ export const firesAlertsTick: TickDef = {
     }
     // §3.8 details: one read of the ItemAdded facts of every slip order of this pass (none when no slip is raisable).
     // ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): the same read names the billed orders (0 extra statements)
-    const { facts, billed, idents } = raisable.length > 0 && slipKind !== undefined ? readSlipFacts(tx.db, state, raisable.flatMap((r) => r.slip.order_ids)) : { facts: new Map<string, never>(), billed: new Set<string>(), idents: new Map<string, string>() };
+    const { facts, billed, dayClosed: closedDay, idents } = raisable.length > 0 && slipKind !== undefined ? readSlipFacts(tx.db, state, raisable.flatMap((r) => r.slip.order_ids)) : { facts: new Map<string, never>(), billed: new Set<string>(), dayClosed: new Set<string>(), idents: new Map<string, string>() };
     for (const { slip, receiver, values } of raisable) {
       if (slipKind === undefined) break;
       // ⚠️ 05 v1.0.50 QD-12 (F24): a dine-in / parking table already paid (every order of the slip billed) is not
@@ -304,6 +304,12 @@ export const firesAlertsTick: TickDef = {
       // orders (an unbill / reopen brings it back).
       if (unsentApplies(state.orders[slip.order_ids[0] as string]?.order_type ?? '') && slip.order_ids.every((id) => billed.has(id))) {
         skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'bill_paid' });
+        continue;
+      }
+      // ⚠️ 05 v1.0.62 QA9-11 (R9-11): every order of the slip belongs to an earlier business day (placed before the
+      // current day opened) → never "Running late" on the new day (day close already closed its slip `obsolete`)
+      if (slip.order_ids.every((id) => closedDay.has(id))) {
+        skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'day_closed' });
         continue;
       }
       const details = slipDetails(state, slip, facts);

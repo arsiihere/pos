@@ -52,6 +52,12 @@ describe('[01d §8.3] sounds per family', () => {
     expect(s.rows[0]).toMatchObject({ state: 'closed', close_reason: 'answered', decision: 'approve', by_name: 'Sana' });
   });
 
+  it('[05 v1.0.62 QA9-8 (R9-8); 01d v1.3.24] a reload / hub restart: the inbox row keeps the answer and who closed it ("Rejected by Imran", never "Closed")', () => {
+    const { store } = setup();
+    store.onInbox([{ ...view({ alert_id: 'B01', kind: 'petty_cash' }), seen_by_me: true, moved_to_name: null, for_staff_name: null, state: 'closed', close_reason: 'answered', decision: 'reject', closed_by_name: 'Imran' }]);
+    expect(store.snapshot().rows[0]).toMatchObject({ state: 'closed', close_reason: 'answered', decision: 'reject', by_name: 'Imran' });
+  });
+
   it('[01d §8.3] not seen by the escalation step → the 2-min reminder with one volume step-up', () => {
     const { timers, sink, store } = setup();
     store.onAlert(view({ alert_id: 'A1' }));

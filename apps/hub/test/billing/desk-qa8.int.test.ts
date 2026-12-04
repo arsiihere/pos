@@ -189,3 +189,26 @@ describe('[05 v1.0.61 QA8-3 R8-3] "Don\'t know" is a reason only with a typed no
     expect(hub.deps.db.prepare(`SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`).pluck().get(note_id)).toBe('Short change from the bank');
   });
 });
+
+// ⚠️ 05 v1.0.62 QA9-3 (R9-3, regression of R8-3): the sign-off itself carries the difference — Extra / Short, the amount,
+// the reason and the note — wherever it is read after the answer (the activity log row the Money trail draws; the X / Z
+// sign-off lines: the reason; the note text stays out of events, H3-5)
+describe('[05 v1.0.62 QA9-3 R9-3] a signed-off cash difference names its amount, reason and note after the answer', () => {
+  it('the activity log\'s shift_variance_signed_off row carries { variance_minor, reason_code, note_text }; the X sign-off line its reason', async () => {
+    await start();
+    const shift_id = openShiftId();
+    const closed = ok(await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: 506_200, reason_code: 'unknown', note: 'Recounted twice, still over' }));
+    const alert_id = (closed.result!['sign_off'] as { alert_id: string }).alert_id;
+    ok(await answer(hub, manager, alert_id, 'approve'));
+    const h = { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken };
+    const log = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${hub.clock.branchNow() - 86_400_000}&to=${hub.clock.branchNow() + 1}`, headers: h });
+    expect(log.statusCode, log.body).toBe(200);
+    const rows = (log.json() as { data: { entries: Array<{ action: string; difference?: unknown }> } }).data.entries;
+    expect(rows.filter((r) => r.action === 'shift_variance_signed_off').map((r) => r.difference)).toEqual([{ variance_minor: 6_200, reason_code: 'unknown', note_text: 'Recounted twice, still over' }]);
+    // every other row: no difference (additive, null)
+    expect(rows.filter((r) => r.action !== 'shift_variance_signed_off').every((r) => r.difference === null)).toBe(true);
+    const x = await hub.app.inject({ method: 'GET', url: '/queries/x-report', headers: h });
+    const signoffs = (x.json() as { data: { report: { variance_signoffs: Array<{ amount_minor: number; reason_code?: string }> } } }).data.report.variance_signoffs;
+    expect(signoffs.map((s) => [s.amount_minor, s.reason_code])).toEqual([[6_200, 'unknown']]);
+  });
+});

@@ -296,6 +296,11 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     ]);
   });
 
+  it('[05 v1.0.62 QA9-20 (R9-20)] each shift carries its open and close times (absent on an older caller, R29)', () => {
+    const r = buildReport(input({ shifts: [{ ...shifts[0]!, opened_at: ISSUED_AT - 9 * MIN, closed_at: ISSUED_AT - MIN }, { ...shifts[1]!, opened_at: ISSUED_AT - 5 * MIN, closed_at: null }, shifts[2]!] }));
+    expect(r.shifts.map((s) => [s.opened_at, s.closed_at])).toEqual([[ISSUED_AT - 9 * MIN, ISSUED_AT - MIN], [ISSUED_AT - 5 * MIN, null], [undefined, undefined]]);
+  });
+
   it('[#67, B23, R-83 (8)] X = the same builder over the open day; expected hidden for every uncounted shift; open bills flagged', () => {
     const open: ReportInput['shifts'][number] = {
       shift_id: 'sh5', staff_id: 's5', float_minor: 200_000, expected_cash_minor: 900_000, counted_minor: null, variance_minor: null, count_skipped: false, variance_state: null,

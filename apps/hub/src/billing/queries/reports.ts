@@ -33,6 +33,7 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { hubBilling } from '../defaults.js';
 import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.js';
 import { openBills } from './open-bills.js';
+import { NOT_PRINTED_WHEN } from '../../print/not-printed.js';
 
 type Warn = (w: ReportWarning) => void;
 
@@ -89,6 +90,7 @@ interface InvoiceRow {
 // 2. The day's shifts (shifts_day) with their takings rows.
 const SHIFTS = `
 SELECT s.shift_id, s.staff_id, s.float_minor, s.counted_minor, s.variance_minor, s.count_skipped,
+       s.opened_at, s.closed_at, -- ⚠️ 05 v1.0.62 QA9-20 (R9-20)
        -- ⚠️ 05 v1.0.54 R5-39: expected cash is CASH only; the shift's wallet money marked Not received is its own line
        s.expected_cash_minor, ${notReceivedOfShift('s.shift_id')} AS not_received_minor,
        ${afterCloseOfShift('s.shift_id')} AS after_close, -- ⚠️ 05 v1.0.57 P8 (R6-10)
@@ -112,6 +114,9 @@ interface ShiftRow {
   takings: string;
   /** ⚠️ 05 v1.0.57 P8 */
   after_close: string | null;
+  /** ⚠️ 05 v1.0.62 QA9-20 */
+  opened_at: number;
+  closed_at: number | null;
 }
 
 // 3. Petty cash on the day's shifts (petty_cash_shift) + every advance not settled (petty_cash_open).
@@ -132,10 +137,12 @@ interface PettyRow {
 
 // 4. Sign-offs answered in the day, any shift date (shift_signoffs_day) + pending sign-offs, any date (shifts_signoff_pending).
 const SIGNOFFS = `
-SELECT 'done' AS src, s.business_date AS shift_date, s.staff_id, s.variance_minor, o.outcome, o.approver_staff_id, o.signed_at
+SELECT 'done' AS src, s.business_date AS shift_date, s.staff_id, s.variance_minor, o.outcome, o.approver_staff_id, o.signed_at,
+       (SELECT json_extract(e.payload, '$.reason_code') FROM events e WHERE e.stream_type = 'shift' AND e.stream_id = s.shift_id AND e.event_type = 'ShiftDifferenceExplained' ORDER BY e.seq DESC LIMIT 1) AS reason_code -- ⚠️ 05 v1.0.62 QA9-3 (R9-3): the counter's reason (index events_stream)
   FROM shift_signoffs o JOIN shifts s ON s.shift_id = o.shift_id WHERE o.business_date = @day AND o.signed_at >= @opened_at -- R-85
 UNION ALL
-SELECT 'pending', s.business_date, s.staff_id, s.variance_minor, NULL, NULL, NULL
+SELECT 'pending', s.business_date, s.staff_id, s.variance_minor, NULL, NULL, NULL,
+       (SELECT json_extract(e.payload, '$.reason_code') FROM events e WHERE e.stream_type = 'shift' AND e.stream_id = s.shift_id AND e.event_type = 'ShiftDifferenceExplained' ORDER BY e.seq DESC LIMIT 1)
   FROM shifts s WHERE s.variance_state = 'pending'`;
 interface SignoffRow {
   src: 'done' | 'pending';
@@ -145,6 +152,8 @@ interface SignoffRow {
   outcome: string | null;
   approver_staff_id: string | null;
   signed_at: number | null;
+  /** ⚠️ 05 v1.0.62 QA9-3: the latest explanation's reason code (null: none) */
+  reason_code: string | null;
 }
 
 // 5. The day's audit rows (audit_entries_action) for voids, comps, comp removals, reopens, credits and full refunds,
@@ -238,15 +247,17 @@ const STAFF_KEYS = `('staff_id', 'requester_staff_id', 'approver_staff_id', 'tak
 // print/document-jobs.ts STATE_SQL; #67b pins them equal) and its printer's name. The 03c row gone (retention deletes
 // done jobs after 7 days) → 'expired', printer null. No row → NULL (no Z job written: not printed). Ids, state and
 // printer name only (never last_error).
+// ⚠️ 03c v1.0.21 PQ9-1 (R9-1): 'failed' is print/not-printed.ts NOT_PRINTED_WHEN ("Printed ✓" only from an ack).
 const Z_PRINT = `
 (SELECT json_object('job_id', b.job_id,
           'state', CASE WHEN pj.job_id IS NULL THEN 'expired' WHEN pj.cancelled_at IS NOT NULL THEN 'cancelled'
                         WHEN pj.acked_at IS NOT NULL THEN 'printed' WHEN pj.sent_at IS NOT NULL THEN 'printing'
-                        WHEN pj.attempts > 0 THEN 'failed' ELSE 'waiting' END,
+                        WHEN ${NOT_PRINTED_WHEN('pj', 'pr')} THEN 'failed' ELSE 'waiting' END,
           'printer_name', p.name)
    FROM bill_print_jobs b
    LEFT JOIN print_jobs pj ON pj.job_id = b.job_id AND pj.kind = 'document'
    LEFT JOIN printers p ON p.printer_id = pj.printer_id
+   LEFT JOIN printer_runtime pr ON pr.printer_id = pj.printer_id
   WHERE b.bill_id IS NULL AND b.doc_kind = 'report' AND b.ref_id = z.business_date AND b.created_at >= z.issued_at
     AND NOT EXISTS (SELECT 1 FROM z_reports l WHERE l.business_date = z.business_date AND l.z_no > z.z_no AND l.issued_at <= b.created_at)
     AND (pj.job_id IS NULL OR (json_extract(pj.payload, '$.kind_label') IN ('Day report', 'Z report') OR json_extract(pj.payload, '$.kind_label') LIKE 'Day report DR-%'))
@@ -461,14 +472,16 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       variance_minor: s.variance_minor,
       count_skipped: s.count_skipped === 1,
       variance_state: s.variance_state,
+      opened_at: s.opened_at, // ⚠️ 05 v1.0.62 QA9-20 (R9-20)
+      closed_at: s.closed_at,
       // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines (Not received after the shift closed), names from the settings;
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1): each with the manager who marked it (the sign-off; no request)
       after_close: (JSON.parse(s.after_close ?? '[]') as Array<{ mode_id: string; amount_minor: number; by_staff_id: string }>).map((a) => ({ mode_name: modeName.get(a.mode_id) ?? a.mode_id, amount_minor: a.amount_minor, by_staff_id: a.by_staff_id })),
     })),
     variance_signoffs: signoffRows
       .filter((r) => r.src === 'done')
-      .map((r) => ({ shift_date: r.shift_date, staff_id: r.staff_id, variance_minor: r.variance_minor ?? 0, outcome: r.outcome!, approver_staff_id: r.approver_staff_id, signed_at: r.signed_at! })),
-    pending_signoffs: signoffRows.filter((r) => r.src === 'pending').map((r) => ({ shift_date: r.shift_date, staff_id: r.staff_id, variance_minor: r.variance_minor ?? 0 })),
+      .map((r) => ({ shift_date: r.shift_date, staff_id: r.staff_id, variance_minor: r.variance_minor ?? 0, outcome: r.outcome!, approver_staff_id: r.approver_staff_id, signed_at: r.signed_at!, reason_code: r.reason_code })),
+    pending_signoffs: signoffRows.filter((r) => r.src === 'pending').map((r) => ({ shift_date: r.shift_date, staff_id: r.staff_id, variance_minor: r.variance_minor ?? 0, reason_code: r.reason_code })),
     open_bills,
     open_bill_flag_minutes: billing.settings.open_bill_flag_minutes,
     carried_over,
@@ -527,6 +540,9 @@ export interface XReportLiveView extends XReportView {
   open_shifts: XOpenShift[];
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void (`kind: 'void_approval'`, blocks the close) and money request */
   waiting: XWaitingRequest[];
+  /** ⚠️ 05 v1.0.62 QA9-11 (R9-11; additive, R29): when the business day opened — "today" on every manager screen (the
+   *  Money trail) is the business day, never the calendar day */
+  day_opened_at: number;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -569,7 +585,7 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting };
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at };
 }
 
 export const XReportQuery = z.object({}).strict();

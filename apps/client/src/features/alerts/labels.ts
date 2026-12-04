@@ -30,6 +30,9 @@ interface Labelled {
   lock: AlertLock;
   card?: AlertCard | undefined;
   outcome?: RequestOutcome | null | undefined;
+  /** ⚠️ 05 v1.0.62 QA9-8: a request_result's answerer (01d v1.3.15 `by_name`) and its request's label key (01d v1.3.24) */
+  by_name?: string | null | undefined;
+  request_label_key?: string | null | undefined;
   answers?: readonly string[] | null | undefined;
   /** ⚠️ 05 v1.0.57 P9–P11: a money request's facts read now (requests-to-answer `money`) */
   money?: { direction?: 'in' | 'out' | 'advance' | 'drop' | undefined; drawer_minor?: number | undefined; replaces?: { kind: 'amount' | 'percent'; value: number } | undefined } | undefined;
@@ -144,7 +147,11 @@ function dropText(a: Labelled, level: 'card' | 'lock'): string | null {
   // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the approver sees the bag number ("Bag B-12")
   // ⚠️ 05 v1.0.57 P10 (R6-13): the drawer as it is NOW (requests-to-answer `money.drawer_minor`), else as when asked
   // ⚠️ 05 v1.0.59 QA7-11 / QA7-5: "Cash to safe · Sana · Rs 20,000 · Drawer has Rs X" — who asked, and the drawer's expected cash now
-  const line = fillLine(t('alert.petty_cash.drop_card'), { name: c.requester_name ?? null, amount: rs(d.amount), expected: rs(a.money?.drawer_minor ?? d.expected_minor) });
+  const drawer = a.money?.drawer_minor ?? d.expected_minor;
+  const base = fillLine(t('alert.petty_cash.drop_card'), { name: c.requester_name ?? null, amount: rs(d.amount), expected: rs(drawer) });
+  // ⚠️ 05 v1.0.62 QA9-14 (R9-14): more than the drawer holds — the approver reads it BEFORE the PIN (the hub refuses it
+  // at the approval; R7-5: never refused at the ask, no oracle for the cashier)
+  const line = d.amount !== undefined && drawer !== undefined && d.amount > drawer ? `${base} · ${t('alert.petty_cash.drop_over')}` : base;
   return d.identifier !== undefined && d.identifier !== null && d.identifier !== '' ? `${line} · ${fill(t('alert.petty_cash.drop_bag'), { bag: d.identifier })}` : line;
 }
 
@@ -188,6 +195,8 @@ function textOf(a: Labelled, level: 'card' | 'lock'): string {
     const base = isKey(key) ? fillLine(t(key), params(display)) : t('alerts.unknown.request');
     return `${withKindName(a.kind, t(isKey(key) ? key : 'alerts.unknown.request').split(' · '), base)} · ${replaces}`;
   }
+  const result = resultText(a, a.lock);
+  if (result !== null) return result;
   // AD-82: a request_result reads by its outcome (lock-safe, so on both levels)
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;
@@ -195,6 +204,30 @@ function textOf(a: Labelled, level: 'card' | 'lock'): string {
     ? t(key)
     : t(a.family === 'urgent' || (a.answers?.length ?? 0) > 0 ? 'alerts.unknown.request' : 'alerts.unknown.alert');
   return withKindName(a.kind, template.split(' · '), fillLine(template, params(display)));
+}
+
+/**
+ * ⚠️ 05 v1.0.62 QA9-8 (R9-8): THE line of a request_result — the request it answers, named by the request's own lock
+ * text (the result carries the request's display, 01d §3.10: "Cash to safe", "Petty cash", "Discount", …), then the
+ * outcome with who answered: "Cash to safe · Rejected by Imran". Every place that titles a row (bell, inbox, banner,
+ * the requester's history before and after a reload — the catch-up row carries `outcome` and `by_name`) reads it.
+ * null when the request's kind is unknown (the AD-82 outcome text stays).
+ */
+function resultText(a: Labelled, display: AlertLock): string | null {
+  if (a.kind !== 'request_result' || a.outcome == null) return null;
+  const key = a.request_label_key ?? display.kind_label_key;
+  if (!isKey(key) || key.startsWith('alert.request_result.')) return null;
+  const head = (t(key).split(' · ')[0] ?? '').trim();
+  if (head === '' || head.includes('{')) return null;
+  const by = a.by_name ?? null;
+  const decided = a.outcome === 'approved' || a.outcome === 'rejected';
+  const verdict =
+    decided && by !== null && by !== ''
+      ? fill(t(a.outcome === 'approved' ? 'alerts.result.approved_by' : 'alerts.result.rejected_by'), { name: by })
+      : decided
+        ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
+        : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
+  return `${head} · ${verdict}`;
 }
 
 /** The signed-in text when the row has a card, else the lock text (AD-162/163: lock-only rows). */
@@ -213,6 +246,8 @@ export function titleText(a: Labelled): string {
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
   const advance = advanceText(a, level) ?? dropText(a, level);
   if (advance !== null) return advance;
+  const result = resultText(a, a.lock);
+  if (result !== null) return result;
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;
   const template = isKey(key)

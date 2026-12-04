@@ -252,6 +252,19 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(s.query).toHaveBeenCalledTimes(2);
   });
 
+  it('[05 v1.0.62 QA9-20 (R9-20)] two shifts of one person are told apart by their times; an open one "– now"', async () => {
+    const at = (h: number, mm: number) => Date.UTC(2026, 10, 19, h, mm); // utcOffsetMs 0
+    const sh = { float_minor: 0, expected_minor: 100, counted_minor: 100, variance_minor: 0, skipped: false, signoff_state: null };
+    const shifts = [
+      { staff_id: 'S-ALI', ...sh, opened_at: at(9, 0), closed_at: at(13, 30) },
+      { staff_id: 'S-ALI', ...sh, counted_minor: null, opened_at: at(14, 5), closed_at: null },
+      { staff_id: 'S-SANA', ...sh },
+    ];
+    const v = await show(setup({ x: { ok: true, data: { report: report({ shifts, variance_signoffs: [], pending_signoffs: [] }), staff_names: NAMES } } }));
+    const names = [...rows(v, 'Shifts')].slice(0, 3).map((r) => r.querySelector('[data-shift-who]')?.textContent);
+    expect(names).toEqual(['Ali · 9:00 AM – 1:30 PM', 'Ali · 2:05 PM – now', 'Sana']);
+  });
+
   it('[review M1] the hub\'s sign-off strings: pending sign-off warn, approved ok, disputed danger; an unknown one as is, never "Within"', async () => {
     const shifts = (['pending sign-off', 'approved', 'disputed', 'odd'] as const).map((st, i) => ({ staff_id: `S${i}`, float_minor: 0, expected_minor: 100, counted_minor: 90, variance_minor: -10, skipped: false, signoff_state: st }));
     const v = await show(setup({ x: { ok: true, data: { report: report({ shifts, variance_signoffs: [], pending_signoffs: [] }), staff_names: {} } } }));
