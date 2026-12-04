@@ -137,7 +137,49 @@ function openFree(ctx: CommandCtx, actor: string, payload: Payload): { events: E
   return { events, result: { seating_id, primary_table_id: table_id, opened: true, holder_staff_id: actor } };
 }
 
-function tableLocked(ctx: CommandCtx, staff_id: string, primary_table_id: string, seating_id: string, replaced_device_id?: string): EventDraft {
+/**
+ * ⚠️ Changed by 02a v1.1.14 §4.2 (owner 2026-11-30 DINE, DN-G2): 02b `SubmitOrder { open_table }` opens a FREE table in
+ * the submit's own transaction. FREE and not archived → drafts TableOpened { party_size } + TableLocked (holder and lock
+ * = the caller on this device); NEEDS_CLEANING → TABLE_NEEDS_CLEANING; another open seating → TABLE_NOT_FREE; unknown /
+ * archived → TABLE_NOT_FOUND. 1 statement (the same seating + lock read as §6.1 step 1). Checks no grant (02b checks the
+ * take-order scope first) and is never called on a queued command (02b refuses `open_table` with X-Queued-At). The
+ * caller appends the drafts before OrderPlaced, so the tables projection sees the seating when it folds OrderPlaced.
+ */
+export function openSeatingForSubmit(
+  ctx: Pick<CommandCtx, 'tx' | 'ids' | 'clock' | 'actor'>,
+  o: { table_id: string; party_size: number; staff_id: string },
+): { seating_id: string; primary_table_id: string; drafts: EventDraft[] } {
+  const { table_id, staff_id } = o;
+  const row = ctx.tx.db.prepare(SEATING_AND_LOCK).get(table_id) as SeatingLockRow | undefined;
+  if (floorOf(table_id) === undefined) throw new DomainError('TABLE_NOT_FOUND', { table_id });
+  if (row !== undefined) {
+    if (row.state === 'NEEDS_CLEANING') throw new DomainError('TABLE_NEEDS_CLEANING', { table_id });
+    throw new DomainError('TABLE_NOT_FREE', { table_id });
+  }
+  const seating_id = ctx.ids.next();
+  const opened: TableOpenedPayload = { table_id, seating_id, holder_staff_id: staff_id, party_size: o.party_size };
+  const drafts: EventDraft[] = [
+    {
+      stream_type: 'table',
+      stream_id: table_id,
+      event_type: 'TableOpened',
+      schema_version: 1,
+      payload: opened,
+      occurred_at: ctx.clock.branchNow(),
+      actor_id: staff_id,
+      device_id: ctx.actor.deviceId,
+    },
+    tableLocked(ctx, staff_id, table_id, seating_id),
+  ];
+  return { seating_id, primary_table_id: table_id, drafts };
+}
+
+/** 0 statements: whether `staffId`'s floors include the table's floor (02b's `open_table` scope check, as row 1). */
+export function staffCoversTableFloor(ctx: Pick<CommandCtx, 'directory'>, staffId: string, table_id: string): boolean {
+  return coversFloor(ctx, staffId, table_id);
+}
+
+function tableLocked(ctx: Pick<CommandCtx, 'clock' | 'actor'>, staff_id: string, primary_table_id: string, seating_id: string, replaced_device_id?: string): EventDraft {
   const payload: TableLockedPayload = {
     table_id: primary_table_id,
     seating_id,
@@ -161,7 +203,7 @@ function floorOf(table_id: string): string | undefined {
   return branchConfig()?.floors.find((f) => f.tables.some((t) => t.table_id === table_id))?.floor_id;
 }
 
-function coversFloor(ctx: CommandCtx, staffId: string, table_id: string): boolean {
+function coversFloor(ctx: Pick<CommandCtx, 'directory'>, staffId: string, table_id: string): boolean {
   const floor = floorOf(table_id);
   return floor !== undefined && ctx.directory.floorsOf(staffId).includes(floor);
 }

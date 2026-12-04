@@ -214,9 +214,13 @@ function handle(ctx: QueryCtx, draft: Draft, clock: Clock, asOfSeq: number): Eta
 
   // §3.3 follow_up (dine-in): 1 statement. The draft's table routes the lines (§3.10; no seating read).
   const dineIn = draft.order_type === 'dine_in';
-  const follow_up = dineIn && seatingHasServedFood(ctx.db, draft.seating_id!);
-  const primary_table_id = dineIn ? draft.table_id! : null;
-  const { input, lines, keys, keyOf, lineOf, partOf, expanded, buildCtx, refused, refuse } = prepareDraft(ctx.db, state, config, draft, { now, utc_offset_ms }, primary_table_id, follow_up);
+  // ⚠️ 02b v1.0.42 DN-2 §6.14 (DN-G2, [H-13]): an `open_table` draft previews on its FREE table (its zone route); no
+  // seating is read or opened, and a first round is no follow-up (0 extra statements)
+  const { open_table, ...rest } = draft;
+  const routed: Draft = open_table === undefined ? draft : { ...rest, table_id: open_table.table_id, seating_id: PREVIEW_ORDER_ID };
+  const follow_up = dineIn && open_table === undefined && seatingHasServedFood(ctx.db, draft.seating_id!);
+  const primary_table_id = dineIn ? routed.table_id! : null;
+  const { input, lines, keys, keyOf, lineOf, partOf, expanded, buildCtx, refused, refuse } = prepareDraft(ctx.db, state, config, routed, { now, utc_offset_ms }, primary_table_id, follow_up);
   const accepted = lines.filter((_, n) => !refused.has(n));
   const eta = new Map<string, number>();
   const ready = new Map<string, number>();
