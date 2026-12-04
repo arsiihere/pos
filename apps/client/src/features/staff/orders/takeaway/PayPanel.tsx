@@ -180,7 +180,8 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
     setCodeJunk(false);
   }, [split, mode, due]);
   // ⚠️ 05 v1.0.60 QA7-2 (R7-2): the display follows this panel's live bill read — the method and its due, else nothing
-  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
+  // ⚠️ 05 v1.0.61 QA8-15 (R8-15): only a PICKED method (`modeId`), never the first mode shown by default
+  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && modeId !== null && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
   const onPayingRef = useRef(onPaying);
   onPayingRef.current = onPaying;
   useEffect(() => {

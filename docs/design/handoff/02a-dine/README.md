@@ -22,6 +22,7 @@ It uses the same format and the same shell as `handoff/02b-tk` and `handoff/05-d
 | File | What it holds |
 |---|---|
 | `DELTA.md` | **3 Dec delta:** versions, corrections applied, QA D1 map, drafts for the desk lead, open conflicts, build lanes U1a / U1b / U2 / U3 / post-pilot. |
+| `spec-drafts/` | DRAFT spec bumps for U1b / U2 / U3 (02a v1.1.14, 02b, 03b v1.0.24 + 03c row), desk-lead drafts (05 / 05a / 01d) and `REVIEW.md` (hostile review, 18 findings, owner questions). Not applied: wait for the fix lane. |
 | `PROMPT.md` | Paste into Claude Code at the repo root to start build planning. |
 | `FEATURES-AUDIT.md` | Phase 1: what exists, the 6 journeys as built, data, pain points, hub API names. |
 | `INHERITED.md` | Rulings from 02b-TK and 05-DESK and what each forces here. |

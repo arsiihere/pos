@@ -18,6 +18,7 @@
 // Statements: the guard ≤ 6 (⚠️ v1.0.59: + `requests_open`; it stops at its first hit); the appender 8 — Z number (1),
 // buildReport's facts through 26b's loadReportInput (6, its Z statements 1–6), the Z's unverified and card
 // settlement (1). Bound ≤ 14: 6 + 8.
+import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
 import { buildReport, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
@@ -74,9 +75,12 @@ const PENDING_SIGNOFFS = `SELECT s.shift_id, n.display_name AS staff_name, s.clo
 
 // ⚠️ 05 v1.0.59 QA7-1 (R7-1, 01d v1.3.19 DN-12): 'requests_open' — every open request, any kind (`request_json` set),
 // `{ alert_id, kind, identifier, requester_name, raised_at }`, oldest first. 1 statement (`alerts_open_requests`).
+// ⚠️ 01d v1.3.22 DN-13 (05 v1.0.61 QA8-6, R8-6): only requests a manager answers block the day close (the domain's
+// one list); a Running late notice (`slip_warning`) carries a request but never blocks it
 const OPEN_REQUESTS = `SELECT alert_id, kind, json_extract(details_json, '$.identifier') AS identifier,
        json_extract(display_json, '$.requester_name') AS requester_name, raised_at, COUNT(*) OVER () AS count
   FROM alerts INDEXED BY alerts_open_requests WHERE state = 'open' AND request_json IS NOT NULL
+   AND ${MANAGER_REQUEST_FILTER}
   ORDER BY raised_at, raised_seq
   LIMIT ${DAY_CLOSE_LISTED}`;
 

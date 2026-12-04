@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { moneyStep } from './compute.js';
 import { invoiceAfterReturn, RETURN_REASONS, returnedPart, type InvoicePartLine, type ReturnInvoiceInput } from './returns.js';
 
 // 05 v1.0.41 DB-12: the return arithmetic from a sale invoice's frozen inputs (#65z).
@@ -193,5 +194,33 @@ describe('[05 v1.0.54 R5-2] credit notes round to the nearest rupee', () => {
     const rest = returnedPart(t14(), new Map([['MIXSABZI', 1]]), new Map([['GARLICNAAN', 1], ['RAITA', 1]]));
     expect(first.total_minor + rest.total_minor).toBeLessThanOrEqual(84_700);
     expect(rest.total_minor % 100).toBe(0);
+  });
+});
+
+describe('[05 v1.0.61 QA8-2 R8-2 BLOCKER] a card bill\'s credit rounds by the one money step (moneyStep), every class', () => {
+  /** Token 7 on Card · HBL: 10 naan at Rs 42, card 5 %, rounding Rs 1 nearest on CASH only → Rs 441 */
+  function card(): ReturnInvoiceInput {
+    const naan = { ...line('NAAN', 10, 4_200), taxes: [tax(42_000, 500, 'digital')] };
+    return {
+      ...t7(),
+      payment_class: 'digital',
+      rounding: { step_minor: 100, mode: 'nearest', applies_to: 'cash' },
+      lines: [naan],
+      subtotal_minor: 42_000,
+      taxes: [{ tax_profile_id: 'restaurant', tax_code: 'GST', label: 'Sales tax', seq: 1, compound: false, payment_class: 'digital', rate_bp: 500, base_minor: 42_000, tax_minor: 2_100, rate_ref: null }],
+      rounding_minor: 0,
+      total_minor: 44_100,
+    };
+  }
+
+  it('1 naan: Rs 44.10 → Rs 44, with its rounding line −0.10 (as a cash credit note)', () => {
+    const credit = returnedPart(card(), new Map(), new Map([['NAAN', 1]]));
+    expect(credit.total_minor).toBe(4_400);
+    expect(credit.rounding_minor).toBe(-10);
+  });
+
+  it('moneyStep: the bill\'s frozen step for every class; null → the minor unit', () => {
+    expect(moneyStep({ step_minor: 100 })).toBe(100);
+    expect(moneyStep({ step_minor: null })).toBe(1);
   });
 });

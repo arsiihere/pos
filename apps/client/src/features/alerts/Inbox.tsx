@@ -1,3 +1,4 @@
+import { readyToServe } from './DeskStrip';
 import { useEffect, useRef, useState } from 'react';
 import { matchStaffRoute } from '../staff/shell/routes';
 import { glowOnArrival } from './deeplink-tap';
@@ -22,7 +23,10 @@ export interface InboxSections {
 const newestFirst = (a: AlertRow, b: AlertRow) => b.raised_at - a.raised_at || (a.alert_id < b.alert_id ? 1 : -1);
 
 /** §6.7 order: open action alerts first, then newest first. Open requests sit with them in the Open card. */
-export function inboxSections(rows: readonly AlertRow[]): InboxSections {
+export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): InboxSections {
+  // ⚠️ 05 v1.0.61 QA8-13 (R8-13): on a cash desk device the Ready cards follow the desk's one rule (`toPay` given);
+  // a tablet / phone (undefined) lists every one, as before
+  const rows = toPay === undefined ? all : all.filter((r) => readyToServe(r, toPay));
   const open: AlertRow[] = [];
   const today: AlertRow[] = [];
   const groups = new Map<string, AlertRow[]>();
@@ -86,6 +90,7 @@ export function Inbox({
   onOpen,
   hasMore = false,
   onMore,
+  toPay,
 }: {
   rows: readonly AlertRow[];
   loading: boolean;
@@ -96,6 +101,8 @@ export function Inbox({
   onOpen: (row: AlertRow) => void;
   hasMore?: boolean;
   onMore?: () => void;
+  /** ⚠️ 05 v1.0.61 QA8-13: the desk's to-pay bills on a cash desk device (null = not read yet); undefined elsewhere */
+  toPay?: ReadonlySet<string> | null;
 }) {
   // 01d v1.3 §3.13.5, §3.13.7 (dl cp7): `#/inbox?focus=alert:<id>` comes only through the URL, with no tap behind it (a
   // 9b notification, kept through the sign-in, §3.13.4). It glows that card through the tap's own arrival helper
@@ -142,7 +149,7 @@ export function Inbox({
     );
   }
 
-  const s = inboxSections(rows);
+  const s = inboxSections(rows, toPay);
   const todayCount = s.today.length + s.groups.reduce((n, g) => n + g.rows.length, 0);
   return (
     <main className={`body body--two${offline === null ? '' : ' body--msg'}`}>

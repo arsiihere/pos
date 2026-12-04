@@ -37,6 +37,17 @@ function MethodChip({ m }: { m: { mode_id: string; name: string } }) {
 /** frames_flows.py `paid_rows`: one paid bill in the rail */
 
 type RowInvoice = DeskTodayRow['invoices'][number] & { first: boolean };
+/** ⚠️ 05 v1.0.61 QA8-NIT: the Paid list's rows — one per invoice, a bill's invoices together in their order; with
+ *  `byTime`, bills newest first by the latest time their rows show (an invoice's own paid time, else the bill's close),
+ *  the hub's order breaking ties */
+type PaidInvoice = DeskTodayRow['invoices'][number];
+export function paidListRows(rows: readonly DeskTodayRow[], byTime: boolean): Array<{ r: DeskTodayRow; iv: PaidInvoice | null; i: number }> {
+  const shownAt = (r: DeskTodayRow, iv: PaidInvoice | null) => (iv !== null && iv.total_minor !== undefined && iv.paid_at !== undefined ? iv.paid_at : (r.closed_at ?? r.opened_at));
+  const keyOf = (r: DeskTodayRow) => (r.invoices.length === 0 ? shownAt(r, null) : Math.max(...r.invoices.map((iv) => shownAt(r, iv))));
+  const ordered = byTime ? rows.map((r, k) => ({ r, k, at: keyOf(r) })).sort((a, b) => b.at - a.at || a.k - b.k).map((x) => x.r) : rows;
+  return ordered.flatMap((r) => (r.invoices.length > 0 ? r.invoices.map((iv, i) => ({ r, iv: iv as PaidInvoice | null, i })) : [{ r, iv: null, i: 0 }]));
+}
+
 export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void; invoice?: RowInvoice }) {
   // ⚠️ 05 v1.0.52 QA4-17 (R4-17): a split bill shows one row per invoice (its own ref, whole — never "QAS000…")
   const inv: RowInvoice = invoice ?? { ...(r.invoices[0] ?? { invoice_id: '', invoice_ref: '', fiscal_number: null, split_no: 1 }), first: true };
@@ -105,13 +116,14 @@ export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, op
         </Sec>
       )}
       {q !== '' && rows !== null && rows.length === 0 && (openHits === undefined || openHits === null) && <div className="tk-hint">{dt('desk.nothing')}</div>}
-      {/* ⚠️ 05 v1.0.57 P2 (R6-3): one row per invoice, every bill */}
-      {(rows ?? []).flatMap((r) =>
-        r.invoices.length > 0
-          ? r.invoices.map((iv, i) => (
-              <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ ...iv, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
-            ))
-          : [<PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />],
+      {/* ⚠️ 05 v1.0.57 P2 (R6-3): one row per invoice, every bill. ⚠️ 05 v1.0.61 QA8-NIT: newest paid first, by the time
+          each row shows (a split's first part paid at 1:09 sits below the 1:20 rows; search keeps its own order) */}
+      {paidListRows(rows ?? [], q === '').map(({ r, iv, i }) =>
+        iv !== null ? (
+          <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ ...iv, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
+        ) : (
+          <PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
+        ),
       )}
       {q !== '' && openHits}
     </>
@@ -123,6 +135,7 @@ const Facts = ({ rows }: { rows: Array<[ReactNode, ReactNode]> }) => (
     {rows.map(([a, b], i) => (
       <Fragment key={i}>
         <dt>{a}</dt>
+        {/* ⚠️ 05 v1.0.61 QA8-17: a fact reads as words ("Bill Rs 1,301"), never run together */}{' '}
         <dd>{b}</dd>
       </Fragment>
     ))}
@@ -206,6 +219,11 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
               [dt('paid.col.time'), <Tm key="t">{row.closed_at === null ? '' : clock(row.closed_at)}</Tm>],
               [dt('paid.col.by'), row.taken_by_name ?? ''],
               [dt('done.method'), <span key="h">{how.map((h, i) => (i === 0 ? h : <span key={i}> + {h}</span>))}</span>],
+              // ⚠️ 05 v1.0.61 QA8-17 (R8-17): after a return both amounts are labelled — "Bill Rs 1,301" (the invoice
+              // total, as the Paid list keeps it), each credit note, then "After returns Rs 1,213"
+              ...(bill.returns.length === 0
+                ? []
+                : [[t('billing.desk.bill_row'), <span key="bt" className="money" dir="ltr" data-paid-bill>{money(row.total_minor)}</span>] as [ReactNode, ReactNode]]),
               // ⚠️ 05 v1.0.59 QA7-10 (R7-10): a returned bill shows its credit note line ("Credit note QAC… −Rs 548")
               ...bill.returns.map((x): [ReactNode, ReactNode] => [
                 fill(t('billing.desk.credit_row'), { ref: x.credit_invoice_ref }),
@@ -213,6 +231,9 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
                   {'−' + money(x.credit_minor)}
                 </span>,
               ]),
+              ...(bill.returns.length === 0
+                ? []
+                : [[t('billing.desk.after_returns_row'), <span key="ar" className="money" dir="ltr" data-paid-after>{money(row.net_minor ?? row.total_minor - row.returned_minor)}</span>] as [ReactNode, ReactNode]]),
               [<Ico key="p" n="print" cls="ico ico--sm" />, <Chip key="c" tone="ok">{t('billing.desk.receipt_printing')}</Chip>],
             ]}
           />
@@ -397,7 +418,18 @@ export interface ReturnAsk {
 // ⚠️ 05 v1.0.50 S8: `{ credit_minor }` only — the money always goes back as cash
 export type ReturnPreviewFn = (lines: ReturnAsk['lines']) => Promise<{ credit_minor: number } | null>;
 
-export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, err, onClose, onAsk, onWithdraw, preview }: { bill: DeskBill; invoiceRef: string; paidMethod: PaidMethod; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onAsk: (a: ReturnAsk) => void; onWithdraw: () => void; preview?: ReturnPreviewFn; modeName?: (mode_id: string) => string }) {
+/** ⚠️ 05 v1.0.61 QA8-16 (R8-16): the methods a bill was paid by, each by its full name (the desk's `modeName`, else the
+ *  payment's own name through methodName), in order, joined " + "; null when it has no payment in */
+export function paidByText(bill: DeskBill, modeName?: (mode_id: string) => string): string | null {
+  const names = bill.splits
+    .flatMap((s) => s.payments)
+    .filter((p) => p.direction === 'in')
+    .map((p) => (modeName !== undefined ? modeName(p.mode_id) : methodName({ mode_id: p.mode_id, name: p.mode_name })));
+  const distinct = [...new Set(names)];
+  return distinct.length === 0 ? null : distinct.join(' + ');
+}
+
+export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, err, onClose, onAsk, onWithdraw, preview, modeName }: { bill: DeskBill; invoiceRef: string; paidMethod: PaidMethod; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onAsk: (a: ReturnAsk) => void; onWithdraw: () => void; preview?: ReturnPreviewFn; modeName?: (mode_id: string) => string }) {
   // 05 v1.0.33 STAB-5 (build-shots A-3): a split line's parts are one row (billing/parts.ts, the bill column's rule); the
   // row steps its units and the ask names the parts not yet returned, one unit each
   const live = groupBillLines(bill.lines.filter((l) => l.units - (l.returned_units ?? 0) > 0 && !l.tags.includes('comp'))).map(({ line, parts }) => ({
@@ -450,7 +482,8 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
       sub={
         <>
           <RowTitle r={bill} />
-          {bill.waiter_name !== null && <> · {bill.waiter_name}</>} · {paidMethod === 'cash' ? dt('pay.cash') : paidMethod === 'card' ? dt('pay.card') : dt('pay.qr')} <Rs m={paidTotal} />
+          {/* ⚠️ 05 v1.0.61 QA8-16 (R8-16): the money it reverses, named as paid ("Card · HBL"), never just "Card" */}
+          {bill.waiter_name !== null && <> · {bill.waiter_name}</>} · {paidByText(bill, modeName) ?? (paidMethod === 'cash' ? dt('pay.cash') : paidMethod === 'card' ? dt('pay.card') : dt('pay.qr'))} <Rs m={paidTotal} />
         </>
       }
       width={980}
@@ -539,7 +572,8 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
     if (!busy) onGive();
   };
   const paid = bill.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
-  // ⚠️ 05 v1.0.46 DU-42: the hub's return names no lines; with one return on the bill, its lines are the returned units
+  // ⚠️ 05 v1.0.46 DU-42: an older hub's return names no lines; with one return on the bill, its lines are the returned
+  // units. ⚠️ 05 v1.0.61 QA8-NIT: the hub names every return's own lines (the second credit note's "Why?" too)
   const lines = ret.lines ?? ((bill.returns ?? []).length === 1 ? bill.lines.filter((l) => (l.returned_units ?? 0) > 0).map((l) => ({ order_item_id: l.order_item_id, units: l.returned_units! })) : []);
   const what = lines
     .map((l) => {

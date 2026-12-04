@@ -71,6 +71,9 @@ export const ErrorCatalogue = {
   SPLIT_INVALID: { status: 409 },
   TABLE_NO_ORDERS: { status: 409 },
   TABLE_HAS_OPEN_ORDERS: { status: 409 },
+  // ⚠️ 02a v1.1.13 §9 (dine-in QA1 D1-2, D1-8)
+  TABLE_HAS_UNSERVED: { status: 409 },
+  TABLE_NOT_YOURS: { status: 409 },
   ITEM_WRONG_STAGE: { status: 409 },
   VOID_PENDING: { status: 409 },
   SYNC_SEQ_GAP: { status: 409 },

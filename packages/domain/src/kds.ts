@@ -31,6 +31,10 @@ export interface LineDetail {
   part_of?: string | null;
   /** ⚠️ 03b v1.0.16 §3.10 D7 (run 3 R3-M-1): the old point's name of a line moved by a Pass archive ("Moved from …"); absent = never moved, or an older hub */
   moved_from?: string;
+  /** ⚠️ 03b v1.0.23 KQ1-4 (D1-9): a weighed line still waiting for its weight ("Weigh first"); absent = an older hub */
+  weight_pending?: boolean;
+  /** ⚠️ 03b v1.0.23 KQ1-3 (D1-3): fired by the bill's Paid (engine mark `paid`), "PAID"; absent = an older hub */
+  paid?: boolean;
 }
 
 // 03b v1.0.11 §3.3, §3.4, 03c v1.0.15 §3.3 (STAB-5): a slot-station line of quantity n is sent as n one-unit parts

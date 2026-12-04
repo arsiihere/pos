@@ -2,11 +2,11 @@ import { kvBlocks, type Doc, type DocBlock } from '@pos/domain';
 
 // ⚠️ 03c v1.0.17 SL-8 (owner 2026-11-29 DESK-BUILD, R14; README P10 – P13): the kitchen ticket layout as
 // `golden/kitchen-*.txt` — the inverse 2×2 order-type bar, an optional inverse FIRST bar, the station line, READY BY
-// (1×2 bold), who, a double rule, items 2×2 on 80 mm / 1×2 on 58 mm upper case (`4 x NAAN`), modifiers `» …` bold, the
+// (1×2 bold), who, a double rule, items 2×2 on 80 mm / 1×2 on 58 mm upper case (`4 x NAAN`), modifiers `- …` bold (⚠️ 03c v1.0.19 PQ1-1), the
 // order note. No internal ids. Pure (jobs.ts reads the data); 0 statements.
 
 export interface KitchenTicketInput {
-  /** `TAKEAWAY #57`, `TABLE 7`, `PARKING LEA-4471`, `DELIVERY D12` */
+  /** `TOKEN 57` (⚠️ 03c v1.0.20 PQ8-1), `TABLE 7`, `PARKING LEA-4471`, `DELIVERY D12` */
   bar: string;
   /** `FIRST - TABLE 7 IS EATING` when a line is boosted / expedited, else null */
   first: string | null;
@@ -49,7 +49,8 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     const name = item.name.toUpperCase();
     const one = `${item.units} x ${name}`;
     blocks.push({ text: one.length > perLine && name.length <= perLine ? `${item.units} x\n${name}` : one, bold: true, ...big });
-    for (const m of item.mods) blocks.push({ text: `» ${m}`, bold: true });
+    // ⚠️ 03c v1.0.19 PQ1-1 (D1-27): "- " (ASCII), never "»" (some code pages print "?")
+    for (const m of item.mods) blocks.push({ text: `- ${m}`, bold: true });
   }
   if (t.note !== null && t.note !== '') blocks.push({ rule: true }, { text: `NOTE: ${t.note}`, bold: true });
   blocks.push({ cut: true });

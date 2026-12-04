@@ -1,3 +1,5 @@
+> **30 Nov record — DELTA.md / GAPS.md / CHANGES.md win where they differ.**
+
 # 02a-DINE · Inherited rules (Phase 1 b)
 
 What the takeaway (02b-TK) and cash-desk (05-DESK) work already decided, and what each forces on the dine-in design. Read only: no spec or code was changed.

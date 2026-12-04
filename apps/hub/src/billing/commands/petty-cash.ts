@@ -52,6 +52,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { registerBillKindApply } from '../kinds/seam.js';
+import { CASH_DROP_LOCK } from '../kinds/index.js';
 import type { BillRequestDetails, PettyCashDetails, PettyCashValues, PettySettleValues } from '../kinds/values.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
@@ -414,7 +415,8 @@ function recordPettyCash(
       ...(drawerExpected === null ? {} : { expected_minor: drawerExpected }),
     };
     const display: AlertDisplay = {
-      kind_label_key: LABELS.lock,
+      // ⚠️ 05 v1.0.61 QA8-4 (R8-4): a drop's lock is "Cash to safe · Sana" (the bell history, my requests), never "Petty cash"
+      kind_label_key: p.kind === 'drop' ? CASH_DROP_LOCK : LABELS.lock,
       table_code: null,
       point_code: null,
       requester_name: ctx.directory.get(staff_id)?.display_name ?? null,

@@ -139,8 +139,9 @@ export type T1Request =
   | { kind: 'orderEvents'; order_id: string }
   /** an open seating on `table_id` held by `holder` (the 02b fixture's TableOpened), for a dine-in set-up */
   | { kind: 'seat'; table_id: string; seating_id: string; holder: string }
-  /** the station's unfired live lines get a real FireDispatched (the fixed clock has no fires tick); `except` stay held */
-  | { kind: 'fire'; station: string; except?: string[] }
+  /** the station's unfired live lines get a real FireDispatched (the fixed clock has no fires tick); `except` stay held;
+   *  `only` fires just these lines (on their own stations when `station` is left out) */
+  | { kind: 'fire'; station?: string; except?: string[]; only?: string[] }
   /**
    * QA round 4 A-2 (owner 2026-11-29 QA-R4): the station's leftover Now — every fired line still waiting or cooking —
    * started and done at the hub's time (ItemStarted / ItemDone, no clock move), so lines an earlier spec or the other
@@ -225,11 +226,16 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
         return { ok: true };
       case 'fire': {
         const state = hub.deps.state.get() as EngineState;
-        const ids = Object.values(state.lines)
-          .filter((l) => l.station_id === req.station && l.stage === 'added' && l.fired_at === null && !(req.except ?? []).includes(l.order_item_id))
-          .map((l) => l.order_item_id);
-        if (ids.length > 0) fireLines(hub, req.station, ids);
-        return { fired: ids };
+        const lines = Object.values(state.lines).filter(
+          (l) =>
+            (req.station === undefined || l.station_id === req.station) &&
+            l.stage === 'added' &&
+            l.fired_at === null &&
+            !(req.except ?? []).includes(l.order_item_id) &&
+            (req.only === undefined || req.only.includes(l.order_item_id)),
+        );
+        for (const station of new Set(lines.map((l) => l.station_id))) fireLines(hub, station, lines.filter((l) => l.station_id === station).map((l) => l.order_item_id));
+        return { fired: lines.map((l) => l.order_item_id) };
       }
       case 'clearStation': {
         // every live line on the station — fired or still planned (a planned one holds a booking the pull must not

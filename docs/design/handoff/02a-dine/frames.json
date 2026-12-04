@@ -117,7 +117,7 @@
   "lang": "en",
   "group": "Seat + order",
   "state": "normal",
-  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables)"
+  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables). Party bigger than the seats: a warning at the guest count only (owner 3 Dec)"
  },
  {
   "stem": "SeatParty__1280x800__en",
@@ -127,7 +127,7 @@
   "lang": "en",
   "group": "Seat + order",
   "state": "normal",
-  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables)"
+  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables). Party bigger than the seats: a warning at the guest count only (owner 3 Dec)"
  },
  {
   "stem": "OrderNew__800x1280__en",
@@ -217,7 +217,7 @@
   "lang": "en",
   "group": "Order",
   "state": "error",
-  "title": "Send refused: the table changed (moved / given away while ordering). The cart is kept, never sent elsewhere"
+  "title": "Send refused: the table changed (moved / given away while ordering). The cart is kept as held; “Send it to Owais” only with take-order-anywhere (not shown)"
  },
  {
   "stem": "SheetCooking__800x1280__en",
@@ -287,7 +287,7 @@
   "lang": "en",
   "group": "Serve",
   "state": "normal",
-  "title": "Naan held after the karahi as its own held round (S6b): \"Send naan\" (SendHeldOrder) when the karahi is ~3 min away (manual pilot)"
+  "title": "Naan as its own held round (S6b), chip “Held · after karahi”, button “Send naan” (SendHeldOrder) when the karahi is ~3 min away (manual pilot)"
  },
  {
   "stem": "SheetNaan__1280x800__en",
@@ -297,7 +297,7 @@
   "lang": "en",
   "group": "Serve",
   "state": "normal",
-  "title": "Naan held after the karahi as its own held round (S6b): \"Send naan\" (SendHeldOrder) when the karahi is ~3 min away (manual pilot)"
+  "title": "Naan as its own held round (S6b), chip “Held · after karahi”, button “Send naan” (SendHeldOrder) when the karahi is ~3 min away (manual pilot)"
  },
  {
   "stem": "QuickAdd__800x1280__en",
@@ -536,8 +536,8 @@
   "kind": "tp",
   "lang": "en",
   "group": "Party",
-  "state": "error",
-  "title": "Clean with unserved food (QA D1 blocker): warn, choose what happened, the ticket names the party"
+  "state": "to-redraw",
+  "title": "TO REDRAW (U3, after the fix lane’s wording) · Clean with food still in the kitchen (D1-2 / D1-8): “N items still in the kitchen” + a manager approves on their own device"
  },
  {
   "stem": "CleanWarn__1280x800__en",
@@ -546,8 +546,8 @@
   "kind": "tl",
   "lang": "en",
   "group": "Party",
-  "state": "error",
-  "title": "Clean with unserved food (QA D1 blocker): warn, choose what happened, the ticket names the party"
+  "state": "to-redraw",
+  "title": "TO REDRAW (U3, after the fix lane’s wording) · Clean with food still in the kitchen (D1-2 / D1-8): “N items still in the kitchen” + a manager approves on their own device"
  },
  {
   "stem": "SheetOffline__800x1280__en",

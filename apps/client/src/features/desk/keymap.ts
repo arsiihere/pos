@@ -84,10 +84,9 @@ function mapKey(key: string, c: DeskKeyContext, now: number): DeskKeyAction[] {
       if (isDigit(key)) return [{ kind: 'gave_digit', ch: key }];
       if (key === 'Backspace') return [{ kind: 'gave_back' }];
       if (key === 'Enter') return [{ kind: 'paid' }];
-      if (key === '/') return [];
-      if (key === '*') return [{ kind: 'method', method: 'card' }];
-      if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
       if (key === 'Escape') return [{ kind: 'pay_back' }];
+      // ⚠️ 05 v1.0.61 QA8-7 (R8-7, lead: R7-6 covers EVERY box the cashier types into): "Customer gave" has the keys —
+      // "-", "/", "*" and any other printable key are ignored, never a method switch ("70-" switched to QR). Esc first.
       return [];
     }
     case 'card': {

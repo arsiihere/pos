@@ -373,19 +373,21 @@ describe('CallWaiter (02a §6.14, §3.13)', () => {
 
   it('[02a #35] CleanTable closes the open call_waiter `obsolete`; statements 1 + 2 byDedupeKey + closeMany bound', async () => {
     const bob = signIn('S_BOB');
+    const ali = signIn('S_ALI');
     append(opened('T1', 'S1'));
     const raised = await call(bob, 'CallWaiter', { table_id: 'T1', seating_id: 'S1' });
     const alertId = raised.result?.alert_id as string;
     expect(alertRow(alertId).state).toBe('open');
 
-    const clean = await call(bob, 'TestCleanTableCounted', { table_id: 'T1', seating_id: 'S1' });
+    // ⚠️ 02a v1.1.13 TQ1-2: the holder (Ali) cleans the seated table; Bob would get TABLE_NOT_YOURS
+    const clean = await call(ali, 'TestCleanTableCounted', { table_id: 'T1', seating_id: 'S1' });
     expect(clean.status).toBe(200);
     expect(clean.events.map((e) => e.event_type)).toEqual(['TableCleaned', 'AlertClosed']);
-    expect(clean.events[1]).toMatchObject({ stream_type: 'table', stream_id: 'T1', payload: { alert_id: alertId, reason: 'obsolete', by_staff_id: 'S_BOB' } });
+    expect(clean.events[1]).toMatchObject({ stream_type: 'table', stream_id: 'T1', payload: { alert_id: alertId, reason: 'obsolete', by_staff_id: 'S_ALI' } });
     expect(alertRow(alertId)).toMatchObject({ state: 'closed', close_reason: 'obsolete' });
-    // 1 seating read + 2 byDedupeKey + closeMany's bound for non-requests: its one alert read, no raiseMany
-    // (alerts/raise.ts closeMany; 01d close.int.test "closeMany of non-requests issues the alert read only")
-    expect(lastStatements).toBe(4);
+    // 1 seating read + 1 unserved read (02a v1.1.13 TQ1-1) + 2 byDedupeKey + closeMany's bound for non-requests: its
+    // one alert read, no raiseMany (alerts/raise.ts closeMany; 01d close.int.test "closeMany of non-requests issues the alert read only")
+    expect(lastStatements).toBe(5);
   });
 
   it('[02a #50] CallWaiter by the holder → his own devices get nothing (D-3); the rest of W do', async () => {
@@ -422,7 +424,9 @@ describe('CallWaiter (02a §6.14, §3.13)', () => {
     expect(attempt(r)).toMatchObject({ step: 0, recipients: [] });
   });
 
-  it('[02a #50b] W = ∅, caller = holder whose lead is working and online → recipients: 0, no "for" rows (D-3 skip_requester with lead_fallback)', async () => {
+  // ⚠️ 02a v1.1.13 TQ1-5 (D1-41): the table team is empty (the holder is skipped, D-3), so the call goes to any present
+  // take-order holder: the lead, working and online (was: recipients 0, "Nobody else is working" while he was).
+  it('[02a #50b, TQ1-5] W = ∅, caller = holder whose lead is working and online → the lead gets it (any present take-order holder)', async () => {
     const hold = signIn('S_HOLD');
     const bob = signIn('S_BOB'); // S_HOLD's lead, live staff session
     await online(hold);
@@ -430,11 +434,12 @@ describe('CallWaiter (02a §6.14, §3.13)', () => {
     append(opened('T1', 'S1', 'S_HOLD'));
     const r = await call(hold, 'CallWaiter', { table_id: 'T1', seating_id: 'S1' });
     expect(r.status).toBe(200);
-    expect(r.result).toEqual({ alert_id: r.result?.alert_id, repeated: false, recipients: 0 });
-    // no recipient row at all: the holder is skipped (01d targets.ts skip_requester), so nobody lacks a route and
-    // lead_fallback has no one to stand in for; the owner marker is skipped for the requester too
-    expect(attempt(r)).toEqual({ alert_id: r.result?.alert_id, step: 0, recipients: [], routes: [] });
-    expect(bobWs.messages.map((m) => (m as { type?: string }).type)).not.toContain('alert');
+    expect(r.result).toEqual({ alert_id: r.result?.alert_id, repeated: false, recipients: 1 });
+    const sent = attempt(r)!;
+    expect(sent.routes.length).toBeGreaterThan(0);
+    expect(new Set(sent.routes.map((x) => x.staff_id))).toEqual(new Set(['S_BOB'])); // never the caller (D-3)
+    await bobWs.untilCount(2);
+    expect(bobWs.messages.map((m) => (m as { type?: string }).type)).toContain('alert');
   });
 
   it('[02a §6.14] a joined table: subject on the primary, target and values name the table called; table_code the primary name', async () => {
@@ -459,7 +464,8 @@ describe('CallWaiter (02a §6.14, §3.13)', () => {
     const bob = signIn('S_BOB');
     append(opened('T1', 'S1'));
     const r = await call(bob, 'CallWaiter', { table_id: 'T1', seating_id: 'S1' });
-    expect(JSON.parse(alertRow(r.result?.alert_id as string).values_json)).toEqual({ table_id: 'T1', seating_id: 'S1' });
+    // ⚠️ 02a v1.1.13 TQ1-4: + table_label
+    expect(JSON.parse(alertRow(r.result?.alert_id as string).values_json)).toEqual({ table_id: 'T1', seating_id: 'S1', table_label: 'Table 1' });
   });
 
   it('[02a §6.14] NEEDS_CLEANING → 409 TABLE_NEEDS_CLEANING, no event', async () => {

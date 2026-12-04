@@ -65,9 +65,9 @@ describe('[04 §8; VU2a] audit log screen', () => {
     const mm = render(api);
     await flush();
     const rows = rowTexts(mm);
-    expect(rows[0]).toEqual(['9:32 PM', 'HHamza', 'Item voided', 'T12×1', 'Customer changed mind', 'To stock', 'Rs 2,400', 'Imran']);
+    expect(rows[0]).toEqual(['9:32 PM', 'HHamza', 'Item voided', 'T12 ×1', 'Customer changed mind', 'To stock', 'Rs 2,400', 'Imran']);
     expect(rows[1]).toEqual(['9:32 PM', 'HHamza', 'Void answered', 'T12', '—', 'Approved', '—', 'ImranIn person']);
-    expect(rows[2]).toEqual(['9:28 PM', 'HHamza', 'Void asked', 'T12Mutton Karahi — Full ×1', 'Customer changed mind', 'To stock', 'Rs 2,400', '—']);
+    expect(rows[2]).toEqual(['9:28 PM', 'HHamza', 'Void asked', 'T12 · Mutton Karahi — Full ×1', 'Customer changed mind', 'To stock', 'Rs 2,400', '—']);
     expect(rows[3]).toEqual(['8:58 PM', 'BBilal', 'Void answered', 'T3', '—', 'Rejected', '—', "SanaOn requester's device"]);
     // an actor with no name: "?" and the shortened id (frame Audit, O1); the screen's name for a device row
     expect(rows[4]).toEqual(['7:55 PM', '?01JDQ…G7Q2', 'Screen paired', 'Tablet 5', '—', '—', '—', '—']);
@@ -301,7 +301,7 @@ describe('[04 §8; VU2a] audit log screen', () => {
     expect(text).toContain('Regular customer');
     expect(text).toContain('Wrong amount');
     const rows = rowTexts(mm);
-    expect(rows[1]![3]).toBe('Token 6JazzCash');
+    expect(rows[1]![3]).toBe('Token 6 · JazzCash');
   });
 });
 

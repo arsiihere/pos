@@ -553,11 +553,14 @@ describe('@pos/engine E-4: the first OrderLinesAdded creates the engine order; t
     expect(s.lines.F1!.fire_ms).toBe(T1);
     const fires = getTickIntents(s, T1).filter((d) => d.event_type === 'FireDispatched');
     expect(fires.flatMap((d) => (d.payload as { order_item_ids: string[] }).order_item_ids).sort()).toEqual(['F1', 'F2']);
-    // A slip is possible: the table's slip comes due as for the new order.
+    // A slip is possible: the table's slip comes due as for the new order, once its lines are fired (⚠️ 03a v1.2.16 EQ1-1).
     expect(s.slip_due).toEqual(control.slip_due);
-    const due = s.slip_due['dine_in:T12']!;
+    const firedLog = [stamp(aFireDispatched({ payload: { station_id: 'S1', order_item_ids: ['F1', 'F2'], due_at: T1 } }), T1)];
+    const sf = fold(firedLog, s, { strict: false });
+    expect(sf.slip_due).toEqual(fold(firedLog, control, { strict: false }).slip_due);
+    const due = sf.slip_due['dine_in:T12']!;
     expect(due).toEqual(expect.any(Number));
-    expect(getAlertIntents(s, due).slips.map((x) => x.table_key)).toEqual(['dine_in:T12']);
+    expect(getAlertIntents(sf, due).slips.map((x) => x.table_key)).toEqual(['dine_in:T12']);
   });
 
   it('[03a #132] the log of #131 → buildEngineState = applyEvents = live; ENGINE_STATE_VERSION 6', () => {

@@ -98,6 +98,17 @@ async function approvedDrop(amount_minor: number, extra: Record<string, unknown>
 
 // ------------------------------------------------------------------------------------------------ DB-9
 
+describe('[05 v1.0.61 QA8-4 R8-4] a Cash to safe request reads "Cash to safe" on every lock-only row, never "Petty cash"', () => {
+  it('the asker\'s my-requests row carries alert.cash_drop.lock; a petty out keeps alert.petty_cash.lock', async () => {
+    await start(1_000_000);
+    const dropId = pendingOf(await drop(cashier, 50_000, { bag_no: 'B-40' }));
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/my-requests', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const rows = (res.json() as { data: { requests: Array<{ alert_id: string; lock: { kind_label_key: string } }> } }).data.requests;
+    expect(rows.find((r) => r.alert_id === dropId)!.lock.kind_label_key).toBe('alert.cash_drop.lock');
+  });
+});
+
 describe('[05 v1.0.41 DB-9, #65t] RecordPettyCash kind drop — always a manager request, on the caller’s own shift', () => {
   it('[#65t] Rs 500 (under the petty limit, grant allowed) raises the petty_cash request; nothing moves until the manager approves; then PettyCashDropped with bag_no and expected − amount', async () => {
     await start(1_000_000);
@@ -198,7 +209,7 @@ describe('[05 v1.0.41 DB-10, #65v] blind count by notes', () => {
   it('[#65v] CountShift { notes } without counted_minor: counted = Σ notes; ShiftCounted carries notes; expected / variance returned after the write', async () => {
     await start(780_000);
     // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
-    const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, reason_code: 'unknown' });
+    const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, reason_code: 'change' });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.result).toMatchObject({ shift_id: drawerShift, expected_minor: 780_000, variance_minor: NOTES_MINOR - 780_000 });
     expect(eventsOf('ShiftCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES, expected_minor: 780_000 })]);
@@ -211,7 +222,7 @@ describe('[05 v1.0.41 DB-10, #65v] blind count by notes', () => {
     expect(bad.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'counted_minor' } });
     expect(eventsOf('ShiftCounted')).toEqual([]);
     // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
-    const ok = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, counted_minor: NOTES_MINOR, reason_code: 'unknown' });
+    const ok = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, notes: NOTES, counted_minor: NOTES_MINOR, reason_code: 'change' });
     expect(ok.status, JSON.stringify(ok.error)).toBe(200);
   });
 
@@ -236,7 +247,7 @@ describe('[05 v1.0.41 DB-10, #65v] blind count by notes', () => {
     const bad = await post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: drawerShift, notes: NOTES, counted_minor: 1, to_staff_id: STAFF.manager });
     expect(bad.error).toEqual({ code: 'VALIDATION_FAILED', details: { field: 'counted_minor' } });
     // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
-    const r = await post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: drawerShift, notes: NOTES, to_staff_id: STAFF.manager, reason_code: 'unknown' });
+    const r = await post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: drawerShift, notes: NOTES, to_staff_id: STAFF.manager, reason_code: 'change' });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.result).toMatchObject({ counted_minor: NOTES_MINOR, expected_minor: 780_000, variance_minor: NOTES_MINOR - 780_000 });
     expect(eventsOf('HandoverCounted')).toEqual([expect.objectContaining({ counted_minor: NOTES_MINOR, notes: NOTES })]);

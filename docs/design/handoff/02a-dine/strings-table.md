@@ -56,13 +56,12 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `cl.take` | Take {m} to the counter | {m} کاؤنٹر پر لے جائیں |
 | `cl.take_sub` | Sana sees it coming with the amount; change comes back to you here. | ثنا کو رقم سمیت اطلاع جائے گی؛ بقایا یہاں آپ کو دکھے گا۔ |
 | `cl.title` | G4 is paying | G4 ادائیگی |
-| `cl2.cancel` | Cancel them (manager) | منسوخ (مینیجر) |
-| `cl2.go` | Mark G7 clean | G7 صاف |
+| `cl2.go_mgr` | Ask a manager to clean G7 | G7 صاف کرنے کیلئے مینیجر سے پوچھیں |
+| `cl2.mgr` | A manager must approve on their own phone. | مینیجر اپنے فون پر منظور کرے۔ |
 | `cl2.note` | The kitchen ticket says “G7 · party of 8:05 PM”, so a new party at G7 never looks like its owner. | کچن ٹکٹ پر ‘G7 · 8:05 PM کی پارٹی’ ہوگا، تاکہ نئی پارٹی مالک نہ لگے۔ |
-| `cl2.packed` | They took it packed | پیک کر کے لے گئے |
 | `cl2.s` | Chicken karahi (cooking), 4 naan. If you clean now the next party could get them. | چکن کڑاہی (بن رہی)، 4 نان۔ ابھی صاف کیا تو اگلی پارٹی کو مل سکتی ہیں۔ |
 | `cl2.sub` | Paid {t} · Owais | {t} پر ادا · اویس |
-| `cl2.t` | 2 dishes for this party were never served | اس پارٹی کی 2 ڈشیں پیش نہیں ہوئیں |
+| `cl2.t` | {n} items still in the kitchen | {n} آئٹم ابھی کچن میں ہیں |
 | `cl2.title` | Clean G7? | G7 صاف کریں؟ |
 | `ctx.dine` | Dine in | ڈائن اِن |
 | `ctx.dine_sub` | All floors · your {n} tables | سب فلور · آپ کی {n} میزیں |
@@ -71,10 +70,10 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `ctx.table` | Table {c} | میز {c} |
 | `ctx.table_sub` | {floor} · {g} guests · {who} | {floor} · {g} مہمان · {who} |
 | `dk.carry` | Bilal bringing {m} cash | بلال {m} کیش لا رہے ہیں |
-| `err.ask_owais` | Send it to Owais | اویس کو بھیج دیں |
 | `err.keep` | Keep as held | رُکا ہوا رکھیں |
 | `err.moved_p` | Imran gave this table to Owais at {t}. Nothing was sent. Your 15 items are kept on this tablet. | عمران نے {t} پر یہ میز اویس کو دے دی۔ کچھ نہیں گیا۔ آپ کے 15 آئٹم اس ٹیبلٹ پر محفوظ ہیں۔ |
 | `err.moved_t` | G5 was given to Owais | G5 اویس کو دے دی گئی |
+| `err.no_grant` | Only a manager can send to someone else’s table. | کسی اور کی میز پر صرف مینیجر بھیج سکتا ہے۔ |
 | `f.all` | All floors | سب فلور |
 | `f.everyone` | Everyone | سب کی |
 | `f.held` | Held | رُکے آرڈر |
@@ -112,7 +111,7 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `m.drinks` | Drinks | مشروبات |
 | `m.min` | {n} min | {n} منٹ |
 | `m.now` | Now | ابھی |
-| `m.pinned` | Most ordered at dinner · Ground | رات کے کھانے پر سب سے زیادہ · گراؤنڈ |
+| `m.pinned` | Most ordered at dinner | رات کے کھانے پر سب سے زیادہ |
 | `m.search` | Type item — e.g. 4n for 4 naan | آئٹم لکھیں — مثلاً 4n یعنی 4 نان |
 | `m.top_now` | Top now | ابھی سب سے زیادہ |
 | `mo.call` | Call a helper | مددگار بلائیں |
@@ -210,8 +209,8 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `rd.2` | 2nd order | دوسرا آرڈر |
 | `rd.3` | 3rd order | تیسرا آرڈر |
 | `rd.ready` | 3 ready | 3 تیار |
-| `seat.big` | 6 guests on a 4-seat table | 4 نشستوں کی میز پر 6 مہمان |
-| `seat.big_sub` | Free bigger tables here: F5 (6 seats). Seat here anyway, or pick F5. | بڑی خالی میز: F5 (6 نشستیں)۔ یہیں بٹھائیں یا F5 چنیں۔ |
+| `seat.big` | {g} guests · {n} seats · Use {t} instead | {g} مہمان · {n} نشستیں · {t} استعمال کریں |
+| `seat.big_sub` | A warning only — you can still seat here and send. | صرف انتباہ — آپ پھر بھی یہیں بٹھا کر بھیج سکتے ہیں۔ |
 | `seat.note` | Nothing is booked until you send or tap Seat now — leave and the table stays free. | بھیجنے یا ‘ابھی بٹھائیں’ تک کچھ بُک نہیں ہوتا — واپس جائیں تو میز خالی رہے گی۔ |
 | `seat.only` | Seat now, order later | ابھی بٹھائیں، آرڈر بعد میں |
 | `seat.pick_f5` | Use F5 instead | F5 استعمال کریں |
@@ -258,7 +257,7 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `st.ready` | Food ready | کھانا تیار |
 | `st.seated` | Seated | بیٹھے ہیں |
 | `stg.cook` | Cooking | بن رہا ہے |
-| `stg.hold` | After karahi | کڑاہی کے بعد |
+| `stg.hold` | Held · after karahi | رُکا ہوا · کڑاہی کے بعد |
 | `stg.late` | Late {n} min | {n} منٹ دیر |
 | `stg.later` | Waiting | انتظار |
 | `stg.ready` | Ready | تیار |

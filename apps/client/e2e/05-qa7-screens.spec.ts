@@ -149,7 +149,7 @@ test('[05 v1.0.60 QA7-2 R7-2] the customer display shows only the bill being pai
   }
 });
 
-test('[05 v1.0.60 QA7-6 R7-6] "AB-" typed in the card code keeps Card — "-", "/" and "*" are characters in the box, never method keys', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.60 QA7-6 R7-6; 05 v1.0.61 QA8-7 R8-12] "AB-" typed in the card code keeps Card and what was typed — "-", "/" and "*" are characters in the box, never method keys', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
   const lang: Lang = 'en';
@@ -169,6 +169,9 @@ test('[05 v1.0.60 QA7-6 R7-6] "AB-" typed in the card code keeps Card — "-", "
       await expect(page.locator('.dk-method.is-sel[data-method="qr"], .dk-method.is-sel[data-method="cash"]')).toHaveCount(0);
       await expect(page.locator('.dk-pay')).toContainText('Only letters and digits');
     }
+    // ⚠️ 05 v1.0.61 QA8-7 (R8-12): a refused character never wipes what was typed — the letters stay
+    await expect(page.locator('.dk-pay [data-code]')).toHaveText('ABABAB');
+    for (let i = 0; i < 6; i += 1) await page.keyboard.press('Backspace');
     // the box still takes a real code after the refusal
     await page.keyboard.type('QA1234', { delay: 150 });
     await expect(page.locator('.dk-pay [data-code]')).toHaveText('QA1234');
@@ -564,22 +567,23 @@ test('[02b v1.0.41 QA7-23 R7-23] Tablet 2 → Dine in: a joined T4 + T5 with the
     expect(asked.status, JSON.stringify(asked.body.error)).toBe(200);
 
     await go(tab.page, '#/tables');
-    const needs = tab.page.locator('.card.needs');
-    const ours = needs.locator('.ny').filter({ hasText: `${t4}+${t5}` });
+    // the 02a-DINE U1a floor (FloorNeeds): the list is .dn-ny__b (landscape / kiosk), each need a .dn-nyr row, the count the heading's chip
+    const needs = tab.page.locator('.dn-ny__b');
+    const ours = needs.locator('.dn-nyr').filter({ hasText: `${t4}+${t5}` });
+    const count = tab.page.locator('.dn-ny__h .tk-chip');
     await expect(ours).toHaveCount(1, { timeout: 15_000 });
     await tab.page.waitForTimeout(1_500);
     await expect(ours).toHaveCount(1);
-    const others = await needs.locator('.ny').count();
-    await expect(needs.locator('.needs__h .cnt')).toHaveText(String(others));
+    await expect(count).toHaveText(String(await needs.locator('.dn-nyr').count()));
 
     // paid: T4 + T5 waits for cleaning — still one line
     await deskPays(api, seating_id);
     seating = null;
     await expect(ours).toHaveCount(1, { timeout: 15_000 });
-    await expect(ours).toContainText(/clean/i);
+    await expect(ours).toHaveAttribute('data-kind', 'clean', { timeout: 15_000 });
     await tab.page.waitForTimeout(1_500);
     await expect(ours).toHaveCount(1);
-    await expect(needs.locator('.needs__h .cnt')).toHaveText(String(await needs.locator('.ny').count()));
+    await expect(count).toHaveText(String(await needs.locator('.dn-nyr').count()));
   } finally {
     if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
     await api.close();

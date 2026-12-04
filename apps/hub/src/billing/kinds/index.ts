@@ -42,6 +42,8 @@ function requestKind<K extends BillRequestKind>(def: {
   details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails | typeof ReturnItemsDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
+  /** ⚠️ 05 v1.0.61 QA8-4 (R8-4): other lock keys the raiser may use (a drop: `alert.cash_drop.lock`) */
+  lock_variants?: readonly string[];
 }) {
   return defineAlertKind<BillRequestKindTypes[K]['values'], BillRequestKindTypes[K]['details']>({
     kind: def.kind,
@@ -54,7 +56,7 @@ function requestKind<K extends BillRequestKind>(def: {
     lead_fallback: false,
     expires_at_day_close: true, // no effect on a request kind (02b comp, 04 void precedent); 05's appender closes them
     silent: false,
-    labels: { card: `alert.${def.kind}.card`, lock: `alert.${def.kind}.lock` },
+    labels: { card: `alert.${def.kind}.card`, lock: `alert.${def.kind}.lock`, ...(def.lock_variants === undefined ? {} : { lock_variants: def.lock_variants }) },
     request: {
       answers: ['approve', 'reject'],
       right: def.right,
@@ -85,7 +87,9 @@ export const CLOSE_WITHOUT_BUYER_ID = requestKind({ kind: 'close_without_buyer_i
  * §6.20: `RecordPettyCash` (requires_approval, or over the limit; ⚠️ 05 v1.0.40 DG-2: every advance); dedupe
  * `petty:<command_id>`; answered on the manager's own device (DN-1).
  */
-export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: PettyCashDetails, answer_elsewhere: true });
+/** ⚠️ 05 v1.0.61 QA8-4 (R8-4): a Cash to safe request's lock key — "Cash to safe · Sana" on every lock-only row */
+export const CASH_DROP_LOCK = 'alert.cash_drop.lock';
+export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: PettyCashDetails, answer_elsewhere: true, lock_variants: [CASH_DROP_LOCK] });
 
 /** ⚠️ 05 v1.0.40 DG-3: every `SettlePettyAdvance`; dedupe `petty_settle:<entry_id>`; on the manager's own device (DN-1). */
 export const PETTY_SETTLE = requestKind({ kind: 'petty_settle', subject: 'shift', right: holders, values_schema: PettySettleValues, details_schema: BillRequestDetails, answer_elsewhere: true });

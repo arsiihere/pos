@@ -13,6 +13,7 @@ import { QrImage } from './devices/QrImage';
 import { language } from '../../i18n';
 import type { FlowsData } from './data/flows-types';
 import { groupRows } from './model';
+import { publishToPay, setDeskToPay } from '../alerts/DeskStrip';
 import { dt } from './i18n';
 import { shiftSubOf } from './shell-ctx';
 import { VoidSheet } from '../voids/VoidSheet';
@@ -158,10 +159,14 @@ export function useDeskCount(o: { enabled: boolean; transport: BillingTransport;
   const [n, setN] = useState<number | null>(null);
   const data = useMemo(() => liveDesk({ transport: o.transport, now: o.nowMs }), [o.transport, o.nowMs]);
   useEffect(() => {
-    if (!o.enabled) return setN(null);
+    if (!o.enabled) {
+      setDeskToPay(null); // ⚠️ 05 v1.0.61 QA8-13: no Cash desk tab, no to-pay list
+      return setN(null);
+    }
     const read = () =>
       void data.openBills().then((r) => {
         if (!r.ok) return;
+        publishToPay(r.data.bills); // ⚠️ 05 v1.0.61 QA8-13: the to-pay list on every tab (the inbox's Ready cards)
         const g = groupRows(r.data.bills);
         setN(g.asked.length + g.manager.length);
       });

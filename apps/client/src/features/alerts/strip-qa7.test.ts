@@ -26,8 +26,8 @@ describe('[05 v1.0.59 QA7-14 R7-14] the desk strip is exact', () => {
     ];
     expect(deskStripRows(rows, new Set(['O9', 'S4'])).map((r) => r.alert_id)).toEqual(['K9', 'KT']);
     expect(deskStripRows(rows, new Set()).map((r) => r.alert_id)).toEqual([]);
-    // no desk list read yet: nothing hidden
-    expect(deskStripRows(rows, null).map((r) => r.alert_id)).toEqual(['K8', 'K9', 'KT']);
+    // ⚠️ 05 v1.0.61 QA8-13 (R8-13): no desk list read yet → no Ready card (was: nothing hidden)
+    expect(deskStripRows(rows, null).map((r) => r.alert_id)).toEqual([]);
   });
 
   it('closed rows, approval notices and "No one can approve" are never listed', () => {

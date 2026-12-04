@@ -1,13 +1,13 @@
 # Kitchen ticket · takeaway · 32 columns · gutter: B=bold, size WxH, I=inverse
      +--------------------------------+
- B22I|▓▓▓▓ＴＡＫＥＡＷＡＹ▓▓＃５７▓▓▓▓|
+ B22I|▓▓▓▓▓▓▓▓ＴＯＫＥＮ▓▓５７▓▓▓▓▓▓▓▓|
  B...|TANDOOR                  2:04 PM|
  B12.|READY BY                 2:16 PM|
  ....|Ali - counter                   |
  ....|================================|
  B12.|4 x NAAN                        |
- B...|» kam ghee                      |
+ B...|- kam ghee                      |
  B12.|2 x KULCHA                      |
- B...|» extra makhan                  |
+ B...|- extra makhan                  |
      +--------------------------------+
      ✂ cut (GS V 66 0)

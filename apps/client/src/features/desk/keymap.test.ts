@@ -51,6 +51,16 @@ describe('[05 v1.0.43 DU-14] desk key map', () => {
     ]);
   });
 
+  it('[05 v1.0.61 QA8-7 R8-7] on cash, "-", "/", "*" and any other printable key in Customer gave are ignored — never a method switch', () => {
+    const c = ctx({ phase: 'cash', billOpenedAt: 0 });
+    expect(feedAll(['7', '0', '-', '/', '*', '+', 'a', '0'], c)).toEqual([
+      { kind: 'gave_digit', ch: '7' },
+      { kind: 'gave_digit', ch: '0' },
+      { kind: 'gave_digit', ch: '0' },
+    ]);
+    expect(feedAll(['Escape'], c)).toEqual([{ kind: 'pay_back' }]);
+  });
+
   it('on card, letters and digits type the approval code (upper case), Enter is Paid', () => {
     const c = ctx({ phase: 'card', billOpenedAt: 0 });
     expect(feedAll(['4', '8', 'k', 'Enter'], c)).toEqual([

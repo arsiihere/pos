@@ -215,9 +215,23 @@ describe('check bill (B17)', () => {
     expect(lineWith(doc, 'CASH')).toContain('Rs 6,624');
     expect(lineWith(doc, 'By Card')).toContain('Rs 5,996'); // ⚠️ 05 v1.0.54 QA5-51: as named
     expect(lineWith(doc, 'PST 16% (cash)')).toContain('913.60');
-    expect(lineWith(doc, 'Rounding')).toBeUndefined();
+    // ⚠️ 03c v1.0.20 PQ8-2 (05 v1.0.61 QA8-21; supersedes SL-6's "no rounding line"): the lines add up to CASH
+    expect(lineWith(doc, 'Rounding')).toContain('+0.40');
     expect(hasDrawer(doc)).toBe(false);
     expect(has(doc, (b) => 'cut' in b)).toBe(true);
+  });
+
+  // ⚠️ 05 v1.0.61 QA8-21 (R8-21, 03c v1.0.20 PQ8-2): T7's check bill printed "Service charge 276.50" and no rounding
+  // line — 5,530 + 276.50 + 929.04 = 6,735.54 against "CASH Rs 6,736". As a receipt: whole rupees, and a rounding line
+  it('[05 v1.0.61 QA8-21 R8-21] the service charge in whole rupees and the rounding line: the paper adds up to CASH', () => {
+    const doc = buildCheckBillDoc(
+      checkBill({ lines: [{ name: 'Mutton Karahi Full', units: 1, unit_price_minor: 553_000, amount_minor: 553_000 }], subtotal_minor: 553_000, service_charge_minor: 27_650, taxes: [{ label: 'PST', rate_bp: 1600, payment_class: 'cash', tax_minor: 92_904 }], rounding_minor: 46, cash_total_minor: 673_600, due_minor: 673_600, digital_total_minor: null }),
+      ctx(),
+    );
+    expect(lineWith(doc, 'Service charge')).toMatch(/277$/);
+    expect(lineWith(doc, 'Service charge')).not.toContain('276.50');
+    expect(lineWith(doc, 'Rounding')).toContain('-0.04');
+    expect(lineWith(doc, 'CASH')).toContain('Rs 6,736');
   });
 
   it('[05 #59 doc half] the digital-rate line is left out when the digital total is the same or absent', () => {
@@ -294,6 +308,27 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
     expect(lineWith(doc, 'T7')).toContain('19 Nov 2026  1:22 PM');
     expect(lineWith(doc, 'Discount')).toBeUndefined();
     expect(lineWith(doc, 'Change')).toBeUndefined();
+  });
+
+  // ⚠️ 05 v1.0.61 QA8-22 (R8-22): T9's re-close receipt printed "Cash given 816" though no new cash was taken
+  it('[05 v1.0.61 QA8-22 R8-22] a re-close receipt: the carried payments are one "Already paid" line; Cash given / change only for this close', () => {
+    const carried = { mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 81_600, tendered_minor: 100_000, carried: true } as const;
+    const carriedCard = { ...card, amount_minor: 20_000, carried: true } as const;
+    const carriedRefund = { mode_name: 'Cash', payment_class: 'cash', direction: 'out', amount_minor: 5_000, carried: true } as const;
+    const only = buildReceiptDoc(receiptInput({ payments: [carried, carriedCard, carriedRefund], change_minor: 0 }), ctx());
+    expect(lineWith(only, 'Already paid'), 'net of a refund given before the reopen').toContain('966');
+    expect(lineWith(only, 'refund')).toBeUndefined();
+    expect(lineWith(only, 'Cash given')).toBeUndefined();
+    expect(lineWith(only, 'Change')).toBeUndefined();
+    expect(texts(only).filter((t) => t.startsWith('Card'))).toEqual([]);
+    expect(hasDrawer(only), 'no cash moved at this close').toBe(false);
+    const more = buildReceiptDoc(receiptInput({ payments: [carried, { mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 30_000, tendered_minor: 50_000 }], change_minor: 20_000 }), ctx());
+    expect(lineWith(more, 'Already paid')).toContain('816');
+    expect(texts(more).filter((t) => t.startsWith('Cash given'))).toHaveLength(1);
+    expect(lineWith(more, 'Cash given')).toContain('500');
+    expect(lineWith(more, 'Change')).toContain('200');
+    expect(hasDrawer(more)).toBe(true);
+    expect(texts(more).findIndex((t) => t.startsWith('Already paid'))).toBeLessThan(texts(more).findIndex((t) => t.startsWith('Cash given')));
   });
 
   it('[05 #20 receipt half] the rounding line is outside every tax row and no tax row changes with it (§25)', () => {
@@ -1166,7 +1201,8 @@ describe('[05 4b] inclusive prices: the memo tax block (G-24)', () => {
       amount(above.find((l) => l.startsWith('Service charge '))!) +
       above.filter((l) => l.includes('on service charge')).reduce((a, l) => a + amount(l), 0) +
       above.filter((l) => l.startsWith('Rounding')).reduce((a, l) => a + amount(l), 0);
-    expect(sum + t.rounding_minor, 'the check bill prints no rounding line (SL-6)').toBe(amount(out[tot]!));
+    // ⚠️ 03c v1.0.20 PQ8-2 (05 v1.0.61 QA8-21; supersedes SL-6): the rounding line prints, so the paper adds up alone
+    expect(sum, 'the check bill\'s lines add up to CASH').toBe(amount(out[tot]!));
     expect(out.findIndex((l) => l.startsWith('incl.'))).toBeGreaterThan(tot);
   });
 });

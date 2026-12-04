@@ -61,6 +61,12 @@ function notesOf(counts: readonly number[], coins: number): ShiftNotes {
   return { ...n, coins_minor: minorOf(coins) };
 }
 
+/** ⚠️ 05 v1.0.61 QA8-3 (R8-3): THE rule on the counter — a picked reason, and "Don't know" only with a typed note (the
+ *  hub refuses it without one: 400 { field: note }) */
+export function reasonReady(reason: DiffReason | null, note: string): boolean {
+  return reason !== null && (reason !== 'unknown' || note.trim() !== '');
+}
+
 export function ShiftClose(p: ShiftCloseProps) {
   const { data } = p;
   const [shift, setShift] = useState<DeskShift | null>(null);
@@ -148,6 +154,8 @@ export function ShiftClose(p: ShiftCloseProps) {
   const [diffReason, setDiffReason] = useState<DiffReason | null>(null);
   const [diffNote, setDiffNote] = useState('');
   const needReason = diff !== null && diff.variance_minor !== 0;
+  // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Don't know" is a reason only with a typed note — count and hand-over alike
+  const reasonOk = !needReason || reasonReady(diffReason, diffNote);
   const countDone = () => {
     setDiff(null);
     setDiffReason(null);
@@ -163,11 +171,11 @@ export function ShiftClose(p: ShiftCloseProps) {
     setErr(null);
     const notes = notesOf(counts, coins);
     // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): a difference closes only with its reason (the hub refuses without one)
-    if (needReason && diffReason === null) return setBusy(false);
+    if (!reasonOk) return setBusy(false);
     const why: { reason_code?: DiffReason; note?: string } = needReason && diffReason !== null ? { reason_code: diffReason, ...(diffNote.trim() === '' ? {} : { note: diffNote.trim() }) } : {};
     if (mode === 'handover') {
       if (to === null) return setBusy(false);
-      const r = await data.handoverCount({ shift_id: shift.shift_id, counted_minor: counted, notes, to_staff_id: to, ...(why.reason_code === undefined ? {} : { reason_code: why.reason_code }) });
+      const r = await data.handoverCount({ shift_id: shift.shift_id, counted_minor: counted, notes, to_staff_id: to, ...why });
       setBusy(false);
       setDialog(null);
       if (!r.ok) return setErr(errText(r.error));
@@ -402,7 +410,7 @@ export function ShiftClose(p: ShiftCloseProps) {
             >
               {dt('shiftok.no')}
             </button>
-            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online || (data.countPreview !== undefined && diff === null) || (needReason && diffReason === null))} onClick={() => void send()}>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online || (data.countPreview !== undefined && diff === null) || !reasonOk)} onClick={() => void send()}>
               <Ico n="lock" />
               {mode === 'handover' ? t('billing.shift.confirm_handover_yes') : dt('shiftok.yes')}
             </button>

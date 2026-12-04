@@ -419,7 +419,8 @@ describe('[05 §6.13, §3.10, #37] ReopenBill (direct) — credits, OrdersUnbill
     ok(await pay(cashier, { seating_id: s.seating_id }, 1, 'cash', 7_000));
     ok(await close(cashier, { seating_id: s.seating_id }, 1, 7_000));
     const bill_id = billOfSeating(s.seating_id);
-    ok(await post(hub, taker, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
+    // ⚠️ 02a v1.1.13 TQ1-1: the food is not served, so only a force-release-table-lock holder (the manager) may clean
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
     const r = ok(await reopen(manager, { bill_id, reason_code: 'price_error' }));
     expect(r.result).toEqual({ reopened: { mode: 'corrections', credits: [{ invoice_ref: 'C000001', total_minor: 7_000 }] } });
     expect(typesOf(r)).toEqual(['BillReopened', 'InvoiceCredited', 'OrdersUnbilled']);
@@ -696,7 +697,8 @@ describe('[05 §6.13, §3.14, R-66 / G-62] ReopenBill (approval) — credit ids 
     ok(await close(cashier, { seating_id: s.seating_id }, 1, 7_000));
     const bill_id = billOfSeating(s.seating_id);
     const alert_id = ((ok(await reopen(cashier, { bill_id, reason_code: 'price_error' })).result as { pending: { alert_id: string } }).pending).alert_id;
-    ok(await post(hub, taker, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
+    // ⚠️ 02a v1.1.13 TQ1-1: the food is not served, so only a force-release-table-lock holder (the manager) may clean
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
     const a = ok(await answer(hub, manager, alert_id, 'approve'));
     expect(ofType(a, 'BillReopened')[0]!.payload['mode']).toBe('corrections');
     expect(ofType(a, 'SeatingReopened').length + ofType(a, 'TableMarksChanged').length).toBe(0);

@@ -398,7 +398,10 @@ export function lockView(
   kind: AlertKind,
   step: number,
 ): LockViewFields {
-  const lock = displayParams(JSON.parse(row.display_json) as AlertDisplay, kind.labels.lock);
+  const display = JSON.parse(row.display_json) as AlertDisplay;
+  // QA8-4: a listed variant of the kind's lock key (a drop's "Cash to safe") reaches every lock-only row
+  const lockKey = kind.labels.lock_variants?.includes(display.kind_label_key) === true ? display.kind_label_key : kind.labels.lock;
+  const lock = displayParams(display, lockKey);
   const view: LockViewFields = {
     alert_id: row.alert_id,
     kind: row.kind,
