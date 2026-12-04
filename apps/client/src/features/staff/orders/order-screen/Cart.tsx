@@ -198,8 +198,9 @@ export function Cart(p: CartProps) {
           <>
             {p.serve !== undefined && !empty && <ServeSwitch state={p.serve.state} onSet={p.serve.onSet} />}
             {!empty && p.serveChoice}
-            {/* L-CLIENT-6a item 8 (frame CartNote): a saved order note shows in the takeaway cart; its button edits it */}
-            {p.itemsLabel === true && p.note !== undefined && (
+            {/* L-CLIENT-6a item 8 (frame CartNote): a saved order note shows in the takeaway cart; its button edits it.
+                ⚠️ 02a-DINE U2 (QA D1-18, 02a v1.1.14 §8 DN-7): and in the dine-in cart before Send */}
+            {p.note !== undefined && (
               <div className="tk-note tk-note--set" data-note="">
                 <Ico name="note" />
                 <span className="tk-note__t" dir="auto">
@@ -215,7 +216,7 @@ export function Cart(p: CartProps) {
                     {t(p.note === undefined ? 'c.note_add' : 'c.note_edit')}
                   </>
                 ) : (
-                  t('cart.note')
+                  t(p.note === undefined ? 'cart.note' : 'c.note_edit')
                 )}
               </button>
               <button type="button" className="btn" disabled={empty} onClick={p.onHold}>

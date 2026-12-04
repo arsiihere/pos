@@ -35,26 +35,35 @@ export function useLeaveGuard(here: string, armed: () => boolean): { pending: st
   return { pending, clear: () => setPending(null), ask: (to: string) => setPending(to) };
 }
 
-export function LeaveGuard(p: { items: string; money: string; sheet: boolean; onHold(): void; onDiscard(): void; onStay(): void }) {
+/** ⚠️ 02a v1.1.14 §8 (DN-9, frame LeaveGuard dine-in): the dine-in words — "Keep it for G5" / Stay here / Throw it away */
+export interface LeaveGuardText {
+  title: string;
+  body: string;
+  hold: string;
+  stay: string;
+  discard: string;
+}
+
+export function LeaveGuard(p: { items: string; money: string; sheet: boolean; text?: LeaveGuardText; onHold(): void; onDiscard(): void; onStay(): void }) {
   return (
     <Dialog sheet={p.sheet} labelledBy="leave-t" onClose={p.onStay}>
       <div className="dlg__h">
         <div className="dlg__t">
           <h2 id="leave-t">
-            <Ico name="warn" /> {t('l.title')}
+            <Ico name="warn" /> {p.text?.title ?? t('l.title')}
           </h2>
-          <div className="ac__who">{fill(t('l.body'), { n: p.items, money: p.money })}</div>
+          <div className="ac__who">{p.text?.body ?? fill(t('l.body'), { n: p.items, money: p.money })}</div>
         </div>
       </div>
       <button type="button" className="btn btn--primary btn--lg btn--block" onClick={p.onHold}>
-        {t('l.hold')}
+        {p.text?.hold ?? t('l.hold')}
       </button>
       <div className="acts acts--eq">
         <button type="button" className="btn" onClick={p.onDiscard}>
-          {t('l.discard')}
+          {p.text?.discard ?? t('l.discard')}
         </button>
         <button type="button" className="btn" onClick={p.onStay}>
-          {t('l.stay')}
+          {p.text?.stay ?? t('l.stay')}
         </button>
       </div>
     </Dialog>

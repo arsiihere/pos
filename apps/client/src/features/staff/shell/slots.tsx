@@ -53,7 +53,7 @@ export function slotContent(route: SlotRoute, props: SlotProps = {}): ReactNode 
         </>
       );
     case 'order':
-      return <OrderScreen order_type={route.order_type} id={route.id} />;
+      return <OrderScreen key={`${route.order_type}:${route.id}:${route.free === undefined ? '' : 'free'}`} order_type={route.order_type} id={route.id} {...(route.free === undefined ? {} : { free: route.free })} {...(route.floor === undefined ? {} : { floor: route.floor })} />;
     case 'orders':
       return <OpenOrders />;
     case 'order_view':

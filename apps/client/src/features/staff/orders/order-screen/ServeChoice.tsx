@@ -42,3 +42,27 @@ export function ServeChoice({ now, ready_by, utcOffsetMs, state, onSet }: { now:
     </div>
   );
 }
+
+/**
+ * ⚠️ 02a v1.1.14 §8 (DN-7; frames OrderNew, OrderCart "Drinks first?"): the dine-in cart's one plain question in place of
+ * the Together / As ready switch, when something comes from the counter now and something from the kitchen — "Drinks
+ * now, food 8:27 PM" (serve_mode 'immediate') / "All together 8:27 PM" ('sync'). The same order choice (02b v1.0.21 §8,
+ * STAB-5); a line's own override in its edit sheet still wins.
+ */
+export function DrinksFirst({ ready_by, utcOffsetMs, state, onSet }: { ready_by: number | null; utcOffsetMs: number; state: ServeMode | 'mixed'; onSet(mode: ServeMode): void }) {
+  const question = t('dn.c.ask');
+  const time = ready_by === null ? null : timeText(ready_by, utcOffsetMs);
+  return (
+    <div className="tk-serve dn-ask" role="group" aria-label={question}>
+      <b>{question}</b>
+      <div className="tk-pick">
+        <button type="button" className={state === 'immediate' ? 'is-sel' : undefined} aria-pressed={state === 'immediate'} onClick={() => onSet('immediate')}>
+          {time === null ? t('dn.c.ask_now_plain') : withTime(t('dn.c.ask_now'), time)}
+        </button>
+        <button type="button" className={state === 'sync' ? 'is-sel' : undefined} aria-pressed={state === 'sync'} onClick={() => onSet('sync')}>
+          {time === null ? t('dn.c.ask_all_plain') : withTime(t('dn.c.ask_all'), time)}
+        </button>
+      </div>
+    </div>
+  );
+}

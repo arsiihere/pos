@@ -62,6 +62,15 @@ function draft(over: Partial<Draft> = {}): Draft {
 }
 
 describe.each(impls)('[02b Q-1] draft store contract — $name', (impl) => {
+  it('[02b v1.0.42 DN-2] a free table\'s draft keeps free_table, party_size and its in-flight Send (command_id + payload) across a reload', async () => {
+    const storage = impl.fresh();
+    const inflight = { command_id: 'C1', payload: { order_id: 'O1', order_type: 'dine_in' as const, open_table: { table_id: 'T4', party_size: 6 }, lines: [] } };
+    const free = draft({ seating_id: undefined, free_table: true, party_size: 6, inflight });
+    delete free.seating_id;
+    await storage.open().put(free);
+    expect(await storage.open().list('dev-1', 'staff-ali')).toEqual([free]);
+  });
+
   it('[02b #35] drafts survive reload, keyed (device_id, staff_id)', async () => {
     const storage = impl.fresh();
     const store = storage.open();
