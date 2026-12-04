@@ -8,7 +8,8 @@ import { bootGoldenHub, itemId, KITCHEN_PRINTER, PEOPLE, priceOf, tableId, type 
 // and asserts every screen figure and every slip against it: footers and done screens, the Paid list per invoice,
 // "Paid · my shift", the shift close, the day close, the Money trail, receipts, credit notes and the day report.
 //
-// Ledger rules (the RUSH billing): service charge on the items after the discount; tax on items + service charge at
+// Ledger rules (the RUSH billing): service charge on the items after the discount, ONCE per bill, half up to WHOLE
+// rupees (⚠️ 05 v1.0.63 SC-1, owner 2026-12-05: Rs 1,730 × 5 % = 86.50 → Rs 87); tax on items + that charged amount at
 // the method's rate (cash 16 %, every other method 5 %); every method's total is whole rupees, to the nearest (R-Q1). A bill keeps the service charge % it was OPENED with (R6-1).
 
 test.describe.configure({ mode: 'serial' });
@@ -24,7 +25,7 @@ const itemsOf = (lines: Lines) => lines.reduce((a, [name, q]) => a + priceOf(nam
 /** the bill's total at a method class, from the menu prices, its opening service charge and its discount */
 function priced(items: number, sc_bp: number, cls: 'cash' | 'digital', discount = 0): { service: number; tax: number; exact: number; total: number } {
   const base = items - discount;
-  const service = Math.round((base * sc_bp) / 10_000);
+  const service = Math.round((base * sc_bp) / 10_000 / RS) * RS; // ⚠️ 05 v1.0.63 SC-1: whole rupees
   const tax = Math.round(((base + service) * (cls === 'cash' ? 1_600 : 500)) / 10_000);
   const exact = base + service + tax;
   return { service, tax, exact, total: Math.round(exact / RS) * RS };
@@ -1583,6 +1584,54 @@ test('[05 v1.0.62 golden day 18 · QA9 PRINTERS DOWN · R9-17 BLOCKER, R9-1] the
 // ⚠️ 05 v1.0.62 QA9-20 (R9-20): a shift on the day report is its name and its times — "Ali 9:00 AM-1:30 PM"
 const shiftWho = (name: string): string => `${name} \\d{1,2}:\\d{2} [AP]M-\\d{1,2}:\\d{2} [AP]M`;
 
+/** ⚠️ 05 v1.0.63 SC-1: a printed paper's money line ("Service charge  87", "Sales tax 16% (Cash)  290.72"), null when absent */
+const paperLine = (text: string, label: RegExp): number | null => {
+  const m = new RegExp(`^${label.source}\\s+([+-]?[\\d,]+(?:\\.\\d+)?)\\s*$`, 'mi').exec(text);
+  return m === null ? null : Math.round(Number(m[1]!.replace(/,/g, '')) * RS);
+};
+
+test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONCE per bill in whole rupees and taxed as charged: T13 Rs 1,730 → service charge Rs 87, cash tax on Rs 1,817; T8 (Rs 2,420) split in two → Rs 121 shared 61 + 60, never 61 + 61; every receipt\'s lines recompute', async ({ request }) => {
+  await ali.signIn(request);
+  // T13: White Karahi + 2 Naan = Rs 1,730 → 5 % = 86.50 → Rs 87; 16 % of 1,817 = 290.72; 2,107.72 → Rs 2,108
+  const t13 = await dineIn(request, 'T13', ['T13'], [['White Karahi', 1], ['Naan', 2]], 500);
+  expect(itemsOf(t13.lines)).toBe(1_730 * RS);
+  const p13 = priced(itemsOf(t13.lines), 500, 'cash');
+  expect(p13.service).toBe(87 * RS);
+  expect(p13.tax).toBe(29_072);
+  expect(p13.total).toBe(2_108 * RS);
+  const v13 = await billOf(request, t13, ali);
+  expect.soft(dueAt(v13, 'cash'), 'T13: the cash total on the bill view').toBe(p13.total);
+  const mark = g.mark();
+  const paid13 = await take(request, ali, t13, 'cash');
+  expect.soft(paid13, 'T13: Ali takes Rs 2,108').toBe(p13.total);
+  const inv13 = await closeSplit(request, ali, t13);
+  ledger.invoices.push({ bill: 'T13', by: 'ali', minor: paid13, at: now(), mode: 'cash' });
+  await ali.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: inv13.invoice_id });
+  const r13 = g.jobs(mark).filter((j) => j.kind_label !== 'Credit note').at(-1)!.text;
+  expect.soft(paperLine(r13, /Service charge/), `R9-18: the receipt's service charge is Rs 87 (never 86.50):\n${r13}`).toBe(87 * RS);
+  expect.soft(paperLine(r13, /.*\(cash\)/), `R9-18: the tax on the CHARGED service charge, 16 % of 1,817:\n${r13}`).toBe(29_072);
+  expect.soft(paperLine(r13, /Rounding/), `the rounding line is only the real rounding (+0.28):\n${r13}`).toBe(28);
+
+  // T8: the T4 + T5 order (Rs 2,420 → service charge Rs 121.00) split equally in two, both halves in cash
+  const t8 = await dineIn(request, 'T8', ['T8'], [['Paye', 1], ['Seekh Kabab ×6', 1], ['Naan', 7], ['Raita', 2], ['Soft drink', 1]], 500);
+  expect(priced(itemsOf(t8.lines), 500, 'cash').service).toBe(121 * RS);
+  await ali.ok(request, 'SetSplits', { bill_ref: t8.ref, mode: 'equal', n: 2 });
+  const mark8 = g.mark();
+  const shares: number[] = [];
+  for (const split_no of [1, 2]) {
+    const amount = await take(request, ali, t8, 'cash', { split_no });
+    const inv = await closeSplit(request, ali, t8, split_no);
+    ledger.invoices.push({ bill: 'T8', by: 'ali', minor: amount, at: now(), mode: 'cash' });
+    await ali.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: inv.invoice_id });
+    const paper = g.jobs(mark8).filter((j) => j.kind_label !== 'Credit note').at(-1)!.text;
+    const sc = paperLine(paper, /Service charge/);
+    expect.soft(sc !== null && sc % RS === 0, `R9-18: half ${split_no}'s service charge is whole rupees:\n${paper}`).toBe(true);
+    shares.push(sc ?? 0);
+  }
+  expect.soft(shares, 'R9-18: the two halves share the bill\'s Rs 121 (61 + 60), never 61 + 61').toEqual([61 * RS, 60 * RS]);
+  expect.soft(shares[0]! + shares[1]!, 'R9-18: Σ halves = the bill\'s one service charge').toBe(121 * RS);
+});
+
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close on Imran\'s phone: EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   await imran.signIn(request);
   for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash') await approve(request, imran, r.alert_id);
@@ -1667,6 +1716,12 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
   await expect.poll(() => g.jobs(mark).some((j) => /Day report/.test(j.kind_label ?? ''))).toBe(true);
   const report = g.jobs(mark).find((j) => /Day report/.test(j.kind_label ?? ''))!.text;
   const sec = (title: string) => report.slice(report.indexOf(title));
+  // ⚠️ 05 v1.0.63 SC-1 (R9-18): the day report SUMS the stored, charged figures — its service charge = Σ the day's receipts'
+  // service-charge lines (each whole rupees, as printed), its rounding = Σ their rounding lines; nothing recomputes the 5 %
+  const stored = g.hub.deps.db.prepare(`SELECT invoice_ref AS ref, service_charge_minor AS sc, rounding_minor AS r FROM invoices WHERE series = 'sale'`).all() as Array<{ ref: string; sc: number; r: number }>;
+  expect.soft(stored.filter((x) => x.sc % RS !== 0).map((x) => x.ref), 'SC-1: every receipt\'s service charge is whole rupees').toEqual([]);
+  expect.soft(paperLine(report, /Service charge/), `R9-18: DR-0001 service charge = Σ the receipts (${stored.length} invoices):\n${report}`).toBe(stored.reduce((a, x) => a + x.sc, 0));
+  expect.soft(paperLine(report, /Rounding/), 'R9-18: DR-0001 rounding = Σ the receipts\' rounding lines').toBe(stored.reduce((a, x) => a + x.r, 0));
   const signoffs = sec('DIFFERENCE SIGN-OFFS').slice(0, sec('DIFFERENCE SIGN-OFFS').indexOf('PENDING SIGN-OFFS'));
   // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the sign-off says Extra and the counter's reason (the note's text stays off the Z, H3-5)
   expect.soft(signoffs, 'DIFFERENCE SIGN-OFFS lists Sana\'s extra Rs 62').toMatch(/Sana Extra\s+\+62/);
