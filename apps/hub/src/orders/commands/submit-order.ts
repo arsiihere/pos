@@ -233,7 +233,8 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     lockDrafts = opened.drafts;
     primary_table_id = opened.primary_table_id;
     seating_id = opened.seating_id;
-    const { open_table: _open, ...rest } = payload;
+    const { open_table, ...rest } = payload;
+    void open_table; // the event carries the opened table_id + seating_id, never the open_table input
     payloadInput = { ...rest, table_id, seating_id };
   } else if (payload.order_type === 'dine_in') {
     const ref = { table_id: payload.table_id!, seating_id: payload.seating_id! };
