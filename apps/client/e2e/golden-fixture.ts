@@ -1,4 +1,7 @@
-import { createServer } from 'node:net';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer, type Server, type Socket } from 'node:net';
+import { join } from 'node:path';
+import { Writable } from 'node:stream';
 import { BUSINESS_DAY_END_LOCAL_MS_DEFAULT, businessDayLatestMs, renderText, type Doc } from '@pos/domain';
 import { rateBpRates, type BranchConfig, type ConfigItem, type DirectoryInput, type EventDraft, type SnapshotBilling } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
@@ -18,9 +21,13 @@ import { configPoller } from '../../hub/src/sync/config-poller';
 import type { StubConfigCloud } from '../../hub/test/helpers/stub-config-cloud';
 import { billingDirectory } from '../../hub/test/billing/fixtures';
 import { pinHash } from '../../hub/test/helpers/fixtures';
-import { createTestHub, pairDevice, seedDirectory, type DeviceProfileInput, type TestHub } from '../../hub/test/helpers/test-hub';
+import { createTestHub, openSession, pairDevice, seedDirectory, type DeviceProfileInput, type TestHub } from '../../hub/test/helpers/test-hub';
 import { openDay } from '../../hub/test/orders/fixtures';
 import { toStage } from '../../hub/test/voids/fixtures';
+import { boot, type BootHandle } from '../../hub/src/lib/boot';
+import { registerEngineBootSteps } from '../../hub/src/engine-host/boot-steps';
+import { registerRestaurantBootSteps } from '../../hub/src/sync/boot-steps';
+import { registerPrintBootSteps } from '../../hub/src/print/boot';
 import { E2E_QR } from './t1-fixture';
 
 // ⚠️ 05 v1.0.57 (QA6 lead triage, process (1)): THE GOLDEN DAY's hub — the qa-local RUSH seed (lane-05/qa-local-setup
@@ -235,9 +242,69 @@ export interface GoldenHub {
   ready(order_id: string): string;
   /** ⚠️ 05 v1.0.61 (R8-20 guard): every kitchen ticket the day queued, as the paper reads (rendered as the worker does) */
   kitchenTickets(): string[];
+  /** ⚠️ 05 v1.0.62 (QA9 R9-4): the Pass marks a cooked takeaway's bag ready (03b MarkReadyToServe on the Karahi
+   *  screen, as the kitchen does) → the counter's "ready at the counter" (open-bills asked_at, 02b-TK C3-4) */
+  bagReady(order_id: string): Promise<void>;
   /** the kitchen makes lines: they are started (a void needs a made line) */
   cook(order_id: string, ids: string[]): void;
+  /**
+   * ⚠️ 05 v1.0.62 (QA9 process, binding): A HUB RESTART mid-day — the hub process stops (app closed, the SQLite file kept)
+   * and the REAL boot (lib/boot.ts, as main.ts: every boot step, the tick loop, the print worker, the billing workers)
+   * starts again on the same file and port, its wall clock one second after the old hub's last now (a restart never
+   * moves the clock). Every device keeps its pairing; sessions are whatever the hub kept. From here the day runs on the
+   * booted hub (`g.hub`), its printers the two fake LAN printers below.
+   */
+  restart(): Promise<void>;
+  /** ⚠️ 05 v1.0.62: the fake LAN printers (ESC/POS over TCP, answer DLE EOT "online") the booted hub prints to */
+  printers: { counter: FakePrinter; kitchen: FakePrinter };
   close(): Promise<void>;
+}
+
+/** ⚠️ 05 v1.0.62 (QA9 R9-17 / R9-1): a fake LAN printer — `down()` closes it (connection refused, as a printer that is off
+ *  or a forwarder that is not running), `up()` listens again on the same port; `printed` holds each paper as text */
+export interface FakePrinter {
+  port: number;
+  printed: string[];
+  down(): Promise<void>;
+  up(): Promise<void>;
+  close(): Promise<void>;
+}
+
+async function fakePrinter(): Promise<FakePrinter> {
+  const port = await freePort();
+  const sockets = new Set<Socket>();
+  const printed: string[] = [];
+  let server: Server | null = null;
+  const text = (bytes: Buffer) => [...bytes].map((b) => (b === 10 || (b >= 32 && b < 127) ? String.fromCharCode(b) : ' ')).join('');
+  const listen = () =>
+    new Promise<void>((resolve, reject) => {
+      const srv = createServer((socket) => {
+        sockets.add(socket);
+        let buf = Buffer.alloc(0);
+        socket.on('data', (d: Buffer) => {
+          // DLE EOT n (a status read) → "online, paper ok"
+          for (let i = 0; i + 1 < d.length; i += 1) if (d[i] === 0x10 && d[i + 1] === 0x04) socket.write(Buffer.from([0x12]));
+          buf = Buffer.concat([buf, d]);
+        });
+        socket.on('error', () => undefined);
+        socket.on('close', () => {
+          sockets.delete(socket);
+          if (buf.length > 8) printed.push(text(buf));
+        });
+      });
+      srv.once('error', reject);
+      srv.listen(port, '127.0.0.1', () => resolve());
+      server = srv;
+    });
+  const stop = () =>
+    new Promise<void>((resolve) => {
+      for (const s of sockets) s.destroy();
+      if (server === null) return resolve();
+      server.close(() => resolve());
+      server = null;
+    });
+  await listen();
+  return { port, printed, down: stop, up: () => (server === null ? listen() : Promise.resolve()), close: stop };
 }
 
 export const KITCHEN_PRINTER = 'PR_QA_KITCHEN';
@@ -269,7 +336,8 @@ const PHONE: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 
 export async function bootGoldenHub(): Promise<GoldenHub> {
   registerFiscalAdapter(noneAdapter);
   const port = await freePort();
-  const hub = await createTestHub({ config: { advertised_host: '127.0.0.1', http_port: port } });
+  let hub: TestHub = await createTestHub({ config: { advertised_host: '127.0.0.1', http_port: port } });
+  const printers = { counter: await fakePrinter(), kitchen: await fakePrinter() };
   Object.assign(hub.deps.secrets, cryptoSecrets);
   // the day opens at 1:00 pm local (QA's rush), 15 h before the business day's end (04:00), whatever the runner's zone
   const before = 15 * 3_600_000;
@@ -318,8 +386,47 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
   const kds = pairDevice(hub, { type: 'kds', stationId: KITCHEN, name: 'Karahi screen' });
   await hub.app.listen({ host: '127.0.0.1', port });
   const dev = (d: { deviceId: string; token: string }, device_type: GoldenDevice['device_type']): GoldenDevice => ({ token: d.token, device_id: d.deviceId, device_type });
+  // ⚠️ 05 v1.0.62 (QA9): the restart — the real boot on the same SQLite file (see GoldenHub.restart)
+  let booted: BootHandle | null = null;
+  const restart = async (): Promise<void> => {
+    const deps = hub.deps;
+    const at = hub.clock.branchNow();
+    // the booted hub prints to the fake LAN printers (a saved printer's address, as hub admin's SavePrinter would)
+    hubEvent('PrinterSaved', { printer_id: 'PR_QA_COUNTER', name: 'Counter printer', connection: 'lan', address: `127.0.0.1:${printers.counter.port}`, paper_width_mm: 80, archived: false });
+    hubEvent('PrinterSaved', { printer_id: KITCHEN_PRINTER, name: 'Kitchen printer', connection: 'lan', address: `127.0.0.1:${printers.kitchen.port}`, paper_width_mm: 80, archived: false });
+    const configClient = deps.configClient;
+    const provisioned = { ...deps.config.provisioned!, confirmed_at: deps.config.provisioned!.confirmed_at ?? at };
+    const dir = deps.config.data_dir;
+    // the hub process stops: the server closes, the files stay (TestHub.close would delete them)
+    if (booted !== null) await booted.stop();
+    else await hub.app.close();
+    deps.db.close();
+    deps.readDb.close();
+    const cfgDir = join(dir, 'restart');
+    mkdirSync(cfgDir, { recursive: true });
+    const configPath = join(cfgDir, 'config.json');
+    writeFileSync(configPath, JSON.stringify({ ...deps.config, data_dir: dir, backup_dir: dir, http_port: port, provisioned }));
+    registerEngineBootSteps(() => mono);
+    registerRestaurantBootSteps();
+    registerPrintBootSteps();
+    // the wall clock one second on: the hub's clock continues (a restart never moves it, QA9 R9-5)
+    const wall = at + 1_000;
+    mono = 0;
+    booted = await boot({ configPath, wallNow: () => wall, monoNow: () => mono, listen: true, configClient, logStream: new Writable({ write: (_c, _e, done) => done() }) });
+    const b = booted;
+    const clock = Object.assign(b.deps.clock, {
+      advance: (ms: number) => void (mono += ms),
+      set: (t: number) => void (mono += t - b.deps.clock.branchNow()),
+    }) as TestHub['clock'];
+    hub = { app: b.app, deps: b.deps, clock, published: [], logs: () => '', close: () => b.stop() };
+  };
+  let mono = 0;
   return {
-    hub,
+    get hub() {
+      return hub;
+    },
+    printers,
+    restart,
     baseURL: `http://127.0.0.1:${port}`,
     tenant_id: 'tenant-a',
     branch_id,
@@ -419,6 +526,20 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
         return doc === null ? [] : [renderText(doc, 48)];
       }),
     cook: (order_id, ids) => toStage(hub, order_id, ids, 'done'),
-    close: () => hub.close(),
+    bagReady: async (order_id) => {
+      const s = openSession(hub, { kind: 'staff', staffId: PEOPLE.imran.staff_id, deviceId: kds.deviceId, legacyProfile: false });
+      const point_id = branchConfig()?.points[0]?.point_id ?? 'P_PASS';
+      const res = await fetch(`http://127.0.0.1:${port}/commands/mark-ready-to-serve`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${kds.token}`, 'x-session-token': s.token },
+        body: JSON.stringify({ command_id: `golden-ready-${order_id}`, tenant_id: 'tenant-a', branch_id, command_type: 'MarkReadyToServe', payload: { order_id, point_id }, occurred_at: hub.clock.branchNow(), actor_id: PEOPLE.imran.staff_id, device_id: kds.deviceId }),
+      });
+      if (res.status !== 200) throw new Error(`MarkReadyToServe ${res.status}: ${await res.text()}`);
+    },
+    close: async () => {
+      await hub.close();
+      await printers.counter.close();
+      await printers.kitchen.close();
+    },
   };
 }
