@@ -22,7 +22,9 @@ request, each sent by the person who would do it, signed in with their PIN on th
 | `qa-local/qa.sh status` · `sheet` · `logs` | What's running · this sheet with live values (bill numbers and Rs amounts) · the last log lines. `sheet localhost` prints it on localhost URLs. |
 | `qa-local/qa.sh smoke` | After `rush`: every PIN signs in on its own device, listed devices refuse others, To pay / Paid today / To verify (3) are filled, no unsent kitchen lines on bill-asked tables, no running-late alert on a paid bill, a reprint lands as a slip file, `dump-slips.sh` works. |
 | `qa-local/dump-slips.sh` (or `qa.sh dump-slips`) | Writes every slip, oldest first, each under a `===== <file>` header, into `qa-local/slips-all.txt` and prints its path (paste that file to the QA agent), then a count per slip type (Receipt, Token slip, Kitchen ticket, Check bill, …) and how many went to the USB printer (printed / not printed); the counts are at the end of the file too. |
-| `qa-local/qa.sh restart` | Stops the hub and starts it again **without resetting anything** (same bills, shifts, pairings, slips). |
+| `qa-local/qa.sh restart` | Restarts **everything the kit runs** (cloud, hub, device forwarder, slip printers, the sleep block) **without resetting anything** (same bills, shifts, pairings, slips). Re-checks the laptop's LAN address and, if it changed, re-registers it (the hub's address and the two fake printers). Ends with the health screen. **After a power cut, run this.** |
+| `qa-local/qa.sh health` | One screen: cloud, hub, device forwarder, slip printers (up / DOWN), each printer (on / OFF / DOWN and what the hub last saw: printed, or its send failed, and how many jobs wait), the LAN address against the registered one, the hub's clock against the laptop's, and whether sleep is blocked. Ends `ALL OK` or `WARNING: …`. Changes nothing. |
+| `qa-local/qa.sh printer off` · `printer on` | Simulates the printers **unplugged / back**, no reset: the USB thermal printer (if one was set up: unplugged in software through its USB `authorized` switch, sudo asks once) and the fake Counter and Kitchen printers (they stop answering: the hub's connect is refused). Add `usb`, `counter` or `kitchen` for one. Jobs wait and show "Not printed"; after `printer on` the hub prints them. A reset (`rush` etc.) turns every printer on again. |
 | `qa-local/qa.sh hub-stop` · `hub-start` | Stops / starts **only the hub**, data kept (the "stop the hub mid-payment" attack). |
 | `qa-local/qa.sh prompt` | Writes and prints `qa-local/QA-SHEET.md`: the QA SHEET only (how to use the kit + this sheet on localhost URLs), to paste under the owner's own round prompt. The old round prompt (`CHROME-QA-PROMPT.md`) is gone (owner 2026-12-04). |
 | `qa-local/qa.sh drawerlimit 20000` | Changes **only** the drawer limit on the **running** data — no reset, every other setting kept — and waits until the hub has applied it (Rs 20,000 makes the cash-to-safe prompt easy to hit mid-round). `drawerlimit 100000` puts it back; `low` / `high` work too; `drawer-limit` is the same command. |
@@ -74,6 +76,17 @@ It clears when Imran or Nadia signs in.
 Every bill you print **during QA** (receipt, check bill, token slip, credit note, day / shift report) comes out on it,
 and a text copy lands here (`…-USB.txt`). The scenario's own seeded history prints to text only, to save paper.
 Kitchen tickets stay text. `QA_USB_PRINTER=off qa-local/qa.sh setup` turns it off; `QA_USB_PRINTER=/dev/usb/lp1` picks another.
+
+**USB copies: printed only when the printer says so (QA9).** Each bill for the USB printer gets a text copy:
+`…-USB.txt` only once the printer **acknowledged** the job (the hub's `acked_at`, never when sending starts);
+`…-USB-not-printed.txt` when the hub cancelled it or it is still unacknowledged **10 s after the hub created it**,
+counted on the **hub's** clock. With no printer connected every bill ends `-USB-not-printed`. If the printer then comes
+back (`qa.sh printer on`, or plugged in) and prints it, that copy is renamed `…-USB-printed-late.txt`. `dump-slips.sh`
+counts all three.
+
+**Sleep.** While the kit runs it blocks sleep / suspend (and the lid switch where the system allows it) with
+`systemd-inhibit`: the hub's clock stops while the laptop sleeps. If it can't, every start prints a red WARNING; then keep
+the laptop plugged in with the lid open and automatic suspend off. `qa.sh health` shows it.
 
 
 Each printed slip lands as text in `qa-local/slips/`, one file per slip, named `<HHMMSS>-<n>-<type>-<bill>.txt`.

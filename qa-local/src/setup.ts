@@ -11,7 +11,7 @@ import { ulidGen } from '../../apps/cloud/src/lib/ids';
 import { cryptoSecrets } from '../../apps/cloud/src/lib/secrets';
 import { ApiError, Cloud, HubAdmin, type HubCtx } from './api';
 import { hubSqlite } from './hubdb';
-import { DB, DEVICES, lanIp, USB_PRINTER, OWNER, PEOPLE, PORTS, readJson, RESTAURANT, SETUP_FILE, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
+import { DB, DESK_SETUP_FILE, DEVICES, DINE_SETUP_FILE, lanIp, USB_PRINTER, OWNER, PEOPLE, PORTS, readJson, RESTAURANT, SETUP_FILE, setupState, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
 import { CATEGORIES, FLOORS, ITEMS, STATIONS, VARIANT_GROUPS } from './menu';
 
 // QA-only set-up, in three steps run by qa.sh around the process starts:
@@ -304,6 +304,25 @@ async function usbRoute(): Promise<void> {
   console.log('bills now print on the USB thermal printer (a text copy of each lands in qa-local/slips/ too)');
 }
 
+/**
+ * `qa.sh restart` when this machine's LAN address changed since set-up (QA9 kit fix: after a power cut the router may
+ * hand out another address): the hub saves the two fake LAN printers at <LAN_IP>:930x (the printer address must be a
+ * private IPv4, never 127.0.0.1), so they are saved again at the new address (hub admin, Counter 2, Arsalan; same
+ * printer ids, routes kept), and the kit's set-up files take the new address (the forwarder and the sheet print it).
+ * qa.sh rewrites the hub's own advertised_host before it starts the hub. Data kept: no reset.
+ */
+async function relan(ip: string): Promise<void> {
+  const files = [DESK_SETUP_FILE, DINE_SETUP_FILE].filter((f) => existsSync(f));
+  const st = setupState();
+  const d = st.devices['counter2']!;
+  const admin = await HubAdmin.onDevice({ base: hubBase, tenant_id: st.tenant_id, branch_id: st.branch_id }, { token: d.token, device_id: d.device_id }, st.owner_staff_id, OWNER.pin);
+  await admin.command('SavePrinter', { printer_id: st.printers.counter, name: 'Counter printer', connection: 'lan', address: `${ip}:${PORTS.counterPrinter}`, paper_width_mm: 80 });
+  await admin.command('SavePrinter', { printer_id: st.printers.kitchen, name: 'Kitchen printer', connection: 'lan', address: `${ip}:${PORTS.kitchenPrinter}`, paper_width_mm: 80 });
+  await admin.logout();
+  for (const f of files) writeJson(f, { ...readJson<SetupState>(f), lan_ip: ip });
+  console.log(`re-registered at ${ip}: Counter printer ${ip}:${PORTS.counterPrinter}, Kitchen printer ${ip}:${PORTS.kitchenPrinter} (was ${st.lan_ip})`);
+}
+
 /** `low` (Rs 20,000, the lowlimit scenario's: the rush drawer passes it after a few cash bills), `high` (Rs 100,000, the setup default), or a Rs amount */
 function drawerPreset(arg: string | undefined): number {
   if (arg === 'low') return 20_000;
@@ -346,7 +365,7 @@ async function drawerLimit(rs: number): Promise<void> {
 }
 
 const step = process.argv[2];
-const run = step === 'cloud' ? seedCloud() : step === 'register' ? register() : step === 'devices' ? devices() : step === 'usb-route' ? usbRoute() : step === 'drawer-limit' ? drawerLimit(drawerPreset(process.argv[3])) : Promise.reject(new Error(`unknown step ${step}`));
+const run = step === 'cloud' ? seedCloud() : step === 'register' ? register() : step === 'devices' ? devices() : step === 'usb-route' ? usbRoute() : step === 'relan' ? relan(process.argv[3] ?? lanIp()) : step === 'drawer-limit' ? drawerLimit(drawerPreset(process.argv[3])) : Promise.reject(new Error(`unknown step ${step}`));
 run.catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);

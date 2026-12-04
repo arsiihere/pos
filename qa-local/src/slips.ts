@@ -1,19 +1,32 @@
 /// <reference types="node" />
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
-import { PORTS, SLIPS, setupState, sleep, wallNow } from './env';
+import { hubNowMs, PORTS, PRINTERS_OFF_FILE, SLIPS, setupState, sleep } from './env';
 import { renderText, type Doc } from '../../packages/domain/src/print-render';
 import { hubSqlite } from './hubdb';
 
 // QA-only slip printers: two fake ESC/POS LAN printers (Counter 9301, Kitchen 9302) the hub prints to like real ones
 // (they answer DLE EOT status "online"). Each job's bytes are decoded to the text on the paper and written to
 // qa-local/slips/<HHMMSS>-<n>-<type>-<bill>.txt; type and bill come from the job's own print_jobs row (read-only).
+// `qa.sh printer off | on` (QA9 kit fix): a fake printer named in qa-local/.state/printers-off stops listening (the hub's
+// connect is refused, like a LAN printer switched off) until it is named no more. This process can be restarted at any
+// time (`qa.sh restart`): it carries on from the slips folder (numbering, the jobs already written), never rewrites one.
 
 const st = setupState();
 mkdirSync(SLIPS, { recursive: true });
 const ONLINE = 0x12;
-let count = 0;
+/** carries on the numbering after a restart of this process (one file per slip in the folder) */
+let count = readdirSync(SLIPS).filter((f) => f.endsWith('.txt')).length;
+
+/** the fake printers QA switched off (`qa.sh printer off`): `counter`, `kitchen` */
+function offNow(): Set<string> {
+  try {
+    return new Set(readFileSync(PRINTERS_OFF_FILE, 'utf8').split(/\s+/).filter((x) => x !== ''));
+  } catch {
+    return new Set();
+  }
+}
 
 /** ESC/POS (the hub's escpos.ts command set) → text lines; QR payloads and drawer kicks shown in brackets */
 function decode(buf: Buffer): string {
@@ -62,6 +75,20 @@ function decode(buf: Buffer): string {
 const safe = (s: string) => s.replace(/[^A-Za-z0-9+]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'na';
 
 let lastRow: Record<string, number> = {};
+/** after a restart of this process: start after the last job this printer already acknowledged (it was written then) */
+function initLastRow(printer_id: string): void {
+  try {
+    const db = hubSqlite();
+    try {
+      const r = db.prepare('SELECT MAX(rowid) AS rid FROM print_jobs WHERE sent_printer_id = ? AND acked_at IS NOT NULL').get(printer_id) as { rid: number | null } | undefined;
+      lastRow = { ...lastRow, [printer_id]: r?.rid ?? 0 };
+    } finally {
+      db.close();
+    }
+  } catch {
+    // no hub data yet: from the first job
+  }
+}
 /** the next job the hub sent to this printer (FIFO per printer) */
 async function nextJob(printer_id: string): Promise<{ type: string; bill: string } | null> {
   for (let t = 0; t < 10; t += 1) {
@@ -136,47 +163,107 @@ function printer(name: string, port: number, printer_id: string) {
     });
     socket.on('error', () => undefined);
   });
-  server.listen(port, '0.0.0.0', () => console.log(`${name} printer listening on :${port}`));
+  initLastRow(printer_id);
+  const sockets = new Set<net.Socket>();
+  server.on('connection', (s) => {
+    sockets.add(s);
+    s.on('close', () => sockets.delete(s));
+  });
+  server.on('error', (e) => console.warn(`${name} printer: ${e.message}`));
+  let listening = false;
+  const apply = () => {
+    const off = offNow().has(name);
+    if (!off && !listening) {
+      listening = true;
+      server.listen(port, '0.0.0.0', () => console.log(`${name} printer ON, listening on :${port}`));
+    } else if (off && listening) {
+      listening = false;
+      server.close();
+      for (const s of sockets) s.destroy();
+      console.log(`${name} printer OFF (qa.sh printer off): the hub's connect to :${port} is refused`);
+    }
+  };
+  apply();
+  setInterval(apply, 500);
 }
 
 printer('counter', PORTS.counterPrinter, st.printers.counter);
 
 /**
  * Every bill meant for the USB thermal printer gets a text copy in qa-local/slips/ (the hub's own renderText of the
- * job's Doc), printed on paper or not: written once the hub sends the job (`-USB.txt`), or after 4 s if it hasn't
- * (`-USB-not-printed.txt`: unplugged, out of paper, failed, cancelled). A job the hub moved to another printer (fallback)
- * is skipped: that printer is a fake one here and writes its own slip from the bytes.
+ * job's Doc), printed on paper or not (QA9 kit fix, R9-1):
+ * - `-USB.txt` ONLY when the printer acknowledged the job (`acked_at`, on the USB printer) — never when sending starts
+ *   (`sent_at` is set at the START of a send, also for a send that then fails, and again on every retry);
+ * - `-USB-not-printed.txt` when the hub cancelled it, or it is still unacknowledged 10 s after the hub created it
+ *   (03c PQ9-1: every job ends printed or "Not printed" within 10 s). The 10 s are counted on the HUB's clock (its
+ *   `pos-hub-now-ms`), never this process's own: while the hub can't be asked, nothing is decided. With no printer
+ *   connected every slip ends here;
+ * - a not-printed copy whose job the printer acknowledges later (`qa.sh printer on`, plugged back in) is renamed
+ *   `-USB-printed-late.txt` (same time and number: the order stays).
+ * A job the hub moved to another printer (fallback) is skipped: that printer is a fake one here and writes its own slip.
+ * What was written is kept in slips/.usb-state.json, so a restart of this process never writes a job twice.
  */
+type UsbMark = { file: string; state: 'printed' | 'not-printed' | 'late' | 'skipped' };
+const USB_STATE = join(SLIPS, '.usb-state.json');
+const NOT_PRINTED_AFTER_MS = 10_000;
 async function usbCopies(printer_id: string): Promise<void> {
-  const done = new Set<number>();
+  let marks: Record<string, UsbMark> = {};
+  try {
+    if (existsSync(USB_STATE)) marks = JSON.parse(readFileSync(USB_STATE, 'utf8')) as Record<string, UsbMark>;
+  } catch {
+    marks = {};
+  }
+  const keep = () => writeFileSync(USB_STATE, JSON.stringify(marks));
   for (;;) {
     try {
+      const hubNow = await hubNowMs();
       const db = hubSqlite();
       try {
         const rows = db
           .prepare(
-            `SELECT rowid AS rid, payload, sent_at, sent_printer_id, cancelled_at, created_at FROM print_jobs
+            `SELECT job_id, payload, sent_printer_id, acked_at, cancelled_at, created_at FROM print_jobs
               WHERE kind = 'document' AND (printer_id = @p OR sent_printer_id = @p) ORDER BY rowid`,
           )
-          .all({ p: printer_id }) as Array<{ rid: number; payload: string; sent_at: number | null; sent_printer_id: string | null; cancelled_at: number | null; created_at: number }>;
+          .all({ p: printer_id }) as Array<{ job_id: string; payload: string; sent_printer_id: string | null; acked_at: number | null; cancelled_at: number | null; created_at: number }>;
+        let changed = false;
         for (const r of rows) {
-          if (done.has(r.rid)) continue;
-          if (r.sent_printer_id !== null && r.sent_printer_id !== printer_id) {
-            done.add(r.rid);
+          const mark = marks[r.job_id];
+          const printed = r.acked_at !== null && r.sent_printer_id === printer_id;
+          if (mark?.state === 'not-printed' && printed) {
+            // printed when the printer came back: same slip, now printed
+            const late = mark.file.replace(/-USB-not-printed\.txt$/, '-USB-printed-late.txt');
+            try {
+              renameSync(join(SLIPS, mark.file), join(SLIPS, late));
+            } catch {
+              // the file was removed by hand: just note it
+            }
+            marks[r.job_id] = { file: late, state: 'late' };
+            changed = true;
+            console.log(`usb: ${late} (printed when the printer was back)`);
             continue;
           }
-          const sent = r.sent_at !== null && r.sent_printer_id === printer_id;
-          if (!sent && r.cancelled_at === null && wallNow() - r.created_at < 4_000) continue;
-          done.add(r.rid);
+          if (mark !== undefined) continue;
+          if (r.sent_printer_id !== null && r.sent_printer_id !== printer_id) {
+            marks[r.job_id] = { file: '', state: 'skipped' };
+            changed = true;
+            continue;
+          }
+          if (!printed && r.cancelled_at === null) {
+            // not acknowledged yet: wait, on the hub's clock (hub not answering → no decision)
+            if (hubNow === null || hubNow - r.created_at < NOT_PRINTED_AFTER_MS) continue;
+          }
           const p = JSON.parse(r.payload) as { doc: Doc; kind_label?: string };
           const text = renderText(p.doc, p.doc.width_cols ?? 48);
           const now = new Date();
           const hhmmss = [now.getHours(), now.getMinutes(), now.getSeconds()].map((x) => String(x).padStart(2, '0')).join('');
           count += 1;
-          const file = `${hhmmss}-${String(count).padStart(3, '0')}-${safe(p.kind_label ?? 'document')}-${safe(billFromText(text))}-USB${sent ? '' : '-not-printed'}.txt`;
+          const file = `${hhmmss}-${String(count).padStart(3, '0')}-${safe(p.kind_label ?? 'document')}-${safe(billFromText(text))}-USB${printed ? '' : '-not-printed'}.txt`;
           writeFileSync(join(SLIPS, file), text.endsWith('\n') ? text : text + '\n');
+          marks[r.job_id] = { file, state: printed ? 'printed' : 'not-printed' };
+          changed = true;
           console.log(`usb: ${file}`);
         }
+        if (changed) keep();
       } finally {
         db.close();
       }

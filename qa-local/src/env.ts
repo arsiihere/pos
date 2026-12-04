@@ -172,6 +172,23 @@ export function setupState(): SetupState {
 export const hubConfigPath = (): string => join(STATE, 'hub', 'config.json');
 export const hubDbPath = (): string => join(STATE, 'hub', 'data', 'hub.sqlite');
 
+/** `qa.sh printer off | on`: the fake printers switched off (`counter`, `kitchen`), one name per line; the slip printers read it */
+export const PRINTERS_OFF_FILE = join(STATE, 'printers-off');
+
+/**
+ * The HUB's clock (S47: every stamp and screen use it), read from the `pos-hub-now-ms` meta of its /staff/ page; null
+ * while the hub does not answer. QA9 kit fix: the kit times what the hub does on the hub's clock, never its own.
+ */
+export async function hubNowMs(): Promise<number | null> {
+  try {
+    const r = await fetch(`http://127.0.0.1:${PORTS.hub}/staff/`, { headers: { host: `localhost:${PORTS.hub}` }, signal: AbortSignal.timeout(2_000) });
+    const m = /<meta name="pos-hub-now-ms" content="(\d+)">/.exec(await r.text());
+    return m === null ? null : Number(m[1]);
+  } catch {
+    return null;
+  }
+}
+
 /** wall time (QA tool: not product code, no Clock) */
 // eslint-disable-next-line no-restricted-syntax -- QA dev tool, outside the product; F §6.7 applies to the apps
 export const wallNow = (): number => Date.now();
