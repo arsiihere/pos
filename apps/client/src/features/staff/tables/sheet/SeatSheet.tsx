@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import { t } from '../../../../i18n';
+import { fill } from '../../../../i18n/en';
+import { navigate } from '../../../../app/router';
+import { CloseX, Ico } from '../../../alerts/ui';
+import { useShell } from '../../shell/hooks';
+import { freeOrderHref, tableHref } from '../../shell/routes';
+import type { MapTile, TableMapBody } from '../contracts';
+import { tableErrorKey } from '../errors';
+import { floorHref, withFloor } from '../map/filters';
+import { DnIco } from '../map/FloorTile';
+import { biggerFreeTable, floorOfTable, GUEST_CHOICES, partyWarning } from './seat';
+
+// ⚠️ 02b v1.0.42 §8 DN-2 / 02a v1.1.14 §3.2 (owner 2026-11-30 DINE, DN-G2; frame SeatParty P/L): a free table asks the
+// party size and opens the order screen WITHOUT a command — nothing is booked until the first Send (which carries
+// `open_table`) or "Seat now, order later" (`OpenTable { party_size }`). A party bigger than the seats is a warning on
+// this sheet only (owner answer 3 Dec Q-2), with a free table of the same floor that fits.
+
+export interface SeatSheetProps {
+  tile: MapTile;
+  map: TableMapBody | null;
+  /** the floor the route carries (`&floor=`), kept on every way out */
+  floor: string | null;
+  onClose(): void;
+}
+
+export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
+  const shell = useShell();
+  const [guests, setGuests] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const where = floorOfTable(map, tile.table_id);
+  const warn = partyWarning(tile, guests);
+  const other = warn === null ? null : biggerFreeTable(map, tile.table_id, warn.guests);
+  const seatsText = tile.seats === null ? '' : String(tile.seats);
+
+  const start = () => {
+    if (guests === null) return;
+    navigate(freeOrderHref(tile.table_id, guests, floor));
+  };
+  const seatNow = async () => {
+    if (guests === null || busy) return;
+    setBusy(true);
+    const r = await shell.tables.openTable({ table_id: tile.table_id, party_size: guests });
+    setBusy(false);
+    if (!r.ok) {
+      shell.toasts.show({ text: fill(t(tableErrorKey(r.error)), { name: '', table: tile.name }), tone: 'warn' });
+      return;
+    }
+    navigate(floorHref(floor));
+  };
+  const useOther = () => {
+    if (other === null) return;
+    navigate(withFloor(tableHref(other.table_id, null), floor));
+  };
+
+  return (
+    <div className="dn-seat" data-seat-sheet="">
+      <div className="dn-sh__h">
+        <span className="dn-code">{tile.name}</span>
+        <div className="dn-sh__t">
+          <b>{fill(t('dn.seat.title'), { c: tile.name })}</b>
+          <small>{fill(t('dn.seat.sub'), { floor: where?.name ?? '', n: seatsText })}</small>
+        </div>
+        <CloseX onClose={onClose} />
+      </div>
+      <div className="dn-sh__b">
+        <div className="dn-seat__q" id="dn-seat-q">
+          {t('dn.seat.q')}
+        </div>
+        <div className="dn-guests" role="group" aria-labelledby="dn-seat-q" dir="ltr">
+          {GUEST_CHOICES.map((n) => (
+            <button key={n} type="button" className={guests === n ? 'is-sel' : ''} aria-pressed={guests === n} onClick={() => setGuests(n)}>
+              {n}
+            </button>
+          ))}
+        </div>
+        {warn !== null && (
+          <div className="dn-lock" role="status">
+            <Ico name="warn" />
+            <div>
+              <b>
+                {other === null
+                  ? fill(t('dn.seat.big_none'), { g: String(warn.guests), n: String(warn.seats) })
+                  : fill(t('dn.seat.big'), { g: String(warn.guests), n: String(warn.seats), t: other.name })}
+              </b>
+              <span>{t('dn.seat.big_sub')}</span>
+            </div>
+          </div>
+        )}
+        <p className="dn-seat__note">
+          <Ico name="info" />
+          <span>{t('dn.seat.note')}</span>
+        </p>
+      </div>
+      <div className="dn-sh__f">
+        <button type="button" className="tk-btn tk-btn--primary tk-btn--xl" disabled={guests === null} onClick={start}>
+          <DnIco name="free" />
+          {guests === null ? t('dn.seat.start_pick') : fill(t('dn.seat.start'), { g: String(guests) })}
+        </button>
+        <div className="dn-seat__alt">
+          <button type="button" className="tk-btn tk-btn--lg" disabled={guests === null || busy || !shell.online} onClick={() => void seatNow()}>
+            <DnIco name="seated" />
+            {t('dn.seat.only')}
+          </button>
+          {other !== null && (
+            <button type="button" className="tk-btn tk-btn--lg" onClick={useOther}>
+              <Ico name="repeat" />
+              {fill(t('dn.seat.use'), { t: other.name })}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
