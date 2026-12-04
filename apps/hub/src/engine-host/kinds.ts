@@ -69,30 +69,32 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
               json_extract(payload, '$.item_id') AS item_id,
               json_extract(payload, '$.category_id') AS category_id,
               (SELECT o.billed_at FROM orders o WHERE o.order_id = events.stream_id) AS billed_at,
-              (SELECT o.day_closed_at IS NOT NULL OR o.placed_at < ? FROM orders o WHERE o.order_id = events.stream_id) AS earlier_day,
+              (SELECT CASE WHEN o.day_closed_at IS NOT NULL THEN -1 ELSE o.placed_at END FROM orders o WHERE o.order_id = events.stream_id) AS placed_at,
               (SELECT CASE WHEN o.order_type = 'takeaway' AND o.token IS NOT NULL THEN '#' || o.token
                            WHEN o.order_type = 'parking' THEN o.car_number END FROM orders o WHERE o.order_id = events.stream_id) AS ident
        FROM events
        WHERE stream_type = 'order' AND event_type = 'ItemAdded' AND stream_id IN (SELECT value FROM json_each(?))
        ORDER BY seq`,
     )
-    .all(dayCutoff(state), JSON.stringify([...new Set(order_ids)])) as Array<{
+    .all(JSON.stringify([...new Set(order_ids)])) as Array<{
     stream_id: string;
     order_item_id: string;
     name: string;
     item_id: string | null;
     category_id: string;
     billed_at: number | null;
-    earlier_day: 0 | 1 | null;
+    /** -1 = closed by a day close; else when it was placed */
+    placed_at: number | null;
     ident: string | null;
   }>;
   const out = new Map<string, LineFacts>();
   const billed = new Set<string>();
   const dayClosed = new Set<string>();
+  const cutoff = dayCutoff(state); // QA9-11: -1 (closed by a day close) is always before it
   const idents = new Map<string, string>();
   for (const r of rows) {
     if (r.billed_at !== null) billed.add(r.stream_id);
-    if (r.earlier_day === 1) dayClosed.add(r.stream_id);
+    if (r.placed_at !== null && r.placed_at < cutoff) dayClosed.add(r.stream_id);
     if (r.ident !== null && r.ident !== '') idents.set(r.stream_id, r.ident);
     if (out.has(r.order_item_id) || state.lines[r.order_item_id]?.order_id !== r.stream_id) continue;
     out.set(r.order_item_id, { name: r.name, item_id: r.item_id, category_id: r.category_id });
