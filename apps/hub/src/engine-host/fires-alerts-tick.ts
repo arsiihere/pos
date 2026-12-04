@@ -306,8 +306,8 @@ export const firesAlertsTick: TickDef = {
         skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'bill_paid' });
         continue;
       }
-      // ⚠️ 05 v1.0.62 QA9-11 (R9-11): every order of the slip belongs to a closed business day (day close closed them,
-      // orders.day_closed_at) → never "Running late" on the new day (day close already closed its slip `obsolete`)
+      // ⚠️ 05 v1.0.62 QA9-11 (R9-11): every order of the slip belongs to an earlier business day (placed before the
+      // current day opened) → never "Running late" on the new day (day close already closed its slip `obsolete`)
       if (slip.order_ids.every((id) => closedDay.has(id))) {
         skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'day_closed' });
         continue;

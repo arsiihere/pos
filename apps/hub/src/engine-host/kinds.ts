@@ -54,8 +54,14 @@ export function readLineFacts(db: Database.Database, state: EngineState, order_i
  * order's car number (the slip's name when it has no table; same statement), and ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): the orders among them already billed (02b
  * `orders.billed_at`, by primary key per row) — a paid dine-in table's slip is not raised (the fires_alerts tick).
  */
-// ⚠️ 05 v1.0.62 QA9-11 (R9-11): and the orders a closed business day already closed (`orders.day_closed_at`, the same
-// statement) — a closed day's order is never "Running late" on the next day.
+// ⚠️ 05 v1.0.62 QA9-11 (R9-11): and the orders of an earlier business day (closed by a day close, `orders.day_closed_at`,
+// or placed before the cutoff: the engine's business day closed → its close, open → its start; the same statement) — a
+// closed day's order is never "Running late" after the close nor on the next day.
+export function dayCutoff(state: EngineState): number {
+  const day = state.business_day;
+  if (day === null) return 0;
+  return day.closed_at ?? day.opened_at;
+}
 export function readSlipFacts(db: Database.Database, state: EngineState, order_ids: readonly string[]): { facts: Map<string, LineFacts>; billed: Set<string>; dayClosed: Set<string>; idents: Map<string, string> } {
   const rows = db
     .prepare(
@@ -63,21 +69,21 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
               json_extract(payload, '$.item_id') AS item_id,
               json_extract(payload, '$.category_id') AS category_id,
               (SELECT o.billed_at FROM orders o WHERE o.order_id = events.stream_id) AS billed_at,
-              (SELECT o.day_closed_at FROM orders o WHERE o.order_id = events.stream_id) AS day_closed_at,
+              (SELECT o.day_closed_at IS NOT NULL OR o.placed_at < ? FROM orders o WHERE o.order_id = events.stream_id) AS earlier_day,
               (SELECT CASE WHEN o.order_type = 'takeaway' AND o.token IS NOT NULL THEN '#' || o.token
                            WHEN o.order_type = 'parking' THEN o.car_number END FROM orders o WHERE o.order_id = events.stream_id) AS ident
        FROM events
        WHERE stream_type = 'order' AND event_type = 'ItemAdded' AND stream_id IN (SELECT value FROM json_each(?))
        ORDER BY seq`,
     )
-    .all(JSON.stringify([...new Set(order_ids)])) as Array<{
+    .all(dayCutoff(state), JSON.stringify([...new Set(order_ids)])) as Array<{
     stream_id: string;
     order_item_id: string;
     name: string;
     item_id: string | null;
     category_id: string;
     billed_at: number | null;
-    day_closed_at: number | null;
+    earlier_day: 0 | 1 | null;
     ident: string | null;
   }>;
   const out = new Map<string, LineFacts>();
@@ -86,7 +92,7 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
   const idents = new Map<string, string>();
   for (const r of rows) {
     if (r.billed_at !== null) billed.add(r.stream_id);
-    if (r.day_closed_at !== null) dayClosed.add(r.stream_id);
+    if (r.earlier_day === 1) dayClosed.add(r.stream_id);
     if (r.ident !== null && r.ident !== '') idents.set(r.stream_id, r.ident);
     if (out.has(r.order_item_id) || state.lines[r.order_item_id]?.order_id !== r.stream_id) continue;
     out.set(r.order_item_id, { name: r.name, item_id: r.item_id, category_id: r.category_id });
