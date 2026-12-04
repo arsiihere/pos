@@ -107,9 +107,10 @@ export interface ReportInput {
   /** The day's shifts. */
   shifts: readonly ReportShiftRow[];
   /** `shift_signoffs` of the day, any shift date. */
-  variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; outcome: string; approver_staff_id: string | null; signed_at: number }>;
+  /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): + the counter's reason code (absent / null: none, an older caller) */
+  variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; outcome: string; approver_staff_id: string | null; signed_at: number; reason_code?: string | null }>;
   /** Shifts of any date with `variance_state = 'pending'` at issue. */
-  pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number }>;
+  pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; reason_code?: string | null }>;
   /** X only (ignored for a Z). */
   open_bills: ReadonlyArray<{ identifier: string; open_minutes: number }>;
   open_bill_flag_minutes: number;
@@ -425,11 +426,14 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       outcome: v.outcome,
       approver_staff_id: v.approver_staff_id,
       at: v.signed_at,
+      // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the counter's reason (only when there is one; R29)
+      ...(v.reason_code == null ? {} : { reason_code: v.reason_code }),
     })),
     pending_signoffs: sortBy(input.pending_signoffs, (p) => [p.shift_date, p.staff_id, p.variance_minor]).map((p) => ({
       shift_date: p.shift_date,
       staff_id: p.staff_id,
       amount_minor: int(p.variance_minor, 'variance_minor'),
+      ...(p.reason_code == null ? {} : { reason_code: p.reason_code }), // ⚠️ 05 v1.0.62 QA9-3
     })),
     takings_by_taker: takingsByTaker,
     full_refunds: {

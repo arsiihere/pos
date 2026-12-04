@@ -1,5 +1,5 @@
 import { t, type MessageKey } from '../../../i18n';
-import { codeWords } from '../../audit/labels';
+import { codeWords, differenceText } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
@@ -135,7 +135,7 @@ function detailOf(e: AuditEntryView): Record<string, unknown> {
   }
 }
 
-function trailRow(e: AuditEntryView): TrailRow | null {
+export function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
   // petty cash: an advance (or its settle) and ⚠️ 05 v1.0.54 QA5-16 (R5-16) a cash drop to the safe are trail rows; cash
@@ -161,9 +161,10 @@ function trailRow(e: AuditEntryView): TrailRow | null {
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
     bill: e.bill_identifier ?? e.table_name ?? e.table_code ?? null,
-    amount_minor: e.amount_minor,
+    // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row — the signed difference, "Extra Rs 62 · Don’t know · <note>"
+    amount_minor: kind === 'diff' && e.difference != null ? e.difference.variance_minor : e.amount_minor,
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
-    reason: e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    reason: kind === 'diff' && e.difference != null ? differenceText(e.difference) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),

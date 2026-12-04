@@ -4,7 +4,7 @@ import type { HubResult } from '../../../api/hub-admin';
 import type { AuditEntryView, AuditPage, AuditQuery } from '../../audit/api';
 import type { BillingTransport } from '../../billing/api';
 import type { CardSettlementRow, MoneyFlagRow, OpenBillRow, ShiftView, ToVerifyRow, XReportView, ZReportView } from '../../billing/contracts';
-import { liveManager, liveShift, type TrailSource } from './manager-live';
+import { liveManager, liveShift, trailRow, type TrailSource } from './manager-live';
 
 // 05 v1.0.43 DU-20 – DU-24 (PHASE 2): My shift and Manager tools over desk-build's billing api (05 v1.0.41) on a
 // scripted transport — each former FIXTURE default now reads (or sends) the hub's own row: DB-10 notes, DB-4 To verify,
@@ -325,6 +325,11 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     ];
     const today = await liveManager({ transport: transport({ '/queries/x-report': X({ shifts }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
     expect(today.ok && today.data.shifts.map((s) => [s.opened_at, s.closed_at, s.open])).toEqual([[1_000, 2_000, false], [3_000, null, true]]);
+  });
+
+  it('[05 v1.0.62 QA9-3 (R9-3)] the Money trail\'s sign-off row: the signed difference as its amount, "Extra Rs 62 · Don’t know · the note" as its reason', () => {
+    const row = trailRow({ event_id: 'E9', recorded_at: 1, action: 'shift_variance_signed_off', subject_type: 'shift', subject_id: 'SH1', reason: null, amount_minor: null, detail_json: '{}', actor_staff_id: 'S-SANA', actor_name: 'Sana', approver_staff_id: 'S-IMRAN', approver_name: 'Imran', difference: { variance_minor: 6_200, reason_code: 'unknown', note_text: 'Recounted' } } as never);
+    expect(row && [row.kind, row.amount_minor, row.reason]).toEqual(['diff', 6_200, 'Extra Rs 62 · Don’t know · Recounted']);
   });
 
   it('an X without the DB-4 block: the count from to-verify (unverified)', async () => {

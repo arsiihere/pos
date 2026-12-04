@@ -1643,6 +1643,9 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
     await expect.soft(phone.page.locator('main'), 'R8-6: never a raw code on screen').not.toContainText(/\b[a-z]+_[a-z_]+\b/);
     await phone.page.evaluate(() => (window.location.hash = '#/reports'));
     await expect.soft(phone.page.locator('main'), 'Today so far: petty cash in').toContainText(/cash in[^\n]*Rs 1,500/i, { timeout: 15_000 });
+    // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the Money trail's sign-off row names the difference it signed (was the amount and "approved")
+    await phone.page.evaluate(() => (window.location.hash = '#/trail'));
+    await expect.soft(phone.page.locator('main'), 'R9-3: the sign-off row — Extra Rs 62 · the reason · the note').toContainText(new RegExp(`Extra Rs 62 · Don.t know · ${R8_3_NOTE}`), { timeout: 15_000 });
   } finally {
     await phone.context.close();
   }
@@ -1665,7 +1668,9 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30] the day close
   const report = g.jobs(mark).find((j) => /Day report/.test(j.kind_label ?? ''))!.text;
   const sec = (title: string) => report.slice(report.indexOf(title));
   const signoffs = sec('DIFFERENCE SIGN-OFFS').slice(0, sec('DIFFERENCE SIGN-OFFS').indexOf('PENDING SIGN-OFFS'));
-  expect.soft(signoffs, 'DIFFERENCE SIGN-OFFS lists Sana\'s extra Rs 62').toMatch(/Sana approved[\s\S]{0,80}\+62/);
+  // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the sign-off says Extra and the counter's reason (the note's text stays off the Z, H3-5)
+  expect.soft(signoffs, 'DIFFERENCE SIGN-OFFS lists Sana\'s extra Rs 62').toMatch(/Sana Extra\s+\+62/);
+  expect.soft(signoffs, 'R9-3: the reason and who signed it').toMatch(/Don't know - approved Imran/);
   expect.soft(signoffs, 'R7-1: the After close line names the manager who marked it').toMatch(new RegExp(`After close Sana Easypaisa marked by Imran\\s+-${(lateWallet!.minor / RS).toLocaleString('en-PK')}`));
   expect.soft(sec('PETTY'), 'petty cash in').toMatch(/in\s+1,500/i);
   // the drawers: the ledger to the rupee (expected = what the ledger handed over, cash only)

@@ -84,9 +84,11 @@ export const ZReportSchema = obj({
       outcome: z.string(),
       approver_staff_id: z.string().nullable(),
       at: z.number().int(),
+      // ⚠️ 05 v1.0.62 QA9-3 (R9-3, R29 additive): the counter's reason code (DIFF_REASONS); never the note's text (H3-5)
+      reason_code: z.string().optional(),
     }),
   ),
-  pending_signoffs: z.array(obj({ shift_date: BusinessDate, staff_id: z.string(), amount_minor: Minor })),
+  pending_signoffs: z.array(obj({ shift_date: BusinessDate, staff_id: z.string(), amount_minor: Minor, reason_code: z.string().optional() })),
   takings_by_taker: z.array(obj({ staff_id: z.string(), amount_minor: Minor })),
   full_refunds: obj({ count: Count, value_minor: Minor }),
   fiscal: obj({ pending: Count, acked: Count, rejected: Count, not_required: Count }),

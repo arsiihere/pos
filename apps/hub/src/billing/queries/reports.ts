@@ -137,10 +137,12 @@ interface PettyRow {
 
 // 4. Sign-offs answered in the day, any shift date (shift_signoffs_day) + pending sign-offs, any date (shifts_signoff_pending).
 const SIGNOFFS = `
-SELECT 'done' AS src, s.business_date AS shift_date, s.staff_id, s.variance_minor, o.outcome, o.approver_staff_id, o.signed_at
+SELECT 'done' AS src, s.business_date AS shift_date, s.staff_id, s.variance_minor, o.outcome, o.approver_staff_id, o.signed_at,
+       (SELECT json_extract(e.payload, '$.reason_code') FROM events e WHERE e.stream_type = 'shift' AND e.stream_id = s.shift_id AND e.event_type = 'ShiftDifferenceExplained' ORDER BY e.seq DESC LIMIT 1) AS reason_code -- ⚠️ 05 v1.0.62 QA9-3 (R9-3): the counter's reason (index events_stream)
   FROM shift_signoffs o JOIN shifts s ON s.shift_id = o.shift_id WHERE o.business_date = @day AND o.signed_at >= @opened_at -- R-85
 UNION ALL
-SELECT 'pending', s.business_date, s.staff_id, s.variance_minor, NULL, NULL, NULL
+SELECT 'pending', s.business_date, s.staff_id, s.variance_minor, NULL, NULL, NULL,
+       (SELECT json_extract(e.payload, '$.reason_code') FROM events e WHERE e.stream_type = 'shift' AND e.stream_id = s.shift_id AND e.event_type = 'ShiftDifferenceExplained' ORDER BY e.seq DESC LIMIT 1)
   FROM shifts s WHERE s.variance_state = 'pending'`;
 interface SignoffRow {
   src: 'done' | 'pending';
@@ -150,6 +152,8 @@ interface SignoffRow {
   outcome: string | null;
   approver_staff_id: string | null;
   signed_at: number | null;
+  /** ⚠️ 05 v1.0.62 QA9-3: the latest explanation's reason code (null: none) */
+  reason_code: string | null;
 }
 
 // 5. The day's audit rows (audit_entries_action) for voids, comps, comp removals, reopens, credits and full refunds,
@@ -476,8 +480,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     })),
     variance_signoffs: signoffRows
       .filter((r) => r.src === 'done')
-      .map((r) => ({ shift_date: r.shift_date, staff_id: r.staff_id, variance_minor: r.variance_minor ?? 0, outcome: r.outcome!, approver_staff_id: r.approver_staff_id, signed_at: r.signed_at! })),
-    pending_signoffs: signoffRows.filter((r) => r.src === 'pending').map((r) => ({ shift_date: r.shift_date, staff_id: r.staff_id, variance_minor: r.variance_minor ?? 0 })),
+      .map((r) => ({ shift_date: r.shift_date, staff_id: r.staff_id, variance_minor: r.variance_minor ?? 0, outcome: r.outcome!, approver_staff_id: r.approver_staff_id, signed_at: r.signed_at!, reason_code: r.reason_code })),
+    pending_signoffs: signoffRows.filter((r) => r.src === 'pending').map((r) => ({ shift_date: r.shift_date, staff_id: r.staff_id, variance_minor: r.variance_minor ?? 0, reason_code: r.reason_code })),
     open_bills,
     open_bill_flag_minutes: billing.settings.open_bill_flag_minutes,
     carried_over,

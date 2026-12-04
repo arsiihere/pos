@@ -72,6 +72,18 @@ function clockText(at: number, utc_offset_ms: number): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+/** ⚠️ 05 v1.0.62 QA9-3 (R9-3): the counter's reason on the slip (DIFF_REASONS, the desk's words); an unknown code as is */
+const DIFF_REASON_TEXT: Readonly<Record<string, string>> = {
+  change: 'Wrong change given',
+  petty: 'Petty cash not written',
+  card_as_cash: 'Card entered as cash',
+  unknown: "Don't know",
+  count_again: 'Count again',
+};
+const diffReasonText = (code: string): string => DIFF_REASON_TEXT[code] ?? code;
+/** ⚠️ 05 v1.0.62 QA9-3 (R9-3): a difference's side, the ruling's words ("Extra Rs 62" / "Short Rs 10") */
+const extraShort = (amount_minor: number): string => (amount_minor >= 0 ? 'Extra' : 'Short');
+
 /** ⚠️ 05 v1.0.62 QA9-20 (R9-20): " 9:00 AM-1:30 PM" / " 2:05 PM-open"; nothing on a report without times (R29) */
 function shiftTimes(sh: { opened_at?: number; closed_at?: number | null }, utc_offset_ms: number): string {
   if (sh.opened_at === undefined) return '';
@@ -847,8 +859,9 @@ export interface ReportDocInput {
     opened_at?: number;
     closed_at?: number | null;
   }>;
-  variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; outcome: string; approver_staff_id: string | null; at: number }>;
-  pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): + the counter's reason code (absent on a Z issued before v1.0.62, or none given) */
+  variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; outcome: string; approver_staff_id: string | null; at: number; reason_code?: string }>;
+  pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; reason_code?: string }>;
   takings_by_taker: ReadonlyArray<{ staff_id: string; amount_minor: number }>;
   full_refunds: { count: number; value_minor: number };
   fiscal: { pending: number; acked: number; rejected: number; not_required: number };
@@ -1015,9 +1028,12 @@ export function buildReportDoc(
       ];
     }),
     ...section('DIFFERENCE SIGN-OFFS'),
-    ...report.variance_signoffs.flatMap((v) =>
-      row(`${v.shift_date} ${name(v.staff_id)} ${v.outcome} ${name(v.approver_staff_id)} ${dateTime(v.at, ctx.utc_offset_ms)}`, ms(v.amount_minor)),
-    ),
+    // ⚠️ 05 v1.0.62 QA9-3 (R9-3): "2026-12-01 Sana Extra  +62", then "  Don't know - approved Imran <when>" (the reason when
+    // the Z has it; the note's text is never in the Z, H3-5)
+    ...report.variance_signoffs.flatMap((v) => [
+      ...row(`${v.shift_date} ${name(v.staff_id)} ${extraShort(v.amount_minor)}`, ms(v.amount_minor)),
+      { text: `  ${v.reason_code === undefined ? '' : `${diffReasonText(v.reason_code)} - `}${v.outcome} ${name(v.approver_staff_id)} ${dateTime(v.at, ctx.utc_offset_ms)}` },
+    ]),
     // ⚠️ 05 v1.0.57 P8 (R6-10): a closed shift's After close lines, listed separately, each with its own sign-off
     ...report.shifts.flatMap((sh) =>
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1): "marked by <manager>" — the manager who marked it is the sign-off
@@ -1026,7 +1042,10 @@ export function buildReportDoc(
       ),
     ),
     ...section('PENDING SIGN-OFFS'),
-    ...report.pending_signoffs.flatMap((p) => row(`${p.shift_date} ${name(p.staff_id)}`, ms(p.amount_minor))),
+    ...report.pending_signoffs.flatMap((p) => [
+      ...row(`${p.shift_date} ${name(p.staff_id)} ${extraShort(p.amount_minor)}`, ms(p.amount_minor)), // ⚠️ 05 v1.0.62 QA9-3
+      ...(p.reason_code === undefined ? [] : [{ text: `  ${diffReasonText(p.reason_code)}` }]),
+    ]),
     ...section('FISCAL'),
     ...row('Pending', report.fiscal.pending),
     ...row('Acked', report.fiscal.acked),
