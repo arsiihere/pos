@@ -1513,10 +1513,12 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9] the next day, all 
   const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
   try {
     await signInScreen(phone.page, imran);
-    const v = await cardText(await phoneCard(phone.page, variance!));
+    const vc = await phoneCard(phone.page, variance!);
+    // the reason comes from the card's own facts read (variance-reason), after the card itself: wait for it
+    await expect.poll(() => cardText(vc), { message: 'the difference card: the reason', timeout: 10_000 }).toContain('Wrong change given');
+    const v = await cardText(vc);
     expect.soft(v, 'the difference card: Short').toMatch(/Short/);
     expect.soft(v, 'the difference card: the amount').toContain(rs(10 * RS));
-    expect.soft(v, 'the difference card: the reason').toContain('Wrong change given');
     await phoneAnswer(phone.page, variance!, true);
     await expect(phone.page.locator(`[data-alert-id="${variance}"]`)).toHaveCount(0, { timeout: 10_000 });
     await phone.page.evaluate(() => (window.location.hash = '#/day-close'));
