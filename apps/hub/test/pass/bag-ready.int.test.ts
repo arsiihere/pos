@@ -585,12 +585,12 @@ describe('[03b #103] Undo-rest after an extending press', () => {
     const { p1 } = await start();
     const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }, { order_item_id: 'A2', item_id: FX.naan }] }).order_id;
     cook(order_id, ['A1']);
-    cook(order_id, ['A2'], { done: false });
-    // the first press: A1 only (A2 still cooking) → a point Ready, no counter alert (the bag is incomplete)
+    // the first press: A1 only (A2 not fired yet; ⚠️ 03b v1.0.23 KQ1-2: a cooking A2 refuses) → a point Ready, no
+    // counter alert (the bag is incomplete)
     expect((await send(p1, 'MarkReadyToServe', { order_id, point_id: 'P1', order_item_ids: ['A1'] })).status).toBe(200);
     expect(counterAlerts(order_id)).toEqual([]);
-    // A2 done; the extending press adds it → the bag is complete: one counter alert and an epoch
-    append(hub, [on(order_id, 'ItemDone', { order_item_id: 'A2', done_at: hub.clock.branchNow(), source: 'tap' })]);
+    // A2 cooked and done; the extending press adds it → the bag is complete: one counter alert and an epoch
+    cook(order_id, ['A2']);
     expect((await send(p1, 'MarkReadyToServe', { order_id, point_id: 'P1' })).status).toBe(200);
     const [counter] = counterAlerts(order_id);
     expect(counter).toMatchObject({ state: 'open' });

@@ -9,11 +9,10 @@
 import type { ReservationsShiftedPayload, StationPlanLine as WsStationPlanLine } from '@pos/events';
 import { effectiveCapacity } from './capacity.js';
 import { isPlaceholder, orderInEngine } from './lifecycle.js';
-import { liveInterval, liveProfile, liveProfiles } from './live.js';
-import { bookingAt } from './overload.js';
+import { liveInterval, liveProfiles } from './live.js';
 import { pressureBand, pressureBp, type PressureBand } from './pressure.js';
-import { addInterval, earliestFit, removeInterval } from './profile.js';
-import { combine, stationPolicy } from './replan.js';
+import { earliestFit } from './profile.js';
+import { stationPolicy } from './replan.js';
 import { priorityOfLine, type LinePriority } from './slip.js';
 import type { EngineLine, EngineState, Interval, Profile, StationRuntime } from './state.js';
 import { ctxOf, loadReady, pushDown, ready, scratch, type FireDispatchedDraft, type ReservationsShiftedDraft } from './tick.js';
@@ -257,45 +256,17 @@ function pullDraft(station_id: string, order_item_ids: string[], load_id: string
   return { stream_type: 'station', stream_id: station_id, event_type: 'FireDispatched', schema_version: 1, payload: { station_id, order_item_ids, load_id, due_at, reason: 'pulled' } };
 }
 
-// Not due yet (a due line is the tick's, it fires it within a pass) and inside its max_early_ms.
-function pullable(line: EngineLine, now: number): boolean {
-  return line.fire_ms !== null && line.fire_ms > now && now >= line.deadline_ms - line.max_early_ms;
-}
+// ⚠️ 03a v1.2.16 EQ1-5 (D1-44, D1-48): the E1 early-window and E2 fit gates (pullable, pullStart, pullSetFits) are
+// gone: Give me more takes the next lines in fire order.
 
-// The packed Start a pulled reservation would get, if its interval there runs over no other planned booking.
-// `pack` = the in-flight lines only, `others` = the live profile without this reservation's own booking.
-function pullStart(pack: Profile, others: Profile, now: number, prep: number, cook: number, units: number, cap: number): number | null {
-  const s = earliestFit(pack, now, prep, cook, units, cap);
-  return earliestFit(others, s, prep, cook, units, cap) === s ? s : null;
-}
-
-// Whether the lines fit together as the fold will place them: every one gets fire_ms = now, so they pack by
-// order_item_id (§3.3 packing, AD-9), not in the order they were chosen.
-function pullSetFits(live: Profile, pack: Profile, lines: readonly EngineLine[], now: number, cap: number): boolean {
-  let others = live;
-  for (const l of lines) others = removeInterval(others, l.booked!, l.booked!.units, () => {});
-  let packed = pack;
-  for (const l of [...lines].sort((a, b) => byId(a.order_item_id, b.order_item_id))) {
-    const s = pullStart(packed, others, now, l.prep_ms, l.cook_ms, l.units, cap);
-    if (s === null) return false;
-    const b = bookingAt(l, cap, s);
-    others = addInterval(others, b, b.units);
-    packed = addInterval(packed, b, b.units);
-  }
-  return true;
-}
-
-// Slot station: the next n lines in fire order ("pulls the next items early", D16; D17 never reorders). A line joins
-// only if the whole set still fits in the fold's order.
+// Slot station: the next n lines in fire order ("pulls the next items early", D16; D17 never reorders).
 // ⚠️ 03b v1.0.22 §3.2, §6.4 P4-3 (owner 2026-11-29 QA-R4): "a boosted line is always pullable first" — an unfired line
 // of a boosted order (OrderBoosted, PK-5) is tried before the others, in fire order, whatever max_early_ms says (a due
 // one too: the tick may not have fired it yet) and without the E2 pass-over (a Start then moves the others, §3.3
 // lateStartShift). The other lines follow under the rules above.
 const boostedLine = (state: EngineState, line: EngineLine): boolean => state.orders[line.order_id]?.boosted === true;
 
-function pullSlot(state: EngineState, station: StationRuntime, n: number, now: number, cap: number): FireDispatchedDraft | null {
-  const live = liveProfile(state, station.station_id, now);
-  const pack = combine(live, station.profile, -1, () => {});
+function pullSlot(state: EngineState, station: StationRuntime, n: number, now: number): FireDispatchedDraft | null {
   const out: EngineLine[] = [];
   for (const id of station.unfired) {
     if (out.length >= n) break;
@@ -303,32 +274,33 @@ function pullSlot(state: EngineState, station: StationRuntime, n: number, now: n
     if (!ready(state, line) || line.booked === null || line.fire_ms === null || !boostedLine(state, line)) continue;
     out.push(line);
   }
-  for (const id of station.unfired) {
+  // ⚠️ 03a v1.2.16 EQ1-5 (D1-44, D1-48): then the next unfired lines in fire order (Next first, then Later: the set
+  // stationView counts), with no early-window or fit gate (E1 / E2 dropped, the chef asked for more)
+  const rest = unfiredAt(state, station, now)
+    .map((u) => u.line)
+    .filter((line) => ready(state, line) && !boostedLine(state, line) && line.fire_ms > now) // a due line is the tick's
+    .sort((a, b) => a.fire_ms - b.fire_ms || byId(a.order_item_id, b.order_item_id));
+  for (const line of rest) {
     if (out.length >= n) break;
-    const line = state.lines[id];
-    if (!ready(state, line) || line.booked === null || boostedLine(state, line) || !pullable(line, now)) continue;
-    if (pullSetFits(live, pack, [...out.filter((l) => !boostedLine(state, l)), line], now, cap)) out.push(line);
+    out.push(line);
   }
   if (out.length === 0) return null;
   return pullDraft(station.station_id, out.map((l) => l.order_item_id).sort(byId), null, out[0]!.fire_ms!);
 }
 
-// Batch station: a whole load or nothing (task 14 note), and every member inside its own max_early_ms; one event names
-// one load, so one load per draft whatever n is.
-function pullBatch(state: EngineState, station: StationRuntime, now: number, cap: number): FireDispatchedDraft | null {
-  const live = liveProfile(state, station.station_id, now);
-  const pack = combine(live, station.profile, -1, () => {});
+// Batch station: a whole load or nothing (task 14 note); one event names one load, so one load per draft whatever n is.
+function pullBatch(state: EngineState, station: StationRuntime, now: number): FireDispatchedDraft | null {
   const loads = Object.values(station.loads).sort((a, b) => a.fire_ms - b.fire_ms || byId(a.load_id, b.load_id));
   // ⚠️ 03b v1.0.22 P4-3: a load holding a boosted order's line goes first, whatever its early window
   for (const load of loads) {
     if (!loadReady(state, load) || !load.order_item_ids.some((id) => boostedLine(state, state.lines[id]!))) continue;
     return pullDraft(station.station_id, [...load.order_item_ids].sort(byId), load.load_id, load.fire_ms);
   }
+  // ⚠️ 03a v1.2.16 EQ1-5 (D1-44, D1-48): then the next load in fire order, no early-window or fit gate
+  const inEngine = predicate(state, now);
   for (const load of loads) {
-    if (!loadReady(state, load) || !load.order_item_ids.every((id) => pullable(state.lines[id]!, now))) continue;
-    if (pullStart(pack, removeInterval(live, load.booked, load.booked.units, () => {}), now, load.booked.start - load.fire_ms, load.booked.end - load.booked.start, Math.min(load.booked.units, cap), cap) !== null) {
-      return pullDraft(station.station_id, [...load.order_item_ids].sort(byId), load.load_id, load.fire_ms);
-    }
+    if (load.fire_ms <= now || !loadReady(state, load) || !load.order_item_ids.every((id) => inEngine(state.lines[id]!.order_id))) continue;
+    return pullDraft(station.station_id, [...load.order_item_ids].sort(byId), load.load_id, load.fire_ms);
   }
   return null;
 }
@@ -346,7 +318,7 @@ export function pullEarly(state: EngineState, station_id: string, n: number, now
   if (station === undefined || !(n >= 1)) return null;
   const cap = effectiveCapacity(station);
   if (!(cap >= 1)) return null;
-  return station.type === 'batch' ? pullBatch(state, station, now, cap) : pullSlot(state, station, n, now, cap);
+  return station.type === 'batch' ? pullBatch(state, station, now) : pullSlot(state, station, n, now);
 }
 
 // ---- lateStartShift (§3.3, §6.1l, F §4.7 D42) -----------------------------------------------------------------------

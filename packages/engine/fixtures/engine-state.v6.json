@@ -776,10 +776,8 @@
     }
   },
   "slips": {},
-  "next_alert_due_at": 1761003120001,
-  "slip_due": {
-    "takeaway:O1": 1761003120001
-  },
+  "next_alert_due_at": 1761004800001,
+  "slip_due": {},
   "priority_due": {
     "O1:0": 1761004800001,
     "O1:1": 1761005280001,

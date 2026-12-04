@@ -7,7 +7,8 @@ import type { KdsNowLine, KdsSnapshot, KdsStore } from './contracts';
 //   catch-up parts, the Next plan from `station_plan`, and the arrival times are emptied.
 // - Frames after it update it in arrival order: `kds_lines` fills details, `station_plan` replaces Next, line events
 //   move rows (FireDispatched appends at the end, nothing reorders, Done is kept inside UNDO_DONE_MS, §3.3).
-// - Q-49 (#76): a line event whose order_item_id the store does not hold (not a Now row, not in Next) is ignored:
+// - Q-49 (#76): a line event whose order_item_id the store does not hold (not a Now row, not in Next) is ignored —
+//   except a paid FireDispatched for this station (03b v1.0.23 KQ1-3: a paid held round was never planned):
 //   no row, no change, no listener call. A station-scoped frame for another station is ignored the same way.
 // - Q-55: a line that arrives live gets `arrived_at` = the hub clock (`now()`) at frame receipt.
 
@@ -243,10 +244,14 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
     switch (type) {
       case 'FireDispatched': {
         if (p['station_id'] !== own || !Array.isArray(p['order_item_ids'])) return false;
-        const ids = (p['order_item_ids'] as unknown[]).flatMap((v) => (typeof v === 'string' && planned(v) !== undefined && rowOf(v) === undefined ? [v] : []));
+        // ⚠️ 03b v1.0.23 KQ1-3 (D1-3): a fire by the bill's Paid (`paid: true`) enters every listed line this screen does not
+        // show yet, planned or not — a held round was never in a plan — marked PAID; any other fire only a planned line
+        const isPaid = p['paid'] === true;
+        const ids = (p['order_item_ids'] as unknown[]).flatMap((v) => (typeof v === 'string' && (isPaid || planned(v) !== undefined) && rowOf(v) === undefined ? [v] : []));
         // ⚠️ 03b v1.0.13 §3.3 (STAB-6): the fired load's name (FireDispatched.load_id fixes it, 03a §3.3)
         const load = str(p['load_id']);
-        for (const fired of ids) enter(fired, at, load === null ? {} : { load_id: load });
+        const paid = isPaid ? { mark: 'paid' as const } : {};
+        for (const fired of ids) enter(fired, at, { ...(load === null ? {} : { load_id: load }), ...paid });
         return ids.length > 0;
       }
       case 'ItemStarted': {
@@ -267,7 +272,8 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
       }
       case 'ItemDoneUndone':
         if (id === null || rowOf(id) === undefined) return false;
-        replace(id, { stage: 'cooking', done_at: null, done_undone: true });
+        // ⚠️ 03b v1.0.23 KQ1-7 (D1-22): Undo keeps the real start (its Start, else when it reached the screen)
+        replace(id, { stage: 'cooking', done_at: null, done_undone: true, started_at: rowOf(id)!.started_at ?? rowOf(id)!.fired_at });
         return true;
       case 'ItemRemoved':
       case 'ItemVoided': {

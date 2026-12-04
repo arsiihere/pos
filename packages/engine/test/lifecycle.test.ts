@@ -442,7 +442,8 @@ describe('@pos/engine lifecycle: an exited order is kept while it holds a reserv
     expect(getTickIntents(s0, at(600)).filter((d) => d.event_type === 'ItemDone')).toEqual([]);
     // Done without a Start, then Undo: COOKING again with the consume standing.
     const undone = fold([ev('ItemDoneUndone', 'O1', { order_item_id: 'L1' }, at(2))], withEffects(s0, done('O1', 'L1', at(1)), at(1)));
-    expect(undone.lines.L1).toMatchObject({ stage: 'cooking', reserved_seq: null, started_at: at(1), done_undone: true });
+    // ⚠️ 03a v1.2.16 EQ1-4 (D1-22): the real start is the fire (at(0)), not the Done
+    expect(undone.lines.L1).toMatchObject({ stage: 'cooking', reserved_seq: null, started_at: at(0), done_undone: true });
     // 03a v1.2.2 (owner 2026-11-11, B2-2): the undone line is never inferred Done again; its tapped Done drafts no second consume.
     expect(getTickIntents(undone, at(100))).toEqual([]);
     const tapped = { order_item_id: 'L1', done_at: at(100), source: 'tap' };

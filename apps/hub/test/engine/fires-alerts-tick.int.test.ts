@@ -27,7 +27,7 @@ import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { statementCounter } from '../helpers/statement-counter';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { draftOf, fakeSlipReaders, fakeSubmit, fakeTap, type FakeOrder, type FakeSlipReaders, type FakeTableEntry } from './fakes';
 
 registerEngineBootSteps(() => performance.now());
@@ -111,6 +111,9 @@ describe('03a task 22a: the fires_alerts tick', () => {
   }
   function kitchen(c: EngineConfig = config()): void {
     append([anEngineConfigApplied({ payload: c as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    // ⚠️ 03a v1.2.16 EQ1-7: a station with no screen and no printer is counter-only (its fired lines are done at once);
+    // these kitchens have a paired KDS on every station.
+    for (const st of c.stations) pairDevice(hub, { type: 'kds', stationId: st.station_id });
     clean();
   }
   const submit = (o: FakeOrder): PosEvent[] => fakeSubmit(hub.deps, { actor_id: WAITER, ...o });

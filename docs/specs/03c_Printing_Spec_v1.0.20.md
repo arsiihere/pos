@@ -2,13 +2,25 @@
 
 ## Lead rulings 2026-12-04 DESK QA round 8 (R8-20, R8-21, R8-9; lane `lane-05/qa8-fix`) — v1.0.20
 
-⚠️ Changed by v1.0.20 (lead 2026-12-04, `docs/reviews/05-desk-qa8.md`, with 05 v1.0.61). On v1.0.18 (v1.0.19 is the dine-in lane's; it merges first and this section sits on top of it).
+⚠️ Changed by v1.0.20 (lead 2026-12-04, `docs/reviews/05-desk-qa8.md`, with 05 v1.0.61). On v1.0.19 (the dine-in lane's, merged first; this section sits on top of it).
 
 | Row | Rule | Where | Tests |
 |---|---|---|---|
 | PQ8-1 | **R8-20.** A takeaway / parking token is named as every screen names it: the kitchen ticket bar reads `TOKEN 4` (was `TAKEAWAY #4`); a parking order keeps its car (`PARKING LED 909`); dine-in unchanged. One helper (`kitchenBarText`). | `render/jobs.ts` | `golden/kitchen-takeaway.*.txt`; 05 golden day GUARD labels |
 | PQ8-2 | **R8-21** (supersedes SL-6's "no rounding line"). The check bill's totals print as a receipt's: the service charge and discount in whole rupees and the rounding line that makes the lines add up to the first method's total. | `@pos/domain` `buildCheckBillDoc` | `golden/check-bill.*.txt`; `docs.test` QA8-21 |
 | PQ8-3 | **R8-9.** A kitchen job is *not printed* while unacked, uncancelled, and failed at least once or its printer has an open `printer_problem`; 05 v1.0.61 QA8-9 shows it on the screens that sent it. The queue and the retry are unchanged (§3.7): the job prints when the printer is back. | `print/not-printed.ts` | hub `print/not-printed.int.test` (05 QA8-9) |
+
+## Dine-in QA round 1 fixes — v1.0.19
+
+⚠️ Changed by v1.0.19 (lead rulings, `docs/reviews/02-dinein-qa1.md` "Lead rulings (binding)", 2026-12-03; lane `lane-05/dinein-qa1`, with 02a v1.1.13, 03a v1.2.16, 03b v1.0.23). On v1.0.18. No migration: the new slips are `first`-kind jobs with a `slip` field, as v1.0.8's `cancel` + `slip: 'moved'`.
+
+| Row | Rule | Where | Tests |
+|---|---|---|---|
+| PQ1-1 | **D1-27.** A modifier, option or kitchen-note line under an item prints with **"- "** (ASCII hyphen + space), never "»" (which some printers' code page shows as "?"). Replaces SL-8's `»` lines. | §3.6 SL-8 | render: "- Extra chutney", "- NOTE: less oil" |
+| PQ1-2 | **D1-17.** "One ready time from the engine, used by every header, line and ticket." A dine-in / parking kitchen ticket's **READY BY** is the order's stored ready time `orders.ready_at_ms` (03a v1.2.15 RT-1, the same value the tablet's "Food together" header reads), as a takeaway ticket prints its token's since RT-2; the per-station estimate (`readyByOf`) is used only when the order has none. Every station's ticket of a round prints the same time. | §3.6 SL-8 | render: four stations, one READY BY; golden service 1 |
+| PQ1-3 | **D1-4.** "When an order changes table after its ticket printed, the station prints a short 'MOVED · Seekh Kabab ×6 · T7 → T1' slip." On `TableMoved`, `TablesMerged` (the absorbed seating's orders) and `SeatingSplit` (the moved orders), for every printed ticket of a moved order with a not-done live line: one `first` job `{ ticket_id, order_item_ids, slip: 'table_moved', from, to }` (`from` / `to` = the table labels before and after, read in the same fold). Paper, one line per line: **`MOVED  <item>  <from> -> <to>`** (two spaces as `CANCELLED` / `FIRST`: PC437 has no arrow and the map prints "·" as a space; a line of n > 1 units reads `<item> xn`). 1 read per such event. | §3.3, §3.5 | fold + render: move T2 → T5 with a cooking tikka → "MOVED  Chicken Tikka  T2 -> T5"; golden service 3 |
+| PQ1-4 | **D1-9 (kitchen part).** A weight-pending line prints **"- Weigh first"** under it on the kitchen ticket. `LineWeightSet` on a not-done line of a printed ticket → one `first` job `{ ticket_id, order_item_ids: [id], slip: 'weighed' }`, paper **`WEIGHED  <item>  <weight>`** (e.g. `1.25 kg`, `750 g`). | §3.3, §3.6 | render: "Weigh first"; weigh → "WEIGHED  Fish (per kg)  1.25 kg"; golden service 4 |
+| PQ1-5 | **D1-1 guard.** A kitchen / reprint / slip job renders nothing for a line that is served (engine stage `served`, or `order_lines.served_at` set): such a unit never prints again (the fire guard is 03a EQ1-6). | §3.6 | render: served line → no line on a reprint |
 
 ## Lead ruling 2026-12-02 L1 / L2 (R5-54, R5-51; lane `lane-05/qa5-leftovers`) — v1.0.18
 

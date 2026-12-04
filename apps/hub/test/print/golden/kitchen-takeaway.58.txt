@@ -6,8 +6,8 @@
  ....|Ali - counter                   |
  ....|================================|
  B12.|4 x NAAN                        |
- B...|» kam ghee                      |
+ B...|- kam ghee                      |
  B12.|2 x KULCHA                      |
- B...|» extra makhan                  |
+ B...|- extra makhan                  |
      +--------------------------------+
      ✂ cut (GS V 66 0)

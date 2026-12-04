@@ -150,10 +150,14 @@ test('[05 v1.0.58 QA6-12 R6-12] removing someone else\'s payment: the real metho
     // the phone (the Manager): the card names the bill, the payer, the amount and the note
     await closeAll(info, lang, c2);
     await managerPhone(phone.page, lang);
-    await phone.page.evaluate(() => (window.location.hash = '#/approve'));
     // other tests' requests may be open on the shared hub: this test's own card, by its alert id
     const own = phone.page.locator(`[data-alert-id="${alertId}"]`);
-    await expect(own.first()).toBeAttached({ timeout: 20_000 });
+    // the sign-in's own landing (#/takeaway, once the session read answers) can come AFTER a hash set here — a slow
+    // runner then leaves the phone on Takeaway with no card: set #/approve until the phone is on it and lists the card
+    await expect(async () => {
+      if (!(await phone.page.evaluate(() => window.location.hash)).startsWith('#/approve')) await phone.page.evaluate(() => (window.location.hash = '#/approve'));
+      await expect(own.first()).toBeAttached({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     if ((await own.first().getAttribute('data-mini')) !== null) await own.first().click();
     const card = phone.page.locator(`.ph-card[data-alert-id="${alertId}"]:not([data-mini])`);
     await expect(card).toBeVisible({ timeout: 15_000 });

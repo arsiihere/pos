@@ -156,6 +156,17 @@ describe('[03b §6.15] point_view catch-up part (b21)', () => {
     expect(body().orders).toEqual([]);
   });
 
+  it('[03b v1.0.23 KQ1-2] (D1-12) a held order lists no line on the Pass until it is sent', async () => {
+    await start();
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'K1', item_id: FX.piece }] });
+    expect(body().orders.map((o) => o.order_id)).toEqual([order_id]);
+    append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'OrderHeld', payload: { order_id } }]);
+    expect(engine().orders[order_id]!.held).toBe(true);
+    expect(body().orders).toEqual([]);
+    append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'HeldOrderSent', payload: { order_id } }]);
+    expect(body().orders.map((o) => o.order_id)).toEqual([order_id]);
+  });
+
   it('[03b #29] point membership: a line whose station moved to another point stays on its home point (EngineLine.point_id)', async () => {
     await start();
     appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'H1', item_id: FX.piece }] });

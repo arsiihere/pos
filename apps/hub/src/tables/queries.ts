@@ -41,6 +41,10 @@ export interface MapTile {
   reopened: boolean;
   /** Unix ms of the open seating's check bill print; null on a free tile and with no registered reader */
   check_printed_at: number | null;
+  /** ⚠️ 02a v1.1.13 TQ1-3 (D1-2): units of the seating's unserved kitchen lines; 0 on a free tile */
+  unserved_count: number;
+  /** ⚠️ 02a v1.1.13 TQ1-3: paid (NEEDS_CLEANING) with food not yet served / handed over — "Paid · food coming" */
+  food_pending: boolean;
 }
 
 export interface TableMapBody {
@@ -69,8 +73,12 @@ const OPEN_SEATINGS = `SELECT st.table_id AS table_id, s.seating_id AS seating_i
  ORDER BY s.seating_id, st.joined_at, st.table_id`;
 // 2: the locks (one per open seating)
 const LOCKS = `SELECT seating_id, staff_id, device_id FROM table_locks`;
-// 3: live (not cancelled) order counts of the open seatings
-const LIVE_ORDER_COUNTS = `SELECT so.seating_id AS seating_id, COUNT(*) AS n
+// 3: live (not cancelled) order counts of the open seatings; ⚠️ 02a v1.1.13 TQ1-3 (D1-2): + the units of their
+// unserved kitchen lines (bill-clean.ts UNSERVED_LINES' filter), same statement
+const LIVE_ORDER_COUNTS = `SELECT so.seating_id AS seating_id, COUNT(*) AS n,
+       COALESCE(SUM((SELECT SUM(l.units - l.removed_units - l.voided_units) FROM order_lines l
+                      WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
+                        AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0)), 0) AS unserved
   FROM seating_orders so
   JOIN seatings s ON s.seating_id = so.seating_id
  WHERE so.cancelled = 0 AND s.state <> 'CLOSED'
@@ -91,7 +99,7 @@ export function tableMapBody(
 ): TableMapBody {
   const seatedRows = db.prepare(OPEN_SEATINGS).all() as SeatedRow[];
   const locks = db.prepare(LOCKS).all() as Array<{ seating_id: string; staff_id: string; device_id: string }>;
-  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number }>;
+  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number; unserved: number }>;
   const directory = o.directory;
   const config = o.config === undefined ? branchConfig() : o.config;
 
@@ -112,6 +120,7 @@ export function tableMapBody(
   const marks = tileMarksOf(db, [...bySeating.keys()]);
   const lockBySeating = new Map(locks.map((l) => [l.seating_id, l]));
   const countBySeating = new Map(counts.map((c) => [c.seating_id, c.n]));
+  const unservedBySeating = new Map(counts.map((c) => [c.seating_id, c.unserved]));
 
   const tile = (table_id: string, name: string, seats: number | null, archived: boolean): MapTile => {
     const seated = seatedByTable.get(table_id);
@@ -134,6 +143,8 @@ export function tableMapBody(
         live_order_count: 0,
         reopened: false,
         check_printed_at: null,
+        unserved_count: 0,
+        food_pending: false,
       };
     }
     const lock = lockBySeating.get(seated.seating_id);
@@ -159,6 +170,8 @@ export function tableMapBody(
       live_order_count: countBySeating.get(seated.seating_id) ?? 0,
       reopened: marks.get(seated.seating_id)?.reopened ?? false,
       check_printed_at: marks.get(seated.seating_id)?.check_printed_at ?? null,
+      unserved_count: unservedBySeating.get(seated.seating_id) ?? 0,
+      food_pending: seated.state === 'NEEDS_CLEANING' && (unservedBySeating.get(seated.seating_id) ?? 0) > 0,
     };
   };
 
