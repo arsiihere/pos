@@ -47,6 +47,10 @@ export interface IncomingRow {
   raised_device_id?: string | undefined;
   /** ⚠️ 05 v1.0.50 QD-12 (F32; 01d v1.3.15): on a `request_result` frame, who answered it by name */
   by_name?: string | null | undefined;
+  /** ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8): the inbox / catch-up row's answer and closer, so a reload keeps them */
+  decision?: RequestDecision | null | undefined;
+  closed_by_name?: string | null | undefined;
+  request_label_key?: string | null | undefined;
   /** v1.3 §3.13.1: the place the alert is about (lock-safe); null or absent → today's tap */
   target?: AlertLinkTarget | null | undefined;
   seen_by_me?: boolean | undefined;
@@ -163,9 +167,12 @@ export function createAlertStore(deps: AlertStoreDeps): AlertStore {
       for_staff_name: row.for_staff_name ?? old?.for_staff_name ?? null,
       state: row.state ?? old?.state ?? 'open',
       close_reason: row.close_reason ?? old?.close_reason ?? null,
-      decision: old?.decision ?? null,
+      // ⚠️ 05 v1.0.62 QA9-8 (R9-8): the inbox row's decision and closer (01d v1.3.24) — a reload or a hub restart kept
+      // only "Closed" when they came from the live alert_closed frame alone
+      decision: row.decision ?? old?.decision ?? null,
       // ⚠️ 05 v1.0.50 QD-12 (F32): the request_result frame's own by_name (who answered) — it was dropped here
-      by_name: row.by_name ?? old?.by_name ?? null,
+      by_name: row.by_name ?? (row.kind === 'request_result' ? null : (row.closed_by_name ?? null)) ?? old?.by_name ?? null,
+      request_label_key: row.request_label_key ?? old?.request_label_key ?? null,
     };
     const card = row.card ?? old?.card;
     if (card !== undefined) next.card = card;

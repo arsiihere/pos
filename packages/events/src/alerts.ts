@@ -162,6 +162,10 @@ export const AlertViewSchema = z.object({
   outcome: RequestOutcomeSchema.nullable().optional(),
   // ⚠️ 01d v1.3.15 (05 v1.0.47 F32, additive): on a `request_result`, who answered (or closed) it by name; absent elsewhere
   by_name: z.string().nullable().optional(),
+  // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8, R9-8; additive, lock-safe: a label key only): on a `request_result`, the REQUEST's own
+  // lock label key (its stored display's, e.g. a drop's `alert.cash_drop.lock`), so the result names what it answers
+  // ("Cash to safe · Rejected by Imran"); absent elsewhere
+  request_label_key: z.string().nullable().optional(),
   answers: z.array(RequestDecisionSchema).nullable().optional(),
   needs_pin: z.enum(['always', 'never']).nullable().optional(),
   silent: z.boolean().optional(),
@@ -242,6 +246,10 @@ export const AlertInboxRow = AlertViewSchema.extend({
   for_staff_name: z.string().nullable(),
   state: z.enum(['open', 'closed']),
   close_reason: AlertCloseReasonSchema.nullable(),
+  // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8, R9-8; additive): a closed request's answer and who closed it, so a reload or a hub
+  // restart keeps "Rejected by Imran" (the live alert_closed frame carried them; the catch-up row did not)
+  decision: RequestDecisionSchema.nullable().optional(),
+  closed_by_name: z.string().nullable().optional(),
 });
 export const AlertsInboxResponse = z.object({
   data: z.object({ alerts: z.array(AlertInboxRow) }),

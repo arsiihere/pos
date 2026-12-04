@@ -63,6 +63,7 @@ export const StrictLockView = AlertViewSchema.pick({
   raised_at: true,
   outcome: true,
   by_name: true, // ⚠️ 01d v1.3.15 (05 F32): lock-safe as the display's requester_name
+  request_label_key: true, // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8): a label key, lock-safe
 })
   .extend({ lock: StrictLock, target: StrictTarget }) // 01d v1.3 §3.13.1: ids only, lock-safe (G1-13e, AD-81)
   .strict();
@@ -372,7 +373,7 @@ function byNameOf(row: LockViewRow): string | null {
 }
 
 /** The fields `lockView` builds: v1.3 adds `target`, always present (null when the kind has no place). */
-export type LockViewFields = Pick<AlertView, 'alert_id' | 'kind' | 'family' | 'step' | 'lock' | 'raised_at' | 'outcome' | 'by_name'> & {
+export type LockViewFields = Pick<AlertView, 'alert_id' | 'kind' | 'family' | 'step' | 'lock' | 'raised_at' | 'outcome' | 'by_name' | 'request_label_key'> & {
   target: AlertLinkTarget | null;
 };
 
@@ -414,6 +415,9 @@ export function lockView(
   if (row.kind === REQUEST_RESULT_KIND) {
     view.outcome = outcomeOf(row);
     view.by_name = byNameOf(row); // ⚠️ 01d v1.3.15 (05 v1.0.47 F32)
+    // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8, R9-8): the request's own label key, from the result's stored display (§3.10: the
+    // request's display) — never the result kind's own key
+    view.request_label_key = display.kind_label_key.startsWith('alert.request_result.') ? null : display.kind_label_key;
   }
   return view;
 }

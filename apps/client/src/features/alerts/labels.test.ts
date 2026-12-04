@@ -103,6 +103,18 @@ describe('[01d §3.12] labels', () => {
     }
   });
 
+  it('[05 v1.0.62 QA9-8 (R9-8)] a request_result names the request and who answered: "Cash to safe · Rejected by Imran" (title and text, before and after a reload)', () => {
+    // the hub's row: the result kind's own lock key, the request's in `request_label_key` (01d v1.3.24)
+    const drop = { ...view({ alert_id: 'R', kind: 'request_result', family: 'info', outcome: 'rejected', lock: { kind_label_key: 'alert.request_result.lock', table_code: null, requester_name: 'Ali' } }), request_label_key: 'alert.cash_drop.lock' };
+    const named = { ...drop, by_name: 'Imran' };
+    expect(titleText(named)).toBe('Cash to safe · Rejected by Imran');
+    expect(alertText(named)).toBe('Cash to safe · Rejected by Imran');
+    // no name known: the kind and the outcome, never a bare "Request rejected"
+    expect(titleText(drop)).toBe('Cash to safe · Rejected');
+    const petty = { ...view({ alert_id: 'P', kind: 'request_result', family: 'info', outcome: 'approved', lock: { kind_label_key: 'alert.request_result.lock', table_code: null } }), by_name: 'Imran', request_label_key: 'alert.petty_cash.lock' };
+    expect(titleText(petty)).toBe('Petty cash · Approved by Imran');
+  });
+
   it('[01d §3.12] request_result: one text per outcome (AD-82)', () => {
     const r = (outcome: 'approved' | 'rejected' | 'withdrawn' | 'obsolete' | 'overridden') =>
       alertText(view({ alert_id: 'R', kind: 'request_result', family: 'info', outcome, lock: { kind_label_key: 'alert.request_result.lock', table_code: '12' } }));

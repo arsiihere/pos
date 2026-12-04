@@ -1725,6 +1725,10 @@ export const en = {
   'alerts.closed.bill_closed': 'Closed: bill closed',
   'alerts.closed.expired': 'Expired',
   'alerts.closed.closed': 'Closed',
+  'alerts.result.approved': 'Approved', // ⚠️ 05 v1.0.62 QA9-8 (R9-8): a request_result's outcome after its kind
+  'alerts.result.rejected': 'Rejected',
+  'alerts.result.approved_by': 'Approved by {name}',
+  'alerts.result.rejected_by': 'Rejected by {name}',
   'alerts.answer': 'Answer',
   'alerts.open': 'Open',
   'alerts.more_new': '{n} more new',
