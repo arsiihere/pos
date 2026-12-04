@@ -642,6 +642,26 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(m.reads).toEqual([2 + 1 + 1 + 1 + 6]);
   });
 
+  it('[05 v1.0.62 QA9-11, R9-11] a closed day\'s takeaway (paid, never handed over: orders.day_closed_at) is never "Running late" on the next day; a takeaway of the new day still is — the same reads', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    registerFakes({});
+    submit({ order_id: 'O_D1', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_D1' }, lines: [{ order_item_id: 'O_D1-L1' }] });
+    submit({ order_id: 'O_D2', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_D2' }, lines: [{ order_item_id: 'O_D2-L1' }] });
+    await pass(hub.clock.branchNow());
+    const due = engine().next_alert_due_at!;
+    // Day 1 closed with O_D1 billed (BusinessDayClosed stamps day_closed_at); O_D2 is the new day's
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, placed_by, placed_at, follow_up, billed_at, day_closed_at) VALUES (?, 'takeaway', ?, '2025-10-20', ?, 0, 0, ?, ?)`);
+    row.run('O_D1', 'takeaway:O_D1', WAITER, hub.clock.branchNow(), hub.clock.branchNow());
+    row.run('O_D2', 'takeaway:O_D2', WAITER, null, null);
+    const m = meter();
+    await pass(due + 1_000);
+    expect(slipAlerts().map((r) => r.dedupe_key)).toEqual(['slip:takeaway:O_D2']);
+    expect(skipLogs().filter((l) => l['reason'] === 'day_closed').map((l) => l['table_key'])).toEqual(['takeaway:O_D1']);
+    // a takeaway-only pass: listOpen 2 + the slip facts 1 (the day-closed check rides on it) + 01d's raiseMany
+    expect(m.reads).toEqual([2 + 1 + 6]);
+  });
+
   it('[05 v1.0.50 QD-12, F24] "two Running late with no table": a dine-in slip whose seating readers name no table falls back to the table the order was placed at', async () => {
     kitchen(config({ S1: { capacity: 8 } }));
     floor([['T4', '4']]);

@@ -54,13 +54,16 @@ export function readLineFacts(db: Database.Database, state: EngineState, order_i
  * order's car number (the slip's name when it has no table; same statement), and ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): the orders among them already billed (02b
  * `orders.billed_at`, by primary key per row) — a paid dine-in table's slip is not raised (the fires_alerts tick).
  */
-export function readSlipFacts(db: Database.Database, state: EngineState, order_ids: readonly string[]): { facts: Map<string, LineFacts>; billed: Set<string>; idents: Map<string, string> } {
+// ⚠️ 05 v1.0.62 QA9-11 (R9-11): and the orders a closed business day already closed (`orders.day_closed_at`, the same
+// statement) — a closed day's order is never "Running late" on the next day.
+export function readSlipFacts(db: Database.Database, state: EngineState, order_ids: readonly string[]): { facts: Map<string, LineFacts>; billed: Set<string>; dayClosed: Set<string>; idents: Map<string, string> } {
   const rows = db
     .prepare(
       `SELECT stream_id, json_extract(payload, '$.order_item_id') AS order_item_id, json_extract(payload, '$.name') AS name,
               json_extract(payload, '$.item_id') AS item_id,
               json_extract(payload, '$.category_id') AS category_id,
               (SELECT o.billed_at FROM orders o WHERE o.order_id = events.stream_id) AS billed_at,
+              (SELECT o.day_closed_at FROM orders o WHERE o.order_id = events.stream_id) AS day_closed_at,
               (SELECT CASE WHEN o.order_type = 'takeaway' AND o.token IS NOT NULL THEN '#' || o.token
                            WHEN o.order_type = 'parking' THEN o.car_number END FROM orders o WHERE o.order_id = events.stream_id) AS ident
        FROM events
@@ -74,18 +77,21 @@ export function readSlipFacts(db: Database.Database, state: EngineState, order_i
     item_id: string | null;
     category_id: string;
     billed_at: number | null;
+    day_closed_at: number | null;
     ident: string | null;
   }>;
   const out = new Map<string, LineFacts>();
   const billed = new Set<string>();
+  const dayClosed = new Set<string>();
   const idents = new Map<string, string>();
   for (const r of rows) {
     if (r.billed_at !== null) billed.add(r.stream_id);
+    if (r.day_closed_at !== null) dayClosed.add(r.stream_id);
     if (r.ident !== null && r.ident !== '') idents.set(r.stream_id, r.ident);
     if (out.has(r.order_item_id) || state.lines[r.order_item_id]?.order_id !== r.stream_id) continue;
     out.set(r.order_item_id, { name: r.name, item_id: r.item_id, category_id: r.category_id });
   }
-  return { facts: out, billed, idents };
+  return { facts: out, billed, dayClosed, idents };
 }
 
 // AD-8: a listed line not yet filled by its ItemAdded is not a line (as the engine's isPlaceholder).
