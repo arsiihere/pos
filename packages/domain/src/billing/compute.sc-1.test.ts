@@ -183,7 +183,7 @@ describe('[05 v1.0.63 SC-1] property: random bills, splits and returns', () => {
       try {
         r = computeBill(input);
       } catch (e) {
-        throw new Error(`bill(${seed}): ${String(e)}`);
+        throw new Error(`bill(${seed}): ${String(e)}`, { cause: e });
       }
       if (r.blocks.some((b) => b.reason === 'shares_sum')) continue;
       for (const k of ['cash', 'digital'] as const) {
