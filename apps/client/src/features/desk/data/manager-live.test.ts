@@ -270,6 +270,17 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     ]);
   });
 
+  it('[05 v1.0.62 QA9-11, R9-11] Day 2: the wallet money carried from Day 1 (the X brought_forward) is in the wallet row, each named', async () => {
+    const x = X({ brought_forward: [{ mode_name: 'Easypaisa', staff_id: 'S-ALI', amount_minor: 108_000 }, { mode_name: 'JazzCash', staff_id: 'S-ALI', amount_minor: 50_000 }] } as Partial<ReportDocInput>);
+    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': x })).t, modes }).dayCheck();
+    expect(r.ok && r.data.carried).toEqual([
+      { mode_name: 'Easypaisa', name: 'Ali', amount_minor: 108_000 },
+      { mode_name: 'JazzCash', name: 'Ali', amount_minor: 50_000 },
+    ]);
+    const { checkRows } = await import('../manager/day-check');
+    expect(r.ok && checkRows(r.data).find((row) => row.id === 'verify')).toMatchObject({ state: 'warn', n: 2 });
+  });
+
 
 
   // ⚠️ 05 v1.0.54 QA5-9 (R5-9): "Void requests ✓ None waiting" while the T12 void waited — the X's `waiting` list
@@ -402,6 +413,13 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
         { id: 'E5', at: NOW - 120_000, kind: 'reopen', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'customer_left', asked: { name: 'Sana', device: null }, approved: null },
       ],
     });
+  });
+
+  it('[05 v1.0.62 QA9-11, R9-11] "today" is the business day: the trail reads from the X\'s day_opened_at (Day 2 never lists Day 1)', async () => {
+    const { trail, log } = source([{ entries: [], next_cursor: null }]);
+    const opened = NOW - 3_600_000;
+    await liveManager({ transport: transport({ '/queries/x-report': { ...X({}), day_opened_at: opened } }).t, modes, trail }).moneyTrail();
+    expect(log.mock.calls.map((c) => c[0].from)).toEqual([opened]);
   });
 
   it('[05 v1.0.50 QD-13, R3-21] an advance row names its recipient (detail advance_staff_id → the audit staff list, one read)', async () => {

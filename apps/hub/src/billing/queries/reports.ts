@@ -530,6 +530,9 @@ export interface XReportLiveView extends XReportView {
   open_shifts: XOpenShift[];
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void (`kind: 'void_approval'`, blocks the close) and money request */
   waiting: XWaitingRequest[];
+  /** ⚠️ 05 v1.0.62 QA9-11 (R9-11; additive, R29): when the business day opened — "today" on every manager screen (the
+   *  Money trail) is the business day, never the calendar day */
+  day_opened_at: number;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -572,7 +575,7 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting };
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at };
 }
 
 export const XReportQuery = z.object({}).strict();

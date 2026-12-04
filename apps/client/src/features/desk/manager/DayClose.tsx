@@ -1,6 +1,7 @@
 import { CARRY_OVER_REASONS } from '@pos/domain';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
 import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
 import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
@@ -160,6 +161,20 @@ export function DayClose(p: DayCloseProps) {
   const tm = (ms: number) => <Tm>{clockText(ms, p.utcOffsetMs)}</Tm>;
   const sub = (r: CheckRow): ReactNode => {
     // ⚠️ 05 v1.0.50 S1 (R3-10): the card totals stay on screen once typed (green when they match), so a total can be fixed
+    // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet row names the money carried from an earlier day
+    if (check !== null && r.id === 'verify' && (check.carried ?? []).length > 0)
+      return (
+        <div className="dk-sub" data-carried>
+          <div className="dk-sub__inline">
+            {check.carried!.map((c, i) => (
+              <span key={i} className="dk-x-contents">
+                {fill(t('billing.day_close.carried'), { mode: c.mode_name, name: c.name })}
+                <Money m={c.amount_minor} />
+              </span>
+            ))}
+          </div>
+        </div>
+      );
     if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn') && r.id !== 'card')) return null;
     if (r.id === 'voids')
       return (

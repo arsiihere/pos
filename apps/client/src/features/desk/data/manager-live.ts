@@ -271,8 +271,12 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       const t = d.trail;
       if (t === undefined || !t.allowed()) return ok([]);
       const off = t.utcOffsetMs();
-      const from = Math.floor((t.now() + off) / DAY) * DAY - off;
-      const q = { from, to: from + DAY, staff_id: null, actions: Object.keys(TRAIL_ACTIONS) };
+      // ⚠️ 05 v1.0.62 QA9-11 (R9-11): "today" is the business day — from its opening (the X's `day_opened_at`), never
+      // the calendar day (Day 2 listed Day 1's entries); no X (no day open, an older hub) → the hub day as before
+      const x = await api.xReport();
+      const opened = x.ok ? x.data.day_opened_at : undefined;
+      const from = opened ?? Math.floor((t.now() + off) / DAY) * DAY - off;
+      const q = { from, to: opened === undefined ? from + DAY : Math.max(from, t.now()) + DAY, staff_id: null, actions: Object.keys(TRAIL_ACTIONS) };
       const rows: TrailRow[] = [];
       let cursor: string | null = null;
       for (let i = 0; i < TRAIL_PAGES; i++) {
@@ -327,6 +331,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
           : [],
         card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
         verify,
+        // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)
+        ...((r.brought_forward ?? []).length === 0 ? {} : { carried: r.brought_forward.map((b) => ({ mode_name: b.mode_name, name: x.data.staff_names[b.staff_id] ?? '—', amount_minor: b.amount_minor })) }),
         fiscal_pending: r.fiscal.pending,
         fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,
       };
