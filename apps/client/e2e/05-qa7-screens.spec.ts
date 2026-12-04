@@ -149,7 +149,7 @@ test('[05 v1.0.60 QA7-2 R7-2] the customer display shows only the bill being pai
   }
 });
 
-test('[05 v1.0.60 QA7-6 R7-6] "AB-" typed in the card code keeps Card — "-", "/" and "*" are characters in the box, never method keys', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.60 QA7-6 R7-6; 05 v1.0.61 QA8-7 R8-12] "AB-" typed in the card code keeps Card and what was typed — "-", "/" and "*" are characters in the box, never method keys', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
   const lang: Lang = 'en';
@@ -169,6 +169,9 @@ test('[05 v1.0.60 QA7-6 R7-6] "AB-" typed in the card code keeps Card — "-", "
       await expect(page.locator('.dk-method.is-sel[data-method="qr"], .dk-method.is-sel[data-method="cash"]')).toHaveCount(0);
       await expect(page.locator('.dk-pay')).toContainText('Only letters and digits');
     }
+    // ⚠️ 05 v1.0.61 QA8-7 (R8-12): a refused character never wipes what was typed — the letters stay
+    await expect(page.locator('.dk-pay [data-code]')).toHaveText('ABABAB');
+    for (let i = 0; i < 6; i += 1) await page.keyboard.press('Backspace');
     // the box still takes a real code after the refusal
     await page.keyboard.type('QA1234', { delay: 150 });
     await expect(page.locator('.dk-pay [data-code]')).toHaveText('QA1234');

@@ -75,6 +75,11 @@ export interface ReportInput {
   business_date: string;
   issued_at: number;
   currency_code: string;
+  /**
+   * ⚠️ 05 v1.0.61 QA8-2 (R8-2): the whole currency unit in minor units (10^exponent) — the average bill is rounded half
+   * up to it, so no derived amount leaves the hub with paise. Absent = 1 (the minor unit; older callers, fixtures).
+   */
+  unit_minor?: number;
   invoices: readonly ReportInvoice[];
   /** `shift_takings` rows of the day's shifts, with the mode name joined. */
   takings: ReadonlyArray<{ mode_id: string; mode_name: string; taken_by_staff_id: string; in_minor: number; out_minor: number; change_minor: number }>;
@@ -319,7 +324,9 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   // reopen's, naming a paid sale invoice): Σ paid sales − Σ their returns, ÷ the bills (the count stays)
   const paidIds = new Set(paidSales.map((i) => i.invoice_id));
   const returned = credits.filter((c) => !reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null && paidIds.has(c.ref_invoice_id));
-  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor') - sum(returned.map((c) => c.total_minor), 'total_minor'), billCount);
+  // ⚠️ 05 v1.0.61 QA8-2 (R8-2): in whole currency units (half up)
+  const unit = input.unit_minor ?? 1;
+  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor') - sum(returned.map((c) => c.total_minor), 'total_minor'), billCount * unit) * unit;
 
   // Shifts (B23). 05 v1.0.22 R-83 (8): the X hides expected (and so variance) for every shift not counted,
   // a skipped one too; the Z shows expected for every shift, a skipped one included.

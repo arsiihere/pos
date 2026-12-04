@@ -6,7 +6,7 @@ import { kvBlocks, type Doc, type DocBlock } from '@pos/domain';
 // order note. No internal ids. Pure (jobs.ts reads the data); 0 statements.
 
 export interface KitchenTicketInput {
-  /** `TAKEAWAY #57`, `TABLE 7`, `PARKING LEA-4471`, `DELIVERY D12` */
+  /** `TOKEN 57` (⚠️ 03c v1.0.20 PQ8-1), `TABLE 7`, `PARKING LEA-4471`, `DELIVERY D12` */
   bar: string;
   /** `FIRST - TABLE 7 IS EATING` when a line is boosted / expedited, else null */
   first: string | null;

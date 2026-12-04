@@ -1097,7 +1097,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
       for (const dr of drawers) {
         const counted = Math.max(0, expectedOf(dr) - int(rnd, 0, 50) * 100); // within the Rs 100 threshold
         // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code (given always; ignored on an exact count)
-        const c = await ok(post(hub, dr.who, 'count-shift', 'CountShift', { shift_id: dr.shift_id, counted_minor: counted, reason_code: 'unknown' }), 'CountShift');
+        const c = await ok(post(hub, dr.who, 'count-shift', 'CountShift', { shift_id: dr.shift_id, counted_minor: counted, reason_code: 'change' }), 'CountShift');
         expect(c.result).toMatchObject({ expected_minor: expectedOf(dr), variance_minor: counted - expectedOf(dr) });
         expect(db().prepare('SELECT state, counted_minor, variance_minor FROM shifts WHERE shift_id = ?').get(dr.shift_id)).toEqual({
           state: 'closed',
@@ -1153,7 +1153,7 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
     const a = await ok(post(hub, owner, 'count-shift', 'CountShift', { shift_id: shiftA2, counted_minor: 264_000 }), 'count A2');
     expect(a.result).toMatchObject({ expected_minor: 264_000, variance_minor: 0 });
     // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
-    const b = await ok(post(hub, kioskB, 'count-shift', 'CountShift', { shift_id: shiftB, counted_minor: 249_000, reason_code: 'unknown' }), 'count B');
+    const b = await ok(post(hub, kioskB, 'count-shift', 'CountShift', { shift_id: shiftB, counted_minor: 249_000, reason_code: 'change' }), 'count B');
     expect(b.result).toMatchObject({ expected_minor: 250_000, variance_minor: -1_000 });
     expect(db().prepare('SELECT shift_id, change_minor FROM shift_takings WHERE change_minor > 0').all()).toEqual([{ shift_id: cashierShift, change_minor: 45_600 }]);
   });

@@ -98,7 +98,7 @@ async function openShift(who: Who): Promise<string> {
 async function shortShift(cashier: Who): Promise<{ shift_id: string; alert_id: string; closed_at: number }> {
   const shift_id = await openShift(cashier);
   // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
-  const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: SHORT, reason_code: 'unknown' });
+  const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: SHORT, reason_code: 'change' });
   expect(r.status, JSON.stringify(r.error)).toBe(200);
   const row = hub.deps.db.prepare('SELECT variance_state, variance_alert_id, closed_at FROM shifts WHERE shift_id = ?').get(shift_id) as {
     variance_state: string;
@@ -454,6 +454,46 @@ describe('[05 §6.25 appender] open requests refuse the close; the appender writ
     expect(closed.status, JSON.stringify(closed.error)).toBe(200);
     expect(closed.events.filter((e) => e.event_type === 'AlertClosed')).toEqual([]);
     expect(openAlerts()).toEqual([]);
+  });
+
+  // ⚠️ 01d v1.3.22 DN-13 (05 v1.0.61 QA8-6, R8-6): a Running late notice carries a request (its receiver) but no
+  // manager answers it — it never blocks the close; a manager request still does
+  it('[05 v1.0.61 QA8-6 R8-6] an open Running late (slip_warning) never blocks the close; a reopen request beside it does, and is the only one listed', async () => {
+    const { manager, cashier } = await start();
+    const order_id = 'ORD_SLIP_QA8'; // the notice alone (an unbilled order would block the close on its own)
+    hub.deps.writer.run((tx) => {
+      const r = alerts.raiseMany(alerts.tickCtx(tx, hub.clock.branchNow()), [
+        {
+          kind: 'slip_warning',
+          subject: { stream_type: 'order', stream_id: order_id },
+          target: { kind: 'person', staff_id: STAFF.orderTaker },
+          values: { table_key: 'token:1', order_ids: [order_id], escalate_ms: 0 },
+          display: { kind_label_key: 'alert.slip_warning.lock', table_code: 'Token 1' },
+          details: { minutes_late: 2, lines: [{ name: 'Naan', quantity: 1, state: 'cooking' }] },
+          dedupe_key: 'slip:token:1',
+          request: { receiver_staff_id: STAFF.orderTaker },
+        },
+      ] as RaiseInput[]);
+      return tx.append(r[0]!.events);
+    });
+    expect(openAlerts()).toEqual(['slip_warning']);
+    const { ids05 } = openRequests(cashier);
+    const blocked = await closeDay(manager);
+    expect(blocked.status).toBe(409);
+    const listed = (blocked.error!.details as { requests: Array<{ kind: string }> }).requests.map((r) => r.kind);
+    expect(listed).not.toContain('slip_warning');
+    // the phone's checklist reads the X report's `waiting`: the same one filter — never the notice
+    const xr = await hub.app.inject({ method: 'GET', url: '/queries/x-report', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(xr.statusCode).toBe(200);
+    const waiting = (xr.json() as { data: { waiting: Array<{ kind: string }> } }).data.waiting.map((w) => w.kind);
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting).not.toContain('slip_warning');
+    await withdrawAll(cashier, ids05);
+    const { comp } = { comp: (hub.deps.db.prepare(`SELECT alert_id FROM alerts WHERE state = 'open' AND kind = 'comp'`).pluck().get() as string | undefined) ?? null };
+    if (comp !== null) await withdrawAll(cashier, [comp]);
+    expect(openAlerts()).toEqual(['slip_warning']);
+    const closed = await closeDay(manager);
+    expect(closed.status, JSON.stringify(closed.error)).toBe(200);
   });
 
   // ⚠️ 05 v1.0.59 QA7-1 (R7-1): no AlertClosed in the close commit (no request can be open): ZReportIssued first

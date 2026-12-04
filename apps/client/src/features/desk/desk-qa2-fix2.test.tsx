@@ -65,6 +65,8 @@ describe('[05 v1.0.49 QC-1, R2-15] a part-paid bill says what is left by each me
       return x === null ? 0 : (x[1] === '−' ? -1 : 1) * Number(x[2]!.replace(/,/g, ''));
     };
     for (const [key, mode, word] of [['/', 'cash', 'cash'], ['*', 'card', 'card']] as const) {
+      // ⚠️ 05 v1.0.61 QA8-7 (R8-7): "Customer gave" has the keys in cash — Esc leaves it before another method's key
+      if (key === '*') await press('Escape');
       await press(key);
       expect($('[data-left]'), key).toBeNull();
       const rows = $$('.dk-tot__r').map((r) => r.textContent ?? '');

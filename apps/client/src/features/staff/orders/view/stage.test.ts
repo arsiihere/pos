@@ -131,3 +131,14 @@ describe('[02b §8 Table view] line stages', () => {
     expect(optionsText(sline())).toBeNull();
   });
 });
+
+describe('[05 v1.0.61 QA8-9 R8-9] a fired line whose kitchen ticket did not print', () => {
+  it('"Not printed · Kitchen printer" in place of "Sent to kitchen"; printed (null / absent) stays "Sent to kitchen"', () => {
+    const stuck = lineStage(sline({ stage: 'added', fired: true, not_printed_on: 'Kitchen printer' }))!;
+    expect(stuck).toMatchObject({ key: 'stage.not_printed', tone: 'warn' });
+    expect(stageText(stuck, OFFSET)).toBe('Not printed · Kitchen printer');
+    expect(lineStage(sline({ stage: 'added', fired: true, not_printed_on: null }))?.key).toBe('stage.sent');
+    expect(lineStage(sline({ stage: 'added', fired: true }))?.key).toBe('stage.sent');
+    expect(lineStage(sline({ stage: 'added', fired: false, not_printed_on: 'Kitchen printer' }))?.key).toBe('stage.later');
+  });
+});

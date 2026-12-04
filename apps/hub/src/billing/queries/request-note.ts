@@ -7,7 +7,8 @@
 // Permission: the request's requester, or a person who may answer it now (01d §3.3 `mayAnswer` over the stored
 // request part); anyone else → 403 PERMISSION_DENIED, after the request is found. Not a 05 manager request → 404
 // ALERT_NOT_FOUND. Statements: the request (1), its note (1, only with a note), ⚠️ 05 v1.0.58 QA6-12 a removal's
-// payment (1) = 1 – 3 (a cash difference: DB-44's 2 / 3); ⚠️ 05 v1.0.59 QA7-11 a discount's bill now / after (≤ 10, below).
+// payment (1) = 1 – 3 (a cash difference: DB-44's 2 / 3); ⚠️ 05 v1.0.59 QA7-11 a discount's bill now / after (≤ 10, below);
+// ⚠️ 05 v1.0.61 QA8-16 a return's paid-by modes (1).
 import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -38,7 +39,13 @@ export interface RequestNote {
    * of the one it has (the hub's own compute, cash totals): "Replaces the Rs 500 discount · Bill Rs now → Rs after".
    * Only on `discount` while its bill is open; absent otherwise.
    */
-  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null };
+  /** ⚠️ 05 v1.0.61 QA8-24 (additive): `base_minor` = the pre-tax subtotal the card's percent is of (05 v1.0.47 QA-15) */
+  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null; base_minor: number };
+  /**
+   * ⚠️ 05 v1.0.61 QA8-16 (R8-16; additive, R29): a return's bill was paid by — each method once, in the order taken (the
+   * mode as the owner named it, with its kind), so the card says "Paid by Card · HBL". Only on `return_items`.
+   */
+  paid_by?: Array<{ mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null }>;
 }
 
 /** the key the kind's note is stored under in `bill_texts`, from the request's values */
@@ -57,6 +64,8 @@ const NOTE_KEY: Readonly<Record<string, (v: Record<string, unknown>) => unknown>
 const REQUEST = `SELECT kind, values_json, request_json, requester_staff_id FROM alerts WHERE alert_id = ?`;
 const NOTE = `SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`;
 const PAYMENT = `SELECT mode_id, amount_minor, taken_by_staff_id, added_at FROM bill_payments WHERE payment_id = ?`;
+// ⚠️ 05 v1.0.61 QA8-16: the modes a bill was paid by, each once, first taken first
+const PAID_BY = `SELECT mode_id FROM bill_payments WHERE bill_id = ? AND direction = 'in' AND removed_at IS NULL GROUP BY mode_id ORDER BY MIN(added_at), mode_id`;
 
 export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   const row = ctx.db.prepare(REQUEST).get(alert_id) as { kind: string; values_json: string; request_json: string | null; requester_staff_id: string | null } | undefined; // 1
@@ -77,6 +86,16 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   const key = values.has_note === true ? NOTE_KEY[row.kind]!(values) : null;
   const note = typeof key === 'string' ? ((ctx.db.prepare(NOTE).pluck().get(key) as string | undefined) ?? null) : null; // 2
   if (row.kind === 'discount') return { alert_id, kind: row.kind, reason_code, note, ...discountNow(ctx, values) };
+  if (row.kind === 'return_items' && typeof values.bill_id === 'string') {
+    // QA8-16: the money the return reverses, named as paid (+1 statement, a return only)
+    const ids = ctx.db.prepare(PAID_BY).pluck().all(values.bill_id) as string[]; // 3
+    const modes = ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.payment_modes;
+    const paid_by = ids.map((mode_id) => {
+      const mode = modes.find((m) => m.mode_id === mode_id);
+      return { mode_id, mode_name: mode?.name ?? mode_id, mode_kind: mode?.kind ?? null, wallet: (mode as { wallet?: string } | undefined)?.wallet ?? null };
+    });
+    return { alert_id, kind: row.kind, reason_code, note, paid_by };
+  }
   if (row.kind !== 'remove_payment' || typeof values.payment_id !== 'string') return { alert_id, kind: row.kind, reason_code, note };
   // QA6-12: the payment's method and payer (+1 statement, a removal only)
   const pay = ctx.db.prepare(PAYMENT).get(values.payment_id) as { mode_id: string; amount_minor: number; taken_by_staff_id: string; added_at: number } | undefined; // 3
@@ -113,7 +132,7 @@ function discountNow(ctx: QueryCtx, values: Record<string, unknown>): { discount
     if (missing || head.state === 'closed' || head.absorbed) return {};
     const asked = priceOf(ctx.db, head, false, { kind, value });
     const own = head.discount === null ? null : priceOf(ctx.db, head, false, { kind: head.discount.kind, value: head.discount.value });
-    return { discount: { now_minor: own === null ? asked.total_before_minor : own.totals.total_minor, after_minor: asked.totals.total_minor, discount_minor: asked.amount_minor, replaces_minor: own === null ? null : own.amount_minor } };
+    return { discount: { now_minor: own === null ? asked.total_before_minor : own.totals.total_minor, after_minor: asked.totals.total_minor, discount_minor: asked.amount_minor, replaces_minor: own === null ? null : own.amount_minor, base_minor: asked.base_before_minor } };
   } catch {
     return {};
   }

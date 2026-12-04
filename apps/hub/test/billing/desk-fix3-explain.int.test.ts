@@ -210,10 +210,10 @@ describe('[05 v1.0.46 DB-44] ExplainDifference — the counter explains a pendin
     expect(read.data).toEqual({ alert_id, shift_id: drawer, reason_code: 'count_again', note });
     // without a note at the count: note null
     const m = await openShift(manager, { float_minor: FLOAT, as_drawer: false });
-    const r = await post(hub, manager, 'count-shift', 'CountShift', { shift_id: m, counted_minor: FLOAT + 6_200, reason_code: 'unknown' });
+    const r = await post(hub, manager, 'count-shift', 'CountShift', { shift_id: m, counted_minor: FLOAT + 6_200, reason_code: 'change' });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     const a2 = (r.result!.sign_off as { alert_id: string }).alert_id;
-    expect((await reasonOf(manager, a2)).data).toEqual({ alert_id: a2, shift_id: m, reason_code: 'unknown', note: null });
+    expect((await reasonOf(manager, a2)).data).toEqual({ alert_id: a2, shift_id: m, reason_code: 'change', note: null });
   });
 
   it('a second explain replaces the first: the read takes the latest', async () => {

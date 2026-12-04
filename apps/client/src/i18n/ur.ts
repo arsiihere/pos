@@ -1052,6 +1052,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tv.to_weigh': '+ {n} وزن باقی',
   'stage.later': 'بعد میں',
   'stage.sent': 'کچن کو گیا',
+  'stage.not_printed': 'پرنٹ نہیں ہوا · {printer}',
+  'billing.desk.kitchen_not_printed': 'پرنٹ نہیں ہوا · {printer} — واپس آنے پر چھپ جائے گا',
   'stage.cooking': 'پک رہا ہے',
   'stage.ready': 'تیار',
   'stage.weight_pending': 'وزن باقی',
@@ -1436,6 +1438,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.date': '{d} {month}',
   'audit.date_short': '{d} {month}',
   'audit.date_long': '{d} {month} {y}',
+  'audit.action.given_back': 'واپس دیے', // ⚠️ 05 v1.0.61 QA8-8
   'audit.action.void_requested': 'ووئڈ مانگا',
   'audit.action.void_answered': 'ووئڈ کا جواب',
   'audit.action.item_voided': 'آئٹم ووئڈ',
@@ -1595,6 +1598,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.41 DB-31 — the 05-DESK hand-off's `petty.title` words; draft, review in docs/plans/05-urdu-todo.md.
   // `alert.petty_cash.lock` stays in 05/urdu-todo.md: it feeds the tablet's generated lock-strings.json (05b M-9).
   'alert.petty_cash.name': 'چھوٹا خرچ',
+  'alert.cash_drop.lock': 'سیف میں نقد · {requester}',
   'alert.petty_cash.card': 'چھوٹا خرچ · {amount} · {reason}',
   'billing.drop.title': 'سیف میں نقد',
   'billing.drop.bag_no': 'بیگ نمبر',
@@ -2039,6 +2043,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
   'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',
   'answer.error.failed': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
+  'answer.error.internal': 'یہ جواب لاگو نہیں ہو سکا — ہب میں خرابی آئی۔ درخواست ابھی انتظار میں ہے؛ کچھ نہیں بدلا۔',
   'answer.error.busy': 'مصروف — دوبارہ کوشش کریں۔',
   'staff.locked': 'لاک',
   'send.token': 'ٹوکن',
@@ -2357,6 +2362,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
   'audit.action.service_charge': 'سروس چارج آن / آف',
   'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
+  'alert.details.discount_of_subtotal': 'Rs {total} میں سے Rs {amount} کی چھوٹ (سب ٹوٹل کا {percent}%)', // ⚠️ 05 v1.0.61 QA8-24: draft
   'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
   // ---- end lane D1 ----
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): Urdu drafts, listed in docs/plans/05-urdu-todo.md for review
@@ -2411,6 +2417,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'سروس چارج لگایا',
   'desk.today.advances': 'عملے کے ایڈوانس',
+  'desk.today.given_back': 'واپس دیے (واپسی)', // ⚠️ 05 v1.0.61 QA8-25: draft
+  'billing.desk.disc_pct_sub': 'سب ٹوٹل کا {pct}', // ⚠️ 05 v1.0.61 QA8-24: draft
+  'billing.desk.disc_pct_base': '{base} سب ٹوٹل کا {pct}', // ⚠️ 05 v1.0.61 QA8-24: draft
+  'desk.today.cash_to_safe': 'سیف میں نقد', // ⚠️ 05 v1.0.61 QA8-25
   'desk.sent_to': '{names} کو بھیجا · {n} منٹ',
   // ---- end 05 v1.0.48 QA2 client manager ----
   'alert.shift_variance.name': 'کیش کا فرق',
@@ -2453,6 +2463,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.shift.close_with_reason': 'اس وجہ کے ساتھ شفٹ بند کریں',
   'billing.shift.why_extra_n': '{n} زیادہ — کیوں؟ (بند کرنے کے لیے ضروری)',
   'billing.shift.why_short_n': '{n} کم — کیوں؟ (بند کرنے کے لیے ضروری)',
+  'desk.wait.rejected_by': '{name} نے منع کر دیا',
+  'desk.wait.rejected': 'مینیجر نے منع کر دیا',
+  'desk.wait.withdrawn': 'واپس لے لیا',
+  'desk.wait.closed': 'یہ درخواست بند ہو گئی',
+  'desk.wait.nothing_changed': 'کچھ نہیں بدلا۔ بند کریں، یا دوبارہ پوچھیں۔',
   'desk.sent_manager': 'مینیجر کو بھیجا · {n} منٹ',
   'billing.desk.variance_short_sub': '{n} نے شفٹ {m} کم پر بند کی',
   'billing.desk.variance_extra_sub': '{n} نے شفٹ {m} زیادہ پر بند کی',
@@ -2468,7 +2483,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
-  'errors.DROP_OVER_DRAWER': 'یہ دراز اتنا نہیں دے سکتا — مینیجر سے پوچھیں۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
+  'errors.DROP_OVER_DRAWER': 'یہ دراز اتنا نہیں دے سکتا — مینیجر سے پوچھیں۔',
+  'answer.error.drop_over_drawer': 'یہ دراز اتنا نہیں دے سکتا۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
   'alert.petty_cash.drop_card': 'سیف میں نقد · {name} · {amount} · دراز میں {expected}',
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',
@@ -2478,6 +2494,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
   'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
+  'billing.desk.bill_row': 'بل',
+  'billing.desk.after_returns_row': 'واپسی کے بعد',
   'billing.desk.after_return': 'واپسی کے بعد', // ⚠️ 05 v1.0.54 QA5-3: draft
   'billing.desk.left_qr': 'کیو آر / والٹ', // ⚠️ 05 v1.0.54 QA5-3: draft
   'billing.desk.returned_row': 'واپس',
@@ -2538,6 +2556,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.sub': '{method} · {amount} · {name} نے لی۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.sub_anon': '{method} · {amount}۔ مینیجر کی منظوری چاہیے؛ تب تک ادائیگی بل پر رہے گی۔',
   'billing.desk.rm.payment_of': '{method} · {name} نے {time} پر لی',
+  'billing.desk.ret.paid_by': 'ادائیگی: {method}',
   // 02a-DINE floor (lane U1a): strings-table.md Urdu; new keys (dn.ctx.* with {floor}, dn.f.dense, dn.seat.pick,
   // dn.seat.none) are listed in docs/design/handoff/02a-dine/urdu-todo.md
   'dn.ctx.dine': 'ڈائن اِن',

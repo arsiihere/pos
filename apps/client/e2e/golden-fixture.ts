@@ -5,7 +5,13 @@ import { aBranchConfig } from '@pos/events/testing';
 import { hubBilling } from '../../hub/src/billing/defaults';
 import { noneAdapter } from '../../hub/src/billing/fiscal/none';
 import { registerFiscalAdapter } from '../../hub/src/billing/fiscal/port';
+import { alerts } from '../../hub/src/alerts/raise';
 import { hubTime } from '../../hub/src/lib/hub-time';
+import { createPaperFallback } from '../../hub/src/print/fallback';
+import { createPrintStatus } from '../../hub/src/print/status';
+import { createPrintWorker, type PrintWorkerHooks } from '../../hub/src/print/worker';
+import { printedLinesAcked } from '../../hub/src/ws/print-catch-up';
+import { renderJob } from '../../hub/src/print/render/jobs';
 import { cryptoSecrets } from '../../hub/src/lib/secrets';
 import { branchConfig } from '../../hub/src/sync/branch-config-holder';
 import { configPoller } from '../../hub/src/sync/config-poller';
@@ -214,9 +220,34 @@ export interface GoldenHub {
   mark(): number;
   /** the owner changes the service charge rate (a config apply, as the cloud's next snapshot) */
   setServiceCharge(bp: number): Promise<void>;
+  /**
+   * ⚠️ 05 v1.0.61 (R8-9): the hub's real print worker (its status / printed_lines / fallback hooks, as boot.ts wires
+   * them) with a test transport: the kitchen printer answers "offline" while down; `printed` holds each kitchen paper
+   * (the ESC/POS bytes as text) it took. Started only by the step that needs it; `stop` joins the step's end.
+   */
+  printing(): KitchenPrinter;
+  /** ⚠️ 05 v1.0.61 (R8-6): a "Running late" notice on an order, raised as the engine's fires_alerts tick raises it (03a §3.8) */
+  slip(order_id: string, table_key: string, label: string): string;
+  /**
+   * ⚠️ 05 v1.0.61 (R8-13 golden-day step): a takeaway bag is ready — the counter's "Ready to serve" for its placer, raised
+   * as 03b's bag-ready reconciliation raises it (kds/bag-ready.ts: counter_screen, person target, counter-ready dedupe)
+   */
+  ready(order_id: string): string;
+  /** ⚠️ 05 v1.0.61 (R8-20 guard): every kitchen ticket the day queued, as the paper reads (rendered as the worker does) */
+  kitchenTickets(): string[];
   /** the kitchen makes lines: they are started (a void needs a made line) */
   cook(order_id: string, ids: string[]): void;
   close(): Promise<void>;
+}
+
+export const KITCHEN_PRINTER = 'PR_QA_KITCHEN';
+export interface KitchenPrinter {
+  down(): void;
+  up(): void;
+  /** each paper the kitchen printer took, as text */
+  printed: string[];
+  pass(): void;
+  stop(): void;
 }
 
 function freePort(): Promise<number> {
@@ -255,6 +286,10 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
   hubEvent('PrinterSaved', { printer_id: 'PR_QA_COUNTER', name: 'Counter printer', connection: 'lan', address: '127.0.0.1:9', paper_width_mm: 80, archived: false });
   hubEvent('BillRouteSet', { scope: 'default', ref_id: '', printer_id: 'PR_QA_COUNTER' });
   hubEvent('BillRouteSet', { scope: 'report', ref_id: '', printer_id: 'PR_QA_COUNTER' });
+  // ⚠️ 05 v1.0.61 (R8-9, R8-20): the Karahi station prints its tickets too (QA's kitchen printer); no worker runs until
+  // a step starts `printing()`, so the tickets queue like the documents
+  hubEvent('PrinterSaved', { printer_id: KITCHEN_PRINTER, name: 'Kitchen printer', connection: 'lan', address: '127.0.0.1:9', paper_width_mm: 80, archived: false });
+  hubEvent('StationOutputSet', { station_id: KITCHEN, mode: 'both', printer_id: KITCHEN_PRINTER, show_taker: true, show_order_id: false });
   // a config apply as the cloud's next snapshot does it (the config poller: BranchConfigApplied, the snapshot stored) —
   // the applied-config history a bill's pricing reads (05 v1.0.57 P1). The day's own config is applied this way first.
   const applyConfig = async (change: (cur: BranchConfig) => Partial<BranchConfig>): Promise<void> => {
@@ -300,6 +335,89 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
         return { kind_label: p.kind_label ?? null, text: renderText(p.doc, p.doc.width_cols ?? 48), created_at: r.created_at };
       }),
     setServiceCharge: (bp) => applyConfig((cur) => ({ billing: { ...cur.billing!, service_charge_bp: bp } })),
+    printing: () => {
+      const deps = hub.deps;
+      let down = false;
+      const printed: string[] = [];
+      const status = createPrintStatus({ db: deps.db, writer: deps.writer, clock: deps.clock, branch_id, readStatus: async () => (down ? 'offline' : 'clean'), log: { error: () => undefined, info: () => undefined } as never });
+      const fallback = createPaperFallback({ db: deps.db, state: deps.state, log: { error: () => undefined, info: () => undefined } as never });
+      const acked = printedLinesAcked(deps.db);
+      const hooks: PrintWorkerHooks = {
+        acked: (job, at) => (status.hooks.acked(job, at), acked(job, at)),
+        failed: (job, result, at) => status.hooks.failed(job, result, at),
+        pass: (at) => (status.hooks.pass(at), fallback.pass(at)),
+      };
+      const text = (bytes: Uint8Array) => [...Buffer.from(bytes)].map((b) => (b === 10 || (b >= 32 && b < 127) ? String.fromCharCode(b) : ' ')).join('');
+      const worker = createPrintWorker({
+        db: deps.db,
+        state: deps.state,
+        clock: deps.clock,
+        hooks,
+        transportFor: (pr) => ({
+          send: async (bytes) => {
+            if (pr.printer_id !== KITCHEN_PRINTER) return { ok: true };
+            if (down) return { ok: false as const, error: 'connect_failed' as const, detail: 'offline', wrote: false };
+            printed.push(text(bytes));
+            return { ok: true };
+          },
+          close: () => undefined,
+        }),
+      });
+      worker.start();
+      return {
+        down: () => void (down = true),
+        up: () => void (down = false),
+        printed,
+        pass: () => worker.pass(),
+        stop: () => (worker.stop(), status.stop()),
+      };
+    },
+    slip: (order_id, table_key, label) => {
+      let id = '';
+      hub.deps.writer.run((tx) => {
+        const r = alerts.raiseMany(alerts.tickCtx(tx, hub.clock.branchNow()), [
+          {
+            kind: 'slip_warning',
+            subject: { stream_type: 'order', stream_id: order_id },
+            target: { kind: 'person', staff_id: PEOPLE.owais.staff_id },
+            values: { table_key, order_ids: [order_id], escalate_ms: 0 },
+            display: { kind_label_key: 'alert.slip_warning.lock', table_code: label },
+            details: { minutes_late: 2, lines: [{ name: 'Seekh Kabab ×6', quantity: 1, state: 'cooking' }] },
+            dedupe_key: `slip:${table_key}`,
+            request: { receiver_staff_id: PEOPLE.owais.staff_id },
+          },
+        ]);
+        id = r[0]!.alert_id;
+        return tx.append(r[0]!.events);
+      });
+      return id;
+    },
+    ready: (order_id) => {
+      const o = hub.deps.db.prepare('SELECT token, placed_by FROM orders WHERE order_id = ?').get(order_id) as { token: number | null; placed_by: string };
+      const point_id = branchConfig()?.points[0]?.point_id ?? 'P_PASS';
+      let id = '';
+      hub.deps.writer.run((tx) => {
+        const r = alerts.raiseMany(alerts.tickCtx(tx, hub.clock.branchNow()), [
+          {
+            kind: 'ready_to_serve',
+            subject: { stream_type: 'order', stream_id: order_id },
+            target: { kind: 'person', staff_id: o.placed_by },
+            values: { order_id, point_id, table_id: '', window_ms: 120_000, counter_screen: 'takeaway' },
+            display: { table_code: `#${o.token ?? 0}`, point_code: null, kind_label_key: 'alert.ready_to_serve' },
+            details: { identifier: `Token ${o.token ?? 0}`, lines: [{ name: 'Chai', quantity: 1, state: 'ready' }] },
+            dedupe_key: `counter-ready:${order_id}`,
+          },
+        ]);
+        id = r[0]!.alert_id;
+        return tx.append(r[0]!.events);
+      });
+      return id;
+    },
+    kitchenTickets: () =>
+      (hub.deps.db.prepare(`SELECT ticket_id FROM print_jobs WHERE kind = 'kitchen' AND ticket_id IS NOT NULL ORDER BY rowid`).pluck().all() as string[]).flatMap((ticket_id) => {
+        const doc = renderJob({ db: hub.deps.db, state: hub.deps.state.get() as never, now: hub.clock.branchNow(), utc_offset_ms: hubTime(hub.clock).utc_offset_ms, width_cols: 48 }, { kind: 'kitchen', ticket_id, is_reprint: false });
+        return doc === null ? [] : [renderText(doc, 48)];
+      }),
     cook: (order_id, ids) => toStage(hub, order_id, ids, 'done'),
     close: () => hub.close(),
   };

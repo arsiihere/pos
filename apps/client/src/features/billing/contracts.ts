@@ -204,6 +204,8 @@ export interface BillViewReturn {
   approved_by_name?: string | null;
   approved_at?: number;
   approver_device_name?: string | null;
+  /** ⚠️ 05 v1.0.61 QA8-NIT: the lines this return took back (every return); absent = an older hub */
+  lines?: Array<{ order_item_id: string; units: number }>;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -243,6 +245,8 @@ export interface BillView {
   check_printed_at: number | null;
   /** ⚠️ 05 v1.0.50 S9: the last printed check bill (total at the default class, when); null = none; absent = an older hub */
   check_bill?: { total_minor: number; printed_at: number } | null;
+  /** ⚠️ 05 v1.0.61 QA8-9 (R8-9, 03c PQ8-3): the bill's kitchen tickets that did not print, by printer; absent = an older hub */
+  not_printed?: Array<{ printer_name: string; order_item_ids: string[] }>;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
   /** ⚠️ 05 v1.0.41 §6.1 (DB-12): a CLOSED bill's returns, oldest first; absent (an older hub) = none */
   returns?: BillViewReturn[];
@@ -539,7 +543,10 @@ export interface RequestNote {
   /** ⚠️ 05 v1.0.58 QA6-12 (R6-12): a payment removal's payment — method and who took it (absent on other kinds) */
   payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number };
   /** ⚠️ 05 v1.0.59 QA7-11 (R7-11): a discount's bill now and with this discount instead (the hub's cash totals) */
-  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null };
+  /** ⚠️ 05 v1.0.61 QA8-24: + base_minor, the pre-tax subtotal the percent is of (absent from an older hub) */
+  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null; base_minor?: number };
+  /** ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return's bill was paid by — each method once (absent on other kinds / an older hub) */
+  paid_by?: Array<{ mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null }>;
 }
 
 /** §6.18 (R-78: `closed_requests`, `open_advances`; never blocking, no `pending`) */

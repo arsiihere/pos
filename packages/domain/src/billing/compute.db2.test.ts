@@ -417,3 +417,21 @@ describe('05 v1.0.41 DB-27 the rate is frozen per payment', () => {
     expect(() => computeBill(bill({ payments: [at('card', 1_000, 10_001)] }))).toThrow(/tax_rate_bp/);
   });
 });
+
+// ⚠️ 05 v1.0.61 QA8-1 (R8-1 BLOCKER, QA8): a return's money always goes back as cash (S8), on a CARD bill too. The cash
+// `out` reverses the card money it gives back: it nets against the split's other groups, never a group of its own with
+// a negative net (that threw `compute: …` → 500 on the reopen of Token 7: Card · HBL in, 2 × Rs 44 cash out).
+describe('[05 v1.0.61 QA8-1 R8-1] a cash refund out of a card-paid split', () => {
+  it('[05 v1.0.61 QA8-1] card Rs 5,996 in, cash Rs 100 out twice → no throw; one digital 5 % group', () => {
+    const s = only(bill({ payments: [pay('card', 599_600), pay('cash', 10_000, 'out'), pay('cash', 10_000, 'out')] }));
+    expect(s.totals.as_paid.taxes.map((t) => [t.payment_class, t.rate_bp])).toEqual([['digital', 500]]);
+  });
+  it('[05 v1.0.61 QA8-1] a cash bill\'s refund stays in its own group (unchanged)', () => {
+    const s = only(bill({ payments: [pay('cash', 662_400), pay('cash', 10_000, 'out')] }));
+    expect(s.totals.as_paid.taxes.map((t) => [t.payment_class, t.rate_bp])).toEqual([['cash', 1600]]);
+  });
+  it('[05 v1.0.61 QA8-1] a mixed bill: the deficit is taken from the other groups by rank (cash first), never negative', () => {
+    const s = only(bill({ payments: [pay('cash', 100_000), pay('card', 400_000), pay('easypaisa', 10_000, 'out'), pay('jazzcash', 5_000, 'out')] }));
+    for (const t of s.totals.as_paid.taxes) expect(t.base_minor).toBeGreaterThanOrEqual(0);
+  });
+});

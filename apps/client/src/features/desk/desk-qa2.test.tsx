@@ -279,6 +279,7 @@ describe('[05 v1.0.60 QA7-2 R7-2; was QB-8] the desk keeps the customer display 
     await open('T7');
     await press('/');
     expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'cash', amount_minor: 662_400 });
+    await press('Escape'); // ⚠️ 05 v1.0.61 QA8-7 (R8-7): in cash "-" is ignored; Esc leaves Customer gave first
     await press('-');
     expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'easypaisa', amount_minor: 599_600 });
     await press('Escape');

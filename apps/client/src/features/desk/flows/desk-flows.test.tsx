@@ -378,7 +378,7 @@ describe('[05 v1.0.43 DU-17] reopen and give back (ReopenSheet, ReopenGiveBack)'
     await type($('.tk-sheet .dk-in input') as HTMLInputElement, 'Paye returned — too cold');
     await tap('Ask a manager to reopen', '.tk-sheet__f');
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['reopen']);
-    expect(txt('.tk-sheet .dk-wait')).toBe('0′Sent to Imran (manager) · 0 minA manager approves on their own phone. You can take other bills meanwhile.Take back');
+    expect(txt('.tk-sheet .dk-wait')).toBe('0′Sent to a manager · 0 minA manager approves on their own phone. You can take other bills meanwhile.Take back');
     expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);
     await tap('Take back', '.tk-sheet .dk-wait');
     expect(fx.openRequests()).toEqual([]);
@@ -460,7 +460,7 @@ describe('[05 v1.0.43 DU-17] return an item (ReturnItemSheet, ReturnGiveBack, Re
     await tap('Cold / not fresh', '.tk-sheet .dk-reasons');
     await tap('Ask a manager', '.tk-sheet__f');
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['return_items']);
-    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to a manager · 0 min');
     expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);
   });
 
@@ -581,7 +581,7 @@ describe('[05 v1.0.43 DU-18] payments on a bill (MixedPay, FixCardCode; DG-5, DB
     expect(txt('.tk-dlg .dk-wait')).toContain('A manager approves on their own phone.');
     await tap('Ask a manager to change it', '.tk-dlg__acts');
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['remove_payment']);
-    expect(txt('.tk-dlg .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    expect(txt('.tk-dlg .dk-wait b')).toBe('Sent to a manager · 0 min');
     fx.approve();
     await frame();
     expect($('.tk-dlg')).toBeNull();
@@ -621,7 +621,7 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     expect(txt('.tk-sheet .dk-why')).toBe('Over Rs 5,000 — a manager approves it');
     await tap('Ask a manager', '.tk-sheet__f'); // ⚠️ 05 v1.0.52 QA4-21: over the limit the button asks a manager (never "Take out · open drawer")
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['petty_cash']);
-    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to Imran (manager) · 0 min');
+    expect(txt('.tk-sheet .dk-wait b')).toBe('Sent to a manager · 0 min');
     expect($$('.tk-sheet__f button').map((b) => b.textContent)).toEqual(['Close', 'Waiting for manager']);
     fx.approve();
     clock += 5_000;

@@ -8,13 +8,14 @@
 // - AddPayment / CloseSplit (and StartPaying) take the hold for the caller (`takeHold`): a new holder gets `since =
 //   now`, the holder itself only a fresh `last_seen`.
 // The hold ends on Paid / close (a writer before-commit hook, `releaseHolds`), StopPaying, the holder's sign-out (the
-// same hook, on SessionEnded) or 60 s with no heartbeat.
+// same hook, on SessionEnded) or HOLD_TTL_MS (10 s, ⚠️ 05 v1.0.61 QA8-11) with no heartbeat.
 import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 
-/** S2 (2): a hold with no heartbeat for 60 s is read as gone. */
-export const HOLD_TTL_MS = 60_000;
+/** S2 (2): a hold with no heartbeat for HOLD_TTL_MS is read as gone. ⚠️ 05 v1.0.61 QA8-11 (R8-11): 10 s (was 60 s) —
+ *  a closed tab stops beating and frees the bill within ~10 s; the desk beats every 3 s, so an open panel never lapses */
+export const HOLD_TTL_MS = 10_000;
 
 /** A `bill_holds` row with its device's name, as `BILL_HOLD_JSON` reads it. */
 export interface HoldRow {

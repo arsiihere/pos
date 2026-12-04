@@ -160,7 +160,17 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           {dt('appr.reason')}
           <b className="dk-u4-end">
             {r.reason}
-            {r.percent_bp !== null && ` · ${pct(r.percent_bp)}`}
+            {/* ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04): the percent names its base — the pre-tax subtotal (05 v1.0.47 QA-15) */}
+            {r.percent_bp !== null && (
+              <>
+                {' · '}
+                {r.percent_base_minor == null ? (
+                  fill(t('billing.desk.disc_pct_sub'), { pct: pct(r.percent_bp) })
+                ) : (
+                  <TText k="billing.desk.disc_pct_base" v={{ pct: pct(r.percent_bp), base: <Rs m={r.percent_base_minor} /> }} />
+                )}
+              </>
+            )}
           </b>
         </div>
       )}
@@ -168,6 +178,12 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
       {r.payment_of != null && (
         <div className="dk-kv" data-payment-of="">
           <b dir="auto">{r.payment_of.name === null ? r.payment_of.method : fill(t('billing.desk.rm.payment_of'), { method: r.payment_of.method, name: r.payment_of.name, time: clock(r.payment_of.at) })}</b>
+        </div>
+      )}
+      {/* ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return names the money it reverses */}
+      {r.paid_by != null && (
+        <div className="dk-kv" data-paid-by="">
+          <b dir="auto">{fill(t('billing.desk.ret.paid_by'), { method: r.paid_by })}</b>
         </div>
       )}
       {/* ⚠️ 05 v1.0.56 L3 (R5-45): the cashier's own note, as typed */}

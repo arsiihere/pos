@@ -15,6 +15,8 @@ export interface Stage {
   icon: IconName;
   /** hub-clock ms for "Served · {time}" */
   at?: number;
+  /** ⚠️ 05 v1.0.61 QA8-9: the printer of "Not printed · {printer}" */
+  printer?: string;
 }
 
 export interface Badge {
@@ -41,6 +43,8 @@ export function lineStage(line: SeatingLine): Stage | null {
   }
   switch (line.stage) {
     case 'added':
+      // ⚠️ 05 v1.0.61 QA8-9 (R8-9): "Sent to kitchen" only when its ticket printed — else "Not printed · Kitchen printer"
+      if (line.fired && typeof line.not_printed_on === 'string') return { key: 'stage.not_printed', tone: 'warn', icon: 'warn', printer: line.not_printed_on };
       return line.fired ? { key: 'stage.sent', tone: 'info', icon: 'send' } : { key: 'stage.later', tone: 'mute', icon: 'clock' };
     case 'cooking':
       return { key: 'stage.cooking', tone: 'warn', icon: 'pulse' };
@@ -55,6 +59,7 @@ export function lineStage(line: SeatingLine): Stage | null {
 }
 
 export function stageText(stage: Stage, utcOffsetMs: number): string {
+  if (stage.key === 'stage.not_printed') return fill(t('stage.not_printed'), { printer: stage.printer ?? '' });
   if (stage.key !== 'stage.served') return t(stage.key);
   // "Served" alone when the hub has no time for it
   return stage.at === undefined ? t('orders.served') : fill(t('stage.served'), { time: timeText(stage.at, utcOffsetMs) });

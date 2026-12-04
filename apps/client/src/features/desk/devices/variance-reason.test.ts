@@ -94,3 +94,19 @@ describe('[05 v1.0.56 L3 R5-45] every manager card reads the cashier\'s reason a
     expect((await withRequestNotes(t, [card({ alert_id: 'R1', kind: 'remove_payment', reason: 'Wrong amount' })]))[0]).toMatchObject({ reason: 'Wrong amount', note: null });
   });
 });
+
+// ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return's card names the money it reverses ("Paid by Card · HBL"), by the full-name rule
+describe('[05 v1.0.61 QA8-16 R8-16] a return card says what the bill was paid by', () => {
+  it('request-note `paid_by` → "Card · HBL" (never just "Card"); a cash + card bill names both', async () => {
+    const { t } = transport({
+      '/queries/request-note?alert_id=RT1': { ok: true, data: { alert_id: 'RT1', kind: 'return_items', reason_code: 'cold', note: null, paid_by: [{ mode_id: 'card_hbl', mode_name: 'HBL', mode_kind: 'card', wallet: null }] } },
+      '/queries/request-note?alert_id=RT2': {
+        ok: true,
+        data: { alert_id: 'RT2', kind: 'return_items', reason_code: 'cold', note: null, paid_by: [{ mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', wallet: null }, { mode_id: 'card_hbl', mode_name: 'HBL', mode_kind: 'card', wallet: null }] },
+      },
+    });
+    const out = await withRequestNotes(t, [card({ alert_id: 'RT1', kind: 'return_items' }), card({ alert_id: 'RT2', kind: 'return_items' })]);
+    expect(out[0]!.paid_by).toBe('Card · HBL');
+    expect(out[1]!.paid_by).toBe('Cash + Card · HBL');
+  });
+});

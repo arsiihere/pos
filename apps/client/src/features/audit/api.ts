@@ -19,6 +19,8 @@ export type AuditEntryView = Omit<AuditEntry, 'detail'> & {
   payment_mode_name?: string | null;
   /** ⚠️ 05 v1.0.50 QD-13 (R3-21): a petty advance row's recipient (directory name); null elsewhere; absent = older hub */
   advance_staff_name?: string | null;
+  /** ⚠️ 05 v1.0.61 QA8-3 (R8-3): an explained difference's typed note (hub audit-log, additive) */
+  note_text?: string | null;
 };
 
 /** §6.5b row. */

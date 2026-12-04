@@ -216,6 +216,9 @@
 .dk-pay .tk-change { padding: 14px 18px; }
 .dk-pay .tk-change .money { font-size: 52px; }
 .dk-give { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; font-weight: 700; color: var(--ok); }
+/* ⚠️ 05 v1.0.61 QA8-NIT: the change line's space is kept, so the keypad below never jumps when it appears */
+.dk-cash-out { display: flex; flex-direction: column; gap: 12px; min-height: 128px; }
+.dk-root--tablet .dk-cash-out { min-height: 116px; }
 .dk-give .tk-chip { background: var(--surface-raised); color: var(--ink); border: 1.5px solid var(--line); height: 34px; font-size: 16px; }
 .dk-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .dk-pad button { min-height: 60px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font: 800 24px/1 var(--font-sans); }

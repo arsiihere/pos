@@ -20,6 +20,7 @@
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
 // Logs carry ids only: `buildReport`'s warnings go to the hub log as { code, reopen_id, credit_invoice_id }.
+import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
 import { buildReport, DomainError, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -213,8 +214,9 @@ const OPEN_SHIFTS = `SELECT s.shift_id, n.display_name AS staff_name, s.opened_a
 // "Void requests ✓ None waiting" while the T12 void waited). 1 statement, oldest first.
 const WAITING = `SELECT alert_id, kind, json_extract(details_json, '$.identifier') AS identifier, json_extract(details_json, '$.item') AS item,
        json_extract(display_json, '$.requester_name') AS requester_name, json_extract(display_json, '$.table_code') AS table_code
-  -- ⚠️ 05 v1.0.59 QA7-1 (R7-1): EVERY open request (any kind; was a fixed list that missed the after-close sign-off)
-  FROM alerts WHERE state = 'open' AND request_json IS NOT NULL
+  -- ⚠️ 05 v1.0.59 QA7-1 (R7-1): EVERY open request a manager answers (any such kind); ⚠️ 05 v1.0.61 QA8-6 (R8-6): the
+  -- day-close guard's own filter — a Running late notice (slip_warning) is never "waiting for a manager"
+  FROM alerts WHERE state = 'open' AND request_json IS NOT NULL AND ${MANAGER_REQUEST_FILTER}
   ORDER BY raised_at, raised_seq`;
 
 /** ⚠️ 05 v1.0.54 QA5-9: one waiting request on the day-close page. */
@@ -437,6 +439,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     business_date: day.business_date,
     issued_at: day.issued_at,
     currency_code: config.currency_code,
+    unit_minor: 10 ** billing.jurisdiction.currency_exponent, // ⚠️ 05 v1.0.61 QA8-2 (R8-2): the average bill in whole rupees
     invoices,
     takings,
     comps,

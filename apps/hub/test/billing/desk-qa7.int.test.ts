@@ -132,6 +132,20 @@ describe('[05 v1.0.59 QA7-11 R7-11] the discount card: the bill now → after, f
     expect(d).toMatchObject({ now_minor: full, discount_minor: 20_000, replaces_minor: null });
     expect(d.after_minor).toBeLessThan(full);
   });
+
+  // ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04): the card names its percent's base — the pre-tax subtotal QA-15 works on
+  it('[05 v1.0.61 QA8-24] the note carries base_minor: the base the card\'s percent was worked from (below the cash total)', async () => {
+    await start();
+    const order_id = takeaway('B24');
+    const asked = ok(await post(hub, cashier, 'apply-discount', 'ApplyDiscount', { bill_ref: { order_id }, kind: 'amount', value: 20_000, reason_code: 'regular_customer' }));
+    const alert_id = (asked.result!['pending'] as { alert_id: string }).alert_id;
+    const manager = signInOn(hub, STAFF.manager, drawerDevice(hub, 'Counter 2'));
+    const d = (await note(manager, alert_id)).discount as { base_minor?: number; now_minor: number } | undefined;
+    expect(d?.base_minor, 'the base is on the note').toBeGreaterThan(0);
+    expect(d!.base_minor!).toBeLessThan(d!.now_minor); // pre-tax: below the cash total the card names
+    const details = JSON.parse(hub.deps.db.prepare('SELECT details_json FROM alerts WHERE alert_id = ?').pluck().get(alert_id) as string) as { percent_bp: number };
+    expect(details.percent_bp, 'the card\'s percent is of this base').toBe(Math.round((20_000 * 10_000) / d!.base_minor!));
+  });
 });
 
 describe('[05 v1.0.59 QA7-3 R7-3] a count with a difference needs its reason', () => {

@@ -395,10 +395,10 @@ describe('[05 v1.0.47 QA-28, QA-29] the advance card and the cash difference amo
     expect(alertText(v)).toContain('ایڈوانس');
   });
 
-  it('[F45] a cash difference card reads "Short Rs 468" / "Over Rs 120", never "Rs -468"; other cards keep "Rs n"', () => {
+  it('[F45] a cash difference card reads "Short Rs 468" / "Extra Rs 120" (05 v1.0.61 QA8-3), never "Rs -468"; other cards keep "Rs n"', () => {
     const card = { kind_label_key: 'alert.shift_variance.card' };
     expect(detailsText({ amount: -46_800 }, card)).toBe('Short Rs 468');
-    expect(detailsText({ amount: 12_000 }, card)).toBe('Over Rs 120');
+    expect(detailsText({ amount: 12_000 }, card)).toBe('Extra Rs 120');
     expect(detailsText({ amount: -46_800 }, card)).not.toContain('-');
     expect(detailsText({ amount: 46_800 }, { kind_label_key: 'alert.void_approval.card' })).toBe('Rs 468');
   });
@@ -446,5 +446,18 @@ describe('[05 v1.0.58 QA6 NIT] never "×6 ×1"', () => {
     expect(itemQty('Seekh Kabab ×6', 1)).toBe('1 × Seekh Kabab ×6');
     expect(itemQty('Naan', 2)).toBe('Naan ×2');
     expect(itemQty('Naan', undefined)).toBe('Naan');
+  });
+});
+
+describe('[05 v1.0.61 QA8-1 R8-1] an answer the hub could not apply says so — never "Something went wrong"', () => {
+  it('INTERNAL_ERROR: the request is still waiting; nothing changed', () => {
+    expect(answerErrorText('INTERNAL_ERROR', {})).toBe("Couldn't apply this answer — the hub hit an error. The request is still waiting; nothing changed.");
+    expect(answerErrorText('INTERNAL_ERROR', {})).not.toMatch(/Something went wrong/);
+  });
+});
+
+describe('[05 v1.0.61 QA8-NIT] a drop the drawer cannot give, told to the approver', () => {
+  it('"More than this drawer can drop." — never "ask a manager" (the approver is the manager)', () => {
+    expect(answerErrorText('DROP_OVER_DRAWER', {})).toBe('More than this drawer can drop.');
   });
 });

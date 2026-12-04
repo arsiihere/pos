@@ -321,7 +321,7 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
       [b.lines.karahi, 0],
       [b.lines.roti, 0],
     ]);
-    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_invoice_id: expect.any(String), credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String) }]); // + 05 v1.0.46 DB-45; ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive)
+    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_invoice_id: expect.any(String), credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String), lines: [{ order_item_id: expect.stringMatching(/_PAYE$/), units: 1 }] }]); // + 05 v1.0.46 DB-45; ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive); ⚠️ 05 v1.0.61 QA8-NIT: + lines (additive)
 
     // the money out: one PaymentAdded out (cash, the cashier's own drawer shift); ≤ 5 statements
     const drawer = expectedCash();

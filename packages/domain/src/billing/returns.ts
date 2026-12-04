@@ -5,7 +5,7 @@
 // else here (the credit part of one return, the remaining live part a reopen credits) is a difference of two results
 // of that one function, so the parts telescope: Σ credits + what is left = the original total.
 // Lane note (DB-2, per-mode rate / pro rata): the rate and class are read in `profilesOf` / `classOf` only.
-import { computeSplit, spreadLineTaxes, type ComputeSplitLine, type ComputeTaxProfile } from './compute.js';
+import { computeSplit, moneyStep, spreadLineTaxes, type ComputeSplitLine, type ComputeTaxProfile } from './compute.js';
 import type { PAYMENT_CLASSES, ROUNDING_APPLIES_TO, ROUNDING_METHODS } from './types.js';
 
 type PaymentClass = (typeof PAYMENT_CLASSES)[number];
@@ -336,7 +336,9 @@ export function returnedPart(inv: ReturnInvoiceInput, prior: ReturnedUnits, now:
   // It never gives back more than is left paid of the invoice (its remainder before this return).
   const exact = Math.max(0, subtotal_minor - discount_minor + service_charge_minor + taxSum);
   const r = inv.rounding;
-  const step = r.step_minor !== null && (r.applies_to === 'all' || inv.payment_class !== 'digital') ? r.step_minor : 1;
+  // ⚠️ 05 v1.0.61 QA8-2 (R8-2 BLOCKER): the ONE money step, every class — a card bill's Naan was Rs 44.10 under
+  // `applies_to: 'cash'` (the sale rounds every class since R-Q1; the credit did not)
+  const step = moneyStep(r);
   const total_minor = Math.min(roundToStep(BigInt(exact), 1n, step, 'nearest'), before.total_minor);
   return {
     lines,

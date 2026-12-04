@@ -1,4 +1,4 @@
-import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
 import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
@@ -38,25 +38,11 @@ interface Labelled {
 const isKey = (key: string): key is MessageKey => key in en;
 
 /**
- * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47, R5-25): the manager requests — the request kinds a manager (or the drawer's
- * holder) answers: 05's money requests, 04's void, 02b's comp and hand over unpaid. The desk strip and the bell count
- * only these (open); the kitchen screen never shows them.
+ * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47, R5-25): the manager requests the desk strip and the bell count (open); the
+ * kitchen screen never shows them. ⚠️ 05 v1.0.61 QA8-6 (01d DN-13): the list is @pos/domain's, the one the hub's day
+ * close guard reads.
  */
-export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set([
-  'discount',
-  'remove_service_charge',
-  'reopen_bill',
-  'remove_comp',
-  'close_without_buyer_id',
-  'petty_cash',
-  'petty_settle',
-  'shift_variance',
-  'remove_payment',
-  'return_items',
-  'void_approval',
-  'comp',
-  'hand_over_unpaid',
-]);
+export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set(DOMAIN_MANAGER_REQUEST_KINDS);
 
 /** ⚠️ 05 v1.0.55 QA5-46 (R5-46): an alert's amount — "Rs 2,969" / "−Rs 2,969", never "Rs -2,969" (one way everywhere) */
 export function amountText(minor: number): string {
@@ -320,8 +306,11 @@ export function percentText(percent_bp: number): string {
  */
 export function discountOfTotalText(details: Pick<AlertDetails, 'amount' | 'total' | 'percent_bp'> | null | undefined): string | null {
   if (details?.amount === undefined || details.total === undefined) return null;
-  const bp = details.percent_bp ?? (details.total > 0 ? Math.round((details.amount * 10_000) / details.total) : 0);
-  return fill(t('alert.details.discount_of_total'), { amount: shownRupees(details.amount), total: shownRupees(details.total), percent: percentText(bp) });
+  // ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04): the hub's percent is of the pre-tax subtotal (05 v1.0.47 QA-15), so the card
+  // says "of the subtotal"; an older card without percent_bp computes it from the two, so it is of the named total
+  const vars = { amount: shownRupees(details.amount), total: shownRupees(details.total) };
+  if (details.percent_bp === undefined) return fill(t('alert.details.discount_of_total'), { ...vars, percent: percentText(details.total > 0 ? Math.round((details.amount * 10_000) / details.total) : 0) });
+  return fill(t('alert.details.discount_of_subtotal'), { ...vars, percent: percentText(details.percent_bp) });
 }
 
 /** §3.12 card only: "Chicken Karahi — Full ×1 · Rs 2,200 · “Customer changed mind”". */
@@ -530,10 +519,14 @@ export function answerErrorText(
     case 'ORDER_BILLED':
       return t('void.err.ORDER_BILLED');
     // ⚠️ 05 v1.0.57 P10 (R6-13): a drop the drawer cannot give says why (never "Something went wrong"); no figure
+    // ⚠️ 05 v1.0.61 QA8-NIT: the approver IS the manager — never "ask a manager"
     case 'DROP_OVER_DRAWER':
-      return t('errors.DROP_OVER_DRAWER');
+      return t('answer.error.drop_over_drawer');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
+    // ⚠️ 05 v1.0.61 QA8-1 (R8-1): an answer the hub could not apply rolled back — the request still waits; say so
+    case 'INTERNAL_ERROR':
+      return t('answer.error.internal');
     case 'NETWORK':
       return t('answer.error.offline');
     default:

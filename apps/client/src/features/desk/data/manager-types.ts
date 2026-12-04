@@ -26,7 +26,7 @@ export interface ShiftData {
   /** ⚠️ 05 v1.0.55 QA5-44 (R5-44): counted · should be · difference BEFORE the close (nothing written); absent = an older hub */
   countPreview?(p: { shift_id: string; counted_minor: number }): Promise<HubResult<{ expected_minor: number; variance_minor: number; not_received_minor?: number; sign_off: boolean }>>;
   /** §6.19 DG-7 + DB-10 */
-  handoverCount(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; to_staff_id: string; reason_code?: DiffReason }): Promise<HubResult<HandoverCountResult>>;
+  handoverCount(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; to_staff_id: string; reason_code?: DiffReason; note?: string }): Promise<HubResult<HandoverCountResult>>;
   /** §6.18 (skip-blind-count) */
   skipCount(p: { shift_id: string; note?: string }): Promise<HubResult<CloseShiftResult>>;
   /** G-13 (no 05 row yet): the reason and note of a cash difference after the count. `saved: false` = the hub has no
@@ -73,6 +73,10 @@ export interface TodayView {
   petty_in?: { count: number; value_minor: number };
   /** ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's staff advances (the X's `petty_cash` rows of kind `advance`) */
   advances: { value_minor: number };
+  /** ⚠️ 05 v1.0.61 QA8-25: money given back on returns today (absent = a fixture without it) */
+  given_back?: { value_minor: number };
+  /** ⚠️ 05 v1.0.61 QA8-25: the day's drops to the safe (absent = a fixture without it) */
+  cash_to_safe?: { count: number; value_minor: number };
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };

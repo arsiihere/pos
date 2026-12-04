@@ -1439,6 +1439,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
+        toPay={device.type === 'cashier_kiosk' && showBills ? deskPay : undefined} // ⚠️ QA8-13: a kiosk with a Cash desk
       />
     );
   }

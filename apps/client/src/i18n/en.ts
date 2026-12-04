@@ -1700,6 +1700,7 @@ export const en = {
   'alerts.amount': 'Rs {amount}',
   // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, lane D1): the discount request card
   'alert.details.discount_of_total': 'Rs {amount} off Rs {total} ({percent}%)',
+  'alert.details.discount_of_subtotal': 'Rs {amount} off Rs {total} ({percent}% of the subtotal)', // ⚠️ 05 v1.0.61 QA8-24
   // ⚠️ 05 v1.0.41 DB-6 (lane D1): SetServiceCharge on a bill that is not dine-in
   'errors.VALIDATION_FAILED.not_dine_in': 'Service charge is only for dine-in bills.',
   'alerts.minutes_late': '≈ {n} min late', // 03a §3.8 slip_warning card, AD-37 (3): minutes against the engine target
@@ -1808,6 +1809,7 @@ export const en = {
   'answer.error.staff_not_found': "That person can't approve here.",
   'answer.error.busy': 'Busy — try again.',
   'answer.error.failed': 'Something went wrong. Try again.',
+  'answer.error.internal': "Couldn't apply this answer — the hub hit an error. The request is still waiting; nothing changed.", // ⚠️ 05 v1.0.61 QA8-1
   'answer.error.offline': 'No connection to the hub — try again.',
   'errors.ALERT_NOT_FOUND': 'This request is no longer there.',
   'errors.REQUEST_NOT_PENDING': 'This request is already closed.',
@@ -2313,6 +2315,9 @@ export const en = {
   'tv.updated': 'Updated {time}',
   'stage.later': 'Later',
   'stage.sent': 'Sent to kitchen',
+  // ⚠️ 05 v1.0.61 QA8-9 (R8-9): a fired line whose kitchen ticket did not print
+  'stage.not_printed': 'Not printed · {printer}',
+  'billing.desk.kitchen_not_printed': 'Not printed · {printer} — prints when it is back',
   'stage.cooking': 'Cooking',
   'stage.ready': 'Ready',
   'stage.served': 'Served · {time}',
@@ -3180,6 +3185,7 @@ export const en = {
   // ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (on / off); Urdu draft in ur.ts, docs/plans/05-urdu-todo.md (D1)
   'audit.action.service_charge': 'Service charge on / off',
   'audit.action.payment_added': 'Payment added',
+  'audit.action.given_back': 'Given back', // ⚠️ 05 v1.0.61 QA8-8 (R8-8): a return's cash out
   'audit.action.payment_removed': 'Payment removed',
   'audit.action.payment_not_received': 'Payment not received', // ⚠️ 05 v1.0.47 R-Q4
   'audit.action.unsent_packed': 'Paid before the kitchen got it · pack', // ⚠️ 05 v1.0.48 QB-13
@@ -3917,6 +3923,7 @@ export const en = {
   'errors.PERMISSION_DENIED.skip_not_granted': "You can't skip the count",
   'alert.petty_cash.name': 'Petty cash',
   'alert.petty_cash.card': 'Petty cash · {amount} · {reason}',
+  'alert.cash_drop.lock': 'Cash to safe · {requester}', // ⚠️ 05 v1.0.61 QA8-4 (R8-4): a drop's lock-only rows
   'alert.petty_cash.lock': 'Petty cash · {requester}',
   // ⚠️ 05 v1.0.41 DB-31 (DB-9): the drop request card's reason
   'alert.petty_cash.reason.drop': 'Cash to safe',
@@ -4862,10 +4869,14 @@ export const en = {
   'alert.petty_cash.advance_card': 'Advance · {name} · {amount} · Out of the drawer', // ⚠️ 05 v1.0.59 QA7-11 (R7-19): In / Out on an advance
   'alert.petty_cash.reason.advance': 'Advance',
   'alerts.amount_short': 'Short {amount}',
-  'alerts.amount_over': 'Over {amount}',
+  'alerts.amount_over': 'Extra {amount}', // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Extra Rs 62" / "Short Rs …" (the ruling's words)
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
   'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
+  'desk.today.given_back': 'Given back (returns)', // ⚠️ 05 v1.0.61 QA8-25
+  'billing.desk.disc_pct_sub': '{pct} of the subtotal', // ⚠️ 05 v1.0.61 QA8-24
+  'billing.desk.disc_pct_base': '{pct} of the {base} subtotal', // ⚠️ 05 v1.0.61 QA8-24
+  'desk.today.cash_to_safe': 'Cash to safe', // ⚠️ 05 v1.0.61 QA8-25
   'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
   // ---- end 05 v1.0.48 QA2 client manager ----
   // ---- end 05 v1.0.47 QA1 ----
@@ -4905,6 +4916,11 @@ export const en = {
   'billing.shift.close_with_reason': 'Close shift with this reason',
   'billing.shift.why_extra_n': '{n} extra — why? (needed to close)',
   'billing.shift.why_short_n': '{n} short — why? (needed to close)',
+  'desk.wait.rejected_by': 'Rejected by {name}', // ⚠️ 05 v1.0.61 QA8-4 (R8-4)
+  'desk.wait.rejected': 'Rejected by a manager',
+  'desk.wait.withdrawn': 'Taken back',
+  'desk.wait.closed': 'This request has closed',
+  'desk.wait.nothing_changed': 'Nothing changed. Close this, or ask again.',
   'desk.sent_manager': 'Sent to a manager · {n} min',
   'billing.desk.variance_short_sub': '{n} closed the shift {m} short',
   'billing.desk.variance_extra_sub': '{n} closed the shift {m} extra',
@@ -4917,7 +4933,8 @@ export const en = {
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
-  'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.', // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
+  'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
+  'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
   'alert.petty_cash.drop_card': 'Cash to safe · {name} · {amount} · Drawer has {expected}', // ⚠️ 05 v1.0.52 QA4-2 (R4-8): never "Petty cash"; ⚠️ 05 v1.0.59 QA7-11: who asked, the drawer now
   'billing.desk.rm_err_title': 'Payment not removed', // ⚠️ 05 v1.0.52 QA4-3 (R4-3): a refused RemovePayment
@@ -4927,6 +4944,8 @@ export const en = {
   'billing.desk.disc_err_title': 'Discount not asked', // ⚠️ 05 v1.0.59 QA7-17: never payment wording
   'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)
   'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row
+  'billing.desk.bill_row': 'Bill', // ⚠️ 05 v1.0.61 QA8-17: the invoice total on a returned bill
+  'billing.desk.after_returns_row': 'After returns', // ⚠️ 05 v1.0.61 QA8-17
   'billing.desk.after_return': 'After the return', // ⚠️ 05 v1.0.54 QA5-3
   'billing.desk.left_qr': 'QR / wallet', // ⚠️ 05 v1.0.54 QA5-3
   'billing.desk.returned_row': 'Returned', // ⚠️ 05 v1.0.52 QA4-5 (R4-5): the footer's returned units, subtracted once
@@ -4964,6 +4983,7 @@ export const en = {
   'billing.desk.rm.sub': '{method} · {amount} · taken by {name}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12 (R6-12): the remove dialog names the real method and payer
   'billing.desk.rm.sub_anon': '{method} · {amount}. A manager has to say yes; the payment stays on the bill until then.', // QA6-12: no payer known
   'billing.desk.rm.payment_of': '{method} · taken by {name} at {time}', // QA6-12: the phone card's payment line
+  'billing.desk.ret.paid_by': 'Paid by {method}', // ⚠️ 05 v1.0.61 QA8-16: a return's phone card
   // 02a-DINE floor (lane U1a; handoff 02a-dine strings-table.md, key = 'dn.' + the table's key). New keys (no frame
   // text): dn.ctx.* take {floor}, dn.f.dense, dn.seat.pick, dn.seat.none.
   'dn.ctx.dine': 'Dine in',

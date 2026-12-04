@@ -216,7 +216,7 @@ test('[05 v1.0.54 QA5-39 R5-39 BLOCKER] Sana\'s replay: opening Rs 5,000, a wall
     // the cashier counts Rs 5,062: Rs 62 over the cash; the wallet is its own line (QA: the app said "Short −Rs 2,969")
     cashier = await apiSession(request, 'S_USMAN');
     // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason (else 400 VALIDATION_FAILED reason_code)
-    const counted = await cashier.command('CountShift', { shift_id, counted_minor: 506_200, reason_code: 'unknown' });
+    const counted = await cashier.command('CountShift', { shift_id, counted_minor: 506_200, reason_code: 'change' });
     expect(counted.status, JSON.stringify(counted.body.error)).toBe(200);
     // ⚠️ 05 v1.0.57 P7 (R6-9): ANY difference, extra too, asks a reason and a manager's sign-off
     expect(counted.body.data!.result).toMatchObject({ expected_minor: 500_000, variance_minor: 6_200, not_received_minor: due, sign_off: { alert_id: expect.any(String) } });
