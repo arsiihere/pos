@@ -380,6 +380,7 @@ function closeSplitCommand(log: Log) {
         ...(base.modes === undefined ? {} : { modes: base.modes }), // ⚠️ 05 v1.0.41 DB-2: the payments' rates
         // §3.8 (owner ruling 2026-11-28): the split's total as the bill allocated it
         total_targets: mine.total_targets,
+        service_charge_share: mine.service_charge_share, // ⚠️ 05 v1.0.63 SC-1: its share of the bill's one charge
       };
       const priced = computeSplit(splitInput);
       const spread = spreadLineTaxes(splitInput);

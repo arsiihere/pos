@@ -161,28 +161,31 @@ describe('[05 v1.0.48 QB-18, R2-37] credit-note lines sum exactly to its total',
 // ⚠️ 05 v1.0.54 R5-2 (QA5 BLOCKER): a credit note rounds its OWN amount to the nearest step, the same as sales — never
 // the difference of two rounded totals (QAC000001 printed 548.10 + 0.90 = Rs 549); never more than the paid share.
 describe('[05 v1.0.54 R5-2] credit notes round to the nearest rupee', () => {
-  /** T14: Mix Sabzi 450 + Garlic Naan 120 + Raita 125, service charge 5 % (taxed), 16 % cash → 846.51 → Rs 847. */
+  /** T14: Mix Sabzi 450 + Garlic Naan 120 + Raita 125, service charge 5 % (taxed; ⚠️ v1.0.63 SC-1 whole rupees 35), 16 % cash → 846.80 → Rs 847. */
   function t14(): ReturnInvoiceInput {
     const lines = [line('MIXSABZI', 1, 45_000), line('GARLICNAAN', 1, 12_000), line('RAITA', 1, 12_500)].map((l) => ({ ...l, taxes: [tax(l.base_minor, 1_600)] }));
     return {
       ...t7(),
       lines,
       service_charge_bp: 500,
-      service_charge: { amount_minor: 3_475, tax_profile_id: 'restaurant', taxes: [tax(3_475, 1_600)] },
+      service_charge: { amount_minor: 3_500, tax_profile_id: 'restaurant', taxes: [tax(3_500, 1_600)] },
       subtotal_minor: 69_500,
-      service_charge_minor: 3_475,
-      taxes: [{ tax_profile_id: 'restaurant', tax_code: 'GST', label: 'Sales tax', seq: 1, compound: false, payment_class: 'cash', rate_bp: 1_600, base_minor: 72_975, tax_minor: 11_676, rate_ref: null }],
-      rounding_minor: 49,
+      service_charge_minor: 3_500,
+      taxes: [{ tax_profile_id: 'restaurant', tax_code: 'GST', label: 'Sales tax', seq: 1, compound: false, payment_class: 'cash', rate_bp: 1_600, base_minor: 73_000, tax_minor: 11_680, rate_ref: null }],
+      rounding_minor: 20,
       total_minor: 84_700,
     };
   }
   const sumOf = (p: ReturnType<typeof returnedPart>) => p.subtotal_minor - p.discount_minor + p.service_charge_minor + p.taxes.reduce((a, t) => a + t.tax_minor, 0);
 
-  it('QAC000001: Mix Sabzi 450 + service charge 22.50 + tax 75.60 = 548.10 → Rs 548 (rounding −0.10, never +0.90)', () => {
+  // ⚠️ 05 v1.0.63 SC-4 (owner ruling 2026-12-05): the charge is whole rupees (bill 34.75 → 35, after 12.25 → 12), so the
+  // credit's charge is 35 − 12 = 23 (was 22.50) and QAC000001 moves Rs 548 → Rs 549 (accepted, ≤ Re 1)
+  it('QAC000001: Mix Sabzi 450 + service charge 23 + tax 75.68 = 548.68 → Rs 549 (rounding +0.32, nearest)', () => {
     const credit = returnedPart(t14(), new Map(), new Map([['MIXSABZI', 1]]));
-    expect(sumOf(credit)).toBe(54_810);
-    expect(credit.total_minor).toBe(54_800);
-    expect(credit.rounding_minor).toBe(-10);
+    expect(credit.service_charge_minor).toBe(2_300);
+    expect(sumOf(credit)).toBe(54_868);
+    expect(credit.total_minor).toBe(54_900);
+    expect(credit.rounding_minor).toBe(32);
   });
 
   it('Garlic Naan on the same bill: 146.16 → Rs 146', () => {

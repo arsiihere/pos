@@ -162,6 +162,8 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       service_charge: input.service_charge,
       payments: [],
       ...(input.modes === undefined ? {} : { modes: input.modes }), // ⚠️ 05 v1.0.41 DB-2: the cash mode's rate
+      // ⚠️ 05 v1.0.63 SC-1: the remainder's charge as the bill computed it (its share of the bill's one charge)
+      service_charge_share: { 'cash:row': t.service_charge_minor },
     });
     const charge = spread.service_charge;
     if (charge !== null) {
