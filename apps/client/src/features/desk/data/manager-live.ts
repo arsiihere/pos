@@ -1,5 +1,5 @@
 import { t, type MessageKey } from '../../../i18n';
-import { codeWords } from '../../audit/labels';
+import { codeWords, differenceText } from '../../audit/labels';
 import { en, fill } from '../../../i18n/en';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
@@ -135,7 +135,7 @@ function detailOf(e: AuditEntryView): Record<string, unknown> {
   }
 }
 
-function trailRow(e: AuditEntryView): TrailRow | null {
+export function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
   // petty cash: an advance (or its settle) and ⚠️ 05 v1.0.54 QA5-16 (R5-16) a cash drop to the safe are trail rows; cash
@@ -161,9 +161,10 @@ function trailRow(e: AuditEntryView): TrailRow | null {
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
     bill: e.bill_identifier ?? e.table_name ?? e.table_code ?? null,
-    amount_minor: e.amount_minor,
+    // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row — the signed difference, "Extra Rs 62 · Don’t know · <note>"
+    amount_minor: kind === 'diff' && e.difference != null ? e.difference.variance_minor : e.amount_minor,
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
-    reason: e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    reason: kind === 'diff' && e.difference != null ? differenceText(e.difference) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
@@ -231,7 +232,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       advances: { value_minor: r.petty_cash.filter((p) => p.kind === 'advance').reduce((a, p) => a + p.amount_minor, 0) }, // ⚠️ 05 v1.0.48 QB-7 (R2-8)
       ...todayLines(r), // ⚠️ 05 v1.0.61 QA8-25
       // the X has no shift times; open = not counted and not skipped
-      shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: null, closed_at: null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
+      shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: s.opened_at ?? null, closed_at: s.closed_at ?? null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
     });
   };
@@ -271,8 +272,12 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       const t = d.trail;
       if (t === undefined || !t.allowed()) return ok([]);
       const off = t.utcOffsetMs();
-      const from = Math.floor((t.now() + off) / DAY) * DAY - off;
-      const q = { from, to: from + DAY, staff_id: null, actions: Object.keys(TRAIL_ACTIONS) };
+      // ⚠️ 05 v1.0.62 QA9-11 (R9-11): "today" is the business day — from its opening (the X's `day_opened_at`), never
+      // the calendar day (Day 2 listed Day 1's entries); no X (no day open, an older hub) → the hub day as before
+      const x = await api.xReport();
+      const opened = x.ok ? x.data.day_opened_at : undefined;
+      const from = opened ?? Math.floor((t.now() + off) / DAY) * DAY - off;
+      const q = { from, to: opened === undefined ? from + DAY : Math.max(from, t.now()) + DAY, staff_id: null, actions: Object.keys(TRAIL_ACTIONS) };
       const rows: TrailRow[] = [];
       let cursor: string | null = null;
       for (let i = 0; i < TRAIL_PAGES; i++) {
@@ -327,6 +332,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
           : [],
         card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
         verify,
+        // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)
+        ...((r.brought_forward ?? []).length === 0 ? {} : { carried: r.brought_forward.map((b) => ({ mode_name: b.mode_name, name: x.data.staff_names[b.staff_id] ?? '—', amount_minor: b.amount_minor })) }),
         fiscal_pending: r.fiscal.pending,
         fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,
       };

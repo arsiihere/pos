@@ -12,7 +12,7 @@ import { createDeskDisplay, withDisplay, type DeskDisplay } from './devices/disp
 import { QrImage } from './devices/QrImage';
 import { language } from '../../i18n';
 import type { FlowsData } from './data/flows-types';
-import { groupRows } from './model';
+import { groupRows, toPayCount } from './model';
 import { publishToPay, setDeskToPay } from '../alerts/DeskStrip';
 import { dt } from './i18n';
 import { shiftSubOf } from './shell-ctx';
@@ -168,7 +168,7 @@ export function useDeskCount(o: { enabled: boolean; transport: BillingTransport;
         if (!r.ok) return;
         publishToPay(r.data.bills); // ⚠️ 05 v1.0.61 QA8-13: the to-pay list on every tab (the inbox's Ready cards)
         const g = groupRows(r.data.bills);
-        setN(g.asked.length + g.manager.length);
+        setN(toPayCount(g));
       });
     read();
     return subscribeBills(o.live)(read);

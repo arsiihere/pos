@@ -20,6 +20,9 @@ export interface InboxSections {
   groups: Array<{ name: string; rows: AlertRow[] }>;
 }
 
+/** ⚠️ 05 v1.0.62 QA9-15: the alert kinds that state a present condition, not an event */
+const STATE_KINDS: ReadonlySet<string> = new Set(['no_approver', 'slip_warning']);
+
 const newestFirst = (a: AlertRow, b: AlertRow) => b.raised_at - a.raised_at || (a.alert_id < b.alert_id ? 1 : -1);
 
 /** §6.7 order: open action alerts first, then newest first. Open requests sit with them in the Open card. */
@@ -35,6 +38,9 @@ export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<stri
   const lastNoApprover = rows.filter((r) => r.kind === 'no_approver').sort(newestFirst)[0];
   for (const r of rows) {
     if (r.kind === 'no_approver' && r !== lastNoApprover) continue;
+    // ⚠️ 05 v1.0.62 QA9-15 (R9-15): "No one can approve" and "Running late" say how things ARE — once closed they are
+    // not history ("stale" in QA9); they are listed only while open
+    if (STATE_KINDS.has(r.kind) && r.state !== 'open') continue;
     const big = r.state === 'open' && !isSilent(r) && (r.family === 'action' || r.family === 'urgent');
     if (big) open.push(r);
     else if (r.for_staff_name !== null && !isRequest(r)) {

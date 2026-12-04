@@ -303,9 +303,10 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(r.fiscal).toEqual({ pending: 1, acked: 0, rejected: 0, not_required: 0 });
     expect(r.bills).toEqual({ count: 1, average_minor: 638_400 });
     expect(r.shifts).toEqual([
-      { staff_id: STAFF.cashier, float_minor: 500_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null },
-      { staff_id: STAFF.manager, float_minor: 200_000, expected_minor: 200_000, counted_minor: 200_000, variance_minor: 0, skipped: false, signoff_state: null },
-      { staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null },
+      // ⚠️ 05 v1.0.62 QA9-20 (R9-20): each shift with its open / close times (null = still open)
+      { staff_id: STAFF.cashier, float_minor: 500_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null, opened_at: expect.any(Number), closed_at: null },
+      { staff_id: STAFF.manager, float_minor: 200_000, expected_minor: 200_000, counted_minor: 200_000, variance_minor: 0, skipped: false, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) },
+      { staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) },
     ]);
     const view = (await get<XView>(manager, '/queries/x-report')).body.data;
     expect(view.staff_names).toEqual({ [STAFF.cashier]: 'Cashier', [STAFF.manager]: 'Manager', [STAFF.orderTaker]: 'Order taker' });
@@ -313,7 +314,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     // the Z of the same day (the appender's build) shows the skipped shift's expected (its float, no cash taken)
     closeDay();
     const z = zOf(r.business_date);
-    expect(z.shifts.find((s) => s.staff_id === STAFF.orderTaker)).toEqual({ staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: 100_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null });
+    expect(z.shifts.find((s) => s.staff_id === STAFF.orderTaker)).toEqual({ staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: 100_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) });
     expect(z.shifts.find((s) => s.staff_id === STAFF.cashier)!.expected_minor).toBe(1_138_400); // Rs 5,000 + Rs 6,384
     expect(z.open_bills).toEqual([]);
   });

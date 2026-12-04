@@ -14,7 +14,9 @@ export interface HubClock {
 export function createHubClock(time: HubTime, perfNow: () => number = () => performance.now()): HubClock {
   const receivedAt = perfNow();
   return {
-    nowMs: () => time.now_ms + (perfNow() - receivedAt),
+    // ⚠️ 05 v1.0.62 QA9-11 (R9-11): whole milliseconds — every epoch ms the hub reads is an integer (a fractional `to` was
+    // refused 400 and the Money trail said "Bills didn't load")
+    nowMs: () => time.now_ms + Math.floor(perfNow() - receivedAt),
     utcOffsetMs: time.utc_offset_ms,
   };
 }

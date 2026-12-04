@@ -3,7 +3,7 @@ import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
-import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
+import { ageClass, ageOf, groupRows, isLongId, toPayCount, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
 import type { DeskIcon } from './icons.gen';
 
@@ -168,6 +168,13 @@ export function Rail(p: RailProps) {
         </button>
       </div>
     );
+  // ⚠️ 05 v1.0.62 QA9-15 (R9-15): the first read is not back yet — "Loading…", never "No bills to pay" for 2 s
+  else if (p.mode === 'loading' && p.rows.length === 0)
+    body = (
+      <div className="tk-empty dk-x-pt120" data-rail-loading>
+        <b>{t('common.loading')}</b>
+      </div>
+    );
   else if (p.mode === 'empty' || (p.mode === 'normal' && p.rows.length === 0))
     body = (
       <div className="tk-empty dk-x-pt120">
@@ -289,7 +296,7 @@ export function Rail(p: RailProps) {
         <div className="dk-seg">
           <button type="button" className={p.seg === 'pay' ? 'is-sel' : ''} onClick={() => p.onSeg('pay')}>
             {dt('desk.to_pay')}
-            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : groups.asked.length}</span>
+            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : toPayCount(groups)}</span>
           </button>
           <button type="button" className={p.seg === 'paid' ? 'is-sel' : ''} onClick={() => p.onSeg('paid')}>
             {t('billing.desk.paid_my_shift')}

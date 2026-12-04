@@ -485,7 +485,12 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                   key={`${s.staff_id}${i}`}
                   k={
                     <>
-                      <b>{name(s.staff_id)}</b> · {what}
+                      {/* ⚠️ 05 v1.0.62 QA9-20 (R9-20): the name with the shift's times — two shifts of one person apart */}
+                      <span data-shift-who>
+                        <b>{name(s.staff_id)}</b>
+                        {s.opened_at !== undefined && ` · ${fill(t('billing.report.shift_times'), { from: timeText(s.opened_at, offset), to: s.closed_at == null ? t('billing.report.shift_now') : timeText(s.closed_at, offset) })}`}
+                      </span>{' '}
+                      · {what}
                       {/* ⚠️ 05 v1.0.54 R5-39: the wallet not received, its own line — never in expected cash */}
                       {(s.not_received_minor ?? 0) > 0 && (
                         <span data-shift-not-received>
