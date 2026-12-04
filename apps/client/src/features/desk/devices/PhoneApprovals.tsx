@@ -160,7 +160,17 @@ function Facts({ r, clock }: { r: PhoneRequest; clock: (ms: number) => string })
           {dt('appr.reason')}
           <b className="dk-u4-end">
             {r.reason}
-            {r.percent_bp !== null && ` · ${pct(r.percent_bp)}`}
+            {/* ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04): the percent names its base — the pre-tax subtotal (05 v1.0.47 QA-15) */}
+            {r.percent_bp !== null && (
+              <>
+                {' · '}
+                {r.percent_base_minor == null ? (
+                  fill(t('billing.desk.disc_pct_sub'), { pct: pct(r.percent_bp) })
+                ) : (
+                  <TText k="billing.desk.disc_pct_base" v={{ pct: pct(r.percent_bp), base: <Rs m={r.percent_base_minor} /> }} />
+                )}
+              </>
+            )}
           </b>
         </div>
       )}

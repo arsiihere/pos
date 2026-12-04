@@ -76,12 +76,20 @@ describe('[05 v1.0.43 DU-25] PhoneApprove: the request card on the approver’s 
     expect(card.querySelector('.ph-amt')!.getAttribute('dir')).toBe('ltr');
     expect([...card.querySelectorAll('.dk-kv')].map((e) => e.textContent)).toEqual([
       'Bill Rs 6,624 → Rs 5,961',
-      'ReasonRegular customer · 10%',
+      'ReasonRegular customer · 10% of the subtotal', // ⚠️ 05 v1.0.61 QA8-24: the percent names its base
       'Sana asks · Counter 1 kiosk · 2:07 PM',
       'Sana’s discounts today: Rs 24',
     ]);
     expect(txt('.ph-b > .ph-card:first-child .ph-acts button')).toEqual(['Say no', 'Approve']);
     expect(card.querySelector('.ph-acts .tk-btn--ok')).not.toBeNull();
+  });
+
+  // ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04; QA8 NIT: 4.7% of Rs 10,600, the card named Rs 12,911): the base, once read
+  it('[05 v1.0.61 QA8-24] with the base from the note: "4.7% of the Rs 10,600 subtotal"', async () => {
+    const [first, ...rest] = FAKE_PHONE_REQUESTS;
+    await phone({ requests: [{ ...first!, percent_bp: 470, percent_base_minor: 1_060_000 }, ...rest] });
+    const card = $$('.ph-b > .ph-card')[0]!;
+    expect([...card.querySelectorAll('.dk-kv')].map((e) => e.textContent)).toContain('ReasonRegular customer · 4.7% of the Rs 10,600 subtotal');
   });
 
   it('the next request as a one-line card: Cash difference · Rs 550, "Ali closed her shift Rs 550 short"', async () => {
@@ -375,7 +383,7 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     await flush(2);
     const card = $('.ph-b > .ph-card')!;
     expect(card.textContent).toContain('Bill Rs 6,624 → Rs 6,338');
-    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).toMatch(/ · 4\.32%$/);
+    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).toMatch(/ · 4\.32% of the subtotal$/); // ⚠️ 05 v1.0.61 QA8-24
     expect(card.textContent).toContain('’s discounts today: Rs 571');
     expect(card.querySelector('[data-disc-of]')).toBeNull();
   });

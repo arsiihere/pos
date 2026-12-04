@@ -543,7 +543,8 @@ export interface RequestNote {
   /** ⚠️ 05 v1.0.58 QA6-12 (R6-12): a payment removal's payment — method and who took it (absent on other kinds) */
   payment?: { mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null; amount_minor: number; taken_by_name: string | null; taken_at: number };
   /** ⚠️ 05 v1.0.59 QA7-11 (R7-11): a discount's bill now and with this discount instead (the hub's cash totals) */
-  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null };
+  /** ⚠️ 05 v1.0.61 QA8-24: + base_minor, the pre-tax subtotal the percent is of (absent from an older hub) */
+  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null; base_minor?: number };
   /** ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return's bill was paid by — each method once (absent on other kinds / an older hub) */
   paid_by?: Array<{ mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null }>;
 }

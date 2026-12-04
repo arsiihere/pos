@@ -2361,6 +2361,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
   'audit.action.service_charge': 'سروس چارج آن / آف',
   'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
+  'alert.details.discount_of_subtotal': 'Rs {total} میں سے Rs {amount} کی چھوٹ (سب ٹوٹل کا {percent}%)', // ⚠️ 05 v1.0.61 QA8-24: draft
   'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
   // ---- end lane D1 ----
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): Urdu drafts, listed in docs/plans/05-urdu-todo.md for review
@@ -2416,6 +2417,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.trail.sc_on': 'سروس چارج لگایا',
   'desk.today.advances': 'عملے کے ایڈوانس',
   'desk.today.given_back': 'واپس دیے (واپسی)', // ⚠️ 05 v1.0.61 QA8-25: draft
+  'billing.desk.disc_pct_sub': 'سب ٹوٹل کا {pct}', // ⚠️ 05 v1.0.61 QA8-24: draft
+  'billing.desk.disc_pct_base': '{base} سب ٹوٹل کا {pct}', // ⚠️ 05 v1.0.61 QA8-24: draft
   'desk.today.cash_to_safe': 'سیف میں نقد', // ⚠️ 05 v1.0.61 QA8-25
   'desk.sent_to': '{names} کو بھیجا · {n} منٹ',
   // ---- end 05 v1.0.48 QA2 client manager ----

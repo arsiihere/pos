@@ -1700,6 +1700,7 @@ export const en = {
   'alerts.amount': 'Rs {amount}',
   // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, lane D1): the discount request card
   'alert.details.discount_of_total': 'Rs {amount} off Rs {total} ({percent}%)',
+  'alert.details.discount_of_subtotal': 'Rs {amount} off Rs {total} ({percent}% of the subtotal)', // ⚠️ 05 v1.0.61 QA8-24
   // ⚠️ 05 v1.0.41 DB-6 (lane D1): SetServiceCharge on a bill that is not dine-in
   'errors.VALIDATION_FAILED.not_dine_in': 'Service charge is only for dine-in bills.',
   'alerts.minutes_late': '≈ {n} min late', // 03a §3.8 slip_warning card, AD-37 (3): minutes against the engine target
@@ -4872,6 +4873,8 @@ export const en = {
   'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
   'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
   'desk.today.given_back': 'Given back (returns)', // ⚠️ 05 v1.0.61 QA8-25
+  'billing.desk.disc_pct_sub': '{pct} of the subtotal', // ⚠️ 05 v1.0.61 QA8-24
+  'billing.desk.disc_pct_base': '{pct} of the {base} subtotal', // ⚠️ 05 v1.0.61 QA8-24
   'desk.today.cash_to_safe': 'Cash to safe', // ⚠️ 05 v1.0.61 QA8-25
   'desk.sent_to': 'Sent to {names} · {n} min', // QB-7 (R2-8): the counter's waiting line, from the raise's `sent_to`
   // ---- end 05 v1.0.48 QA2 client manager ----

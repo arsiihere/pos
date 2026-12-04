@@ -86,7 +86,10 @@ export async function withRequestNotes(transport: BillingTransport, requests: re
       const payment_of = pay === undefined ? null : { method: methodName({ mode_id: pay.mode_id, name: pay.mode_name, kind: pay.mode_kind, wallet: pay.wallet }), name: pay.taken_by_name, at: pay.taken_at };
       // ⚠️ 05 v1.0.59 QA7-11 (R7-11): a discount's bill as it is now and with this discount instead (the hub's compute)
       const disc = v.data.discount;
-      const totals = disc === undefined ? {} : { total_minor: disc.now_minor, after_minor: disc.after_minor, amount_minor: disc.discount_minor };
+      const totals =
+        disc === undefined
+          ? {}
+          : { total_minor: disc.now_minor, after_minor: disc.after_minor, amount_minor: disc.discount_minor, ...(disc.base_minor === undefined ? {} : { percent_base_minor: disc.base_minor }) }; // ⚠️ QA8-24
       // ⚠️ 05 v1.0.61 QA8-16 (R8-16): a return names the money it reverses, by the same full-name rule (methodName)
       const paid = v.data.paid_by ?? [];
       const paid_by = paid.length === 0 ? null : paid.map((m) => methodName({ mode_id: m.mode_id, name: m.mode_name, kind: m.mode_kind, wallet: m.wallet })).join(' + ');

@@ -306,8 +306,11 @@ export function percentText(percent_bp: number): string {
  */
 export function discountOfTotalText(details: Pick<AlertDetails, 'amount' | 'total' | 'percent_bp'> | null | undefined): string | null {
   if (details?.amount === undefined || details.total === undefined) return null;
-  const bp = details.percent_bp ?? (details.total > 0 ? Math.round((details.amount * 10_000) / details.total) : 0);
-  return fill(t('alert.details.discount_of_total'), { amount: shownRupees(details.amount), total: shownRupees(details.total), percent: percentText(bp) });
+  // ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04): the hub's percent is of the pre-tax subtotal (05 v1.0.47 QA-15), so the card
+  // says "of the subtotal"; an older card without percent_bp computes it from the two, so it is of the named total
+  const vars = { amount: shownRupees(details.amount), total: shownRupees(details.total) };
+  if (details.percent_bp === undefined) return fill(t('alert.details.discount_of_total'), { ...vars, percent: percentText(details.total > 0 ? Math.round((details.amount * 10_000) / details.total) : 0) });
+  return fill(t('alert.details.discount_of_subtotal'), { ...vars, percent: percentText(details.percent_bp) });
 }
 
 /** §3.12 card only: "Chicken Karahi — Full ×1 · Rs 2,200 · “Customer changed mind”". */

@@ -39,7 +39,8 @@ export interface RequestNote {
    * of the one it has (the hub's own compute, cash totals): "Replaces the Rs 500 discount · Bill Rs now → Rs after".
    * Only on `discount` while its bill is open; absent otherwise.
    */
-  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null };
+  /** ⚠️ 05 v1.0.61 QA8-24 (additive): `base_minor` = the pre-tax subtotal the card's percent is of (05 v1.0.47 QA-15) */
+  discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null; base_minor: number };
   /**
    * ⚠️ 05 v1.0.61 QA8-16 (R8-16; additive, R29): a return's bill was paid by — each method once, in the order taken (the
    * mode as the owner named it, with its kind), so the card says "Paid by Card · HBL". Only on `return_items`.
@@ -131,7 +132,7 @@ function discountNow(ctx: QueryCtx, values: Record<string, unknown>): { discount
     if (missing || head.state === 'closed' || head.absorbed) return {};
     const asked = priceOf(ctx.db, head, false, { kind, value });
     const own = head.discount === null ? null : priceOf(ctx.db, head, false, { kind: head.discount.kind, value: head.discount.value });
-    return { discount: { now_minor: own === null ? asked.total_before_minor : own.totals.total_minor, after_minor: asked.totals.total_minor, discount_minor: asked.amount_minor, replaces_minor: own === null ? null : own.amount_minor } };
+    return { discount: { now_minor: own === null ? asked.total_before_minor : own.totals.total_minor, after_minor: asked.totals.total_minor, discount_minor: asked.amount_minor, replaces_minor: own === null ? null : own.amount_minor, base_minor: asked.base_before_minor } };
   } catch {
     return {};
   }
