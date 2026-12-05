@@ -17,7 +17,7 @@ const placeOf = (order_type: string, identifier: string) => (order_type === 'din
 
 const asRow = (r: OpenBillRow): DeskRow => ({
   ...r,
-  who_name: null, // U-1: no 05 row gives the waiter / customer name on a row
+  who_name: r.customer_name ?? null, // ⚠️ 05 v1.0.65 QA10-12 (R10-12): the typed customer name, full (U-1: was none)
   place_name: placeOf(r.order_type, r.identifier),
   hold: r.hold ?? null, // ⚠️ 05 v1.0.50 S2
   ready: false, // U-3: no 05 row gives "all ready" on a row

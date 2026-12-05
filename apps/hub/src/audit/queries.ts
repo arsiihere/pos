@@ -85,7 +85,7 @@ const RAISED_DEVICES = `SELECT x.alert_id, x.device_id, (SELECT d.device_name FR
 /** ⚠️ 05 v1.0.61 QA8-3 (R8-3): the notes of the page's explained differences (hub-only bill_texts, H3-5), 1 statement */
 // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a signed-off difference's facts — the shift's difference and its latest explanation (the
 // reason code and the note's id, from the explained row of the same shift; index audit_entries_action)
-const SIGNOFF_DIFFS = `SELECT j.value AS shift_id, s.variance_minor, x.reason AS reason_code, json_extract(x.detail_json, '$.note_id') AS note_id
+const SIGNOFF_DIFFS = `SELECT j.value AS shift_id, s.variance_minor, s.counted_at, x.reason AS reason_code, json_extract(x.detail_json, '$.note_id') AS note_id
   FROM json_each(@ids) j JOIN shifts s ON s.shift_id = j.value
   LEFT JOIN audit_entries x ON x.seq = (SELECT MAX(a.seq) FROM audit_entries a WHERE a.action = 'shift_difference_explained' AND a.subject_type = 'shift' AND a.subject_id = j.value)`;
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
@@ -254,8 +254,8 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   const signedShifts = [...new Set(page.filter((row) => row.action === 'shift_variance_signed_off').map((row) => row.subject_id))];
   const diffs =
     signedShifts.length === 0
-      ? new Map<string, { variance_minor: number | null; reason_code: string | null; note_id: string | null }>()
-      : new Map((ctx.db.prepare(SIGNOFF_DIFFS).all({ ids: JSON.stringify(signedShifts) }) as Array<{ shift_id: string; variance_minor: number | null; reason_code: string | null; note_id: string | null }>).map((r) => [r.shift_id, r]));
+      ? new Map<string, { variance_minor: number | null; counted_at: number | null; reason_code: string | null; note_id: string | null }>()
+      : new Map((ctx.db.prepare(SIGNOFF_DIFFS).all({ ids: JSON.stringify(signedShifts) }) as Array<{ shift_id: string; variance_minor: number | null; counted_at: number | null; reason_code: string | null; note_id: string | null }>).map((r) => [r.shift_id, r]));
   const noteIds = [...page.map(noteIdOf), ...[...diffs.values()].map((d) => d.note_id)].filter((x): x is string => x !== null);
   const noteTexts =
     noteIds.length === 0 ? new Map<string, string>() : new Map((ctx.db.prepare(NOTE_TEXTS).all({ ids: JSON.stringify(noteIds) }) as Array<{ note_id: string; text: string }>).map((r) => [r.note_id, r.text]));
@@ -271,8 +271,9 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
     note_text: ((id) => (id === null ? null : (noteTexts.get(id) ?? null)))(noteIdOf(row)), // ⚠️ 05 v1.0.61 QA8-3: additive
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
-    // note); null on every other row (additive)
-    difference: ((d) => (d === undefined ? null : { variance_minor: d.variance_minor, reason_code: d.reason_code, note_text: d.note_id === null ? null : (noteTexts.get(d.note_id) ?? null) }))(
+    // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the
+    // difference is stamped when it was counted, never at the approval)
+    difference: ((d) => (d === undefined ? null : { variance_minor: d.variance_minor, counted_at: d.counted_at, reason_code: d.reason_code, note_text: d.note_id === null ? null : (noteTexts.get(d.note_id) ?? null) }))(
       row.action === 'shift_variance_signed_off' ? diffs.get(row.subject_id) : undefined,
     ),
   }));

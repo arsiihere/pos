@@ -9,6 +9,7 @@
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
 import { billCodeOf, computeBill, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
+import { CHECK_PRINTED_AT } from '../check-printed.js';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -127,7 +128,7 @@ FROM (SELECT DISTINCT bill_key FROM ko) k`;
 // 3: the non-closed, non-absorbed bills with their seating, payment sums, closed shares and open requests; a
 // corrections reopen's own orders (its bill_orders) with their sums.
 const BILLS = `
-SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, b.sc_bp, b.reopen_count,
+SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, ${CHECK_PRINTED_AT('b')} AS check_acked_at, b.sc_bp, b.reopen_count,
        b.sc_removed, b.discount_json, b.reopen_mode, b.prices_include_tax, b.rounding_json,
        ${PRICING_HASH_SQL('b.bill_id', 'b.seating_id', 'b.table_key')} AS pricing_hash,
        s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
@@ -219,7 +220,10 @@ interface BillRow {
   order_type: BillOrderType;
   state: 'open' | 'partly_paid';
   opened_at: number;
+  /** the check bill TAP (CheckBillPrinted): a key bill's "asked" time only */
   check_printed_at: number | null;
+  /** ⚠️ 05 v1.0.65 QA10-1: the printer's ack of its check bill (check-printed.ts) — "Check bill printed" */
+  check_acked_at: number | null;
   sc_bp: number;
   sc_removed: number;
   discount_json: string | null;
@@ -273,6 +277,8 @@ export interface OpenBillRow {
   has_open_request: boolean;
   /** ⚠️ 05 v1.0.41 DB-11 (G-33, R2-5): the takeaway / parking key's phone, last 4 digits only; dine-in null */
   phone_last4: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-12 (R10-12; additive): the key bill's typed customer name, full (dine-in null) */
+  customer_name: string | null;
   /**
    * ⚠️ 05 v1.0.41 DB-13: when the bill was asked for — dine-in the seating's bill_requested_at (02a BR-1), else the
    * check bill; takeaway / parking the check bill, else the key's ready time when every order of it is ready; else null
@@ -282,6 +288,9 @@ export interface OpenBillRow {
   block_reasons: string[];
   /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live), as the bill view gives it; null for none */
   hold: BillHoldView | null;
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6; additive, R29): opened before the open business day began (an earlier day's unpaid
+   *  bill, carried): the desk lists it in its own "From yesterday" group */
+  from_earlier_day: boolean;
   /**
    * ⚠️ 05 v1.0.64 D2: "+ new items" — a dine-in seating that asked (bill_requested_at) holds a live line added after
    * max(the ask, the bill's own check bill); false for every other row
@@ -303,7 +312,7 @@ export interface OpenBillContact {
 interface Candidate {
   /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot it is priced by (null = the config now) */
   pricing_hash: string | null;
-  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold' | 'new_items'>;
+  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'customer_name' | 'asked_at' | 'block_reasons' | 'hold' | 'from_earlier_day' | 'new_items'>;
   asked: number | null;
   /** ⚠️ 05 v1.0.64 D2 */
   new_items: boolean;
@@ -323,6 +332,8 @@ export interface OpenBillsCtx {
   directory: StaffDirectory | null;
   staffId: string | null;
   openDay: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-6: when the open business day began (null / absent = no "earlier day" mark) */
+  dayOpenedAt?: number | null;
   now: number;
   floorId: string | undefined;
   /** ⚠️ 05 v1.0.41 DB-13: the reading device, for its fiscal pos_id (`fiscal_not_ready`); null = the default pos_id */
@@ -331,7 +342,8 @@ export interface OpenBillsCtx {
 
 /**
  * ⚠️ 05 v1.0.64 D2: a seating that asked holds a live line added after max(the ask, the bill's own check bill) — a
- * round sent after the ask shows as new until a check bill prints it (or the bill closes).
+ * round sent after the ask shows as new until a check bill prints it (or the bill closes). ⚠️ 05 v1.0.65 QA10-1: "the
+ * bill's own check bill" is its PRINTED one (the printer's ack, `check_acked_at`), never the tap.
  */
 function newItems(askedAt: number | null, checkPrintedAt: number | null, lastAddedAt: number | null): boolean {
   if (askedAt === null || lastAddedAt === null) return false;
@@ -389,7 +401,9 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         s = JSON.parse(row.sums) as Sum[];
         usedSeatings.add(b.seating_id);
         since = Math.min(since, row.opened_at);
-        new_items = newItems(row.bill_requested_at, b.check_printed_at, row.last_added_at);
+        // ⚠️ 05 v1.0.65 QA10-1 (with 05 v1.0.64 D2): "until a check bill prints it" = the printer's ack (check-printed.ts),
+        // never the tap — a check bill that did not print leaves the new round "+ new items"
+        new_items = newItems(row.bill_requested_at, b.check_acked_at, row.last_added_at);
       }
     } else if (b.table_key !== null) {
       const row = keys.get(b.table_key);
@@ -410,7 +424,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         order_type: b.order_type,
         state: b.state,
         paid_minor: b.paid_minor,
-        check_printed_at: maxOrNull(b.check_printed_at, b.bill_requested_at),
+        // ⚠️ 05 v1.0.65 QA10-1 (R10-1; H6-9 removed): "Check bill printed" only from the printer's ack (check-printed.ts)
+        check_printed_at: b.check_acked_at,
         opened_at: since,
         partly_paid: b.state === 'partly_paid',
         has_open_request: b.has_open_request === 1,
@@ -429,7 +444,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
   for (const [seating_id, s] of seatings) {
     if (usedSeatings.has(seating_id) || s.order_count === 0) continue;
     out.push({
-      row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: s.bill_requested_at, opened_at: s.opened_at, partly_paid: false, has_open_request: false },
+      row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: null, opened_at: s.opened_at, partly_paid: false, has_open_request: false },
       asked: s.bill_requested_at,
       new_items: newItems(s.bill_requested_at, null, s.last_added_at),
       sums: JSON.parse(s.sums) as Sum[],
@@ -490,10 +505,13 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       open_minutes,
       flagged: open_minutes > billing.settings.open_bill_flag_minutes,
       phone_last4: phoneLast4(phone),
+      // ⚠️ 05 v1.0.65 QA10-12 (R10-12): the typed customer name, in full, on the staff screens' row (slips: first name only)
+      customer_name: x.root?.customer_name ?? null,
       asked_at: x.asked,
       block_reasons,
       // ⚠️ 05 v1.0.50 S2: the hold read in BILLS (0 statements); a name needs the directory (the X report has none)
       hold: holdView(parseHold(x.bill?.hold_json ?? null), c.now, directory ?? { get: () => undefined }),
+      from_earlier_day: c.dayOpenedAt != null && x.row.opened_at < c.dayOpenedAt,
       new_items: x.new_items,
     };
     const contact: OpenBillContact = {
@@ -572,11 +590,6 @@ export function deskReadiness(
   return out;
 }
 
-function maxOrNull(a: number | null, b: number | null): number | null {
-  if (a === null) return b;
-  if (b === null) return a;
-  return Math.max(a, b);
-}
 
 /** The bill-row fields `openPart` reads (BILLS and keyBalances' statement both return them). */
 export interface OpenPartBill {
@@ -715,6 +728,7 @@ export function registerOpenBillsQuery(app: FastifyInstance): void {
           directory: ctx.directory,
           staffId: ctx.session?.staff_id ?? null,
           openDay: ctx.state.business_day?.business_date ?? null,
+          dayOpenedAt: ctx.state.business_day?.opened_at ?? null,
           now: ctx.now,
           floorId: q.floor_id,
           deviceId: ctx.device?.device_id ?? null,

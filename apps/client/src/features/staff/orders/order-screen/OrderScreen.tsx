@@ -84,7 +84,7 @@ import { candidatesOf, checkHandover, gateOf, lineIds, type Gate } from '../unpa
 import { unpaidRequestsOf } from '../unpaid/requests';
 import { PayPanel, type PayTarget } from '../takeaway/PayPanel';
 import { CartCheckBill, SentTokenPrint } from '../takeaway/CheckBill';
-import { printPayLaterSlip, slipMissed, slipMissesOf } from '../takeaway/slips';
+import { followSlip, printPayLaterSlip, slipMissed, slipMissesOf } from '../takeaway/slips';
 import { servedPayload } from '../actions/MarkServedSheet';
 import { showEnqueued } from '../view/LineActions';
 import { groupParts, type GroupedLine } from '../view/parts';
@@ -1133,6 +1133,11 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
         // slip, briefly; a miss marks the token "Slip not printed — Print slip" (setting_off / slip_held: nothing)
         const slip = r?.slip ?? null;
         if (slipMissed(slip)) slipMissesOf(shellRef.current).mark(payload.order_id);
+        // ⚠️ 05 v1.0.65 QA10-9 (R10-9): "Slip printing" is followed by its final state (printed / not printed · printer)
+        if (slip?.printed === true) {
+          const sentOrder = payload.order_id;
+          followSlip(shellRef.current, slip.job_id, () => slipMissesOf(shellRef.current).mark(sentOrder), () => void reprintSlip(shellRef.current, sentOrder));
+        }
         const slipText = slip?.printed === true ? t('takeaway.slip.printing') : slipMissed(slip) ? t('takeaway.slip.not_printed') : null;
         const sub = [moved === null ? null : fill(t('send.time_updated'), { item: moved.name, time: timeText(moved.eta_ms, shellRef.current.clock.utcOffsetMs) }), slipText].filter((x) => x !== null).join(' · ');
         // L-CLIENT-6a item 9 (frame SentToast): the token big at the toast's start; a pay-later token whose slip went to

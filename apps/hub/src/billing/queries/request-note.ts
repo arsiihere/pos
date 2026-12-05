@@ -43,7 +43,8 @@ export interface RequestNote {
   discount?: { now_minor: number; after_minor: number; discount_minor: number; replaces_minor: number | null; base_minor: number };
   /**
    * ⚠️ 05 v1.0.61 QA8-16 (R8-16; additive, R29): a return's bill was paid by — each method once, in the order taken (the
-   * mode as the owner named it, with its kind), so the card says "Paid by Card · HBL". Only on `return_items`.
+   * mode as the owner named it, with its kind), so the card says "Paid by Card · HBL". Only on `return_items` and
+   * (⚠️ 05 v1.0.65 QA10-4) `reopen_bill`.
    */
   paid_by?: Array<{ mode_id: string; mode_name: string; mode_kind: string | null; wallet: string | null }>;
 }
@@ -86,8 +87,9 @@ export function requestNote(ctx: QueryCtx, alert_id: string): RequestNote {
   const key = values.has_note === true ? NOTE_KEY[row.kind]!(values) : null;
   const note = typeof key === 'string' ? ((ctx.db.prepare(NOTE).pluck().get(key) as string | undefined) ?? null) : null; // 2
   if (row.kind === 'discount') return { alert_id, kind: row.kind, reason_code, note, ...discountNow(ctx, values) };
-  if (row.kind === 'return_items' && typeof values.bill_id === 'string') {
-    // QA8-16: the money the return reverses, named as paid (+1 statement, a return only)
+  // ⚠️ 05 v1.0.65 QA10-4 (R10-4): a reopen names the bill's payment methods too ("Paid by Card · HBL"), the same read
+  if ((row.kind === 'return_items' || row.kind === 'reopen_bill') && typeof values.bill_id === 'string') {
+    // QA8-16: the money the return reverses, named as paid (+1 statement, a return / a reopen only)
     const ids = ctx.db.prepare(PAID_BY).pluck().all(values.bill_id) as string[]; // 3
     const modes = ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.payment_modes;
     const paid_by = ids.map((mode_id) => {

@@ -910,7 +910,7 @@ export interface ReportCardMethod {
 export interface ReportUnverified {
   count: number;
   amount_minor: number;
-  entries: ReadonlyArray<{ payment_id: string; mode_name: string; amount_minor: number; taken_by_staff_id: string; state: 'unverified' | 'flagged' }>;
+  entries: ReadonlyArray<{ payment_id: string; mode_name: string; amount_minor: number; taken_by_staff_id: string; state: 'unverified' | 'flagged'; /** ⚠️ 05 v1.0.65 QA10-6: still to verify from an earlier day */ from_business_date?: string }>;
 }
 
 /** ⚠️ 05 v1.0.41 DB-5: one card machine's day (null machine total = "Not entered"). */
@@ -1007,6 +1007,11 @@ export function buildReportDoc(
     ...report.reopens.entries.map((e) => ({ text: `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)}` })),
     // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
     ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})`, m(report.not_received.amount_minor))),
+    // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a wallet payment still to verify from an earlier day stays on every report until it is
+    // verified or marked Not received — "To verify · from <day>"
+    ...(report.unverified?.entries ?? [])
+      .filter((e) => e.from_business_date !== undefined)
+      .flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)} from ${e.from_business_date!}`, m(e.amount_minor))),
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),

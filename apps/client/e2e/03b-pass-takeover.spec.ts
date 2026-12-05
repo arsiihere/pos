@@ -94,7 +94,8 @@ for (const lang of ["en", "ur"] as Lang[]) {
           .getByRole("button", { name: tr(lang, "print.reprint") })
           .click();
         await expect(
-          page.getByText(tr(lang, "print.reprinting", { n: "1" })),
+          // ⚠️ 05 v1.0.65 QA10-16 (03c v1.0.22 PQ10-5): one ticket is "Reprinting 1 ticket" (was "1 tickets")
+          page.getByText(tr(lang, "print.reprinting_one", { n: "1" })),
         ).toBeVisible();
 
         // the screen is back: the takeover ends at once and the Pass says so

@@ -10,6 +10,7 @@ import { amountText, billChip, cardAmountText, closedText, discountOfTotalText, 
 import { helpText03b, is03bKind, printSkipAction, readyTitle03b, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
+import { RequestFactsLine } from './request-facts';
 
 // 01d C01 / B01 / D01 building blocks in the Pulse staff layer (packages/ui-kit/components/pulse-staff.css),
 // measured from the hand-off frames (docs/design/handoff/01d/design/*.dc.html). Status is icon + word + colour.
@@ -480,10 +481,12 @@ export function OpenCard({
         </div>
         <FromLine row={row} utcOffsetMs={utcOffsetMs} />
         {det !== null && <div className="ac__det">{det}</div>}
+        {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4 (R10-3, R10-4): the request's facts, the one line the phone and the desk show */}
+        {row.state !== 'closed' && <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={amount} className="ac__det" />}
         <Card03b row={row} />
       </div>
       <div className="ac__end">
-        {amount !== undefined && <span className="ac__amt num">{amountText(amount)}</span>}
+        {amount !== undefined && <span className="ac__amt num">{cardAmountText(amount, row.card)}</span>}
         {readOnly ? (
           <span className="ac__chev">
             <Ico name="chev" />
