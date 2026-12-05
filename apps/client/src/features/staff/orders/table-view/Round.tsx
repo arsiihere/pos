@@ -142,6 +142,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             selected={selected === line.order_item_id}
             onSelect={onSelect}
             below={below(line)}
+            held={order.held === true && !order.billed ? (afterKarahi ? 'after' : 'held') : null}
           >
             {controls(line)}
           </LineRow>

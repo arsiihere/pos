@@ -116,6 +116,9 @@ describe('[02b v1.0.38 S6b] a held round', () => {
     const sent: string[] = [];
     show({ order: heldRound, n: 2, onSendHeld: (id) => void sent.push(id) });
     expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held');
+    // ⚠️ 02a v1.1.15 DN-22 (QA D1-31): its line reads "Held" too, never "Later"
+    expect(m.text().match(/Held/g)).toHaveLength(2); // the round's chip and Paye's stage
+    expect(m.text()).not.toContain('Later');
     m.click(m.container.querySelector<HTMLElement>('[data-send-held="ROUND_2"]'));
     expect(sent).toEqual(['ROUND_2']);
   });

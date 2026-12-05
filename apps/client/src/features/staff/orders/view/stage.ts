@@ -33,7 +33,13 @@ export const isReady = (line: SeatingLine): boolean => line.stage === 'done';
 const isReturned = (line: SeatingLine): boolean => line.stage === 'returned' || line.returned_units > 0;
 
 /** The stage word of a line, or null where the frame shows none (a deal header, a no-station child, a removed line). */
-export function lineStage(line: SeatingLine): Stage | null {
+/**
+ * ⚠️ 02a v1.1.15 DN-22 (QA D1-31; frame SheetNaan `nn.held`): `held` — the line's round is on the hold (02b S6b): a line
+ * the kitchen has not got reads "Held" ("held — after karahi" in a round sent after the karahi), never "Later".
+ */
+export type HeldRound = 'held' | 'after' | null;
+
+export function lineStage(line: SeatingLine, held: HeldRound = null): Stage | null {
   if (line.line_kind === 'deal') return null;
   if (line.live_units === 0 || line.stage === 'removed' || line.stage === 'voided') return null;
   if (isWeightPending(line)) return { key: 'stage.weight_pending', tone: 'warn', icon: 'warn' };
@@ -48,6 +54,7 @@ export function lineStage(line: SeatingLine): Stage | null {
     case 'added':
       // ⚠️ 05 v1.0.61 QA8-9 (R8-9): "Sent to kitchen" only when its ticket printed — else "Not printed · Kitchen printer"
       if (line.fired && typeof line.not_printed_on === 'string') return { key: 'stage.not_printed', tone: 'warn', icon: 'warn', printer: line.not_printed_on };
+      if (!line.fired && held !== null) return { key: held === 'after' ? 'stage.held_after' : 'stage.held', tone: 'warn', icon: 'clock' };
       return line.fired ? { key: 'stage.sent', tone: 'info', icon: 'send' } : { key: 'stage.later', tone: 'mute', icon: 'clock' };
     case 'cooking':
       return { key: 'stage.cooking', tone: 'warn', icon: 'pulse' };

@@ -2318,6 +2318,9 @@ export const en = {
   'tv.refresh': 'Refresh',
   'tv.updated': 'Updated {time}',
   'stage.later': 'Later',
+  // ⚠️ 02a v1.1.15 DN-22 (QA D1-31; strings-table nn.held): a held round's line
+  'stage.held': 'Held',
+  'stage.held_after': 'held — after karahi',
   'stage.sent': 'Sent to kitchen',
   // ⚠️ 05 v1.0.61 QA8-9 (R8-9): a fired line whose kitchen ticket did not print
   'stage.not_printed': 'Not printed · {printer}',
