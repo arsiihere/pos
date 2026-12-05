@@ -594,6 +594,48 @@ export function closedUnitsOf(splits: ReadonlyArray<Pick<SplitRow, 'closed_json'
   return out;
 }
 
+/** ⚠️ 05 v1.0.63 SC-1: one closed split's invoice as the service charge rule reads it. */
+export interface ClosedScInvoice {
+  subtotal_minor: number;
+  discount_minor: number;
+  service_charge_minor: number;
+  /** Σ the invoice's tax rows */
+  tax_minor: number;
+  /** Σ the charge's own taxes (`service_charge.taxes`) */
+  sc_tax_minor: number;
+}
+
+/**
+ * ⚠️ 05 v1.0.63 SC-1 (owner ruling 2026-12-05): the closed splits' charged service charge and the pre-tax net it was
+ * charged on — compute's `closed_service_charge`, so the open part carries the bill's ONE charge less what was charged.
+ * The pre-tax net: items − discount; with inclusive prices less the tax inside them (the rows less the charge's own).
+ */
+export function closedServiceCharge(invoices: readonly ClosedScInvoice[], prices_include_tax: boolean): { net_minor: number; amount_minor: number } {
+  let net_minor = 0;
+  let amount_minor = 0;
+  for (const i of invoices) {
+    net_minor += i.subtotal_minor - i.discount_minor - (prices_include_tax ? i.tax_minor - i.sc_tax_minor : 0);
+    amount_minor += i.service_charge_minor;
+  }
+  return { net_minor, amount_minor };
+}
+
+/** SC-1: a closed SPLITS_OF_BILL row's invoice (its `doc_json` holds the tax rows and the charge's taxes). */
+function closedScOfRow(s: SplitRow): ClosedScInvoice {
+  const doc = (s.doc_json === null ? { taxes: [], service_charge: null } : JSON.parse(s.doc_json)) as {
+    taxes?: Array<{ tax_minor: number }>;
+    service_charge?: { taxes?: Array<{ tax_minor: number }> } | null;
+  };
+  const sum = (xs: ReadonlyArray<{ tax_minor: number }> | undefined) => (xs ?? []).reduce((a, x) => a + x.tax_minor, 0);
+  return {
+    subtotal_minor: s.inv_subtotal_minor ?? 0,
+    discount_minor: s.inv_discount_minor ?? 0,
+    service_charge_minor: s.inv_service_charge_minor ?? 0,
+    tax_minor: sum(doc.taxes),
+    sc_tax_minor: sum(doc.service_charge?.taxes),
+  };
+}
+
 /** The compute input of a bill's open part without its plan and payments (each caller adds its own). */
 export interface BillComputeBase {
   input: Omit<ComputeBillInput, 'plan' | 'payments'>;
@@ -652,6 +694,8 @@ export function billComputeBase(o: {
       discount,
       service_charge: { rate_bp: sc.rate_bp, removed: sc.removed, tax_profile_id: billing.settings.service_charge_tax_profile_id },
       modes: computeModes(billing),
+      // ⚠️ 05 v1.0.63 SC-1: the bill's one service charge less what its closed splits charged
+      closed_service_charge: closedServiceCharge(o.splits.filter((s) => s.state === 'closed').map(closedScOfRow), billRules(o.rules, head).prices_include_tax),
       // §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder is rounded with the closed splits' rounding
       // ⚠️ 05 v1.0.56 L5: − the per-credit rounding a return + reopen left (≤ Rs 1), so the re-close owes nothing extra
       closed_rounding_minor:

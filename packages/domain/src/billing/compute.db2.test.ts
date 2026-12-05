@@ -365,7 +365,7 @@ describe('05 v1.0.41 DB-2 properties (seeded)', () => {
       const a = only({ ...input, payments });
       const b = only({ ...input, payments: [...payments].reverse() });
       if (JSON.stringify(a) !== JSON.stringify(b)) failures.push(`bill(${seed}): order changed the split`);
-      const alone = computeSplit({ split_no: 1, business_date: TODAY, rules: input.rules, tax_profiles: input.tax_profiles, lines: a.lines, service_charge: input.service_charge, payments, modes: input.modes!, total_targets: a.total_targets });
+      const alone = computeSplit({ split_no: 1, business_date: TODAY, rules: input.rules, tax_profiles: input.tax_profiles, lines: a.lines, service_charge: input.service_charge, payments, modes: input.modes!, total_targets: a.total_targets, service_charge_share: a.service_charge_share });
       if (JSON.stringify(alone) !== JSON.stringify(a)) failures.push(`bill(${seed}): computeSplit ≠ computeBill`);
       const p = problems(a);
       if (p !== null) failures.push(`bill(${seed}): ${p}`);

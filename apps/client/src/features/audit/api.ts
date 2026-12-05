@@ -21,6 +21,8 @@ export type AuditEntryView = Omit<AuditEntry, 'detail'> & {
   advance_staff_name?: string | null;
   /** ⚠️ 05 v1.0.61 QA8-3 (R8-3): an explained difference's typed note (hub audit-log, additive) */
   note_text?: string | null;
+  /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row's difference — signed amount, reason code, note (null elsewhere; absent = older hub) */
+  difference?: { variance_minor: number | null; reason_code: string | null; note_text: string | null } | null;
 };
 
 /** §6.5b row. */

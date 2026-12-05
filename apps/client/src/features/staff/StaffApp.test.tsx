@@ -364,6 +364,25 @@ describe('[01d task 41 fixes] live sheet, inbox retry, sessions, clock', () => {
     expect(m.container.querySelector('.clock')!.textContent).toBe('3:04 PM');
   });
 
+  it('[05 v1.0.62 QA9-5 (R9-5)] one clock: a reconnect (a hub restart) re-reads the hub clock — the header follows the hub, never the base it had at sign-in', async () => {
+    let hubNow = NOW;
+    const h = hub({ extra: { 'GET /queries/branch-config': () => reply(200, { data: { config_version: 1, snapshot_hash: 'h', snapshot: {}, hub_time: { now_ms: hubNow, utc_offset_ms: 0 } } }) } });
+    render(TABLET, h.fetch);
+    await signIn();
+    sockets[0]!.frame(UP);
+    await flush(6);
+    expect(m.container.querySelector('.clock')!.textContent).toBe('2:04 PM');
+    // the hub restarts with its clock on (the laptop slept: the old hub lagged): the socket drops and comes back
+    hubNow = NOW + 2 * 60 * 60_000 + 41 * 60_000;
+    act(() => sockets[0]!.onclose?.({ code: 1006, reason: '' }));
+    await flush();
+    act(() => lastTimers.advance(600));
+    await flush();
+    sockets[sockets.length - 1]!.frame(UP);
+    await flush(8);
+    expect(m.container.querySelector('.clock')!.textContent).toBe('4:45 PM');
+  });
+
   it('[01d #57 client; AD-T42-2] local activity (an accepted command) moves the header deadline to hub-now + 2 h', async () => {
     await openR1();
     const bind = () => m.container.querySelector('header.top .brand .bind')?.textContent ?? null;

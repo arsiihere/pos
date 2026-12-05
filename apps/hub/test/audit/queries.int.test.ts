@@ -152,7 +152,7 @@ describe('[04 §6.5] audit-log', () => {
     // not the answering one stored on the event (was: the stored device_id and its name)
     const raisedOn = hub!.deps.db.prepare('SELECT raised_device_id FROM alerts WHERE alert_id = ?').pluck().get(day.approved) as string;
     const deviceName = (hub!.deps.db.prepare('SELECT device_name FROM devices WHERE device_id = ?').pluck().get(raisedOn) as string | undefined) ?? null;
-    expect(voided[0]).toStrictEqual({ ...stored, device_id: raisedOn, actor_name: 'Cashier', approver_name: 'Manager', table_name: TABLE_NAME, device_name: deviceName, bill_identifier: null, payment_mode_name: null, advance_staff_name: null, note_text: null }); // ⚠️ 05 v1.0.50 QD-13 (R3-29): + payment_mode_name (additive; null off a payment row); ⚠️ 05 v1.0.61 QA8-3: + note_text (additive; null without a note)
+    expect(voided[0]).toStrictEqual({ ...stored, device_id: raisedOn, actor_name: 'Cashier', approver_name: 'Manager', table_name: TABLE_NAME, device_name: deviceName, bill_identifier: null, payment_mode_name: null, advance_staff_name: null, note_text: null, difference: null }); // ⚠️ 05 v1.0.50 QD-13 (R3-29): + payment_mode_name (additive; null off a payment row); ⚠️ 05 v1.0.61 QA8-3: + note_text (additive; null without a note); ⚠️ 05 v1.0.62 QA9-3: + difference (null off a sign-off)
     expect(JSON.parse(voided[0]!.detail_json)).toMatchObject({ alert_id: day.approved, envelope_actor_id: STAFF.manager });
     expect(of(manager, 'item_voided').map((e) => e.seq)).toEqual([voided[0]!.seq]);
     // under the requester: the answers (approved and rejected), the withdrawal, the obsolete close

@@ -71,6 +71,9 @@ export const ZReportSchema = obj({
       // ⚠️ 05 v1.0.57 P8 (R6-10, R29 additive): Not received marked after the shift closed — its own lines, its own sign-off
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1, R29 additive): + the manager who marked it (the sign-off); `signoff_state` null from v1.0.59
       after_close: z.array(obj({ mode_name: z.string(), amount_minor: NonNegativeMinor, signoff_state: z.string().nullable(), by_staff_id: z.string().optional() })).optional(),
+      // ⚠️ 05 v1.0.62 QA9-20 (R9-20, R29 additive): the shift's open / close times (null = open)
+      opened_at: z.number().int().optional(),
+      closed_at: z.number().int().nullable().optional(),
     }),
   ),
   variance_signoffs: z.array(
@@ -81,9 +84,11 @@ export const ZReportSchema = obj({
       outcome: z.string(),
       approver_staff_id: z.string().nullable(),
       at: z.number().int(),
+      // ⚠️ 05 v1.0.62 QA9-3 (R9-3, R29 additive): the counter's reason code (DIFF_REASONS); never the note's text (H3-5)
+      reason_code: z.string().optional(),
     }),
   ),
-  pending_signoffs: z.array(obj({ shift_date: BusinessDate, staff_id: z.string(), amount_minor: Minor })),
+  pending_signoffs: z.array(obj({ shift_date: BusinessDate, staff_id: z.string(), amount_minor: Minor, reason_code: z.string().optional() })),
   takings_by_taker: z.array(obj({ staff_id: z.string(), amount_minor: Minor })),
   full_refunds: obj({ count: Count, value_minor: Minor }),
   fiscal: obj({ pending: Count, acked: Count, rejected: Count, not_required: Count }),

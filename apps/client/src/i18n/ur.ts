@@ -2103,6 +2103,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.kind_fallback': 'درخواست',
   'alerts.closed.rejected': '{name} نے {time} پر رد کیا',
   'alerts.closed.closed': 'بند',
+  'alerts.result.approved': 'منظور',
+  'alerts.result.rejected': 'رد',
+  'alerts.result.approved_by': '{name} نے منظور کیا',
+  'alerts.result.rejected_by': '{name} نے رد کیا',
   'alerts.open_elsewhere': 'اسے {screen} والی ڈیوائس پر کھولیں',
   'shell.tab_removed': 'یہ اسکرین اس ڈیوائس سے ہٹا دی گئی',
   'alerts.empty': 'ابھی آپ کے لیے کچھ نہیں۔',
@@ -2265,6 +2269,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.pay_remove.own_row': '{name} نے ہٹائی (اپنی ادائیگی)',
   'billing.report.credit_reason.wrong_item_billed': 'غلط آئٹم بل میں',
   'billing.report.credit_reason.wrong_payment_mode': 'غلط ادائیگی کی قسم',
+  'billing.report.shift_times': '{from} – {to}', // ⚠️ 05 v1.0.62 QA9-20: draft
+  'billing.report.shift_now': 'ابھی', // ⚠️ 05 v1.0.62 QA9-20: draft
   'billing.report.credit_reason.customer_returned_item': 'گاہک نے آئٹم واپس کیا',
   'billing.report.credit_reason.price_error': 'قیمت غلط',
   'billing.report.credit_reason.other': 'دیگر',
@@ -2299,6 +2305,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.48 desk QA2 (QB-1 – QB-17; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.paid_full': 'پوری رقم ادا', // ⚠️ 05 v1.0.57 P3 (R6-4): draft, docs/plans/05-urdu-todo.md
   'billing.day_close.requests_waiting': 'مینیجر کی منتظر درخواستیں', // ⚠️ 05 v1.0.57 P6: draft
+  'billing.day_close.carried': 'پچھلے دن سے · {mode} · {name}',
   'desk.today.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.57 P13: draft
   'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.left_or': 'یا',
@@ -2362,7 +2369,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.41 desk build, lane D1 (DB-6, DB-7, DB-15, DB-22): Urdu drafts, docs/plans/05-urdu-todo.md ----
   'audit.action.service_charge': 'سروس چارج آن / آف',
   'alert.details.discount_of_total': 'Rs {total} میں سے Rs {amount} کی چھوٹ ({percent}%)',
-  'alert.details.discount_of_subtotal': 'Rs {total} میں سے Rs {amount} کی چھوٹ (سب ٹوٹل کا {percent}%)', // ⚠️ 05 v1.0.61 QA8-24: draft
+  'alert.details.discount_of_subtotal': 'Rs {amount} کی چھوٹ · بل Rs {total} · سب ٹوٹل کا {percent}%', // ⚠️ 05 v1.0.62 QA9-12: draft
   'errors.VALIDATION_FAILED.not_dine_in': 'سروس چارج صرف ڈائن اِن بل پر لگتا ہے۔',
   // ---- end lane D1 ----
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): Urdu drafts, listed in docs/plans/05-urdu-todo.md for review
@@ -2487,9 +2494,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'answer.error.drop_over_drawer': 'یہ دراز اتنا نہیں دے سکتا۔', // ⚠️ 05 v1.0.57 P10: draft, docs/plans/05-urdu-todo.md
   'alert.petty_cash.drop_bag': 'تھیلا {bag}',
   'alert.petty_cash.drop_card': 'سیف میں نقد · {name} · {amount} · دراز میں {expected}',
+  'alert.petty_cash.drop_over': 'دراز میں موجود رقم سے زیادہ — منظور نہیں ہو گی', // ⚠️ 05 v1.0.62 QA9-14: draft
   'billing.desk.rm_err_title': 'ادائیگی نہیں ہٹی',
   'billing.desk.method_code': '{method} · کوڈ {code}',
   'billing.desk.pick_card': 'پہلے کارڈ کا بینک چنیں',
+  'billing.shift.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.62 QA9-13: draft
+  'billing.desk.close_paid': 'بل بند کریں · پہلے ہی ادا ہو چکا',
+  'billing.desk.settled_q': 'کچھ باقی نہیں',
+  'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft

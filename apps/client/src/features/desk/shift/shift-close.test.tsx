@@ -344,7 +344,10 @@ describe('[05 v1.0.61 QA8-3 R8-3] "Don\'t know" is a reason only with a typed no
     await countFrame();
     await press('Enter');
     await flush(6);
+    expect($('.tk-dlg [data-diff-note-label]')!.textContent).toBe('Note (optional)');
     m.click(m.button('Don’t know'));
+    // ⚠️ 05 v1.0.62 QA9-13 (R9-13): the note is required now — its label says so
+    expect($('.tk-dlg [data-diff-note-label]')!.textContent).toBe('Note (required)');
     const yes = m.button('Yes, close shift');
     expect(yes.getAttribute('aria-disabled')).toBe('true');
     m.click(yes);

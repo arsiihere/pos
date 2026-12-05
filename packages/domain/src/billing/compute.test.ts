@@ -1028,7 +1028,8 @@ describe('per-line tax spread (05 §6.12 step 6, J-2; P0.19c, 05-gaps G-8; §10 
     const p = [rateBpProfile('p', 'GST', 2500)];
     // N 10, SC 2 (20 %): row round(12 × 25 %) = 3; charge round(0.5) = 1; lines 3 − 1 = 2 → [1, 1]
     // (the lines alone would round 2.5 → 3: the lines' part is the rest of the row, not their own rounding)
-    const s = split({ rules: noneRules(), tax_profiles: p, lines: [sl('A', 5, 'p'), sl('B', 5, 'p')], service_charge: { rate_bp: 2000, removed: false, tax_profile_id: 'p' } });
+    // ⚠️ 05 v1.0.63 SC-1: the charge is whole currency units, so these minor-unit mechanics run at exponent 0
+    const s = split({ rules: noneRules(0), tax_profiles: p, lines: [sl('A', 5, 'p'), sl('B', 5, 'p')], service_charge: { rate_bp: 2000, removed: false, tax_profile_id: 'p' } });
     expect(computeSplit(s).totals.as_paid.taxes.map((t) => [t.base_minor, t.tax_minor])).toEqual([[12, 3]]);
     const r = spreadLineTaxes(s);
     expect(r.lines.map((l) => l.taxes.map((t) => [t.base_minor, t.tax_minor]))).toEqual([[[5, 1]], [[5, 1]]]);
@@ -1219,7 +1220,8 @@ describe('check bill digital total (05 §6.3, §3.5 (5) / (7), B17; P0.19d, 05-g
       ],
     };
     const b = bill({
-      rules: cashStepRules({ prices_include_tax: true }),
+      // ⚠️ 05 v1.0.63 SC-1: the charge is whole currency units, so these minor-unit amounts run at exponent 0
+      rules: cashStepRules({ prices_include_tax: true, currency_exponent: 0 }),
       tax_profiles: [w],
       lines: [line('A', 1000, 'w'), line('B', 499, 'w')],
       discount: { kind: 'amount', value: 100, frozen: null },
