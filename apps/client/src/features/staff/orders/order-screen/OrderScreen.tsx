@@ -70,6 +70,7 @@ import { money } from '../money';
 import { createDisplayPublisher, idleDisplay, paidDisplay, payDisplay, type DisplayMessage } from '../customer-display/channel';
 import { NewOrderSheet } from '../new-order/NewOrderSheet';
 import { SendDialog, type SendView } from '../send/SendDialog';
+import { onOpenSeating, withLines } from '../send/depends-refused';
 import { announceCompIt, chainedHeldPayload, freezeSubmit, heldPayload, refusalText, sendHeldLines, sendOrder, sentToastText, timeUpdated, toCart, zoneEmpty } from '../send/send';
 import { tokenBookOf } from '../takeaway/book';
 import { setCurrentTakeawayDraft } from '../takeaway/current-draft';
@@ -425,6 +426,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
     check();
     return q.subscribe(check);
   }, [id, order_type]); // the shell's queue is one per page
+  // ⚠️ 02b v1.0.44 DN-B34: a naan round of THIS seating that left the queue unsent (its karahi round was not sent) comes
+  // back into this cart, "not sent · the karahi round was not sent" (the cart's save keeps it in the device draft)
+  useEffect(() => {
+    if (order_type !== 'dine_in' || freeT) return;
+    return onOpenSeating(id, (lines) => setCart((c) => ({ ...c, lines: withLines(c.lines, lines) })));
+  }, [id, order_type, freeT]);
   // L-CLIENT-6a item 9: "Your unsent order is back" goes by itself, as a toast does (OK still closes it at once)
   useEffect(() => {
     if (back === null) return;
@@ -1156,9 +1163,10 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
     }
     // ⚠️ 02b v1.0.42 DN-G7 (§3.12, [H-3]): (1) accepted (a 2xx — our own ORDER_ITEM_ID_IN_USE included — or queued, the
     // held round then queued right behind it) → (2) the After-karahi lines, held; refused → they come back "not sent"
-    const chain = async (seating_id: string | null | undefined): Promise<CartModel> => {
+    // ⚠️ 02b v1.0.44 DN-B34: (1) answered `queued` → (2) is linked to its entry (`depends_on`): sent only once (1) is accepted
+    const chain = async (seating_id: string | null | undefined, depends_on?: string): Promise<CartModel> => {
       if (after.length === 0) return EMPTY_CART;
-      const held = await sendHeldLines(shellRef.current.enqueue, chainedHeldPayload(payload, payload.seating_id ?? seating_id ?? undefined, after, newUlid()), heldLabel(), after);
+      const held = await sendHeldLines(shellRef.current.enqueue, chainedHeldPayload(payload, payload.seating_id ?? seating_id ?? undefined, after, newUlid()), heldLabel(), after, depends_on);
       if (held.kind !== 'not_sent') return EMPTY_CART;
       shellRef.current.toasts.show({ text: fill(t('dn.c.not_sent'), { why: notSentWhy(config, held.lines[0]!.not_sent!) }), tone: 'warn' });
       return { lines: held.lines };
@@ -1172,7 +1180,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
     } else if (outcome.kind === 'queued') {
       // lane T (27a2): a queued comp-it round is announced too; the prompt waits for its ItemAdded frame
       announceCompIt(payload, frozen, { queued: true });
-      const rest = await chain(undefined);
+      const rest = await chain(undefined, outcome.entry_id);
       setSend(outcome.logged === true ? { kind: 'queued', logged: true } : { kind: 'queued' });
       setCart(rest);
     } else if (outcome.kind === 'day_not_open') {

@@ -7,6 +7,7 @@ import { createLiveBus } from '../../shell/live';
 import type { EnqueueResult } from '../../tables/contracts';
 import type { SubmitOrderPayload } from '../contracts';
 import { createMemoryDraftStore } from '../drafts/memory-drafts';
+import { putBackDependsRefused } from '../send/depends-refused';
 import { groupCart, splitAfterKarahi, toEtaDraft, toggleAfterKarahi, type Cart } from './cart';
 import { DraftStoreContext, OrderScreen } from './OrderScreen';
 
@@ -239,6 +240,35 @@ describe('[02b v1.0.42 DN-G7 §3.12; DN-B7 – DN-B10] Send with After-karahi li
     expect(r.calls).toHaveLength(2);
     expect(payloadOf(r.calls[0])).not.toHaveProperty('hold');
     expect(payloadOf(r.calls[1])).toMatchObject({ hold: true, bill_order_id: payloadOf(r.calls[0]).order_id });
+    // ⚠️ 02b v1.0.44 DN-B34: (1) answered `queued` → (2) carries depends_on = (1)'s entry id
+    expect(r.calls[1]![2]).toMatchObject({ depends_on: 'Q1' });
+    expect(r.calls[0]![2]).not.toHaveProperty('depends_on');
+  });
+
+  it('[02b v1.0.44 DN-B34] the first accepted (sent) → the held round has no depends_on', async () => {
+    const { m, r } = await screen({ answers: [sentAnswer('A1'), sentAnswer('A2')] });
+    tile(m, 'Paye');
+    tile(m, 'Roghni naan');
+    markAfter(m);
+    m.click(m.button('Send to G5'));
+    await flush(16);
+    expect(r.calls).toHaveLength(2);
+    expect(r.calls[1]![2]).not.toHaveProperty('depends_on');
+  });
+
+  it('[02b v1.0.44 DN-B34] a depends_refused naan round while this seating’s screen is open → its cart takes the lines "not sent · the karahi round was not sent"; the draft keeps them', async () => {
+    const { m, drafts } = await screen();
+    tile(m, 'Paye');
+    const naan = { order_id: 'O2', order_type: 'dine_in', table_id: 'G5', seating_id: SEAT, bill_order_id: 'O1', hold: true, lines: [{ order_item_id: 'LN', item_id: 'I6', quantity: 4 }] };
+    await putBackDependsRefused({ drafts, entry: { entry_id: 'E2', command_type: 'SubmitOrder', payload: naan, queued_at: 1, staff_id: 'ST1', device_id: 'DV1', label: 'x', state: 'queued' }, nowMs: T });
+    await flush(8);
+    expect(lineOf(m, 'Roghni naan')!.querySelector('[data-not-sent]')?.textContent).toBe('not sent · the karahi round was not sent');
+    expect(lineOf(m, 'Paye')).toBeDefined();
+    const [d] = await drafts.list('DV1', 'ST1');
+    expect((d!.cart as Cart).lines.map((l) => [l.item_id, l.not_sent?.code])).toEqual([
+      ['I5', undefined],
+      ['I6', 'depends_refused'],
+    ]);
   });
 
   it('DN-B8: the first refused → nothing of the second is sent; the naan stays in the After karahi group with its chip; the next Send re-chains it', async () => {
