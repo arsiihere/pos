@@ -277,7 +277,8 @@ test('[02b v1.0.41 QA7-7 R7-7] after a paid bill and "Start a new bill", the tab
     const sec = tab.page.locator('.tv__sec').filter({ hasText: 'Orders' }).first();
     await expect(sec).toContainText('1 order', { timeout: 15_000 });
     await expect(sec).not.toContainText('2 orders');
-    await expect(sec).toContainText(rs(fresh.summary.total_minor));
+    // ⚠️ 02a v1.1.15 DN-22: the U3 sheet shows the seating's total as "Bill so far" under the rounds (frames Sheet*)
+    await expect(tab.page.locator('section.tv[role="dialog"] [data-bill-so-far]')).toContainText(rs(fresh.summary.total_minor));
   } finally {
     if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
     await api.close();
