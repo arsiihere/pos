@@ -75,13 +75,13 @@ function decode(buf: Buffer): string {
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9+]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'na';
 
-type JobRow = { job_id: string; kind: string; payload: string; station_id: string | null; token: number | null; car_number: string | null };
+type JobRow = { job_id: string; kind: string; payload: string; station_id: string | null; token: number | null; car_number: string | null; table_key?: string | null };
 /** a job's slip type (Receipt, kitchen-ticket-Tandoor) and its order (token-11, LEA 4471) for the file name */
 function jobName(row: JobRow): { type: string; bill: string } {
   const label = (JSON.parse(row.payload) as { kind_label?: string }).kind_label;
   const station = Object.entries(st.stations).find(([, id]) => id === row.station_id)?.[0];
   const type = row.kind === 'document' ? (label ?? 'document') : `${row.kind}-ticket${station === undefined ? '' : `-${station}`}`;
-  const bill = row.token !== null ? `token-${row.token}` : row.car_number !== null ? row.car_number : '';
+  const bill = row.token !== null ? `token-${row.token}` : row.car_number !== null ? row.car_number : row.table_key?.startsWith('dine_in:') === true ? 'table' : '';
   return { type, bill };
 }
 const hhmmssNow = (): string => {
@@ -113,7 +113,7 @@ async function lanNotPrinted(name: string, printer_id: string): Promise<void> {
       try {
         const rows = db
           .prepare(
-            `SELECT j.job_id, j.kind, j.payload, j.station_id, j.attempts, j.last_error, o.token, o.car_number
+            `SELECT j.job_id, j.kind, j.payload, j.station_id, j.attempts, j.last_error, o.token, o.car_number, o.table_key
                FROM print_jobs j
                LEFT JOIN orders o ON o.order_id = j.order_id
                LEFT JOIN station_outputs so ON so.station_id = j.station_id
@@ -126,7 +126,10 @@ async function lanNotPrinted(name: string, printer_id: string): Promise<void> {
         let changed = false;
         for (const r of rows) {
           if (lanMarks[r.job_id] !== undefined) continue;
-          const { type, bill } = jobName(r);
+          const { type, bill: fromOrder } = jobName(r);
+          // a bill / slip: its own identifier line and number from the text it will print (TABLE 7 QAS000021)
+          const doc = (JSON.parse(r.payload) as { doc?: Doc }).doc;
+          const bill = (doc === undefined ? '' : billFromText(renderText(doc, doc.width_cols ?? 48))) || fromOrder;
           count += 1;
           const file = `${hhmmssNow()}-${String(count).padStart(3, '0')}-${safe(type)}-${safe(bill)}-not-printed.txt`;
           const why = r.last_error ?? 'the printer has a problem';
@@ -195,7 +198,9 @@ async function nextJob(printer_id: string): Promise<{ job_id: string; type: stri
 
 /** the slip's own identifier line (TABLE 4 + 5, TOKEN 12, LEA 4471) and its bill number, if printed */
 function billFromText(text: string): string {
-  const id = /^\s*((?:TABLE|TOKEN|Token|CAR)\s+[A-Za-z0-9#+ ]+?|[A-Z]{3} \d{2,4})(?=\s{2,}|\s*$)/m.exec(text)?.[1]?.trim() ?? '';
+  // the identifier is in the slip's header (a day report's "Token 10 carried over" further down is not one)
+  const header = text.split('\n').slice(0, 10).join('\n');
+  const id = /^\s*((?:TABLE|TOKEN|Token|CAR)\s+[A-Za-z0-9#+ ]+?|(?:PARKING\s+)?[A-Z]{3} \d{2,4})(?=\s{2,}|\s*$)/m.exec(header)?.[1]?.trim() ?? '';
   const no = /\b(?:Bill|Credit note|Invoice)\s+(QA[A-Z]?\d+)/.exec(text)?.[1] ?? '';
   return [id, no].filter((x) => x !== '').join(' ');
 }
@@ -214,7 +219,9 @@ function printer(name: string, port: number, printer_id: string) {
       const mark = meta === null ? undefined : lanMarks[meta.job_id];
       if (meta !== null && mark?.state === 'not-printed') {
         // printed when the printer was back: the same slip, now with the paper's text
-        const late = mark.file.replace(/-not-printed\.txt$/, '-printed-late.txt');
+        // same time and number; the name's order part from the paper (TABLE 14) when the slip says it
+        const head = /^\d{6}-\d{3}-/.exec(mark.file)?.[0] ?? '';
+        const late = `${head}${safe(meta.type)}-${safe(billFromText(text) || meta.bill)}-printed-late.txt`;
         writeFileSync(join(SLIPS, late), text);
         try {
           if (late !== mark.file) unlinkSync(join(SLIPS, mark.file));
