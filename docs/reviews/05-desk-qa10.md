@@ -143,7 +143,7 @@ Every figure below matched my hand ledger exactly.
 I closed the device tabs I opened; all the data is on the hub.
 ---
 
-## Fix — lane `lane-05/qa10-fix` (05 v1.0.65, 03c v1.0.22, 03b v1.0.24, 01d v1.3.26)
+## Fix — lane `lane-05/qa10-fix` (05 v1.0.65, 03c v1.0.22, 01d v1.3.26; 03b rows KQ10-1/2 pending as 03b v1.0.25 after dine-in U1b's v1.0.24)
 
 Golden day extended first (UI-driven, `apps/client/e2e/05-golden-day.spec.ts`); `GD_FAIL_FIRST=1` on the lane's base
 (18e0038d) marks the 7 QA10 steps `test.fail` and all 7 fail there; the plain run (27 steps) passes on the lane.

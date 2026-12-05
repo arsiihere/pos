@@ -2812,7 +2812,7 @@ export const en = {
   'pass.more_lines': '+{n} more lines',
   'nav.pass': 'Pass',
   // printed tag and reprint (03c-C01–C03)
-  'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-3 (R10-16)
+  'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-5 (R10-16)
   'print.tag.printed': 'Printed',
   'print.reprint': 'Reprint',
   'print.reprinting': 'Reprinting {n} tickets',

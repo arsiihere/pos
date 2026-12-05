@@ -3,7 +3,7 @@
 ## Lead rulings 2026-12-05 DESK QA round 10 (lane `lane-05/qa10-fix`) — v1.0.65
 
 ⚠️ Changed by v1.0.65 (lead 2026-12-05, `docs/reviews/05-desk-qa10.md` "Lead rulings" and "Process", binding). On v1.0.64 (the dine-in U3 lane's D2 / D3,
-merged first; D2's "+ new items" anchor now reads the check bill's printer ack, QA10-1). With 03c v1.0.22 (PQ10-1 … PQ10-5), 03b v1.0.24 (KQ10-1)
+merged first; D2's "+ new items" anchor now reads the check bill's printer ack, QA10-1). With 03c v1.0.22 (PQ10-1 … PQ10-5), 03b's KDS / Pass rows (KQ10-1, KQ10-2: the line tag "Not printed · <printer>" live) — to be written as 03b v1.0.25 on top of dine-in U1b's v1.0.24 once it merges (lead 2026-12-05); the rule is in force via 03c PQ10-1 / PQ10-2 meanwhile
 and 01d v1.3.26 (DN-17). **No new error code, no new command, no migration.** Additive read fields only (R29): open-bills
 `customer_name` and `from_earlier_day`, bills-today `customer_name`, the X / Z `unverified.entries[].from_business_date` and
 `unbilled_orders`, the activity log's `difference.counted_at`. **Meaning changes:** "Check bill printed" is the printer's
