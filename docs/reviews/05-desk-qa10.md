@@ -141,3 +141,28 @@ Every figure below matched my hand ledger exactly.
 3. **Managers approve cash differences and returns without the facts** (R10-3, R10-4), and DR-0002 misreports carried bills (R10-7).
 
 I closed the device tabs I opened; all the data is on the hub.
+---
+
+## Fix — lane `lane-05/qa10-fix` (05 v1.0.65, 03c v1.0.22, 03b v1.0.24, 01d v1.3.26)
+
+Golden day extended first (UI-driven, `apps/client/e2e/05-golden-day.spec.ts`); `GD_FAIL_FIRST=1` on the lane's base
+(18e0038d) marks the 7 QA10 steps `test.fail` and all 7 fail there; the plain run (27 steps) passes on the lane.
+
+| R10 | The one place | Golden-day step | Surfaces checked |
+|---|---|---|---|
+| R10-1 (+ H6-9) | hub `billing/check-printed.ts` `CHECK_PRINTED_AT` (the printer's ack) + `checkBillPrintHook`; desk `checkPrintState` | 19 | desk row, tablet tile chip, tile marks, open-bills, bill view, check-bill toast |
+| R10-2 | hub `ws/print-catch-up.ts` (`not_printed_lines`, catch-up `not_printed`); client `print/register.ts` line tag | 20 | KDS card, Pass card |
+| R10-3 | client `features/alerts/request-facts.tsx` (phone's own copies deleted) | 7, 11 | phone approval card, phone + counter inbox, answer sheet, Manager home, desk |
+| R10-4 | the same + hub request-note `paid_by` on reopen | 12 (return, reopen) | as R10-3 |
+| R10-5 | `StaffApp` `readyRule` → Inbox `toPay` | 15b (phone) | counter inbox, phone inbox |
+| R10-6 | hub `desk-money.ts` (`from_business_date`, earlier day session), `open-bills.ts` (`from_earlier_day`); desk rail group; DayClose verify row | 10 → 11 | desk rail, phone day close, X, DR |
+| R10-7 | hub `reports.ts` `carriedBills` (unpaid at that close, once) | 10 (DR-0001), 11 (DR-0002) | DR, X |
+| R10-8 | `day-check.ts` (red from the start) | 10 | phone + desk day close |
+| R10-9 | client `print/follow.ts` | 20 | slip toast, check-bill toast |
+| R10-10 | `print_job` frame; `printed.ts`; table-view / desk refetch | 19, 20 | KDS, Pass, tablet, desk |
+| R10-11 | hub `print/render/jobs.ts` | — (hub test) | kitchen ticket |
+| R10-12 | hub `open-bills.ts`, `bills-today.ts` `customer_name` | — (hub test) | desk header, rail, Paid list |
+| R10-13 | not changed — 03a `slipItem` raises on the kitchen target, not the promise; needs a 03a ruling / repro | — | — |
+| R10-14 | kit (slip naming) | — | — |
+| R10-15 – R10-18 | `answerableIds` / `print.reprinting_one` / `ClosedDays` `DayReport` / `MoneyTrail` per kind + `counted_at` | — (client / hub tests) | inbox; KDS, Pass; phone, desk; Money trail |
+| R6-1 | exists: owner app → Billing → "Service charge" (switch + "Service charge rate (%)") | — | — |
