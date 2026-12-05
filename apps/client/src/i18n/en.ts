@@ -5232,6 +5232,19 @@ export const en = {
   'dn.jn.go': 'Join {c} + {t} · {n} seats',
   'dn.jn.other_floor': 'Tables on other floors can’t be joined.',
   'dn.jn.other_floor_err': '{t} is on another floor — tables on other floors can’t be joined.',
+  // ⚠️ 02a v1.1.16 §8 Give the table to… (DN-26, frame GiveTable; strings-table.md gv.*). New keys (no frame text):
+  // dn.gv.sub_mine (the holder's sub), dn.gv.none (review H-14). Shift ended / Guest asked are tables.reason.*.
+  'dn.gv.title': 'Give {c} to…',
+  'dn.gv.sub': '{name}’s table · you are the manager',
+  'dn.gv.sub_mine': 'your table',
+  'dn.gv.lead': 'Who takes {c} from {name}?',
+  'dn.gv.working': 'working · {n} tables',
+  'dn.gv.off': 'not signed in',
+  'dn.gv.none': 'Nobody else can take {c} now.',
+  'dn.gv.why': 'Why',
+  'dn.gv.r2': 'Too many tables',
+  'dn.gv.cart': 'An unsent cart on {name}’s tablet stays there as held — it is never lost.',
+  'dn.gv.go': 'Give {c} to {name}',
 } as const;
 
 export type MessageKey = keyof typeof en;

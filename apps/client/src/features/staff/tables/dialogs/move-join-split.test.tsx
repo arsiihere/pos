@@ -216,7 +216,7 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     m.click(m.button('Hand over to Sara', box));
     await flush();
     expect(calls.some((c) => c.name === 'handoverCandidates')).toBe(true);
-    const sara = [...dlg()!.querySelectorAll('[role="radio"]')].find((r) => r.textContent?.includes('Sara'));
+    const sara = [...frame('GiveTable')!.querySelectorAll('[role="radio"]')].find((r) => r.textContent?.includes('Sara'));
     expect(sara?.getAttribute('aria-checked')).toBe('true');
   });
 

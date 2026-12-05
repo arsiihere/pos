@@ -15,9 +15,8 @@ import { CallWaiter } from '../dialogs/CallWaiter';
 import { Clean } from '../dialogs/Clean';
 import { pendingHandovers } from '../cards/pending-handovers';
 import { WaitingCard } from '../cards/WaitingCard';
-import { ForceMove } from '../dialogs/ForceMove';
 import { ForceRelease } from '../dialogs/ForceRelease';
-import { HandOver } from '../dialogs/HandOver';
+import { GiveTable } from '../dialogs/GiveTable';
 import { JoinPick } from '../dialogs/JoinPick';
 import { MovePick } from '../dialogs/MovePick';
 import { MoveOtherOwner, otherOwnerOf, type OtherOwner } from '../dialogs/MoveOtherOwner';
@@ -163,8 +162,9 @@ type Dialog =
   | { kind: 'own' }
   | { kind: 'release'; name: string; seating: SeatingRef }
   | { kind: 'takeover'; name: string; seating: SeatingRef }
-  | { kind: 'hand'; preset: string | null; seating: SeatingRef }
-  | { kind: 'force_move' | 'move' | 'join' | 'split'; seating: SeatingRef }
+  /** ⚠️ 02a v1.1.16 DN-26: Give the table to… — `hand` (the holder) or `force` (a manager on another's table) */
+  | { kind: 'give'; mode: 'hand' | 'force'; preset: string | null; seating: SeatingRef }
+  | { kind: 'move' | 'join' | 'split'; seating: SeatingRef }
   | { kind: 'owner'; owner: OtherOwner; seating: SeatingRef }
   | { kind: 'call'; seating: SeatingRef }
   | { kind: 'clean'; seating: SeatingRef; lockedBy: string | null }
@@ -375,7 +375,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       case 'join':
       case 'split':
         setMoreOpen(false);
-        if (ref !== null) setDialog(a.id === 'hand' ? { kind: 'hand', preset: null, seating: ref } : { kind: a.id, seating: ref });
+        if (ref !== null)
+          setDialog(a.id === 'hand' || a.id === 'force_move' ? { kind: 'give', mode: a.id === 'hand' ? 'hand' : 'force', preset: null, seating: ref } : { kind: a.id, seating: ref });
         return;
       case 'bill':
         // ⚠️ 02a v1.1.15 §3.13 DN-19c: one tap holds the ask 5 s with Undo (no confirm, QA7-20 superseded)
@@ -535,7 +536,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         if (ref !== null) setDialog({ kind: row.id, seating: ref });
         return;
       case 'give':
-        if (ref !== null) setDialog(row.give === 'force' ? { kind: 'force_move', seating: ref } : { kind: 'hand', preset: null, seating: ref });
+        if (ref !== null) setDialog({ kind: 'give', mode: row.give === 'force' ? 'force' : 'hand', preset: null, seating: ref });
         return;
       case 'call':
         if (ref !== null) setDialog({ kind: 'call', seating: ref });
@@ -613,6 +614,28 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
           toasts.show({ text: fill(t('tables.toast.moved'), { table: to.name }), tone: 'ok' });
           done();
         }}
+        onFailed={refused}
+      />
+    );
+  }
+  // ⚠️ 02a v1.1.16 DN-26 (#129, frame GiveTable): Give the table to… in place of the table sheet
+  if (dialog?.kind === 'give') {
+    const give = dialog;
+    return (
+      <GiveTable
+        code={code}
+        seating={give.seating}
+        mode={give.mode}
+        holderName={holderName}
+        preset={give.preset}
+        onClose={() => setDialog(null)}
+        onSent={(to) => {
+          // IR-4 (Q-14): the device remembers the request for the waiting card (memory only)
+          pendingHandovers.remember({ alert_id: to.alert_id, table_id: give.seating.table_id, seating_id: give.seating.seating_id, receiver_name: to.name });
+          toasts.show({ text: fill(t('tables.toast.sent_to'), { name: to.name }), tone: 'ok' });
+          done();
+        }}
+        onMoved={done}
         onFailed={refused}
       />
     );
@@ -806,22 +829,6 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
           }}
         />
       )}
-      {dialog?.kind === 'hand' && (
-        <HandOver
-          code={code}
-          seating={dialog.seating}
-          preset={dialog.preset}
-          onClose={() => setDialog(null)}
-          onSent={(to) => {
-            // IR-4 (Q-14): the device remembers the request for the waiting card (memory only)
-            pendingHandovers.remember({ alert_id: to.alert_id, table_id: dialog.seating.table_id, seating_id: dialog.seating.seating_id, receiver_name: to.name });
-            toasts.show({ text: fill(t('tables.toast.sent_to'), { name: to.name }), tone: 'ok' });
-            done();
-          }}
-          onFailed={refused}
-        />
-      )}
-      {dialog?.kind === 'force_move' && <ForceMove code={code} seating={dialog.seating} onClose={() => setDialog(null)} onMoved={done} onFailed={refused} />}
       {dialog?.kind === 'split' && (
         <Split
           code={code}
@@ -843,7 +850,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         <Clean code={code} seating={dialog.seating} lockedBy={dialog.lockedBy} onClose={() => setDialog(null)} onCleaned={done} onFailed={refused} />
       )}
       {dialog?.kind === 'owner' && (
-        <MoveOtherOwner code={code} owner={dialog.owner} onClose={() => setDialog(null)} onHandOver={(staff_id) => setDialog({ kind: 'hand', preset: staff_id, seating: dialog.seating })} />
+        <MoveOtherOwner code={code} owner={dialog.owner} onClose={() => setDialog(null)} onHandOver={(staff_id) => setDialog({ kind: 'give', mode: 'hand', preset: staff_id, seating: dialog.seating })} />
       )}
       {dialog?.kind === 'takeover' && (
         <TakeOver code={code} name={dialog.name} busy={busy} onClose={() => setDialog(null)} onConfirm={() => void takeOver(dialog.seating)} />

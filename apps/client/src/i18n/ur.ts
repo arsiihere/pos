@@ -2801,4 +2801,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.jn.go': '{c} + {t} جوڑیں · {n} نشستیں',
   'dn.jn.other_floor': 'دوسرے فلور کی میزیں نہیں جُڑ سکتیں۔',
   'dn.jn.other_floor_err': '{t} دوسرے فلور پر ہے — دوسرے فلور کی میزیں نہیں جُڑ سکتیں۔',
+  // ⚠️ 02a v1.1.16 §8 Give the table to… (DN-26; strings-table.md gv.*; 02a-dine/urdu-todo.md)
+  'dn.gv.title': '{c} دیں…',
+  'dn.gv.sub': '{name} کی میز · آپ مینیجر ہیں',
+  'dn.gv.sub_mine': 'آپ کی میز',
+  'dn.gv.lead': '{name} سے {c} کون لے گا؟',
+  'dn.gv.working': 'کام پر · {n} میزیں',
+  'dn.gv.off': 'سائن اِن نہیں',
+  'dn.gv.none': 'ابھی کوئی اور {c} نہیں لے سکتا۔',
+  'dn.gv.why': 'کیوں',
+  'dn.gv.r2': 'زیادہ میزیں',
+  'dn.gv.cart': '{name} کے ٹیبلٹ پر نہ بھیجا گیا کارٹ رُکا ہوا رہے گا — ضائع نہیں ہوگا۔',
+  'dn.gv.go': '{c} {name} کو دیں',
 };
