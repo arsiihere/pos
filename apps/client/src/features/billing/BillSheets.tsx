@@ -9,6 +9,7 @@ import { Ico } from '../alerts/ui';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
 import type { BillRef, BillView, BillViewSplit, ReopenResult, SheetResult } from './contracts';
+import { discountRight, pinOk } from './discount-right';
 import { billingErrorKey } from './errors';
 import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, parsePercentBp, rateText } from './money';
 import './styles';
@@ -196,7 +197,10 @@ export function DiscountSheet({
   const currency = bill.currency.code;
   const reasons = useSyncExternalStore(shell.config.subscribe, () => discountReasons(shell.config.snapshot()));
   const labelOf = (code: string) => reasons.find((r) => r.code === code)?.label ?? code;
-  const ask = shell.permissions.requiresApproval('apply-discount');
+  // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone): give it, give it with the own PIN, or ask a manager
+  const right = discountRight(shell.permissions);
+  const ask = right === 'ask';
+  const [pin, setPin] = useState('');
 
   const [kind, setKind] = useState<'amount' | 'percent'>('amount');
   const [text, setText] = useState('');
@@ -213,7 +217,7 @@ export function DiscountSheet({
 
   const removing = (mode ?? (bill.discount !== null ? 'remove' : 'apply')) === 'remove' && bill.discount !== null;
   const value = kind === 'percent' ? parsePercentBp(text) : parseMinor(text, bill.currency.exponent);
-  const step: MessageKey | null = !removing && value === null ? 'billing.discount.enter' : noteStep(reason, note);
+  const step: MessageKey | null = !removing && value === null ? 'billing.discount.enter' : (noteStep(reason, note) ?? (!removing && right === 'give_pin' && !pinOk(pin) ? 'billing.disc.pin_enter' : null));
 
   const withNote = <P extends object>(p: P): P & { note?: string } => (note.trim() === '' ? p : { ...p, note: note.trim() });
   const send = async () => {
@@ -222,7 +226,7 @@ export function DiscountSheet({
     setError(null);
     const answer = removing
       ? await api.removeDiscount(withNote({ bill_id: bill.bill_id as string, reason_code: reason }))
-      : await api.applyDiscount(withNote({ bill_ref: billRef, kind, value: value as number, reason_code: reason }));
+      : await api.applyDiscount(withNote({ bill_ref: billRef, kind, value: value as number, reason_code: reason, ...(right === 'give_pin' ? { pin } : {}) }));
     setBusy(false);
     if (!answer.ok) {
       if (answer.error.kind === 'api' && answer.error.code === 'DISCOUNT_APPROVED') {
@@ -327,6 +331,14 @@ export function DiscountSheet({
         <div className="b5-note">{t('billing.discount.hint')}</div>
         <Chips reasons={reasons} picked={reason} onPick={setReason} cols="c3" />
         <Note value={note} onChange={setNote} />
+        {right === 'give_pin' && (
+          <label className="b5-fld">
+            <span>{t('billing.disc.pin')}</span>
+            <div className="b5-in">
+              <input type="password" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t('billing.disc.pin')} data-disc-pin maxLength={12} value={pin} onChange={(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))} />
+            </div>
+          </label>
+        )}
       </div>
       {error !== null && <Msg text={error} />}
       <div className="acts">

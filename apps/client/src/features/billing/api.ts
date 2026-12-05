@@ -114,7 +114,7 @@ export interface BillingApi {
   /** §6.11 (approvable): close without buyer details; holds for every later split and after a reopen. */
   waiveBuyerId(payload: { bill_id: string; note?: string }): Promise<HubResult<SheetResult | { bill_id: string; changed: false; reason: 'not_required' }>>;
   /** §6.6 (approvable) / §6.7: the whole bill's discount. */
-  applyDiscount(payload: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
+  applyDiscount(payload: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string; pin?: string }): Promise<HubResult<SheetResult>>;
   removeDiscount(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   /** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge on a dine-in bill (`take-payment`, never a request). */
   /** §6.8; ⚠️ 05 v1.0.50 S7: the manager request (remove-service-charge, approvable) to remove the charge from one bill. */

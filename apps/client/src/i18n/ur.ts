@@ -2490,6 +2490,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.s5.wallet_not_received': 'والٹ کی رقم نہیں ملی',
   'desk.s7.remove_service': 'سروس چارج ہٹائیں (منیجر)',
   'billing.s7.service_on': 'سروس چارج',
+  // ⚠️ 05 v1.0.67 SM-5
+  'billing.disc.give_help': 'آپ کا رول یہ ڈسکاؤنٹ دے سکتا ہے۔ مینیجر کی ضرورت نہیں۔',
+  'billing.disc.give_pin_help': 'آپ کا رول یہ ڈسکاؤنٹ دے سکتا ہے۔ تصدیق کے لیے اپنا پن لکھیں۔ مینیجر کی ضرورت نہیں۔',
+  'billing.disc.pin': 'آپ کا پن',
+  'billing.disc.pin_enter': 'اپنا پن لکھیں',
   // ⚠️ 05 v1.0.67 SM-1
   'billing.sm1.scope': 'سروس چارج کس پر',
   'billing.sm1.scope_every': 'ہر بل',

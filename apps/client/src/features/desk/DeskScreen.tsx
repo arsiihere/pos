@@ -18,6 +18,7 @@ import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../bi
 import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
 import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
+import type { DiscountRight } from '../billing/discount-right';
 import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
@@ -70,6 +71,8 @@ export interface DeskScreenProps {
   /** the QR image of a static-QR mode (05a / DB-1 `qr.url`) */
   qrImage?: (mode: PaymentModeRow) => ReactNode;
   tablet?: boolean;
+  /** ⚠️ 05 v1.0.67 SM-5: Give discount (own PIN on a shared screen) or Ask a manager — the shared discountRight rule */
+  discountRight?: DiscountRight;
 }
 
 /**
@@ -179,7 +182,9 @@ const discErrText = (e: HubError): ReactNode => {
   const head = t('billing.desk.disc_err_title');
   if (e.kind === 'api') {
     const key = billingErrorKey(e.code, e.details, {});
-    if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details) })}`;
+    // ⚠️ 05 v1.0.67 SM-5: the cap refusal names its amount ("The most you can give is Rs 1,350")
+    const amount = typeof e.details['max_minor'] === 'number' ? money(e.details['max_minor']) : '';
+    if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details), amount })}`;
   }
   return `${head} · ${dt('pay.err.retry')}`;
 };
@@ -2363,7 +2368,7 @@ export function DeskScreen(p: DeskScreenProps) {
         </div>
       )}
       {rmAsk !== null && <RemoveReasonDialog payment={rmAsk.payment} own={rmAsk.own} busy={false} kinds={kinds} onClose={() => setRmAsk(null)} onPick={(r, n) => void undoPayment(rmAsk.payment, r, n)} />}
-      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} {...(p.flows.discountPreview !== undefined ? { preview: (d: { kind: 'amount' | 'percent'; value: number }) => p.flows!.discountPreview!(refNow(bill), d).then((r) => (r.ok ? r.data.total_minor : null)) } : {})} />}
+      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} right={p.discountRight ?? 'ask'} {...(p.flows.discountPreview !== undefined ? { preview: (d: { kind: 'amount' | 'percent'; value: number }) => p.flows!.discountPreview!(refNow(bill), d).then((r) => (r.ok ? r.data.total_minor : null)) } : {})} />}
       {flowToast !== null && (
         <InStrip>
           <div className={flowToast.tone === 'ok' ? 'tk-toast tk-toast--ok dk-x-toast' : 'tk-toast dk-u2-toast'} role="status">

@@ -34,7 +34,9 @@ import { readOnlyTx } from '../../src/engine-host/read-only-tx';
 import { createProjectionRegistry } from '../../src/projections/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
-import { seedDirectory, type TestHub } from '../helpers/test-hub';
+import { signInOn } from '../helpers/device-access';
+import { PIN } from '../helpers/fixtures';
+import { pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, toStage, voidsMenu } from '../voids/fixtures';
 import { DEFAULT_ROLES } from '../../../cloud/src/modules/staff-roles/default-roles';
 import { answer, appendOrder, billingDirectory, FX, openSeating, post, raiseVoid, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
@@ -490,6 +492,56 @@ describe('[05 §6.6, B7, #16] ApplyDiscount — direct (grant allowed)', () => {
 });
 
 // ================================================================================================= RemoveDiscount
+
+// ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06, system map B5.2; amends 05a M-1 for apply-discount only): on a SHARED screen
+// (access `everyone`) an `allowed` discount grant is downgraded (M-1) — with the giver's OWN PIN it applies at once, no
+// manager; a wrong PIN = PIN_INVALID, nothing written; the cap is unchanged; voids keep M-1.
+describe('[05 v1.0.67 SM-5] a shared counter: "Give a discount: Allowed" with the own PIN', () => {
+  /** an `everyone` cashier kiosk with the Manager (every permission allowed) signed in */
+  function sharedKiosk(): Who {
+    const d = pairDevice(hub, { type: 'cashier_kiosk', name: 'Shared kiosk', profile: { access: 'everyone', screens: ['cashier'] } });
+    const s = signInOn(hub, d.deviceId, STAFF.manager);
+    return { staffId: STAFF.manager, deviceId: d.deviceId, token: d.token, sessionId: s.sessionId, sessionToken: s.token };
+  }
+
+  it('[SM-5] no PIN → a request as before (05a M-1); own PIN → DiscountApplied at once (the giver named, no approver, no alert); wrong PIN → 401 PIN_INVALID, nothing written; over max_discount_pct → 422 DISCOUNT_TOO_LARGE with the PIN too', async () => {
+    await start(billingDoc({ max_discount_pct: 20 }));
+    const kiosk = sharedKiosk();
+    const a = seated([...TWO_BIG]);
+    const asked = await apply(kiosk, { bill_ref: { seating_id: a.seating_id }, kind: 'amount', value: 20_000, reason_code: 'staff' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    expect(asked.events.map((e) => e.event_type)).not.toContain('DiscountApplied');
+    expect(asked.result).toMatchObject({ pending: { alert_id: expect.any(String) } });
+
+    const b = seated([{ id: 'C', item: 'big' }, { id: 'D', item: 'big' }], { table_id: VX.tables.T5, seating_id: 'SEAT_E' });
+    const before = (hub.deps.db.prepare('SELECT MAX(seq) AS s FROM events').get() as { s: number }).s;
+    const wrong = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'amount', value: 20_000, reason_code: 'staff', pin: '9999' });
+    expect(wrong.error?.code).toBe('PIN_INVALID');
+    expect(hub.deps.db.prepare(`SELECT COUNT(*) AS n FROM events WHERE seq > ? AND event_type IN ('DiscountApplied', 'AlertRaised', 'BillOpened')`).get(before)).toEqual({ n: 0 });
+
+    const over = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'amount', value: 40_001, reason_code: 'staff', pin: PIN.b });
+    expect([over.status, over.error]).toEqual([422, { code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 40_000 } }]);
+
+    const given = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'percent', value: 1_500, reason_code: 'staff', pin: PIN.b });
+    expect(given.status, JSON.stringify(given.error)).toBe(200);
+    expect(given.events.map((e) => e.event_type)).toEqual(['BillOpened', 'DiscountApplied']);
+    expect(given.events[1]!.payload).toMatchObject({ amount_minor: 30_000, requester_staff_id: STAFF.manager, approver_staff_id: null, alert_id: null });
+    // the PIN never reaches the stored command
+    expect(JSON.stringify(hub.deps.db.prepare('SELECT * FROM processed_commands').all())).not.toContain(PIN.b);
+  });
+
+  it('[SM-5] a real "needs approval" grant asks a manager even with a PIN (the Cashier on the shared kiosk)', async () => {
+    await start();
+    const d = pairDevice(hub, { type: 'cashier_kiosk', name: 'Shared kiosk', profile: { access: 'everyone', screens: ['cashier'] } });
+    const s = signInOn(hub, d.deviceId, STAFF.cashier);
+    const who: Who = { staffId: STAFF.cashier, deviceId: d.deviceId, token: d.token, sessionId: s.sessionId, sessionToken: s.token };
+    const { seating_id } = seated([...TWO_BIG]);
+    const r = await apply(who, { bill_ref: { seating_id }, kind: 'amount', value: 1_000, reason_code: 'staff', pin: PIN.c });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.events.map((e) => e.event_type)).not.toContain('DiscountApplied');
+    expect(r.result).toMatchObject({ pending: { alert_id: expect.any(String) } });
+  });
+});
 
 describe('[05 §6.7, B7] RemoveDiscount', () => {
   it('[05 #16 command half] remove: DiscountRemoved { bill_id, reason_code, has_note, note_id } and nothing else; totals back to full, exact', async () => {

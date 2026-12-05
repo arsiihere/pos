@@ -3875,6 +3875,11 @@ export const en = {
   'billing.discount.hint': 'Whole bill. The new totals come from the hub after it is applied.',
   'billing.discount.enter': 'Type the discount first',
   'billing.discount.apply': 'Give discount',
+  // ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06): a role allowed to discount gives it here — with the own PIN on a shared screen
+  'billing.disc.give_help': 'Your role can give this discount. No manager needed.',
+  'billing.disc.give_pin_help': 'Your role can give this discount. Type your own PIN to confirm. No manager needed.',
+  'billing.disc.pin': 'Your PIN',
+  'billing.disc.pin_enter': 'Type your PIN',
   'billing.discount.remove': 'Remove discount',
   'billing.discount.remove_title': 'Remove the discount',
   'billing.discount.applied': 'Discount applied',
