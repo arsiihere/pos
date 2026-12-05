@@ -475,6 +475,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
   // harmless. It never lands over lines typed meanwhile, and a store that cannot be read still saves.
   /** Hold / Send: the screen is leaving with its draft written; no save may undo that */
   const leaving = useRef(false);
+  /** ⚠️ 02a v1.1.16 DN-26: the table went to someone else — this cart is kept as a held device draft */
+  const lostTable = useRef(false);
   useEffect(() => {
     if (staffId === null) return;
     setRestored(false);
@@ -553,12 +555,35 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
       ...draftKeys(),
       cart,
       updated_at: Math.floor(shellRef.current.clock.nowMs()),
-      held: false,
+      // ⚠️ 02a v1.1.16 DN-26: once the table went to someone else the cart stays a held device draft
+      held: lostTable.current,
       ...(inflight === null ? {} : { inflight }),
     });
     // a failed write keeps the cart on screen; the next change writes again
     saved.catch(() => undefined);
   }, [cart, restored, drafts, staffId, id, order_type, seatTable, deviceId, inflight]);
+  // ⚠️ 02a v1.1.16 §8 (DN-26, #130; review H-15, H-18): the table went to someone else (a TableHolderChanged frame, or a
+  // catch_up after a gap — the lock hook folds both into this banner) while this cart has lines → the cart is a held
+  // device draft for that seating at once, before any tap; OrderRefused then only chooses what next. Listed on this
+  // tablet (Held), never a hub round
+  const lostTo = order_type === 'dine_in' && lock.banner?.kind === 'holder_changed' ? lock.banner : null;
+  useEffect(() => {
+    if (lostTo === null || staffId === null || !restored || leaving.current || cartRef.current.lines.length === 0) return;
+    lostTable.current = true;
+    void drafts
+      .put({
+        draft_id: draftId.current,
+        device_id: deviceId,
+        staff_id: staffId,
+        order_type,
+        ...draftKeys(),
+        cart: cartRef.current,
+        updated_at: Math.floor(shellRef.current.clock.nowMs()),
+        held: true,
+        ...(inflightRef.current === null ? {} : { inflight: inflightRef.current }),
+      })
+      .catch(() => undefined);
+  }, [lostTo, restored]); // once per holder change; the cart is read through its ref
 
   // the draft as JSON: a new preview only when what it sends changed (target is rebuilt each render)
   // ⚠️ 02b v1.0.42 DN-G7 (§8): the "Food together" promise covers the round only — never the After-karahi lines
@@ -1425,7 +1450,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
   };
   // ⚠️ 02a v1.1.14 §8 (DN-10, frame OrderRefused): the table was given to someone else while this cart has lines — the
   // dialog in place of the banner; Keep as held keeps it on this tablet (a device hold: never a round on their bill)
-  const holderChanged = order_type === 'dine_in' && lock.banner?.kind === 'holder_changed' ? lock.banner : null;
+  const holderChanged = lostTo;
   const refusedOpen = holderChanged !== null && cart.lines.length > 0 && refusedOff !== holderChanged;
   const refusedView = !refusedOpen ? null : (
     <OrderRefused
