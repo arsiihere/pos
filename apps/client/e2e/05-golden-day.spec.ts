@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { bootGoldenHub, itemId, KITCHEN_PRINTER, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
+import { bootGoldenHub, itemId, KITCHEN_PRINTER, NADIA, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
 
 // ⚠️ 05 v1.0.57 THE GOLDEN DAY (docs/reviews/05-desk-qa6.md, lead triage process (1), binding): QA6's day replayed on
 // the RUSH seed (golden-fixture.ts: QA's menu, prices, billing, people and devices) on a hub of its own. Two cashiers
@@ -17,6 +17,8 @@ test.describe.configure({ mode: 'serial' });
 // (its R10 ids) — run on the lane's base it shows each one failing without stopping the serial day; the plain run
 // (no variable) is the gate.
 const FAIL_FIRST = process.env['GD_FAIL_FIRST'] === '1';
+// ⚠️ 05 v1.0.67 (system map r1 desk lane, same process): GD_SM_FAIL_FIRST=1 marks this lane's SM steps test.fail
+const SM_FAIL_FIRST = process.env['GD_SM_FAIL_FIRST'] === '1';
 test.use({ actionTimeout: 15_000 });
 
 const RS = 100;
@@ -1810,6 +1812,267 @@ test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONC
   expect.soft(shares[0]! + shares[1]!, 'R9-18: Σ halves = the bill\'s one service charge').toBe(121 * RS);
 });
 
+// ------------------------------------------------------------------------------------------------ ⚠️ 05 v1.0.67 system map r1 (desk lane)
+
+/** ⚠️ 05 v1.0.67 SM-5: Nadia on the SHARED Counter 3 — a Person whose staff and PIN are NADIA's ('owais' only types the
+ *  base: she is never one of the ledger's two drawers; her own drawer is `sm.nadiaDrawer`) */
+class SharedPerson extends Person {
+  constructor(device: GoldenDevice) {
+    super('owais', device);
+  }
+  override get staff_id() {
+    return NADIA.staff_id;
+  }
+  override async signIn(request: APIRequestContext): Promise<this> {
+    const r = await request.post(`${g.baseURL}/auth/pin`, { headers: { Authorization: `Bearer ${this.device.token}` }, data: { staff_id: NADIA.staff_id, pin: NADIA.pin, takeover: true } });
+    expect(r.status(), `sign-in Nadia: ${await r.text()}`).toBe(200);
+    this.token = ((await r.json()) as { data: { session_token: string } }).data.session_token;
+    return this;
+  }
+}
+/** Nadia signs in on the shared Counter 3's screen (the API session follows it) */
+async function signInShared(page: Page, p: SharedPerson): Promise<void> {
+  const pad = page.locator('.pin__keys');
+  await page.locator('.who__t', { hasText: NADIA.name }).click();
+  const answer = page.waitForResponse((r) => r.url().endsWith('/auth/pin'));
+  for (const digit of NADIA.pin) await pad.locator('.btn', { hasText: new RegExp(`^${digit}$`) }).click();
+  await pad.locator('.btn--primary').click();
+  const res = await answer;
+  expect(res.status(), `Nadia signs in: ${await res.text()}`).toBe(200);
+  p.token = ((await res.json()) as { data: { session_token: string } }).data.session_token;
+  await expect(pad).toHaveCount(0);
+}
+const sm = { nadiaDrawer: 0, nadia: null as SharedPerson | null };
+
+test('[05 v1.0.67 golden day 26 · SM-1 (owner B2.5 / A3.2)] "Service charge on: Dine-in only": a takeaway and a parking bill open with NO service charge, a dine-in bill with it (the desk footer, the bill, the cash taken); back to "Every bill" for the rest of the day', async ({ request, browser }) => {
+  await g.setBilling({ service_charge_scope: 'dine_in' });
+  try {
+    await ali.signIn(request);
+    const tw = await key(request, 'Token SM1 (takeaway)', [['Chicken Tikka', 1], ['Naan', 2]], 0, { name: 'Walk-in' });
+    const pk = await key(request, 'LEB 671 (parking)', [['Seekh Kabab ×6', 1]], 0, { plate: 'LEB 671' });
+    // T13 was paid in step 25: the manager clears it (its food never marked served)
+    await imran.signIn(request);
+    await imran.ok(request, 'CleanTable', { table_id: tableId('T13'), seating_id: (ledger.bills.get('T13')!.ref as { seating_id: string }).seating_id });
+    const t13 = await dineIn(request, 'T13 (dine-in only)', ['T13'], [['White Karahi', 1], ['Naan', 2]], 500);
+    const bills: Array<[string, LedgerBill]> = [
+      [tokenId(tw), tw],
+      ['LEB 671', pk],
+      ['T13', t13],
+    ];
+    for (const [id, b] of bills) {
+      const v = await billOf(request, b, ali);
+      expect.soft(v.service_charge.rate_bp, `SM-1: ${id} opens with ${b.sc_bp === 0 ? 'no' : 'the 5 %'} service charge`).toBe(b.sc_bp);
+      expect.soft(dueAt(v, 'cash'), `SM-1: ${id}'s cash total from the ledger`).toBe(priced(itemsOf(b.lines), b.sc_bp, 'cash').total);
+    }
+    const c2 = await deviceScreen(browser, g.counter2);
+    try {
+      await signInScreen(c2.page, ali);
+      for (const [id, b] of bills) {
+        await openOnDesk(c2.page, id);
+        const f = await footer(c2.page);
+        const line = f.find(([l]) => /service charge/i.test(l));
+        if (b.sc_bp === 0) expect.soft(line, `SM-1: ${id}: no service-charge line on the desk (${JSON.stringify(f)})`).toBeUndefined();
+        else expect.soft(line?.[1], `SM-1: ${id}: the service charge on the desk`).toBe(rs(priced(itemsOf(b.lines), b.sc_bp, 'cash').service));
+      }
+    } finally {
+      await c2.context.close();
+    }
+    minutes(1); // the desk's hold lapses
+    await ali.signIn(request);
+    for (const [id, b] of bills) {
+      const paid = await take(request, ali, b, 'cash');
+      expect.soft(paid, `SM-1: ${id} paid in cash = the ledger`).toBe(priced(itemsOf(b.lines), b.sc_bp, 'cash').total);
+      await closeSplit(request, ali, b);
+      ledger.invoices.push({ bill: b.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+    }
+  } finally {
+    await g.setBilling({ service_charge_scope: 'every_bill' });
+  }
+  // "Every bill" again: a takeaway opens with the 5 %
+  const after = await key(request, 'Token SM1b (every bill)', [['Kheer', 1]], 500, { name: 'Walk-in' });
+  expect.soft((await billOf(request, after, ali)).service_charge.rate_bp, 'SM-1: back on Every bill, a takeaway has the 5 %').toBe(500);
+  const paid = await take(request, ali, after, 'cash');
+  await closeSplit(request, ali, after);
+  ledger.invoices.push({ bill: after.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+});
+
+test('[05 v1.0.67 golden day 27 · SM-5 (lead B5.2)] Nadia — the custom role "Senior cashier" (discount Allowed) — on the SHARED Counter 3, the cap set to 20 %: 25 % with her own PIN → refused "The most you can give is Rs 540"; a wrong PIN → no discount; 15 % with her own PIN → applied at once, no manager, the trail names Nadia; her void on the same bill still asks a manager', async ({ request, browser }) => {
+  await g.setBilling({ max_discount_pct: 20 });
+  const nadia = (sm.nadia = await new SharedPerson(g.counter3).signIn(request));
+  await nadia.ok(request, 'OpenShift', { float_minor: 5_000 * RS, as_drawer: true });
+  sm.nadiaDrawer = 5_000 * RS;
+  const b = await key(request, 'Token SM5', [['Chicken Karahi — Full', 1]], 500, { name: 'Walk-in' });
+  const items = itemsOf(b.lines); // Rs 2,700 → the cap 20 % = Rs 540
+  const c3 = await deviceScreen(browser, g.counter3);
+  try {
+    const page = c3.page;
+    await signInShared(page, nadia);
+    await openOnDesk(page, tokenId(b));
+    await page.locator('.dk-acts .tk-btn', { hasText: 'Discount' }).click();
+    const give = page.locator('[data-disc-ask]');
+    await expect.soft(give, 'SM-5: the role allows it — "Give discount", never "Ask a manager"').toHaveText(/Give discount/);
+    await expect(page.locator('[data-disc-pin]'), 'SM-5: a shared counter asks for her own PIN').toBeVisible();
+    await page.getByRole('button', { name: 'Percent', exact: true }).click();
+    await page.locator('input[aria-label="Percent"]').fill('25');
+    await page.getByRole('button', { name: 'Regular customer' }).click();
+    await page.locator('[data-disc-pin]').fill(NADIA.pin);
+    await give.click();
+    await expect.soft(page.locator('.dk-why--danger'), 'SM-5: over the cap → refused with the max').toContainText(`The most you can give is ${rs(items / 5)}`, { timeout: 10_000 });
+    // a wrong PIN: no discount
+    await page.locator('input[aria-label="Percent"]').fill('15');
+    await page.locator('[data-disc-pin]').fill('1234');
+    await give.click();
+    await expect.soft(page.locator('.dk-why--danger'), 'SM-5: a wrong PIN → no discount').toBeVisible({ timeout: 10_000 });
+    expect.soft((await billOf(request, b, imran)).summary.rows.some((r) => r.kind === 'discount'), 'SM-5: no discount after a wrong PIN').toBe(false);
+    // her own PIN, 15 %: applied at once
+    await page.locator('[data-disc-pin]').fill(NADIA.pin);
+    const sent = page.waitForResponse((r) => r.url().endsWith('/commands/apply-discount'));
+    await give.click();
+    const res = await sent;
+    expect(res.status(), await res.text()).toBe(200);
+    expect.soft(((await res.json()) as { data: { result: Record<string, unknown> } }).data.result['pending'], 'SM-5: no request for a manager').toBeUndefined();
+    await expect(page.locator('[data-disc-ask]')).toHaveCount(0, { timeout: 10_000 });
+    const disc = Math.round((items * 15) / 100);
+    await expect.soft(page.locator('[data-summary]'), 'SM-5: the desk shows the new total').toContainText(rs(priced(items, 500, 'cash', disc).total), { timeout: 10_000 });
+    await page.keyboard.press('Escape');
+  } finally {
+    await c3.context.close();
+  }
+  const applied = g.hub.deps.db.prepare(`SELECT payload FROM events WHERE event_type = 'DiscountApplied' ORDER BY seq DESC LIMIT 1`).pluck().get() as string;
+  expect.soft(JSON.parse(applied), 'SM-5: the trail names Nadia, no approver').toMatchObject({ requester_staff_id: NADIA.staff_id, approver_staff_id: null, alert_id: null });
+  expect.soft((await requestsOf(request, imran, 'discount')).filter((r) => r.card.requester_name === NADIA.name), 'SM-5: nothing waits for a manager').toEqual([]);
+  // the same role's void: still a request (05a M-1 unchanged for voids)
+  await nadia.signIn(request);
+  const v = await nadia.command(request, 'VoidItems', { order_id: b.order_ids[0]!, reason_code: 'customer_changed_mind', lines: [{ order_item_id: `${b.order_ids[0]!}-L0`, disposition: 'wastage' }] });
+  expect(v.status, JSON.stringify(v.body.error)).toBe(200);
+  const pending = (v.body.data?.result?.['pending'] ?? []) as Array<{ alert_id: string }>;
+  expect.soft(pending.length, 'SM-5: her void still asks a manager').toBe(1);
+  for (const x of pending) await imran.command(request, 'AnswerRequest', { alert_id: x.alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
+  await g.setBilling({ max_discount_pct: 100 });
+  // Nadia takes the cash (her own drawer)
+  minutes(1);
+  const paid = await take(request, nadia, b, 'cash');
+  expect.soft(paid, 'SM-5: the bill after 15 % = the ledger').toBe(priced(items, 500, 'cash', Math.round((items * 15) / 100)).total);
+  await closeSplit(request, nadia, b);
+  sm.nadiaDrawer += paid;
+});
+
+test('[05 v1.0.67 golden day 28 · SM-6 (system map B5.4)] Ali asks a 10 % discount on Counter 2 and keeps the bill open; Imran says no on his phone → "Can\'t close yet: discount waiting for a manager" clears on the open bill at once (no reopen, no reload) and the cash pays it', async ({ request, browser }) => {
+  test.fail(SM_FAIL_FIRST, 'SM-6: fails on the base (fail first)');
+  await ali.signIn(request);
+  const b = await key(request, 'Token SM6', [['Chicken Tikka', 1], ['Raita', 1]], 500, { name: 'Walk-in' });
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await openOnDesk(page, tokenId(b));
+    await page.locator('.dk-acts .tk-btn', { hasText: 'Discount' }).click();
+    await expect.soft(page.locator('[data-disc-ask]'), 'a listed counter, a cashier: "Ask a manager"').toHaveText(/Ask a manager/);
+    await page.getByRole('button', { name: 'Percent', exact: true }).click();
+    await page.locator('input[aria-label="Percent"]').fill('10');
+    await page.getByRole('button', { name: 'Regular customer' }).click();
+    const asked = page.waitForResponse((r) => r.url().endsWith('/commands/apply-discount'));
+    await page.locator('[data-disc-ask]').click();
+    const alert_id = ((await (await asked).json()) as { data: { result: { pending: { alert_id: string } } } }).data.result.pending.alert_id;
+    await openOnDesk(page, tokenId(b));
+    await expect(page.locator('.dk-pay'), 'the bill waits for the manager').toContainText('discount waiting for a manager', { timeout: 15_000 });
+    await imran.signIn(request);
+    await imran.ok(request, 'AnswerRequest', { alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
+    await expect.soft(page.locator('.dk-pay'), 'SM-6: the no clears the wait on the open bill at once').not.toContainText('discount waiting for a manager', { timeout: 6_000 });
+    await expect.soft(page.locator('.dk-method[data-method="cash"]'), 'SM-6: the bill can be paid').not.toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+  } finally {
+    await c2.context.close();
+  }
+  minutes(1);
+  await ali.signIn(request);
+  const paid = await take(request, ali, b, 'cash');
+  expect.soft(paid, 'SM-6: no discount (rejected) — the ledger').toBe(priced(itemsOf(b.lines), 500, 'cash').total);
+  await closeSplit(request, ali, b);
+  ledger.invoices.push({ bill: b.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+});
+
+test('[05 v1.0.67 golden day 29 · SM-3 (system map B2.7)] the customer display follows a CASH and a CARD payment on Counter 2\'s takeaway pay panel: Exact on the shown Cash → "To pay · Rs X" → Paid → "Thank you · Rs X"; Card · HBL picked → its total → "Thank you"', async ({ request, browser }) => {
+  test.fail(SM_FAIL_FIRST, 'SM-3: fails on the base (fail first)');
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await page.addInitScript(() => window.localStorage.setItem('pos.tk.rush', 'off'));
+    const display = await c2.context.newPage();
+    await display.goto(`${g.baseURL}/staff/#/customer-display`);
+    await signInScreen(page, ali);
+    for (const how of ['cash', 'card'] as const) {
+      await page.evaluate(() => (window.location.hash = '#/takeaway'));
+      await expect(page.locator('.osc--tk, .order--tk-phone')).toBeVisible({ timeout: 15_000 });
+      const naan = page.locator('.mi[aria-label="Naan"]').first();
+      if (!(await naan.isVisible().catch(() => false))) await page.getByRole('button', { name: /^Tandoor\b/ }).first().click();
+      await naan.click();
+      const submit = page.waitForResponse((r) => r.url().endsWith('/commands/submit-order'));
+      await page.getByRole('button', { name: /^Send & pay/ }).click();
+      const res = await submit;
+      expect(res.status(), await res.text()).toBe(200);
+      const order_id = (res.request().postDataJSON() as { payload: { order_id: string } }).payload.order_id;
+      const token = ((await res.json()) as { data: { result: { token: number } } }).data.result.token;
+      const lb: LedgerBill = { label: `Token ${token}`, lines: [['Naan', 1]], sc_bp: 500, ref: { order_id }, order_ids: [order_id] };
+      ledger.bills.set(lb.label, lb);
+      const panel = page.locator('.tk-paypanel').first();
+      await expect(panel).toBeVisible({ timeout: 15_000 });
+      const total = priced(priceOf('Naan'), 500, how === 'cash' ? 'cash' : 'digital').total;
+      if (how === 'cash') {
+        await panel.getByRole('button', { name: /^Exact/ }).click();
+        await expect.soft(display.locator('[data-cd-pay]'), 'SM-3: cash on the display once the cashier works the shown Cash').toContainText('Cash', { timeout: 5_000 });
+      } else {
+        await panel.locator('.tk-modes').getByRole('button', { name: /HBL/ }).click();
+        await expect.soft(display.locator('[data-cd-pay]'), 'SM-3: the picked card on the display').toContainText('HBL', { timeout: 5_000 });
+        await panel.locator('input').last().fill(cardCode());
+      }
+      await expect.soft(display.locator('.cd-u4-big'), 'SM-3: the total at the method').toHaveText(rs(total), { timeout: 5_000 });
+      await panel.getByRole('button', { name: /^Paid · print receipt/ }).click();
+      await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you').toContainText('Thank you', { timeout: 10_000 });
+      await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you · the amount').toContainText(rs(total));
+      ledger.invoices.push({ bill: lb.label, by: 'ali', minor: total, at: now(), mode: how === 'cash' ? 'cash' : 'card' });
+      if (how === 'cash') ledger.drawer.ali += total;
+      await panel.getByRole('button', { name: 'Next customer' }).click();
+    }
+  } finally {
+    await c2.context.close();
+  }
+});
+
+test('[05 v1.0.67 golden day 30 · SM-4 (system map B7.2)] Nadia closes her shift on Counter 3, exact → the shift report on screen (opening cash, cash taken, expected, counted, difference) and printed as a slip "Shift report"', async ({ request, browser }) => {
+  test.fail(SM_FAIL_FIRST, 'SM-4: fails on the base (fail first)');
+  const nadia = sm.nadia!;
+  const mark = g.mark();
+  const c3 = await deviceScreen(browser, g.counter3);
+  try {
+    const page = c3.page;
+    await signInShared(page, nadia);
+    await page.evaluate(() => (window.location.hash = '#/shift'));
+    const coins = page.locator('.dk-cnt').filter({ has: page.locator('.dk-u3-coins') });
+    await expect(coins).toBeVisible({ timeout: 15_000 });
+    await coins.click();
+    await page.keyboard.type(String(sm.nadiaDrawer / RS));
+    await page.keyboard.press('Enter');
+    const dlg = page.locator('.tk-dlg[role="dialog"]');
+    if (await dlg.isVisible({ timeout: 3_000 }).catch(() => false)) await dlg.locator('.tk-dlg__acts .tk-btn--primary').click();
+    const report = page.locator('[data-shift-report]');
+    await expect(report, 'SM-4: the shift report on screen').toBeVisible({ timeout: 15_000 });
+    const n = (m: number) => (m / RS).toLocaleString('en-PK');
+    await expect.soft(report, 'SM-4: her name').toContainText(NADIA.name);
+    await expect.soft(report, 'SM-4: the opening cash').toContainText(/Opening cash[^\n]*Rs 5,000/);
+    await expect.soft(report, 'SM-4: the cash taken').toContainText(new RegExp(`Cash taken[^\\n]*Rs ${n(sm.nadiaDrawer - 5_000 * RS)}`));
+    await expect.soft(report, 'SM-4: expected').toContainText(new RegExp(`Expected cash[^\\n]*Rs ${n(sm.nadiaDrawer)}`));
+    await expect.soft(report, 'SM-4: counted').toContainText(new RegExp(`Counted[^\\n]*Rs ${n(sm.nadiaDrawer)}`));
+  } finally {
+    await c3.context.close();
+  }
+  await expect.poll(() => g.jobs(mark).some((j) => j.kind_label === 'Shift report'), { timeout: 15_000, message: 'SM-4: the shift report slip' }).toBe(true);
+  const slip = g.jobs(mark).find((j) => j.kind_label === 'Shift report')!.text;
+  expect.soft(slip, 'SM-4: the slip names her').toContain(NADIA.name);
+  expect.soft(slip, `SM-4: the slip's expected cash:\n${slip}`).toMatch(new RegExp(`Expected cash\\s+${(sm.nadiaDrawer / RS).toLocaleString('en-PK')}`));
+  expect.soft(slip, 'SM-4: difference 0').toMatch(/Difference\s+0\b/);
+});
+
 // ⚠️ 05 v1.0.65 QA10-6 / QA10-7 (R10-6, R10-7): what Day 1 hands to Day 2 — a Bank / Raast payment still to verify
 // (Ali's Token W) and two tokens unpaid at the close, carried to tomorrow (Token CA is paid on Day 2, Token CB is not)
 const carry: { wallet: (LedgerBill & { token: number | null }) | null; walletMinor: number; a: (LedgerBill & { token: number | null }) | null; b: (LedgerBill & { token: number | null }) | null; day1: string } = { wallet: null, walletMinor: 0, a: null, b: null, day1: '' };
@@ -2132,4 +2395,75 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
   expect.soft(report, `R10-7: DR-0002 never lists Token ${carry.a!.token} (paid on Day 2)`).not.toMatch(new RegExp(`(#|Token )${carry.a!.token} carried`));
   // ⚠️ 05 v1.0.65 QA10-6 (R10-6): Day 1's wallet payment still to verify is on DR-0002 ("To verify … from <day 1>")
   expect.soft(report, 'R10-6: DR-0002 lists Day 1\'s Bank / Raast still to verify').toMatch(new RegExp(`To verify Bank / Raast Ali from ${carry.day1 === '' ? '\\S+' : carry.day1}\\s+${(carry.walletMinor / RS).toLocaleString('en-PK')}`));
+});
+
+test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)] Sana has a Naan in the takeaway cart on Counter 1 while the day is not started; Imran starts Day 3 on Counter 2 → Counter 1 drops "The day hasn\'t started" LIVE (no reload) and can Send; T2 (dine-in) is still unpaid at the close → the phone\'s day close offers "Carry to tomorrow" for it (with Token CB) → DR-0003 lists T2 carried', async ({ request, browser }) => {
+  minutes(60);
+  const c1 = await deviceScreen(browser, g.counter1);
+  let t2: LedgerBill | null = null;
+  try {
+    const page = c1.page;
+    await signInScreen(page, sana);
+    await page.evaluate(() => (window.location.hash = '#/takeaway'));
+    await expect(page.locator('.osc--tk, .order--tk-phone')).toBeVisible({ timeout: 15_000 });
+    const naan = page.locator('.mi[aria-label="Naan"]').first();
+    if (!(await naan.isVisible().catch(() => false))) await page.getByRole('button', { name: /^Tandoor\b/ }).first().click();
+    await naan.click();
+    await expect(page.locator('body'), 'Day 3 is not started yet').toContainText("The day hasn't started", { timeout: 15_000 });
+    // Imran starts the day on Counter 2 (Counter 1 stays open, untouched)
+    const c2 = await deviceScreen(browser, g.counter2);
+    try {
+      await signInScreen(c2.page, imran, true);
+      const banner = c2.page.locator('.tk-banner--warn', { hasText: 'Day not started' });
+      await expect(banner).toBeVisible({ timeout: 15_000 });
+      await banner.getByRole('button', { name: 'Start day' }).click();
+      await expect(banner).toHaveCount(0, { timeout: 15_000 });
+    } finally {
+      await c2.context.close();
+    }
+    await expect.soft(page.locator('body'), 'SM-2: the open counter hears "Day started" live').not.toContainText("The day hasn't started", { timeout: 10_000 });
+    await expect.soft(page.locator('body'), 'SM-2: no "Your order is kept" left once the day started').not.toContainText('Your order is kept', { timeout: 5_000 });
+  } finally {
+    await c1.context.close();
+  }
+  await owais.signIn(request);
+  await imran.signIn(request);
+  await imran.ok(request, 'CleanTable', { table_id: tableId('T2'), seating_id: (ledger.bills.get('T2')!.ref as { seating_id: string }).seating_id });
+  t2 = await dineIn(request, 'T2 (day 3)', ['T2'], [['Daal Mash', 1], ['Naan', 2]], 500);
+  const mark = g.mark();
+  await imran.signIn(request);
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/day-close'));
+    const unbilledRow = phone.page.locator('[data-check-row="unbilled"]');
+    await expect(unbilledRow).toBeVisible({ timeout: 20_000 });
+    await expect.soft(phone.page.locator('main'), 'SM-7: the unpaid dine-in table is listed').toContainText('T2', { timeout: 10_000 });
+    const carryBtn = phone.page.getByRole('button', { name: 'Carry to tomorrow' }).first();
+    await expect(carryBtn, 'SM-7: "Carry to tomorrow" for a dine-in bill too').toBeVisible({ timeout: 15_000 });
+    await carryBtn.click();
+    const dlg = phone.page.locator('.tk-dlg[role="dialog"]');
+    await dlg.getByRole('button', { name: 'Customer will pay later' }).click();
+    const carried = phone.page.waitForResponse((r) => r.url().endsWith('/commands/carry-over-orders'));
+    await dlg.locator('.tk-btn--primary').click();
+    expect((await carried).status(), 'SM-7: T2 and Token CB are carried').toBe(200);
+    for (const id of ['card', 'card_meezan']) {
+      const row = phone.page.locator(`[data-card-method="${id}"]`);
+      if ((await row.count()) === 0) continue;
+      await row.locator('input').fill('0');
+      await row.locator('input').press('Enter');
+    }
+    const word = phone.page.locator('#dk-close-word');
+    await expect(word).toBeVisible({ timeout: 20_000 });
+    await word.fill('CLOSE');
+    await phone.page.locator('.dk-zone .tk-btn--danger').click();
+    await expect(phone.page.locator('.tk-empty b').first()).toBeVisible({ timeout: 20_000 });
+  } finally {
+    await phone.context.close();
+  }
+  await expect.poll(() => g.jobs(mark).some((j) => /Day report/.test(j.kind_label ?? ''))).toBe(true);
+  const report = g.jobs(mark).find((j) => /Day report/.test(j.kind_label ?? ''))!.text;
+  expect.soft(report, 'Day 3 is DR-0003').toContain('DAY REPORT DR-0003');
+  expect.soft(report, `SM-7: DR-0003 lists T2 carried:\n${report}`).toMatch(/T2[^\n]*carried/);
+  expect.soft(report, `SM-7: DR-0003 lists Token ${carry.b!.token} carried`).toMatch(new RegExp(`(#|Token )${carry.b!.token} carried`));
 });

@@ -48,6 +48,11 @@ export const PEOPLE = {
   owais: { staff_id: 'S_OWAIS', name: 'Owais', pin: '6666', role: 'R_WAIT' },
 } as const;
 export type Who = keyof typeof PEOPLE;
+/**
+ * ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06, system map B5.2): Nadia, a cashier with the owner's CUSTOM role "Senior cashier"
+ * (discount Allowed; her void still needs approval through Cashier), signs in on the SHARED Counter 3 only
+ */
+export const NADIA = { staff_id: 'S_NADIA', name: 'Nadia', pin: '7777', roles: ['R_CASH', 'R_SENIOR'] } as const;
 
 /** QA's menu (Rs), stations as the kitchen's: Counter items are ready at once */
 const ITEMS: Array<[string, string, number, 'kitchen' | 'counter']> = [
@@ -208,7 +213,10 @@ async function rushDirectory(): Promise<DirectoryInput> {
   const staff = await Promise.all(
     Object.values(PEOPLE).map(async (p) => ({ staff_id: p.staff_id, display_name: p.name, pin_hash: await pinHash(p.pin), role_ids: [p.role], denied_permissions: [], lead_staff_id: null, floor_ids: [] })),
   );
-  return { ...base, roles: base.roles.map((r) => ({ ...r, session_idle_ttl_ms: 8 * 3_600_000 })), staff };
+  // ⚠️ 05 v1.0.67 SM-5: the owner's custom role — a discount Allowed (the shared counter asks for the giver's own PIN)
+  const senior = { role_id: 'R_SENIOR', name: 'Senior cashier', session_idle_ttl_ms: 8 * 3_600_000, permissions: [{ permission: 'apply-discount' as const, grant_type: 'allowed' as const, approver_role_id: null, approver_role_ids: [], scope: 'branch' as const }] };
+  staff.push({ staff_id: NADIA.staff_id, display_name: NADIA.name, pin_hash: await pinHash(NADIA.pin), role_ids: [...NADIA.roles], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
+  return { ...base, roles: [...base.roles.map((r) => ({ ...r, session_idle_ttl_ms: 8 * 3_600_000 })), senior], staff };
 }
 
 export interface GoldenDevice {
@@ -223,6 +231,8 @@ export interface GoldenHub {
   branch_id: string;
   counter1: GoldenDevice;
   counter2: GoldenDevice;
+  /** ⚠️ 05 v1.0.67 SM-5: a SHARED counter (access: everyone — 05a M-1 downgrades its money grants) */
+  counter3: GoldenDevice;
   tablet: GoldenDevice;
   imranPhone: GoldenDevice;
   kds: GoldenDevice;
@@ -231,6 +241,8 @@ export interface GoldenHub {
   mark(): number;
   /** the owner changes the service charge rate (a config apply, as the cloud's next snapshot) */
   setServiceCharge(bp: number): Promise<void>;
+  /** ⚠️ 05 v1.0.67 SM-1 / SM-5: the owner changes billing settings (a config apply, as the cloud's next snapshot) */
+  setBilling(patch: Record<string, unknown>): Promise<void>;
   /**
    * ⚠️ 05 v1.0.61 (R8-9): the hub's real print worker (its status / printed_lines / fallback hooks, as boot.ts wires
    * them) with a test transport: the kitchen printer answers "offline" while down; `printed` holds each kitchen paper
@@ -385,6 +397,7 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
   const everyone = Object.values(PEOPLE).map((p) => p.staff_id);
   const counter1 = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 1', profile: { access: 'listed', staff_ids: everyone, screens: KIOSK } });
   const counter2 = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 2', profile: { access: 'listed', staff_ids: everyone, screens: KIOSK } });
+  const counter3 = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 3', profile: { access: 'everyone', screens: KIOSK } });
   const tablet = pairDevice(hub, { type: 'tablet', name: 'Tablet 2', profile: { access: 'everyone', screens: TABLET } });
   const imranPhone = pairDevice(hub, { type: 'phone', ownerStaffId: PEOPLE.imran.staff_id, name: 'Imran phone', profile: { access: 'listed', staff_ids: [PEOPLE.imran.staff_id], screens: PHONE } });
   const kds = pairDevice(hub, { type: 'kds', stationId: KITCHEN, name: 'Karahi screen' });
@@ -436,6 +449,7 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
     branch_id,
     counter1: dev(counter1, 'cashier_kiosk'),
     counter2: dev(counter2, 'cashier_kiosk'),
+    counter3: dev(counter3, 'cashier_kiosk'),
     tablet: dev(tablet, 'tablet'),
     imranPhone: dev(imranPhone, 'phone'),
     kds: dev(kds, 'kds'),
@@ -446,6 +460,7 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
         return { kind_label: p.kind_label ?? null, text: renderText(p.doc, p.doc.width_cols ?? 48), created_at: r.created_at };
       }),
     setServiceCharge: (bp) => applyConfig((cur) => ({ billing: { ...cur.billing!, service_charge_bp: bp } })),
+    setBilling: (patch) => applyConfig((cur) => ({ billing: { ...cur.billing!, ...patch } as BranchConfig['billing'] })),
     printing: () => {
       const deps = hub.deps;
       let down = false;
