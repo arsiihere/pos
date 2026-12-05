@@ -193,9 +193,8 @@ UNION ALL
 SELECT 'bf', NULL, NULL, NULL, NULL, json_extract(prev.report_json, '$.carried_forward') FROM prev
 UNION ALL
 -- ⚠️ 05 v1.0.65 QA10-7 (R10-7): the carried list = the bills unpaid AT this report's moment (a Z: its close) — an order
--- carried in from the day before and paid today is not listed; \`c\` = 1 when it is carried by THIS close (02b's
--- carried_over flag, cleared by every BusinessDayClosed), else it came in from an earlier close
-SELECT 'co', c.business_date, c.order_id, o.carried_over, NULL,
+-- carried in from the day before and paid today is not listed; each bill once (carried today, else carried in)
+SELECT 'co', c.business_date, c.order_id, NULL, NULL,
        json_object('order_type', o.order_type, 'token', o.token, 'car_number', o.car_number, 'business_date', o.business_date,
                    'table_id', ao.table_id,
                    -- ⚠️ 05 v1.0.39 (owner 2026-11-28 QA-R3, BUG-6): the order's bill (§6.25's grouping), one row per bill
@@ -420,7 +419,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const carried_forward: Array<ReportInput['carried_forward'][number]> = [];
   const brought_forward: Array<ReportInput['brought_forward'][number]> = [];
   const carried_over: Array<ReportInput['carried_over'][number]> = [];
-  const carriedBills = new Set<string>();
+  const carriedBills = new Map<string, { label: string; carried_in: boolean }>();
   for (const r of forwardRows) {
     if (r.src === 'cf') {
       carried_forward.push({ mode_id: r.a!, mode_name: modeName.get(r.a!) ?? r.a!, shift_staff_id: r.b!, direction: r.c!, amount_minor: r.n! });
@@ -439,10 +438,18 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     } else {
       const facts = (r.j === null ? {} : JSON.parse(r.j)) as OrderFacts & { bill?: string };
       // ⚠️ 05 v1.0.39 (BUG-6): a bill of several orders (a token with additions, a seating's rounds) is listed once a day
-      const once = `${facts.bill ?? `o:${r.b!}`}|${r.a!}`;
-      if (carriedBills.has(once)) continue;
-      carriedBills.add(once);
-      carried_over.push({ label: orderLabel(facts, tableName, day.business_date, r.b!), carried_in: (r.c as unknown) !== 1 });
+      // ⚠️ 05 v1.0.65 QA10-7 (R10-7): each unpaid bill ONCE — carried by this day's close (or still to carry) vs carried in
+      // from an earlier day's close and not carried again yet
+      const once = facts.bill ?? `o:${r.b!}`;
+      const carried_in = r.a !== day.business_date;
+      const seen = carriedBills.get(once);
+      if (seen !== undefined) {
+        if (!carried_in) seen.carried_in = false;
+        continue;
+      }
+      const entry = { label: orderLabel(facts, tableName, day.business_date, r.b!), carried_in };
+      carriedBills.set(once, entry);
+      carried_over.push(entry);
     }
   }
 

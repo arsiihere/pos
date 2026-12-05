@@ -9,6 +9,7 @@
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
 import { billCodeOf, computeBill, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
+import { CHECK_PRINTED_AT } from '../check-printed.js';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -124,7 +125,7 @@ FROM (SELECT DISTINCT bill_key FROM ko) k`;
 // 3: the non-closed, non-absorbed bills with their seating, payment sums, closed shares and open requests; a
 // corrections reopen's own orders (its bill_orders) with their sums.
 const BILLS = `
-SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, b.sc_bp, b.reopen_count,
+SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, ${CHECK_PRINTED_AT('b')} AS check_acked_at, b.sc_bp, b.reopen_count,
        b.sc_removed, b.discount_json, b.reopen_mode, b.prices_include_tax, b.rounding_json,
        ${PRICING_HASH_SQL('b.bill_id', 'b.seating_id', 'b.table_key')} AS pricing_hash,
        s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
@@ -214,7 +215,10 @@ interface BillRow {
   order_type: BillOrderType;
   state: 'open' | 'partly_paid';
   opened_at: number;
+  /** the check bill TAP (CheckBillPrinted): a key bill's "asked" time only */
   check_printed_at: number | null;
+  /** ⚠️ 05 v1.0.65 QA10-1: the printer's ack of its check bill (check-printed.ts) — "Check bill printed" */
+  check_acked_at: number | null;
   sc_bp: number;
   sc_removed: number;
   discount_json: string | null;
@@ -392,7 +396,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         order_type: b.order_type,
         state: b.state,
         paid_minor: b.paid_minor,
-        check_printed_at: maxOrNull(b.check_printed_at, b.bill_requested_at),
+        // ⚠️ 05 v1.0.65 QA10-1 (R10-1; H6-9 removed): "Check bill printed" only from the printer's ack (check-printed.ts)
+        check_printed_at: b.check_acked_at,
         opened_at: since,
         partly_paid: b.state === 'partly_paid',
         has_open_request: b.has_open_request === 1,
@@ -410,7 +415,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
   for (const [seating_id, s] of seatings) {
     if (usedSeatings.has(seating_id) || s.order_count === 0) continue;
     out.push({
-      row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: s.bill_requested_at, opened_at: s.opened_at, partly_paid: false, has_open_request: false },
+      row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: null, opened_at: s.opened_at, partly_paid: false, has_open_request: false },
       asked: s.bill_requested_at,
       sums: JSON.parse(s.sums) as Sum[],
       closed: [],
@@ -551,11 +556,6 @@ export function deskReadiness(
   return out;
 }
 
-function maxOrNull(a: number | null, b: number | null): number | null {
-  if (a === null) return b;
-  if (b === null) return a;
-  return Math.max(a, b);
-}
 
 /** The bill-row fields `openPart` reads (BILLS and keyBalances' statement both return them). */
 export interface OpenPartBill {

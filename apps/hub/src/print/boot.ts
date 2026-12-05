@@ -3,7 +3,7 @@ import type { HubDeps } from '../server.js';
 import { printedLinesAcked } from '../ws/print-catch-up.js';
 import { createPaperFallback } from './fallback.js';
 import { createPrintStatus } from './status.js';
-import { createPrintWorker, type PrintWorkerHooks } from './worker.js';
+import { createPrintWorker, type PrintWorkerHooks, type SentJob } from './worker.js';
 
 // 03c §3.7 (G-7, phase 0 P0.11; task c16): the print boot step and the worker start / stop. main.ts and lib/boot.ts
 // call these and are not edited again.
@@ -54,6 +54,17 @@ function guarded(log: PrintWorkerLog, hook: string, parts: ReadonlyArray<() => v
  * compose the status part (c15: status reads, suspects, printer_problem, skip alerts) with the paper fallback on
  * `pass` (c17, §3.4) and the printed_lines frame on `acked` (c21, §3.8); integrator ruling on #65 / #67.
  */
+/**
+ * ⚠️ 03c v1.0.22 PQ10-1 (05 v1.0.65 QA10-1, QA10-10): other modules' listeners on a job's ack / failure (05 binds the
+ * check bill's "printed" and its live frames, billing/check-printed.ts) — called from the worker's hooks, guarded.
+ */
+type JobSettled = (job: SentJob, at: number, acked: boolean) => void;
+const settledListeners: JobSettled[] = [];
+export function onPrintJobSettled(fn: JobSettled): () => void {
+  settledListeners.push(fn);
+  return () => void settledListeners.splice(settledListeners.indexOf(fn), 1);
+}
+
 export function startPrintWorker(deps: HubDeps, log: PrintWorkerLog): () => void {
   const branch_id = deps.config.provisioned?.branch_id;
   if (branch_id === undefined) return () => undefined;
@@ -61,8 +72,8 @@ export function startPrintWorker(deps: HubDeps, log: PrintWorkerLog): () => void
   const fallback = createPaperFallback({ db: deps.db, state: deps.state, log });
   const printed = printedLinesAcked(deps.db);
   const hooks: PrintWorkerHooks = {
-    acked: (job, at) => guarded(log, 'acked', [() => status.hooks.acked(job, at), () => printed(job, at)]),
-    failed: (job, result, at) => guarded(log, 'failed', [() => status.hooks.failed(job, result, at)]),
+    acked: (job, at) => guarded(log, 'acked', [() => status.hooks.acked(job, at), () => printed(job, at), ...settledListeners.map((l) => () => l(job, at, true))]),
+    failed: (job, result, at) => guarded(log, 'failed', [() => status.hooks.failed(job, result, at), ...settledListeners.map((l) => () => l(job, at, false))]),
     pass: (now) => guarded(log, 'pass', [() => status.hooks.pass(now), () => fallback.pass(now)]),
   };
   const worker = createPrintWorker({ db: deps.db, state: deps.state, clock: deps.clock, hooks, log });

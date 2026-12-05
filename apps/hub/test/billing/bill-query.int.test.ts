@@ -1,3 +1,4 @@
+import { ackCheckPrint } from '../helpers/check-ack';
 // 05 §6 ensure bill, §6.1 `GET /queries/bill`, §6.2 `GET /queries/open-bills` (task 10; 05-plan §3 row 10; R-29 `added_after_close`, `blocks`,
 // `reopen_count`; G-14 unit price from LineView). Real events through the hub's writer, the real `billing` fold, the
 // query over HTTP as the client calls it. Ensure-bill is driven through a test-only command name carrying the real
@@ -748,6 +749,7 @@ describe('[05 §6.2] GET /queries/open-bills', () => {
     const c = dineInTwoRounds(hub, { prefix: 'OC', table_id: VX.tables.T6 });
     const billB = (await ensure({ seating_id: b.seating_id })).result!.bill_id as string;
     appendBill(billB, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: billB } }]);
+    ackCheckPrint(hub.deps.db, billB, hub.clock.branchNow()); // ⚠️ 05 v1.0.65 QA10-1: printed = the printer's ack
     let rows = await list();
     expect(rows.map((r) => r.seating_id)).toEqual([b.seating_id, a.seating_id, c.seating_id]);
     expect(rows[0]!.check_printed_at).toBe(hub.clock.branchNow());
@@ -884,7 +886,10 @@ describe('[05 §6.1, §6.2] review round 1', () => {
     const b = dineInTwoRounds(hub, { prefix: 'QB', table_id: VX.tables.T5 });
     const billA = (await ensure({ seating_id: a.seating_id })).result!.bill_id as string;
     const billB = (await ensure({ seating_id: b.seating_id })).result!.bill_id as string;
-    const print = (id: string) => appendBill(id, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: id } }]);
+    const print = (id: string) => {
+      appendBill(id, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: id } }]);
+      ackCheckPrint(hub.deps.db, id, hub.clock.branchNow()); // ⚠️ 05 v1.0.65 QA10-1: printed = the printer's ack
+    };
     print(billB);
     print(billA); // later
     const rows = await list();
