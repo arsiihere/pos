@@ -289,13 +289,12 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           ) : null}
         </span>
       </div>
-      {queuedRounds.map((e, i) => (
+      {queuedRounds.map((e) => (
         <QueuedRound
           key={e.entry_id}
           payload={e.payload as SubmitOrderPayload}
-          n={orders.length + i + 1}
           queuedAt={e.queued_at}
-          by={e.staff_id === shell.me?.staff_id ? shell.me.name : null}
+          by={e.staff_id === shell.me?.staff_id ? shell.me.name : (orders.find((o) => o.placed_by.staff_id === e.staff_id)?.placed_by.name ?? null)}
           config={shell.config.snapshot()}
           utcOffsetMs={offset}
         />

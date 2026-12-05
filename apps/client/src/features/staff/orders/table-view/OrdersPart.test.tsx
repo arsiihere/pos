@@ -296,7 +296,8 @@ describe('[02b §8 Table view] orders part', () => {
     const s = part({ body: BODY, online: false, enqueue, live, config: { items: [{ item_id: 'NAAN', name: 'Naan', sale_unit: 'piece', price_minor: 4_000, modifier_group_ids: [] }], modifier_groups: [] } });
     await flush();
     const q = s.m.container.querySelector('.rnd.q')!;
-    expect(q.querySelector('.rnd__h')?.textContent).toContain('Round 4');
+    // ⚠️ 02a v1.1.16 DN-29 (review H-13): no number before the hub accepts it
+    expect(q.querySelector('.rnd__h')?.textContent).not.toContain('Round');
     expect(q.querySelector('.rnd__h')?.textContent).toContain('Waiting to send');
     expect(q.querySelector('.ol')?.textContent).toContain('1×Naan');
     // the queued line's amount, as the cart prices it (frame TableViewOffline "Rs 40")
