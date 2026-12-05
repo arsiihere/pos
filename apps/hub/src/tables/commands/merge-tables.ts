@@ -18,7 +18,7 @@ import { covers } from './move-table.js';
 // Statements: 3 reads (S + lock, the other side + lock, S2's orders; a join needs only 2) + the guard list's own
 // + 2 `byDedupeKey` (1 for a join: there is no S2) + one `alerts.closeMany` when a handover is pending.
 // Order of checks: S (T18, NEEDS_CLEANING), holder or force, the other side (T18, NEEDS_CLEANING, FREE and archived),
-// R23, locks on either side, the guard list (04 then 05, T-1), scope last over every table.
+// R23, the floor (⚠️ v1.1.14 DN-16: MERGE_OTHER_FLOOR), locks on either side, the guard list (04 then 05, T-1), scope last over every table.
 // §3.11 / §6.10: the pending handovers of S and S2 close `obsolete` in the same transaction, drafts after TablesMerged.
 
 const MergeTablesPayload = z
@@ -34,7 +34,7 @@ const MergeTablesPayload = z
   });
 type Payload = z.infer<typeof MergeTablesPayload>;
 
-const SEATING_OF_TABLE = `SELECT s.seating_id AS seating_id, s.state AS state, s.holder_staff_id AS holder_staff_id,
+const SEATING_OF_TABLE = `SELECT s.seating_id AS seating_id, s.state AS state, s.holder_staff_id AS holder_staff_id, s.primary_table_id AS primary_table_id,
        l.staff_id AS lock_staff_id, l.device_id AS lock_device_id,
        (SELECT json_group_array(table_id) FROM (SELECT table_id FROM seating_tables WHERE seating_id = s.seating_id ORDER BY joined_at, table_id)) AS table_ids
   FROM seating_tables st
@@ -46,6 +46,7 @@ interface SeatingRow {
   seating_id: string;
   state: string;
   holder_staff_id: string;
+  primary_table_id: string;
   lock_staff_id: string | null;
   lock_device_id: string | null;
   table_ids: string;
@@ -120,6 +121,16 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: Re
       });
     }
     usedForceScope = forceScope;
+  }
+
+  // ⚠️ 02a v1.1.14 §3.11 DN-16 (DN-G16; built v1.1.16 DN-25): same floor only — the joining table must be on the floor of
+  // S's primary table (the config, memory; 0 statements). After the T18 checks and R23, before the locks and the guards.
+  const config = branchConfig();
+  const floorOf = (table_id: string) => config?.floors.find((f) => f.tables.some((t) => t.table_id === table_id))?.floor_id ?? null;
+  const intoFloor = floorOf(into.primary_table_id);
+  const otherFloor = floorOf(p.table_id);
+  if (intoFloor !== null && otherFloor !== null && intoFloor !== otherFloor) {
+    throw new DomainError('MERGE_OTHER_FLOOR', { table_id: p.table_id, floor_id: otherFloor, into_floor_id: intoFloor });
   }
 
   // A lock on either side by anyone other than (caller, this device), even the caller's own other device, blocks.
