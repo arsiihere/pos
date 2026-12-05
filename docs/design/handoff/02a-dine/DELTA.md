@@ -50,7 +50,7 @@ Rebuilt with `python3 gen/build.py && python3 gen/docs.py`: 67 frames, strings t
 | D1-11 alerts don't name the table | MAJOR | fix lane (01d Phase 2) | Frames name the table on every Needs-you row and WaiterReady. |
 | D1-12 held lines on the Pass as Cooking | MAJOR | fix lane | Prerequisite for DN-G7. |
 | D1-13 Pass ready with lines waiting | MAJOR | fix lane (Pass readiness) → **DN-G4** | |
-| D1-14 Ask-for-bill confirm squashed | MINOR | frame **SheetBill** (one-tap ask, no confirm) ⚠️ **approved D7** (desk lead 3 Dec): one tap, the ask goes to the hub at once, Undo within 5 s cancels it, nothing prints; frame to be redrawn with the Undo toast in U3 (GAPS DN-G20). · U3 | |
+| D1-14 Ask-for-bill confirm squashed | MINOR | frame **SheetBill** (one-tap ask, no confirm) ⚠️ **approved D7** (desk lead 3 Dec; owner 5 Dec Option 1, 02a v1.1.15 DN-19c): one tap, held 5 s on the tablet with Undo, sent when the 5 s end (at once if the page hides, the sheet closes or the app navigates), nothing prints; frame redrawn with the Undo toast in U3 (GAPS DN-G20 done). · U3 | |
 | D1-15 KDS "Done already?" grows under the finger | MINOR | fix lane (03b) | not UI here |
 | D1-16 Tandoor banner count | MINOR | fix lane (03b) | not UI here |
 | D1-17 three different times | MINOR | fix lane (03a / 03c) | Frames show one "Food together" time on tile, sheet and cart. |

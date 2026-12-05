@@ -11,10 +11,12 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `ap.take_back` | Take back | واپس لیں |
 | `ban.offline` | Hub offline — orders wait here and go when it’s back. Floor as of {t}. | ہب بند ہے — آرڈر یہیں رُکیں گے اور واپسی پر جائیں گے۔ فلور {t} تک کا ہے۔ |
 | `bl.asked_again` | Asked again? Nothing to send — the counter already has it. | دوبارہ؟ کچھ بھیجنا نہیں — کاؤنٹر کے پاس پہلے سے ہے۔ |
+| `bl.asked_toast` | Bill asked for {c} | {c} کا بل مانگا |
 | `bl.counter` | Pay at the counter | ادائیگی کاؤنٹر پر |
 | `bl.counter_sub` | Sana has G4 at the top of her queue. Cash {m} · card {c}. | ثنا کی فہرست میں G4 سب سے اوپر ہے۔ کیش {m} · کارڈ {c}۔ |
 | `bl.print` | Print check bill | چیک بل پرنٹ کریں |
 | `bl.print_where` | at the counter printer | کاؤنٹر پرنٹر پر |
+| `bl.undo` | Undo | واپس |
 | `c.after` | after karahi · you send it | کڑاہی کے بعد · آپ بھیجیں گے |
 | `c.after_btn` | After karahi | کڑاہی کے بعد |
 | `c.ask` | Drinks first? | پہلے مشروبات؟ |

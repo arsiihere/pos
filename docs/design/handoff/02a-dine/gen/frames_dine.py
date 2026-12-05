@@ -336,12 +336,12 @@ def map_bg(kind, sel):
     return f'<div class="dn-map">{zone("Ground", g)}{zone("Family Hall", f)}</div>'
 
 
-def sheet_frame(kind, c, inner, sel=None, top_ctx=None, height='80%', lang='en', live='on', ban=''):
+def sheet_frame(kind, c, inner, sel=None, top_ctx=None, height='80%', lang='en', live='on', ban='', over=''):
     head = d.top(top_ctx or d.ctx_floor(), live=live)
     mp = map_bg(kind, sel or c)
     if kind == 'tl':
-        return d.page('Sheet', head + f'<div class="dn-bannerrow">{ban}</div>' + d.floors_bar() + f'<div class="dn-body">{mp}<section class="dn-sh dn-sh--side">{inner}</section></div>', 'tl')
-    return d.page('Sheet', head + f'<div class="dn-bannerrow">{ban}</div>' + d.floors_bar(portrait=True) + f'<div class="dn-body">{mp}</div>' + d.scrim() + f'<section class="dn-sh dn-sh--bottom" style="height:{height}">{inner}</section>', 'tp')
+        return d.page('Sheet', head + f'<div class="dn-bannerrow">{ban}</div>' + d.floors_bar() + f'<div class="dn-body">{mp}<section class="dn-sh dn-sh--side">{inner}</section></div>{over}', 'tl')
+    return d.page('Sheet', head + f'<div class="dn-bannerrow">{ban}</div>' + d.floors_bar(portrait=True) + f'<div class="dn-body">{mp}</div>' + d.scrim() + f'<section class="dn-sh dn-sh--bottom" style="height:{height}">{inner}</section>{over}', 'tp')
 
 
 def sh_cooking():
@@ -412,17 +412,26 @@ def sh_bill():
     """Pilot (owner + lead 3 Dec 2026): the Bill slot only ASKS (R7-4: an ask never prints). Paper is a separate
     "Print check bill" tap that prints at the counter / floor bill printer (05 PrintCheckBill). The guest pays at the counter;
     collect and carry (CollectCash / Card / Split, DeskCarry, ChangeBack) is post-pilot."""
-    body = (d.prom('info', s('p.bill', 'Bill asked {t} · the counter has it', 'بل {t} پر مانگا · کاؤنٹر کے پاس ہے', t=tm('8:58 PM')), s('p.bill_n', 'waiting {n} min', '{n} منٹ سے انتظار', n=num(6)), s('p.bill_sub', 'Nothing printed. Ask: cash or card? The totals differ.', 'کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ رقم مختلف ہے۔'))
+    # ⚠️ DN-G20 (02a v1.1.15 §3.13 DN-19c, owner Option 1): drawn the moment after the one-tap ask — the 5 s "Bill asked
+    # for G4 · Undo" toast; RequestBill goes when the 5 s end (at once if the sheet closes); only Undo drops it
+    body = (d.prom('info', s('p.bill', 'Bill asked {t} · the counter has it', 'بل {t} پر مانگا · کاؤنٹر کے پاس ہے', t=tm('9:04 PM')), s('p.bill_n', 'waiting {n} min', '{n} منٹ سے انتظار', n=num(0)), s('p.bill_sub', 'Nothing printed. Ask: cash or card? The totals differ.', 'کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ رقم مختلف ہے۔'))
             + f'<div class="dn-meth" style="grid-template-columns:1fr 1fr"><button>{s("pm.cash", "Cash", "کیش")}{money(6624)}<small>{s("pm.tax16", "tax 16%", "ٹیکس 16%")}</small></button><button>{s("pm.card", "Card", "کارڈ")}{money(5996, dec=False)}<small>{s("pm.tax5", "tax 5%", "ٹیکس 5%")}</small></button></div>'
             + f'<div class="dn-carry">{ico("walk", "ico ico--lg")}<div><b>{s("bl.counter", "Pay at the counter", "ادائیگی کاؤنٹر پر")}</b><small>{s("bl.counter_sub", "Sana has G4 at the top of her queue. Cash {m} · card {c}.", "ثنا کی فہرست میں G4 سب سے اوپر ہے۔ کیش {m} · کارڈ {c}۔", m=money(6624), c=money(5996, dec=False))}</small></div></div>'
             + '<div class="dn-rd">' + d.ord_head(1, '8:12 PM', 'Bilal', d.stage('served')) + d.ln(1, 'Mutton karahi · Full', money(4600)) + d.ln(8, 'Roghni naan', money(640)) + d.ln(6, 'Soft drink', money(900)) + '</div>'
             + f'<div class="tk-hint">{ico("info", "ico ico--sm")}{s("bl.asked_again", "Asked again? Nothing to send — the counter already has it.", "دوبارہ؟ کچھ بھیجنا نہیں — کاؤنٹر کے پاس پہلے سے ہے۔")}</div>')
     foot = (f'<span class="tk-btn tk-btn--lg tk-btn--block">{ico("print")}{s("bl.print", "Print check bill", "چیک بل پرنٹ کریں")}<small style="font-weight:600;margin-inline-start:8px">{s("bl.print_where", "at the counter printer", "کاؤنٹر پرنٹر پر")}</small></span>'
-            + d.slots(bill=('on', s('sl.bill_asked', 'asked · {n} min', 'مانگا · {n} منٹ', n=num(6)))))
+            + d.slots(bill=('on', s('sl.bill_asked', 'asked · {n} min', 'مانگا · {n} منٹ', n=num(0)))))
     return d.sheet_head('G4', 'Ground', 6, 'Bilal', ('8:02 PM', 62), chip(d.st_word('bill'), 'danger', 'bill')) + f'<div class="dn-sh__b">{body}</div><div class="dn-sh__f">{foot}</div>'
 
 
-both('SheetBill', 'Bill + pay', 'normal', 'Bill asked (never prints, R7-4): age, cash vs card totals, Pay at the counter; separate Print check bill at the counter printer')(lambda k: sheet_frame(k, 'G4', sh_bill()))
+def bill_undo_toast(kind):
+    # the toast sits over the sheet, above its foot (Print check bill + slots), so neither is covered
+    pos = 'right:16px; width:528px;' if kind == 'tl' else 'left:50%; transform:translateX(-50%); width:min(92%,720px);'
+    return d.toast(s('bl.asked_toast', 'Bill asked for {c}', '{c} کا بل مانگا', c='<span dir="ltr">G4</span>'), 'ok', s('bl.undo', 'Undo', 'واپس'),
+                   style='bottom:196px; ' + pos)
+
+
+both('SheetBill', 'Bill + pay', 'normal', 'Bill asked (one tap, never prints, R7-4) with the 5 s Undo toast (DN-G20, 02a v1.1.15 DN-19c): age, cash vs card totals, Pay at the counter; separate Print check bill at the counter printer')(lambda k: sheet_frame(k, 'G4', sh_bill(), over=bill_undo_toast(k)))
 
 
 def collect(kind, mode='cash'):
