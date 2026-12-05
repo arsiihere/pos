@@ -3,9 +3,10 @@ import type { AlertView } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { createPinPad, type AnswerInput, type AnswerOutcome, type AnswerSender, type HubLink } from './answer';
-import { alertText, closedText, inPersonTitle, reasonText, timeText, titleText, waitingText } from './labels';
+import { alertText, cardAmountText, closedText, inPersonTitle, reasonText, timeText, titleText, waitingText } from './labels';
 import { PinStep, type PinError } from './PinStep';
 import { VoidFacts } from '../voids/VoidFacts';
+import { RequestFactsLine } from './request-facts';
 import { CloseX, Dialog, FamilyPill, FromLine, Ico, Msg, Ring, Tag, Tags, amountText, tableOf, toneOf, type RowLike } from './ui';
 
 // 01d §8.1, §6.2 (D01–D03, B02–B04; frames Answer, AnswerAccept, AnswerDone, AnswerPortrait, AnswerKiosk,
@@ -132,9 +133,12 @@ function Facts({ row }: { row: SheetRow }) {
       {d.amount !== undefined && (
         <div className="fact fact--amt">
           <span>{t('answer.amount')}</span>
-          <b className="num">{amountText(d.amount)}</b>
+          {/* ⚠️ 05 v1.0.65 QA10-3: a cash difference says Extra / Short (cardAmountText), never a bare "Rs 62" */}
+          <b className="num">{cardAmountText(d.amount, row.card)}</b>
         </div>
       )}
+      {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4 (R10-3, R10-4): the request's facts (reason, note, paid by), the line every surface shows */}
+      <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={d.amount} className="fact" />
       {reasonText(d.reason, row.card) !== null && (
         <div className="fact">
           <span>{t('answer.reason')}</span>

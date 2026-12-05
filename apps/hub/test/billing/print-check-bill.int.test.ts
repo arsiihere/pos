@@ -1,3 +1,5 @@
+import { checkBillPrintHook } from '../../src/billing/check-printed';
+import { ackCheckJobs } from '../helpers/check-ack';
 // 05 §6.3 `PrintCheckBill`, §6.4 (⚠️ 05 v1.0.59 QA7-4: `BillRequested` prints nothing — its fold is deleted), §6.4a (R-30, row T-4), §3.16, B17 (task 11;
 // 05-plan §3 row 11): #58, #59 (extended: the command half; the Doc half is 4a / 4b's), #6b (print half). Real events
 // through the hub's writer, the real `billing` fold, the command over HTTP as the client sends it, 03c's real
@@ -187,7 +189,11 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     expect(doc.blocks.filter((b) => 'qr' in b)).toEqual([{ qr: billCodeOf({ seating_id: s.seating_id }) }]);
     expect(doc.width_cols).toBe(48);
     expect((r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor).toBe(view.totals_default.total_minor);
-    expect(view.check_printed_at).toBe(hub.clock.branchNow());
+    // ⚠️ 05 v1.0.65 QA10-1 (R10-1): not printed until the printer acks; then the print time
+    expect(view.check_printed_at).toBeNull();
+    hub.clock.advance(5_000);
+    ackCheckJobs(db(), view.bill_id!, hub.clock.branchNow());
+    expect((await billView({ seating_id: s.seating_id })).check_printed_at).toBe(hub.clock.branchNow());
   });
 
   it('[05 §3.16, P-1] route order: zone → floor → default; a 58 mm printer gets a 32-column Doc', async () => {
@@ -302,12 +308,16 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
 describe('[05 #6b print half, §6.4a] TableMarksChanged with CheckBillPrinted', () => {
   it('[05 #6b] a dine-in print on an open seating appends exactly one TableMarksChanged { seating_id } on the primary table; the tile mark = the print time', async () => {
     await start();
+    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]); // ⚠️ 05 v1.0.65 QA10-1: a print needs a printer to ack
     const s = seatingWith(VX.tables.T4, 1);
     const r = await print({ bill_ref: { seating_id: s.seating_id } });
     const marks = r.events.filter((e) => e.event_type === 'TableMarksChanged');
     expect(marks).toHaveLength(1);
     expect(marks[0]).toMatchObject({ stream_type: 'table', stream_id: s.table_id, payload: { seating_id: s.seating_id } });
     expect(Object.keys(marks[0]!.payload)).toEqual(['seating_id']); // no alert_id key on the direct path (R-43)
+    // ⚠️ 05 v1.0.65 QA10-1 (R10-1): the mark only once the printer acks the job, at the ack time
+    expect(billTileMarks(db(), [s.seating_id]).get(s.seating_id)).toBeUndefined();
+    ackCheckJobs(db(), (r.result as { bill_id: string }).bill_id, hub.clock.branchNow());
     expect(billTileMarks(db(), [s.seating_id]).get(s.seating_id)).toEqual({ reopened: false, check_printed_at: hub.clock.branchNow() });
     // a second print: one more, again exactly one
     const again = await print({ bill_ref: { seating_id: s.seating_id } });
@@ -603,3 +613,30 @@ describe('[05 v1.0.54 QA5-18 guard] customer slips name a token in words', () =>
     expect(customerLabel('TABLE 4 + 5')).toBe('TABLE 4 + 5');
   });
 });
+
+// ⚠️ 05 v1.0.65 QA10-1 / QA10-10 (R10-1, R10-10): the printer's ack of a check bill job — and only that — makes the bill
+// "printed", and its views re-read live (TableMarksChanged on the seating; the desk's bill frame)
+describe('[05 v1.0.65 QA10-1] the check bill ack hook', () => {
+  it('[QA10-1 R10-1] printer off: no mark; the ack → TableMarksChanged { seating_id } from the hub and the mark at the ack time', async () => {
+    await start();
+    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
+    const s = seatingWith(VX.tables.T4, 1);
+    const r = await print({ bill_ref: { seating_id: s.seating_id } });
+    const bill_id = (r.result as { bill_id: string }).bill_id;
+    const job_id = (r.result as { job_id: string }).job_id;
+    expect(billTileMarks(db(), [s.seating_id]).get(s.seating_id)).toBeUndefined();
+    const hook = checkBillPrintHook({ db: db(), writer: hub.deps.writer });
+    const seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get() as number;
+    hook({ job_id, kind: 'document' }, hub.clock.branchNow(), false); // a failed send: nothing appended
+    expect(db().prepare('SELECT MAX(seq) FROM events').pluck().get()).toBe(seq);
+    hub.clock.advance(60_000);
+    const at = hub.clock.branchNow();
+    ackCheckJobs(db(), bill_id, at);
+    hook({ job_id, kind: 'document' }, at, true);
+    const after = db().prepare('SELECT event_type, payload FROM events WHERE seq > ?').all(seq) as Array<{ event_type: string; payload: string }>;
+    expect(after.map((e) => e.event_type)).toEqual(['TableMarksChanged']);
+    expect(JSON.parse(after[0]!.payload)).toEqual({ seating_id: s.seating_id });
+    expect(billTileMarks(db(), [s.seating_id]).get(s.seating_id)).toEqual({ reopened: false, check_printed_at: at });
+  });
+});
+

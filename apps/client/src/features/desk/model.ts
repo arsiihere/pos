@@ -12,21 +12,24 @@ export interface RailGroups {
   asked: DeskRow[];
   manager: DeskRow[];
   eating: DeskRow[];
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's unpaid bills (the hub's `from_earlier_day`), their own group */
+  yesterday: DeskRow[];
 }
 
 /** DU-2: Waiting to pay (oldest asked first, DB-13) · Waiting for a manager · Still eating (oldest open first) */
 /** ⚠️ 05 v1.0.62 QA9-15 (R9-15): the ONE "bills to pay" count — the rail's To pay chip and the Cash desk tab badge
  *  (02b SH-1) both: Waiting to pay + Waiting for a manager (the badge was one higher than the chip) */
-export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'>): number {
-  return g.asked.length + g.manager.length;
+export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
+  return g.asked.length + g.manager.length + (g.yesterday?.length ?? 0);
 }
 
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
-  const rest = rows.filter((r) => !r.has_open_request);
+  const yesterday = rows.filter((r) => !r.has_open_request && r.from_earlier_day === true).sort((a, b) => a.opened_at - b.opened_at);
+  const rest = rows.filter((r) => !r.has_open_request && r.from_earlier_day !== true);
   const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
   const eating = rest.filter((r) => r.asked_at === null).sort((a, b) => a.opened_at - b.opened_at);
-  return { asked, manager, eating };
+  return { asked, manager, eating, yesterday };
 }
 
 /**

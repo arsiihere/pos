@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import type { OpenBillRow } from '../../src/billing/queries/open-bills';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { ackCheckJobs } from '../helpers/check-ack';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { appendOrder, FX, openSeating, post, signIn, STAFF, startBilling, VX, type Who } from './fixtures';
@@ -77,15 +78,22 @@ describe('[05 v1.0.64 D3] the tablet prints the desk\'s bill', () => {
     expect((await post(hub, tablet, 'request-bill', 'RequestBill', { table_id: VX.tables.T5, seating_id: 'SEAT_N' })).status).toBe(200);
     hub.clock.advance(1_000);
     appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT_N', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'SEAT_N_N2', item_id: FX.naan }] });
-    // the row's check_printed_at already reads max(print, ask) (05 R8-14), so it is the ask time here
+    // ⚠️ 05 v1.0.65 QA10-1 (R10-1; H6-9's max(print, ask) removed): an ask is not a print — no check_printed_at yet
     const before = (await openBills()).find((r) => r.seating_id === 'SEAT_N')!;
     expect(before.new_items).toBe(true);
+    expect(before.check_printed_at).toBeNull();
     hub.clock.advance(1_000);
-    expect((await print(tablet, { seating_id: 'SEAT_N' })).status).toBe(200);
+    const printed = await print(tablet, { seating_id: 'SEAT_N' });
+    expect(printed.status).toBe(200);
+    // queued, not acked: nothing printed yet — the round is still new, no "Check bill printed"
+    const queued = (await openBills()).find((r) => r.seating_id === 'SEAT_N')!;
+    expect(queued).toMatchObject({ new_items: true, check_printed_at: null });
+    // the printer acks → the stamp is the print time and "+ new items" clears
+    hub.clock.advance(2_000);
+    ackCheckJobs(db(), (printed.result as { bill_id: string }).bill_id, hub.clock.branchNow());
     const row = (await openBills()).find((r) => r.seating_id === 'SEAT_N')!;
     expect(row.new_items).toBe(false);
     expect(row.check_printed_at).toBe(hub.clock.branchNow());
-    expect(row.check_printed_at!).toBeGreaterThan(before.check_printed_at ?? 0);
   });
 
   it('[D3-3] the bill paid meanwhile (closed) → the tablet gets 409 BILL_NOT_OPEN, nothing printed', async () => {

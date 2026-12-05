@@ -97,6 +97,7 @@ export function Inbox({
   hasMore = false,
   onMore,
   toPay,
+  answerable,
 }: {
   rows: readonly AlertRow[];
   loading: boolean;
@@ -109,6 +110,9 @@ export function Inbox({
   onMore?: () => void;
   /** ⚠️ 05 v1.0.61 QA8-13: the desk's to-pay bills on a cash desk device (null = not read yet); undefined elsewhere */
   toPay?: ReadonlySet<string> | null;
+  /** ⚠️ 05 v1.0.65 QA10-15 (R10-15): the requests this person may answer (requests-to-answer `can_answer`); any other
+   *  request — her own — is drawn read-only, never with "Answer". Absent: as before */
+  answerable?: ReadonlySet<string>;
 }) {
   // 01d v1.3 §3.13.5, §3.13.7 (dl cp7): `#/inbox?focus=alert:<id>` comes only through the URL, with no tap behind it (a
   // 9b notification, kept through the sign-in, §3.13.4). It glows that card through the tap's own arrival helper
@@ -167,7 +171,7 @@ export function Inbox({
           <div className="end" />
         </div>
         <div className="lcard__b">
-          {loading ? <SkeletonRows /> : s.open.map((r) => <OpenCard key={r.alert_id} row={r} nowMs={nowMs} utcOffsetMs={utcOffsetMs} onOpen={() => onOpen(r)} />)}
+          {loading ? <SkeletonRows /> : s.open.map((r) => <OpenCard key={r.alert_id} row={r} nowMs={nowMs} utcOffsetMs={utcOffsetMs} readOnly={answerable !== undefined && isRequest(r) && !answerable.has(r.alert_id)} onOpen={() => onOpen(r)} />)}
         </div>
       </section>
       <section className="lcard">

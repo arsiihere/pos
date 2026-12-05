@@ -1,12 +1,14 @@
 import type Database from 'better-sqlite3';
 import type { TileMarks, TileMarksReader } from '../tables/contracts.js';
+import { CHECK_PRINTED_AT } from './check-printed.js';
 
 // 05 §6.4a (R-30 (b), row T-4): the table-tile marks reader 02a asks through registerTileMarks (registered at startup
 // by task 33, §6.30). 02a `seatings` is read-only here (§4.1). Ids and times only: never a total, a name or money.
 
 /**
  * Per asked seating: `reopened` = some open, non-absorbed bill on it has reopen_count ≥ 1 (full edit or corrections);
- * `check_printed_at` = the latest real Check bill print (`CheckBillPrinted` → bills.check_printed_at) of those bills,
+ * `check_printed_at` = the latest real Check bill print of those bills — ⚠️ 05 v1.0.65 QA10-1 (R10-1): the printer's ACK
+ * of its check bill job (check-printed.ts `CHECK_PRINTED_AT`), never the tap —
  * null when none printed. ⚠️ Changed by 02a v1.1.14 §6.17 DN-20 (desk QA8 R8-14; R7-4): the seating's
  * `bill_requested_at` no longer counts — an ask never prints (02a v1.1.14 §6.12 struck 05's print from BillRequested),
  * so H6-9's "max with the ask" put the chip on every asked and every paid table (the ask time survives Paid). Only open,
@@ -21,7 +23,7 @@ export const billTileMarks: TileMarksReader = (db: Database.Database, seating_id
     .prepare(
       `SELECT s.seating_id AS seating_id,
               COALESCE(MAX(b.reopen_count >= 1), 0) AS reopened,
-              MAX(b.check_printed_at) AS printed_at
+              MAX(${CHECK_PRINTED_AT('b')}) AS printed_at
        FROM seatings s
        JOIN (SELECT DISTINCT value AS seating_id FROM json_each(?)) j ON j.seating_id = s.seating_id
        LEFT JOIN bills b ON b.seating_id = s.seating_id AND b.absorbed_into IS NULL AND b.state <> 'closed'

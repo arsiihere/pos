@@ -910,8 +910,9 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const discountLines = new Set(head.discount_line_ids);
   // ⚠️ 05 v1.0.54 QA5-14 (R5-14): the seating's bill request counts as "printed" only with a check print of THIS bill's
   // time (the jobs above are this bill's and its seating's since the last other bill closed) — never a paid bill's
-  const anyCheck = jobs.some((j) => j.doc_kind === 'check');
-  const checkPrinted = [head.check_printed_at, anyCheck ? (head.seating?.bill_requested_at ?? null) : null].filter((x): x is number => x !== null);
+  // ⚠️ 05 v1.0.65 QA10-1 (R10-1): printed = the printer's ack of this bill's check bill (head.check_printed_at, check-printed.ts);
+  // the seating's ask never counts (an ask never prints)
+  const checkPrinted = [head.check_printed_at].filter((x): x is number => x !== null);
   // ⚠️ 05 v1.0.50 S9: the newest check bill print with a known total (a pre-0034 print has none → null, no prompt)
   const lastCheck = jobs.find((j) => j.doc_kind === 'check');
   const check_bill = lastCheck === undefined || lastCheck.total_minor === null ? null : { total_minor: lastCheck.total_minor, printed_at: lastCheck.created_at };

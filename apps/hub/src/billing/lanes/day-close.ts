@@ -253,34 +253,50 @@ export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state
       },
     };
   }
-  const unbilled = db.prepare(UNBILLED).all() as UnbilledRow[]; // 4
-  if (unbilled.length === 0) return cardSettlementMissing(db, state); // 5
-  // ⚠️ v1.0.37 (BUG-11): each bill's due — Σ its open splits' balances (§6.2a), before pending voids (4, 5)
+  const unbilled = unbilledOrders(db, state); // 4 – 6
+  if (unbilled.orders.length === 0) return cardSettlementMissing(db, state); // 5
+  return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'unbilled_orders', orders: unbilled.orders, count: unbilled.count } };
+};
+
+/**
+ * ⚠️ 05 v1.0.65 QA10-8 (R10-8): THE unpaid-orders list of the day close — the guard's `unbilled_orders` and the X's
+ * `unbilled_orders` (the day-close checklist reads it from the start: the row red, Carry offered at once, the Close
+ * button "N to fix" before any tap). ≤ 3 statements (UNBILLED, then the key / seating dues only when listed).
+ */
+export function unbilledOrders(db: Database.Database, state: Readonly<EngineState>): { orders: UnbilledOrder[]; count: number } {
+  const unbilled = db.prepare(UNBILLED).all() as UnbilledRow[]; // 1
+  if (unbilled.length === 0) return { orders: [], count: 0 };
+  // ⚠️ v1.0.37 (BUG-11): each bill's due — Σ its open splits' balances (§6.2a), before pending voids (2, 3)
   const keyed = unbilled.filter((r) => r.order_type !== 'dine_in' && r.bill_key !== null);
   const seated = unbilled.filter((r) => r.order_type === 'dine_in' && r.seating_id !== null);
-  const keyDue = keyBalances(db, [...new Set(keyed.map((r) => r.bill_key as string))]); // 5 (0 for none)
-  const seatDue = seatingBalances(db, [...new Set(seated.map((r) => r.seating_id as string))]); // 6 (0 for none)
+  const keyDue = keyBalances(db, [...new Set(keyed.map((r) => r.bill_key as string))]);
+  const seatDue = seatingBalances(db, [...new Set(seated.map((r) => r.seating_id as string))]);
   const dueOf = (r: UnbilledRow): number =>
     (r.order_type === 'dine_in' ? (r.seating_id === null ? undefined : seatDue.get(r.seating_id)?.due_minor) : r.bill_key === null ? undefined : keyDue.get(r.bill_key)?.due_minor) ?? r.gross_minor;
   const now = hubClock?.branchNow() ?? null;
   return {
-    code: 'DAY_CLOSE_BLOCKED',
-    details: {
-      reason: 'unbilled_orders',
-      orders: unbilled.map((r) => ({
-        order_id: r.order_id,
-        order_ids: JSON.parse(r.order_ids_json) as string[],
-        identifier: identifierOf(state, r),
-        // v1.0.37: the bill's due; `total_minor` carries the same number for an older client
-        total_minor: dueOf(r),
-        due_minor: dueOf(r),
-        placed_at: r.placed_at,
-        open_minutes: now === null ? 0 : Math.max(0, Math.floor((now - r.placed_at) / 60_000)),
-      })),
-      count: unbilled[0]!.count,
-    },
+    orders: unbilled.map((r) => ({
+      order_id: r.order_id,
+      order_ids: JSON.parse(r.order_ids_json) as string[],
+      identifier: identifierOf(state, r),
+      // v1.0.37: the bill's due; `total_minor` carries the same number for an older client
+      total_minor: dueOf(r),
+      due_minor: dueOf(r),
+      placed_at: r.placed_at,
+      open_minutes: now === null ? 0 : Math.max(0, Math.floor((now - r.placed_at) / 60_000)),
+    })),
+    count: unbilled[0]!.count,
   };
-};
+}
+export interface UnbilledOrder {
+  order_id: string;
+  order_ids: string[];
+  identifier: string;
+  total_minor: number;
+  due_minor: number;
+  placed_at: number;
+  open_minutes: number;
+}
 
 // ------------------------------------------------------------------------------------------------ appender
 

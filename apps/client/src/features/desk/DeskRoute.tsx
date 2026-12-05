@@ -30,7 +30,7 @@ const noSubscribe = () => () => undefined;
 function subscribeBills(live: LiveBus) {
   return (onChange: () => void) =>
     live.subscribe((msg) => {
-      if (msg.kind === 'reconnect' || msg.kind === 'bill_hold' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
+      if (msg.kind === 'reconnect' || msg.kind === 'bill_hold' || msg.kind === 'print_job' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
     });
 }
 

@@ -20,6 +20,7 @@
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
 // Logs carry ids only: `buildReport`'s warnings go to the hub log as { code, reopen_id, credit_invoice_id }.
+import { unbilledOrders, type UnbilledOrder } from '../lanes/day-close.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
 import { buildReport, DomainError, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
@@ -191,6 +192,8 @@ SELECT 'cf' AS src, p.mode_id AS a, s.staff_id AS b, p.direction AS c, p.amount_
 UNION ALL
 SELECT 'bf', NULL, NULL, NULL, NULL, json_extract(prev.report_json, '$.carried_forward') FROM prev
 UNION ALL
+-- ⚠️ 05 v1.0.65 QA10-7 (R10-7): the carried list = the bills unpaid AT this report's moment (a Z: its close) — an order
+-- carried in from the day before and paid today is not listed; each bill once (carried today, else carried in)
 SELECT 'co', c.business_date, c.order_id, NULL, NULL,
        json_object('order_type', o.order_type, 'token', o.token, 'car_number', o.car_number, 'business_date', o.business_date,
                    'table_id', ao.table_id,
@@ -199,7 +202,8 @@ SELECT 'co', c.business_date, c.order_id, NULL, NULL,
                                 ELSE COALESCE('k:' || o.bill_key, 'o:' || c.order_id) END)
   FROM carried_orders c LEFT JOIN orders o ON o.order_id = c.order_id LEFT JOIN audit_orders ao ON ao.order_id = c.order_id
   LEFT JOIN seating_orders so ON so.order_id = c.order_id
- WHERE c.business_date = @day OR c.business_date = (SELECT business_date FROM prev)`;
+ WHERE (c.business_date = @day OR c.business_date = (SELECT business_date FROM prev))
+   AND o.billed_at IS NULL AND o.cancelled_at IS NULL`;
 interface ForwardRow {
   src: 'cf' | 'bf' | 'co';
   a: string | null;
@@ -415,7 +419,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const carried_forward: Array<ReportInput['carried_forward'][number]> = [];
   const brought_forward: Array<ReportInput['brought_forward'][number]> = [];
   const carried_over: Array<ReportInput['carried_over'][number]> = [];
-  const carriedBills = new Set<string>();
+  const carriedBills = new Map<string, { label: string; carried_in: boolean }>();
   for (const r of forwardRows) {
     if (r.src === 'cf') {
       carried_forward.push({ mode_id: r.a!, mode_name: modeName.get(r.a!) ?? r.a!, shift_staff_id: r.b!, direction: r.c!, amount_minor: r.n! });
@@ -434,10 +438,18 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     } else {
       const facts = (r.j === null ? {} : JSON.parse(r.j)) as OrderFacts & { bill?: string };
       // ⚠️ 05 v1.0.39 (BUG-6): a bill of several orders (a token with additions, a seating's rounds) is listed once a day
-      const once = `${facts.bill ?? `o:${r.b!}`}|${r.a!}`;
-      if (carriedBills.has(once)) continue;
-      carriedBills.add(once);
-      carried_over.push({ label: orderLabel(facts, tableName, day.business_date, r.b!), carried_in: r.a !== day.business_date });
+      // ⚠️ 05 v1.0.65 QA10-7 (R10-7): each unpaid bill ONCE — carried by this day's close (or still to carry) vs carried in
+      // from an earlier day's close and not carried again yet
+      const once = facts.bill ?? `o:${r.b!}`;
+      const carried_in = r.a !== day.business_date;
+      const seen = carriedBills.get(once);
+      if (seen !== undefined) {
+        if (!carried_in) seen.carried_in = false;
+        continue;
+      }
+      const entry = { label: orderLabel(facts, tableName, day.business_date, r.b!), carried_in };
+      carriedBills.set(once, entry);
+      carried_over.push(entry);
     }
   }
 
@@ -543,6 +555,9 @@ export interface XReportLiveView extends XReportView {
   /** ⚠️ 05 v1.0.62 QA9-11 (R9-11; additive, R29): when the business day opened — "today" on every manager screen (the
    *  Money trail) is the business day, never the calendar day */
   day_opened_at: number;
+  /** ⚠️ 05 v1.0.65 QA10-8 (R10-8; additive, R29): the day close's own unpaid list (the guard's `unbilled_orders`, with
+   *  every order id), so the checklist is red from the start and offers Carry at once */
+  unbilled_orders: UnbilledOrder[];
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -585,7 +600,8 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const staff_names = staffNamesOf(ctx.db, reportStaffIds(report)); // 11
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at };
+  const unbilled_orders = unbilledOrders(ctx.db, ctx.state).orders; // 14 – 16 ⚠️ 05 v1.0.65 QA10-8
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders };
 }
 
 export const XReportQuery = z.object({}).strict();

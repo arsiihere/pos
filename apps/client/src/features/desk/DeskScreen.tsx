@@ -437,7 +437,7 @@ export function DeskScreen(p: DeskScreenProps) {
 
   const offline = !p.online || read === 'offline';
   const groups = useMemo(() => groupRows(rows), [rows]);
-  const waitingCount = groups.asked.length + groups.manager.length;
+  const waitingCount = groups.asked.length + groups.manager.length + groups.yesterday.length;
   useEffect(() => {
     p.onCount?.(waitingCount);
   }, [waitingCount, p.onCount]);
@@ -1232,7 +1232,7 @@ export function DeskScreen(p: DeskScreenProps) {
               {phonePaid.map((r) => (
                 <BillRow
                   key={r.bill_id}
-                  r={{ bill_id: r.bill_id, seating_id: null, order_id: null, identifier: r.identifier, order_type: r.order_type, state: 'open', total_default_minor: paidBillMinor(r), paid_minor: 0, due_minor: paidBillMinor(r), open_total_minor: paidBillMinor(r), open_paid_minor: 0, check_printed_at: null, opened_at: r.closed_at ?? now, open_minutes: 0, flagged: false, partly_paid: false, has_open_request: false, asked_at: null, block_reasons: [], phone_last4: r.phone_last4, who_name: r.customer_first_name, place_name: null, ready: false, approved: false }}
+                  r={{ bill_id: r.bill_id, seating_id: null, order_id: null, identifier: r.identifier, order_type: r.order_type, state: 'open', total_default_minor: paidBillMinor(r), paid_minor: 0, due_minor: paidBillMinor(r), open_total_minor: paidBillMinor(r), open_paid_minor: 0, check_printed_at: null, opened_at: r.closed_at ?? now, open_minutes: 0, flagged: false, partly_paid: false, has_open_request: false, asked_at: null, block_reasons: [], phone_last4: r.phone_last4, who_name: r.customer_name ?? r.customer_first_name, place_name: null, ready: false, approved: false }}
                   now={now}
                   sel={paidRow?.bill_id === r.bill_id}
                   quiet
@@ -1254,7 +1254,7 @@ export function DeskScreen(p: DeskScreenProps) {
         };
 
   // ---- pay
-  const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager].find((r) => rowKey(r) !== selKey) ?? null;
+  const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager, ...groups.yesterday].find((r) => rowKey(r) !== selKey) ?? null;
   // ⚠️ 05 v1.0.62 QA9-6 (R9-6): `settled` — a reopened bill whose money already covers it closes with ONE button and
   // no method ("Close bill · already paid"): no method, no code, no "Customer gave"; CloseSplit alone (QA-2's zero path)
   const pay = async (o: { confirmed?: boolean; settled?: boolean } = {}) => {
