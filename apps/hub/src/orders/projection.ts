@@ -84,7 +84,9 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
     case 'OrderPlaced':
       return applyPlaced(tx, event);
     case 'OrderHeld':
-      tx.prepare('UPDATE orders SET held = 1 WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
+      // ⚠️ 02b v1.0.44 DN-B33 (review H-4): a held round has no accept-time ready time (05 L1 is a plan at accept, and a
+      // held round is not planned); its time is the engine's plan once HeldOrderSent lands (readers fall back to it)
+      tx.prepare('UPDATE orders SET held = 1, ready_at_ms = NULL WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
       return;
     case 'HeldOrderSent':
       tx.prepare('UPDATE orders SET held = 0 WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);

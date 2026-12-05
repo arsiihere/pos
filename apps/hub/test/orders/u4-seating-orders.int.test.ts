@@ -55,10 +55,15 @@ describe('[02b v1.0.44 DN-B33] a held round has no kitchen time', () => {
     expect(held.held).toBe(true);
     expect(held.promise_ms).toBeNull();
     expect(body.orders.find((o) => o.order_id === 'KARAHI')!.promise_ms).not.toBeNull();
+    // review H-4: no accept-time is stored for a held round; after Send naan the time is the engine's plan made at the
+    // send (30 minutes later here), never the stale accept time
+    expect(hub.deps.db.prepare("SELECT ready_at_ms FROM orders WHERE order_id = 'NAAN'").pluck().get()).toBeNull();
+    hub.clock.advance(30 * 60_000);
+    const sentAt = hub.clock.branchNow();
     ok(await post(hub, tablet, 'send-held-order', 'SendHeldOrder', { order_id: 'NAAN' }));
     body = await orders('SEAT_F1');
     expect(body.orders.find((o) => o.order_id === 'NAAN')).toMatchObject({ held: false });
-    expect(body.orders.find((o) => o.order_id === 'NAAN')!.promise_ms).not.toBeNull();
+    expect(body.orders.find((o) => o.order_id === 'NAAN')!.promise_ms).toBeGreaterThanOrEqual(sentAt);
   });
 });
 

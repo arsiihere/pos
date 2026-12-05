@@ -1,4 +1,5 @@
 import { notPrinted, notPrintedOn } from '../../print/not-printed.js';
+import { customerReadyAt } from '../../print/render/ready-at.js';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -128,7 +129,7 @@ export function toSeatingOrder(
     has_phone: o.has_phone,
     order_note: o.order_note,
     // ⚠️ 05 v1.0.56 L1; ⚠️ 02b v1.0.44 DN-B33 (DN-G25): a held round is not planned, so it has no kitchen time
-    promise_ms: o.held ? null : inEngine ? (o.ready_at_ms ?? state.orders[o.order_id]!.promise_ms) : null,
+    promise_ms: o.held ? null : inEngine ? (o.ready_at_ms ?? sentHeldReady(state, o.order_id) ?? state.orders[o.order_id]!.promise_ms) : null,
     lines: o.lines.map(({ served_by, ...l }) => ({
       ...l,
       // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): who served it, by name (the directory, 0 statements)
@@ -197,4 +198,20 @@ export function registerSeatingOrdersQuery(app: FastifyInstance): void {
       handle: (ctx, q) => ({ data: seatingOrdersBody(ctx.db, ctx.state, ctx.directory, q.seating_id, ctx.now, app.log) }),
     }),
   );
+}
+
+// ⚠️ 02b v1.0.44 DN-B33 (review H-4): a round that was held stores no accept time (OrderHeld clears it); once sent its
+// time is the engine's plan made at the send, read as the kitchen ticket reads it (03c §4.2 customerReadyAt, the latest
+// land less carry over its lines). Memory only. Null when no line has a plan (the caller falls back).
+export function sentHeldReady(state: Readonly<EngineState>, order_id: string): number | null {
+  const order = state.orders[order_id];
+  if (order === undefined) return null;
+  let at: number | null = null;
+  for (const id of order.line_ids) {
+    const line = state.lines[id];
+    if (line === undefined) continue;
+    const t = customerReadyAt(state as EngineState, line);
+    if (t !== null) at = Math.max(at ?? -Infinity, t.land_at - line.carry_ms);
+  }
+  return at;
 }
