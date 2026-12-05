@@ -5134,6 +5134,8 @@ export const en = {
   'dn.c.not_sent': 'not sent · {why}',
   'dn.c.why_bill': 'the bill is not open',
   'dn.c.why_table': 'the table changed',
+  // ⚠️ 02b v1.0.44 DN-B34 (§3.12): the naan round left the queue unsent with its karahi round (client reason depends_refused)
+  'dn.c.why_first': 'the karahi round was not sent',
   'dn.c.ns_discard': 'Discard',
   'dn.c.ns_hold': 'Hold again',
   'dn.c.ns_send': 'Send now',

@@ -3,7 +3,9 @@ import type { HubClock } from '../../../../app/hub-clock';
 import type { Device, StaffApi } from '../../api';
 import type { LiveBus } from '../../shell/live';
 import type { Enqueue, EnqueueMeta, EnqueueResult, QueueableCommand, TableMapBody } from '../../tables/contracts';
-import type { QueueStore } from '../contracts';
+import type { DraftStore, QueueStore } from '../contracts';
+import { createIdbDraftStore } from '../drafts/idb-drafts';
+import { putBackDependsRefused } from '../send/depends-refused';
 import { createIdbQueueStore } from './idb-store';
 import { wipeDeviceKeys } from '../../../../api/hub-admin';
 import { createBroadcastPresence, createCommandQueue, type CommandQueue, type Presence } from './queue';
@@ -24,6 +26,8 @@ export interface EnqueueDeps {
   onDeviceRevoked?: () => void;
   /** default: BroadcastChannel `pos-queue` (one tab sends its own entries) */
   presence?: (mine: () => string[]) => Presence;
+  /** ⚠️ 02b v1.0.44 DN-B34: the device draft store a `depends_refused` round's lines go back to. Default: IndexedDB (25a) */
+  drafts?: DraftStore;
 }
 
 const queues = new WeakMap<Enqueue, CommandQueue>();
@@ -59,6 +63,9 @@ export const createEnqueue: (deps: EnqueueDeps) => Enqueue = (deps) => {
       return map.ok ? primaryTablesOf(map.data) : null;
     },
   });
+  // DN-B34: a dependent that left unsent — its lines back in the seating's device draft (or its open screen's cart)
+  let drafts = deps.drafts ?? null;
+  queue.onDependsRefused((entry) => putBackDependsRefused({ drafts: (drafts ??= createIdbDraftStore()), entry, nowMs: Math.floor(deps.clock().nowMs()) }));
   const send = <R>(type: QueueableCommand, payload: unknown, meta: EnqueueMeta): Promise<EnqueueResult<R>> => queue.enqueue<R>(type, payload, meta);
   const enqueue: Enqueue = Object.assign(send, {
     pendingFor: (table_id: string) => queue.pendingFor(table_id),

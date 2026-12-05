@@ -5,6 +5,8 @@ import { createLiveBus } from '../../shell/live';
 import { createIdbQueueStore } from './idb-store';
 import { createEnqueue, primaryTablesOf, queueOf } from './enqueue';
 import { createMemoryQueueStore } from './memory-store';
+import type { DraftStore } from '../contracts';
+import { createMemoryDraftStore, type MemoryDraftBacking } from '../drafts/memory-drafts';
 
 // 02b v1.0.11 §3.12; 02a §8 Offline (Q-3) (25b): the Enqueue interface over the real queue, as the shell builds it.
 
@@ -15,7 +17,7 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function setup(o: { idb?: boolean } = {}) {
+function setup(o: { idb?: boolean; drafts?: DraftStore } = {}) {
   const answers: Array<Response | 'network'> = [];
   const paths: string[] = [];
   const bodies: unknown[] = [];
@@ -36,6 +38,7 @@ function setup(o: { idb?: boolean } = {}) {
     clock: () => ({ nowMs: () => 50_000, utcOffsetMs: 0 }),
     live,
     ...(o.idb === true ? {} : { store: createMemoryQueueStore(), onDeviceRevoked: () => (revoked += 1) }),
+    ...(o.drafts === undefined ? {} : { drafts: o.drafts }),
     presence: () => ({ ownedElsewhere: async () => new Set<string>(), announceRemoved: () => {}, onRemoved: () => () => {}, dispose: () => {} }),
   });
   return { api, live, enqueue, answers, paths, bodies, revoked: () => revoked };
@@ -172,6 +175,26 @@ describe('[02b §3.12] Enqueue', () => {
     expect([...primaryTablesOf(body as never)]).toEqual([
       ['S1', 'T8'],
       ['S2', 'T2'],
+    ]);
+  });
+
+  it('[02b v1.0.44 DN-B34] the karahi round discarded from the log → the linked naan round’s lines back in the seating’s device draft, not sent · depends_refused', async () => {
+    const backing: MemoryDraftBacking = new Map();
+    const s = setup({ drafts: createMemoryDraftStore(backing) });
+    await s.api.signIn('ali', '1234', false);
+    const round = { order_id: 'O1', order_type: 'dine_in', table_id: 'T5', seating_id: 'S1', lines: [{ order_item_id: 'L1', item_id: 'karahi', quantity: 1 }] };
+    const naan = { order_id: 'O2', order_type: 'dine_in', table_id: 'T5', seating_id: 'S1', bill_order_id: 'O1', hold: true, lines: [{ order_item_id: 'L2', item_id: 'naan', quantity: 4 }] };
+    const first = await s.enqueue('SubmitOrder', round, { label: 'T5', table_id: 'T5', seating_id: 'S1' });
+    if (first.status !== 'queued') throw new Error('expected queued');
+    await s.enqueue('SubmitOrder', naan, { label: 'Held · T5', table_id: 'T5', seating_id: 'S1', depends_on: first.entry_id });
+    s.answers.push(json(422, { error: { code: 'ITEM_UNAVAILABLE', message: 'x', details: {} } }));
+    const q = queueOf(s.enqueue)!;
+    await q.drain();
+    expect(q.log().map((e) => e.entry_id)).toEqual([first.entry_id]);
+    await q.discard(first.entry_id);
+    expect(q.queued()).toEqual([]);
+    expect([...backing.values()]).toEqual([
+      expect.objectContaining({ staff_id: 'ali', seating_id: 'S1', held: false, cart: { lines: [expect.objectContaining({ key: 'L2', item_id: 'naan', after_karahi: true, not_sent: { code: 'depends_refused', bill_order_id: 'O1' } })] } }),
     ]);
   });
 });
