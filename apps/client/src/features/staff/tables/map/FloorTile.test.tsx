@@ -138,6 +138,13 @@ describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
     expect(el.querySelector('.dn-t__n .num')?.getAttribute('dir')).toBe('ltr');
     expect(el.querySelector('.dn-t__n')?.textContent).toBe('تیار · 3');
   });
+
+  it('a clock time is one LTR run, never split at its colon (Urdu read "PM 13:9")', () => {
+    setLanguage('ur');
+    const nums = [...render({ next_promise_ms: AT_912 }).querySelectorAll('.dn-t__n .num')].map((n) => n.textContent);
+    expect(nums).toHaveLength(1);
+    expect(nums[0]).toMatch(/^9:12/);
+  });
 });
 
 describe('[02a v1.1.14 DN-G3, DN-4, DN-G18] Needs you rows from the tile numbers', () => {

@@ -231,13 +231,15 @@ export function tileHollow(tile: MapTile, zoneAssignee: MapPerson | null | undef
 
 const initialOf = (p: MapPerson) => (p.name ?? '?').trim().charAt(0).toUpperCase() || '?';
 
-/** Splits "6 min" around its number, so the number renders LTR and isolated in either language. */
+/** Splits "6 min" around its number, so the number renders LTR and isolated in either language. ⚠️ U1b: a clock time
+ *  ("9:13 PM", the tile's next food time) is one isolated LTR run, never split at its colon (RTL read "PM 13:9"). */
+const NUM_RUN = /(\d{1,2}:\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?|\d+)/;
 function NumText({ text }: { text: string }) {
-  const parts = text.split(/(\d+)/);
+  const parts = text.split(NUM_RUN);
   return (
     <>
       {parts.map((p, i) =>
-        /^\d+$/.test(p) ? (
+        i % 2 === 1 ? (
           <span key={i} className="num" dir="ltr">
             {p}
           </span>
