@@ -28,6 +28,10 @@ request, each sent by the person who would do it, signed in with their PIN on th
 | `qa-local/qa.sh hub-stop` · `hub-start` | Stops / starts **only the hub**, data kept (the "stop the hub mid-payment" attack). |
 | `qa-local/qa.sh prompt` | Writes and prints `qa-local/QA-SHEET.md`: the QA SHEET only (how to use the kit + this sheet on localhost URLs), to paste under the owner's own round prompt. The old round prompt (`CHROME-QA-PROMPT.md`) is gone (owner 2026-12-04). |
 | `qa-local/qa.sh drawerlimit 20000` | Changes **only** the drawer limit on the **running** data — no reset, every other setting kept — and waits until the hub has applied it (Rs 20,000 makes the cash-to-safe prompt easy to hit mid-round). `drawerlimit 100000` puts it back; `low` / `high` work too; `drawer-limit` is the same command. |
+| `qa-local/qa.sh daygap 0` | **QA only.** Changes **only** `day_min_gap_hours` on the **running** data through the owner API (every kit: desk, dine-in, blank), then waits until the hub has applied it (`0` = a day can close right after it opens). With the blank hub not provisioned yet it just sets it (the hub gets it with its first config). `day-gap` is the same command. |
+| `qa-local/qa.sh blank` | **A restaurant from zero** (section below): only `pos_qa` is dropped, the tenant + owner + one branch with a registration code are created, the hub is left in `setup` and supervised. Prints the BLANK SHEET. Run it again to wipe and start from zero (new code). |
+| `qa-local/qa.sh prompt-blank` | Writes and prints `qa-local/BLANK-QA-SHEET.md`: the BLANK SHEET on localhost URLs (blank kit only). |
+| `qa-local/qa.sh blank-save` · `blank-load` | Snapshot / restore the **blank-built** state (database `pos_qa_blank_saved` + `.state/blank/saved`: hub data, slips): split the round (set up today, run the day later) or retry the day. `blank-load` refuses if the laptop's LAN address changed since the save. |
 
 Every scenario resets first, and the reset keeps device pairings: an open device tab just reconnects. A scenario
 prints the live sheet at the end, with the LAN address and every bill.
@@ -166,3 +170,47 @@ through the owner API and hub admin:
 
 `qa.sh prompt-dinein` writes and prints `qa-local/DINEIN-QA-SHEET.md`: devices, people, floor with live table state,
 menu and settings. `qa.sh sheet` prints the same sheet on LAN URLs while the dine-in data runs.
+
+## Blank scenario (`qa.sh blank`, owner 2026-12-06)
+
+`qa-local/qa.sh blank` gives a Chrome tester a restaurant **from zero**, to set up everything through the owner app and
+hub admin. It does **not** change `setup`, `fresh`, `ready`, `rush`, `dayclose`, `lowlimit` or `dinein`: it drops and
+recreates only `pos_qa` and never touches `pos_qa_base`, `pos_qa_dine_base`, `.state/base-hub` or `.state/dine`
+(its own state is under `.state/blank/`; the next `rush` / `dinein` resets from their own baselines as always).
+
+**Why the tenant and the branch come from the CLI.** The owner API has **no signup** and **no "create branch"** (M56):
+a tenant and its branches are born outside it. So the kit creates exactly this through the same cloud CLI functions
+`setup.ts` uses (`seedTenant` + `issueRegistrationCode`) and nothing else:
+
+- tenant **QA Blank Restaurant**, currency PKR, one branch **Branch 1**
+- owner `blank-owner@qa.test` / `qa-blank-demo-1`, person "Owner", PIN **1111**
+- one registration code (24 h)
+
+What the product creates by itself stays (the default roles, the branch's default point, the default settings and the
+Cash payment mode): the sheet **lists what exists, queried from the owner API**. No floors, tables, stations, menu, tax,
+staff, billing, QR images or settings change; `day_min_gap_hours` keeps its product default (`qa.sh daygap 0` if the
+round needs a quick day close).
+
+**Hub.** A fresh empty hub (the same `config.json` as `setup` writes), left in `setup`: the tester provisions it at
+`http://localhost:3300/setup` with the code and the LAN address. The hub exits after provisioning (systemd restarts it
+in production), so **in the blank kit only** the kit supervises it: it starts again ~1 s after it exits, with one line
+per restart in `logs/hub.log`. `hub-stop` stops it for real (no respawn); `hub-start` starts it supervised again.
+
+**Devices.** Ports 3301–3311 forward to the hub, each its own origin; no device is pre-paired. `/qa/device` on a port
+only says "Blank kit: no pre-paired device. Open /pair on this port." Suggested use: 3301 Counter 1, 3302 Counter 2,
+3303 Tablet 1, 3304 Tablet 2, 3305 Manager phone, 3306–3309 kitchen screens, 3310 spare, 3311 Pass. Customer display =
+a second window of the Counter origin at `/staff/#/customer-display`. The control page (`:3399`) lists the ports and
+its offline switch works as always.
+
+**Printers.** The two fake printers run (`<LAN_IP>:9301` Counter, `<LAN_IP>:9302` Kitchen) but nothing is added to the
+hub: the tester adds them in hub admin. Slip files are named as always (a station's name is read from the hub's
+config, else `station`). The USB printer is never added; if `/dev/usb/lp0` exists the sheet prints its path, and if the
+tester adds it in hub admin its bills get the usual `-USB` text copies.
+
+**QR images.** The three demo QR PNGs (Easypaisa / JazzCash / Raast) are written to `qa-local/blank-assets/`
+(gitignored); the sheet prints their absolute paths for the owner app's upload.
+
+**Commands in blank mode.** `restart`, `health` (shows "hub: setup (not provisioned yet)" and "not registered in the
+hub" without failing), `status`, `printer off|on`, `dump-slips`, `hub-stop` / `hub-start`, `sheet`, `daygap`,
+`blank-save` / `blank-load` work. `smoke` and `prompt` refuse (they check / describe the seeded desk data). If the LAN
+address changed, `restart` fixes the hub's own address but cannot fix printers the tester added: it says so.

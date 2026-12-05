@@ -106,8 +106,11 @@ export const DINE_DEVICES: DevicePlan[] = [
 ];
 /** which kit the running data is: `desk` (setup / fresh / ready / rush / …) or `dine` (`qa.sh dinein`); qa.sh writes it on reset */
 export const KIT_FILE = join(STATE, 'kit');
-export const KIT: 'desk' | 'dine' = existsSync(KIT_FILE) && readFileSync(KIT_FILE, 'utf8').trim() === 'dine' ? 'dine' : 'desk';
-export const DEVICES: DevicePlan[] = KIT === 'dine' ? [...DESK_DEVICES, ...DINE_DEVICES] : DESK_DEVICES;
+const kitWord = existsSync(KIT_FILE) ? readFileSync(KIT_FILE, 'utf8').trim() : '';
+/** `blank` = `qa.sh blank`: a restaurant from zero (tenant + branch + owner only), set up by the tester in the owner app / hub admin */
+export const KIT: 'desk' | 'dine' | 'blank' = kitWord === 'dine' ? 'dine' : kitWord === 'blank' ? 'blank' : 'desk';
+/** the blank kit has no pre-paired devices (its ports are in BLANK_PORTS) */
+export const DEVICES: DevicePlan[] = KIT === 'dine' ? [...DESK_DEVICES, ...DINE_DEVICES] : KIT === 'blank' ? [] : DESK_DEVICES;
 export const deviceOrigin = (ip: string, d: DevicePlan): string => `http://${ip}:${d.port}`;
 
 // ------------------------------------------------------------------------------------------------ state files
@@ -193,3 +196,40 @@ export async function hubNowMs(): Promise<number | null> {
 // eslint-disable-next-line no-restricted-syntax -- QA dev tool, outside the product; F §6.7 applies to the apps
 export const wallNow = (): number => Date.now();
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+// ------------------------------------------------------------------------------------------------ blank kit (`qa.sh blank`)
+// A restaurant from ZERO: only what the owner API cannot create (no signup, no "create branch", M56) comes from the
+// cloud CLI functions (seedTenant + issueRegistrationCode); everything else the tester sets up in the owner app and hub
+// admin. Demo values only.
+export const BLANK_DIR = join(STATE, 'blank');
+export const BLANK_FILE = join(BLANK_DIR, 'blank.json');
+export const BLANK_SAVED_DIR = join(BLANK_DIR, 'saved');
+export const BLANK_ASSETS = join(QA, 'blank-assets');
+export const BLANK_RESTAURANT = { tenant: 'QA Blank Restaurant', branch: 'Branch 1' } as const;
+export const BLANK_OWNER = { email: 'blank-owner@qa.test', password: 'qa-blank-demo-1', name: 'Owner', pin: '1111' } as const;
+export interface BlankState {
+  lan_ip: string;
+  tenant_id: string;
+  branch_id: string;
+  owner_staff_id: string;
+  registration_code: string;
+  code_expires_at: number;
+}
+export const blankState = (): BlankState => {
+  if (!existsSync(BLANK_FILE)) throw new Error('no blank kit yet: run `qa-local/qa.sh blank`');
+  return readJson<BlankState>(BLANK_FILE);
+};
+/** the forwarder's ports in the blank kit (no pre-paired device: the tester pairs each at /pair) and what each is suggested for */
+export const BLANK_PORTS: Array<{ port: number; use: string }> = [
+  { port: 3301, use: 'Counter 1' },
+  { port: 3302, use: 'Counter 2' },
+  { port: 3303, use: 'Tablet 1' },
+  { port: 3304, use: 'Tablet 2' },
+  { port: 3305, use: 'Manager phone' },
+  { port: 3306, use: 'kitchen screen' },
+  { port: 3307, use: 'kitchen screen' },
+  { port: 3308, use: 'kitchen screen' },
+  { port: 3309, use: 'kitchen screen' },
+  { port: 3310, use: 'spare' },
+  { port: 3311, use: 'Pass' },
+];

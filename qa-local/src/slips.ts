@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
-import { hubNowMs, PORTS, PRINTERS_OFF_FILE, SLIPS, setupState, sleep } from './env';
+import { hubNowMs, KIT, PORTS, PRINTERS_OFF_FILE, SLIPS, setupState, sleep } from './env';
 import { renderText, type Doc } from '../../packages/domain/src/print-render';
 import { hubSqlite } from './hubdb';
 import { NOT_PRINTED_WHEN } from '../../apps/hub/src/print/not-printed';
@@ -13,8 +13,47 @@ import { NOT_PRINTED_WHEN } from '../../apps/hub/src/print/not-printed';
 // `qa.sh printer off | on` (QA9 kit fix): a fake printer named in qa-local/.state/printers-off stops listening (the hub's
 // connect is refused, like a LAN printer switched off) until it is named no more. This process can be restarted at any
 // time (`qa.sh restart`): it carries on from the slips folder (numbering, the jobs already written), never rewrites one.
+// Blank kit (`qa.sh blank`): nothing is registered in the hub by the kit; the tester adds the printers in hub admin. A
+// fake printer's id is then the hub printer whose LAN address ends in its port (read-only, every second), a station's
+// name comes from the hub's applied config (else `station`), and a USB printer the tester adds gets its text copies.
 
-const st = setupState();
+const BLANK = KIT === 'blank';
+const st = BLANK ? null : setupState();
+
+/** blank kit: the active hub printer at this LAN port (the latest saved), or the active USB printer (port null) */
+function hubPrinterAt(port: number | null): string | null {
+  try {
+    const db = hubSqlite();
+    try {
+      const row = (
+        port === null
+          ? db.prepare(`SELECT printer_id FROM printers WHERE archived_at IS NULL AND connection = 'usb' ORDER BY updated_at DESC LIMIT 1`).get()
+          : db.prepare(`SELECT printer_id FROM printers WHERE archived_at IS NULL AND connection = 'lan' AND address LIKE ? ORDER BY updated_at DESC LIMIT 1`).get(`%:${port}`)
+      ) as { printer_id: string } | undefined;
+      return row?.printer_id ?? null;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null; // not provisioned yet: no hub data
+  }
+}
+/** blank kit: a station's name from the hub's applied branch config */
+function hubStationName(station_id: string | null): string {
+  if (station_id === null) return 'station';
+  try {
+    const db = hubSqlite();
+    try {
+      const row = db.prepare(`SELECT s.body FROM branch_config c JOIN config_snapshots s ON s.snapshot_hash = c.snapshot_hash`).get() as { body: string } | undefined;
+      const stations = row === undefined ? [] : ((JSON.parse(row.body) as { stations?: Array<{ station_id: string; name: string }> }).stations ?? []);
+      return stations.find((x) => x.station_id === station_id)?.name ?? 'station';
+    } finally {
+      db.close();
+    }
+  } catch {
+    return 'station';
+  }
+}
 mkdirSync(SLIPS, { recursive: true });
 const ONLINE = 0x12;
 /** carries on the numbering after a restart of this process (one file per slip in the folder) */
@@ -79,7 +118,7 @@ type JobRow = { job_id: string; kind: string; payload: string; station_id: strin
 /** a job's slip type (Receipt, kitchen-ticket-Tandoor) and its order (token-11, LEA 4471) for the file name */
 function jobName(row: JobRow): { type: string; bill: string } {
   const label = (JSON.parse(row.payload) as { kind_label?: string }).kind_label;
-  const station = Object.entries(st.stations).find(([, id]) => id === row.station_id)?.[0];
+  const station = st === null ? hubStationName(row.station_id) : Object.entries(st.stations).find(([, id]) => id === row.station_id)?.[0];
   const type = row.kind === 'document' ? (label ?? 'document') : `${row.kind}-ticket${station === undefined ? '' : `-${station}`}`;
   const bill = row.token !== null ? `token-${row.token}` : row.car_number !== null ? row.car_number : row.table_key?.startsWith('dine_in:') === true ? 'table' : '';
   return { type, bill };
@@ -106,8 +145,13 @@ try {
   lanMarks = {};
 }
 const keepLan = () => writeFileSync(LAN_STATE, JSON.stringify(lanMarks));
-async function lanNotPrinted(name: string, printer_id: string): Promise<void> {
+async function lanNotPrinted(name: string, idNow: () => string | null): Promise<void> {
   for (;;) {
+    const printer_id = idNow();
+    if (printer_id === null) {
+      await sleep(1_000); // blank kit: not added in hub admin yet
+      continue;
+    }
     try {
       const db = hubSqlite();
       try {
@@ -205,7 +249,29 @@ function billFromText(text: string): string {
   return [id, no].filter((x) => x !== '').join(' ');
 }
 
-function printer(name: string, port: number, printer_id: string) {
+/** the hub printer id of a fake printer: the set-up's (desk / dine-in), or in the blank kit the one at its port in the hub
+ *  (looked up every second; a new one starts after the last job it already printed, as after a restart) */
+function idSource(fixed: string | null, port: number): () => string | null {
+  if (fixed !== null) {
+    initLastRow(fixed);
+    return () => fixed;
+  }
+  let id: string | null = null;
+  const look = () => {
+    const now = hubPrinterAt(port);
+    if (now !== null && now !== id) {
+      initLastRow(now);
+      id = now;
+      console.log(`printer :${port} is ${now} in the hub`);
+    }
+  };
+  look();
+  setInterval(look, 1_000);
+  return () => id;
+}
+
+function printer(name: string, port: number, fixedId: string | null) {
+  const idNow = idSource(fixedId, port);
   const server = net.createServer((socket) => {
     let pending = Buffer.alloc(0);
     let timer: NodeJS.Timeout | null = null;
@@ -215,7 +281,8 @@ function printer(name: string, port: number, printer_id: string) {
       if (job.length < 4) return;
       const text = decode(job);
       if (text.trim() === '') return;
-      const meta = await nextJob(printer_id);
+      const pid = idNow();
+      const meta = pid === null ? null : await nextJob(pid);
       const mark = meta === null ? undefined : lanMarks[meta.job_id];
       if (meta !== null && mark?.state === 'not-printed') {
         // printed when the printer was back: the same slip, now with the paper's text
@@ -255,8 +322,7 @@ function printer(name: string, port: number, printer_id: string) {
     });
     socket.on('error', () => undefined);
   });
-  initLastRow(printer_id);
-  void lanNotPrinted(name, printer_id);
+  void lanNotPrinted(name, idNow);
   const sockets = new Set<net.Socket>();
   server.on('connection', (s) => {
     sockets.add(s);
@@ -280,7 +346,7 @@ function printer(name: string, port: number, printer_id: string) {
   setInterval(apply, 500);
 }
 
-printer('counter', PORTS.counterPrinter, st.printers.counter);
+printer('counter', PORTS.counterPrinter, st === null ? null : st.printers.counter);
 
 /**
  * Every bill meant for the USB thermal printer gets a text copy in qa-local/slips/ (the hub's own renderText of the
@@ -366,5 +432,15 @@ async function usbCopies(printer_id: string): Promise<void> {
     await sleep(1_000);
   }
 }
-if (st.printers.usb != null) void usbCopies(st.printers.usb);
-printer('kitchen', PORTS.kitchenPrinter, st.printers.kitchen);
+if (st !== null && st.printers.usb != null) void usbCopies(st.printers.usb);
+if (st === null) {
+  // blank kit: never added by the kit; text copies start once the tester adds a USB printer in hub admin
+  const waitUsb = setInterval(() => {
+    const id = hubPrinterAt(null);
+    if (id === null) return;
+    clearInterval(waitUsb);
+    console.log(`USB printer ${id} added in the hub: text copies on`);
+    void usbCopies(id);
+  }, 2_000);
+}
+printer('kitchen', PORTS.kitchenPrinter, st === null ? null : st.printers.kitchen);

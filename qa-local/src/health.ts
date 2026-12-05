@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { hubSqlite } from './hubdb';
-import { DEVICES, hubNowMs, KIT, lanIp, PORTS, PRINTERS_OFF_FILE, setupState, STATE, USB_PRINTER, wallNow } from './env';
+import { BLANK_PORTS, blankState, DEVICES, hubConfigPath, hubNowMs, KIT, lanIp, PORTS, PRINTERS_OFF_FILE, setupState, STATE, USB_PRINTER, wallNow } from './env';
 
 // QA-only (QA9 kit fix): `qa.sh health` — one screen: every process the kit runs (up / down), the printers (the kit's
 // switch, whether they answer, and what the hub itself last saw), the LAN address against the one registered, the hub's
@@ -147,7 +147,114 @@ async function main(): Promise<void> {
   console.log(warn.length === 0 ? 'ALL OK' : `WARNING: ${warn.join(' · ')}`);
 }
 
-void main().catch((e: unknown) => {
+/**
+ * Blank kit (`qa.sh blank`): the same screen for a restaurant the tester sets up. The hub may still be in `setup` (not
+ * provisioned yet) and the printers may not be added in hub admin yet: both are shown, neither is a failure.
+ */
+async function blankMain(): Promise<void> {
+  const st = blankState();
+  const warn: string[] = [];
+  console.log(`QA kit health · blank data · ${hhmmss(wallNow())} on this machine`);
+
+  const cloudPid = pidUp('cloud');
+  const cloud = await getJson(`http://127.0.0.1:${PORTS.cloud}/v1/health`);
+  line('cloud', cloudPid !== null && cloud !== null ? UP : DOWN, `:${PORTS.cloud}${cloudPid === null ? ' (no process)' : cloud === null ? ' (process up, not answering)' : ''}`);
+  if (cloudPid === null || cloud === null) warn.push('the cloud is down: run qa-local/qa.sh restart');
+
+  const hubPid = pidUp('hub');
+  const health = await getJson(`http://127.0.0.1:${PORTS.hub}/health`, `localhost:${PORTS.hub}`);
+  const hubStatus = (health?.['data'] as { status?: string } | undefined)?.status ?? null;
+  const hubOk = hubPid !== null && (hubStatus === 'ready' || hubStatus === 'setup');
+  line('hub', hubOk ? UP : DOWN, `:${PORTS.hub}${hubPid === null ? ' (no process)' : hubStatus === 'setup' ? ' setup (not provisioned yet)' : ` status ${hubStatus ?? 'not answering'}`} · supervised (restarts by itself)`);
+  if (!hubOk) warn.push('the hub is down: run qa-local/qa.sh hub-start (or restart)');
+
+  const fwdPid = pidUp('forwarder');
+  const ports = [...BLANK_PORTS.map((d) => d.port), PORTS.control];
+  const open = await Promise.all(ports.map((p) => answers('127.0.0.1', p)));
+  const closed = ports.filter((_, i) => !open[i]);
+  line('device forwarder', fwdPid !== null && closed.length === 0 ? UP : DOWN, `:${BLANK_PORTS[0]!.port}-${BLANK_PORTS[BLANK_PORTS.length - 1]!.port}, control :${PORTS.control}${fwdPid === null ? ' (no process)' : closed.length > 0 ? ` (not answering: ${closed.join(', ')})` : ''}`);
+  if (fwdPid === null || closed.length > 0) warn.push('the device forwarder is down: run qa-local/qa.sh restart');
+
+  const slipsPid = pidUp('slips');
+  line('slip printers', slipsPid !== null ? UP : DOWN, slipsPid !== null ? 'the fake printers (+ text copies of a USB printer added in hub admin)' : '(no process: nothing prints, no slip files)');
+  if (slipsPid === null) warn.push('the slip printers are down: run qa-local/qa.sh restart');
+
+  let off = new Set<string>();
+  try {
+    off = new Set(readFileSync(PRINTERS_OFF_FILE, 'utf8').split(/\s+/).filter((x) => x !== ''));
+  } catch {
+    // none off
+  }
+  type Hp = { printer_id: string; name: string; address: string; last_error: string | null; last_ack_at: number | null };
+  const inHub = (where: string, arg: string): Hp | null => {
+    try {
+      const db = hubSqlite();
+      try {
+        return (
+          (db
+            .prepare(
+              `SELECT p.printer_id, p.name, p.address, r.last_error, r.last_ack_at FROM printers p LEFT JOIN printer_runtime r ON r.printer_id = p.printer_id
+                WHERE p.archived_at IS NULL AND ${where} ORDER BY p.updated_at DESC LIMIT 1`,
+            )
+            .get(arg) as Hp | undefined) ?? null
+        );
+      } finally {
+        db.close();
+      }
+    } catch {
+      return null;
+    }
+  };
+  for (const [key, name, port] of [
+    ['counter', 'Counter printer', PORTS.counterPrinter],
+    ['kitchen', 'Kitchen printer', PORTS.kitchenPrinter],
+  ] as const) {
+    const ok = await answers(st.lan_ip, port);
+    if (!off.has(key) && !ok) warn.push(`${name} does not answer at ${st.lan_ip}:${port}: run qa-local/qa.sh restart`);
+    const h = inHub(`p.connection = 'lan' AND p.address LIKE ?`, `%:${port}`);
+    const hub =
+      h === null
+        ? 'not registered in the hub (add it in hub admin)'
+        : `in the hub as "${h.name}" (${h.address}) · ${h.last_error !== null ? `last send FAILED (${h.last_error})` : h.last_ack_at !== null ? `last printed ${hhmmss(h.last_ack_at)}` : 'nothing printed yet'}`;
+    line(`  ${name}`, off.has(key) ? 'OFF' : ok ? UP : DOWN, `${st.lan_ip}:${port}${off.has(key) ? ' (qa.sh printer off)' : ''} · ${hub}`);
+  }
+  const usb = inHub(`p.connection = 'usb' AND p.address LIKE ?`, '%');
+  line('  USB thermal', existsSync(USB_PRINTER) ? 'here' : '-', `${existsSync(USB_PRINTER) ? `${USB_PRINTER} connected` : `no ${USB_PRINTER}`} · ${usb === null ? 'not added in the hub' : `in the hub as "${usb.name}" (${usb.address})`}`);
+
+  let now = '?';
+  try {
+    now = lanIp();
+  } catch {
+    warn.push('no LAN address: is Wi-Fi on?');
+  }
+  let adv: string | null = null;
+  try {
+    adv = (JSON.parse(readFileSync(hubConfigPath(), 'utf8')) as { advertised_host?: string }).advertised_host ?? null;
+  } catch {
+    adv = null;
+  }
+  const same = now === st.lan_ip && (adv === null || adv === now);
+  line('LAN IP', same ? 'ok' : 'CHANGED', same ? `${now}${adv === null ? ' (hub not provisioned yet)' : ''}` : `this machine ${now}, the kit started at ${st.lan_ip}${adv === null ? '' : `, the hub was provisioned at ${adv}`}: run qa-local/qa.sh restart`);
+  if (!same) warn.push('the LAN address changed');
+
+  const hub = await hubNowMs();
+  const mach = wallNow();
+  if (hub === null) line('clock', '-', `${hubStatus === 'setup' ? 'hub in setup: no clock yet' : 'hub not answering'} · machine ${hhmmss(mach)}`);
+  else {
+    const diff = (hub - mach) / 1_000;
+    const ok = Math.abs(diff) <= 2;
+    line('clock', ok ? 'ok' : 'DIFF', `hub ${hhmmss(hub)} · machine ${hhmmss(mach)} · ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} s`);
+    if (!ok) warn.push(`the hub's clock is ${Math.abs(diff).toFixed(0)} s ${diff < 0 ? 'behind' : 'ahead of'} this machine`);
+  }
+
+  const awake = pidUp('awake');
+  line('sleep / suspend', awake !== null ? 'off' : 'ON', awake !== null ? 'blocked while the kit runs' : 'NOT blocked: keep the laptop awake and plugged in (lid open), or the hub clock stops');
+  if (awake === null) warn.push('sleep is not blocked');
+
+  console.log(warn.length === 0 ? 'ALL OK' : `WARNING: ${warn.join(' · ')}`);
+}
+
+void (KIT === 'blank' ? blankMain() : main()).catch((e: unknown) => {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 });
