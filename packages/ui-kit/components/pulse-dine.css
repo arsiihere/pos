@@ -223,3 +223,10 @@
 .dn-guests button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
 .dn-lock { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--warn-tint); color: var(--warn); }
 .dn-lock b { display: block; font-size: 17px; }
+/* ---------- naan after karahi on the order screen (02b v1.0.42 DN-G7; frame OrderNaanAfter) ---------- */
+.dn-after { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 10px; border: 1.5px dashed var(--warn-fill); background: var(--warn-tint); color: var(--warn); font-weight: 800; font-size: 14px; }
+.dn-after--ns { border-style: solid; }
+.lines .grp--after { color: var(--warn); }
+.dn-naan-note { padding: 4px 2px 0; font-size: 15px; font-weight: 700; color: var(--warn); }
+.dn-ns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 12px; background: var(--warn-tint); }
+.dn-ns__q { flex-basis: 100%; font-weight: 800; color: var(--warn); }

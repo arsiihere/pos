@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { BranchConfig } from '@pos/events';
-import { t } from '../../../../i18n';
-import { fill } from '../../../../i18n/en';
+import { t, type MessageKey } from '../../../../i18n';
+import { en, fill } from '../../../../i18n/en';
 import { Ico } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
 import { MONEY_DIR, money } from '../money';
-import { cartLineMoney, type CartLine as Line, type LineProblem, type UnitOf } from './cart';
+import { cartLineMoney, type CartLine as Line, type LineProblem, type NotSent, type UnitOf } from './cart';
 import { MAX_KEY_QTY } from './keyboard';
 
 // 02-S05 cart line (handoff CartLines.dc.html, Order, OrderProblem, OrderOffline): qty, name, options, kitchen note,
@@ -35,6 +35,8 @@ export interface LineActions {
   setUnits(key: string, units: number): void;
   remove(key: string): void;
   edit(key: string): void;
+  /** ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): the open line's "After karahi" chip (dine-in only) */
+  afterKarahi?: (key: string) => void;
 }
 
 function Glyph({ d }: { d: string }) {
@@ -81,6 +83,15 @@ function whyText(p: LineProblem): string {
     case 'off':
       return t('menu.not_available');
   }
+}
+
+/** ⚠️ 02b v1.0.42 DN-G7 (§3.12): why the chained held round came back, in the queue log's words */
+export function notSentWhy(config: BranchConfig, ns: NotSent): string {
+  if (ns.code === 'BILL_NOT_OPEN') return t('dn.c.why_bill');
+  if (ns.code === 'TABLE_SEATING_CHANGED') return t('dn.c.why_table');
+  const key = `queue.why.${ns.code}`;
+  const item = (ns.item_id === undefined ? undefined : config.items.find((i) => i.item_id === ns.item_id)?.name) ?? t('send.an_item');
+  return fill(key in en ? t(key as MessageKey) : t('queue.why.other'), { item });
 }
 
 /**
@@ -187,6 +198,17 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions, qchips
         {line.quantity === null && <span>{t('cart.weight_pending')}</span>}
         {/* 02b v1.0.21 §8 (STAB-5): a line's own serve override */}
         {line.serve_mode !== undefined && <span className="bd c-info">{t(line.serve_mode === 'sync' ? 'serve.badge_together' : 'serve.badge_as_ready')}</span>}
+        {/* ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): "after karahi · you send it"; a refused held round "not sent · why" */}
+        {line.after_karahi === true &&
+          (line.not_sent === undefined ? (
+            <span className="dn-after" data-after-karahi="">
+              {t('dn.c.after')}
+            </span>
+          ) : (
+            <span className="dn-after dn-after--ns" data-not-sent="">
+              {fill(t('dn.c.not_sent'), { why: notSentWhy(config, line.not_sent) })}
+            </span>
+          ))}
         {line.comp_it === true && (
           <span className="bd c-info">
             <Ico name="repeat" />
@@ -251,6 +273,11 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions, qchips
               ×{n}
             </button>
           ))}
+          {actions.afterKarahi !== undefined && (
+            <button type="button" aria-pressed={line.after_karahi === true} onClick={() => actions.afterKarahi?.(line.key)}>
+              {t('dn.c.after_btn')}
+            </button>
+          )}
         </div>
       )}
     </li>
