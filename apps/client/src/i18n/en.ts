@@ -5186,6 +5186,32 @@ export const en = {
   'ph.who': '{holder} sees “Served by {me}”',
   'ph.already': 'Already served',
   'ph.weigh_first': 'Weigh first — then mark it served',
+  // ⚠️ 02a v1.1.16 §8 More (DN-23, frame SheetMore; strings-table.md mo.*): More's own sheet. New keys (no frame text):
+  // dn.mo.split_live (the spec's live sub-line), dn.mo.split_first, dn.mo.theirs, dn.mo.let_go, dn.mo.release_other,
+  // dn.mo.seated / dn.mo.orders / dn.mo.no_order (mo.sub in parts).
+  'dn.mo.title': 'More for {c}',
+  'dn.mo.seated': 'seated {m} min',
+  'dn.mo.no_order': 'no order yet',
+  'dn.mo.orders': '{n} orders',
+  'dn.mo.move': 'Move to another table',
+  'dn.mo.move_s': 'same party, bigger / quieter table',
+  'dn.mo.join': 'Join a table',
+  'dn.mo.join_s': 'push two tables together · same floor',
+  'dn.mo.split': 'Split the party',
+  'dn.mo.split_live': 'move orders to another table',
+  'dn.mo.split_s': 'needs an order to split',
+  'dn.mo.split_first': 'split it first',
+  'dn.mo.give': 'Give the table to…',
+  'dn.mo.give_s': 'another order taker takes it over',
+  'dn.mo.call': 'Call a helper',
+  'dn.mo.call_s': 'water, plates, clean-up',
+  'dn.mo.release': 'Guests left — free the table',
+  'dn.mo.release_s': 'only when nothing was ordered',
+  'dn.mo.cancel': 'Cancel this table’s order',
+  'dn.mo.cancel_s': 'your table only · a manager approves',
+  'dn.mo.let_go': 'Let go of the table',
+  'dn.mo.release_other': 'Release {name}’s lock',
+  'dn.mo.theirs': '{name}’s table',
 } as const;
 
 export type MessageKey = keyof typeof en;

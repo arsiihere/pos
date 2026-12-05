@@ -27,6 +27,8 @@ import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
 import { billHold } from './bill-hold';
+import { moreRows, type MoreRow } from './more-model';
+import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, useHeldAsk, useLostAsk, useServe } from './U3Parts';
@@ -184,6 +186,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const [orders, setOrders] = useState<SeatingOrder[]>([]);
   const [open, setOpen] = useState<Exclude<Slot['id'], 'add'> | null>(null);
   const [quick, setQuick] = useState(false);
+  // ⚠️ 02a v1.1.16 DN-23 (frame SheetMore): More's own sheet in place of the table sheet
+  const [moreSheet, setMoreSheet] = useState(false);
   const served = useServe();
   const [busy, setBusy] = useState(false);
   /** one command at a time: a ref, so two taps before the re-render cannot both send */
@@ -483,7 +487,13 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const askedAt = tile.bill_requested_at ?? (heldAsk ? now : null);
   const ready = readyServe(orders);
   const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
-  const slots = u3 ? slotsOf({ model, ready: ready.dishes, canServe: permissions.resolution('mark-served').grant !== 'denied', askedAt, now }) : null;
+  // ⚠️ 02a v1.1.16 DN-23: More's rows (Cancel: 04 §8 S-1, a void-item grant and a live round)
+  const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
+  const u3slots = u3 ? slotsOf({ model, ready: ready.dishes, canServe: permissions.resolution('mark-served').grant !== 'denied', askedAt, now }) : null;
+  const slots =
+    u3slots === null
+      ? null
+      : { ...u3slots, slots: u3slots.slots.map((x) => (x.id === 'more' ? { ...x, off: more.length === 0 } : x)) as typeof u3slots.slots };
 
   function tapSlot(slot: Slot): void {
     switch (slot.id) {
@@ -504,7 +514,43 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         setOpen((v) => (v === 'bill' ? null : 'bill'));
         return;
       case 'more':
-        if (!slot.off) setOpen((v) => (v === 'more' ? null : 'more'));
+        // ⚠️ 02a v1.1.16 DN-23: More opens its own sheet in place of the table sheet
+        setOpen(null);
+        if (!slot.off) setMoreSheet(true);
+        return;
+    }
+  }
+
+  /** ⚠️ 02a v1.1.16 DN-23: a More row — greyed says why; else the More sheet closes and the row's sheet / dialog opens */
+  function tapMore(row: MoreRow): void {
+    if (row.off !== null) {
+      toasts.show({ text: offText(row.off), tone: 'warn' });
+      return;
+    }
+    setMoreSheet(false);
+    switch (row.id) {
+      case 'move':
+      case 'join':
+      case 'split':
+        if (ref !== null) setDialog({ kind: row.id, seating: ref });
+        return;
+      case 'give':
+        if (ref !== null) setDialog(row.give === 'force' ? { kind: 'force_move', seating: ref } : { kind: 'hand', preset: null, seating: ref });
+        return;
+      case 'call':
+        if (ref !== null) setDialog({ kind: 'call', seating: ref });
+        return;
+      case 'guests_left':
+        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null });
+        return;
+      case 'cancel':
+        setCancelRounds(rounds);
+        return;
+      case 'release_mine':
+        void releaseMine();
+        return;
+      case 'release_other':
+        openRelease(model.lockedBy?.name ?? '', ref);
         return;
     }
   }
@@ -553,6 +599,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       )}
     </div>
   );
+
+  // ⚠️ 02a v1.1.16 DN-23 (#124 – #126, frame SheetMore): More's own sheet in place of the table sheet; close → the sheet
+  if (u3 && moreSheet && ref !== null) {
+    return <MoreSheet code={code} line={seatingLine(tile, now)} rows={more} lockedBy={model.lockedBy?.name ?? null} onPick={tapMore} onClose={() => setMoreSheet(false)} />;
+  }
 
   // ⚠️ 02a v1.1.15 DN-22 (#116, frame QuickAdd): Quick add in place of the sheet; Full menu = the Add slot's order screen
   if (u3 && quick && ref !== null && slots !== null) {
@@ -697,7 +748,6 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
             <div className="tv__f" data-sheet-foot="">
               {open !== 'bill' && open !== 'more' && <ServeBar code={code} ready={ready} busy={served.busy} onServe={() => void served.serve(code, ready, () => void refresh())} />}
               {open === 'bill' && <BillPart code={code} seating={ref} asked={askedAt !== null} canAsk={slots.slots[2].action !== null && slots.slots[2].action.off === null} />}
-              {open === 'more' && moreList(slots.more)}
               <SlotsRow slots={slots.slots} open={open} onTap={tapSlot} onQuick={slots.slots[0].action !== null && !slots.slots[0].off && ref !== null ? () => setQuick(true) : undefined} />
               {offSlot}
             </div>

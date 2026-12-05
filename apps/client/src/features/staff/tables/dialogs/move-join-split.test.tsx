@@ -131,11 +131,11 @@ let m: Mounted;
 /** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button — Add's own (the order screen; its sub-line is Quick add) */
 const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
   m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
-/** DN-22: the More slot holds every other sheet action (the v1.1.14 list, unchanged) */
+/** ⚠️ 02a v1.1.16 DN-23: the More slot opens More's own sheet (frame SheetMore) in place of the table sheet */
+const moreSheet = () => m.container.querySelector<HTMLElement>('[data-frame="SheetMore"]');
 function inMore(label: string): HTMLElement {
-  const more = slotBtn('more');
-  if (more.getAttribute('aria-expanded') !== 'true') m.click(more);
-  return m.button(label, m.container.querySelector('.needs')!);
+  if (moreSheet() === null) m.click(slotBtn('more'));
+  return m.button(label, moreSheet()!);
 }
 beforeEach(() => {
   window.location.hash = '/tables/TB2?seating_id=S2';
@@ -153,17 +153,14 @@ async function render(shell: Shell, table_id = 'TB2', seating_id = 'S2') {
 }
 const dlg = () => m.container.querySelector<HTMLElement>('.dlg');
 const pick = (label: string) => [...dlg()!.querySelectorAll<HTMLElement>('.mt')].find((b) => b.querySelector('b')?.textContent === label)!;
-const more = (label: string) => {
-  m.click(m.button('More'));
-  m.click(m.button(label));
-};
+const more = (label: string) => m.click(inMore(label));
 const other = (sent: Call[]) => sent.filter((c) => !['tableMap', 'handoverCandidates', 'seatingOrders'].includes(c.name));
 
 describe('[02a §8 Table sheet] move, join, split', () => {
   it('[02a §8 Table sheet] Move lists free tables; "Sara\'s" tag when the assignee is someone else', async () => {
     const { shell, calls } = fakeShell({ answers: { moveTable: [{ ok: true, data: { primary_table_id: 'TT4' } }] } });
     await render(shell);
-    more('Move party');
+    more('Move to another table');
     const box = dlg()!;
     expect(box.textContent).toContain('Move F2 to…');
     expect([...box.querySelectorAll('.grp__h')].map((h) => h.textContent)).toEqual(['Family hall', 'Ground floor']);
@@ -181,7 +178,7 @@ describe('[02a §8 Table sheet] move, join, split', () => {
 
     const plain = fakeShell({ answers: { moveTable: [{ ok: true, data: { primary_table_id: 'TB1' } }] } });
     await render(plain.shell);
-    more('Move party');
+    more('Move to another table');
     m.click(pick('F1'));
     m.click(m.button('Move to F1', dlg()!));
     await flush();
@@ -191,7 +188,7 @@ describe('[02a §8 Table sheet] move, join, split', () => {
   it('[02a §8 Table sheet] Move sends the seating the dialog showed, even after the map changed (review #161)', async () => {
     const { shell, calls } = fakeShell({ answers: { moveTable: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_SEATING_CHANGED', details: { table_id: 'TB2', seating_id: 'S20' } } }] } });
     await render(shell);
-    more('Move party');
+    more('Move to another table');
     const moved = { ...MAP, as_of_seq: 90, floors: MAP.floors.map((f) => ({ ...f, zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.table_id === 'TB2' ? { ...x, seating_id: 'S20' } : x)) })) })) };
     act(() => shell.live.frame({ type: 'catch_up', as_of_seq: 90, state: { tables: moved } }));
     m.click(pick('F1'));
@@ -207,7 +204,7 @@ describe('[02a §8 Table sheet] move, join, split', () => {
       answers: { moveTable: [{ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: { reason: 'other_owner', table_id: 'TB9', assigned_staff_id: 'ST-SAR', holder_staff_id: ME } } }] },
     });
     await render(shell);
-    more('Move party');
+    more('Move to another table');
     m.click(pick('F9'));
     m.click(m.button('Move to F9', dlg()!));
     await flush();
@@ -326,21 +323,21 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     await render(shell);
     // ⚠️ 02a v1.1.15 DN-22: Hand over and the party moves are under the More slot; offline it still opens, every item
     // greyed and saying why on tap
-    for (const label of ['Hand over', 'Move party', 'Join a table']) {
+    for (const label of ['Give the table to…', 'Move to another table', 'Join a table']) {
       const b = inMore(label);
       expect(b.getAttribute('aria-disabled')).toBe('true');
       m.click(b);
       expect(shell.toasts.current()?.text).toBe('Needs the hub');
       shell.toasts.clear();
     }
-    expect([...m.container.querySelectorAll('.needs > button')].every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true); // every item under More needs the hub
+    expect([...moreSheet()!.querySelectorAll('.tk-mi')].every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true); // every item under More needs the hub
     m.unmount();
 
     // Force move (a manager on someone else's table) and the items under More, opened while online then offline
     const manager = fakeShell({ online: false, perms: ['take-order', 'force-release-table-lock'] });
     const theirs = { ...manager.shell };
     await render(theirs, 'TB10', 'S10');
-    const fm = inMore('Force move');
+    const fm = inMore('Give the table to…');
     expect(fm.getAttribute('aria-disabled')).toBe('true');
     m.click(fm);
     expect(theirs.toasts.current()?.text).toBe('Needs the hub');
