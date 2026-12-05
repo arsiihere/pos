@@ -1,9 +1,10 @@
-import type { EngineState } from '@pos/engine';
+import { slipGroupsAt, type EngineState } from '@pos/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { currentDirectory } from '../../src/auth/guards';
 import { readyTileMarks } from '../../src/kds/ready-tile-marks';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { tableMapBody, tablesCatchUpPart, type MapTile } from '../../src/tables/queries';
+import { tileLateMinutes } from '../../src/tables/tile-times';
 import { registerTileMarks, resetTileMarks } from '../../src/tables/tile-marks';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
@@ -47,6 +48,14 @@ function order(seating_id: string, ids: string[], o: { held?: boolean } = {}): s
   return appendOrder(hub, { order_type: 'dine_in', seating_id, lines: ids.map((order_item_id) => ({ order_item_id, item_id: FX.naan })), ...(o.held === true ? { held: true } : {}) }).order_id;
 }
 const promiseOf = (order_id: string): number => engine().orders[order_id]!.promise_ms;
+/** the engine's projected land of the order's in-flight lines now (03a §3.8 estimate, the read-only oracle) */
+const landOf = (order_id: string): number => {
+  const now = hub.clock.branchNow();
+  const est = Math.max(...slipGroupsAt(engine(), engine().orders[order_id]!.table_key, now).filter((g) => g.order_id === order_id).map((g) => g.in_flight_estimate));
+  return Number.isFinite(est) ? Math.max(est, now) : est; // not landed yet: never before now
+};
+/** owner ruling 03a v1.2.17: minutes = projected land − P (the promise), at least 1 */
+const lateOf = (order_id: string): number => Math.max(1, Math.floor((landOf(order_id) - promiseOf(order_id)) / MIN));
 function startAndDone(order_id: string, ids: string[], done = true): void {
   const on = (event_type: string, at: string) => ids.map((order_item_id) => ({ stream_type: 'order' as const, stream_id: order_id, event_type, payload: { order_item_id, [at]: hub.clock.branchNow() + 1_000, source: 'tap' } }));
   append(hub, on('ItemStarted', 'started_at'));
@@ -112,38 +121,50 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(tileOf(FX.table).ready_lines).toBe(0);
   });
 
-  it('[02a #78] late_min: only an in-flight line can be late; unfired (planned or held) and done lines never; one late line → its minutes; same for every reader', () => {
+  it('[02a #78; ruling 03a v1.2.17] late_min: only an in-flight line can be late; unfired (planned or held) and done lines never; minutes = projected land − promise; same for every reader', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const planned = order('SEAT1', ['P1']);
     order('SEAT1', ['H1'], { held: true });
     hub.clock.advance(promiseOf(planned) - hub.clock.branchNow() + 10 * MIN);
     // unfired planned + held lines, 10 min past the promise → never late
     expect(tileOf(FX.table).late_min).toBeNull();
-    // fired, not started → in flight → late; whole minutes past the promise
+    // fired, not started → in flight → late; whole minutes its projected land is past the promise P (never T)
     fireLines(hub, FX.station, ['P1'], 'scheduled');
     const late = tileOf(FX.table).late_min;
-    expect(late).toBe(Math.floor((hub.clock.branchNow() - promiseOf(planned)) / MIN));
+    expect(late).toBe(lateOf(planned));
     expect(late).toBeGreaterThanOrEqual(10);
     // the same number for the holder and for anyone else
     expect(tileOf(FX.table, map('S_OTHER')).late_min).toBe(late);
-    // COOKING still late; done → not late
+    // COOKING still late; an overrun (past its own estimate) lands now at the earliest, so its minutes keep growing
     startAndDone(planned, ['P1'], false);
     expect(tileOf(FX.table).late_min).not.toBeNull();
+    hub.clock.advance(30 * MIN);
+    expect(tileOf(FX.table).late_min).toBe(Math.floor((hub.clock.branchNow() - promiseOf(planned)) / MIN));
+    // done → not late
     append(hub, [{ stream_type: 'order', stream_id: planned, event_type: 'ItemDone', payload: { order_item_id: 'P1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
     expect(tileOf(FX.table).late_min).toBeNull();
   });
 
-  it('[02a #78] late_min: a line waiting for a weight (03a EQ1-8) is never late; a fired line inside its promise → null; at least 1 once past', () => {
+  it('[02a #78; ruling 03a v1.2.17] late_min: a fired line projected to land inside its promise → null; projected past P → late even before P comes; a weight-pending line never', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const o = order('SEAT1', ['L1']);
+    // fired at once: it lands about at the target T, which is before the promise P → not late, before or after T
     fireLines(hub, FX.station, ['L1']);
-    expect(tileOf(FX.table).late_min).toBeNull(); // inside the promise
-    hub.clock.advance(promiseOf(o) - hub.clock.branchNow() + 1_000);
-    expect(tileOf(FX.table).late_min).toBe(1); // 1 s past → "Late 1 min", never "Late 0 min"
-    // the engine's weight flag (EQ1-8): never late
+    expect(landOf(o)).toBeLessThanOrEqual(promiseOf(o));
+    expect(tileOf(FX.table).late_min).toBeNull();
+    // a second round fired only a minute before its promise: its land is already past P → late now, P not yet come
+    const o2 = order('SEAT1', ['L2']);
+    hub.clock.advance(promiseOf(o2) - hub.clock.branchNow() - MIN);
+    fireLines(hub, FX.station, ['L2']);
+    expect(hub.clock.branchNow()).toBeLessThan(promiseOf(o2));
+    expect(landOf(o2)).toBeGreaterThan(promiseOf(o2));
+    expect(tileOf(FX.table).late_min).toBe(Math.max(lateOf(o2), (landOf(o) > promiseOf(o) ? lateOf(o) : 0)));
+    expect(tileOf(FX.table).late_min).toBeGreaterThanOrEqual(1);
+    // the engine's weight flag (EQ1-8) on every line: never late
     const s = engine();
-    const st = { ...s, lines: { ...s.lines, L1: { ...s.lines.L1!, weight_pending: true as const } } } as EngineState;
-    const body = tableMapBody(hub.deps.db, { staffId: null, deviceId: null }, { asOfSeq: 0, directory: currentDirectory(hub.app), engine: { state: st, now: hub.clock.branchNow() } });
+    const lines = { ...s.lines };
+    for (const id of ['L1', 'L2']) lines[id] = { ...lines[id]!, weight_pending: true as const };
+    const body = tableMapBody(hub.deps.db, { staffId: null, deviceId: null }, { asOfSeq: 0, directory: currentDirectory(hub.app), engine: { state: { ...s, lines } as EngineState, now: hub.clock.branchNow() } });
     expect(tileOf(FX.table, body).late_min).toBeNull();
   });
 
@@ -187,6 +208,19 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     const part = tablesCatchUpPart(hub.app, hub.clock).build(hub.deps.db, engine(), { kind: 'staff', staffId: 'S_WAIT', deviceId: 'D1', deviceType: 'tablet', asOfSeq: 7 } as never) as ReturnType<typeof map>;
     const fromPart = nums(tileOf(FX.table, part));
     expect(fromPart).toEqual(nums(tileOf(FX.table)));
-    expect(fromPart).toMatchObject({ next_promise_ms: promiseOf(o), late_min: 3, held_orders: 1, ready_lines: 0 });
+    expect(fromPart).toMatchObject({ next_promise_ms: promiseOf(o), late_min: lateOf(o), held_orders: 1, ready_lines: 0 });
+    expect(fromPart.late_min).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('[ruling 03a v1.2.17] tileLateMinutes — the temporary one-helper late rule (until packages/domain lateMinutes)', () => {
+  it('late = projected land past P, minutes = land − P (at least 1); on time, no P or no land → null', () => {
+    const P = 1_000_000;
+    expect(tileLateMinutes(P + 6 * MIN + 59_000, P)).toBe(6);
+    expect(tileLateMinutes(P + 1, P)).toBe(1);
+    expect(tileLateMinutes(P, P)).toBeNull();
+    expect(tileLateMinutes(P - MIN, P)).toBeNull();
+    expect(tileLateMinutes(P + 10 * MIN, null)).toBeNull();
+    expect(tileLateMinutes(Number.NEGATIVE_INFINITY, P)).toBeNull();
   });
 });

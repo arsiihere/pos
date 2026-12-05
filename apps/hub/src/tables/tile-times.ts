@@ -1,4 +1,4 @@
-import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
+import { isOrderInEngine, slipGroupsAt, type EngineLine, type EngineState } from '@pos/engine';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the two tile numbers read from engine memory (0
 // statements), per open seating, over the seating's live orders (02a `seating_orders`, statement 3).
@@ -6,13 +6,27 @@ import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine'
 // - `next_promise_ms`: the earliest `EngineOrder.promise_ms` of the live, NOT held, not fully served orders in the
 //   engine; null when none. A held round (02b S6b, `EngineOrder.held`) is skipped here, on the tile only (its own
 //   promise is the order screen's, DN-G25).
-// - `late_min`: whole minutes the seating's most-late line is past its order's promise (the time the guest was told;
-//   the same rule as the table sheet's "Late · n min", 02a v1.1.15 DN-22 #114), at least 1 once past; null when not
-//   late. Only an IN-FLIGHT line can be late (03a v1.2.16 EQ1-1, the slip's own predicate): fired and not started, or
-//   COOKING, and not waiting for a weight (EQ1-8). An unfired line (planned or held), a done / served / ended line and
-//   a counter-only station's line (done at its fire, EQ1-7) are never late. Same value for every reader (Q-17 replaced).
+// - `late_min`: ⚠️ owner ruling 03a v1.2.17 (lane dine-late-promise): late = the customer PROMISE P is passed, not the
+//   kitchen target T. Whole minutes by which the seating's most-late order's in-flight food is projected to land after
+//   its promise (`EngineOrder.promise_ms`, the time the guest was told): projected land − P, at least 1; null when no
+//   in-flight line projects past P (a line can be late before P comes, once its land is already past it). Only an
+//   IN-FLIGHT line counts (03a v1.2.16 EQ1-1: fired and not started, or COOKING, not waiting for a weight EQ1-8); an
+//   unfired (planned or held), done / served / ended or counter-only (done at its fire, EQ1-7) line never makes it late.
+//   The projected land is the engine's own §3.8 estimate, read through the exported read-only `slipGroupsAt`
+//   (`in_flight_estimate` per sync group; this file never edits the slip / alert code). Same value for every reader.
 
 const MIN = 60_000;
+
+/**
+ * ⚠️ TEMPORARY — the late rule of owner ruling 03a v1.2.17, kept here in ONE helper until lane-05/dine-late-promise
+ * lands the shared `isRunningLate` / `lateMinutes` in packages/domain. Whichever of the two lanes merges second
+ * replaces this helper with the shared function (one rule in the repo). Late = the projected land is past the customer
+ * promise P; no P → never late. Minutes = projected land − P, whole minutes, at least 1; null when not late.
+ */
+export function tileLateMinutes(projected_land_ms: number, promise_ms: number | null): number | null {
+  if (promise_ms === null || !Number.isFinite(projected_land_ms) || projected_land_ms <= promise_ms) return null;
+  return Math.max(1, Math.floor((projected_land_ms - promise_ms) / MIN));
+}
 const OPEN: ReadonlySet<EngineLine['stage']> = new Set(['added', 'cooking', 'done']);
 
 /** 03a v1.2.16 EQ1-1 / EQ1-8: the slip's in-flight set (packages/engine/src/slip.ts `inFlight`). */
@@ -28,13 +42,26 @@ export const NO_TIMES: TileTimes = { next_promise_ms: null, late_min: null };
 /** The tile times of one seating from its live order ids at `now`. */
 export function tileTimes(state: Readonly<EngineState>, order_ids: readonly string[], now: number): TileTimes {
   let next: number | null = null;
-  let lateBy = 0;
+  let late: number | null = null;
+  const estimates = new Map<string, ReturnType<typeof slipGroupsAt>>(); // per table key (a seating's orders share one)
   for (const order_id of order_ids) {
     const order = state.orders[order_id];
     if (order === undefined || !isOrderInEngine(state as EngineState, order_id, now)) continue;
     const lines = order.line_ids.map((id) => state.lines[id]).filter((l): l is EngineLine => l !== undefined && l.order_id === order_id);
     if (order.held !== true && lines.some((l) => OPEN.has(l.stage))) next = next === null ? order.promise_ms : Math.min(next, order.promise_ms);
-    if (now > order.promise_ms && lines.some(inFlight)) lateBy = Math.max(lateBy, now - order.promise_ms);
+    if (!lines.some(inFlight)) continue;
+    let groups = estimates.get(order.table_key);
+    if (groups === undefined) {
+      groups = slipGroupsAt(state as EngineState, order.table_key, now);
+      estimates.set(order.table_key, groups);
+    }
+    for (const g of groups) {
+      if (g.order_id !== order_id) continue;
+      // food not landed yet cannot land in the past: a COOKING line past its estimate (an overrun) lands now at the earliest
+      const land = Number.isFinite(g.in_flight_estimate) ? Math.max(g.in_flight_estimate, now) : g.in_flight_estimate;
+      const m = tileLateMinutes(land, order.promise_ms);
+      if (m !== null) late = Math.max(late ?? 0, m);
+    }
   }
-  return { next_promise_ms: next, late_min: lateBy > 0 ? Math.max(1, Math.floor(lateBy / MIN)) : null };
+  return { next_promise_ms: next, late_min: late };
 }
