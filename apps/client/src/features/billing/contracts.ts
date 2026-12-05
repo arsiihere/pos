@@ -28,6 +28,8 @@ export interface OpenBillRow {
   has_open_request: boolean;
   /** ⚠️ 05 v1.0.41 DB-11 (G-33, R2-5): the takeaway / parking key's phone, last 4 digits only (never the number) */
   phone_last4: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): opened before the open business day began (absent from an older hub) */
+  from_earlier_day?: boolean;
   /** ⚠️ 05 v1.0.41 DB-13: when the bill was asked for (tablet Bill, check bill, or the key all ready); null = not asked */
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
@@ -594,6 +596,8 @@ export interface XReportView {
   open_shifts?: Array<{ shift_id: string; staff_name: string | null; opened_at: number; is_drawer: boolean; drawer_device_id: string | null; drawer_name: string | null }>;
   /** ⚠️ 05 v1.0.62 QA9-11 (R9-11): when the business day opened (absent on an older hub) */
   day_opened_at?: number;
+  /** ⚠️ 05 v1.0.65 QA10-8 (R10-8): the day close's own unpaid list, every order id (absent from an older hub) */
+  unbilled_orders?: Array<{ order_id: string; order_ids: string[]; identifier: string; due_minor: number; open_minutes: number }>;
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */
   waiting?: Array<{ alert_id: string; kind: string; identifier: string | null; item: string | null; requester_name: string | null; table_code: string | null }>;
 }

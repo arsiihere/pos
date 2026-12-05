@@ -312,16 +312,19 @@ export function posCardTotal(db: Database.Database, settings: BillingSettings, d
 // The day's unverified list (src 'unv') + the card totals per method (src 'pos') + the typed totals (src 'set'), one
 // statement for the X / Z and the card-settlement query.
 const DESK_DAY = `
-SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id AS c, bp.amount_minor AS n, COALESCE(pv.outcome, 'unverified') AS d
+-- ⚠️ 05 v1.0.65 QA10-6 (R10-6): a wallet payment still to verify from an EARLIER day stays on the list (\`e\` = its
+-- day) until it is verified or marked Not received — Day 2's checklist and DR-0002 name it "To verify · from <day>"
+SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id AS c, bp.amount_minor AS n, COALESCE(pv.outcome, 'unverified') AS d,
+       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS e
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
- WHERE ${LIVE_UNVERIFIED} AND ${DAY_SHIFT}
+ WHERE ${LIVE_UNVERIFIED} AND (${DAY_SHIFT} OR s.business_date < @day)
 UNION ALL
-SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL FROM (${CARD_TOTALS})
+SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL, NULL FROM (${CARD_TOTALS})
 UNION ALL
 -- ⚠️ 05 v1.0.59 QA7-8 (R7-8): a typed total of THIS day session only (a second session on the date starts empty)
-SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
+SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL, NULL FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
 UNION ALL
-SELECT 'nrc', bp.payment_id, NULL, NULL, bp.amount_minor, NULL
+SELECT 'nrc', bp.payment_id, NULL, NULL, bp.amount_minor, NULL, NULL
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND ${DAY_SHIFT}`;
 interface DeskDayRow {
@@ -331,6 +334,8 @@ interface DeskDayRow {
   c: string | null;
   n: number;
   d: 'unverified' | 'flagged' | null;
+  /** ⚠️ 05 v1.0.65 QA10-6: an earlier day's payment — its business date */
+  e?: string | null;
 }
 
 /** DB-4 / ⚠️ 05 v1.0.50 S1 (`card_methods`) / S5 (+ `not_received`, src 'nrc'): the X / Z blocks of one day session. 1 statement. */
@@ -344,7 +349,7 @@ export function deskReport(
   const modeName = new Map(settings.payment_modes.map((m) => [m.mode_id, m.name]));
   const entries = rows
     .filter((r) => r.src === 'unv')
-    .map((r) => ({ payment_id: r.a!, mode_name: modeName.get(r.b!) ?? r.b!, amount_minor: r.n, taken_by_staff_id: r.c!, state: r.d === 'flagged' ? ('flagged' as const) : ('unverified' as const) }))
+    .map((r) => ({ payment_id: r.a!, mode_name: modeName.get(r.b!) ?? r.b!, amount_minor: r.n, taken_by_staff_id: r.c!, state: r.d === 'flagged' ? ('flagged' as const) : ('unverified' as const), ...(r.e == null ? {} : { from_business_date: r.e }) }))
     .sort((x, y) => (x.payment_id < y.payment_id ? -1 : x.payment_id > y.payment_id ? 1 : 0));
   return {
     unverified: { count: entries.length, amount_minor: entries.reduce((s, e) => s + e.amount_minor, 0), entries },

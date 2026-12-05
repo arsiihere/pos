@@ -437,7 +437,7 @@ export function DeskScreen(p: DeskScreenProps) {
 
   const offline = !p.online || read === 'offline';
   const groups = useMemo(() => groupRows(rows), [rows]);
-  const waitingCount = groups.asked.length + groups.manager.length;
+  const waitingCount = groups.asked.length + groups.manager.length + groups.yesterday.length;
   useEffect(() => {
     p.onCount?.(waitingCount);
   }, [waitingCount, p.onCount]);
@@ -1254,7 +1254,7 @@ export function DeskScreen(p: DeskScreenProps) {
         };
 
   // ---- pay
-  const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager].find((r) => rowKey(r) !== selKey) ?? null;
+  const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager, ...groups.yesterday].find((r) => rowKey(r) !== selKey) ?? null;
   // ⚠️ 05 v1.0.62 QA9-6 (R9-6): `settled` — a reopened bill whose money already covers it closes with ONE button and
   // no method ("Close bill · already paid"): no method, no code, no "Customer gave"; CloseSplit alone (QA-2's zero path)
   const pay = async (o: { confirmed?: boolean; settled?: boolean } = {}) => {

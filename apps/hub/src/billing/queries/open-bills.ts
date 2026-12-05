@@ -277,6 +277,9 @@ export interface OpenBillRow {
   block_reasons: string[];
   /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live), as the bill view gives it; null for none */
   hold: BillHoldView | null;
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6; additive, R29): opened before the open business day began (an earlier day's unpaid
+   *  bill, carried): the desk lists it in its own "From yesterday" group */
+  from_earlier_day: boolean;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: what a desk search matches on besides the row; hub memory only (the full phone never leaves). */
@@ -293,7 +296,7 @@ export interface OpenBillContact {
 interface Candidate {
   /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot it is priced by (null = the config now) */
   pricing_hash: string | null;
-  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold'>;
+  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold' | 'from_earlier_day'>;
   asked: number | null;
   sums: Sum[];
   closed: Array<{ id: string; units: number; share: number }>;
@@ -311,6 +314,8 @@ export interface OpenBillsCtx {
   directory: StaffDirectory | null;
   staffId: string | null;
   openDay: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-6: when the open business day began (null / absent = no "earlier day" mark) */
+  dayOpenedAt?: number | null;
   now: number;
   floorId: string | undefined;
   /** ⚠️ 05 v1.0.41 DB-13: the reading device, for its fiscal pos_id (`fiscal_not_ready`); null = the default pos_id */
@@ -468,6 +473,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       block_reasons,
       // ⚠️ 05 v1.0.50 S2: the hold read in BILLS (0 statements); a name needs the directory (the X report has none)
       hold: holdView(parseHold(x.bill?.hold_json ?? null), c.now, directory ?? { get: () => undefined }),
+      from_earlier_day: c.dayOpenedAt != null && x.row.opened_at < c.dayOpenedAt,
     };
     const contact: OpenBillContact = {
       table_id: x.seating?.primary_table_id ?? null,
@@ -688,6 +694,7 @@ export function registerOpenBillsQuery(app: FastifyInstance): void {
           directory: ctx.directory,
           staffId: ctx.session?.staff_id ?? null,
           openDay: ctx.state.business_day?.business_date ?? null,
+          dayOpenedAt: ctx.state.business_day?.opened_at ?? null,
           now: ctx.now,
           floorId: q.floor_id,
           deviceId: ctx.device?.device_id ?? null,
