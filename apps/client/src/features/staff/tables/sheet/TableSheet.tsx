@@ -18,8 +18,8 @@ import { WaitingCard } from '../cards/WaitingCard';
 import { ForceMove } from '../dialogs/ForceMove';
 import { ForceRelease } from '../dialogs/ForceRelease';
 import { HandOver } from '../dialogs/HandOver';
-import { Join } from '../dialogs/Join';
-import { Move } from '../dialogs/Move';
+import { JoinPick } from '../dialogs/JoinPick';
+import { MovePick } from '../dialogs/MovePick';
 import { MoveOtherOwner, otherOwnerOf, type OtherOwner } from '../dialogs/MoveOtherOwner';
 import { Split } from '../dialogs/Split';
 import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
@@ -600,6 +600,27 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     </div>
   );
 
+  // ⚠️ 02a v1.1.16 DN-24 / DN-25 (#127, #128; frames MovePick, JoinPick): the pickers in place of the table sheet
+  if (dialog?.kind === 'move') {
+    return (
+      <MovePick
+        code={code}
+        seating={dialog.seating}
+        guests={tile.party_size}
+        body={body}
+        onClose={() => setDialog(null)}
+        onMoved={(to) => {
+          toasts.show({ text: fill(t('tables.toast.moved'), { table: to.name }), tone: 'ok' });
+          done();
+        }}
+        onFailed={refused}
+      />
+    );
+  }
+  if (dialog?.kind === 'join') {
+    return <JoinPick code={code} seating={dialog.seating} body={body} onClose={() => setDialog(null)} onJoined={done} onFailed={refused} onRefresh={() => void refresh()} />;
+  }
+
   // ⚠️ 02a v1.1.16 DN-23 (#124 – #126, frame SheetMore): More's own sheet in place of the table sheet; close → the sheet
   if (u3 && moreSheet && ref !== null) {
     return <MoreSheet code={code} line={seatingLine(tile, now)} rows={more} lockedBy={model.lockedBy?.name ?? null} onPick={tapMore} onClose={() => setMoreSheet(false)} />;
@@ -801,20 +822,6 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         />
       )}
       {dialog?.kind === 'force_move' && <ForceMove code={code} seating={dialog.seating} onClose={() => setDialog(null)} onMoved={done} onFailed={refused} />}
-      {dialog?.kind === 'move' && (
-        <Move
-          code={code}
-          seating={dialog.seating}
-          body={body}
-          onClose={() => setDialog(null)}
-          onMoved={(to) => {
-            toasts.show({ text: fill(t('tables.toast.moved'), { table: to.name }), tone: 'ok' });
-            done();
-          }}
-          onFailed={refused}
-        />
-      )}
-      {dialog?.kind === 'join' && <Join code={code} seating={dialog.seating} body={body} onClose={() => setDialog(null)} onJoined={done} onFailed={refused} />}
       {dialog?.kind === 'split' && (
         <Split
           code={code}

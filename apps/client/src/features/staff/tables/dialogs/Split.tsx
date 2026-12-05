@@ -8,7 +8,7 @@ import type { SeatingOrder } from '../../orders/contracts';
 import { money } from '../../orders/money';
 import { useShell } from '../../shell/hooks';
 import type { MapTile, SeatingRef, TableMapBody } from '../contracts';
-import { MiniTile, freeTilesByFloor } from './Move';
+import { MiniTile, freeTilesByFloor } from './MovePick';
 import { DialogFrame } from './TableBusy';
 
 // 02a §3.12, §6.11 (02-D11 Split): `SplitSeating { from_table_id, seating_id, to_table_id, order_ids }`. Step 1 the

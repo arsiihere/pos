@@ -5212,6 +5212,26 @@ export const en = {
   'dn.mo.let_go': 'Let go of the table',
   'dn.mo.release_other': 'Release {name}’s lock',
   'dn.mo.theirs': '{name}’s table',
+  // ⚠️ 02a v1.1.16 §8 Move / Join (DN-24, DN-25; frames MovePick, JoinPick; strings-table.md mv.*, jn.*). New keys (no
+  // frame text): dn.mv.lead_free, dn.mv.seats, dn.jn.yours, dn.jn.st.*, dn.jn.other_floor_err (the spec's refusal text).
+  'dn.mv.title': 'Move {c} to…',
+  'dn.mv.sub': 'pick a table',
+  'dn.mv.lead': 'Free tables · {g} guests need {g} seats',
+  'dn.mv.lead_free': 'Free tables',
+  'dn.mv.seats': '{n} seats',
+  'dn.mv.small': 'too small',
+  'dn.mv.go': 'Move to {t}',
+  'dn.jn.title': 'Join to {c}',
+  'dn.jn.lead': 'Join a free table to {c} · same floor only',
+  'dn.jn.total': '{n} seats together',
+  'dn.jn.yours': 'yours',
+  'dn.jn.st.seated': 'seated',
+  'dn.jn.st.ordered': 'cooking',
+  'dn.jn.st.eating': 'eating',
+  'dn.jn.st.bill': 'bill asked',
+  'dn.jn.go': 'Join {c} + {t} · {n} seats',
+  'dn.jn.other_floor': 'Tables on other floors can’t be joined.',
+  'dn.jn.other_floor_err': '{t} is on another floor — tables on other floors can’t be joined.',
 } as const;
 
 export type MessageKey = keyof typeof en;

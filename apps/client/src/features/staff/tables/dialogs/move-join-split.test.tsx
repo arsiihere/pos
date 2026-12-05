@@ -43,7 +43,7 @@ function tile(over: Partial<MapTile> & { table_id: string; name: string }): MapT
 const seated = (table_id: string, name: string, seating_id: string, over: Partial<MapTile> = {}) =>
   tile({ table_id, name, state: 'ORDERED', seating_id, primary_table_id: table_id, joined_table_names: [name], holder: { staff_id: ME, name: 'Ali' }, opened_at: NOW - 60_000, live_order_count: 1, ...over });
 
-const F2 = seated('TB2', 'F2', 'S2');
+const F2 = seated('TB2', 'F2', 'S2', { party_size: 3 });
 const F3 = seated('TB3', 'F3', 'S3', { state: 'FOOD_ON_TABLE' });
 const F10 = seated('TB10', 'F10', 'S10', { state: 'FOOD_ON_TABLE', holder: SARA });
 const F4 = seated('TB4', 'F4', 'S1', { joined_table_names: ['F4', 'F5'], live_order_count: 3 });
@@ -152,37 +152,39 @@ async function render(shell: Shell, table_id = 'TB2', seating_id = 'S2') {
   await flush();
 }
 const dlg = () => m.container.querySelector<HTMLElement>('.dlg');
+const frame = (name: string) => m.container.querySelector<HTMLElement>(`[data-frame="${name}"]`);
+const pickIn = (box: HTMLElement, label: string) => [...box.querySelectorAll<HTMLElement>('.dn-pickt button')].find((b) => b.querySelector('b')?.textContent === label)!;
 const pick = (label: string) => [...dlg()!.querySelectorAll<HTMLElement>('.mt')].find((b) => b.querySelector('b')?.textContent === label)!;
 const more = (label: string) => m.click(inMore(label));
 const other = (sent: Call[]) => sent.filter((c) => !['tableMap', 'handoverCandidates', 'seatingOrders'].includes(c.name));
 
 describe('[02a §8 Table sheet] move, join, split', () => {
-  it('[02a §8 Table sheet] Move lists free tables; "Sara\'s" tag when the assignee is someone else', async () => {
+  it('[02a v1.1.16 DN-24 #127] MovePick: FREE tables by floor, "6 seats"; fewer seats than the party "too small" and still pickable; "Sara\'s" tag; Move to T4 sends MoveTable without a reason', async () => {
     const { shell, calls } = fakeShell({ answers: { moveTable: [{ ok: true, data: { primary_table_id: 'TT4' } }] } });
     await render(shell);
     more('Move to another table');
-    const box = dlg()!;
-    expect(box.textContent).toContain('Move F2 to…');
-    expect([...box.querySelectorAll('.grp__h')].map((h) => h.textContent)).toEqual(['Family hall', 'Ground floor']);
-    expect([...box.querySelectorAll('.mt b')].map((b) => b.textContent)).toEqual(['F1', 'F9', 'T4']);
-    expect(pick('F9').querySelector('.own')?.textContent).toBe("Sara's");
-    expect(pick('T4').querySelector('.own')).toBeNull(); // my own assignment carries no tag
-    expect(pick('F1').textContent).toContain('6');
-    m.click(pick('T4'));
-    m.click(m.button('Guest asked', box));
+    const box = frame('MovePick')!;
+    expect(m.container.querySelector('[data-sheet-foot]')).toBeNull(); // in place of the table sheet
+    expect(box.querySelector('.dn-sh__t b')?.textContent).toBe('Move F2 to…');
+    expect(box.querySelector('.dn-sh__t small')?.textContent).toBe('pick a table');
+    expect(box.querySelector('.dn-pick__lead')?.textContent).toBe('Free tables · 3 guests need 3 seats');
+    expect([...box.querySelectorAll('.dn-pick__f')].map((h) => h.textContent)).toEqual(['Family hall', 'Ground floor']);
+    expect([...box.querySelectorAll('.dn-pickt b')].map((b) => b.textContent)).toEqual(['F1', 'F9', 'T4']);
+    expect(pickIn(box, 'F1').querySelector('small')?.textContent).toBe('6 seats');
+    expect(pickIn(box, 'F9').querySelector('.own')?.textContent).toBe("Sara's");
+    expect(pickIn(box, 'T4').querySelector('.own')).toBeNull(); // my own assignment carries no tag
+    const small = pickIn(box, 'T4');
+    expect(small.querySelector('small')?.textContent).toBe('2 seats · too small');
+    expect(small.getAttribute('aria-disabled')).toBeNull(); // a hint only (review H-6)
+    const go = m.button('Move to', box.querySelector('.dn-sh__f')!) as HTMLButtonElement;
+    expect(go.disabled).toBe(true); // until a pick
+    m.click(small);
+    expect(small.getAttribute('aria-pressed')).toBe('true');
     m.click(m.button('Move to T4', box));
     await flush();
-    expect(other(calls)).toEqual([{ name: 'moveTable', payload: { from_table_id: 'TB2', seating_id: 'S2', to_table_id: 'TT4', reason: 'guest_asked' } }]);
+    expect(other(calls)).toEqual([{ name: 'moveTable', payload: { from_table_id: 'TB2', seating_id: 'S2', to_table_id: 'TT4' } }]);
     expect(shell.toasts.current()?.text).toBe('Moved to T4');
-    m.unmount();
-
-    const plain = fakeShell({ answers: { moveTable: [{ ok: true, data: { primary_table_id: 'TB1' } }] } });
-    await render(plain.shell);
-    more('Move to another table');
-    m.click(pick('F1'));
-    m.click(m.button('Move to F1', dlg()!));
-    await flush();
-    expect(other(plain.calls)[0]?.payload).toEqual({ from_table_id: 'TB2', seating_id: 'S2', to_table_id: 'TB1' }); // reason optional
+    expect(frame('MovePick')).toBeNull();
   });
 
   it('[02a §8 Table sheet] Move sends the seating the dialog showed, even after the map changed (review #161)', async () => {
@@ -191,12 +193,12 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     more('Move to another table');
     const moved = { ...MAP, as_of_seq: 90, floors: MAP.floors.map((f) => ({ ...f, zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.table_id === 'TB2' ? { ...x, seating_id: 'S20' } : x)) })) })) };
     act(() => shell.live.frame({ type: 'catch_up', as_of_seq: 90, state: { tables: moved } }));
-    m.click(pick('F1'));
-    m.click(m.button('Move to F1', dlg()!));
+    m.click(pickIn(frame('MovePick')!, 'F1'));
+    m.click(m.button('Move to F1', frame('MovePick')!));
     await flush();
     expect(other(calls)[0]?.payload).toMatchObject({ seating_id: 'S2' });
     expect(shell.toasts.current()?.text).toBe('This table changed — refreshed');
-    expect(dlg()).toBeNull();
+    expect(frame('MovePick')).toBeNull();
   });
 
   it('[02a §8 Table sheet] 403 other_owner → "Hand it over to Sara; she moves it", Hand over preset to Sara', async () => {
@@ -205,8 +207,8 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     });
     await render(shell);
     more('Move to another table');
-    m.click(pick('F9'));
-    m.click(m.button('Move to F9', dlg()!));
+    m.click(pickIn(frame('MovePick')!, 'F9'));
+    m.click(m.button('Move to F9', frame('MovePick')!));
     await flush();
     const box = dlg()!;
     expect(box.textContent).toContain("F9 is Sara's table");
@@ -221,12 +223,13 @@ describe('[02a §8 Table sheet] move, join, split', () => {
   it('[02a Q-25] other_owner preset only when assigned_staff_id is set and ≠ me; else the holder text + OK', async () => {
     for (const assigned of [null, ME]) {
       const { shell } = fakeShell({
+        perms: ['take-order', 'force-release-table-lock'],
         answers: { mergeTables: [{ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: { reason: 'other_owner', table_id: 'TB10', assigned_staff_id: assigned, holder_staff_id: 'ST-SAR' } } }] },
       });
       await render(shell);
       more('Join a table');
-      m.click(pick('F10'));
-      m.click(m.button('Join', dlg()!.querySelector('.acts')!));
+      m.click(pickIn(frame('JoinPick')!, 'F10'));
+      m.click(m.button('Join F2 + F10', frame('JoinPick')!));
       await flush();
       const box = dlg()!;
       expect(box.textContent).toContain('Sara has this table. Ask Sara to do it.');
@@ -238,27 +241,53 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     m = mount();
   });
 
-  it('[02a §8 Table sheet] Join: a free table or absorb another party (MergeTables table_seating_id)', async () => {
+  it('[02a v1.1.16 DN-25 #128] JoinPick: only the primary table\'s floor; free tables, my parties "yours · eating", another holder\'s party greyed (pickable with force); "9 seats together"; MergeTables', async () => {
     const { shell, calls } = fakeShell({ answers: { mergeTables: [{ ok: true, data: { seating_id: 'S2', table_ids: ['TB2', 'TB1'] } }, { ok: true, data: { seating_id: 'S2', table_ids: ['TB2', 'TB3'] } }] } });
     await render(shell);
     more('Join a table');
-    const box = dlg()!;
-    expect(box.textContent).toContain('Join to F2');
-    expect([...box.querySelectorAll('.grp__h')].map((h) => h.textContent)).toEqual(['Free tables', 'Other parties']);
-    // parties: one tile per other seating, never my own or a table to clean
-    expect([...box.querySelectorAll('.mt.party b')].map((b) => b.textContent)).toEqual(['F3', 'F4 + F5', 'F10']);
-    expect(pick('F3').textContent).toContain('Yours · Eating · 1 order');
-    expect(pick('F10').textContent).toContain('Sara · Eating');
-    m.click(pick('F1'));
-    m.click(m.button('Join', box.querySelector('.acts')!));
+    const box = frame('JoinPick')!;
+    expect(box.querySelector('.dn-sh__t b')?.textContent).toBe('Join to F2');
+    expect(box.querySelector('.dn-pick__lead')?.textContent).toBe('Join a free table to F2 · same floor only');
+    expect([...box.querySelectorAll('.dn-pick__f')].map((h) => h.textContent)).toEqual(['Family hall']); // never Ground floor's T4
+    // free tables, then one tile per other seating, never my own or a table to clean
+    expect([...box.querySelectorAll('.dn-pickt b')].map((b) => b.textContent)).toEqual(['F1', 'F9', 'F3', 'F4 + F5', 'F10']);
+    expect(pickIn(box, 'F3').querySelector('small')?.textContent).toBe('yours · eating');
+    expect(pickIn(box, 'F10').querySelector('small')?.textContent).toBe('Sara · eating');
+    expect(pickIn(box, 'F10').getAttribute('aria-disabled')).toBe('true');
+    m.click(pickIn(box, 'F10'));
+    expect(pickIn(box, 'F10').getAttribute('aria-pressed')).toBe('false');
+    expect(box.querySelector('.tk-hint')?.textContent).toBe('Tables on other floors can’t be joined.');
+    m.click(pickIn(box, 'F1'));
+    expect(pickIn(box, 'F1').querySelector('small')?.textContent).toBe('6 seats · 10 seats together');
+    m.click(m.button('Join F2 + F1 · 10 seats', box));
     await flush();
     expect(other(calls)[0]).toEqual({ name: 'mergeTables', payload: { into_table_id: 'TB2', into_seating_id: 'S2', table_id: 'TB1', table_seating_id: null } });
     more('Join a table');
-    m.click(pick('F3'));
-    expect(dlg()!.textContent).toContain("F3's party (1 order) joins F2. One bill.");
-    m.click(m.button('Join', dlg()!.querySelector('.acts')!));
+    m.click(pickIn(frame('JoinPick')!, 'F3'));
+    m.click(m.button('Join F2 + F3 · 8 seats', frame('JoinPick')!));
     await flush();
     expect(other(calls)[1]).toEqual({ name: 'mergeTables', payload: { into_table_id: 'TB2', into_seating_id: 'S2', table_id: 'TB3', table_seating_id: 'S3' } });
+    m.unmount();
+
+    // with force-release-table-lock another holder's party is pickable
+    const manager = fakeShell({ perms: ['take-order', 'force-release-table-lock'] });
+    await render(manager.shell);
+    more('Join a table');
+    expect(pickIn(frame('JoinPick')!, 'F10').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('[02a v1.1.16 DN-25 #128] a 409 MERGE_OTHER_FLOOR (a stale map) → "F1 is on another floor — …" in the picker, and the map is read again', async () => {
+    const { shell, calls } = fakeShell({ answers: { mergeTables: [{ ok: false, error: { kind: 'api', status: 409, code: 'MERGE_OTHER_FLOOR', details: { table_id: 'TB1' } } }] } });
+    await render(shell);
+    more('Join a table');
+    const reads = calls.filter((c) => c.name === 'tableMap').length;
+    m.click(pickIn(frame('JoinPick')!, 'F1'));
+    m.click(m.button('Join F2 + F1', frame('JoinPick')!));
+    await flush();
+    const box = frame('JoinPick')!;
+    expect(box.querySelector('[role="alert"]')?.textContent).toBe('F1 is on another floor — tables on other floors can’t be joined.');
+    expect(calls.filter((c) => c.name === 'tableMap').length).toBe(reads + 1);
+    expect((m.button('Join', box.querySelector('.dn-sh__f')!) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('[02a §8 Table sheet] Split: tick whole orders from seating-orders (placed_by name, total) or free the joined table only', async () => {
