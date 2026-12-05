@@ -162,6 +162,8 @@ export interface BillingApi {
   carryOverOrders(payload: { order_ids: string[]; reason_code: string; note?: string }): Promise<HubResult<{ business_date: string; order_ids: string[] }>>;
   /** §6.22 (R-87, `view-reports`): print the open day's X, or the Z of a date (its latest `z_no`); no printer → `printed: false`. */
   printReport(payload: { doc: 'x_report' } | { doc: 'z_report'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
+  /** ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report slip of a counted shift (manage-own-shift) */
+  printShiftReport(payload: { shift_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   /** §6.27: the fiscal line's figures (never a token). */
   fiscalStatus(): Promise<HubResult<FiscalStatusView>>;
   /** §6.28 (`close-business-day`): resend the pending invoices now (a rejected one is not resent). */
@@ -264,6 +266,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     closeBusinessDay: () => command<CloseBusinessDayResult>('CloseBusinessDay', {}),
     carryOverOrders: (payload) => command('CarryOverOrders', payload),
     printReport: (payload) => command('PrintReport', payload),
+    printShiftReport: (payload) => command('PrintShiftReport', payload),
     fiscalStatus: () => staff.query<FiscalStatusView>('/queries/fiscal-status'),
     retryFiscalNow: () => command<{ pending_count: number }>('RetryFiscalNow', {}),
     recordPettyCash: (payload) => command<RecordPettyCashResult>('RecordPettyCash', payload),

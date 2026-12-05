@@ -1067,3 +1067,56 @@ export function buildReportDoc(
   ];
   return { width_cols: cols, blocks };
 }
+
+// ------------------------------------------------------------------------------------------------------ shift report
+
+/**
+ * ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report printed at shift close — the hub's shift view of a COUNTED
+ * shift (never before the count: blind count, B23). Whole rupees as the day report (R5-17); the same words as its
+ * SHIFTS section (Opening cash, Expected cash, Counted, Difference).
+ */
+export interface ShiftReportDocInput {
+  staff_name: string | null;
+  /** the drawer device's own name; null = not a drawer shift */
+  drawer_name: string | null;
+  opened_at: number;
+  closed_at: number;
+  float_minor: number;
+  /** the cash methods' in − out − change of this shift */
+  cash_taken_minor: number;
+  /** every other method of this shift (in − out), in the branch's order */
+  methods: ReadonlyArray<{ name: string; net_minor: number }>;
+  petty_in_minor: number;
+  petty_out_minor: number;
+  cash_to_safe_minor: number;
+  expected_minor: number | null;
+  counted_minor: number | null;
+  variance_minor: number | null;
+  not_received_minor: number;
+}
+
+export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext, 'width_cols' | 'currency_exponent' | 'utc_offset_ms'>): Doc {
+  const cols = ctx.width_cols;
+  const m = (v: number) => formatWhole(v, ctx.currency_exponent);
+  const ms = (v: number) => formatWhole(v, ctx.currency_exponent, { signed: true });
+  const row = (left: string, right: string) => spread(left, right, cols);
+  const blocks: DocBlock[] = [
+    center('SHIFT REPORT', true),
+    { text: `${s.staff_name ?? '-'}${shiftTimes({ opened_at: s.opened_at, closed_at: s.closed_at }, ctx.utc_offset_ms)}`, bold: true },
+    ...(s.drawer_name === null ? [] : [{ text: s.drawer_name }]),
+    { text: dayText(s.closed_at, ctx.utc_offset_ms) },
+    { rule: true },
+    ...row('Opening cash', m(s.float_minor)),
+    ...row('Cash taken', m(s.cash_taken_minor)),
+    ...s.methods.flatMap((x) => row(slipMethodName(x.name), m(x.net_minor))),
+    ...(s.petty_in_minor > 0 ? row('Petty cash in', m(s.petty_in_minor)) : []),
+    ...(s.petty_out_minor > 0 ? row('Petty cash out', m(-s.petty_out_minor)) : []),
+    ...(s.cash_to_safe_minor > 0 ? row('Cash to safe', m(-s.cash_to_safe_minor)) : []),
+    { rule: true },
+    ...row('Expected cash', s.expected_minor === null ? '-' : m(s.expected_minor)),
+    ...row('Counted', s.counted_minor === null ? '-' : m(s.counted_minor)),
+    ...row('Difference', s.variance_minor === null ? '-' : ms(s.variance_minor)),
+    ...(s.not_received_minor > 0 ? row('Wallet not received', m(-s.not_received_minor)) : []),
+  ];
+  return { width_cols: cols, blocks };
+}

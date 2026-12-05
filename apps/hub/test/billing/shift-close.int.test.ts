@@ -6,6 +6,7 @@
 // amount is literal: float Rs 5,000, a cash sale of Rs 2,500 → expected Rs 7,500; the branch's variance threshold is
 // the built-in Rs 100 (A-1 (3), 10,000 minor). The permanent afterEach scan keeps every note in `bill_texts` only and
 // every PIN / token out of the logs and the tables; the shift tables and the shift events carry no staff name.
+import { renderText, type Doc } from '@pos/domain';
 import type { EventDraft, PosEvent } from '@pos/events';
 import { aPaymentAdded } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -1427,5 +1428,49 @@ describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envel
       approver_staff_id: STAFF.manager,
       business_date: today,
     });
+  });
+});
+
+describe('[05 v1.0.67 SM-4 (system map B7.2)] PrintShiftReport — the shift report slip at shift close', () => {
+  function routePrinter(): void {
+    hub.clock.advance(1_000);
+    const env = { stream_type: 'hub' as const, stream_id: hub.deps.config.provisioned!.branch_id, schema_version: 1, occurred_at: hub.clock.branchNow(), actor_id: STAFF.manager, device_id: 'D_FIXTURE' };
+    hub.deps.writer.run((tx) =>
+      tx.append([
+        { ...env, event_type: 'PrinterSaved', payload: { printer_id: 'PR_REP', name: 'Office', connection: 'lan', address: '192.168.3.1:9100', paper_width_mm: 80, archived: false } },
+        { ...env, event_type: 'BillRouteSet', payload: { scope: 'report', ref_id: '', printer_id: 'PR_REP' } },
+      ] as EventDraft[]),
+    );
+  }
+  const slips = (): Array<{ kind_label: string | null; text: string }> =>
+    (hub.deps.db.prepare(`SELECT payload FROM print_jobs WHERE kind = 'document' ORDER BY rowid`).pluck().all() as string[]).map((p) => {
+      const j = JSON.parse(p) as { doc: Doc; kind_label?: string };
+      return { kind_label: j.kind_label ?? null, text: renderText(j.doc, 48) };
+    });
+
+  it('a counted shift prints "Shift report" (the person, opening cash, cash taken, expected, counted, difference — whole rupees); before the count 409 SHIFT_ALREADY_OPEN, blind, nothing printed; another person without close-shift-for-others 403', async () => {
+    const { cashier, waiter, drawer } = await start();
+    routePrinter();
+    const early = await post(hub, cashier, 'print-shift-report', 'PrintShiftReport', { shift_id: drawer });
+    expect(early.status).toBe(409);
+    expect(early.error?.code).toBe('SHIFT_ALREADY_OPEN');
+    blind(JSON.stringify(early));
+    expect(slips()).toEqual([]);
+    const r = await count(cashier, { shift_id: drawer, counted_minor: EXPECTED });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const other = await post(hub, waiter, 'print-shift-report', 'PrintShiftReport', { shift_id: drawer });
+    expect(other.status).toBe(403);
+    const ok = await post(hub, cashier, 'print-shift-report', 'PrintShiftReport', { shift_id: drawer });
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+    expect(ok.result).toMatchObject({ printed: true, printer_name: 'Office' });
+    const slip = slips().filter((s) => s.kind_label === 'Shift report');
+    expect(slip).toHaveLength(1);
+    expect(slip[0]!.text).toContain('SHIFT REPORT');
+    expect(slip[0]!.text).toContain('Cashier');
+    expect(slip[0]!.text).toMatch(/Opening cash\s+5,000/);
+    expect(slip[0]!.text).toMatch(/Cash taken\s+2,500/);
+    expect(slip[0]!.text).toMatch(/Expected cash\s+7,500/);
+    expect(slip[0]!.text).toMatch(/Counted\s+7,500/);
+    expect(slip[0]!.text).toMatch(/Difference\s+0$/m);
   });
 });

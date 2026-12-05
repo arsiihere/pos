@@ -5,6 +5,7 @@ import {
   buildCreditNoteDoc,
   buildReceiptDoc,
   buildReportDoc,
+  buildShiftReportDoc,
   formatMinor,
   formatRateBp,
   CHECK_BILL_BAR,
@@ -1318,5 +1319,42 @@ describe('[05 v1.0.57 P14 R6-31] receipts: paise only on the tax and rounding li
     expect(lineWith(doc, 'Discount')).toMatch(/ -500$/);
     // the receipt still adds up: −0.40 − (87.00 − 86.50) − (500.06 − 500.00) = −0.96
     expect(lineWith(doc, 'Rounding')).toMatch(/-0\.96$/);
+  });
+});
+
+describe('[05 v1.0.67 SM-4 (system map B7.2)] buildShiftReportDoc — the shift report slip at shift close', () => {
+  it('names the person and the times; opening cash, cash taken, each other method, petty, cash to safe, expected, counted, difference — whole rupees', () => {
+    const at = Date.UTC(2026, 11, 5, 8, 0); // 1:00 PM PKT
+    const doc = buildShiftReportDoc(
+      {
+        staff_name: 'Nadia',
+        drawer_name: 'Counter 3',
+        opened_at: at,
+        closed_at: at + 6 * 3_600_000,
+        float_minor: 500_000,
+        cash_taken_minor: 278_400,
+        methods: [{ name: 'Card · HBL', net_minor: 120_000 }],
+        petty_in_minor: 0,
+        petty_out_minor: 50_000,
+        cash_to_safe_minor: 0,
+        expected_minor: 728_400,
+        counted_minor: 728_400,
+        variance_minor: 0,
+        not_received_minor: 0,
+      },
+      { width_cols: 48, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 },
+    );
+    const text = renderText(doc, 48);
+    expect(text).toContain('SHIFT REPORT');
+    expect(text).toMatch(/Nadia 1:00 PM-7:00 PM/);
+    expect(text).toContain('Counter 3');
+    expect(text).toMatch(/Opening cash\s+5,000\n/);
+    expect(text).toMatch(/Cash taken\s+2,784\n/);
+    expect(text).toMatch(/Card - HBL\s+1,200\n/);
+    expect(text).toMatch(/Petty cash out\s+-500\n/);
+    expect(text).toMatch(/Expected cash\s+7,284\n/);
+    expect(text).toMatch(/Counted\s+7,284\n/);
+    expect(text).toMatch(/Difference\s+0$/m);
+    expect(text).not.toMatch(/Cash to safe|Petty cash in|Wallet not received/);
   });
 });
