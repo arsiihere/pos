@@ -103,20 +103,22 @@ export const TILES: Scene = {
     s.at(17);
     order(s, 'G2', 'o-G2', 'S_BILAL', [['G2-K', KARAHI], ['G2-N', NAAN, 2]]);
     s.at(14);
-    order(s, 'G1', 'o-G1', 'S_BILAL', [['G1-K', KARAHI], ['G1-R', RAITA], ['G1-N', NAAN, 4], ['G1-S', WATER, 1]]);
     seat(s, 'R2', 'S_OWAIS', 2);
     eaten(s, 'o-G6', 'S_OWAIS');
     s.at(12);
     eaten(s, 'o-F1-1', 'S_BILAL');
     s.at(11);
     bill(s, 'R5', 'S_OWAIS');
-    s.at(10);
-    order(s, 'R2', 'o-R2', 'S_OWAIS', [['R2-K', KARAHI], ['R2-N', NAAN, 2]]);
     s.at(8);
-    cook(s, 'o-G1', ['G1-K', 'G1-R'], 'cooking');
     eaten(s, 'o-R1', 'S_OWAIS');
     s.at(6);
     bill(s, 'G4', 'S_BILAL');
+    s.at(6);
+    // G1: ordered 6 min ago and cooking at once, so it lands inside its promise (on time: "Food 9:1x PM", not late)
+    order(s, 'G1', 'o-G1', 'S_BILAL', [['G1-K', KARAHI], ['G1-R', RAITA], ['G1-N', NAAN, 4], ['G1-S', WATER, 1]]);
+    order(s, 'R2', 'o-R2', 'S_OWAIS', [['R2-K', KARAHI], ['R2-N', NAAN, 2]]);
+    s.at(5);
+    cook(s, 'o-G1', ['G1-K', 'G1-R'], 'cooking');
     cook(s, 'o-R2', ['R2-K'], 'cooking');
     s.at(4);
     seat(s, 'G5', 'S_BILAL', 3);

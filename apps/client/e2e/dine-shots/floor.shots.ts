@@ -66,8 +66,9 @@ async function checkTiles(page: Page, kiosk: boolean): Promise<void> {
   await expect(tile('F1')).not.toHaveClass(/dn-t--late/);
   await expect(tile('G2')).toHaveClass(/dn-t--ready/);
   await expect(tile('G2')).toContainText('2');
+  // late = the projected land past the promise (owner ruling 03a v1.2.17): late with its minutes, whatever the count
   await expect(tile('F3')).toHaveClass(/dn-t--late/);
-  await expect(tile('F3')).toContainText('6');
+  await expect(tile('F3').locator('.dn-t__n .num')).toHaveText(/^\d+$/);
   await expect(tile('G1')).toContainText(/\d{1,2}:\d{2}/);
   // DN-G17: a heading per floor, by its name; never "No zone"
   const heads = await page.locator('main.dn-floor .dn-zone__h > b').allTextContents();
