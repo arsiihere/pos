@@ -113,6 +113,13 @@ function decode(buf: Buffer): string {
 }
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9+]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'na';
+/** R10-14: `<type>-<table / token / plate / bill no.>`; no order part → just the type (never "-na"), and a part the
+ *  type already holds (a day report's DR-0001) is not repeated */
+const slipName = (type: string, bill: string): string => {
+  const t = safe(type);
+  const b = bill.trim() === '' ? '' : safe(bill);
+  return b === '' || t.endsWith(`-${b}`) ? t : `${t}-${b}`;
+};
 
 type JobRow = { job_id: string; kind: string; payload: string; station_id: string | null; token: number | null; car_number: string | null; table_key?: string | null };
 /** a job's slip type (Receipt, kitchen-ticket-Tandoor) and its order (token-11, LEA 4471) for the file name */
@@ -175,7 +182,7 @@ async function lanNotPrinted(name: string, idNow: () => string | null): Promise<
           const doc = (JSON.parse(r.payload) as { doc?: Doc }).doc;
           const bill = (doc === undefined ? '' : billFromText(renderText(doc, doc.width_cols ?? 48))) || fromOrder;
           count += 1;
-          const file = `${hhmmssNow()}-${String(count).padStart(3, '0')}-${safe(type)}-${safe(bill)}-not-printed.txt`;
+          const file = `${hhmmssNow()}-${String(count).padStart(3, '0')}-${slipName(type, bill)}-not-printed.txt`;
           const why = r.last_error ?? 'the printer has a problem';
           writeFileSync(
             join(SLIPS, file),
@@ -245,8 +252,12 @@ function billFromText(text: string): string {
   // the identifier is in the slip's header (a day report's "Token 10 carried over" further down is not one)
   const header = text.split('\n').slice(0, 10).join('\n');
   const id = /^\s*((?:TABLE|TOKEN|Token|CAR)\s+[A-Za-z0-9#+ ]+?|(?:PARKING\s+)?[A-Z]{3} \d{2,4})(?=\s{2,}|\s*$)/m.exec(header)?.[1]?.trim() ?? '';
-  const no = /\b(?:Bill|Credit note|Invoice)\s+(QA[A-Z]?\d+)/.exec(text)?.[1] ?? '';
-  return [id, no].filter((x) => x !== '').join(' ');
+  // R10-14: any invoice prefix (the desk kit's QA…, a blank-kit tenant's own, e.g. QBS000004)
+  const no = /\b(?:Bill|Credit note|Invoice)\s+([A-Z]{1,5}\d{3,})\b/.exec(text)?.[1] ?? '';
+  // a day / shift report: its own number from its title line (DAY REPORT DR-0001)
+  const report = /^\s*(?:DAY|SHIFT) REPORT\s+([A-Z]{1,4}-?\d+)/m.exec(header)?.[1] ?? '';
+  // (a report lists bills further down: those numbers are not its own)
+  return (report !== '' ? [id, report] : [id, no]).filter((x) => x !== '').join(' ');
 }
 
 /** the hub printer id of a fake printer: the set-up's (desk / dine-in), or in the blank kit the one at its port in the hub
@@ -288,7 +299,7 @@ function printer(name: string, port: number, fixedId: string | null) {
         // printed when the printer was back: the same slip, now with the paper's text
         // same time and number; the name's order part from the paper (TABLE 14) when the slip says it
         const head = /^\d{6}-\d{3}-/.exec(mark.file)?.[0] ?? '';
-        const late = `${head}${safe(meta.type)}-${safe(billFromText(text) || meta.bill)}-printed-late.txt`;
+        const late = `${head}${slipName(meta.type, billFromText(text) || meta.bill)}-printed-late.txt`;
         writeFileSync(join(SLIPS, late), text);
         try {
           if (late !== mark.file) unlinkSync(join(SLIPS, mark.file));
@@ -302,7 +313,7 @@ function printer(name: string, port: number, fixedId: string | null) {
       }
       const hhmmss = hhmmssNow();
       count += 1;
-      const file = `${hhmmss}-${String(count).padStart(3, '0')}-${safe(meta?.type ?? name)}-${safe(billFromText(text) || (meta?.bill ?? ''))}.txt`;
+      const file = `${hhmmss}-${String(count).padStart(3, '0')}-${slipName(meta?.type ?? name, billFromText(text) || (meta?.bill ?? ''))}.txt`;
       writeFileSync(join(SLIPS, file), text);
       console.log(`${name}: ${file}`);
     };
@@ -416,7 +427,7 @@ async function usbCopies(printer_id: string): Promise<void> {
           const now = new Date();
           const hhmmss = [now.getHours(), now.getMinutes(), now.getSeconds()].map((x) => String(x).padStart(2, '0')).join('');
           count += 1;
-          const file = `${hhmmss}-${String(count).padStart(3, '0')}-${safe(p.kind_label ?? 'document')}-${safe(billFromText(text))}-USB${printed ? '' : '-not-printed'}.txt`;
+          const file = `${hhmmss}-${String(count).padStart(3, '0')}-${slipName(p.kind_label ?? 'document', billFromText(text))}-USB${printed ? '' : '-not-printed'}.txt`;
           writeFileSync(join(SLIPS, file), text.endsWith('\n') ? text : text + '\n');
           marks[r.job_id] = { file, state: printed ? 'printed' : 'not-printed' };
           changed = true;

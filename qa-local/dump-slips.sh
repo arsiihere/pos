@@ -18,7 +18,7 @@ echo "$OUT ($(grep -c '^===== ' "$OUT" || true) slips)"
 COUNTS=$(cd "$QA/slips" 2>/dev/null && ls -1 -- *.txt 2>/dev/null | sed -E \
   -e 's/^[0-9]{6}-[0-9]{3}-//' -e 's/(-USB)?(-not-printed|-printed-late)?\.txt$//' \
   -e 's/^kitchen-ticket.*/Kitchen ticket/' -e 's/^reprint-ticket.*/Kitchen ticket reprint/' -e 's/^(Day-report-DR-[0-9]+).*/\1/' \
-  -e 's/-(TABLE|TOKEN|token|CAR|PARKING|QA[A-Z]?[0-9]|[A-Z]{3}-[0-9]|na$).*$//' -e 's/-/ /g' \
+  -e 's/-(TABLE|TOKEN|token|CAR|PARKING|[A-Z]{1,5}[0-9]{3}|[A-Z]{3}-[0-9]|na$).*$//' -e 's/-/ /g' \
   | sort | uniq -c | sort -rn | awk '{n=$1; $1=""; printf "  %-18s %d\n", substr($0,2), n}' || true)
 USB=$(find "$QA/slips" -maxdepth 1 -name '*-USB.txt' 2>/dev/null | wc -l)
 NOT=$(find "$QA/slips" -maxdepth 1 -name '*-USB-not-printed.txt' 2>/dev/null | wc -l)
