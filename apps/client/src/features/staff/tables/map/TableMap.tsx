@@ -8,14 +8,13 @@ import { matchStaffRoute, tableHref } from '../../shell/routes';
 import type { MapTile } from '../contracts';
 import {
   floorHref,
-  lateTables,
+  lateOfTiles,
   routeFloor,
   sectionsOf,
   tileName,
   zoneAssignee,
   type MapAlertRow,
   type MapFilter,
-  type SlipOrders,
 } from './filters';
 import { sharedMapStore } from './map-store';
 import { DineFloor } from './DineFloor';
@@ -101,8 +100,8 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const sections = sectionsOf(map, { floor_id: phoneFloor, filter, staffId });
   const scope = sectionsOf(map, { floor_id: phoneFloor, filter: 'all', staffId });
   const allTiles = scope.flatMap((s) => s.tiles);
-  const orders = shell.live.part('orders') as SlipOrders | undefined;
-  const late = lateTables(rows, allTiles, orders ?? null);
+  // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
+  const late: ReadonlyMap<string, number | null> = lateOfTiles(allTiles);
   const readyCount = readyRows(rows).length;
   const mineCount = allTiles.filter((x) => x.holder?.staff_id === staffId || x.assignee?.staff_id === staffId).length;
 

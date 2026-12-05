@@ -1,0 +1,189 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { mount, type Mounted } from '../../../../../test/dom';
+import { setLanguage } from '../../../../i18n';
+import type { MapTile } from '../contracts';
+import { approvalsOf, needsYou, type MapAlertRow } from './filters';
+import { FloorTile, tileFace } from './FloorTile';
+
+// ⚠️ 02a v1.1.14 §8 DN-G3 (lane U1b; frames Floor*, FloorRush*, FloorKiosk): one state word + one number per tile, by
+// priority Late → Food ready → Paid · food coming → Bill asked → Food (clock time) → No order; Naan waiting = an amber
+// flag; Needs you with the new rows; "Floor now" (DN-G18) with approvals as information only.
+
+const ME = { staff_id: 'ST-ALI', name: 'Ali' };
+const BILAL = { staff_id: 'ST-BILAL', name: 'Bilal' };
+const NOW = 1_764_000_000_000; // a fixed hub time
+const MIN = 60_000;
+// 9:12 PM at UTC+5 (Asia/Karachi): 16:12 UTC on the day of NOW
+const AT_912 = Date.UTC(2025, 10, 24, 16, 12);
+
+function tile(over: Partial<MapTile> = {}): MapTile {
+  return {
+    table_id: 'G1',
+    name: 'G1',
+    seats: 4,
+    archived: false,
+    state: 'ORDERED',
+    seating_id: 'S1',
+    party_size: 4,
+    primary_table_id: 'G1',
+    joined_table_names: ['G1'],
+    holder: ME,
+    assignee: null,
+    lock: null,
+    opened_at: NOW - 20 * MIN,
+    bill_requested_at: null,
+    live_order_count: 1,
+    reopened: false,
+    check_printed_at: null,
+    unserved_count: 0,
+    food_pending: false,
+    next_promise_ms: null,
+    ready_lines: 0,
+    late_min: null,
+    held_orders: 0,
+    ...over,
+  };
+}
+
+const face = (over: Partial<MapTile>) => {
+  const f = tileFace(tile(over), NOW, 5 * 3_600_000);
+  return { kind: f.kind, word: f.word, n: f.number === null ? null : [f.number.label, f.number.value].filter((x) => x !== null).join(' '), naan: f.naan };
+};
+
+describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
+  it('Food: the next promise as a clock time ("Cooking · Food 9:12 PM")', () => {
+    expect(face({ next_promise_ms: AT_912 })).toEqual({ kind: 'promise', word: 'dn.st.ordered', n: 'Food 9:12 PM', naan: false });
+    expect(face({ state: 'FOOD_ON_TABLE', next_promise_ms: AT_912 }).word).toBe('dn.st.eating');
+  });
+
+  it('Late beats everything: "Late · Late 6 min"', () => {
+    expect(face({ late_min: 6, ready_lines: 3, next_promise_ms: AT_912 })).toEqual({ kind: 'late', word: 'dn.st.late', n: 'Late 6 min', naan: false });
+    // a paid table still owed food that is late is late
+    expect(face({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 2, late_min: 4 }).kind).toBe('late');
+  });
+
+  it('Food ready: "Food ready · Ready · 3" (n = ready lines at the pass)', () => {
+    expect(face({ state: 'FOOD_ON_TABLE', ready_lines: 3, next_promise_ms: AT_912 })).toEqual({ kind: 'ready', word: 'dn.st.ready', n: 'Ready · 3', naan: false });
+  });
+
+  it('Paid · food coming: "n items" from unserved_count (food_pending)', () => {
+    expect(face({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3 })).toEqual({ kind: 'food', word: 'dn.st.food', n: '3 items', naan: false });
+    // paid with nothing owed = To clean, no number
+    expect(face({ state: 'NEEDS_CLEANING' })).toEqual({ kind: 'none', word: 'dn.st.clean', n: null, naan: false });
+  });
+
+  it('Bill asked: "Bill 6 min"; it beats the food time', () => {
+    expect(face({ state: 'BILL_REQUESTED', bill_requested_at: NOW - 6 * MIN, next_promise_ms: AT_912 })).toEqual({ kind: 'bill', word: 'dn.st.bill', n: 'Bill 6 min', naan: false });
+  });
+
+  it('Seated: "No order 4 min"; a free table: "4 seats"; a held round: the Naan waiting flag', () => {
+    expect(face({ state: 'SEATED', opened_at: NOW - 4 * MIN, live_order_count: 0 })).toEqual({ kind: 'no_order', word: 'dn.st.seated', n: 'No order 4 min', naan: false });
+    expect(face({ state: 'FREE', seating_id: null, holder: null, party_size: null, opened_at: null })).toEqual({ kind: 'free', word: 'dn.st.free', n: '4 seats', naan: false });
+    expect(face({ state: 'FOOD_ON_TABLE', held_orders: 1 }).naan).toBe(true);
+    expect(face({ state: 'FREE', held_orders: 1 }).naan).toBe(false);
+  });
+
+  it('an older tile without the DN-3 fields falls back to minutes open', () => {
+    const old = tile();
+    delete old.late_min;
+    delete old.ready_lines;
+    delete old.next_promise_ms;
+    delete old.held_orders;
+    expect(tileFace(old, NOW).number?.value).toBe('20 min');
+  });
+});
+
+describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
+  let m: Mounted;
+  afterEach(() => {
+    m.unmount();
+    setLanguage('en');
+  });
+  const render = (over: Partial<MapTile>) => {
+    m = mount();
+    m.render(<FloorTile tile={tile(over)} staffId={ME.staff_id} nowMs={NOW} utcOffsetMs={5 * 3_600_000} onTap={() => {}} />);
+    return m.container.querySelector<HTMLElement>('.dn-t')!;
+  };
+
+  it('ready: green tile, "Food ready", "Ready · 3"', () => {
+    const el = render({ state: 'FOOD_ON_TABLE', ready_lines: 3 });
+    expect(el.className).toContain('dn-t--ready');
+    expect(el.querySelector('.dn-t__st')?.textContent).toBe('Food ready');
+    expect(el.querySelector('.dn-t__n')?.textContent).toBe('Ready · 3');
+  });
+
+  it('late: red ring, "Late", "Late6 min"; promise: "Food9:12 PM"', () => {
+    expect(render({ late_min: 6 }).className).toContain('dn-t--late');
+    expect(m.container.querySelector('.dn-t__n')?.textContent).toBe('Late6 min');
+    m.unmount();
+    expect(render({ next_promise_ms: AT_912 }).querySelector('.dn-t__n')?.textContent).toBe('Food9:12 PM');
+  });
+
+  it('Paid · food coming: dashed tile, "3 items"; naan waiting chip in words', () => {
+    const el = render({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3 });
+    expect(el.className).toContain('dn-t--food');
+    expect(el.querySelector('.dn-t__st')?.textContent).toBe('Paid · food coming');
+    expect(el.querySelector('.dn-t__n')?.textContent).toBe('3 items');
+    m.unmount();
+    const naan = render({ state: 'FOOD_ON_TABLE', held_orders: 1, joined_table_names: ['F1', 'F2'] });
+    expect(naan.querySelector('.dn-t__flag')?.textContent).toBe('Naan waiting');
+    expect(naan.className).toContain('dn-t--wide');
+    expect(naan.getAttribute('aria-label')).toContain('Naan waiting');
+  });
+
+  it('Urdu: words in Urdu, numbers stay LTR and isolated', () => {
+    setLanguage('ur');
+    const el = render({ state: 'FOOD_ON_TABLE', ready_lines: 3 });
+    expect(el.querySelector('.dn-t__st')?.textContent).toBe('کھانا تیار');
+    expect(el.querySelector('.dn-t__n .num')?.getAttribute('dir')).toBe('ltr');
+    expect(el.querySelector('.dn-t__n')?.textContent).toBe('تیار · 3');
+  });
+});
+
+describe('[02a v1.1.14 DN-G3, DN-4, DN-G18] Needs you rows from the tile numbers', () => {
+  const base = (tiles: MapTile[], o: Partial<Parameters<typeof needsYou>[0]> = {}) =>
+    needsYou({ tiles, staffId: ME.staff_id, role: 'taker', nowMs: NOW, late: new Map(tiles.filter((x) => x.late_min != null).map((x) => [x.table_id, x.late_min!])), calls: [], ...o });
+
+  it('taker: Food ready → late → naan waiting → Bill asked → Paid · food coming; one row per seating', () => {
+    const tiles = [
+      tile({ table_id: 'G4', name: 'G4', joined_table_names: ['G4'], seating_id: 'S4', state: 'BILL_REQUESTED', bill_requested_at: NOW - 6 * MIN }),
+      tile({ table_id: 'G9', name: 'G9', joined_table_names: ['G9'], seating_id: 'S9', state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 2 }),
+      tile({ table_id: 'F1', name: 'F1', joined_table_names: ['F1', 'F2'], seating_id: 'S12', state: 'FOOD_ON_TABLE', held_orders: 1, next_promise_ms: NOW + 2 * MIN }),
+      tile({ table_id: 'F2', name: 'F2', joined_table_names: ['F1', 'F2'], seating_id: 'S12', state: 'FOOD_ON_TABLE', held_orders: 1, next_promise_ms: NOW + 2 * MIN }),
+      tile({ table_id: 'F3', name: 'F3', joined_table_names: ['F3'], seating_id: 'S3', late_min: 6, next_promise_ms: NOW - 6 * MIN }),
+      tile({ table_id: 'G2', name: 'G2', joined_table_names: ['G2'], seating_id: 'S2', state: 'FOOD_ON_TABLE', ready_lines: 3 }),
+      // not mine: never listed for the taker
+      tile({ table_id: 'G7', name: 'G7', joined_table_names: ['G7'], seating_id: 'S7', holder: BILAL, ready_lines: 2 }),
+      // naan far from due: not yet
+      tile({ table_id: 'G8', name: 'G8', joined_table_names: ['G8'], seating_id: 'S8', held_orders: 1, next_promise_ms: NOW + 20 * MIN }),
+    ];
+    const items = base(tiles);
+    expect(items.map((i) => `${i.name}:${i.kind}`)).toEqual(['G2:ready', 'F3:late', 'F1 + F2:naan', 'G4:bill', 'G9:food']);
+    expect(items[0]!.count).toBe(3);
+    expect(items[4]!.count).toBe(2);
+  });
+
+  it('manager "Floor now": every seating\'s ready / late / bill / Paid · food coming, then approvals as information (by the asker)', () => {
+    const tiles = [
+      tile({ table_id: 'G2', name: 'G2', joined_table_names: ['G2'], seating_id: 'S2', holder: BILAL, ready_lines: 3 }),
+      tile({ table_id: 'F3', name: 'F3', joined_table_names: ['F3'], seating_id: 'S3', holder: BILAL, late_min: 6 }),
+      tile({ table_id: 'R5', name: 'R5', joined_table_names: ['R5'], seating_id: 'S5', holder: BILAL, state: 'BILL_REQUESTED', bill_requested_at: NOW - 11 * MIN }),
+      tile({ table_id: 'G1', name: 'G1', joined_table_names: ['G1'], seating_id: 'S1', holder: BILAL }),
+    ];
+    const row = (alert_id: string, kind: string, table_code: string, state: 'open' | 'closed' = 'open'): MapAlertRow => ({
+      alert_id,
+      kind,
+      state,
+      raised_at: NOW - 2 * MIN,
+      lock: { kind_label_key: 'k', table_code, point_code: null, requester_name: 'Owais' },
+    });
+    const approvals = approvalsOf([row('V1', 'void_approval', 'G1'), row('C1', 'comp', 'G1'), row('X', 'call_waiter', 'G1'), row('V2', 'void_approval', 'G1', 'closed')], tiles);
+    expect(approvals.map((a) => a.kind)).toEqual(['void', 'comp']);
+    const items = base(tiles, { role: 'manager', staffId: 'ST-IMRAN', approvals });
+    expect(items.map((i) => `${i.name}:${i.kind}`)).toEqual(['G2:ready', 'F3:late', 'R5:bill', 'G1:approval', 'G1:approval']);
+    expect(items[0]!.who).toBe('Bilal');
+    expect(items[3]!.approval).toBe('void');
+    // the cashier kiosk rule stays: bills and clean only
+    expect(base(tiles, { role: 'cashier', staffId: 'ST-CASH' }).map((i) => i.kind)).toEqual(['bill']);
+  });
+});

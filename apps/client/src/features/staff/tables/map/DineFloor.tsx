@@ -7,11 +7,12 @@ import { useShell } from '../../shell/hooks';
 import { tableHref } from '../../shell/routes';
 import type { MapTile, TableMapBody } from '../contracts';
 import {
+  approvalsOf,
   callsOf,
   floorHref,
   floorSections,
   isMine,
-  lateTables,
+  lateOfTiles,
   needsYou,
   oneTilePerSeating,
   stateCounts,
@@ -21,7 +22,6 @@ import {
   type MapAlertRow,
   type MapFilter,
   type NeedsItem,
-  type SlipOrders,
   type StateFilter,
 } from './filters';
 import { FloorLegend, NeedsList, NeedsStrip } from './FloorNeeds';
@@ -103,8 +103,12 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const staffId = shell.me?.staff_id ?? null;
   const nowMs = shell.clock.nowMs();
   const kiosk = shell.device.type === 'cashier_kiosk';
-  const role = kiosk ? 'cashier' : shell.permissions.allowed('take-order') ? 'taker' : 'waiter';
-  const canOrder = role !== 'waiter';
+  // ⚠️ 02a v1.1.14 DN-G18 "Floor now": a manager profile, or a kiosk a manager signed in on (branch-wide force release,
+  // as the Mine default reads a manager) sees every seating's rows plus the waiting approvals (information only)
+  const managerPerson = shell.permissions.allowed('force-release-table-lock') && shell.permissions.scope('force-release-table-lock') === 'branch';
+  const floorNow = (kiosk && managerPerson) || (shell.screens?.includes('manager') ?? false);
+  const role = floorNow ? 'manager' : kiosk ? 'cashier' : shell.permissions.allowed('take-order') ? 'taker' : 'waiter';
+  const canOrder = role !== 'waiter' && (role !== 'manager' || kiosk || shell.permissions.allowed('take-order'));
   const oneScreen = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
   const portrait = shell.portrait;
   const online = shell.online;
@@ -115,10 +119,10 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const tilesOf = (floor_id: string | null) =>
     (map?.floors ?? []).filter((f) => !f.archived && (floor_id === null || f.floor_id === floor_id)).flatMap((f) => f.zones.flatMap((z) => z.tables)).filter((x) => one.has(x.table_id));
   const scope = tilesOf(selected);
-  const orders = shell.live.part('orders') as SlipOrders | undefined;
-  const lateOf = (tiles: readonly MapTile[]) => lateTables(alertRows, tiles, orders ?? null);
-  const needsOf = (tiles: readonly MapTile[]) => needsYou({ tiles, staffId, role, nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles) });
-  const late = lateOf(scope);
+  // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
+  const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles);
+  const needsOf = (tiles: readonly MapTile[]) =>
+    needsYou({ tiles, staffId, role, nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   const items = needsOf(scope);
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state });
   const mine = scope.filter((x) => isMine(x, staffId)).length;
@@ -225,7 +229,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   tile={tile}
                   staffId={staffId}
                   nowMs={nowMs}
-                  late={late.get(tile.table_id)}
+                  utcOffsetMs={shell.clock.utcOffsetMs}
                   waiting={shell.enqueue.pendingFor(tile.table_id) > 0}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id)}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
@@ -267,7 +271,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {t('orders.open')}
     </button>
   );
-  const needsProps = { items, floorNow: kiosk, asOf, onOpen: openItem };
+  const needsProps = { items, floorNow: kiosk || floorNow, asOf, utcOffsetMs: shell.clock.utcOffsetMs, onOpen: openItem };
   const legend = <FloorLegend counts={stateCounts(scope)} state={state} onState={setState} />;
 
   return (

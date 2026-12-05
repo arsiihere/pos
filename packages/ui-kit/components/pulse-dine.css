@@ -76,6 +76,17 @@
 .dn-t--clean { --st: var(--st-clean); background: var(--surface-sunken); box-shadow: none; }
 .dn-t--late { border: 3px solid var(--danger-fill); box-shadow: 0 0 0 5px rgb(200 38 46 / .16), var(--shadow-raise); }
 .dn-t--late .dn-t__n, .dn-t--late .dn-t__st { color: var(--danger); }
+/* ⚠️ 02a v1.1.14 DN-G3 (lane U1b; handoff pulse-dine.css): Food ready = green fill; Paid · food coming = dashed amber
+   (paid, kitchen still owes food); Naan waiting = an amber chip in the corner (a held round) */
+.dn-t--ready { border: 3px solid var(--ok-fill); background: var(--ok-tint); box-shadow: 0 0 0 5px rgb(25 135 84 / .16); }
+.dn-t--ready .dn-t__n, .dn-t--ready .dn-t__st { color: var(--ok); }
+.dn-t--food { border: 3px dashed var(--warn-fill); }
+.dn-t--food .dn-t__n, .dn-t--food .dn-t__st { color: var(--warn); }
+.dn-t__flag { display: flex; }
+.dn-t__flag .tk-chip { font-size: 14px; }
+.dn-t--wide .dn-t__flag { position: absolute; top: 8px; inset-inline-end: 8px; }
+.dn-t--wide:has(.dn-t__flag) .dn-t__g { margin-inline-end: 130px; }
+.dn-tiles--dense .dn-t__flag .tk-chip { font-size: 0; width: 12px; height: 12px; min-height: 0; padding: 0; border-radius: 50%; background: var(--warn-fill); }
 .dn-t.is-sel { outline: 4px solid var(--accent); outline-offset: 2px; }
 .dn-t--wide { grid-column: span 2; }
 /* marks under the state (05 Reopened / Check bill printed, waiting to send, call sent, archived): one line, words */
