@@ -55,6 +55,11 @@ describe('[01d v1.3.25 DN-16a] ready_to_serve reads "G2 · 3 dishes"', () => {
     expect(readyTitle03b(ready('G2', []))).toBeNull();
     expect(title03b({ ...ready('G2', [2]), card: undefined })).toBe('Ready to serve');
     expect(readyTitle03b({ ...ready('G2', [2]), kind: 'served_card' })).toBeNull();
+    // a takeaway token or a parked car: dine-in only (golden day 15b keeps "Ready to serve" + "Token 12")
+    const token = ready('#12 10 Nov', [1]);
+    expect(readyTitle03b(token)).toBeNull();
+    expect(readyTitle03b({ ...token, card: { ...token.card!, details: { ...token.card!.details, identifier: 'Token 12' }, table_code: '#12' } })).toBeNull();
+    expect(readyTitle03b(ready('PARKING LEA 4471 SEDAN', [1]))).toBeNull();
   });
 
   it('the toast (banner) reads "G2 · 3 dishes" with no table chip', () => {

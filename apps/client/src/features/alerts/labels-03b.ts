@@ -105,13 +105,18 @@ export function title03b(row: Row03b): string {
  * ⚠️ 01d v1.3.25 DN-16 (a) (GAPS DN-G26, QA D1-11): a signed-in `ready_to_serve` card's toast and inbox title read the
  * table first, from the card's `details.identifier` (a merged seating "T5 + T6"; never the display's `table_code`),
  * then the dishes, Σ `details.lines` quantity: "G2 · 3 dishes". The title names the table, so the card shows no table
- * chip of its own. A lock line, or a card with no identifier or no lines, keeps the kind's title (null here).
+ * chip of its own. A lock line, a card with no identifier or no lines, and a takeaway / parking Ready keep the kind's
+ * title (null here).
  */
 export function readyTitle03b(row: Row03b): string | null {
   if (row.kind !== 'ready_to_serve' || row.card === undefined) return null;
   const identifier = row.card.details?.identifier;
   const lines = row.card.details?.lines ?? [];
   if (identifier === undefined || identifier === '' || lines.length === 0) return null;
+  // dine-in only (the table): a takeaway token ("#12", "Token 12") or a parked car keeps "Ready to serve" with its
+  // own chip (05 golden day 15b, R8-13 / R10-5)
+  const code = row.card.table_code ?? row.lock.table_code ?? null;
+  if (code?.startsWith('#') === true || code === 'PARKING' || /^(#|PARKING\b)/.test(identifier)) return null;
   const n = lines.reduce((sum, l) => sum + l.quantity, 0);
   return fill(t('alert.ready_to_serve.dishes'), { identifier, n: String(n) });
 }
