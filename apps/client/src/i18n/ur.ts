@@ -2821,4 +2821,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.cw.ask': '{c} صاف کرنے کیلئے مینیجر سے پوچھیں',
   'dn.cw.not_yours': '{c} {name} کی میز ہے — صرف {name} یا مینیجر اسے خالی کر سکتے ہیں۔',
   'dn.cw.locked': '{name} {c} پر آرڈر لے رہے ہیں — {name} یا مینیجر سے کہیں۔',
+  // ⚠️ 02a v1.1.16 §8 Split back (DN-30; 02a-dine/urdu-todo.md)
+  'dn.sp.split_off': 'الگ کی گئی · {n} آرڈر',
 };

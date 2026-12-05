@@ -107,6 +107,9 @@ export interface SeatingOrder {
 export interface SeatingOrdersBody {
   orders: SeatingOrder[];
   total_minor: number;
+  /** ⚠️ 02b v1.0.44 DN-B37 (02a v1.1.16 DN-30): the open seatings split off this one (the TQ1-6 targets), each with its
+   *  primary table; optional for a hub before v1.0.44 */
+  split_off?: Array<{ seating_id: string; table_id: string }>;
 }
 
 /** 02b §6.18a (H3, Q-8): one order in the SeatingOrder shape. */

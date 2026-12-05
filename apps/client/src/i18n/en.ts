@@ -5254,6 +5254,8 @@ export const en = {
   'dn.cw.ask': 'Ask a manager to clean {c}',
   'dn.cw.not_yours': '{c} is {name}’s table — only {name} or a manager can free it.',
   'dn.cw.locked': '{name} is ordering at {c} — ask {name} or a manager.',
+  // ⚠️ 02a v1.1.16 §8 Split back (DN-30): a split-off seating in the Split target list (no frame text)
+  'dn.sp.split_off': 'split off · {n} orders',
 } as const;
 
 export type MessageKey = keyof typeof en;

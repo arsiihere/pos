@@ -83,7 +83,7 @@ function order(order_id: string, name: string, at: number, totals: number[]): Se
 }
 
 type Call = { name: string; payload: unknown };
-function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<string, Array<HubResult<unknown>>>; candidates?: HandoverCandidate[] }) {
+function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<string, Array<HubResult<unknown>>>; candidates?: HandoverCandidate[]; splitOff?: Array<{ seating_id: string; table_id: string }> }) {
   const calls: Call[] = [];
   const answers = o.answers ?? {};
   const tables = new Proxy({} as TablesApi, {
@@ -102,6 +102,7 @@ function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<str
         data: {
           orders: [order('O1', 'Ali', NOW - 30 * 60_000, [200_000, 140_000]), order('O2', 'Bilal', NOW - 5 * 60_000, [264_000]), { ...order('O3', 'Ali', NOW, [1]), cancelled: true }],
           total_minor: 604_000,
+          ...(o.splitOff === undefined ? {} : { split_off: o.splitOff }),
         },
       };
     },
@@ -345,6 +346,24 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(checks().map((c) => c.querySelector('b')?.textContent)).toEqual(['Round 1', 'Round 2']);
     m.click(m.button('Back', box));
     expect(dlg()!.querySelector('.mt')).not.toBeNull();
+  });
+
+  it('[02a v1.1.16 DN-30 #134] Split reads seating-orders on open; the targets are the joined tables, then split_off ("F3 · split off · 1 order"), then FREE; picking it sends SplitSeating to its primary table; "1 order moved to F3"', async () => {
+    const { shell, calls } = fakeShell({ splitOff: [{ seating_id: 'S3', table_id: 'TB3' }, { seating_id: 'S-GONE', table_id: 'TB2' }], answers: { splitSeating: [{ ok: true, data: { new_seating_id: null } }] } });
+    await render(shell);
+    more('Split the party');
+    await flush();
+    expect(calls.find((c) => c.name === 'seatingOrders')?.payload).toBe('S2'); // on open, before a pick
+    const box = dlg()!;
+    expect([...box.querySelectorAll('.mt b')].map((b) => b.textContent)).toEqual(['F3', 'F1', 'F9', 'T4']); // a split_off not on the map now is not offered
+    expect(pick('F3').querySelector('small')?.textContent).toBe('split off · 1 order');
+    m.click(pick('F3'));
+    const checks = [...dlg()!.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+    m.click(checks[1]!);
+    m.click(m.button('Split', dlg()!.querySelector('.acts')!));
+    await flush();
+    expect(other(calls)).toEqual([{ name: 'splitSeating', payload: { from_table_id: 'TB2', seating_id: 'S2', to_table_id: 'TB3', order_ids: ['O2'] } }]);
+    expect(shell.toasts.current()?.text).toBe('1 order moved to F3');
   });
 
   it('[02a §8 Offline] Hand over, Force move, Move, Join, Split disabled "Needs the hub"', async () => {
