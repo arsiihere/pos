@@ -33,6 +33,8 @@ const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference 
 - Printer unplugged / back: ask the owner to run qa-local/qa.sh printer off, then qa-local/qa.sh printer on (no reset). While off,
   bills and kitchen tickets must show "Not printed"; after on, they print. A bill's text copy is "printed" ONLY when the printer
   acknowledged it (-USB.txt; -USB-printed-late.txt when it printed after coming back); otherwise -USB-not-printed.txt.
+  A kitchen ticket (or counter slip) the hub could not print gets a -not-printed.txt file at once; when it prints after
+  "on", that file becomes -printed-late.txt with the paper's text.
 - The control page cuts or restores ONE device's network (offline tests, no DevTools needed).
 - Amounts below are the dues as seeded: cash = round(base × 1.16), card / wallet = round(base × 1.05).
 `;

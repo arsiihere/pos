@@ -19,8 +19,14 @@ HOW TO USE (demo data only: every login, PIN, code and reference here is a demo 
 - Drawer limit (cash to safe / petty tests): ask the owner to run qa-local/qa.sh drawerlimit 20000 — it changes ONLY the drawer
   limit on the running data (no reset, nothing else changed) and the hub has it within about a minute (drawerlimit 100000 puts
   it back). Cash to safe is always in the dock anyway.
-- Hub restart without losing anything: ask the owner to run qa-local/qa.sh restart (stop + start the hub, same data; open tabs
-  reconnect).
+- Restart without losing anything (e.g. after a power cut): ask the owner to run qa-local/qa.sh restart. It restarts everything
+  the kit runs (hub, device forwarder, slip printers), same data; open tabs reconnect. The owner can paste qa-local/qa.sh health:
+  hub, forwarder, printers, LAN address and the hub's clock against the laptop's.
+- Printer unplugged / back: ask the owner to run qa-local/qa.sh printer off, then qa-local/qa.sh printer on (no reset). While off,
+  bills and kitchen tickets must show "Not printed"; after on, they print. A bill's text copy is "printed" ONLY when the printer
+  acknowledged it (-USB.txt; -USB-printed-late.txt when it printed after coming back); otherwise -USB-not-printed.txt.
+  A kitchen ticket (or counter slip) the hub could not print gets a -not-printed.txt file at once; when it prints after
+  "on", that file becomes -printed-late.txt with the paper's text.
 - The control page cuts or restores ONE device's network (offline tests, no DevTools needed).
 - Amounts below are the dues as seeded: cash = round(base × 1.16), card / wallet = round(base × 1.05).
 
@@ -50,7 +56,7 @@ PEOPLE (name — role — PIN)
   Bilal    Order taker  7777
   Owais    Order taker  8888
 
-PRINTER: bills you print now come out on the USB thermal printer (the scenario's seeded history went to text only)
+PRINTER: no USB thermal printer at set-up: bills go to text only
 SLIPS: /home/arslan/pos/qa-local/slips/  (one .txt per printed slip: <time>-<n>-<type>-<bill>.txt)
   all slips in one file, oldest first: qa-local/dump-slips.sh  →  /home/arslan/pos/qa-local/slips-all.txt
 SETTINGS: tax by method: Cash 16% · Card · HBL 5% · Card · Meezan 5% · Easypaisa / JazzCash / Bank-Raast 5% (each wallet its own QR)
@@ -59,22 +65,22 @@ SETTINGS: tax by method: Cash 16% · Card · HBL 5% · Card · Meezan 5% · Easy
           drawer limit Rs 100,000 (mid-round, no reset: qa.sh drawerlimit 20000 — the hub has it within ~1 min; or the lowlimit scenario)
 
 BILLS
-  T1               dine-in   paid today (cash)   [QAS000001 · paid Rs 2,107]
+  T1               dine-in   paid today (cash)   [QAS000001 · paid Rs 2,108]
   T3               dine-in   paid today (Card · HBL)   [QAS000002 · paid Rs 1,808]
   Token 1          takeaway  paid today (cash)   [QAS000003 · paid Rs 1,681]
   T6               dine-in   paid today (Card · Meezan)   [QAS000004 · paid Rs 2,988]
   Token 2          takeaway  paid today (Easypaisa) — wallet payment verified by Nadia   [QAS000005 · paid Rs 1,235]
-  T8               dine-in   paid today (cash)   [QAS000006 · paid Rs 1,303]
+  T8               dine-in   paid today (cash)   [QAS000006 · paid Rs 1,304]
   LEC 2210         parking   paid today (Card · HBL)   [QAS000007 · paid Rs 1,180]
   T10              dine-in   paid today (JazzCash) — wallet payment verified by Nadia   [QAS000008 · paid Rs 1,940]
   Token 3          takeaway  paid today (cash)   [QAS000009 · paid Rs 853]
   T13              dine-in   paid today (cash) — receipt reprinted   [QAS000010 · paid Rs 4,312]
   Token 4          takeaway  paid by Easypaisa — To verify   [QAS000011 · paid Rs 1,080]
-  Token 5          takeaway  paid by JazzCash — To verify   [QAS000012 · paid Rs 1,951]
+  Token 5          takeaway  paid by JazzCash — To verify   [QAS000012 · paid Rs 1,952]
   Token 6          takeaway  paid by Bank / Raast — To verify   [QAS000013 · paid Rs 1,599]
-  T2               dine-in   bill asked   [due cash Rs 4,421 / card Rs 4,002]
+  T2               dine-in   bill asked   [due cash Rs 4,422 / card Rs 4,003]
   T7               dine-in   bill asked — check bill printed   [due cash Rs 6,736 / card Rs 6,097]
-  T9               dine-in   bill asked — Chai Rs 110: cash total lands on .60 → rounds   [due cash Rs 816 / card Rs 739]
+  T9               dine-in   bill asked — Chai Rs 110: cash total lands on .64 → rounds   [due cash Rs 817 / card Rs 739]
   T4 + T5          dine-in   bill asked — merged tables   [due cash Rs 2,948 / card Rs 2,668]
   T11              dine-in   part paid (split 1 of 2 paid in cash)   [QAS000014 · paid Rs 1,535 · due cash Rs 633 / card Rs 573]
   T12              dine-in   bill asked — void waiting for a manager   [due cash Rs 3,240 / card Rs 2,933]
@@ -87,5 +93,5 @@ BILLS
   Token 10         takeaway  pay later, still cooking   [due cash Rs 3,069 / card Rs 2,778]
   LEA 4471         parking   ready, at counter   [due cash Rs 1,255 / card Rs 1,136]
   LEB 118          parking   ready, at counter   [due cash Rs 1,255 / card Rs 1,136]
-  LED 909          parking   pay later, still cooking   [due cash Rs 1,596 / card Rs 1,444]
+  LED 909          parking   pay later, still cooking   [due cash Rs 1,596 / card Rs 1,445]
 ````

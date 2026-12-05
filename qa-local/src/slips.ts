@@ -1,10 +1,11 @@
 /// <reference types="node" />
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { hubNowMs, PORTS, PRINTERS_OFF_FILE, SLIPS, setupState, sleep } from './env';
 import { renderText, type Doc } from '../../packages/domain/src/print-render';
 import { hubSqlite } from './hubdb';
+import { NOT_PRINTED_WHEN } from '../../apps/hub/src/print/not-printed';
 
 // QA-only slip printers: two fake ESC/POS LAN printers (Counter 9301, Kitchen 9302) the hub prints to like real ones
 // (they answer DLE EOT status "online"). Each job's bytes are decoded to the text on the paper and written to
@@ -74,6 +75,80 @@ function decode(buf: Buffer): string {
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9+]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'na';
 
+type JobRow = { job_id: string; kind: string; payload: string; station_id: string | null; token: number | null; car_number: string | null };
+/** a job's slip type (Receipt, kitchen-ticket-Tandoor) and its order (token-11, LEA 4471) for the file name */
+function jobName(row: JobRow): { type: string; bill: string } {
+  const label = (JSON.parse(row.payload) as { kind_label?: string }).kind_label;
+  const station = Object.entries(st.stations).find(([, id]) => id === row.station_id)?.[0];
+  const type = row.kind === 'document' ? (label ?? 'document') : `${row.kind}-ticket${station === undefined ? '' : `-${station}`}`;
+  const bill = row.token !== null ? `token-${row.token}` : row.car_number !== null ? row.car_number : '';
+  return { type, bill };
+}
+const hhmmssNow = (): string => {
+  const now = new Date();
+  return [now.getHours(), now.getMinutes(), now.getSeconds()].map((x) => String(x).padStart(2, '0')).join('');
+};
+
+/**
+ * QA9 kit fix (03c v1.0.21 PQ9-1, R9-17): a job for a fake LAN printer that the hub counts as NOT PRINTED (its own rule,
+ * `NOT_PRINTED_WHEN`: unacked, uncancelled, and its send failed / its printer's last send failed / a printer problem is
+ * open) gets a `-not-printed.txt` slip at once, so a switched-off printer (`qa.sh printer off`) leaves a trace like the
+ * screens' "Not printed". A kitchen job's text is built only when it is sent, so this slip says what is waiting; when
+ * the printer takes the job later (`qa.sh printer on`) the same file is renamed `-printed-late.txt` and gets the paper's
+ * text (same time and number: the order stays). Kept in slips/.lan-state.json (a reset clears the folder with it).
+ */
+type LanMark = { file: string; state: 'not-printed' | 'late' };
+const LAN_STATE = join(SLIPS, '.lan-state.json');
+let lanMarks: Record<string, LanMark> = {};
+try {
+  if (existsSync(LAN_STATE)) lanMarks = JSON.parse(readFileSync(LAN_STATE, 'utf8')) as Record<string, LanMark>;
+} catch {
+  lanMarks = {};
+}
+const keepLan = () => writeFileSync(LAN_STATE, JSON.stringify(lanMarks));
+async function lanNotPrinted(name: string, printer_id: string): Promise<void> {
+  for (;;) {
+    try {
+      const db = hubSqlite();
+      try {
+        const rows = db
+          .prepare(
+            `SELECT j.job_id, j.kind, j.payload, j.station_id, j.attempts, j.last_error, o.token, o.car_number
+               FROM print_jobs j
+               LEFT JOIN orders o ON o.order_id = j.order_id
+               LEFT JOIN station_outputs so ON so.station_id = j.station_id
+               LEFT JOIN printer_runtime pr ON pr.printer_id = COALESCE(j.sent_printer_id, j.printer_id, so.printer_id)
+              WHERE COALESCE(j.sent_printer_id, j.printer_id, so.printer_id) = @p
+                AND j.acked_at IS NULL AND j.cancelled_at IS NULL AND ${NOT_PRINTED_WHEN('j', 'pr')}
+              ORDER BY j.rowid`,
+          )
+          .all({ p: printer_id }) as Array<JobRow & { attempts: number; last_error: string | null }>;
+        let changed = false;
+        for (const r of rows) {
+          if (lanMarks[r.job_id] !== undefined) continue;
+          const { type, bill } = jobName(r);
+          count += 1;
+          const file = `${hhmmssNow()}-${String(count).padStart(3, '0')}-${safe(type)}-${safe(bill)}-not-printed.txt`;
+          const why = r.last_error ?? 'the printer has a problem';
+          writeFileSync(
+            join(SLIPS, file),
+            `NOT PRINTED on the ${name} printer (${why}; ${r.attempts} tries)\n${type} ${bill}\nThe hub keeps it waiting; it prints when the printer is back (this file is then renamed -printed-late).\n`,
+          );
+          lanMarks[r.job_id] = { file, state: 'not-printed' };
+          changed = true;
+          console.log(`${name}: ${file}`);
+        }
+        if (changed) keepLan();
+      } finally {
+        db.close();
+      }
+    } catch (e) {
+      console.warn(`${name} not-printed: ${(e as Error).message}`);
+    }
+    await sleep(1_000);
+  }
+}
+
 let lastRow: Record<string, number> = {};
 /** after a restart of this process: start after the last job this printer already acknowledged (it was written then) */
 function initLastRow(printer_id: string): void {
@@ -90,25 +165,21 @@ function initLastRow(printer_id: string): void {
   }
 }
 /** the next job the hub sent to this printer (FIFO per printer) */
-async function nextJob(printer_id: string): Promise<{ type: string; bill: string } | null> {
+async function nextJob(printer_id: string): Promise<{ job_id: string; type: string; bill: string } | null> {
   for (let t = 0; t < 10; t += 1) {
     try {
       const db = hubSqlite();
       try {
         const row = db
           .prepare(
-            `SELECT j.rowid AS rid, j.kind, j.payload, j.order_id, j.station_id, o.table_key, o.token, o.car_number
+            `SELECT j.rowid AS rid, j.job_id, j.kind, j.payload, j.order_id, j.station_id, o.table_key, o.token, o.car_number
                FROM print_jobs j LEFT JOIN orders o ON o.order_id = j.order_id
               WHERE j.sent_printer_id = ? AND j.sent_at IS NOT NULL AND j.rowid > ? ORDER BY j.sent_at, j.rowid LIMIT 1`,
           )
-          .get(printer_id, lastRow[printer_id] ?? 0) as { rid: number; kind: string; payload: string; station_id: string | null; token: number | null; car_number: string | null; table_key: string | null } | undefined;
+          .get(printer_id, lastRow[printer_id] ?? 0) as (JobRow & { rid: number }) | undefined;
         if (row !== undefined) {
           lastRow = { ...lastRow, [printer_id]: row.rid };
-          const label = (JSON.parse(row.payload) as { kind_label?: string }).kind_label;
-          const station = Object.entries(st.stations).find(([, id]) => id === row.station_id)?.[0];
-          const type = row.kind === 'document' ? (label ?? 'document') : `${row.kind}-ticket${station === undefined ? '' : `-${station}`}`;
-          const bill = row.token !== null ? `token-${row.token}` : row.car_number !== null ? row.car_number : '';
-          return { type, bill };
+          return { job_id: row.job_id, ...jobName(row) };
         }
       } finally {
         db.close();
@@ -140,8 +211,22 @@ function printer(name: string, port: number, printer_id: string) {
       const text = decode(job);
       if (text.trim() === '') return;
       const meta = await nextJob(printer_id);
-      const now = new Date();
-      const hhmmss = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+      const mark = meta === null ? undefined : lanMarks[meta.job_id];
+      if (meta !== null && mark?.state === 'not-printed') {
+        // printed when the printer was back: the same slip, now with the paper's text
+        const late = mark.file.replace(/-not-printed\.txt$/, '-printed-late.txt');
+        writeFileSync(join(SLIPS, late), text);
+        try {
+          if (late !== mark.file) unlinkSync(join(SLIPS, mark.file));
+        } catch {
+          // removed by hand
+        }
+        lanMarks[meta.job_id] = { file: late, state: 'late' };
+        keepLan();
+        console.log(`${name}: ${late} (printed when the printer was back)`);
+        return;
+      }
+      const hhmmss = hhmmssNow();
       count += 1;
       const file = `${hhmmss}-${String(count).padStart(3, '0')}-${safe(meta?.type ?? name)}-${safe(billFromText(text) || (meta?.bill ?? ''))}.txt`;
       writeFileSync(join(SLIPS, file), text);
@@ -164,6 +249,7 @@ function printer(name: string, port: number, printer_id: string) {
     socket.on('error', () => undefined);
   });
   initLastRow(printer_id);
+  void lanNotPrinted(name, printer_id);
   const sockets = new Set<net.Socket>();
   server.on('connection', (s) => {
     sockets.add(s);

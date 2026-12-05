@@ -231,7 +231,7 @@ async function main(): Promise<void> {
   await asked('T2', ['T2'], [['Chicken Karahi — Full', 1], ['Naan', 6], ['Raita', 2], ['Soft drink', 3]], bilal);
   await asked('T7', ['T7'], [['Chicken Karahi — Full', 1], ['Seekh Kabab ×6', 1], ['Naan', 6], ['Raita', 2], ['Paye', 1], ['Soft drink', 4]], bilal);
   const t9 = await asked('T9', ['T9'], [['Chai', 2], ['Halwa Puri', 1]], owais);
-  t9.note = 'Chai Rs 110: cash total lands on .60 → rounds';
+  t9.note = 'Chai Rs 110: cash total lands on .64 → rounds';
   const merged = await asked('T4 + T5', ['T4', 'T5'], [['Paye', 1], ['Seekh Kabab ×6', 1], ['Naan', 7], ['Raita', 2], ['Soft drink', 1]], owais, 8);
   merged.note = 'merged tables';
   // a part-paid split: T11 split by items, split 1 paid in cash
