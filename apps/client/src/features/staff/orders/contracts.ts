@@ -74,7 +74,6 @@ export interface LineView {
 /** 02b §6.15 line stage (hub seating-orders.ts LineStage = EngineLine['stage'] (packages/engine/src/state.ts:141) | 'out_of_engine' | null). */
 export type LineStage = 'added' | 'cooking' | 'done' | 'served' | 'removed' | 'voided' | 'returned' | 'out_of_engine' | null;
 
-/** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): + `served_by_name`, who served it (optional: a queued snapshot may predate it) */
 /** 02b §6.4 MarkServed result; ⚠️ 02b v1.0.42 DN-4: + `table_label` (one dine-in seating, else null) */
 export interface MarkServedResult {
   served: number;
@@ -82,6 +81,7 @@ export interface MarkServedResult {
   table_label?: string | null;
 }
 
+/** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): + `served_by_name`, who served it (optional: a queued snapshot may predate it) */
 export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_by_name?: string | null };
 
 /** 02b §6.15 order (hub SeatingOrder). */

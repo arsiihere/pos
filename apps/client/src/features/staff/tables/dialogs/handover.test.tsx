@@ -86,6 +86,15 @@ function fakeShell(o: { perms: string[] | Record<string, Resolution>; tile?: Map
 }
 
 let m: Mounted;
+/** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button — Add's own (the order screen; its sub-line is Quick add) */
+const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
+  m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
+/** DN-22: the More slot holds every other sheet action (the v1.1.14 list, unchanged) */
+function inMore(label: string): HTMLElement {
+  const more = slotBtn('more');
+  if (more.getAttribute('aria-expanded') !== 'true') m.click(more);
+  return m.button(label, m.container.querySelector('.needs')!);
+}
 beforeEach(() => {
   window.location.hash = '/tables/TB2?seating_id=S2';
 });
@@ -111,7 +120,7 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
   it('[02a §8 Table sheet] Hand over lists handover-candidates working first, "Assigned here", "Has n tables"; not-working greyed; no note field', async () => {
     const { shell, calls } = fakeShell({ perms: ['take-order'], answers: { requestTableHandover: [{ ok: true, data: { alert_id: 'AL1' } }] } });
     await render(shell);
-    m.click(m.button('Hand over'));
+    m.click(inMore('Hand over'));
     await flush();
     expect(calls.find((c) => c.name === 'handoverCandidates')?.payload).toBe('TB2');
     const box = dlg()!;
@@ -143,7 +152,7 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
     const { shell } = fakeShell({ perms: ['take-order'], answers: { requestTableHandover: [{ ok: true, data: { alert_id: 'AL1' } }] } });
     await render(shell);
     expect(m.text()).not.toContain('Waiting for');
-    m.click(m.button('Hand over'));
+    m.click(inMore('Hand over'));
     await flush();
     m.click(row('Sara'));
     m.click(m.button('Send request', dlg()!));
@@ -151,11 +160,10 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
     expect(pendingHandovers.forTable('TB2', null)).toMatchObject({ alert_id: 'AL1', table_id: 'TB2', seating_id: 'S2', receiver_name: 'Sara' });
     const head = m.container.querySelector('.tv__h')!;
     expect(head.textContent).toContain('Waiting for Sara');
-    // above the action grid
-    const card = [...head.children].findIndex((c) => (c.textContent ?? '').includes('Waiting for Sara'));
-    const acts = [...head.children].findIndex((c) => c.classList.contains('tv__acts'));
-    expect(card).toBeGreaterThanOrEqual(0);
-    expect(card).toBeLessThan(acts);
+    // above the actions (⚠️ 02a v1.1.15 DN-22: the four slots, in the sheet's footer)
+    const card = [...head.children].find((c) => (c.textContent ?? '').includes('Waiting for Sara'))!;
+    expect(card).toBeTruthy();
+    expect(card.compareDocumentPosition(m.container.querySelector('.dn-slots')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('[02a §8 Table sheet] 409 HANDOVER_TARGET_UNAVAILABLE not_working → HandOverGone, list refreshed', async () => {
@@ -165,7 +173,7 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
       answers: { requestTableHandover: [{ ok: false, error: { kind: 'api', status: 409, code: 'HANDOVER_TARGET_UNAVAILABLE', details: { reason: 'not_working' } } }] },
     });
     await render(shell);
-    m.click(m.button('Hand over'));
+    m.click(inMore('Hand over'));
     await flush();
     m.click(row('Sara'));
     m.click(m.button('Send request', dlg()!));
@@ -183,7 +191,7 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
       answers: { requestTableHandover: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_HANDOVER_PENDING', details: { alert_id: 'A0', to_staff_id: 'ST-HAM' } } }] },
     });
     await render(shell);
-    m.click(m.button('Hand over'));
+    m.click(inMore('Hand over'));
     await flush();
     m.click(row('Hamza'));
     m.click(m.button('Send request', dlg()!));
@@ -195,7 +203,7 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
   it('[02a §8 Table sheet] a failed handover-candidates read shows an error with Try again, never "Loading…" forever (review #166)', async () => {
     const { shell, calls } = fakeShell({ perms: ['take-order'], candidatesFail: 1 });
     await render(shell);
-    m.click(m.button('Hand over'));
+    m.click(inMore('Hand over'));
     await flush();
     expect(dlg()!.textContent).toContain('That did not work. Try again.');
     expect(dlg()!.textContent).not.toContain('Loading');
@@ -214,7 +222,7 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
       answers: { forceMoveTable: [{ ok: true, data: { changed: true } }] },
     });
     await render(shell);
-    m.click(m.button('Force move'));
+    m.click(inMore('Force move'));
     await flush();
     const box = dlg()!;
     expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Me', 'Sara', 'Hamza']);
@@ -237,7 +245,7 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
     for (const perms of variants) {
       const other = fakeShell({ perms, tile: theirs, candidates: [[SARA]] });
       await render(other.shell);
-      m.click(m.button('Force move'));
+      m.click(inMore('Force move'));
       await flush();
       expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Sara']);
       m.unmount();

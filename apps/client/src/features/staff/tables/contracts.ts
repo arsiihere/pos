@@ -1,7 +1,7 @@
 import type { TableState } from '@pos/domain';
 import type { HubError, HubResult } from '../../../api/hub-admin';
 import type { CommandOptions } from '../api';
-import type { SeatingLine } from '../orders/contracts';
+import type { SeatingLine, SeatingOrder } from '../orders/contracts';
 
 // 02a client contracts (W0.4, owner Q-3): the types every 02a lane and 02b reach 02a through. Shapes mirror the hub
 // exactly (apps/hub/src/tables/queries.ts MapTile / TableMapBody :23-44, HandoverCandidate :200-206; command
@@ -245,6 +245,10 @@ export interface OrdersPartProps {
   mine: boolean;
   /** 04 v1.0.5 §8 Cancel table (row S-1): the seating's live rounds (not cancelled, not billed, by placed_at), from this read */
   onRounds?: (rounds: SeatingRound[]) => void;
+  /** ⚠️ 02a v1.1.15 DN-22: every answer of this part's seating-orders read (the U3 sheet's promise box, Serve, slots — no second read) */
+  onOrders?: (orders: SeatingOrder[]) => void;
+  /** ⚠️ 02a v1.1.15 DN-22: the U3 sheet draws the bill-so-far line itself (the part's header total is left out) */
+  u3?: boolean;
 }
 
 /** 04 v1.0.5 §8 Cancel table (row S-1): one live round of the seating, as the orders part read it (02b seating-orders). */

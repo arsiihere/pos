@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { deviceFor, dialog, goFloorOf, LANGS, menuTile, myTables, openOrder, sendCart, sheet, sheetAct, signInOn, signOut, tapTile, tile, tr } from './02b-support';
+import { askBill, deviceFor, dialog, goFloorOf, LANGS, menuTile, myTables, openOrder, sendCart, sheet, signInOn, signOut, tapTile, tile, tr } from './02b-support';
 
 // 02a §8 Ask for the bill and Mark clean ONLINE (02a gaps moved to task 28: they need a real 02b order): Ali orders at
 // a table and sends it, then Ask for bill → "Bill asked", the tile reads Bill; a table waiting for cleaning (seeded) →
@@ -18,10 +18,9 @@ for (const lang of LANGS) {
       await expect(page).toHaveURL(/#\/tables(\?|$)/);
       await tapTile(page, table);
       await expect(sheet(page)).toBeVisible();
-      await sheetAct(page, lang, 'sheet.act.bill');
-      await sheet(page).getByRole('button', { name: tr(lang, 'bill.ask') }).click();
-      await expect(page.getByText(tr(lang, 'bill.asked')).first()).toBeVisible();
-      await sheet(page).getByRole('button', { name: tr(lang, 'common.close') }).click();
+      // ⚠️ 02a v1.1.15 §3.13 DN-19c: one tap, "Bill asked for <table> · Undo"; closing the sheet sends it at once
+      await askBill(page, lang, table);
+      await sheet(page).getByRole('button', { name: tr(lang, 'common.close') }).first().click();
       await goFloorOf(page, table);
       await expect(tile(page, table)).toContainText(tr(lang, 'tables.state.bill'));
 

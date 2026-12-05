@@ -128,6 +128,15 @@ function fakeShell(o: { perms?: string[]; online?: boolean; answers?: Record<str
 }
 
 let m: Mounted;
+/** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button — Add's own (the order screen; its sub-line is Quick add) */
+const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
+  m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
+/** DN-22: the More slot holds every other sheet action (the v1.1.14 list, unchanged) */
+function inMore(label: string): HTMLElement {
+  const more = slotBtn('more');
+  if (more.getAttribute('aria-expanded') !== 'true') m.click(more);
+  return m.button(label, m.container.querySelector('.needs')!);
+}
 beforeEach(() => {
   window.location.hash = '/tables/TB2?seating_id=S2';
 });
@@ -315,22 +324,23 @@ describe('[02a §8 Table sheet] move, join, split', () => {
   it('[02a §8 Offline] Hand over, Force move, Move, Join, Split disabled "Needs the hub"', async () => {
     const { shell, calls } = fakeShell({ online: false, perms: ['take-order', 'force-release-table-lock'] });
     await render(shell);
-    for (const label of ['Hand over']) {
-      const b = m.button(label);
+    // ⚠️ 02a v1.1.15 DN-22: Hand over and the party moves are under the More slot; offline it still opens, every item
+    // greyed and saying why on tap
+    for (const label of ['Hand over', 'Move party', 'Join a table']) {
+      const b = inMore(label);
       expect(b.getAttribute('aria-disabled')).toBe('true');
       m.click(b);
       expect(shell.toasts.current()?.text).toBe('Needs the hub');
       shell.toasts.clear();
     }
-    m.click(m.button('More'));
-    expect(shell.toasts.current()?.text).toBe('Needs the hub'); // every item under More needs the hub
+    expect([...m.container.querySelectorAll('.needs > button')].every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true); // every item under More needs the hub
     m.unmount();
 
     // Force move (a manager on someone else's table) and the items under More, opened while online then offline
     const manager = fakeShell({ online: false, perms: ['take-order', 'force-release-table-lock'] });
     const theirs = { ...manager.shell };
     await render(theirs, 'TB10', 'S10');
-    const fm = m.button('Force move');
+    const fm = inMore('Force move');
     expect(fm.getAttribute('aria-disabled')).toBe('true');
     m.click(fm);
     expect(theirs.toasts.current()?.text).toBe('Needs the hub');

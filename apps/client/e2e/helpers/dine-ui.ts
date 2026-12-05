@@ -58,14 +58,14 @@ export async function openTable(page: Page, table: string, floor_id: string): Pr
 
 /**
  * the table's sheet: a free table's seat sheet (⚠️ 02a v1.1.14 DN-6: the guests, "Start order · n guests" — nothing is
- * booked until the first Send, which opens the table), else Take order (a seated table) or Add items (round n)
+ * booked until the first Send, which opens the table), else the Add slot (⚠️ 02a v1.1.15 DN-22: the order screen)
  */
 export async function startRound(page: Page, guests = 2): Promise<void> {
   const seat = sheet(page).locator('[data-seat-sheet]');
   if ((await seat.count()) > 0) {
     await seat.locator('.dn-guests').getByRole('button', { name: String(guests), exact: true }).click();
     await seat.getByRole('button', { name: `Start order · ${guests} guests` }).click();
-  } else await sheet(page).getByRole('button', { name: /^(Take order|Add items)/ }).first().click();
+  } else await sheet(page).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first().click(); // ⚠️ 02a v1.1.15 DN-22 (#113): the Add slot
   await expect(page).toHaveURL(/#\/order\/dine_in\//);
 }
 
@@ -128,7 +128,7 @@ export async function sheetAct(page: Page, label: string | RegExp): Promise<void
   const s = sheet(page);
   const name = typeof label === 'string' ? new RegExp(`^${label}`) : label;
   const b = s.getByRole('button', { name }).first();
-  if (!(await b.isVisible())) await s.getByRole('button', { name: /^More/ }).first().click();
+  if (!(await b.isVisible())) await s.locator('button[data-slot="more"]').click(); // ⚠️ 02a v1.1.15 DN-22: the More slot
   await b.click();
 }
 /** Join: `other` (a free table or another party) joins the open table */
@@ -223,17 +223,24 @@ export async function passReady(page: Page, table: string): Promise<void> {
 
 // ------------------------------------------------------------------------------------------- the bill and the table
 
-/** the table's sheet: Ask for bill, then its confirm */
+/**
+ * the table's sheet: the Bill slot → "Ask for bill" (⚠️ 02a v1.1.15 §3.13 DN-19c: one tap, no confirm, the toast "Bill
+ * asked for <table> · Undo"); RequestBill goes when the 5 s end — resolves once the hub took it
+ */
 export async function askForBill(page: Page): Promise<void> {
-  await sheet(page).getByRole('button', { name: 'Ask for bill' }).click();
-  const d = dlg(page);
-  if (await d.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await d.getByRole('button', { name: /^Ask/ }).last().click();
+  const s = sheet(page);
+  const sent = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/request-bill'), { timeout: 20_000 });
+  const slot = s.locator('button[data-slot="bill"]');
+  if ((await slot.getAttribute('aria-expanded')) !== 'true') await slot.click();
+  await s.locator('[data-ask-bill]').click();
+  await expect(page.getByText(/^Bill asked for /).first()).toBeVisible();
+  expect((await sent).status()).toBe(200);
   await expect(dlg(page)).toHaveCount(0);
 }
 
 /** the table's sheet: Mark clean, then its confirm; resolves with the text the screen answered (a refusal's message) */
 export async function markClean(page: Page): Promise<string> {
-  await sheet(page).getByRole('button', { name: /^Mark clean/ }).click();
+  await sheetAct(page, /^Mark clean/); // ⚠️ 02a v1.1.15 DN-22: a seated seating's Clean is under the More slot
   const d = dlg(page);
   await d.waitFor({ state: 'visible' });
   const text = (await d.innerText()).replace(/\s+/g, ' ');

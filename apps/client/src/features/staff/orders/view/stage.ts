@@ -17,6 +17,8 @@ export interface Stage {
   at?: number;
   /** ⚠️ 05 v1.0.61 QA8-9: the printer of "Not printed · {printer}" */
   printer?: string;
+  /** ⚠️ 02b v1.0.42 DN-4 (02a v1.1.15 DN-22): who served it, "Served · Owais" */
+  by?: string;
 }
 
 export interface Badge {
@@ -39,7 +41,8 @@ export function lineStage(line: SeatingLine): Stage | null {
   if (line.zone_served) return { key: 'stage.counter_served', tone: 'ok', icon: 'tray' };
   if (isServed(line)) {
     if (line.stage === 'out_of_engine') return { key: 'stage.served_closed', tone: 'mute', icon: 'lock' };
-    return { key: 'stage.served', tone: 'mute', icon: 'check', ...(line.served_at === null ? {} : { at: line.served_at }) };
+    const by = (line as { served_by_name?: string | null }).served_by_name;
+    return { key: 'stage.served', tone: 'mute', icon: 'check', ...(line.served_at === null ? {} : { at: line.served_at }), ...(typeof by === 'string' && by !== '' ? { by } : {}) };
   }
   switch (line.stage) {
     case 'added':
@@ -61,6 +64,8 @@ export function lineStage(line: SeatingLine): Stage | null {
 export function stageText(stage: Stage, utcOffsetMs: number): string {
   if (stage.key === 'stage.not_printed') return fill(t('stage.not_printed'), { printer: stage.printer ?? '' });
   if (stage.key !== 'stage.served') return t(stage.key);
+  // ⚠️ 02b v1.0.42 DN-4 (02a v1.1.15 DN-22): a line served by a person names them
+  if (stage.by !== undefined) return fill(t('stage.served_by'), { name: stage.by });
   // "Served" alone when the hub has no time for it
   return stage.at === undefined ? t('orders.served') : fill(t('stage.served'), { time: timeText(stage.at, utcOffsetMs) });
 }

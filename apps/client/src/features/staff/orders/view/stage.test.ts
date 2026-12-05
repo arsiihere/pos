@@ -57,6 +57,9 @@ describe('[02b §8 Table view] line stages', () => {
     expect(word(sline({ stage: 'cooking', fired: true }))).toEqual({ text: 'Cooking', tone: 'warn', icon: 'pulse' });
     expect(word(sline({ stage: 'done', fired: true }))).toEqual({ text: 'Ready', tone: 'ok', icon: 'checkc' });
     expect(word(sline({ stage: 'served', fired: true, served_at: AT_828_PM }))).toEqual({ text: 'Served · 8:28 PM', tone: 'mute', icon: 'check' });
+    // ⚠️ 02b v1.0.42 DN-4 (02a v1.1.15 DN-22 #115): a line a person served names them; estimated / no name → the time
+    expect(word({ ...sline({ stage: 'served', fired: true, served_at: AT_828_PM }), served_by_name: 'Owais' })).toEqual({ text: 'Served · Owais', tone: 'mute', icon: 'check' });
+    expect(word({ ...sline({ stage: 'served', fired: true, served_at: AT_828_PM }), served_by_name: null })).toEqual({ text: 'Served · 8:28 PM', tone: 'mute', icon: 'check' });
     expect(word(sline({ stage: 'returned', fired: true, served_at: AT_828_PM, returned_units: 4 }))).toEqual({ text: 'Sent back', tone: 'danger', icon: 'undo' });
     // served more than 30 min ago: the order left the engine (E-7)
     expect(word(sline({ stage: 'out_of_engine', served_at: AT_828_PM }))).toEqual({ text: 'Served · closed', tone: 'mute', icon: 'lock' });

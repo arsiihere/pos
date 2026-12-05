@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from '@playwright/test';
-import { dialog, goFloorOf, hub, LANGS, myTables, pairAs, sheet, sheetAct, signIn, signOut, tapTile, tile, tr } from './02a-support';
+import { askBill, dialog, goFloorOf, hub, LANGS, myTables, pairAs, sheet, sheetAct, signIn, signOut, tapTile, tile, tr } from './02a-support';
 
 // §12.1 "§8 flows pass on a tablet and a phone" — flow 6: the hub goes away. The sheet says so; Hand over (and the
 // other hub-only actions) are drawn off and say "Needs the hub"; Ask for bill and Clean go to the one queue (Q-3).
@@ -28,16 +28,17 @@ for (const lang of LANGS) {
       await expect(sheet(page)).toContainText(tr(lang, 'sheet.offline'));
 
       // Hand over needs the hub: drawn off, a tap says so and opens nothing
-      await sheet(page).getByRole('button', { name: tr(lang, 'sheet.act.hand') }).click({ force: true });
+      // ⚠️ 02a v1.1.15 DN-22: under the More slot (it still opens offline, every item greyed)
+      await sheetAct(page, lang, 'sheet.act.hand');
       await expect(needsHub).toBeVisible();
       await expect(dialog(page)).toHaveCount(0);
 
-      // Ask for bill: the confirm, then queued (the toast above has gone first, so this one is its own)
+      // Ask for bill: ⚠️ 02a v1.1.15 §3.13 DN-19c — one tap, the 5 s Undo toast; closing the sheet sends it at once,
+      // queued (the toast above has gone first, so this one is its own)
       await expect(needsHub).toHaveCount(0, { timeout: 10_000 });
-      await sheetAct(page, lang, 'sheet.act.bill');
-      await sheet(page).getByRole('button', { name: tr(lang, 'bill.ask') }).click();
+      await askBill(page, lang, ordered);
+      await sheet(page).getByRole('button', { name: tr(lang, 'common.close') }).first().click();
       await expect(queued).toBeVisible();
-      await sheet(page).getByRole('button', { name: tr(lang, 'common.close') }).click();
 
       // Clean: the table waiting for cleaning
       await expect(queued).toHaveCount(0, { timeout: 10_000 });
