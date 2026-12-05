@@ -231,6 +231,20 @@ describe('02b eta-preview (§6.14)', () => {
     expect({ groups: p.data!.groups, lines: p.data!.lines }).toEqual(s.asPreview);
   });
 
+  it('[02b DN-2, §6.14 H-13] an open_table draft previews on its FREE table (zone route) and opens nothing; = its open_table submit', async () => {
+    await setUp();
+    const ali = signIn();
+    const before = eventCount();
+    const draft = { order_type: 'dine_in', open_table: { table_id: FX.zoneTable, party_size: 4 }, lines: [line('a', FX.naan)] };
+    const p = await preview(ali, draft);
+    expect(p.status).toBe(200);
+    expect(eventCount()).toBe(before);
+    expect(hub.deps.db.prepare('SELECT COUNT(*) AS n FROM seatings').pluck().get()).toBe(0);
+    const s = await submitDraft(ali, 'O1', draft);
+    expect(s.status).toBe(200);
+    expect({ groups: p.data!.groups, lines: p.data!.lines }).toEqual(s.asPreview);
+  });
+
   it('[02b #33 preview] countsAsActivity: false (no activity touch; a countsAsActivity query on the same session does touch)', async () => {
     await setUp();
     const ali = signIn();

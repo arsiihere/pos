@@ -134,13 +134,46 @@ export async function tapTile(page: Page, table: string): Promise<void> {
 export const sheet = (page: Page): Locator => page.locator('section.tv[role="dialog"]');
 export const dialog = (page: Page): Locator => page.locator('.dlg[role="dialog"]');
 
-/** Seat the table as the signed-in person: tap, "Take order", the order screen (02b stub) opens, back to the map. */
+/**
+ * ⚠️ 02a v1.1.14 §3.2 / 02b v1.0.42 DN-2 (DN-6, frame SeatParty): a FREE table's tap opens the seat sheet — the guest
+ * count, then "Start order · n guests" (the order screen, nothing booked until the first Send) or "Seat now, order later"
+ * (OpenTable { party_size }, back to the floor). No-op when the sheet is a seated table's.
+ */
+export async function seatParty(page: Page, lang: Lang, guests: number, how: 'start' | 'seat'): Promise<boolean> {
+  const seat = sheet(page).locator('[data-seat-sheet]');
+  if ((await seat.count()) === 0) return false;
+  await seat.locator('.dn-guests').getByRole('button', { name: String(guests), exact: true }).click();
+  if (how === 'start') {
+    await seat.getByRole('button', { name: tr(lang, 'dn.seat.start', { g: String(guests) }) }).click();
+    await expect(page).toHaveURL(/#\/order\/dine_in\//);
+  } else {
+    await seat.getByRole('button', { name: tr(lang, 'dn.seat.only') }).click();
+    await expect(page).toHaveURL(/#\/tables(\?|$)/);
+  }
+  return true;
+}
+
+/** Seat the table as the signed-in person: tap, Seat now (a free table) — or Take order → the order screen and back. */
 export async function takeOrder(page: Page, lang: Lang, table: string): Promise<void> {
   await tapTile(page, table);
+  await expect(sheet(page)).toBeVisible();
+  if (await seatParty(page, lang, 2, 'seat')) return;
   await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
   await expect(page).toHaveURL(/#\/order\/dine_in\//);
   await page.goBack();
   await expect(page).toHaveURL(/#\/tables/);
+}
+
+/** The order screen of the table, holding its lock: a free table is seated first (Seat now), then Take order. */
+export async function seatAndTakeOrder(page: Page, lang: Lang, table: string): Promise<void> {
+  await tapTile(page, table);
+  await expect(sheet(page)).toBeVisible();
+  if (await seatParty(page, lang, 2, 'seat')) {
+    await tapTile(page, table);
+    await expect(sheet(page).locator('[data-seat-sheet]')).toHaveCount(0);
+  }
+  await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
+  await expect(page).toHaveURL(/#\/order\/dine_in\//);
 }
 
 /** One of the sheet's actions: straight from the grid, else through "More". */

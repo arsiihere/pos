@@ -24,7 +24,7 @@ import { DESK_QUERY_MAX, deskQueryMatches, type DeskSearchFields } from './desk-
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { fiscalAdapterFor } from '../fiscal/port.js';
 import { VOID_KIND } from '../../voids/contracts.js';
-import { BILL_REQUEST_KINDS, computeModes, openComputeLines, planOf, precheckBlocks, RETURNED_JSON, returnedUnitsOf } from './bill.js';
+import { BILL_REQUEST_KINDS, closedServiceCharge, computeModes, openComputeLines, planOf, precheckBlocks, RETURNED_JSON, returnedUnitsOf, type ClosedScInvoice } from './bill.js';
 
 // 02b §3.4 billed_minor per line (the same expression as orders/exports.ts BILLED, which 02b does not export), with the
 // §3.1 base rules on top: a deal part and a return line 0, never below 0. Pinned against the bill view by the tests.
@@ -69,6 +69,11 @@ const PRECHECK_FLAGS = `CASE WHEN l.line_total_minor IS NULL THEN 1 ELSE 0 END A
 export const OPEN_SPLIT_COLUMNS = `(SELECT COUNT(*) FROM bill_splits s WHERE s.bill_id = b.bill_id) AS split_count,
   COALESCE((SELECT SUM(i.rounding_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
             WHERE bs.bill_id = b.bill_id AND bs.state = 'closed'), 0) AS closed_rounding,
+  (SELECT json_group_array(json_object('subtotal_minor', i.subtotal_minor, 'discount_minor', i.discount_minor,
+            'service_charge_minor', i.service_charge_minor, 'tax_minor', i.tax_minor,
+            'sc_tax_minor', COALESCE((SELECT SUM(json_extract(t.value, '$.tax_minor')) FROM json_each(i.doc_json, '$.service_charge.taxes') t), 0)))
+     FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
+    WHERE bs.bill_id = b.bill_id AND bs.state = 'closed') AS closed_sc,
   CASE WHEN b.reopen_count = 0 THEN 0 ELSE ${RETURN_CARRY_SQL('b.bill_id')} END AS return_carry,
   (SELECT json_group_array(json_object('split_no', s.split_no, 'plan_json', s.plan_json,
             'plan_lines_json', json((SELECT json_group_array(json_object('order_item_id', pl.order_item_id, 'units', pl.units))
@@ -558,6 +563,8 @@ export interface OpenPartBill {
   split_mode: 'items' | 'amount' | 'equal' | null;
   split_count: number;
   closed_rounding: number;
+  /** ⚠️ 05 v1.0.63 SC-1: the closed splits' invoices as the service charge rule reads them (OPEN_SPLIT_COLUMNS) */
+  closed_sc?: string;
   /** ⚠️ 05 v1.0.56 L5: RETURN_CARRY_SQL of a reopened bill (0 otherwise) */
   return_carry: number;
   open_splits: string;
@@ -627,6 +634,8 @@ export function openPart(
     ),
     payments,
     modes: computeModes(billing), // ⚠️ 05 v1.0.41 DB-2: the modes' rates
+    // ⚠️ 05 v1.0.63 SC-1: the bill's one service charge less what its closed splits charged, as billComputeBase
+    closed_service_charge: closedServiceCharge(b === null || b.closed_sc === undefined ? [] : (JSON.parse(b.closed_sc) as ClosedScInvoice[]), rules.prices_include_tax),
     // ⚠️ 05 v1.0.56 L5: the reopened bill's per-credit rounding carry (≤ Rs 1), as billComputeBase
     closed_rounding_minor: b === null ? 0 : b.closed_rounding - returnCarry(b.return_carry, billing.jurisdiction.currency_exponent),
   });

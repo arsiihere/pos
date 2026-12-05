@@ -56,10 +56,25 @@ export async function openTable(page: Page, table: string, floor_id: string): Pr
   await expect(sheet(page)).toBeVisible();
 }
 
-/** the table's sheet: Take order (a free or seated table) or Add items (round n) */
-export async function startRound(page: Page): Promise<void> {
-  await sheet(page).getByRole('button', { name: /^(Take order|Add items)/ }).first().click();
+/**
+ * the table's sheet: a free table's seat sheet (⚠️ 02a v1.1.14 DN-6: the guests, "Start order · n guests" — nothing is
+ * booked until the first Send, which opens the table), else Take order (a seated table) or Add items (round n)
+ */
+export async function startRound(page: Page, guests = 2): Promise<void> {
+  const seat = sheet(page).locator('[data-seat-sheet]');
+  if ((await seat.count()) > 0) {
+    await seat.locator('.dn-guests').getByRole('button', { name: String(guests), exact: true }).click();
+    await seat.getByRole('button', { name: `Start order · ${guests} guests` }).click();
+  } else await sheet(page).getByRole('button', { name: /^(Take order|Add items)/ }).first().click();
   await expect(page).toHaveURL(/#\/order\/dine_in\//);
+}
+
+/** a free table's seat sheet: Seat now, order later (⚠️ 02a v1.1.14 DN-6: OpenTable with the guests, no order) */
+export async function seatOnly(page: Page, guests = 2): Promise<void> {
+  const seat = sheet(page).locator('[data-seat-sheet]');
+  await seat.locator('.dn-guests').getByRole('button', { name: String(guests), exact: true }).click();
+  await seat.getByRole('button', { name: 'Seat now, order later' }).click();
+  await expect(page).toHaveURL(/#\/tables(\?|$)/);
 }
 
 /** search the menu, tap the item; on its sheet pick the options, the quantity, the kitchen note; Add to order */

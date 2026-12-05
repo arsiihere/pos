@@ -8,7 +8,9 @@ import { errorKey, fill } from '../../../../i18n/en';
 import { Ico, Ring } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
 import { useShell, type Shell } from '../../shell/hooks';
-import { orderHref, tableHref } from '../../shell/routes';
+import { freeOrderHref, orderHref, tableHref } from '../../shell/routes';
+import { floorHref } from '../../tables/map/filters';
+import { sendOpenTable, type OpenTableInflight } from '../send/open-table';
 import { LockBanner } from '../../tables/lock/LockBanner';
 import { useTableLock } from '../../tables/lock/useTableLock';
 import { OfflineBar } from '../../tables/offline/OfflineBar';
@@ -58,6 +60,7 @@ import { CustomerRow } from './CustomerRow';
 import { PickupRow } from './PickupRow';
 import { pickupPassed, type PickupBounds } from './pickup';
 import { LeaveGuard, useLeaveGuard } from './LeaveGuard';
+import { OrderRefused } from './OrderRefused';
 import { money } from '../money';
 import { createDisplayPublisher, idleDisplay, paidDisplay, payDisplay, type DisplayMessage } from '../customer-display/channel';
 import { NewOrderSheet } from '../new-order/NewOrderSheet';
@@ -81,11 +84,11 @@ import { servedPayload } from '../actions/MarkServedSheet';
 import { showEnqueued } from '../view/LineActions';
 import { groupParts, type GroupedLine } from '../view/parts';
 import { servable } from '../view/stage';
-import { takeawayContext } from '../../shell/context-slot';
+import { takeawayContext, type ContextSlotValue } from '../../shell/context-slot';
 import { keyEntries, keyMatches, MAX_KEY_QTY, parseKeyQuery, type KeyEntry } from './keyboard';
 import { readRushOverride, rushOn, toggledOverride, writeRushOverride } from '../takeaway/rush';
 import { deltaText } from './delta';
-import { ServeChoice } from './ServeChoice';
+import { DrinksFirst, ServeChoice } from './ServeChoice';
 
 // 02b §8 Ordering screen (02-S05 Order, OrderEmpty, OrderLoading, OrderKiosk, OrderPortrait, OrderUrdu; 02-S10 phone
 // Menu / Cart tabs + sticky Send; 02-B03 draft back, B04 offline, B05 / B07 line problems), 02a §8 Order screen (the
@@ -101,6 +104,11 @@ export interface OrderScreenProps {
   /** 02b-TK C2-1 (CHANGES §1): the Takeaway tab (`#/takeaway`, TakeawayHome) — the screen stays after Hold with a
    *  fresh cart on a new current draft; its route is the tab's */
   home?: boolean;
+  /** ⚠️ 02b v1.0.42 §8 DN-2 (02a v1.1.14 DN-G2): a FREE table's first order — `id` is the table_id; the first Send
+   *  carries `open_table` (online only); nothing is booked before it */
+  free?: { guests: number };
+  /** ⚠️ 02a v1.1.14 §8 (DN-7): the floor the screen came from — Back returns to it */
+  floor?: string;
 }
 
 /** What a tile tap or Edit asks the sheets (26c) to open. */
@@ -210,7 +218,7 @@ function zoneCounts(part: unknown): ZoneStockBody[] {
   return Array.isArray(zs) ? zs : [];
 }
 
-export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) {
+export function OrderScreen({ order_type, id, home = false, free, floor }: OrderScreenProps) {
   const shell = useShell();
   const shellRef = useRef(shell);
   shellRef.current = shell;
@@ -310,26 +318,50 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
 
   // ------------------------------------------------------------------------------------ the seating
   // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): `bill_order_id` = an order of the open bill on this screen (the bill the round is for)
-  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean; bill_order_id?: string } | null>(null);
+  // ⚠️ 02a v1.1.14 §8 (DN-7): `floor_name` / `guests` for the bar's sub-line
+  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean; bill_order_id?: string; floor_name?: string | null; guests?: number | null } | null>(null);
   // dine-in: the seating on the current map; not found (moved, closed) → "This table changed — refreshed", one more
   // read, then Send stays off with a message (Global constraints, TABLE_SEATING_CHANGED rule)
   const [seatMissing, setSeatMissing] = useState(false);
   // a Send refused with TABLE_SEATING_CHANGED reads the map once more (its toast is shown by Send)
   const [seatReload, setSeatReload] = useState(0);
+  // ⚠️ 02b v1.0.42 §8 DN-2 (02a v1.1.14 DN-G2, DN-6): a FREE table's screen — the table on the map (still free, else
+  // who seated it first), its floor and the guest count; the round is the 1st; no seating, no lock until the first Send
+  const freeT = order_type === 'dine_in' && free !== undefined;
+  const [freeInfo, setFreeInfo] = useState<{ floor_name: string | null; taken: { who: string | null } | null } | null>(null);
   useEffect(() => {
-    if (order_type !== 'dine_in') return;
+    if (!freeT) return;
+    let live = true;
+    void shellRef.current.tables.tableMap().then((map) => {
+      if (!live || !map.ok) return;
+      for (const fl of map.data.floors)
+        for (const zone of fl.zones)
+          for (const tile of zone.tables) {
+            if (tile.table_id !== id) continue;
+            setSeat({ ref: { table_id: id, seating_id: '' }, zone_id: zone.zone_id, round: 1, name: tile.name, floor_name: fl.name, guests: free!.guests });
+            setFreeInfo({ floor_name: fl.name, taken: tile.seating_id === null ? null : { who: tile.holder?.name ?? null } });
+            return;
+          }
+      setSeatMissing(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [freeT, id, seatReload]);
+  useEffect(() => {
+    if (order_type !== 'dine_in' || freeT) return;
     let live = true;
     const find = async (): Promise<boolean> => {
       const [map, orders] = await Promise.all([shellRef.current.tables.tableMap(), shellRef.current.orders.seatingOrders(id)]);
       if (!live || !map.ok) return false;
-      for (const floor of map.data.floors)
-        for (const zone of floor.zones)
+      for (const fl of map.data.floors)
+        for (const zone of fl.zones)
           for (const tile of zone.tables) {
             if (tile.seating_id !== id || (tile.primary_table_id !== null && tile.primary_table_id !== tile.table_id)) continue;
             // ⚠️ 02b v1.0.38 S6b: the table's bill was paid (every live order billed) — a restored round is never added to it
             const live = orders.ok ? orders.data.orders.filter((o) => !o.cancelled) : [];
             const open = live.find((o) => !o.billed);
-            setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile), paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
+            setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile), floor_name: fl.name, guests: tile.party_size, paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
             return true;
           }
       return false;
@@ -348,9 +380,16 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     return () => {
       live = false;
     };
-  }, [order_type, id, seatReload]);
-  const lock = useTableLock(order_type === 'dine_in' ? (seat?.ref ?? null) : null);
-  const target: DraftTarget | null = order_type !== 'dine_in' ? { order_type } : seat === null ? null : { order_type, table_id: seat.ref.table_id, seating_id: id };
+  }, [order_type, id, seatReload, freeT]);
+  const lock = useTableLock(order_type === 'dine_in' && !freeT ? (seat?.ref ?? null) : null);
+  const target: DraftTarget | null =
+    order_type !== 'dine_in'
+      ? { order_type }
+      : seat === null
+        ? null
+        : freeT
+          ? { order_type, open_table: { table_id: id, party_size: free!.guests } }
+          : { order_type, table_id: seat.ref.table_id, seating_id: id };
 
   // ----------------------------------------------------------------------------------------- the cart
   const [cart, setCart] = useState<CartModel>(EMPTY_CART);
@@ -392,7 +431,28 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   const staffId = shell.me?.staff_id ?? null;
   const deviceId = shell.device.id;
   // this screen's route: the Takeaway tab's, or #/order/<type>/<id>
-  const here = home ? '/takeaway' : orderHref(order_type, id);
+  // ⚠️ 02a v1.1.14 §8 (DN-6, DN-7): a dine-in route keeps its free-table query and the floor it came from
+  const seatTable = seat?.ref.table_id ?? null;
+  // ⚠️ 02a v1.1.14 §8 (DN-7): dine-in Back goes to the floor it came from (`?floor=` kept), never the table sheet
+  const backTo = order_type === 'dine_in' ? floorHref(floor ?? null) : order_type === 'takeaway' ? '/takeaway' : '/orders';
+  const here = home ? '/takeaway' : freeT ? freeOrderHref(id, free!.guests, floor) : orderHref(order_type, id, floor);
+  // ⚠️ 02b v1.0.42 §3.12 DN-2 ([H-1]): the free table's first Send in flight (stored with the draft before it is sent)
+  const [inflight, setInflight] = useState<OpenTableInflight | null>(null);
+  // ⚠️ 02a v1.1.14 §8 (DN-10): the OrderRefused dialog closed for this lock change
+  const [refusedOff, setRefusedOff] = useState<object | null>(null);
+  const inflightRef = useRef(inflight);
+  inflightRef.current = inflight;
+  /** #35: the cart takes no change while it is sent — or while a free table's first Send waits for the hub ([H-1]) */
+  /** ⚠️ 05a v1.0.12 OT-1: the profile's only screen is Dine in — no takeaway or parking anywhere */
+  const dineOnlyDevice = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
+  const cartFrozen = () => sending.current || inflightRef.current !== null;
+  /** the draft's place: a seating's own, a free table's (no seating), or none */
+  const draftKeys = (): Pick<Draft, 'seating_id' | 'table_id' | 'free_table' | 'party_size'> =>
+    order_type !== 'dine_in'
+      ? {}
+      : freeT
+        ? { table_id: id, free_table: true, party_size: free!.guests }
+        : { seating_id: id, ...(seatTable === null ? {} : { table_id: seatTable }) };
   // 02b-TK C2-1: the Takeaway tab's next customer starts on a new current draft (current-draft.ts)
   const nextDraft = () => {
     draftId.current = newUlid();
@@ -421,6 +481,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
         return;
       }
       draftId.current = d?.draft_id ?? (order_type === 'dine_in' ? newUlid() : id);
+      if (d?.inflight !== undefined) setInflight(d.inflight);
       // IR-7 / IR-8: a queue-log copy ({ copy_of, from_entry_id }) becomes a cart with fresh ids
       const stored = d === undefined ? null : toCart(d.cart, newUlid);
       const isCopy = d !== undefined && !Array.isArray((d.cart as { lines?: unknown } | null)?.lines);
@@ -439,7 +500,13 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
       .list(deviceId, staffId)
       .then((list) =>
         done(
-          list.find((x) => !x.held && (order_type === 'dine_in' ? x.order_type === 'dine_in' && x.seating_id === id : x.draft_id === id)),
+          list.find(
+            (x) =>
+              !x.held &&
+              (order_type !== 'dine_in'
+                ? x.draft_id === id
+                : x.order_type === 'dine_in' && (freeT ? x.free_table === true && x.table_id === id : x.free_table !== true && x.seating_id === id)),
+          ),
           list.some((x) => x.held && x.draft_id === id),
         ),
       )
@@ -447,8 +514,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     return () => {
       live = false;
     };
-  }, [drafts, deviceId, staffId, id, order_type, home]);
-  const seatTable = seat?.ref.table_id ?? null;
+  }, [drafts, deviceId, staffId, id, order_type, home, freeT]);
   // 02b-TK C1-5 (02b §8 Held, Device idle lock; shell.me.signout_sub "Unsent orders are held first"): sign out, Switch
   // user and the idle lock take the person away from this screen without asking — their unsent takeaway is held. They
   // leave the route as it is; a navigation (the guard's choices, a deep link that returns, 01d #105) does not hold.
@@ -467,19 +533,20 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   }, [staffId, drafts, deviceId, order_type, id, here]);
   useEffect(() => {
     if (!restored || staffId === null || leaving.current) return;
-    const saved = blank(cart) ? drafts.remove(draftId.current) : drafts.put({
+    const saved = blank(cart) && inflight === null ? drafts.remove(draftId.current) : drafts.put({
       draft_id: draftId.current,
       device_id: deviceId,
       staff_id: staffId,
       order_type,
-      ...(order_type !== 'dine_in' ? {} : { seating_id: id, ...(seatTable === null ? {} : { table_id: seatTable }) }),
+      ...draftKeys(),
       cart,
       updated_at: Math.floor(shellRef.current.clock.nowMs()),
       held: false,
+      ...(inflight === null ? {} : { inflight }),
     });
     // a failed write keeps the cart on screen; the next change writes again
     saved.catch(() => undefined);
-  }, [cart, restored, drafts, staffId, id, order_type, seatTable, deviceId]);
+  }, [cart, restored, drafts, staffId, id, order_type, seatTable, deviceId, inflight]);
 
   // the draft as JSON: a new preview only when what it sends changed (target is rebuilt each render)
   const draftJson = target === null || cart.lines.length === 0 ? null : JSON.stringify(toEtaDraft(cart, target));
@@ -509,7 +576,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   /** #35: one Send at a time — a ref, so two taps inside one render cannot both enqueue */
   const sending = useRef(false);
   // 02b-TK C1-5 (frame LeaveGuard): leaving the takeaway screen with an unsent cart asks first
-  const guard = useLeaveGuard(here, () => order_type === 'takeaway' && cartRef.current.lines.length > 0 && !sending.current && !leaving.current);
+  // ⚠️ 02a v1.1.14 §8 (DN-9): and the dine-in screen with unsent lines ("Keep it for G5")
+  const guard = useLeaveGuard(here, () => order_type !== 'parking' && cartRef.current.lines.length > 0 && !sending.current && !leaving.current);
   const [openKey, setOpenKey] = useState<string | null>(null);
   // ⚠️ 02b v1.0.34 QR4-2 (owner 2026-11-29 QA-R4, BUG-2): the line a clamp at 99 just hit says "Max 99" for 3 s
   const [maxKey, setMaxKey] = useState<string | null>(null);
@@ -757,6 +825,25 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   useEffect(() => {
     if (slotJson !== null) shellRef.current.contextSlot?.set(JSON.parse(slotJson) as ReturnType<typeof takeawayContext>);
   }, [slotJson]);
+  // ⚠️ 02a v1.1.14 §8 (DN-7, frame OrderNew): a dine-in screen fills the slot — "G5 · Table G5", "Ground · 6 guests ·
+  // Bilal" — with "‹ Floor" (Back to the floor it came from; the leave guard asks first)
+  const dineFloorName = seat?.floor_name ?? null;
+  const guests = seat?.guests ?? null;
+  const dineSlotJson =
+    order_type !== 'dine_in' || seat === null
+      ? null
+      : JSON.stringify({
+          label: fill(t('dn.ctx.table'), { c: seat.name }),
+          token: null,
+          name: null,
+          sub: [dineFloorName, guests === null ? null : fill(t('dn.seat.guests'), { g: String(guests) }), shell.me?.name ?? null].filter((x) => x !== null).join(' · ') || null,
+          screen: 'dine_in',
+          code: seat.name,
+          back_to: { route: backTo, label: t('dn.back.floor') },
+        });
+  useEffect(() => {
+    if (dineSlotJson !== null) shellRef.current.contextSlot?.set(JSON.parse(dineSlotJson) as ContextSlotValue);
+  }, [dineSlotJson]);
   useEffect(() => () => shellRef.current.contextSlot?.set(null), []);
 
   if (config === null) {
@@ -876,7 +963,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   }
   const newKey = () => newUlid();
   const onTap = (tile: TileModel) => {
-    if (sending.current) return; // #35: the cart is frozen while it is sent (a ref: a same-tick tap is refused too)
+    if (cartFrozen()) return; // #35: the cart is frozen while it is sent (a ref: a same-tick tap is refused too)
     if (tile.kind === 'deal') return setSheet({ kind: 'deal', deal_id: tile.id });
     if (tile.kind === 'variants') return setSheet({ kind: 'variants', variant_group_id: tile.id });
     const item = config.items.find((i) => i.item_id === tile.id)!;
@@ -897,7 +984,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
       : {
           onOff: (name, state, station) => shell.toasts.show({ text: offToast(name, state, station), tone: 'warn' }),
           onVariant: (tile, item_id) => {
-            if (sending.current) return;
+            if (cartFrozen()) return;
             const item = config.items.find((i) => i.item_id === item_id);
             if (item === undefined) return;
             if (variantNeedsSheet(config, item, unitOf(item_id))) return setSheet({ kind: 'variants', variant_group_id: tile.id, item_id });
@@ -937,15 +1024,15 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   const actions = {
     toggle: (key: string) => (sending.current ? undefined : setOpenKey((k) => (k === key ? null : key))),
     setUnits: (key: string, units: number) => {
-      if (sending.current) return; // the cart is frozen while it is sent
+      if (cartFrozen()) return; // the cart is frozen while it is sent
       const line = cart.lines.find((l) => l.key === key);
       const cap = line?.item_id === undefined ? null : lineCap(key, line.item_id);
       // QR4-2: over 99 → 99 and "Max 99" by the line
       if (qtyOver(units) && (cap === null || cap >= MAX_LINE_QTY)) noteMax(key);
       setCart((c) => setUnits(c, key, units, cap === null ? null : Math.max(1, cap)));
     },
-    remove: (key: string) => (sending.current ? undefined : setCart((c) => removeLine(c, key))),
-    edit: (key: string) => (sending.current ? undefined : setSheet({ kind: 'edit', key })),
+    remove: (key: string) => (cartFrozen() ? undefined : setCart((c) => removeLine(c, key))),
+    edit: (key: string) => (cartFrozen() ? undefined : setSheet({ kind: 'edit', key })),
   };
   const utcOffsetMs = shell.clock.utcOffsetMs;
   const count = cartCount(cart, unitOf);
@@ -953,13 +1040,26 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   // the hub would refuse waits to be fixed or cleared (R1: the phone stays optional)
   const contactBad = order_type === 'takeaway' && phoneBad(cart.takeaway?.phone);
   // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §3.2 step 2b, §8): a pickup the hub refused waits to be changed
-  const canSend = (order_type !== 'dine_in' || (seat !== null && lock.canSend)) && !contactBad && !(order_type === 'takeaway' && cart.pickup !== undefined && (pickupProblem !== null || pickupPassed(cart.pickup, shell.clock.nowMs())));
-  const blocked = order_type === 'dine_in' && seatMissing ? t('order.seating_missing') : null;
+  // ⚠️ 02b v1.0.42 DN-2 (D1-42): a FREE table's first Send needs the hub (it opens the table); a table seated meanwhile by
+  // someone else stops it — unless our own Send is in flight (its retry returns our order, D32)
+  const freeTaken = freeT && freeInfo?.taken != null && inflight === null;
+  const canSend = (order_type !== 'dine_in' || (seat !== null && (freeT ? shell.online && !freeTaken : lock.canSend))) && !contactBad && !(order_type === 'takeaway' && cart.pickup !== undefined && (pickupProblem !== null || pickupPassed(cart.pickup, shell.clock.nowMs())));
+  const blocked =
+    order_type === 'dine_in' && seatMissing
+      ? t('order.seating_missing')
+      : freeTaken
+        ? freeInfo!.taken!.who === null
+          ? fill(t('dn.send.taken_anon'), { c: seat?.name ?? '' })
+          : fill(t('dn.send.taken'), { who: freeInfo!.taken!.who, c: seat?.name ?? '' })
+        : freeT && !shell.online && seat !== null
+          ? fill(t('dn.send.needs_hub'), { c: seat.name })
+          : null;
   // 02b-TK C3-1 (frames HomeKiosk, HomeOffline): a takeaway of a take-payment holder sends and pays, or pays later; an
   // addition to a token keeps its one "Add to token 53" (it is paid from the token view)
   const canPay = order_type === 'takeaway' && cart.adds_to === undefined && shell.permissions.allowed('take-payment');
   // 26d: Send freezes the cart (#35), enqueues it first (stored before the first send, 25b), then the queue submits
   const onSend = async (opts: { pay?: boolean; newBill?: boolean } = {}) => {
+    if (freeT) return sendFree();
     // the button's state is not the only guard: lock, line problems and the day are checked here too
     if (sending.current || target === null || cart.lines.length === 0 || !canSend || problems.size > 0 || dayNotOpen) return;
     // 02b-TK C3-1 (05 B12): money is never queued — Send & pay only for a take-payment holder while the hub is live
@@ -1071,6 +1171,70 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
       else if (target !== null) preview.set(toEtaDraft(frozen, target));
     }
   };
+  // ⚠️ 02b v1.0.42 §3.12, §8 DN-2 (02a v1.1.14 DN-G2; [H-1], D1-42): the FREE table's first Send — SubmitOrder
+  // { open_table } online only; its command_id and frozen payload are stored with the draft before it is sent and resent
+  // unchanged until the hub answers (never queued, never a second round or seating); then the screen is the seating's
+  const sendFree = async () => {
+    const kept = inflightRef.current;
+    if (sending.current || target === null || seat === null || (kept === null && (cart.lines.length === 0 || !canSend || problems.size > 0)) || dayNotOpen) return;
+    sending.current = true;
+    const frozen = cart;
+    const before = body;
+    const name = seat.name;
+    setSend({ kind: 'sending', sub: [name, fill(t('cart.items'), { n: String(count) })].join(' · ') });
+    const sh = shellRef.current;
+    const outcome = await sendOpenTable(
+      {
+        online: () => shellRef.current.online,
+        newCommandId: newUlid,
+        persist: async (x) => {
+          inflightRef.current = x;
+          setInflight(x);
+          if (staffId === null) return;
+          await drafts.put({ draft_id: draftId.current, device_id: deviceId, staff_id: staffId, order_type, ...draftKeys(), cart: frozen, updated_at: Math.floor(sh.clock.nowMs()), held: false, ...(x === null ? {} : { inflight: x }) });
+        },
+        submit: (payload, o) => sh.orders.submitOrder(payload, o),
+        seatingOf: async (table_id) => {
+          const map = await sh.tables.tableMap();
+          const tile = map.ok ? map.data.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.table_id === table_id) : undefined;
+          return { seating_id: tile?.seating_id ?? null, holder: tile?.holder?.name ?? null };
+        },
+        ordersOf: async (seating_id) => {
+          const r = await sh.orders.seatingOrders(seating_id);
+          return r.ok ? r.data.orders.map((o) => o.order_id) : [];
+        },
+      },
+      kept,
+      () => freezeSubmit(frozen, target, newUlid()),
+    ).catch(() => null);
+    sending.current = false;
+    if (outcome === null || outcome.kind === 'needs_hub') {
+      // the hub did not answer: the cart stays frozen with its ids — "Send again" resends exactly them
+      setSend(null);
+      sh.toasts.show({ text: fill(t('dn.send.needs_hub'), { c: name }), sub: t('dn.send.needs_hub_p'), tone: 'warn' });
+      return;
+    }
+    if (outcome.kind === 'sent') {
+      const r = outcome.result;
+      leaving.current = true;
+      sending.current = true; // the sent dialog: no edit of this cart
+      setSend({ kind: 'sent', result: r, cart: frozen, updated: r === undefined ? null : timeUpdated(config, frozen, before, r), zone_empty: r === undefined ? [] : zoneEmpty(config, frozen, r) });
+      setCart(EMPTY_CART);
+      await drafts.remove(draftId.current).catch(() => undefined);
+      return;
+    }
+    setSend(null);
+    if (outcome.kind === 'day_not_open') return setDayClosed(true);
+    if (outcome.kind === 'taken') {
+      setFreeInfo((f) => ({ floor_name: f?.floor_name ?? null, taken: { who: outcome.holder } }));
+      sh.toasts.show({ text: outcome.holder === null ? fill(t('dn.send.taken_anon'), { c: name }) : fill(t('dn.send.taken'), { who: outcome.holder, c: name }), sub: t('dn.send.taken_p'), tone: 'warn' });
+      return;
+    }
+    const code = outcome.error.code;
+    if (code === 'TABLE_NEEDS_CLEANING') return sh.toasts.show({ text: fill(t('dn.send.cleaning'), { c: name }), sub: t('dn.send.taken_p'), tone: 'warn' });
+    sh.toasts.show({ text: refusalText(config, outcome, sh.clock.utcOffsetMs), tone: 'warn' });
+    preview.set(toEtaDraft(frozen, target));
+  };
   sendKeys.current = (andPay: boolean) => {
     if (sheet !== null || openToken !== null || pay !== null || send !== null || guard.pending !== null) return;
     if (andPay && !(canPay && shell.online)) return;
@@ -1082,15 +1246,15 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     void onSend({ pay: andPay });
   };
   // 02b-TK C2-1: a takeaway goes back to the Takeaway tab (the order screen with a fresh cart), not the open-orders list
-  const goBack = () => navigate(order_type === 'dine_in' ? (seat === null ? '/tables' : tableHref(seat.ref.table_id, id)) : order_type === 'takeaway' ? '/takeaway' : '/orders');
+  const goBack = () => navigate(backTo);
   // Hold (02-S08): the draft stays on this device, held for this person; the screen goes back — on the Takeaway tab it
   // stays, with a fresh cart on a new draft (02b-TK C2-1)
-  const onHold = async (to?: string) => {
+  const onHold = async (to?: string, onDevice = false) => {
     if (sending.current || staffId === null || cart.lines.length === 0) return;
     // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a round for an EXISTING open bill (a table with orders, a parking
     // car) is held on the hub — on the bill, counted, not sent to the kitchen; queued like any command when offline. A
     // table with no bill yet (and a takeaway) stays a device draft below.
-    if (target !== null && !dayNotOpen && ((order_type === 'dine_in' && seat !== null && seat.round > 1) || order_type === 'parking')) {
+    if (!onDevice && target !== null && !dayNotOpen && ((order_type === 'dine_in' && !freeT && seat !== null && seat.round > 1) || order_type === 'parking')) {
       const done = await holdOnBill(to);
       if (done) return;
     }
@@ -1101,10 +1265,11 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
         device_id: deviceId,
         staff_id: staffId,
         order_type,
-        ...(order_type !== 'dine_in' ? {} : { seating_id: id, ...(seatTable === null ? {} : { table_id: seatTable }) }),
+        ...draftKeys(),
         cart,
         updated_at: Math.floor(shellRef.current.clock.nowMs()),
         held: true,
+        ...(inflightRef.current === null ? {} : { inflight: inflightRef.current }),
       })
       .catch(() => undefined);
     if (to === undefined && home) {
@@ -1160,18 +1325,51 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     for (const e of paidRefusals(q.log())) if (seatingOf(e) === id) void q.discard(e.entry_id).catch(() => undefined);
   };
   const onDiscard = async (to: string) => {
-    if (sending.current) return;
+    if (cartFrozen()) return;
     leaving.current = true;
     setCart(EMPTY_CART);
     await drafts.remove(draftId.current).catch(() => undefined);
     navigate(to);
   };
+  // ⚠️ 02a v1.1.14 §8 (DN-10, frame OrderRefused): the table was given to someone else while this cart has lines — the
+  // dialog in place of the banner; Keep as held keeps it on this tablet (a device hold: never a round on their bill)
+  const holderChanged = order_type === 'dine_in' && lock.banner?.kind === 'holder_changed' ? lock.banner : null;
+  const refusedOpen = holderChanged !== null && cart.lines.length > 0 && refusedOff !== holderChanged;
+  const refusedView = !refusedOpen ? null : (
+    <OrderRefused
+      table={seat?.name ?? holderChanged.table}
+      who={holderChanged.holder_name}
+      items={count}
+      canSend={holderChanged.can_send}
+      sheet={shell.phone || shell.portrait}
+      onClose={() => setRefusedOff(holderChanged)}
+      onKeep={() => {
+        setRefusedOff(holderChanged);
+        void onHold(backTo, true);
+      }}
+      onSendTo={() => {
+        setRefusedOff(holderChanged);
+        void onSend();
+      }}
+    />
+  );
   const leaveView =
     guard.pending === null ? null : (
       <LeaveGuard
         items={String(count)}
         money={total === null ? '—' : money(total)}
         sheet={shell.phone || shell.portrait}
+        {...(order_type !== 'dine_in' || seat === null
+          ? {}
+          : {
+              text: {
+                title: fill(t('dn.l.title'), { c: seat.name }),
+                body: fill(t(freeT ? 'dn.l.body' : 'dn.l.body_seated'), { n: String(count), m: total === null ? '—' : money(total) }),
+                hold: fill(t('dn.l.hold'), { c: seat.name }),
+                stay: t('dn.l.stay'),
+                discard: t('dn.l.discard'),
+              },
+            })}
         onStay={guard.clear}
         onHold={() => {
           const to = guard.pending!;
@@ -1193,7 +1391,15 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
   const addingTo = order_type === 'takeaway' ? (cart.adds_to ?? null) : null;
   const addingToken = addingTo === null ? '' : addingTo.token === null ? '—' : String(addingTo.token);
   // ⚠️ L-CLIENT-6b item 4 (frame TokenAddItems "Add to token 53 · Rs 390"): the amount on the primary
-  const primary = addingTo === null ? undefined : `${t('c.add_to')} ${addingToken}${total !== null && cart.lines.length > 0 ? ` · ${money(total)}` : ''}`;
+  // ⚠️ 02a v1.1.14 §8 (DN-7): the dine-in Send names the table ("Send to G5"); a free table's Send in flight is "Send again"
+  const primary =
+    addingTo !== null
+      ? `${t('c.add_to')} ${addingToken}${total !== null && cart.lines.length > 0 ? ` · ${money(total)}` : ''}`
+      : order_type !== 'dine_in' || seat === null
+        ? undefined
+        : inflight !== null
+          ? t('dn.send.retry')
+          : fill(t('dn.c.send_to'), { c: seat.name });
   const adding = addingTo !== null && addingInfo.current?.root === addingTo.order_id ? addingInfo.current : null;
   // 02b-TK C3-2 (05 §6.3; R6): the cart of an addition prints the sent token's check bill (a restored draft: its root's)
   const checkOrder = addingTo === null ? null : addingNewest.current?.root === addingTo.order_id ? addingNewest.current.newest : addingTo.order_id;
@@ -1214,7 +1420,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     ) : checkOrder !== null && cart.lines.length === 0 ? (
       <SentTokenPrint key={checkOrder} order_id={checkOrder} />
     ) : undefined;
-  const setServe = (mode: ServeMode) => (sending.current ? undefined : setCart((c) => ({ ...c, serve_mode: mode })));
+  const setServe = (mode: ServeMode) => (cartFrozen() ? undefined : setCart((c) => ({ ...c, serve_mode: mode })));
   // 02b-TK A2 item 5b: the lines ready now — a ready item, or a stock item served at once (stock_time_ms 0, in stock:
   // the tile's "Now", 02b-tk C3-3) — named in cart order; null unless the order also has a kitchen line
   const readyNowNames = (() => {
@@ -1251,22 +1457,26 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     blocked,
     unitOf,
     actions,
-    onNote: () => (sending.current ? undefined : setSheet({ kind: 'order_note' })),
+    onNote: () => (cartFrozen() ? undefined : setSheet({ kind: 'order_note' })),
     onHold: () => void onHold(),
     onSend: () => void onSend(),
     pay: canPay ? { online: shell.online, onSendPay: () => void onSend({ pay: true }) } : undefined,
     checkBill,
     holdKey: order_type === 'takeaway' && shell.device.type === 'cashier_kiosk' && !shell.phone && !shell.portrait,
     // 02b-TK A2 item 3 (frame HomeRush): ×2 ×4 ×6 ×8 on the open line
-    qchips: order_type === 'takeaway',
+    // ⚠️ 02a v1.1.14 §8 (DN-7): and on the dine-in cart
+    qchips: order_type !== 'parking',
     day: dayNotOpen ? <DayNotStarted mode={startDayMode(shell.permissions)} /> : null,
     info: cart.lines.find((l) => l.comp_it === true) === undefined ? null : compItInfo(),
     // 02b v1.0.21 §8 (STAB-5, owner option C): the order switch; a line override in its edit sheet wins. 02b-TK A2
     // item 5b (frame ServeChoice): a takeaway asks the plain question instead, and only when something is ready now
     // and something comes from the kitchen
-    serve: order_type === 'takeaway' ? undefined : { state: serveState(cart, config), onSet: setServe },
+    // ⚠️ 02a v1.1.14 §8 (DN-7): a dine-in cart asks one plain "Drinks first?" in place of the switch
+    serve: order_type !== 'parking' ? undefined : { state: serveState(cart, config), onSet: setServe },
     serveChoice:
-      order_type !== 'takeaway' || readyNowNames === null ? null : (
+      readyNowNames === null || order_type === 'parking' ? null : order_type === 'dine_in' ? (
+        <DrinksFirst ready_by={ready} utcOffsetMs={utcOffsetMs} state={serveState(cart, config)} onSet={setServe} />
+      ) : (
         <ServeChoice now={readyNowNames} ready_by={ready} utcOffsetMs={utcOffsetMs} state={serveState(cart, config)} onSet={setServe} />
       ),
   };
@@ -1306,7 +1516,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
         />
       </>
     );
-  const keepDraft = () => navigate(seat === null ? '/tables' : tableHref(seat.ref.table_id, id));
+  const keepDraft = () => navigate(backTo);
 
   // ------------------------------------------------------------------------- 02b-TK A2 item 2: keyboard speed mode
   // (frame KeyboardMode; MAPPING TK-S02): "/" focuses the search, typing on the bare screen goes to it (never from the
@@ -1342,7 +1552,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     setCart(next);
     if (hit) noteMax(next.lines.find((l) => l.item_id === item.item_id && l.quantity === MAX_LINE_QTY && l.options.length === 0)?.key);
   };
-  const overlay = sheet !== null || pay !== null || send !== null || guard.pending !== null || newOrder !== null;
+  const overlay = sheet !== null || pay !== null || send !== null || guard.pending !== null || newOrder !== null || refusedOpen;
   const newTakeaway = () => {
     if (!home) return navigate('/takeaway'); // the leave guard asks on the way if the cart has lines
     setOpenToken(null);
@@ -1373,7 +1583,8 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
     if (e.key === 'F4' || e.key === 'F2') {
       e.preventDefault();
       if (overlay) return;
-      if (e.key === 'F2') return newTakeaway();
+      // ⚠️ 05a v1.0.12 OT-1 (02a-DINE U2): a dine-in-only device starts no takeaway
+      if (e.key === 'F2') return dineOnlyDevice ? undefined : newTakeaway();
       if (openToken === null && cart.lines.length > 0) void onHold();
       return;
     }
@@ -1522,7 +1733,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
           </button>
         </div>
       )}
-      {order_type === 'dine_in' && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
+      {order_type === 'dine_in' && !refusedOpen && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
       {addingTo !== null && (
         <div className="tk-banner tk-banner--adding" role="status">
           <Ico name="repeat" />
@@ -1708,7 +1919,17 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
           ) : (
             <>
               {customer}
-              <CartList config={config} unitOf={unitOf} utcOffsetMs={utcOffsetMs} groups={groups} actions={actions} qchips={order_type === 'takeaway'} phoneTakeaway={book !== null} />
+              <CartList config={config} unitOf={unitOf} utcOffsetMs={utcOffsetMs} groups={groups} actions={actions} qchips={order_type !== 'parking'} phoneTakeaway={book !== null} />
+              {/* ⚠️ 02a v1.1.14 §8 (DN-7, frame OrderCart P): the dine-in cart sheet asks "Drinks first?" and shows its note (D1-18) */}
+              {order_type === 'dine_in' && cart.lines.length > 0 && cartProps.serveChoice}
+              {order_type === 'dine_in' && cart.order_note !== undefined && (
+                <div className="tk-note tk-note--set" data-note="">
+                  <Ico name="note" />
+                  <span className="tk-note__t" dir="auto">
+                    {cart.order_note}
+                  </span>
+                </div>
+              )}
               {checkBill}
             </>
           )}
@@ -1720,6 +1941,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
         {sendView}
         {newOrderView}
         {leaveView}
+        {refusedView}
         {tokenView}
         {payView(true)}
         {undoToast}
@@ -1748,6 +1970,7 @@ export function OrderScreen({ order_type, id, home = false }: OrderScreenProps) 
       {sendView}
       {newOrderView}
       {leaveView}
+      {refusedView}
       {tokenView}
       {undoToast}
     </div>
