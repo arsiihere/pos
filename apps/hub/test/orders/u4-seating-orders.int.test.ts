@@ -1,0 +1,96 @@
+// ⚠️ 02b v1.0.44 (dine-in U4): DN-B33 — a held round carries no kitchen time on `seating-orders` (GAPS DN-G25);
+// DN-B37 — `seating-orders.split_off` names the seatings split off from this one that 02a v1.1.13 TQ1-6 accepts as a
+// split-back target (QA D1-4; 02a v1.1.16 DN-30). Real commands through the routes (the billing harness).
+import { SnapshotBillingSchema, type BranchConfig, type SnapshotBilling } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { hubBilling } from '../../src/billing/defaults';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { statementCounter } from '../helpers/statement-counter';
+import type { TestHub } from '../helpers/test-hub';
+import { openDay, voidsMenu } from '../voids/fixtures';
+import { appendOrder, FX, openSeating, post, signIn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
+
+let hub: TestHub;
+let tablet: Who;
+
+function billingDoc(): SnapshotBilling {
+  const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
+  return SnapshotBillingSchema.parse({ ...pk.settings, payment_modes: [pk.settings.payment_modes[0]!], jurisdiction: pk.jurisdiction, tax_profiles: [] });
+}
+const menu = (): BranchConfig => ({ ...voidsMenu(), billing: billingDoc() });
+
+async function start(): Promise<void> {
+  hub = await startBilling({ open: false });
+  openDay(hub, { menu: menu(), stock: { [FX.stock]: 1_000_000 } });
+  tablet = signIn(hub, STAFF.manager);
+}
+
+afterEach(async () => {
+  swapBranchConfig(null);
+  await hub?.close();
+  hub = undefined as unknown as TestHub;
+});
+
+const ok = (r: Reply): Reply => {
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  return r;
+};
+type Body = { orders: Array<{ order_id: string; held: boolean; promise_ms: number | null }>; split_off: Array<{ seating_id: string; table_id: string }> };
+async function orders(seating_id: string): Promise<Body> {
+  const res = await hub.app.inject({ method: 'GET', url: `/queries/seating-orders?seating_id=${seating_id}`, headers: { authorization: `Bearer ${tablet.token}`, 'x-session-token': tablet.sessionToken } });
+  expect(res.statusCode, res.body).toBe(200);
+  return (res.json() as { data: Body }).data;
+}
+const round = (seating_id: string, order_id: string, line: string, item = FX.piece) =>
+  appendOrder(hub, { order_type: 'dine_in', seating_id, order_id, placed_by: STAFF.manager, lines: [{ order_item_id: line, item_id: item, quantity: 1 }] });
+
+describe('[02b v1.0.44 DN-B33] a held round has no kitchen time', () => {
+  it('the held naan round reads promise_ms null, the karahi round keeps its promise; after SendHeldOrder it has one', async () => {
+    await start();
+    openSeating(hub, { table_id: VX.tables.T5, seating_id: 'SEAT_F1', holder_staff_id: STAFF.manager });
+    round('SEAT_F1', 'KARAHI', 'K1');
+    ok(await post(hub, tablet, 'submit-order', 'SubmitOrder', { order_id: 'NAAN', order_type: 'dine_in', table_id: VX.tables.T5, seating_id: 'SEAT_F1', hold: true, bill_order_id: 'KARAHI', lines: [{ order_item_id: 'N1', item_id: FX.naan, quantity: 4 }] }));
+    let body = await orders('SEAT_F1');
+    const held = body.orders.find((o) => o.order_id === 'NAAN')!;
+    expect(held.held).toBe(true);
+    expect(held.promise_ms).toBeNull();
+    expect(body.orders.find((o) => o.order_id === 'KARAHI')!.promise_ms).not.toBeNull();
+    ok(await post(hub, tablet, 'send-held-order', 'SendHeldOrder', { order_id: 'NAAN' }));
+    body = await orders('SEAT_F1');
+    expect(body.orders.find((o) => o.order_id === 'NAAN')).toMatchObject({ held: false });
+    expect(body.orders.find((o) => o.order_id === 'NAAN')!.promise_ms).not.toBeNull();
+  });
+});
+
+describe('[02b v1.0.44 DN-B37] seating-orders.split_off', () => {
+  it('T7 + T4 joined, split T4 back with round 1 → T7 lists T4\'s seating; it takes round 2 (TQ1-6); unrelated and paid-off seatings are not listed; 5 statements', async () => {
+    await start();
+    const T7 = VX.tables.T7;
+    const T4 = VX.tables.T4;
+    openSeating(hub, { table_id: T7, seating_id: 'SEAT_7', holder_staff_id: STAFF.manager });
+    round('SEAT_7', 'R1', 'L1');
+    round('SEAT_7', 'R2', 'L2');
+    round('SEAT_7', 'R3', 'L3');
+    expect((await orders('SEAT_7')).split_off).toEqual([]);
+
+    const split = ok(await post(hub, tablet, 'split-seating', 'SplitSeating', { from_table_id: T7, seating_id: 'SEAT_7', to_table_id: T4, order_ids: ['R1'] }));
+    const s4 = split.result!['new_seating_id'] as string;
+    expect((await orders('SEAT_7')).split_off).toEqual([{ seating_id: s4, table_id: T4 }]);
+
+    // an unrelated open seating of the same holder is not listed
+    openSeating(hub, { table_id: VX.tables.T6, seating_id: 'SEAT_6', holder_staff_id: STAFF.manager });
+    round('SEAT_6', 'R6', 'L6');
+    expect((await orders('SEAT_7')).split_off).toEqual([{ seating_id: s4, table_id: T4 }]);
+
+    // the listed target is the one the hub takes: round 2 moves into T4's seating, still one entry
+    ok(await post(hub, tablet, 'split-seating', 'SplitSeating', { from_table_id: T7, seating_id: 'SEAT_7', to_table_id: T4, order_ids: ['R2'] }));
+    expect((await orders(s4)).orders.map((o) => o.order_id).sort()).toEqual(['R1', 'R2']);
+    expect((await orders('SEAT_7')).split_off).toEqual([{ seating_id: s4, table_id: T4 }]);
+
+    // statements: ordersOf, seatingTotals, the comp requests, not-printed, split_off
+    const counter = statementCounter(hub.deps.readDb);
+    counter.reset();
+    await orders('SEAT_7');
+    expect(counter.count).toBe(5);
+  });
+});

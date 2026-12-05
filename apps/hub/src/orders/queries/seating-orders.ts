@@ -13,7 +13,8 @@ import { COMP_KIND } from '../line-change.js';
 
 // 02b v1.0.3 §6.15 GET /queries/seating-orders: the seating's orders (02a seating_orders, current, P-1c) by placed_at,
 // with their lines (LineView, §4.2) and each line's engine stage and `fired`, and the seating's total (§3.13).
-// Statements: 3 (ordersOf, seatingTotals, the open comp requests of pending_comp — ⚠️ 02b v1.0.11 Q-11; was 2); names from the directory, promise / stage / fired from EngineState, in memory.
+// Statements: 5 (ordersOf, seatingTotals, the open comp requests of pending_comp — ⚠️ 02b v1.0.11 Q-11; the not-printed
+// tickets — 05 v1.0.61; split_off — ⚠️ 02b v1.0.44 DN-B37); names from the directory, promise / stage / fired from EngineState, in memory.
 // No contact (O17). ⚠️ 02b v1.0.11 (Q-7): each order carries `order_note`, each line its `options` (LineView, §4.2);
 // 0 extra statements.
 //
@@ -126,7 +127,8 @@ export function toSeatingOrder(
     held: o.held,
     has_phone: o.has_phone,
     order_note: o.order_note,
-    promise_ms: inEngine ? (o.ready_at_ms ?? state.orders[o.order_id]!.promise_ms) : null, // ⚠️ 05 v1.0.56 L1
+    // ⚠️ 05 v1.0.56 L1; ⚠️ 02b v1.0.44 DN-B33 (DN-G25): a held round is not planned, so it has no kitchen time
+    promise_ms: o.held ? null : inEngine ? (o.ready_at_ms ?? state.orders[o.order_id]!.promise_ms) : null,
     lines: o.lines.map(({ served_by, ...l }) => ({
       ...l,
       // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): who served it, by name (the directory, 0 statements)
@@ -139,6 +141,36 @@ export function toSeatingOrder(
   };
 }
 
+/** ⚠️ 02b v1.0.44 DN-B37: a seating split off from this one that takes more of its rounds (02a v1.1.13 TQ1-6). */
+export interface SplitOff {
+  seating_id: string;
+  table_id: string;
+}
+
+/**
+ * ⚠️ 02b v1.0.44 DN-B37 (02a v1.1.16 DN-30; QA D1-4): the open seatings (not NEEDS_CLEANING) with this seating's holder
+ * that a `SeatingSplit { from_seating_id: <this> }` on one of this seating's table streams created or filled — the
+ * targets `SplitSeating` accepts (split-seating.ts `splitOff`) — with their primary table, by the first such split.
+ * 1 statement.
+ */
+const SPLIT_OFF = `SELECT s.seating_id AS seating_id, s.primary_table_id AS table_id
+  FROM events e
+  JOIN seatings s ON s.seating_id = json_extract(e.payload, '$.new_seating_id')
+  JOIN seatings f ON f.seating_id = @from
+ WHERE e.stream_type = 'table'
+   AND e.stream_id IN (SELECT table_id FROM seating_tables WHERE seating_id = @from)
+   AND e.event_type = 'SeatingSplit'
+   AND json_extract(e.payload, '$.from_seating_id') = @from
+   AND s.seating_id <> @from
+   AND s.state NOT IN ('NEEDS_CLEANING', 'CLOSED')
+   AND s.holder_staff_id = f.holder_staff_id
+ GROUP BY s.seating_id
+ ORDER BY MIN(e.seq), s.seating_id`;
+
+export function splitOffOf(db: Database.Database, seating_id: string): SplitOff[] {
+  return db.prepare(SPLIT_OFF).all({ from: seating_id }) as SplitOff[];
+}
+
 export function seatingOrdersBody(
   db: Database.Database,
   state: Readonly<EngineState>,
@@ -146,13 +178,13 @@ export function seatingOrdersBody(
   seating_id: string,
   now: number,
   log: PendingCompLog,
-): { orders: SeatingOrder[]; total_minor: number } {
+): { orders: SeatingOrder[]; total_minor: number; split_off: SplitOff[] } {
   const orders = ordersOf(db, seating_id);
   const { total_minor } = seatingTotals(db, seating_id);
   const pending = pendingComps(db, log);
   // ⚠️ 05 v1.0.61 QA8-9 (R8-9): the tickets that have not printed (03c PQ8-3, one statement)
   const printedOn = notPrintedOn(notPrinted(db, orders.map((o) => o.order_id)));
-  return { orders: orders.map((o) => toSeatingOrder(state, directory, o, now, pending, printedOn)), total_minor };
+  return { orders: orders.map((o) => toSeatingOrder(state, directory, o, now, pending, printedOn)), total_minor, split_off: splitOffOf(db, seating_id) };
 }
 
 export function registerSeatingOrdersQuery(app: FastifyInstance): void {

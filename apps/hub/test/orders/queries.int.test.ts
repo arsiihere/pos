@@ -246,7 +246,7 @@ describe('seating-orders (§6.15)', () => {
     expect(JSON.stringify(body)).not.toMatch(/customer_name|"phone"/);
 
     const none = await query(who, 'seating-orders?seating_id=NOPE');
-    expect(none.data).toEqual({ orders: [], total_minor: 0 });
+    expect(none.data).toEqual({ orders: [], total_minor: 0, split_off: [] });
     expect((await query(who, 'seating-orders')).error?.code).toBe('VALIDATION_FAILED');
   });
 
@@ -306,7 +306,7 @@ describe('[02b #29 merge] grouping after a merge (§3.3: 02a\'s current seating_
     expect(t4.orders[1]!.lines.map((l) => l.order_item_id)).toEqual(['B1', 'B2']);
     expect(t4.total_minor).toBe(seatingTotals(hub.deps.db, 'S_T4').total_minor);
     expect(seatingTotals(hub.deps.db, 'S_T4').order_count).toBe(2);
-    expect((await query<Seating>(who, 'seating-orders?seating_id=S_T5')).data).toEqual({ orders: [], total_minor: 0 });
+    expect((await query<Seating>(who, 'seating-orders?seating_id=S_T5')).data).toEqual({ orders: [], total_minor: 0, split_off: [] });
   });
 
   it('[02b #29 merge] follow_up of a round on the merged seating is true from a served food line of the absorbed seating\'s order (§3.3)', async () => {
@@ -496,7 +496,7 @@ describe('statement counts (§6.15–§6.18, catch-up)', () => {
       expect(r.status, path).toBe(200);
       return counter.count;
     };
-    expect(await count(mgr, 'seating-orders?seating_id=SEAT1')).toBe(4); // ⚠️ 02b v1.0.11 §6.15 (Q-11): + the open comp requests (G-2) · ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
+    expect(await count(mgr, 'seating-orders?seating_id=SEAT1')).toBe(5); // ⚠️ 02b v1.0.44 DN-B37: + split_off · ⚠️ 02b v1.0.11 §6.15 (Q-11): + the open comp requests (G-2) · ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     // ⚠️ 02b v1.0.25 §6.16 (run 1 B-1, M-2): + keyBalances (unbilled takeaway rows) + passReadyTimesOf → 4
     expect(await count(mgr, 'open-orders')).toBe(4);
     expect(await count(mgr, 'open-orders?abandoned=true')).toBe(4);
@@ -964,7 +964,7 @@ describe('[02b #46] line options and order note in reads (§4.2, §6.15; Q-7)', 
     const counter = statementCounter(hub.deps.readDb);
     const r = await query<Seating>(mgr, 'seating-orders?seating_id=SEAT1');
     expect(r.status).toBe(200);
-    expect(counter.count).toBe(4); // the H2 fields add none; 3 = H6's open comp requests (#50, G-2) · ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
+    expect(counter.count).toBe(5); // ⚠️ 02b v1.0.44 DN-B37: + split_off · the H2 fields add none; 3 = H6's open comp requests (#50, G-2) · ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     expect(r.data.orders.every((o) => o.lines[0]!.options.length === 2 && o.order_note === null)).toBe(true);
 
     const { orderLines } = await exportsOf();
@@ -1000,7 +1000,7 @@ describe('[02b #50] pending_comp statement counts (§6.15, §6.18a; Q-11)', () =
     counter.reset();
     const seated = await query<Seating>(mgr, 'seating-orders?seating_id=SEAT1');
     expect(seated.status).toBe(200);
-    expect(counter.count).toBe(4); // ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
+    expect(counter.count).toBe(5); // ⚠️ 02b v1.0.44 DN-B37: + split_off · ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     const marked = seated.data.orders.flatMap((o) => o.lines.filter((l) => l.pending_comp !== null).map((l) => l.order_item_id));
     expect(marked.sort()).toEqual(['D1a', 'D2b', 'D3a']);
     for (const id of ['T1', 'D1']) {
