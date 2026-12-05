@@ -91,12 +91,29 @@ export function text03b(row: Row03b, level: 'card' | 'lock'): string {
  * identifier): "Ready to serve", "Food handed to you", "Tandoor screen offline", "Tandoor printer · Out of paper".
  */
 export function title03b(row: Row03b): string {
+  const ready = readyTitle03b(row);
+  if (ready !== null) return ready;
   const display = row.card ?? row.lock;
   const key = display.kind_label_key;
   const template = isKey(key) ? t(key) : t('alerts.unknown.alert');
   const kept = template.split(' · ').filter((part) => !/\{(table|point|identifier)\}/.test(part));
   const values = row.card !== undefined ? { ...lockParams(row.card), ...params03b(row.card) } : lockParams(row.lock);
   return fillLine(kept.length > 0 ? kept.join(' · ') : template, values);
+}
+
+/**
+ * ⚠️ 01d v1.3.25 DN-16 (a) (GAPS DN-G26, QA D1-11): a signed-in `ready_to_serve` card's toast and inbox title read the
+ * table first, from the card's `details.identifier` (a merged seating "T5 + T6"; never the display's `table_code`),
+ * then the dishes, Σ `details.lines` quantity: "G2 · 3 dishes". The title names the table, so the card shows no table
+ * chip of its own. A lock line, or a card with no identifier or no lines, keeps the kind's title (null here).
+ */
+export function readyTitle03b(row: Row03b): string | null {
+  if (row.kind !== 'ready_to_serve' || row.card === undefined) return null;
+  const identifier = row.card.details?.identifier;
+  const lines = row.card.details?.lines ?? [];
+  if (identifier === undefined || identifier === '' || lines.length === 0) return null;
+  const n = lines.reduce((sum, l) => sum + l.quantity, 0);
+  return fill(t('alert.ready_to_serve.dishes'), { identifier, n: String(n) });
 }
 
 /** The card's help line (card only): kds_offline, and printer_problem per problem. */

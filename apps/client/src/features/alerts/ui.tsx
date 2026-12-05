@@ -7,7 +7,7 @@ import { fill } from '../../i18n/en';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
 import { amountText, billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
-import { helpText03b, is03bKind, printSkipAction, type PrintSkipDismiss } from './labels-03b';
+import { helpText03b, is03bKind, printSkipAction, readyTitle03b, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
 
@@ -297,6 +297,14 @@ export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }):
   return tableLabel(code);
 }
 
+/**
+ * ⚠️ 01d v1.3.25 DN-16a (DN-G26): the table chip a card, row or banner shows beside its title. A Ready whose title
+ * already reads "G2 · 3 dishes" (labels-03b `readyTitle03b`) shows none, so the table is never named twice.
+ */
+export function chipOf(row: { kind: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
+  return readyTitle03b(row) !== null ? null : tableOf(row);
+}
+
 function requesterOf(row: { kind?: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
   // ⚠️ 05 v1.0.47 QA-28 (F32): a request_result carries the REQUEST's display (01d §3.10) — its requester is the
   // person reading it, so "from {requester}" would name the reader, never the answerer; no from line on a result
@@ -448,7 +456,7 @@ export function OpenCard({
   // ⚠️ 05 v1.0.50 QD-13 (R3-20): every request card names its bill — the table, else the bill's identifier when the
   // title does not already say it (a void on "Token 6" read only "Void request")
   const bill = billChip(row.card ?? row.lock);
-  const table = tableOf(row) ?? (bill !== null && !title.includes(bill) ? bill : null);
+  const table = readyTitle03b(row) !== null ? null : (tableOf(row) ?? (bill !== null && !title.includes(bill) ? bill : null));
   const amount = row.card?.details?.amount;
   const det = detailLine(row.card, false);
   return (
@@ -510,7 +518,7 @@ export function RowCard({ row, utcOffsetMs, onOpen, className }: { row: RowLike;
   const tone = toneOf(row);
   const closed = row.state === 'closed';
   const fresh = !closed && row.seen_by_me === false;
-  const table = tableOf(row);
+  const table = chipOf(row);
   const resultTone = row.kind === 'request_result' ? toneOf(row) : tone;
   const name = requesterOf(row);
   const det = detailLine(row.card, true);

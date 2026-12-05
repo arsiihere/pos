@@ -1325,6 +1325,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.screen_offline': 'اسکرین بند',
   'nav.pass': 'پاس',
   'print.tag.printed': 'پرنٹ ہوا',
+  'alert.ready_to_serve.dishes': '{identifier} · {n} ڈشیں', // ⚠️ 01d v1.3.25 DN-16a (DN-G26)
   'alert.ready_to_serve.card': 'پیش کرنے کو تیار · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',
   'alert.served_card.card': 'کھانا آپ کے حوالے · {identifier} — میز پر رکھ کر ”پیش“ ٹیپ کریں',

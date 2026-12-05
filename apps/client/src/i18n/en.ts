@@ -2820,6 +2820,7 @@ export const en = {
   'print.no_tickets': 'This order has no tickets',
   // alert kinds (03b-N01–N03, 03c-N01). Q-57: no "{waiting} waiting" part. Q-53: printer_problem Dismiss keys,
   // "Dismissed" without a name, "Stays until day close"; CHANGES §5 alert.dismiss / alert.dismissed are void.
+  'alert.ready_to_serve.dishes': '{identifier} · {n} dishes', // ⚠️ 01d v1.3.25 DN-16a (DN-G26): the toast / inbox title
   'alert.ready_to_serve.card': 'Ready to serve · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'Ready to serve · {table} · {point}',
   'alert.served_card.card': "Food handed to you · {identifier} — tap Served when it's on the table",
