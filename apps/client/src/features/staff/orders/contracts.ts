@@ -74,7 +74,15 @@ export interface LineView {
 /** 02b §6.15 line stage (hub seating-orders.ts LineStage = EngineLine['stage'] (packages/engine/src/state.ts:141) | 'out_of_engine' | null). */
 export type LineStage = 'added' | 'cooking' | 'done' | 'served' | 'removed' | 'voided' | 'returned' | 'out_of_engine' | null;
 
-export type SeatingLine = LineView & { stage: LineStage; fired: boolean };
+/** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): + `served_by_name`, who served it (optional: a queued snapshot may predate it) */
+/** 02b §6.4 MarkServed result; ⚠️ 02b v1.0.42 DN-4: + `table_label` (one dine-in seating, else null) */
+export interface MarkServedResult {
+  served: number;
+  skipped: string[];
+  table_label?: string | null;
+}
+
+export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_by_name?: string | null };
 
 /** 02b §6.15 order (hub SeatingOrder). */
 export interface SeatingOrder {
@@ -315,7 +323,7 @@ export interface OrdersApi {
   removeItems(p: RemoveItemsPayload): Promise<HubResult<{ removed: Array<{ order_item_id: string; units: number }>; cancelled: boolean; comp_requests_closed: string[] }>>;
   setLineWeight(p: { order_item_id: string; quantity: number }): Promise<HubResult<{ line_total_minor: number }>>;
   /** queueable, as submitOrder */
-  markServed(p: MarkServedPayload, opts?: CommandOptions): Promise<HubResult<{ served: number; skipped: string[] }>>;
+  markServed(p: MarkServedPayload, opts?: CommandOptions): Promise<HubResult<MarkServedResult>>;
   releaseItems(p: { order_ids: string[]; released: string[]; expedite: string[] }): Promise<HubResult<{ alerts_closed: number }>>;
   boostOrder(p: { order_id: string }): Promise<HubResult<Record<string, never>>>;
   returnToKitchen(p: { order_item_id: string; return_order_item_id: string; mode: 'fix' | 'remake' }): Promise<HubResult<{ eta_ms: number; promise_ms: number }>>;

@@ -1,7 +1,7 @@
 import type { ErrorCode } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
 import type { CommandOptions } from '../api';
-import type { EtaDraft, EtaPreviewBody, MarkServedPayload, OrdersApi, OrderViewAnswer, OrderViewBody, SubmitOrderPayload, SubmitResult } from './contracts';
+import type { EtaDraft, EtaPreviewBody, MarkServedPayload, MarkServedResult, OrdersApi, OrderViewAnswer, OrderViewBody, SubmitOrderPayload, SubmitResult } from './contracts';
 
 // 02b §6.1–§6.10, §6.14–§6.18a (W0.5): the Ordering commands and queries on the staff api's command() / query().
 // Payloads go out as given; results as the hub sends them (docs/plans/02-client-gaps.md §3).
@@ -30,7 +30,7 @@ export function createOrdersApi(staff: StaffTransport): OrdersApi {
     submitOrder: (p: SubmitOrderPayload, opts?: CommandOptions) => staff.command<SubmitResult>('SubmitOrder', p, opts),
     removeItems: cmd('RemoveItems'),
     setLineWeight: cmd('SetLineWeight'),
-    markServed: (p: MarkServedPayload, opts?: CommandOptions) => staff.command<{ served: number; skipped: string[] }>('MarkServed', p, opts),
+    markServed: (p: MarkServedPayload, opts?: CommandOptions) => staff.command<MarkServedResult>('MarkServed', p, opts),
     releaseItems: cmd('ReleaseItems'),
     boostOrder: cmd('BoostOrder'),
     returnToKitchen: cmd('ReturnToKitchen'),

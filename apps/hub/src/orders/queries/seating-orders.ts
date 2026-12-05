@@ -66,7 +66,7 @@ export interface SeatingOrder {
   /** S-1 (d): while the order is in the engine, ⚠️ 05 v1.0.56 L1: its ready time stored at accept (else EngineOrder.promise_ms); null out of it */
   promise_ms: number | null;
   /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): per line, the printer its kitchen ticket waits on (03c PQ8-3), null when printed */
-  lines: Array<LineView & { stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null }>;
+  lines: Array<Omit<LineView, 'served_by'> & { served_by_name: string | null; stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null }>;
 }
 
 /** ⚠️ 02b v1.0.11 §6.15 (Q-11): the line's open `comp` request — its id, the requested units and its amount. */
@@ -127,8 +127,10 @@ export function toSeatingOrder(
     has_phone: o.has_phone,
     order_note: o.order_note,
     promise_ms: inEngine ? (o.ready_at_ms ?? state.orders[o.order_id]!.promise_ms) : null, // ⚠️ 05 v1.0.56 L1
-    lines: o.lines.map((l) => ({
+    lines: o.lines.map(({ served_by, ...l }) => ({
       ...l,
+      // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): who served it, by name (the directory, 0 statements)
+      served_by_name: served_by === undefined || served_by === null ? null : (directory.get(served_by)?.display_name ?? null),
       stage: lineStage(state, l, inEngine),
       fired: lineFired(state, l, inEngine),
       pending_comp: pending.get(l.order_item_id) ?? null,
