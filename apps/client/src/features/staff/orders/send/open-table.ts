@@ -1,0 +1,64 @@
+import type { HubError, HubResult } from '../../../../api/hub-admin';
+import type { SubmitOrderPayload, SubmitResult } from '../contracts';
+
+// ⚠️ 02b v1.0.42 §3.12, §8 DN-2 (02a v1.1.14 §3.2 DN-G2; hostile [H-1]): the first Send of a FREE table. It carries
+// `open_table`, so it is never queued (the hub refuses it with X-Queued-At, D1-42) but it is kept in flight: the
+// command_id and the frozen payload are stored with the draft BEFORE the first send, and every retry resends exactly
+// them (D32 returns the stored 2xx if the first one committed) — never a second order, never a second seating.
+// Offline or a lost answer → `needs_hub` with the ids kept; a definite 4xx clears them (the screen keeps the cart).
+
+export interface OpenTableInflight {
+  command_id: string;
+  payload: SubmitOrderPayload;
+}
+
+export type OpenTableOutcome =
+  | { kind: 'sent'; result: SubmitResult | undefined; seating_id: string | null }
+  | { kind: 'needs_hub'; inflight: OpenTableInflight }
+  /** TABLE_NOT_FREE and not our own order: another taker seated the table first */
+  | { kind: 'taken'; holder: string | null }
+  | { kind: 'day_not_open' }
+  | { kind: 'refused'; error: Extract<HubError, { kind: 'api' }> };
+
+export interface OpenTableDeps {
+  online(): boolean;
+  newCommandId(): string;
+  /** stores (or clears, null) the in-flight ids with the draft */
+  persist(inflight: OpenTableInflight | null): Promise<void>;
+  submit(payload: SubmitOrderPayload, opts: { commandId: string }): Promise<HubResult<SubmitResult>>;
+  /** the table's open seating now (the next table-map) and its holder's name */
+  seatingOf(table_id: string): Promise<{ seating_id: string | null; holder: string | null }>;
+  /** the order ids on that seating (`seating-orders`) */
+  ordersOf(seating_id: string): Promise<string[]>;
+}
+
+export async function sendOpenTable(d: OpenTableDeps, kept: OpenTableInflight | null, build: () => SubmitOrderPayload): Promise<OpenTableOutcome> {
+  const inflight = kept ?? { command_id: d.newCommandId(), payload: build() };
+  await d.persist(inflight).catch(() => undefined);
+  if (!d.online()) return { kind: 'needs_hub', inflight };
+  const answer = await d.submit(inflight.payload, { commandId: inflight.command_id });
+  if (answer.ok) {
+    await d.persist(null).catch(() => undefined);
+    return { kind: 'sent', result: answer.data, seating_id: answer.data.seating_id ?? null };
+  }
+  if (answer.error.kind !== 'api') return { kind: 'needs_hub', inflight };
+  const error = answer.error;
+  await d.persist(null).catch(() => undefined);
+  const table_id = inflight.payload.open_table?.table_id ?? '';
+  const order_id = inflight.payload.order_id;
+  if (error.code === 'BUSINESS_DAY_NOT_OPEN') return { kind: 'day_not_open' };
+  // our own order is already in (the first answer was lost): shown as sent on the seating that holds it
+  if (error.code === 'ORDER_ITEM_ID_IN_USE' && error.details['order_id'] === order_id) {
+    const now = await d.seatingOf(table_id).catch(() => ({ seating_id: null, holder: null }));
+    return { kind: 'sent', result: undefined, seating_id: now.seating_id };
+  }
+  if (error.code === 'TABLE_NOT_FREE') {
+    const now = await d.seatingOf(table_id).catch(() => ({ seating_id: null, holder: null }));
+    if (now.seating_id !== null) {
+      const ids = await d.ordersOf(now.seating_id).catch(() => [] as string[]);
+      if (ids.includes(order_id)) return { kind: 'sent', result: undefined, seating_id: now.seating_id };
+    }
+    return { kind: 'taken', holder: now.holder };
+  }
+  return { kind: 'refused', error };
+}

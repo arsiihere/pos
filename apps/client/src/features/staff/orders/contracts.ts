@@ -222,6 +222,8 @@ export interface SubmitOrderPayload {
   order_type: OrderType;
   table_id?: string;
   seating_id?: string;
+  /** ⚠️ 02b v1.0.42 DN-2 (DN-G2): a FREE table opened by this submit, in place of table_id + seating_id (online only) */
+  open_table?: { table_id: string; party_size: number };
   /** ⚠️ 02b v1.0.25 §3.2 step 2b (03c Q-TK-1): `print_slip` = Send · pay later (the token slip, 03c §3.11) */
   takeaway?: { customer_name?: string; phone?: string; print_slip?: boolean };
   /** 02b §6.1 (05 row Q-6): a takeaway addition to this order of the same day; it keeps that order's token */
@@ -252,6 +254,8 @@ export interface SubmitResult {
    * kitchen ticket's time; absent on an older hub (then the latest group promise)
    */
   ready_at_ms?: number | null;
+  /** ⚠️ 02b v1.0.42 DN-2 step 11: dine-in → the seating joined or opened (absent on an older hub) */
+  seating_id?: string | null;
 }
 
 /** ⚠️ 05 v1.0.56 L1: the ready time the hub stored at accept (else, from an older hub, the latest group promise). */
@@ -265,6 +269,8 @@ export interface EtaDraft {
   order_type: OrderType;
   table_id?: string;
   seating_id?: string;
+  /** ⚠️ 02b v1.0.42 §6.14 (DN-G2, H-13): a FREE table's draft previews on that table */
+  open_table?: { table_id: string; party_size: number };
   takeaway?: SubmitOrderPayload['takeaway'];
   parking?: SubmitOrderPayload['parking'];
   order_note?: string;
@@ -410,6 +416,18 @@ export interface Draft {
   /** hub-clock ms */
   updated_at: number;
   held: boolean;
+  /**
+   * ⚠️ 02b v1.0.42 §8 DN-2 (02a v1.1.14 DN-G2): a cart started on a FREE table — keyed by `table_id`, no seating; only
+   * ever sent with `open_table` ("not booked until you send")
+   */
+  free_table?: true;
+  /** the guest count of a free-table draft */
+  party_size?: number;
+  /**
+   * ⚠️ 02b v1.0.42 §3.12 DN-2 ([H-1]): an `open_table` Send in flight — stored before the first send; resent with the same
+   * command_id and payload until the hub answers (never queued, never a second round)
+   */
+  inflight?: { command_id: string; payload: SubmitOrderPayload };
 }
 
 export interface DraftStore {

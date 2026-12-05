@@ -1312,8 +1312,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const staffRoute = matchStaffRoute(route, device.type);
   // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): a profile whose only screen is Dine in hides the tab bar
   // (the context slot names the screen, filled by the Dine in floor); other profiles keep the brand block
-  const oneScreenDine = me !== null && !phone && profileScreens.length === 1 && profileScreens[0] === 'dine_in';
+  const dineOnlyProfile = me !== null && profileScreens.length === 1 && profileScreens[0] === 'dine_in';
+  const oneScreenDine = dineOnlyProfile && !phone;
   const dineFloor = me !== null && !phone && (staffRoute.name === 'tables' || staffRoute.name === 'table');
+  // ⚠️ 02a v1.1.14 §8 (DN-7, frame OrderNew): the dine-in order screen names its table in the bar, with "‹ Floor"
+  const dineOrder = me !== null && !phone && staffRoute.name === 'order' && staffRoute.order_type === 'dine_in';
   let page: ReactNode;
   if (unpaired) {
     page = <PairAgain wipe={wipe} {...(goToPair === undefined ? {} : { go: goToPair })} />;
@@ -1362,7 +1365,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       </MeTab>
     );
   } else if (isSlotRoute(staffRoute)) {
-    page = <RouteSlot route={staffRoute} alertRows={snap.rows} onNewOrder={() => setNewOrder(true)} />;
+    // ⚠️ 05a v1.0.12 OT-1 (02a-DINE U2): a dine-in-only profile has no New order (takeaway / parking) anywhere
+    page = <RouteSlot route={staffRoute} alertRows={snap.rows} {...(dineOnlyProfile ? {} : { onNewOrder: () => setNewOrder(true) })} />;
   } else if (path === '/manager' && has('manager')) {
     // ⚠️ 05 v1.0.43 DU-21 (owner 2026-11-29 DESK-UI): Manager tools — KPIs, tools, requests, End of day
     page = (
@@ -1613,7 +1617,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         tabs={oneScreenDine ? [] : tabsCounted}
         currentTab={currentTab}
         shift={showShift}
-        context={me !== null && !switching && (fillsContext(path, routeKey) || (dineFloor && oneScreenDine)) ? ctxValue : null}
+        context={me !== null && !switching && (fillsContext(path, routeKey) || (dineFloor && oneScreenDine) || dineOrder) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
           onSwitch: () => {

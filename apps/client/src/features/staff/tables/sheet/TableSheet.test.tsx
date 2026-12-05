@@ -116,7 +116,8 @@ describe('[02a §8 Table sheet] table sheet', () => {
     const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
     const f = fakeShell({ maps: [mapOf([free])] });
     await render(f.shell, null);
-    expect(m.container.querySelector('.tv__h')).not.toBeNull();
+    // ⚠️ 02a v1.1.14 DN-6: a free table shows the seat sheet (no seating, so no data-seating)
+    expect(m.container.querySelector('[data-seat-sheet]')).not.toBeNull();
     expect(m.container.querySelector('[data-seating]')).toBeNull();
   });
 
@@ -145,32 +146,56 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(window.location.hash).toBe('#/order/dine_in/S1');
   });
 
-  it('[02a §8 Open] a free table opens without a seating_id', async () => {
+  // ⚠️ 02a v1.1.14 §3.2 / 02b v1.0.42 DN-2 (DN-G2, frame SeatParty; QA D2 ghost tables): a free table's tap opens the seat
+  // sheet — no OpenTable; nothing is booked until the first Send or "Seat now, order later"
+  it('[02a v1.1.14 DN-6] a free table opens the seat sheet — no OpenTable on the tap; 6 guests → Start order → the order screen with nothing booked', async () => {
     const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
-    const { shell, calls } = fakeShell({
-      maps: [mapOf([free])],
-      answers: { openTable: [{ ok: true, data: { seating_id: 'S9', primary_table_id: 'TB4', opened: true, holder_staff_id: ME } }] },
-    });
+    window.location.hash = '/tables/TB4?floor=FL1';
+    const { shell, calls } = fakeShell({ maps: [mapOf([free])] });
     await render(shell, null);
-    expect(m.text()).toContain('Free');
-    m.click(m.button('Take order'));
+    expect(m.text()).toContain('Seat at F4');
+    expect(m.text()).toContain('How many guests?');
+    expect(m.button('Start order').hasAttribute('disabled')).toBe(true);
+    m.click(m.button('6'));
+    m.click(m.button('Start order · 6 guests'));
     await flush();
-    expect(calls.find((c) => c.name === 'openTable')?.payload).toEqual({ table_id: 'TB4' });
-    expect(window.location.hash).toBe('#/order/dine_in/S9');
+    expect(calls.some((c) => c.name === 'openTable')).toBe(false);
+    expect(window.location.hash).toBe('#/order/dine_in/TB4?free=1&guests=6&floor=FL1');
   });
 
-  it('[02a §8 Table sheet] the sheet acts on the seating it shows: a table freed since the tap opens a new seating (review #161)', async () => {
+  it('[02a v1.1.14 DN-6] "Seat now, order later" → OpenTable { table_id, party_size }, back to the floor', async () => {
     const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
-    const { shell, calls } = fakeShell({
-      maps: [mapOf([free])],
-      answers: { openTable: [{ ok: true, data: { seating_id: 'S9', primary_table_id: 'TB4', opened: true, holder_staff_id: ME } }] },
-    });
+    window.location.hash = '/tables/TB4?floor=FL1';
+    const { shell, calls } = fakeShell({ maps: [mapOf([free])], answers: { openTable: [{ ok: true, data: { seating_id: 'S9', primary_table_id: 'TB4', opened: true, holder_staff_id: ME } }] } });
+    await render(shell, null);
+    m.click(m.button('4'));
+    m.click(m.button('Seat now, order later'));
+    await flush();
+    expect(calls.filter((c) => c.name === 'openTable').map((c) => c.payload)).toEqual([{ table_id: 'TB4', party_size: 4 }]);
+    expect(window.location.hash).toBe('#/tables?floor=FL1');
+  });
+
+  it('[02a v1.1.14 DN-6] a party bigger than the seats is a warning on the sheet only, with a free table of the floor that fits; Start order still works', async () => {
+    const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
+    const big = tile({ table_id: 'TB7', name: 'F7', seats: 10, state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F7'], party_size: null });
+    const { shell, calls } = fakeShell({ maps: [mapOf([free, big])] });
+    await render(shell, null);
+    m.click(m.button('9'));
+    expect(m.text()).toContain('9 guests · 6 seats · Use F7 instead');
+    expect(m.button('Start order · 9 guests').hasAttribute('disabled')).toBe(false);
+    m.click(m.button('Use F7 instead'));
+    await flush();
+    expect(window.location.hash).toMatch(/^#\/tables\/TB7/);
+    expect(calls.some((c) => c.name === 'openTable')).toBe(false);
+  });
+
+  it('[02a §8 Table sheet] the sheet acts on the seating it shows: a table freed since the tap shows the seat sheet, never the old seating (review #161)', async () => {
+    const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
+    const { shell, calls } = fakeShell({ maps: [mapOf([free])] });
     await render(shell, 'S1'); // the tap carried the old seating
     expect(toast(shell)).toBe('This table changed — refreshed');
-    m.click(m.button('Take order'));
-    await flush();
-    expect(calls.find((c) => c.name === 'openTable')?.payload).toEqual({ table_id: 'TB4' });
-    expect(window.location.hash).toBe('#/order/dine_in/S9');
+    expect(m.text()).toContain('Seat at F4');
+    expect(calls.some((c) => c.name === 'openTable')).toBe(false);
   });
 
   it('[02a §8 Table sheet] Take over sends the seating the dialog showed; a later change answers 409 → toast + refresh (review #161)', async () => {

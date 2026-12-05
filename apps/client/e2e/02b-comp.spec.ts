@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { deviceFor, dialog, hub, LANGS, menuTile, myTables, openOrder, pairAs, sendCart, sheet, signIn, signInOn, signOut, tr, type Lang } from './02b-support';
+import { deviceFor, dialog, hub, LANGS, menuTile, myTables, openOrder, pairAs, sendCart, sheet, signIn, signInOn, signOut, tapTile, tr, type Lang } from './02b-support';
 
 // 02b §8 Table view, Comp (02b-D33; 01d AD-1 waiting card; Q-11) with approval: Ali's role may comp only with a
 // manager's approval. Ali sends Naan, opens the line → Comp → a reason → "Ask for approval" → the line waits; the
@@ -28,6 +28,9 @@ for (const lang of LANGS) {
       await menuTile(page, 'Naan').click();
       await sendCart(page, lang);
       await dialog(page).getByRole('button', { name: tr(lang, 'send.done') }).click();
+      // ⚠️ 02a v1.1.14 §8 (DN-7): Done goes back to the floor; the table's sheet is one tap away
+      await expect(page).toHaveURL(/#\/tables(\?|$)/);
+      await tapTile(page, table);
       await expect(sheet(page)).toBeVisible();
       const line = sheet(page).locator('[aria-expanded]', { hasText: 'Naan' }).first();
       // the round is not served yet: it is open, its line is there

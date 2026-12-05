@@ -44,6 +44,8 @@ export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, 
     order_type: target.order_type,
     ...(target.table_id === undefined ? {} : { table_id: target.table_id }),
     ...(target.seating_id === undefined ? {} : { seating_id: target.seating_id }),
+    // ⚠️ 02b v1.0.42 DN-2: a FREE table's first round opens it (never with table_id / seating_id)
+    ...(target.open_table === undefined ? {} : { open_table: { ...target.open_table } }),
     // 02b-TK C1-2: the name trimmed, the phone as the hub's digits; nothing typed → no takeaway part
     ...(takeaway === undefined ? {} : { takeaway }),
     ...(target.order_type === 'parking' && cart.parking !== undefined ? { parking: { ...cart.parking } } : {}),

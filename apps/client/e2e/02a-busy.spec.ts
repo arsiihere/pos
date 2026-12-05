@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dialog, hub, LANGS, myTables, pairAs, sheet, signIn, signOut, tapTile, tile, tr } from './02a-support';
+import { dialog, hub, LANGS, myTables, pairAs, seatAndTakeOrder, sheet, signIn, signOut, tapTile, tile, tr } from './02a-support';
 
 // §12.1 "§8 flows pass on a tablet and a phone" — flow 2: someone else is taking an order here (TableBusy), the
 // manager releases the lock by force (ForceRelease), the sheet stops saying "is ordering". Two pages, two tablets.
@@ -11,9 +11,7 @@ for (const lang of LANGS) {
     // page A: Ali opens the table and stays on the order screen (02b stub), holding the lock
     await pairAs(page, h.device, lang);
     await signIn(page, 'Ali');
-    await tapTile(page, mine);
-    await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
-    await expect(page).toHaveURL(/#\/order\/dine_in\//);
+    await seatAndTakeOrder(page, lang, mine);
 
     // page B: the manager on another tablet, same viewport
     const context = await browser.newContext({ ...info.project.use });

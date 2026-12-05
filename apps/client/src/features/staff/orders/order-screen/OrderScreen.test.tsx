@@ -310,7 +310,7 @@ describe('[02b §8 Ordering screen] order screen', () => {
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
     await tick();
-    expect(m.button('Send to kitchen').hasAttribute('disabled')).toBe(true);
+    expect(m.button('Send to F4').hasAttribute('disabled')).toBe(true);
     m.unmount();
     // a takeaway order has no table lock
     lockFake.refs = [];
@@ -427,7 +427,7 @@ describe('[02b §8 Ordering screen] order screen', () => {
     // 6 at the counter; a 7th would make the whole line a kitchen line, and the kitchen has none
     expect(m.container.querySelector('.ln__q')?.textContent).toBe('6×');
     expect(m.container.querySelector('.ln.prob')).toBeNull();
-    expect(m.button('Send to kitchen').hasAttribute('disabled')).toBe(false);
+    expect(m.button('Send to F4').hasAttribute('disabled')).toBe(false);
     m.unmount();
   });
 

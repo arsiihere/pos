@@ -251,6 +251,8 @@ export interface DraftTarget {
   order_type: OrderType;
   table_id?: string;
   seating_id?: string;
+  /** ⚠️ 02b v1.0.42 DN-2: a FREE table (no seating yet) */
+  open_table?: { table_id: string; party_size: number };
 }
 
 /** §6.14: the SubmitOrder lines without ids; the temp keys are the device ids, so a reply maps onto the lines. */
@@ -259,6 +261,7 @@ export function toEtaDraft(cart: Cart, target: DraftTarget): EtaDraft {
     order_type: target.order_type,
     ...(target.table_id === undefined ? {} : { table_id: target.table_id }),
     ...(target.seating_id === undefined ? {} : { seating_id: target.seating_id }),
+    ...(target.open_table === undefined ? {} : { open_table: { ...target.open_table } }),
     ...(cart.order_note === undefined ? {} : { order_note: cart.order_note }),
     // 02b-TK C1-2: the takeaway contact is not timing; it never travels in the preview's query string
     ...(target.order_type === 'parking' && cart.parking !== undefined ? { parking: { ...cart.parking } } : {}),
