@@ -314,7 +314,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(m.container.querySelector('.dlg')).toBeNull();
   });
 
-  it('[02a §8 Offline] offline: Open, Take over, Force release disabled "Needs the hub"', async () => {
+  it('[02a §8 Offline] offline: Take over, Force release disabled "Needs the hub"; Add on my own table stays live (v1.1.16 DN-29)', async () => {
     const theirs = tile({ holder: { staff_id: 'ST-BIL', name: 'Bilal' }, assignee: { staff_id: ME, name: 'Ali' }, lock: { staff_id: 'ST-BIL', name: 'Bilal', mine: false } });
     const { shell, calls } = fakeShell({ online: false, perms: ['take-order', 'force-release-table-lock'], maps: [mapOf([theirs])] });
     await render(shell);
@@ -334,8 +334,12 @@ describe('[02a §8 Table sheet] table sheet', () => {
 
     const mine = fakeShell({ online: false });
     await render(mine.shell);
+    // ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): Add on my own seated table stays live offline — the order screen opens
+    // (its Send queues the round); nothing is sent to the hub from the sheet
+    expect(slotBtn('add').getAttribute('aria-disabled')).not.toBe('true');
     m.click(slotBtn('add'));
-    expect(toast(mine.shell)).toBe('Needs the hub');
+    expect(toast(mine.shell)).not.toBe('Needs the hub');
+    expect(window.location.hash).toBe('#/order/dine_in/S1');
     expect(calls.concat(mine.calls).some((c) => c.name !== 'tableMap')).toBe(false);
   });
 

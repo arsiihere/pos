@@ -11,7 +11,7 @@ import { createToastBus } from '../../shell/toast';
 import type { Enqueue, MapTile, TableMapBody } from '../../tables/contracts';
 import type { CatchUpOrder, OrdersApi, SeatingLine, SeatingOrder, SeatingOrdersBody } from '../contracts';
 import { LateAlertsContext, type LateAlertRow } from '../late/late-groups';
-import { OrdersPart } from '../table-view/OrdersPart';
+import { OrdersPart, resetLastReads } from '../table-view/OrdersPart';
 import { glowOnArrival } from '../../../alerts/deeplink-tap';
 import { LiveRegion } from '../../../alerts/LiveRegion';
 import { navigate } from '../../../../app/router';
@@ -123,6 +123,7 @@ interface Setup {
 
 let current: Mounted | null = null;
 afterEach(() => {
+  resetLastReads();
   current?.unmount();
   current = null;
   setLanguage('en');

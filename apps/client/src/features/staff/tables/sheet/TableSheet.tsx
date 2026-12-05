@@ -316,6 +316,12 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   }
 
   async function openHere(shown: string | null = seat): Promise<void> {
+    // ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): offline, Add on my own seated table opens the order screen without the
+    // lock (OpenTable needs the hub); its Send queues the round, whose replay never takes the lock (02b §3.12)
+    if (!online && shown !== null) {
+      navigate(orderHref('dine_in', shown, routeFloor(hash) ?? null));
+      return;
+    }
     const payload: OpenTablePayload = shown === null ? { table_id } : { table_id, seating_id: shown };
     const opened = await run(() => tables.openTable(payload), shown === null ? null : { table_id, seating_id: shown });
     // ⚠️ 02a v1.1.14 §8 (DN-7): the order screen keeps the floor it came from (its Back returns there)

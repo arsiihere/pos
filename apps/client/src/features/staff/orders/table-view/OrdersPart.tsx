@@ -42,6 +42,14 @@ const tilesOf = (body: unknown): MapTile[] => {
   return Array.isArray(map?.floors) ? map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)) : [];
 };
 
+/**
+ * ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): the rounds this device last read for each seating, for this page's life — a
+ * sheet opened again while the hub is offline shows them (with "as of"), never an empty list. Memory only.
+ */
+const lastRead = new Map<string, { body: SeatingOrdersBody; at: number }>();
+/** tests: forget the page's reads */
+export const resetLastReads = (): void => lastRead.clear();
+
 export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRounds, onOrders, u3 = false }: OrdersPartProps) => {
   const shell = useShell();
   const rows = useContext(LateAlertsContext);
@@ -88,8 +96,9 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
 
   useEffect(() => {
     // another seating (split, merge): nothing of the old one stays on screen or is acted on
-    setRead(null);
-    setReadAt(null);
+    const kept = lastRead.get(seating_id);
+    setRead(kept === undefined ? null : { seating_id, body: kept.body });
+    setReadAt(kept === undefined ? null : kept.at);
     setSelected(null);
     const caughtNow = live.part('orders') as OrdersCatchUp | undefined;
     const seeded = (caughtNow?.orders ?? []).filter((o) => o.table_key === `dine_in:${seating_id}`);
@@ -111,8 +120,10 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           orders: new Set(answer.data.orders.map((o) => o.order_id)),
           lines: new Set(answer.data.orders.flatMap((o) => o.lines.map((l) => l.order_item_id))),
         };
+        const at = shellRef.current.clock.nowMs();
+        lastRead.set(seating_id, { body: answer.data, at });
         setRead({ seating_id, body: answer.data });
-        setReadAt(shellRef.current.clock.nowMs());
+        setReadAt(at);
       },
     });
     reader.current = r;
