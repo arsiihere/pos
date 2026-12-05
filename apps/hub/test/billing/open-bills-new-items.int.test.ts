@@ -139,4 +139,27 @@ describe('[05 v1.0.64 D2] "+ new items" after a kept ask', () => {
     const { statements } = await openBills();
     expect(statements - base).toBe(3);
   });
+
+  it('[D2-6] a merge keeps the earliest ask (02a DN-5d): S2 asked at t1, S1 at t2, S2 absorbed into S1 → the row asks at t1; a round between t1 and t2 on S1 is new against t1', async () => {
+    await start();
+    openSeating(hub, { table_id: VX.tables.T5, seating_id: 'SEAT_F1', holder_staff_id: STAFF.orderTaker });
+    openSeating(hub, { table_id: VX.tables.T6, seating_id: 'SEAT_F2', holder_staff_id: STAFF.orderTaker });
+    round('SEAT_F1', 'F1');
+    const o2 = round('SEAT_F2', 'F2');
+    requestBill(VX.tables.T6, 'SEAT_F2');
+    const t1 = hub.clock.branchNow();
+    round('SEAT_F1', 'F3'); // after t1, before S1's own ask
+    requestBill(VX.tables.T5, 'SEAT_F1');
+    expect((await rowOf('SEAT_F1')).new_items).toBe(false); // against its own (later) ask
+    append([
+      {
+        stream_type: 'table',
+        stream_id: VX.tables.T5,
+        event_type: 'TablesMerged',
+        payload: { into_seating_id: 'SEAT_F1', into_table_id: VX.tables.T5, table_ids: [VX.tables.T6], absorbed_seating_id: 'SEAT_F2', order_ids: [o2], by_staff_id: STAFF.orderTaker },
+      },
+    ]);
+    expect(await rowOf('SEAT_F1')).toMatchObject({ asked_at: t1, new_items: true });
+    expect((await openBills()).rows.some((r) => r.seating_id === 'SEAT_F2')).toBe(false);
+  });
 });

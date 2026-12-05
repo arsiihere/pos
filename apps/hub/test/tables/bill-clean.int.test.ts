@@ -645,13 +645,13 @@ describe('CleanTable and a stale table_handover (02a §3.13, §3.9, §3.8, §6.1
 // ------------------------------------------------------------------------------------------- 02a v1.1.13 (dine-in QA1)
 
 /** a kitchen line of an order (SQL into 0013, lane rule 2: the order projection is 02b's) */
-function kitchenLine(order_id: string, id: string, name: string, units: number, o: { served?: boolean } = {}): void {
+function kitchenLine(order_id: string, id: string, name: string, units: number, o: { served?: boolean; food?: boolean } = {}): void {
   hub.deps.db
     .prepare(
       `INSERT INTO order_lines (order_item_id, order_id, line_kind, name, sale_unit, quantity, units, line_total_minor, added_at, served_at, is_food)
-       VALUES (?, ?, 'item', ?, 'piece', ?, ?, 100, ?, ?, 1)`,
+       VALUES (?, ?, 'item', ?, 'piece', ?, ?, 100, ?, ?, ?)`,
     )
-    .run(id, order_id, name, units, units, hub.clock.branchNow(), o.served === true ? hub.clock.branchNow() : null);
+    .run(id, order_id, name, units, units, hub.clock.branchNow(), o.served === true ? hub.clock.branchNow() : null, o.food === false ? 0 : 1);
 }
 const locked = (table_id: string, seating_id: string, staff_id: string) => ev('table', table_id, 'TableLocked', { table_id, seating_id, staff_id });
 
@@ -697,6 +697,26 @@ describe('CleanTable — dine-in QA1 (02a v1.1.13 TQ1-1, TQ1-2)', () => {
     ]);
     expect(r.events[1]!.payload).toEqual({ order_item_ids: ['O2-L1', 'O2-L2'], source: 'estimated' });
     expect(seating('S1')).toMatchObject({ state: 'CLOSED', close_reason: 'cleaned' });
+  });
+
+  // ⚠️ 02a v1.1.15 DN-21 (P-2; owner 2026-12-04, GAPS DN-G24): an unserved line is a FOOD line only
+  it('[02a #112] [02a v1.1.15 DN-21] a paid seating whose only unserved line is a drink → unserved_count 0, food_pending false, CleanTable allowed without force', async () => {
+    const ali = signIn('S_ALI');
+    append(opened('T1', 'S1'), placed('O1', 'S1'));
+    kitchenLine('O1', 'O1-L1', 'Chicken Tikka', 1, { served: true });
+    kitchenLine('O1', 'O1-L2', 'Soft drink', 4, { food: false });
+    append(billClosed('S1', 'T1'));
+    expect(seating('S1').state).toBe('NEEDS_CLEANING');
+    const map = await hub.app.inject({ method: 'GET', url: '/queries/table-map', headers: { authorization: `Bearer ${ali.token}`, 'x-session-token': ali.sessionToken } });
+    expect(map.statusCode, map.body).toBe(200);
+    const tile = (map.json() as { data: { floors: Array<{ zones: Array<{ tables: Array<{ table_id: string; unserved_count: number; food_pending: boolean }> }> }> } }).data.floors
+      .flatMap((f) => f.zones.flatMap((z) => z.tables))
+      .find((x) => x.table_id === 'T1')!;
+    expect([tile.unserved_count, tile.food_pending]).toEqual([0, false]);
+    const r = await call(ali, 'CleanTable', { table_id: 'T1', seating_id: 'S1' });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toEqual({ reason: 'cleaned' });
+    expect(r.events.map((e) => e.event_type)).toEqual(['TableCleaned']);
   });
 
   it('[02a v1.1.13 TQ1-1] every item served (or the table never ordered food) → Clean as before', async () => {
