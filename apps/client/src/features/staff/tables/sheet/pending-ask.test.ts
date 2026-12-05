@@ -9,7 +9,7 @@ import { createIdbPendingAskStore, createMemoryPendingAskStore, judgePendingAsk,
 
 const ask = (o: Partial<PendingAsk> = {}): PendingAsk => ({ seating_id: 'S1', table_id: 'TB4', table_code: 'G4', asked_at: 1_700_000_000_000, page: 'an-earlier-page', ...o });
 type TileBits = Pick<MapTile, 'table_id' | 'seating_id' | 'bill_requested_at' | 'state'>;
-const tile = (o: Partial<TileBits> = {}): TileBits => ({ table_id: 'TB4', seating_id: 'S1', bill_requested_at: null, state: 'EATING', ...o });
+const tile = (o: Partial<TileBits> = {}): TileBits => ({ table_id: 'TB4', seating_id: 'S1', bill_requested_at: null, state: 'FOOD_ON_TABLE', ...o });
 
 const impls: Array<[string, () => { open: () => PendingAskStore }]> = [
   [
