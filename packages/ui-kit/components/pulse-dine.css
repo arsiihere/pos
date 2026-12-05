@@ -206,6 +206,17 @@
    screen glyph, the sub-line ("Ground · 6 guests · Bilal") shown as on the floor */
 .top .tk-ctx__code { flex: none; min-width: 56px; height: 44px; padding-inline: 10px; display: grid; place-items: center; border-radius: 10px; background: var(--amber-500, #f5a524); color: #3a1e00; font-weight: 800; font-size: 20px; }
 .pu.staff .top:has(.tk-ctx__code) .tk-ctx small { display: block; }
+/* ⚠️ GAPS DN-G31 (01d §3.13 top bar; build shot OrderNaanAfter portrait): the "Alerts: Bilal — pauses at 11:04 PM" line
+   stays inside the context pill, so it never runs under the Live pill
+   — on a portrait tablet it is the pill's third line (under "Ground · 3 guests · Bilal"), cut with an ellipsis. Only the
+   dine order bar (the table code); the desk and takeaway bars keep their own rules */
+@media (max-width: 1279px) {
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx { overflow: hidden; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div { grid-template-columns: minmax(0, 1fr); }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind { grid-column: 1; grid-row: auto; display: block !important; min-width: 0; margin-top: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind .ico { vertical-align: -2px; margin-inline-end: 4px; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind b { display: inline; font: inherit; font-weight: 700; }
+}
 /* "Drinks first?" — one plain question in the dine-in cart (DN-7) */
 .dn-ask { flex-wrap: wrap; }
 /* OrderRefused (DN-10): Keep as held, then the manager note beside it */
