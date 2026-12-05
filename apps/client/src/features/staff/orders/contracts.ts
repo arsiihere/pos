@@ -409,6 +409,11 @@ export interface QueueEntry {
   /** of the hub's error `details` with that code, only the refused item / deal id the row names (review #165); never
    *  a name or another person's id */
   log_details?: { item_id?: string; deal_id?: string };
+  /**
+   * ⚠️ 02b v1.0.44 DN-B34: the entry_id this entry waits for (the chained held round's karahi round, device only). Sent
+   * only once that one is accepted (then cleared); that one gone with no accept → this one leaves unsent
+   */
+  depends_on?: string;
 }
 
 /** Q-1: the queue store (IndexedDB `pos-queue` now; SQLite with 01d 9b). No Capacitor import. */

@@ -172,6 +172,8 @@ export interface EnqueueMeta {
   seating_id?: string;
   /** what the queue log shows ("Ask for bill · F4"); ids and counts only in logs */
   label: string;
+  /** ⚠️ 02b v1.0.44 DN-B34: sent only after this queued entry is accepted (the chained held round) */
+  depends_on?: string;
 }
 
 /**

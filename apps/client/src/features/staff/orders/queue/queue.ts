@@ -48,6 +48,12 @@ import { createMemoryQueueStore } from './memory-store';
 //   the drain reaches it — nobody signed in → it waits (skipped) for the sign-in's drain. The other queueable types
 //   still go to the log at load (Q-2). An order a build before v1.0.32 moved to the log (`reloaded`) is queued again.
 //   The age window still applies (an order older than queue_auto_send_max_ms goes to the log, "Send again").
+// - ⚠️ 02b v1.0.44 DN-B34 (review H-1, H-2): an entry may carry `depends_on` (the chained held round, stored with it). It
+//   is released only on a positive record: when its first is accepted (2xx, or the own ORDER_ITEM_ID_IN_USE) the link
+//   is cleared in the store before the first leaves it, and the dependent is sent next. While the first is queued or in
+//   the log the dependent stays queued, linked and skipped (a session that ends meanwhile does not log it: it is sent as
+//   the person signed in, as QO-1). The first gone with no accept (refused to its waiting caller, discarded, absent at
+//   load) → the dependent leaves the queue unsent (never the log): `onDependsRefused` listeners keep its lines first.
 
 export const QUEUEABLE: ReadonlySet<string> = new Set<QueueableCommand>(['SubmitOrder', 'MarkServed', 'RequestBill', 'CleanTable', 'SendHeldOrder']); // ⚠️ 02b v1.0.38 S6b: + SendHeldOrder
 
@@ -129,6 +135,9 @@ export interface CommandQueue {
   subscribe(listener: () => void): () => void;
   /** every entry the hub accepted (a replay included) */
   onSent(listener: (notice: SentNotice) => void): () => void;
+  /** ⚠️ 02b v1.0.44 DN-B34: a dependent left the queue unsent (its first gone with no accept): keep its lines
+   *  (`depends_refused`); the entry leaves the store once every listener settled */
+  onDependsRefused(listener: (entry: QueueEntry) => void | Promise<void>): () => void;
   dispose(): void;
 }
 
@@ -155,6 +164,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   const outcomes = new Map<string, Outcome>();
   const listeners = new Set<() => void>();
   const sentListeners = new Set<(n: SentNotice) => void>();
+  const dependsListeners = new Set<(e: QueueEntry) => void | Promise<void>>();
   let loaded = false;
   const presence = d.presence?.(() => entries.filter((e) => e.state === 'queued').map((e) => e.entry_id));
   let store: QueueStore = d.store;
@@ -188,7 +198,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       await store.put(e);
     }
   };
-  const drop = async (id: string) => {
+  const forget = (id: string) => {
     entries = entries.filter((e) => e.entry_id !== id);
     sessions.delete(id);
     attempted.delete(id);
@@ -196,6 +206,8 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     waitingDay.delete(id);
     adopted.delete(id);
     changed();
+  };
+  const unstore = async (id: string) => {
     try {
       await store.remove(id);
     } catch {
@@ -203,6 +215,29 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       await store.remove(id);
     }
     presence?.announceRemoved([id]);
+  };
+  const drop = async (id: string) => {
+    forget(id);
+    await unstore(id);
+  };
+  /** DN-B34: still waiting for its first (queued or in the log) */
+  const linked = (e: QueueEntry) => e.depends_on !== undefined && entries.some((x) => x.entry_id === e.depends_on);
+  /** DN-B34: the first `id` left the store with no accept — its dependents leave unsent; their lines are kept first */
+  const refuseDependents = async (id: string) => {
+    for (const dep of entries.filter((x) => x.depends_on === id)) {
+      forget(dep.entry_id);
+      await Promise.allSettled([...dependsListeners].map(async (l) => l(entryRecord(dep))));
+      await unstore(dep.entry_id);
+    }
+  };
+  /** DN-B34: the first `id` was accepted — its dependents' link is cleared in the store before the first leaves it */
+  const releaseDependents = async (id: string) => {
+    for (const dep of entries.filter((x) => x.depends_on === id)) {
+      const free: QueueEntry = { ...dep };
+      delete free.depends_on;
+      entries = entries.map((x) => (x.entry_id === dep.entry_id ? free : x));
+      await write(free);
+    }
   };
   const toLog = async (e: QueueEntry, reason: string, details?: Record<string, unknown>) => {
     const logged: QueueEntry = { ...e, state: 'log', log_reason: reason };
@@ -261,6 +296,8 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     for (const e of [...moved.filter((x) => x.log_reason === LOG_REASON.reloaded && stored.find((y) => y.entry_id === x.entry_id)?.state === 'queued'), ...requeued]) {
       if (!removedElsewhere.has(e.entry_id) && entries.some((x) => x.entry_id === e.entry_id)) await write(e);
     }
+    // DN-B34 (H-1): a dependent whose first is gone (refused to its caller, discarded) leaves unsent
+    for (const first of new Set(entries.filter((e) => e.depends_on !== undefined && !linked(e)).map((e) => e.depends_on!))) await refuseDependents(first);
     loaded = true;
     changed();
   })();
@@ -272,6 +309,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
 
   const sent = async (e: QueueEntry, result: unknown) => {
     outcomes.set(e.entry_id, { kind: 'sent', result });
+    await releaseDependents(e.entry_id);
     await drop(e.entry_id);
     const later = !waiting.has(e.entry_id);
     for (const l of [...sentListeners]) l({ entry: e, result, later });
@@ -323,7 +361,11 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       for (const other of entries.filter((x) => x.state === 'queued' && sessions.get(x.entry_id)?.token === session.token)) {
         // QR2-1 / QO-1: an entry waiting for the day or kept from a reload is kept; sent as the next person signed in
         if (asCurrent(other.entry_id)) sessions.delete(other.entry_id);
-        else await toLog(other, reason);
+        else if (linked(other)) {
+          // DN-B34: a dependent still waiting for its first stays queued (never the log), sent as the person signed in
+          sessions.delete(other.entry_id);
+          adopted.add(other.entry_id);
+        } else await toLog(other, reason);
       }
       // another person's session ended: the run goes on (a waiting entry is now sent as the person signed in)
       return error.kind !== 'signed_out' && asCurrent(e.entry_id) ? 'next' : 'stop';
@@ -354,6 +396,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       if (!replay) {
         outcomes.set(e.entry_id, { kind: 'refused', error: refusal });
         await drop(e.entry_id);
+        await refuseDependents(e.entry_id);
       } else await toLog(e, refusal.code, refusal.details);
       return 'next';
     }
@@ -366,7 +409,13 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     const skipped = new Set<string>();
     for (;;) {
       if (revoked) return;
-      const next = entries.find((e) => e.state === 'queued' && !skipped.has(e.entry_id));
+      // DN-B34: a dependent whose first left with no accept never goes; one still linked waits
+      const orphan = entries.find((e) => e.state === 'queued' && e.depends_on !== undefined && !linked(e));
+      if (orphan !== undefined) {
+        await refuseDependents(orphan.depends_on!);
+        continue;
+      }
+      const next = entries.find((e) => e.state === 'queued' && !skipped.has(e.entry_id) && !linked(e));
       if (next === undefined) return;
       const step = await sendOne(next);
       if (step === 'stop') return;
@@ -437,6 +486,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       device_id: d.device.id,
       ...(meta.table_id === undefined ? {} : { table_id: meta.table_id }),
       ...(meta.seating_id === undefined ? {} : { seating_id: meta.seating_id }),
+      ...(meta.depends_on === undefined ? {} : { depends_on: meta.depends_on }),
       label: meta.label,
       state: 'queued',
     });
@@ -504,7 +554,10 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     sendAgain,
     async discard(entry_id) {
       await ready;
-      if (entries.some((e) => e.entry_id === entry_id && e.state === 'log')) await drop(entry_id);
+      if (!entries.some((e) => e.entry_id === entry_id && e.state === 'log')) return;
+      await drop(entry_id);
+      // DN-B34: a discarded first takes no dependent with it silently — its lines come back "not sent"
+      await refuseDependents(entry_id);
     },
     ready,
     subscribe(listener) {
@@ -514,6 +567,10 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     onSent(listener) {
       sentListeners.add(listener);
       return () => void sentListeners.delete(listener);
+    },
+    onDependsRefused(listener) {
+      dependsListeners.add(listener);
+      return () => void dependsListeners.delete(listener);
     },
     dispose() {
       off();
