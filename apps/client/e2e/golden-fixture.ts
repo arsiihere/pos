@@ -102,7 +102,7 @@ export const COUNTER = 'S_COUNTER';
 const TAX_CLASS = 'tc-sales';
 
 /** QA's `putBilling` (qa-local/src/setup.ts) as the branch billing document; `sc_bp` = the service charge rate */
-export function rushBilling(sc_bp: number): SnapshotBilling {
+export function rushBilling(sc_bp: number, scope: 'every_bill' | 'dine_in' = 'every_bill'): SnapshotBilling {
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   const qr = (mode_id: string, name: string, wallet: string, sort_order: number) => ({
     mode_id,
@@ -130,6 +130,9 @@ export function rushBilling(sc_bp: number): SnapshotBilling {
     card_check_at_day_close: true,
     service_charge_on: true,
     service_charge_bp: sc_bp,
+    // ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06): the golden day / service amounts are "Every bill" — set EXPLICITLY (the
+    // built-in default for a new restaurant is "Dine-in only"); the golden day's own "Dine-in only" step swaps it
+    service_charge_scope: scope,
     service_charge_tax_profile_id: TAX_CLASS,
     petty_cash_limit_minor: 5_000_00,
     advance_daily_cap_minor: 5_000_00,

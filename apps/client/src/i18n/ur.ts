@@ -2489,7 +2489,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.variance_extra_sub': '{n} نے شفٹ {m} زیادہ پر بند کی',
   'desk.s5.wallet_not_received': 'والٹ کی رقم نہیں ملی',
   'desk.s7.remove_service': 'سروس چارج ہٹائیں (منیجر)',
-  'billing.s7.service_on': 'ہر بل پر سروس چارج',
+  'billing.s7.service_on': 'سروس چارج',
+  // ⚠️ 05 v1.0.67 SM-1
+  'billing.sm1.scope': 'سروس چارج کس پر',
+  'billing.sm1.scope_every': 'ہر بل',
+  'billing.sm1.scope_dine_in': 'صرف ڈائن اِن',
+  'billing.sm1.scope_help': 'صرف ڈائن اِن: ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے بلوں پر سروس چارج نہیں لگتا۔',
   'billing.s7.service_rate': 'سروس چارج کی شرح (%)',
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----

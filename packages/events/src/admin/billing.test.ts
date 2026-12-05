@@ -286,12 +286,12 @@ describe('billing settings document — A-1 (3) bounds', () => {
     expect(PKR.safeParse({ ...d, service_charge_on: true, service_charge_bp: 1_000 }).success).toBe(true);
     expect(PKR.safeParse({ ...d, service_charge_on: 'yes', service_charge_bp: 1_000 }).success).toBe(false);
     expect(PKR.safeParse({ ...d, service_charge_bp: 3_001 }).success).toBe(false);
-    expect(serviceChargeSetting({ service_charge_on: true, service_charge_bp: 1_000 })).toEqual({ on: true, rate_bp: 1_000 });
-    expect(serviceChargeSetting({ service_charge_on: false, service_charge_bp: 1_000 })).toEqual({ on: false, rate_bp: 1_000 });
+    expect(serviceChargeSetting({ service_charge_on: true, service_charge_bp: 1_000 })).toEqual({ on: true, rate_bp: 1_000, scope: 'every_bill' });
+    expect(serviceChargeSetting({ service_charge_on: false, service_charge_bp: 1_000 })).toEqual({ on: false, rate_bp: 1_000, scope: 'every_bill' });
     const old = { dine_in: 1_000, takeaway: 700, parking: 0, delivery: 0 };
-    expect(serviceChargeSetting({ service_charge_bp: old, service_charge_default: 'on_dine_in' })).toEqual({ on: true, rate_bp: 1_000 });
-    expect(serviceChargeSetting({ service_charge_bp: old, service_charge_default: 'off' })).toEqual({ on: false, rate_bp: 1_000 });
-    expect(serviceChargeSetting({ service_charge_bp: old })).toEqual({ on: false, rate_bp: 1_000 });
+    expect(serviceChargeSetting({ service_charge_bp: old, service_charge_default: 'on_dine_in' })).toEqual({ on: true, rate_bp: 1_000, scope: 'every_bill' });
+    expect(serviceChargeSetting({ service_charge_bp: old, service_charge_default: 'off' })).toEqual({ on: false, rate_bp: 1_000, scope: 'every_bill' });
+    expect(serviceChargeSetting({ service_charge_bp: old })).toEqual({ on: false, rate_bp: 1_000, scope: 'every_bill' });
   });
 
   it('[05 row A-1 (3) K-12] header_lines and footer_lines: ≤ 6 lines of ≤ 48 chars', () => {

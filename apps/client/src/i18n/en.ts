@@ -3507,7 +3507,7 @@ export const en = {
   'billing.j.fiscal_number': 'Fiscal number on the receipt',
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
-  'billing.service_help': 'When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
+  'billing.service_help': 'When on, the bills chosen below get this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
@@ -4945,8 +4945,13 @@ export const en = {
   'billing.desk.variance_extra_sub': '{n} closed the shift {m} extra',
   'desk.s5.wallet_not_received': 'Wallet not received',
   'desk.s7.remove_service': 'Remove service charge (manager)',
-  'billing.s7.service_on': 'Service charge on every bill',
+  'billing.s7.service_on': 'Service charge',
   'billing.s7.service_rate': 'Service charge rate (%)',
+  // ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06)
+  'billing.sm1.scope': 'Service charge on',
+  'billing.sm1.scope_every': 'Every bill',
+  'billing.sm1.scope_dine_in': 'Dine-in only',
+  'billing.sm1.scope_help': 'Dine-in only: takeaway, parking and pay-later bills never get the service charge.',
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row

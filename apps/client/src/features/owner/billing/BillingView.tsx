@@ -286,6 +286,16 @@ function BillingForm({
             <Switch checked={draft.service_on} name="service_charge_on" label={t('billing.s7.service_on')} onChange={(on) => set({ service_on: on })} />
           </div>
           {text('service_charge_bp', t('billing.s7.service_rate'), draft.service_rate, (v) => set({ service_rate: v }), undefined, true)}
+          {/* ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06): Every bill | Dine-in only, with one line of help */}
+          {field(
+            'service_charge_scope',
+            t('billing.sm1.scope'),
+            <select className="pos-select" name="service_charge_scope" value={draft.service_scope} onChange={(e) => set({ service_scope: e.target.value === 'every_bill' ? 'every_bill' : 'dine_in' })}>
+              <option value="every_bill">{t('billing.sm1.scope_every')}</option>
+              <option value="dine_in">{t('billing.sm1.scope_dine_in')}</option>
+            </select>,
+            t('billing.sm1.scope_help'),
+          )}
         </section>
 
         <section className="pos-section pos-settings">

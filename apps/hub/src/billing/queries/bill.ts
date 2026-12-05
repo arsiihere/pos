@@ -725,7 +725,7 @@ export const computePayment = (split_no: number, x: PaymentRow): ComputePayment 
 
 /** §6.1 `service_charge`: the bill's (B8), or for a projected bill the rate it would open with now (⚠️ 05 v1.0.41 DB-6). */
 export function scOf(head: BillHead, billing: HubBilling): { rate_bp: number; removed: boolean } {
-  return head.bill_id === null ? { rate_bp: openingScBp(billing), removed: false } : { rate_bp: head.sc_bp, removed: head.sc_removed };
+  return head.bill_id === null ? { rate_bp: openingScBp(billing, head.order_type), removed: false } : { rate_bp: head.sc_bp, removed: head.sc_removed };
 }
 
 /** The payment-mode names of the settings (for `paymentView`). */

@@ -1,5 +1,5 @@
 import type { BillingDocument, PutBillingBody } from '../../../api/cloud-admin';
-import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, serviceChargeSetting } from '@pos/events';
+import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, SERVICE_CHARGE_SCOPE_ABSENT, serviceChargeSetting } from '@pos/events';
 import { formatRupees, parseRupees } from '../money';
 
 // 01a v2.7.1 §8.1 (05 row A-1 (6)): the Billing page's draft. The owner edits text; this module turns it into the
@@ -16,6 +16,8 @@ export interface Draft {
   /** ⚠️ 05 v1.0.50 S7: the branch's ONE service charge setting — on / off, and one rate (percent text) for every bill */
   service_on: boolean;
   service_rate: string;
+  /** ⚠️ 05 v1.0.67 SM-1: which bills get it — every bill | dine-in only */
+  service_scope: 'every_bill' | 'dine_in';
   max_discount_pct: string;
   variance: string;
   petty: string;
@@ -143,6 +145,7 @@ export function toDraft(doc: BillingDocument): Draft {
     // ⚠️ 05 v1.0.50 S7 (R29: an old per-order-type document reads as on = on_dine_in, rate = the dine-in rate)
     service_on: serviceChargeSetting(doc).on,
     service_rate: percent(serviceChargeSetting(doc).rate_bp),
+    service_scope: serviceChargeSetting(doc).scope,
     max_discount_pct: String(doc.max_discount_pct),
     variance: formatRupees(doc.variance_threshold_minor),
     petty: formatRupees(doc.petty_cash_limit_minor),
@@ -217,6 +220,7 @@ const FIELD_NAMES: readonly string[] = [
   'jurisdiction_id',
   ...SERVICE_FIELDS,
   'service_charge_on',
+  'service_charge_scope', // ⚠️ 05 v1.0.67 SM-1
   'card_check_at_day_close', // ⚠️ 05 v1.0.50 S1
   'max_discount_pct',
   'variance_threshold_minor',
@@ -342,6 +346,8 @@ export function build(draft: Draft, base: BillingDocument): Built {
       payment_modes,
       service_charge_bp: service,
       service_charge_on: draft.service_on,
+      // ⚠️ 05 v1.0.67 SM-1: an old document without the key stays without it until the owner picks "Dine-in only" (R29)
+      ...(draft.service_scope !== SERVICE_CHARGE_SCOPE_ABSENT || base.service_charge_scope !== undefined ? { service_charge_scope: draft.service_scope } : {}),
       max_discount_pct: maxDiscount,
       variance_threshold_minor: variance,
       petty_cash_limit_minor: petty,
