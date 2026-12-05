@@ -5163,6 +5163,22 @@ export const en = {
   'dn.qa.nth_nd': '{n}nd',
   'dn.qa.nth_rd': '{n}rd',
   'dn.qa.nth_th': '{n}th',
+  // ⚠️ 01d v1.3.25 DN-16 (desk lead D4; frames WaiterReady, WaiterEmpty; strings-table.md ph.*): the waiter phone's
+  // Food ready. New keys (no frame text): ph.dishes (no holder), ph.yours / ph.theirs (ph.r1's {who}), ph.at_pass,
+  // ph.list_sep, ph.already, ph.weigh_first. "Needs the hub" is tables.toast.needs_hub.
+  'ph.title': 'Food ready',
+  'ph.empty_t': 'Nothing at the pass',
+  'ph.empty_p': 'When food is ready for your floors it rings here with the table number.',
+  'ph.r1': '{n} dishes · {who}',
+  'ph.dishes': '{n} dishes',
+  'ph.yours': 'your table',
+  'ph.theirs': '{name}’s table',
+  'ph.at_pass': '{lines} · at the pass',
+  'ph.list_sep': ', ',
+  'ph.serve': 'I served {c} · {n} dishes',
+  'ph.who': '{holder} sees “Served by {me}”',
+  'ph.already': 'Already served',
+  'ph.weigh_first': 'Weigh first — then mark it served',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -5188,12 +5204,12 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 /** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
  *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
  *  (and any text with Arabic script) is left as it is. */
-const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute' };
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish' }; // ⚠️ 01d v1.3.25 DN-16: + dishes
 export function singularFor(text: string, ones: readonly string[]): string {
   if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
   let out = text;
   for (const slot of ones)
-    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
   return out;
 }
 const isOne = (v: unknown): boolean => v === '1' || v === 1;

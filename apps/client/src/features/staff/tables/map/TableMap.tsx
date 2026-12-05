@@ -21,6 +21,7 @@ import { sharedMapStore } from './map-store';
 import { DineFloor } from './DineFloor';
 import { MapIco, Tile } from './Tile';
 import { Zone } from './Zone';
+import { Cloche, readyRows } from '../waiter/WaiterReady';
 
 // 02a §8 Table map (02-S03; frames TableMap, Mine, Loading, Empty, Portrait, Kiosk, Phone, Urdu, Waiter): zones →
 // tiles, All / Mine, Needs you with the legend, Open orders / Held, one New order. A tile tap opens #/tables/<table_id>
@@ -93,6 +94,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const allTiles = scope.flatMap((s) => s.tiles);
   const orders = shell.live.part('orders') as SlipOrders | undefined;
   const late = lateTables(rows, allTiles, orders ?? null);
+  const readyCount = readyRows(rows).length;
   const mineCount = allTiles.filter((x) => x.holder?.staff_id === staffId || x.assignee?.staff_id === staffId).length;
 
   const openTile = (tile: MapTile) => {
@@ -150,6 +152,13 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
               <MapIco name="user" />
               {t('tables.filter.mine')} {mineCount > 0 && <small>{mineCount}</small>}
             </button>
+            {/* ⚠️ 01d v1.3.25 DN-16 (b): a phone reaches its Food ready list (#/ready) from the map */}
+            {shell.device.type === 'phone' && (
+              <button type="button" className="chip" data-ready="" onClick={() => navigate('/ready')}>
+                <Cloche />
+                {t('ph.title')} {readyCount > 0 && <small>{readyCount}</small>}
+              </button>
+            )}
             {canOrder && (
               <button type="button" className="chip" onClick={() => navigate('/orders')}>
                 <MapIco name="bag" />

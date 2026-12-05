@@ -291,6 +291,15 @@
 .dn-ap .btn { flex: none; min-height: 52px; }
 [data-held-after] { background: var(--warn-tint); color: var(--warn); }
 
+/* ⚠️ 01d v1.3.25 DN-16 (frames WaiterReady, WaiterEmpty, 390×844): the waiter phone's Food ready list and I served */
+.dn-nyr--ready { --tone: var(--ok); background: var(--ok-tint); border-color: transparent; }
+.dn-wr { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.dn-wr > .dn-ny__b { padding-top: 12px; }
+.dn-wr > .tk-empty { flex: 1; }
+.dn-wr__bar { flex-direction: column; align-items: stretch; }
+.dn-wr__bar .tk-btn { min-height: 72px; }
+.dn-wr__bar small { text-align: center; font-size: 14px; }
+
 /* ---------- naan after karahi on the order screen (02b v1.0.42 DN-G7; frame OrderNaanAfter) ---------- */
 .dn-after { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 10px; border: 1.5px dashed var(--warn-fill); background: var(--warn-tint); color: var(--warn); font-weight: 800; font-size: 14px; }
 .dn-after--ns { border-style: solid; }

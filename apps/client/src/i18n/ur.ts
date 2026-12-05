@@ -2734,4 +2734,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.qa.nth_nd': '{n}',
   'dn.qa.nth_rd': '{n}',
   'dn.qa.nth_th': '{n}',
+  // ⚠️ 01d v1.3.25 DN-16 (frames WaiterReady Urdu, WaiterEmpty; strings-table.md ph.*)
+  'ph.title': 'کھانا تیار',
+  'ph.empty_t': 'پاس پر کچھ نہیں',
+  'ph.empty_p': 'آپ کے فلور کا کھانا تیار ہو تو میز نمبر کے ساتھ یہاں بجے گا۔',
+  'ph.r1': '{n} ڈشیں · {who}',
+  'ph.dishes': '{n} ڈشیں',
+  'ph.yours': 'آپ کی میز',
+  'ph.theirs': '{name} کی میز',
+  'ph.at_pass': '{lines} · پاس پر',
+  'ph.list_sep': '، ',
+  'ph.serve': 'میں نے {c} کو دے دیا · {n} ڈشیں',
+  'ph.who': '{holder} کو ‘{me} نے دیا’ دکھے گا',
+  'ph.already': 'پہلے ہی پیش ہو گیا',
+  'ph.weigh_first': 'پہلے وزن کریں — پھر پیش کریں',
 };
