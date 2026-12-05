@@ -113,7 +113,7 @@ describe('[03c §3.8] kds_printed catch-up + printed_lines frame (c21)', () => {
     w.stop();
     kdsAppend(hub, [{ stream_type: 'order', stream_id: a, event_type: 'ItemDone', payload: { order_item_id: 'A2', done_at: hub.clock.branchNow(), source: 'tap' } }]);
     const pass = await connect(cook.token, cook.sessionToken);
-    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1', 'A2'] });
+    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1', 'A2'], not_printed: [] }); // ⚠️ 03c v1.0.22 PQ10-2: + not_printed
     const counter = statementCounter(hub.deps.db);
     expect(printedNowIds(hub.deps.db, engine(), [FX.station], hub.clock.branchNow())).toEqual(['A1', 'A2']);
     expect(counter.count).toBe(1);
@@ -132,8 +132,9 @@ describe('[03c §3.8] kds_printed catch-up + printed_lines frame (c21)', () => {
     expect(ticketOf('B1')).toBeDefined();
     const kds = await kdsSocket();
     const pass = await connect(cook.token, cook.sessionToken);
-    expect(stateOf(kds).kds_printed).toEqual({ order_item_ids: ['A1'] });
-    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1'] });
+    // ⚠️ 03c v1.0.22 PQ10-2: B waits unsent (never failed): queued, not "Not printed"
+    expect(stateOf(kds).kds_printed).toEqual({ order_item_ids: ['A1'], not_printed: [] });
+    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1'], not_printed: [] });
     const other = pairDevice(hub, { type: 'tablet' });
     const plain = await connect(other.token, openSession(hub, { kind: 'staff', staffId: 'S_MGR', deviceId: other.deviceId }).token);
     expect(stateOf(plain).kds_printed).toBeUndefined();

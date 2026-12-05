@@ -1083,6 +1083,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // (alerts/DeskStrip `readyToServe`) — is read on EVERY device of a person who may take payment (the manager's phone
   // too), not only on a kiosk with a Cash desk; the desk strip, the inbox and the phone's inbox all filter by it.
   const readyRule = allowed.has('take-payment');
+  // ⚠️ 05 v1.0.65 QA10-15: the inbox's Answer only on requests this person may answer
+  const answerableIds = useMemo(() => new Set(views.filter((v) => v.can_answer).map((v) => v.alert_id)), [views]);
   const deskCount = useDeskCount({ enabled: showBills || readyRule, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
   const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: showBills ? deskCount : null } : tab)), [tabs, deskCount, showBills]);
   // 05 §8 Shift (task 39, R5): My shift with manage-own-shift granted outright (the hub's registry grant), every device
@@ -1462,6 +1464,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
+        answerable={answerableIds}
         toPay={readyRule ? deskPay : undefined} // ⚠️ QA8-13 → ⚠️ 05 v1.0.65 QA10-5: every device of a take-payment holder (the phone too)
       />
     );

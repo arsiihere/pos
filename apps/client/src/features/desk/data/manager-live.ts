@@ -156,7 +156,8 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
   const isBill = e.subject_type === 'bill';
   return {
     id: e.event_id,
-    at: e.recorded_at,
+    // ⚠️ 05 v1.0.65 QA10-18 (R10-18): a cash difference is stamped at its COUNT, never at the sign-off
+    at: kind === 'diff' && e.difference?.counted_at != null ? e.difference.counted_at : e.recorded_at,
     kind: pk === 'drop' ? 'drop' : kind,
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table

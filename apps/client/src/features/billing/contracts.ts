@@ -30,6 +30,8 @@ export interface OpenBillRow {
   phone_last4: string | null;
   /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): opened before the open business day began (absent from an older hub) */
   from_earlier_day?: boolean;
+  /** ⚠️ 05 v1.0.65 QA10-12: the typed customer name, full (absent from an older hub) */
+  customer_name?: string | null;
   /** ⚠️ 05 v1.0.41 DB-13: when the bill was asked for (tablet Bill, check bill, or the key all ready); null = not asked */
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
@@ -69,6 +71,8 @@ export interface BillsTodayRow {
   token: number | null;
   plate: string | null;
   customer_first_name: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-12: the full typed name (absent from an older hub) */
+  customer_name?: string | null;
   /** last 4 digits only; the desk never gets the number */
   phone_last4: string | null;
   opened_at: number;

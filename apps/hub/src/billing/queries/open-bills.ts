@@ -272,6 +272,8 @@ export interface OpenBillRow {
   has_open_request: boolean;
   /** ⚠️ 05 v1.0.41 DB-11 (G-33, R2-5): the takeaway / parking key's phone, last 4 digits only; dine-in null */
   phone_last4: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-12 (R10-12; additive): the key bill's typed customer name, full (dine-in null) */
+  customer_name: string | null;
   /**
    * ⚠️ 05 v1.0.41 DB-13: when the bill was asked for — dine-in the seating's bill_requested_at (02a BR-1), else the
    * check bill; takeaway / parking the check bill, else the key's ready time when every order of it is ready; else null
@@ -300,7 +302,7 @@ export interface OpenBillContact {
 interface Candidate {
   /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot it is priced by (null = the config now) */
   pricing_hash: string | null;
-  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold' | 'from_earlier_day'>;
+  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'customer_name' | 'asked_at' | 'block_reasons' | 'hold' | 'from_earlier_day'>;
   asked: number | null;
   sums: Sum[];
   closed: Array<{ id: string; units: number; share: number }>;
@@ -474,6 +476,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       open_minutes,
       flagged: open_minutes > billing.settings.open_bill_flag_minutes,
       phone_last4: phoneLast4(phone),
+      // ⚠️ 05 v1.0.65 QA10-12 (R10-12): the typed customer name, in full, on the staff screens' row (slips: first name only)
+      customer_name: x.root?.customer_name ?? null,
       asked_at: x.asked,
       block_reasons,
       // ⚠️ 05 v1.0.50 S2: the hold read in BILLS (0 statements); a name needs the directory (the X report has none)
