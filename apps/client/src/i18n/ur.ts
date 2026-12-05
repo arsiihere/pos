@@ -2708,6 +2708,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.c.not_sent': 'نہیں گیا · {why}',
   'dn.c.why_bill': 'بل کھلا نہیں',
   'dn.c.why_table': 'میز بدل گئی',
+  'dn.c.why_first': 'کڑاہی والا آرڈر نہیں گیا',
   'dn.c.ns_discard': 'ختم کریں',
   'dn.c.ns_hold': 'دوبارہ روکیں',
   'dn.c.ns_send': 'ابھی بھیجیں',

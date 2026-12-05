@@ -89,6 +89,8 @@ function whyText(p: LineProblem): string {
 export function notSentWhy(config: BranchConfig, ns: NotSent): string {
   if (ns.code === 'BILL_NOT_OPEN') return t('dn.c.why_bill');
   if (ns.code === 'TABLE_SEATING_CHANGED') return t('dn.c.why_table');
+  // ⚠️ 02b v1.0.44 DN-B34: the queue let it go unsent — its karahi round was refused or discarded
+  if (ns.code === 'depends_refused') return t('dn.c.why_first');
   const key = `queue.why.${ns.code}`;
   const item = (ns.item_id === undefined ? undefined : config.items.find((i) => i.item_id === ns.item_id)?.name) ?? t('send.an_item');
   return fill(key in en ? t(key as MessageKey) : t('queue.why.other'), { item });
