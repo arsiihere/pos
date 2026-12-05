@@ -131,17 +131,46 @@ export async function sheetAct(page: Page, label: string | RegExp): Promise<void
   if (!(await b.isVisible())) await s.locator('button[data-slot="more"]').click(); // ⚠️ 02a v1.1.15 DN-22: the More slot
   await b.click();
 }
-/** Join: `other` (a free table or another party) joins the open table */
-export async function joinTable(page: Page, other: string): Promise<void> {
-  await sheetAct(page, 'Join a table');
-  const d = dlg(page);
-  await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${other}$`) }) }).first().click();
-  await d.getByRole('button', { name: /^Join$/ }).click();
-  await expect(d).toHaveCount(0);
+
+/** ⚠️ 02a v1.1.16 DN-23 (frame SheetMore): a sheet frame drawn in place of the table sheet (More, MovePick, JoinPick, …) */
+export const frame = (page: Page, name: 'SheetMore' | 'MovePick' | 'JoinPick' | 'GiveTable' | 'CleanWarn') => page.locator(`section[role="dialog"][data-frame="${name}"]`);
+
+/** ⚠️ 02a v1.1.16 DN-23: the More slot opens More's own sheet; returns the row (`data-more`) without tapping it */
+export async function moreRow(page: Page, id: 'move' | 'join' | 'split' | 'give' | 'call' | 'guests_left' | 'cancel' | 'release_mine' | 'release_other') {
+  const more = frame(page, 'SheetMore');
+  if (!(await more.isVisible())) {
+    await sheet(page).locator('button[data-slot="more"]').click();
+    await expect(more).toBeVisible();
+  }
+  return more.locator(`.tk-mi[data-more="${id}"]`);
 }
-/** Split the party: tick the rounds (1-based) that go back to `to`; returns any refusal text left on screen */
+
+/** ⚠️ 02a v1.1.16 DN-23: a More row, tapped (live: More closes and the row's sheet / dialog opens) */
+export async function more(page: Page, id: Parameters<typeof moreRow>[1]): Promise<void> {
+  const row = await moreRow(page, id);
+  await expect(row).not.toHaveAttribute('aria-disabled', 'true');
+  await row.click();
+  await expect(frame(page, 'SheetMore')).toHaveCount(0);
+}
+
+/** a picker's (MovePick / JoinPick) table by its code */
+const pickT = (f: ReturnType<typeof frame>, code: string) => f.locator('.dn-pickt button', { has: f.page().locator('b', { hasText: new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+
+/** Join: `other` (a free table or another party) joins the open table — ⚠️ 02a v1.1.16 DN-25: More → JoinPick */
+export async function joinTable(page: Page, other: string): Promise<void> {
+  await more(page, 'join');
+  const f = frame(page, 'JoinPick');
+  await expect(f).toBeVisible();
+  await pickT(f, other).click();
+  await expect(pickT(f, other)).toHaveAttribute('aria-pressed', 'true');
+  const go = f.locator('.dn-sh__f button');
+  await expect(go).toHaveText(new RegExp(` \\+ ${other} · \\d+ seats$`));
+  await go.click();
+  await expect(f).toHaveCount(0);
+}
+/** Split the party: tick the rounds (1-based) that go back to `to`; returns any refusal text left on screen (⚠️ 02a v1.1.16 DN-23: More → Split) */
 export async function splitTo(page: Page, to: string, rounds: number[]): Promise<string> {
-  await sheetAct(page, 'Split the party');
+  await more(page, 'split');
   const d = dlg(page);
   await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${to}$`) }) }).first().click();
   for (const n of rounds) await d.getByRole('checkbox', { name: new RegExp(`^Round ${n}\\b`) }).click();
@@ -151,7 +180,7 @@ export async function splitTo(page: Page, to: string, rounds: number[]): Promise
 }
 /** Call waiter (02a §3.13): one tap on a chip sends it; returns the toast */
 export async function callWaiter(page: Page, chip = 'Come to the table'): Promise<string> {
-  await sheetAct(page, 'Call waiter');
+  await more(page, 'call'); // ⚠️ 02a v1.1.16 DN-23: More → Call a helper
   await dlg(page).getByRole('button', { name: chip }).click();
   await page.waitForTimeout(600);
   return (await page.locator('.toast, [role="status"]').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
@@ -242,7 +271,8 @@ export async function askForBill(page: Page): Promise<void> {
 export async function markClean(page: Page): Promise<string> {
   // ⚠️ 02a v1.1.15 DN-22: a seated (U3) seating's Clean is under the More slot; a "To clean" table keeps its Mark clean button
   await sheet(page).locator('.tv__hd').first().waitFor({ state: 'visible' }); // the loaded sheet, not its loading frame
-  if ((await sheet(page).locator('button[data-slot="more"]').count()) > 0) await sheetAct(page, /^Mark clean/);
+  // ⚠️ 02a v1.1.16 DN-23: More → Guests left — free the table
+  if ((await sheet(page).locator('button[data-slot="more"]').count()) > 0) await more(page, 'guests_left');
   else await sheet(page).getByRole('button', { name: /^Mark clean/ }).click();
   const d = dlg(page);
   await d.waitFor({ state: 'visible' });
@@ -269,11 +299,12 @@ export async function payAtCounter(page: Page, table: string): Promise<void> {
   await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('Escape');
 }
-/** Move party (02a §3.11): the open table's party moves to `to` */
+/** Move party (02a §3.11): the open table's party moves to `to` — ⚠️ 02a v1.1.16 DN-24: More → MovePick, "Move to T5" */
 export async function moveParty(page: Page, to: string): Promise<void> {
-  await sheetAct(page, 'Move party');
-  const d = dlg(page);
-  await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${to}$`) }) }).first().click();
-  await d.getByRole('button', { name: `Move to ${to}` }).click();
-  await expect(d).toHaveCount(0);
+  await more(page, 'move');
+  const f = frame(page, 'MovePick');
+  await expect(f).toBeVisible();
+  await pickT(f, to).click();
+  await f.locator('.dn-sh__f button').filter({ hasText: `Move to ${to}` }).click();
+  await expect(f).toHaveCount(0);
 }
