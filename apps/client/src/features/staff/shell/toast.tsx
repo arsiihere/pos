@@ -36,7 +36,7 @@ export function ToastView({ bus }: { bus: ToastBus }) {
   const toast = useSyncExternalStore(bus.subscribe, bus.current);
   useEffect(() => {
     if (toast === null) return;
-    const timer = setTimeout(() => bus.clear(), TOAST_MS);
+    const timer = setTimeout(() => bus.clear(), toast.ms ?? TOAST_MS);
     return () => clearTimeout(timer);
   }, [toast, bus]);
   if (toast === null) return null;
