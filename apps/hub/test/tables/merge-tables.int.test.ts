@@ -454,7 +454,7 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
     expect(tablesOf('SEAT2')).toEqual([]);
   });
 
-  it('[02a §3.1] bill_requested_at of S cleared when S2 brings an order; kept when S2 has none', async () => {
+  it('[02a §3.1] [02a v1.1.15 DN-5d] bill_requested_at of S kept when S2 brings an order and when S2 has none', async () => {
     const ali = signIn('S_ALI');
     opened('T1', 'SEAT1', 'S_ALI');
     placed('O1', 'SEAT1');
@@ -464,8 +464,10 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
     expect(seatingRow('SEAT1')).toMatchObject({ state: 'BILL_REQUESTED' });
     opened('T3', 'SEAT3', 'S_ALI');
     placed('O3', 'SEAT3');
+    const askedAt = seatingRow('SEAT1').bill_requested_at;
+    expect(askedAt).not.toBeNull();
     expect((await merge(ali, mg('T1', 'SEAT1', 'T3', 'SEAT3'))).status).toBe(200);
-    expect(seatingRow('SEAT1')).toMatchObject({ state: 'ORDERED', bill_requested_at: null });
+    expect(seatingRow('SEAT1')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: askedAt });
   });
 
   it("[02a #26] absorbing another holder's seating without force → 403 other_owner; with force → merged", async () => {

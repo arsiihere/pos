@@ -106,10 +106,13 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       // §6.19, §3.7 / §3.12 (Q-6): served_at = min(served_at ?? recorded_at, recorded_at); a served line keeps its first serve.
       const p = event.payload as ItemServedPayload;
       const servedAt = Math.min(p.served_at ?? at, at);
+      // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): served_by = the staff actor of a `tap` serve (MarkServed); NULL for
+      // estimated / zone and a station-session actor (no staff, actor_id null)
+      const servedBy = p.source === 'tap' ? event.actor_id : null;
       tx.prepare(
-        `UPDATE order_lines SET served_at = ?, served_source = ?
+        `UPDATE order_lines SET served_at = ?, served_source = ?, served_by = ?
          WHERE served_at IS NULL AND order_item_id IN (SELECT value FROM json_each(?))`,
-      ).run(servedAt, p.source, JSON.stringify(p.order_item_ids));
+      ).run(servedAt, p.source, servedBy, JSON.stringify(p.order_item_ids));
       return;
     }
     case 'LineWeightSet': {

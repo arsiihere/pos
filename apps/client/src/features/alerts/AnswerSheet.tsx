@@ -33,6 +33,8 @@ export interface Toast {
   token?: string;
   /** 02b-TK L-CLIENT-6a item 9 (frame SentToast "Print again"): one button on the toast */
   action?: { label: string; run(): void };
+  /** ⚠️ 02a v1.1.15 DN-19c: how long it shows (the 5 s Ask-for-bill Undo); default the bus's 4 s */
+  ms?: number;
 }
 
 /**

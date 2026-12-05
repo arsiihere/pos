@@ -233,7 +233,7 @@ function applyOrderFold(tx: Database.Database, event: PosEvent): void {
   switch (event.event_type) {
     case 'OrderLinesAdded': {
       tx.prepare('UPDATE seating_orders SET served_any = 0 WHERE order_id = ?').run(orderId);
-      tx.prepare(`UPDATE seatings SET bill_requested_at = NULL WHERE seating_id = ? AND state <> 'CLOSED'`).run(seatingId);
+      // ⚠️ 02a v1.1.14 DN-5 (built v1.1.15 DN-5d): a new round keeps the ask and its time (was: cleared)
       refold(tx, seatingId);
       return;
     }
@@ -285,7 +285,8 @@ function applyPlaced(tx: Database.Database, event: PosEvent, log: (line: Unknown
     p.has_food === false ? 0 : 1,
   );
   // ⚠️ 02a v1.1.8 §3.1 (05 row T-3 (2), S-9 (b)): an order placed on a seating with bill_closed = 1 clears it.
-  tx.prepare('UPDATE seatings SET bill_requested_at = NULL, bill_closed = 0 WHERE seating_id = ?').run(seatingId);
+  // ⚠️ 02a v1.1.14 DN-5 (built v1.1.15 DN-5d): the ask is kept — only bill_closed is cleared here (was: both)
+  tx.prepare('UPDATE seatings SET bill_closed = 0 WHERE seating_id = ?').run(seatingId);
   refold(tx, seatingId);
 }
 
@@ -295,10 +296,16 @@ function applyBillClosed(tx: Database.Database, seatingId: string): void {
   refold(tx, seatingId);
 }
 
-// §3.11: join (FREE tables) or absorb (S2's orders and tables move to S, S2 closes `merged`); S's bill request
-// is cleared when S2 brings a live order. S's holder and primary stay.
+// §3.11: join (FREE tables) or absorb (S2's orders and tables move to S, S2 closes `merged`). S's holder and primary stay.
+// ⚠️ 02a v1.1.14 DN-5b (built v1.1.15 DN-5d): the merge keeps the ask — S's bill_requested_at = the earliest non-null of
+// S's and S2's, read from S2's row before it closes (was: cleared when S2 brought a live order).
 function applyMerged(tx: Database.Database, p: TablesMergedPayload, at: number): void {
   if (p.absorbed_seating_id !== null) {
+    tx.prepare(
+      `UPDATE seatings SET bill_requested_at = (
+         SELECT MIN(x) FROM (SELECT bill_requested_at AS x FROM seatings WHERE seating_id IN (?, ?) AND bill_requested_at IS NOT NULL))
+       WHERE seating_id = ? AND state <> 'CLOSED'`,
+    ).run(p.into_seating_id, p.absorbed_seating_id, p.into_seating_id);
     tx.prepare('UPDATE seating_tables SET seating_id = ?, joined_at = ? WHERE seating_id = ?').run(
       p.into_seating_id,
       at,
@@ -320,11 +327,6 @@ function applyMerged(tx: Database.Database, p: TablesMergedPayload, at: number):
       JSON.stringify(p.order_ids),
       p.absorbed_seating_id,
     );
-    // Only a live (not cancelled) moved order clears the bill request (§3.11, same rule as #33).
-    tx.prepare(
-      `UPDATE seatings SET bill_requested_at = NULL WHERE seating_id = ? AND state <> 'CLOSED'
-         AND EXISTS (SELECT 1 FROM seating_orders WHERE order_id IN (SELECT value FROM json_each(?)) AND cancelled = 0)`,
-    ).run(p.into_seating_id, JSON.stringify(p.order_ids));
   }
   refold(tx, p.into_seating_id);
 }

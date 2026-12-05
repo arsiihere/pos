@@ -6,11 +6,11 @@ import type { HubError } from '../../../../api/hub-admin';
 import { navigate, useHashRoute } from '../../../../app/router';
 import { Ico, type IconName } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
+import type { SeatingOrder } from '../../orders/contracts';
 import { OrdersPart } from '../../orders/table-view/OrdersPart';
 import { useShell, type Shell } from '../../shell/hooks';
 import { orderHref } from '../../shell/routes';
 import type { MapTile, OpenTablePayload, SeatingRef, SeatingRound, TableMapBody } from '../contracts';
-import { AskBill } from '../dialogs/AskBill';
 import { CallWaiter } from '../dialogs/CallWaiter';
 import { Clean } from '../dialogs/Clean';
 import { pendingHandovers } from '../cards/pending-handovers';
@@ -26,13 +26,21 @@ import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
+import { billHold } from './bill-hold';
+import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
+import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, useHeldAsk, useLostAsk, useServe } from './U3Parts';
+import { promiseBox, readyServe, slotsOf, type Slot } from './u3-model';
 import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
 
 // 02a §8 Open, Table sheet, Offline, Rules (02-S06 TableSheet*): one table's actions for the seating it shows,
 // over the dimmed map (a side panel; a bottom sheet on portrait / phone). Every command sends the shown
 // `seating_id` (the tile's, else the one the tap carried); `409 TABLE_SEATING_CHANGED` → "This table changed —
 // refreshed" + one `table-map` read. The orders part is 02b's `OrdersPart` (27a3).
+// ⚠️ 02a v1.1.15 §8 DN-22 (desk lead U3 brief): a seated seating's sheet is the U3 sheet — the promise box, the lock and
+// approval cards and the rounds in the body; the footer holds the "Served all n" bar / the bill part / More's list over
+// the four fixed slots Add · Serve · Bill · More (U3Parts, u3-model). The Bill slot's ask is the 5 s hold with Undo
+// (§3.13 DN-19c, no confirm: QA7-20's confirm is superseded); the hold sends at once when the sheet closes.
 // The sheet keeps its own copy of the map: the catch-up `tables` part, one `table-map` read on mount, and one
 // debounced read on a table / order frame (the Q-5 set, Q-35 exclusions), a reconnect or the page turning visible.
 
@@ -171,8 +179,12 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const [rounds, setRounds] = useState<SeatingRound[]>([]);
   /** the rounds as they were when Cancel table was tapped (the sheet works on that snapshot) */
   const [cancelRounds, setCancelRounds] = useState<SeatingRound[] | null>(null);
-  /** 02a-D24: the Ask for bill confirm in place of the action grid, for the seating it opened on */
-  const [billConfirm, setBillConfirm] = useState<SeatingRef | null>(null);
+  // ⚠️ 02a v1.1.15 DN-22: the seating's rounds as the orders part read them (the promise box and Serve use them, no
+  // second read); the footer part a slot opened; Quick add (#116) in place of the sheet
+  const [orders, setOrders] = useState<SeatingOrder[]>([]);
+  const [open, setOpen] = useState<Exclude<Slot['id'], 'add'> | null>(null);
+  const [quick, setQuick] = useState(false);
+  const served = useServe();
   const [busy, setBusy] = useState(false);
   /** one command at a time: a ref, so two taps before the re-render cannot both send */
   const inflight = useRef(false);
@@ -185,6 +197,13 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   // 01d v1.3.3 §3.13.6a: scrim--route puts the sheet under the alert layer (banners, the kiosk Back chip)
   const scrim = phone || portrait ? 'scrim scrim--sheet scrim--route' : 'scrim scrim--side scrim--route';
   const shownSeating = tile?.seating_id ?? null;
+  /** DN-19c: this tablet holds an ask for the shown seating (the 5 s Undo window) */
+  const heldAsk = useHeldAsk(shownSeating);
+  // ⚠️ 02a v1.1.15 DN-19d: an ask this tablet held when it lost power / was killed, never sent (Ask now hides it)
+  const lostAsk = useLostAsk(tile);
+  const [lostDone, setLostDone] = useState<string | null>(null);
+  // DN-19c: the sheet closing (or the seating changing under it) sends a held ask at once — never dropped
+  useEffect(() => () => billHold().flush(), [shownSeating]);
   // T18: the tap carried the tile's seating; once the sheet's own read shows another one, say so (the sheet then
   // acts on what it shows, never on the tap's old seating)
   useEffect(() => {
@@ -355,8 +374,9 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         if (ref !== null) setDialog(a.id === 'hand' ? { kind: 'hand', preset: null, seating: ref } : { kind: a.id, seating: ref });
         return;
       case 'bill':
+        // ⚠️ 02a v1.1.15 §3.13 DN-19c: one tap holds the ask 5 s with Undo (no confirm, QA7-20 superseded)
         setMoreOpen(false);
-        if (ref !== null) setBillConfirm(ref);
+        if (ref !== null) askForBill(shell, code, ref);
         return;
       case 'call':
         if (ref !== null) setDialog({ kind: 'call', seating: ref });
@@ -457,6 +477,109 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
           : t('tables.state.free');
   const minutes = tile.opened_at === null ? null : Math.max(0, Math.floor((clock.nowMs() - tile.opened_at) / 60_000));
 
+  // ⚠️ 02a v1.1.15 §8 DN-22: the U3 sheet for a seated seating (a NEEDS_CLEANING seating keeps the v1.1.14 sheet)
+  const u3 = tile.seating_id !== null && tile.holder !== null && tile.primary_table_id !== null && tile.state !== 'NEEDS_CLEANING';
+  const now = clock.nowMs();
+  const askedAt = tile.bill_requested_at ?? (heldAsk ? now : null);
+  const ready = readyServe(orders);
+  const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
+  const slots = u3 ? slotsOf({ model, ready: ready.dishes, canServe: permissions.resolution('mark-served').grant !== 'denied', askedAt, now }) : null;
+
+  function tapSlot(slot: Slot): void {
+    switch (slot.id) {
+      case 'add':
+        setOpen(null);
+        if (slot.action !== null) tap(slot.action);
+        return;
+      case 'serve':
+        if (!slot.off) setOpen((v) => (v === 'serve' ? null : 'serve'));
+        return;
+      case 'bill':
+        if (slot.action === null) return;
+        // a greyed Bill (no orders / needs the hub) says why; an asked one opens the part (it sends nothing more)
+        if (slot.off && slot.action.off !== null) {
+          toast(slot.action.off);
+          return;
+        }
+        setOpen((v) => (v === 'bill' ? null : 'bill'));
+        return;
+      case 'more':
+        if (!slot.off) setOpen((v) => (v === 'more' ? null : 'more'));
+        return;
+    }
+  }
+
+  const moreList = (list: readonly SheetAction[]) =>
+    list.length > 0 && (
+      <div className="needs" role="group" aria-label={t('sheet.act.more')}>
+        {list.map((a) => {
+          const s = sub(a);
+          const off = a.off !== null;
+          return (
+            <button
+              key={a.id}
+              type="button"
+              className={`ny c-brand${off ? ' off' : ''}`}
+              aria-disabled={off ? 'true' : undefined}
+              onClick={() => {
+                // a run action closes the U3 More part (as the v1.1.14 list closed); a greyed one only says why
+                if (!off) setOpen(null);
+                tap(a);
+              }}
+            >
+              <span className="ny__c">
+                <Ico name={ICON[a.id] ?? 'chev'} />
+              </span>
+              <span>
+                <span className="ny__t">{label(a)}</span>
+                {s !== null && <span className="ny__s">{s}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+
+  /* ⚠️ 02b v1.0.41 QA7-15 (R7-15): "Hub offline" stands under the buttons in a slot that keeps its height whether it
+     shows or not — it comes and goes with the network and nothing moves (QA's tap on Add items hit Call waiter when it
+     went away) */
+  const offSlot = (
+    <div className="tv__offslot" data-offslot="">
+      {model.offline && (
+        <div className="msg c-warn" role="alert">
+          <Ico name="wifioff" />
+          <span>{t('sheet.offline')}</span>
+        </div>
+      )}
+    </div>
+  );
+
+  // ⚠️ 02a v1.1.15 DN-22 (#116, frame QuickAdd): Quick add in place of the sheet; Full menu = the Add slot's order screen
+  if (u3 && quick && ref !== null && slots !== null) {
+    const floor = body?.floors.find((f) => f.zones.some((z) => z.tables.some((x) => x.table_id === table_id))) ?? null;
+    return (
+      <QuickAdd
+        code={code}
+        floorName={floor?.name ?? null}
+        guests={tile.party_size}
+        billAsked={askedAt !== null}
+        seating={ref}
+        orders={orders}
+        nextRound={tile.live_order_count + 1}
+        onClose={() => setQuick(false)}
+        onFullMenu={() => {
+          setQuick(false);
+          const add = slots.slots[0].action;
+          if (add !== null) tap(add);
+        }}
+        onSent={() => {
+          setQuick(false);
+          void refresh();
+        }}
+      />
+    );
+  }
+
   // ⚠️ 02b v1.0.42 §8 DN-2 / 02a v1.1.14 DN-G2 (frame SeatParty): a FREE table a taker may order at opens the seat sheet
   // — the party size, then the order screen with nothing booked (no OpenTable on the tap: no ghost seating)
   if (tile.seating_id === null && primary !== null && primary.id === 'take_order' && primary.off === null) {
@@ -473,7 +596,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     <>
       <div className={scrim}>
         <section
-          className="tv"
+          // ⚠️ 02a v1.1.15 DN-22: the U3 sheet is a bottom sheet in portrait (frames SheetCooking … SheetBill P)
+          className={u3 ? 'tv tv--u3' : 'tv'}
           role="dialog"
           aria-modal="true"
           // 01d v1.3.2 §3.13.2 rule 6 (owner Q-A (a)): a route-level screen, not a popup: a banner deep-links from it
@@ -530,7 +654,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 <span>{model.note === 'waiter' ? t('sheet.waiter_note') : fill(t('sheet.read_only_holder'), { name: tile.holder?.name ?? '' })}</span>
               </div>
             )}
-            {primary !== null && (
+            {primary !== null && !(u3 && (primary.id === 'take_order' || primary.id === 'add_items')) && (
               <div className="tv__main">
                 <button
                   type="button"
@@ -543,52 +667,20 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </button>
               </div>
             )}
-            {billConfirm !== null ? (
-              <div className="tv__acts">
-                <AskBill code={code} seating={billConfirm} onClose={() => setBillConfirm(null)} onFailed={(error) => failed(error, billConfirm)} />
-              </div>
-            ) : (
-              model.acts.length > 0 && <div className={`tv__acts${model.acts.length === 3 ? ' tv__acts--3' : ''}`}>{model.acts.map(actButton)}</div>
-            )}
-            {moreOpen && model.more.length > 0 && (
-              <div className="needs" role="group" aria-label={t('sheet.act.more')}>
-                {model.more.map((a) => {
-                  const s = sub(a);
-                  const off = a.off !== null;
-                  return (
-                    <button
-                      key={a.id}
-                      type="button"
-                      className={`ny c-brand${off ? ' off' : ''}`}
-                      aria-disabled={off ? 'true' : undefined}
-                      onClick={() => tap(a)}
-                    >
-                      <span className="ny__c">
-                        <Ico name={ICON[a.id] ?? 'chev'} />
-                      </span>
-                      <span>
-                        <span className="ny__t">{label(a)}</span>
-                        {s !== null && <span className="ny__s">{s}</span>}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {/* ⚠️ 02b v1.0.41 QA7-15 (R7-15): "Hub offline" stands under the buttons in a slot that keeps its height
-                whether it shows or not — it comes and goes with the network and nothing moves (QA's tap on Add items hit
-                Call waiter when it went away) */}
-            <div className="tv__offslot" data-offslot="">
-              {model.offline && (
-                <div className="msg c-warn" role="alert">
-                  <Ico name="wifioff" />
-                  <span>{t('sheet.offline')}</span>
-                </div>
-              )}
-            </div>
+            {!u3 && model.acts.length > 0 && <div className={`tv__acts${model.acts.length === 3 ? ' tv__acts--3' : ''}`}>{model.acts.map(actButton)}</div>}
+            {!u3 && moreOpen && moreList(model.more)}
+            {!u3 && offSlot}
           </div>
+          {lostAsk !== null && lostAsk.seating_id !== lostDone && !heldAsk && (
+            <div className="tv__lost">
+              <LostAsk ask={lostAsk} offset={clock.utcOffsetMs} onDone={() => setLostDone(lostAsk.seating_id)} />
+            </div>
+          )}
           {tile.seating_id !== null && tile.holder !== null && tile.primary_table_id !== null && (
             <div className="tv__b">
+              {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
+              {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} />}
+              {u3 && <ApprovalCard orders={orders} onChanged={() => void refresh()} />}
               <OrdersPart
                 seating_id={tile.seating_id}
                 table_ids={seatingTiles.map((x) => x.table_id)}
@@ -596,7 +688,18 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 holder_staff_id={tile.holder.staff_id}
                 mine={me !== null && tile.holder.staff_id === me.staff_id}
                 onRounds={setRounds}
+                onOrders={setOrders}
+                u3={u3}
               />
+            </div>
+          )}
+          {u3 && ref !== null && slots !== null && (
+            <div className="tv__f" data-sheet-foot="">
+              {open !== 'bill' && open !== 'more' && <ServeBar code={code} ready={ready} busy={served.busy} onServe={() => void served.serve(code, ready, () => void refresh())} />}
+              {open === 'bill' && <BillPart code={code} seating={ref} asked={askedAt !== null} canAsk={slots.slots[2].action !== null && slots.slots[2].action.off === null} />}
+              {open === 'more' && moreList(slots.more)}
+              <SlotsRow slots={slots.slots} open={open} onTap={tapSlot} onQuick={slots.slots[0].action !== null && !slots.slots[0].off && ref !== null ? () => setQuick(true) : undefined} />
+              {offSlot}
             </div>
           )}
         </section>

@@ -286,7 +286,8 @@ describe('[01d v1.3.2 §3.13.2 rule 6] the real route screens', () => {
     await wait(40);
     await flush(8);
     const mid = h.calls.length;
-    m.click(m.button('Add items'));
+    // ⚠️ 02a v1.1.15 DN-22 (#113): the Add slot opens the order screen (OpenTable)
+    m.click(m.container.querySelector('[data-slot="add"] .dn-slot__main, button[data-slot="add"]'));
     await flush(12);
     await wait(40);
     expect(h.calls.slice(mid).map((c) => c.path)).toContain('/commands/open-table');

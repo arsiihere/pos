@@ -47,6 +47,7 @@ export const DESK_STRINGS = {
   "desk.badge.waiting": ["Waiting for manager", "مینیجر کا انتظار"],
   "desk.badge.approved": ["Approved", "منظور"],
   "desk.badge.ready": ["Ready", "تیار"],
+  "desk.badge.new_items": ["+ new items", "+ نئی چیزیں"], // ⚠️ 05 v1.0.64 D2, by hand
   "desk.badge.blocked": ["Can’t close yet", "ابھی بند نہیں ہو سکتا"],
   "desk.badge.void": ["Void waiting", "وائیڈ کا انتظار"],
   "desk.left": ["left {n}", "باقی {n}"],

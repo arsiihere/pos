@@ -38,6 +38,8 @@ export interface OpenBillRow {
   block_reasons: DeskPrecheckReason[];
   /** ⚠️ 05 v1.0.50 S2: the counter taking payment for this bill (live), null = none; absent = an older hub */
   hold?: BillHold | null;
+  /** ⚠️ 05 v1.0.64 D2: a round was sent after the ask (and after the last check bill) — "+ new items"; absent = an older hub */
+  new_items?: boolean;
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */

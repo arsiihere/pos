@@ -52,6 +52,9 @@ export interface LineView {
   added_at: number;
   served_at: number | null;
   served_source: 'tap' | 'estimated' | 'zone' | null;
+  /** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): `order_lines.served_by`, the staff whose `MarkServed` served it; read by
+   *  `ordersOf` only (seating-orders turns it into `served_by_name`); absent from other reads */
+  served_by?: string | null;
   /** §3.3 food line: engine line ∧ not zone-served ∧ ¬is_ready_item */
   is_food: boolean;
   kitchen_note: string | null;

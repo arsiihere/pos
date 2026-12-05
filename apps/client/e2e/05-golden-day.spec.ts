@@ -916,18 +916,19 @@ test('[05 v1.0.59 golden day 7 · R7-3, R6-9, R7-1, R7-22, R6-10] Sana closes on
   await ali.signIn(request);
 });
 
-/** Owais's tablet: the table's sheet → Ask for bill → Ask (the 02a confirm), through the map */
+/** Owais's tablet: the table's sheet → the Bill slot → Ask for bill (⚠️ 02a v1.1.15 §3.13 DN-19c: no confirm, a 5 s
+ * Undo toast; RequestBill when the 5 s end), through the map */
 async function askForBill(page: Page, table: string, floor: string): Promise<void> {
   await page.evaluate((f) => (window.location.hash = `#/tables?floor=${f}`), floor);
   const t = page.getByRole('button', { name: new RegExp(`^(\\S+ \\+ )?${table}( \\+ \\S+)?(,|$)`) }).first();
   await expect(t).toBeVisible({ timeout: 15_000 });
   await t.click();
   const sh = page.locator('section.tv[role="dialog"]');
-  const btn = sh.getByRole('button', { name: 'Ask for bill' });
-  if ((await btn.count()) === 0) await sh.getByRole('button', { name: 'More' }).click();
-  await btn.click();
-  await sh.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.getByText('Bill asked').first()).toBeVisible({ timeout: 10_000 });
+  const sent = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/request-bill'), { timeout: 20_000 });
+  await sh.locator('button[data-slot="bill"]').click();
+  await sh.locator('[data-ask-bill]').click();
+  await expect(page.getByText(`Bill asked for ${table}`).first()).toBeVisible({ timeout: 10_000 });
+  expect((await sent).status()).toBe(200);
   await sh.getByRole('button', { name: 'Close' }).first().click().catch(() => undefined);
 }
 
