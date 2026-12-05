@@ -13,6 +13,10 @@ import { bootGoldenHub, itemId, KITCHEN_PRINTER, PEOPLE, priceOf, tableId, type 
 // the method's rate (cash 16 %, every other method 5 %); every method's total is whole rupees, to the nearest (R-Q1). A bill keeps the service charge % it was OPENED with (R6-1).
 
 test.describe.configure({ mode: 'serial' });
+// ⚠️ 05 v1.0.65 QA10 process ("fail first, then pass plain", binding): GD_FAIL_FIRST=1 marks every QA10 step test.fail
+// (its R10 ids) — run on the lane's base it shows each one failing without stopping the serial day; the plain run
+// (no variable) is the gate.
+const FAIL_FIRST = process.env['GD_FAIL_FIRST'] === '1';
 test.use({ actionTimeout: 15_000 });
 
 const RS = 100;
@@ -813,6 +817,7 @@ let lateWallet: { payment_id: string; minor: number } | null = null;
 const R8_3_NOTE = 'Recounted twice, still over';
 
 test('[05 v1.0.59 golden day 7 · R7-3, R6-9, R7-1, R7-22, R6-10] Sana closes on Counter 1 with Rs 62 extra → the close asks a reason FIRST (no reason, no close); Imran\'s phone card says Extra · Rs 62 · the reason; Token 15 marked Not received on Imran\'s phone AFTER her close → "After close on Sana\'s shift", no request, her closed figures never change', async ({ request, browser }) => {
+  test.fail(FAIL_FIRST, 'R10-3: fails on the base (fail first, QA10 process)');
   // two Easypaisa bills Sana takes (both To verify)
   const w1 = await key(request, 'Token 14', [['Chicken Boti', 1], ['Naan', 2]], 500, { name: 'Wallet customer' });
   const a1 = await take(request, sana, w1, 'easypaisa');
@@ -983,6 +988,7 @@ let tok7: LedgerBill & { token: number | null };
 const qa8 = { reopen7: '', creditNotes: [] as string[] };
 
 test('[05 v1.0.61 golden day 12 · R8-2 BLOCKER, R8-1 BLOCKER, R8-16, R8-17, R8-5] a CARD · HBL bill: 1 Naan returned twice → each credit note Rs 44 (its rounding line), the cash given back Rs 44, Ali\'s drawer whole rupees; reopen asked on Counter 2 (the waiting state stays on THIS bill), Imran approves on his phone → reopened (never a 500), closed again', async ({ request, browser }) => {
+  test.fail(FAIL_FIRST, 'R10-4: fails on the base (fail first, QA10 process)');
   // Token 7 (QA: Card · HBL): Chicken Tikka, Daal Mash, 2 Naan → Rs 1,301 by card (1,180 + 59 service + 62 tax)
   tok7 = await key(request, 'Token 7 card', [['Chicken Tikka', 1], ['Daal Mash', 1], ['Naan', 2]], 500, { name: 'Card customer' });
   const total = priced(itemsOf(tok7.lines), 500, 'digital').total;
@@ -1295,6 +1301,7 @@ const rawCodes = (text: string) => [...new Set(text.match(/\b[a-z]+(?:_[a-z]+)+\
 const hashTokens = (text: string) => [...new Set(text.match(/#\s?\d+\b/g) ?? [])];
 
 test('[05 v1.0.61 golden day 15b · R8-13] a takeaway Ali placed is ready: his inbox on Counter 2 lists its "Ready to serve" while it is to pay; once paid it is gone (never a paid bill in Ready)', async ({ request, browser }) => {
+  test.fail(FAIL_FIRST, 'R10-5: fails on the base (fail first, QA10 process)');
   const order_id = oid('Token R813');
   const lines: Lines = [['Chai', 1]];
   const r = await ali.ok<{ token?: number }>(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: lineIds(order_id, lines) });
@@ -1651,6 +1658,7 @@ async function kdsScreen(browser: Browser): Promise<{ context: BrowserContext; p
 }
 
 test('[05 v1.0.65 golden day 19 · QA10 R10-1 (REGRESSION R9-19), H6-9] the counter printer is OFF at Check bill: Ali taps Check bill for T1 on Counter 2 → the desk says "Not printed · Counter printer"; no "Check bill printed" anywhere (the desk row, the tablet tile, open-bills, tile marks); the printer comes back → it prints and every surface shows the chip with the PRINT time, live', async ({ request, browser }) => {
+  test.fail(FAIL_FIRST, 'R10-1: fails on the base (fail first, QA10 process)');
   const { counter } = g.printers;
   await ali.signIn(request);
   await owais.signIn(request);
@@ -1696,6 +1704,7 @@ test('[05 v1.0.65 golden day 19 · QA10 R10-1 (REGRESSION R9-19), H6-9] the coun
 });
 
 test('[05 v1.0.65 golden day 20 · QA10 R10-2, R10-9, R10-10, R10-16] the kitchen printer is OFF at Send: Ali sends a Naan takeaway from Counter 2 (Send · pay later) → the counter\'s "Slip printing" toast ends with a final state; the Karahi screen\'s card says "Not printed · Kitchen printer" (never "Printed"); the printer comes back → the card turns "Printed" live, without a reload', async ({ request, browser }) => {
+  test.fail(FAIL_FIRST, 'R10-2, R10-9, R10-10: fails on the base (fail first, QA10 process)');
   const { kitchen } = g.printers;
   await kitchen.down();
   const c2 = await deviceScreen(browser, g.counter2);
@@ -1805,6 +1814,7 @@ test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONC
 const carry: { wallet: (LedgerBill & { token: number | null }) | null; walletMinor: number; a: (LedgerBill & { token: number | null }) | null; b: (LedgerBill & { token: number | null }) | null; day1: string } = { wallet: null, walletMinor: 0, a: null, b: null, day1: '' };
 
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
+  test.fail(FAIL_FIRST, 'R10-7, R10-8: fails on the base (fail first, QA10 process)');
   await imran.signIn(request);
   for (const r of await requestsOf(request, imran)) if (r.can_answer && r.kind !== 'petty_cash') await approve(request, imran, r.alert_id);
   for (const r of await requestsOf(request, imran, 'petty_cash')) await imran.command(request, 'AnswerRequest', { alert_id: r.alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
@@ -1936,6 +1946,7 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
 // ------------------------------------------------------------------------------------------------ day 2
 
 test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-7, R10-3] the next day, all through the screens (Day 1 carried Token CA and CB unpaid and Ali\'s Bank / Raast payment still to verify: the desk lists the tokens "From yesterday", Token CA is paid; the day close lists "To verify · from <day 1>" and is never green on it; DR-0002 carries Token CB only and lists the payment to verify): Imran starts the day on Counter 2 → Sana opens her shift with Rs 5,000 on Counter 1 — no Day-1 tokens in Ready / hand over, no Day-1 alerts or toasts → T3 paid in cash, Token 21 by card → Sana closes Rs 10 SHORT (a reason first; Imran signs off on his phone: Short · Rs 10 · the reason) → Imran closes the day on his phone: the card totals start EMPTY → DR-0002 to the rupee', async ({ request, browser }) => {
+  test.fail(FAIL_FIRST, 'R10-6, R10-7, R10-3: fails on the base (fail first, QA10 process)');
   minutes(60);
   // the carried tokens are Day 2's business ("From yesterday"), never in Ready / hand over
   const day1Tokens = [...ledger.bills.values()].filter((b) => 'order_id' in b.ref && (b as { token?: number | null }).token != null).map((b) => (b as unknown as { token: number }).token);
