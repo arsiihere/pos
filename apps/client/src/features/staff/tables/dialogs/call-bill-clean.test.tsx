@@ -329,3 +329,63 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     expect(calls.filter((c) => c.name === 'tableMap').length).toBe(reads + 1);
   });
 });
+
+// ⚠️ 02a v1.1.16 §8 CleanWarn / TABLE_NOT_YOURS (DN-27; review H-7, H-11): shown only from the hub's refusal.
+describe('[02a v1.1.16 DN-27] CleanWarn and TABLE_NOT_YOURS from the refusal', () => {
+  const cleanWarn = () => m.container.querySelector<HTMLElement>('[data-frame="CleanWarn"]');
+
+  it('#131 Clean refused 409 TABLE_HAS_UNSERVED { count: 2, lines } → CleanWarn: "Clean F4?", the holder, "2 items still in the kitchen", the names; OK sends nothing', async () => {
+    const paid = tile({ state: 'NEEDS_CLEANING', live_order_count: 0, holder: { staff_id: 'ST-OWA', name: 'Owais' } });
+    const { shell, calls } = fakeShell({
+      tile: paid,
+      queue: [
+        {
+          status: 'refused',
+          error: { kind: 'api', status: 409, code: 'TABLE_HAS_UNSERVED', details: { table_id: 'TB4', count: 5, lines: [{ order_item_id: 'L1', name: 'Chicken karahi', units: 1 }, { order_item_id: 'L2', name: 'naan', units: 4 }] } },
+        },
+      ],
+    });
+    await render(shell);
+    // no device pre-check: the sheet draws Mark clean and sends it (review H-7)
+    expect(m.text()).not.toContain('still in the kitchen');
+    m.click(m.button('Mark clean'));
+    m.click(m.button('Mark clean', dlg()!));
+    await flush();
+    const box = cleanWarn()!;
+    expect(box.querySelector('.dn-sh__t b')?.textContent).toBe('Clean F4?');
+    expect(box.querySelector('.dn-sh__t small')?.textContent).toBe('Owais');
+    expect(box.querySelector('.dn-lock b')?.textContent).toBe('5 items still in the kitchen');
+    expect(box.querySelector('.dn-lock small')?.textContent).toBe('Chicken karahi, 4 naan. If you clean now the next party could get them.');
+    expect(box.textContent).toContain('A manager must approve on their own phone.');
+    expect(box.textContent).toContain('Ask a manager to clean F4');
+    const before = sent(calls).length;
+    m.click(m.button('OK', box.querySelector('.dn-sh__f')!));
+    await flush();
+    expect(cleanWarn()).toBeNull();
+    expect(sent(calls)).toHaveLength(before);
+  });
+
+  it('#132 Clean refused 409 TABLE_NOT_YOURS: holder ≠ me → "F4 is Bilal’s table — only Bilal or a manager can free it."; my table under Bilal\'s lock → "Bilal is ordering at F4 — ask Bilal or a manager."', async () => {
+    // a stale map: the tile still shows me; the hub says Bilal holds it (his name from the map's assignee)
+    const stale = tile({ state: 'SEATED', live_order_count: 0, assignee: BILAL });
+    const notYours = (holder: string, locker: string | null): EnqueueResult => ({
+      status: 'refused',
+      error: { kind: 'api', status: 409, code: 'TABLE_NOT_YOURS', details: { table_id: 'TB4', holder_staff_id: holder, locked_by_staff_id: locker } },
+    });
+    const { shell, calls } = fakeShell({ tile: stale, queue: [notYours('ST-BIL', null), notYours(ME, 'ST-BIL')] });
+    await render(shell);
+    m.click(inMore('Guests left — free the table'));
+    m.click(m.button('Mark clean', dlg()!));
+    await flush();
+    expect(dlg()!.querySelector('[data-not-yours]')?.textContent).toBe('F4 is Bilal’s table — only Bilal or a manager can free it.');
+    m.click(m.button('OK', dlg()!));
+    expect(dlg()).toBeNull();
+    m.click(inMore('Guests left — free the table'));
+    m.click(m.button('Mark clean', dlg()!));
+    await flush();
+    expect(dlg()!.querySelector('[data-not-yours]')?.textContent).toBe('Bilal is ordering at F4 — ask Bilal or a manager.');
+    m.click(m.button('OK', dlg()!));
+    expect(sent(calls).filter((c) => c.name === 'enqueue:CleanTable')).toHaveLength(2);
+    expect(m.container.querySelector('[data-frame="CleanWarn"]')).toBeNull();
+  });
+});

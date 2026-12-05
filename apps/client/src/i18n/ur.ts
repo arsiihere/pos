@@ -2813,4 +2813,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.gv.r2': 'زیادہ میزیں',
   'dn.gv.cart': '{name} کے ٹیبلٹ پر نہ بھیجا گیا کارٹ رُکا ہوا رہے گا — ضائع نہیں ہوگا۔',
   'dn.gv.go': '{c} {name} کو دیں',
+  // ⚠️ 02a v1.1.16 §8 CleanWarn / TABLE_NOT_YOURS (DN-27; strings-table.md cl2.*; 02a-dine/urdu-todo.md)
+  'dn.cw.title': '{c} صاف کریں؟',
+  'dn.cw.t': '{n} آئٹم ابھی کچن میں ہیں',
+  'dn.cw.s': 'ابھی صاف کیا تو اگلی پارٹی کو مل سکتی ہیں۔',
+  'dn.cw.mgr': 'مینیجر اپنے فون پر منظور کرے۔',
+  'dn.cw.ask': '{c} صاف کرنے کیلئے مینیجر سے پوچھیں',
+  'dn.cw.not_yours': '{c} {name} کی میز ہے — صرف {name} یا مینیجر اسے خالی کر سکتے ہیں۔',
+  'dn.cw.locked': '{name} {c} پر آرڈر لے رہے ہیں — {name} یا مینیجر سے کہیں۔',
 };

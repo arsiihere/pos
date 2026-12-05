@@ -349,3 +349,5 @@
 .dn-sh .tk-pick button.is-sel { background: var(--chrome); border-color: var(--chrome); color: var(--on-chrome); }
 .dn-sh .dn-lock--danger { background: var(--danger-tint); color: var(--danger); }
 .dn-sh .dn-sh__h .tk-chip { flex: none; }
+.dn-sh .dn-lock small { display: block; font-size: 15px; font-weight: 600; }
+.dn-cw__ask { margin: 0; font-size: 17px; }

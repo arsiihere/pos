@@ -5245,6 +5245,15 @@ export const en = {
   'dn.gv.r2': 'Too many tables',
   'dn.gv.cart': 'An unsent cart on {name}’s tablet stays there as held — it is never lost.',
   'dn.gv.go': 'Give {c} to {name}',
+  // ⚠️ 02a v1.1.16 §8 CleanWarn / TABLE_NOT_YOURS (DN-27, frame CleanWarn; strings-table.md cl2.*). New keys (the spec's
+  // refusal texts, no frame text): dn.cw.not_yours, dn.cw.locked. The button is tables.ok (open item for the owner).
+  'dn.cw.title': 'Clean {c}?',
+  'dn.cw.t': '{n} items still in the kitchen',
+  'dn.cw.s': 'If you clean now the next party could get them.',
+  'dn.cw.mgr': 'A manager must approve on their own phone.',
+  'dn.cw.ask': 'Ask a manager to clean {c}',
+  'dn.cw.not_yours': '{c} is {name}’s table — only {name} or a manager can free it.',
+  'dn.cw.locked': '{name} is ordering at {c} — ask {name} or a manager.',
 } as const;
 
 export type MessageKey = keyof typeof en;

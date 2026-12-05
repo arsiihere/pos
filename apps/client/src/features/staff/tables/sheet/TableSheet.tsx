@@ -847,7 +847,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       )}
       {dialog?.kind === 'call' && <CallWaiter code={code} seating={dialog.seating} onClose={() => setDialog(null)} onFailed={refused} />}
       {dialog?.kind === 'clean' && (
-        <Clean code={code} seating={dialog.seating} lockedBy={dialog.lockedBy} onClose={() => setDialog(null)} onCleaned={done} onFailed={refused} />
+        <Clean code={code} seating={dialog.seating} lockedBy={dialog.lockedBy} holderName={holderName} nameOf={nameOf} onClose={() => setDialog(null)} onCleaned={done} onFailed={refused} />
       )}
       {dialog?.kind === 'owner' && (
         <MoveOtherOwner code={code} owner={dialog.owner} onClose={() => setDialog(null)} onHandOver={(staff_id) => setDialog({ kind: 'give', mode: 'hand', preset: staff_id, seating: dialog.seating })} />
