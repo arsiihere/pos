@@ -1070,10 +1070,9 @@ export function DeskScreen(p: DeskScreenProps) {
         const b = await data.bill(w.ref);
         yes = b.ok && b.data.discount !== null && !b.data.open_requests.some((x) => x.kind === 'discount');
       }
-      if (yes) {
-        approvedKeys.current.add(key);
-        changed = true;
-      }
+      if (yes) approvedKeys.current.add(key);
+      // ⚠️ 05 v1.0.67 SM-6 (system map B5.4): a no clears the row's "waiting" too — every answer re-reads the rows
+      changed = true;
     }
     if (changed) await loadRows();
   };
@@ -1121,6 +1120,9 @@ export function DeskScreen(p: DeskScreenProps) {
     if (frozen && tick > 0 && tick % 2 === 0) void reread(); // QA6-28: the holder's heartbeat, read every 2 s
     if (tick > 0 && tick % 5 === 0) void loadMine();
     if (discWait.current.size > 0 && tick % 5 === 0) void checkDiscounts();
+    // ⚠️ 05 v1.0.67 SM-6 (system map B5.4): while the open bill says a discount or void waits for a manager, it is read
+    // every 2 s — the manager's no (or yes) on a phone clears "Can't close yet" at once, whoever asked (no frame says so)
+    if (reqBlock && bill !== null && done === null && !sending && tick > 0 && tick % 2 === 0) void reread({ live: true });
   }, [tick]);
   const giveBack = async (refund: number) => {
     if (bill === null || bill.bill_id === null) return;
