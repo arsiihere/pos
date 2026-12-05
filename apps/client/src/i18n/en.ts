@@ -4769,6 +4769,10 @@ export const en = {
   'tr.go': 'Remove {n} {item}',
   'tr.go_n': 'Remove {n} items',
   'tr.keep': 'Keep',
+  // ⚠️ 05 v1.0.67 SM-8 (system map B2.4): a wallet's own words on the pay panel
+  'p.wallet_ok': 'Payment received?',
+  'p.wallet_hint': 'Check the payment arrived, then type its transaction ID.',
+  'p.wallet_ref': 'Transaction ID',
   'p.card_hint': 'The card is taken at the counter',
   'tr.pick': 'Choose what to remove',
   // ---- end L-CLIENT-6b ----

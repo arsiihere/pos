@@ -1974,6 +1974,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tr.go': '{n} {item} ہٹائیں',
   'tr.go_n': '{n} آئٹم ہٹائیں',
   'tr.keep': 'رہنے دیں',
+  // ⚠️ 05 v1.0.67 SM-8
+  'p.wallet_ok': 'ادائیگی موصول ہوئی؟',
+  'p.wallet_hint': 'ادائیگی پہنچنے کی تصدیق کریں، پھر اس کی ٹرانزیکشن آئی ڈی لکھیں۔',
+  'p.wallet_ref': 'ٹرانزیکشن آئی ڈی',
   'p.card_hint': 'کارڈ کاؤنٹر پر لیا جاتا ہے',
   'shell.manager.title': 'مینیجر ٹولز',
   'opt.add': 'آرڈر میں ڈالیں',
