@@ -152,6 +152,12 @@ export interface ComputeBillInput {
    * together are the bill rounded once. Absent = 0 (no closed split).
    */
   closed_rounding_minor?: number;
+  /**
+   * ⚠️ 05 v1.0.63 SC-1 (owner ruling 2026-12-05): the bill's closed splits' service charge — Σ their invoices' charged
+   * amounts and Σ their pre-tax nets. The bill's ONE charge is `scAmountOf(closed net + open net)`; the open part
+   * carries that charge − the closed amount, so every split of the bill adds up to it. Absent = no closed split.
+   */
+  closed_service_charge?: { net_minor: number; amount_minor: number };
 }
 
 /**
@@ -186,6 +192,12 @@ export interface ComputeSplitInput {
    * every rate the bill allocated, keyed `<class>:<rate_bp>` (`<class>:row` = the class's rate rows).
    */
   total_targets?: { cash: number; digital: number; by_rate?: Readonly<Record<string, number>> } | null;
+  /**
+   * ⚠️ 05 v1.0.63 SC-1 (owner ruling 2026-12-05): the split's share of the bill's ONE service charge as `computeBill`
+   * allocated it (its `service_charge_share`), per rate key as `total_targets.by_rate`. Absent / null = the split is
+   * the whole bill: {@link scAmountOf}`(its net)`.
+   */
+  service_charge_share?: Readonly<Record<string, number>> | null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -246,6 +258,8 @@ export interface ComputeSplitResult {
   blocks: ComputeBlock[];
   /** §3.8: the split's rounded total per class as allocated by the bill (pass back to `computeSplit` at close). */
   total_targets: { cash: number; digital: number; by_rate: Record<string, number> };
+  /** ⚠️ 05 v1.0.63 SC-1: the split's share of the bill's one charge per rate key (pass back to `computeSplit` at close). */
+  service_charge_share: Record<string, number>;
 }
 
 export interface ComputeBillResult {
@@ -460,6 +474,31 @@ function serviceChargeUnresolved(sc: ComputeServiceCharge | null, rules: Compute
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The service charge (⚠️ 05 v1.0.63 SC-1)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** SC-1: the bigint form of {@link scAmountOf}. */
+function scBig(net: bigint, rate_bp: number, currency_exponent: number): bigint {
+  if (net <= 0n || rate_bp === 0) return 0n;
+  const unit = 10n ** BigInt(currency_exponent);
+  return halfUp(net * BigInt(rate_bp), BP * unit) * unit;
+}
+
+/**
+ * ⚠️ 05 v1.0.63 SC-1 (owner ruling 2026-12-05, R9-18): THE service charge rule — the one place it lives. The charge
+ * is taken ONCE per bill on its pre-tax net and rounded half up to WHOLE currency units (Rs 1,730 × 5 % = 86.50 →
+ * Rs 87); the tax is charged on this amount, so every printed line recomputes. A split takes its share of the bill's
+ * one charge ({@link computeBill}), a return's credit the difference of two charges (`returns.ts`), and the day report,
+ * X report and Today so far sum the stored charged figures. A net ≤ 0 or a rate of 0 charges nothing.
+ */
+export function scAmountOf(net_minor: number, rate_bp: number, currency_exponent: number): number {
+  if (!Number.isSafeInteger(net_minor)) fail('scAmountOf: net must be a safe integer');
+  nonNeg('scAmountOf rate_bp', rate_bp);
+  if (!Number.isInteger(currency_exponent) || currency_exponent < 0 || currency_exponent > 4) fail('scAmountOf: currency_exponent must be an integer 0–4');
+  return toSafe('service charge', scBig(BigInt(net_minor), rate_bp, currency_exponent));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // One split at one rate (§3.5 (1)–(6); ⚠️ 05 v1.0.41 DB-2 (1), (2): `single(s, r)`)
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -504,8 +543,8 @@ interface ExactTotals {
 }
 
 /**
- * §3.5 (1)–(6) at one rate. `scOverride` (DB-2 (3), a group of a mixed invoice): the charge amount of this part,
- * instead of `round_half_up(N × sc_bp / 10000)`.
+ * §3.5 (1)–(6) at one rate. `scOverride` (DB-2 (3), a group of a mixed invoice; ⚠️ 05 v1.0.63 SC-1, a split's share
+ * of the bill's one charge): the charge amount of this part, instead of {@link scAmountOf}`(N)`.
  */
 function exactAt(
   rk: RateKey,
@@ -560,7 +599,7 @@ function exactAt(
 
   // (4) service charge on the pre-tax net, never tax-inclusive, taxed under its profile.
   const applied = sc !== null && !sc.removed;
-  const scAmount = !applied ? 0n : scOverride !== null ? scOverride : halfUp(net * BigInt(sc.rate_bp), BP);
+  const scAmount = !applied ? 0n : scOverride !== null ? scOverride : scBig(net, sc.rate_bp, rules.currency_exponent);
   const scProfileRaw = !applied ? null : lineProfile({ line_kind: 'item', tax_profile_id: sc.tax_profile_id }, rules);
   const scProfile = scProfileRaw !== null && !isUnresolved(scProfileRaw, res) ? scProfileRaw : null;
   if (scProfile !== null && scAmount > 0n && !byProfile.has(scProfile)) {
@@ -689,8 +728,9 @@ function totalsAt(
   rules: ComputeRules,
   res: Resolution,
   target: bigint | null,
+  scShare: bigint | null = null,
 ): { totals: ComputeTotals; total: bigint; e: ExactTotals } {
-  const e = exactAt(rk, lines, sc, rules, res);
+  const e = exactAt(rk, lines, sc, rules, res, scShare);
   const r = target === null ? roundingFor(e.exact, rk.k, rules) : target - e.exact;
   return { total: e.exact + r, totals: toTotalsOut(e, r), e };
 }
@@ -790,6 +830,7 @@ function mixedParts(
   rules: ComputeRules,
   res: Resolution,
   groups: ReadonlyArray<{ rk: RateKey; weight: bigint }>,
+  scShare: bigint | null = null,
 ): { parts: Array<{ rk: RateKey; lines: ComputeSplitLine[]; e: ExactTotals }>; net: bigint; sc: bigint } {
   const weights = groups.map((g) => g.weight);
   const bucketOf = (l: ComputeSplitLine): string => {
@@ -813,7 +854,8 @@ function mixedParts(
   }
   const vlines = groups.map((_, g) => lines.map((l, i) => ({ ...l, base_minor: toSafe('part base', (vnets[g] as bigint[])[i] as bigint), discount_minor: 0 })));
   const net = groups.reduce((a, g, i) => a + exactAt(g.rk, vlines[i] as ComputeSplitLine[], null, rules, res).net, 0n);
-  const scTotal = sc === null || sc.removed ? 0n : halfUp(net * BigInt(sc.rate_bp), BP);
+  // ⚠️ 05 v1.0.63 SC-1: the split's one charge (its share of the bill's), apportioned over the groups
+  const scTotal = sc === null || sc.removed ? 0n : scShare !== null ? scShare : scBig(net, sc.rate_bp, rules.currency_exponent);
   const scShares = apportionBig(scTotal, weights);
   const parts = groups.map((g, i) => ({
     rk: g.rk,
@@ -827,6 +869,8 @@ function mixedParts(
 interface SplitState {
   ctx: ModeCtx;
   at: (rk: RateKey) => { totals: ComputeTotals; total: bigint; e: ExactTotals };
+  /** ⚠️ 05 v1.0.63 SC-1: the split's share of the bill's one charge at a rate (null = the split alone, `scAmountOf`). */
+  scOf: (rk: RateKey) => bigint | null;
   groups: PayGroup[];
   netByMode: Map<string, bigint>;
   settled: boolean;
@@ -855,10 +899,16 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
     if (rk.key === ctx.digitalKey.key) return BigInt(tt.digital);
     return null;
   };
+  const scTargets = input.service_charge_share ?? null;
+  const scOf = (rk: RateKey): bigint | null => {
+    if (scTargets === null) return null;
+    const v = scTargets[rk.key] ?? scTargets[ctx.cashKey.key] ?? Object.values(scTargets)[0];
+    return v === undefined ? null : BigInt(nonNegSafe('total_targets.service_charge', v));
+  };
   const at = (rk: RateKey) => {
     let v = memo.get(rk.key);
     if (v === undefined) {
-      v = totalsAt(rk, lines, sc, rules, res, targetOf(rk));
+      v = totalsAt(rk, lines, sc, rules, res, targetOf(rk), scOf(rk));
       memo.set(rk.key, v);
     }
     return v;
@@ -933,7 +983,7 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
     const settled = B === 0n || (B > 0n && cands.some((rk) => due(rk) === 0n));
     const refundCap = (): bigint => (settled || B >= 0n ? 0n : -B);
     const balance = settled ? 0n : g === null ? T : B;
-    return { ctx, at, groups, netByMode, settled, due: (rk) => (settled ? 0n : due(rk)), refundCap, balance, paid, weights: g === null ? [] : [1n], own };
+    return { ctx, at, scOf, groups, netByMode, settled, due: (rk) => (settled ? 0n : due(rk)), refundCap, balance, paid, weights: g === null ? [] : [1n], own };
   }
 
   // Mixed: F = Σ net_g / T_g (exact rational num / den). A group whose total is 0 holding money → all of it back.
@@ -944,7 +994,7 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
     : groups.map((g, i) => Ts.reduce((a, t, j) => (j === i ? a : a * t), g.net));
   if (zero) {
     const settled = paid === 0n;
-    return { ctx, at, groups, netByMode, settled, due: () => 0n, refundCap: () => (settled ? 0n : paid), balance: -paid, paid, weights };
+    return { ctx, at, scOf, groups, netByMode, settled, due: () => 0n, refundCap: () => (settled ? 0n : paid), balance: -paid, paid, weights };
   }
   const den = Ts.reduce((a, t) => a * t, 1n);
   const num = weights.reduce((a, w) => a + w, 0n);
@@ -955,7 +1005,7 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
     const due = (rk: RateKey): bigint => rndRational((den - num) * at(rk).total, den, rk.k, rules);
     const settled = cands.some((rk) => due(rk) === 0n);
     const balance = settled ? 0n : due(asKey);
-    return { ctx, at, groups, netByMode, settled, due: (rk) => (settled ? 0n : due(rk)), refundCap: () => 0n, balance, paid, weights };
+    return { ctx, at, scOf, groups, netByMode, settled, due: (rk) => (settled ? 0n : due(rk)), refundCap: () => 0n, balance, paid, weights };
   }
   // F ≥ 1: overpaid by (F − 1) × T(r) at each rate; less than one rounding unit at some rate is rounding, not money.
   const over = (rk: RateKey): { num: bigint; den: bigint } => ({ num: (num - den) * at(rk).total, den });
@@ -970,13 +1020,13 @@ function splitState(input: ComputeSplitInput, res: Resolution): SplitState {
   };
   const back = refundCap(asKey);
   const balance = settled ? 0n : -(back < paid ? back : paid);
-  return { ctx, at, groups, netByMode, settled, due: () => 0n, refundCap, balance, paid, weights };
+  return { ctx, at, scOf, groups, netByMode, settled, due: () => 0n, refundCap, balance, paid, weights };
 }
 
 /** DB-2 (3): the as-paid totals of a split paid at two or more rates — one tax row per (profile, tax, group). */
 function mixedTotals(input: ComputeSplitInput, res: Resolution, st: SplitState): ComputeTotals {
   const { lines, service_charge: sc, rules } = input;
-  const m = mixedParts(lines, sc, rules, res, st.groups.map((g, i) => ({ rk: g.rk, weight: st.weights[i] as bigint })));
+  const m = mixedParts(lines, sc, rules, res, st.groups.map((g, i) => ({ rk: g.rk, weight: st.weights[i] as bigint })), st.scOf((st.groups[0] as PayGroup).rk));
   let subtotal = 0n;
   let discount = 0n;
   for (const l of lines) {
@@ -1066,7 +1116,11 @@ function splitResult(input: ComputeSplitInput, res: Resolution): ComputeSplitRes
   const blocks: ComputeBlock[] = unresolved.length > 0 ? [{ reason: 'tax_unresolved', ids: unresolved }] : [];
 
   const by_rate: Record<string, number> = {};
-  for (const rk of [ctx.cashKey, ctx.digitalKey, ...ctx.considered, ...st.groups.map((g) => g.rk)]) by_rate[rk.key] = st.at(rk).totals.total_minor;
+  const scByRate: Record<string, number> = {};
+  for (const rk of [ctx.cashKey, ctx.digitalKey, ...ctx.considered, ...st.groups.map((g) => g.rk)]) {
+    by_rate[rk.key] = st.at(rk).totals.total_minor;
+    scByRate[rk.key] = st.at(rk).totals.service_charge_minor;
+  }
 
   return {
     split_no: input.split_no,
@@ -1086,6 +1140,7 @@ function splitResult(input: ComputeSplitInput, res: Resolution): ComputeSplitRes
     change_minor: toSafe('change', change),
     blocks,
     total_targets: { cash: cash.totals.total_minor, digital: digital.totals.total_minor, by_rate },
+    service_charge_share: scByRate, // ⚠️ 05 v1.0.63 SC-1: passed back at close
   };
 }
 
@@ -1231,8 +1286,8 @@ export function spreadLineTaxes(input: ComputeSplitInput): ComputeLineTaxes {
   const st = splitState(input, res);
   const parts =
     st.groups.length >= 2
-      ? mixedParts(lines, sc, rules, res, st.groups.map((g, i) => ({ rk: g.rk, weight: st.weights[i] as bigint }))).parts
-      : [{ lines: [...lines], e: exactAt(st.own ?? st.ctx.cashKey, lines, sc, rules, res) }];
+      ? mixedParts(lines, sc, rules, res, st.groups.map((g, i) => ({ rk: g.rk, weight: st.weights[i] as bigint })), st.scOf((st.groups[0] as PayGroup).rk)).parts
+      : [{ lines: [...lines], e: exactAt(st.own ?? st.ctx.cashKey, lines, sc, rules, res, st.scOf(st.own ?? st.ctx.cashKey)) }];
   const out: ComputeLineTaxes['lines'] = lines.map((l) => ({ order_item_id: l.order_item_id, taxes: [] }));
   const scTaxes: ComputeSpreadTax[] = [];
   let scAmount = 0n;
@@ -1388,6 +1443,22 @@ function allocateTargets(k: PaymentClass, rules: ComputeRules, mode: ComputePlan
 }
 
 /**
+ * ⚠️ 05 v1.0.63 SC-1: the open splits' shares of the open part's charge `total` — whole currency units by largest
+ * remainder over the splits' pre-tax nets (ties to the earlier split: Rs 121 → 61 + 60, never 61 + 61), any part of a
+ * unit (a charge closed before SC-1) and a part with no net to the last split. Σ shares = `total` always.
+ */
+function scShares(total: bigint, nets: readonly bigint[], unit: bigint): bigint[] {
+  const n = nets.length;
+  if (n === 1) return [total];
+  const units = total / unit;
+  const ws = nets.map((x) => (x > 0n ? x : 0n));
+  const sum = ws.reduce((a, b) => a + b, 0n);
+  const shares = sum === 0n ? ws.map(() => 0n) : apportionBig(units, ws).map((x) => x * unit);
+  shares[n - 1] = total - shares.slice(0, -1).reduce((a, b) => a + b, 0n);
+  return shares;
+}
+
+/**
  * The open part of a bill: discount spread, the open splits per plan, each split's totals and dues, the default-class
  * totals of the open remainder, and the `blocks` compute can decide (`tax_unresolved`, `shares_sum`). Pure.
  */
@@ -1434,17 +1505,37 @@ export function computeBill(input: ComputeBillInput): ComputeBillResult {
   // its digital totals the check bill's "total if paid by card" (§6.3, G-25).
   if (!Number.isSafeInteger(input.closed_rounding_minor ?? 0)) fail('closed_rounding_minor must be a safe integer');
   const closedR = BigInt(input.closed_rounding_minor ?? 0);
-  const wholeExact = new Map(keys.map((rk) => [rk.key, exactAt(rk, lineRows, input.service_charge, rules, res).exact]));
+  // ⚠️ 05 v1.0.63 SC-1 (owner ruling 2026-12-05): the bill's ONE charge, `scAmountOf(closed net + open net)`; the open
+  // part carries it less what the closed splits already charged (never below 0)
+  const csc = input.closed_service_charge ?? { net_minor: 0, amount_minor: 0 };
+  if (!Number.isSafeInteger(csc.net_minor)) fail('closed_service_charge.net_minor must be a safe integer');
+  const closedScNet = BigInt(csc.net_minor);
+  const closedSc = nonNeg('closed_service_charge.amount_minor', csc.amount_minor);
+  const sc = input.service_charge;
+  const scUnit = 10n ** BigInt(rules.currency_exponent);
+  const openSc = new Map(
+    keys.map((rk): [string, bigint] => {
+      if (sc === null || sc.removed) return [rk.key, 0n];
+      const v = scBig(closedScNet + exactAt(rk, lineRows, null, rules, res).net, sc.rate_bp, rules.currency_exponent) - closedSc;
+      return [rk.key, v < 0n ? 0n : v];
+    }),
+  );
+  const wholeExact = new Map(keys.map((rk) => [rk.key, exactAt(rk, lineRows, sc, rules, res, openSc.get(rk.key) as bigint).exact]));
   const targetsOf = (pick: (rk: RateKey) => bigint) => {
     const by_rate: Record<string, number> = {};
     for (const rk of keys) by_rate[rk.key] = toSafe('total', pick(rk));
     return { cash: by_rate[ctx.cashKey.key] as number, digital: by_rate[ctx.digitalKey.key] as number, by_rate };
   };
+  const scShareOf = (pick: (rk: RateKey) => bigint): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const rk of keys) out[rk.key] = toSafe('service charge', pick(rk));
+    return out;
+  };
   const wholeTargets = targetsOf((rk) => {
     const g = wholeExact.get(rk.key) as bigint;
     return allocateTargets(rk.k, rules, 'none', g, closedR, [g]).whole;
   });
-  const whole = splitResult({ ...splitInput(nos[0] as number, lineRows), payments: [], total_targets: wholeTargets }, res);
+  const whole = splitResult({ ...splitInput(nos[0] as number, lineRows), payments: [], total_targets: wholeTargets, service_charge_share: scShareOf((rk) => openSc.get(rk.key) as bigint) }, res);
   const totalsDefault = whole.totals.cash;
   const totalsDefaultDigital = whole.totals.digital;
   const blocks: ComputeBlock[] = [...whole.blocks];
@@ -1486,14 +1577,29 @@ export function computeBill(input: ComputeBillInput): ComputeBillResult {
 
   // §3.8 (owner ruling 2026-11-28): the open splits share the remainder's one rounded total per class
   // (⚠️ 05 v1.0.41 DB-2: per rate)
+  // ⚠️ 05 v1.0.63 SC-1: and the open part's one service charge
+  const scOfSplit = new Map(
+    keys.map((rk) => {
+      const nets = nos.map((n) => exactAt(rk, perSplit.get(n) as ComputeSplitLine[], null, rules, res).net);
+      return [rk.key, scShares(openSc.get(rk.key) as bigint, nets, scUnit)];
+    }),
+  );
   const shareOf = new Map(
     keys.map((rk) => {
-      const exacts = nos.map((n) => exactAt(rk, perSplit.get(n) as ComputeSplitLine[], input.service_charge, rules, res).exact);
+      const scs = scOfSplit.get(rk.key) as bigint[];
+      const exacts = nos.map((n, i) => exactAt(rk, perSplit.get(n) as ComputeSplitLine[], sc, rules, res, scs[i] as bigint).exact);
       return [rk.key, allocateTargets(rk.k, rules, plan.mode, wholeExact.get(rk.key) as bigint, closedR, exacts).shares];
     }),
   );
   const splits = nos.map((n, i) =>
-    splitResult({ ...splitInput(n, perSplit.get(n) as ComputeSplitLine[]), total_targets: targetsOf((rk) => (shareOf.get(rk.key) as bigint[])[i] as bigint) }, res),
+    splitResult(
+      {
+        ...splitInput(n, perSplit.get(n) as ComputeSplitLine[]),
+        total_targets: targetsOf((rk) => (shareOf.get(rk.key) as bigint[])[i] as bigint),
+        service_charge_share: scShareOf((rk) => (scOfSplit.get(rk.key) as bigint[])[i] as bigint),
+      },
+      res,
+    ),
   );
 
   // DB-2 (4): per active mode, the open part's due at it (Σ the open splits' dues); null while its rate is not set

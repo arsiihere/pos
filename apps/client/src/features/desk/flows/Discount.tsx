@@ -34,7 +34,8 @@ export const reasonLabel = (code: string, reasons: ReadonlyArray<{ code: string;
 export function previewTotal(t: Totals, d: number): number {
   const sub = t.subtotal_minor - t.discount_minor;
   const after = Math.max(0, sub - d);
-  const svc = sub === 0 ? 0 : Math.round((t.service_charge_minor * after) / sub);
+  // ⚠️ 05 v1.0.63 SC-1: the charge is whole rupees (the hub's scAmountOf); this preview only scales the bill's own
+  const svc = sub === 0 ? 0 : Math.round((t.service_charge_minor * after) / sub / 100) * 100;
   const rate = t.taxes.reduce((a, x) => a + x.rate_bp, 0);
   return Math.round(((after + svc) * (10_000 + rate)) / 10_000 / 100) * 100;
 }
