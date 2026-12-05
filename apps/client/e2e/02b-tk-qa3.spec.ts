@@ -143,6 +143,8 @@ test('[QA-R3 BUG-4; 05a v1.0.8 §6.8] Manager tools → Devices: staff look, siz
     const main = page.locator('main.body.dv');
     await expect(main).toBeVisible();
     await expect(page.locator('main.dv [class*="pos-"]')).toHaveCount(0);
+    // the list loads after the screen shows: measure once its first device icon is there (was a race: 0 icons)
+    await expect(page.locator('main.dv .dv__hw .ico').first()).toBeVisible();
     const icons = await page.locator('main.dv .dv__hw .ico').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(icons.length).toBeGreaterThan(0);
     expect(Math.max(...icons)).toBeLessThanOrEqual(32);
