@@ -5256,6 +5256,12 @@ export const en = {
   'dn.cw.locked': '{name} is ordering at {c} — ask {name} or a manager.',
   // ⚠️ 02a v1.1.16 §8 Split back (DN-30): a split-off seating in the Split target list (no frame text)
   'dn.sp.split_off': 'split off · {n} orders',
+  // ⚠️ 02a v1.1.16 §8 Offline sheet (DN-29, frame SheetOffline; strings-table.md of.*): the spec's box text (Serve and Clean
+  // join Send and Bill; money and moves need the hub). New key (no frame text): dn.sl.bill_queued.
+  'dn.of.chip': 'as of {t}',
+  'dn.of.t': 'Hub offline · this is {c} as of {t}',
+  'dn.of.s': 'Send, Serve, Bill and Clean wait on this tablet for {c}’s seating only. Money and moves need the hub.',
+  'dn.sl.bill_queued': 'queued',
 } as const;
 
 export type MessageKey = keyof typeof en;

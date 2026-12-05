@@ -2823,4 +2823,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.cw.locked': '{name} {c} پر آرڈر لے رہے ہیں — {name} یا مینیجر سے کہیں۔',
   // ⚠️ 02a v1.1.16 §8 Split back (DN-30; 02a-dine/urdu-todo.md)
   'dn.sp.split_off': 'الگ کی گئی · {n} آرڈر',
+  // ⚠️ 02a v1.1.16 §8 Offline sheet (DN-29; strings-table.md of.*; 02a-dine/urdu-todo.md)
+  'dn.of.chip': '{t} تک',
+  'dn.of.t': 'ہب بند · یہ {c} {t} تک کا',
+  'dn.of.s': 'بھیجنا، سرو، بل اور صفائی صرف {c} کیلئے اس ٹیبلٹ پر رُکیں گے۔ پیسے اور منتقلی کیلئے ہب چاہیے۔',
+  'dn.sl.bill_queued': 'قطار میں',
 };

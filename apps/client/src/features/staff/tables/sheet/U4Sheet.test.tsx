@@ -4,7 +4,7 @@ import type { HubResult } from '../../../../api/hub-admin';
 import type { Resolution } from '../../api';
 import type { OrdersApi } from '../../orders/contracts';
 import { ShellContext, type Shell } from '../../shell/hooks';
-import { createLiveBus } from '../../shell/live';
+import { createLiveBus, type LiveBus } from '../../shell/live';
 import { createPermissions } from '../../shell/permissions';
 import { createToastBus } from '../../shell/toast';
 import type { Enqueue, EnqueueResult, MapTile, TableMapBody, TablesApi } from '../contracts';
@@ -15,6 +15,9 @@ import { TableSheet } from './TableSheet';
 // the table sheet. The orders part is mocked (the sheet's own seating-orders read is the U3 tests').
 
 vi.mock('../../orders/table-view/OrdersPart', () => ({ OrdersPart: () => null }));
+/** the queue behind the shell's Enqueue (DN-29: Bill "queued") */
+let queued: Array<{ command_type: string; seating_id: string | null }> = [];
+vi.mock('../../orders/queue/enqueue', () => ({ queueOf: () => ({ queued: () => queued }) }));
 
 const ME = 'ST-ALI';
 const NOW = 1_700_000_000_000;
@@ -49,14 +52,14 @@ const mapOf = (tiles: MapTile[]): TableMapBody => ({
 
 type Call = { name: string; payload: unknown };
 
-function fakeShell(o: { tiles?: MapTile[]; perms?: string[]; online?: boolean; queue?: EnqueueResult[]; answers?: Record<string, Array<HubResult<unknown>>> } = {}) {
+function fakeShell(o: { tiles?: MapTile[]; perms?: string[]; online?: boolean; queue?: EnqueueResult[]; answers?: Record<string, Array<HubResult<unknown>>>; mapFails?: boolean; live?: LiveBus } = {}) {
   const calls: Call[] = [];
   const answers = o.answers ?? {};
   const queue = [...(o.queue ?? [])];
   const tables = new Proxy({} as TablesApi, {
     get: (_t, name: string) => async (payload: unknown) => {
       calls.push({ name, payload });
-      if (name === 'tableMap') return { ok: true, data: mapOf(o.tiles ?? [tile()]) };
+      if (name === 'tableMap') return o.mapFails === true ? { ok: false, error: { kind: 'network' } } : { ok: true, data: mapOf(o.tiles ?? [tile()]) };
       return answers[name]?.shift() ?? { ok: false, error: { kind: 'network' } };
     },
   });
@@ -71,7 +74,7 @@ function fakeShell(o: { tiles?: MapTile[]; perms?: string[]; online?: boolean; q
     api: {} as never,
     tables,
     orders: {} as OrdersApi,
-    live: createLiveBus(),
+    live: o.live ?? createLiveBus(),
     config: { snapshot: () => null } as never,
     permissions: createPermissions(Object.fromEntries((o.perms ?? ['take-order', 'clean-table']).map((p) => [p, allow]))),
     toasts: createToastBus(),
@@ -89,6 +92,7 @@ function fakeShell(o: { tiles?: MapTile[]; perms?: string[]; online?: boolean; q
 let m: Mounted;
 afterEach(() => {
   m?.unmount();
+  queued = [];
   window.location.hash = '';
 });
 async function render(shell: Shell, table_id = 'TB5', seating_id = 'S5') {
@@ -174,5 +178,46 @@ describe('[02a v1.1.16 DN-23] More as its own sheet', () => {
     await render(shell);
     expect(m.container.querySelector('.tv__main .btn--primary')?.textContent).toBe('Mark clean');
     expect(m.container.querySelector('[data-slot="more"]')).toBeNull();
+  });
+});
+
+describe('[02a v1.1.16 DN-29] the offline sheet pinned to its seating', () => {
+  it('#133 offline: the chip "as of h:mm" = the hub time of the last map read; the red box names G5; Bill "queued" once a RequestBill for the seating is queued; More\'s moves greyed', async () => {
+    queued = [
+      { command_type: 'RequestBill', seating_id: 'S5' },
+      { command_type: 'SubmitOrder', seating_id: 'S5' },
+    ];
+    const { shell } = fakeShell({ online: false, tiles: [tile({ state: 'ORDERED', live_order_count: 2 })] });
+    await render(shell);
+    // NOW = 10:13:20 PM UTC (offset 0); the sheet's own map read answered just now
+    expect(m.container.querySelector('[data-as-of]')?.textContent).toBe('as of 10:13 PM');
+    const box = m.container.querySelector('[data-offline-box]')!;
+    expect(box.querySelector('b')?.textContent).toBe('Hub offline · this is G5 as of 10:13 PM');
+    expect(box.querySelector('small')?.textContent).toBe('Send, Serve, Bill and Clean wait on this tablet for G5’s seating only. Money and moves need the hub.');
+    expect(slotBtn('bill').textContent).toBe('Billqueued');
+    expect(slotBtn('bill').getAttribute('aria-disabled')).toBeNull();
+    m.click(slotBtn('more'));
+    for (const id of ['move', 'join', 'split', 'give']) expect(frame('SheetMore')!.querySelector(`[data-more="${id}"]`)?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('[review H-12] no map read offline: "as of" is the moment the drop was seen (the live bus), on the hub clock', async () => {
+    let p = performance.now() - 9 * MIN;
+    const live = createLiveBus(() => p);
+    live.frame({ type: 'catch_up', as_of_seq: 5, state: { tables: mapOf([tile()]) } });
+    live.connection(true);
+    p = performance.now() - 5 * MIN; // the drop, 5 minutes ago
+    live.connection(false);
+    const { shell } = fakeShell({ online: false, mapFails: true, live });
+    await render(shell);
+    expect(m.container.querySelector('[data-as-of]')?.textContent).toBe('as of 10:08 PM');
+    // nothing queued for this seating: Bill reads as usual
+    expect(slotBtn('bill').textContent).not.toContain('queued');
+  });
+
+  it('online: no chip, no box', async () => {
+    const { shell } = fakeShell();
+    await render(shell);
+    expect(m.container.querySelector('[data-as-of]')).toBeNull();
+    expect(m.container.querySelector('[data-offline-box]')).toBeNull();
   });
 });

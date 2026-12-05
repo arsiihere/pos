@@ -318,7 +318,8 @@ describe('[02a §8 Table sheet] table sheet', () => {
     const theirs = tile({ holder: { staff_id: 'ST-BIL', name: 'Bilal' }, assignee: { staff_id: ME, name: 'Ali' }, lock: { staff_id: 'ST-BIL', name: 'Bilal', mine: false } });
     const { shell, calls } = fakeShell({ online: false, perms: ['take-order', 'force-release-table-lock'], maps: [mapOf([theirs])] });
     await render(shell);
-    expect(m.text()).toContain("Hub offline. Ask for bill and Clean will be sent when it's back.");
+    // ⚠️ 02a v1.1.16 DN-29: the U3 sheet's offline box (SheetOffline) replaces the v1.1.14 line
+    expect(m.container.querySelector('[data-offline-box] b')?.textContent).toMatch(/^Hub offline · this is F4 \+ F5 as of \d+:\d\d [AP]M$/);
     const takeOver = m.button('Take over from Bilal');
     expect(takeOver.getAttribute('aria-disabled')).toBe('true');
     m.click(takeOver);

@@ -1,5 +1,5 @@
 import { CancelOrderSheet } from '../../../voids/CancelOrderSheet';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { HubError } from '../../../../api/hub-admin';
@@ -7,6 +7,7 @@ import { navigate, useHashRoute } from '../../../../app/router';
 import { Ico, type IconName } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
 import type { SeatingOrder } from '../../orders/contracts';
+import { queueOf } from '../../orders/queue/enqueue';
 import { OrdersPart } from '../../orders/table-view/OrdersPart';
 import { useShell, type Shell } from '../../shell/hooks';
 import { orderHref } from '../../shell/routes';
@@ -111,7 +112,7 @@ function isMapBody(v: unknown): v is TableMapBody {
 const tilesOf = (body: TableMapBody | null): MapTile[] => body?.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)) ?? [];
 
 /** The sheet's map: never replaced by an older body (as_of_seq), only the newest read answers. */
-function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; refresh: () => Promise<void> } {
+function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; refresh: () => Promise<void>; readAt: { current: number | null } } {
   const { live, tables } = shell;
   const [body, setBody] = useState<TableMapBody | null>(() => {
     const part = live.part('tables');
@@ -120,10 +121,13 @@ function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; 
   const generation = useRef(0);
   /** the sheet's own first read has answered (the tap's seating is checked against it) */
   const [read, setRead] = useState(false);
+  /** ⚠️ 02a v1.1.16 DN-29: the page-clock moment of the last map read that answered (the offline "as of") */
+  const readAt = useRef<number | null>(null);
   const apply = useCallback((next: TableMapBody) => setBody((cur) => (cur !== null && next.as_of_seq < cur.as_of_seq ? cur : next)), []);
   const refresh = useCallback(async () => {
     const gen = ++generation.current;
     const answer = await tables.tableMap();
+    if (answer.ok) readAt.current = performance.now();
     if (gen === generation.current && answer.ok) {
       apply(answer.data);
       setRead(true);
@@ -152,7 +156,7 @@ function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; 
       if (timer !== null) clearTimeout(timer);
     };
   }, [live, refresh, apply]);
-  return { body, read, refresh };
+  return { body, read, refresh, readAt };
 }
 
 /** Every dialog keeps the seating it showed when it opened (T18): a change answers 409 on the hub. */
@@ -173,7 +177,12 @@ type Dialog =
 export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const shell = useShell();
   const { tables, toasts, permissions, me, online, clock, phone, portrait } = shell;
-  const { body, read, refresh } = useSheetMap(shell);
+  const { body, read, refresh, readAt } = useSheetMap(shell);
+  // ⚠️ 02a v1.1.16 DN-29: the sheet opened (the "as of" when nothing else is known); the queue repaints Bill "queued"
+  const openedAt = useRef(performance.now());
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  const enqueueBus = shell.enqueue as Partial<Shell['enqueue']> | undefined;
+  useEffect(() => (typeof enqueueBus?.subscribe === 'function' ? enqueueBus.subscribe(bump) : undefined), [enqueueBus]);
   const hash = useHashRoute();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -490,7 +499,13 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
   // ⚠️ 02a v1.1.16 DN-23: More's rows (Cancel: 04 §8 S-1, a void-item grant and a live round)
   const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
-  const u3slots = u3 ? slotsOf({ model, ready: ready.dishes, canServe: permissions.resolution('mark-served').grant !== 'denied', askedAt, now }) : null;
+  // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): Bill "queued" once a RequestBill for this seating is in the queue
+  const billQueued = shownSeating !== null && (queueOf(shell.enqueue)?.queued() ?? []).some((e) => e.command_type === 'RequestBill' && e.seating_id === shownSeating);
+  const u3slots = u3 ? slotsOf({ model, ready: ready.dishes, canServe: permissions.resolution('mark-served').grant !== 'denied', askedAt, now, billQueued }) : null;
+  // ⚠️ 02a v1.1.16 DN-29 (review H-12): "as of" = the hub-clock estimate of the last moment the socket was known live —
+  // the latest of the last frame / the drop seen (the live bus) and the sheet's last map read; else when the sheet opened
+  const knownLive = Math.max(shell.live.liveAt?.() ?? -Infinity, readAt.current ?? -Infinity);
+  const asOf = online ? null : timeText(now - Math.max(0, performance.now() - (Number.isFinite(knownLive) ? knownLive : openedAt.current)), clock.utcOffsetMs);
   const slots =
     u3slots === null
       ? null
@@ -592,7 +607,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
      went away) */
   const offSlot = (
     <div className="tv__offslot" data-offslot="">
-      {model.offline && (
+      {model.offline && !u3 && (
         <div className="msg c-warn" role="alert">
           <Ico name="wifioff" />
           <span>{t('sheet.offline')}</span>
@@ -738,6 +753,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                   )}
                 </div>
               </div>
+              {u3 && asOf !== null && (
+                <span className="tk-chip tk-chip--danger" data-as-of="">
+                  {fill(t('dn.of.chip'), { t: asOf })}
+                </span>
+              )}
               <button type="button" className="btn btn--icon dlg__x" aria-label={t('common.close')} onClick={close}>
                 <Ico name="x" />
               </button>
@@ -773,6 +793,15 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
           )}
           {tile.seating_id !== null && tile.holder !== null && tile.primary_table_id !== null && (
             <div className="tv__b">
+              {/* ⚠️ 02a v1.1.16 DN-29 (#133, frame SheetOffline): what waits on this tablet for this seating, what needs the hub */}
+              {u3 && asOf !== null && (
+                <div className="dn-lock dn-lock--danger" role="alert" data-offline-box="">
+                  <div>
+                    <b>{fill(t('dn.of.t'), { c: code, t: asOf })}</b>
+                    <small>{fill(t('dn.of.s'), { c: code })}</small>
+                  </div>
+                </div>
+              )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
               {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} />}
               {u3 && <ApprovalCard orders={orders} onChanged={() => void refresh()} />}
