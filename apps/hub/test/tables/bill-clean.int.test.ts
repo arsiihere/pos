@@ -566,6 +566,13 @@ describe('archived tables and the offline queue (02a §3.14, §8 P-1f)', () => {
     expect(clean.result).toEqual({ reason: 'left_without_order' });
   });
 
+  it('[02a #85c] [02a #110] (v1.1.15 DN-19c, owner D7 Option 1) no command clears a sent ask: Undo is client-side only', () => {
+    const registry = commandRegistry(hub.app);
+    for (const path of ['cancel-bill-request', 'withdraw-bill-request', 'undo-bill-request', 'cancel-request-bill', 'clear-bill-request'])
+      expect(registry.byPath(path), path).toBeUndefined();
+    expect(registry.byPath('request-bill')?.queueable).toBe(true);
+  });
+
   it('[02a §6.12] payload: seating_id is required (VALIDATION_FAILED)', async () => {
     const ali = signIn('S_ALI');
     append(opened('T1', 'S1'), placed('O1', 'S1'));
