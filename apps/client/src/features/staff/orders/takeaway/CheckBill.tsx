@@ -1,3 +1,4 @@
+import { followPrintJob } from '../../../print/follow';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError } from '../../../../api/hub-admin';
 import { t, type MessageKey } from '../../../../i18n';
@@ -71,10 +72,13 @@ export function cartCheckBillText(e: HubError, names: CartNames): string {
 }
 
 /** "Check bill sent to Counter · Gross total Rs 700 · Remaining payable Rs 600" (or "No bill printer…"). */
-function printedToast(shell: Shell, r: { printed: boolean; printer_name: string | null; totals_default?: Totals | undefined; due_minor?: number | undefined }): void {
+function printedToast(shell: Shell, r: { printed: boolean; printer_name: string | null; job_id?: string | null; totals_default?: Totals | undefined; due_minor?: number | undefined }): void {
   const head = r.printed ? fill(t('billing.check_sent'), { printer: r.printer_name ?? '' }) : t('billing.no_printer');
   const amounts = r.totals_default === undefined || r.due_minor === undefined ? '' : ` · ${fill(t('billing.check_amounts'), { gross: money(r.totals_default.total_minor), due: money(r.due_minor) })}`;
   shell.toasts.show({ text: head + amounts, tone: r.printed ? 'ok' : 'warn' });
+  // ⚠️ 05 v1.0.65 QA10-1 / QA10-9 (R10-1, R10-9): the final state follows — "Check bill printed" only on the printer's
+  // ack, else "Not printed · Counter printer" (print/follow.ts)
+  if (r.printed) followPrintJob(shell, r.job_id ?? null, { printed: t('billing.check_printed_toast') });
 }
 
 /** One request in flight; the button greyed while it runs, offline, or when `off`. */

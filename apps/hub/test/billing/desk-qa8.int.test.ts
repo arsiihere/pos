@@ -204,7 +204,7 @@ describe('[05 v1.0.62 QA9-3 R9-3] a signed-off cash difference names its amount,
     const log = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${hub.clock.branchNow() - 86_400_000}&to=${hub.clock.branchNow() + 1}`, headers: h });
     expect(log.statusCode, log.body).toBe(200);
     const rows = (log.json() as { data: { entries: Array<{ action: string; difference?: unknown }> } }).data.entries;
-    expect(rows.filter((r) => r.action === 'shift_variance_signed_off').map((r) => r.difference)).toEqual([{ variance_minor: 6_200, reason_code: 'unknown', note_text: 'Recounted twice, still over' }]);
+    expect(rows.filter((r) => r.action === 'shift_variance_signed_off').map((r) => r.difference)).toEqual([{ variance_minor: 6_200, reason_code: 'unknown', note_text: 'Recounted twice, still over', counted_at: expect.any(Number) }]); // ⚠️ 05 v1.0.65 QA10-18: + counted_at (the trail's time)
     // every other row: no difference (additive, null)
     expect(rows.filter((r) => r.action !== 'shift_variance_signed_off').every((r) => r.difference === null)).toBe(true);
     const x = await hub.app.inject({ method: 'GET', url: '/queries/x-report', headers: h });

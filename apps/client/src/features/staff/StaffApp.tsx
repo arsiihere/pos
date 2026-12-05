@@ -1080,8 +1080,14 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 05 §8 Cashier screen (task 34, R5): the open-bills list with take-payment, kiosk and tablet
   const showBills = has('cashier') && allowed.has('take-payment');
   // ⚠️ 02b v1.0.37 SH-1 (owner 2026-11-29 DESK-UI): the Cash desk tab carries the bills waiting, read on every tab
-  const deskCount = useDeskCount({ enabled: showBills, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
-  const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: deskCount } : tab)), [tabs, deskCount]);
+  // ⚠️ 05 v1.0.65 QA10-5 (R10-5; lead ruling "Phone = desk"): the to-pay list — THE input of the one Ready-to-serve rule
+  // (alerts/DeskStrip `readyToServe`) — is read on EVERY device of a person who may take payment (the manager's phone
+  // too), not only on a kiosk with a Cash desk; the desk strip, the inbox and the phone's inbox all filter by it.
+  const readyRule = allowed.has('take-payment');
+  // ⚠️ 05 v1.0.65 QA10-15: the inbox's Answer only on requests this person may answer
+  const answerableIds = useMemo(() => new Set(views.filter((v) => v.can_answer).map((v) => v.alert_id)), [views]);
+  const deskCount = useDeskCount({ enabled: showBills || readyRule, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
+  const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: showBills ? deskCount : null } : tab)), [tabs, deskCount, showBills]);
   // 05 §8 Shift (task 39, R5): My shift with manage-own-shift granted outright (the hub's registry grant), every device
   const showShift = allowed.has('manage-own-shift');
   // 05 §8 Reports (task 42, R5): X and the Z list with view-reports, kiosk and tablet (frames at 1920 and 1280)
@@ -1462,7 +1468,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
-        toPay={device.type === 'cashier_kiosk' && showBills ? deskPay : undefined} // ⚠️ QA8-13: a kiosk with a Cash desk
+        answerable={answerableIds}
+        toPay={readyRule ? deskPay : undefined} // ⚠️ QA8-13 → ⚠️ 05 v1.0.65 QA10-5: every device of a take-payment holder (the phone too)
       />
     );
   }

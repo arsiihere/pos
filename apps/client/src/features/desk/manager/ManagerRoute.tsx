@@ -49,6 +49,8 @@ function requestOf(v: RequestView): ManagerRequest {
     who: v.card?.requester_name ?? v.lock.requester_name ?? null,
     at: v.raised_at,
     amount_minor: v.card?.details?.amount ?? null,
+    kind: v.kind,
+    card_key: v.card?.kind_label_key ?? null,
   };
 }
 
@@ -103,15 +105,18 @@ export function ManagerRoute(p: ManagerRouteProps) {
     [liveBus],
   );
   const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live };
+  // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a screen read while no day was open reads again once the day starts (Start day on this
+  // phone or elsewhere) — never "Bills didn't load" until a manual reload
+  const dayKey = p.dayOpen ?? 'unknown';
   switch (p.screen) {
     case 'today':
-      return <TodaySoFar {...common} />;
+      return <TodaySoFar key={dayKey} {...common} />;
     case 'days':
-      return <ClosedDays {...common} />;
+      return <ClosedDays key={dayKey} {...common} />;
     case 'trail':
-      return <MoneyTrail {...common} />;
+      return <MoneyTrail key={dayKey} {...common} />;
     case 'verify':
-      return <ToVerify {...common} />;
+      return <ToVerify key={dayKey} {...common} />;
     case 'day-close':
       return (
         <DayClose
@@ -124,6 +129,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
     default:
       return (
         <ManagerHome
+          key={dayKey}
           {...common}
           requests={(p.requests ?? []).filter((v) => v.state === 'open' && v.can_answer).map(requestOf)}
           can={p.can ?? { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}

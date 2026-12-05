@@ -156,7 +156,8 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
   const isBill = e.subject_type === 'bill';
   return {
     id: e.event_id,
-    at: e.recorded_at,
+    // ⚠️ 05 v1.0.65 QA10-18 (R10-18): a cash difference is stamped at its COUNT, never at the sign-off
+    at: kind === 'diff' && e.difference?.counted_at != null ? e.difference.counted_at : e.recorded_at,
     kind: pk === 'drop' ? 'drop' : kind,
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
@@ -327,13 +328,22 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
                 .filter((s) => s.counted_minor === null && !s.skipped)
                 .map((s) => ({ shift_id: null, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, opened_at: null, is_drawer: false })),
         diffs: r.pending_signoffs.map((s, i) => ({ shift_id: `pending-${i}`, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, amount_minor: s.amount_minor, reason: null })),
-        unbilled: open.ok
-          ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
-          : [],
+        // ⚠️ 05 v1.0.65 QA10-8 (R10-8): the hub's own day-close list (X `unbilled_orders`, every order id) — red from the
+        // start, Carry offered at once; §6.2's open bills only for an older hub (unconfirmed)
+        unbilled:
+          x.data.unbilled_orders !== undefined
+            ? x.data.unbilled_orders.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.due_minor, open_minutes: o.open_minutes, confirmed: true }))
+            : open.ok
+              ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
+              : [],
         card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
         verify,
         // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)
         ...((r.brought_forward ?? []).length === 0 ? {} : { carried: r.brought_forward.map((b) => ({ mode_name: b.mode_name, name: x.data.staff_names[b.staff_id] ?? '—', amount_minor: b.amount_minor })) }),
+        // ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's wallet payment still to verify (already in `verify.count`)
+        ...((e) => (e.length === 0 ? {} : { verify_from: e.map((u) => ({ business_date: u.from_business_date!, mode_name: u.mode_name, name: x.data.staff_names[u.taken_by_staff_id] ?? '—', amount_minor: u.amount_minor })) }))(
+          (r.unverified?.entries ?? []).filter((u) => u.from_business_date !== undefined),
+        ),
         fiscal_pending: r.fiscal.pending,
         fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,
       };

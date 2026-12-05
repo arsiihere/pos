@@ -4,6 +4,7 @@ import { en, fill, type MessageKey } from '../../i18n/en';
 import { Ico } from '../alerts/ui';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
+import { followPrintJob } from '../print/follow';
 import type { BillPrint, BillRef, PrintCheckBillResult } from './contracts';
 import { billingErrorKey } from './errors';
 import { BIco } from './icons';
@@ -164,6 +165,8 @@ export function CheckBillButton({ billRef, onPrinted }: { billRef: BillRef; onPr
       shell.toasts.show(
         printed ? { text: fill(t('billing.check_sent'), { printer: printer_name ?? '' }), tone: 'ok' } : { text: t('billing.no_printer'), tone: 'warn' },
       );
+      // ⚠️ 05 v1.0.65 QA10-1 / QA10-9: the final state follows ("Check bill printed" / "Not printed · <printer>")
+      if (printed) followPrintJob(shell, job_id, { printed: t('billing.check_printed_toast') });
       onPrinted({ printed, printer_name, job_id });
       return;
     }

@@ -251,6 +251,16 @@ function invariant(r: ReportDocInput): { takings: number; rhs: number } {
 
 // ------------------------------------------------------------------------------------------------ X
 
+/**
+ * ⚠️ 05 v1.0.65 QA10-8 (R10-8): X = 13 statements + the day-close guard's own unbilled-orders read (day-close.ts
+ * `unbilledOrders`: 1, + ≤ 2 key balances and ≤ 2 seating balances only while there are unbilled orders) — bounded,
+ * whatever the day's size (14 – 18).
+ */
+function expectXStatements(n: number | undefined): void {
+  expect(n).toBeGreaterThanOrEqual(14);
+  expect(n).toBeLessThanOrEqual(18);
+}
+
 describe('[05 §6.26] GET /queries/x-report', () => {
   it('[05 §6.26] view-reports: the Cashier (no grant) → 403 before any read; no open day → 409 BUSINESS_DAY_NOT_OPEN', async () => {
     await start();
@@ -333,9 +343,9 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     nextDay();
     carry(ids);
     const two = await x(signIn(hub, STAFF.manager));
-    // each bill once carried in (yesterday's) and once carried over (today's)
-    expect(two.carried_over.filter((c) => c.carried_in)).toHaveLength(2);
-    expect(two.carried_over.filter((c) => !c.carried_in)).toHaveLength(2);
+    // ⚠️ 05 v1.0.65 QA10-7 (R10-7): each unpaid bill ONCE — carried in yesterday and carried again today: carried by today's close
+    expect(two.carried_over).toHaveLength(2);
+    expect(two.carried_over.filter((c) => c.carried_in)).toHaveLength(0);
   });
 
   it('[05 §6.26, #91] X = 13 statements (⚠️ 05 v1.0.54 QA5-9: + the waiting requests) (⚠️ 05 v1.0.47 QA-3: + 1; ⚠️ 05 v1.0.41 DB-4 / DB-5: + 1) (05 v1.0.40 DG-12: the open bills are §6.2 three) and the Z build = 6, the same with 1 and with 40 shifts, sales, open bills and carried orders', async () => {
@@ -363,7 +373,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(one.shifts).toHaveLength(1);
     expect(one.open_bills).toHaveLength(2); // 1 bill row + 1 projected key
     expect(one.carried_over).toHaveLength(1);
-    expect(handled['x-report']).toBe(13); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
+    expectXStatements(handled['x-report']); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
     expect(zStatements()).toBe(6);
     closeDay();
     nextDay();
@@ -374,7 +384,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(r.carried_over).toHaveLength(41); // 40 carried over + 1 carried in
     expect(r.carried_over.filter((c) => c.carried_in)).toHaveLength(1);
     expect(r.sales.total_minor).toBe(4_000_000); // 40 × Rs 1,000
-    expect(handled['x-report']).toBe(13); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
+    expectXStatements(handled['x-report']); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
     expect(zStatements()).toBe(6);
   });
 
@@ -391,7 +401,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     // ⚠️ 05 v1.0.40 DG-12 (B10): §6.2's own identifiers — a test bill row with no seating and no key has none (was its id)
     expect(r.open_bills.map((b) => b.identifier).sort()).toEqual(['', `#${tw.token}`, tableLabel(name)].sort());
     expect(r.open_bills.every((b) => b.open_minutes >= flag + 5 && b.flagged)).toBe(true);
-    expect(handled['x-report']).toBe(13); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
+    expectXStatements(handled['x-report']); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
     // billed into a bill row: the seating is no longer listed twice
     put([on(aBillOpened(), 'B_SEAT', { bill_id: 'B_SEAT', seating_id: seated.seating_id })]);
     const again = await x(signIn(hub, STAFF.manager));
@@ -482,10 +492,8 @@ describe('[05 §6.26 invariant] brought / carried forward over closed days', () 
       { order_id: tw.order_id, business_date: today().business_date },
     ]);
     const before = await x(signIn(hub, STAFF.manager));
-    expect(before.carried_over).toEqual([
-      { label: `#${tw.token} ${day1}`, carried_in: false },
-      { label: `#${tw.token} ${day1}`, carried_in: true },
-    ]);
+    // ⚠️ 05 v1.0.65 QA10-7 (R10-7): the bill once, carried by today's close
+    expect(before.carried_over).toEqual([{ label: `#${tw.token} ${day1}`, carried_in: false }]);
     // rebuild the billing projection alone from seq 0: the same rows, the same X
     const rows = () => hub.deps.db.prepare('SELECT * FROM carried_orders ORDER BY order_id, business_date').all();
     const live = rows();

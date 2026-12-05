@@ -176,11 +176,12 @@ test('[05 v1.0.56 L6 R5-14] QA T9 / T4 + T5 #2: payments, a refused card and the
     expect(await checkJobs(mark)).toEqual([]);
     expect((await api.query<Bill>(`bill?seating_id=${seating_id}`)).check_printed_at).toBeNull();
 
-    // the Check bill tap: one check bill, the bill reads printed
+    // the Check bill tap: one check bill job. ⚠️ 05 v1.0.65 QA10-1 (R10-1): the bill reads "printed" only on the
+    // printer's ack — this hub's printer never answers, so the queued job leaves check_printed_at null
     const tap = await printMark();
     ok(await api.command('PrintCheckBill', { bill_ref: ref }), 'PrintCheckBill');
     await expect.poll(async () => (await checkJobs(tap)).length).toBe(1);
-    expect((await api.query<Bill>(`bill?seating_id=${seating_id}`)).check_printed_at).not.toBeNull();
+    expect((await api.query<Bill>(`bill?seating_id=${seating_id}`)).check_printed_at).toBeNull();
 
     // paid and closed: still the one check bill
     const left = (await api.query<Bill>(`bill?seating_id=${seating_id}`)).splits[0]!;

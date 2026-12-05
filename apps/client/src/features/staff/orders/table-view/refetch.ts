@@ -101,6 +101,9 @@ export function createLiveReader<T>(o: {
   };
   const off = o.live.subscribe((m) => {
     if (m.kind === 'reconnect' || m.kind === 'visible') return later();
+    // ⚠️ 05 v1.0.65 QA10-10 (R10-10; 03c v1.0.22 PQ10-4): a ticket printed late / a send failed — the lines' "Not printed ·
+    // <printer>" is re-read live (no event carries it)
+    if (m.kind === 'print_job') return later();
     if (m.kind !== 'event') return;
     const event: LiveEvent = { event_type: m.event.event_type, payload: m.event.payload };
     if (!o.relevant(event)) return;

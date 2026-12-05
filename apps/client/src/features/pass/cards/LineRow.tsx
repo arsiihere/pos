@@ -48,7 +48,7 @@ export function LineRow({ line, actions, round, of }: { line: PointLine; actions
       </span>
       <span className="row">
         {tags.map((tag) => (
-          <span key={tag.key} className="ptag">
+          <span key={tag.key} className={tag.key === "not_printed" ? "ptag ptag--warn" : "ptag"} data-tag={tag.key}>
             <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 9V3.5h10V9" />
               <rect x="3.5" y="9" width="17" height="8" rx="2" />

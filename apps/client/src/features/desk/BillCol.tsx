@@ -87,14 +87,26 @@ export function BillCol(p: BillColProps) {
                 <DtText k="bill.asked_at" v={{ t: <Tm>{p.clock(b.asked_at)}</Tm> }} />
               </span>
             )}
-            {/* DU-32 (A-6): the bill view's check_printed_at also carries the seating's bill_requested_at; "printed" only
-                with a check-bill job that printed / is printing */}
-            {b.check_printed_at !== null && b.prints.some((x) => x.doc_kind === 'check' && x.state !== 'failed' && x.state !== 'cancelled') && (
-              <span>
-                <Ico n="print" />
-                <DtText k="bill.check_printed" v={{ t: <Tm>{p.clock(b.check_printed_at)}</Tm> }} />
-              </span>
-            )}
+            {/* ⚠️ 05 v1.0.65 QA10-1 (R10-1): the check bill's print state — "Check bill printed <print time>" only from the
+                printer's ack (the hub's check_printed_at); a tap that did not print says "Not printed · <printer>"; queued,
+                "Check bill printing"; re-read live on the ack / failure (the hub's bill frame) */}
+            {(() => {
+              const c = checkPrintState(b);
+              if (c === null) return null;
+              if (c.state === 'printed')
+                return (
+                  <span data-check-print="printed">
+                    <Ico n="print" />
+                    <DtText k="bill.check_printed" v={{ t: <Tm>{p.clock(c.at)}</Tm> }} />
+                  </span>
+                );
+              return (
+                <span data-check-print={c.state} className={c.state === 'failed' ? 'dk-u4-danger' : undefined}>
+                  <Ico n="print" />
+                  {c.state === 'failed' ? fill(i18n('stage.not_printed'), { printer: c.printer ?? '' }) : c.printer === null ? i18n('billing.desk.check_printing') : fill(i18n('billing.desk.check_printing_on'), { printer: c.printer })}
+                </span>
+              );
+            })()}
             {p.headChip}
           </div>
         </div>
@@ -299,4 +311,16 @@ export function IdleCol({ banner }: { banner?: ReactNode } = {}) {
       </div>
     </section>
   );
+}
+
+/**
+ * ⚠️ 05 v1.0.65 QA10-1 (R10-1): THE desk's check bill print state, from the bill view — printed (the hub's ack time),
+ * failed ("Not printed · <printer>", 03c's one not-printed rule), queued / printing; null with no check bill job.
+ */
+export function checkPrintState(b: Pick<DeskBill, 'check_printed_at' | 'prints'>): { state: 'printed'; at: number } | { state: 'failed' | 'printing'; printer: string | null } | null {
+  const last = b.prints.find((x) => x.doc_kind === 'check' && x.state !== 'cancelled');
+  if (last === undefined) return null;
+  if (last.state === 'printed') return b.check_printed_at === null ? null : { state: 'printed', at: b.check_printed_at };
+  if (last.state === 'failed') return { state: 'failed', printer: last.printer_name };
+  return { state: 'printing', printer: last.printer_name };
 }

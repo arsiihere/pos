@@ -45,7 +45,9 @@ for (const lang of LANGS) {
       // a pay-later token not asked for yet is "still eating"; its check bill (DB-13 asked_at) puts it in Waiting to pay
       await deskRow(page, token).click();
       await page.locator('.dk-acts .tk-btn').nth(2).click();
-      await expect(page.locator('.dk-tok-check, .dk-bh__m')).toContainText(/\d/, { timeout: 15_000 });
+      // ⚠️ 05 v1.0.65 QA10-1 (R10-1): the tap queues the check bill — the header says its print state ("Check bill printing
+      // on <printer>"; "Check bill printed <time>" only on the printer's ack, which this hub's printer never gives)
+      await expect(page.locator('[data-check-print]')).toBeVisible({ timeout: 15_000 });
       // SH-1: the Cash desk tab counts the bills waiting, shown on the other tabs
       await takeawayTab(page);
       await expect(page.locator('header.top nav.tabs-top a', { hasText: tr(lang, 'alerts.screen.cashier') }).locator('.tk-count')).toBeVisible({ timeout: 15_000 });

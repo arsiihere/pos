@@ -14,6 +14,7 @@ import { defineCommand } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
+import { ackCheckPrint } from '../helpers/check-ack';
 import type { TestHub } from '../helpers/test-hub';
 import { appendOrder, FX, openSeating, post, signIn, STAFF, startBilling, VX, type Who } from './fixtures';
 
@@ -71,6 +72,8 @@ function printCheck(bill_id: string): void {
   const now = hub.clock.branchNow();
   const payload = CheckBillPrinted.payload.parse({ ...(aCheckBillPrinted().payload as object), bill_id });
   hub.deps.writer.run((tx) => tx.append([draftOf(CheckBillPrinted, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: STAFF.cashier, device_id: 'D_FIXTURE' })]));
+  // ⚠️ 05 v1.0.65 QA10-1: "a check bill prints it" = the printer's ack (check-printed.ts), so the paper is acked here
+  ackCheckPrint(hub.deps.db, bill_id, now);
 }
 const round = (seating_id: string, line: string) => {
   hub.clock.advance(1_000);

@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import { ShellContext } from '../../staff/shell/hooks';
+import { billingApi, type BillingTransport } from '../../billing/api';
+import { ReportBody } from '../../billing/ReportsScreen';
+import type { ZReportView } from '../../billing/contracts';
 import { t } from '../../../i18n';
 import { Chip, Money } from '../parts';
 import { dt } from '../i18n';
@@ -113,6 +117,8 @@ export function ClosedDays(p: ReportProps) {
                 ))}
               </tbody>
             </table>
+            {/* ⚠️ 05 v1.0.65 QA10-17 (R10-17): a tapped closed day OPENS — its day report below the list (desk and phone) */}
+            {rows[sel] !== undefined && <DayReport business_date={rows[sel].business_date} utcOffsetMs={p.utcOffsetMs} />}
             {next !== null && (
               <button type="button" className="tk-btn tk-btn--block" onClick={() => void load(next)}>
                 {t('billing.report.older')}
@@ -122,5 +128,28 @@ export function ClosedDays(p: ReportProps) {
         )}
       </main>
     </MgrRoot>
+  );
+}
+
+/** ⚠️ 05 v1.0.65 QA10-17: the selected closed day's report (the stored Z, `GET /queries/z-reports?business_date`) */
+function DayReport({ business_date, utcOffsetMs }: { business_date: string; utcOffsetMs: number }) {
+  const shell = useContext(ShellContext);
+  const [z, setZ] = useState<ZReportView | null>(null);
+  useEffect(() => {
+    if (shell === null) return;
+    let live = true;
+    setZ(null);
+    void billingApi(shell.api as unknown as BillingTransport)
+      .zReportOf(business_date)
+      .then((r) => live && r.ok && setZ(r.data.data.reports[0] ?? null));
+    return () => {
+      live = false;
+    };
+  }, [shell, business_date]);
+  if (z === null) return null;
+  return (
+    <section className="dk-card" data-day-report={business_date}>
+      <ReportBody report={z.report} names={z.staff_names} offset={utcOffsetMs} retry={null} />
+    </section>
   );
 }

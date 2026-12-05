@@ -249,6 +249,18 @@ export type WsStationNotice = z.infer<typeof WsStationNotice>;
 export const WsPrintedLines = z.object({ type: z.literal('printed_lines'), station_id: Id, order_item_ids: z.array(Id) });
 export type WsPrintedLines = z.infer<typeof WsPrintedLines>;
 
+// ⚠️ 03c v1.0.22 PQ10-2 (05 v1.0.65 QA10-2, QA10-10): after a failed send of a kitchen / reprint job, every line of the
+// station's tickets waiting on that printer (03c's one NOT_PRINTED_WHEN rule) — the KDS card and the Pass say
+// "Not printed · <printer>" at once; the ack's `printed_lines` turns them back to Printed (live, never a stale tag).
+export const WsNotPrintedLines = z.object({ type: z.literal('not_printed_lines'), station_id: Id, order_item_ids: z.array(Id), printer_name: z.string() });
+export type WsNotPrintedLines = z.infer<typeof WsNotPrintedLines>;
+
+// ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9, QA10-10): a print job's final state (a slip, a check bill, a receipt, a kitchen ticket) —
+// its ack ('printed') or a failed send ('not_printed', 03c's one rule) — to the staff sockets, so the screen that queued
+// it ends its "printing" toast / line with the final state, live. Ids and the printer's name only.
+export const WsPrintJob = z.object({ type: z.literal('print_job'), job_id: Id, state: z.enum(['printed', 'not_printed']), printer_name: z.string().nullable() });
+export type WsPrintJob = z.infer<typeof WsPrintJob>;
+
 // 05a §6.4 step 6: after a `SetDeviceProfile` commit, to every socket of the edited device (the tabs redraw).
 export const WsDeviceProfile = z.object({
   type: z.literal('device_profile'),
@@ -302,6 +314,8 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsStationTakeover,
   WsStationNotice,
   WsPrintedLines,
+  WsNotPrintedLines,
+  WsPrintJob,
   WsDeviceProfile,
   WsBillHold,
 ]);

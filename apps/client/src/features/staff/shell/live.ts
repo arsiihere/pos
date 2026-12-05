@@ -16,7 +16,9 @@ export type LiveMessage =
   /** BUG-12 / BUG-5 (02b v1.0.30 §8): the session ended — page-lived stores (the token book) drop what they hold */
   | { kind: 'forget' }
   /** ⚠️ 05 v1.0.50 S2: a bill's hold changed (hub state, no event, no seq) — the desk reads the bill again */
-  | { kind: 'bill_hold'; bill_id: string };
+  | { kind: 'bill_hold'; bill_id: string }
+  /** ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9): a document job's final state — the screen that queued it ends its toast */
+  | { kind: 'print_job'; job_id: string; state: 'printed' | 'not_printed'; printer_name: string | null };
 
 export interface LiveBus {
   /** the socket's frames (onFrame); other frame types are ignored */
@@ -64,6 +66,7 @@ export function createLiveBus(perfNow: () => number = () => performance.now()): 
         lastSeq = frame.seq;
         publish({ kind: 'event', seq: frame.seq, event: frame.event });
       } else if (frame.type === 'bill_hold') publish({ kind: 'bill_hold', bill_id: frame.bill_id });
+      else if (frame.type === 'print_job') publish({ kind: 'print_job', job_id: frame.job_id, state: frame.state, printer_name: frame.printer_name });
     },
     connection(up) {
       if (!up) {
