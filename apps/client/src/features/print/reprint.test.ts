@@ -14,7 +14,7 @@ afterEach(() => {
 
 const KDS = { station_id: 'S-T', has_printer: true, surface: 'kds' } as const;
 const TAKEOVER = { station_id: 'S-T', has_printer: true, surface: 'takeover' } as const;
-const QUEUED = (n: number) => `Reprinting ${n} tickets. It prints when the printer is back.`;
+const QUEUED = (n: number) => (n === 1 ? 'Reprinting 1 ticket' : `Reprinting ${n} tickets`); // ⚠️ 03c v1.0.22 PQ10-3 (R10-16)
 const NETWORK = { ok: false as const, error: { kind: 'network' as const } };
 const sent = (t: ReturnType<typeof fakeTransport>) => t.commands.map((c) => ({ type: c.type, payload: c.payload }));
 

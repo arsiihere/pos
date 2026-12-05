@@ -1,5 +1,6 @@
 import type { HubResult } from '../../api/hub-admin';
 import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import { notifySlots, registerLineAction, registerLineTag, registerPassCardAction, subscribeFrames } from '../kds/slots';
 import type { OrderTicket } from '../pass/contracts';
 import { createPrintedSet, type PrintedSet } from './printed';
@@ -56,7 +57,14 @@ export function registerPrintSlots(transport?: PrintTransport): () => void {
     s.reprinter = transport === undefined ? null : createReprinter(transport, notifySlots);
   }
 
-  s.offs.push(registerLineTag((line) => (s.printed.has(line.order_item_id) ? { key: 'printed', label: t('print.tag.printed') } : null)));
+  // ⚠️ 03c v1.0.22 PQ10-2 (05 v1.0.65 QA10-2): "Printed", or "Not printed · <printer>" while its ticket waits — live
+  s.offs.push(
+    registerLineTag((line) => {
+      if (s.printed.has(line.order_item_id)) return { key: 'printed', label: t('print.tag.printed') };
+      const on = s.printed.notPrintedOn(line.order_item_id);
+      return on === null ? null : { key: 'not_printed', label: fill(t('stage.not_printed'), { printer: on }) };
+    }),
+  );
   s.offs.push(
     subscribeFrames((frame) => {
       let changed = s.printed.apply(frame);

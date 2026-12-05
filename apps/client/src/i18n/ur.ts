@@ -1322,6 +1322,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.no_screen': 'اسکرین نہیں',
   'pass.screen_offline': 'اسکرین بند',
   'nav.pass': 'پاس',
+  'print.reprinting_one': '1 ٹکٹ دوبارہ پرنٹ ہو رہا ہے',
   'print.tag.printed': 'پرنٹ ہوا',
   'alert.ready_to_serve.card': 'پیش کرنے کو تیار · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',
@@ -1889,6 +1890,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 02b-TK L-CLIENT-3 item 2 (03c v1.0.16 §3.11, §6.14, §8; 02b v1.0.25 §3.2 steps 2b, 10a, 11 (R6)): the takeaway token slip — Send · pay later's slip result, Print token ----
   'v.print': 'ٹوکن پرنٹ',
   'takeaway.slip.printing': 'پرچی پرنٹ ہو رہی ہے', // not in strings-table.md; Urdu to confirm
+  'takeaway.slip.printed': 'سلپ پرنٹ ہو گئی',
+  'takeaway.slip.not_printed_on': 'سلپ پرنٹ نہیں ہوئی · {printer} — سلپ پرنٹ کریں',
   'takeaway.slip.not_printed': 'پرچی پرنٹ نہیں ہوئی — پرچی پرنٹ کریں', // not in strings-table.md; Urdu to confirm
   'takeaway.slip.no_printer': 'پرچی کا پرنٹر نہیں لگا — ٹوکن اسکرین پر ہے', // not in strings-table.md; Urdu to confirm
   'takeaway.slip.off': 'ٹوکن پرچی بند ہے', // not in strings-table.md; Urdu to confirm
@@ -1987,6 +1990,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'send.sending': 'کچن کو بھیج رہے ہیں…',
   'billing.bill.load_failed': 'بل لوڈ نہیں ہوا۔',
   'billing.closed_empty': 'بند · کچھ بل نہیں · پیسے واپس',
+  'billing.check_printed_toast': 'چیک بل پرنٹ ہو گیا',
   'billing.no_printer': 'بل کا پرنٹر نہیں لگا — گاہک کو اسکرین دکھائیں',
   'billing.total_changed': 'کل رقم {amount} ہو گئی — دیکھ کر دوبارہ بند کریں',
   // 05 v1.0.37 §9 / §8 (QA-R2): Urdu to confirm
@@ -2319,6 +2323,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.pra_not_needed': 'PRA انوائس: ضرورت نہیں',
   'billing.desk.pra_offline': 'ہب بند ہے · PRA کی صورتحال معلوم نہیں',
   'billing.desk.check_reprint_p': 'چیک بل پرنٹ ہونے کے بعد کل رقم بدل گئی۔',
+  'billing.desk.check_printing': 'چیک بل پرنٹ ہو رہا ہے',
+  'billing.desk.check_printing_on': 'چیک بل {printer} پر پرنٹ ہو رہا ہے',
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',
   'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',

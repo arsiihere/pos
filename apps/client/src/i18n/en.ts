@@ -2809,6 +2809,7 @@ export const en = {
   'pass.more_lines': '+{n} more lines',
   'nav.pass': 'Pass',
   // printed tag and reprint (03c-C01–C03)
+  'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-3 (R10-16)
   'print.tag.printed': 'Printed',
   'print.reprint': 'Reprint',
   'print.reprinting': 'Reprinting {n} tickets',
@@ -3719,6 +3720,7 @@ export const en = {
   // ---- 05 client (task 38): print status + Print check bill, brief §3.2.7 / §3.4 + frame PrintStatus (the brief's print.* keys are billing.print.*, beside 03b's print.* ticket keys and with the other billing.* keys); Urdu: BillUrdu, else docs/design/handoff/05/urdu-todo.md ----
   'billing.check_bill': 'Print check bill',
   'billing.check_sent': 'Check bill sent to {printer}',
+  'billing.check_printed_toast': 'Check bill printed', // ⚠️ 05 v1.0.65 QA10-1: only on the printer's ack
   'billing.no_printer': 'No bill printer is set up — show the screen to the customer',
   'billing.print.kind.check': 'Check bill',
   'billing.print.kind.receipt': 'Receipt',
@@ -4677,6 +4679,8 @@ export const en = {
   // ---- 02b-TK L-CLIENT-3 item 2 (03c v1.0.16 §3.11, §6.14, §8; 02b v1.0.25 §3.2 steps 2b, 10a, 11 (R6)): the takeaway token slip — Send · pay later's slip result, Print token ----
   'v.print': 'Print token',
   'takeaway.slip.printing': 'Slip printing',
+  'takeaway.slip.printed': 'Slip printed', // ⚠️ 05 v1.0.65 QA10-9: the toast's final state
+  'takeaway.slip.not_printed_on': 'Slip not printed · {printer} — Print slip',
   'takeaway.slip.not_printed': 'Slip not printed — Print slip',
   'takeaway.slip.no_printer': 'No slip printer is set up — the token is on the screen',
   'takeaway.slip.off': 'Token slips are turned off',
@@ -4801,6 +4805,8 @@ export const en = {
   'billing.desk.pra_not_needed': 'PRA invoice: Not needed',
   'billing.desk.pra_offline': 'Hub offline · PRA status not known',
   'billing.desk.check_reprint_p': 'The total changed after the check bill was printed.',
+  'billing.desk.check_printing': 'Check bill printing', // ⚠️ 05 v1.0.65 QA10-1: queued, not acked yet
+  'billing.desk.check_printing_on': 'Check bill printing on {printer}',
   'billing.desk.check_reprint': 'Print the new check bill',
   'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',
   'billing.desk.shift_since': 'Since {t} · {drawer} drawer · started with {n}',

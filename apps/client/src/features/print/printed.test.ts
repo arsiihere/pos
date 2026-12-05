@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { lineTags, onSlotsChanged, publishFrame } from '../kds/slots';
 import { registerPrintSlots } from './register';
 import { catchUp, fakeTransport, line } from './test-fakes';
+import { createPrintedSet } from './printed';
 
 let stop: (() => void) | null = null;
 
@@ -55,5 +56,21 @@ describe('printed tag (03c-C01)', () => {
     stop();
     stop = null;
     expect(lineTags(line('L1'))).toEqual([]);
+  });
+});
+
+// ⚠️ 03c v1.0.22 PQ10-2 (05 v1.0.65 QA10-2, QA10-10): the KDS card / Pass line says "Not printed · <printer>" while its
+// ticket waits, and turns to Printed LIVE on the ack's printed_lines (never a stale tag)
+describe('[03c v1.0.22 PQ10-2] not printed, live', () => {
+  it('catch-up not_printed → not_printed_lines → printed_lines clears it', () => {
+    const p = createPrintedSet();
+    expect(p.apply({ type: 'catch_up', as_of_seq: 1, state: { kds_printed: { order_item_ids: ['A'], not_printed: [{ printer_name: 'Kitchen printer', order_item_ids: ['B'] }] } } })).toBe(true);
+    expect(p.has('A')).toBe(true);
+    expect(p.notPrintedOn('B')).toBe('Kitchen printer');
+    expect(p.apply({ type: 'not_printed_lines', station_id: 'S1', order_item_ids: ['C'], printer_name: 'Kitchen printer' })).toBe(true);
+    expect(p.notPrintedOn('C')).toBe('Kitchen printer');
+    expect(p.apply({ type: 'printed_lines', station_id: 'S1', order_item_ids: ['B', 'C'] })).toBe(true);
+    expect(p.notPrintedOn('B')).toBeNull();
+    expect(p.has('C')).toBe(true);
   });
 });

@@ -42,7 +42,9 @@ export class ReprintUnanswered extends Error {}
 type Refused = Exclude<HubResult<unknown>, { ok: true }>;
 
 function queued(n: number): { toast: string } {
-  return { toast: n > 0 ? fill(t('print.reprinting_queued'), { n: String(n) }) : t('print.nothing_to_reprint') };
+  // ⚠️ 03c v1.0.22 PQ10-3 (05 v1.0.65 QA10-16, QA10-10): "Reprinting 1 ticket" (never "1 tickets"); no "when the printer is
+  // back" promise — the line's own tag says Printed / "Not printed · <printer>" live, so the toast is never the last word
+  return { toast: n === 1 ? t('print.reprinting_one') : n > 0 ? fill(t('print.reprinting'), { n: String(n) }) : t('print.nothing_to_reprint') };
 }
 
 /** One registration's Reprint state: the open command ids, the runs in flight, the takeover runs left half done. */

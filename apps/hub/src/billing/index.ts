@@ -1,5 +1,5 @@
 // task 9 (§3.14, §3.15): the eight 05 alert kinds register at this module's load, before boot replays `alerts` (#89).
-import { onPrintJobSettled } from '../print/boot.js';
+import { onPrintJobSettled } from '../print/settled.js';
 import { checkBillPrintHook } from './check-printed.js';
 import './kinds/index.js';
 // task 32a (§6.30, row V-3, H6-14): the audit maps of 05-1's events and the seven request actions, at module load
