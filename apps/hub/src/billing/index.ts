@@ -1,4 +1,6 @@
 // task 9 (§3.14, §3.15): the eight 05 alert kinds register at this module's load, before boot replays `alerts` (#89).
+import { onPrintJobSettled } from '../print/settled.js';
+import { checkBillPrintHook } from './check-printed.js';
 import './kinds/index.js';
 // task 32a (§6.30, row V-3, H6-14): the audit maps of 05-1's events and the seven request actions, at module load
 import './audit-map.js';
@@ -124,6 +126,9 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
       .map((c) => c.sessionId);
     for (const bill_id of bill_ids) ws.sendToSessions(sessions, { type: 'bill_hold', bill_id });
   });
+  // ⚠️ 05 v1.0.65 QA10-1 / QA10-10: a check bill job's ack / failure → its views re-read live (check-printed.ts)
+  const offSettled = onPrintJobSettled(checkBillPrintHook({ db: deps.db, writer: deps.writer }));
+  app.addHook('onClose', async () => offSettled());
   // task 11 (§6.3, §6.4): PrintCheckBill; the live-only print folds' log and hub config (branch name on the slip)
   registerPrintCheckBill(app);
   // task 11a (§6.3a, OR-5; 02b-TK CB-2): PrintCartCheckBill

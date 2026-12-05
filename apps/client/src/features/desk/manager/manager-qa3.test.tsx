@@ -163,7 +163,7 @@ describe('[05 v1.0.50 QD-13, R3-21] Money trail: the advance row names its recip
     const adv = $$('.dk-tbl tbody tr')[0]!;
     expect(adv.querySelectorAll('td')[2]!.textContent).toBe('To Arsalan');
     const by = $$('.dk-side .dk-kv').map((k) => k.textContent);
-    expect(by).toContain('Sana· 3Rs 530');
-    expect(by).toContain('Imran· 1Rs 2,000');
+    // ⚠️ 05 v1.0.65 QA10-18 (R10-18): per kind under the name; the service charge still nets on + off + on
+    expect(by).toEqual(['Sana· 3', 'Service chargeRs 530', 'Imran· 1', 'AdvancesRs 2,000']);
   });
 });

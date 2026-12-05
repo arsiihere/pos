@@ -89,7 +89,8 @@ export function DayClose(p: DayCloseProps) {
 
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
   const rows = check === null ? [] : checkRows(check);
-  const bad = rows.filter((r) => r.state === 'bad' && r.soft !== true).length;
+  // ⚠️ 05 v1.0.65 QA10-8 (R10-8): every red row blocks — the Close button never looks ready before the hub says no
+  const bad = rows.filter((r) => r.state === 'bad').length;
   const d = today === null ? '' : dayLabel(today.business_date);
 
   const closeDay = async () => {
@@ -162,11 +163,18 @@ export function DayClose(p: DayCloseProps) {
   const sub = (r: CheckRow): ReactNode => {
     // ⚠️ 05 v1.0.50 S1 (R3-10): the card totals stay on screen once typed (green when they match), so a total can be fixed
     // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet row names the money carried from an earlier day
-    if (check !== null && r.id === 'verify' && (check.carried ?? []).length > 0)
+    // ⚠️ 05 v1.0.65 QA10-6 (R10-6): and every wallet payment still to verify from an earlier day ("To verify · from <day>")
+    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0))
       return (
         <div className="dk-sub" data-carried>
           <div className="dk-sub__inline">
-            {check.carried!.map((c, i) => (
+            {(check.verify_from ?? []).map((c, i) => (
+              <span key={`v${i}`} className="dk-x-contents" data-verify-from="">
+                {fill(t('billing.day_close.verify_from'), { day: dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
+                <Money m={c.amount_minor} />
+              </span>
+            ))}
+            {(check.carried ?? []).map((c, i) => (
               <span key={i} className="dk-x-contents">
                 {fill(t('billing.day_close.carried'), { mode: c.mode_name, name: c.name })}
                 <Money m={c.amount_minor} />
@@ -392,7 +400,7 @@ export function DayClose(p: DayCloseProps) {
 function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
   return (
     <>
-      <div className={`dk-check dk-check--${r.state}`}>
+      <div className={`dk-check dk-check--${r.state}`} data-check-row={r.id}>
         <span className="dk-check__ic">
           <Ico n={ICON[r.state]} />
         </span>

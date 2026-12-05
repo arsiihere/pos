@@ -533,7 +533,8 @@ describe('[05 §6.25 appender] open requests refuse the close; the appender writ
     const second = await closeDay(m2);
     expect(second.status, JSON.stringify(second.error)).toBe(200);
     const z2 = eventsOf('ZReportIssued').at(-1)!.payload;
-    expect(z2).toMatchObject({ z_no: 2, report: { z_no: 2, carried_over: [{ carried_in: true }] } });
+    // ⚠️ 05 v1.0.65 QA10-7 (R10-7): paid on day 2 → not unpaid at day 2's close → not listed carried
+    expect(z2).toMatchObject({ z_no: 2, report: { z_no: 2, carried_over: [] } });
   });
 
   it('[05 #62b] reject the pending sign-off → the Z lists it under variance sign-offs with business_date = the closing day and no pending sign-off; the appender closes no shift_variance request', async () => {

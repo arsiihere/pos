@@ -111,7 +111,14 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
 
   it('by person: count and Σ of what each asked for', async () => {
     await trail();
-    expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(['Sana· 4Rs 2,633', 'Ali· 3Rs 3,304', 'Zain· 1Rs 900', 'Hamza· 1Rs 430']);
+    // ⚠️ 05 v1.0.65 QA10-18 (R10-18): the head is the name and the count; each kind is its own line, never netted
+    expect($$('.dk-side [data-person] > .dk-kv:first-child').map((k) => k.textContent)).toEqual(['Sana· 4', 'Ali· 3', 'Zain· 1', 'Hamza· 1']);
+    expect($$('.dk-side [data-person]').map((p) => [...p.querySelectorAll('[data-person-kind]')].map((k) => k.textContent))).toEqual([
+      ['ReopenRs 1,682', 'DiscountRs 571', 'Drawer openedRs 0', 'Service chargeRs 380'],
+      ['DiscountRs 24', 'Cash differenceRs 550', 'Payment removedRs 2,730'],
+      ['VoidRs 900'],
+      ['Free itemRs 430'],
+    ]);
   });
 });
 

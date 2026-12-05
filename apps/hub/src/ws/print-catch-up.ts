@@ -1,5 +1,7 @@
 import { stationView, type EngineState } from '@pos/engine';
-import type { WsPrintedLines } from '@pos/events';
+import type { WsNotPrintedLines, WsPrintedLines, WsPrintJob } from '@pos/events';
+import { onPrintJobSettled } from '../print/settled.js';
+import { NOT_PRINTED_WHEN } from '../print/not-printed.js';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { devicePoint } from '../kds/contracts.js';
@@ -57,13 +59,46 @@ export function printedNowIds(db: Database.Database, state: EngineState, station
   return db.prepare(PRINTED_NOW_SQL).pluck().all(JSON.stringify(ids)) as string[];
 }
 
+// ⚠️ 03c v1.0.22 PQ10-2 (05 v1.0.65 QA10-2): the lines of unacked kitchen / reprint jobs that are NOT PRINTED (03c's
+// one rule, NOT_PRINTED_WHEN) — of the given lines (catch-up: the Now lines) or of one printer (a failed send). 1 statement.
+const NOT_PRINTED_LINES_SQL = (where: string): string => `
+SELECT tl.station_id, tl.order_item_id, p.name AS printer_name
+  FROM print_jobs pj
+  JOIN ticket_lines tl ON tl.ticket_id = pj.ticket_id
+  LEFT JOIN station_outputs so ON so.station_id = pj.station_id
+  JOIN printers p ON p.printer_id = COALESCE(pj.printer_id, so.printer_id)
+  LEFT JOIN printer_runtime pr ON pr.printer_id = p.printer_id
+ WHERE pj.kind IN ('kitchen', 'reprint') AND pj.acked_at IS NULL AND pj.cancelled_at IS NULL
+   AND ${NOT_PRINTED_WHEN('pj', 'pr')} AND ${where}
+   AND NOT EXISTS (SELECT 1 FROM print_jobs ok WHERE ok.ticket_id = pj.ticket_id AND ok.kind IN ('kitchen', 'reprint')
+                     AND ok.acked_at IS NOT NULL AND ok.cancelled_at IS NULL AND ok.created_at >= pj.created_at)
+ ORDER BY p.name, tl.order_item_id`;
+const NOT_PRINTED_OF_LINES = NOT_PRINTED_LINES_SQL(`tl.order_item_id IN (SELECT value FROM json_each(?))`);
+const NOT_PRINTED_OF_PRINTER = NOT_PRINTED_LINES_SQL(`p.printer_id = ?`);
+
+const byPrinter = (rows: ReadonlyArray<{ order_item_id: string; printer_name: string }>): Array<{ printer_name: string; order_item_ids: string[] }> => {
+  const by = new Map<string, string[]>();
+  for (const r of rows) by.set(r.printer_name, [...(by.get(r.printer_name) ?? []), r.order_item_id]);
+  return [...by].map(([printer_name, order_item_ids]) => ({ printer_name, order_item_ids }));
+};
+
+/** ⚠️ 03c v1.0.22 PQ10-2: `kds_printed.not_printed` — the Now lines at `station_ids` whose ticket did not print */
+export function notPrintedNow(db: Database.Database, state: EngineState, station_ids: readonly string[], now: number): Array<{ printer_name: string; order_item_ids: string[] }> {
+  const ids = station_ids.flatMap((id) => stationView(state, id, now).now.map((l) => l.order_item_id));
+  if (ids.length === 0) return [];
+  return byPrinter(db.prepare(NOT_PRINTED_OF_LINES).all(JSON.stringify(ids)) as Array<{ order_item_id: string; printer_name: string }>);
+}
+
 export function printedPart(deps: Pick<HubDeps, 'clock'>): CatchUpPart {
   return {
     part: 'kds_printed',
     appliesTo: (socket) => (socket.kind === 'station' && socket.stationId !== null) || passPoint(socket) !== null,
     build: (db, raw, socket) => {
       if (!isEngineState(raw)) return null;
-      return { order_item_ids: printedNowIds(db, raw, stationsOf(socket), deps.clock.branchNow()) };
+      const stations = stationsOf(socket);
+      const now = deps.clock.branchNow();
+      // ⚠️ 03c v1.0.22 PQ10-2: + the Now lines whose ticket did not print, by printer (additive)
+      return { order_item_ids: printedNowIds(db, raw, stations, now), not_printed: notPrintedNow(db, raw, stations, now) };
     },
   };
 }
@@ -93,6 +128,42 @@ function sendPrinted(host: PrintedHost, job: Pick<SentJob, 'kind' | 'ticket_id'>
   ws.sendToSessions(sessions, frame);
 }
 
+/**
+ * ⚠️ 03c v1.0.22 PQ10-2 (05 v1.0.65 QA10-2): after a failed send of a kitchen / reprint job, `not_printed_lines` for every
+ * line waiting on that printer, to each station's sockets and its point's Pass sockets (1 statement).
+ */
+function sendNotPrinted(host: PrintedHost, job: Pick<SentJob, 'kind' | 'printer_id'>): void {
+  if (job.kind !== 'kitchen' && job.kind !== 'reprint') return;
+  const rows = host.db.prepare(NOT_PRINTED_OF_PRINTER).all(job.printer_id) as Array<{ station_id: string; order_item_id: string; printer_name: string }>;
+  if (rows.length === 0) return;
+  const ws = host.ws();
+  const connected = ws.connectedSessions();
+  const stations = new Map<string, Array<{ order_item_id: string; printer_name: string }>>();
+  for (const r of rows) stations.set(r.station_id, [...(stations.get(r.station_id) ?? []), r]);
+  for (const [station_id, lines] of stations) {
+    const point_id = pointOfStation(station_id);
+    const sessions = connected.filter((c) => (c.kind === 'station' && c.stationId === station_id) || (point_id !== null && passPoint(c) === point_id)).map((c) => c.sessionId);
+    if (sessions.length === 0) continue;
+    for (const g of byPrinter(lines)) {
+      const frame: WsNotPrintedLines = { type: 'not_printed_lines', station_id, order_item_ids: g.order_item_ids, printer_name: g.printer_name };
+      ws.sendToSessions(sessions, frame);
+    }
+  }
+}
+
+/** The print worker's `failed` hook for this hub db (no-op when the server did not register c21). */
+export function notPrintedLinesFailed(db: Database.Database): (job: SentJob, at: number) => void {
+  return (job) => {
+    const host = hosts.get(db);
+    if (host === undefined) return;
+    try {
+      sendNotPrinted(host, job);
+    } catch (err) {
+      host.log?.error({ job_id: (job as Partial<SentJob>).job_id ?? null, err: (err as Error).message }, 'print.not_printed_lines_failed');
+    }
+  };
+}
+
 /** The print worker's `acked` hook for this hub db (no-op when the server did not register c21). */
 export function printedLinesAcked(db: Database.Database): (job: SentJob, at: number) => void {
   return (job) => {
@@ -111,4 +182,15 @@ export function registerPrintCatchUp(app: FastifyInstance, deps: Pick<HubDeps, '
   const stop = registerCatchUp(printedPart(deps));
   app.addHook('onClose', async () => stop());
   hosts.set(deps.db, { db: deps.db, ws: () => wsHubFor(app), log: app.log });
+  // ⚠️ 03c v1.0.22 PQ10-4: a document job's final state to the staff sockets (the queuing screen ends its toast with it)
+  const printerName = deps.db.prepare('SELECT name FROM printers WHERE printer_id = ?').pluck();
+  const off = onPrintJobSettled((job, _at, acked) => {
+    if (job.kind === 'test') return; // a document, a kitchen ticket, a reprint: every screen that shows its state re-reads
+    const ws = wsHubFor(app);
+    const sessions = ws.connectedSessions().filter((c) => c.kind === 'staff').map((c) => c.sessionId);
+    if (sessions.length === 0) return;
+    const frame: WsPrintJob = { type: 'print_job', job_id: job.job_id, state: acked ? 'printed' : 'not_printed', printer_name: (printerName.get(job.printer_id) as string | undefined) ?? null };
+    ws.sendToSessions(sessions, frame);
+  });
+  app.addHook('onClose', async () => off());
 }

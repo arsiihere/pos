@@ -7,6 +7,8 @@ import type { WsServerMessage } from '@pos/events';
 
 export interface PrintedSet {
   has(order_item_id: string): boolean;
+  /** ⚠️ 03c v1.0.22 PQ10-2: the printer a line's ticket is waiting on ("Not printed · <printer>"), else null */
+  notPrintedOn(order_item_id: string): string | null;
   apply(frame: WsServerMessage): boolean;
 }
 
@@ -15,21 +17,50 @@ function idsOf(part: unknown): string[] {
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
 }
 
+/** ⚠️ 03c v1.0.22 PQ10-2: the catch-up part's `not_printed` (absent from an older hub: none) */
+function notPrintedOf(part: unknown): Map<string, string> {
+  const groups = (part as { not_printed?: unknown } | null | undefined)?.not_printed;
+  const out = new Map<string, string>();
+  if (!Array.isArray(groups)) return out;
+  for (const g of groups as Array<{ printer_name?: unknown; order_item_ids?: unknown }>) {
+    if (typeof g.printer_name !== 'string') continue;
+    for (const id of idsOf(g)) out.set(id, g.printer_name);
+  }
+  return out;
+}
+
 export function createPrintedSet(): PrintedSet {
   let printed = new Set<string>();
+  // ⚠️ 03c v1.0.22 PQ10-2 (05 v1.0.65 QA10-2, QA10-10): the lines whose ticket did not print, LIVE — set by the catch-up
+  // and `not_printed_lines`, cleared line by line by `printed_lines` (the ack)
+  let waiting = new Map<string, string>();
   return {
     has: (id) => printed.has(id),
+    notPrintedOn: (id) => (printed.has(id) ? null : (waiting.get(id) ?? null)),
     apply(frame) {
       if (frame.type === 'catch_up') {
         const next = new Set(idsOf(frame.state['kds_printed']));
-        const same = next.size === printed.size && [...next].every((id) => printed.has(id));
+        const nextWaiting = notPrintedOf(frame.state['kds_printed']);
+        const same = next.size === printed.size && [...next].every((id) => printed.has(id)) && nextWaiting.size === waiting.size && [...nextWaiting].every(([id, p]) => waiting.get(id) === p);
         printed = next;
+        waiting = nextWaiting;
         return !same;
       }
       if (frame.type === 'printed_lines') {
-        const added = frame.order_item_ids.filter((id) => !printed.has(id));
-        for (const id of added) printed.add(id);
+        const added = frame.order_item_ids.filter((id) => !printed.has(id) || waiting.has(id));
+        for (const id of frame.order_item_ids) {
+          printed.add(id);
+          waiting.delete(id);
+        }
         return added.length > 0;
+      }
+      if (frame.type === 'not_printed_lines') {
+        const changed = frame.order_item_ids.filter((id) => waiting.get(id) !== frame.printer_name || printed.has(id));
+        for (const id of frame.order_item_ids) {
+          waiting.set(id, frame.printer_name);
+          printed.delete(id); // a reprint that failed: not on paper again until its ack
+        }
+        return changed.length > 0;
       }
       return false;
     },
