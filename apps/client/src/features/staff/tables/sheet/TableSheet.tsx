@@ -593,7 +593,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     <>
       <div className={scrim}>
         <section
-          className="tv"
+          // ⚠️ 02a v1.1.15 DN-22: the U3 sheet is a bottom sheet in portrait (frames SheetCooking … SheetBill P)
+          className={u3 ? 'tv tv--u3' : 'tv'}
           role="dialog"
           aria-modal="true"
           // 01d v1.3.2 §3.13.2 rule 6 (owner Q-A (a)): a route-level screen, not a popup: a banner deep-links from it

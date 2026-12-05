@@ -128,6 +128,18 @@ describe('[02b v1.0.38 S6b] a held round', () => {
     expect(m.container.querySelector('[data-held-round]')).toBeNull();
     expect(m.container.querySelector('[data-send-held]')).toBeNull();
   });
+  // ⚠️ 02a v1.1.15 §6.17 (next_promise_ms skips held orders; an unfired held line is never late): a held round is not in the
+  // kitchen, so it shows no "Food at" and never "Food is late", even when the hub's promise_ms is in the past (U3 build shot)
+  it('a held round shows no kitchen time: neither "Food at" nor "Food is late"', () => {
+    m = mount();
+    show({ order: { ...heldRound, promise_ms: NOW - 20 * 60_000 }, nowMs: NOW });
+    expect(m.container.querySelector('[data-food-late]')).toBeNull();
+    expect(m.text()).not.toMatch(/Food at|Food is late/);
+    m.unmount();
+    m = mount();
+    show({ order: { ...heldRound, promise_ms: NOW + 20 * 60_000 }, nowMs: NOW });
+    expect(m.text()).not.toMatch(/Food at/);
+  });
 });
 
 // ⚠️ 05 v1.0.55 QA5-23 (R5-23; docs/reviews/05-desk-qa5.md): the tablet said "Food at 7:23 PM" at 7:40 PM

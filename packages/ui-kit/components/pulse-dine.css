@@ -315,3 +315,11 @@
 .dn-slot__sub { min-height: 30px; padding: 2px 4px 6px; font-weight: 700 !important; font-size: 14px !important; color: var(--accent) !important; text-decoration: underline; text-underline-offset: 3px; }
 .tv__f { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 16px; background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
 .tv__f .needs { margin: 0; }
+/* ⚠️ 02a v1.1.15 §8 DN-22 (U3 build shots): Print check bill keeps its "at the counter printer" line inside the button;
+   Urdu slot words and sub-lines get Nastaliq room; the portrait U3 sheet is the frames' bottom sheet (80 %), as SeatParty */
+.dn-bill__acts .btn { flex-wrap: wrap; text-align: center; row-gap: 0; }
+.dn-bill__acts .btn small { flex-basis: 100%; margin-inline-start: 0; }
+[dir="rtl"] .dn-slot { line-height: 1.6; gap: 2px; }
+[dir="rtl"] .dn-slot small, [dir="rtl"] .dn-slot__sub { line-height: 1.7; }
+.scrim--sheet > .tv.tv--u3 { position: relative; width: 100%; height: 80%; align-self: end; border-radius: 28px 28px 0 0; box-shadow: 0 -20px 60px rgb(40 0 0 / .25); }
+.scrim--sheet > .tv.tv--u3::before { content: ""; position: absolute; top: 8px; left: 50%; width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: var(--line-strong); }

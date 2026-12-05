@@ -58,6 +58,8 @@ export const allServed = (order: SeatingOrder): boolean => {
  */
 export const noEta = (order: SeatingOrder): boolean => {
   if (order.billed) return true;
+  // ⚠️ 02a v1.1.15 §6.17: a held round is not in the kitchen (next_promise_ms skips it; its unfired lines are never late)
+  if (order.held === true) return true;
   const counted = order.lines.filter((l) => l.line_kind !== 'deal' && l.live_units > 0);
   return counted.length > 0 && counted.every((l) => isServed(l) || isReady(l));
 };
