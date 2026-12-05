@@ -9,6 +9,8 @@ import { createCommandQueue, type CommandQueue } from './queue';
 // ⚠️ 02b v1.0.44 DN-B34 (review H-1, H-2): `depends_on` — the dependent is released only when its first is accepted
 // (cleared in the same store step); linked and skipped while the first is queued or in the log; the first gone with no
 // accept → the dependent leaves unsent (`depends_refused`, never the log). A reload keeps the link.
+// ⚠️ 02b v1.0.44 DN-B35 (review H-3, H-21): before the first replay of a queued dine-in SubmitOrder the queue re-targets
+// it to its seating's primary table from one table-map read per drain pass, stored before the send.
 
 const device: Device = { token: 'DEV-TOKEN', id: 'dev-1', type: 'tablet' };
 const meta: PageMeta = { tenantId: 'ten', branchId: 'br', branchName: 'Gulberg', hubNowMs: 0, utcOffsetMs: 0 };
@@ -84,6 +86,11 @@ function rig(): Rig {
       store,
       onDeviceRevoked: () => {},
       newId: () => `01ENTRY${String(++n).padStart(4, '0')}`,
+      primaryTables: async () => {
+        reads.n += 1;
+        if (tables.answer === 'throw') throw new Error('offline');
+        return tables.answer;
+      },
     });
   const r = { api, backing, script, calls, ops, reads, tables, queue: make(), reload: make } as Rig;
   return r;
@@ -260,5 +267,70 @@ describe('[02b v1.0.44 DN-B34] depends_on', () => {
     await r.queue.drain();
     expect(r.queue.queued().map((e) => [e.entry_id, e.depends_on])).toEqual([[SECOND, FIRST]]);
     expect(r.queue.log().map((e) => e.entry_id)).toEqual([FIRST]);
+  });
+});
+
+describe('[02b v1.0.44 DN-B35] re-target before the first replay', () => {
+  it('the seating moved T5 → T8 while offline (the map read says T8) → replayed with table_id T8, seating unchanged, stored before the send; an attempted entry keeps its payload', async () => {
+    const r = rig();
+    await chained(r);
+    r.tables.answer = new Map([['S1', 'T8']]);
+    r.script.push(ok(), ok());
+    await r.queue.drain();
+    const [again, held] = r.calls.slice(-2);
+    // (1) was attempted (its own send): never re-targeted
+    expect(again!.body?.payload).toMatchObject({ table_id: 'T5', seating_id: 'S1' });
+    expect(held!.body?.payload).toEqual({ ...dine('O2', { hold: true }), table_id: 'T8' });
+    expect(held!.stored?.payload).toMatchObject({ table_id: 'T8', seating_id: 'S1' });
+    expect(held!.stored?.table_id).toBe('T8');
+    expect(r.reads.n).toBe(1);
+  });
+
+  it('one table-map read per drain pass for every due entry (a reloaded queue)', async () => {
+    const r = rig();
+    await chained(r);
+    r.api.drop();
+    r.queue.dispose();
+    const reloaded = r.reload();
+    await reloaded.ready;
+    await r.api.signIn('ali', '1234', false);
+    r.tables.answer = new Map([['S1', 'T8']]);
+    r.script.push(ok(), ok());
+    await reloaded.drain();
+    expect(r.calls.slice(-2).map((c) => [c.body?.command_id, c.body?.payload?.table_id])).toEqual([
+      [FIRST, 'T8'],
+      [SECOND, 'T8'],
+    ]);
+    expect(r.reads.n).toBe(1);
+  });
+
+  it('the seating absent from the map, no answer, or the same table → the payload is kept', async () => {
+    for (const answer of [new Map([['S9', 'T8']]), null, 'throw' as const, new Map([['S1', 'T5']])]) {
+      const r = rig();
+      await chained(r);
+      r.tables.answer = answer;
+      r.ops.length = 0;
+      r.script.push(ok(), ok());
+      await r.queue.drain();
+      expect(r.calls.at(-1)!.body?.payload).toMatchObject({ table_id: 'T5', seating_id: 'S1' });
+      expect(r.ops.filter((o) => o.startsWith(`put ${SECOND}`))).toEqual([`put ${SECOND}`]); // only the release
+    }
+  });
+
+  it('a waiting caller’s own online send, a takeaway and other commands are not re-targeted (no read)', async () => {
+    const r = rig();
+    await r.api.signIn('ali', '1234', false);
+    r.tables.answer = new Map([['S1', 'T8']]);
+    r.script.push(ok());
+    await r.queue.enqueue('SubmitOrder', dine('O1'), karahi);
+    expect(r.calls[0]!.body?.payload?.table_id).toBe('T5');
+    r.script.push('network');
+    await r.queue.enqueue('MarkServed', { table_id: 'T5', seating_id: 'S1', lines: [] }, karahi);
+    await r.queue.enqueue('SubmitOrder', { order_id: 'TK', order_type: 'takeaway', lines: [] }, { label: 'Takeaway' });
+    const before = r.calls.length;
+    r.script.push(ok(), ok());
+    await r.queue.drain();
+    expect(r.calls.slice(before).map((c) => c.body?.payload?.table_id)).toEqual(['T5', undefined]);
+    expect(r.reads.n).toBe(0);
   });
 });

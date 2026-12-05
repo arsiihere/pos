@@ -2,7 +2,7 @@
 import type { HubClock } from '../../../../app/hub-clock';
 import type { Device, StaffApi } from '../../api';
 import type { LiveBus } from '../../shell/live';
-import type { Enqueue, EnqueueMeta, EnqueueResult, QueueableCommand } from '../../tables/contracts';
+import type { Enqueue, EnqueueMeta, EnqueueResult, QueueableCommand, TableMapBody } from '../../tables/contracts';
 import type { QueueStore } from '../contracts';
 import { createIdbQueueStore } from './idb-store';
 import { wipeDeviceKeys } from '../../../../api/hub-admin';
@@ -28,6 +28,16 @@ export interface EnqueueDeps {
 
 const queues = new WeakMap<Enqueue, CommandQueue>();
 
+/** ⚠️ 02b v1.0.44 DN-B35: seating_id → its primary table on a table-map read (the primary tile, as 02a §6.17 marks it). */
+export function primaryTablesOf(body: TableMapBody): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const tile of body.floors.flatMap((f) => f.zones.flatMap((z) => z.tables))) {
+    if (tile.seating_id === null || out.has(tile.seating_id)) continue;
+    out.set(tile.seating_id, tile.primary_table_id ?? tile.table_id);
+  }
+  return out;
+}
+
 /** The queue behind an Enqueue built by createEnqueue (the W0.6-style stub of a test has none). */
 export function queueOf(enqueue: Enqueue): CommandQueue | null {
   return queues.get(enqueue) ?? null;
@@ -43,6 +53,11 @@ export const createEnqueue: (deps: EnqueueDeps) => Enqueue = (deps) => {
     ...(deps.maxAgeMs === undefined ? {} : { maxAgeMs: deps.maxAgeMs }),
     onDeviceRevoked: deps.onDeviceRevoked ?? (() => void wipeDeviceKeys().catch(() => {})),
     presence: deps.presence ?? ((mine) => createBroadcastPresence(mine)),
+    // DN-B35: one fresh table-map read per drain pass (made only when a queued dine-in round is due)
+    primaryTables: async () => {
+      const map = await deps.api.query<TableMapBody>('/queries/table-map');
+      return map.ok ? primaryTablesOf(map.data) : null;
+    },
   });
   const send = <R>(type: QueueableCommand, payload: unknown, meta: EnqueueMeta): Promise<EnqueueResult<R>> => queue.enqueue<R>(type, payload, meta);
   const enqueue: Enqueue = Object.assign(send, {

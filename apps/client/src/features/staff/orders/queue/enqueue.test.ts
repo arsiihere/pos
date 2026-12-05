@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStaffApi, type Device, type PageMeta } from '../../api';
 import { createLiveBus } from '../../shell/live';
 import { createIdbQueueStore } from './idb-store';
-import { createEnqueue, queueOf } from './enqueue';
+import { createEnqueue, primaryTablesOf, queueOf } from './enqueue';
 import { createMemoryQueueStore } from './memory-store';
 
 // 02b v1.0.11 §3.12; 02a §8 Offline (Q-3) (25b): the Enqueue interface over the real queue, as the shell builds it.
@@ -18,10 +18,11 @@ function json(status: number, body: unknown): Response {
 function setup(o: { idb?: boolean } = {}) {
   const answers: Array<Response | 'network'> = [];
   const paths: string[] = [];
+  const bodies: unknown[] = [];
   const fetch = vi.fn(async (input: string, init?: RequestInit) => {
     if (input === '/auth/pin') return json(200, { data: { session_token: 'TOK', session_id: 'S', staff_id: 'ali', display_name: 'Ali', role_ids: [], idle_ttl_ms: 1 } });
     paths.push(input);
-    void init;
+    bodies.push(init?.body === undefined ? null : JSON.parse(String(init.body)));
     const next = answers.shift();
     if (next === undefined || next === 'network') throw new TypeError('Failed to fetch');
     return next;
@@ -37,7 +38,7 @@ function setup(o: { idb?: boolean } = {}) {
     ...(o.idb === true ? {} : { store: createMemoryQueueStore(), onDeviceRevoked: () => (revoked += 1) }),
     presence: () => ({ ownedElsewhere: async () => new Set<string>(), announceRemoved: () => {}, onRemoved: () => () => {}, dispose: () => {} }),
   });
-  return { api, live, enqueue, answers, paths, revoked: () => revoked };
+  return { api, live, enqueue, answers, paths, bodies, revoked: () => revoked };
 }
 
 function reconnect(live: ReturnType<typeof createLiveBus>) {
@@ -147,6 +148,30 @@ describe('[02b §3.12] Enqueue', () => {
     expect(kept.map((e) => [e.command_type, e.state])).toEqual([
       ['SubmitOrder', 'queued'],
       ['RequestBill', 'queued'],
+    ]);
+  });
+
+  it('[02b v1.0.44 DN-B35] the shell queue re-targets a queued dine-in round from one table-map read (seating → its primary table)', async () => {
+    const s = setup();
+    await s.api.signIn('ali', '1234', false);
+    const round = (order_id: string) => ({ order_id, order_type: 'dine_in', table_id: 'T5', seating_id: 'S1', lines: [] });
+    await s.enqueue('SubmitOrder', round('O1'), { label: 'T5', table_id: 'T5', seating_id: 'S1' });
+    await s.enqueue('SubmitOrder', round('O2'), { label: 'T5', table_id: 'T5', seating_id: 'S1' });
+    const map = { as_of_seq: 1, floors: [{ zones: [{ tables: [{ table_id: 'T8', seating_id: 'S1', primary_table_id: null }, { table_id: 'T9', seating_id: 'S1', primary_table_id: 'T8' }] }] }] };
+    const done = { data: { command_id: 'x', event_ids: [], result: { order_id: 'x', lines: [], groups: [] } } };
+    const before = s.paths.length;
+    s.answers.push(json(200, done), json(200, { data: map }), json(200, done));
+    await queueOf(s.enqueue)!.drain();
+    expect(s.paths.slice(before)).toEqual(['/commands/submit-order', '/queries/table-map', '/commands/submit-order']);
+    expect((s.bodies.at(-1) as { payload: unknown }).payload).toEqual({ ...round('O2'), table_id: 'T8' });
+  });
+
+  it('[02b v1.0.44 DN-B35] primaryTablesOf: each seating → its primary tile (a joined table names it)', () => {
+    const tile = (table_id: string, seating_id: string | null, primary_table_id: string | null) => ({ table_id, seating_id, primary_table_id });
+    const body = { as_of_seq: 1, floors: [{ zones: [{ tables: [tile('T9', 'S1', 'T8'), tile('T8', 'S1', 'T8'), tile('T2', 'S2', null), tile('T3', null, null)] }] }] };
+    expect([...primaryTablesOf(body as never)]).toEqual([
+      ['S1', 'T8'],
+      ['S2', 'T2'],
     ]);
   });
 });

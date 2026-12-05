@@ -54,6 +54,10 @@ import { createMemoryQueueStore } from './memory-store';
 //   the log the dependent stays queued, linked and skipped (a session that ends meanwhile does not log it: it is sent as
 //   the person signed in, as QO-1). The first gone with no accept (refused to its waiting caller, discarded, absent at
 //   load) → the dependent leaves the queue unsent (never the log): `onDependsRefused` listeners keep its lines first.
+// - ⚠️ 02b v1.0.44 DN-B35 (review H-3, H-21): before the first replay of a queued dine-in SubmitOrder (never the waiting
+//   caller's own send, never after a send was attempted) its table_id becomes its seating's primary table on a fresh
+//   table-map read (one per drain pass, only when such an entry is due), stored before the send; the seating absent or
+//   no answer → the payload is kept (the hub answers).
 
 export const QUEUEABLE: ReadonlySet<string> = new Set<QueueableCommand>(['SubmitOrder', 'MarkServed', 'RequestBill', 'CleanTable', 'SendHeldOrder']); // ⚠️ 02b v1.0.38 S6b: + SendHeldOrder
 
@@ -85,6 +89,8 @@ export interface CommandQueueDeps {
   newId?: () => string;
   /** other open pages of this origin (one tab sends its own entries); `mine` = this page's queued ids. Default: none */
   presence?: (mine: () => string[]) => Presence;
+  /** ⚠️ 02b v1.0.44 DN-B35: one table-map read — seating_id → its primary table_id; null = no answer. Absent: no re-target */
+  primaryTables?: () => Promise<ReadonlyMap<string, string> | null>;
 }
 
 /** Other live pages of this origin that keep a queue (a second tab). */
@@ -315,8 +321,29 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     for (const l of [...sentListeners]) l({ entry: e, result, later });
   };
 
+  /** DN-B35: one drain pass — its table-map read, made once and only when a due entry needs it */
+  interface Pass {
+    tables?: Promise<ReadonlyMap<string, string> | null>;
+  }
+
+  /** DN-B35: a queued dine-in SubmitOrder re-targeted to its seating's primary table, stored before the send */
+  async function retarget(e: QueueEntry, pass: Pass): Promise<QueueEntry> {
+    const read = d.primaryTables;
+    if (read === undefined || e.command_type !== 'SubmitOrder') return e;
+    const p = e.payload as { order_type?: unknown; table_id?: unknown; seating_id?: unknown } | null;
+    if (p === null || typeof p !== 'object' || p.order_type !== 'dine_in' || typeof p.table_id !== 'string' || typeof p.seating_id !== 'string') return e;
+    pass.tables ??= read().catch(() => null);
+    const to = (await pass.tables)?.get(p.seating_id);
+    if (to === undefined || to === p.table_id) return e;
+    const moved = entryRecord({ ...e, payload: { ...p, table_id: to }, ...(e.table_id === undefined ? {} : { table_id: to }) });
+    entries = entries.map((x) => (x.entry_id === e.entry_id ? moved : x));
+    changed();
+    await write(moved);
+    return moved;
+  }
+
   /** one entry; 'stop' ends the drain (no answer, a session ended, the device revoked) */
-  async function sendOne(e: QueueEntry): Promise<Step> {
+  async function sendOne(e: QueueEntry, pass: Pass): Promise<Step> {
     // the window is for the automatic send only; a "Send again" tap always sends (Q-2: same command_id)
     // QR2-1: an entry waiting for the day was answered by the hub; a day may stay closed overnight
     if (!manual.has(e.entry_id) && !waitingDay.has(e.entry_id) && d.clock().nowMs() - e.queued_at > maxAge()) {
@@ -347,6 +374,8 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     // plain only for the send its own enqueue() waits on; anything sent later is a replay with X-Queued-At (see the
     // header: what the hub does with it per command)
     const replay = attempted.has(e.entry_id) || !waiting.has(e.entry_id);
+    // DN-B35: the first replay only (never the waiting caller's own send, never after an attempt)
+    if (replay && !attempted.has(e.entry_id)) e = await retarget(e, pass);
     attempted.add(e.entry_id);
     const opts: CommandOptions = { commandId: e.entry_id, sessionToken: session.token, actorId: session.staff_id, ...(replay ? { queuedAt: e.queued_at } : {}) };
     const answer = await d.api.command<unknown>(e.command_type, e.payload, opts);
@@ -407,6 +436,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   async function loop(): Promise<void> {
     // QR2-1: entries that wait (a closed day, no person) are passed for this run; the next drain tries them again
     const skipped = new Set<string>();
+    const pass: Pass = {};
     for (;;) {
       if (revoked) return;
       // DN-B34: a dependent whose first left with no accept never goes; one still linked waits
@@ -417,7 +447,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       }
       const next = entries.find((e) => e.state === 'queued' && !skipped.has(e.entry_id) && !linked(e));
       if (next === undefined) return;
-      const step = await sendOne(next);
+      const step = await sendOne(next, pass);
       if (step === 'stop') return;
       if (step === 'skip') skipped.add(next.entry_id);
     }
