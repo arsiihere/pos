@@ -227,16 +227,13 @@ describe('[02a §8 Open] busy and force release', () => {
     expect(sent.calls.find((c) => c.name === 'forceReleaseTableLock')?.payload).toMatchObject({ seating_id: 'S7' });
     m.unmount();
 
-    // a 409 on a table drawn free (no seating sent): Release only re-reads, never guesses a seating
+    // ⚠️ 02a v1.1.14 DN-6: a table drawn free opens the seat sheet — no OpenTable on the tap, so no TableBusy and no
+    // seating to guess
     const free = tile({ state: 'FREE', seating_id: null, holder: null, opened_at: null });
     const none = fakeShell({ perms: ['take-order', 'force-release-table-lock'], tile: free, answers: { openTable: [LOCKED] } });
     await render(none.shell);
-    m.click(m.button('Take order'));
-    await flush();
-    m.click(m.button("Release Bilal's lock", dlg()!));
-    expect(none.shell.toasts.current()?.text).toBe('This table changed — refreshed');
-    expect(dlg()).toBeNull();
-    expect(none.calls.some((c) => c.name === 'forceReleaseTableLock')).toBe(false);
+    expect(m.container.querySelector('[data-seat-sheet]')).not.toBeNull();
+    expect(none.calls.some((c) => c.name === 'openTable' || c.name === 'forceReleaseTableLock')).toBe(false);
   });
 
   it('[02a §8 Open] two quick taps on Release send one ForceReleaseTableLock (review #161 round 2)', async () => {

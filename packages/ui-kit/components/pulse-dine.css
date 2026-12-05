@@ -179,3 +179,47 @@
 .pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx b { line-height: 1.6; }
 .pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div > * { line-height: 1.6; }
 .pu.staff[dir="rtl"]:has(main.dn-floor) .top:not(:has(.tabs-top)) .tk-ctx small { font-size: 14px; line-height: 1.35; }
+
+/* ⚠️ 02a-DINE U2 (02b v1.0.42 DN-2, frame SeatParty P/L): the seat sheet inside the route sheet (.tv) */
+.dn-seat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.dn-seat .dn-sh__b { overflow-y: auto; }
+.dn-seat__q { font-size: 16px; font-weight: 700; color: var(--ink-muted); }
+.dn-seat__note { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--ink-muted); font-size: 15px; font-weight: 600; }
+.dn-seat__alt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dn-seat__alt > :only-child { grid-column: 1 / -1; }
+.dn-seat .tk-btn { min-height: 64px; justify-content: center; }
+.dn-seat .tk-btn--xl { min-height: 72px; }
+.dn-lock span { display: block; font-size: 15px; color: var(--ink); }
+
+/* ⚠️ 02a v1.1.14 §8 (DN-7, frames OrderNew / OrderCart): the dine-in order screen's bar — the table code in place of the
+   screen glyph, the sub-line ("Ground · 6 guests · Bilal") shown as on the floor */
+.top .tk-ctx__code { flex: none; min-width: 56px; height: 44px; padding-inline: 10px; display: grid; place-items: center; border-radius: 10px; background: var(--amber-500, #f5a524); color: #3a1e00; font-weight: 800; font-size: 20px; }
+.pu.staff .top:has(.tk-ctx__code) .tk-ctx small { display: block; }
+/* "Drinks first?" — one plain question in the dine-in cart (DN-7) */
+.dn-ask { flex-wrap: wrap; }
+/* OrderRefused (DN-10): Keep as held, then the manager note beside it */
+.dn-refused { align-items: center; }
+.dn-refused__note { color: var(--ink-2, #6b5a50); font-size: 14px; line-height: 1.35; }
+/* ⚠️ 02a-DINE U2 (QA D1-21): the order / kitchen note field and the saved note in the cart — never the browser's
+   monospace textarea font; Urdu letters join (the Urdu face after the sans), mixed Urdu / English keeps its own order */
+.pu textarea.inp, .pu .inp--note, .pu .tk-note__t { font-family: "Figtree", "Noto Nastaliq Urdu", system-ui, sans-serif; unicode-bidi: plaintext; }
+.pu textarea.inp, .pu .inp--note { padding-block: 12px; line-height: 1.7; }
+/* ⚠️ 02a v1.1.14 §8 (DN-6, frame SeatParty P/L; hand-off pulse-dine.css .dn-sh / .dn-guests / .dn-lock): the seat sheet —
+   a 560 px side sheet in landscape, an 80 % bottom sheet in portrait; header, body, footer with the actions */
+.scrim--side > .tv.dn-sh { width: 560px; background: var(--surface-raised); }
+.scrim--sheet > .tv.dn-sh { position: relative; width: 100%; height: 80%; align-self: end; border-radius: 28px 28px 0 0; background: var(--surface-raised); box-shadow: 0 -20px 60px rgb(40 0 0 / .25); }
+.scrim--sheet > .tv.dn-sh::before { content: ""; position: absolute; top: 8px; left: 50%; width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: var(--line-strong); }
+.dn-sh .dn-sh__h { flex: none; display: flex; align-items: center; gap: 14px; padding: 18px 18px 14px; border-bottom: 1px solid var(--line); }
+.scrim--sheet > .dn-sh .dn-sh__h { padding-top: 26px; }
+.dn-sh .dn-sh__h .dn-code { min-width: 96px; height: 72px; font-size: 40px; border-radius: 18px; }
+.dn-sh .dn-sh__t { flex: 1; min-width: 0; }
+.dn-sh .dn-sh__t b { display: block; font: 800 24px/1.15 var(--font-display); }
+.dn-sh .dn-sh__t small { display: block; font-size: 16px; color: var(--ink-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-sh .dn-sh__b { flex: 1 1 auto; min-height: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+.dn-sh .dn-sh__b > * { flex: none; }
+.dn-sh .dn-sh__f { flex: none; padding: 12px 18px 18px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; background: var(--surface-raised); }
+.dn-guests { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.dn-guests button { display: grid; place-items: center; text-align: center; min-height: 72px; border-radius: var(--radius-md); border: 2px solid var(--control-edge); background: var(--surface-soft); color: var(--ink); font: 800 26px/1 var(--font-display); }
+.dn-guests button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+.dn-lock { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--warn-tint); color: var(--warn); }
+.dn-lock b { display: block; font-size: 17px; }

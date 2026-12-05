@@ -65,7 +65,7 @@ const close = (bill_id: string) => {
 const marks = (ids: string[]) => Object.fromEntries(billTileMarks(hub.deps.db, ids));
 
 describe('[05 #6b reader half] billTileMarks', () => {
-  it('[05 #6b] reopened while the reopened bill is open; check_printed_at = max(CheckBillPrinted, bill_requested_at); absorbed / closed bills give no mark', () => {
+  it('[05 #6b; 02a v1.1.14 DN-20] reopened while the reopened bill is open; check_printed_at = CheckBillPrinted only (an ask is no print, R7-4 / R8-14); absorbed / closed bills give no mark', () => {
     for (const n of [1, 2, 3, 4, 5, 6]) append(openSeat(n));
     // 1: printed check bill
     append(opened('B1', seat(1)));
@@ -86,14 +86,15 @@ describe('[05 #6b reader half] billTileMarks', () => {
     append(d(aCheckBillPrinted(), { bill_id: 'B5' }));
     append(opened('B6', seat(6)));
     append(table('T6', 'TablesMerged', { into_seating_id: seat(6), into_table_id: 'T6', table_ids: ['T5'], absorbed_seating_id: seat(5), order_ids: [], by_staff_id: 'S_MGR' }));
-    // the later of the two times wins on seating 1
+    // ⚠️ 02a v1.1.14 DN-20 (R8-14): a later ask on seating 1 does not move its print time
     const laterRequest = append(table('T1', 'BillRequested', { seating_id: seat(1), table_id: 'T1', by_staff_id: 'S_WAIT' }));
 
     const ids = [1, 2, 3, 4, 5, 6].map(seat);
     const got = marks(ids);
     const at = (id: string) => got[id] ?? { reopened: false, check_printed_at: null };
-    expect(at(seat(1))).toEqual({ reopened: false, check_printed_at: Math.max(printedAt, laterRequest) });
-    expect(at(seat(2))).toEqual({ reopened: false, check_printed_at: requestedAt });
+    expect(at(seat(1))).toEqual({ reopened: false, check_printed_at: printedAt });
+    expect(at(seat(2))).toEqual({ reopened: false, check_printed_at: null });
+    expect(requestedAt).toBeGreaterThan(0);
     expect(at(seat(3))).toEqual({ reopened: true, check_printed_at: null });
     expect(at(seat(4))).toEqual({ reopened: false, check_printed_at: null });
     expect(at(seat(5))).toEqual({ reopened: false, check_printed_at: null });
@@ -124,5 +125,61 @@ describe('[05 #6b reader half] billTileMarks', () => {
     expect(counter.count).toBe(1);
     expect(all.size).toBe(40);
     for (const m of all.values()) expect(m.check_printed_at).toEqual(expect.any(Number));
+  });
+
+  // ⚠️ 02a v1.1.14 §6.17 DN-20 (desk QA8 R8-14; tests 104 – 106, was DN-T37 – DN-T39): the chip only from a real Check bill
+  // print of the table's CURRENT seating. Paid, an ask, a reopen, a new seating or a join never set it.
+  describe('[02a DN-20, R8-14] check_printed_at only from a real print of the current seating', () => {
+    const closed = (n: number) => table(`T${n}`, 'BillClosed', { seating_id: seat(n) });
+    const asked = (n: number) => table(`T${n}`, 'BillRequested', { seating_id: seat(n), table_id: `T${n}`, by_staff_id: 'S_WAIT' });
+    const at = (id: string) => marks([id])[id] ?? { reopened: false, check_printed_at: null };
+
+    it('[R8-14 after Paid] asked, then Paid (no print) → no chip; T2 / T14 right after Paid', () => {
+      append(openSeat(2), opened('B2', seat(2)));
+      append(asked(2));
+      append(close('B2'), closed(2));
+      expect(at(seat(2)).check_printed_at).toBeNull();
+    });
+
+    it('[R8-14 ask without print] an ask alone (T11, T12) → no chip; a second ask → still none', () => {
+      append(openSeat(11), opened('B11', seat(11)));
+      append(asked(11));
+      append(asked(11));
+      expect(at(seat(11)).check_printed_at).toBeNull();
+    });
+
+    it('[R8-14 new seating] printed and paid on G5, then a new seating on the same table → no chip on the new one', () => {
+      append(openSeat(5), opened('B5', seat(5)));
+      append(d(aCheckBillPrinted(), { bill_id: 'B5' }));
+      append(close('B5'), closed(5));
+      append(table('T5', 'TableCleaned', { seating_id: seat(5), table_ids: ['T5'], reason: 'cleaned', by_staff_id: 'S_WAIT' }));
+      append(table('T5', 'TableOpened', { table_id: 'T5', seating_id: 'SEAT5b', holder_staff_id: 'S_WAIT', party_size: 2 }));
+      append(opened('B5b', 'SEAT5b'));
+      expect(at('SEAT5b').check_printed_at).toBeNull();
+    });
+
+    it('[R8-14 reopen] Paid, then reopened, with no print ever → no chip', () => {
+      append(openSeat(7), opened('B7', seat(7)));
+      append(asked(7));
+      append(close('B7'), closed(7));
+      append(d(aBillReopened(), { bill_id: 'B7', mode: 'full' }));
+      expect(at(seat(7)).check_printed_at).toBeNull();
+    });
+
+    it('[R8-14 joined] G5 printed joined into G6 (not printed, asked) → no chip on the merged seating; a print on it → chip', () => {
+      append(openSeat(4), openSeat(6), opened('B4', seat(4)), opened('B6', seat(6)));
+      append(d(aCheckBillPrinted(), { bill_id: 'B4' }));
+      append(asked(6));
+      append(table('T6', 'TablesMerged', { into_seating_id: seat(6), into_table_id: 'T6', table_ids: ['T4'], absorbed_seating_id: seat(4), order_ids: [], by_staff_id: 'S_MGR' }));
+      expect(at(seat(6)).check_printed_at).toBeNull();
+      const printed = append(d(aCheckBillPrinted(), { bill_id: 'B6' }));
+      expect(at(seat(6)).check_printed_at).toBe(printed);
+    });
+
+    it('[R8-14 real print] a Check bill print on the current seating → the chip time', () => {
+      append(openSeat(9), opened('B9', seat(9)));
+      const printed = append(d(aCheckBillPrinted(), { bill_id: 'B9' }));
+      expect(at(seat(9))).toEqual({ reopened: false, check_printed_at: printed });
+    });
   });
 });

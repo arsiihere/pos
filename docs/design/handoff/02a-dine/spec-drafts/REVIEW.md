@@ -42,7 +42,7 @@ The reviewer read the specs fresh, not the hand-off's conclusions. Each finding 
 
 | Q | Answer | Applied in |
 |---|---|---|
-| Q-1 | A merge keeps the ask; only Paid or every order cancelled ends it (no cancel-ask command in the pilot — owner 3 Dec); a reopened bill brings it back; both asked → the earliest time. | 02a draft §3.1, §3.11, DN-T16 (R-9 closed). DN-T17 – DN-T17c. |
+| Q-1 | A merge keeps the ask; only Paid or every order cancelled ends it (no cancel-ask command in the pilot — owner 3 Dec); ~~a reopened bill brings it back~~ (declined by the desk lead 3 Dec, D6: post-pilot, 05 T-3 stays); both asked → the earliest time. | 02a draft §3.1, §3.11, DN-T16 (R-9 closed). DN-T17 – DN-T17c. |
 | Q-2 | Warning only on the seat sheet at the guest count, no extra step, no block at Send. | 02b draft §8 DN-G2, DN-B21; SeatParty frame text. |
 | Q-3 | top-items branch-wide for the pilot; floor filter post-pilot, no 02b change. | 02b draft §8; GAPS DN-G8b post-pilot (R-18b closed). |
 | Q-4 | `seatings.last_table_names` only if v1.1.13 doesn't already give a closed seating's last tables. | 02a draft §C4b "decide at apply time". |

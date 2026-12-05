@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { HubError } from '../../../../api/hub-admin';
-import { navigate } from '../../../../app/router';
+import { navigate, useHashRoute } from '../../../../app/router';
 import { Ico, type IconName } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
 import { OrdersPart } from '../../orders/table-view/OrdersPart';
@@ -25,6 +25,8 @@ import { Split } from '../dialogs/Split';
 import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
+import { routeFloor } from '../map/filters';
+import { SeatSheet } from './SeatSheet';
 import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
 
 // 02a §8 Open, Table sheet, Offline, Rules (02-S06 TableSheet*): one table's actions for the seating it shows,
@@ -162,6 +164,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const shell = useShell();
   const { tables, toasts, permissions, me, online, clock, phone, portrait } = shell;
   const { body, read, refresh } = useSheetMap(shell);
+  const hash = useHashRoute();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   // 04 v1.0.5 §8 Cancel table (row S-1, owner Q-VU1-1 (a)): the live rounds the orders part read, and the sheet
@@ -283,7 +286,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   async function openHere(shown: string | null = seat): Promise<void> {
     const payload: OpenTablePayload = shown === null ? { table_id } : { table_id, seating_id: shown };
     const opened = await run(() => tables.openTable(payload), shown === null ? null : { table_id, seating_id: shown });
-    if (opened !== null) navigate(orderHref('dine_in', opened.seating_id));
+    // ⚠️ 02a v1.1.14 §8 (DN-7): the order screen keeps the floor it came from (its Back returns there)
+    if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null));
   }
 
   /** TakeOverTable for the seating the dialog showed, then OpenTable for it; the sheet re-reads at once so a failed
@@ -452,6 +456,18 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
           ? t('sheet.clean_title')
           : t('tables.state.free');
   const minutes = tile.opened_at === null ? null : Math.max(0, Math.floor((clock.nowMs() - tile.opened_at) / 60_000));
+
+  // ⚠️ 02b v1.0.42 §8 DN-2 / 02a v1.1.14 DN-G2 (frame SeatParty): a FREE table a taker may order at opens the seat sheet
+  // — the party size, then the order screen with nothing booked (no OpenTable on the tap: no ghost seating)
+  if (tile.seating_id === null && primary !== null && primary.id === 'take_order' && primary.off === null) {
+    return (
+      <div className={scrim}>
+        <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>
+          <SeatSheet tile={tile} map={body} floor={routeFloor(hash) ?? null} onClose={close} />
+        </section>
+      </div>
+    );
+  }
 
   return (
     <>

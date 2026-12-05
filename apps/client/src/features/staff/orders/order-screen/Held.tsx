@@ -5,7 +5,7 @@ import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { useShell } from '../../shell/hooks';
-import { orderHref } from '../../shell/routes';
+import { freeOrderHref, orderHref } from '../../shell/routes';
 import type { Draft } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { cartCount, cartTotal } from './cart';
@@ -141,13 +141,18 @@ export function Held({ drawer = false, onClose }: { drawer?: boolean; onClose?: 
     }
     // one open draft per seating: a dine-in order taken again since (or a comp-it round) gets the held lines added
     const all = await drafts.list(deviceId, staffId).catch(() => [] as Draft[]);
-    const open = d.order_type === 'dine_in' ? all.find((x) => !x.held && x.order_type === 'dine_in' && x.seating_id === d.seating_id && x.draft_id !== d.draft_id) : undefined;
+    // ⚠️ 02b v1.0.42 DN-2: a free-table draft (no seating yet) is matched by its table, and opens on the free route
+    const open =
+      d.order_type === 'dine_in'
+        ? all.find((x) => !x.held && x.order_type === 'dine_in' && x.draft_id !== d.draft_id && (d.free_table === true ? x.free_table === true && x.table_id === d.table_id : x.seating_id === d.seating_id))
+        : undefined;
     const held = toCart(d.cart, newUlid);
     const into = open === undefined ? null : toCart(open.cart, newUlid);
     if (open !== undefined && held !== null && into !== null) {
       await drafts.put({ ...open, cart: { ...into, lines: [...into.lines, ...held.lines] }, updated_at: Math.floor(shell.clock.nowMs()) }).catch(() => undefined);
       await drafts.remove(d.draft_id).catch(() => undefined);
     } else await drafts.put({ ...d, held: false }).catch(() => undefined);
+    if (d.free_table === true && d.table_id !== undefined) return navigate(freeOrderHref(d.table_id, d.party_size ?? 1));
     navigate(orderHref(d.order_type, d.order_type === 'dine_in' ? (d.seating_id ?? d.draft_id) : d.draft_id));
   };
   const discard = async (d: Draft) => {

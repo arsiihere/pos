@@ -87,6 +87,33 @@ describe('[05a §6.3] form defaults by hint', () => {
   });
 });
 
+describe('[05a v1.0.12 OT-1, test 54] the "Order taker tablet" preset', () => {
+  it('[05a 54] the preset fills hardware tablet, access everyone, screens Dine in only — and sends it so; the plain tablet still fills Dine in + Manager', async () => {
+    const { api, sent } = setup();
+    m.render(<ApproveForm api={api} people={STAFF} request={req('tablet')} onDone={() => {}} onCancel={() => {}} />);
+    await flush();
+    expect(screensChecked()).toEqual(['Dine in', 'Manager tools']);
+    const hw = field('hardware') as HTMLSelectElement;
+    expect([...hw.options].map((o) => o.textContent)).toContain('Order taker tablet');
+    act(() => {
+      hw.value = 'order_taker';
+      hw.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(screensChecked()).toEqual(['Dine in']);
+    expect(m.container.querySelector('[data-field="people"]')).toBeNull();
+    type(field('code'), '4821');
+    m.click(m.button('Approve', m.container.querySelector('.dv__acts') ?? undefined));
+    await flush();
+    expect(sent[0]?.payload).toMatchObject({ device_type: 'tablet', access: 'everyone', screens: ['dine_in'] });
+    // back to the plain tablet: its own default again
+    act(() => {
+      hw.value = 'tablet';
+      hw.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(screensChecked()).toEqual(['Dine in', 'Manager tools']);
+  });
+});
+
 describe('[05a §6.3] the display code is always typed', () => {
   it('[05a §6.3] the code field is empty when the request is known (r fills the request, not the code), and Approve waits for it', async () => {
     const { api, sent } = setup();
