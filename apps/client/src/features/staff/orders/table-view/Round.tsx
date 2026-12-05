@@ -32,6 +32,9 @@ export interface RoundProps {
   forceOpen?: boolean;
   /** ⚠️ 02b v1.0.38 S6b: Send on a held round (its lines go to the kitchen now) */
   onSendHeld?: (order_id: string) => void;
+  /** ⚠️ 02a v1.1.15 DN-22 (02b v1.0.42 DN-G7): this held round is the naan chained after a karahi round — "Held · after
+   *  karahi" and Send naan */
+  afterKarahi?: boolean;
 }
 
 /** Parents first, each followed by its option children / deal parts, in the hub's order. */
@@ -55,11 +58,13 @@ export const allServed = (order: SeatingOrder): boolean => {
  */
 export const noEta = (order: SeatingOrder): boolean => {
   if (order.billed) return true;
+  // ⚠️ 02a v1.1.15 §6.17: a held round is not in the kitchen (next_promise_ms skips it; its unfired lines are never late)
+  if (order.held === true) return true;
   const counted = order.lines.filter((l) => l.line_kind !== 'deal' && l.live_units > 0);
   return counted.length > 0 && counted.every((l) => isServed(l) || isReady(l));
 };
 
-export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs }: RoundProps) {
+export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs, afterKarahi = false }: RoundProps) {
   const done = allServed(order);
   const [open, setOpen] = useState(forceOpen);
   useEffect(() => {
@@ -90,14 +95,14 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           {/* ⚠️ 02b v1.0.38 S6b: a held round is on the bill, not in the kitchen — "Held" and Send */}
           {order.held === true && !order.billed && (
             <>
-              <span className="stg c-warn" data-held-round={order.order_id}>
-                <Ico name="clock" />
-                {t('held.tag')}
+              <span className="stg c-warn" data-held-round={order.order_id} {...(afterKarahi ? { 'data-held-after': '' } : {})}>
+                <Ico name={afterKarahi ? 'bread' : 'clock'} />
+                {afterKarahi ? t('dn.held.after') : t('held.tag')}
               </span>
               {onSendHeld !== undefined && (
                 <button type="button" className="btn btn--send-held" onClick={(e) => (e.stopPropagation(), onSendHeld(order.order_id))} data-send-held={order.order_id}>
-                  <Ico name="send" />
-                  {t('held.send')}
+                  <Ico name={afterKarahi ? 'bread' : 'send'} />
+                  {afterKarahi ? t('dn.held.send_naan') : t('held.send')}
                 </button>
               )}
             </>
@@ -139,6 +144,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             selected={selected === line.order_item_id}
             onSelect={onSelect}
             below={below(line)}
+            held={order.held === true && !order.billed ? (afterKarahi ? 'after' : 'held') : null}
           >
             {controls(line)}
           </LineRow>

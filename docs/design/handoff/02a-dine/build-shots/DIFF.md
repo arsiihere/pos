@@ -57,3 +57,88 @@ They come from `apps/client/playwright.dine-shots.config.ts` (a demo hub per sce
 - Food ready (G2 "Ready · 3", Needs you "Food ready · Serve"), Naan waiting / Send naan, Paid · food coming: not built (U1b).
 - Late on a tile and in Needs you comes only from the holder's own slip warnings; the demo hub raises none, so the shots show F3 as Cooking where the frame shows Late 6 min.
 - The demo hub's floors have no zones, so the headings are floor names only (the build shows a zone after the floor when there is one, never "No zone").
+
+## U3 sheet (02a v1.1.15 DN-22)
+
+Build shots from `apps/client/e2e/dine-shots/sheet.shots.ts` (scene `SHEET` in that file: real orders with lines through
+02b's fixture `appendOrder`, real 03b stage events, the naan round and Owais's lock as real `SubmitOrder { hold }` /
+`OpenTable` commands, the void as 04's `raiseVoid`, the phone's rows as real `MarkReadyToServe`). Each shot first
+asserts the frame's behaviour (slot order Add · Serve · Bill · More, the one promise box, the frame's own strings).
+
+| Frame (`design/`) | Build shot (`build-shots/`) |
+|---|---|
+| SheetCooking__800x1280__en / __1280x800__en / __800x1280__ur / __1280x800__ur | SheetCooking__{800x1280,1280x800}__{en,ur}.png |
+| SheetReady__{800x1280,1280x800}__en | SheetReady__{800x1280,1280x800}__{en,ur}.png |
+| SheetLate__{800x1280,1280x800}__en | SheetLate__{800x1280,1280x800}__{en,ur}.png |
+| SheetNaan__{800x1280,1280x800}__en | SheetNaan__{800x1280,1280x800}__{en,ur}.png |
+| SheetBill__{800x1280,1280x800}__en | SheetBill__{800x1280,1280x800}__{en,ur}.png (the ask just tapped: the 5 s "Bill asked for G4 · Undo" toast) |
+| SheetLocked__{800x1280,1280x800}__en | SheetLocked__{800x1280,1280x800}__{en,ur}.png |
+| SheetApproval__{800x1280,1280x800}__en | SheetApproval__{800x1280,1280x800}__{en,ur}.png |
+| QuickAdd__{800x1280,1280x800}__en | QuickAdd__{800x1280,1280x800}__{en,ur}.png |
+| OrderNaanAfter__{800x1280,1280x800}__en | OrderNaanAfter__{800x1280,1280x800}__{en,ur}.png |
+| WaiterReady__390x844__{en,ur} | WaiterReady__390x844__{en,ur}.png |
+| WaiterEmpty__390x844__en | WaiterEmpty__390x844__en.png |
+
+Not shot: SheetMore, SheetOffline, RotateSheet (not in the U3 brief's list).
+
+### Layout
+
+- Portrait 800×1280: fixed in this lane — the U3 sheet is now a bottom sheet (80 %, `.tv.tv--u3`), as the frames and
+  Quick add. (The first shots drew it as a 600 px side panel.)
+- Landscape: the frame keeps the floor live beside the sheet (Mine / Everyone, tiles with promise times); the build dims
+  the map under the scrim.
+- The header is the existing sheet header (code, "Your table" / "Owais's table", state word, "Open n min · since",
+  guests · seats, the lock pill), not the frame's one-line "Table G1 · Ground / 4 guests · Bilal · seated 8:39 PM (25
+  min)" with the state pill beside the close button.
+- The four slots are fixed-width buttons centred in the footer (landscape: ~118 px each with space either side); the
+  frames stretch them over the full width. Icons differ (Add: a bowl, not "+"; More: a chevron, not "···"). An empty
+  row is kept under the slots (the offline slot, QA7-15).
+- Rounds: the build lists the newest round first and calls them "Round 2 / Round 1" with a "Food at 9:17 PM" corner;
+  the frames list "1st order" first and show the round's time alone. A served round is folded ("Served · 3 items")
+  where the frames open its lines (SheetBill, SheetApproval).
+- An unfired line reads "Later" (the frames: "Cooking"). A slot-station quantity is split into one-unit lines by the
+  hub (02b STAB-5), so F1 + F2's "2× Raita" is two lines (one served, one later).
+- SheetBill: the bill part sits in the footer above the slots, so with it open the rounds get little room (landscape:
+  the round header is cut under the footer). The frame shows the totals under the promise box with the round below
+  and only Print check bill above the slots; the build also shows Ask for bill (greyed after the tap) beside Print.
+  The frame's counter line names the cashier ("Sana has G4 at the top of her queue"); the build has no such data.
+- OrderNaanAfter: the "after karahi · you send it" mark stretches the line's width (the frame: a small chip); the naan
+  line shows "–" where the frame shows "~8:29 PM"; the cart has no "Food together at · tell the table" box and no
+  "Naan: you tap Send naan…" line in the build; the quantity chips' "×n" sits at the chip's left edge (also in Quick
+  add), the frames centre it.
+
+### Data and behaviour
+
+- The promise box keeps the spec's priority (Late → Ready → Bill asked → Food together at): SheetCooking's frame
+  shows "Food together at" with "Serve · 1 ready", which the build never draws together — the demo's G1 has nothing at
+  the pass so the box reads "Food together at". "in 8 min · on time" is "in 13 min" (no "on time" part).
+- SheetReady: "Take it now, or let Owais (free) take it" is "Take it now." (no free-colleague data).
+- SheetLate: "Kitchen now says 9:10 PM" is not drawn (the late box has no new kitchen time); "Hurry the kitchen" and
+  "Send what's ready (salad)" are not built — the build shows the normal "Served all 1 to F3" bar for the ready line.
+- SheetNaan: "Naan takes 3 min — send it now and it comes hot with the karahi" is "Naan waits — send it when the
+  karahi is close." The held round has no "held — after karahi" sub-line per line, and its Send naan is a plain
+  button in the round header (the frame: an orange button on the line).
+- SheetLocked: "on Tablet 2 · since 9:01 PM" is not drawn (the map tile has no lock device / time).
+- SheetApproval: "Waiting for Imran · void 1 seekh kabab / He answers on his own phone…" is "Void waiting · 1 Naan /
+  Asked by Bilal · a manager answers on their own phone." (the card names the asker, not the approver); the line's
+  "1 of 2 to void · price kept until approved" is the orders header's "Rs 30 void waiting · still on the bill until a
+  manager approves".
+- QuickAdd: there is no hub `top-items` route yet, so the sheet lists only this table's items (no Chai / Kheer
+  "dessert time" rows); the sum line is "6 items · Rs 280", not "4 naan + 2 drinks · naan 9:09 PM".
+- WaiterReady: the demo phone is Bilal's, so both rows read "your table" (the frame: Owais's phone with "Bilal's table"
+  and "your table"); "I served … / Bilal sees 'Served by Owais'" shows only on a colleague's table. The phone has no
+  "Owais · Ground + Family Hall" sub-title (the build: "Live · 9:04 PM") and no "Naan coming" row. The 01d "Waiting: 2
+  new · Open inbox" banner (the two ready alerts) sits over the list.
+- Money and item names are the demo menu's (Chicken Karahi Rs 1,200, Naan Rs 30, Water, Raita), not the frames'.
+- Urdu: "Open n min", "since 8:39 PM" (sheet header) and "Food at 9:17 PM" (round corner) show in English
+  (`sheet.open_for`, `sheet.since`, `tv.food_at` wait in 02a / 02b `urdu-todo.md` for a native check; the i18n guard keeps
+  them out of `ur.ts` until then). The slots' Nastaliq word and sub-line overlapped in the first shots; fixed in this
+  lane (Urdu slot line-height), tight but readable.
+
+### Seen in the shots
+
+Fixed in this lane (shots retaken): Print check bill's sub-line now sits under its label inside the button; a held
+round shows no kitchen time (02a §6.17: `next_promise_ms` skips held orders), so SheetNaan's held header fits on one
+line. Left (reported to the lead, 01d top bar, not this lane):
+
+- OrderNaanAfter portrait: the top bar's "Alerts: Bilal — pauses at 11:04 PM" runs under the "Live" pill.

@@ -29,7 +29,7 @@ const LINE_COLUMNS = `l.order_item_id AS l_order_item_id, l.order_id AS l_order_
   l.item_id, l.deal_id, l.name, l.sale_unit, l.quantity, l.units, l.comped_units, l.removed_units, l.voided_units,
   l.returned_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor, l.removed_minor, l.refund_minor,
   l.line_total_minor, ${BILLED} AS billed_minor, l.return_of, l.served_from_zone_id, l.added_at, l.served_at,
-  l.served_source, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of`;
+  l.served_source, l.served_by, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of`;
 
 type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options'> & {
   l_order_item_id: string;
@@ -75,6 +75,7 @@ function toLine(r: LineRow): LineView {
     added_at: r.added_at,
     served_at: r.served_at,
     served_source: r.served_source,
+    served_by: r.served_by ?? null, // ⚠️ 02b v1.0.42 DN-4, same statement
     is_food: r.is_food === 1,
     kitchen_note: r.kitchen_note,
     options: lineOptions(r.options_json),

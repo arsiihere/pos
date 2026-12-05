@@ -317,3 +317,34 @@ describe('[02b #76 #77] [03b #124] served_estimate skips takeaway; parking keeps
     expect(openOrderRows(hub.deps.db, 'all').map((r) => r.order_id)).toEqual([]);
   });
 });
+
+// ⚠️ 02b v1.0.43 DN-B32b (v1.0.42 DN-9 / H-7; GAPS DN-G21): the tick never serves a line waiting for its weight.
+describe('[02b DN-B32] served_estimate leaves an unweighed line', () => {
+  it('[DN-B32 (a) – (c)] the other lines are served; the unweighed one stays due and is served on the first pass after LineWeightSet', async () => {
+    openDay(hub, { menu: menu(ESTIMATE) });
+    const who = await seed();
+    const a = parking([{ order_item_id: 'W1', item_id: FX.gram }, ...naans(['N1'])]);
+    cook(a, ['W1', 'N1']);
+    expect(engine().lines.W1!.weight_pending).toBe(true);
+    await handover(who, a);
+    hub.clock.advance(ESTIMATE);
+
+    // (a) the naan is served, the fish is not
+    const run = pass();
+    expect(run.due).toBe(true);
+    expect(run.events.filter((e) => e.event_type === 'ItemServed').map((e) => e.payload)).toEqual([{ order_item_ids: ['N1'], source: 'estimated' }]);
+    expect(servedRow('W1').served_at).toBeNull();
+    expect(servedRow('N1').served_source).toBe('estimated');
+
+    // (b) still due while it waits for its weight, and a pass serves nothing
+    const again = pass();
+    expect(again.due).toBe(true);
+    expect(again.events).toEqual([]);
+
+    // (c) weighed → the next pass serves it
+    append(hub, [on(a, 'LineWeightSet', { order_item_id: 'W1', quantity: 750, line_total_minor: 30_000 })]);
+    const after = pass();
+    expect(after.events.filter((e) => e.event_type === 'ItemServed').map((e) => e.payload)).toEqual([{ order_item_ids: ['W1'], source: 'estimated' }]);
+    expect(pass().due).toBe(false);
+  });
+});

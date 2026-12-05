@@ -277,7 +277,8 @@ test('[02b v1.0.41 QA7-7 R7-7] after a paid bill and "Start a new bill", the tab
     const sec = tab.page.locator('.tv__sec').filter({ hasText: 'Orders' }).first();
     await expect(sec).toContainText('1 order', { timeout: 15_000 });
     await expect(sec).not.toContainText('2 orders');
-    await expect(sec).toContainText(rs(fresh.summary.total_minor));
+    // ⚠️ 02a v1.1.15 DN-22: the U3 sheet shows the seating's total as "Bill so far" under the rounds (frames Sheet*)
+    await expect(tab.page.locator('section.tv[role="dialog"] [data-bill-so-far]')).toContainText(rs(fresh.summary.total_minor));
   } finally {
     if (seating !== null && (await openBillsOf(api, seating).catch(() => [])).length > 0) await deskPays(api, seating).catch(() => undefined);
     await api.close();
@@ -471,7 +472,8 @@ for (const size of [{ width: 1456, height: 816 }, { width: 1920, height: 1080 }]
   });
 }
 
-// ---- R7-15 (tablet) / R7-20: the table panel never moves under the finger; the "Ask for bill" confirm is laid out
+// ---- R7-15 (tablet) / R7-20: the table panel never moves under the finger. ⚠️ 02a v1.1.15 DN-22 / §3.13 DN-19c: the
+// buttons are the four fixed slots; "Ask for bill" is one tap with a 5 s Undo toast (QA7-20's confirm superseded)
 
 /** the page boxes of the table panel's buttons and its orders section */
 async function sheetBoxes(page: Page): Promise<Record<string, [number, number, number, number]>> {
@@ -483,13 +485,13 @@ async function sheetBoxes(page: Page): Promise<Record<string, [number, number, n
         if (r.width > 0 && r.height > 0) out[`${name}#${i}`] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
       });
     add('main', '.tv__main button');
-    add('act', '.tv__acts > button');
+    add('act', '.dn-slots > .dn-slot');
     add('orders', '.tv__b');
     return out;
   });
 }
 
-test('[02b v1.0.41 QA7-15 QA7-20 R7-15 R7-20] Tablet 1: the table panel keeps its buttons in place when the network goes and comes back; "Ask for bill" asks across the whole row, in place of the buttons', async ({ browser, request }, info: TestInfo) => {
+test('[02b v1.0.41 QA7-15 R7-15; 02a v1.1.15 DN-22, DN-19c] Tablet 1: the table panel keeps its four slots in place when the network goes and comes back; "Ask for bill" is one tap with Undo and moves nothing', async ({ browser, request }, info: TestInfo) => {
   t1RunsHere(info, 200_000);
   const run = t1Run('bag', info, 'en');
   const table = qa7Table(info.project.name, 'sheet');
@@ -501,13 +503,13 @@ test('[02b v1.0.41 QA7-15 QA7-20 R7-15 R7-20] Tablet 1: the table panel keeps it
     const { seating_id } = await seatedWithRound(api, table, run.items.main.item_id);
     seating = seating_id;
     await go(tab.page, `#/tables/${encodeURIComponent(table)}?seating_id=${encodeURIComponent(seating_id)}`);
-    const acts = tab.page.locator('.tv__acts');
-    await expect(acts.getByRole('button', { name: 'Ask for bill' })).toBeVisible({ timeout: 15_000 });
+    const acts = tab.page.locator('.dn-slots');
+    await expect(acts.locator('button[data-slot="bill"]')).toBeVisible({ timeout: 15_000 });
     await expect(tab.page.locator('.tv__sec').filter({ hasText: 'Orders' }).first()).toContainText('1 order', { timeout: 15_000 });
     await tab.page.waitForTimeout(1_000);
     const before = await sheetBoxes(tab.page);
     const bad: string[] = [];
-    // R7-15: the hub goes away — "Hub offline" shows — and comes back; Add items / Call waiter / Ask for bill stay put
+    // R7-15: the hub goes away — "Hub offline" shows — and comes back; Add · Serve · Bill · More stay put
     await tab.context.setOffline(true);
     for (const ws of sockets) await ws.close({ code: 1006 });
     await expect(tab.page.getByText(tr('en', 'sheet.offline'))).toBeVisible({ timeout: 40_000 });
@@ -517,26 +519,21 @@ test('[02b v1.0.41 QA7-15 QA7-20 R7-15 R7-20] Tablet 1: the table panel keeps it
     await tab.page.waitForTimeout(1_000);
     bad.push(...shifted(before, await sheetBoxes(tab.page)).map((x) => `back online: ${x}`));
 
-    // R7-20: the confirm takes the whole row — its line reads across, never one letter per line — and pushes nothing down
-    const row = (await acts.boundingBox())!;
-    await acts.getByRole('button', { name: 'Ask for bill' }).click();
-    const confirm = tab.page.locator('.tv__acts > .confirm');
-    await expect(confirm).toContainText(`Ask for the bill for ${table}?`);
-    const box = (await confirm.boundingBox())!;
-    if (box.width < row.width - 2) bad.push(`confirm ${Math.round(box.width)} px wide in a ${Math.round(row.width)} px row`);
-    // the question's own height: one or two lines, never a column of letters
-    const textHeight = await confirm.evaluate((el) => {
-      const node = [...el.childNodes].find((n) => (n.textContent ?? '').includes('Ask for the bill'))!;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      return range.getBoundingClientRect().height;
-    });
-    if (textHeight > 2 * 36) bad.push(`confirm text ${Math.round(textHeight)} px tall (squeezed)`);
+    // ⚠️ 02a v1.1.15 §3.13 DN-19c (supersedes R7-20's confirm): the Bill slot opens the bill part above the slots; Ask for
+    // bill is one tap — "Bill asked for <table> · Undo" — and Undo inside the 5 s sends nothing. The slots and the orders
+    // never move.
+    await acts.locator('button[data-slot="bill"]').click();
+    await tab.page.locator('[data-ask-bill]').click();
+    const asked = tab.page.locator('.toast, [role="status"]').filter({ hasText: `Bill asked for ${table}` }).first();
+    await expect(asked).toBeVisible();
+    await asked.getByRole('button', { name: 'Undo' }).click();
     const orders = before['orders#0'];
     const now = await sheetBoxes(tab.page);
+    bad.push(...shifted(before, now).filter((x) => x.startsWith('act')).map((x) => `bill part open: ${x}`));
     if (orders !== undefined && now['orders#0'] !== undefined && Math.abs(now['orders#0'][1] - orders[1]) > 1) bad.push(`orders moved ${orders[1]} → ${now['orders#0'][1]}`);
-    await confirm.getByRole('button', { name: 'Cancel' }).click();
-    await expect(acts.getByRole('button', { name: 'Ask for bill' })).toBeVisible();
+    // past the 5 s: Undo dropped it — the seating has no ask
+    await tab.page.waitForTimeout(6_000);
+    await expect(acts.locator('button[data-slot="bill"]')).toContainText('ask · no print');
     expect(bad).toEqual([]);
   } finally {
     await tab.context.setOffline(false);

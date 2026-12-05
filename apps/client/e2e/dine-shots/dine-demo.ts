@@ -2,11 +2,12 @@ import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DirectoryInput, EventDraft } from '@pos/events';
+import type { BranchConfig, DirectoryInput, EventDraft } from '@pos/events';
 import { hubTime } from '../../../hub/src/lib/hub-time';
 import { cryptoSecrets } from '../../../hub/src/lib/secrets';
 import { aDirectory } from '../../../hub/test/helpers/fixtures';
-import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../../../hub/test/helpers/test-hub';
+import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../../../hub/test/helpers/test-hub';
+import { loadDeviceMaps } from '../../../hub/src/kds/device-roles';
 import { fixtureMenu, openDay } from '../../../hub/test/orders/fixtures';
 
 // ⚠️ 02a-DINE lane U1a build shots (owner proof, never the gate, never `pnpm test:e2e`): a hub per scene shaped like the
@@ -27,6 +28,8 @@ export interface DineDemo {
   tablet: DineDevice;
   kiosk: DineDevice;
   close(): Promise<void>;
+  /** ⚠️ U3: a phone owned by `staff_id` (01d DN-16 Food ready, frames WaiterReady / WaiterEmpty) */
+  phone(staff_id: string): DineDevice;
 }
 
 /** One seating of a scene: minutes before 9:04 PM. */
@@ -50,6 +53,37 @@ export interface Seat {
 export interface Scene {
   floors: Array<{ id: string; name: string; tables: Array<[string, number]> }>;
   seats: Seat[];
+  /** ⚠️ U3 (02a v1.1.15 DN-22 shots): the waiter role may also order at a colleague's table (take-order-anywhere) and
+   *  ask for a void (requires_approval; the Manager, "Imran", answers) */
+  u3?: boolean;
+  /** ⚠️ U3: a change to the demo menu (e.g. a roomier kitchen, so promises stay near the frame's minutes) */
+  menu?: (menu: BranchConfig) => BranchConfig;
+  /** ⚠️ U3: runs after the seats' events, before the clock reaches the frame (orders with lines, stages, locks…) */
+  seed?: (s: Seeder) => Promise<void>;
+}
+
+/** A staff session on a device of the demo hub (a real command goes through the hub's route with it). */
+export interface Who {
+  staffId: string;
+  deviceId: string;
+  token: string;
+  sessionId: string;
+  sessionToken: string;
+}
+
+/** ⚠️ U3: what a scene's `seed` gets — the hub, the clock at the frame's minutes and real commands. */
+export interface Seeder {
+  hub: TestHub;
+  /** the frame's 9:04 PM (ms) */
+  frame: number;
+  /** moves the hub clock to `min` minutes before the frame (never back) */
+  at(min: number): void;
+  /** appends one event now (stream table / order), as the scene's seats do */
+  event(stream_type: 'table' | 'order', stream_id: string, event_type: string, payload: Record<string, unknown>, actor: string): void;
+  /** a staff session on a new tablet (`point_id`: a Pass tablet of that point, 03b) */
+  as(staff_id: string, o?: { point_id?: string; name?: string }): Who;
+  /** one real command through `/commands/<kebab>`; throws on a refusal */
+  command(who: Who, command_type: string, payload: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
 
 const t = (prefix: string, n: number, seats: (i: number) => number): Array<[string, number]> => Array.from({ length: n }, (_, i) => [`${prefix}${i + 1}`, seats(i)]);
@@ -115,13 +149,21 @@ function freePort(): Promise<number> {
   });
 }
 
-async function directory(): Promise<DirectoryInput> {
+async function directory(u3 = false): Promise<DirectoryInput> {
   const base = await aDirectory();
   const owner = base.staff.find((p) => p.staff_id === 'S_OWNER')!;
-  const grant = (permission: 'take-order' | 'clean-table' | 'mark-served') => ({ permission, grant_type: 'allowed' as const, approver_role_id: null, approver_role_ids: [], scope: 'branch' as const });
-  const waiter = { role_id: 'R_TAKER', name: 'Waiter', session_idle_ttl_ms: 3_600_000, permissions: [grant('take-order'), grant('clean-table'), grant('mark-served')] };
+  const grant = (permission: 'take-order' | 'clean-table' | 'mark-served' | 'take-order-anywhere') => ({ permission, grant_type: 'allowed' as const, approver_role_id: null, approver_role_ids: [], scope: 'branch' as const });
+  const voidAsk = { permission: 'void-item' as const, grant_type: 'requires_approval' as const, approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR'], scope: 'branch' as const };
+  const waiter = {
+    role_id: 'R_TAKER',
+    name: 'Waiter',
+    session_idle_ttl_ms: 3_600_000,
+    permissions: [grant('take-order'), grant('clean-table'), grant('mark-served'), ...(u3 ? [grant('take-order-anywhere'), voidAsk] : [])],
+  };
   const person = (staff_id: string, display_name: string) => ({ ...owner, staff_id, display_name, role_ids: ['R_TAKER'] });
-  return { ...base, roles: [...base.roles, waiter], staff: [...base.staff, person('S_BILAL', 'Bilal'), person('S_OWAIS', 'Owais'), person('S_SANA', 'Sana')] };
+  // U3 (frame SheetApproval): the manager who answers is "Imran"
+  const staff = u3 ? base.staff.map((p) => (p.staff_id === 'S_MGR' ? { ...p, display_name: 'Imran' } : p)) : base.staff;
+  return { ...base, roles: [...base.roles, waiter], staff: [...staff, person('S_BILAL', 'Bilal'), person('S_OWAIS', 'Owais'), person('S_SANA', 'Sana')] };
 }
 
 const MIN = 60_000;
@@ -137,8 +179,8 @@ export async function startDine(scene: Scene): Promise<DineDemo> {
   let frame = localMidnight + (21 * 60 + 4) * MIN;
   if (frame - 70 * MIN <= now_ms) frame += day;
   hub.clock.advance(frame - 70 * MIN - now_ms);
-  await seedDirectory(hub, await directory());
-  const base = fixtureMenu();
+  await seedDirectory(hub, await directory(scene.u3 === true));
+  const base = scene.menu === undefined ? fixtureMenu() : scene.menu(fixtureMenu());
   openDay(hub, {
     menu: {
       ...base,
@@ -187,6 +229,7 @@ export async function startDine(scene: Scene): Promise<DineDemo> {
     if (wait > 0) hub.clock.advance(wait);
     hub.deps.writer.run((tx) => tx.append([{ ...e.draft, occurred_at: hub.clock.branchNow() } as EventDraft]));
   }
+  if (scene.seed !== undefined) await scene.seed(seeder(hub, frame, `127.0.0.1:${port}`));
   hub.clock.advance(Math.max(0, frame - hub.clock.branchNow()));
 
   const tablet = pairDevice(hub, { type: 'tablet', name: 'Floor tablet', profile: { access: 'listed', staff_ids: ['S_BILAL', 'S_OWAIS', 'S_SANA'], screens: ['dine_in'] } });
@@ -197,5 +240,42 @@ export async function startDine(scene: Scene): Promise<DineDemo> {
   const info = { baseURL: `http://127.0.0.1:${port}`, tenant_id: 'tenant-a', branch_id: 'branch-1' };
   writeFileSync(file, JSON.stringify(info));
   process.env['POS_E2E_HUB'] = file;
-  return { hub, file, tablet: dev(tablet, 'tablet'), kiosk: dev(kiosk, 'cashier_kiosk'), close: () => hub.close() };
+  const phone = (staff_id: string): DineDevice => dev(pairDevice(hub, { type: 'phone', name: 'Phone', ownerStaffId: staff_id }), 'phone');
+  return { hub, file, tablet: dev(tablet, 'tablet'), kiosk: dev(kiosk, 'cashier_kiosk'), close: () => hub.close(), phone };
+}
+
+let commandSeq = 0;
+
+function seeder(hub: TestHub, frame: number, host: string): Seeder {
+  return {
+    hub,
+    frame,
+    at: (min) => hub.clock.advance(Math.max(0, frame - min * MIN - hub.clock.branchNow())),
+    event: (stream_type, stream_id, event_type, payload, actor) =>
+      hub.deps.writer.run((tx) =>
+        tx.append([{ stream_type, stream_id, event_type, schema_version: 1, payload, actor_id: actor, device_id: 'D_SEED', occurred_at: hub.clock.branchNow() } as EventDraft]),
+      ),
+    as: (staff_id, o = {}) => {
+      const device = pairDevice(hub, { type: 'tablet', name: o.name ?? 'Seed tablet' });
+      if (o.point_id !== undefined) {
+        hub.deps.db.prepare('UPDATE devices SET point_id = ? WHERE device_id = ?').run(o.point_id, device.deviceId);
+        loadDeviceMaps(hub.deps.db);
+      }
+      const session = openSession(hub, { kind: 'staff', staffId: staff_id, deviceId: device.deviceId });
+      return { staffId: staff_id, deviceId: device.deviceId, token: device.token, sessionId: session.sessionId, sessionToken: session.token };
+    },
+    command: async (who, command_type, payload) => {
+      commandSeq += 1;
+      const path = command_type.replace(/[A-Z]/g, (c, i: number) => (i === 0 ? '' : '-') + c.toLowerCase());
+      const res = await hub.app.inject({
+        method: 'POST',
+        url: `/commands/${path}`,
+        headers: { host, authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken },
+        payload: { command_id: `seed-cmd-${commandSeq}`, tenant_id: 'tenant-a', branch_id: 'branch-1', command_type, payload, occurred_at: hub.clock.branchNow(), actor_id: who.staffId, device_id: who.deviceId },
+      });
+      const body = res.json() as { data?: { result: Record<string, unknown> }; error?: unknown };
+      if (body.data === undefined) throw new Error(`seed ${command_type}: ${res.statusCode} ${JSON.stringify(body.error)}`);
+      return body.data.result;
+    },
+  };
 }

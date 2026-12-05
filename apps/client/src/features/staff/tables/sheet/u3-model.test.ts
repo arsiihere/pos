@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import type { SeatingLine, SeatingOrder } from '../../orders/contracts';
+import type { SheetAction, SheetModel } from './actions';
+import { promiseBox, readyServe, slotsOf } from './u3-model';
+
+// 02a v1.1.15 §8 DN-22 (#113 – #115): the U3 sheet's promise box, ready lines and four fixed slots.
+
+const NOW = 1_000 * 60 * 60 * 21; // 9:00 PM-ish on the hub clock
+const MIN = 60_000;
+
+function line(id: string, o: Partial<SeatingLine> = {}): SeatingLine {
+  return {
+    order_item_id: id,
+    order_id: 'O',
+    parent_order_item_id: null,
+    line_kind: 'item',
+    item_id: `I_${id}`,
+    deal_id: null,
+    name: id,
+    sale_unit: 'piece',
+    quantity: 1,
+    units: 1,
+    live_units: 1,
+    comped_units: 0,
+    removed_units: 0,
+    voided_units: 0,
+    returned_units: 0,
+    refundable_minor: 100,
+    comp_minor: 0,
+    comp_voided_minor: 0,
+    removed_minor: 0,
+    refund_minor: 0,
+    line_total_minor: 100,
+    billed_minor: 100,
+    return_of: null,
+    part_of: null,
+    served_from_zone_id: null,
+    zone_served: false,
+    added_at: NOW - 30 * MIN,
+    served_at: null,
+    served_source: null,
+    is_food: true,
+    kitchen_note: null,
+    stage: 'cooking',
+    fired: true,
+    ...o,
+  } as SeatingLine;
+}
+function round(order_id: string, lines: SeatingLine[], o: Partial<SeatingOrder> = {}): SeatingOrder {
+  return {
+    order_id,
+    placed_by: { staff_id: 'S_BILAL', name: 'Bilal' },
+    placed_at: NOW - 20 * MIN,
+    follow_up: false,
+    cancelled: false,
+    billed: false,
+    billed_at: null,
+    held: false,
+    has_phone: false,
+    order_note: null,
+    promise_ms: NOW + 12 * MIN,
+    lines: lines.map((l) => ({ ...l, order_id })),
+    ...o,
+  } as SeatingOrder;
+}
+const tile = (o: { bill_requested_at?: number | null; check_printed_at?: number | null } = {}) => ({ bill_requested_at: o.bill_requested_at ?? null, check_printed_at: o.check_printed_at ?? null });
+
+describe('[02a #114] the promise box: one number, Late → Ready → Bill asked → Food together at', () => {
+  it('Food together at = the latest promise of the rounds with unserved food; drinks served, a fully served round and a held round never count', () => {
+    const drinks = round('O1', [line('drink', { is_food: false, served_at: NOW - 10 * MIN, stage: 'served' })], { promise_ms: NOW + 30 * MIN });
+    const food = round('O2', [line('karahi'), line('daal', { stage: 'cooking' })], { promise_ms: NOW + 12 * MIN });
+    const early = round('O3', [line('tikka')], { promise_ms: NOW + 5 * MIN });
+    const held = round('O4', [line('naan', { stage: 'added', fired: false })], { held: true, promise_ms: NOW + 40 * MIN });
+    expect(promiseBox([drinks, food, early], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: false });
+    // a held round waits: "Karahi lands", its own (later) time not used
+    expect(promiseBox([food, held], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: true });
+  });
+
+  it('Late wins over everything: a fired food line not at the pass past its promise; minutes since the earliest late promise', () => {
+    const late = round('O1', [line('mutton', { stage: 'cooking' }), line('salad', { stage: 'done' })], { promise_ms: NOW - 6 * MIN });
+    expect(promiseBox([late], tile({ bill_requested_at: NOW - 2 * MIN }), NOW)).toEqual({ kind: 'late', due_ms: NOW - 6 * MIN, minutes: 6 });
+    // at the pass only (done) past the promise: Ready, not Late
+    const atPass = round('O1', [line('salad', { stage: 'done' })], { promise_ms: NOW - 6 * MIN });
+    expect(promiseBox([atPass], tile(), NOW)).toEqual({ kind: 'ready', dishes: 1 });
+    // an unfired line is not late (the kitchen has not got it)
+    const unfired = round('O1', [line('kheer', { stage: 'added', fired: false })], { promise_ms: NOW - 6 * MIN });
+    expect(promiseBox([unfired], tile(), NOW)?.kind).not.toBe('late');
+  });
+
+  it('Ready: Σ live units of food at the pass; then Bill asked (n min, printed when a check bill came after the ask)', () => {
+    const r = round('O1', [line('tikka', { stage: 'done' }), line('naan', { stage: 'done', units: 2, live_units: 2 }), line('lassi', { is_food: false, stage: 'done' })]);
+    expect(promiseBox([r], tile({ bill_requested_at: NOW - MIN }), NOW)).toEqual({ kind: 'ready', dishes: 3 });
+    const served = round('O1', [line('tikka', { stage: 'served', served_at: NOW - MIN })]);
+    expect(promiseBox([served], tile({ bill_requested_at: NOW - 6 * MIN }), NOW)).toEqual({ kind: 'bill', asked_at: NOW - 6 * MIN, minutes: 6, printed: false });
+    expect(promiseBox([served], tile({ bill_requested_at: NOW - 6 * MIN, check_printed_at: NOW - MIN }), NOW)).toMatchObject({ kind: 'bill', printed: true });
+    // the ask this tablet holds (DN-19c) reads as asked
+    expect(promiseBox([served], tile(), NOW, NOW)).toMatchObject({ kind: 'bill', minutes: 0 });
+    expect(promiseBox([served], tile(), NOW)).toBeNull();
+  });
+
+  it('a paid earlier bill\'s rounds and cancelled rounds never count (02b QA7-7)', () => {
+    const paid = round('O1', [line('tikka', { stage: 'done' })], { billed: true, billed_at: NOW - 30 * MIN });
+    const cancelled = round('O2', [line('kebab', { stage: 'cooking' })], { cancelled: true, promise_ms: NOW - 6 * MIN });
+    const now = round('O3', [line('karahi')], { promise_ms: NOW + 8 * MIN });
+    expect(promiseBox([paid, cancelled, now], tile(), NOW)).toMatchObject({ kind: 'together', minutes: 8 });
+  });
+});
+
+describe('[02a #115] Served all n: the ready, weighed, unserved food lines only', () => {
+  it('one entry per round; an unweighed line, a served line, a drink, a held round and a queued line are left out', () => {
+    const a = round('O1', [line('tikka', { stage: 'done' }), line('fish', { stage: 'done', sale_unit: 'g', quantity: null, line_total_minor: null }), line('cola', { is_food: false, stage: 'done' })]);
+    const b = round('O2', [line('naan', { stage: 'done', units: 2, live_units: 2 }), line('raita', { stage: 'served', served_at: NOW })]);
+    const held = round('O3', [line('naan2', { stage: 'done' })], { held: true });
+    const c = round('O4', [line('kebab', { stage: 'done' })]);
+    expect(readyServe([a, b, held, c], new Set(['kebab']))).toEqual({
+      lines: [
+        { order_id: 'O1', order_item_ids: ['tikka'] },
+        { order_id: 'O2', order_item_ids: ['naan'] },
+      ],
+      dishes: 3,
+    });
+    expect(readyServe([round('O1', [line('karahi')])])).toEqual({ lines: [], dishes: 0 });
+  });
+});
+
+describe('[02a #113] the four slots: Add · Serve · Bill · More, always drawn', () => {
+  const act = (id: SheetAction['id'], o: Partial<SheetAction> = {}): SheetAction => ({ id, off: null, needsHub: false, ...o });
+  const model = (o: Partial<SheetModel> = {}): SheetModel => ({
+    title: { kind: 'mine' },
+    primary: act('add_items'),
+    acts: [act('bill'), act('call'), act('hand'), act('more')],
+    more: [act('move'), act('join'), act('split')],
+    note: null,
+    offline: false,
+    lockedBy: null,
+    ownElsewhere: false,
+    ...o,
+  });
+
+  it('mine with food ready: all live; More holds call, hand and the party moves, unchanged in order', () => {
+    const { slots, more } = slotsOf({ model: model(), ready: 3, canServe: true, askedAt: null, now: NOW });
+    expect(slots.map((s) => [s.id, s.off, s.sub.kind])).toEqual([
+      ['add', false, 'add'],
+      ['serve', false, 'serve'],
+      ['bill', false, 'bill'],
+      ['more', false, 'more'],
+    ]);
+    expect(slots[1].sub).toEqual({ kind: 'serve', n: 3 });
+    expect(more.map((a) => a.id)).toEqual(['call', 'hand', 'move', 'join', 'split']);
+  });
+
+  it('#119 locked by another: Add greyed "Ali is ordering"; Serve and Bill stay; nothing ready → Serve greyed "nothing ready"', () => {
+    const { slots } = slotsOf({ model: model({ primary: act('add_items', { busy: true }), lockedBy: { name: 'Ali' } }), ready: 0, canServe: true, askedAt: null, now: NOW });
+    expect(slots.map((s) => [s.id, s.off])).toEqual([
+      ['add', true],
+      ['serve', true],
+      ['bill', false],
+      ['more', false],
+    ]);
+    expect(slots[0].sub).toEqual({ kind: 'add_locked', name: 'Ali' });
+    expect(slots[1].sub).toEqual({ kind: 'serve_none' });
+  });
+
+  it('#109 an asked seating: Bill reads "asked · n min" (a tap sends nothing more); no take-order → Bill and Add greyed, never removed', () => {
+    expect(slotsOf({ model: model(), ready: 0, canServe: true, askedAt: NOW - 6 * MIN, now: NOW }).slots[2].sub).toEqual({ kind: 'bill_asked', minutes: 6 });
+    const waiter = slotsOf({ model: model({ primary: null, acts: [], more: [] }), ready: 2, canServe: true, askedAt: null, now: NOW });
+    expect(waiter.slots.map((s) => [s.id, s.off])).toEqual([
+      ['add', true],
+      ['serve', false],
+      ['bill', true],
+      ['more', true],
+    ]);
+  });
+});

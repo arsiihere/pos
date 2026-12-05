@@ -100,6 +100,9 @@ SELECT (SELECT business_date FROM billing_day WHERE k = 1) AS billing_date, (SEL
                 s.opened_at) AS opened_at,
        ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids,
        (SELECT COUNT(*) FROM so x WHERE x.seating_id = s.seating_id) AS order_count,
+       -- ⚠️ 05 v1.0.64 D2: when the seating's newest live line was added (its open, unbilled orders; +0 statements)
+       (SELECT MAX(l.added_at) FROM so x JOIN order_lines l ON l.order_id = x.order_id
+         WHERE x.seating_id = s.seating_id AND l.units - l.removed_units - l.voided_units > 0) AS last_added_at,
        ${PRICING_HASH_SQL('NULL', 's.seating_id', 'NULL')} AS pricing_hash,
        ${lineRows(`so x JOIN orders o ON o.order_id = x.order_id JOIN order_lines l ON l.order_id = o.order_id WHERE x.seating_id = s.seating_id`, true)} AS sums
 FROM (SELECT 1) one LEFT JOIN seatings s ON s.state <> 'CLOSED'`;
@@ -193,6 +196,8 @@ interface SeatingRow {
   /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON */
   table_ids: string | null;
   order_count: number;
+  /** ⚠️ 05 v1.0.64 D2: MAX(added_at) of the seating's live lines (open, unbilled orders); null with none */
+  last_added_at: number | null;
   sums: string;
 }
 interface KeyRow {
@@ -277,6 +282,11 @@ export interface OpenBillRow {
   block_reasons: string[];
   /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live), as the bill view gives it; null for none */
   hold: BillHoldView | null;
+  /**
+   * ⚠️ 05 v1.0.64 D2: "+ new items" — a dine-in seating that asked (bill_requested_at) holds a live line added after
+   * max(the ask, the bill's own check bill); false for every other row
+   */
+  new_items: boolean;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: what a desk search matches on besides the row; hub memory only (the full phone never leaves). */
@@ -293,8 +303,10 @@ export interface OpenBillContact {
 interface Candidate {
   /** ⚠️ 05 v1.0.57 P1 (R6-1): the config snapshot it is priced by (null = the config now) */
   pricing_hash: string | null;
-  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold'>;
+  row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'asked_at' | 'block_reasons' | 'hold' | 'new_items'>;
   asked: number | null;
+  /** ⚠️ 05 v1.0.64 D2 */
+  new_items: boolean;
   sums: Sum[];
   closed: Array<{ id: string; units: number; share: number }>;
   /** dine-in: the seating for scope and the identifier; key: who placed its orders, its root */
@@ -315,6 +327,15 @@ export interface OpenBillsCtx {
   floorId: string | undefined;
   /** ⚠️ 05 v1.0.41 DB-13: the reading device, for its fiscal pos_id (`fiscal_not_ready`); null = the default pos_id */
   deviceId?: string | null;
+}
+
+/**
+ * ⚠️ 05 v1.0.64 D2: a seating that asked holds a live line added after max(the ask, the bill's own check bill) — a
+ * round sent after the ask shows as new until a check bill prints it (or the bill closes).
+ */
+function newItems(askedAt: number | null, checkPrintedAt: number | null, lastAddedAt: number | null): boolean {
+  if (askedAt === null || lastAddedAt === null) return false;
+  return lastAddedAt > Math.max(askedAt, checkPrintedAt ?? 0);
 }
 
 /** §6.2: the open-bills list, 3 statements. */
@@ -347,6 +368,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     const corrections = b.reopen_mode === 'corrections';
     const ownRoot = b.own_root === null ? null : (JSON.parse(b.own_root) as Root);
     let s: Sum[] = [];
+    let new_items = false;
     let root: Root | null = null;
     let placed_by: string[] = [];
     // ⚠️ 05 v1.0.38 §6.2 QB-1 (BUG-23): a bill row is open since the earliest of its own opened_at and what its projected
@@ -367,6 +389,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         s = JSON.parse(row.sums) as Sum[];
         usedSeatings.add(b.seating_id);
         since = Math.min(since, row.opened_at);
+        new_items = newItems(row.bill_requested_at, b.check_printed_at, row.last_added_at);
       }
     } else if (b.table_key !== null) {
       const row = keys.get(b.table_key);
@@ -393,6 +416,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         has_open_request: b.has_open_request === 1,
       },
       asked,
+      new_items,
       sums: s,
       closed: JSON.parse(b.closed) as Candidate['closed'],
       seating: b.primary_table_id === null ? null : { primary_table_id: b.primary_table_id, holder_staff_id: b.holder_staff_id as string, table_ids: seatingTableIds(b.table_ids, b.primary_table_id) },
@@ -407,6 +431,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     out.push({
       row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: s.bill_requested_at, opened_at: s.opened_at, partly_paid: false, has_open_request: false },
       asked: s.bill_requested_at,
+      new_items: newItems(s.bill_requested_at, null, s.last_added_at),
       sums: JSON.parse(s.sums) as Sum[],
       closed: [],
       seating: { primary_table_id: s.primary_table_id, holder_staff_id: s.holder_staff_id, table_ids: seatingTableIds(s.table_ids, s.primary_table_id) },
@@ -422,6 +447,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     out.push({
       row: { bill_id: null, seating_id: null, order_id: root.order_id, order_type: root.order_type, state: 'projected', paid_minor: 0, check_printed_at: null, opened_at: root.placed_at, partly_paid: false, has_open_request: false },
       asked: k.ready_at,
+      new_items: false,
       sums: JSON.parse(k.sums) as Sum[],
       closed: [],
       seating: null,
@@ -468,6 +494,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       block_reasons,
       // ⚠️ 05 v1.0.50 S2: the hold read in BILLS (0 statements); a name needs the directory (the X report has none)
       hold: holdView(parseHold(x.bill?.hold_json ?? null), c.now, directory ?? { get: () => undefined }),
+      new_items: x.new_items,
     };
     const contact: OpenBillContact = {
       table_id: x.seating?.primary_table_id ?? null,

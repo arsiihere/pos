@@ -15,7 +15,7 @@ describe('[05 v1.0.43 DU-29] desk strings', () => {
       expect(en.trim(), k).not.toBe('');
       expect(ur.trim(), k).not.toBe('');
     }
-    expect(Object.keys(DESK_STRINGS).length).toBe(515); // ⚠️ 05 v1.0.52 QA4-12: − 8 card-machine keys // ⚠️ 05 v1.0.50 S3 / S4: − rm.undo, rm.undo_note, pay.round_change, pay.round_use
+    expect(Object.keys(DESK_STRINGS).length).toBe(516); // ⚠️ 05 v1.0.64 D2: + desk.badge.new_items // ⚠️ 05 v1.0.52 QA4-12: − 8 card-machine keys // ⚠️ 05 v1.0.50 S3 / S4: − rm.undo, rm.undo_note, pay.round_change, pay.round_use
   });
 
   it('reads the current language and fills slots', () => {

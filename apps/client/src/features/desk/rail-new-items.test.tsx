@@ -1,0 +1,32 @@
+// 05 v1.0.64 D2 (D2-7): the desk row shows "+ new items" while the hub says a round came after the ask; never otherwise.
+import { afterEach, describe, expect, it } from 'vitest';
+import { mount, type Mounted } from '../../../test/dom';
+import type { DeskRow } from './data/types';
+import { BillRow } from './Rail';
+
+let m: Mounted | null = null;
+afterEach(() => {
+  m?.unmount();
+  m = null;
+});
+
+const row = (o: Partial<DeskRow>): DeskRow =>
+  ({
+    bill_id: null, seating_id: 'S1', order_id: null, identifier: 'G5', order_type: 'dine_in', state: 'projected',
+    total_default_minor: 100_00, paid_minor: 0, due_minor: 100_00, open_total_minor: 100_00, open_paid_minor: 0,
+    check_printed_at: null, opened_at: 0, open_minutes: 5, flagged: false, partly_paid: false, has_open_request: false,
+    phone_last4: null, asked_at: 60_000, block_reasons: [], who_name: null, place_name: null, ready: false, approved: false,
+    ...o,
+  }) as unknown as DeskRow;
+
+describe('[05 v1.0.64 D2-7] Rail "+ new items"', () => {
+  it('shows the chip when new_items, not when false or absent (older hub)', () => {
+    m = mount();
+    m.render(<BillRow r={row({ new_items: true })} now={120_000} sel={false} onPick={() => {}} />);
+    expect(m.text()).toContain('+ new items');
+    m.render(<BillRow r={row({ new_items: false })} now={120_000} sel={false} onPick={() => {}} />);
+    expect(m.text()).not.toContain('+ new items');
+    m.render(<BillRow r={row({})} now={120_000} sel={false} onPick={() => {}} />);
+    expect(m.text()).not.toContain('+ new items');
+  });
+});
