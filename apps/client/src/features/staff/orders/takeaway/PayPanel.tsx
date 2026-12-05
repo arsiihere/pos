@@ -181,7 +181,10 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   }, [split, mode, due]);
   // ⚠️ 05 v1.0.60 QA7-2 (R7-2): the display follows this panel's live bill read — the method and its due, else nothing
   // ⚠️ 05 v1.0.61 QA8-15 (R8-15): only a PICKED method (`modeId`), never the first mode shown by default
-  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && modeId !== null && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
+  // ⚠️ 05 v1.0.67 SM-3 (system map B2.7): the method shown by default counts as picked once the cashier works its money
+  // box (Exact, a note, a typed amount or a card code) — cash paid without tapping "Cash" reaches the display too
+  const picked = modeId !== null || tendered !== '' || reference !== '';
+  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && picked && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
   const onPayingRef = useRef(onPaying);
   onPayingRef.current = onPaying;
   useEffect(() => {
