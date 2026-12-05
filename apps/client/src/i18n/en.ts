@@ -2318,6 +2318,9 @@ export const en = {
   'tv.refresh': 'Refresh',
   'tv.updated': 'Updated {time}',
   'stage.later': 'Later',
+  // ⚠️ 02a v1.1.15 DN-22 (QA D1-31; strings-table nn.held): a held round's line
+  'stage.held': 'Held',
+  'stage.held_after': 'held — after karahi',
   'stage.sent': 'Sent to kitchen',
   // ⚠️ 05 v1.0.61 QA8-9 (R8-9): a fired line whose kitchen ticket did not print
   'stage.not_printed': 'Not printed · {printer}',
@@ -5052,6 +5055,65 @@ export const en = {
   'dn.seat.start_pick': 'Start order',
   'dn.seat.only': 'Seat now, order later',
   'dn.seat.use': 'Use {t} instead',
+  // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)
+  'stage.served_by': 'Served · {name}',
+  'dn.sl.group': 'Table actions',
+  'dn.sl.add': 'Add',
+  'dn.sl.add_sub': 'aur 4 naan…',
+  'dn.sl.add_locked': '{name} is ordering',
+  'dn.sl.add_view': 'view only',
+  'dn.sl.serve': 'Serve',
+  'dn.sl.serve_n': '{n} ready',
+  'dn.sl.serve_none': 'nothing ready',
+  'dn.sl.bill': 'Bill',
+  'dn.sl.bill_sub': 'ask · no print',
+  'dn.sl.bill_asked': 'asked · {n} min',
+  'dn.sl.bill_off': 'order first',
+  'dn.sl.more': 'More',
+  'dn.sl.more_sub': 'move · join · give',
+  'dn.prom.late_k': 'Late — was due {t}',
+  'dn.prom.late': '{n} min late',
+  'dn.prom.late_s': 'Tell the table.',
+  'dn.prom.ready_k': 'Food ready at the pass',
+  'dn.prom.ready': '{n} dishes',
+  'dn.prom.ready_s': 'Take it now.',
+  'dn.prom.bill_k': 'Bill asked {t} · the counter has it',
+  'dn.prom.bill': 'waiting {n} min',
+  'dn.prom.bill_s': 'Nothing printed. Ask: cash or card? The totals differ.',
+  'dn.prom.bill_s_printed': 'Check bill printed.',
+  'dn.prom.together_k': 'Food together at',
+  'dn.prom.karahi_k': 'Karahi lands',
+  'dn.prom.in': 'in {n} min',
+  'dn.prom.karahi_s': 'Naan waits — send it when the karahi is close.',
+  'dn.sv.all': 'Served all {n} to {c}',
+  'dn.sv.done': 'Served {n} to {c}',
+  'dn.sv.weigh': 'Weigh it first — then mark it served',
+  'dn.bl.ask': 'Ask for bill',
+  'dn.bl.asked_toast': 'Bill asked for {c}',
+  'dn.bl.undo': 'Undo',
+  // ⚠️ 02a v1.1.15 §3.13 DN-19d: a lost hold (power cut / app killed inside the 5 s)
+  'dn.bl.lost_t': 'Bill not asked yet',
+  'dn.bl.lost_s': 'You tapped Ask for bill at {time}; it was not sent.',
+  'dn.bl.ask_now': 'Ask now',
+  'dn.bl.cash': 'Cash',
+  'dn.bl.card': 'Card',
+  'dn.bl.tax': 'tax {n}%',
+  'dn.bl.counter': 'Pay at the counter',
+  'dn.bl.counter_sub': 'Cash {m} · card {c}.',
+  'dn.bl.print': 'Print check bill',
+  'dn.bl.print_where': 'at the counter printer',
+  'dn.bl.printed': 'Printed at {printer}',
+  'dn.bl.no_printer': 'No bill printer — ask the counter',
+  'dn.bl.paid': 'This bill is already paid',
+  'dn.bl.asked_again': 'Asked again? Nothing to send — the counter already has it.',
+  'dn.total': 'Bill so far',
+  'dn.held.after': 'Held · after karahi',
+  'dn.held.send_naan': 'Send naan',
+  'dn.lk.t': '{name} is taking an order here',
+  'dn.lk.s': 'You can look, serve and ask for the bill.',
+  'dn.ap.t': 'Void waiting · {units} {item}',
+  'dn.ap.s': 'Asked by {name} · a manager answers on their own phone.',
+  'dn.ap.take_back': 'Take back',
   'dn.ctx.table': 'Table {c}',
   'dn.ctx.table_sub': '{floor} · {g} guests · {who}',
   'dn.back.floor': 'Floor',
@@ -5063,6 +5125,19 @@ export const en = {
   'dn.c.ask_all_plain': 'All together',
   'dn.c.for': 'Order for {c} · {g} guests',
   'dn.c.first': '1st order · nothing sent yet',
+  // ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter; strings-table c.after, c.after_btn, c.grp_after, c.naan_note). New keys
+  // (§3.12 "not sent · <reason>", Discard / Hold again / Send now, its confirm): no frame draws them
+  'dn.c.after': 'after karahi · you send it',
+  'dn.c.after_btn': 'After karahi',
+  'dn.c.grp_after': 'After karahi · hot',
+  'dn.c.naan_note': 'Naan: you tap Send naan when the karahi is ready',
+  'dn.c.not_sent': 'not sent · {why}',
+  'dn.c.why_bill': 'the bill is not open',
+  'dn.c.why_table': 'the table changed',
+  'dn.c.ns_discard': 'Discard',
+  'dn.c.ns_hold': 'Hold again',
+  'dn.c.ns_send': 'Send now',
+  'dn.c.ns_confirm': 'Naan goes to the kitchen now',
   'dn.l.title': '{c}’s order isn’t sent',
   'dn.l.body': '{n} items · {m}. The table isn’t booked until you send.',
   'dn.l.body_seated': '{n} items · {m}. Nothing goes to the kitchen until you send.',
@@ -5081,6 +5156,36 @@ export const en = {
   'dn.err.keep': 'Keep as held',
   'dn.err.send_to': 'Send it to {who}',
   'dn.err.no_grant': 'Only a manager can send to someone else’s table.',
+  // ⚠️ 02a v1.1.15 DN-22 §8 Quick add (frame QuickAdd; hand-off strings qa.*): numbers, money and codes fill slots
+  'dn.qa.title': 'Add to {c} — aur?',
+  'dn.qa.bill_no': 'bill not asked',
+  'dn.qa.bill_asked': 'bill asked',
+  'dn.qa.lead': 'What this table orders, and what goes with it now',
+  'dn.qa.on_table': '{m} · {n} on this table',
+  'dn.qa.empty': 'Nothing ordered here yet — open the full menu',
+  'dn.qa.menu': 'Full menu',
+  'dn.qa.send': 'Send to {c} · {nth} order',
+  'dn.qa.sent': 'Sent to {c}',
+  'dn.qa.nth_st': '{n}st',
+  'dn.qa.nth_nd': '{n}nd',
+  'dn.qa.nth_rd': '{n}rd',
+  'dn.qa.nth_th': '{n}th',
+  // ⚠️ 01d v1.3.25 DN-16 (desk lead D4; frames WaiterReady, WaiterEmpty; strings-table.md ph.*): the waiter phone's
+  // Food ready. New keys (no frame text): ph.dishes (no holder), ph.yours / ph.theirs (ph.r1's {who}), ph.at_pass,
+  // ph.list_sep, ph.already, ph.weigh_first. "Needs the hub" is tables.toast.needs_hub.
+  'ph.title': 'Food ready',
+  'ph.empty_t': 'Nothing at the pass',
+  'ph.empty_p': 'When food is ready for your floors it rings here with the table number.',
+  'ph.r1': '{n} dishes · {who}',
+  'ph.dishes': '{n} dishes',
+  'ph.yours': 'your table',
+  'ph.theirs': '{name}’s table',
+  'ph.at_pass': '{lines} · at the pass',
+  'ph.list_sep': ', ',
+  'ph.serve': 'I served {c} · {n} dishes',
+  'ph.who': '{holder} sees “Served by {me}”',
+  'ph.already': 'Already served',
+  'ph.weigh_first': 'Weigh first — then mark it served',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -5106,12 +5211,12 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 /** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
  *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
  *  (and any text with Arabic script) is left as it is. */
-const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute' };
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish' }; // ⚠️ 01d v1.3.25 DN-16: + dishes
 export function singularFor(text: string, ones: readonly string[]): string {
   if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
   let out = text;
   for (const slot of ones)
-    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
   return out;
 }
 const isOne = (v: unknown): boolean => v === '1' || v === 1;

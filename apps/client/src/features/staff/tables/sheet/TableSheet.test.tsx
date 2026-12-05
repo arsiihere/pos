@@ -103,6 +103,15 @@ async function render(shell: Shell, seating_id: string | null = 'S1', table_id =
 }
 
 const toast = (shell: Shell) => shell.toasts.current()?.text;
+/** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button — Add's own (the order screen; its sub-line is Quick add) */
+const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
+  m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
+/** DN-22: the More slot holds every other sheet action (the v1.1.14 list, unchanged) */
+function inMore(label: string): HTMLElement {
+  const more = slotBtn('more');
+  if (more.getAttribute('aria-expanded') !== 'true') m.click(more);
+  return m.button(label, m.container.querySelector('.needs')!);
+}
 
 describe('[02a §8 Table sheet] table sheet', () => {
   it('[02a §8] the sheet header carries data-seating="<seating_id>" (01d v1.3 §3.13.5); a free table has none', async () => {
@@ -130,7 +139,9 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(text).toContain('Ordered');
     expect(text).toContain('Open 32 min');
     expect(text).toContain('9 guests · 12 seats');
-    expect(m.button('Add items · Round 4')).toBeTruthy();
+    // ⚠️ 02a v1.1.15 DN-22 (#113): the four slots in their fixed order; Add opens the order screen
+    expect([...m.container.querySelectorAll('[data-slot]')].map((x) => x.getAttribute('data-slot'))).toEqual(['add', 'serve', 'bill', 'more']);
+    expect(slotBtn('add').textContent).toBe('Add');
     expect(m.container.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
@@ -140,7 +151,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
       answers: { openTable: [{ ok: true, data: { seating_id: 'S1', primary_table_id: 'TB4', opened: true, holder_staff_id: ME } }] },
     });
     await render(shell);
-    m.click(m.button('Take order'));
+    m.click(slotBtn('add'));
     await flush();
     expect(calls.filter((c) => c.name === 'openTable')).toEqual([{ name: 'openTable', payload: { table_id: 'TB4', seating_id: 'S1' } }]);
     expect(window.location.hash).toBe('#/order/dine_in/S1');
@@ -235,7 +246,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
     const orig = shell.tables;
     shell.tables = new Proxy(orig, { get: (t, name: keyof TablesApi) => (name === 'openTable' ? async (p: unknown) => (calls.push({ name, payload: p }), slow) : t[name]) });
     await render(shell);
-    const b = m.button('Add items');
+    const b = slotBtn('add');
     act(() => {
       b.click();
       b.click();
@@ -250,7 +261,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
       answers: { openTable: [{ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: { reason: 'outside_scope', table_ids: ['TB4'] } } }] },
     });
     await render(shell);
-    m.click(m.button('Add items'));
+    m.click(slotBtn('add'));
     await flush();
     expect(toast(shell)).toBe('This table is outside your floors');
     expect(window.location.hash).toBe('#/tables/TB4?seating_id=S1');
@@ -262,7 +273,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
     });
     await render(shell);
     const before = calls.filter((c) => c.name === 'tableMap').length;
-    m.click(m.button('Add items'));
+    m.click(slotBtn('add'));
     await flush();
     expect(toast(shell)).toBe('This table changed — refreshed');
     expect(calls.filter((c) => c.name === 'tableMap').length).toBe(before + 1);
@@ -312,7 +323,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(takeOver.getAttribute('aria-disabled')).toBe('true');
     m.click(takeOver);
     expect(toast(shell)).toBe('Needs the hub');
-    const release = m.button("Release Bilal's lock");
+    const release = inMore("Release Bilal's lock");
     expect(release.getAttribute('aria-disabled')).toBe('true');
     shell.toasts.clear();
     m.click(release);
@@ -322,7 +333,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
 
     const mine = fakeShell({ online: false });
     await render(mine.shell);
-    m.click(m.button('Add items'));
+    m.click(slotBtn('add'));
     expect(toast(mine.shell)).toBe('Needs the hub');
     expect(calls.concat(mine.calls).some((c) => c.name !== 'tableMap')).toBe(false);
   });
@@ -330,7 +341,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
   it('[02a §8 Table sheet] the orders part mounts OrdersPart with seating_id, table_ids, holder, mine', async () => {
     const { shell } = fakeShell({});
     await render(shell);
-    expect(parts.at(-1)).toEqual({ seating_id: 'S1', table_ids: ['TB4', 'TB5'], primary_table_id: 'TB4', holder_staff_id: ME, mine: true, onRounds: expect.any(Function) });
+    expect(parts.at(-1)).toEqual({ seating_id: 'S1', table_ids: ['TB4', 'TB5'], primary_table_id: 'TB4', holder_staff_id: ME, mine: true, onRounds: expect.any(Function), onOrders: expect.any(Function), u3: true });
     m.unmount();
     parts.length = 0;
     const theirs = fakeShell({ maps: [mapOf([tile({ holder: { staff_id: 'ST-BIL', name: 'Bilal' }, joined_table_names: ['F4'] })])] });
@@ -346,7 +357,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
   it('[02a §8 Table sheet] a shown button that cannot act now tells why on tap; Close goes back to the map', async () => {
     const { shell, calls } = fakeShell({ maps: [mapOf([tile({ state: 'SEATED', live_order_count: 0, joined_table_names: ['F4'] })])] });
     await render(shell);
-    m.click(m.button('Ask for bill'));
+    m.click(slotBtn('bill'));
     expect(toast(shell)).toBe('No orders on this table yet');
     expect(calls.some((c) => c.name !== 'tableMap')).toBe(false);
     m.click(m.button('Close'));

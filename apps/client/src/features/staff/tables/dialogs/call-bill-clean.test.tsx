@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../../test/dom';
 import type { HubResult } from '../../../../api/hub-admin';
@@ -8,6 +9,7 @@ import { createPermissions } from '../../shell/permissions';
 import { createToastBus } from '../../shell/toast';
 import type { Enqueue, EnqueueResult, MapTile, TableMapBody, TablesApi } from '../contracts';
 import { createLocalFlags } from '../local-flags';
+import { billHold } from '../sheet/bill-hold';
 import { TableSheet } from '../sheet/TableSheet';
 
 // 02a §3.13, §6.12–§6.14, §8 Offline (02a-D23 CallWaiter, CallWaiterNobody; 02a-D24 AskBill; 02-D13 Clean,
@@ -62,7 +64,8 @@ function fakeShell(o: { perms?: string[]; tile?: MapTile; online?: boolean; queu
   const shell: Shell = {
     device: { token: 'T', id: 'DEV1', type: 'tablet' },
     meta: { tenantId: 'TEN', branchId: 'BR', branchName: 'Gulberg', hubNowMs: NOW, utcOffsetMs: 0 },
-    api: {} as never,
+    // the bill part's 05 bill view read (no totals in these tests)
+    api: { query: async () => ({ ok: false, error: { kind: 'network' } }) } as never,
     tables,
     orders: {} as never,
     live: createLiveBus(),
@@ -81,6 +84,26 @@ function fakeShell(o: { perms?: string[]; tile?: MapTile; online?: boolean; queu
 }
 
 let m: Mounted;
+/** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button */
+const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
+  m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
+/** DN-22: the More slot holds every other sheet action (the v1.1.14 list, unchanged) */
+function inMore(label: string): HTMLElement {
+  const more = slotBtn('more');
+  if (more.getAttribute('aria-expanded') !== 'true') m.click(more);
+  return m.button(label, m.container.querySelector('.needs')!);
+}
+/** DN-22 / §3.13 DN-19c: the Bill slot opens the bill part; its "Ask for bill" holds the ask 5 s (no confirm) */
+function askBill(): void {
+  const bill = slotBtn('bill');
+  if (bill.getAttribute('aria-expanded') !== 'true') m.click(bill);
+  m.click(m.container.querySelector('[data-ask-bill]'));
+}
+/** the 5 s end (bill-hold.test proves the timer; here the sheet's send) */
+async function holdEnds(): Promise<void> {
+  billHold().flush();
+  await flush();
+}
 beforeEach(() => {
   window.location.hash = '/tables/TB4?seating_id=S1';
 });
@@ -104,7 +127,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
   it('[02a §3.13] Call waiter: four chips, one tap sends; sub line without names (Q-16)', async () => {
     const { shell, calls } = fakeShell({ answers: { callWaiter: [RECIPIENTS(2)] } });
     await render(shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call waiter'));
     const box = dlg()!;
     expect(box.textContent).toContain('Call a waiter to F4');
     expect(box.textContent).toContain('One tap sends. Its waiters get it; your screen stays quiet.');
@@ -123,7 +146,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
   it('[02a Q-16] repeated: true → "Already called" without a time; sets the local Call sent flag', async () => {
     const { shell } = fakeShell({ answers: { callWaiter: [{ ok: true, data: { alert_id: 'AL1', repeated: true } }] } });
     await render(shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call waiter'));
     m.click(m.button('Water', dlg()!));
     await flush();
     expect(toast(shell)?.text).toBe('Already called');
@@ -134,7 +157,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
   it('[02a §3.13] recipients: 0 → "Nobody else is working" warn toast', async () => {
     const { shell } = fakeShell({ answers: { callWaiter: [RECIPIENTS(0)] } });
     await render(shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call waiter'));
     m.click(m.button('Come to the table', dlg()!));
     await flush();
     expect(toast(shell)).toEqual({ text: 'Nobody else is working — you can call again in 5 min', sub: 'Go yourself or ask a manager', tone: 'warn' });
@@ -143,7 +166,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
   it('[02a §8 Offline] Call waiter offline → "Needs the hub", never queued', async () => {
     const off = fakeShell({ online: false });
     await render(off.shell);
-    const b = m.button('Call waiter');
+    const b = inMore('Call waiter');
     expect(b.getAttribute('aria-disabled')).toBe('true');
     m.click(b);
     expect(toast(off.shell)?.text).toBe('Needs the hub');
@@ -152,7 +175,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     // the hub lost between the sheet and the tap: the call is not queued either
     const lost = fakeShell({});
     await render(lost.shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call waiter'));
     m.click(m.button('Water', dlg()!));
     await flush();
     expect(toast(lost.shell)?.text).toBe('Needs the hub');
@@ -160,17 +183,16 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     expect(lost.shell.localFlags.callSentAt('TB4')).toBeNull();
   });
 
-  it('[02a §8 Offline] Ask for bill / Clean go through Enqueue with seating_id: needs_hub → "Needs the hub"; queued → "Will be sent when the hub is back"', async () => {
+  it('[02a §8 Offline; v1.1.15 §3.13 DN-19c] Ask for bill / Clean go through Enqueue with seating_id: needs_hub → "Needs the hub"; queued → "Will be sent when the hub is back"', async () => {
     const seated = tile({ state: 'SEATED', live_order_count: 0 });
     const { shell, calls } = fakeShell({ online: false, tile: tile(), queue: [{ status: 'needs_hub' }, { status: 'queued', entry_id: 'Q1' }] });
     await render(shell);
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
+    askBill();
+    expect(sent(calls)).toEqual([]); // held for the 5 s Undo
+    await holdEnds();
     expect(toast(shell)?.text).toBe('Needs the hub');
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
+    askBill();
+    await holdEnds();
     expect(toast(shell)?.text).toBe('Will be sent when the hub is back');
     expect(sent(calls)).toEqual([
       { name: 'enqueue:RequestBill', payload: { table_id: 'TB4', seating_id: 'S1' }, meta: { table_id: 'TB4', seating_id: 'S1', label: 'Ask for bill · F4' } },
@@ -191,9 +213,8 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     // IR-12: an entry that went straight to the queue log (its session ended) says so
     const logged = fakeShell({ online: false, tile: tile(), queue: [{ status: 'queued', entry_id: 'Q3', logged: true }] });
     await render(logged.shell);
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
+    askBill();
+    await holdEnds();
     expect(toast(logged.shell)?.text).toBe('Not sent — see the queue log');
     m.unmount();
     const loggedClean = fakeShell({ online: false, tile: seated, queue: [{ status: 'queued', entry_id: 'Q4', logged: true }] });
@@ -205,34 +226,30 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     expect(toast(loggedClean.shell)?.text).toBe('Not sent — see the queue log');
   });
 
-  it('[02a §3.13] Ask bill confirms in place; 409 TABLE_NO_ORDERS → toast; requested: false → "Already asked"', async () => {
+  // ⚠️ 02a v1.1.15 §3.13 DN-19c (owner Option 1; supersedes the 02a-D24 / QA7-20 confirm): one tap, a 5 s Undo toast
+  it('[02a v1.1.15 §3.13 DN-19c] Ask for bill: one tap, no confirm, "Bill asked for F4 · Undo"; Undo sends nothing; the 5 s end → one RequestBill; 409 TABLE_NO_ORDERS → toast', async () => {
     const { shell, calls } = fakeShell({
       queue: [
         { status: 'sent', result: { requested: true } },
-        { status: 'sent', result: { requested: false } },
         { status: 'refused', error: { kind: 'api', status: 409, code: 'TABLE_NO_ORDERS', details: { table_id: 'TB4' } } },
       ],
     });
     await render(shell);
-    m.click(m.button('Ask for bill'));
-    // in place: the action grid turns into the confirm line, no dialog
-    const confirm = m.container.querySelector<HTMLElement>('.confirm')!;
-    expect(confirm.textContent).toContain('Ask for the bill for F4?');
-    expect(dlg()).toBeNull();
-    m.click(m.button('Cancel', confirm));
+    askBill();
+    await flush(); // ⚠️ 02a v1.1.15 DN-19d: the toast shows once the pending ask is on disk
     expect(m.container.querySelector('.confirm')).toBeNull();
+    expect(dlg()).toBeNull();
+    expect(toast(shell)?.text).toBe('Bill asked for F4');
+    expect(toast(shell)?.action?.label).toBe('Undo');
     expect(sent(calls)).toEqual([]);
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
-    expect(toast(shell)?.text).toBe('Bill asked');
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
-    expect(toast(shell)?.text).toBe('Already asked');
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
+    act(() => toast(shell)!.action!.run());
+    await holdEnds();
+    expect(sent(calls)).toEqual([]);
+    askBill();
+    await holdEnds();
+    expect(sent(calls)).toEqual([{ name: 'enqueue:RequestBill', payload: { table_id: 'TB4', seating_id: 'S1' }, meta: { table_id: 'TB4', seating_id: 'S1', label: 'Ask for bill · F4' } }]);
+    askBill();
+    await holdEnds();
     expect(toast(shell)?.text).toBe('No orders on this table yet');
   });
 
@@ -246,7 +263,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
       ],
     });
     await render(shell);
-    m.click(m.button('Mark clean'));
+    m.click(inMore('Mark clean'));
     let box = dlg()!;
     expect(box.textContent).toContain('Bilal is taking an order here');
     expect(box.textContent).toContain('Clean anyway? His order stays on his screen as a draft. F4 becomes free.');
@@ -256,7 +273,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     expect(toast(shell)?.text).toBe('F4 is free');
     expect(dlg()).toBeNull();
 
-    m.click(m.button('Mark clean'));
+    m.click(inMore('Mark clean'));
     m.click(m.button('Clean anyway', dlg()!));
     await flush();
     box = dlg()!;
@@ -272,7 +289,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     const orig = shell.tables;
     shell.tables = new Proxy(orig, { get: (t, name: keyof TablesApi) => (name === 'callWaiter' ? async (p: unknown) => (calls.push({ name, payload: p }), slow) : t[name]) });
     await render(shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call waiter'));
     m.click(m.button('Water', dlg()!));
     const cancel = m.button('Cancel', dlg()!) as HTMLButtonElement;
     expect(cancel.disabled).toBe(true);

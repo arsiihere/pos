@@ -141,4 +141,13 @@ describe('[02b §6] Orders api', () => {
       '/queries/order-contact?order_id=O1',
     ]);
   });
+
+  // ⚠️ 02b v1.0.42 DN-G8 / DN-B14 (§6.18c): Quick add reads the branch's top dine-in items of the last hour
+  it('[02b §6.18c] topItems reads /queries/top-items with its order_type and minutes', async () => {
+    const s = setup(200, { data: { items: [{ item_id: 'I1', units: 4 }] } });
+    const r = await s.orders.topItems!({ order_type: 'dine_in', minutes: 60 });
+    await s.orders.topItems!();
+    expect(s.calls.map((c) => c.url)).toEqual(['/queries/top-items?order_type=dine_in&minutes=60', '/queries/top-items']);
+    expect(r).toEqual({ ok: true, data: { items: [{ item_id: 'I1', units: 4 }] } });
+  });
 });
