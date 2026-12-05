@@ -8,9 +8,9 @@ import { MapIco, type MapIconName } from './Tile';
 // 02-S03 Needs you: Bill asked, late, calls, To clean, "Bilal is ordering"; the legend sits under the list (`.needs`).
 // Rows open the table sheet. "Bill paid {time}" (05) and "Void waiting" (04) are not shown until those modules.
 
-// ⚠️ U1b: the Dine in floor's new kinds (ready, naan, approval, food) never reach this legacy list's roles; mapped for the type
-const TONE: Record<NeedsKind, string> = { bill: 'c-bill', late: 'c-warn', call: 'c-ordered', clean: 'c-clean', ordering: 'c-seated', ready: 'c-eating', naan: 'c-warn', approval: 'c-seated', food: 'c-clean' };
-const ICON: Record<NeedsKind, MapIconName> = { bill: 'bill', late: 'clock', call: 'call', clean: 'clean', ordering: 'lock', ready: 'clock', naan: 'clock', approval: 'lock', food: 'clean' };
+// ⚠️ U1b: the Dine in floor's new kinds (ready, naan, approval) never reach this legacy list's roles; mapped for the type
+const TONE: Record<NeedsKind, string> = { bill: 'c-bill', late: 'c-warn', call: 'c-ordered', clean: 'c-clean', ordering: 'c-seated', ready: 'c-eating', naan: 'c-warn', approval: 'c-seated' };
+const ICON: Record<NeedsKind, MapIconName> = { bill: 'bill', late: 'clock', call: 'call', clean: 'clean', ordering: 'lock', ready: 'clock', naan: 'clock', approval: 'lock' };
 
 function title(item: NeedsItem): string {
   switch (item.kind) {

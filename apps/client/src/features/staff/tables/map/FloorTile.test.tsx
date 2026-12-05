@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mount, type Mounted } from '../../../../../test/dom';
 import { setLanguage } from '../../../../i18n';
+import { en, fill } from '../../../../i18n/en';
+import { NeedsRow } from './FloorNeeds';
 import type { MapTile } from '../contracts';
 import { approvalsOf, needsYou, type MapAlertRow } from './filters';
 import { FloorTile, tileFace } from './FloorTile';
@@ -165,9 +167,25 @@ describe('[02a v1.1.14 DN-G3, DN-4, DN-G18] Needs you rows from the tile numbers
       tile({ table_id: 'G8', name: 'G8', joined_table_names: ['G8'], seating_id: 'S8', held_orders: 1, next_promise_ms: NOW + 20 * MIN }),
     ];
     const items = base(tiles);
-    expect(items.map((i) => `${i.name}:${i.kind}`)).toEqual(['G2:ready', 'F3:late', 'F1 + F2:naan', 'G4:bill', 'G9:food']);
+    expect(items.map((i) => `${i.name}:${i.kind}`)).toEqual(['G2:ready', 'F3:late', 'F1 + F2:naan', 'G4:bill', 'G9:clean']);
     expect(items[0]!.count).toBe(3);
-    expect(items[4]!.count).toBe(2);
+    // the paid seating's one row (QA7-23) reads Paid · food coming while food is pending
+    expect(items[4]).toMatchObject({ food: true, count: 2 });
+    const served = base([{ ...tiles[1]!, food_pending: false, unserved_count: 0 }]);
+    expect(served.map((i) => [i.kind, i.food])).toEqual([['clean', undefined]]);
+  });
+
+  it('the paid row renders "Paid · food coming · 2 items", then "To clean"', () => {
+    const paid = tile({ table_id: 'G9', name: 'G9', joined_table_names: ['G9'], seating_id: 'S9', state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 2 });
+    const m = mount();
+    const [row] = base([paid]);
+    m.render(<NeedsRow item={row!} asOf={null} onOpen={() => {}} />);
+    expect(m.container.querySelector('[data-kind="clean"]')?.textContent).toContain(fill(en['dn.ny.food'], { n: '2' }));
+    m.unmount();
+    const m2 = mount();
+    m2.render(<NeedsRow item={base([{ ...paid, food_pending: false, unserved_count: 0 }])[0]!} asOf={null} onOpen={() => {}} />);
+    expect(m2.container.querySelector('[data-kind="clean"]')?.textContent).toContain(en['dn.st.clean']);
+    m2.unmount();
   });
 
   it('manager "Floor now": every seating\'s ready / late / bill / Paid · food coming, then approvals as information (by the asker)', () => {

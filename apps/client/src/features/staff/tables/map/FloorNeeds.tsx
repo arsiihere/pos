@@ -15,7 +15,7 @@ import { DN_TONE, DN_WORD, DnIco, type DnIconName } from './FloorTile';
 // fields, late from `late_min`; "Floor now" for a manager adds the waiting approvals, information only (no button:
 // they are answered on the manager's own device, ruling C-3).
 
-const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', food: 'ordered', clean: 'clean' };
+const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean' };
 
 const APPROVAL_TITLE = { void: 'dn.ny.void_wait', comp: 'dn.ny.comp_wait', discount: 'dn.ny.discount_wait' } as const;
 
@@ -25,8 +25,6 @@ function title(item: NeedsItem): string {
       return fill(t('dn.ny.ready'), { n: String(item.count ?? 0) });
     case 'naan':
       return t('dn.ny.naan');
-    case 'food':
-      return fill(t('dn.ny.food'), { n: String(item.count ?? 0) });
     case 'approval':
       return fill(t(APPROVAL_TITLE[item.approval ?? 'void']), { name: item.who ?? '' });
     case 'bill':
@@ -36,7 +34,8 @@ function title(item: NeedsItem): string {
     case 'call':
       return t('tables.ny.call');
     case 'clean':
-      return t('dn.st.clean');
+      // DN-G3: paid with food still coming — "Paid · food coming · 3 items" (the same row turns "To clean")
+      return item.food === true ? fill(t('dn.ny.food'), { n: String(item.count ?? 0) }) : t('dn.st.clean');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });
   }
@@ -52,8 +51,6 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
       return by(t('dn.ny.ready_sub'));
     case 'naan':
       return at === null ? null : fill(t('dn.ny.naan_sub'), { t: at });
-    case 'food':
-      return item.mine === true ? null : (item.who ?? null);
     case 'approval':
       return t('dn.ny.approve_own');
     case 'bill':
@@ -65,7 +62,7 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
     case 'ordering':
       return t('tables.ny.ordering_sub');
     case 'clean':
-      return item.who ?? null;
+      return item.mine === true ? null : (item.who ?? null);
   }
 }
 
@@ -78,7 +75,7 @@ export function NeedsRow({ item, asOf, utcOffsetMs = 0, onOpen }: { item: NeedsI
       </span>
       <span className="dn-nyr__m">
         <b>
-          <DnIco name={ICON[item.kind]} />
+          <DnIco name={item.food === true ? 'ordered' : ICON[item.kind]} />
           {title(item)}
         </b>
         {line !== null && <small>{line}</small>}

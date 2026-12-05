@@ -124,7 +124,7 @@ export function callsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[])
 
 // ------------------------------------------------------------------------------------------------- Needs you
 
-export type NeedsKind = 'ready' | 'late' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'food' | 'clean';
+export type NeedsKind = 'ready' | 'late' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean';
 
 export interface NeedsItem {
   key: string;
@@ -139,8 +139,11 @@ export interface NeedsItem {
   mine?: boolean;
   /** who: the holder (bill, for tables that are not mine), the caller (call), the person ordering (ordering) */
   who?: string | null;
-  /** ⚠️ DN-G3: ready — the dishes at the pass; food — the items still in the kitchen */
+  /** ⚠️ DN-G3: ready — the dishes at the pass; clean while food is pending — the items still to come */
   count?: number;
+  /** ⚠️ DN-G3 (02a v1.1.13 TQ1-3 `food_pending`): a paid seating's one row reads "Paid · food coming · n items" until
+   *  every item is served, then "To clean" — the same row (kind `clean`, one per seating, QA7-23) */
+  food?: boolean;
   /** ⚠️ DN-G3: late — the promise it was due at; naan — when the karahi lands (Unix ms) */
   at?: number | null;
   /** ⚠️ DN-G18: approval — the request's kind (void / comp / discount); information only */
@@ -174,8 +177,9 @@ export function approvalsOf(rows: readonly MapAlertRow[], tiles: readonly MapTil
 
 // ⚠️ 02a-DINE DN-4 (lane U1a): one list by urgency — late, then Bill asked, the calls, someone ordering, To clean;
 // inside a kind the oldest first. ⚠️ U1b (02a v1.1.14 DN-G3, the hub's tile fields): Food ready first, then late, naan
-// waiting, Bill asked, calls, someone ordering, approvals (Floor now only), Paid · food coming, To clean.
-const ORDER: NeedsKind[] = ['ready', 'late', 'naan', 'bill', 'call', 'ordering', 'approval', 'food', 'clean'];
+// waiting, Bill asked, calls, someone ordering, approvals (Floor now only), then the paid seatings' row (Paid · food
+// coming, else To clean).
+const ORDER: NeedsKind[] = ['ready', 'late', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
 
 /** DN-8: "Karahi lands {t} · send naan now?" once the karahi is about 3 minutes away (or already due). */
 const NAAN_LEAD_MS = 3 * 60_000;
@@ -211,12 +215,12 @@ export function needsYou(o: {
   };
   const billAge = (t: MapTile) => (t.bill_requested_at === null ? null : minutesSince(t.bill_requested_at, o.nowMs));
   const ready = (t: MapTile) => t.ready_lines ?? 0;
-  const food = (t: MapTile) => t.food_pending === true;
-  // the tile numbers (DN-G3): Food ready, late, naan waiting, Paid · food coming — for one person or for the floor
+  // the paid seating's row: "Paid · food coming · n items" while food is pending (food_pending), else "To clean"
+  const paid = (t: MapTile, extra: Partial<NeedsItem> = {}) => add(t, 'clean', t.food_pending === true ? { ...extra, food: true, count: t.unserved_count ?? 0 } : extra);
+  // the tile numbers (DN-G3): Food ready, late — for one person or for the floor
   const numbers = (t: MapTile, mine: boolean, who: string | null) => {
     if (ready(t) > 0) add(t, 'ready', { minutes: null, count: ready(t), mine, who });
     if (o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, at: t.next_promise_ms ?? null, mine, who });
-    if (food(t)) add(t, 'food', { count: t.unserved_count ?? 0, mine, who });
   };
   for (const t of o.tiles) {
     if (t.archived) continue;
@@ -226,17 +230,17 @@ export function needsYou(o: {
       const promise = t.next_promise_ms ?? null;
       if (mine && (t.held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
       if (t.state === 'BILL_REQUESTED' && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
-      if (t.state === 'NEEDS_CLEANING' && mine && !food(t)) add(t, 'clean');
+      if (t.state === 'NEEDS_CLEANING' && mine) paid(t, { mine: true });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
     } else if (o.role === 'manager') {
       numbers(t, mine, t.holder?.name ?? null);
       if (t.state === 'BILL_REQUESTED') add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
-      if (t.state === 'NEEDS_CLEANING' && !food(t)) add(t, 'clean');
+      if (t.state === 'NEEDS_CLEANING') paid(t, { mine, who: mine ? null : (t.holder?.name ?? null) });
     } else if (o.role === 'cashier') {
       if (t.state === 'BILL_REQUESTED') add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
-      if (t.state === 'NEEDS_CLEANING') add(t, 'clean');
+      if (t.state === 'NEEDS_CLEANING') paid(t);
     } else if (t.state === 'NEEDS_CLEANING') {
-      add(t, 'clean');
+      paid(t);
     }
   }
   if (o.role === 'manager') {

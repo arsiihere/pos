@@ -103,10 +103,11 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const staffId = shell.me?.staff_id ?? null;
   const nowMs = shell.clock.nowMs();
   const kiosk = shell.device.type === 'cashier_kiosk';
-  // ⚠️ 02a v1.1.14 DN-G18 "Floor now": a manager profile, or a kiosk a manager signed in on (branch-wide force release,
-  // as the Mine default reads a manager) sees every seating's rows plus the waiting approvals (information only)
+  // ⚠️ 02a v1.1.14 DN-G18 "Floor now": a manager (branch-wide force release, as the Mine default reads a manager) on a
+  // kiosk or on a device whose profile has `manager` sees every seating's rows plus the waiting approvals (information
+  // only); anyone else on that device keeps their own rule (a waiter's calls, a taker's tables)
   const managerPerson = shell.permissions.allowed('force-release-table-lock') && shell.permissions.scope('force-release-table-lock') === 'branch';
-  const floorNow = (kiosk && managerPerson) || (shell.screens?.includes('manager') ?? false);
+  const floorNow = managerPerson && (kiosk || (shell.screens?.includes('manager') ?? false));
   const role = floorNow ? 'manager' : kiosk ? 'cashier' : shell.permissions.allowed('take-order') ? 'taker' : 'waiter';
   const canOrder = role !== 'waiter' && (role !== 'manager' || kiosk || shell.permissions.allowed('take-order'));
   const oneScreen = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
