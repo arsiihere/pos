@@ -263,8 +263,10 @@ describe('RequestBill (02a §6.12, §3.13)', () => {
     expect(repeat.events).toEqual([]);
     expect(eventCount()).toBe(before);
 
+    // ⚠️ 02a v1.1.15 DN-5d (v1.1.14 DN-5): a new round keeps the ask and its time
+    const askedAt = seating('S1').bill_requested_at;
     append(placed('O2', 'S1'));
-    expect(seating('S1')).toMatchObject({ state: 'ORDERED', bill_requested_at: null });
+    expect(seating('S1')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: askedAt });
   });
 
   it('[02a v1.1.12 BR-1] a second RequestBill on a BILL_REQUESTED seating keeps the first bill_requested_at (the desk queue asked-at, 05 DB-13)', async () => {
