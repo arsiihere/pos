@@ -103,7 +103,7 @@ export const ZReportSchema = obj({
     count: Count,
     amount_minor: Minor,
     entries: z.array(
-      obj({ payment_id: z.string(), mode_name: z.string(), amount_minor: Minor, taken_by_staff_id: z.string(), state: z.enum(['unverified', 'flagged']) }),
+      obj({ payment_id: z.string(), mode_name: z.string(), amount_minor: Minor, taken_by_staff_id: z.string(), state: z.enum(['unverified', 'flagged']), from_business_date: z.string().optional() }), // ⚠️ 05 v1.0.65 QA10-6 (R29 additive): an earlier day's payment still to verify
     ),
   }).optional(),
   // ⚠️ 05 v1.0.41 DB-5 (R29 additive): per card machine, frozen at the close

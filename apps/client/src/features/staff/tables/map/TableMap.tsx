@@ -21,6 +21,8 @@ import { sharedMapStore } from './map-store';
 import { DineFloor } from './DineFloor';
 import { MapIco, Tile } from './Tile';
 import { Zone } from './Zone';
+import { Cloche, readyRows } from '../waiter/WaiterReady';
+import { sweepPendingAsks } from '../sheet/pending-ask';
 
 // 02a §8 Table map (02-S03; frames TableMap, Mine, Loading, Empty, Portrait, Kiosk, Phone, Urdu, Waiter): zones →
 // tiles, All / Mine, Needs you with the legend, Open orders / Held, one New order. A tile tap opens #/tables/<table_id>
@@ -54,6 +56,14 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const shell = useShell();
   const store = useMemo(() => sharedMapStore(shell.tables, shell.live), [shell.tables, shell.live]);
   const map = useSyncExternalStore(store.subscribe, store.current);
+  // ⚠️ 02a v1.1.15 §3.13 DN-19d: on app start (the floor's first map) a left-behind bill ask whose seating is closed or
+  // already asked is deleted; a live one waits for its table's sheet ("Bill not asked yet"), never sent by itself
+  const swept = useRef(false);
+  useEffect(() => {
+    if (map === null || swept.current) return;
+    swept.current = true;
+    void sweepPendingAsks(map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables))).catch(() => undefined);
+  }, [map]);
   const route = useHashRoute();
     const lastFloor = useRef<string | null>(null);
   // ⚠️ 02a-DINE DN-1 (lane U1a): the floor's sheet keeps `&floor=` in its route; a deep link's sheet says nothing
@@ -93,6 +103,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const allTiles = scope.flatMap((s) => s.tiles);
   const orders = shell.live.part('orders') as SlipOrders | undefined;
   const late = lateTables(rows, allTiles, orders ?? null);
+  const readyCount = readyRows(rows).length;
   const mineCount = allTiles.filter((x) => x.holder?.staff_id === staffId || x.assignee?.staff_id === staffId).length;
 
   const openTile = (tile: MapTile) => {
@@ -150,6 +161,13 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
               <MapIco name="user" />
               {t('tables.filter.mine')} {mineCount > 0 && <small>{mineCount}</small>}
             </button>
+            {/* ⚠️ 01d v1.3.25 DN-16 (b): a phone reaches its Food ready list (#/ready) from the map */}
+            {shell.device.type === 'phone' && (
+              <button type="button" className="chip" data-ready="" onClick={() => navigate('/ready')}>
+                <Cloche />
+                {t('ph.title')} {readyCount > 0 && <small>{readyCount}</small>}
+              </button>
+            )}
             {canOrder && (
               <button type="button" className="chip" onClick={() => navigate('/orders')}>
                 <MapIco name="bag" />

@@ -424,7 +424,11 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
   // receipt's: QA's Token 10 ticket said 7:43, its slip 7:46); a table / parking ticket keeps the station's ready-by
   // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): a table / parking ticket prints the order's stored ready time (03a RT-1, the tablet's
   // "Food together"), so every station's ticket of a round shows one time; the station estimate only when none is stored
-  const ready = t.order_type === 'takeaway' && t.token_ready_at_ms !== null ? t.token_ready_at_ms : (t.order_ready_at_ms ?? readyByOf(ctx.state, lines));
+  const stored = t.order_type === 'takeaway' && t.token_ready_at_ms !== null ? t.token_ready_at_ms : t.order_ready_at_ms;
+  // ⚠️ 03c v1.0.22 PQ10-5 (05 v1.0.65 QA10-11, R10-11): a held round fired later (a PAID ticket after the payment) prints
+  // the READY BY of the moment it fired — a stored time already past at the fire is stale (T14: "9:20" printed at 10:04),
+  // so the station's ready-by from the engine at the fire is printed instead (no READY BY line when none is known)
+  const ready = stored !== null && stored >= t.fired_at ? stored : readyByOf(ctx.state, lines);
   return buildKitchenTicketDoc(
     {
       bar,

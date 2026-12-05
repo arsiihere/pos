@@ -1,3 +1,4 @@
+import { undoOrderLinesServedBy0041 } from '../db/served-by-0041';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -74,6 +75,7 @@ function someOrders(hub: TestHub): { pickup: string; plain: string; pickupAt: nu
 
 /** Back to a pre-0029 hub: the columns and indexes gone, 0029 not applied. */
 function toPre0029(db: Database.Database): void {
+  undoOrderLinesServedBy0041(db); // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): 0041 runs after it (undone first)
   undoConfigApplied0040(db); // ⚠️ 05 v1.0.57 P1: 0040 runs after it (undone first)
   undoOrdersReadyAt0039(db); // ⚠️ 05 v1.0.56 L1: 0039 runs after it (undone first)
   undoOrdersHeld0038(db); // ⚠️ 02b v1.0.38 S6b: 0038 runs after it (undone first)
@@ -159,7 +161,7 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     toPre0029(copy);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), 'forward-only checkpoints kept').toBe(maxSeq);
     copy.close();

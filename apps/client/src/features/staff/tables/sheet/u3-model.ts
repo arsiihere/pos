@@ -1,0 +1,138 @@
+import type { MarkServedPayload, SeatingLine, SeatingOrder } from '../../orders/contracts';
+import { currentBillOrders } from '../../orders/table-view/current-bill';
+import { isWeightPending } from '../../orders/view/stage';
+import type { MapTile } from '../contracts';
+import type { SheetAction, SheetModel } from './actions';
+
+// ⚠️ 02a v1.1.15 §8 DN-22 (desk lead U3 brief; frames SheetCooking, SheetReady, SheetLate, SheetNaan, SheetBill,
+// SheetLocked): the table sheet's pure parts — the ONE promise box (one number by priority Late → Ready → Bill asked →
+// Food together at), the ready lines "Served all n" sends, and the four fixed slots Add · Serve · Bill · More (always
+// drawn, in this order; a slot that cannot act is greyed with its reason). All from the sheet's own 02b seating-orders
+// read and the tile; no extra read (the DN-3 tile fields are not built, so nothing comes from the floor tile numbers).
+
+const MIN = 60_000;
+
+/** The current bill's live rounds (02b QA7-7): cancelled rounds and a paid earlier bill's rounds never count. */
+export const liveRounds = (orders: readonly SeatingOrder[]): SeatingOrder[] => currentBillOrders(orders).filter((o) => !o.cancelled);
+
+const unservedFood = (l: SeatingLine): boolean => l.is_food && l.line_kind !== 'deal' && l.served_at === null && l.live_units > 0 && l.stage !== 'served';
+
+/** A round still on the hold (02b S6b): its food is not in the kitchen, so it is neither late, ready nor promised. */
+const isHeld = (o: SeatingOrder): boolean => o.held === true && !o.billed;
+
+export interface ReadyServe {
+  /** the MarkServed payload's lines (one entry per round), empty when nothing is ready */
+  lines: MarkServedPayload['lines'];
+  /** Σ live units of the ready lines ("3 dishes") */
+  dishes: number;
+}
+
+/**
+ * DN-22 / 02b DN-4 (#115): the food lines at the pass — stage `done`, unserved, live, weighed (a line still waiting for
+ * its weight is never offered, 02b DN-9), of a round not held; `queued` = line ids already in a queued MarkServed.
+ */
+export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<string> = new Set()): ReadyServe {
+  const lines: MarkServedPayload['lines'] = [];
+  let dishes = 0;
+  for (const o of liveRounds(orders)) {
+    if (isHeld(o)) continue;
+    const ids = o.lines.filter((l) => unservedFood(l) && l.stage === 'done' && !isWeightPending(l) && !queued.has(l.order_item_id));
+    if (ids.length === 0) continue;
+    lines.push({ order_id: o.order_id, order_item_ids: ids.map((l) => l.order_item_id) });
+    dishes += ids.reduce((n, l) => n + l.live_units, 0);
+  }
+  return { lines, dishes };
+}
+
+export type PromiseBox =
+  | { kind: 'late'; minutes: number; due_ms: number }
+  | { kind: 'ready'; dishes: number }
+  | { kind: 'bill'; asked_at: number; minutes: number; printed: boolean }
+  /** `karahi`: a held round waits (the naan), so the box reads "Karahi lands" */
+  | { kind: 'together'; at_ms: number; minutes: number; karahi: boolean };
+
+/**
+ * #114: one number, by priority. **Late**: a fired food line, not at the pass, unserved past its round's `promise_ms`
+ * (minutes since the earliest such promise). **Ready**: food at the pass. **Bill asked**: the tile's
+ * `bill_requested_at` (or the ask this tablet holds, `heldAsk`). **Food together at**: the latest `promise_ms` of the
+ * rounds in the engine with unserved food. Else null (nothing to promise).
+ */
+export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 'bill_requested_at' | 'check_printed_at'>, now: number, heldAsk: number | null = null): PromiseBox | null {
+  const rounds = liveRounds(orders).filter((o) => !isHeld(o));
+  const lateDue = rounds
+    .filter((o) => o.promise_ms !== null && now > o.promise_ms && o.lines.some((l) => unservedFood(l) && l.fired && l.stage !== 'done'))
+    .map((o) => o.promise_ms as number);
+  if (lateDue.length > 0) {
+    const due = Math.min(...lateDue);
+    return { kind: 'late', due_ms: due, minutes: Math.max(1, Math.floor((now - due) / MIN)) };
+  }
+  const ready = readyServe(orders);
+  if (ready.dishes > 0) return { kind: 'ready', dishes: ready.dishes };
+  const asked = tile.bill_requested_at ?? heldAsk;
+  if (asked !== null) {
+    const printed = tile.check_printed_at !== undefined && tile.check_printed_at !== null && tile.check_printed_at >= asked;
+    return { kind: 'bill', asked_at: asked, minutes: Math.max(0, Math.floor((now - asked) / MIN)), printed };
+  }
+  const promised = rounds.filter((o) => o.promise_ms !== null && o.lines.some(unservedFood)).map((o) => o.promise_ms as number);
+  if (promised.length === 0) return null;
+  const at = Math.max(...promised);
+  const karahi = liveRounds(orders).some((o) => isHeld(o) && o.lines.some((l) => l.live_units > 0));
+  return { kind: 'together', at_ms: at, minutes: Math.max(0, Math.ceil((at - now) / MIN)), karahi };
+}
+
+export type SlotId = 'add' | 'serve' | 'bill' | 'more';
+
+export type SlotSub =
+  | { kind: 'add' }
+  | { kind: 'add_locked'; name: string }
+  | { kind: 'add_off'; action: SheetAction | null }
+  | { kind: 'serve'; n: number }
+  | { kind: 'serve_none' }
+  | { kind: 'bill' }
+  | { kind: 'bill_asked'; minutes: number }
+  | { kind: 'bill_off' }
+  | { kind: 'more' };
+
+export interface Slot {
+  id: SlotId;
+  /** greyed: drawn, never removed (#113) */
+  off: boolean;
+  sub: SlotSub;
+  /** the 02a action the slot runs (Add: take_order / add_items; Bill: bill) */
+  action: SheetAction | null;
+}
+
+export interface SlotsInput {
+  model: SheetModel;
+  /** Σ dishes "Served all" would send */
+  ready: number;
+  /** the person may mark served (`mark-served`, any scope; the hub checks the scope) */
+  canServe: boolean;
+  /** the seating's ask: the tile's bill_requested_at, or the ask this tablet holds */
+  askedAt: number | null;
+  now: number;
+}
+
+/** #113: the four slots, always Add · Serve · Bill · More. More holds every other sheet action (unchanged list). */
+export function slotsOf({ model, ready, canServe, askedAt, now }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
+  const p = model.primary;
+  const addAct = p !== null && (p.id === 'add_items' || p.id === 'take_order') ? p : null;
+  const add: Slot =
+    addAct !== null && addAct.busy === true && model.lockedBy !== null
+      ? { id: 'add', off: true, sub: { kind: 'add_locked', name: model.lockedBy.name }, action: addAct }
+      : addAct !== null
+        ? { id: 'add', off: addAct.off !== null, sub: addAct.off !== null ? { kind: 'add_off', action: addAct } : { kind: 'add' }, action: addAct }
+        : { id: 'add', off: true, sub: { kind: 'add_off', action: null }, action: null };
+  const serve: Slot = { id: 'serve', off: !canServe || ready === 0, sub: ready > 0 ? { kind: 'serve', n: ready } : { kind: 'serve_none' }, action: null };
+  const billAct = model.acts.find((a) => a.id === 'bill') ?? null;
+  const bill: Slot =
+    billAct === null
+      ? { id: 'bill', off: true, sub: { kind: 'bill_off' }, action: null }
+      : askedAt !== null
+        ? { id: 'bill', off: false, sub: { kind: 'bill_asked', minutes: Math.max(0, Math.floor((now - askedAt) / MIN)) }, action: billAct }
+        : { id: 'bill', off: billAct.off !== null, sub: { kind: 'bill' }, action: billAct };
+  const more = [...model.acts.filter((a) => a.id !== 'bill' && a.id !== 'more'), ...model.more];
+  // greyed only when empty: an offline list still opens, each greyed action saying why on tap (02a §8 Offline)
+  const moreSlot: Slot = { id: 'more', off: more.length === 0, sub: { kind: 'more' }, action: null };
+  return { slots: [add, serve, bill, moreSlot], more };
+}

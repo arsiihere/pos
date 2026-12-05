@@ -223,3 +223,110 @@
 .dn-guests button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
 .dn-lock { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--warn-tint); color: var(--warn); }
 .dn-lock b { display: block; font-size: 17px; }
+/* ⚠️ 02a v1.1.15 DN-22 §8 Quick add (frame QuickAdd P/L; hand-off pulse-dine.css .dn-qa / .dn-qar / .dn-qx): the rows
+   with their ×1 · ×2 · ×4 chips scroll; the sum, the total and Send stay in the footer */
+.dn-qadd .dn-sh__b { overflow-y: auto; }
+.dn-qadd__lead { margin: 0; font-size: 16px; color: var(--ink-muted); }
+.dn-qadd .tk-btn { justify-content: center; }
+.dn-qa { display: flex; flex-direction: column; gap: 8px; }
+.dn-qar { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); border: 1.5px solid var(--line); background: var(--surface-raised); }
+.dn-qar.is-sel { border-color: var(--accent); background: var(--accent-tint); }
+.dn-qar__n { min-width: 0; }
+.dn-qar__n b { display: block; font-size: 18px; }
+.dn-qar__n small { display: block; font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+.dn-qx { display: flex; gap: 6px; }
+.dn-qx button { min-width: 60px; min-height: 52px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink); font: 800 17px/1 var(--font-sans); }
+.dn-qx button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+/* ⚠️ 02a v1.1.15 DN-22 §8 the U3 table sheet (frames SheetCooking / SheetReady / SheetLate / SheetNaan / SheetBill /
+   SheetLocked / SheetApproval; hand-off pulse-dine.css .dn-slots / .dn-prom / .dn-tot): the four fixed slots (Add ·
+   Serve · Bill · More, the same positions on every table; a slot that can't act keeps its place, greyed, its reason
+   under it), the one promise box, the "Served all n" bar, the bill part and the bill-so-far line */
+.dn-u3 { display: flex; flex-direction: column; gap: 12px; }
+.dn-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dn-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-soft); color: var(--ink); font-weight: 800; font-size: 16px; text-align: center; padding: 4px; }
+.dn-slot .ico { width: 26px; height: 26px; }
+.dn-slot small { font-weight: 700; font-size: 14px; color: var(--ink-muted); line-height: 1.2; }
+.dn-slot--ok { background: var(--ok-fill); color: #fff; border-color: var(--ok); }
+.dn-slot--ok small { color: rgb(255 255 255 / .85); }
+.dn-slot--bill { background: var(--danger-tint); color: var(--danger); border-color: color-mix(in oklab, var(--danger-fill) 40%, transparent); }
+.dn-slot[aria-disabled="true"] { opacity: .55; }
+.dn-slot[aria-disabled="true"] small { color: var(--ink); opacity: .9; }
+.dn-slot[aria-expanded="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.dn-prom { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--ok-tint); color: var(--ok); }
+.dn-prom__ic { flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--ok-fill); color: #fff; display: grid; place-items: center; }
+.dn-prom__ic .ico { width: 26px; height: 26px; }
+.dn-prom__t { flex: 1; min-width: 0; }
+.dn-prom__t small { display: block; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.dn-prom__t b { font: 800 28px/1.1 var(--font-sans); }
+.dn-prom__t .sub { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+.dn-prom--late { background: var(--danger-tint); color: var(--danger); }
+.dn-prom--late .dn-prom__ic { background: var(--danger-fill); }
+.dn-prom--ready { background: var(--ok-fill); color: #fff; }
+.dn-prom--ready .dn-prom__ic { background: #fff; color: var(--ok); }
+.dn-prom--ready small, .dn-prom--ready .sub { color: rgb(255 255 255 / .9) !important; }
+.dn-prom--info { background: var(--info-tint); color: var(--info); }
+.dn-prom--info .dn-prom__ic { background: var(--info-fill); }
+.dn-tot { display: flex; align-items: baseline; gap: 10px; padding: 4px 2px; }
+.dn-tot span { font-weight: 700; color: var(--ink-muted); }
+.dn-tot .money { margin-inline-start: auto; font: 800 26px/1 var(--font-sans); }
+.dn-serve { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; width: 100%; border-radius: var(--radius-md); border: 0; background: var(--ok-fill); color: #fff; font: 800 20px/1.2 var(--font-sans); box-shadow: 0 3px 0 color-mix(in oklab, var(--ok-fill) 60%, #000); }
+.dn-serve[aria-disabled="true"] { opacity: .55; }
+.dn-bill { display: flex; flex-direction: column; gap: 10px; }
+.dn-pay { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dn-pay > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-soft); }
+.dn-pay b { font-size: 17px; }
+.dn-pay .money { font: 800 22px/1.1 var(--font-sans); }
+.dn-pay small { font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+.dn-counter { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--info-tint); color: var(--info); }
+.dn-counter b { display: block; font-size: 19px; }
+.dn-counter small { display: block; font-size: 15px; color: var(--ink); font-weight: 600; }
+.dn-bill__acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dn-bill__acts .btn { min-height: 56px; justify-content: center; }
+.dn-bill__acts .btn small { font-weight: 600; color: var(--ink-muted); margin-inline-start: 8px; }
+.dn-note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-soft); color: var(--ink-muted); font-weight: 600; font-size: 15px; }
+.dn-ap { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--info-tint); color: var(--info); }
+.dn-ap > div { flex: 1; min-width: 0; }
+.dn-ap b { display: block; font-size: 17px; }
+.dn-ap small { display: block; font-size: 15px; color: var(--ink); font-weight: 600; }
+.dn-ap .btn { flex: none; min-height: 52px; }
+[data-held-after] { background: var(--warn-tint); color: var(--warn); }
+
+/* ⚠️ 01d v1.3.25 DN-16 (frames WaiterReady, WaiterEmpty, 390×844): the waiter phone's Food ready list and I served */
+.dn-nyr--ready { --tone: var(--ok); background: var(--ok-tint); border-color: transparent; }
+.dn-wr { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.dn-wr > .dn-ny__b { padding-top: 12px; }
+.dn-wr > .tk-empty { flex: 1; }
+.dn-wr__bar { flex-direction: column; align-items: stretch; }
+.dn-wr__bar .tk-btn { min-height: 72px; }
+.dn-wr__bar small { text-align: center; font-size: 14px; }
+
+/* ---------- naan after karahi on the order screen (02b v1.0.42 DN-G7; frame OrderNaanAfter) ---------- */
+.dn-after { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 10px; border: 1.5px dashed var(--warn-fill); background: var(--warn-tint); color: var(--warn); font-weight: 800; font-size: 14px; }
+.dn-after--ns { border-style: solid; }
+.lines .grp--after { color: var(--warn); }
+.dn-naan-note { padding: 4px 2px 0; font-size: 15px; font-weight: 700; color: var(--warn); }
+.dn-ns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 12px; background: var(--warn-tint); }
+.dn-ns__q { flex-basis: 100%; font-weight: 800; color: var(--warn); }
+/* 02a v1.1.15 DN-22: the Add slot split — Add (the order screen) and its sub-line "aur 4 naan…" (Quick add, #116); the
+   table sheet's footer (frame dn-sh__f: the Served all bar / the bill part / More's list above the four slots). */
+.dn-slot--split { padding: 0; gap: 0; overflow: hidden; }
+.dn-slot--split > button { border: 0; background: none; color: inherit; font: inherit; width: 100%; display: flex; align-items: center; justify-content: center; }
+.dn-slot__main { flex: 1; flex-direction: column; gap: 4px; padding: 6px 4px 2px; -webkit-touch-callout: none; user-select: none; }
+.dn-slot__sub { min-height: 30px; padding: 2px 4px 6px; font-weight: 700 !important; font-size: 14px !important; color: var(--accent) !important; text-decoration: underline; text-underline-offset: 3px; }
+.tv__f { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 16px; background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
+.tv__f .needs { margin: 0; }
+/* ⚠️ 02a v1.1.15 §8 DN-22 (U3 build shots): Print check bill keeps its "at the counter printer" line inside the button;
+   Urdu slot words and sub-lines get Nastaliq room; the portrait U3 sheet is the frames' bottom sheet (80 %), as SeatParty */
+.dn-bill__acts .btn { flex-wrap: wrap; text-align: center; row-gap: 0; }
+.dn-bill__acts .btn small { flex-basis: 100%; margin-inline-start: 0; }
+[dir="rtl"] .dn-slot { line-height: 1.6; gap: 2px; }
+[dir="rtl"] .dn-slot small, [dir="rtl"] .dn-slot__sub { line-height: 1.7; }
+.scrim--sheet > .tv.tv--u3 { position: relative; width: 100%; height: 80%; align-self: end; border-radius: 28px 28px 0 0; box-shadow: 0 -20px 60px rgb(40 0 0 / .25); }
+.scrim--sheet > .tv.tv--u3::before { content: ""; position: absolute; top: 8px; left: 50%; width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: var(--line-strong); }
+/* ⚠️ 02a v1.1.15 §3.13 DN-19d: a lost hold — "Bill not asked yet" with Ask now, on the table sheet */
+.dn-lost .dn-prom__t b.dn-lost__t { font-size: 22px; }
+.dn-lost > .btn { flex: none; min-height: 52px; }
+.tv__lost { flex: none; padding: 12px 18px 0; }
+/* ⚠️ 02a v1.1.15 DN-22 (QA7-15 R7-15): the slot row keeps one height whether or not Add carries its Quick add line
+   (offline it does not), so the four slots never move when the network goes and comes back */
+.tv__f .dn-slots { grid-auto-rows: minmax(92px, auto); }

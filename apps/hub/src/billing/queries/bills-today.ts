@@ -147,6 +147,8 @@ export interface BillsTodayRow {
   token: number | null;
   plate: string | null;
   customer_first_name: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-12 (R10-12; additive): the typed customer name in full, for staff screens */
+  customer_name: string | null;
   phone_last4: string | null;
   opened_at: number;
   closed_at: number | null;
@@ -274,6 +276,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       token: b.contact.token,
       plate: b.contact.car_number,
       customer_first_name: firstName(b.contact.customer_name),
+      customer_name: b.contact.customer_name,
       phone_last4: b.row.phone_last4,
       opened_at: b.row.opened_at,
       closed_at: null,
@@ -326,6 +329,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       token: fields.token,
       plate: fields.plate,
       customer_first_name: firstName(d.customer_name),
+      customer_name: d.customer_name,
       phone_last4: phoneLast4(d.phone),
       opened_at: d.opened_at,
       closed_at: d.closed_at,

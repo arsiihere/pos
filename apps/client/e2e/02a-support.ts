@@ -158,7 +158,8 @@ export async function takeOrder(page: Page, lang: Lang, table: string): Promise<
   await tapTile(page, table);
   await expect(sheet(page)).toBeVisible();
   if (await seatParty(page, lang, 2, 'seat')) return;
-  await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
+  // ⚠️ 02a v1.1.15 DN-22 (#113): the Add slot opens the order screen
+  await sheet(page).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first().click();
   await expect(page).toHaveURL(/#\/order\/dine_in\//);
   await page.goBack();
   await expect(page).toHaveURL(/#\/tables/);
@@ -172,15 +173,27 @@ export async function seatAndTakeOrder(page: Page, lang: Lang, table: string): P
     await tapTile(page, table);
     await expect(sheet(page).locator('[data-seat-sheet]')).toHaveCount(0);
   }
-  await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
+  // ⚠️ 02a v1.1.15 DN-22 (#113): the Add slot opens the order screen
+  await sheet(page).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first().click();
   await expect(page).toHaveURL(/#\/order\/dine_in\//);
 }
 
-/** One of the sheet's actions: straight from the grid, else through "More". */
-export async function sheetAct(page: Page, lang: Lang, key: 'sheet.act.hand' | 'sheet.act.move' | 'sheet.act.join' | 'sheet.act.split' | 'sheet.act.call' | 'sheet.act.bill' | 'sheet.mark_clean', values: Record<string, string> = {}): Promise<void> {
+/** One of the sheet's actions: straight from the sheet, else through the More slot (⚠️ 02a v1.1.15 DN-22: More's list). */
+export async function sheetAct(page: Page, lang: Lang, key: 'sheet.act.hand' | 'sheet.act.move' | 'sheet.act.join' | 'sheet.act.split' | 'sheet.act.call' | 'sheet.mark_clean', values: Record<string, string> = {}): Promise<void> {
   const button = sheet(page).getByRole('button', { name: tr(lang, key, values) });
   if ((await button.count()) === 0) {
-    await sheet(page).getByRole('button', { name: tr(lang, 'sheet.act.more') }).click();
+    await sheet(page).locator('button[data-slot="more"]').click();
   }
   await button.click();
+}
+
+/**
+ * ⚠️ 02a v1.1.15 DN-22 / §3.13 DN-19c: the Bill slot opens the bill part; "Ask for bill" holds the ask 5 s with an Undo
+ * toast (no confirm) — RequestBill goes when the 5 s end, or at once when the sheet closes.
+ */
+export async function askBill(page: Page, lang: Lang, code: string): Promise<void> {
+  const slot = sheet(page).locator('button[data-slot="bill"]');
+  if ((await slot.getAttribute('aria-expanded')) !== 'true') await slot.click();
+  await sheet(page).locator('[data-ask-bill]').click();
+  await expect(page.getByText(tr(lang, 'dn.bl.asked_toast', { c: code })).first()).toBeVisible();
 }

@@ -15,6 +15,7 @@ import { createPrintStatus } from '../../hub/src/print/status';
 import { createPrintWorker, type PrintWorkerHooks } from '../../hub/src/print/worker';
 import { printedLinesAcked } from '../../hub/src/ws/print-catch-up';
 import { renderJob } from '../../hub/src/print/render/jobs';
+import { activeSessionsOf, endSession } from '../../hub/src/auth/session-store';
 import { cryptoSecrets } from '../../hub/src/lib/secrets';
 import { branchConfig } from '../../hub/src/sync/branch-config-holder';
 import { configPoller } from '../../hub/src/sync/config-poller';
@@ -533,6 +534,11 @@ export async function bootGoldenHub(): Promise<GoldenHub> {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${kds.token}`, 'x-session-token': s.token },
         body: JSON.stringify({ command_id: `golden-ready-${order_id}`, tenant_id: 'tenant-a', branch_id, command_type: 'MarkReadyToServe', payload: { order_id, point_id }, occurred_at: hub.clock.branchNow(), actor_id: PEOPLE.imran.staff_id, device_id: kds.deviceId }),
+      });
+      // ⚠️ 05 v1.0.65 (golden day 20): the borrowed staff session on the Karahi screen's device ends (logout), so the
+      // screen's own station session (POST /auth/station) can start later — a real KDS never holds a staff session
+      hub.deps.writer.run((tx) => {
+        for (const x of activeSessionsOf(tx.db, { deviceId: kds.deviceId, kind: 'staff' })) endSession(tx, x, 'logout', null, null, kds.deviceId);
       });
       if (res.status !== 200) throw new Error(`MarkReadyToServe ${res.status}: ${await res.text()}`);
     },

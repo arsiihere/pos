@@ -148,7 +148,7 @@ describe('[05 §6.3; brief §3.2.7] Print check bill (task 38)', () => {
     expect(start).toBeGreaterThan(0);
     const end = enSource.indexOf('// ----', start + 10);
     const keys = [...enSource.slice(start, end === -1 ? undefined : end).matchAll(/^ {2}'([^']+)':/gm)].map((m) => m[1]!);
-    expect(keys.length).toBe(11);
+    expect(keys.length).toBe(12); // ⚠️ 05 v1.0.65 QA10-1: + billing.check_printed_toast
     const holes = (x: string) => [...x.matchAll(/\{\w+\}/g)].map((m) => m[0]).join();
     for (const key of keys) {
       expect(key in en, key).toBe(true);

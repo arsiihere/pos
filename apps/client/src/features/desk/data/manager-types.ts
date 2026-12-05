@@ -143,6 +143,9 @@ export interface DayCheck {
   /** ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet money carried in from an earlier day (the X's `brought_forward`, each
    *  mode × person once) — named in the wallet row, never left out of Day 2's checklist */
   carried?: Array<{ mode_name: string; name: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): wallet payments still to verify from an earlier day (the X's `unverified` entries with
+   *  `from_business_date`) — listed "To verify · from <day>", counted in the row (never green while one is open) */
+  verify_from?: Array<{ business_date: string; mode_name: string; name: string; amount_minor: number }>;
   fiscal_pending: number;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
   fiscal_not_needed?: boolean;
@@ -160,6 +163,9 @@ export interface ManagerRequest {
   who: string | null;
   at: number;
   amount_minor: number | null;
+  /** ⚠️ 05 v1.0.65 QA10-3: the 01d kind and card label key, so the list words its amount and facts as every surface does */
+  kind?: string;
+  card_key?: string | null;
 }
 
 
