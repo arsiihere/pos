@@ -4,6 +4,8 @@ import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { DeskIcon } from '../icons.gen';
+import { cardAmountText } from '../../alerts/labels';
+import { RequestFactsLine } from '../../alerts/request-facts';
 import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
 import { dayLabel, LoadFailed, MgrRoot } from './parts';
@@ -162,7 +164,9 @@ export function ManagerHome(p: ManagerHomeProps) {
             {r.who !== null && <>{r.who} · </>}
             <Tm>{clockText(r.at, p.utcOffsetMs)}</Tm>
           </small>
-          {r.amount_minor !== null && <Money m={r.amount_minor} />}
+          {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4: the amount and the facts as the phone card and the inbox say them (alerts/request-facts) */}
+          {r.kind !== undefined && <RequestFactsLine alert_id={r.alert_id} kind={r.kind} amount_minor={r.amount_minor} className="dk-u4-small" />}
+          {r.amount_minor !== null && <span className="num" data-amount="">{cardAmountText(r.amount_minor, r.card_key == null ? null : { kind_label_key: r.card_key })}</span>}
         </div>
       ))}
       {answerPath === undefined ? (

@@ -49,6 +49,8 @@ function requestOf(v: RequestView): ManagerRequest {
     who: v.card?.requester_name ?? v.lock.requester_name ?? null,
     at: v.raised_at,
     amount_minor: v.card?.details?.amount ?? null,
+    kind: v.kind,
+    card_key: v.card?.kind_label_key ?? null,
   };
 }
 

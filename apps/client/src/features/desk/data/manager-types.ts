@@ -163,6 +163,9 @@ export interface ManagerRequest {
   who: string | null;
   at: number;
   amount_minor: number | null;
+  /** ⚠️ 05 v1.0.65 QA10-3: the 01d kind and card label key, so the list words its amount and facts as every surface does */
+  kind?: string;
+  card_key?: string | null;
 }
 
 
