@@ -89,8 +89,8 @@ describe('@pos/engine order folds: lines, units, cook time, plan at awaiting = 0
       const o = s.orders.O1!;
       // ⚠️ 03a v1.2.10 (STAB-6/7): a v5 group also carries priority_land_ms / priority_delay_ms (null until prioritised).
       expect(o.groups).toEqual({
-        'O1:0': { target_land_ms: groups[0]!.target_land_ms, line_ids: ['L1'], priority_land_ms: null, priority_delay_ms: null },
-        'O1:1': { target_land_ms: groups[1]!.target_land_ms, line_ids: ['L2'], priority_land_ms: null, priority_delay_ms: null },
+        'O1:0': { target_land_ms: groups[0]!.target_land_ms, line_ids: ['L1'], priority_land_ms: null, priority_delay_ms: null, promise_ms: groups[0]!.promise_ms },
+        'O1:1': { target_land_ms: groups[1]!.target_land_ms, line_ids: ['L2'], priority_land_ms: null, priority_delay_ms: null, promise_ms: groups[1]!.promise_ms },
       });
       // The order's target / promise are the latest group's (F §4.7: the order lands with its last group).
       expect(o.target_land_ms).toBe(groups[1]!.target_land_ms);
@@ -186,7 +186,8 @@ describe('@pos/engine order folds: lines, units, cook time, plan at awaiting = 0
     expect(s1.orders.O1!.next_group_index).toBe(2);
     expect(s1.orders.O1!.line_ids).toEqual(['L1', 'L2', 'L3']);
     // ⚠️ 03a v1.2.10 (STAB-6/7): a v5 group also carries priority_land_ms / priority_delay_ms (null until prioritised).
-    expect(s1.orders.O1!.groups['O1:1']).toEqual({ target_land_ms: T0 + 2_000_000, line_ids: ['L2', 'L3'], priority_land_ms: null, priority_delay_ms: null });
+    // ⚠️ 03a v1.2.17 L-8: a group also carries its promise_ms (the customer promise P).
+    expect(s1.orders.O1!.groups['O1:1']).toEqual({ target_land_ms: T0 + 2_000_000, line_ids: ['L2', 'L3'], priority_land_ms: null, priority_delay_ms: null, promise_ms: expect.any(Number) });
     // §3.5.1: target and promise are copied from OrderPlaced only.
     expect(s1.orders.O1!.target_land_ms).toBe(placed.orders.O1!.target_land_ms);
     expect(s1.orders.O1!.promise_ms).toBe(placed.orders.O1!.promise_ms);

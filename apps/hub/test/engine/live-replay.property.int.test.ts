@@ -148,8 +148,9 @@ describe('03a #59: live state equals replayed state after a mixed day (property,
   });
 
   afterAll(() => {
-    // 45 of the 50 seeds raise a slip today (seeds 27, 32, 37, 42 and 50 do not); at least 40 must.
-    if (slipSeeds.size === SEEDS.length) expect([...slipSeeds.values()].filter((n) => n > 0).length).toBeGreaterThanOrEqual(40);
+    // ⚠️ 03a v1.2.17 L-1: a slip now needs the estimate past the PROMISE + threshold (was the target + threshold), so 22
+    // of the 50 seeds raise one today (was 45); at least 18 must, so the slip paths stay covered by the property.
+    if (slipSeeds.size === SEEDS.length) expect([...slipSeeds.values()].filter((n) => n > 0).length).toBeGreaterThanOrEqual(18);
     if (prioritySeeds.size === SEEDS.length) expect([...prioritySeeds.values()].filter((n) => n > 0).length, 'seeds with a LinePrioritized').toBeGreaterThanOrEqual(PRIORITY_SEEDS_MIN);
     // Every seed's slice holds 3–13 pickup orders today (2026-11-26); each must hold one.
     if (pickupSeeds.size === SEEDS.length) expect(Math.min(...pickupSeeds.values()), 'pickup orders per seed').toBeGreaterThanOrEqual(1);

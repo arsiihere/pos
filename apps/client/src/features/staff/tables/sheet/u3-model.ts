@@ -1,3 +1,4 @@
+import { isRunningLate, lateMinutes } from '@pos/domain';
 import type { MarkServedPayload, SeatingLine, SeatingOrder } from '../../orders/contracts';
 import { currentBillOrders } from '../../orders/table-view/current-bill';
 import { isWeightPending } from '../../orders/view/stage';
@@ -60,11 +61,14 @@ export type PromiseBox =
 export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 'bill_requested_at' | 'check_printed_at'>, now: number, heldAsk: number | null = null): PromiseBox | null {
   const rounds = liveRounds(orders).filter((o) => !isHeld(o));
   const lateDue = rounds
-    .filter((o) => o.promise_ms !== null && now > o.promise_ms && o.lines.some((l) => unservedFood(l) && l.fired && l.stage !== 'done'))
+    // ⚠️ 03a v1.2.17 L-6: THE running-late rule (@pos/domain): a fired, unserved, not-done food line past its round's
+    // promise. The sheet knows `now`, not the engine's projected land (an unserved dish lands no earlier than now), and
+    // no branch threshold: threshold 0, so the box says Late from P; the "Running late" alert waits slip_threshold_ms.
+    .filter((o) => isRunningLate({ in_flight: o.lines.some((l) => unservedFood(l) && l.fired && l.stage !== 'done'), promise_ms: o.promise_ms, projected_land_ms: now, threshold_ms: 0 }))
     .map((o) => o.promise_ms as number);
   if (lateDue.length > 0) {
     const due = Math.min(...lateDue);
-    return { kind: 'late', due_ms: due, minutes: Math.max(1, Math.floor((now - due) / MIN)) };
+    return { kind: 'late', due_ms: due, minutes: lateMinutes(now, due) };
   }
   const ready = readyServe(orders);
   if (ready.dishes > 0) return { kind: 'ready', dishes: ready.dishes };

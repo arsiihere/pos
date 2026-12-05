@@ -50,7 +50,7 @@ import { effectiveCapacity } from './capacity.js';
 import { optionOn, routeCtx, routeFromConfig, routeOptions } from './route.js';
 import { BatchMaps, closeExitIds, exitedOrderIds, FoldScope, isOpen, isPlaceholder, orderInEngine, touchOrder } from './lifecycle.js';
 import { ENGINE_REPLAY_EVENTS, type ReplayEventType } from './replay-events.js';
-import type { DayDraws, Diagnostic, EngineLine, EngineOrder, EngineState, Load, StationRuntime, StockEntry } from './state.js';
+import type { DayDraws, Diagnostic, EngineLine, EngineOrder, EngineOrderGroup, EngineState, Load, StationRuntime, StockEntry } from './state.js';
 import { initialEngineState } from './state.js';
 import { priorityTerms, upkeepSlips } from './slip.js';
 import { isHiddenUnfired, stockOf } from './stock.js';
@@ -178,7 +178,10 @@ function foldOrderHeld(state: EngineState, event: PosEvent, o: FoldOptions, held
   checkStream(event, p.order_id, '');
   const order = state.orders[p.order_id];
   if (order === undefined || (order.held === true) === held) return state;
-  let next = setOrder(state, { ...order, held }, o);
+  // ⚠️ 03a v1.2.17 L-8: a held round is not promised (its groups' P = null), and HeldOrderSent keeps it so: the
+  // send-time promise is 02b's (U4); until it reaches the engine, a sent held round is never "Running late".
+  const groups = held ? Object.fromEntries(Object.entries(order.groups).map(([gid, g]) => [gid, { ...g, promise_ms: null }])) : order.groups;
+  let next = setOrder(state, { ...order, held, groups }, o);
   if (!held && order.awaiting === 0) next = planNewLines(next, p.order_id, event.recorded_at, event.event_id, o);
   return touchOrder(next, p.order_id, event.recorded_at, o.scope);
 }
@@ -274,7 +277,8 @@ function listLines(
   // A group lists only engine lines: an id with no lines[] entry (a deal, no station) is left out here, and a
   // listed id whose ItemAdded is not a line is removed by its ItemAdded fold.
   for (const g of p.groups) {
-    groups[g.group_id] = { target_land_ms: g.target_land_ms, line_ids: g.order_item_ids.filter((id) => byId.has(id)), priority_land_ms: null, priority_delay_ms: null };
+    // ⚠️ 03a v1.2.17 L-8: the group's promise P as told to the customer; a held order's new group has none
+    groups[g.group_id] = { target_land_ms: g.target_land_ms, line_ids: g.order_item_ids.filter((id) => byId.has(id)), priority_land_ms: null, priority_delay_ms: null, promise_ms: order.held === true ? null : g.promise_ms };
   }
   const listed = p.order_item_ids.filter((id) => byId.has(id));
   const lines = o.scope.writableLines(state);
@@ -384,7 +388,18 @@ function foldOrderPlaced(state: EngineState, event: PosEvent, o: FoldOptions): E
   // 03a v1.2 Q-3: an order of zone lines and ready items only is never an EngineOrder.
   if (p.order_item_ids.length === 0) return state;
   const at = event.recorded_at;
-  return listLines(state, newOrder(p.order_id, { ...p, placed_by: event.actor_id }, p.groups, at), p, at, o);
+  return listLines(state, newOrder(p.order_id, { ...p, placed_by: event.actor_id }, p.groups, at), { ...p, groups: tokenPromises(p, at) }, at, o);
+}
+
+// ⚠️ 03a v1.2.17 L-8 (review H-2 (a)): a takeaway token's ready-by is its pickup when the kitchen makes it (§4.2 RT-1:
+// a root order, pickup ahead at accept, every group land at or before it). Then no group's promise P is later than
+// that pickup (a land in (pickup − padding, pickup] gives promise_ms = land + padding > pickup), so "Running late" is
+// measured from the time on the token. Only the stored P changes; OrderPlaced's own promise_ms is kept as written.
+function tokenPromises(p: OrderPlacedPayload, at: number): OrderPlacedPayload['groups'] {
+  const pickup = p.pickup_at_ms ?? null;
+  if (p.order_type !== 'takeaway' || p.adds_to_order_id !== undefined || pickup === null || pickup <= at || p.groups.length === 0) return p.groups;
+  if (Math.max(...p.groups.map((g) => g.target_land_ms)) > pickup) return p.groups;
+  return p.groups.map((g) => (g.promise_ms > pickup ? { ...g, promise_ms: pickup } : g));
 }
 
 // §3.3, §4.2 (P-10): an addition to an order in the engine. The removal step has skipped this order (applyEvent),
@@ -1147,6 +1162,11 @@ function foldStockTransferredOut(state: EngineState, event: PosEvent, strict: bo
 //      the source group's T. With no hidden expedite line nothing is re-placed (released lines hold nothing).
 //   P4 AD-12: every source group whose membership changed gets its queued deadlines again at its old T (plan.ts
 //      requeueGroup), before the re-plan reads them.
+// ⚠️ 03a v1.2.17 L-8: a new group's promise field copied from its source group (absent when the source has none stored).
+function promiseOf(src: EngineOrderGroup | undefined): { promise_ms?: number | null } {
+  return src === undefined || src.promise_ms === undefined ? {} : { promise_ms: src.promise_ms };
+}
+
 function foldItemsReleased(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
   const p = event.payload as unknown as ItemsReleasedPayload;
   const t = event.recorded_at;
@@ -1188,10 +1208,15 @@ function foldItemsReleased(state: EngineState, event: PosEvent, o: FoldOptions):
     // ⚠️ 03a v1.2.10 §3.5.7 PR-4 "Sticky" (test 169): a released line keeps priority_at; its group copies the source's
     // priority_delay_ms (so its onset is unchanged) and gets priority_land_ms at its first placement.
     const delay = src?.priority_delay_ms ?? null;
-    if (own) groups[gid] = { target_land_ms: src?.target_land_ms ?? order.target_land_ms, line_ids: [id], priority_land_ms: null, priority_delay_ms: delay };
-    else delays.set(id, delay);
+    // ⚠️ 03a v1.2.17 L-8: the split-off group keeps its source's promise (absent stays absent: the R6 reading)
+    if (own) groups[gid] = { target_land_ms: src?.target_land_ms ?? order.target_land_ms, line_ids: [id], priority_land_ms: null, priority_delay_ms: delay, ...promiseOf(src) };
+    else {
+      delays.set(id, delay);
+      promises.set(id, promiseOf(src));
+    }
   };
   const delays = new Map<string, number | null>();
+  const promises = new Map<string, { promise_ms?: number | null }>();
   for (const line of released) leave(line, {}, true);
   for (const line of expedite) {
     const move = isHidden(state, line, t) && !isFifo(state, line.station_id);
@@ -1211,7 +1236,7 @@ function foldItemsReleased(state: EngineState, event: PosEvent, o: FoldOptions):
       const l = next.lines[id]!;
       const land = l.booked!.end + l.carry_ms;
       // PR-4 (m-3): the expedite placement is the first placement of a priority line's new group (its earliest fit).
-      g[l.group_id] = { target_land_ms: land, line_ids: [id], priority_land_ms: l.priority_at === null ? null : land, priority_delay_ms: delays.get(id) ?? null };
+      g[l.group_id] = { target_land_ms: land, line_ids: [id], priority_land_ms: l.priority_at === null ? null : land, priority_delay_ms: delays.get(id) ?? null, ...(promises.get(id) ?? {}) };
     }
     next = { ...next, orders: { ...next.orders, [oid]: { ...ord, groups: g } } };
   }

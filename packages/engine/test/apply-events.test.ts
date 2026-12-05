@@ -232,9 +232,16 @@ describe('[03a AD-28] applyEvents = the per-event fold', () => {
       delete rest.from_point_id;
       delete rest.from_point_name;
       return [id, rest];
-    })) };
+    })),
+    // ⚠️ 03a v1.2.17 L-8: v6 groups gain promise_ms (the customer promise); with it stripped the state is unchanged
+    orders: Object.fromEntries(Object.entries(run.liveState.orders).map(([id, o]) => [id, { ...o, groups: Object.fromEntries(Object.entries(o.groups).map(([gid, g]) => {
+      const rest: Partial<typeof g> = { ...g };
+      delete rest.promise_ms;
+      return [gid, rest];
+    })) }])) };
     expect(sha(stripped)).toBe('64e97e9b3debf028f2824583a5cad55dcf55d56846077631bcd11073491bfc64');
-    expect(sha(run.liveState)).toBe('079de67ec3a1e818d46a78b7b474c5223e05911d6d1cddc804347e9d1e7df6b0');
+    // ⚠️ 03a v1.2.17 L-8: moved only for groups[].promise_ms (stripped above it is the old state); was 079de67e….
+    expect(sha(run.liveState)).toBe('b65bcbe607ca2de36300a9af00777e9cc056149ef834363a4dfdc910fbc05f70');
   }, 120_000);
 });
 
