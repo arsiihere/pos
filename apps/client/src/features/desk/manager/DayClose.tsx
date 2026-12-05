@@ -400,7 +400,7 @@ export function DayClose(p: DayCloseProps) {
 function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
   return (
     <>
-      <div className={`dk-check dk-check--${r.state}`}>
+      <div className={`dk-check dk-check--${r.state}`} data-check-row={r.id}>
         <span className="dk-check__ic">
           <Ico n={ICON[r.state]} />
         </span>

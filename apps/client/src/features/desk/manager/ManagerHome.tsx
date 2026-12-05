@@ -143,7 +143,7 @@ export function ManagerHome(p: ManagerHomeProps) {
         <span className="tk-chip tk-chip--brand num">{p.requests.length}</span>
       </h2>
       {p.requests.map((r) => (
-        <div key={r.alert_id} className="dk-kv">
+        <div key={r.alert_id} className="dk-kv" data-req={r.alert_id}>
           <span>
             {typeof r.title === 'string' ? (
               r.title

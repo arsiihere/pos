@@ -285,6 +285,9 @@ export function unverifiedOfShift(db: Database.Database, shift_id: string): { co
 
 /** DB-5: the payments of the day session (R-85: a date may hold two; `opened_at` null = every shift of the date). */
 const DAY_SHIFT = `s.business_date = @day AND (@opened_at IS NULL OR s.opened_at >= @opened_at)`;
+/** ⚠️ 05 v1.0.65 QA10-6: a shift of an EARLIER day session — an earlier date, or the same date's earlier session (a day
+ *  closed and started again on one date, R7-8) */
+const EARLIER_SHIFT = `(s.business_date < @day OR (s.business_date = @day AND @opened_at IS NOT NULL AND s.opened_at < @opened_at))`;
 
 // ⚠️ 05 v1.0.50 S1 (replaces the per-machine totals and the stray-charge union of v1.0.48): Σ net live payments of the
 // day session per card METHOD (a `card`-kind mode). One statement.
@@ -317,7 +320,7 @@ const DESK_DAY = `
 SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id AS c, bp.amount_minor AS n, COALESCE(pv.outcome, 'unverified') AS d,
        CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS e
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
- WHERE ${LIVE_UNVERIFIED} AND (${DAY_SHIFT} OR s.business_date < @day)
+ WHERE ${LIVE_UNVERIFIED} AND (${DAY_SHIFT} OR ${EARLIER_SHIFT})
 UNION ALL
 SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL, NULL FROM (${CARD_TOTALS})
 UNION ALL
