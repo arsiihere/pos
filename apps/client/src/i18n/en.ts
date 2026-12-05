@@ -5091,6 +5091,10 @@ export const en = {
   'dn.bl.ask': 'Ask for bill',
   'dn.bl.asked_toast': 'Bill asked for {c}',
   'dn.bl.undo': 'Undo',
+  // ⚠️ 02a v1.1.15 §3.13 DN-19d: a lost hold (power cut / app killed inside the 5 s)
+  'dn.bl.lost_t': 'Bill not asked yet',
+  'dn.bl.lost_s': 'You tapped Ask for bill at {time}; it was not sent.',
+  'dn.bl.ask_now': 'Ask now',
   'dn.bl.cash': 'Cash',
   'dn.bl.card': 'Card',
   'dn.bl.tax': 'tax {n}%',

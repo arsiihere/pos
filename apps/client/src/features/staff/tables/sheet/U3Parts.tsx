@@ -10,9 +10,10 @@ import { pendingVoidsOf } from '../../../voids/pending';
 import type { MarkServedResult, SeatingOrder } from '../../orders/contracts';
 import { money, MONEY_DIR } from '../../orders/money';
 import { useShell, type Shell } from '../../shell/hooks';
-import type { SeatingRef } from '../contracts';
+import type { MapTile, SeatingRef } from '../contracts';
 import { tableErrorKey } from '../errors';
 import { billHold } from './bill-hold';
+import { judgePendingAsk, PAGE_SESSION, pendingAsks, type PendingAsk } from './pending-ask';
 import type { PromiseBox, ReadyServe, Slot } from './u3-model';
 import { liveRounds } from './u3-model';
 
@@ -271,25 +272,110 @@ export function useHeldAsk(seating_id: string | null): boolean {
  * at once on page hide / sheet close / navigation. The send is the normal enqueue: queued offline or on failure, a
  * refusal shown as a toast (the sheet may be gone by then). Returns false when nothing new was held (double tap).
  */
+/** The normal enqueue of one RequestBill; a refusal / queue state as a toast (the sheet may be gone). Resolves true when the queue has it. */
+function sendAsk(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: string, seating: SeatingRef): Promise<boolean> {
+  return shell
+    .enqueue<{ requested: boolean }>('RequestBill', { table_id: seating.table_id, seating_id: seating.seating_id }, { table_id: seating.table_id, seating_id: seating.seating_id, label: `${t('sheet.act.bill')} · ${code}` })
+    .then((r) => {
+      if (r.status === 'refused') shell.toasts.show({ text: t(tableErrorKey(r.error)), tone: 'warn' });
+      else if (r.status === 'queued') shell.toasts.show(r.logged === true ? { text: t('queue.in_log'), tone: 'warn' } : { text: t('tables.toast.queued'), tone: 'info' });
+      else if (r.status === 'needs_hub') shell.toasts.show({ text: t('tables.toast.needs_hub'), tone: 'warn' });
+      return true;
+    });
+}
+
 export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: string, seating: SeatingRef): boolean {
   const hold = billHold();
-  const send = () => {
-    void shell
-      .enqueue<{ requested: boolean }>('RequestBill', { table_id: seating.table_id, seating_id: seating.seating_id }, { table_id: seating.table_id, seating_id: seating.seating_id, label: `${t('sheet.act.bill')} · ${code}` })
-      .then((r) => {
-        if (r.status === 'refused') shell.toasts.show({ text: t(tableErrorKey(r.error)), tone: 'warn' });
-        else if (r.status === 'queued') shell.toasts.show(r.logged === true ? { text: t('queue.in_log'), tone: 'warn' } : { text: t('tables.toast.queued'), tone: 'info' });
-        else if (r.status === 'needs_hub') shell.toasts.show({ text: t('tables.toast.needs_hub'), tone: 'warn' });
-      });
+  const store = pendingAsks();
+  const id = seating.seating_id;
+  let written: Promise<void> = Promise.resolve();
+  // ⚠️ 02a v1.1.15 DN-19d: the record goes once the queue has the ask, or on Undo (after its own write, never before)
+  const forget = (): void => void written.then(() => store.remove(id)).catch(() => undefined);
+  const send = (): void => {
+    void sendAsk(shell, code, seating).then(forget, () => undefined);
   };
-  if (!hold.start(seating.seating_id, send)) return false;
-  shell.toasts.show({
-    text: fill(t('dn.bl.asked_toast'), { c: code }),
-    tone: 'ok',
-    ms: 5_000,
-    action: { label: t('dn.bl.undo'), run: () => void hold.undo(seating.seating_id) },
+  if (!hold.start(id, send)) return false;
+  // ⚠️ 02a v1.1.15 DN-19d: the pending ask is on disk before the toast shows (a failed write still holds and asks)
+  written = store.put({ seating_id: id, table_id: seating.table_id, table_code: code, asked_at: Date.now(), page: PAGE_SESSION }).catch(() => undefined);
+  void written.then(() => {
+    if (!hold.pending(id)) return; // already sent (the sheet closed at once): no Undo to offer
+    shell.toasts.show({
+      text: fill(t('dn.bl.asked_toast'), { c: code }),
+      tone: 'ok',
+      ms: 5_000,
+      action: { label: t('dn.bl.undo'), run: () => void (hold.undo(id) && forget()) },
+    });
   });
   return true;
+}
+
+// ------------------------------------------------------------------------------------------- a lost hold (DN-19d)
+
+/**
+ * DN-19d: a pending ask this tablet wrote in an earlier page session and never sent (power cut / app killed inside the
+ * 5 s). Read when the sheet opens: stale ones (seating closed, or already asked) are deleted; a live one shows "Bill not
+ * asked yet" with Ask now. Never sent by itself.
+ */
+export function useLostAsk(tile: Pick<MapTile, 'table_id' | 'seating_id' | 'bill_requested_at' | 'state'> | null): PendingAsk | null {
+  const [ask, setAsk] = useState<PendingAsk | null>(null);
+  const table_id = tile?.table_id ?? null;
+  const seating_id = tile?.seating_id ?? null;
+  const bill_requested_at = tile?.bill_requested_at ?? null;
+  const state = tile?.state ?? null;
+  useEffect(() => {
+    let live = true;
+    if (table_id === null || state === null) {
+      setAsk(null);
+      return;
+    }
+    const store = pendingAsks();
+    void store
+      .list()
+      .then(async (all) => {
+        let shown: PendingAsk | null = null;
+        for (const a of all) {
+          if (a.seating_id !== seating_id && a.table_id !== table_id) continue;
+          const verdict = judgePendingAsk(a, { table_id, seating_id, bill_requested_at, state });
+          if (verdict === 'stale') await store.remove(a.seating_id);
+          else if (verdict === 'show') shown = a;
+        }
+        if (live) setAsk(shown);
+      })
+      .catch(() => undefined);
+    return () => void (live = false);
+  }, [table_id, seating_id, bill_requested_at, state]);
+  return ask;
+}
+
+export function LostAsk({ ask, offset, onDone }: { ask: PendingAsk; offset: number; onDone: () => void }) {
+  const shell = useShell();
+  const flight = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const now = () => {
+    if (flight.current) return; // a double tap → one ask
+    flight.current = true;
+    setBusy(true);
+    void sendAsk(shell, ask.table_code, { table_id: ask.table_id, seating_id: ask.seating_id })
+      .then(
+        () => pendingAsks().remove(ask.seating_id).catch(() => undefined),
+        () => undefined,
+      )
+      .then(onDone);
+  };
+  return (
+    <div className="dn-prom dn-prom--late dn-lost" data-lost-ask={ask.seating_id} role="status">
+      <span className="dn-prom__ic">
+        <Ico name="receipt" />
+      </span>
+      <div className="dn-prom__t">
+        <b className="dn-lost__t">{t('dn.bl.lost_t')}</b>
+        <span className="sub">{fill(t('dn.bl.lost_s'), { time: timeText(ask.asked_at, offset) })}</span>
+      </div>
+      <button type="button" className="btn btn--tone c-bill" data-ask-now="" aria-disabled={busy ? 'true' : undefined} onClick={now}>
+        {t('dn.bl.ask_now')}
+      </button>
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------------------------------- the bill part (D3)

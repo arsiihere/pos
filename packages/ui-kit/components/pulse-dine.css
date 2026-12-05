@@ -323,3 +323,7 @@
 [dir="rtl"] .dn-slot small, [dir="rtl"] .dn-slot__sub { line-height: 1.7; }
 .scrim--sheet > .tv.tv--u3 { position: relative; width: 100%; height: 80%; align-self: end; border-radius: 28px 28px 0 0; box-shadow: 0 -20px 60px rgb(40 0 0 / .25); }
 .scrim--sheet > .tv.tv--u3::before { content: ""; position: absolute; top: 8px; left: 50%; width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: var(--line-strong); }
+/* ⚠️ 02a v1.1.15 §3.13 DN-19d: a lost hold — "Bill not asked yet" with Ask now, on the table sheet */
+.dn-lost .dn-prom__t b.dn-lost__t { font-size: 22px; }
+.dn-lost > .btn { flex: none; min-height: 52px; }
+.tv__lost { flex: none; padding: 12px 18px 0; }

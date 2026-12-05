@@ -1,5 +1,5 @@
 import { act, useEffect } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../../test/dom';
 import type { HubResult } from '../../../../api/hub-admin';
 import type { Resolution } from '../../api';
@@ -12,6 +12,7 @@ import { createToastBus } from '../../shell/toast';
 import type { Enqueue, EnqueueResult, MapTile, OrdersPartProps, TableMapBody, TablesApi } from '../contracts';
 import { createLocalFlags } from '../local-flags';
 import { billHold } from './bill-hold';
+import { createMemoryPendingAskStore, PAGE_SESSION, setPendingAsks, type PendingAsk, type PendingAskStore } from './pending-ask';
 import { TableSheet } from './TableSheet';
 
 // ⚠️ 02a v1.1.15 §8 DN-22 / §3.13 DN-19c (desk lead U3 brief; tests #113 – #120, #101 – #109; 05 v1.0.64 D3): the U3
@@ -257,6 +258,7 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     await render(shell);
     m.click(slotBtn('bill'));
     m.click(m.container.querySelector('[data-ask-bill]'));
+    await flush(); // ⚠️ DN-19d: the toast shows once the pending ask is on disk
     expect(toast(shell)?.text).toBe('Bill asked for F4');
     // held: the Bill slot already reads asked, the promise box "Bill asked"
     expect(slotBtn('bill').textContent).toBe('Billasked · 0 min');
@@ -323,5 +325,134 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     expect(m.container.querySelector('.dn-slots')).toBeNull();
     act(() => m.button('Close', m.container.querySelector('[data-quick-add]')!).click());
     expect(m.container.querySelector('.dn-slots')).not.toBeNull();
+  });
+});
+
+// ⚠️ 02a v1.1.15 §3.13 DN-19d (desk lead 2026-12-05; tests #121 – #123): a lost hold. The pending ask is on the tablet's
+// disk before the toast; a power cut / killed app inside the 5 s leaves it there: the reopened sheet shows "Bill not
+// asked yet" with Ask now, never sends it by itself, and drops it when the seating is closed or already asked.
+describe('[02a v1.1.15 DN-19d] a lost bill-ask hold', () => {
+  let disk: Map<string, PendingAsk>;
+  beforeEach(() => {
+    disk = new Map();
+    setPendingAsks(createMemoryPendingAskStore(disk));
+  });
+  afterEach(() => setPendingAsks(null));
+  const lost = (o: Partial<PendingAsk> = {}): PendingAsk => ({ seating_id: 'S1', table_id: 'TB4', table_code: 'F4', asked_at: NOW - 3 * MIN, page: 'the-killed-page', ...o });
+  const served = () => [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
+  const note = () => m.container.querySelector<HTMLElement>('[data-lost-ask]');
+
+  it('#121 the ask is written before its toast shows; the app killed inside the 5 s → nothing sent; reopened, F4\'s sheet shows "Bill not asked yet" with Ask now, and still sends nothing', async () => {
+    rounds = served();
+    let release: () => void = () => undefined;
+    const slow: PendingAskStore = { ...createMemoryPendingAskStore(disk), put: (a) =>
+        new Promise<void>((done) => {
+          release = () => {
+            disk.set(a.seating_id, a);
+            done();
+          };
+        }),
+    };
+    setPendingAsks(slow);
+    const first = fakeShell();
+    await render(first.shell);
+    m.click(slotBtn('bill'));
+    m.click(m.container.querySelector('[data-ask-bill]'));
+    await flush();
+    expect(toast(first.shell)).toBeNull(); // not on disk yet → no toast
+    release();
+    await flush();
+    expect(toast(first.shell)?.text).toBe('Bill asked for F4');
+    expect(disk.get('S1')).toMatchObject({ seating_id: 'S1', table_id: 'TB4', table_code: 'F4', page: PAGE_SESSION });
+    // the kill: the hold's timer dies with the page (no page hide, no send); the record stays; a new page starts
+    billHold().undo('S1');
+    disk.set('S1', { ...disk.get('S1')!, page: 'the-killed-page' });
+    m.unmount();
+    await flush();
+    expect(sent(first.calls)).toEqual([]);
+
+    setPendingAsks(createMemoryPendingAskStore(disk));
+    const again = fakeShell();
+    await render(again.shell);
+    expect(note()!.textContent).toContain('Bill not asked yet');
+    expect(note()!.textContent).toContain('You tapped Ask for bill at');
+    expect(note()!.querySelector('[data-ask-now]')!.textContent).toBe('Ask now');
+    await flush();
+    m.unmount();
+    await flush();
+    expect(sent(again.calls)).toEqual([]); // never sent by itself
+    expect(disk.has('S1')).toBe(true);
+  });
+
+  it('#122 Ask now (tapped twice) → one RequestBill at once, the note and the record gone', async () => {
+    rounds = served();
+    disk.set('S1', lost());
+    const { shell, calls } = fakeShell();
+    await render(shell);
+    const now = note()!.querySelector<HTMLElement>('[data-ask-now]')!;
+    m.click(now);
+    m.click(now);
+    await flush();
+    expect(sent(calls)).toEqual([{ name: 'enqueue:RequestBill', payload: { table_id: 'TB4', seating_id: 'S1' }, meta: { table_id: 'TB4', seating_id: 'S1', label: 'Ask for bill · F4' } }]);
+    expect(note()).toBeNull();
+    expect(disk.has('S1')).toBe(false);
+  });
+
+  it('#122 a sent ask (the 5 s end) and an Undo leave no record behind', async () => {
+    rounds = served();
+    const { shell, calls } = fakeShell();
+    await render(shell);
+    m.click(slotBtn('bill'));
+    m.click(m.container.querySelector('[data-ask-bill]'));
+    await flush();
+    expect(disk.has('S1')).toBe(true);
+    billHold().flush(); // what the 5 s end does
+    await flush();
+    expect(sent(calls).map((c) => c.name)).toEqual(['enqueue:RequestBill']);
+    expect(disk.has('S1')).toBe(false);
+
+    m.unmount();
+    const two = fakeShell();
+    await render(two.shell);
+    m.click(slotBtn('bill'));
+    m.click(m.container.querySelector('[data-ask-bill]'));
+    await flush();
+    expect(disk.has('S1')).toBe(true);
+    act(() => toast(two.shell)!.action!.run());
+    await flush();
+    expect(disk.has('S1')).toBe(false);
+    m.unmount();
+    await flush();
+    expect(sent(two.calls)).toEqual([]);
+  });
+
+  it('#123 the seating closed (the table now has another seating) → no note, the record deleted', async () => {
+    rounds = served();
+    disk.set('S0', lost({ seating_id: 'S0' }));
+    const { shell } = fakeShell();
+    await render(shell);
+    await flush();
+    expect(note()).toBeNull();
+    expect(disk.has('S0')).toBe(false);
+  });
+
+  it('#123 paid (To clean) → no note, the record deleted', async () => {
+    disk.set('S1', lost());
+    const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', live_order_count: 0 }) });
+    await render(shell);
+    await flush();
+    expect(note()).toBeNull();
+    expect(disk.has('S1')).toBe(false);
+  });
+
+  it('#123 a newer ask exists (bill_requested_at) → no note, the record deleted, nothing sent', async () => {
+    rounds = served();
+    disk.set('S1', lost());
+    const { shell, calls } = fakeShell({ tile: tile({ state: 'BILL_REQUESTED', bill_requested_at: NOW - MIN }) });
+    await render(shell);
+    await flush();
+    expect(note()).toBeNull();
+    expect(disk.has('S1')).toBe(false);
+    expect(sent(calls)).toEqual([]);
   });
 });

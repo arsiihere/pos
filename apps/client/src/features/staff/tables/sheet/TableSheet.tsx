@@ -29,7 +29,7 @@ import { routeFloor } from '../map/filters';
 import { billHold } from './bill-hold';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
-import { ApprovalCard, askForBill, BillPart, LockCard, PromiseView, ServeBar, SlotsRow, useHeldAsk, useServe } from './U3Parts';
+import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, useHeldAsk, useLostAsk, useServe } from './U3Parts';
 import { promiseBox, readyServe, slotsOf, type Slot } from './u3-model';
 import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
 
@@ -199,6 +199,9 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const shownSeating = tile?.seating_id ?? null;
   /** DN-19c: this tablet holds an ask for the shown seating (the 5 s Undo window) */
   const heldAsk = useHeldAsk(shownSeating);
+  // ⚠️ 02a v1.1.15 DN-19d: an ask this tablet held when it lost power / was killed, never sent (Ask now hides it)
+  const lostAsk = useLostAsk(tile);
+  const [lostDone, setLostDone] = useState<string | null>(null);
   // DN-19c: the sheet closing (or the seating changing under it) sends a held ask at once — never dropped
   useEffect(() => () => billHold().flush(), [shownSeating]);
   // T18: the tap carried the tile's seating; once the sheet's own read shows another one, say so (the sheet then
@@ -668,6 +671,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
             {!u3 && moreOpen && moreList(model.more)}
             {!u3 && offSlot}
           </div>
+          {lostAsk !== null && lostAsk.seating_id !== lostDone && !heldAsk && (
+            <div className="tv__lost">
+              <LostAsk ask={lostAsk} offset={clock.utcOffsetMs} onDone={() => setLostDone(lostAsk.seating_id)} />
+            </div>
+          )}
           {tile.seating_id !== null && tile.holder !== null && tile.primary_table_id !== null && (
             <div className="tv__b">
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}

@@ -22,6 +22,7 @@ import { DineFloor } from './DineFloor';
 import { MapIco, Tile } from './Tile';
 import { Zone } from './Zone';
 import { Cloche, readyRows } from '../waiter/WaiterReady';
+import { sweepPendingAsks } from '../sheet/pending-ask';
 
 // 02a §8 Table map (02-S03; frames TableMap, Mine, Loading, Empty, Portrait, Kiosk, Phone, Urdu, Waiter): zones →
 // tiles, All / Mine, Needs you with the legend, Open orders / Held, one New order. A tile tap opens #/tables/<table_id>
@@ -55,6 +56,14 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const shell = useShell();
   const store = useMemo(() => sharedMapStore(shell.tables, shell.live), [shell.tables, shell.live]);
   const map = useSyncExternalStore(store.subscribe, store.current);
+  // ⚠️ 02a v1.1.15 §3.13 DN-19d: on app start (the floor's first map) a left-behind bill ask whose seating is closed or
+  // already asked is deleted; a live one waits for its table's sheet ("Bill not asked yet"), never sent by itself
+  const swept = useRef(false);
+  useEffect(() => {
+    if (map === null || swept.current) return;
+    swept.current = true;
+    void sweepPendingAsks(map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables))).catch(() => undefined);
+  }, [map]);
   const route = useHashRoute();
     const lastFloor = useRef<string | null>(null);
   // ⚠️ 02a-DINE DN-1 (lane U1a): the floor's sheet keeps `&floor=` in its route; a deep link's sheet says nothing

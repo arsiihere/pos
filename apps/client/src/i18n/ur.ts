@@ -2662,6 +2662,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.bl.ask': 'بل مانگیں',
   'dn.bl.asked_toast': '{c} کا بل مانگا',
   'dn.bl.undo': 'واپس',
+  // ⚠️ 02a v1.1.15 §3.13 DN-19d: a lost hold (power cut / app killed inside the 5 s)
+  'dn.bl.lost_t': 'بل ابھی نہیں مانگا گیا',
+  'dn.bl.lost_s': '{time} پر بل مانگا تھا؛ وہ نہیں گیا۔',
+  'dn.bl.ask_now': 'ابھی مانگیں',
   'dn.bl.cash': 'کیش',
   'dn.bl.card': 'کارڈ',
   'dn.bl.tax': 'ٹیکس {n}%',

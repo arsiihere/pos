@@ -236,6 +236,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     });
     await render(shell);
     askBill();
+    await flush(); // ⚠️ 02a v1.1.15 DN-19d: the toast shows once the pending ask is on disk
     expect(m.container.querySelector('.confirm')).toBeNull();
     expect(dlg()).toBeNull();
     expect(toast(shell)?.text).toBe('Bill asked for F4');
