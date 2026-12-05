@@ -240,7 +240,10 @@ export async function askForBill(page: Page): Promise<void> {
 
 /** the table's sheet: Mark clean, then its confirm; resolves with the text the screen answered (a refusal's message) */
 export async function markClean(page: Page): Promise<string> {
-  await sheetAct(page, /^Mark clean/); // ⚠️ 02a v1.1.15 DN-22: a seated seating's Clean is under the More slot
+  // ⚠️ 02a v1.1.15 DN-22: a seated (U3) seating's Clean is under the More slot; a "To clean" table keeps its Mark clean button
+  await sheet(page).locator('.tv__hd').first().waitFor({ state: 'visible' }); // the loaded sheet, not its loading frame
+  if ((await sheet(page).locator('button[data-slot="more"]').count()) > 0) await sheetAct(page, /^Mark clean/);
+  else await sheet(page).getByRole('button', { name: /^Mark clean/ }).click();
   const d = dlg(page);
   await d.waitFor({ state: 'visible' });
   const text = (await d.innerText()).replace(/\s+/g, ' ');
