@@ -2758,6 +2758,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.qa.nth_rd': '{n}',
   'dn.qa.nth_th': '{n}',
   // ⚠️ 01d v1.3.25 DN-16 (frames WaiterReady Urdu, WaiterEmpty; strings-table.md ph.*)
+  'ph.sub': '{name} · {floors}', // ⚠️ GAPS DN-G30
+  'ph.floor_sep': ' + ',
   'ph.title': 'کھانا تیار',
   'ph.empty_t': 'پاس پر کچھ نہیں',
   'ph.empty_p': 'آپ کے فلور کا کھانا تیار ہو تو میز نمبر کے ساتھ یہاں بجے گا۔',

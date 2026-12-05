@@ -68,7 +68,7 @@ import { sharedMapStore } from './tables/map/map-store';
 import { PairAgain } from './tables/PairAgain';
 import { createLocalFlags } from './tables/local-flags';
 import { MeTab, PhoneTabs, type PhoneTab } from './tables/PhoneTabs';
-import { WaiterReady } from './tables/waiter/WaiterReady';
+import { WaiterReady, readySub } from './tables/waiter/WaiterReady';
 import type { ScreenKey } from '@pos/domain';
 import { TopBar } from './tables/TopBar';
 import { createPrintSkipDismiss } from '../alerts/labels-03b';
@@ -1654,7 +1654,14 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           ) : (
             <>
               <Ico name={up ? 'wifi' : 'wifioff'} className={`ico--15 ${up ? 'ico--ok' : 'ico--danger'}`} />
-              {t(up ? 'alerts.live' : 'alerts.hub_offline')} · <span className="num">{timeText(nowMs, offset)}</span>
+              {/* GAPS DN-G30 (frame WaiterReady): under "Food ready" my name and floors; offline the hub line stays */}
+              {up && path === '/ready' && device.type === 'phone' ? (
+                <bdi>{readySub(mapNow, me.staffId, me.name)}</bdi>
+              ) : (
+                <>
+                  {t(up ? 'alerts.live' : 'alerts.hub_offline')} · <span className="num">{timeText(nowMs, offset)}</span>
+                </>
+              )}
             </>
           )
         }

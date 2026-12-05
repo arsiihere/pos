@@ -5190,6 +5190,8 @@ export const en = {
   // ⚠️ 01d v1.3.25 DN-16 (desk lead D4; frames WaiterReady, WaiterEmpty; strings-table.md ph.*): the waiter phone's
   // Food ready. New keys (no frame text): ph.dishes (no holder), ph.yours / ph.theirs (ph.r1's {who}), ph.at_pass,
   // ph.list_sep, ph.already, ph.weigh_first. "Needs the hub" is tables.toast.needs_hub.
+  'ph.sub': '{name} · {floors}', // ⚠️ GAPS DN-G30: the line under Food ready
+  'ph.floor_sep': ' + ',
   'ph.title': 'Food ready',
   'ph.empty_t': 'Nothing at the pass',
   'ph.empty_p': 'When food is ready for your floors it rings here with the table number.',
