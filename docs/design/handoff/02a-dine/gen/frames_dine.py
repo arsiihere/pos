@@ -368,7 +368,7 @@ both('SheetReady', 'Serve', 'normal', 'Food ready → one tap "Served all 3 to G
 
 
 def sh_late():
-    body = (d.prom('late', s('p.late', 'Late — was due {t}', 'دیر — {t} تک آنا تھا', t=tm('8:58 PM')), s('p.late_n', '{n} min late', '{n} منٹ دیر', n=num(6)), s('p.late_sub', 'Kitchen now says {t}. Tell the table.', 'کچن اب کہتا ہے {t}۔ میز کو بتائیں۔', t=tm('9:10 PM')))
+    body = (d.prom('late', s('p.late', 'Late — was due {t}', 'دیر — {t} تک آنا تھا', t=tm('8:58 PM')), s('p.late_n', '{n} min late', '{n} منٹ دیر', n=num(6)), s('p.late_sub', 'Kitchen now says {t}. Tell the table.', 'کچن اب کہتا ہے {t}۔ گاہک کو بتائیں۔', t=tm('9:10 PM')))
             + '<div class="dn-rd">' + d.ord_head(1, '8:31 PM', 'Bilal', d.stage('late', '6')) + d.ln(1, 'Mutton karahi · Full', d.stage('cook')) + d.ln(1, 'Salad', d.stage('ready')) + d.ln(6, 'Roghni naan', d.stage('hold')) + '</div>'
             + f'<div class="tk-grid2"><span class="tk-btn tk-btn--lg">{ico("bolt")}{s("lt.hurry", "Hurry the kitchen", "کچن کو جلدی")}</span><span class="tk-btn tk-btn--lg">{ico("serve")}{s("lt.send_ready", "Send what’s ready (salad)", "جو تیار ہے بھیجیں (سلاد)")}</span></div>')
     foot = d.slots(serve=('on', s('sl.serve_n', '1 ready', '1 تیار')))
@@ -414,7 +414,7 @@ def sh_bill():
     collect and carry (CollectCash / Card / Split, DeskCarry, ChangeBack) is post-pilot."""
     # ⚠️ DN-G20 (02a v1.1.15 §3.13 DN-19c, owner Option 1): drawn the moment after the one-tap ask — the 5 s "Bill asked
     # for G4 · Undo" toast; RequestBill goes when the 5 s end (at once if the sheet closes); only Undo drops it
-    body = (d.prom('info', s('p.bill', 'Bill asked {t} · the counter has it', 'بل {t} پر مانگا · کاؤنٹر کے پاس ہے', t=tm('9:04 PM')), s('p.bill_n', 'waiting {n} min', '{n} منٹ سے انتظار', n=num(0)), s('p.bill_sub', 'Nothing printed. Ask: cash or card? The totals differ.', 'کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ رقم مختلف ہے۔'))
+    body = (d.prom('info', s('p.bill', 'Bill asked {t} · the counter has it', 'بل {t} پر مانگا · کاؤنٹر کے پاس ہے', t=tm('9:04 PM')), s('p.bill_n', 'waiting {n} min', '{n} منٹ سے انتظار', n=num(0)), s('p.bill_sub', 'Nothing printed. Ask: cash or card? The totals differ.', 'کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ کیش اور کارڈ کی رقم الگ ہے۔'))
             + f'<div class="dn-meth" style="grid-template-columns:1fr 1fr"><button>{s("pm.cash", "Cash", "کیش")}{money(6624)}<small>{s("pm.tax16", "tax 16%", "ٹیکس 16%")}</small></button><button>{s("pm.card", "Card", "کارڈ")}{money(5996, dec=False)}<small>{s("pm.tax5", "tax 5%", "ٹیکس 5%")}</small></button></div>'
             + f'<div class="dn-carry">{ico("walk", "ico ico--lg")}<div><b>{s("bl.counter", "Pay at the counter", "ادائیگی کاؤنٹر پر")}</b><small>{s("bl.counter_sub", "Sana has G4 at the top of her queue. Cash {m} · card {c}.", "ثنا کی فہرست میں G4 سب سے اوپر ہے۔ کیش {m} · کارڈ {c}۔", m=money(6624), c=money(5996, dec=False))}</small></div></div>'
             + '<div class="dn-rd">' + d.ord_head(1, '8:12 PM', 'Bilal', d.stage('served')) + d.ln(1, 'Mutton karahi · Full', money(4600)) + d.ln(8, 'Roghni naan', money(640)) + d.ln(6, 'Soft drink', money(900)) + '</div>'

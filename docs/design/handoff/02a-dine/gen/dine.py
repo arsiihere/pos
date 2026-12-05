@@ -318,7 +318,7 @@ def stage(k, extra=''):
 
 def slots(sel=None, serve=None, bill=None, more=True, add='add', kind='normal'):
     """the 4 fixed slots: Add (primary) · Serve · Bill · More. Never re-ordered by who owns the table."""
-    add_l = {'add': (ico('plus'), s('sl.add', 'Add', 'مزید'), s('sl.add_sub', 'aur 4 naan…', 'اور 4 نان…')),
+    add_l = {'add': (ico('plus'), s('sl.add', 'Add', 'اور منگوائیں'), s('sl.add_sub', 'aur 4 naan…', 'اور 4 نان…')),
              'order': (ico('plus'), s('sl.order', 'Order', 'آرڈر'), s('sl.order_sub', 'first order', 'پہلا آرڈر'))}[add]
     def slot(icon, label, sub, cls='', off=False):
         dis = ' aria-disabled="true"' if off else ''
@@ -326,10 +326,10 @@ def slots(sel=None, serve=None, bill=None, more=True, add='add', kind='normal'):
     a = slot(add_l[0], add_l[1], add_l[2], 'dn-slot--ok' if kind == 'add_primary' else '')
     sv = serve or ('off', s('sl.serve_none', 'nothing ready', 'کچھ تیار نہیں'))
     if sv[0] == 'off':
-        b = slot(ico('serve'), s('sl.serve', 'Serve', 'پیش کریں'), sv[1], off=True)
+        b = slot(ico('serve'), s('sl.serve', 'Serve', 'سرو کریں'), sv[1], off=True)
     else:
-        b = slot(ico('serve'), s('sl.serve', 'Serve', 'پیش کریں'), sv[1], 'dn-slot--ok')
-    bl = bill or ('on', s('sl.bill_sub', 'ask · no print', 'بتائیں · پرنٹ نہیں'))  # R7-4: the Bill slot only asks
+        b = slot(ico('serve'), s('sl.serve', 'Serve', 'سرو کریں'), sv[1], 'dn-slot--ok')
+    bl = bill or ('on', s('sl.bill_sub', 'ask · no print', 'مانگیں · پرنٹ نہیں'))  # R7-4: the Bill slot only asks
     if bl[0] == 'off':
         c = slot(ico('bill'), s('sl.bill', 'Bill', 'بل'), bl[1], off=True)
     elif bl[0] == 'pay':

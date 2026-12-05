@@ -172,12 +172,12 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `of.waiting` | Waiting to send | بھیجنے کا انتظار |
 | `p.bill` | Bill asked {t} · the counter has it | بل {t} پر مانگا · کاؤنٹر کے پاس ہے |
 | `p.bill_n` | waiting {n} min | {n} منٹ سے انتظار |
-| `p.bill_sub` | Nothing printed. Ask: cash or card? The totals differ. | کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ رقم مختلف ہے۔ |
+| `p.bill_sub` | Nothing printed. Ask: cash or card? The totals differ. | کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ کیش اور کارڈ کی رقم الگ ہے۔ |
 | `p.in` | in {n} min · on time | {n} منٹ میں · وقت پر |
 | `p.karahi` | Karahi lands | کڑاہی آئے گی |
 | `p.late` | Late — was due {t} | دیر — {t} تک آنا تھا |
 | `p.late_n` | {n} min late | {n} منٹ دیر |
-| `p.late_sub` | Kitchen now says {t}. Tell the table. | کچن اب کہتا ہے {t}۔ میز کو بتائیں۔ |
+| `p.late_sub` | Kitchen now says {t}. Tell the table. | کچن اب کہتا ہے {t}۔ گاہک کو بتائیں۔ |
 | `p.naan_now` | Naan takes 3 min — send it now and it comes hot with the karahi | نان میں 3 منٹ — ابھی بھیجیں تو کڑاہی کے ساتھ گرم آئے گا |
 | `p.ready` | Food ready at the pass | کھانا پاس پر تیار |
 | `p.ready_n` | {n} dishes · {m} min | {n} ڈشیں · {m} منٹ |
@@ -232,18 +232,18 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `shell.tab.manager` | Manager tools | مینیجر ٹولز |
 | `shell.tab.parking` | Parking | پارکنگ |
 | `shell.tab.takeaway` | Takeaway | ٹیک اوے |
-| `sl.add` | Add | مزید |
+| `sl.add` | Add | اور منگوائیں |
 | `sl.add_locked` | Owais is ordering | اویس آرڈر لے رہے ہیں |
 | `sl.add_sub` | aur 4 naan… | اور 4 نان… |
 | `sl.bill` | Bill | بل |
 | `sl.bill_asked` | asked · {n} min | مانگا · {n} منٹ |
 | `sl.bill_q` | queued | قطار میں |
-| `sl.bill_sub` | ask · no print | بتائیں · پرنٹ نہیں |
+| `sl.bill_sub` | ask · no print | مانگیں · پرنٹ نہیں |
 | `sl.more` | More | مزید اختیارات |
 | `sl.more_sub` | move · join · give | منتقل · جوڑیں · دیں |
 | `sl.order` | Order | آرڈر |
 | `sl.order_sub` | first order | پہلا آرڈر |
-| `sl.serve` | Serve | پیش کریں |
+| `sl.serve` | Serve | سرو کریں |
 | `sl.serve_n` | 1 ready | 1 تیار |
 | `sl.serve_n3` | 3 ready | 3 تیار |
 | `sl.serve_none` | nothing ready | کچھ تیار نہیں |
