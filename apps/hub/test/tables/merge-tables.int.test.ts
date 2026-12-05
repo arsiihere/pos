@@ -857,6 +857,14 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
     expect((await merge(ali, mg('T1', 'SEAT1', 'T7', 'SEAT_OLD'))).body.error?.code).toBe('TABLE_SEATING_CHANGED');
   });
 
+  it("[02a #136] [v1.1.16 review H-16] R23 before the floor: Sara's FREE T5 on F2 without force → 403 other_owner; with force → 409 MERGE_OTHER_FLOOR", async () => {
+    const ali = signIn('S_ALI');
+    opened('T1', 'SEAT1', 'S_ALI');
+    expect((await merge(ali, mg('T1', 'SEAT1', 'T5', null))).body.error?.details).toMatchObject({ reason: 'other_owner', table_id: 'T5' });
+    const flo = signIn('S_FLO');
+    expect((await merge(flo, mg('T1', 'SEAT1', 'T5', null))).body.error?.code).toBe('MERGE_OTHER_FLOOR');
+  });
+
   it('[02a §6.10] D32 retransmit: same command_id → same response, no new event', async () => {
     const ali = signIn('S_ALI');
     opened('T1', 'SEAT1', 'S_ALI');
