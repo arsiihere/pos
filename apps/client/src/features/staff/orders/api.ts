@@ -59,6 +59,14 @@ export function createOrdersApi(staff: StaffTransport): OrdersApi {
     },
     zoneStock: (zone_id) => staff.query(zone_id === undefined ? '/queries/zone-stock' : `/queries/zone-stock?zone_id=${q(zone_id)}`),
     orderContact: (order_id) => staff.query(`/queries/order-contact?order_id=${q(order_id)}`),
+    // ⚠️ 02b v1.0.25 §6.18c; v1.0.42 DN-G8: Quick add reads `?order_type=dine_in&minutes=60`
+    topItems(filter = {}) {
+      const params = new URLSearchParams();
+      if (filter.order_type !== undefined) params.set('order_type', filter.order_type);
+      if (filter.minutes !== undefined) params.set('minutes', String(filter.minutes));
+      const s = params.toString();
+      return staff.query(s === '' ? '/queries/top-items' : `/queries/top-items?${s}`);
+    },
 
     async orderView(order_id: string): Promise<HubResult<OrderViewAnswer>> {
       const answer = await staff.query<OrderViewBody>(`/queries/order-view?order_id=${q(order_id)}`);

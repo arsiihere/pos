@@ -193,6 +193,12 @@ export interface ZoneStockBody {
   items: Array<{ item_id: string; name: string | null; on_hand: number; threshold: number }>;
 }
 
+/** ⚠️ 02b v1.0.25 §6.18c (hub has no route yet on this branch: an older hub answers 404): the top `item` lines of the
+ *  last `minutes`, at most 12, units desc then item_id; never a deal; ids no longer in the config are skipped by the client. */
+export interface TopItemsBody {
+  items: Array<{ item_id: string; units: number }>;
+}
+
 /** 02b §6.18. */
 export interface OrderContact {
   customer_name: string | null;
@@ -338,6 +344,8 @@ export interface OrdersApi {
   orderContact(order_id: string): Promise<HubResult<OrderContact>>;
   /** §6.18a (H3): a 404 that is not ORDER_NOT_FOUND = the route is not there yet → `{ kind: 'missing' }` */
   orderView(order_id: string): Promise<HubResult<OrderViewAnswer>>;
+  /** ⚠️ 02b v1.0.25 §6.18c; v1.0.42 DN-G8 / DN-B14: `GET /queries/top-items` (Quick add, rush mode) */
+  topItems?(q?: { order_type?: OrderType; minutes?: number }): Promise<HubResult<TopItemsBody>>;
 }
 
 // ------------------------------------------------------------------------------------------ catch-up part

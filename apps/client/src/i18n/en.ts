@@ -5094,6 +5094,20 @@ export const en = {
   'dn.err.keep': 'Keep as held',
   'dn.err.send_to': 'Send it to {who}',
   'dn.err.no_grant': 'Only a manager can send to someone else’s table.',
+  // ⚠️ 02a v1.1.15 DN-22 §8 Quick add (frame QuickAdd; hand-off strings qa.*): numbers, money and codes fill slots
+  'dn.qa.title': 'Add to {c} — aur?',
+  'dn.qa.bill_no': 'bill not asked',
+  'dn.qa.bill_asked': 'bill asked',
+  'dn.qa.lead': 'What this table orders, and what goes with it now',
+  'dn.qa.on_table': '{m} · {n} on this table',
+  'dn.qa.empty': 'Nothing ordered here yet — open the full menu',
+  'dn.qa.menu': 'Full menu',
+  'dn.qa.send': 'Send to {c} · {nth} order',
+  'dn.qa.sent': 'Sent to {c}',
+  'dn.qa.nth_st': '{n}st',
+  'dn.qa.nth_nd': '{n}nd',
+  'dn.qa.nth_rd': '{n}rd',
+  'dn.qa.nth_th': '{n}th',
 } as const;
 
 export type MessageKey = keyof typeof en;

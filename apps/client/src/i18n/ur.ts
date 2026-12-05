@@ -2665,4 +2665,18 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.err.keep': 'رُکا ہوا رکھیں',
   'dn.err.send_to': '{who} کو بھیجیں',
   'dn.err.no_grant': 'کسی اور کی میز پر صرف مینیجر بھیج سکتا ہے۔',
+  // ⚠️ 02a v1.1.15 DN-22 §8 Quick add (frame QuickAdd; hand-off strings qa.*); the round is "آرڈر 2" (no ordinal suffix)
+  'dn.qa.title': '{c} میں اضافہ — اور؟',
+  'dn.qa.bill_no': 'بل نہیں مانگا',
+  'dn.qa.bill_asked': 'بل مانگا گیا',
+  'dn.qa.lead': 'یہ میز کیا منگواتی ہے، اور ابھی کیا ساتھ جاتا ہے',
+  'dn.qa.on_table': '{m} · اس میز پر {n}',
+  'dn.qa.empty': 'یہاں ابھی کچھ نہیں منگوایا — پورا مینو کھولیں',
+  'dn.qa.menu': 'پورا مینو',
+  'dn.qa.send': '{c} کو بھیجیں · آرڈر {nth}',
+  'dn.qa.sent': '{c} کو بھیج دیا',
+  'dn.qa.nth_st': '{n}',
+  'dn.qa.nth_nd': '{n}',
+  'dn.qa.nth_rd': '{n}',
+  'dn.qa.nth_th': '{n}',
 };

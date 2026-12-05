@@ -223,6 +223,20 @@
 .dn-guests button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
 .dn-lock { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--warn-tint); color: var(--warn); }
 .dn-lock b { display: block; font-size: 17px; }
+/* ⚠️ 02a v1.1.15 DN-22 §8 Quick add (frame QuickAdd P/L; hand-off pulse-dine.css .dn-qa / .dn-qar / .dn-qx): the rows
+   with their ×1 · ×2 · ×4 chips scroll; the sum, the total and Send stay in the footer */
+.dn-qadd .dn-sh__b { overflow-y: auto; }
+.dn-qadd__lead { margin: 0; font-size: 16px; color: var(--ink-muted); }
+.dn-qadd .tk-btn { justify-content: center; }
+.dn-qa { display: flex; flex-direction: column; gap: 8px; }
+.dn-qar { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); border: 1.5px solid var(--line); background: var(--surface-raised); }
+.dn-qar.is-sel { border-color: var(--accent); background: var(--accent-tint); }
+.dn-qar__n { min-width: 0; }
+.dn-qar__n b { display: block; font-size: 18px; }
+.dn-qar__n small { display: block; font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+.dn-qx { display: flex; gap: 6px; }
+.dn-qx button { min-width: 60px; min-height: 52px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink); font: 800 17px/1 var(--font-sans); }
+.dn-qx button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
 /* ---------- naan after karahi on the order screen (02b v1.0.42 DN-G7; frame OrderNaanAfter) ---------- */
 .dn-after { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 10px; border: 1.5px dashed var(--warn-fill); background: var(--warn-tint); color: var(--warn); font-weight: 800; font-size: 14px; }
 .dn-after--ns { border-style: solid; }
