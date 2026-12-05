@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
+import { SPLIT_OFF_SQL } from '../../src/orders/queries/seating-orders';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { appendOrder, FX, openSeating, post, signIn, STAFF, startBilling, VX, type Reply, type Who } from '../billing/fixtures';
@@ -97,5 +98,47 @@ describe('[02b v1.0.44 DN-B37] seating-orders.split_off', () => {
     counter.reset();
     await orders('SEAT_7');
     expect(counter.count).toBe(5);
+  });
+});
+
+describe('[02b v1.0.44 DN-B37] split_off is bounded to the events since the seating opened (owner 2026-12-05, review H-10)', () => {
+  it('600 old lock touches on T7 before SEAT_7 opened: the answer is unchanged and the read takes only the seq range after them', async () => {
+    await start();
+    const T7 = VX.tables.T7;
+    const T4 = VX.tables.T4;
+    // old days on T7's stream (an order screen open for hours touches the lock about once a minute)
+    const old = hub.clock.branchNow();
+    hub.deps.writer.run((tx) =>
+      tx.append(
+        Array.from({ length: 600 }, (_, k) => ({
+          stream_type: 'table' as const,
+          stream_id: T7,
+          event_type: 'TableLockTouched',
+          schema_version: 1,
+          payload: { table_id: T7, seating_id: `SEAT_OLD_${k}` },
+          occurred_at: old,
+          actor_id: STAFF.manager,
+          device_id: 'DEV_OLD',
+        })),
+      ),
+    );
+    const lastOld = hub.deps.db.prepare("SELECT MAX(seq) FROM events WHERE stream_type = 'table' AND stream_id = ?").pluck().get(T7) as number;
+    hub.clock.advance(24 * 3_600_000);
+    tablet = signIn(hub, STAFF.manager);
+    openSeating(hub, { table_id: T7, seating_id: 'SEAT_7', holder_staff_id: STAFF.manager });
+    round('SEAT_7', 'R1', 'L1');
+    round('SEAT_7', 'R2', 'L2');
+    const split = ok(await post(hub, tablet, 'split-seating', 'SplitSeating', { from_table_id: T7, seating_id: 'SEAT_7', to_table_id: T4, order_ids: ['R1'] }));
+    expect((await orders('SEAT_7')).split_off).toEqual([{ seating_id: split.result!['new_seating_id'] as string, table_id: T4 }]);
+
+    // the lower bound is the last event before SEAT_7 opened; the main read is a seq range on events_stream
+    const bound = hub.deps.db
+      .prepare("SELECT seq FROM events WHERE stream_type = 'table' AND stream_id = ? AND recorded_at < (SELECT opened_at FROM seatings WHERE seating_id = 'SEAT_7') ORDER BY seq DESC LIMIT 1")
+      .pluck()
+      .get(T7);
+    expect(bound).toBe(lastOld);
+    const plan = (hub.deps.db.prepare(`EXPLAIN QUERY PLAN ${SPLIT_OFF_SQL()}`).all({ from: 'SEAT_7' }) as Array<{ detail: string }>).map((r) => r.detail);
+    expect(plan.some((d) => /USING (COVERING )?INDEX events_stream \(stream_type=\? AND stream_id=\? AND seq>\?\)/.test(d))).toBe(true);
+    expect(plan.some((d) => /SCAN e\b/.test(d))).toBe(false);
   });
 });

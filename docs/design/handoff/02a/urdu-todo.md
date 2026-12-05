@@ -13,8 +13,6 @@ Needs native review as well: the 02a entries of `ur.ts` that are not on a frame 
 | `tables.empty_floor` | No tables on this floor |  |
 | `tables.mine_empty` | You have no tables right now. |  |
 | `sheet.their_table` | {name}'s table |  |
-| `sheet.open_for` | Open {n} min |  |
-| `sheet.since` | since {time} |  |
 | `sheet.take_over_from` | Take over from {name} |  |
 | `sheet.mark_clean` | Mark clean |  |
 | `sheet.act.move` | Move party |  |
