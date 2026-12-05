@@ -142,3 +142,56 @@ round shows no kitchen time (02a §6.17: `next_promise_ms` skips held orders), s
 line. Left (reported to the lead, 01d top bar, not this lane):
 
 - OrderNaanAfter portrait: the top bar's "Alerts: Bilal — pauses at 11:04 PM" runs under the "Live" pill.
+
+## U4 More, pickers, Give, CleanWarn, offline (02a v1.1.16 DN-23 – DN-29)
+
+Build shots from `apps/client/e2e/dine-shots/more.shots.ts` (scene `U4` in that file: real orders with lines through
+02b's fixture `appendOrder`, real 03b stage events; G7's bill closed with its karahi and 4 naan still cooking; Owais
+signed in on his own tablet; CleanWarn from the hub's real `409 TABLE_HAS_UNSERVED` to the tablet's own Mark clean;
+SheetOffline from the page's socket closed and the network refused, the round sent from G1's order screen while offline
+and the Ask for bill queued). Each shot first asserts the frame's behaviour and its words (tr(), en and ur).
+
+| Frame (`design/`) | Build shot (`build-shots/`) |
+|---|---|
+| SheetMore__{800x1280,1280x800}__en | SheetMore__{800x1280,1280x800}__{en,ur}.png |
+| MovePick__{800x1280,1280x800}__en | MovePick__{800x1280,1280x800}__{en,ur}.png |
+| JoinPick__{800x1280,1280x800}__en | JoinPick__{800x1280,1280x800}__{en,ur}.png |
+| GiveTable__{800x1280,1280x800}__en | GiveTable__{800x1280,1280x800}__{en,ur}.png |
+| CleanWarn__{800x1280,1280x800}__en | CleanWarn__{800x1280,1280x800}__{en,ur}.png |
+| SheetOffline__{800x1280,1280x800}__en | SheetOffline__{800x1280,1280x800}__{en,ur}.png |
+
+Not shot: Split back (asserted in the golden service, `02-golden-service.spec.ts` step 3: `.mt[data-split-off]` "T1 ·
+split off · 2 orders"); the TABLE_NOT_YOURS message (golden service step 7).
+
+### Differences from the frames
+
+- SheetMore: G5 has no order, so Cancel is not drawn (spec DN-23: "a seating with no order: Cancel is not drawn"); the
+  frame draws it. Icons differ (Join: a branch, not "H"; Split: chevrons; Guests left: a check, not a broom; Call a
+  helper: a hand, not a bell). The close is a square-ish bordered button, not the frame's round grey one.
+- MovePick: every free table is listed (the demo floor has 14 free); the frame shows a few. Too-small tables keep the
+  normal tile border with "· too small" in the sub-line; the frame greys the whole tile.
+- JoinPick: the demo's F1 has 4 seats, so "Join F1 + F2 · 8 seats" (the frame: 9). The lead is "Join a free table to F1
+  · same floor only" (the frame: "… next to F1 …"). The hint is plain muted text (the frame: a boxed info line).
+- GiveTable: shot as the holder (sub "your table"); the frame is the manager's Force move ("Bilal's table · you are the
+  manager"). The hub's candidates include Imran and Owner ("not signed in"), the demo directory's people. The picked
+  row is a tinted row without the frame's check mark.
+- CleanWarn: the count is the hub's units (karahi 1 + naan 4 = "5 items"; the frame: "2 items"), the lines "Chicken
+  Karahi, 4 Naan" without "(cooking)". The sub-line is the holder's name only (the frame: "Paid 8:59 PM · Owais"). The
+  frame's kitchen-ticket party note is post-pilot (DN-G11b) and not drawn. "A manager must approve…" is plain muted text
+  (the frame: a boxed line). The one button is OK; the frame's "Ask a manager to clean G7" is a line above it (spec).
+  The v1.1.14 "To clean" sheet stays drawn behind it (portrait: its header shows above the bottom sheet; landscape: a
+  40 px strip of it beside the side panel); the frame shows the floor behind.
+- SheetOffline: see "Seen in the shots" (no hub rounds after a reopen offline; Add greyed). The header is the U3
+  sheet's ("Your table · Ordered · Open 25 min"), not "Table G1 · Ground"; the box is orange on cream (the frame:
+  red on pink). The as-of time reads 9:04 PM (the demo goes offline at the frame minute).
+- Urdu: floor names ("Ground", "Family Hall") and staff / item names stay Latin (config data).
+
+### Seen in the shots (reported to the lead; app code not changed in this lane)
+
+- SheetOffline: after G1's order screen is left offline, the re-opened sheet shows only the queued round ("Waiting to
+  send · 2× Water"); the karahi round and the served water the tablet read before the drop are not drawn. Spec DN-29:
+  "the rounds the device last read for that `seating_id`".
+- SheetOffline: the Add slot is greyed "Needs the hub"; spec DN-29 says "the slots: Add live". (The queued round in the
+  shot was sent from an order screen opened before the drop.)
+- SheetMore landscape, Urdu: the seating's line ("3 مہمان · 4 منٹ سے بیٹھے · ابھی آرڈر نہیں") is cut at the panel's
+  left edge with no ellipsis.
