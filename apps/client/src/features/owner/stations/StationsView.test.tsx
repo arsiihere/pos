@@ -109,6 +109,7 @@ const ENGINE = {
   pressure_red_bp: 10_000,
   pressure_alert_ms: 300_000,
   pause_enabled: false,
+  is_counter: false,
   lane_units: null,
   reserve_units: 0,
   alternates: [] as { alternate_station_id: string; order_types: string[]; home_for_order_types: string[] }[],
@@ -391,7 +392,7 @@ describe('owner station form: Timing group (03a A-2–A-10)', () => {
     setValue(input('S1', 'padding'), '1.5');
     setValue(input('S1', 'lane'), '2');
     setValue(input('S1', 'policy') as unknown as HTMLSelectElement, 'edf');
-    await click(station('S1')?.querySelector('button[role="switch"]') as HTMLButtonElement);
+    await click(station('S1')?.querySelector('[data-group="timing"] button[role="switch"]') as HTMLButtonElement);
     await click(button(t('owner.stations.save_station'), station('S1')));
     expect(write(calls)?.body).toEqual({
       policy: 'edf',
@@ -743,5 +744,102 @@ describe('owner station form: C8 review 2', () => {
     expect(calls.some((c) => c.url.startsWith('/v1/admin/menu'))).toBe(false);
     expect(button(t('archive.open_stock_items'), dialog as HTMLElement)).toBeTruthy();
     expect(dialog?.textContent).not.toContain(t('archive.open_items'));
+  });
+});
+
+// ⚠️ 01a v2.15 CS-2: the Counter switch — default off, en + ur, saved alone, shown after reload; the add dialog sends it.
+describe('[01a v2.15 CS-2] owner station form: the Counter switch', () => {
+  const counterSwitch = (id: string) => container.querySelector<HTMLButtonElement>(`[data-station-id="${id}"] [data-field="is_counter"] button[role="switch"]`);
+
+  it('shows off by default with its label; switching it on sends only is_counter; the reload shows it on and the summary says Counter', async () => {
+    let saved = false;
+    const { api, calls } = fakeApi((call) => {
+      if (call.method === 'GET') return json(200, { data: { stations: [{ ...KARAHI, is_counter: saved }], points: POINTS } });
+      saved = true;
+      return json(200, { data: { station: { ...KARAHI, is_counter: true } } });
+    });
+    act(() => root.render(<StationsView api={api} branchId="B1" />));
+    await flush();
+    expect(station('S1')?.textContent).not.toContain(t('owner.stations.counter_short'));
+    await click(button(t('owner.common.edit'), station('S1')));
+    const sw = counterSwitch('S1');
+    expect(sw?.getAttribute('aria-checked')).toBe('false');
+    expect(sw?.getAttribute('aria-label')).toBe('Counter');
+    expect(sw?.textContent).toBe("Kitchen: items are cooked and sent to the Pass");
+    await click(sw!);
+    expect(counterSwitch('S1')?.textContent).toBe("Counter: items are ready as soon as they're ordered");
+    await click(button(t('owner.stations.save_station'), station('S1')));
+    expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/v1/admin/branches/B1/stations/S1', body: { is_counter: true } });
+    expect(calls.filter((c) => c.method === 'GET').length).toBeGreaterThanOrEqual(2);
+    expect(station('S1')?.textContent).toContain(t('owner.stations.counter_short'));
+    await click(button(t('owner.common.edit'), station('S1')));
+    expect(counterSwitch('S1')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('an unchanged switch is not sent; switching back off sends false', async () => {
+    const { api, calls } = fakeApi((call) => {
+      if (call.method === 'GET') return json(200, { data: { stations: [{ ...KARAHI, is_counter: true }], points: POINTS } });
+      return json(200, { data: { station: { ...KARAHI } } });
+    });
+    act(() => root.render(<StationsView api={api} branchId="B1" />));
+    await flush();
+    await click(button(t('owner.common.edit'), station('S1')));
+    setValue(container.querySelector<HTMLInputElement>('[data-station-id="S1"] input[name="name"]'), 'Drinks');
+    await click(button(t('owner.stations.save_station'), station('S1')));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'Drinks' });
+    await click(button(t('owner.common.edit'), station('S1')));
+    await click(counterSwitch('S1')!);
+    await click(button(t('owner.stations.save_station'), station('S1')));
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ is_counter: false });
+  });
+
+  it('the add-station dialog has the switch (off); on → the POST carries is_counter: true', async () => {
+    const { api, calls } = fakeApi((call) => {
+      if (call.method === 'GET') return json(200, { data: { stations: [KARAHI], points: POINTS } });
+      return json(201, { data: { station: { ...KARAHI, station_id: 'S9', name: 'Counter', is_counter: true } } });
+    });
+    act(() => root.render(<StationsView api={api} branchId="B1" />));
+    await flush();
+    await click(button(t('owner.stations.add_station'), container.querySelector('.pos-appbar')));
+    const form = container.querySelector<HTMLFormElement>('form[data-form="add-station"]');
+    const sw = form?.querySelector<HTMLButtonElement>('[data-field="is_counter"] button[role="switch"]');
+    expect(sw?.getAttribute('aria-checked')).toBe('false');
+    await click(sw!);
+    setValue(form?.querySelector<HTMLInputElement>('input[name="name"]'), 'Counter');
+    setValue(form?.querySelector<HTMLInputElement>('input[name="capacity"]'), '6');
+    await submit(form);
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      name: 'Counter',
+      location_label: null,
+      station_type: 'slot',
+      capacity: 6,
+      completion_mode: 'two_tap',
+      is_counter: true,
+    });
+  });
+
+  it('only a slot station shows the switch; a counter changed to batch sends is_counter false with the type', async () => {
+    const { api, calls } = fakeApi((call) => {
+      if (call.method === 'GET') return json(200, { data: { stations: [{ ...KARAHI, is_counter: true }, FRYER], points: POINTS } });
+      return json(200, { data: { station: { ...KARAHI } } });
+    });
+    act(() => root.render(<StationsView api={api} branchId="B1" />));
+    await flush();
+    await click(button(t('owner.common.edit'), station('S2')));
+    expect(counterSwitch('S2')).toBeNull();
+    await click(button(t('common.close'), station('S2')));
+    await click(button(t('owner.common.edit'), station('S1')));
+    await click(button(t('owner.stations.type_batch'), station('S1')));
+    expect(counterSwitch('S1')).toBeNull();
+    await click(button(t('owner.stations.save_station'), station('S1')));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ station_type: 'batch', is_counter: false });
+  });
+
+  it('Urdu texts exist for the switch, its states, the field name and the summary word', () => {
+    for (const key of ['owner.stations.counter', 'owner.stations.counter_on', 'owner.stations.counter_off', 'owner.stations.counter_help', 'owner.stations.counter_short', 'owner.stations.field.is_counter'] as const) {
+      expect(en[key], key).toBeTruthy();
+      expect(ur[key], key).toBeTruthy();
+    }
+    expect(ur['owner.stations.counter_on']).toBe('کاؤنٹر: آرڈر ہوتے ہی چیزیں تیار ہیں');
   });
 });

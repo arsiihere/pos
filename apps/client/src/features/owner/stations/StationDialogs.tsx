@@ -4,6 +4,7 @@ import { Banner } from '../../../components/Banner';
 import { BusyButton } from '../../../components/BusyButton';
 import { Dialog } from '../../../components/Dialog';
 import { Segmented } from '../../../components/Segmented';
+import { Switch } from '../../../components/Switch';
 import { fill } from '../../../i18n/en';
 import { t, type MessageKey } from '../../../i18n';
 import { useCloudDown } from '../cloud';
@@ -33,6 +34,22 @@ export function typeOptions(): { value: StationType; label: string }[] {
   ];
 }
 
+// ⚠️ 01a v2.15 CS-2: the station's Counter switch (is_counter, default off): a counter station's items are done when
+// the order is sent (03a v1.2.18 LN-5).
+export function CounterSwitch({ checked, onChange }: { checked: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <div className="pos-field" data-field="is_counter">
+      <Switch
+        checked={checked}
+        name={t('owner.stations.counter')}
+        label={t(checked ? 'owner.stations.counter_on' : 'owner.stations.counter_off')}
+        onChange={onChange}
+      />
+      <span className="pos-field__help">{t('owner.stations.counter_help')}</span>
+    </div>
+  );
+}
+
 export function AddStationDialog({
   api,
   branchId,
@@ -53,11 +70,12 @@ export function AddStationDialog({
   const [capacity, setCapacity] = useState('');
   const [freshness, setFreshness] = useState('');
   const [mode, setMode] = useState<CompletionMode>('two_tap');
+  const [counter, setCounter] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const down = useCloudDown(api);
   const leave = useLeave();
-  const touched = name !== '' || label !== '' || capacity !== '' || freshness !== '';
+  const touched = name !== '' || label !== '' || capacity !== '' || freshness !== '' || counter;
   useDirtyForm(touched ? { name: t('owner.stations.new_station_title'), fields: [t('owner.stations.station_name').toLowerCase()] } : null);
 
   async function submit(e: FormEvent) {
@@ -78,6 +96,7 @@ export function AddStationDialog({
       capacity: capacityValue,
       ...(freshnessValue === undefined ? {} : { freshness_window_ms: freshnessValue }),
       completion_mode: mode,
+      ...(counter && type === 'slot' ? { is_counter: true } : {}),
     };
     const result = await api.createStation(branchId, body, key);
     setBusy(false);
@@ -151,6 +170,7 @@ export function AddStationDialog({
             ))}
           </select>
         </label>
+        {type === 'slot' && <CounterSwitch checked={counter} onChange={setCounter} />}
         {error !== null && <Banner tone="danger" text={error} />}
         <div className="pos-dialog__footer">
           <button type="button" className="pos-btn" onClick={() => leave(onClose)}>
