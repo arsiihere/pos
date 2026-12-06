@@ -245,7 +245,15 @@ describe('[03c #1] kitchen ticket golden bytes 32 / 48', () => {
     expect(gone).toEqual(ticketFor(gone, 48, { bar: 'TABLE 7', returns: ['** RETURN - was T7 Naan **'], items: [item(1, 'Naan')] }));
     // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): READY BY is the order's stored ready time, in the engine or not (was: none)
     expect(readyByIn(gone)).not.toBeNull();
-    expect(readyByIn(gone), 'the stored order time, engine or not').toBe(readyByIn(rdoc));
+    // ⚠️ Changed by 03c v1.0.24 PQ2-5 (lead H-14): a remake keeps its station's own ready-by from the engine; out of the
+    // engine it falls back to the order's stored promise (was: the stored time, engine or not)
+    const stored = hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').pluck().get(order_id) as number;
+    const at = (ms: number): string => {
+      const d = new Date(ms + offsetFor(rt.fired_at));
+      const h = d.getUTCHours();
+      return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+    };
+    expect(readyByIn(gone), 'out of the engine: the stored promise').toBe(at(stored));
     expect(renderText(rdoc, 48)).not.toMatch(/Rs|PKR|COMP|[0-9]{3,}\.[0-9]/);
   });
 });
@@ -712,5 +720,26 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
     expect(items(t2.ticket_id, t2.fired_at)).toEqual(['1 x NAAN (2 of 2)', '2 x NAAN']);
     // the reprint says the same
     expect(lines(renderJob(ctx(48, offsetFor(t1.fired_at)), { kind: 'reprint', ticket_id: t1.ticket_id, is_reprint: true })!)).toContain('1 x NAAN (1 of 2)');
+  });
+
+  it('[03c v1.0.24 PQ2-5] a dine-in ticket prints the round\'s stored promise even when it passed at the fire; a remake keeps its own station time (PAID: the PQ11-2 test)', async () => {
+    await start();
+    const { order_id } = dine([{ order_item_id: 'N1', item_id: FX.naan }]);
+    const t = fireTicket(FX.station, order_id, ['N1']);
+    const off = offsetFor(t.fired_at); // fired 1:22 PM
+    hub.deps.db.prepare('UPDATE orders SET ready_at_ms = ? WHERE order_id = ?').run(t.fired_at - 5 * 60_000, order_id);
+    expect(lines(renderJob(ctx(48, off), kitchen(t.ticket_id))!)).toContainEqual(expect.stringMatching(/^READY BY\s+1:17 PM$/));
+    // a remake (return_of) keeps the station's own ready-by from the engine, not the order's promise
+    const on = (event_type: string, payload: Record<string, unknown>) => ({ stream_type: 'order' as const, stream_id: order_id, event_type, payload });
+    append(hub, [on('ItemStarted', { order_item_id: 'N1', started_at: hub.clock.branchNow(), source: 'tap' })]);
+    append(hub, [on('ItemDone', { order_item_id: 'N1', done_at: hub.clock.branchNow(), source: 'tap' })]);
+    append(hub, [on('ItemServed', { order_item_ids: ['N1'], source: 'tap' })]);
+    await command('ReturnToKitchen', '/commands/return-to-kitchen', { order_item_id: 'N1', return_order_item_id: 'R1', mode: 'remake' });
+    const rt = fireTicket(engine().lines.R1!.station_id, order_id, ['R1']);
+    hub.deps.db.prepare('UPDATE orders SET ready_at_ms = ? WHERE order_id = ?').run(rt.fired_at + 60 * 60_000, order_id);
+    const roff = offsetFor(rt.fired_at);
+    const rdoc = renderJob(ctx(48, roff), kitchen(rt.ticket_id))!;
+    expect(readyByIn(rdoc)).not.toBeNull();
+    expect(readyByIn(rdoc), 'not the order promise (2:22 PM)').not.toBe('2:22 PM');
   });
 });

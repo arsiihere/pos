@@ -483,7 +483,20 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
   // fired by the bill's closing payment) is wanted NOW — its READY BY is the time it fired, never a station estimate
   // after it (T14 fired 3:44, said 3:49) nor a stored time
   const paid = lines.some((l) => l.paid);
-  const ready = paid ? t.fired_at : stored !== null && stored >= t.fired_at ? stored : readyByOf(ctx.state, lines);
+  // ⚠️ Changed by 03c v1.0.24 PQ2-5 (QA2 D2-9; was the R10-11 rule: the plan when the stored time is behind the fire):
+  // a dine-in ticket prints the round's ONE promise (02b v1.0.45 DN-B39, `orders.ready_at_ms`) whenever it has one, even
+  // past at the fire; a remake / return ticket (a line with return_of) keeps its station's own ready-by (the promise
+  // when the engine knows none); PAID keeps the fire time (PQ11-2); takeaway / parking unchanged
+  const remake = lines.some((l) => l.return_of !== null);
+  const ready = paid
+    ? t.fired_at
+    : remake
+      ? (readyByOf(ctx.state, lines) ?? stored)
+      : t.order_type === 'dine_in' && stored !== null
+        ? stored
+        : stored !== null && stored >= t.fired_at
+          ? stored
+          : readyByOf(ctx.state, lines);
   return buildKitchenTicketDoc(
     {
       bar,
