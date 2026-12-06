@@ -1,3 +1,4 @@
+import { waiterLate } from '@pos/domain';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { navigate } from '../../../../app/router';
 import { t, type MessageKey } from '../../../../i18n';
@@ -310,7 +311,11 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
   const payNow = due && may('take-payment') && shell.online;
   // frame TokenDue / TokenLate: Ready by turns red once its time passed while something is still cooking
   const promiseNow = promiseAt(orders, token);
-  const readyLate = promiseNow !== null && !allReady && live.length > 0 && nowMs > promiseNow;
+  // ⚠️ 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1; lane lead H-7): the Late chip is @pos/domain waiterLate over the hub's per-order
+  // `in_flight` (any order of the token) and the shown Ready by; an older hub (field absent) → something still cooking
+  const withFlight = (orders ?? []).filter((o) => o.in_flight !== undefined);
+  const tokenInFlight = withFlight.length > 0 ? withFlight.some((o) => o.in_flight === true) : !allReady && live.length > 0;
+  const readyLate = waiterLate({ in_flight: tokenInFlight, promise_ms: promiseNow, now_ms: nowMs }) !== null;
   const cookingOrders = token.order_ids.filter((id) => liveLines((orders ?? []).filter((o) => o.order_id === id).flatMap((o) => groupParts(o.lines))).some((l) => !readyNow(l)));
   const hurryable = !offerHere && may('boost-order') && shell.online && !allReady && cookingOrders.length > 0;
   const hurry = async () => {

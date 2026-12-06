@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { HubResult } from '../../../api/hub-admin';
 import { t } from '../../../i18n';
 import { errorKey, fill } from '../../../i18n/en';
+import { DoneEarlyText } from '../../kds/actions/DoneEarly';
 import type { KdsApi } from '../../kds/contracts';
 import type { PointLine } from '../contracts';
 import { clockText, type CardMessage } from './ready';
@@ -13,7 +14,8 @@ import { clockText, type CardMessage } from './ready';
 // UNDO_DONE_MS after this tablet's own Done (hub clock), then nothing.
 // Refusals (brief B13 / §3.2): Start on an unfired line → 409 ITEM_WRONG_STAGE { stage: 'added' } → "Not due yet"
 // (the Pass cannot tell fired from not, brief Q-12); Done before Start → "Tap Start first"; 422
-// ITEM_DONE_CONFIRM_REQUIRED → "Done already? m:ss of m:ss — tap again", the next Done sends `confirm: true`;
+// ITEM_DONE_CONFIRM_REQUIRED → "Done already? Tap again · m:ss / m:ss" INSIDE the Done button (⚠️ 03b v1.0.26 KQ2-3, QA2
+// D2-28: was a new card block under the card), the next Done sends `confirm: true`;
 // ITEM_WRONG_STAGE cooking / done (another device was first, #72) → nothing; Undo after the window → "Too late to
 // undo". One tap at a time per line (ref guard); the KdsApi re-sends a lost reply with the same command_id.
 // 03b v1.0.11 §3.4 (STAB-5, owner Q1 = b): a grouped row (`parts`, a split line's parts in one stage) acts on all its
@@ -60,7 +62,8 @@ const ICON = {
 
 export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage }: ScreenlessActionsProps) {
   const busy = useRef(false);
-  const [confirm, setConfirm] = useState(false);
+  // ⚠️ 03b v1.0.26 KQ2-3: the confirm's times, shown in the Done button itself; null = no confirm asked
+  const [confirm, setConfirm] = useState<{ elapsed_ms: number; cook_ms: number } | null>(null);
   const ids = parts.map((p) => p.order_item_id);
   /** the parts this tablet marked Done whose Undo window is still open */
   const undoable = ids.filter((id) => {
@@ -69,7 +72,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   });
 
   const send = (action: 'start' | 'done' | 'undo', id: string) =>
-    action === 'start' ? api.startItem({ order_item_id: id }) : action === 'done' ? api.doneItem({ order_item_id: id, ...(confirm ? { confirm: true } : {}) }) : api.undoDone({ order_item_id: id });
+    action === 'start' ? api.startItem({ order_item_id: id }) : action === 'done' ? api.doneItem({ order_item_id: id, ...(confirm !== null ? { confirm: true } : {}) }) : api.undoDone({ order_item_id: id });
 
   const run = async (action: 'start' | 'done' | 'undo') => {
     if (busy.current) return;
@@ -93,15 +96,15 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
         if (action === 'done' && answer.error.kind === 'api' && answer.error.code === 'ITEM_DONE_CONFIRM_REQUIRED') {
           const e = answer.error.details['elapsed_ms'];
           const c = answer.error.details['cook_ms'];
-          setConfirm(true);
-          onMessage({ text: fill(t('kds.done_early'), { elapsed: clockText(typeof e === 'number' ? e : 0), cook: clockText(typeof c === 'number' ? c : 0) }), tone: 'warn' });
+          setConfirm({ elapsed_ms: typeof e === 'number' ? e : 0, cook_ms: typeof c === 'number' ? c : 0 });
+          onMessage(null);
           return;
         }
         failed = true;
         message ??= refusal(answer, action);
       }
       // a lost reply keeps the confirm, so the retap re-sends the same command (same id)
-      if (action === 'done' && !failed) setConfirm(false);
+      if (action === 'done' && !failed) setConfirm(null);
       onMessage(message);
     } finally {
       busy.current = false;
@@ -110,13 +113,15 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
 
   // ⚠️ 03b v1.0.17 §8 (QA design review): the actions are small icon buttons in the line's own row (44 px targets);
   // the word stays for screen readers (and for the Undo the time stays visible)
+  const asking = (action: 'start' | 'done' | 'undo') => action === 'done' && confirm !== null;
   const btn = (action: 'start' | 'done' | 'undo', label: string, shown?: string) => (
-    <button key={action} type="button" className={`btn btn--icon pl__ib btn--${action}`} disabled={!up} title={label} onClick={() => void run(action)}>
+    <button key={action} type="button" className={`btn btn--icon pl__ib btn--${action}${asking(action) ? ' btn--confirm' : ''}`} disabled={!up} title={label} onClick={() => void run(action)}>
       <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
         <path d={ICON[action]} />
         {action === 'undo' && <path d="M4 9.5h10.5a5.5 5.5 0 0 1 0 11H11" />}
       </svg>
       <span className="sr">{label}</span>
+      {asking(action) && confirm !== null && <DoneEarlyText elapsed_ms={confirm.elapsed_ms} cook_ms={confirm.cook_ms} />}
       {shown !== undefined && (
         <span className="num" aria-hidden="true">
           {shown}

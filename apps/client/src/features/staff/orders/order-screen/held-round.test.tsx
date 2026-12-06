@@ -94,6 +94,15 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     expect(s.toasts).toContain('Held · not sent to hub yet');
   });
 
+  it('[02b v1.0.45 DN-B38] a plain Hold is not naan after karahi: no after_karahi on the payload', async () => {
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Hold'));
+    await flush(10);
+    expect(s.calls[0]![1]).toMatchObject({ hold: true });
+    expect(s.calls[0]![1]).not.toHaveProperty('after_karahi');
+  });
+
   it('the hub took it: "Held on the bill — not sent to the kitchen"; back to the table', async () => {
     const s = await screen({ answer: { status: 'sent', result: { order_id: 'R2', token: null, groups: [], lines: [] } }, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));

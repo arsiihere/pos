@@ -151,6 +151,24 @@ export interface DocLine {
   part_of?: string | null;
   /** ⚠️ 05 v1.0.54 QA5-52: a person's fractional share of the line ("1/2"), printed instead of `units` */
   units_text?: string;
+  /** ⚠️ 05 v1.0.69 DQ2-1: the line's plain options (02b `options_json`, per unit), printed under it by name; absent = none */
+  options?: readonly DocLineOption[];
+}
+
+/** ⚠️ 05 v1.0.69 DQ2-1: a plain option of a line as ordered — its name and how many per unit. */
+export interface DocLineOption {
+  name: string;
+  quantity: number;
+}
+
+/**
+ * ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): THE one text of a line's plain options, by NAME only
+ * — "+ Add butter", "+ 2 x Extra chutney" (more than one per unit; ASCII, PC437-safe) — never an amount: the line's
+ * amount already includes a priced option. The desk bill column, the check bill, the receipt (and its reprint) and the
+ * credit note all read this.
+ */
+export function optionLines(options: readonly DocLineOption[] | null | undefined): string[] {
+  return (options ?? []).map((o) => `+ ${o.quantity > 1 ? `${o.quantity} x ` : ''}${o.name}`);
 }
 
 /**
@@ -160,7 +178,7 @@ export interface DocLine {
  */
 export function groupDocLines(lines: readonly DocLine[]): DocLine[] {
   const keyOf = (l: DocLine): string | null =>
-    l.part_of === undefined || l.part_of === null ? null : JSON.stringify([l.part_of, l.name, l.unit_price_minor, l.units, l.amount_minor]);
+    l.part_of === undefined || l.part_of === null ? null : JSON.stringify([l.part_of, l.name, l.unit_price_minor, l.units, l.amount_minor, optionLines(l.options)]);
   return groupByPartOf(lines, keyOf).map((g) => {
     const first = g[0]!;
     if (g.length === 1) return first;
@@ -292,9 +310,13 @@ function moneyOf(ctx: DocContext, currency_code: string): Money {
   return { cols: ctx.width_cols, unit: 10 ** ctx.currency_exponent, m, total: (v) => `${currencyText(currency_code)} ${m(v)}` };
 }
 
-/** SL-4: one row per (grouped) line — ` 6 Naan   360` — the units right-aligned in 2 columns, the line's amount. */
+/** SL-4: one row per (grouped) line — ` 6 Naan   360` — the units right-aligned in 2 columns, the line's amount;
+ *  ⚠️ 05 v1.0.69 DQ2-1: then its options, one indented row each under the name ("   + Add butter"), no amount */
 function lineBlocks(lines: readonly DocLine[], { cols, m }: Money): DocBlock[] {
-  return groupDocLines(lines).flatMap((l) => kv(`${l.units_text ?? String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols));
+  return groupDocLines(lines).flatMap((l) => [
+    ...kv(`${l.units_text ?? String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols),
+    ...optionLines(l.options).map((text): DocBlock => ({ text: `   ${text}` })),
+  ]);
 }
 
 interface Totals {
@@ -602,7 +624,13 @@ export interface ReceiptDocInput {
   token_block?: DocTokenBlock | null;
   /** ⚠️ 05 v1.0.54 QA5-56 (R5-56): a reprint after a return names its credit notes ("Credit note QAC000001  -548") */
   credits?: ReadonlyArray<{ ref: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.69 DQ2-1: each invoice line's plain options by `order_item_id` (read from the order lines; the invoice
+   *  event carries none); absent = none */
+  line_options?: LineOptions;
 }
+
+/** ⚠️ 05 v1.0.69 DQ2-1: plain options by `order_item_id`. */
+export type LineOptions = Readonly<Record<string, readonly DocLineOption[]>>;
 
 /**
  * SL-4 header: the restaurant (name 2×2, owner lines, address, phone, the registrations on one line — receipt
@@ -703,8 +731,15 @@ function shareUnits(l: { units: number; unit_price_minor: number; base_minor: nu
   return den <= 12 ? { units: l.units, units_text: `${num}/${den}` } : { units: l.units };
 }
 
-const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
-  invoice.lines.map((l) => ({ name: l.name, ...shareUnits(l), unit_price_minor: l.unit_price_minor, amount_minor: l.base_minor, part_of: l.part_of ?? null }));
+const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}): DocLine[] =>
+  invoice.lines.map((l) => ({
+    name: l.name,
+    ...shareUnits(l),
+    unit_price_minor: l.unit_price_minor,
+    amount_minor: l.base_minor,
+    part_of: l.part_of ?? null,
+    options: options[l.order_item_id] ?? [], // ⚠️ 05 v1.0.69 DQ2-1
+  }));
 
 /**
  * ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4 (README P6): the payments — a cash `in` with its tendered amount as
@@ -760,7 +795,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     ...head.blocks,
     ...buyerBlocks(invoice, input.buyer),
     { rule: true },
-    ...lineBlocks(invoiceLines(invoice), money),
+    ...lineBlocks(invoiceLines(invoice, input.line_options), money),
     { rule: true },
     ...totalBlocks(totals, money),
     ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
@@ -794,6 +829,8 @@ export interface CreditNoteDocInput {
   /** ⚠️ 05 v1.0.57 P5 (R6-18): `return` — items given back, cash out of the drawer ("Given back in cash"); `reopen` —
    *  the bill was reopened, no money moved ("Bill reopened"). Absent = `return`. */
   cause?: 'return' | 'reopen';
+  /** ⚠️ 05 v1.0.69 DQ2-1: as {@link ReceiptDocInput.line_options} */
+  line_options?: LineOptions;
 }
 
 /** ⚠️ 05 v1.0.41 DB-17: the credit note in the receipt's layout — the inverse `CREDIT NOTE` bar, the refs, TOTAL CREDIT 2×2. */
@@ -811,7 +848,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...kv('Against invoice', invoice.ref_invoice_ref, cols),
     ...(input.buyer_id !== null ? [{ text: `${input.buyer_id.type_label}: ****${input.buyer_id.last4.slice(-4)}` }] : []),
     { rule: true },
-    ...lineBlocks(invoiceLines(invoice), money),
+    ...lineBlocks(invoiceLines(invoice, input.line_options), money),
     { rule: true },
     ...totalBlocks(totals, money),
     ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
@@ -892,6 +929,9 @@ export interface ReportDocInput {
   /** X only. */
   open_bills: ReadonlyArray<{ identifier: string; open_minutes: number; flagged: boolean }>;
   carried_over: ReadonlyArray<{ label: string; carried_in: boolean }>;
+  /** ⚠️ 05 v1.0.68 QA11-6 (R11-6): the bills carried in from the previous Z / out by this day (count + money); absent: none */
+  brought_bills?: { count: number; amount_minor: number };
+  carried_bills?: { count: number; amount_minor: number };
   brought_forward: ReadonlyArray<{ mode_name: string; staff_id: string; amount_minor: number }>;
   carried_forward: ReadonlyArray<{ mode_name: string; staff_id: string; amount_minor: number }>;
   /**
@@ -917,6 +957,8 @@ export interface ReportDocInput {
 export interface ReportNotReceived {
   count: number;
   amount_minor: number;
+  /** ⚠️ 05 v1.0.68 QA11-5 (R11-5): the managers who marked them (staff ids; absent on an older Z) */
+  marked_by?: readonly string[];
 }
 
 /** ⚠️ 05 v1.0.50 S1: one card method's day (null typed total = "Not entered"). */
@@ -933,7 +975,7 @@ export interface ReportCardMethod {
 export interface ReportUnverified {
   count: number;
   amount_minor: number;
-  entries: ReadonlyArray<{ payment_id: string; mode_name: string; amount_minor: number; taken_by_staff_id: string; state: 'unverified' | 'flagged'; /** ⚠️ 05 v1.0.65 QA10-6: still to verify from an earlier day */ from_business_date?: string }>;
+  entries: ReadonlyArray<{ payment_id: string; mode_name: string; amount_minor: number; taken_by_staff_id: string; state: 'unverified' | 'flagged'; /** ⚠️ 05 v1.0.65 QA10-6: still to verify from an earlier day */ from_business_date?: string; /** ⚠️ 05 v1.0.68 QA11-8: that day's DR number */ from_z_no?: number }>;
 }
 
 /** ⚠️ 05 v1.0.41 DB-5: one card machine's day (null machine total = "Not entered"). */
@@ -967,7 +1009,29 @@ export function codeLabel(code: string | null, none = 'No disposition'): string 
 
 /** ⚠️ 05 v1.0.54 R5-18 guard on the slip: a token is "Token 7", never "#7" (the hub's list identifier). */
 function visibleLabel(label: string): string {
+  // ⚠️ 05 v1.0.68 QA11 NIT: a parking key reads "Parking · LEB 118" (the hub's "PARKING LEB 118 SEDAN")
+  const parking = /^PARKING\s+(.*?)\s+(SEDAN|MINI|LARGE)$/.exec(label.trim());
+  if (parking !== null && parking[1] !== '') return `Parking · ${parking[1]}`;
   return label.replace(/^#(\d+)/, 'Token $1');
+}
+
+/**
+ * ⚠️ 05 v1.0.68 QA11-8 (R11-8): where a payment still to verify comes from — its day, or its DR number when that day
+ * shares the report's date (two day sessions on one date)
+ */
+export function verifyFrom(e: { from_business_date?: string; from_z_no?: number }, reportDate: string): string {
+  if (e.from_z_no !== undefined && e.from_business_date === reportDate) return `DR-${String(e.from_z_no).padStart(4, '0')}`;
+  return e.from_business_date ?? '';
+}
+
+/** ⚠️ 05 v1.0.68 QA11-5 (R11-5): " marked by Imran" ("" when unknown) — never "asked …, approved …" */
+function markedBy(ids: readonly string[] | undefined, name: (id: string) => string): string {
+  return ids === undefined || ids.length === 0 ? '' : ` marked by ${ids.map(name).join(', ')}`;
+}
+
+/** ⚠️ 05 v1.0.68 QA11-6: "1 bill" / "9 bills" */
+function forwardBillsText(count: number): string {
+  return `${count} ${count === 1 ? 'bill' : 'bills'}`;
 }
 
 export function buildReportDoc(
@@ -1015,7 +1079,10 @@ export function buildReportDoc(
       ...row('  Out', m(-p.out_minor)),
       ...row('  Change', m(p.change_minor)),
     ]),
+    // ⚠️ 05 v1.0.68 QA11-6 (R11-6): the carried bills, count + money (never 0 when bills were carried)
+    ...(report.brought_bills === undefined ? [] : row(`Brought forward (${forwardBillsText(report.brought_bills.count)})`, m(report.brought_bills.amount_minor))),
     ...report.brought_forward.flatMap((b) => row(`Brought forward ${slipMethodName(b.mode_name)} ${name(b.staff_id)}`, m(b.amount_minor))),
+    ...(report.carried_bills === undefined ? [] : row(`Carried forward (${forwardBillsText(report.carried_bills.count)})`, m(report.carried_bills.amount_minor))),
     ...report.carried_forward.flatMap((c) => row(`Carried forward ${slipMethodName(c.mode_name)} ${name(c.staff_id)}`, m(c.amount_minor))),
     // ⚠️ 05 v1.0.41 DB-9: drops to the safe, their own line (not petty cash)
     ...(report.cash_to_safe === undefined ? [] : row(`Cash to safe (${report.cash_to_safe.count})`, m(report.cash_to_safe.amount_minor))),
@@ -1029,12 +1096,12 @@ export function buildReportDoc(
     ...row(`Reopens (${report.reopens.count})`, m(report.reopens.value_minor)),
     ...report.reopens.entries.map((e) => ({ text: `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)}` })),
     // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
-    ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})`, m(report.not_received.amount_minor))),
+    ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})${markedBy(report.not_received.marked_by, name)}`, m(report.not_received.amount_minor))),
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a wallet payment still to verify from an earlier day stays on every report until it is
     // verified or marked Not received — "To verify · from <day>"
     ...(report.unverified?.entries ?? [])
       .filter((e) => e.from_business_date !== undefined)
-      .flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)} from ${e.from_business_date!}`, m(e.amount_minor))),
+      .flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)} from ${verifyFrom(e, report.business_date)}`, m(e.amount_minor))),
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),

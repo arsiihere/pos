@@ -147,7 +147,7 @@ export function dineMenu(): BranchConfig {
         ],
       }),
       station('drinks', { capacity: 6 }),
-      station('counter', { capacity: 20 }),
+      station('counter', { capacity: 20, is_counter: true }), // ⚠️ 01a v2.14 / 03a v1.2.18 LN-5 (lead 2026-12-07): the one marked counter
     ],
     stock_items: [],
     variant_groups: [],

@@ -2,6 +2,8 @@
 // the real `fires_alerts` tick raises "Running late" only once a fired line's projected land passes its group's promise
 // P + slip_threshold_ms (tests 196, 199), the card's minutes_late = land − P (@pos/domain lateMinutes), step 1 escalates
 // slip_escalate_ms after that raise (never back-dated), and a Served line closes the alert `done`.
+// ⚠️ 03a v1.2.18 LN-2 / LN-3 (QA2 D2-1): the alert is raised once NOW passes P + slip_threshold_ms (never on the
+// projection); its estimate is the raise instant and minutes_late = now − P at the raise. Expectations updated.
 import { performance } from 'node:perf_hooks';
 import type { EngineState } from '@pos/engine';
 import type { EngineConfig, PosEvent } from '@pos/events';
@@ -83,36 +85,39 @@ describe('[03a v1.2.17] "Running late" against the token\'s ready-by, at the hub
     expect(engine().orders.TOKEN11!.groups['TOKEN11:0']).toMatchObject({ target_land_ms: pkt(15, 56), promise_ms: pkt(15, 59) });
   }
 
-  it('[test 196, 201] Token 11 (ready-by 3:59): nothing at 3:38 (was: raised and escalated); raised at 3:41:00.001 with minutes_late 3, escalated 2 min after that raise', async () => {
+  it('[test 196, 201; 03a v1.2.18 LN-3] Token 11 (ready-by 3:59): nothing at 3:38 or at 3:41:00.001 (v1.2.17\'s projected crossing); raised at 4:01:00.001 with minutes_late 3, escalated 2 min after that raise', async () => {
     await token11();
-    for (const t of [pkt(15, 38), pkt(15, 38) + 1, pkt(15, 39), pkt(15, 40), pkt(15, 41)]) await pass(t);
+    for (const t of [pkt(15, 38), pkt(15, 38) + 1, pkt(15, 39), pkt(15, 40), pkt(15, 41), pkt(15, 41) + 1, pkt(16, 0), pkt(16, 1)]) await pass(t);
     expect(slipRows()).toEqual([]);
     expect(stored('EscalationStepped')).toEqual([]);
-    expect(engine().next_alert_due_at).toBe(pkt(15, 41) + 1);
-    await pass(pkt(15, 41) + 1);
+    expect(engine().next_alert_due_at).toBe(pkt(16, 1) + 1);
+    await pass(pkt(16, 1) + 1);
     const [row] = slipRows();
-    expect(row).toMatchObject({ state: 'open', raised_at: pkt(15, 41) + 1, details: { minutes_late: 3 } }); // lands 4:01:00.001, P 3:59
+    expect(row).toMatchObject({ state: 'open', raised_at: pkt(16, 1) + 1, details: { minutes_late: 3 } }); // now 4:01:00.001, P 3:59
     expect(stored('SlipWarned')[0]!.payload).toMatchObject({ estimated_land_ms: pkt(16, 1) + 1, target_land_ms: pkt(15, 56), promise_ms: pkt(15, 59) });
     // L-5: step 1 at raise + slip_escalate_ms, not earlier
-    await pass(pkt(15, 43));
+    await pass(pkt(16, 3));
     expect(stored('EscalationStepped')).toEqual([]);
-    await pass(pkt(15, 43) + 1 + TICK_MS);
+    await pass(pkt(16, 3) + 1 + TICK_MS);
     expect(stored('EscalationStepped').map((e) => e.payload['alert_id'])).toEqual([row!.alert_id]);
   });
 
-  it('[test 199] Started at 3:40, landing 4:00 (past T + 2 min = 3:58, within P + 2 min = 4:01): never "Running late"', async () => {
+  it('[test 199] Started at 3:40, Done 4:00 (past T + 2 min = 3:58, within P + 2 min = 4:01): never "Running late"', async () => {
     await token11();
     hub.clock.set(pkt(15, 40));
     fakeTap(hub.deps, 'start', 'A');
-    for (const t of [pkt(15, 41) + 1, pkt(15, 59), pkt(16, 5)]) await pass(t);
+    for (const t of [pkt(15, 41) + 1, pkt(15, 59)]) await pass(t);
+    hub.clock.set(pkt(16, 0));
+    fakeTap(hub.deps, 'done', 'A'); // ⚠️ 03a v1.2.18 LN-3: done before P + threshold → not in flight at 4:01
+    for (const t of [pkt(16, 1) + 1, pkt(16, 5)]) await pass(t);
     expect(slipRows()).toEqual([]);
   });
 
   it('[test 203] past P, then Served: the alert closes done and no new one follows', async () => {
     await token11();
-    await pass(pkt(15, 41) + 1);
+    await pass(pkt(16, 1) + 1); // ⚠️ 03a v1.2.18 LN-3: P 3:59 + 2 min
     expect(slipRows()).toHaveLength(1);
-    hub.clock.set(pkt(15, 50));
+    hub.clock.set(pkt(16, 2));
     fakeTap(hub.deps, 'start', 'A');
     hub.clock.set(pkt(16, 10));
     fakeTap(hub.deps, 'done', 'A');

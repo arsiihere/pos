@@ -5,7 +5,7 @@
 // append in its own writer transaction; nothing is written here. The `bill` query reads the same row (projected bill).
 import { DomainError, type ComputeRules } from '@pos/domain';
 import { RETURN_CARRY_SQL } from '../return-carry.js';
-import { CHECK_PRINTED_AT } from '../check-printed.js';
+import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AT } from '../check-printed.js';
 import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, serviceChargeRateFor, serviceChargeSetting, type BranchConfig, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
@@ -60,6 +60,8 @@ export interface BillHead {
   split_mode: 'items' | 'amount' | 'equal' | null;
   buyer_waived: boolean;
   check_printed_at: number | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9): the printed check bill shows an old amount (check-printed.ts CHECK_OLD_AMOUNT) */
+  check_old: boolean;
   /** frozen at BillOpened (H9-9); null for a projected bill (the mode in force now applies) */
   prices_include_tax: boolean | null;
   /** frozen at BillOpened (H16-2); null for a projected bill */
@@ -118,6 +120,7 @@ interface OpenBillRow {
   split_mode: BillHead['split_mode'];
   buyer_waived: number | null;
   check_printed_at: number | null;
+  check_old: number | null;
   reopen_count: number | null;
   reopen_mode: BillHead['reopen_mode'];
   absorbed_into: string | null;
@@ -189,7 +192,7 @@ pick AS (
 SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        ro.order_id AS o_id, ro.order_type AS o_type, ro.cancelled_at AS o_cancelled_at, ro.placed_by AS o_placed_by, ro.business_date AS o_business_date,
        b.bill_id, b.scope, b.seating_id AS b_seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.sc_bp, b.sc_removed,
-       b.discount_json, b.split_mode, b.buyer_waived, ${CHECK_PRINTED_AT('b')} AS check_printed_at, b.reopen_count, b.reopen_mode, b.absorbed_into,
+       b.discount_json, b.split_mode, b.buyer_waived, ${CHECK_PRINTED_AT('b')} AS check_printed_at, ${CHECK_OLD_AMOUNT('b', 'b.seating_id')} AS check_old, b.reopen_count, b.reopen_mode, b.absorbed_into,
        b.prices_include_tax, b.rounding_json,
        CASE WHEN b.bill_id IS NULL OR b.reopen_count = 0 THEN 0 ELSE ${RETURN_CARRY_SQL('b.bill_id')} END AS return_carry,
        (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
@@ -283,6 +286,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
         split_mode: r.split_mode,
         buyer_waived: r.buyer_waived === 1,
         check_printed_at: r.check_printed_at,
+        check_old: r.check_old === 1, // ⚠️ 05 v1.0.68 QA11-9
         prices_include_tax: r.prices_include_tax === 1,
         rounding: JSON.parse(r.rounding_json as string) as BillRounding,
         discount_line_ids: JSON.parse(r.discount_line_ids ?? '[]') as string[],
@@ -312,6 +316,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
       split_mode: null,
       buyer_waived: false,
       check_printed_at: null,
+      check_old: false,
       prices_include_tax: null,
       rounding: null,
       discount_line_ids: [],

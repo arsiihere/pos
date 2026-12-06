@@ -5,7 +5,7 @@ import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
+import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast, loadFailed } from './parts';
 import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
@@ -40,7 +40,7 @@ export function TodaySoFar(p: ReportProps) {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const r = await data.today();
-    setFailed(!r.ok);
+    setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (r.ok) {
       setV(r.data);
       setAsOf(p.now());

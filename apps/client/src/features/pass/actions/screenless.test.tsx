@@ -137,7 +137,7 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     expect(actsOf('SALAD')).toEqual([]);
   });
 
-  it('[03b §3.2] Done early → 422 ITEM_DONE_CONFIRM_REQUIRED → inline line, the next Done sends confirm; a lost reply keeps its command_id', async () => {
+  it('[03b §3.2, v1.0.26 KQ2-3] Done early → 422 ITEM_DONE_CONFIRM_REQUIRED → the confirm inside the Done button (no card block), the next Done sends confirm; a lost reply keeps its command_id', async () => {
     const view: PointViewBody = {
       point_id: 'PT',
       stations: [st('COLD', true)],
@@ -154,7 +154,10 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     show(s);
     m.click(m.button('Done'));
     await flush();
-    expect(m.container.querySelector('.pc__msg.c-warn')?.textContent).toBe('Done already? 1:00 of 5:00 — tap again');
+    // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm is inside the Done button, not a new card block
+    expect(m.container.querySelector('.pc__msg')).toBeNull();
+    expect(m.container.querySelector('.pl__ib.btn--done.btn--confirm .btn__ask')?.textContent).toBe('Done already? Tap again');
+    expect(m.container.querySelector('.pl__ib.btn--done.btn--confirm .btn__time')?.textContent).toBe('1:00 / 5:00');
     m.click(m.button('Done'));
     await flush();
     m.click(m.button('Done'));

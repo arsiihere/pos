@@ -325,3 +325,58 @@ describe('[02a v1.1.15 #116] Quick add ("aur 4 naan")', () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101].map(ordinalText)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st']);
   });
 });
+
+// ⚠️ 02b v1.0.45 DN-B43 (QA2 D2-11; hostile H-23): own items first (units, ties by first ordered), then top items (units,
+// ties by name); stable; an item ordered with options comes back as ordered; a required choice never ordered is not offered
+describe('[02b v1.0.45 DN-B43] Quick add order and "as ordered"', () => {
+  const withButter = (): BranchConfig => {
+    const c = cfg();
+    return {
+      ...c,
+      items: c.items.map((i) => (i.item_id === 'NAAN' ? { ...i, modifier_group_ids: ['MG2'] } : i.item_id === 'RAITA' ? { ...i, modifier_group_ids: ['MG2'] } : i)),
+      modifier_groups: [
+        ...c.modifier_groups,
+        { modifier_group_id: 'MG2', name: 'Extras', min_choices: 0, max_choices: 2, sort_order: 2, has_plain_options: true, options: [{ option_id: 'BUT', name: 'Add butter', price_minor: 2_000, max_quantity: 1, is_default: false, linked_item_id: null, sort_order: 1 }] },
+      ],
+    };
+  };
+
+  it('[02b v1.0.45 DN-B43] ties: own items by first ordered (placed_at, then line order); top items by units then name; the same input gives the same rows', () => {
+    const later = order('O2', [line({ item_id: 'DRINK', live_units: 2 })], { placed_at: NOW - 60_000 });
+    const first = order('O1', [line({ item_id: 'RAITA', live_units: 2 }), line({ item_id: 'NAAN', live_units: 2 })], { placed_at: NOW - 600_000 });
+    const top = [
+      { item_id: 'KHEER', units: 5 },
+      { item_id: 'CHAI', units: 5 },
+    ];
+    const rows = quickAddRows(cfg(), [later, first], top).map((r) => r.item_id);
+    expect(rows).toEqual(['RAITA', 'NAAN', 'DRINK', 'CHAI', 'KHEER']);
+    expect(quickAddRows(cfg(), [later, first], [...top].reverse()).map((r) => r.item_id)).toEqual(rows);
+  });
+
+  it('[02b v1.0.45 DN-B43 H-23] an item ordered with options is re-added as its most recent line here ("Roghni naan + Add butter")', () => {
+    const o1 = order('O1', [line({ item_id: 'NAAN', live_units: 2 })], { placed_at: NOW - 600_000 });
+    const o2 = order('O2', [line({ item_id: 'NAAN', live_units: 4, options: [{ name: 'Add butter', quantity: 1 }] })], { placed_at: NOW - 60_000 });
+    const [naan] = quickAddRows(withButter(), [o1, o2], []);
+    expect(naan).toMatchObject({ item_id: 'NAAN', name: 'Roghni naan + Add butter', price_minor: 10_000, on_table: 6, options: [{ option_id: 'BUT', quantity: 1, linked: false }] });
+  });
+
+  it('[02b v1.0.45 DN-B43 H-23] optional-only options → offered plain; a required choice never ordered here → not offered', () => {
+    const rows = quickAddRows(withButter(), [], [
+      { item_id: 'RAITA', units: 3 },
+      { item_id: 'KARAHI', units: 9 },
+    ]);
+    expect(rows.map((r) => [r.item_id, r.name, r.options])).toEqual([['RAITA', 'Raita', []]]);
+  });
+
+  it('[02b v1.0.45 DN-B43 H-23] Send carries the options: "aur 4 naan" = 4 Naan + Add butter', async () => {
+    const { shell, calls } = fakeShell({ top: 'none' });
+    const config = withButter();
+    const s = { ...shell, config: { ...shell.config, snapshot: () => config } } as Shell;
+    await render(s, { orders: [order('O2', [line({ item_id: 'NAAN', live_units: 4, options: [{ name: 'Add butter', quantity: 1 }] })])] });
+    m.click(chip('Roghni naan + Add butter', 4));
+    m.click(sendBtn());
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.payload.lines).toMatchObject([{ item_id: 'NAAN', quantity: 4, options: [{ option_id: 'BUT', quantity: 1 }] }]);
+  });
+});

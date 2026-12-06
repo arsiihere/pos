@@ -258,7 +258,14 @@ describe('@pos/engine EngineState v6', () => {
       delete rest.promise_ms;
       return [gid, rest];
     })) }])) };
-    expect(noPromise).toEqual({ ...v5State, lines: Object.fromEntries(Object.entries(v5State.lines).map(([id, l]) => [id, { ...l, from_point_id: null, from_point_name: null }])) });
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): the v5 log's dine-in order T12 has an in-flight line, so under the v6 meaning its
+    // key is due the first instant now passes its promise P + slip_threshold_ms (v1.2.17 searched the projection, which
+    // never crossed before the exit: {}). The frozen v5 file keeps its old value; the slip terms are checked here.
+    const t12 = Object.values(v5.orders).find((o) => o.table_key === 'dine_in:T12')!;
+    const t12P = Math.max(...Object.values(t12.groups).map((g) => g.promise_ms!));
+    expect(v5.slip_due).toEqual({ 'dine_in:T12': t12P + v5.config!.settings.slip_threshold_ms + 1 });
+    expect(v5.next_alert_due_at).toBe(v5.slip_due['dine_in:T12']);
+    expect(noPromise).toEqual({ ...v5State, slip_due: v5.slip_due, next_alert_due_at: v5.next_alert_due_at, lines: Object.fromEntries(Object.entries(v5State.lines).map(([id, l]) => [id, { ...l, from_point_id: null, from_point_name: null }])) });
     // The older logs still fold (the v4 and v3 files stay as written); the v5 engine adds its keys with the defaults.
     const { diagnostics: v4Diagnostics, ...v4 } = buildEngineState(deepFreeze((fixture('engine-log.v4.json') as unknown[]).map((e) => parseEvent(e))));
     expect(v4Diagnostics).toEqual([]);

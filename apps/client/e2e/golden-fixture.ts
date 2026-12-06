@@ -161,6 +161,22 @@ export function rushBilling(sc_bp: number, scope: 'every_bill' | 'dine_in' = 'ev
   } as unknown as SnapshotBilling;
 }
 
+/** ⚠️ 05 v1.0.69 DQ2-1: the dine-in kit's plain options (02-dine-fixture.ts), optional */
+const plainGroup = (id: string, name: string, max: number, options: Array<[string, number]>) => ({
+  modifier_group_id: id,
+  name,
+  min_choices: 0,
+  max_choices: max,
+  sort_order: 0,
+  has_plain_options: true,
+  options: options.map(([n, rs], k) => ({ option_id: `${id}_${slug(n)}`, name: n, price_minor: rs * 100, max_quantity: 1, is_default: false, linked_item_id: null, sort_order: k })),
+});
+const MODIFIER_GROUPS = [plainGroup('GM_SPICE', 'Spice level', 1, [['Mild', 0], ['Medium', 0], ['Hot', 0]]), plainGroup('GM_NAAN', 'Naan', 1, [['Add butter', 20]])];
+const GROUPS_OF: Record<string, string[]> = { 'Chicken Karahi — Half': ['GM_SPICE'], 'Roghni Naan': ['GM_NAAN'] };
+/** ⚠️ 05 v1.0.69 DQ2-1: a plain option's id and price (Rs → minor) */
+export const optionOf = (name: 'Hot' | 'Add butter'): { option_id: string; price_minor: number } =>
+  name === 'Hot' ? { option_id: 'GM_SPICE_HOT', price_minor: 0 } : { option_id: 'GM_NAAN_ADD_BUTTER', price_minor: 2_000 };
+
 export function rushMenu(sc_bp = 500): BranchConfig {
   const base = aBranchConfig();
   const s1 = base.stations[0]!;
@@ -181,6 +197,9 @@ export function rushMenu(sc_bp = 500): BranchConfig {
     stock_time_ms: null,
     stock_draws: [],
     max_early_ms: 3_600_000,
+    // ⚠️ 05 v1.0.69 DQ2-1 (golden day 32): a priced plain option on the Roghni Naan, a free one on the Chicken Karahi
+    // Half — optional (min 0), on items no screen step of the day taps, so every other step orders them as before
+    ...(GROUPS_OF[name] === undefined ? {} : { modifier_group_ids: GROUPS_OF[name] }),
   }));
   return {
     ...base,
@@ -190,11 +209,13 @@ export function rushMenu(sc_bp = 500): BranchConfig {
     tax_classes: [{ tax_class_id: TAX_CLASS, name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
     stations: [
       { ...s1, name: 'Karahi', capacity: 40 },
-      { ...s1, station_id: COUNTER, name: 'Counter', capacity: 40 },
+      // ⚠️ 01a v2.14 CS-1 / 03a v1.2.18 LN-5 (lead 2026-12-07): QA's real Counter is marked; done at fire, never late
+      { ...s1, station_id: COUNTER, name: 'Counter', capacity: 40, is_counter: true },
     ],
     stock_items: [],
     variant_groups: [],
     categories: cats,
+    modifier_groups: [...base.modifier_groups, ...MODIFIER_GROUPS] as BranchConfig['modifier_groups'],
     items,
     floors: FLOORS.map(([name, tables], f) => ({
       floor_id: `GF_${f}`,

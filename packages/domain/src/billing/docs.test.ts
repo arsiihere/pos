@@ -9,6 +9,7 @@ import {
   saleInvoiceRef,
   formatMinor,
   formatRateBp,
+  optionLines,
   CHECK_BILL_BAR,
   type CheckBillDocInput,
   type DocContext,
@@ -815,6 +816,23 @@ describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, 
     expect(joined(docs[0]!)).toContain('Token 7 open');
   });
 
+  it('[05 v1.0.68 QA11-6 R11-6, QA11 NIT] the day report: Brought / Carried forward name the carried bills (count + money); the carried list reads "Token 10" / "Parking · LEB 118"', () => {
+    const doc = buildReportDoc(
+      day({
+        brought_bills: { count: 9, amount_minor: 2_679_800 },
+        carried_bills: { count: 1, amount_minor: 120_000 },
+        carried_over: [{ label: '#10', carried_in: false }, { label: 'PARKING LEB 118 SEDAN', carried_in: false }],
+      }),
+      names,
+      ctx(),
+    );
+    expect(lineWith(doc, 'Brought forward (9 bills)')).toMatch(/26,798$/);
+    expect(lineWith(doc, 'Carried forward (1 bill)')).toMatch(/1,200$/);
+    expect(joined(doc)).toContain('Token 10 carried over');
+    expect(joined(doc)).toContain('Parking · LEB 118 carried over');
+    expect(joined(doc)).not.toContain('PARKING LEB');
+  });
+
   it('[R5-17] whole rupees on the day report: no ".00", rounding Rs 1.48 prints 1', () => {
     const doc = buildReportDoc(day(), names, ctx());
     expect(joined(doc)).not.toMatch(/\d\.\d\d\b/);
@@ -1387,5 +1405,93 @@ describe('[05 v1.0.67 SM-4 (system map B7.2)] buildShiftReportDoc — the shift 
     expect(text).toMatch(/Counted\s+7,284\n/);
     expect(text).toMatch(/Difference\s+0$/m);
     expect(text).not.toMatch(/Cash to safe|Petty cash in|Wallet not received/);
+  });
+});
+
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): every plain option under its line, by NAME only
+describe('[05 v1.0.69 DQ2-1] options under their line, name only, on every bill paper', () => {
+  const BUTTER = [{ name: 'Add butter', quantity: 1 }];
+  const HOT = [{ name: 'Hot', quantity: 1 }];
+  const rowsAfter = (doc: Doc, needle: string): string[] => {
+    const t = texts(doc);
+    const i = t.findIndex((x) => x.includes(needle));
+    return i < 0 ? [] : t.slice(i + 1, i + 3);
+  };
+
+  it('optionLines: "+ name", "+ 2 x name" for more than one per unit; none → []', () => {
+    expect(optionLines(BUTTER)).toEqual(['+ Add butter']);
+    expect(optionLines([{ name: 'Extra chutney', quantity: 2 }, ...HOT])).toEqual(['+ 2 x Extra chutney', '+ Hot']);
+    expect(optionLines(undefined)).toEqual([]);
+    expect(optionLines([])).toEqual([]);
+  });
+
+  it('check bill: "+ Add butter" (priced) and "+ Hot" (free) indented under their lines, no amount; totals unchanged', () => {
+    const input: CheckBillDocInput = {
+      identifier: 'T7',
+      printed_at: ISSUED_AT,
+      lines: [
+        { name: 'Chicken Karahi Full', units: 1, unit_price_minor: 270_000, amount_minor: 270_000, options: HOT },
+        { name: 'Naan', units: 4, unit_price_minor: 6_000, amount_minor: 24_000, options: BUTTER },
+      ],
+      subtotal_minor: 294_000,
+      discount_minor: 0,
+      service_charge_minor: 0,
+      taxes: [{ label: 'Sales tax', rate_bp: 1600, payment_class: 'cash', tax_minor: 47_040 }],
+      rounding_minor: -40,
+      cash_total_minor: 341_000,
+      paid_minor: 0,
+      due_minor: 341_000,
+      digital_total_minor: null,
+      prices_include_tax: false,
+      service_charge_taxes: [],
+    };
+    const doc = buildCheckBillDoc(input, ctx());
+    const plain = buildCheckBillDoc({ ...input, lines: input.lines.map((l) => ({ ...l, options: [] })) }, ctx());
+    expect(rowsAfter(doc, 'Chicken Karahi Full')[0]).toBe('   + Hot');
+    expect(rowsAfter(doc, ' 4 Naan')[0]).toBe('   + Add butter');
+    expect(lineWith(doc, ' 4 Naan')).toMatch(/240$/);
+    // the option rows are the only difference: no figure on them, every other row as before
+    expect(texts(doc).filter((t) => t.includes('+ ')).every((t) => !/\d/.test(t))).toBe(true);
+    expect(texts(doc).filter((t) => !t.includes('+ '))).toEqual(texts(plain));
+  });
+
+  it('receipt, its DUPLICATE reprint and the credit note print the options of each invoice line (by order_item_id)', () => {
+    const line_options = { oi1: HOT, oi2: BUTTER };
+    const receipt = buildReceiptDoc(receiptInput({ line_options }), ctx());
+    expect(rowsAfter(receipt, 'Chicken Karahi Full')[0]).toBe('   + Hot');
+    expect(rowsAfter(receipt, '10 Naan')[0]).toBe('   + Add butter');
+    const again = buildReceiptDoc(receiptInput({ line_options, duplicate: DUP }), ctx());
+    expect(rowsAfter(again, '10 Naan')[0]).toBe('   + Add butter');
+    const credit = buildCreditNoteDoc(
+      { invoice: { ...sale(), series: 'credit', invoice_id: 'cr1', invoice_ref: 'AC1C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'AC1S000123' }, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, line_options },
+      ctx(32),
+    );
+    expect(rowsAfter(credit, 'Chicken Karahi Full')[0]).toBe('   + Hot');
+    expect(rowsAfter(credit, '10 Naan')[0]).toBe('   + Add butter');
+    // no options given → no option rows (an older caller)
+    expect(texts(buildReceiptDoc(receiptInput(), ctx())).some((t) => t.includes('+ '))).toBe(false);
+  });
+
+  it('a split line\'s parts print their options once, on the grouped row', () => {
+    const part = { name: 'Naan', units: 1, unit_price_minor: 6_000, amount_minor: 6_000, part_of: 'n1', options: BUTTER };
+    const input: CheckBillDocInput = {
+      identifier: 'T7',
+      printed_at: ISSUED_AT,
+      lines: [part, { ...part }, { ...part }],
+      subtotal_minor: 18_000,
+      discount_minor: 0,
+      service_charge_minor: 0,
+      taxes: [],
+      rounding_minor: 0,
+      cash_total_minor: 18_000,
+      paid_minor: 0,
+      due_minor: 18_000,
+      digital_total_minor: null,
+      prices_include_tax: false,
+      service_charge_taxes: [],
+    };
+    const doc = buildCheckBillDoc(input, ctx());
+    expect(texts(doc).filter((t) => t === '   + Add butter')).toHaveLength(1);
+    expect(lineWith(doc, ' 3 Naan')).toMatch(/180$/);
   });
 });

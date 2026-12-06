@@ -4,7 +4,7 @@ import { Chip, Ico, Money, Num, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
-import { Back, errText, LoadFailed, MgrRoot, NotReceivedDialog } from './parts';
+import { Back, errText, LoadFailed, MgrRoot, NotReceivedDialog, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import type { NotReceivedReason } from '../../billing/contracts';
 import { idName } from '../Rail';
@@ -25,7 +25,7 @@ export function ToVerify(p: ReportProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await data.toVerify('all');
-    setFailed(!r.ok);
+    setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (r.ok) {
       setRows(r.data);
       setAsOf(p.now());

@@ -52,6 +52,8 @@ const StationsSchema = z.array(
     capacity: int,
     freshness_window_ms: int.nullable(),
     completion_mode: z.enum(['two_tap', 'single_tap', 'auto_done']),
+    /** ⚠️ 01a v2.14 (lead 2026-12-07; 03a v1.2.18 LN-5): a counter station — its items are done at fire. Optional, default false */
+    is_counter: z.boolean().optional(),
     is_archived: z.boolean(),
     programs: z.array(
       z.object({

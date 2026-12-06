@@ -260,13 +260,34 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     m.click(m.container.querySelector('[data-ask-bill]'));
     await flush(); // ⚠️ DN-19d: the toast shows once the pending ask is on disk
     expect(toast(shell)?.text).toBe('Bill asked for F4');
-    // held: the Bill slot already reads asked, the promise box "Bill asked"
-    expect(slotBtn('bill').textContent).toBe('Billasked · 0 min');
+    // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): held: "Asking…" with Undo, never "the counter has it"
+    expect(slotBtn('bill').textContent).toBe('BillAsking…');
+    expect(m.container.querySelector('.dn-prom')!.textContent).toContain('Asking…');
+    expect(m.container.querySelector('.dn-prom')!.textContent).not.toContain('the counter has it');
     expect(sent(calls)).toEqual([]);
     m.unmount();
     await flush();
     expect(sent(calls)).toEqual([{ name: 'enqueue:RequestBill', payload: { table_id: 'TB4', seating_id: 'S1' }, meta: { table_id: 'TB4', seating_id: 'S1', label: 'Ask for bill · F4' } }]);
     expect(billHold().pending('S1')).toBe(false);
+  });
+
+  it('[02a v1.1.17 DN-33] during the 5 s the box reads "Asking… · Undo"; its Undo drops the ask — nothing is sent', async () => {
+    rounds = [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
+    const { shell, calls } = fakeShell();
+    await render(shell);
+    m.click(slotBtn('bill'));
+    m.click(m.container.querySelector('[data-ask-bill]'));
+    await flush();
+    const box = m.container.querySelector<HTMLElement>('[data-promise="asking"]')!;
+    expect(box.textContent).toContain('Asking…');
+    m.click(box.querySelector<HTMLElement>('[data-undo-ask]'));
+    await flush();
+    expect(billHold().pending('S1')).toBe(false);
+    expect(m.container.querySelector('[data-promise="asking"]')).toBeNull();
+    expect(slotBtn('bill').textContent).toBe('Billask · no print');
+    m.unmount();
+    await flush();
+    expect(sent(calls)).toEqual([]);
   });
 
   it('[#109 D1-40] asked from another device: Bill "asked · 6 min", the part says nothing to send; Ask sends nothing and offers no Undo (the hold is this tablet\'s own)', async () => {
@@ -454,5 +475,87 @@ describe('[02a v1.1.15 DN-19d] a lost bill-ask hold', () => {
     expect(note()).toBeNull();
     expect(disk.has('S1')).toBe(false);
     expect(sent(calls)).toEqual([]);
+  });
+});
+
+// ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): More's sub-line names only the rows this person can use now (never a fixed
+// "move · join · give")
+describe('[02a v1.1.17 DN-40] the More slot sub-line', () => {
+  const moreSub = () => slotBtn('more').querySelector('small')?.textContent;
+
+  it('[02a v1.1.17 DN-40] my table: the first offered, enabled rows — "move · join · split"', async () => {
+    const { shell } = fakeShell();
+    await render(shell);
+    expect(moreSub()).toBe('move · join · split');
+  });
+
+  it('[02a v1.1.17 DN-40] my joined table: Move is greyed ("split it first"), so it is not named', async () => {
+    const { shell } = fakeShell({ tile: tile({ joined_table_names: ['F4', 'F5'] }) });
+    await render(shell);
+    expect(moreSub()).toBe('join · split · give');
+  });
+
+  it('[02a v1.1.17 DN-40] another waiter\'s table: only "call a helper"', async () => {
+    const { shell } = fakeShell({ tile: tile({ holder: { staff_id: 'ST-OWA', name: 'Owais' }, assignee: { staff_id: 'ST-OWA', name: 'Owais' } }) });
+    await render(shell);
+    expect(moreSub()).toBe('call a helper');
+  });
+
+  it('[02a v1.1.17 DN-40] offline: no row can act — the sub-line says why ("Needs the hub")', async () => {
+    const { shell } = fakeShell({ online: false });
+    await render(shell);
+    expect(moreSub()).toBe('Needs the hub');
+  });
+});
+
+// ⚠️ 02a v1.1.17 DN-46 (lead 2026-12-07, golden service 1 markClean flake): the bill paid while the sheet is open — the
+// sheet turns To clean at the BillClosed frame, not after its own re-read, and stays put while (older) reads answer
+describe('[02a v1.1.17 DN-46] a paid table\'s sheet', () => {
+  const markClean = () => m.buttons().find((b) => (b.textContent ?? '').includes('Mark clean')) ?? null;
+  const more = () => m.container.querySelector('button[data-slot="more"]');
+  const frame = (seq: number, event_type: string, payload: unknown) =>
+    act(() => {
+      shellNow.live.frame({ type: 'event', seq, event: { event_id: `E${seq}`, event_type, schema_version: 1, payload } } as never);
+    });
+  let shellNow: Shell;
+  afterEach(() => vi.useRealTimers());
+
+  it('[02a v1.1.17 DN-46] BillClosed for the shown seating → To clean at once (no More); the same Mark clean stays mounted for 5 s while stale reads answer', async () => {
+    rounds = [round('O1', [line('L1', { stage: 'served', served_at: NOW - MIN })])];
+    // the hub's reads lag: every map read still answers the seated tile at as_of_seq 5
+    const { shell, calls } = fakeShell();
+    (shell as { permissions: Shell['permissions'] }).permissions = createPermissions(Object.fromEntries(['take-order', 'mark-served', 'clean-table'].map((p) => [p, allow])));
+    shellNow = shell;
+    await render(shell);
+    expect(more()).not.toBeNull();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    frame(9, 'BillClosed', { seating_id: 'S1' });
+    // at once: no debounce, no read needed
+    expect(more()).toBeNull();
+    const btn = markClean();
+    expect(btn).not.toBeNull();
+    const reads = calls.filter((c) => c.name === 'tableMap').length;
+    // 5 s of frames (each re-reads the map; every read answers the older, seated body)
+    for (let i = 0; i < 10; i++) {
+      frame(10 + i, 'ItemServed', { order_item_id: 'L1' });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(more(), `${(i + 1) * 500} ms`).toBeNull();
+      expect(markClean(), `${(i + 1) * 500} ms`).toBe(btn);
+      expect(btn!.isConnected).toBe(true);
+    }
+    expect(calls.filter((c) => c.name === 'tableMap').length).toBeGreaterThan(reads);
+  });
+
+  it('[02a v1.1.17 DN-46] BillClosed for another seating changes nothing', async () => {
+    const { shell } = fakeShell();
+    shellNow = shell;
+    await render(shell);
+    frame(9, 'BillClosed', { seating_id: 'S-OTHER' });
+    frame(10, 'BillClosedEmpty', { bill_id: 'B1', seating_id: null, credit_invoice_ids: [] });
+    await flush();
+    expect(more()).not.toBeNull();
+    expect(markClean()).toBeNull();
   });
 });

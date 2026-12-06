@@ -35,6 +35,8 @@ export interface CartProps {
   canSend: boolean;
   /** why Send is off besides problems (dine-in seating not found), or null */
   blocked: string | null;
+  /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the blocked message's way out ("Back to the floor", "Open T1's order") */
+  blockedActs?: ReactNode;
   /** #36 day not started: replaces the footer's actions (02b-B11); the ready line says "Times show after Start day" */
   day: ReactNode;
   /** 02b-TK C1-2: the takeaway customer row (name / phone) over the lines, or absent */
@@ -196,6 +198,7 @@ export function Cart(p: CartProps) {
         <div className="msg cart__msg c-warn" role="alert">
           <Ico name="warn" />
           <span>{p.blocked}</span>
+          {p.blockedActs}
         </div>
       )}
       {p.problems > 0 && (

@@ -3,7 +3,7 @@ import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
 import { itemCount, summaryOf } from './model';
-import type { BillSummary } from '@pos/domain';
+import { optionLines, type BillSummary } from '@pos/domain';
 import { money } from './format';
 import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
@@ -93,13 +93,22 @@ export function BillCol(p: BillColProps) {
             {(() => {
               const c = checkPrintState(b);
               if (c === null) return null;
-              if (c.state === 'printed')
+              if ('at' in c) {
+                // ⚠️ 05 v1.0.68 QA11-9 (R11-9): a check bill printed with an old amount says so (the tablet chip says it too)
+                if (c.state === 'old')
+                  return (
+                    <span data-check-print="old" className="dk-u4-danger">
+                      <Ico n="print" />
+                      {i18n('tables.mark.check_old')}
+                    </span>
+                  );
                 return (
                   <span data-check-print="printed">
                     <Ico n="print" />
                     <DtText k="bill.check_printed" v={{ t: <Tm>{p.clock(c.at)}</Tm> }} />
                   </span>
                 );
+              }
               return (
                 <span data-check-print={c.state} className={c.state === 'failed' ? 'dk-u4-danger' : undefined}>
                   <Ico n="print" />
@@ -170,6 +179,16 @@ export function BillCol(p: BillColProps) {
                 {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}
                 {/* ⚠️ 05 v1.0.45 DU-37 (05 v1.0.44 DB-42): a returned line keeps its invoiced price; the returned units beside it */}
                 {returned && <Chip tone="warn" icon="undo">{fill(i18n('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + (x.returned_units ?? 0), 0)) })}</Chip>}
+                {/* ⚠️ 05 v1.0.69 DQ2-1: every plain option under the line, by name only (the papers' text, domain optionLines) */}
+                {(l.options ?? []).length > 0 && (
+                  <span className="dk-ln__opts">
+                    {optionLines(l.options).map((t, i) => (
+                      <span key={i} className="dk-ln__opt" data-ln-option="">
+                        {t}
+                      </span>
+                    ))}
+                  </span>
+                )}
               </span>
               <Money m={l.base_minor} />
             </div>
@@ -317,10 +336,10 @@ export function IdleCol({ banner }: { banner?: ReactNode } = {}) {
  * ⚠️ 05 v1.0.65 QA10-1 (R10-1): THE desk's check bill print state, from the bill view — printed (the hub's ack time),
  * failed ("Not printed · <printer>", 03c's one not-printed rule), queued / printing; null with no check bill job.
  */
-export function checkPrintState(b: Pick<DeskBill, 'check_printed_at' | 'prints'>): { state: 'printed'; at: number } | { state: 'failed' | 'printing'; printer: string | null } | null {
+export function checkPrintState(b: Pick<DeskBill, 'check_printed_at' | 'prints' | 'check_old'>): { state: 'printed' | 'old'; at: number } | { state: 'failed' | 'printing'; printer: string | null } | null {
   const last = b.prints.find((x) => x.doc_kind === 'check' && x.state !== 'cancelled');
   if (last === undefined) return null;
-  if (last.state === 'printed') return b.check_printed_at === null ? null : { state: 'printed', at: b.check_printed_at };
+  if (last.state === 'printed') return b.check_printed_at === null ? null : { state: b.check_old === true ? 'old' : 'printed', at: b.check_printed_at };
   if (last.state === 'failed') return { state: 'failed', printer: last.printer_name };
   return { state: 'printing', printer: last.printer_name };
 }

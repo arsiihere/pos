@@ -258,7 +258,9 @@ export type WsNotPrintedLines = z.infer<typeof WsNotPrintedLines>;
 // ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9, QA10-10): a print job's final state (a slip, a check bill, a receipt, a kitchen ticket) —
 // its ack ('printed') or a failed send ('not_printed', 03c's one rule) — to the staff sockets, so the screen that queued
 // it ends its "printing" toast / line with the final state, live. Ids and the printer's name only.
-export const WsPrintJob = z.object({ type: z.literal('print_job'), job_id: Id, state: z.enum(['printed', 'not_printed']), printer_name: z.string().nullable() });
+// ⚠️ 03c v1.0.23 PQ11-1 (05 v1.0.68 QA11-2, additive): + the job's order (kitchen / reprint; null for a document), so the
+// counter that sent a token follows its kitchen ticket to a final state as the KDS card does
+export const WsPrintJob = z.object({ type: z.literal('print_job'), job_id: Id, state: z.enum(['printed', 'not_printed']), printer_name: z.string().nullable(), order_id: Id.nullable().optional() });
 export type WsPrintJob = z.infer<typeof WsPrintJob>;
 
 // 05a §6.4 step 6: after a `SetDeviceProfile` commit, to every socket of the edited device (the tabs redraw).

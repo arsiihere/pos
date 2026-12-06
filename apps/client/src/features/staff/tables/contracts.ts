@@ -35,6 +35,8 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.9 (05 row T-4, plan fix R-12): optional here so older fixtures stand; absent = no mark */
   reopened?: boolean;
   check_printed_at?: number | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9): the printed check bill shows an old amount — "Old amount — print again" */
+  check_old?: boolean;
   /** ⚠️ 02a v1.1.13 TQ1-3 (D1-2): units of the seating's unserved kitchen lines (read model for the new floor) */
   unserved_count?: number;
   /** ⚠️ 02a v1.1.13 TQ1-3: paid with food not yet served / handed over ("Paid · food coming") */
@@ -44,10 +46,20 @@ export interface MapTile {
   next_promise_ms?: number | null;
   /** lines in an open Ready at the Pass, not served (03b v1.0.24's reader); 0 when none */
   ready_lines?: number;
+  /** ⚠️ 03b v1.0.26 KQ2-5: the live units of those lines (dishes, "Ready 5"); 0 when none; optional: older hubs */
+  ready_units?: number;
   /** whole minutes the most-late in-flight line is past its promise (03a EQ1-1), for every reader; null = not late */
   late_min?: number | null;
   /** live orders still held (02b S6b, a "Naan waiting" round) */
   held_orders?: number;
+  // ⚠️ 02a v1.1.17 DN-32 / DN-36 (QA2 D2-7 / D2-8, owner list): optional — an older hub omits them
+  /** every live not-held food order is served and a held round waits ("Eating · Held") */
+  held_only?: boolean;
+  /** held rounds marked "naan after karahi" (02b v1.0.45 DN-B38); only these read "Naan waiting" */
+  naan_held_orders?: number;
+  /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1): the smallest promise among the seating's rounds with food in flight (Unix ms);
+   *  the client takes minutes late live with `@pos/domain` waiterLate. Null = none in flight; absent = an older hub */
+  late_promise_ms?: number | null;
 }
 
 export interface MapZone {

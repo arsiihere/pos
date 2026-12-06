@@ -177,11 +177,13 @@ interface Closed {
 }
 
 let seatNo = 0;
+/** ⚠️ 05 v1.0.69 DQ2-1: a free plain option (no amount moves: the money of these bills stays as written) */
+const FREE = (name: string, quantity = 1) => ({ option_id: `O_${name}`, modifier_group_id: 'G_X', name, price_minor: 0, quantity, charge_minor: 0 });
 /**
  * A dine-in seating (T4 unless given, held by `holder`, default the order taker) with a karahi and two naans
  * (1,260.00 net), paid by card (5 % → 1,323.00) in `parts`, closed by the cashier, with an optional buyer.
  */
-async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; value: string } }; parts?: number[]; table_id?: string; holder?: string } = {}): Promise<Closed> {
+async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; value: string } }; parts?: number[]; table_id?: string; holder?: string; options?: boolean } = {}): Promise<Closed> {
   seatNo += 1;
   const seating_id = `SEAT_R${seatNo}`;
   openSeating(hub, { table_id: o.table_id ?? VX.tables.T4, seating_id, ...(o.holder === undefined ? {} : { holder_staff_id: o.holder }) });
@@ -190,8 +192,8 @@ async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; v
     seating_id,
     placed_by: STAFF.orderTaker,
     lines: [
-      { order_item_id: `R${seatNo}_K`, item_id: FX.piece },
-      { order_item_id: `R${seatNo}_N`, item_id: FX.naan, quantity: 2 },
+      { order_item_id: `R${seatNo}_K`, item_id: FX.piece, ...(o.options === true ? { item: { options: [FREE('Hot')] } } : {}) },
+      { order_item_id: `R${seatNo}_N`, item_id: FX.naan, quantity: 2, ...(o.options === true ? { item: { options: [FREE('Well done', 2)] } } : {}) },
     ],
   });
   const ref = { seating_id };
@@ -581,6 +583,46 @@ describe('[05 §6.22] PrintBillDocument — the credit note reprint', () => {
     const text = jobText(again.result!['job_id'] as string);
     expect(text).toContain('FN-C-7');
     expect(text).toContain('Against invoice');
+  });
+});
+
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): the options of each invoice line, under it by name,
+// read from the order lines (the invoice event carries none) — at the close, on the DUPLICATE reprint (the same as the
+// original) and on the credit note reprint (at issue: reopen-bill.int.test.ts); the statements as before
+describe('[05 v1.0.69 DQ2-1] receipt, reprint and credit note print each line\'s options under it, name only', () => {
+  const optionRows = (text: string) => text.split('\n').filter((x) => x.trim().startsWith('+ '));
+  const under = (text: string, needle: string) => {
+    const rows = text.split('\n');
+    return rows[rows.findIndex((x) => x.includes(needle)) + 1];
+  };
+  it('[DQ2-1] close → receipt; reprint → DUPLICATE #1 with the same options; the credit note reprinted; statements 9 / 8', async () => {
+    await start('none');
+    countHandle('print-bill-document');
+    const c = await closedBill({ options: true });
+    const names = (c.invoice['lines'] as Array<{ order_item_id: string; name: string }>).map((l) => l.name);
+    const receipt = jobText(c.receipt_job!);
+    expect(optionRows(receipt)).toEqual(['   + Hot', '   + 2 x Well done']);
+    expect(under(receipt, names[0]!)).toBe('   + Hot');
+    expect(under(receipt, names[1]!)).toBe('   + 2 x Well done');
+    expect(receipt).toContain('1,323'); // the money as before
+    hub.clock.advance(60_000);
+    const again = await reprint({ doc: 'receipt', ref_id: c.invoice_id });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    const dup = jobText(again.result!['job_id'] as string);
+    expect(dup).toContain('DUPLICATE #1');
+    expect(optionRows(dup)).toEqual(optionRows(receipt));
+    expect(handled.count, 'the options ride in the invoice statement (+0)').toBe(9);
+    // the credit note at issue is reopen-bill.int.test.ts's (the fold, with a route); its reprint here
+    const cr = credit(c);
+    const r = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(optionRows(jobText(r.result!['job_id'] as string))).toEqual(['   + Hot', '   + 2 x Well done']);
+    expect(handled.count, 'the credit note reprint: statements as before').toBe(8);
+  });
+  it('[DQ2-1] a bill with no options prints no option rows', async () => {
+    await start('none');
+    const c = await closedBill();
+    expect(optionRows(jobText(c.receipt_job!))).toEqual([]);
   });
 });
 

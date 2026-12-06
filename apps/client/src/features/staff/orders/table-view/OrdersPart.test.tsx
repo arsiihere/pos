@@ -105,6 +105,8 @@ const TAKER: Record<string, Resolution> = {
 
 interface Setup {
   body?: SeatingOrdersBody;
+  /** ⚠️ 02b v1.0.45 DN-B48: the U3 sheet's orders part (the "Bill so far" line) */
+  u3?: boolean;
   /** the seating-orders read never answers (hub offline) */
   readFails?: boolean;
   perms?: Record<string, Resolution>;
@@ -179,7 +181,7 @@ function part(o: Setup = {}) {
     <ShellContext.Provider value={shell}>
       <LateAlertsContext.Provider value={o.rows ?? []}>
         <div className="tv__b">
-          <OrdersPart seating_id="S4" table_ids={o.table_ids ?? ['F4', 'F5']} primary_table_id="F4" holder_staff_id="ST-ALI" mine />
+          <OrdersPart seating_id="S4" table_ids={o.table_ids ?? ['F4', 'F5']} primary_table_id="F4" holder_staff_id="ST-ALI" mine u3={o.u3 ?? false} />
         </div>
       </LateAlertsContext.Provider>
     </ShellContext.Provider>
@@ -235,6 +237,13 @@ describe('[02b §8 Table view] orders part', () => {
     expect(sec).toContain('Rs 4,920');
     expect(sec).toContain('+ 1 to weigh');
     expect(s.orders.seatingOrders).toHaveBeenCalledWith('S4');
+  });
+
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-30): the tablet's running total says what it leaves out
+  it('[02b v1.0.45 DN-B48] the U3 sheet reads "Bill so far · before service charge and tax"', async () => {
+    const s = part({ body: BODY, u3: true });
+    await flush();
+    expect(s.m.container.querySelector('[data-bill-so-far] span')?.textContent).toBe('Bill so far · before service charge and tax');
   });
 
   it('[02b §8 Table view] waiter: only Mark served', async () => {

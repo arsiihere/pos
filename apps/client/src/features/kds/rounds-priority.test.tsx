@@ -125,8 +125,8 @@ describe('[03b v1.0.14 §3.3, #93] KDS rows per batch round (STAB-6)', () => {
     const calls: Calls = [];
     m = mount();
     m.render(<Harness api={fakeApi(calls)} v={s.snapshot()} />);
-    expect(nowCards().map((c) => [itemText(c), roundOf(c)])).toEqual([['3 xNaan', t('kds.round.this')]]);
-    expect(nextRows().map((r) => [itemText(r), roundOf(r)])).toEqual([['7 xNaan', t('kds.round.next')]]);
+    expect(nowCards().map((c) => [itemText(c), roundOf(c)])).toEqual([['3\u00a0×Naan', t('kds.round.this')]]);
+    expect(nextRows().map((r) => [itemText(r), roundOf(r)])).toEqual([['7\u00a0×Naan', t('kds.round.next')]]);
     m.click(m.button('Start', nowCards()[0]));
     await flush();
     expect(calls.map(([, p]) => (p as { order_item_id: string }).order_item_id)).toEqual(['N', 'N-p2', 'N-p3']);
@@ -152,7 +152,7 @@ describe('[03b v1.0.14 §3.3, #93] KDS rows per batch round (STAB-6)', () => {
     s.apply(ev('FireDispatched', { station_id: ST, order_item_ids: ['N', 'N-p2'], load_id: null, due_at: 0, reason: 'scheduled' }));
     m = mount();
     m.render(<Harness api={fakeApi([])} v={s.snapshot()} />);
-    expect(nowCards().map((c) => [itemText(c), roundOf(c)])).toEqual([['2 xNaan', null]]);
+    expect(nowCards().map((c) => [itemText(c), roundOf(c)])).toEqual([['2\u00a0×Naan', null]]);
     const b = store();
     b.apply(catchUp(body([], [detail('X')]), [planLine('X', { load_id: 'ST:X' })]));
     b.apply(ev('FireDispatched', { station_id: ST, order_item_ids: ['X'], load_id: 'ST:X', due_at: 0, reason: 'scheduled' }));

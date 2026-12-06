@@ -47,3 +47,15 @@ describe('[02b v1.0.44 DN-B34] not sent · depends_refused', () => {
     expect(m.container.textContent).toContain('not sent · the karahi round was not sent');
   });
 });
+
+// ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the cart line's note is “<bdi>…</bdi>” with no dir on the wrapper
+describe('[02b v1.0.45 DN-B48] the cart note', () => {
+  it('[02b v1.0.45 DN-B48] “<bdi>note</bdi>”, the quotes outside the isolated run', () => {
+    m = mount();
+    m.render(<CartLineRow view={view({ line: { key: 'N', item_id: item.item_id, quantity: 1, options: [], kitchen_note: 'kam namak 🌶️ نمک کم' } })} config={config} unitOf={() => 'piece'} utcOffsetMs={0} actions={actions} />);
+    const nt = m.container.querySelector<HTMLElement>('.nt')!;
+    expect(nt.hasAttribute('dir')).toBe(false);
+    expect(nt.querySelector('bdi')?.textContent).toBe('kam namak 🌶️ نمک کم');
+    expect(nt.textContent).toBe('“kam namak 🌶️ نمک کم”');
+  });
+});

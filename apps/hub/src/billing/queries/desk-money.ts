@@ -318,16 +318,19 @@ const DESK_DAY = `
 -- ⚠️ 05 v1.0.65 QA10-6 (R10-6): a wallet payment still to verify from an EARLIER day stays on the list (\`e\` = its
 -- day) until it is verified or marked Not received — Day 2's checklist and DR-0002 name it "To verify · from <day>"
 SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id AS c, bp.amount_minor AS n, COALESCE(pv.outcome, 'unverified') AS d,
-       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS e
+       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS e,
+       -- ⚠️ 05 v1.0.68 QA11-8 (R11-8): the day report that closed that earlier day session (its DR number — two days on
+       -- one date are told apart by it)
+       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE (SELECT MIN(z.z_no) FROM z_reports z WHERE z.business_date = s.business_date AND z.issued_at >= s.opened_at) END AS f
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE ${LIVE_UNVERIFIED} AND (${DAY_SHIFT} OR ${EARLIER_SHIFT})
 UNION ALL
-SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL, NULL FROM (${CARD_TOTALS})
+SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL, NULL, NULL FROM (${CARD_TOTALS})
 UNION ALL
 -- ⚠️ 05 v1.0.59 QA7-8 (R7-8): a typed total of THIS day session only (a second session on the date starts empty)
-SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL, NULL FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
+SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL, NULL, NULL FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)
 UNION ALL
-SELECT 'nrc', bp.payment_id, NULL, NULL, bp.amount_minor, NULL, NULL
+SELECT 'nrc', bp.payment_id, NULL, pv.by_staff_id, bp.amount_minor, NULL, NULL, NULL
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
  WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND ${DAY_SHIFT}`;
 interface DeskDayRow {
@@ -339,6 +342,8 @@ interface DeskDayRow {
   d: 'unverified' | 'flagged' | null;
   /** ⚠️ 05 v1.0.65 QA10-6: an earlier day's payment — its business date */
   e?: string | null;
+  /** ⚠️ 05 v1.0.68 QA11-8: that earlier day's DR number */
+  f?: number | null;
 }
 
 /** DB-4 / ⚠️ 05 v1.0.50 S1 (`card_methods`) / S5 (+ `not_received`, src 'nrc'): the X / Z blocks of one day session. 1 statement. */
@@ -352,12 +357,18 @@ export function deskReport(
   const modeName = new Map(settings.payment_modes.map((m) => [m.mode_id, m.name]));
   const entries = rows
     .filter((r) => r.src === 'unv')
-    .map((r) => ({ payment_id: r.a!, mode_name: modeName.get(r.b!) ?? r.b!, amount_minor: r.n, taken_by_staff_id: r.c!, state: r.d === 'flagged' ? ('flagged' as const) : ('unverified' as const), ...(r.e == null ? {} : { from_business_date: r.e }) }))
+    .map((r) => ({ payment_id: r.a!, mode_name: modeName.get(r.b!) ?? r.b!, amount_minor: r.n, taken_by_staff_id: r.c!, state: r.d === 'flagged' ? ('flagged' as const) : ('unverified' as const), ...(r.e == null ? {} : { from_business_date: r.e }), ...(r.e == null || r.f == null ? {} : { from_z_no: r.f }) }))
     .sort((x, y) => (x.payment_id < y.payment_id ? -1 : x.payment_id > y.payment_id ? 1 : 0));
   return {
     unverified: { count: entries.length, amount_minor: entries.reduce((s, e) => s + e.amount_minor, 0), entries },
     card_methods: cardMethodRows(settings, rows),
-    not_received: rows.filter((r) => r.src === 'nrc').reduce((a, r) => ({ count: a.count + 1, amount_minor: a.amount_minor + r.n }), { count: 0, amount_minor: 0 }),
+    // ⚠️ 05 v1.0.68 QA11-5 (R11-5): + who marked them ("marked by Imran" — a mark is the manager's own act, never a request)
+    // (`marked_by` only when a payment is marked: additive, an empty day keeps `{ count: 0, amount_minor: 0 }`)
+    not_received: ((nr) => (nr.marked_by.length === 0 ? { count: nr.count, amount_minor: nr.amount_minor } : nr))(
+      rows
+        .filter((r) => r.src === 'nrc')
+        .reduce((a, r) => ({ count: a.count + 1, amount_minor: a.amount_minor + r.n, marked_by: r.c === null || a.marked_by.includes(r.c) ? a.marked_by : [...a.marked_by, r.c].sort() }), { count: 0, amount_minor: 0, marked_by: [] as string[] }),
+    ),
   };
 }
 

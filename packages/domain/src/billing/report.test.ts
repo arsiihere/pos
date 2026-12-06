@@ -532,6 +532,24 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     expect([...keys].filter((k) => k.endsWith('_name')).sort()).toEqual(['mode_name']);
   });
 
+  it('[05 v1.0.68 QA11-6 R11-6] Brought / Carried forward = the carried bills, count + money (carried in = brought, carried by this day = carried); none → absent', () => {
+    const r = buildReport(
+      input({
+        carried_over: [
+          { label: '#3', carried_in: false, amount_minor: 120_000 },
+          { label: 'T4', carried_in: false, amount_minor: 80_000 },
+          { label: '#9 2026-11-18', carried_in: true, amount_minor: 50_000 },
+        ],
+        brought_bills: { count: 2, amount_minor: 90_000 },
+      }),
+    );
+    expect(r.carried_bills).toEqual({ count: 2, amount_minor: 200_000 });
+    expect(r.brought_bills).toEqual({ count: 2, amount_minor: 90_000 });
+    const none = buildReport(input());
+    expect(none.carried_bills).toBeUndefined();
+    expect(none.brought_bills).toBeUndefined();
+  });
+
   it('[money] a non-integer amount is refused', () => {
     expect(() => buildReport(input({ invoices: [sale({ total_minor: 1.5 })] }))).toThrow(RangeError);
   });

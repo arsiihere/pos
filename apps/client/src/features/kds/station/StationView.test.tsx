@@ -91,7 +91,7 @@ describe('[03b §3.3] station view', () => {
     const next = [...m.container.querySelectorAll('.knx .knr')];
     expect(next.map((n) => n.getAttribute('data-id'))).toEqual(['N1', 'N2']);
     expect(next[0]!.querySelector('.knr__in')?.textContent).toBe('in 0:50to fire');
-    expect(next[0]!.querySelector('.knr__it')?.textContent).toBe('2 xItem N1');
+    expect(next[0]!.querySelector('.knr__it')?.textContent).toBe('2\u00a0×Item N1');
     expect(next[1]!.querySelector('.kmk')?.textContent).toBe('MOVED · in 1:40');
     expect(m.container.querySelector('.knx .ksec__h .n')?.textContent).toBe('2');
     expect(m.container.querySelector('.klater')?.textContent).toBe('Later: 2');

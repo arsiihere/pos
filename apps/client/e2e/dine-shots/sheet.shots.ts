@@ -157,7 +157,7 @@ const SHEET: Scene = {
     const f1 = { order_type: 'dine_in', table_id: 'F1', seating_id: 'seat-F1' };
     await s.command(bilal, 'SubmitOrder', { ...f1, order_id: 'o-F1-1', lines: [{ order_item_id: 'F1-K', item_id: KARAHI, quantity: 1 }, { order_item_id: 'F1-R', item_id: RAITA, quantity: 2 }] });
     s.hub.clock.advance(20_000);
-    await s.command(bilal, 'SubmitOrder', { ...f1, order_id: 'o-F1-2', hold: true, bill_order_id: 'o-F1-1', lines: [{ order_item_id: 'F1-N', item_id: NAAN, quantity: 8 }] });
+    await s.command(bilal, 'SubmitOrder', { ...f1, order_id: 'o-F1-2', hold: true, after_karahi: true, bill_order_id: 'o-F1-1', /* ⚠️ 02b v1.0.45 DN-B38: the naan-after-karahi mark */ lines: [{ order_item_id: 'F1-N', item_id: NAAN, quantity: 8 }] });
     await s.command(bilal, 'ReleaseTableLock', { table_id: 'F1', seating_id: 'seat-F1' });
     s.at(10);
     order(s, 'G1', 'o-G1-2', 'S_BILAL', [['G1-K', KARAHI], ['G1-R', RAITA], ['G1-N', NAAN, 4]]);
@@ -317,13 +317,15 @@ for (const size of ['800x1280', '1280x800'] as const)
         await bill.locator('[data-ask-bill]').click();
         const toast = page.locator('.toast, [role="status"]', { hasText: tr(lang, 'dn.bl.asked_toast', { c: 'G4' }) }).first();
         await expect(toast).toBeVisible();
-        await expect(page.getByRole('button', { name: tr(lang, 'dn.bl.undo') })).toBeVisible();
-        await expect(slot(page, 'bill')).toContainText(tr(lang, 'dn.sl.bill_asked', { n: '0' }));
+        await expect(page.locator('.toast').getByRole('button', { name: tr(lang, 'dn.bl.undo') })).toBeVisible(); // ⚠️ 02a v1.1.17 DN-33: the Bill slot has its own Undo too
+        // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): "Asking…" for the 5 s Undo hold, then the ask is sent
+        await expect(slot(page, 'bill')).toContainText(tr(lang, 'dn.sl.bill_asking'));
+        await expect(slot(page, 'bill')).toContainText(tr(lang, 'dn.sl.bill_asked', { n: '0' }), { timeout: 15_000 });
         await expect(s.locator('.dn-prom')).toHaveAttribute('data-promise', 'bill');
         await shot(page, name('SheetBill'));
-        // nothing sent inside the 5 s (DN-19c)
+        // ⚠️ 02a v1.1.17 DN-33: the shot waits out the 5 s hold ("Asking…" first), so the ask is sent exactly once
         const asked = demo.hub.deps.db.prepare(`SELECT COUNT(*) AS n FROM events WHERE event_type = 'BillRequested' AND stream_id = 'G4'`).get() as { n: number };
-        expect(asked.n).toBe(0);
+        expect(asked.n).toBe(1);
       } finally {
         await demo.close();
       }

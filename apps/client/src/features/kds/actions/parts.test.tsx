@@ -95,14 +95,14 @@ describe('[03b v1.0.11 §3.3] KDS split-line parts (STAB-5)', () => {
     m = mount();
     m.render(<Harness api={fakeApi({}, [])} v={view([part('N'), part('N-p2'), part('N-p3')])} nowMs={1_000} />);
     expect(cards()).toHaveLength(1);
-    expect(itemText(cards()[0]!)).toBe('3 xNaan');
+    expect(itemText(cards()[0]!)).toBe('3\u00a0×Naan');
     expect([...cards()[0]!.querySelectorAll('.kl__opts li')].map((li) => li.textContent)).toEqual(['3 x Raita']);
 
     m.render(<Harness api={fakeApi({}, [])} v={view([part('N'), part('N-p2', { stage: 'cooking', started_at: 500 }), part('N-p3')])} nowMs={1_000} />);
     // append order: the waiting row stands at its first part's place (N), the cooking one at N-p2's
     expect(cards().map((c) => [c.getAttribute('data-id'), itemText(c)])).toEqual([
-      ['N', '2 xNaan'],
-      ['N-p2', '1 xNaan'],
+      ['N', '2\u00a0×Naan'],
+      ['N-p2', '1\u00a0×Naan'],
     ]);
   });
 
@@ -110,7 +110,7 @@ describe('[03b v1.0.11 §3.3] KDS split-line parts (STAB-5)', () => {
     m = mount();
     const plain = (id: string): KdsRow => ({ ...part(id), detail: detail(id) });
     m.render(<Harness api={fakeApi({}, [])} v={view([plain('A'), plain('B'), part('N'), part('M', {}, { part_of: 'M' })])} nowMs={1_000} />);
-    expect(cards().map((c) => itemText(c))).toEqual(['1 xNaan', '1 xNaan', '1 xNaan', '1 xNaan']);
+    expect(cards().map((c) => itemText(c))).toEqual(['1\u00a0×Naan', '1\u00a0×Naan', '1\u00a0×Naan', '1\u00a0×Naan']);
   });
 
   it('[03b #86] Start / Done / Undo on a grouped row send one command per part', async () => {
@@ -183,6 +183,6 @@ describe('[03b v1.0.11 §3.3] KDS split-line parts (STAB-5)', () => {
     m = mount();
     m.render(<Harness api={fakeApi({}, [])} v={view([], plan, details)} nowMs={0} />);
     const rows = [...m.container.querySelectorAll('.knx .knr')].map((r) => r.querySelector('.knr__it')?.textContent);
-    expect(rows).toEqual(['2 xNaan', '1 xNaan']);
+    expect(rows).toEqual(['2\u00a0×Naan', '1\u00a0×Naan']);
   });
 });

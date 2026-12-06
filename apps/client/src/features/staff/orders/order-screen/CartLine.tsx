@@ -187,8 +187,9 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions, qchips
         )}
         {options !== null && <span>{options}</span>}
         {line.kitchen_note !== undefined && (
-          <span className="nt" dir="auto">
-            <Glyph d={NOTE} />“{line.kitchen_note}”
+          // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the note is an isolated run, the quotes outside it; no dir on the wrapper
+          <span className="nt">
+            <Glyph d={NOTE} />“<bdi>{line.kitchen_note}</bdi>”
           </span>
         )}
         {view.zone_name !== null && (

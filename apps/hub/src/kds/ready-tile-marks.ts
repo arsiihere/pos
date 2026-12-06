@@ -7,19 +7,23 @@ import type { TileMarks, TileMarksReader } from '../tables/contracts.js';
 // and unsettled (`pass_ready_lines.settled_at IS NULL`: the pass projection settles it on ItemServed, a removal / void
 // to 0 units and OrderCancelled), so "not served" needs no `order_lines` read. Ready only under v1.0.23's Pass rule
 // (KQ1-1 / KQ1-2: every fired line of the card done; a held order is never on the Pass). 1 statement for the list.
-const READY_LINES = `SELECT so.seating_id AS seating_id, COUNT(*) AS n
+// ⚠️ 03b v1.0.26 KQ2-5 (owner list): + `ready_units`, the live units of those lines (`order_lines` units − removed −
+// voided), in the same statement (the floor tile shows dishes, not lines).
+const READY_LINES = `SELECT so.seating_id AS seating_id, COUNT(*) AS n,
+       COALESCE(SUM(MAX(0, ol.units - ol.removed_units - ol.voided_units)), 0) AS units
   FROM pass_ready_lines prl
   JOIN pass_orders po ON po.order_id = prl.order_id AND po.point_id = prl.point_id
   JOIN seating_orders so ON so.order_id = prl.order_id
+  LEFT JOIN order_lines ol ON ol.order_item_id = prl.order_item_id
   JOIN (SELECT DISTINCT value AS seating_id FROM json_each(?)) j ON j.seating_id = so.seating_id
  WHERE prl.settled_at IS NULL AND po.ready_alert_id IS NOT NULL AND so.cancelled = 0
  GROUP BY so.seating_id`;
 
-/** Per asked seating with ready lines: `{ ready_lines }` (no other mark); a seating with none is left out (02a: 0). */
+/** Per asked seating with ready lines: `{ ready_lines, ready_units }` (no other mark); a seating with none is left out (02a: 0). */
 export const readyTileMarks: TileMarksReader = (db: Database.Database, seating_ids: string[]): Map<string, TileMarks> => {
   const out = new Map<string, TileMarks>();
   if (seating_ids.length === 0) return out;
-  const rows = db.prepare(READY_LINES).all(JSON.stringify(seating_ids)) as Array<{ seating_id: string; n: number }>;
-  for (const r of rows) if (r.n > 0) out.set(r.seating_id, { reopened: false, check_printed_at: null, ready_lines: r.n });
+  const rows = db.prepare(READY_LINES).all(JSON.stringify(seating_ids)) as Array<{ seating_id: string; n: number; units: number }>;
+  for (const r of rows) if (r.n > 0) out.set(r.seating_id, { reopened: false, check_printed_at: null, ready_lines: r.n, ready_units: r.units });
   return out;
 };
