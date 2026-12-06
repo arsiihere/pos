@@ -525,7 +525,13 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const slots =
     u3slots === null
       ? null
-      : { ...u3slots, slots: u3slots.slots.map((x) => (x.id === 'more' ? { ...x, off: more.length === 0 } : x)) as typeof u3slots.slots };
+      : {
+          ...u3slots,
+          // ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): the sub-line names the rows this person can use now (else the first one's reason)
+          slots: u3slots.slots.map((x) =>
+            x.id === 'more' ? { ...x, off: more.length === 0, sub: { kind: 'more', rows: more.filter((r) => r.off === null).map((r) => r.id), off: more[0]?.off ?? null } } : x,
+          ) as typeof u3slots.slots,
+        };
 
   function tapSlot(slot: Slot): void {
     switch (slot.id) {

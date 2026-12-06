@@ -477,3 +477,33 @@ describe('[02a v1.1.15 DN-19d] a lost bill-ask hold', () => {
     expect(sent(calls)).toEqual([]);
   });
 });
+
+// ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): More's sub-line names only the rows this person can use now (never a fixed
+// "move · join · give")
+describe('[02a v1.1.17 DN-40] the More slot sub-line', () => {
+  const moreSub = () => slotBtn('more').querySelector('small')?.textContent;
+
+  it('[02a v1.1.17 DN-40] my table: the first offered, enabled rows — "move · join · split"', async () => {
+    const { shell } = fakeShell();
+    await render(shell);
+    expect(moreSub()).toBe('move · join · split');
+  });
+
+  it('[02a v1.1.17 DN-40] my joined table: Move is greyed ("split it first"), so it is not named', async () => {
+    const { shell } = fakeShell({ tile: tile({ joined_table_names: ['F4', 'F5'] }) });
+    await render(shell);
+    expect(moreSub()).toBe('join · split · give');
+  });
+
+  it('[02a v1.1.17 DN-40] another waiter\'s table: only "call a helper"', async () => {
+    const { shell } = fakeShell({ tile: tile({ holder: { staff_id: 'ST-OWA', name: 'Owais' }, assignee: { staff_id: 'ST-OWA', name: 'Owais' } }) });
+    await render(shell);
+    expect(moreSub()).toBe('call a helper');
+  });
+
+  it('[02a v1.1.17 DN-40] offline: no row can act — the sub-line says why ("Needs the hub")', async () => {
+    const { shell } = fakeShell({ online: false });
+    await render(shell);
+    expect(moreSub()).toBe('Needs the hub');
+  });
+});

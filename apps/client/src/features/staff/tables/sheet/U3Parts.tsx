@@ -13,6 +13,7 @@ import { useShell, type Shell } from '../../shell/hooks';
 import type { MapTile, SeatingRef } from '../contracts';
 import { tableErrorKey } from '../errors';
 import { billHold } from './bill-hold';
+import type { MoreId } from './more-model';
 import { judgePendingAsk, PAGE_SESSION, pendingAsks, type PendingAsk } from './pending-ask';
 import type { PromiseBox, ReadyServe, Slot } from './u3-model';
 import { liveRounds } from './u3-model';
@@ -158,9 +159,26 @@ function subText(slot: Slot): string {
     case 'bill_queued':
       return t('dn.sl.bill_queued');
     case 'more':
+      // ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): the first rows this person can use now, never a fixed "move · join · give"
+      if (s.rows !== undefined && s.rows.length > 0) return s.rows.slice(0, MORE_WORDS).map((id) => t(MORE_WORD[id])).join(' · ');
+      if (s.off !== undefined && s.off !== null) return s.off.name === undefined ? t(s.off.key) : fill(t(s.off.key), { name: s.off.name });
       return t('dn.sl.more_sub');
   }
 }
+
+/** ⚠️ 02a v1.1.17 DN-40: More's sub-line names at most three rows, in the sheet's order */
+const MORE_WORDS = 3;
+const MORE_WORD: Record<MoreId, MessageKey> = {
+  move: 'dn.sl.mw.move',
+  join: 'dn.sl.mw.join',
+  split: 'dn.sl.mw.split',
+  give: 'dn.sl.mw.give',
+  call: 'dn.sl.mw.call',
+  guests_left: 'dn.sl.mw.guests_left',
+  cancel: 'dn.sl.mw.cancel',
+  release_mine: 'dn.sl.mw.release_mine',
+  release_other: 'dn.sl.mw.release_other',
+};
 
 const LONG_PRESS_MS = 500;
 

@@ -4,6 +4,7 @@ import { currentBillOrders } from '../../orders/table-view/current-bill';
 import { isWeightPending } from '../../orders/view/stage';
 import type { MapTile } from '../contracts';
 import type { SheetAction, SheetModel } from './actions';
+import type { MoreId, MoreOff } from './more-model';
 
 // ⚠️ 02a v1.1.15 §8 DN-22 (desk lead U3 brief; frames SheetCooking, SheetReady, SheetLate, SheetNaan, SheetBill,
 // SheetLocked): the table sheet's pure parts — the ONE promise box (one number by priority Late → Ready → Bill asked →
@@ -107,7 +108,8 @@ export type SlotSub =
   | { kind: 'bill_off' }
   /** ⚠️ 02a v1.1.16 DN-29: a RequestBill for the seating waits in the queue (offline) */
   | { kind: 'bill_queued' }
-  | { kind: 'more' };
+  /** ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): the More rows this person can use now (`rows`), else why none can (`off`) */
+  | { kind: 'more'; rows?: readonly MoreId[]; off?: MoreOff | null };
 
 export interface Slot {
   id: SlotId;
