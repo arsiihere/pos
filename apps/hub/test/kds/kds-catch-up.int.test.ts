@@ -400,6 +400,21 @@ describe('[03b §6.16] kds_lines frame (b18)', () => {
     expect(kdsLines(other)).toEqual([]);
   });
 
+  it('[03b v1.0.26 KQ2-1] (D2-3) a held round is in no kds_lines frame and not in the catch-up; after HeldOrderSent it arrives', async () => {
+    await start();
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', held: true, lines: [{ order_item_id: 'H1', item_id: FX.naan }] });
+    const kds = await socketOf('station');
+    const body = KdsStationBody.parse(catchUpState(kds).kds_station);
+    expect([...body.now, ...body.details].map((l) => l.order_item_id)).not.toContain('H1');
+    appendOrder(hub, { order_type: 'takeaway', held: true, lines: [{ order_item_id: 'H2', item_id: FX.naan }] });
+    appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }] });
+    await settle();
+    expect(ids(kdsLines(kds)).flat()).toEqual(['A1']);
+    append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'HeldOrderSent', payload: { order_id } }]);
+    await settle();
+    expect(ids(kdsLines(kds)).flat()).toEqual(['A1', 'H1']);
+  });
+
   it('[03b #66] no station socket connected → no read at all', async () => {
     await start();
     await socketOf('staff');

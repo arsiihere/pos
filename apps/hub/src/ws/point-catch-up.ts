@@ -157,6 +157,8 @@ function stationShownIds(state: EngineState, station_id: string): string[] {
   const ids: string[] = [];
   for (const id in state.lines) {
     const l = state.lines[id]!;
+    // ⚠️ 03b v1.0.26 KQ2-1 (QA2 D2-3): a held order's lines reach no KDS / Pass frame until sent (or fired by Paid)
+    if (state.orders[l.order_id]?.held === true) continue;
     if (l.station_id === station_id && (l.stage === 'added' || l.stage === 'cooking')) ids.push(id);
   }
   return ids;
