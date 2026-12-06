@@ -295,7 +295,8 @@ describe('[03c #4b] MOVED TO STOCK slip golden bytes 32 / 48 (04 Q-15, Q-17)', (
     const resent = slip(movedJob(ticket_id, 'K7', 2, true))!;
     expect(resent[0]).toBe(' '.repeat(17) + '** REPRINT **');
     expect(resent.slice(2)).toEqual([MOVED, 'T7  - 2 x Chicken Karahi  2 left']);
-    hub.deps.db.prepare('UPDATE ticket_lines SET done_at = 1 WHERE order_item_id = ?').run('K7');
+    // ⚠️ 03a v1.2.18 LN-5: a Done AFTER the fire (done_at ≤ fired_at is a counter line done at its fire, which still prints)
+    hub.deps.db.prepare('UPDATE ticket_lines SET done_at = 9999999999999 WHERE order_item_id = ?').run('K7');
     expect(slip(movedJob(ticket_id, 'K7', 2)), 'done → stale').toBeNull();
   });
 
@@ -345,7 +346,8 @@ describe('[03c §3.5, §3.6] render at send: slips, REPRINT, empty, stale, fallb
       'Karahi (boost)',
       'FIRST  T4 + T5  2 x Naan (boost)',
     ]);
-    hub.deps.db.prepare('UPDATE ticket_lines SET done_at = 1 WHERE order_item_id IN (?, ?, ?)').run('DM', 'DB', 'N1');
+    // ⚠️ 03a v1.2.18 LN-5: a Done AFTER the fire (done_at ≤ fired_at is a counter line done at its fire, which still prints)
+    hub.deps.db.prepare('UPDATE ticket_lines SET done_at = 9999999999999 WHERE order_item_id IN (?, ?, ?)').run('DM', 'DB', 'N1');
     expect(slip(cancelJob(t.ticket_id, 'DB', 1)), 'done → stale').toBeNull();
     expect(slip({ kind: 'first', ticket_id: t.ticket_id, order_item_ids: ['N1', 'DM', 'DB'], reason: 'expedite', is_reprint: false })).toBeNull();
     expect(slip(cancelJob(t.ticket_id, 'GONE', null)), 'gone').toBeNull();
@@ -396,14 +398,16 @@ describe('[03c §3.5, §3.6] render at send: slips, REPRINT, empty, stale, fallb
     const { order_id } = dineInOrder();
     const t = fireTicket(FX.station, order_id, ['K1', 'N1', 'DM', 'DB']);
     const off = offsetFor(t.fired_at);
-    hub.deps.db.prepare("UPDATE ticket_lines SET done_at = 1 WHERE order_item_id IN ('K1', 'DM', 'DB')").run();
+    // ⚠️ 03a v1.2.18 LN-5: a Done AFTER the fire (done_at ≤ fired_at is a counter line done at its fire, which still prints)
+    hub.deps.db.prepare("UPDATE ticket_lines SET done_at = 9999999999999 WHERE order_item_id IN ('K1', 'DM', 'DB')").run();
     const docOf = (job: RenderJob): Doc => renderJob(ctx(32, off), job)!;
     const naanOnly = docOf(kitchen(t.ticket_id));
     expect(naanOnly).toEqual(ticketFor(naanOnly, 32, { bar: 'TABLE 4 + 5', items: [item(4, 'Naan')] }));
     expect(renderText(docOf({ kind: 'kitchen', ticket_id: t.ticket_id, is_reprint: true }), 32).split('\n')[0]).toBe('         ** REPRINT **');
     const reprint = docOf({ kind: 'reprint', ticket_id: t.ticket_id, is_reprint: false });
     expect(reprint).toEqual(ticketFor(reprint, 32, { ...dineIn(), reprint: true }));
-    hub.deps.db.prepare("UPDATE ticket_lines SET done_at = 1 WHERE order_item_id = 'N1'").run();
+    // ⚠️ 03a v1.2.18 LN-5: a Done AFTER the fire (done_at ≤ fired_at is a counter line done at its fire, which still prints)
+    hub.deps.db.prepare("UPDATE ticket_lines SET done_at = 9999999999999 WHERE order_item_id = 'N1'").run();
     expect(renderJob(ctx(32, off), kitchen(t.ticket_id)), 'every line done → empty').toBeNull();
     removeLine(hub, order_id, 'N1');
     expect(renderText(docOf({ kind: 'reprint', ticket_id: t.ticket_id, is_reprint: false }), 32)).not.toContain('4 x NAAN');

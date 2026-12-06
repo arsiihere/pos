@@ -311,7 +311,9 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
       const name = d?.item_name ?? r.name;
       return {
         order_item_id: r.order_item_id,
-        done: r.done_at !== null,
+        // ⚠️ 03a v1.2.18 LN-5 (QA2 D2-4): a counter line done at its fire (fire guard, done_at ≤ the ticket's fired_at) is
+        // not "done" for paper: the counter station's printer still prints its ticket (and its slips)
+        done: r.done_at !== null && r.done_at > first.fired_at,
         live_units: r.live_units,
         units: r.units,
         earlier_cancelled: r.earlier_cancelled,

@@ -74,18 +74,23 @@ describe('[03a v1.2.16 EQ1-6, EQ1-7] fires guard', () => {
     expect(counter.count).toBe(0);
   });
 
-  it('[03a v1.2.18 LN-5] (QA2 D2-4 / D2-14) a counter station = no paired KDS: a counter line with a printer is done at its fire (the printer still prints); a revoked KDS counts as none', async () => {
+  it('[03a v1.2.18 LN-5] (QA2 D2-4 / D2-14, lead H-1) a counter station (no paired KDS, only a bill printer) is done at its fire; a kitchen printer keeps it a screenless kitchen station; a revoked KDS counts as none', async () => {
     await start();
     const station = engine().lines.N1!.station_id;
     const hubEvent = (event_type: string, payload: Record<string, unknown>) =>
       append(hub, [{ stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type, payload }], { actor: null });
-    hubEvent('PrinterSaved', { printer_id: 'PR1', name: 'PR1', connection: 'lan', address: '192.168.1.50:9100', paper_width_mm: 80, archived: false });
-    hubEvent('StationOutputSet', { station_id: station, mode: 'printer', printer_id: 'PR1', show_taker: true, show_order_id: true });
-    const out = guardFires(hub.deps.db, engine(), [fire(['K1'])], now());
-    expect(out.map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
+    const doneAtFire = ['FireDispatched', 'ItemStarted', 'ItemDone'];
+    const types = () => guardFires(hub.deps.db, engine(), [fire(['K1'])], now()).map((d) => d.event_type).filter((t) => t !== 'StockConsumed');
+    hubEvent('PrinterSaved', { printer_id: 'PR_KITCHEN', name: 'Handi printer', connection: 'lan', address: '192.168.1.50:9100', paper_width_mm: 80, archived: false });
+    hubEvent('PrinterSaved', { printer_id: 'PR_BILL', name: 'Counter printer', connection: 'lan', address: '192.168.1.51:9100', paper_width_mm: 80, archived: false });
+    hubEvent('BillRouteSet', { scope: 'default', ref_id: '', printer_id: 'PR_BILL' });
+    hubEvent('StationOutputSet', { station_id: station, mode: 'printer', printer_id: 'PR_KITCHEN', show_taker: true, show_order_id: true });
+    expect(types(), 'a paper-only kitchen station is not a counter').toEqual(['FireDispatched']);
+    hubEvent('StationOutputSet', { station_id: station, mode: 'printer', printer_id: 'PR_BILL', show_taker: true, show_order_id: true });
+    expect(types(), "only the counter's bill printer: a counter").toEqual(doneAtFire);
     const kds = pairKds(hub, { stationId: station });
-    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now()).map((d) => d.event_type)).toEqual(['FireDispatched']);
+    expect(types()).toEqual(['FireDispatched']);
     hub.deps.db.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').run(now(), kds.deviceId);
-    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now()).map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
+    expect(types()).toEqual(doneAtFire);
   });
 });
