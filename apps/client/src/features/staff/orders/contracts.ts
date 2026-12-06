@@ -101,6 +101,9 @@ export interface SeatingOrder {
   has_phone: boolean;
   /** EngineOrder.promise_ms while the order is in the engine, else null */
   promise_ms: number | null;
+  /** ⚠️ 02b v1.0.45 DN-B41 (QA2 D2-1): some line of the round is fired and cooking (03a EQ1-1), so it can run late;
+   *  absent = an older hub */
+  in_flight?: boolean;
   /** H2 (Q-7); absent until H2 lands → no order note line */
   order_note?: string | null;
   lines: SeatingLine[];

@@ -177,3 +177,28 @@ describe('[05 v1.0.58 QA6-29 R6-29] no ready time on a Ready or paid round', () 
     expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
   });
 });
+
+// ⚠️ 03a v1.2.18 LN-1 / LN-6, 02b v1.0.45 DN-B41 (QA2 D2-1): the round line says late by @pos/domain waiterLate only
+describe('[03a v1.2.18 LN-6] the round line: "Food is late" = waiterLate(in_flight, P, now)', () => {
+  const cooking: SeatingOrder = { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'cooking' })] };
+  it('[03a v1.2.18 LN-6] at P exactly → "Food at", 1 ms after with food in flight → "Food is late"', () => {
+    m = mount();
+    show({ order: { ...cooking, in_flight: true }, nowMs: NOW });
+    expect(m.container.querySelector('.eta')!.textContent).toMatch(/^Food at /);
+    m.unmount();
+    m = mount();
+    show({ order: { ...cooking, in_flight: true }, nowMs: NOW + 1 });
+    expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
+  });
+  it('[02b v1.0.45 DN-B41] the hub says not in flight (planned, not fired) → past P shows no line, never "Food is late"', () => {
+    m = mount();
+    show({ order: { ...cooking, in_flight: false }, nowMs: NOW + 17 * 60_000 });
+    expect(m.container.querySelector('[data-food-late]')).toBeNull();
+    expect(m.container.querySelector('.eta')).toBeNull();
+  });
+  it('[02b v1.0.45 DN-B41] an older hub (no in_flight): an unfired line past P is not late', () => {
+    m = mount();
+    show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'added', fired: false })] }, nowMs: NOW + 17 * 60_000 });
+    expect(m.container.querySelector('[data-food-late]')).toBeNull();
+  });
+});

@@ -1,12 +1,14 @@
-// ⚠️ 03a v1.2.17 L-1–L-9 (owner 2026-12-05, desk QA10 R10-13 / QA11 R11-10): "Running late" only when a fired, in-flight
-// line's projected land passes its group's promise P + slip_threshold_ms (never the kitchen target T); minutes_late
-// against P; no P (held, never promised) → never late; EQ1-1 exclusions stand. Tests 196–200, 202, 203 (§10.3i).
+// ⚠️ 03a v1.2.17 L-1–L-9 (owner 2026-12-05, desk QA10 R10-13 / QA11 R11-10): "Running late" against the group's promise P
+// + slip_threshold_ms (never the kitchen target T); minutes_late against P; no P (held, never promised) → never late;
+// EQ1-1 exclusions stand. Tests 196–200, 202, 203 (§10.3i).
+// ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): the projection is no longer read — the alert is due the first instant NOW passes
+// P + slip_threshold_ms while a line is in flight; the item's estimate is the raise instant. Expectations updated.
 import { parseEvent, type EngineConfig, type ItemAddedPayload, type PosEvent } from '@pos/events';
 import { aFireDispatched, anEngineConfigApplied, anItemAdded, anItemStarted, anOrderBatch } from '@pos/events/testing';
 import { lateMinutes } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { applyEvent, getAlertIntents, initialEngineState, planOrder, type AlertIntents, type EngineState, type ProposedOrder } from '../src/index';
-import { priorityDueOf, slipDueOf } from '../src/slip';
+import { priorityDueOf, slipDueOf, slipGroupsAt } from '../src/slip';
 
 const M = 60_000;
 // PKT = UTC+5: 3:36 PM PKT on the QA day = 10:36 UTC
@@ -114,22 +116,24 @@ describe('[03a v1.2.17 test 196] QA10 R10-13 / QA11 R11-10: the two tokens', () 
     expect(slips(k.state, pkt(15, 38))).toEqual([]);
     expect(slips(k.state, pkt(15, 38) + 1)).toEqual([]);
     expect(slips(k.state, pkt(15, 41))).toEqual([]);
-    // the estimate t + 20 min passes P + 2 min = 4:01 at 3:41:00.001
-    expect(k.state.slip_due['takeaway:TOKEN11']).toBe(pkt(15, 41) + 1);
-    expect(k.state.next_alert_due_at).toBe(pkt(15, 41) + 1);
-    expect(slips(k.state, pkt(15, 41) + 1).map((x) => x.order_ids)).toEqual([['TOKEN11']]);
+    // ⚠️ 03a v1.2.18 LN-3: due once NOW passes P + 2 min = 4:01 (v1.2.17: the projection t + 20 min, at 3:41:00.001)
+    expect(slips(k.state, pkt(15, 41) + 1)).toEqual([]);
+    expect(k.state.slip_due['takeaway:TOKEN11']).toBe(pkt(16, 1) + 1);
+    expect(k.state.next_alert_due_at).toBe(pkt(16, 1) + 1);
+    expect(slips(k.state, pkt(16, 1))).toEqual([]);
+    expect(slips(k.state, pkt(16, 1) + 1).map((x) => x.order_ids)).toEqual([['TOKEN11']]);
   });
 
-  it('Token 12 (sent 3:37, ready-by 4:02): no alert at 3:39; due 3:42:00.001', () => {
+  it('Token 12 (sent 3:37, ready-by 4:02): no alert at 3:39; due 4:04:00.001 (03a v1.2.18 LN-3)', () => {
     const { k, P } = token('TOKEN12', pkt(15, 37), 22 * M);
     expect(P).toBe(pkt(16, 2));
     expect(slips(k.state, pkt(15, 39))).toEqual([]);
-    expect(k.state.slip_due['takeaway:TOKEN12']).toBe(pkt(15, 42) + 1);
+    expect(k.state.slip_due['takeaway:TOKEN12']).toBe(pkt(16, 4) + 1);
   });
 
-  it('a token Started at its fire lands by its ready-by: never late', () => {
+  it('a token Started at its fire and Done by its ready-by: never late', () => {
     const { k } = token('TOKEN11', pkt(15, 36), 20 * M);
-    k.apply([startEv('TOKEN11', 'TOKEN11-A', pkt(15, 36))]);
+    k.apply([startEv('TOKEN11', 'TOKEN11-A', pkt(15, 36)), doneEv('TOKEN11', 'TOKEN11-A', pkt(15, 56))]);
     expect(k.state.slip_due['takeaway:TOKEN11']).toBeUndefined();
     for (const t of [pkt(15, 38), pkt(15, 59), pkt(16, 10)]) expect(slips(k.state, t)).toEqual([]);
   });
@@ -140,30 +144,37 @@ describe('[03a v1.2.17 test 197] a dine-in table: against its "Food together at"
     const { k, T, P } = token('T8R1', pkt(20, 0), 20 * M, { type: 'dine_in' });
     expect(P).toBe(T + PAD);
     expect(slips(k.state, T - 20 * M + TH + 1)).toEqual([]); // was: late here
-    expect(k.state.slip_due['dine_in:SEAT8']).toBe(P + TH - 20 * M + 1);
-    expect(slips(k.state, P + TH - 20 * M + 1).map((x) => x.table_key)).toEqual(['dine_in:SEAT8']);
+    // ⚠️ 03a v1.2.18 LN-3: not at the v1.2.17 projected crossing either; due at P + threshold + 1
+    expect(slips(k.state, P + TH - 20 * M + 1)).toEqual([]);
+    expect(k.state.slip_due['dine_in:SEAT8']).toBe(P + TH + 1);
+    expect(slips(k.state, P + TH + 1).map((x) => x.table_key)).toEqual(['dine_in:SEAT8']);
   });
 });
 
-describe('[03a v1.2.17 test 198] a real miss: minutes_late = land − P', () => {
-  it('Token 11 Started at 3:45 lands 4:05: the slip carries P = 3:59 and minutes_late 6 (was 9 against T 3:56)', () => {
+describe('[03a v1.2.18 LN-2, test 198] a real miss: minutes_late = now − P at the raise', () => {
+  it('Token 11 Started at 3:45 (lands 4:05): nothing at 3:45; raised at 4:01:00.001 with P = 3:59, estimate = the raise, minutes_late 3', () => {
     const { k, T, P } = token('TOKEN11', pkt(15, 36), 20 * M);
     k.apply([startEv('TOKEN11', 'TOKEN11-A', pkt(15, 45))]);
-    const [slip] = slips(k.state, pkt(15, 45));
-    expect(slip).toMatchObject({ table_key: 'takeaway:TOKEN11', order_ids: ['TOKEN11'], estimate: pkt(16, 5), target: T, promise: P });
-    expect(lateMinutes(slip!.estimate, slip!.promise)).toBe(6);
+    expect(slips(k.state, pkt(15, 45))).toEqual([]); // v1.2.17: raised here (its projection 4:05 past 4:01)
+    const raise = P + TH + 1;
+    const [slip] = slips(k.state, raise);
+    expect(slip).toMatchObject({ table_key: 'takeaway:TOKEN11', order_ids: ['TOKEN11'], estimate: raise, target: T, promise: P });
+    expect(lateMinutes(slip!.estimate, slip!.promise)).toBe(3);
   });
 });
 
 describe('[03a v1.2.17 test 199] target missed, promise safe: no alert (L-3)', () => {
-  it('a COOKING land of 3:58:30 (past T + 2 min, within P + 2 min) raises nothing; priority still reads T', () => {
+  it('a COOKING line Done at 3:58:30 (past T + 2 min, within P + 2 min) raises nothing; priority still reads T', () => {
     const k = new Kitchen();
     k.submit('TOKEN11', [{ id: 'A', cook: 20 * M, maxDelay: 60_000 }], pkt(15, 36));
     k.apply([fireEv('A', pkt(15, 36)), startEv('TOKEN11', 'A', pkt(15, 38, 30))]);
     const T = k.state.orders.TOKEN11!.groups['TOKEN11:0']!.target_land_ms;
     expect(pkt(15, 58, 30)).toBeGreaterThan(T + TH);
+    // ⚠️ 03a v1.2.18 LN-3: in flight, the key waits for P + threshold (now), never for T
+    for (const t of [pkt(15, 50), pkt(15, 58, 30), pkt(16, 1)]) expect(slips(k.state, t)).toEqual([]);
+    k.apply([doneEv('TOKEN11', 'A', pkt(15, 58, 30))]);
     expect(k.state.slip_due['takeaway:TOKEN11']).toBeUndefined();
-    for (const t of [pkt(15, 50), pkt(15, 58, 30), pkt(16, 5)]) expect(slips(k.state, t)).toEqual([]);
+    expect(slips(k.state, pkt(16, 5))).toEqual([]);
   });
 });
 
@@ -201,17 +212,18 @@ describe('[03a v1.2.17 test 202] no promise → never running late (L-8)', () =>
     const g = { ...order.groups['OLD:0']! };
     delete g.promise_ms;
     const old = { ...k.state, orders: { ...k.state.orders, OLD: { ...order, groups: { 'OLD:0': g } } } } as EngineState;
-    expect(slipDueOf(old)['takeaway:OLD']).toBe(T + PAD + TH - 20 * M + 1);
+    expect(slipDueOf(old)['takeaway:OLD']).toBe(T + PAD + TH + 1); // ⚠️ 03a v1.2.18 LN-3
   });
 });
 
 describe('[03a v1.2.17 test 203] past P, then Served: the alert closes', () => {
   it('the slip resolves when the line is done and served; no new slip follows', () => {
-    const { k } = token('TOKEN11', pkt(15, 36), 20 * M);
+    const { k, P } = token('TOKEN11', pkt(15, 36), 20 * M);
     k.apply([startEv('TOKEN11', 'TOKEN11-A', pkt(15, 45))]);
-    const [slip] = slips(k.state, pkt(15, 45));
+    const raise = P + TH + 1; // ⚠️ 03a v1.2.18 LN-3
+    const [slip] = slips(k.state, raise);
     k.apply([
-      orderEv('SlipWarned', 'TOKEN11', { table_key: slip!.table_key, order_ids: slip!.order_ids, alert_id: 'AL1', estimated_land_ms: slip!.estimate, target_land_ms: slip!.target, promise_ms: slip!.promise }, pkt(15, 45)),
+      orderEv('SlipWarned', 'TOKEN11', { table_key: slip!.table_key, order_ids: slip!.order_ids, alert_id: 'AL1', estimated_land_ms: slip!.estimate, target_land_ms: slip!.target, promise_ms: slip!.promise }, raise),
     ]);
     expect(k.state.slips['takeaway:TOKEN11']!.alert_id).toBe('AL1');
     k.apply([doneEv('TOKEN11', 'TOKEN11-A', pkt(16, 5)), servedEv('TOKEN11', 'TOKEN11-A', pkt(16, 6))]);
@@ -239,8 +251,13 @@ describe('[03a v1.2.17 review H-1] a key with an older slip record: each group a
     k.apply([fireEv('B', pkt(20, 30))]);
     const P2 = k.state.orders.R2!.groups['R2:0']!.promise_ms!;
     expect(slip!.estimate + TH).toBeLessThan(P2 + TH);
-    expect(slips(k.state, pkt(20, 31))).toEqual([]);
-    expect(k.state.slip_due['dine_in:SEAT8']).toBe(P2 + TH - 10 * M + 1);
+    // ⚠️ 03a v1.2.18 LN-3: R2 is measured against its own P (level P2 + threshold, crossing + 1); R1, still cooking, is
+    // re-raised threshold after its raise (D44) — R2 is never on that card.
+    const r2 = slipGroupsAt(k.state, 'dine_in:SEAT8', pkt(20, 31)).find((g) => g.order_id === 'R2')!;
+    expect(r2.level).toBe(P2 + TH);
+    expect(r2.crossing).toBe(P2 + TH + 1);
+    expect(k.state.slip_due['dine_in:SEAT8']).toBe(due + TH + 1);
+    expect(slips(k.state, pkt(20, 31)).map((x) => x.order_ids)).toEqual([['R1']]);
     // a held round on the same key, sent and fired, never slips (no P), even past every level
     k.submit('R3', [{ id: 'C', cook: 10 * M }], pkt(20, 31), { type: 'dine_in', held: true });
     k.apply([orderEv('HeldOrderSent', 'R3', { order_id: 'R3' }, pkt(20, 32)), fireEv('C', pkt(20, 32)), startEv('R2', 'B', pkt(20, 32)), doneEv('R1', 'A', pkt(20, 40))]);
@@ -258,6 +275,6 @@ describe('[03a v1.2.17 review H-2 (a)] a takeaway pickup the kitchen makes: P is
     expect(k.state.orders.TOKEN13!.promise_ms).toBe(pkt(15, 59)); // OrderPlaced's promise as written
     expect(g.promise_ms).toBe(pickup); // the token's ready-by
     k.apply([fireEv('A', k.state.lines.A!.fire_ms!)]);
-    expect(k.state.slip_due['takeaway:TOKEN13']).toBe(pickup + TH - 20 * M + 1);
+    expect(k.state.slip_due['takeaway:TOKEN13']).toBe(pickup + TH + 1); // ⚠️ 03a v1.2.18 LN-3
   });
 });

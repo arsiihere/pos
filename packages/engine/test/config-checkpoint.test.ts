@@ -724,7 +724,7 @@ describe('§3.11 config alternates and carry reach hidden lines', () => {
     replayEquals(k);
   });
 
-  it('[03a §3.11] a carry change reaches the next tick: with no re-plan yet, the planned land passes T + threshold; the alert pass slips it once fired (EQ1-1)', () => {
+  it('[03a §3.11, v1.2.18 LN-3] a carry change with no re-plan yet: the planned land passes T + threshold, but the alert waits for NOW past P + threshold once fired (EQ1-1)', () => {
     const k = hidden([A([]), B()], []);
     expect(getAlertIntents(k.state, T0 + 2).slips).toEqual([]);
     const s = k.apply(config([A([], 10 * M), B()], T0 + 1));
@@ -732,7 +732,15 @@ describe('§3.11 config alternates and carry reach hidden lines', () => {
     expect(getAlertIntents(s, T0 + 2).slips).toEqual([]);
     const at = s.lines.h!.fire_ms!;
     const f = k.apply(stationEv('FireDispatched', 'A', { station_id: 'A', order_item_ids: ['h'], load_id: null, due_at: at, reason: 'scheduled' }, at));
-    expect(getAlertIntents(f, at).slips.map((x) => x.table_key)).toEqual(['t:O1']);
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): v1.2.17 raised at the fire (the projection past the level); now the key is due the
+    // first instant now passes the group's P + threshold.
+    const order = f.orders.O1!;
+    const g = Object.values(order.groups)[0]!;
+    const P = g.promise_ms ?? g.target_land_ms + (order.promise_ms - order.target_land_ms);
+    const due = Math.max(order.placed_at, P + f.config!.settings.slip_threshold_ms + 1);
+    expect(f.slip_due['t:O1']).toBe(due);
+    if (due > at) expect(getAlertIntents(f, at).slips).toEqual([]);
+    expect(getAlertIntents(f, Math.max(at, due)).slips.map((x) => x.table_key)).toEqual(['t:O1']);
     expect(f.next_alert_due_at).not.toBeNull();
   });
 

@@ -174,14 +174,18 @@ function clearNightSettings(state: EngineState, event: PosEvent, o: SequenceOpti
 // ItemAdded never plan it: planNewLines skips a held order); HeldOrderSent clears it and plans its lines now, as the
 // ItemAdded that brought awaiting to 0 would have. An absent order is a no-op (§3.3).
 function foldOrderHeld(state: EngineState, event: PosEvent, o: FoldOptions, held: boolean): EngineState {
-  const p = event.payload as { order_id: string };
+  const p = event.payload as { order_id: string; promise_ms?: number };
   checkStream(event, p.order_id, '');
   const order = state.orders[p.order_id];
   if (order === undefined || (order.held === true) === held) return state;
-  // ⚠️ 03a v1.2.17 L-8: a held round is not promised (its groups' P = null), and HeldOrderSent keeps it so: the
-  // send-time promise is 02b's (U4); until it reaches the engine, a sent held round is never "Running late".
-  const groups = held ? Object.fromEntries(Object.entries(order.groups).map(([gid, g]) => [gid, { ...g, promise_ms: null }])) : order.groups;
-  let next = setOrder(state, { ...order, held, groups }, o);
+  // ⚠️ 03a v1.2.17 L-8: a held round is not promised (its groups' P = null).
+  // ⚠️ 03a v1.2.18 LN-7 (QA2 D2-9; 02b v1.0.45 DN-B40, hostile review H-4): HeldOrderSent.promise_ms — the plan made at the send —
+  // becomes every group's P and the order's promise_ms (the round's one promise, as orders.ready_at_ms); absent (an
+  // event written before v1.2.18) → the groups keep P = null (never "Running late"), the v1.2.17 reading.
+  const sent = !held && p.promise_ms !== undefined ? p.promise_ms : null;
+  const groups =
+    held || sent !== null ? Object.fromEntries(Object.entries(order.groups).map(([gid, g]) => [gid, { ...g, promise_ms: sent }])) : order.groups;
+  let next = setOrder(state, { ...order, held, groups, ...(sent === null ? {} : { promise_ms: sent }) }, o);
   if (!held && order.awaiting === 0) next = planNewLines(next, p.order_id, event.recorded_at, event.event_id, o);
   return touchOrder(next, p.order_id, event.recorded_at, o.scope);
 }

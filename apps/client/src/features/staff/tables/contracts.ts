@@ -57,6 +57,9 @@ export interface MapTile {
   naan_held_orders?: number;
   /** dishes (units) in an open Ready at the Pass (03b v1.0.26 KQ2-5); falls back to ready_lines */
   ready_units?: number;
+  /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1): the smallest promise among the seating's rounds with food in flight (Unix ms);
+   *  the client takes minutes late live with `@pos/domain` waiterLate. Null = none in flight; absent = an older hub */
+  late_promise_ms?: number | null;
 }
 
 export interface MapZone {
