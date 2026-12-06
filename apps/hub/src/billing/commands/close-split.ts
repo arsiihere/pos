@@ -32,6 +32,7 @@ import {
   type DocFiscalState,
   type DocPayment,
   type FiscalSnapshot,
+  type LineOptions,
 } from '@pos/domain';
 import {
   BillClosed,
@@ -58,6 +59,7 @@ import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { orderLines } from '../../orders/exports.js';
 import { receiptLabels } from '../print/ready-times.js';
+import { lineOptionsOf } from '../print/line-options.js';
 import type { EngineState } from '@pos/engine';
 import { billPrinterFor, printDocument } from '../../print/api.js';
 import { registerDocumentFiller } from '../../print/worker.js';
@@ -521,6 +523,7 @@ function closeSplitCommand(log: Log) {
         orders,
         buyer: buyerId === null ? null : { type_label: buyerId.label, last4: buyerId.value.slice(-4) },
         staff_id,
+        line_options: lineOptionsOf(lines), // ⚠️ 05 v1.0.69 DQ2-1: the lines already read (0 statements)
       });
 
       const result: CloseSplitResult = {
@@ -638,6 +641,8 @@ function printReceipt(
     orders: ReadonlyArray<{ order_type: 'dine_in' | 'takeaway' | 'parking'; placed_by: string; token: number | null; car_number: string | null; ready_at_ms: number | null }>;
     buyer: { type_label: string; last4: string } | null;
     staff_id: string;
+    /** ⚠️ 05 v1.0.69 DQ2-1: each line's plain options, printed under it */
+    line_options: LineOptions;
   },
 ): CloseSplitResult['receipt'] {
   const ids = { bill_id: o.bill_id, invoice_id: o.invoice.invoice_id };
@@ -665,6 +670,7 @@ function printReceipt(
         fiscal: docFiscalState(o.row_state),
         buyer: o.buyer,
         duplicate: null,
+        line_options: o.line_options,
       },
       {
         width_cols: o.paper_width_mm === 58 ? 32 : 48,

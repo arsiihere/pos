@@ -194,6 +194,8 @@ export interface BillViewLine {
   closed_units?: number;
   /** ⚠️ 05 v1.0.41 §6.1 (DB-12): units returned from the bill's live sale invoices (a CLOSED bill); absent (an older hub) = 0 */
   returned_units?: number;
+  /** §6.1 / 02b Q-7: the line's plain options (per unit, as ordered); ⚠️ 05 v1.0.69 DQ2-1 shown under the line; absent = none */
+  options?: Array<{ name: string; quantity: number }>;
 }
 
 /** ⚠️ 05 v1.0.41 §6.1 (DB-12): one return of a CLOSED bill; `refunded` once RecordReturnRefund gave the money back. */

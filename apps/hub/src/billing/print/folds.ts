@@ -33,6 +33,7 @@ import { hubTime } from '../../lib/hub-time.js';
 import { hubBilling } from '../defaults.js';
 import { activePrinter } from '../commands/print-check-bill.js';
 import { docFiscalState } from '../commands/print-docs.js';
+import { lineOptionsSql, parseLineOptions } from './line-options.js';
 import { reportStaffIds, staffNamesOf } from '../queries/reports.js';
 
 export const BILL_PRINT_EVENT_TYPES = ['ZReportIssued', 'InvoiceCredited'] as const;
@@ -117,7 +118,9 @@ const CREDIT_JOB = `INSERT OR IGNORE INTO bill_print_jobs (job_id, bill_id, doc_
 // type and last 4 of its original's `invoice_buyers` row (Q-3: no copy for a credit), the closer's name. 1 statement.
 const CREDIT = `
 SELECT i.invoice_id, f.state AS fiscal_state, i.fiscal_number, i.qr_payload,
-       b.id_type AS buyer_type, substr(b.id_value, -4) AS buyer_last4, n.display_name AS cashier_name
+       b.id_type AS buyer_type, substr(b.id_value, -4) AS buyer_last4, n.display_name AS cashier_name,
+       -- ⚠️ 05 v1.0.69 DQ2-1: the options of the credited lines (the first ?: the event's lines, as JSON)
+       ${lineOptionsSql('?')} AS line_options_json
 FROM invoices i
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 LEFT JOIN invoice_buyers b ON b.invoice_id = i.ref_invoice_id
@@ -131,6 +134,7 @@ interface CreditRow {
   buyer_type: string | null;
   buyer_last4: string | null;
   cashier_name: string | null;
+  line_options_json: string | null; // ⚠️ 05 v1.0.69 DQ2-1
 }
 
 /**
@@ -149,7 +153,7 @@ function printCreditNote(db: Database.Database, event: PosEvent, hub: HubConfig 
   if (printer === null) throw new Skip('no_printer');
   const job_id = `${event.event_id}:credit`;
   if (db.prepare(CREDIT_JOB).run(job_id, invoice.bill_id, invoice.invoice_id, event.recorded_at).changes === 0) return; // already printed
-  const row = db.prepare(CREDIT).get(invoice.invoice_id) as CreditRow | undefined;
+  const row = db.prepare(CREDIT).get(JSON.stringify({ lines: invoice.lines }), invoice.invoice_id) as CreditRow | undefined;
   if (row === undefined) throw new Skip('invoice_missing');
   const billing = hubBilling(config);
   const types = (billing.jurisdiction.rules ?? []).flatMap((r) => r.buyer_id.accepted_types);
@@ -158,7 +162,7 @@ function printCreditNote(db: Database.Database, event: PosEvent, hub: HubConfig 
       ? null
       : { type_label: types.find((t) => t.type === row.buyer_type)?.label ?? row.buyer_type, last4: row.buyer_last4.slice(-4) };
   const doc = buildCreditNoteDoc(
-    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name, cause: creditCause(invoice) }, // Q-3: the last 4
+    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json) }, // Q-3: the last 4; ⚠️ 05 v1.0.69 DQ2-1
     {
       width_cols: printer.paper_width_mm === 58 ? 32 : 48,
       currency_exponent: currencyExponent(invoice.currency_code),
