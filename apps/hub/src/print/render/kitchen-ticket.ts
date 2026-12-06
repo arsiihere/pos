@@ -33,6 +33,8 @@ export interface KitchenTicketInput {
 
 /** ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): printed (bold) under a note / name the printer's code page cannot print. */
 export const NOTE_URDU = 'NOTE IN URDU - SEE SCREEN';
+/** ⚠️ 03c v1.0.24 PQ2-1 (lead 2026-12-07): printed (bold) under a kitchen slip line whose name lost characters. */
+export const NAME_URDU = 'NAME IN URDU - SEE SCREEN';
 
 /** ⚠️ 05 v1.0.50 S6: the bar of food fired by the closing payment (replaces QB-13's "PAID - PACK"). */
 export const PAID = 'PAID';
