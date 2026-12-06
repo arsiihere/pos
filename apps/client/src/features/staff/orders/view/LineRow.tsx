@@ -41,10 +41,10 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
   const weighed = line.sale_unit !== 'piece';
   const stage = mode === 'stages' && hasStage(line) ? lineStage(line, held) : null;
   const options = optionsText(line);
-  const subs: string[] = [];
-  if (options !== null) subs.push(options);
-  if (line.kitchen_note !== null && line.kitchen_note !== '') subs.push(`“${line.kitchen_note}”`);
-  if (weighed && line.quantity !== null) subs.push(weightText(line.quantity, line.sale_unit as 'g' | 'ml'));
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the sub-lines in order — options, the note as “<bdi>…</bdi>” (never a dir=auto
+  // string: an Urdu tail would flip its quotes), the weight
+  const note = line.kitchen_note !== null && line.kitchen_note !== '' ? line.kitchen_note : null;
+  const weight = weighed && line.quantity !== null ? weightText(line.quantity, line.sale_unit as 'g' | 'ml') : null;
   const badges = lineBadges(line);
   // a deal part's money lives in its deal line (§3.4): no amount on the part
   const price = line.line_kind === 'deal_part' ? '' : isWeightPending(line) ? '—' : money(line.billed_minor);
@@ -75,11 +75,13 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
             {t('void.pending.tag')}
           </span>
         )}
-        {subs.map((s, i) => (
-          <span key={i} dir="auto">
-            {s}
+        {options !== null && <span dir="auto">{options}</span>}
+        {note !== null && (
+          <span data-note="">
+            “<bdi>{note}</bdi>”
           </span>
-        ))}
+        )}
+        {weight !== null && <span dir="auto">{weight}</span>}
         {mode === 'served' && line.line_kind !== 'deal_part' && (
           <span className={`bdg ${isServed(line) ? 'c-ok' : 'c-mute'}`}>
             <Ico name={isServed(line) ? 'check' : 'clock'} />

@@ -192,3 +192,20 @@ describe('[05 v1.0.58 QA6-29 R6-29] no ready time on a Ready or paid round', () 
     expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
   });
 });
+
+// ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): a note is an isolated run with the quotes outside it — “<bdi>…</bdi>”, and the
+// wrapper carries no dir=auto (an Urdu tail never flips the quotes)
+describe('[02b v1.0.45 DN-B48] notes keep their quotes in place', () => {
+  it('[02b v1.0.45 DN-B48] the round note and a line note: “<bdi>note</bdi>”, no dir on the wrapper', () => {
+    m = mount();
+    show({ order: { ...served, order_note: 'kam namak 🌶️ نمک کم', lines: [sline('L1', { served_at: null, stage: 'cooking', kitchen_note: 'kam namak 🌶️ نمک کم' })] } });
+    const round = head().querySelector<HTMLElement>('[data-round-note]')!;
+    expect(round.hasAttribute('dir')).toBe(false);
+    expect(round.querySelector('bdi')?.textContent).toBe('kam namak 🌶️ نمک کم');
+    expect(round.textContent).toBe('“kam namak 🌶️ نمک کم”');
+    const ln = [...m.container.querySelectorAll<HTMLElement>('.ol bdi')].map((b) => b.parentElement!);
+    expect(ln).toHaveLength(1);
+    expect(ln[0]!.hasAttribute('dir')).toBe(false);
+    expect(ln[0]!.textContent).toBe('“kam namak 🌶️ نمک کم”');
+  });
+});

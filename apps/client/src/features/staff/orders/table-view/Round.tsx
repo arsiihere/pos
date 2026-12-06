@@ -87,8 +87,9 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           )}
         </span>
         {note !== null && note !== '' && (
-          <span className="m" dir="auto">
-            “{note}”
+          // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the note is an isolated run, the quotes outside it; no dir on the wrapper
+          <span className="m" data-round-note="">
+            “<bdi>{note}</bdi>”
           </span>
         )}
         <span className="end">
