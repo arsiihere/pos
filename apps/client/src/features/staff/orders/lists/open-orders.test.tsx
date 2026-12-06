@@ -52,6 +52,8 @@ interface Opts {
   device?: 'cashier_kiosk' | 'tablet';
   takeOrder?: boolean;
   screens?: string[];
+  /** ⚠️ 02b v1.0.45 DN-B45: the map's tiles (default: T9 on S9) */
+  tiles?: Array<Record<string, unknown>>;
 }
 
 function setup(o: Opts = {}) {
@@ -61,7 +63,7 @@ function setup(o: Opts = {}) {
   const roster = vi.fn(async () => ({ ok: true as const, data: { staff: (o.roster ?? []).map((s) => ({ ...s, locked_until: null })), active_session: null } }));
   const tableMap = vi.fn(async () => ({
     ok: true as const,
-    data: { as_of_seq: 1, floors: [{ floor_id: 'F', name: 'Ground', archived: false, zones: [{ zone_id: 'Z', name: 'Z', tables: [{ table_id: 'T9', name: 'T9', seating_id: 'S9' }] }] }] },
+    data: { as_of_seq: 1, floors: [{ floor_id: 'F', name: 'Ground', archived: false, zones: [{ zone_id: 'Z', name: 'Z', tables: o.tiles ?? [{ table_id: 'T9', name: 'T9', seating_id: 'S9' }] }] }] },
   }));
   const grant = { ...(o.manager === true ? { 'force-release-table-lock': { grant: 'allowed', scope: 'branch' } } : {}), ...(o.takeOrder === true ? { 'take-order': { grant: 'allowed', scope: 'branch' } } : {}) };
   const shell = {
@@ -143,6 +145,32 @@ describe('[02b §8 Open orders] open orders list', () => {
     view = null;
     const w = await show(setup({ rows: [...ROWS, DINE], screens: ['dine_in', 'takeaway'] }));
     expect(rowsOf(w).map((r) => r.dataset['order'])).toEqual(['P1', 'T57', 'T58', 'T41']);
+  });
+
+  // ⚠️ 02b v1.0.45 DN-B45 (QA2 D2-0c): a merged table appears once — dine-in rows are one per seating, named "T5 + T6"
+  it('[02b v1.0.45 DN-B45] a merged table appears once: dine-in rows one per seating, named by the primary tile ("T5 + T6")', async () => {
+    const tiles = [
+      { table_id: 'T5', name: 'T5', seating_id: 'S5', primary_table_id: 'T5', joined_table_names: ['T5', 'T6'] },
+      { table_id: 'T6', name: 'T6', seating_id: 'S5', primary_table_id: 'T5', joined_table_names: ['T5', 'T6'] },
+      { table_id: 'T7', name: 'T7', seating_id: 'S7', primary_table_id: 'T7', joined_table_names: [] },
+    ];
+    const r1 = row({ order_id: 'D1', order_type: 'dine_in', table_key: 'dine_in:S5', token: null, promise_ms: at(20, 40), table_id: 'T5' });
+    const r2 = row({ order_id: 'D2', order_type: 'dine_in', table_key: 'dine_in:S5', token: null, promise_ms: at(20, 25), table_id: 'T6' });
+    const r3 = row({ order_id: 'D3', order_type: 'dine_in', table_key: 'dine_in:S7', token: null, promise_ms: at(20, 30), table_id: 'T7' });
+    const v = await show(setup({ rows: [r1, r2, r3], screens: ['dine_in'], tiles }));
+    await flush();
+    expect(rowsOf(v).map((r) => r.querySelector('.oo__id')!.textContent)).toEqual(['T5 + T6', 'T7']);
+    expect(v.text()).toContain('All 2');
+  });
+
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the Dine in floor's Open orders (`/orders?type=dine_in`) lists dine-in orders on a
+  // many-screen kiosk too — no Takeaway / Parking tab, no jump to Parking
+  it('[02b v1.0.45 DN-B46] type dine_in: dine-in rows only, on any profile', async () => {
+    const DINE = row({ order_id: 'D1', order_type: 'dine_in', table_key: 'dine_in:S9', token: null, promise_ms: at(20, 20), table_id: 'T9' });
+    const v = await show(setup({ rows: [...ROWS, DINE], screens: ['takeaway', 'parking', 'dine_in', 'cashier'], device: 'cashier_kiosk' }), <OpenOrders type="dine_in" />);
+    expect(rowsOf(v).map((r) => r.dataset['order'])).toEqual(['D1']);
+    expect(v.text()).not.toContain('Takeaway');
+    expect(v.text()).not.toContain('Parking');
   });
 
   it('[02b §8 Open orders] "from <date>" on a carried order', async () => {

@@ -269,7 +269,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     </button>
   ) : null;
   const openOrders = oneScreen ? null : (
-    <button type="button" className="tk-btn tk-btn--lg" onClick={() => navigate('/orders')}>
+    // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders, the Dine in tab kept (never a jump to Parking)
+    <button type="button" className="tk-btn tk-btn--lg" onClick={() => navigate('/orders?type=dine_in')}>
       {t('orders.open')}
     </button>
   );

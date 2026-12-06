@@ -331,7 +331,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     m.click(m.button('New order'));
     expect(onNewOrder).toHaveBeenCalledTimes(1);
     m.click(m.button('Open orders'));
-    expect(window.location.hash).toBe('#/orders');
+    // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the Dine in floor's Open orders lists dine-in orders (its tab stays selected)
+    expect(window.location.hash).toBe('#/orders?type=dine_in');
     m.click(m.button('Held'));
     expect(window.location.hash).toBe('#/held');
     m.unmount();

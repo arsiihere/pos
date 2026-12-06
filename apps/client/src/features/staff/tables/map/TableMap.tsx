@@ -167,8 +167,9 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
                 {t('ph.title')} {readyCount > 0 && <small>{readyCount}</small>}
               </button>
             )}
+            {/* ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders, the Dine in tab kept */}
             {canOrder && (
-              <button type="button" className="chip" onClick={() => navigate('/orders')}>
+              <button type="button" className="chip" onClick={() => navigate('/orders?type=dine_in')}>
                 <MapIco name="bag" />
                 {t('orders.open')}
               </button>

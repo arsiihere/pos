@@ -32,7 +32,8 @@ export type StaffRoute =
       /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): a dine-in route's table (`?table=`) */
       table?: string;
     }
-  | { name: 'orders' }
+  /** ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): `?type=dine_in` = the Dine in floor's open orders */
+  | { name: 'orders'; type?: 'dine_in' }
   | { name: 'order_view'; order_id: string; focus: StaffFocus | null }
   | { name: 'held' }
   | { name: 'zones'; focus: StaffFocus | null }
@@ -182,6 +183,8 @@ export function freeOrderHref(table_id: string, guests: number, floor?: string |
 export function matchStaffRoute(hash: string, _deviceType?: DeviceType): StaffRoute {
   const [path = '/', search = ''] = hash.split('?');
   if (path === '/' || path === '') return { name: 'inbox', focus: null };
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the Dine in floor's open orders
+  if (path === '/orders' && new URLSearchParams(search).get('type') === 'dine_in') return { name: 'orders', type: 'dine_in' };
   const fixed = FIXED[path];
   if (fixed !== undefined) return fixed;
   if (path === '/zones') return { name: 'zones', focus: parseFocus(search, FOCUS_ON.zones) };
