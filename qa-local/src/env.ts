@@ -103,6 +103,8 @@ export const DINE_DEVICES: DevicePlan[] = [
   { key: 'kdsHandi', name: 'KDS Handi', type: 'kds', port: 3309, listed: null, station: 'Handi', path: '/kds/', note: 'kitchen screen of the Handi station' },
   { key: 'kdsDrinks', name: 'KDS Drinks', type: 'kds', port: 3310, listed: null, station: 'Drinks', path: '/kds/', note: 'kitchen screen of the Drinks station' },
   { key: 'passTablet', name: 'Pass tablet', type: 'tablet', port: 3311, listed: ['Kashif', 'Imran', OWNER.name], screens: ['pass'], path: '/staff/', note: 'the Pass (assembler): Kashif; Imran, Arsalan too' },
+  // dine-in round 2: Bilal's own waiter phone (Food ready / I served on his tables)
+  { key: 'bilalPhone', name: "Bilal's phone", type: 'phone', port: 3312, listed: ['Bilal'], owner: 'Bilal', screens: ['dine_in'], path: '/staff/', note: "Bilal's own waiter phone: Food ready / I served (a 390×844 window)" },
 ];
 /** which kit the running data is: `desk` (setup / fresh / ready / rush / …) or `dine` (`qa.sh dinein`); qa.sh writes it on reset */
 export const KIT_FILE = join(STATE, 'kit');

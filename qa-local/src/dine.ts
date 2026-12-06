@@ -43,16 +43,21 @@ const MIN = 60_000;
 const hubBase = `http://127.0.0.1:${PORTS.hub}`;
 const LOCK_TTL_MS = 30 * MIN;
 
+// dine-in round 2: the desk baseline's floors are renamed here (the desk scenarios keep theirs): three floors
+// Ground, Family Hall, Rooftop
+const FLOOR_RENAME: Record<string, string> = { 'Main Hall': 'Ground', 'Upper Hall': 'Rooftop' };
 const ZONES: Array<{ floor: string; zone: string }> = [
-  { floor: 'Main Hall', zone: 'Main' },
-  { floor: 'Upper Hall', zone: 'Upper' },
+  { floor: 'Ground', zone: 'Ground' },
+  { floor: 'Rooftop', zone: 'Rooftop' },
   { floor: 'Family Hall', zone: 'Family' },
 ];
-const ARCHIVED = { name: 'T15', floor: 'Upper Hall', seats: 4 };
+const ARCHIVED = { name: 'T15', floor: 'Rooftop', seats: 4 };
 const TEAMS: Record<string, { lead: string; zones: string[] }> = {
-  Bilal: { lead: 'Imran', zones: ['Main', 'Family'] },
-  Owais: { lead: 'Nadia', zones: ['Upper'] },
+  Bilal: { lead: 'Imran', zones: ['Ground', 'Family'] },
+  Owais: { lead: 'Nadia', zones: ['Rooftop'] },
 };
+/** 05a v1.0.12 OT-1: the "Order taker tablet" preset — tablet, everyone, Dine in only */
+const ORDER_TAKER_TABLETS = ['tablet1', 'tablet2'];
 interface DineItem {
   name: string;
   category: string;
@@ -121,6 +126,12 @@ async function setupDine(): Promise<void> {
 
   // zones (one per floor) and the archived table
   const { floors } = await c.call<{ floors: Array<{ floor_id: string; name: string; tables: Array<{ table_id: string; name: string; seats: number | null }> }> }>('GET', `${b}/floors`);
+  for (const f of floors) {
+    const to = FLOOR_RENAME[f.name];
+    if (to === undefined) continue;
+    await c.call('PATCH', `${b}/floors/${f.floor_id}`, { name: to });
+    f.name = to;
+  }
   const zones: Record<string, string> = {};
   const table_zone: Record<string, string> = {};
   const seats: Record<string, number> = {};
@@ -211,7 +222,7 @@ async function setupDine(): Promise<void> {
   // the table lock timeout (QA: 30 min, so the seeded lock is still there when QA starts; product default 10 min)
   const { branch: settings } = await c.call<{ branch: { version: string } }>('GET', `${b}/settings`);
   await c.call('PATCH', `${b}/settings`, { expected_version: settings.version, table_lock_ttl_ms: LOCK_TTL_MS });
-  console.log('cloud: 3 zones, T15 archived, 2 waiter teams, Kashif (Pass), Drinks station, 4 items, 3 modifier groups, lock timeout 30 min');
+  console.log('cloud: floors Ground / Family Hall / Rooftop, 3 zones, T15 archived, 2 waiter teams, Kashif (Pass), Drinks station, 4 items, 3 modifier groups, lock timeout 30 min');
 
   // hub: wait for the Drinks station, then pair the KDS screens and the Pass tablet (hub admin on Counter 2, Arsalan)
   for (let i = 0; ; i += 1) {
@@ -236,6 +247,19 @@ async function setupDine(): Promise<void> {
   for (const d of DINE_DEVICES) {
     devices[d.key] = await pair(admin, d, next);
     console.log(`paired ${d.name} (${d.type})`);
+  }
+  // 05a v1.0.12 OT-1: Tablet 1 / Tablet 2 get the "Order taker tablet" preset (everyone, Dine in only: no takeaway /
+  // parking, no tab bar), as the owner would pick it in the device form
+  for (const key of ORDER_TAKER_TABLETS) {
+    const db = hubSqlite();
+    let version: number;
+    try {
+      version = (db.prepare('SELECT profile_version FROM device_profiles WHERE device_id = ?').get(devices[key]!.device_id) as { profile_version: number }).profile_version;
+    } finally {
+      db.close();
+    }
+    await admin.command('SetDeviceProfile', { device_id: devices[key]!.device_id, expected_version: version, access: 'everyone', screens: ['dine_in'] });
+    console.log(`${key}: Order taker tablet preset (everyone, Dine in only)`);
   }
   // every kitchen station on its screen AND the kitchen printer (03c: a ticket per fire → a slip file)
   for (const [name, station_id] of Object.entries(stations)) {
@@ -340,7 +364,7 @@ async function seed(): Promise<void> {
   }
   const billOf = (table: string) => sana.query<BillRead>(`bill?seating_id=${encodeURIComponent(seatingOf[table]!)}`);
 
-  // ---------------- Main zone (Bilal's team)
+  // ---------------- Ground zone (Bilal's team)
   // T1: eating, 2 rounds — round 1 cooked and served, round 2 cooking
   const t1r1: Line[] = [['Chicken Karahi — Half', 1, ['Hot']], ['Naan', 4, ['Add butter']], ['Raita', 1], ['Soft drink', 2]];
   const t1r2: Line[] = [['Seekh Kabab ×6', 1, ['Extra chutney']], ['Garlic Naan', 2]];
@@ -387,7 +411,7 @@ async function seed(): Promise<void> {
   row('Family 1', 'Bilal', 'eating (large party, 10)', [`round 1 (cooked, served): ${say(f1r1)}`]);
   row('Family 2', '—', 'FREE', []);
 
-  // ---------------- Upper zone (Owais's team)
+  // ---------------- Rooftop zone (Owais's team)
   // T8: the running-late item (BBQ screen starts the wings, nobody bumps them)
   const t8r1: Line[] = [['Chicken Wings ×6', 1, ['Less spicy']]];
   await open(owais, 'T8', 2);
@@ -506,9 +530,10 @@ export function buildDineSheet(host?: string): string {
   const dv: Array<[string, string, string]> = [
     ['Counter 1', url('counter1'), 'cashier kiosk, everyone; Sana\'s shift + drawer (pays the bills)'],
     ['Customer display', `${deviceOrigin(ip, DESK_DEVICES[0]!)}/staff/#/customer-display`, '2nd window of the Counter 1 origin'],
-    ['Tablet 1', url('tablet1'), 'Bilal (Main + Family zones) — Bilal is SIGNED IN here (holds T3\'s lock); listed: Bilal, Owais'],
-    ['Tablet 2', url('tablet2'), 'Owais (Upper zone); listed: Bilal, Owais'],
+    ['Tablet 1', url('tablet1'), 'Order taker tablet (everyone, Dine in only) — Bilal (Ground + Family zones) is SIGNED IN here (holds T3\'s lock)'],
+    ['Tablet 2', url('tablet2'), 'Order taker tablet (everyone, Dine in only) — Owais (Rooftop zone)'],
     ["Imran's phone", url('imranPhone'), 'Imran, manager: approvals, force-release a lock, force-move a table'],
+    ["Bilal's phone", url('bilalPhone'), 'Bilal\'s own waiter phone (listed: Bilal; Dine in): Food ready / I served — a 390×844 window'],
     ['KDS Karahi', url('kitchen'), 'station Karahi (Karahi items)'],
     ['KDS BBQ', url('kdsBbq'), 'station BBQ (BBQ items, fish, wings)'],
     ['KDS Tandoor', url('kdsTandoor'), 'station Tandoor (naan, kulcha — batch station)'],
@@ -534,7 +559,7 @@ export function buildDineSheet(host?: string): string {
   p('  Teams are the reports-to tree (no team entity in 01b): Bilal → Imran, Owais → Nadia. Assignments are per zone (02a / 01b B-2).');
   p();
   p('FLOOR (as seeded; bill so far incl. 5% service charge and tax: cash 16% / card 5%)');
-  p('  zones: Main = Main Hall T1–T7 · Upper = Upper Hall T8–T14 (+ T15 archived) · Family = Family Hall Family 1–2');
+  p('  floors / zones: Ground T1–T7 · Rooftop T8–T14 (+ T15 archived) · Family Hall Family 1–2');
   for (const r of scen.floor ?? []) {
     const money = r.paid_minor ? `paid ${rs(r.paid_minor)}` : r.cash_minor != null ? `cash ${rs(r.cash_minor)} / card ${rs(r.card_minor)}` : '';
     p(`  ${r.table.padEnd(9)} ${(r.zone ?? '?').padEnd(7)} ${String(r.seats).padStart(2)} seats  ${r.state}   holder: ${r.holder}${money === '' ? '' : `   [${money}]`}`);
@@ -557,8 +582,54 @@ export function buildDineSheet(host?: string): string {
   p('  Modifier groups (optional, 0 to max): ' + Object.entries(dine.groups).map(([g, o]) => `${g}: ${o.join(' / ')}`).join(' · '));
   p('  Counter = ready at once (serve now). Everything else is timed by the engine (sync: a table\'s round lands together).');
   p();
+  p('ROUND 2 — the new dine-in screens (what to look at; every item is a check)');
+  const r2: Array<[string, string[]]> = [
+    ['Seat sheet + guests', [
+      'Tablet: a FREE tile → Seat → the seat sheet asks how many guests (party size); Seat opens the order screen for that table',
+      'Cancel on the seat sheet leaves the tile FREE (no ghost seating); the guest count shows on the tile and on kitchen tickets',
+    ]],
+    ['Order screen', [
+      'The head names the table; the send button reads "Send to <table>" (e.g. "Send to T6"), never a token / plate word',
+      'Naan after karahi: add a karahi + naan → the naan can wait as a held round ("Held · after karahi"); "Send naan" sends it later',
+      '  (two commands chained; if the second fails the naan stays in the cart as "not sent")',
+    ]],
+    ['Table sheet (tap a seated tile)', [
+      'Four fixed slots: Add · Serve · Bill · More',
+      'Quick add: add a usual item to the table without the full order screen',
+      'Serve: "Served all n" when the Pass marked the food ready',
+      'Bill → Ask for bill: ONE tap, a 5 s Undo toast; the ask goes when the 5 s end (at once if the sheet closes / page hides);',
+      '  nothing prints; the Bill slot then reads "asked · n min". Undo inside 5 s: "Bill not asked yet", no row on the desk',
+      'Print check bill: prints at the counter printer (a Check bill slip file, the desk\'s bill number), with a toast',
+    ]],
+    ['More', [
+      'Move (to a free table, grouped by floor, same floor only) · Join (merge with another table) · Give (hand the table to',
+      '  another signed-in waiter) · Clean (free a paid table) · Cancel (an empty seating) — Cancel / Clean only for the holder;',
+      '  food still in the kitchen → "N items still in the kitchen" + a manager step on the manager\'s own phone',
+    ]],
+    ['Offline sheet', [
+      'Control page → cut Tablet 1\'s network: the sheet pins an offline banner; a new round on an OPEN table queues and is sent',
+      '  on restore (opening a new table offline stays blocked); sent rounds stay visible',
+    ]],
+    ['Floor', [
+      'Floor heading = the floor name (Ground / Family Hall / Rooftop); tiles in a fixed layout: code · guests · state word · one',
+      '  number (opened / bill minutes); a merged party = ONE wide tile with one label order (e.g. "T4 + T5")',
+      'Kiosk (Counter 1 / Counter 2) "Floor now": the bills to take and the tables to clean',
+    ]],
+    ["Waiter phone (Bilal's phone, :3312)", [
+      'Bilal signs in (7777). When the Pass marks his table\'s food ready: "Food ready" names the table; "I served <table>" marks',
+      '  the lines served (the tablet\'s Serve slot follows)',
+    ]],
+    ['Order taker tablet (Tablet 1 / Tablet 2)', [
+      'The "Order taker tablet" preset: everyone, Dine in only — no tab bar, no Takeaway / Parking / token / plate anywhere',
+    ]],
+  ];
+  for (const [h, lines] of r2) {
+    p(`  ${h}`);
+    for (const l of lines) p(`    - ${l}`);
+  }
+  p();
   p('SETTINGS that matter');
-  p('  Service charge 5% ON for every bill (a manager removes it per bill) · tax by method: Cash 16% · Card · HBL / Card · Meezan / wallets 5%');
+  p('  Service charge 5% ON for EVERY bill (takeaway and parking too: the kit sets "Every bill"; a new restaurant defaults to Dine-in only; a manager removes it per bill) · tax by method: Cash 16% · Card · HBL / Card · Meezan / wallets 5%');
   p('  Cash rounded to Rs 1; card and wallet totals whole rupees');
   p(`  Table lock timeout ${LOCK_TTL_MS / MIN} min (QA kit; product default 10 min); a lock also ends with its session; manager: force release`);
   p('  Handover: the holder asks a signed-in waiter; the receiver accepts / declines; reminder at 60 s, the sender\'s lead told at 120 s; never expires');

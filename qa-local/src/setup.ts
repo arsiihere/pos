@@ -165,6 +165,8 @@ export async function putBilling(c: Cloud, branch_id: string, taxClassId: string
     // 05 v1.0.50 S7: one branch setting — ON → every bill at the branch's rate (5 %)
     service_charge_on: true,
     service_charge_bp: 500,
+    // 05 v1.0.67 SM-1: a new restaurant defaults to "Dine-in only"; the QA scenarios assume every bill
+    service_charge_scope: 'every_bill',
     service_charge_tax_profile_id: taxClassId ?? billing.service_charge_tax_profile_id,
     petty_cash_limit_minor: 5_000_00,
     advance_daily_cap_minor: 5_000_00,

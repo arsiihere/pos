@@ -106,7 +106,8 @@ and Counter print). They decode the printer's ESC/POS bytes, so the file holds e
 - Rounding: **cash to the nearest Rs 1** (the setting). Since desk QA round 1 (F2) card and wallet totals are whole rupees too.
 - Wallets are static QR with an uploaded image each: "QA EASYPAISA" (green), "QA JAZZCASH" (red), "QA RAAST" (blue).
 - Card machines: **Counter 1 machine**, **Counter 2 machine**.
-- Service charge **5% on dine-in, off by default** (switch it on per bill).
+- Service charge **5% on every bill** (`service_charge_scope: every_bill`: since 05 v1.0.67 a new restaurant defaults to
+  Dine-in only, and the QA scenarios assume every bill, takeaway and parking too); a manager removes it per bill.
 - Petty cash limit **Rs 5,000**. Staff advance cap **Rs 5,000 per person per day**. Drawer limit **Rs 100,000** (preset Rs 20,000).
 - Receipt: QA Desi Restaurant, 12 Food Street, Gulberg III, Lahore · 042-3575-0000 · NTN 1234567-8 (the NTN is a header
   line because the PK jurisdiction has no tax-registration field) · invoice prefix `QA`.
@@ -158,8 +159,12 @@ once from the desk baseline: `qa.sh setup` deletes it, and `QA_DINE_REBUILD=1` r
 `rush` / `lowlimit` / `dayclose` are unchanged and still reset to the desk baseline. The dine-in baseline adds these
 through the owner API and hub admin:
 
-- a zone per floor (Main, Upper, Family) and T15, archived
-- two waiter teams through reports-to: Bilal → Imran (Main + Family zones), Owais → Nadia (Upper zone)
+- the floors renamed for dine-in round 2: Main Hall → **Ground**, Upper Hall → **Rooftop** (Family Hall stays); the desk
+  baseline keeps its names
+- a zone per floor (Ground, Rooftop, Family) and T15, archived
+- two waiter teams through reports-to: Bilal → Imran (Ground + Family zones), Owais → Nadia (Rooftop zone)
+- Tablet 1 / Tablet 2 on the **"Order taker tablet"** preset (05a v1.0.12 OT-1: everyone, Dine in only, no tab bar)
+- **Bilal's phone** `:3312` (a phone, listed: Bilal, Dine in): the waiter phone for Food ready / I served
 - Kashif (role Pass, PIN 9999)
 - a Drinks station, Fresh Lime, Mint Margarita, Fish (per kg, weighed in g) and Chicken Wings ×6 (1-min cook)
 - the modifier groups Spice level, BBQ extras and Naan
