@@ -101,6 +101,11 @@ export interface EngineOrderGroup {
   line_ids: string[];
   priority_land_ms: number | null;
   priority_delay_ms: number | null;
+  /** ⚠️ 03a v1.2.17 L-8: the group's customer promise P (OrderPlaced / OrderLinesAdded `groups[].promise_ms`; a group
+   *  split off by ItemsReleased copies its source's). Never moved by a re-plan. `null` = no promise (a held round:
+   *  OrderHeld clears it; HeldOrderSent keeps it null until 02b supplies the send-time promise) → never running late.
+   *  Absent (a v1.2.16 snapshot) = T + the order's padding (R6). */
+  promise_ms?: number | null;
 }
 
 // 03a §3.3.
