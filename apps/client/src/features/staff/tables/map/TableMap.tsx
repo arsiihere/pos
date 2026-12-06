@@ -101,7 +101,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const scope = sectionsOf(map, { floor_id: phoneFloor, filter: 'all', staffId });
   const allTiles = scope.flatMap((s) => s.tiles);
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
-  const late: ReadonlyMap<string, number | null> = lateOfTiles(allTiles);
+  const late: ReadonlyMap<string, number | null> = lateOfTiles(allTiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
   const readyCount = readyRows(rows).length;
   const mineCount = allTiles.filter((x) => x.holder?.staff_id === staffId || x.assignee?.staff_id === staffId).length;
 
@@ -167,8 +167,9 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
                 {t('ph.title')} {readyCount > 0 && <small>{readyCount}</small>}
               </button>
             )}
+            {/* ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders, the Dine in tab kept */}
             {canOrder && (
-              <button type="button" className="chip" onClick={() => navigate('/orders')}>
+              <button type="button" className="chip" onClick={() => navigate('/orders?type=dine_in')}>
                 <MapIco name="bag" />
                 {t('orders.open')}
               </button>

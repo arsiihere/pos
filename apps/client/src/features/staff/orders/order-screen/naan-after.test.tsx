@@ -208,6 +208,18 @@ describe('[02b v1.0.42 DN-G7 §3.12; DN-B7 – DN-B10] Send with After-karahi li
     expect(await drafts.list('DV1', 'ST1')).toEqual([]);
   });
 
+  it('[02b v1.0.45 DN-B38] the chained naan round is SubmitOrder { hold: true, after_karahi: true }; the round itself never carries it', async () => {
+    const { m, r } = await screen({ answers: [sentAnswer('A1'), sentAnswer('A2')] });
+    tile(m, 'Paye');
+    tile(m, 'Roghni naan');
+    markAfter(m);
+    m.click(m.button('Send to G5'));
+    await flush(16);
+    expect(r.calls).toHaveLength(2);
+    expect(payloadOf(r.calls[0])).not.toHaveProperty('after_karahi');
+    expect(payloadOf(r.calls[1])).toMatchObject({ hold: true, after_karahi: true });
+  });
+
   it('an open bill on the table: the held round carries the first’s bill_order_id (the bill the tablet saw)', async () => {
     const { m, r } = await screen({ orders: [{ billed: false }], answers: [sentAnswer('A1'), sentAnswer('A2')] });
     tile(m, 'Paye');
@@ -371,6 +383,40 @@ describe('[02b v1.0.42 DN-G7 §3.12; DN-B7 – DN-B10] Send with After-karahi li
     expect(r.calls).toHaveLength(1);
     expect(payloadOf(r.calls[0])).not.toHaveProperty('hold');
     expect(itemsOf(payloadOf(r.calls[0]))).toEqual(['I6']);
+  });
+});
+
+// ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): the Sent dialog lists the held lines ("1 Roghni naan held · after karahi")
+describe('[02b v1.0.45 DN-B48] the Sent dialog names what was held', () => {
+  it('[02b v1.0.45 DN-B48] seated: the naan round held → "1 Roghni naan held · after karahi"; refused → not listed', async () => {
+    const ok = await screen({ answers: [sentAnswer('A1'), sentAnswer('A2')] });
+    tile(ok.m, 'Paye');
+    tile(ok.m, 'Roghni naan');
+    markAfter(ok.m);
+    ok.m.click(ok.m.button('Send to G5'));
+    await flush(16);
+    expect(ok.m.container.querySelector('[data-held-lines]')?.textContent).toBe('1 Roghni naan held · after karahi');
+    ok.m.unmount();
+    const no = await screen({ answers: [sentAnswer('A1'), refused('ITEM_SOLD_OUT', { item_id: 'I6', available: 0 })] });
+    tile(no.m, 'Paye');
+    tile(no.m, 'Roghni naan');
+    markAfter(no.m);
+    no.m.click(no.m.button('Send to G5'));
+    await flush(16);
+    expect(no.m.text()).toContain('Sent');
+    expect(no.m.container.querySelector('[data-held-lines]')).toBeNull();
+    no.m.unmount();
+  });
+
+  it('[02b v1.0.45 DN-B48] a FREE table: once the naan round is held, the Sent dialog lists it', async () => {
+    const { m } = await screen({ submitAnswers: [{ ok: true, data: { order_id: 'X', token: null, groups: [], lines: [], seating_id: 'SEAT_NEW' } }], answers: [sentAnswer('A2', 'SEAT_NEW')] }, createMemoryDraftStore(), true);
+    tile(m, 'Paye');
+    tile(m, 'Roghni naan');
+    markAfter(m);
+    m.click(m.button('Send to G5'));
+    await flush(16);
+    expect(m.container.querySelector('[data-held-lines]')?.textContent).toBe('1 Roghni naan held · after karahi');
+    m.unmount();
   });
 });
 

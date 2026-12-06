@@ -154,7 +154,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
     m.click(slotBtn('add'));
     await flush();
     expect(calls.filter((c) => c.name === 'openTable')).toEqual([{ name: 'openTable', payload: { table_id: 'TB4', seating_id: 'S1' } }]);
-    expect(window.location.hash).toBe('#/order/dine_in/S1');
+    expect(window.location.hash).toBe('#/order/dine_in/S1?table=TB4'); // ⚠️ 02b v1.0.45 DN-B42: the route carries the table
   });
 
   // ⚠️ 02a v1.1.14 §3.2 / 02b v1.0.42 DN-2 (DN-G2, frame SeatParty; QA D2 ghost tables): a free table's tap opens the seat
@@ -297,7 +297,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
       { name: 'takeOverTable', payload: { table_id: 'TB4', seating_id: 'S1' } },
       { name: 'openTable', payload: { table_id: 'TB4', seating_id: 'S1' } },
     ]);
-    expect(window.location.hash).toBe('#/order/dine_in/S1');
+    expect(window.location.hash).toBe('#/order/dine_in/S1?table=TB4'); // ⚠️ 02b v1.0.45 DN-B42: the route carries the table
     m.unmount();
 
     window.location.hash = '/tables/TB4?seating_id=S1';
@@ -339,7 +339,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(slotBtn('add').getAttribute('aria-disabled')).not.toBe('true');
     m.click(slotBtn('add'));
     expect(toast(mine.shell)).not.toBe('Needs the hub');
-    expect(window.location.hash).toBe('#/order/dine_in/S1');
+    expect(window.location.hash).toBe('#/order/dine_in/S1?table=TB4'); // ⚠️ 02b v1.0.45 DN-B42: the route carries the table
     expect(calls.concat(mine.calls).some((c) => c.name !== 'tableMap')).toBe(false);
   });
 

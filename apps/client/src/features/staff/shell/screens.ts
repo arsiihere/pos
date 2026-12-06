@@ -85,10 +85,11 @@ export function tabsOf(screens: readonly ScreenKey[]): TabItem[] {
 export const homeOf = (screens: readonly ScreenKey[]): string => (screens[0] === undefined ? '/inbox' : SCREEN_ROUTE[screens[0]]);
 
 /** The screen a route belongs to, or null (inbox, requests, me, shift, and routes shared by two screens). */
-export function screenOfPath(path: string, orderType?: string): ScreenKey | null {
+export function screenOfPath(path: string, orderType?: string, listType?: string | null): ScreenKey | null {
   if (path === '/tables' || path.startsWith('/tables/')) return 'dine_in';
   if (path === '/takeaway') return 'takeaway';
-  if (path === '/orders') return 'parking';
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): `/orders?type=dine_in` is the Dine in floor's open orders (its tab stays selected)
+  if (path === '/orders') return listType === 'dine_in' ? 'dine_in' : 'parking';
   if (path.startsWith('/order/')) return orderType === 'dine_in' ? 'dine_in' : orderType === 'takeaway' ? 'takeaway' : orderType === 'parking' ? 'parking' : null;
   if (path === '/bills' || path === '/bill') return 'cashier';
   if (path === '/pass') return 'pass';

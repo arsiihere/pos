@@ -97,6 +97,8 @@ export interface OrderView {
   billed_at: number | null;
   /** ⚠️ 02b v1.0.38 S6b: a held round (on the bill, not sent to the kitchen); never on a billed order */
   held: boolean;
+  /** ⚠️ 02b v1.0.45 DN-B38: a held round chained "naan after karahi"; null otherwise (and on every not-held order) */
+  held_after: 'karahi' | null;
   day_closed_at: number | null;
   sent_after_reconnect: boolean;
   has_phone: boolean;

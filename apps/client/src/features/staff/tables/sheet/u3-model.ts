@@ -1,9 +1,10 @@
-import { isRunningLate, lateMinutes } from '@pos/domain';
+import { foodTogetherAt, waiterLate } from '@pos/domain';
 import type { MarkServedPayload, SeatingLine, SeatingOrder } from '../../orders/contracts';
 import { currentBillOrders } from '../../orders/table-view/current-bill';
-import { isWeightPending } from '../../orders/view/stage';
+import { isWeightPending, roundInFlight } from '../../orders/view/stage';
 import type { MapTile } from '../contracts';
 import type { SheetAction, SheetModel } from './actions';
+import type { MoreId, MoreOff } from './more-model';
 
 // ⚠️ 02a v1.1.15 §8 DN-22 (desk lead U3 brief; frames SheetCooking, SheetReady, SheetLate, SheetNaan, SheetBill,
 // SheetLocked): the table sheet's pure parts — the ONE promise box (one number by priority Late → Ready → Bill asked →
@@ -49,8 +50,11 @@ export type PromiseBox =
   | { kind: 'late'; minutes: number; due_ms: number }
   | { kind: 'ready'; dishes: number }
   | { kind: 'bill'; asked_at: number; minutes: number; printed: boolean }
-  /** `karahi`: a held round waits (the naan), so the box reads "Karahi lands" */
-  | { kind: 'together'; at_ms: number; minutes: number; karahi: boolean };
+  /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the ask this tablet holds for 5 s — "Asking… · Undo", not yet the counter's */
+  | { kind: 'asking' }
+  /** `karahi`: a naan-after-karahi round waits (held_after = karahi), so the box reads "Karahi lands" / "Naan waits";
+   *  ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): `held`: only a plain held round waits — the box says "Held" */
+  | { kind: 'together'; at_ms: number; minutes: number; karahi: boolean; held: boolean };
 
 /**
  * #114: one number, by priority. **Late**: a fired food line, not at the pass, unserved past its round's `promise_ms`
@@ -60,28 +64,32 @@ export type PromiseBox =
  */
 export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 'bill_requested_at' | 'check_printed_at'>, now: number, heldAsk: number | null = null): PromiseBox | null {
   const rounds = liveRounds(orders).filter((o) => !isHeld(o));
-  const lateDue = rounds
-    // ⚠️ 03a v1.2.17 L-6: THE running-late rule (@pos/domain): a fired, unserved, not-done food line past its round's
-    // promise. The sheet knows `now`, not the engine's projected land (an unserved dish lands no earlier than now), and
-    // no branch threshold: threshold 0, so the box says Late from P; the "Running late" alert waits slip_threshold_ms.
-    .filter((o) => isRunningLate({ in_flight: o.lines.some((l) => unservedFood(l) && l.fired && l.stage !== 'done'), promise_ms: o.promise_ms, projected_land_ms: now, threshold_ms: 0 }))
-    .map((o) => o.promise_ms as number);
-  if (lateDue.length > 0) {
-    const due = Math.min(...lateDue);
-    return { kind: 'late', due_ms: due, minutes: lateMinutes(now, due) };
+  // ⚠️ 03a v1.2.18 LN-1 / LN-6, 02b v1.0.45 DN-B41 (QA2 D2-1): THE waiter late rule (@pos/domain waiterLate): the
+  // round's food is in flight (the hub's `in_flight`; an older hub → a fired, unserved line not yet at the Pass) and now
+  // is past its promise. Minutes from the earliest such promise, as the tile's `late_promise_ms`.
+  let due: number | null = null;
+  for (const o of rounds) {
+    if (waiterLate({ in_flight: roundInFlight(o), promise_ms: o.promise_ms, now_ms: now }) === null) continue;
+    if (due === null || (o.promise_ms as number) < due) due = o.promise_ms;
   }
+  if (due !== null) return { kind: 'late', due_ms: due, minutes: waiterLate({ in_flight: true, promise_ms: due, now_ms: now }) as number };
   const ready = readyServe(orders);
   if (ready.dishes > 0) return { kind: 'ready', dishes: ready.dishes };
-  const asked = tile.bill_requested_at ?? heldAsk;
+  // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): "Bill asked {t} · the counter has it" only once bill_requested_at is set; the
+  // 5 s hold this tablet holds is its own kind ("Asking… · Undo")
+  const asked = tile.bill_requested_at;
+  if (asked === null && heldAsk !== null) return { kind: 'asking' };
   if (asked !== null) {
     const printed = tile.check_printed_at !== undefined && tile.check_printed_at !== null && tile.check_printed_at >= asked;
     return { kind: 'bill', asked_at: asked, minutes: Math.max(0, Math.floor((now - asked) / MIN)), printed };
   }
-  const promised = rounds.filter((o) => o.promise_ms !== null && o.lines.some(unservedFood)).map((o) => o.promise_ms as number);
-  if (promised.length === 0) return null;
-  const at = Math.max(...promised);
-  const karahi = liveRounds(orders).some((o) => isHeld(o) && o.lines.some((l) => l.live_units > 0));
-  return { kind: 'together', at_ms: at, minutes: Math.max(0, Math.ceil((at - now) / MIN)), karahi };
+  // ⚠️ 02b v1.0.45 DN-B39 (QA2 D2-1): "Food together at" is the one @pos/domain foodTogetherAt, as the tile's
+  const at = foodTogetherAt(rounds.map((o) => ({ promise_ms: o.promise_ms, held: isHeld(o), billed: o.billed, cancelled: o.cancelled, unserved_food: o.lines.some(unservedFood) })));
+  if (at === null) return null;
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): only a naan round (the hub's held_after = karahi) is "Karahi lands"
+  const waiting = liveRounds(orders).filter((o) => isHeld(o) && o.lines.some((l) => l.live_units > 0));
+  const karahi = waiting.some((o) => o.held_after === 'karahi');
+  return { kind: 'together', at_ms: at, minutes: Math.max(0, Math.ceil((at - now) / MIN)), karahi, held: !karahi && waiting.length > 0 };
 }
 
 export type SlotId = 'add' | 'serve' | 'bill' | 'more';
@@ -94,10 +102,13 @@ export type SlotSub =
   | { kind: 'serve_none' }
   | { kind: 'bill' }
   | { kind: 'bill_asked'; minutes: number }
+  /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — "Asking…" */
+  | { kind: 'bill_asking' }
   | { kind: 'bill_off' }
   /** ⚠️ 02a v1.1.16 DN-29: a RequestBill for the seating waits in the queue (offline) */
   | { kind: 'bill_queued' }
-  | { kind: 'more' };
+  /** ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): the More rows this person can use now (`rows`), else why none can (`off`) */
+  | { kind: 'more'; rows?: readonly MoreId[]; off?: MoreOff | null };
 
 export interface Slot {
   id: SlotId;
@@ -114,15 +125,17 @@ export interface SlotsInput {
   ready: number;
   /** the person may mark served (`mark-served`, any scope; the hub checks the scope) */
   canServe: boolean;
-  /** the seating's ask: the tile's bill_requested_at, or the ask this tablet holds */
+  /** the seating's ask: the tile's bill_requested_at */
   askedAt: number | null;
+  /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): this tablet holds the ask (the 5 s Undo) and the hub has none yet → "Asking…" */
+  asking?: boolean;
   now: number;
   /** ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): a RequestBill for this seating is in the queue → Bill "queued" */
   billQueued?: boolean;
 }
 
 /** #113: the four slots, always Add · Serve · Bill · More. More holds every other sheet action (unchanged list). */
-export function slotsOf({ model, ready, canServe, askedAt, now, billQueued = false }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
+export function slotsOf({ model, ready, canServe, askedAt, asking = false, now, billQueued = false }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
   const p = model.primary;
   const addAct = p !== null && (p.id === 'add_items' || p.id === 'take_order') ? p : null;
   const add: Slot =
@@ -138,7 +151,9 @@ export function slotsOf({ model, ready, canServe, askedAt, now, billQueued = fal
       ? { id: 'bill', off: true, sub: { kind: 'bill_off' }, action: null }
       : billQueued
         ? { id: 'bill', off: false, sub: { kind: 'bill_queued' }, action: billAct }
-        : askedAt !== null
+        : askedAt === null && asking
+          ? { id: 'bill', off: false, sub: { kind: 'bill_asking' }, action: billAct }
+          : askedAt !== null
           ? { id: 'bill', off: false, sub: { kind: 'bill_asked', minutes: Math.max(0, Math.floor((now - askedAt) / MIN)) }, action: billAct }
           : { id: 'bill', off: billAct.off !== null, sub: { kind: 'bill' }, action: billAct };
   const more = [...model.acts.filter((a) => a.id !== 'bill' && a.id !== 'more'), ...model.more];

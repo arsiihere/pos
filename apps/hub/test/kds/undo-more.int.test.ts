@@ -11,7 +11,7 @@ import { provideKds } from '../../src/kds/contracts';
 import { giveMeMoreCommand } from '../../src/kds/commands/give-me-more';
 import { undoDoneCommand } from '../../src/kds/commands/undo-done';
 import { firesTick } from '../../src/engine-host/fires-tick';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { COOK, FX, append, appendOrder, cookDirectory, fireLines, fixtureMenu, openDay, pairKds, signInCook } from './fixtures';
@@ -46,6 +46,12 @@ function menu(): BranchConfig {
   };
 }
 
+
+/** ⚠️ 01a v2.14 CS-1 / 03a v1.2.18 LN-5 (lead 2026-12-07): mark one station of the applied config `is_counter: true` */
+function markCounter(station_id: string): void {
+  const e = currentConfigEntry()!;
+  swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === station_id ? { ...s, is_counter: true } : s)) } });
+}
 let hub: TestHub;
 let counter: ReturnType<typeof statementCounter>;
 let lastStatements = -1;
@@ -372,7 +378,8 @@ describe('[03b §6.4] GiveMeMore', () => {
     expect(expected).not.toBeNull();
     const r = await more(station, FX.station, undefined, true);
     expect(r.status).toBe(200);
-    expect(lastStatements).toBe(0);
+    // ⚠️ 03a v1.2.18 LN-5 (lead H-2): + the fires guard's one statement on a pull (was 0)
+    expect(lastStatements).toBe(1);
     expect(r.result).toEqual({ pulled: expected!.payload.order_item_ids });
     expect(r.events).toEqual([{ event_type: 'FireDispatched', stream_type: 'station', stream_id: FX.station, actor_id: null, device_id: station.deviceId, payload: expected!.payload }]);
     expect(engine().lines.W1!.fired_at).not.toBeNull();
@@ -380,6 +387,8 @@ describe('[03b §6.4] GiveMeMore', () => {
 
   it('[03b #9] single_tap: the pull carries the inferred ItemStarted; a run-pass staff session pulls for any station', async () => {
     const pass = await cook();
+    // ⚠️ 03a v1.2.18 LN-5 (lead H-2): Give me more now runs the counter rule; Tawa gets a KDS so it stays a kitchen station
+    kds(ST);
     waitingLine('W1', 'I_ST');
     intoPullWindow(['W1']);
     const now = hub.clock.branchNow();
@@ -388,6 +397,19 @@ describe('[03b §6.4] GiveMeMore', () => {
     expect(r.events.map((e) => e.event_type)).toEqual(['FireDispatched', 'ItemStarted']);
     expect(r.events[1]).toMatchObject({ stream_type: 'order', actor_id: COOK.staff, payload: { order_item_id: 'W1', started_at: now, source: 'inferred' } });
     expect(engine().lines.W1!.stage).toBe('cooking');
+  });
+
+  it('[03a v1.2.18 LN-5] (lead H-2) Give me more at a counter station (marked `is_counter: true`): the pulled line is started and done in the same commit', async () => {
+    const pass = await cook();
+    markCounter(ST);
+    waitingLine('W1', 'I_ST');
+    intoPullWindow(['W1']);
+    const now = hub.clock.branchNow();
+    const r = await more(pass, ST);
+    expect(r.status).toBe(200);
+    expect(r.events.map((e) => e.event_type)).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
+    expect(r.events[2]).toMatchObject({ stream_type: 'order', payload: { order_item_id: 'W1', done_at: now, source: 'inferred' } });
+    expect(engine().lines.W1!.stage).toBe('done');
   });
 
   it('[03b #9, 03a P-5] single_tap pull of a reserved line: StockConsumed right after its inferred ItemStarted', async () => {

@@ -34,7 +34,7 @@ function deepFreeze<T>(v: T): T {
 }
 
 /** #35 frozen cart: the payload Send sends, a frozen copy — a later cart change never reaches it. */
-export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, opts: { print_slip?: boolean; hold?: boolean; bill_order_id?: string } = {}): SubmitOrderPayload {
+export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, opts: { print_slip?: boolean; hold?: boolean; after_karahi?: boolean; bill_order_id?: string } = {}): SubmitOrderPayload {
   // ⚠️ 02b-TK L-CLIENT-3 item 2 (02b v1.0.25 §3.2 step 2b; 03c v1.0.16 §3.11, §8 Q-TK-4): Send · pay later asks for the
   // token slip (`takeaway.print_slip: true`, beside the contact); Send & pay leaves it out
   const contact = target.order_type === 'takeaway' ? takeawayContact(cart.takeaway) : undefined;
@@ -58,6 +58,8 @@ export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, 
     ...(target.order_type === 'takeaway' && cart.pickup !== undefined ? { pickup_at_ms: cart.pickup.at_ms } : {}),
     // ⚠️ 02b v1.0.38 S6b: a held round on the table's / car's open bill
     ...(opts.hold === true && target.order_type !== 'takeaway' ? { hold: true as const } : {}),
+    // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a naan-after-karahi held round says so (the hub takes it with hold only)
+    ...(opts.hold === true && opts.after_karahi === true && target.order_type === 'dine_in' ? { after_karahi: true as const } : {}),
     // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the bill the tablet saw — the hub refuses the round if it was paid meanwhile
     ...(opts.bill_order_id !== undefined && target.order_type !== 'takeaway' ? { bill_order_id: opts.bill_order_id } : {}),
     lines: toSubmitLines(cart),
@@ -103,10 +105,12 @@ export async function sendOrder(enqueue: Enqueue, payload: SubmitOrderPayload, l
 // it), the After-karahi lines as a held round. The held round is never sent when the round was refused; refused itself,
 // its lines come back "not sent · <reason>" (never the queue log, never resent by itself).
 
-/** The held round of `lines` on a seating's bill: SubmitOrder { dine_in, table_id, seating_id, bill_order_id, hold }. */
+/** The held After-karahi round of `lines` on a seating's bill: SubmitOrder { dine_in, table_id, seating_id, bill_order_id, hold, after_karahi }.
+ *  ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): every round built here is naan after karahi (the chained round, a Send of only
+ *  After-karahi lines, Hold again of its not-sent lines); a plain Hold freezes the cart itself without the flag. */
 export function heldPayload(lines: readonly CartLine[], at: { table_id?: string | undefined; seating_id?: string | undefined }, order_id: string, bill_order_id: string | undefined): SubmitOrderPayload {
   const target: DraftTarget = { order_type: 'dine_in', ...(at.table_id === undefined ? {} : { table_id: at.table_id }), ...(at.seating_id === undefined ? {} : { seating_id: at.seating_id }) };
-  return freezeSubmit({ lines: lines.map(plainOf) }, target, order_id, { hold: true, ...(bill_order_id === undefined ? {} : { bill_order_id }) });
+  return freezeSubmit({ lines: lines.map(plainOf) }, target, order_id, { hold: true, after_karahi: true, ...(bill_order_id === undefined ? {} : { bill_order_id }) });
 }
 
 /** §3.12: the chained (2) after the accepted round `first`: (1)'s table, its seating, bill = (1)'s bill_order_id ?? (1)'s order_id. */

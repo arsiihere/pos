@@ -6,6 +6,7 @@ import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { useShell } from '../../shell/hooks';
 import { freeOrderHref, orderHref } from '../../shell/routes';
+import { floorHref } from '../../tables/map/filters';
 import type { Draft } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { cartCount, cartTotal } from './cart';
@@ -58,7 +59,8 @@ export function heldOverTakeaway(from: string | null): boolean {
 }
 
 export function HeldRoute() {
-  if (!heldOverTakeaway(heldFrom)) return <Held />;
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): the page has a Back — to where Held was opened from, else the floor
+  if (!heldOverTakeaway(heldFrom)) return <Held {...(heldFrom === null || heldFrom === '/held' ? {} : { from: heldFrom })} />;
   const back = heldFrom!;
   return (
     <>
@@ -81,7 +83,7 @@ export function heldSummary(config: BranchConfig | null, cart: Cart | null): str
     .join(' · ');
 }
 
-export function Held({ drawer = false, onClose }: { drawer?: boolean; onClose?: () => void } = {}) {
+export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onClose?: () => void; from?: string } = {}) {
   const shell = useShell();
   const drafts = useDrafts();
   const [list, setList] = useState<Draft[] | null>(null);
@@ -153,7 +155,9 @@ export function Held({ drawer = false, onClose }: { drawer?: boolean; onClose?: 
       await drafts.remove(d.draft_id).catch(() => undefined);
     } else await drafts.put({ ...d, held: false }).catch(() => undefined);
     if (d.free_table === true && d.table_id !== undefined) return navigate(freeOrderHref(d.table_id, d.party_size ?? 1));
-    navigate(orderHref(d.order_type, d.order_type === 'dine_in' ? (d.seating_id ?? d.draft_id) : d.draft_id));
+    // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the route carries the draft's table — a seating gone meanwhile offers the table's
+    // current order or Back, never a dead end
+    navigate(orderHref(d.order_type, d.order_type === 'dine_in' ? (d.seating_id ?? d.draft_id) : d.draft_id, null, d.order_type === 'dine_in' ? (d.table_id ?? null) : null));
   };
   const discard = async (d: Draft) => {
     await drafts.remove(d.draft_id).catch(() => undefined);
@@ -233,12 +237,18 @@ export function Held({ drawer = false, onClose }: { drawer?: boolean; onClose?: 
       </>
     );
   }
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): "Everyone on this counter sees these" only on a counter (cashier kiosk)
+  const shared = shell.device.type === 'cashier_kiosk';
   return (
     <section className="lcard">
       <div className="lcard__h">
+        <button type="button" className="btn btn--quiet" data-held-back="" onClick={() => navigate(from ?? floorHref(null))}>
+          <Ico name="back" />
+          {t('shell.back')}
+        </button>
         <h2>{t('held.title')}</h2>
         <span className="cnt num">{rows.length}</span>
-        <span className="end muted">{t('h.shared')}</span>
+        <span className="end muted">{t(shared ? 'h.shared' : 'held.on_device')}</span>
       </div>
       <div className="lcard__b">
         {rows.map((d) => {
@@ -248,9 +258,13 @@ export function Held({ drawer = false, onClose }: { drawer?: boolean; onClose?: 
           const name = cart?.takeaway?.customer_name === undefined ? null : seesContact ? cart.takeaway.customer_name : hideName(cart.takeaway.customer_name);
           const phone = cart?.takeaway?.phone === undefined ? null : seesContact ? cart.takeaway.phone : hidePhone(cart.takeaway.phone);
           const by = heldBy(d);
-          const what = d.order_type === 'takeaway' ? [t('order.takeaway'), name].filter((x) => x !== null).join(' · ') : d.order_type === 'parking' ? `${t('order.parking')} · ${cart?.parking?.car_number ?? ''}` : [tableName(d.table_id) ?? t('held.dine_in'), d.seating_id === undefined || rounds[d.seating_id] === undefined ? null : fill(t('order.round'), { n: String(rounds[d.seating_id]) })].filter((x) => x !== null).join(' · ');
+          const what = d.order_type === 'takeaway' ? [t('order.takeaway'), name].filter((x) => x !== null).join(' · ') : d.order_type === 'parking' ? `${t('order.parking')} · ${cart?.parking?.car_number ?? ''}` : [d.table_name ?? tableName(d.table_id) ?? t('held.dine_in'), d.seating_id === undefined || rounds[d.seating_id] === undefined ? null : fill(t('order.round'), { n: String(rounds[d.seating_id]) })].filter((x) => x !== null).join(' · ');
           return (
             <div className="ql" key={d.draft_id}>
+              {/* ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): the grid's first (52 px) cell is the row's icon — the text never squashes into it */}
+              <span className="ql__ic" aria-hidden="true">
+                <Ico name="clock" />
+              </span>
               <div>
                 {/* ⚠️ 02b v1.0.30 QK-7 (BUG-24): the customer's name is its own isolated run, never mixed into the label */}
                 <b dir="auto">{d.order_type === 'takeaway' && name !== null ? <>{t('order.takeaway')} · <bdi>{name}</bdi></> : what}</b>

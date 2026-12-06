@@ -13,6 +13,7 @@ import { useShell, type Shell } from '../../shell/hooks';
 import type { MapTile, SeatingRef } from '../contracts';
 import { tableErrorKey } from '../errors';
 import { billHold } from './bill-hold';
+import type { MoreId } from './more-model';
 import { judgePendingAsk, PAGE_SESSION, pendingAsks, type PendingAsk } from './pending-ask';
 import type { PromiseBox, ReadyServe, Slot } from './u3-model';
 import { liveRounds } from './u3-model';
@@ -25,10 +26,13 @@ const MIN = 60_000;
 
 // ------------------------------------------------------------------------------------------- the promise box (#114)
 
-export function PromiseView({ box, offset }: { box: PromiseBox; offset: number }) {
+export function PromiseView({ box, offset, onUndoAsk }: { box: PromiseBox; offset: number; onUndoAsk?: () => void }) {
   const at = (ms: number) => timeText(ms, offset);
   const { tone, icon, k, b, s } = ((): { tone: string; icon: IconName; k: string; b: string; s: string | null } => {
     switch (box.kind) {
+      // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — "Asking… · Undo", never "the counter has it"
+      case 'asking':
+        return { tone: 'info', icon: 'receipt', k: t('dn.prom.asking_k'), b: t('dn.prom.asking'), s: null };
       case 'late':
         return { tone: 'late', icon: 'warn', k: fill(t('dn.prom.late_k'), { t: at(box.due_ms) }), b: fill(t('dn.prom.late'), { n: String(box.minutes) }), s: t('dn.prom.late_s') };
       case 'ready':
@@ -47,7 +51,8 @@ export function PromiseView({ box, offset }: { box: PromiseBox; offset: number }
           icon: 'clock',
           k: box.karahi ? t('dn.prom.karahi_k') : t('dn.prom.together_k'),
           b: at(box.at_ms),
-          s: box.karahi ? t('dn.prom.karahi_s') : fill(t('dn.prom.in'), { n: String(box.minutes) }),
+          // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round says "Held", never "Naan waits"
+          s: box.karahi ? t('dn.prom.karahi_s') : fill(t(box.held ? 'dn.prom.held_s' : 'dn.prom.in'), { n: String(box.minutes) }),
         };
     }
   })();
@@ -63,6 +68,11 @@ export function PromiseView({ box, offset }: { box: PromiseBox; offset: number }
         </b>
         {s !== null && <span className="sub">{s}</span>}
       </div>
+      {box.kind === 'asking' && onUndoAsk !== undefined && (
+        <button type="button" className="btn btn--tone c-bill" data-undo-ask="" onClick={onUndoAsk}>
+          {t('dn.bl.undo')}
+        </button>
+      )}
     </div>
   );
 }
@@ -142,14 +152,33 @@ function subText(slot: Slot): string {
       return t('dn.sl.bill_sub');
     case 'bill_asked':
       return fill(t('dn.sl.bill_asked'), { n: String(s.minutes) });
+    case 'bill_asking':
+      return t('dn.sl.bill_asking');
     case 'bill_off':
       return t('dn.sl.bill_off');
     case 'bill_queued':
       return t('dn.sl.bill_queued');
     case 'more':
+      // ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): the first rows this person can use now, never a fixed "move · join · give"
+      if (s.rows !== undefined && s.rows.length > 0) return s.rows.slice(0, MORE_WORDS).map((id) => t(MORE_WORD[id])).join(' · ');
+      if (s.off !== undefined && s.off !== null) return s.off.name === undefined ? t(s.off.key) : fill(t(s.off.key), { name: s.off.name });
       return t('dn.sl.more_sub');
   }
 }
+
+/** ⚠️ 02a v1.1.17 DN-40: More's sub-line names at most three rows, in the sheet's order */
+const MORE_WORDS = 3;
+const MORE_WORD: Record<MoreId, MessageKey> = {
+  move: 'dn.sl.mw.move',
+  join: 'dn.sl.mw.join',
+  split: 'dn.sl.mw.split',
+  give: 'dn.sl.mw.give',
+  call: 'dn.sl.mw.call',
+  guests_left: 'dn.sl.mw.guests_left',
+  cancel: 'dn.sl.mw.cancel',
+  release_mine: 'dn.sl.mw.release_mine',
+  release_other: 'dn.sl.mw.release_other',
+};
 
 const LONG_PRESS_MS = 500;
 
@@ -286,6 +315,17 @@ function sendAsk(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: string, seating
     });
 }
 
+/** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the Undo of each held ask (the toast's and the sheet's "Asking… · Undo") */
+const undos = new Map<string, () => void>();
+
+/** ⚠️ 02a v1.1.17 DN-33: Undo the ask this tablet holds for `seating_id` (as the toast's Undo); false when none is held. */
+export function undoAsk(seating_id: string): boolean {
+  const undo = undos.get(seating_id);
+  if (undo === undefined || !billHold().pending(seating_id)) return false;
+  undo();
+  return true;
+}
+
 export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: string, seating: SeatingRef): boolean {
   const hold = billHold();
   const store = pendingAsks();
@@ -294,9 +334,17 @@ export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: strin
   // ⚠️ 02a v1.1.15 DN-19d: the record goes once the queue has the ask, or on Undo (after its own write, never before)
   const forget = (): void => void written.then(() => store.remove(id)).catch(() => undefined);
   const send = (): void => {
+    undos.delete(id);
     void sendAsk(shell, code, seating).then(forget, () => undefined);
   };
+  const undo = (): void => {
+    if (hold.undo(id)) {
+      undos.delete(id);
+      forget();
+    }
+  };
   if (!hold.start(id, send)) return false;
+  undos.set(id, undo);
   // ⚠️ 02a v1.1.15 DN-19d: the pending ask is on disk before the toast shows (a failed write still holds and asks)
   written = store.put({ seating_id: id, table_id: seating.table_id, table_code: code, asked_at: Date.now(), page: PAGE_SESSION }).catch(() => undefined);
   void written.then(() => {
@@ -305,7 +353,7 @@ export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: strin
       text: fill(t('dn.bl.asked_toast'), { c: code }),
       tone: 'ok',
       ms: 5_000,
-      action: { label: t('dn.bl.undo'), run: () => void (hold.undo(id) && forget()) },
+      action: { label: t('dn.bl.undo'), run: undo },
     });
   });
   return true;

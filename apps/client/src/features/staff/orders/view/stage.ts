@@ -30,6 +30,15 @@ export interface Badge {
 export const isServed = (line: LineView & { stage?: SeatingLine['stage'] }): boolean => line.served_at !== null || line.stage === 'served';
 export const isWeightPending = (line: LineView): boolean => line.quantity === null;
 export const isReady = (line: SeatingLine): boolean => line.stage === 'done';
+
+/**
+ * ⚠️ 02b v1.0.45 DN-B41 (QA2 D2-1; lane lead H-6): the round's food can run late — the hub's per-round `in_flight`; an
+ * older hub (field absent) → some live, unserved food line is fired, weighed and not yet done (a dish at the Pass is
+ * not in flight). The one input to `@pos/domain` waiterLate on the sheet, the round line and the token.
+ */
+export const roundInFlight = (o: { in_flight?: boolean; lines: readonly SeatingLine[] }): boolean =>
+  o.in_flight ??
+  o.lines.some((l) => l.is_food && l.line_kind !== 'deal' && !isServed(l) && l.live_units > 0 && l.fired && l.stage !== 'done' && !isWeightPending(l));
 const isReturned = (line: SeatingLine): boolean => line.stage === 'returned' || line.returned_units > 0;
 
 /** The stage word of a line, or null where the frame shows none (a deal header, a no-station child, a removed line). */

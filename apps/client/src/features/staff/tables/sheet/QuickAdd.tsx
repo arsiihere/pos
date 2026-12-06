@@ -4,7 +4,7 @@ import { newUlid } from '../../../../app/ulid';
 import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { CloseX, Ico } from '../../../alerts/ui';
-import type { SeatingOrder } from '../../orders/contracts';
+import type { LineOption, SeatingOrder, TopItemsBody } from '../../orders/contracts';
 import { money, MONEY_DIR } from '../../orders/money';
 import { cartCount, cartTotal, configUnits, type Cart, type UnitOf } from '../../orders/order-screen/cart';
 import { freezeSubmit, refusalText, sendOrder } from '../../orders/send/send';
@@ -17,8 +17,9 @@ import type { SeatingRef } from '../contracts';
 // the chips ×1 · ×2 · ×4 (a tapped chip is the row's quantity; the same chip again clears it); a sum line and the
 // total; Full menu opens the order screen; Send sends ONE new round — 02b SubmitOrder for the seating, built by the
 // order screen's own freezeSubmit (the same ids, money and bill as any round) and queued as any round (sendOrder).
-// The spec names no choice step here: an item with modifier groups, a weighed or non-piece item is left out — the
-// full menu's sheet handles it (as the order screen's tile tap opens a sheet for it).
+// The spec names no choice step here: a weighed or non-piece item is left out, and so is an item with a required choice
+// never ordered here — the full menu's sheet handles it. ⚠️ 02b v1.0.45 DN-B43: an item ordered here is re-added as
+// ordered (its last line's options); an item whose options are all optional is offered plain.
 
 export interface QuickAddProps {
   code: string;
@@ -40,41 +41,95 @@ const CHIPS: readonly QuickQty[] = [1, 2, 4];
 
 export interface QuickRow {
   item_id: string;
+  /** the item's name, with the options it is re-added with ("Roghni naan + Add butter") */
   name: string;
+  /** one unit's price with those options */
   price_minor: number;
   /** live units of this item on the table; null = a top item not ordered here */
   on_table: number | null;
+  /** ⚠️ 02b v1.0.45 DN-B43 (hostile H-23): the options it is re-added with — its most recent line's here; [] = plain */
+  options: Array<{ option_id: string; quantity: number; linked: boolean }>;
 }
 
-/** A plain piece item a tap can add as it is (the order screen's tile rule): no choices, no weight, sold by the piece. */
-function plainItem(item: ConfigItem | undefined): item is ConfigItem {
-  return item !== undefined && item.modifier_group_ids.length === 0 && !item.requires_weighing && item.sale_unit === 'piece';
+type Group = BranchConfig['modifier_groups'][number];
+
+/** A piece item a tap can add (no weight, sold by the piece); its choices are decided by the rules below. */
+function pieceItem(item: ConfigItem | undefined): item is ConfigItem {
+  return item !== undefined && !item.requires_weighing && item.sale_unit === 'piece';
 }
 
 /**
- * DN-B14: the seating's `item` lines (not cancelled orders; no deal headers or parts, option children or return lines —
- * the top-items rule, §6.18c) summed by item, most live units first (ties: first ordered first); then the top items
- * not already listed. Only plain items of the current menu; ids no longer on it are skipped.
+ * ⚠️ 02b v1.0.45 DN-B43 (QA2 D2-11; hostile H-23): "Quick add = this table's own items first (by quantity, ties by when
+ * first ordered), then the branch's top items (ties by name); stable between openings."
+ * - own items: the seating's `item` lines (not cancelled orders; no deal headers or parts, option children or return
+ *   lines — the top-items rule, §6.18c) summed by item, most live units first; ties by the first order (placed_at, then
+ *   the order's place in the read, then line order). An item ordered with options is re-added AS ORDERED — the options of
+ *   its most recent line here (by name in the item's groups: "aur 4 naan" adds Naan + Add butter); options that no
+ *   longer resolve → plain when the item has no required choice, else it is left out.
+ * - then the top items not already listed, most units first, ties by name. An item whose options are all optional is
+ *   offered plain; an item with a required choice never ordered here is not offered (the full menu's sheet asks).
+ * Only items of the current menu; never a deal; never a weighed or non-piece item.
  */
-export function quickAddRows(config: BranchConfig, orders: readonly SeatingOrder[], top: readonly string[]): QuickRow[] {
+export function quickAddRows(config: BranchConfig, orders: readonly SeatingOrder[], top: TopItemsBody['items']): QuickRow[] {
   const byId = new Map(config.items.map((i) => [i.item_id, i]));
-  const units = new Map<string, number>();
-  for (const o of orders) {
-    if (o.cancelled) continue;
-    for (const l of o.lines) {
-      if (l.line_kind !== 'item' || l.item_id === null || l.return_of !== null) continue;
-      units.set(l.item_id, (units.get(l.item_id) ?? 0) + l.live_units);
+  const groupsOf = (item: ConfigItem): Group[] => item.modifier_group_ids.flatMap((id) => config.modifier_groups.filter((g) => g.modifier_group_id === id));
+  const needsChoice = (item: ConfigItem) => groupsOf(item).some((g) => g.min_choices > 0);
+  /** the line's options by name in the item's groups; null when one no longer resolves or a required group is short */
+  const asOrdered = (item: ConfigItem, opts: readonly LineOption[]): QuickRow['options'] | null => {
+    const groups = groupsOf(item);
+    const out: QuickRow['options'] = [];
+    const picked = new Map<string, number>();
+    for (const o of opts) {
+      const g = groups.find((x) => x.options.some((y) => y.name === o.name));
+      const option = g?.options.find((y) => y.name === o.name);
+      if (g === undefined || option === undefined) return null;
+      out.push({ option_id: option.option_id, quantity: o.quantity, linked: option.linked_item_id !== null });
+      picked.set(g.modifier_group_id, (picked.get(g.modifier_group_id) ?? 0) + 1);
     }
-  }
+    return groups.every((g) => (picked.get(g.modifier_group_id) ?? 0) >= g.min_choices) ? out : null;
+  };
+  const row = (item: ConfigItem, on_table: number | null, options: QuickRow['options']): QuickRow => {
+    const all = groupsOf(item).flatMap((g) => g.options);
+    const named = options.map((o) => all.find((x) => x.option_id === o.option_id)!);
+    return {
+      item_id: item.item_id,
+      name: named.length === 0 ? item.name : `${item.name} + ${named.map((x) => x.name).join(' · ')}`,
+      price_minor: item.price_minor + options.reduce((n, o, i) => n + named[i]!.price_minor * o.quantity, 0),
+      on_table,
+      options,
+    };
+  };
+  // own items: units, the first order's rank and the most recent line (rank) per item
+  const own = new Map<string, { units: number; first: number[]; last: number[]; opts: readonly LineOption[] }>();
+  const before = (a: number[], b: number[]) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
+  orders.forEach((o, oi) => {
+    if (o.cancelled) return;
+    o.lines.forEach((l, li) => {
+      if (l.line_kind !== 'item' || l.item_id === null || l.return_of !== null) return;
+      const rank = [o.placed_at, oi, li];
+      const cur = own.get(l.item_id);
+      if (cur === undefined) own.set(l.item_id, { units: l.live_units, first: rank, last: rank, opts: l.options ?? [] });
+      else {
+        cur.units += l.live_units;
+        if (before(rank, cur.first) < 0) cur.first = rank;
+        if (before(rank, cur.last) > 0) {
+          cur.last = rank;
+          cur.opts = l.options ?? [];
+        }
+      }
+    });
+  });
   const rows: QuickRow[] = [];
-  const row = (item: ConfigItem, on_table: number | null): QuickRow => ({ item_id: item.item_id, name: item.name, price_minor: item.price_minor, on_table });
-  for (const [item_id, n] of [...units.entries()].filter(([, n]) => n > 0).sort(([, a], [, b]) => b - a)) {
+  for (const [item_id, x] of [...own.entries()].filter(([, x]) => x.units > 0).sort(([, a], [, b]) => b.units - a.units || before(a.first, b.first))) {
     const item = byId.get(item_id);
-    if (plainItem(item)) rows.push(row(item, n));
+    if (!pieceItem(item)) continue;
+    const options = asOrdered(item, x.opts) ?? (needsChoice(item) ? null : []);
+    if (options !== null) rows.push(row(item, x.units, options));
   }
-  for (const item_id of top) {
+  const tops = [...top].sort((a, b) => b.units - a.units || ((byId.get(a.item_id)?.name ?? '') < (byId.get(b.item_id)?.name ?? '') ? -1 : (byId.get(a.item_id)?.name ?? '') > (byId.get(b.item_id)?.name ?? '') ? 1 : 0));
+  for (const { item_id } of tops) {
     const item = byId.get(item_id);
-    if (plainItem(item) && !rows.some((r) => r.item_id === item_id)) rows.push(row(item, null));
+    if (pieceItem(item) && !needsChoice(item) && !rows.some((r) => r.item_id === item_id)) rows.push(row(item, null, []));
   }
   return rows;
 }
@@ -90,7 +145,7 @@ export function QuickAdd({ code, floorName, guests, billAsked, seating, orders, 
   const shell = useShell();
   const shellRef = useRef(shell);
   shellRef.current = shell;
-  const [top, setTop] = useState<string[]>([]);
+  const [top, setTop] = useState<TopItemsBody['items']>([]);
   const [chosen, setChosen] = useState<ReadonlyMap<string, QuickQty>>(new Map());
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -102,7 +157,7 @@ export function QuickAdd({ code, floorName, guests, billAsked, seating, orders, 
     if (read === undefined) return;
     void read({ order_type: 'dine_in', minutes: 60 })
       .then((r) => {
-        if (live && r.ok) setTop(r.data.items.map((i) => i.item_id));
+        if (live && r.ok) setTop(r.data.items);
       })
       .catch(() => {});
     return () => {
@@ -114,9 +169,12 @@ export function QuickAdd({ code, floorName, guests, billAsked, seating, orders, 
   const rows = config === null ? [] : quickAddRows(config, orders, top);
   const lines = rows.flatMap((r) => {
     const q = chosen.get(r.item_id);
-    return q === undefined ? [] : [{ item_id: r.item_id, quantity: q }];
+    return q === undefined ? [] : [{ item_id: r.item_id, quantity: q, options: r.options }];
   });
-  const cartOf = (key: () => string): Cart => ({ lines: lines.map((l) => ({ key: key(), item_id: l.item_id, quantity: l.quantity, options: [] })) });
+  // ⚠️ 02b v1.0.45 DN-B43 (hostile H-23): a row's options go with it (a linked option's child line gets its own id)
+  const cartOf = (key: () => string): Cart => ({
+    lines: lines.map((l) => ({ key: key(), item_id: l.item_id, quantity: l.quantity, options: l.options.map((o) => ({ option_id: o.option_id, quantity: o.quantity, ...(o.linked ? { order_item_id: key() } : {}) })) })),
+  });
   const shown = cartOf(() => '');
   const units: UnitOf = config === null ? () => null : configUnits(config);
   const total = config === null ? null : cartTotal(config, shown, units);

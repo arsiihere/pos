@@ -14,12 +14,23 @@ import { SheetFrame } from '../sheet/SheetFrame';
 // F5" (disabled until a pick) → MoveTable without a reason (optional, §6.9). Refusals go to the sheet (other_owner →
 // MoveOtherOwner, Q-25; the rest their §9 text).
 
-/** FREE, non-archived tiles of the configured floors, by floor (an archived table is only shown while seated). */
-export function freeTilesByFloor(body: TableMapBody | null): Array<{ floor: MapFloor; tiles: MapTile[] }> {
+/** FREE, non-archived tiles of the configured floors, by floor (an archived table is only shown while seated).
+ *  ⚠️ 02a v1.1.17 DN-39 (QA2 D2-24): `floor_id` set → that floor only (Move and Split are same floor only, like Join). */
+export function freeTilesByFloor(body: TableMapBody | null, floor_id: string | null = null): Array<{ floor: MapFloor; tiles: MapTile[] }> {
   return (body?.floors ?? [])
-    .filter((f) => !f.archived)
+    .filter((f) => !f.archived && (floor_id === null || f.floor_id === floor_id))
     .map((floor) => ({ floor, tiles: floor.zones.flatMap((z) => z.tables).filter((x) => x.seating_id === null && x.state === 'FREE' && !x.archived) }))
     .filter((g) => g.tiles.length > 0);
+}
+
+/** ⚠️ 02a v1.1.17 DN-39 (QA2 D2-24): the floor of the seating's primary table (its route table when the map has no
+ *  primary tile); null when neither is on the map */
+export function partyFloorId(body: TableMapBody | null, seating: SeatingRef): string | null {
+  const floors = body?.floors ?? [];
+  const tiles = floors.flatMap((f) => f.zones.flatMap((z) => z.tables.map((x) => ({ f, x }))));
+  const own = tiles.filter(({ x }) => x.seating_id === seating.seating_id);
+  const hit = own.find(({ x }) => x.table_id === x.primary_table_id) ?? tiles.find(({ x }) => x.table_id === seating.table_id) ?? own[0];
+  return hit?.f.floor_id ?? null;
 }
 
 /** A free mini tile (the Split target list): name, seats, the owner tag when its assignee is someone else. */
@@ -70,7 +81,7 @@ export function MovePick({ code, seating, guests, body, onClose, onMoved, onFail
   }
 
   const lead = guests === null ? t('dn.mv.lead_free') : fill(t('dn.mv.lead'), { g: String(guests) });
-  const groups = freeTilesByFloor(body);
+  const groups = freeTilesByFloor(body, partyFloorId(body, seating));
   return (
     <SheetFrame
       frame="MovePick"

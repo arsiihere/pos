@@ -11,7 +11,7 @@ import {
   callsOf,
   floorHref,
   floorSections,
-  isMine,
+  myFloors,
   lateOfTiles,
   needsYou,
   oneTilePerSeating,
@@ -121,12 +121,13 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     (map?.floors ?? []).filter((f) => !f.archived && (floor_id === null || f.floor_id === floor_id)).flatMap((f) => f.zones.flatMap((z) => z.tables)).filter((x) => one.has(x.table_id));
   const scope = tilesOf(selected);
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
-  const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles);
+  const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
   const needsOf = (tiles: readonly MapTile[]) =>
     needsYou({ tiles, staffId, role, nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   const items = needsOf(scope);
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state });
-  const mine = scope.filter((x) => isMine(x, staffId)).length;
+  // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the header counts the tables I hold (not the ones only assigned to me)
+  const mine = staffId === null ? 0 : scope.filter((x) => x.holder?.staff_id === staffId).length;
   const seated = scope.filter((x) => x.state !== 'FREE').length;
   const selectedName = selected === null ? t('dn.f.all') : (floors.find((f) => f.floor_id === selected)?.name ?? t('dn.f.all'));
 
@@ -257,19 +258,21 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {pending > 0 && <span className="tk-chip tk-chip--warn num">{pending}</span>}
     </button>
   );
+  // ⚠️ 02a v1.1.17 DN-43 (QA2 D2-27): the button's own class (dn-seatbtn); .dn-seat is the Seat sheet's
   const primary = oneScreen ? (
-    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seat" onClick={() => setSeating(true)}>
+    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seatbtn" onClick={() => setSeating(true)}>
       <DnIco name="free" />
       {t('dn.f.seat')}
     </button>
   ) : onNewOrder !== undefined ? (
-    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seat" onClick={onNewOrder}>
+    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seatbtn" onClick={onNewOrder}>
       <DnIco name="free" />
       {t('order.new')}
     </button>
   ) : null;
   const openOrders = oneScreen ? null : (
-    <button type="button" className="tk-btn tk-btn--lg" onClick={() => navigate('/orders')}>
+    // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders, the Dine in tab kept (never a jump to Parking)
+    <button type="button" className="tk-btn tk-btn--lg" onClick={() => navigate('/orders?type=dine_in')}>
       {t('orders.open')}
     </button>
   );
@@ -322,6 +325,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {seating && (
         <SeatPicker
           map={map}
+          floors={myFloors(map, staffId)}
           sheet={portrait}
           onClose={() => setSeating(false)}
           onPick={(tile) => {

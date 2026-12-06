@@ -122,9 +122,10 @@ function slipLines(state: EngineState, order_ids: readonly string[], includeHeld
 
 /**
  * §3.8 the slip card's `details`.
- * - minutes_late: ⚠️ 03a v1.2.17 L-2 / L-6 (owner 2026-12-05): `@pos/domain` lateMinutes(estimate, promise) — the
- *   predicted land from the engine's current plan (getAlertIntents) minus the group's promise P, whole minutes rounded
- *   up, never below 0; never `now`. The card reads "≈ N min late". Was (AD-37 (3)): minus the target T.
+ * - minutes_late: ⚠️ 03a v1.2.17 L-2 / L-6 (owner 2026-12-05): `@pos/domain` lateMinutes(estimate, promise), whole
+ *   minutes rounded up, never below 0. Was (AD-37 (3)): minus the target T. ⚠️ 03a v1.2.18 LN-2 / LN-3 (QA2 D2-1): the
+ *   slip's `estimate` is now the raise instant (no projection), so this is now − P at the raise — the same number the
+ *   tile and the sheet show at that instant (`waiterLate`).
  * - proposed (implementer): lines = the slip orders' sync lines that are not served or gone (their groups), each with its ItemAdded name, its
  *   engine `units` as `quantity` (lineUnits: the piece count, 1 for a g / ml or pending-weight line, lowered by a
  *   partial void, BF-12; always ≥ 1 on a filled line; review I3) and its engine stage (`added`, `cooking`, `done`) as

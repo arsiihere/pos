@@ -46,10 +46,20 @@ export interface MapTile {
   next_promise_ms?: number | null;
   /** lines in an open Ready at the Pass, not served (03b v1.0.24's reader); 0 when none */
   ready_lines?: number;
+  /** ⚠️ 03b v1.0.26 KQ2-5: the live units of those lines (dishes, "Ready 5"); 0 when none; optional: older hubs */
+  ready_units?: number;
   /** whole minutes the most-late in-flight line is past its promise (03a EQ1-1), for every reader; null = not late */
   late_min?: number | null;
   /** live orders still held (02b S6b, a "Naan waiting" round) */
   held_orders?: number;
+  // ⚠️ 02a v1.1.17 DN-32 / DN-36 (QA2 D2-7 / D2-8, owner list): optional — an older hub omits them
+  /** every live not-held food order is served and a held round waits ("Eating · Held") */
+  held_only?: boolean;
+  /** held rounds marked "naan after karahi" (02b v1.0.45 DN-B38); only these read "Naan waiting" */
+  naan_held_orders?: number;
+  /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1): the smallest promise among the seating's rounds with food in flight (Unix ms);
+   *  the client takes minutes late live with `@pos/domain` waiterLate. Null = none in flight; absent = an older hub */
+  late_promise_ms?: number | null;
 }
 
 export interface MapZone {

@@ -7,6 +7,8 @@ import { defineEvent } from '../../registry.js';
 // them, "PAID"). Appended by SubmitOrder { hold: true } right after its OrderPlaced, before its ItemAdded.
 export const OrderHeldPayload = z.object({
   order_id: z.string(),
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): the chained "naan after karahi" round; absent = a plain held round
+  after: z.literal('karahi').optional(),
 });
 export type OrderHeldPayload = z.infer<typeof OrderHeldPayload>;
 

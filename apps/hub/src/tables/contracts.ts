@@ -86,6 +86,8 @@ export interface TileMarks {
   /** ⚠️ 02a v1.1.14 §6.17 (DN-3) / 03b v1.0.24 §4.2 (DN-K): lines in an open Ready at the Pass, not served — 03b's
    *  reader answers it; a reader that leaves it out adds 0 */
   ready_lines?: number;
+  /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines; a reader that leaves it out adds 0 */
+  ready_units?: number;
 }
 
 /**
