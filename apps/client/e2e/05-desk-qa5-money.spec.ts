@@ -71,8 +71,6 @@ for (const how of ['send', 'hold'] as const) {
     const run = t1Run('bag', info, 'en');
     const table = qa5Table(info.project.name, how);
     const tab = await screen(browser, info.project.use.viewport!);
-    // TEMP QA5-DIAG (remove before report): the page's diagnostic lines in the test output
-    tab.page.on('console', (m) => void (m.text().startsWith('[QA5-DIAG]') && console.log(`${how} ${m.text()}`)));
     const api = await apiSession(request, 'S_OWNER');
     let seating: string | null = null;
     try {

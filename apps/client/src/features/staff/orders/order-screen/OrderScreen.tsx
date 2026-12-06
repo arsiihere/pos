@@ -224,6 +224,9 @@ function zoneCounts(part: unknown): ZoneStockBody[] {
   return Array.isArray(zs) ? zs : [];
 }
 
+/** the lock banners that only say the lock went (not a holder change or a force move) */
+const RELEASED: ReadonlySet<string> = new Set(['released_by', 'released_ttl', 'other_device']);
+
 export function OrderScreen({ order_type, id, home = false, free, floor }: OrderScreenProps) {
   const shell = useShell();
   const shellRef = useRef(shell);
@@ -1104,11 +1107,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
     if (freeT) return sendFree();
     const whole = opts.cart ?? cart;
     // the button's state is not the only guard: lock, line problems and the day are checked here too
-    if (sending.current || target === null || whole.lines.length === 0 || !canSend || problems.size > 0 || dayNotOpen) {
-      // TEMP QA5-DIAG (remove before report)
-      console.warn('[QA5-DIAG] onSend stopped', JSON.stringify({ newBill: opts.newBill === true, sending: sending.current, target: target === null ? null : 'set', lines: whole.lines.length, canSend, lockCanSend: lock.canSend, seat: seat === null ? null : { paid: seat.paid, bill: seat.bill_order_id ?? null }, problems: [...problems.entries()], dayNotOpen, dayClosed, pv: pv.kind, dayWatch: dayWatch.state(), heldDraft: lostTable.current, banner: lock.banner?.kind ?? null, notSent: whole.lines.map((l) => l.not_sent?.code ?? null) }));
-      return;
-    }
+    if (sending.current || target === null || whole.lines.length === 0 || !canSend || problems.size > 0 || dayNotOpen) return;
     // ⚠️ 02b v1.0.42 DN-G7 (§3.12): the After-karahi lines go as a held round chained after this one; only naan → held now
     const { now: round, after } = order_type === 'dine_in' ? splitAfterKarahi(whole) : { now: whole, after: [] as CartLineModel[] };
     if (round.lines.length === 0) return void holdLines(after, seat?.bill_order_id);
@@ -1850,7 +1849,6 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
             className="btn btn--lg btn--pri"
             onClick={() => {
               setPaidNoticeOff(true);
-              console.warn('[QA5-DIAG] new bill tapped', JSON.stringify({ paidRefused, sending: sending.current, lines: cart.lines.length, heldDraft: lostTable.current }));
               // ⚠️ 05 v1.0.54 R5-1: after a refusal "Start a new bill" sends this round as a new bill — the only way one is made
               if (paidRefused) {
                 setPaidRefused(false);
@@ -1863,7 +1861,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
           </button>
         </div>
       )}
-      {order_type === 'dine_in' && !refusedOpen && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
+      {/* ⚠️ 05 v1.0.54 R5-1 (QA5-1): the hub releases the lock on Paid; while "This bill was paid" shows, its floating
+          release banner ("Keep as draft") is not drawn over the notice's Discard / Start a new bill */}
+      {order_type === 'dine_in' && !refusedOpen && !(paidNotice && lock.banner !== null && RELEASED.has(lock.banner.kind)) && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
       {addingTo !== null && (
         <div className="tk-banner tk-banner--adding" role="status">
           <Ico name="repeat" />
