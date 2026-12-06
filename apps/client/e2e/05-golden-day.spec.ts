@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { bootGoldenHub, itemId, KITCHEN_PRINTER, NADIA, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
+import { bootGoldenHub, itemId, KITCHEN_PRINTER, NADIA, optionOf, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
 
 // ⚠️ 05 v1.0.57 THE GOLDEN DAY (docs/reviews/05-desk-qa6.md, lead triage process (1), binding): QA6's day replayed on
 // the RUSH seed (golden-fixture.ts: QA's menu, prices, billing, people and devices) on a hub of its own. Two cashiers
@@ -2185,6 +2185,158 @@ test('[05 v1.0.67 golden day 30 · SM-4 (system map B7.2)] Nadia closes her shif
 // ⚠️ 05 v1.0.65 QA10-6 / QA10-7 (R10-6, R10-7): what Day 1 hands to Day 2 — a Bank / Raast payment still to verify
 // (Ali's Token W) and two tokens unpaid at the close, carried to tomorrow (Token CA is paid on Day 2, Token CB is not)
 const carry: { wallet: (LedgerBill & { token: number | null }) | null; walletMinor: number; a: (LedgerBill & { token: number | null }) | null; b: (LedgerBill & { token: number | null }) | null; day1: string; /** ⚠️ 05 v1.0.68 QA11-6: DR-0001's Carried forward money */ forwardMinor: number } = { wallet: null, walletMinor: 0, a: null, b: null, day1: '', forwardMinor: 0 };
+
+// ------------------------------------------------------------------------------------------------ ⚠️ 05 v1.0.69 dine-in QA2 (desk lane)
+
+// ⚠️ 05 v1.0.69 (dine2-desk lane, same "fail first" process): GD_DQ2_FAIL_FIRST=1 marks step 32 test.fail
+const DQ2_FAIL_FIRST = process.env['GD_DQ2_FAIL_FIRST'] === '1';
+/** a paper's text rows, trimmed (the rendered slip pads every row to the paper width) */
+const paperRows = (text: string) => text.split('\n').map((l) => l.trim());
+/** the option rows printed under the row that names `item` (the rows that start with "+ " right after it) */
+function optionsUnder(text: string, item: RegExp): string[] {
+  const rows = paperRows(text);
+  const i = rows.findIndex((r) => item.test(r));
+  if (i < 0) return [];
+  const out: string[] = [];
+  for (const r of rows.slice(i + 1)) {
+    if (!r.startsWith('+ ')) break;
+    out.push(r);
+  }
+  return out;
+}
+/** the lines of a check bill / receipt add up: Items + service charge + tax + rounding = the method's total (SC-2) */
+const linesSum = (text: string) => (paperLine(text, /Items/) ?? 0) + (paperLine(text, /Service charge/) ?? 0) + (paperLine(text, /Sales tax 16% \(cash\)/) ?? 0) + (paperLine(text, /Rounding/) ?? 0);
+
+test('[05 v1.0.69 golden day 32 · DQ2-1 (D2-18, D1-7), DQ2-2, DQ2-3 (D2-42, D1-36)] modifiers on every paper and the desk, name only: T3 has 4 Roghni Naan + Add butter (priced, Rs 20) and a Chicken Karahi Half Hot (free); Owais asks for the bill on his tablet; Ali opens T3 on Counter 2 (the options under their lines), prints the check bill, takes cash → the receipt and its DUPLICATE; a takeaway with the same options paid on the desk; 1 buttered naan returned → the credit note. Whole rupees everywhere (paise only on the tax / rounding lines, D2-42 by design); every paper adds up; no amount changes', async ({ request, browser }) => {
+  test.fail(DQ2_FAIL_FIRST, 'DQ2-1: fails on the base (fail first)');
+  await owais.signIn(request);
+  await ali.signIn(request);
+  await imran.signIn(request);
+  const naanB = priceOf('Roghni Naan') + optionOf('Add butter').price_minor; // Rs 100: the butter is IN the line
+  const karahi = priceOf('Chicken Karahi — Half');
+  const opt = (name: 'Hot' | 'Add butter') => [{ option_id: optionOf(name).option_id, quantity: 1 }];
+  const withOptions = (order_id: string, naans: number) => [
+    { order_item_id: `${order_id}-K`, item_id: itemId('Chicken Karahi — Half'), quantity: 1, options: opt('Hot') },
+    { order_item_id: `${order_id}-N`, item_id: itemId('Roghni Naan'), quantity: naans, options: opt('Add butter') },
+  ];
+
+  // ---- T3, dine-in: Rs 1,850 of items → service charge Rs 93 (92.50 half up) → 16 % of 1,943 = 310.88 → CASH Rs 2,254
+  const opened = await owais.ok<{ seating_id: string }>(request, 'OpenTable', { table_id: tableId('T3'), party_size: 4 });
+  const t3order = oid('T3');
+  await owais.ok(request, 'SubmitOrder', { order_id: t3order, order_type: 'dine_in', table_id: tableId('T3'), seating_id: opened.seating_id, lines: withOptions(t3order, 4) });
+  g.cook(t3order, [`${t3order}-K`, `${t3order}-N`]);
+  const t3: LedgerBill = { label: 'T3 (options)', lines: [], sc_bp: 500, ref: { seating_id: opened.seating_id }, order_ids: [t3order] };
+  ledger.bills.set(t3.label, t3);
+  const items3 = karahi + 4 * naanB;
+  expect(items3).toBe(1_850 * RS);
+  const p3 = priced(items3, 500, 'cash');
+  expect(p3.service).toBe(93 * RS);
+  expect(p3.tax).toBe(31_088);
+  expect(p3.total).toBe(2_254 * RS);
+  // the money was always charged (D2-18 is display only): the hub's cash total = the ledger's, butter included
+  expect(dueAt(await billOf(request, t3, ali), 'cash'), 'DQ2-1: the butter is in the bill total').toBe(p3.total);
+
+  const tab = await deviceScreen(browser, g.tablet, { width: 1280, height: 800 });
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    await signInScreen(tab.page, owais);
+    await askForBill(tab.page, 'T3', 'GF_0');
+    const page = c2.page;
+    const display = await c2.context.newPage();
+    await display.goto(`${g.baseURL}/staff/#/customer-display`);
+    await signInScreen(page, ali);
+    await openOnDesk(page, 'T3');
+    // the desk bill column: each option under its line, name only; the line amounts as before
+    const row = (name: string) => page.locator('.dk-ln').filter({ has: page.locator('.dk-ln__name', { hasText: name }) });
+    await expect.soft(row('Roghni Naan').locator('[data-ln-option]'), 'DQ2-1: "+ Add butter" under 4× Roghni Naan on the desk').toHaveText(['+ Add butter']);
+    await expect.soft(row('Chicken Karahi').locator('[data-ln-option]'), 'DQ2-1: "+ Hot" under the karahi on the desk').toHaveText(['+ Hot']);
+    await expect.soft(row('Roghni Naan').locator('.money'), 'the naan line is Rs 400 (4 × 100, butter in it)').toHaveText(/400$/);
+    const open3 = await footer(page);
+    expect.soft(open3.at(-1)?.[1], 'T3 on the desk: the cash total').toBe(rs(p3.total));
+
+    // the check bill (Ali's tap): options under their lines; CASH Rs 2,254; paise only on tax / rounding; adds up
+    const mark = g.mark();
+    await page.locator('[data-check-bill]').click();
+    await expect.poll(() => g.jobs(mark).filter((j) => j.kind_label === 'Check bill').length, { timeout: 20_000 }).toBe(1);
+    const check = g.jobs(mark).find((j) => j.kind_label === 'Check bill')!.text;
+    expect.soft(optionsUnder(check, /^4 Roghni Naan\b/), `DQ2-1: the check bill:\n${check}`).toEqual(['+ Add butter']);
+    expect.soft(optionsUnder(check, /^1 Chicken Karahi/), `DQ2-1: the check bill:\n${check}`).toEqual(['+ Hot']);
+    expect.soft(paperLine(check, /\s*4 Roghni Naan/), 'the check bill naan line: Rs 400').toBe(400 * RS);
+    expect.soft(slipPaise(check), `DQ2-3: paise only on the tax / rounding lines:\n${check}`).toEqual([]);
+    expect.soft(paperLine(check, /Sales tax 16% \(cash\)/), 'DQ2-3: the tax line keeps its paise (QA5-17, P14)').toBe(31_088);
+    expect.soft(linesSum(check), `DQ2-3 / SC-2: the check bill adds up to CASH Rs 2,254:\n${check}`).toBe(p3.total);
+
+    // pay in cash on the desk: the customer display shows the method and amount only (DQ2-2), never a line or option
+    await page.keyboard.press('/');
+    await expect(page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+    await expect.soft(display.locator('[data-cd-pay]'), 'the display shows the cash to pay').toContainText('Cash', { timeout: 10_000 });
+    await expect.soft(display.locator('main'), 'DQ2-2: no line, no option on the customer display').not.toContainText(/Add butter|Hot|Roghni/);
+    await page.locator('.tk-notes button').first().click(); // Exact
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+    ledger.drawer.ali += p3.total;
+    ledger.invoices.push({ bill: t3.label, by: 'ali', minor: p3.total, at: now(), mode: 'cash' });
+    await expect.poll(() => g.jobs(mark).filter((j) => j.kind_label === 'Receipt').length, { timeout: 20_000 }).toBe(1);
+    const receipt = g.jobs(mark).find((j) => j.kind_label === 'Receipt')!.text;
+    expect.soft(optionsUnder(receipt, /^4 Roghni Naan\b/), `DQ2-1: the receipt:\n${receipt}`).toEqual(['+ Add butter']);
+    expect.soft(optionsUnder(receipt, /^1 Chicken Karahi/), `DQ2-1: the receipt:\n${receipt}`).toEqual(['+ Hot']);
+    expect.soft(slipPaise(receipt), `DQ2-3: the receipt:\n${receipt}`).toEqual([]);
+    expect.soft(linesSum(receipt), `DQ2-3 / SC-2: the receipt adds up:\n${receipt}`).toBe(p3.total);
+    // the DUPLICATE reprint shows the same options as the original
+    const inv3 = (await billOf(request, t3, ali)).splits[0]!.invoice!;
+    await ali.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: inv3.invoice_id });
+    const dup = g.jobs(mark).filter((j) => j.kind_label === 'Receipt').at(-1)!.text;
+    expect.soft(dup, 'the reprint is a DUPLICATE').toMatch(/DUPLICATE/);
+    expect.soft(optionsUnder(dup, /^4 Roghni Naan\b/), `DQ2-1: the DUPLICATE:\n${dup}`).toEqual(['+ Add butter']);
+    expect.soft(optionsUnder(dup, /^1 Chicken Karahi/), `DQ2-1: the DUPLICATE:\n${dup}`).toEqual(['+ Hot']);
+    await page.keyboard.press('Escape');
+
+    // ---- a takeaway with the same options (Rs 1,650 → service charge Rs 83 → CASH Rs 2,010), paid on the desk
+    const tkOrder = oid('Token DQ2');
+    const tk = await ali.ok<{ token: number }>(request, 'SubmitOrder', { order_id: tkOrder, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, lines: withOptions(tkOrder, 2) });
+    g.cook(tkOrder, [`${tkOrder}-K`, `${tkOrder}-N`]);
+    const tkBill: LedgerBill & { token: number } = { label: `Token ${tk.token}`, lines: [], sc_bp: 500, ref: { order_id: tkOrder }, order_ids: [tkOrder], token: tk.token };
+    ledger.bills.set(tkBill.label, tkBill);
+    const pTk = priced(karahi + 2 * naanB, 500, 'cash');
+    expect(pTk.total).toBe(2_010 * RS);
+    const markTk = g.mark();
+    await openOnDesk(page, tokenId(tkBill));
+    await expect.soft(row('Roghni Naan').locator('[data-ln-option]'), 'DQ2-1: the takeaway on the desk').toHaveText(['+ Add butter']);
+    await expect.soft(row('Chicken Karahi').locator('[data-ln-option]'), 'DQ2-1: the takeaway on the desk').toHaveText(['+ Hot']);
+    await page.keyboard.press('/');
+    await expect(page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+    await page.locator('.tk-notes button').first().click(); // Exact
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+    ledger.drawer.ali += pTk.total;
+    ledger.invoices.push({ bill: tkBill.label, by: 'ali', minor: pTk.total, at: now(), mode: 'cash' });
+    await expect.poll(() => g.jobs(markTk).filter((j) => j.kind_label === 'Receipt').length, { timeout: 20_000 }).toBe(1);
+    const tkReceipt = g.jobs(markTk).find((j) => j.kind_label === 'Receipt')!.text;
+    expect.soft(optionsUnder(tkReceipt, /^2 Roghni Naan\b/), `DQ2-1: the takeaway receipt:\n${tkReceipt}`).toEqual(['+ Add butter']);
+    expect.soft(optionsUnder(tkReceipt, /^1 Chicken Karahi/), `DQ2-1: the takeaway receipt:\n${tkReceipt}`).toEqual(['+ Hot']);
+    expect.soft(slipPaise(tkReceipt), `DQ2-3: the takeaway receipt:\n${tkReceipt}`).toEqual([]);
+    expect.soft(linesSum(tkReceipt), `DQ2-3 / SC-2: the takeaway receipt adds up:\n${tkReceipt}`).toBe(pTk.total);
+    await page.keyboard.press('Escape');
+
+    // ---- 1 buttered Roghni Naan returned (cold): Imran approves, Ali gives it back → the credit note shows the option.
+    // Credit = the naan (Rs 100, butter in it) + its service charge share (83 − 78 = Rs 5) + 16 % of 105 (16.80) = 121.80 → Rs 122
+    const tkView = await billOf(request, tkBill, ali);
+    const ret = await ali.ok<{ return_id: string; pending: { alert_id: string }; credit_minor: number }>(request, 'ReturnFromInvoice', { invoice_id: tkView.splits[0]!.invoice!.invoice_id, lines: [{ order_item_id: `${tkOrder}-N`, units: 1 }], reason_code: 'quality' });
+    expect.soft(ret.credit_minor, 'the credit for 1 buttered naan (no amount change: the butter was always in it)').toBe(122 * RS);
+    await imran.ok(request, 'AnswerRequest', { alert_id: ret.pending.alert_id, decision: 'approve', method: 'pin', pin: PEOPLE.imran.pin });
+    await ali.ok(request, 'RecordReturnRefund', { return_id: ret.return_id });
+    ledger.drawer.ali -= 122 * RS;
+    await expect.poll(() => g.jobs(markTk).filter((j) => j.kind_label === 'Credit note').length, { timeout: 20_000 }).toBeGreaterThan(0);
+    const creditNote = g.jobs(markTk).filter((j) => j.kind_label === 'Credit note').at(-1)!.text;
+    expect.soft(optionsUnder(creditNote, /^1 Roghni Naan\b/), `DQ2-1: the credit note:\n${creditNote}`).toEqual(['+ Add butter']);
+    expect.soft(slipPaise(creditNote), `DQ2-3: the credit note:\n${creditNote}`).toEqual([]);
+  } finally {
+    await tab.context.close();
+    await c2.context.close();
+  }
+  // T3 is paid: the manager clears it (day 2 seats T3 again)
+  await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: opened.seating_id });
+});
 
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-4, R11-5, R11-6: fails on the base (fail first, QA11 process)');
