@@ -50,6 +50,13 @@ export interface MapTile {
   late_min?: number | null;
   /** live orders still held (02b S6b, a "Naan waiting" round) */
   held_orders?: number;
+  // ⚠️ 02a v1.1.17 DN-32 / DN-36 (QA2 D2-7 / D2-8, owner list): optional — an older hub omits them
+  /** every live not-held food order is served and a held round waits ("Eating · Held") */
+  held_only?: boolean;
+  /** held rounds marked "naan after karahi" (02b v1.0.45 DN-B38); only these read "Naan waiting" */
+  naan_held_orders?: number;
+  /** dishes (units) in an open Ready at the Pass (03b v1.0.26 KQ2-5); falls back to ready_lines */
+  ready_units?: number;
 }
 
 export interface MapZone {

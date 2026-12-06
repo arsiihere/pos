@@ -5074,6 +5074,7 @@ export const en = {
   'dn.t.ready_n': 'Ready · {n}',
   'dn.t.items': '{n} items',
   'dn.t.food': 'Food',
+  'dn.t.held': 'Held',
   'dn.t.naan_wait': 'Naan waiting',
   'dn.ny.ready': 'Food ready · {n} dishes',
   'dn.ny.ready_sub': 'At the pass',
