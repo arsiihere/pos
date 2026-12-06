@@ -1141,7 +1141,8 @@ describe('03a task 22a: the fires_alerts tick', () => {
         order_id: 'O1',
         recorded_at: now,
         actor_id: WAITER,
-        order: { groups: [{ group_id: 'O1:0', target_land_ms: now + 20 * MIN, promise_ms: now + 23 * MIN, order_item_ids: ['L1'] }] },
+        // ⚠️ 03a v1.2.17 L-1: the slip level is the group's promise + threshold; P = T here so only the threshold moves
+        order: { groups: [{ group_id: 'O1:0', target_land_ms: now + 20 * MIN, promise_ms: now + 20 * MIN, order_item_ids: ['L1'] }] },
         lines: [{ order_item_id: 'L1', line: { carry_ms: 2 * MIN } }],
       }),
     );
@@ -1149,7 +1150,7 @@ describe('03a task 22a: the fires_alerts tick', () => {
     fakeTap(hub.deps, 'start', 'L1');
     const started = engine().lines.L1!.started_at!;
     const estimate = started + 20 * MIN + 2 * MIN;
-    const target = engine().orders.O1!.groups['O1:0']!.target_land_ms;
+    const target = engine().orders.O1!.groups['O1:0']!.promise_ms!;
     // With the default 2-minute threshold it is not late enough; with 30 s it is.
     expect(estimate - target).toBeLessThanOrEqual(120_000);
     expect(engine().next_alert_due_at).toBeNull();

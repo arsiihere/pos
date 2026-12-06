@@ -91,8 +91,11 @@ function checkUpkeep(s: EngineState): void {
   expect(s.next_alert_due_at).toBe(vals.length === 0 ? null : Math.min(...vals));
 }
 
+// ⚠️ 03a v1.2.17 L-1: the slip's first level is the group's promise P + threshold. The mechanics below (carry, packing,
+// re-raise, resolution, upkeep) are about the crossing of a level, so this kit sets the dine-in padding to 0 (P = T, the
+// level the tests were written against); #35 and BF-10 pass the real padding (PAD) and test T against P.
 function kitchen(stations: Array<Partial<StationCfg> & { station_id: string }>, settings: Partial<Settings> = {}, log?: PosEvent[]): EngineState {
-  return fold(initialEngineState(), [configEvent(stations, settings)], log);
+  return fold(initialEngineState(), [configEvent(stations, { promise_padding_dine_in_ms: 0, ...settings })], log);
 }
 
 type Item = { id: string; station?: string; cook: number; prep?: number; mode?: 'sync' | 'immediate'; units?: number; carry?: number; early?: number; maxDelay?: number | null };
@@ -191,20 +194,22 @@ function lateLine(o: { policy?: StationCfg['policy']; carry?: number; prep?: num
 }
 
 describe('03a §3.8 slip estimate and crossing', () => {
-  it('[03a #35] the slip threshold is measured from the target, not the promise', () => {
-    const { s, f } = lateLine();
+  it('[03a #35, v1.2.17 L-1] the slip threshold is measured from the promise P, not the target T', () => {
+    const { s, f } = lateLine({ settings: { promise_padding_dine_in_ms: PAD } });
     const target = T(s, 'O1');
     expect(target).toBe(f + 10 * M); // fired on schedule: planned land = T
     expect(s.orders.O1!.promise_ms).toBe(target + PAD);
+    expect(s.orders.O1!.groups['O1:0']!.promise_ms).toBe(target + PAD);
     // A fired, never started: its estimate is s + prep + cook with s = max(fire, t) (packed Start, nothing ahead), so
-    // it exceeds T + threshold at the first t > f + threshold (never P + threshold = f + 15 min).
-    const c = f + TH + 1;
+    // it exceeds P + threshold at the first t > f + padding + threshold (was: T + threshold, f + threshold).
+    expect(getAlertIntents(s, f + TH + 1).slips).toEqual([]);
+    const c = f + PAD + TH + 1;
     expect(s.slip_due).toEqual({ 'dine_in:SEAT12': c });
     expect(s.next_alert_due_at).toBe(c);
     expect(getAlertIntents(s, c - 1).slips).toEqual([]);
-    expect(getAlertIntents(s, c).slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['O1'], estimate: target + TH + 1, target, promise: target + PAD }]);
+    expect(getAlertIntents(s, c).slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['O1'], estimate: target + PAD + TH + 1, target, promise: target + PAD }]);
     // The estimate keeps growing with t while the line is not started.
-    expect(getAlertIntents(s, c + 5 * M).slips[0]!.estimate).toBe(target + TH + 1 + 5 * M);
+    expect(getAlertIntents(s, c + 5 * M).slips[0]!.estimate).toBe(target + PAD + TH + 1 + 5 * M);
   });
 
   it('[03a BF-3] the crossing and the estimate include carry (t = level − prep − cook − carry)', () => {
@@ -337,18 +342,14 @@ describe('03a §3.8 slip estimate and crossing', () => {
     expect(getAlertIntents(s, f + 12 * M + 1).slips[0]!.estimate).toBe(tB + TH + 1);
   });
 
-  it('[03a BF-10] defaults: a Waada Guard slip is raised before its promise; on EDF / FIFO (padding 0) after P (AD-3)', () => {
+  it('[03a BF-10, v1.2.17 L-1] defaults: on every policy the slip is raised only once the estimate passes P + threshold', () => {
     for (const policy of ['waada_guard', 'edf', 'fifo'] as const) {
-      const { s } = lateLine({ policy });
+      const { s } = lateLine({ policy, settings: { promise_padding_dine_in_ms: PAD } });
       const item = getAlertIntents(s, s.next_alert_due_at!).slips[0]!;
       expect(item.target).toBe(T(s, 'O1'));
-      if (policy === 'waada_guard') {
-        expect(item.promise - item.target).toBe(PAD);
-        expect(item.estimate).toBeLessThan(item.promise); // the order taker hears before the promise is blown (D11)
-      } else {
-        expect(item.promise).toBe(item.target); // padding 0 (D3): the claim is narrowed to Waada Guard (AD-3)
-        expect(item.estimate).toBeGreaterThan(item.promise);
-      }
+      // was (v1.0.1 AD-3): on Waada Guard the slip came before the promise (estimate < P)
+      expect(item.promise - item.target).toBe(policy === 'waada_guard' ? PAD : 0); // padding 0 on EDF / FIFO (D3)
+      expect(item.estimate).toBe(item.promise + TH + 1);
     }
   });
 
@@ -393,7 +394,7 @@ describe('03a §3.8 slip estimate and crossing', () => {
     expect(f.next_alert_due_at).toBe(rec);
     expect(fire).toBe(at(6) + 30_000);
     // fired, A packs behind X (fired at 12:00, never started, 5 min on capacity 1): fire + 5 + 3 min
-    expect(getAlertIntents(f, fire).slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['ON'], estimate: fire + 8 * M, target: at(9), promise: at(9) + PAD }]);
+    expect(getAlertIntents(f, fire).slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['ON'], estimate: fire + 8 * M, target: at(9), promise: at(9) }]); // v1.2.17: the kit's P = T (padding 0)
   });
 
   it('[03a §3.8] an immediate line is not a sync group: it never slips', () => {
@@ -436,7 +437,7 @@ describe('03a §3.8 slip estimate and crossing', () => {
     expect(s.slip_due).toEqual({ 'dine_in:SEAT12': placed });
     const a = getAlertIntents(s, placed);
     expect(a.resolved).toEqual([]);
-    expect(a.slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['O1'], estimate: T(s, 'O1') + 3 * M, target: T(s, 'O1'), promise: T(s, 'O1') + PAD }]);
+    expect(a.slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['O1'], estimate: T(s, 'O1') + 3 * M, target: T(s, 'O1'), promise: T(s, 'O1') }]); // v1.2.17: the kit's P = T (padding 0)
   });
 
   it('[03a §3.8] an order whose only change is its clock (OrderBoosted) moves its abandon time: the keys packed behind it are recomputed', () => {
@@ -567,12 +568,12 @@ function check92(s: EngineState): void {
   const before = slipGroupsAt(s, key, due - 1);
   for (const g of slipGroupsAt(s, key, due)) {
     if (g.crossing !== due) continue;
-    expect(g.estimate).toBeGreaterThan(g.level);
-    expect(g.in_flight_estimate).toBeGreaterThan(g.level);
+    expect(g.estimate).toBeGreaterThan(g.level!);
+    expect(g.in_flight_estimate).toBeGreaterThan(g.level!);
     if (due > g.placed_at) {
       const b = before.find((x) => x.order_id === g.order_id && x.level === g.level && x.crossing === g.crossing);
       expect(b, `group of ${g.order_id} at due − 1`).toBeDefined();
-      expect(b!.in_flight_estimate).toBeLessThanOrEqual(g.level);
+      expect(b!.in_flight_estimate).toBeLessThanOrEqual(g.level!);
     }
   }
 }

@@ -132,7 +132,8 @@ describe('03a v1.2.10 §6.2a step 7: the priority transaction of fires_alerts', 
   });
 
   it('[03a #173] one pass with a slip and a priority crossing for one table: SlipWarned first, LinePrioritized in the last transaction, the slip with the estimate before priority; a throw in the slip transaction does not stop it', async () => {
-    kitchen(config({ S1: { capacity: 8 } }, { slip_threshold_ms: MIN }));
+    // ⚠️ 03a v1.2.17 L-1: the slip is measured from P; padding 0 here (P = T) keeps the slip in this pass
+    kitchen(config({ S1: { capacity: 8 } }, { slip_threshold_ms: MIN, promise_padding_dine_in_ms: 0 }));
     oneLate({ mode: 'sync' });
     // ⚠️ 03a v1.2.16 EQ1-1: only a fired line slips; a sync sibling F at the same table is fired and nobody taps Start.
     submit({ order_id: 'O3', order: { table_key: 'dine_in:T12' }, lines: [{ order_item_id: 'F', item: { cook_time_ms: 10 * MIN, serve_mode: 'sync' } }] });
