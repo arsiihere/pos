@@ -541,6 +541,20 @@ describe('02a tables projection', () => {
     expect(seating(h.db, 'S7')?.bill_requested_at).toBeNull();
   });
 
+  it('[02a v1.1.17 DN-37] (QA2 D2-22) an absorbing merge sums the guests of S and S2 (null only when both null); a join of a FREE table keeps S\'s', async () => {
+    const h = await harness(cleanups);
+    const merge = (into: string, intoTable: string, table: string, absorbed: string | null, orders: string[]) =>
+      ev('table', intoTable, 'TablesMerged', { into_seating_id: into, into_table_id: intoTable, table_ids: [table], absorbed_seating_id: absorbed, order_ids: orders, by_staff_id: ALI });
+    h.append(opened('T1', 'S1', ALI, 4), opened('T2', 'S2', ALI, 3), merge('S1', 'T1', 'T2', 'S2', []));
+    expect(seating(h.db, 'S1')?.party_size).toBe(7);
+    h.append(merge('S1', 'T1', 'T4', null, []));
+    expect(seating(h.db, 'S1')?.party_size).toBe(7);
+    h.append(opened('T5', 'S5', ALI, null), opened('T6', 'S6', ALI, 2), merge('S5', 'T5', 'T6', 'S6', []));
+    expect(seating(h.db, 'S5')?.party_size).toBe(2);
+    h.append(opened('T7', 'S7', ALI, null), opened('T8', 'S8', ALI, null), merge('S7', 'T7', 'T8', 'S8', []));
+    expect(seating(h.db, 'S7')?.party_size).toBeNull();
+  });
+
   it('[02a v1.1.17 DN-31] (QA2 D2-2 / D2-17 / D2-12) the ask lives on the bill: Paid clears it, a paid bill cannot be asked, "Start a new bill" is born un-asked; an unpaid ask survives a round and a merge', async () => {
     const h = await harness(cleanups);
     const merge = (into: string, intoTable: string, table: string, absorbed: string, orders: string[]) =>

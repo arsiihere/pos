@@ -310,6 +310,12 @@ function applyMerged(tx: Database.Database, p: TablesMergedPayload, at: number):
          SELECT MIN(x) FROM (SELECT bill_requested_at AS x FROM seatings WHERE seating_id IN (?, ?) AND bill_requested_at IS NOT NULL))
        WHERE seating_id = ? AND state <> 'CLOSED'`,
     ).run(p.into_seating_id, p.absorbed_seating_id, p.into_seating_id);
+    // 02a v1.1.17 DN-37 (QA2 D2-22): the merged party = the sum of the non-null guests of S and S2 (null when both null).
+    tx.prepare(
+      `UPDATE seatings SET party_size = (
+         SELECT SUM(party_size) FROM seatings WHERE seating_id IN (?, ?) AND party_size IS NOT NULL)
+       WHERE seating_id = ? AND state <> 'CLOSED'`,
+    ).run(p.into_seating_id, p.absorbed_seating_id, p.into_seating_id);
     tx.prepare('UPDATE seating_tables SET seating_id = ?, joined_at = ? WHERE seating_id = ?').run(
       p.into_seating_id,
       at,
