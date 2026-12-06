@@ -35,7 +35,8 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
       { point_id: 'p1', order_types: null }, { point_id: 'p2', order_types: null }, { point_id: 'p3', order_types: null },
     ]);
     expect((await pool.query('SELECT branch_id, config_version::int FROM branches ORDER BY branch_id')).rows).toEqual([
-      { branch_id: 'b1', config_version: 7 }, { branch_id: 'b2', config_version: 12 },
+      // 0022 itself bumps nothing; the whole folder runs and 0027 (01a v2.15 CS-2) bumps every branch once more.
+      { branch_id: 'b1', config_version: 8 }, { branch_id: 'b2', config_version: 13 },
     ]);
     expect((await pool.query('SELECT * FROM config_audit')).rows).toEqual([]);
   });

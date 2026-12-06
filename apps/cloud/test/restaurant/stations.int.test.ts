@@ -83,6 +83,7 @@ describe('stations', () => {
       pressure_red_bp: 10_000,
       pressure_alert_ms: 300_000,
       pause_enabled: false,
+      is_counter: false, // ⚠️ 01a v2.15 CS-2
       lane_units: null,
       reserve_units: 0,
       alternates: [],

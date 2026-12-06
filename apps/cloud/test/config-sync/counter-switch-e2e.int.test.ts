@@ -12,8 +12,8 @@ import { branchConfig, swapBranchConfig } from '../../../hub/src/sync/branch-con
 import { httpConfigClient } from '../../../hub/src/sync/config-client';
 import { configPoller } from '../../../hub/src/sync/config-poller';
 import { appendOrder, openDay } from '../../../hub/test/orders/fixtures';
-import { signInCook } from '../../../hub/test/kds/fixtures';
-import { createTestHub, type TestHub } from '../../../hub/test/helpers/test-hub';
+import { COOK, cookDirectory, pairPassTablet } from '../../../hub/test/kds/fixtures';
+import { createTestHub, openSession, seedDirectory, type TestHub } from '../../../hub/test/helpers/test-hub';
 import { owner, restaurantFixture, seedMenu } from '../helpers/restaurant';
 import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
 
@@ -118,7 +118,11 @@ describe('[01a v2.15 CS-2, CS-3] counter switch end to end: cloud â†’ snapshot â
       .all();
     expect(done).toEqual([{ source: 'inferred' }]);
 
-    const cook = await signInCook(h, { pointId: pass.point_id });
+    // A Cook at the Pass (run-pass). The cloud's directory is already applied, so the test directory goes in above its version.
+    await seedDirectory(h, await cookDirectory({ directory_version: 1_000_000 }));
+    const tablet = pairPassTablet(h, { pointId: pass.point_id });
+    const session = openSession(h, { kind: 'staff', staffId: COOK.staff, deviceId: tablet.deviceId });
+    const cook = { token: tablet.token, sessionToken: session.token, deviceId: tablet.deviceId };
     const ready = await h.app.inject({
       method: 'POST',
       url: '/commands/mark-ready-to-serve',
@@ -130,7 +134,7 @@ describe('[01a v2.15 CS-2, CS-3] counter switch end to end: cloud â†’ snapshot â
         command_type: 'MarkReadyToServe',
         payload: { order_id, point_id: pass.point_id },
         occurred_at: h.clock.branchNow(),
-        actor_id: 'S_COOK',
+        actor_id: COOK.staff,
         device_id: cook.deviceId,
       },
     });
