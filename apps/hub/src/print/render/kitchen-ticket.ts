@@ -22,7 +22,8 @@ export interface KitchenTicketInput {
   /** `** RETURN - FIX - was T4 Karahi **` lines (03c §3.3), before the items */
   returns: readonly string[];
   /** `name` printed upper case after the units: `4 x NAAN`, `3 x NAAN - FOR CHICKEN KARAHI` */
-  items: ReadonlyArray<{ units: number; name: string; mods: readonly string[] }>;
+  /** ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): `part` = "1 of 2", printed as is after the name: `1 x FRESH LIME (1 of 2)` */
+  items: ReadonlyArray<{ units: number; name: string; mods: readonly string[]; part?: string }>;
   note: string | null;
   /** ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): the order note lost characters the paper cannot print → the bold NOTE_URDU line */
   note_urdu?: boolean;
@@ -51,7 +52,7 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
   // line but the name fits one, the units go on their own line ("4 x" / "CHICKEN KARAHI - FULL"), never "... -" / "FULL"
   const perLine = cols === 48 ? cols / 2 : cols;
   for (const item of t.items) {
-    const name = item.name.toUpperCase();
+    const name = item.name.toUpperCase() + (item.part === undefined ? '' : ` (${item.part})`); // ⚠️ 03c v1.0.24 PQ2-2
     const one = `${item.units} x ${name}`;
     blocks.push({ text: one.length > perLine && name.length <= perLine ? `${item.units} x\n${name}` : one, bold: true, ...big });
     // ⚠️ 03c v1.0.19 PQ1-1 (D1-27): "- " (ASCII), never "»" (some code pages print "?")

@@ -542,7 +542,8 @@ describe('[03c v1.0.15 §3.3, #1b] split lines on tickets (STAB-5 phase 3)', () 
     const counter = statementCounter(hub.deps.db);
     const doc = renderJob(ctx(32, off), kitchen(t.ticket_id))!;
     expect(counter.count, 'ticket read 1 + buildLineDetails 2 (unchanged)').toBe(3);
-    const grouped: Expected = { bar: 'TOKEN 1', items: [item(3, 'Naan', '3 x Butter', 'NOTE: crisp'), item(1, 'Naan')] };
+    // ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): 3 of the 4 parts on this ticket say which they are ("1-3 of 4")
+    const grouped: Expected = { bar: 'TOKEN 1', items: [{ ...item(3, 'Naan', '3 x Butter', 'NOTE: crisp'), part: '1-3 of 4' }, item(1, 'Naan')] };
     expect(doc).toEqual(ticketFor(doc, 32, grouped));
     // the reprint groups the same way
     const reprint = renderJob(ctx(32, off), { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: false })!;
@@ -553,7 +554,9 @@ describe('[03c v1.0.15 §3.3, #1b] split lines on tickets (STAB-5 phase 3)', () 
 
     const t2 = fireTicket(FX.station, order_id, ['N-p4']);
     const d2 = renderJob(ctx(32, offsetFor(t2.fired_at)), kitchen(t2.ticket_id))!;
-    expect(d2).toEqual(ticketFor(d2, 32, { bar: 'TOKEN 1', items: [item(1, 'Naan', 'Butter', 'NOTE: crisp')] }));
+    // ⚠️ 03c v1.0.24 PQ2-2: the last part on its own ticket → "1 x NAAN (4 of 4)"
+    expect(d2).toEqual(ticketFor(d2, 32, { bar: 'TOKEN 1', items: [{ ...item(1, 'Naan', 'Butter', 'NOTE: crisp'), part: '4 of 4' }] }));
+    expect(renderText(d2, 32).split('\n')).toContain('1 x NAAN (4 of 4)');
   });
 });
 
@@ -694,5 +697,20 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
     const doc = renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
     expect(doc.blocks).toContainEqual({ text: URDU, bold: true });
     expect(doc.blocks).toContainEqual({ text: `- ${URDU}`, bold: true });
+  });
+
+  it('[03c v1.0.24 PQ2-2] a line pulled in parts prints "1 x NAAN (1 of 2)" then "(2 of 2)"; the whole group on one ticket prints once, full quantity, no part label', async () => {
+    await start();
+    const part = (order_item_id: string, part_of: string) => ({ order_item_id, item_id: FX.naan, item: { part_of } });
+    const { order_id } = dine([part('L', 'L'), part('L-p2', 'L'), part('W', 'W'), part('W-p2', 'W')]);
+    const t1 = fireTicket(FX.station, order_id, ['L']);
+    hub.clock.advance(1_000);
+    const t2 = fireTicket(FX.station, order_id, ['L-p2', 'W', 'W-p2']);
+    const items = (ticket_id: string, at: number): string[] =>
+      lines(renderJob(ctx(48, offsetFor(at)), kitchen(ticket_id))!).filter((l) => / x NAAN/.test(l));
+    expect(items(t1.ticket_id, t1.fired_at)).toEqual(['1 x NAAN (1 of 2)']);
+    expect(items(t2.ticket_id, t2.fired_at)).toEqual(['1 x NAAN (2 of 2)', '2 x NAAN']);
+    // the reprint says the same
+    expect(lines(renderJob(ctx(48, offsetFor(t1.fired_at)), { kind: 'reprint', ticket_id: t1.ticket_id, is_reprint: true })!)).toContain('1 x NAAN (1 of 2)');
   });
 });
