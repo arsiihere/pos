@@ -234,7 +234,7 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     ]);
     expect(rowText(v, 'Fiscal')).toEqual(['Accepted83', 'Pending3', 'Not accepted0', 'Not required0']);
     // ⚠️ 05 v1.0.40 DG-12 (B10): every open bill is listed (count = rows), the long-open ones marked
-    expect(rowText(v, 'Open bills')).toEqual(['Open now2', 'Open too longT2 · 4 h 12 min', 'OpenT7 · 46 min', 'Carried in#12']);
+    expect(rowText(v, 'Open bills')).toEqual(['Open now2', 'Open too longT2 · 4 h 12 min', 'OpenT7 · 46 min', 'Carried inToken 12']);
     expect(rowText(v, 'Petty cash')).toEqual(['Cash out · Supplies600', 'Open advancesAli · 1,000 · 2 h 00 min']);
     expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900', 'Comp removals1 · 1,450', 'Voids · Wastage3 · 900', 'Reopens1 · 5,996', 'asked Sana, approved Imran']);
   });
@@ -291,6 +291,26 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(pay).toContain('Cash · Sana1,000');
     expect(pay).toContain('Card · Sana500');
     expect(v.text()).not.toContain('1,500');
+  });
+
+  it('[05 v1.0.68 QA11-6, QA11-5 (R11-6, R11-5)] Brought / Carried forward = the carried bills\' count and money (never 0); Wallet not received says "marked by Imran"', async () => {
+    const v = await show(
+      setup({
+        x: {
+          ok: true,
+          data: {
+            report: { ...report(), brought_bills: { count: 9, amount_minor: 2_679_800 }, carried_bills: { count: 7, amount_minor: 2_389_900 }, not_received: { count: 1, amount_minor: 41_200, marked_by: ['S-IMRAN'] } } as never,
+            staff_names: NAMES,
+          },
+        },
+      }),
+    );
+    const pay = rowText(v, 'Payments by mode');
+    expect(pay).toContain('Brought forward9 bills · 26,798');
+    expect(pay).toContain('Carried forward7 bills · 23,899');
+    const nr = v.container.querySelector('[data-not-received]')!;
+    expect(nr.textContent).toContain('marked by Imran');
+    expect(nr.textContent).not.toMatch(/asked|approved/);
   });
 
   it('[review m4] no open day (BUSINESS_DAY_NOT_OPEN): its own note and See day reports, no Try again', async () => {

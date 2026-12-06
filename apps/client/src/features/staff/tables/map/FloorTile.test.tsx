@@ -234,3 +234,12 @@ describe('[02a v1.1.16 §8, #91] a queued command dropped as TABLE_SEATING_CHANG
     expect(render().querySelector('.dn-t__mark--ns')).toBeNull();
   });
 });
+
+describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {
+  it('a lock left from before the payment names nobody once the table is paid (NEEDS_CLEANING)', async () => {
+    const { tileWho } = await import('./FloorTile');
+    const lock = { staff_id: BILAL.staff_id, name: 'Bilal', mine: false } as unknown as MapTile['lock'];
+    expect(tileWho(tile({ lock }), ME.staff_id)?.text).toBe('Bilal ordering');
+    expect(tileWho(tile({ lock, state: 'NEEDS_CLEANING' }), ME.staff_id)?.text).not.toMatch(/ordering/);
+  });
+});

@@ -44,6 +44,8 @@ export interface MapTile {
   reopened: boolean;
   /** Unix ms of the open seating's check bill print; null on a free tile and with no registered reader */
   check_printed_at: number | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9, additive): true = the printed check bill shows an old amount ("Old amount — print again"); absent otherwise */
+  check_old?: true;
   /** ⚠️ 02a v1.1.13 TQ1-3 (D1-2): units of the seating's unserved kitchen lines; 0 on a free tile */
   unserved_count: number;
   /** ⚠️ 02a v1.1.13 TQ1-3: paid (NEEDS_CLEANING) with food not yet served / handed over — "Paid · food coming" */
@@ -203,6 +205,7 @@ export function tableMapBody(
       live_order_count: countBySeating.get(seated.seating_id) ?? 0,
       reopened: marks.get(seated.seating_id)?.reopened ?? false,
       check_printed_at: marks.get(seated.seating_id)?.check_printed_at ?? null,
+      ...(marks.get(seated.seating_id)?.check_old === true ? { check_old: true as const } : {}), // ⚠️ 05 v1.0.68 QA11-9
       unserved_count: unservedBySeating.get(seated.seating_id) ?? 0,
       food_pending: seated.state === 'NEEDS_CLEANING' && (unservedBySeating.get(seated.seating_id) ?? 0) > 0,
       ...(times.get(seated.seating_id) ?? NO_TIMES),

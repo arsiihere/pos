@@ -470,7 +470,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setCardSel(null);
   };
   const openBill = useCallback(
-    async (ref: BillRef, key: string): Promise<DeskBill | null> => {
+    async (ref: BillRef, key: string, o: { auto?: boolean } = {}): Promise<DeskBill | null> => {
       const r = await data.bill(ref);
       if (!r.ok) return null;
       setSelKey(key);
@@ -480,7 +480,9 @@ export function DeskScreen(p: DeskScreenProps) {
       setOpenedAt(p.now());
       setDone(null);
       resetPay();
-      setQ('');
+      // ⚠️ 05 v1.0.68 QA11-1 (R11-1, lead ruling "the search text never vanishes on its own"): only the cashier's own open
+      // (a tap, Enter on a search hit) clears the search — the next-bill jump and a deep link keep what is typed
+      if (o.auto !== true) setQ('');
       return r.data;
     },
     [data, p],
@@ -519,7 +521,7 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (openKey === null) return;
     const ref = JSON.parse(openKey) as BillRef;
-    void openBill(ref, Object.values(ref)[0] as string);
+    void openBill(ref, Object.values(ref)[0] as string, { auto: true });
   }, [openKey]);
 
   // ---- money of the picked bill
@@ -1474,7 +1476,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setBill(null);
     setSelKey(null);
     resetPay();
-    if (n !== null) void openBill(refOf(n), rowKey(n));
+    if (n !== null) void openBill(refOf(n), rowKey(n), { auto: true });
   };
   goNextRef.current = goNext;
   // D-6: exact / card / QR → next bill after 3 s; never by itself while change is due.
@@ -1519,7 +1521,16 @@ export function DeskScreen(p: DeskScreenProps) {
       setStayOnPaid(true);
     };
     window.addEventListener('pointerdown', stay, true);
-    return () => window.removeEventListener('pointerdown', stay, true);
+    // ⚠️ 05 v1.0.68 QA11-1 / QA11-3 (R11-1, R11-3): a hand on the keys is a hand on the desk — a key typed while the jump
+    // is pending stops it too (QA typed "QAS000002"; the jump opened the next bill under it and ate the text)
+    const typed = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') stay();
+    };
+    window.addEventListener('keydown', typed, true);
+    return () => {
+      window.removeEventListener('pointerdown', stay, true);
+      window.removeEventListener('keydown', typed, true);
+    };
   }, [doneAt, stayOnPaid]);
 
   // ---- pad / keys
@@ -1622,7 +1633,9 @@ export function DeskScreen(p: DeskScreenProps) {
         if (q === '' && giveRef.current !== null) return giveRef.current();
         // ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the BEST match across both tabs (bestMatch), never just the top row
         // of the tab shown
-        if (q.trim() !== '' && p.flows !== undefined) {
+        // ⚠️ 05 v1.0.68 QA11-1 (R11-1, lead ruling): Enter opens ONLY an exact bill number / token / table / plate — no
+        // exact match opens nothing (the results stay on the rail, the text stays in the box); never a hold by itself
+        if (q.trim() !== '') {
           const best = bestMatch(q, search?.hits ?? [], seg === 'paid' ? (paidRows ?? []) : phonePaid, seg === 'paid' ? 'paid' : 'pay');
           if (best === null) return;
           const el = document.activeElement;

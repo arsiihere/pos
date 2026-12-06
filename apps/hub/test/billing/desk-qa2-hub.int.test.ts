@@ -159,7 +159,7 @@ describe('[05 v1.0.50 S5; was QB-6, R2-6, R2-14] a Not-received bill stays paid:
     ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t8.payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
     ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t7.payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
     expect((await x()).bills).toEqual(three);
-    expect((await x()).not_received).toEqual({ count: 2, amount_minor: 2 * DIGITAL_TOTAL });
+    expect((await x()).not_received).toEqual({ count: 2, amount_minor: 2 * DIGITAL_TOTAL, marked_by: ['S_MGR'] }); // ⚠️ 05 v1.0.68 QA11-5: + who marked them (additive)
     expect(await mine()).toMatchObject({ bills_count: 3, not_received_minor: 2 * DIGITAL_TOTAL });
 
     // never back in Waiting to pay: both bills stay closed

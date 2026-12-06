@@ -42,11 +42,19 @@ describe('[05 v1.0.58 QA6-23 R6-23] bestMatch — Enter opens the best match acr
     expect(bestMatch('t7', [o('T17')], [o('T7')], 'pay')).toEqual({ tab: 'paid', row: o('T7') });
     expect(bestMatch('LEA4471', [], [o('PARKING LEA 4471 SEDAN')], 'pay')).toEqual({ tab: 'paid', row: o('PARKING LEA 4471 SEDAN') });
   });
-  it('a tie goes to the tab shown; no exact → the tab shown first, else the other tab', () => {
+  it('a tie goes to the tab shown; ⚠️ 05 v1.0.68 QA11-1 (R11-1): no exact match → nothing (was: the first row of a tab)', () => {
     expect(bestMatch('7', [o('#7')], [o('#7 2026-11-30')], 'paid')).toEqual({ tab: 'paid', row: o('#7 2026-11-30') });
-    expect(bestMatch('1', [o('#13')], [o('#14')], 'paid')).toEqual({ tab: 'paid', row: o('#14') });
-    expect(bestMatch('1', [], [o('#14')], 'pay')).toEqual({ tab: 'paid', row: o('#14') });
+    expect(bestMatch('1', [o('#13')], [o('#14')], 'paid')).toBeNull();
+    expect(bestMatch('1', [], [o('#14')], 'pay')).toBeNull();
     expect(bestMatch('1', [], [], 'pay')).toBeNull();
+    expect(bestMatch('', [o('#1')], [], 'pay')).toBeNull();
+  });
+  it('[05 v1.0.68 QA11-1 (R11-1)] a paid bill by its WHOLE receipt number; a part of it opens nothing', () => {
+    const paid = { identifier: '#3', invoices: [{ invoice_ref: 'QAS000009', fiscal_number: null }] };
+    expect(bestMatch('QAS000009', [], [paid], 'pay')).toEqual({ tab: 'paid', row: paid });
+    expect(bestMatch('qas000009', [], [paid], 'pay')).toEqual({ tab: 'paid', row: paid });
+    expect(bestMatch('QAS00000', [], [paid], 'pay')).toBeNull();
+    expect(bestMatch('QAS000002', [], [paid], 'pay')).toBeNull();
   });
 });
 

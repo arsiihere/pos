@@ -86,6 +86,7 @@ import { unpaidRequestsOf } from '../unpaid/requests';
 import { PayPanel, type PayTarget } from '../takeaway/PayPanel';
 import { CartCheckBill, SentTokenPrint } from '../takeaway/CheckBill';
 import { followSlip, printPayLaterSlip, slipMissed, slipMissesOf } from '../takeaway/slips';
+import { followKitchen } from '../../../print/follow';
 import { servedPayload } from '../actions/MarkServedSheet';
 import { showEnqueued } from '../view/LineActions';
 import { groupParts, type GroupedLine } from '../view/parts';
@@ -1172,6 +1173,15 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
         if (slip?.printed === true) {
           const sentOrder = payload.order_id;
           followSlip(shellRef.current, slip.job_id, () => slipMissesOf(shellRef.current).mark(sentOrder), () => void reprintSlip(shellRef.current, sentOrder));
+        }
+        // ⚠️ 05 v1.0.68 QA11-2 (R11-2, a regression of R10-2): the token's KITCHEN ticket ends the toast too — "Not
+        // printed · <printer>" while it waits (the KDS card's rule, order-view's not_printed_on), "Printed" once on paper
+        if (r?.token != null) {
+          const kitchenOf = payload.order_id;
+          followKitchen(shellRef.current, kitchenOf, tokenLabel(r.token), async () => {
+            const v = await shellRef.current.orders.orderView(kitchenOf);
+            return v.ok && v.data.kind === 'order' ? v.data.order : null;
+          }, { lineIds: payload.lines.map((l) => l.order_item_id) });
         }
         const slipText = slip?.printed === true ? t('takeaway.slip.printing') : slipMissed(slip) ? t('takeaway.slip.not_printed') : null;
         const sub = [moved === null ? null : fill(t('send.time_updated'), { item: moved.name, time: timeText(moved.eta_ms, shellRef.current.clock.utcOffsetMs) }), slipText].filter((x) => x !== null).join(' · ');

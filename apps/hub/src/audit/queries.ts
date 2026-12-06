@@ -88,6 +88,8 @@ const RAISED_DEVICES = `SELECT x.alert_id, x.device_id, (SELECT d.device_name FR
 const SIGNOFF_DIFFS = `SELECT j.value AS shift_id, s.variance_minor, s.counted_at, x.reason AS reason_code, json_extract(x.detail_json, '$.note_id') AS note_id
   FROM json_each(@ids) j JOIN shifts s ON s.shift_id = j.value
   LEFT JOIN audit_entries x ON x.seq = (SELECT MAX(a.seq) FROM audit_entries a WHERE a.action = 'shift_difference_explained' AND a.subject_type = 'shift' AND a.subject_id = j.value)`;
+// ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark's payment shift close time (After close = marked after it)
+const PAYMENT_SHIFT_CLOSED = `SELECT j.value AS payment_id, s.closed_at FROM json_each(@ids) j JOIN bill_payments bp ON bp.payment_id = j.value JOIN shifts s ON s.shift_id = bp.shift_id WHERE s.closed_at IS NOT NULL`;
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
 // The upper end is the row-value cursor; with no cursor it is (to, 0), which equals recorded_at < to because event seq starts at 1.
@@ -246,7 +248,8 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Difference explained · Don't know · <note>" — the typed note of an explained
   // difference, one statement when the page has one (was lost: the row said only "unknown")
   const noteIdOf = (row: Row): string | null => {
-    if (row.action !== 'shift_difference_explained') return null;
+    // ⚠️ 05 v1.0.68 QA11-4 (R11-4): + a Not received mark's typed note
+    if (row.action !== 'shift_difference_explained' && row.action !== 'payment_not_received') return null;
     const id = (JSON.parse(row.detail_json) as { note_id?: unknown }).note_id;
     return typeof id === 'string' ? id : null;
   };
@@ -259,6 +262,21 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   const noteIds = [...page.map(noteIdOf), ...[...diffs.values()].map((d) => d.note_id)].filter((x): x is string => x !== null);
   const noteTexts =
     noteIds.length === 0 ? new Map<string, string>() : new Map((ctx.db.prepare(NOTE_TEXTS).all({ ids: JSON.stringify(noteIds) }) as Array<{ note_id: string; text: string }>).map((r) => [r.note_id, r.text]));
+  // ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark made after its payment's shift closed is an "After close" row —
+  // one statement when the page has one
+  const nrPayments = page.flatMap((row) => {
+    if (row.action !== 'payment_not_received') return [];
+    const id = (JSON.parse(row.detail_json) as { payment_id?: unknown }).payment_id;
+    return typeof id === 'string' ? [id] : [];
+  });
+  const shiftClosed =
+    nrPayments.length === 0 ? new Map<string, number>() : new Map((ctx.db.prepare(PAYMENT_SHIFT_CLOSED).all({ ids: JSON.stringify([...new Set(nrPayments)]) }) as Array<{ payment_id: string; closed_at: number }>).map((r) => [r.payment_id, r.closed_at]));
+  const afterCloseOf = (row: Row): boolean | null => {
+    if (row.action !== 'payment_not_received') return null;
+    const id = (JSON.parse(row.detail_json) as { payment_id?: unknown }).payment_id;
+    const closed = typeof id === 'string' ? shiftClosed.get(id) : undefined;
+    return closed !== undefined && row.recorded_at > closed;
+  };
   const today = ctx.state.business_day?.business_date ?? null;
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
@@ -270,6 +288,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
     advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
     note_text: ((id) => (id === null ? null : (noteTexts.get(id) ?? null)))(noteIdOf(row)), // ⚠️ 05 v1.0.61 QA8-3: additive
+    after_close: afterCloseOf(row), // ⚠️ 05 v1.0.68 QA11-4 (R11-4): additive; null on every other row
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
     // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the
     // difference is stamped when it was counted, never at the approval)

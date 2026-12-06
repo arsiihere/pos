@@ -231,6 +231,17 @@ export function Rail(p: RailProps) {
             </span>
           </button>
         )}
+        {/* ⚠️ 05 v1.0.68 QA7-2 flake (root cause, with QA11-1): in a rush the "not asked" bills (a pay-later token whose food
+            is not ready) were never listed — the row was there while searched and gone once the search was cleared. Every
+            open bill is on the rail when the search is empty; the not-asked ones follow the asked list. */}
+        {groups.eating.length > 0 && (
+          <>
+            <Sec icon="tables" count={groups.eating.length}>
+              {dt('desk.g.not_asked')}
+            </Sec>
+            {groups.eating.map((r) => row(r, { dense: true, quiet: true }))}
+          </>
+        )}
       </>
     );
   } else

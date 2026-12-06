@@ -8,7 +8,7 @@ import { cardAmountText } from '../../alerts/labels';
 import { RequestFactsLine } from '../../alerts/request-facts';
 import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
-import { dayLabel, LoadFailed, MgrRoot } from './parts';
+import { dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
@@ -72,7 +72,7 @@ export function ManagerHome(p: ManagerHomeProps) {
   const load = useCallback(async () => {
     // ⚠️ 05 v1.0.47 QA-29 (F19): the Money trail badge = today's trail rows (the trail's own read), not the discounts
     const [x, c, v, tr] = await Promise.all([data.today(), data.dayCheck(), data.toVerify('unverified'), trailOn ? data.moneyTrail() : Promise.resolve(null)]);
-    setFailed(!x.ok);
+    setFailed(loadFailed(x)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (x.ok) {
       setToday(x.data);
       setAsOf(p.now());
