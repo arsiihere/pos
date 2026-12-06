@@ -1961,13 +1961,11 @@ export const en = {
   'owner.stations.pause_on': 'Can be paused: On',
   'owner.stations.pause_off': 'Can be paused: Off',
   'owner.stations.pause_help': 'Lets the cook pause new work here.',
-  // ⚠️ 01a v2.15 CS-2: the station's Counter switch (is_counter)
-  'owner.stations.counter': 'Counter',
-  'owner.stations.counter_on': "Counter: items are ready as soon as they're ordered",
-  'owner.stations.counter_off': 'Kitchen: items are cooked and sent to the Pass',
-  'owner.stations.counter_help': 'Only for drinks and ready items handed over at the counter (lassi, chai, soft drinks): they are done when the order is sent, never late, never waiting on the Pass. A karahi or tandoor counter that cooks is a kitchen station: leave this off.',
-  'owner.stations.counter_short': 'Counter',
-  'owner.stations.field.is_counter': 'counter',
+  // ⚠️ 01a v2.15 CS-2: the station's switch (is_counter); wording: lead 2026-12-07
+  'owner.stations.counter': 'Ready at once: no cooking (drinks, sweets, ready items)',
+  'owner.stations.counter_help': "Turn on only for items handed over as soon as they're ordered. A karahi or tandoor counter that cooks is a kitchen station: leave this off.",
+  'owner.stations.counter_short': 'Ready at once',
+  'owner.stations.field.is_counter': 'ready at once',
   'owner.stations.alternates': 'Other stations that can cook for this one',
   'owner.stations.alternates_body': 'Only stations that cook each order at this branch. Choose which kinds of order they take over, and which are their own.',
   'owner.stations.alternate_add': 'Add a station',

@@ -751,7 +751,7 @@ describe('owner station form: C8 review 2', () => {
 describe('[01a v2.15 CS-2] owner station form: the Counter switch', () => {
   const counterSwitch = (id: string) => container.querySelector<HTMLButtonElement>(`[data-station-id="${id}"] [data-field="is_counter"] button[role="switch"]`);
 
-  it('shows off by default with its label; switching it on sends only is_counter; the reload shows it on and the summary says Counter', async () => {
+  it('shows off by default with the lead label and help; switching it on sends only is_counter; the reload shows it on and the summary says Ready at once', async () => {
     let saved = false;
     const { api, calls } = fakeApi((call) => {
       if (call.method === 'GET') return json(200, { data: { stations: [{ ...KARAHI, is_counter: saved }], points: POINTS } });
@@ -764,10 +764,13 @@ describe('[01a v2.15 CS-2] owner station form: the Counter switch', () => {
     await click(button(t('owner.common.edit'), station('S1')));
     const sw = counterSwitch('S1');
     expect(sw?.getAttribute('aria-checked')).toBe('false');
-    expect(sw?.getAttribute('aria-label')).toBe('Counter');
-    expect(sw?.textContent).toBe("Kitchen: items are cooked and sent to the Pass");
+    expect(sw?.getAttribute('aria-label')).toBe('Ready at once: no cooking (drinks, sweets, ready items)');
+    expect(sw?.textContent).toBe('Ready at once: no cooking (drinks, sweets, ready items)');
+    expect(sw?.closest('[data-field="is_counter"]')?.querySelector('.pos-field__help')?.textContent).toBe(
+      "Turn on only for items handed over as soon as they're ordered. A karahi or tandoor counter that cooks is a kitchen station: leave this off.",
+    );
     await click(sw!);
-    expect(counterSwitch('S1')?.textContent).toBe("Counter: items are ready as soon as they're ordered");
+    expect(counterSwitch('S1')?.getAttribute('aria-checked')).toBe('true');
     await click(button(t('owner.stations.save_station'), station('S1')));
     expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/v1/admin/branches/B1/stations/S1', body: { is_counter: true } });
     expect(calls.filter((c) => c.method === 'GET').length).toBeGreaterThanOrEqual(2);
@@ -836,10 +839,10 @@ describe('[01a v2.15 CS-2] owner station form: the Counter switch', () => {
   });
 
   it('Urdu texts exist for the switch, its states, the field name and the summary word', () => {
-    for (const key of ['owner.stations.counter', 'owner.stations.counter_on', 'owner.stations.counter_off', 'owner.stations.counter_help', 'owner.stations.counter_short', 'owner.stations.field.is_counter'] as const) {
+    for (const key of ['owner.stations.counter', 'owner.stations.counter_help', 'owner.stations.counter_short', 'owner.stations.field.is_counter'] as const) {
       expect(en[key], key).toBeTruthy();
       expect(ur[key], key).toBeTruthy();
     }
-    expect(ur['owner.stations.counter_on']).toBe('کاؤنٹر: آرڈر ہوتے ہی چیزیں تیار ہیں');
+    expect(ur['owner.stations.counter']).toBe('فوراً تیار: پکانا نہیں (مشروبات، میٹھا، تیار چیزیں)');
   });
 });

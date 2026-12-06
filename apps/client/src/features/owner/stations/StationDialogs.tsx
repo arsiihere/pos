@@ -42,7 +42,7 @@ export function CounterSwitch({ checked, onChange }: { checked: boolean; onChang
       <Switch
         checked={checked}
         name={t('owner.stations.counter')}
-        label={t(checked ? 'owner.stations.counter_on' : 'owner.stations.counter_off')}
+        label={t('owner.stations.counter')}
         onChange={onChange}
       />
       <span className="pos-field__help">{t('owner.stations.counter_help')}</span>
