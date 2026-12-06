@@ -58,6 +58,19 @@ function holderText(tile: MapTile | null, staffId: string | null): string | null
   return holder.name === null ? null : fill(t('ph.theirs'), { name: holder.name });
 }
 
+/**
+ * ⚠️ GAPS DN-G30 (frame WaiterReady header, strings-table `ph.sub` "Owais · Ground + Family Hall"): the line under
+ * "Food ready" — my name, then the floors I hold a table on, from this device's own table map (map order, " + ").
+ * The client has no list of a person's assigned floors (02a / 05a send none), so the floors are the ones my open
+ * tables are on; none → my name alone.
+ */
+export function readySub(map: TableMapBody | null, staffId: string | null, name: string): string {
+  const floors: string[] = [];
+  for (const floor of map?.floors ?? [])
+    if (floor.name !== null && floor.zones.some((z) => z.tables.some((tile) => staffId !== null && tile.holder?.staff_id === staffId))) floors.push(floor.name);
+  return floors.length === 0 ? name : fill(t('ph.sub'), { name, floors: floors.join(t('ph.floor_sep')) });
+}
+
 /** (c): the lines the Pass called — stage done, not served, live, weighed. */
 export function servableIds(order: OrderViewBody): string[] {
   return order.lines.filter((l) => l.stage === 'done' && l.served_at === null && l.live_units > 0 && l.line_total_minor !== null).map((l) => l.order_item_id);

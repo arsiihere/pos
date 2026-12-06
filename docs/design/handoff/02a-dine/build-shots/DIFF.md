@@ -142,3 +142,24 @@ round shows no kitchen time (02a §6.17: `next_promise_ms` skips held orders), s
 line. Left (reported to the lead, 01d top bar, not this lane):
 
 - OrderNaanAfter portrait: the top bar's "Alerts: Bilal — pauses at 11:04 PM" runs under the "Live" pill.
+
+## Lane U1b — tile numbers, Floor now, the Ready label, the phone
+
+Shots: `floor.shots.ts` (Floor, FloorOffline, FloorKiosk on the seeded `floor-scene.ts` TILES scene: real orders,
+so each number comes from the hub; FloorKiosk is the manager, Imran, + a new `FloorKiosk__1920x1080__ur`),
+`ready.shots.ts` (`ReadyInbox__800x1280__en/ur`, `ReadyInbox__390x844__en`: no frame, the inbox's "G2 · 3 dishes"),
+`topbar.shots.ts` (`TopBarOrder__800x1280__en/ur`: no frame, the order bar of OrderNaanAfter), and the U3
+`sheet.shots.ts` WaiterReady / WaiterEmpty retaken. FloorRush and FloorEmpty keep U1a's scenes.
+
+Closed: ruling 5 above (tiles now show "Food 9:13 PM", "Ready · n", "Late 6 min", "Bill 6 min", "No order 4 min");
+"Paid · food coming" (G-row "Paid · food coming · n items" then "To clean", one row per seating); the WaiterReady
+sub-title ("Bilal · Ground + Family Hall"); the OrderNaanAfter top bar (the alerts line is the pill's third line).
+
+Left, against the frames:
+
+- "Ready · 2" where the frame reads "Ready · 3": `ready_lines` counts LINES (02a §6.17, 03b v1.0.24 DN-K); the frame
+  and the toast ("G2 · 3 dishes", 01d DN-16a: Σ quantity) count dishes. Karahi + 2 naan is 2 lines, 3 dishes.
+- F1 + F2 reads "Cooking · 24 min" where the frame reads "Eating · Naan 9:15 PM": the held naan round keeps the tile's
+  state COOKING (02a state, not this lane), and its own time is U4's (DN-G25: a held round's promise_ms).
+- The phone's floors are the floors of the tables the waiter holds (the client has no assigned-floor list).
+- Floor now lists more rows than the frame (every Bill asked and To clean); the approval row is below the fold at 1080.

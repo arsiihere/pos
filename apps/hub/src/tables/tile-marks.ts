@@ -16,15 +16,15 @@ export function resetTileMarks(): void {
   readers.length = 0;
 }
 
-const NONE: TileMarks = { reopened: false, check_printed_at: null };
+const NONE: Required<TileMarks> = { reopened: false, check_printed_at: null, ready_lines: 0 };
 
 /**
  * Asks every registered reader once with the whole list (registration order) and combines per seating: `reopened` =
- * any true, `check_printed_at` = the largest non-null. A seating absent from every answer → false / null. An empty
+ * any true, `check_printed_at` = the largest non-null, `ready_lines` (02a v1.1.14 DN-3, 03b v1.0.24) = the sum. A seating absent from every answer → false / null / 0. An empty
  * list asks nothing. 0 statements of its own; 1 per reader (the reader's).
  */
-export function tileMarksOf(db: Database.Database, seating_ids: string[]): Map<string, TileMarks> {
-  const out = new Map<string, TileMarks>();
+export function tileMarksOf(db: Database.Database, seating_ids: string[]): Map<string, Required<TileMarks>> {
+  const out = new Map<string, Required<TileMarks>>();
   for (const id of seating_ids) out.set(id, { ...NONE });
   if (seating_ids.length === 0) return out;
   for (const reader of readers) {
@@ -35,6 +35,7 @@ export function tileMarksOf(db: Database.Database, seating_ids: string[]): Map<s
       if (marks.check_printed_at !== null && (cur.check_printed_at === null || marks.check_printed_at > cur.check_printed_at)) {
         cur.check_printed_at = marks.check_printed_at;
       }
+      cur.ready_lines += marks.ready_lines ?? 0;
     }
   }
   return out;
