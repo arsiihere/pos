@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { guardFires } from '../../src/engine-host/fire-guard';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
-import { FX, appendOrder, fireLines, openDay, openSeating, pairKds, serveLines } from '../kds/fixtures';
+import { FX, append, appendOrder, fireLines, openDay, openSeating, pairKds, serveLines } from '../kds/fixtures';
 
 let hub: TestHub;
 afterEach(async () => {
@@ -72,5 +72,20 @@ describe('[03a v1.2.16 EQ1-6, EQ1-7] fires guard', () => {
     const counter = statementCounter(hub.deps.db);
     expect(guardFires(hub.deps.db, engine(), [], now())).toEqual([]);
     expect(counter.count).toBe(0);
+  });
+
+  it('[03a v1.2.18 LN-5] (QA2 D2-4 / D2-14) a counter station = no paired KDS: a counter line with a printer is done at its fire (the printer still prints); a revoked KDS counts as none', async () => {
+    await start();
+    const station = engine().lines.N1!.station_id;
+    const hubEvent = (event_type: string, payload: Record<string, unknown>) =>
+      append(hub, [{ stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type, payload }], { actor: null });
+    hubEvent('PrinterSaved', { printer_id: 'PR1', name: 'PR1', connection: 'lan', address: '192.168.1.50:9100', paper_width_mm: 80, archived: false });
+    hubEvent('StationOutputSet', { station_id: station, mode: 'printer', printer_id: 'PR1', show_taker: true, show_order_id: true });
+    const out = guardFires(hub.deps.db, engine(), [fire(['K1'])], now());
+    expect(out.map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
+    const kds = pairKds(hub, { stationId: station });
+    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now()).map((d) => d.event_type)).toEqual(['FireDispatched']);
+    hub.deps.db.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').run(now(), kds.deviceId);
+    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now()).map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
   });
 });

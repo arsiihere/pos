@@ -7,16 +7,16 @@ import type Database from 'better-sqlite3';
 // - EQ1-6: a due line whose part group (02b `part_of`) has a served part, or whose dine-in seating is CLOSED (cleaned,
 //   or left; not merged), never fires: it leaves the FireDispatched and gets `ItemServed { source: 'estimated' }`
 //   (one per order), so a unit of a served line or of a cleaned table never fires or prints again.
-// - EQ1-7: a fired line of a counter-only station (no paired KDS device, not revoked, and no printer output, 03c
-//   `stationHasPrinter`'s rule) is started and done at once (`source: 'inferred'`): the counter hands it over.
+// - EQ1-7: a fired line of a counter-only station (no paired KDS device, not revoked) is started and done at once
+//   (`source: 'inferred'`): the counter hands it over.
+//   ⚠️ 03a v1.2.18 LN-5 (QA2 D2-4 / D2-14): the printer no longer counts; a counter station's printer still prints
+//   its ticket, but its lines are done at fire (was: no device AND no printer output).
 
 const GUARD_SQL = `SELECT l.order_item_id AS id, l.order_id,
     (l.part_of IS NOT NULL AND EXISTS (SELECT 1 FROM order_lines g WHERE g.part_of = l.part_of AND g.served_at IS NOT NULL)) AS group_served,
     EXISTS (SELECT 1 FROM seating_orders so JOIN seatings s ON s.seating_id = so.seating_id
              WHERE so.order_id = l.order_id AND s.state = 'CLOSED' AND COALESCE(s.close_reason, '') <> 'merged') AS closed,
-    (NOT EXISTS (SELECT 1 FROM devices d WHERE d.station_id = json_extract(j.value, '$.station') AND d.revoked_at IS NULL)
-     AND NOT EXISTS (SELECT 1 FROM station_outputs o JOIN printers p ON p.printer_id = o.printer_id
-                      WHERE o.station_id = json_extract(j.value, '$.station') AND o.mode IN ('both', 'printer') AND p.archived_at IS NULL)) AS counter_only
+    NOT EXISTS (SELECT 1 FROM devices d WHERE d.station_id = json_extract(j.value, '$.station') AND d.revoked_at IS NULL) AS counter_only
   FROM json_each(?) j JOIN order_lines l ON l.order_item_id = json_extract(j.value, '$.id')`;
 
 interface GuardRow {
