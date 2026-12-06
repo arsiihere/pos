@@ -166,6 +166,9 @@
 .dk-ln .q { font: 800 18px/1 var(--font-sans); color: var(--accent-ink); }
 .dk-ln .n { font-weight: 700; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dk-ln .n small { font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+/* ⚠️ 05 v1.0.69 DQ2-1: a line's options, one per row under its name (name only, no amount) */
+.dk-ln .dk-ln__opts { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; }
+.dk-ln .dk-ln__opt { font-size: 15px; font-weight: 600; color: var(--ink-muted); overflow-wrap: anywhere; }
 .dk-ln .money { font: 700 18px/1 var(--font-sans); }
 /* ⚠️ 05 v1.0.46 DU-41 (R2-3): the name and the price are struck, never the chips beside the name */
 .dk-ln--off .dk-ln__name, .dk-ln--off .money { color: var(--ink-faint); text-decoration: line-through; }

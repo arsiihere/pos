@@ -151,6 +151,24 @@ export interface DocLine {
   part_of?: string | null;
   /** ⚠️ 05 v1.0.54 QA5-52: a person's fractional share of the line ("1/2"), printed instead of `units` */
   units_text?: string;
+  /** ⚠️ 05 v1.0.69 DQ2-1: the line's plain options (02b `options_json`, per unit), printed under it by name; absent = none */
+  options?: readonly DocLineOption[];
+}
+
+/** ⚠️ 05 v1.0.69 DQ2-1: a plain option of a line as ordered — its name and how many per unit. */
+export interface DocLineOption {
+  name: string;
+  quantity: number;
+}
+
+/**
+ * ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): THE one text of a line's plain options, by NAME only
+ * — "+ Add butter", "+ 2 x Extra chutney" (more than one per unit; ASCII, PC437-safe) — never an amount: the line's
+ * amount already includes a priced option. The desk bill column, the check bill, the receipt (and its reprint) and the
+ * credit note all read this.
+ */
+export function optionLines(options: readonly DocLineOption[] | null | undefined): string[] {
+  return (options ?? []).map((o) => `+ ${o.quantity > 1 ? `${o.quantity} x ` : ''}${o.name}`);
 }
 
 /**
@@ -160,7 +178,7 @@ export interface DocLine {
  */
 export function groupDocLines(lines: readonly DocLine[]): DocLine[] {
   const keyOf = (l: DocLine): string | null =>
-    l.part_of === undefined || l.part_of === null ? null : JSON.stringify([l.part_of, l.name, l.unit_price_minor, l.units, l.amount_minor]);
+    l.part_of === undefined || l.part_of === null ? null : JSON.stringify([l.part_of, l.name, l.unit_price_minor, l.units, l.amount_minor, optionLines(l.options)]);
   return groupByPartOf(lines, keyOf).map((g) => {
     const first = g[0]!;
     if (g.length === 1) return first;
@@ -292,9 +310,13 @@ function moneyOf(ctx: DocContext, currency_code: string): Money {
   return { cols: ctx.width_cols, unit: 10 ** ctx.currency_exponent, m, total: (v) => `${currencyText(currency_code)} ${m(v)}` };
 }
 
-/** SL-4: one row per (grouped) line — ` 6 Naan   360` — the units right-aligned in 2 columns, the line's amount. */
+/** SL-4: one row per (grouped) line — ` 6 Naan   360` — the units right-aligned in 2 columns, the line's amount;
+ *  ⚠️ 05 v1.0.69 DQ2-1: then its options, one indented row each under the name ("   + Add butter"), no amount */
 function lineBlocks(lines: readonly DocLine[], { cols, m }: Money): DocBlock[] {
-  return groupDocLines(lines).flatMap((l) => kv(`${l.units_text ?? String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols));
+  return groupDocLines(lines).flatMap((l) => [
+    ...kv(`${l.units_text ?? String(l.units).padStart(2)} ${l.name}`, m(l.amount_minor), cols),
+    ...optionLines(l.options).map((text): DocBlock => ({ text: `   ${text}` })),
+  ]);
 }
 
 interface Totals {
@@ -602,7 +624,13 @@ export interface ReceiptDocInput {
   token_block?: DocTokenBlock | null;
   /** ⚠️ 05 v1.0.54 QA5-56 (R5-56): a reprint after a return names its credit notes ("Credit note QAC000001  -548") */
   credits?: ReadonlyArray<{ ref: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.69 DQ2-1: each invoice line's plain options by `order_item_id` (read from the order lines; the invoice
+   *  event carries none); absent = none */
+  line_options?: LineOptions;
 }
+
+/** ⚠️ 05 v1.0.69 DQ2-1: plain options by `order_item_id`. */
+export type LineOptions = Readonly<Record<string, readonly DocLineOption[]>>;
 
 /**
  * SL-4 header: the restaurant (name 2×2, owner lines, address, phone, the registrations on one line — receipt
@@ -703,8 +731,15 @@ function shareUnits(l: { units: number; unit_price_minor: number; base_minor: nu
   return den <= 12 ? { units: l.units, units_text: `${num}/${den}` } : { units: l.units };
 }
 
-const invoiceLines = (invoice: FiscalInvoiceFields): DocLine[] =>
-  invoice.lines.map((l) => ({ name: l.name, ...shareUnits(l), unit_price_minor: l.unit_price_minor, amount_minor: l.base_minor, part_of: l.part_of ?? null }));
+const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}): DocLine[] =>
+  invoice.lines.map((l) => ({
+    name: l.name,
+    ...shareUnits(l),
+    unit_price_minor: l.unit_price_minor,
+    amount_minor: l.base_minor,
+    part_of: l.part_of ?? null,
+    options: options[l.order_item_id] ?? [], // ⚠️ 05 v1.0.69 DQ2-1
+  }));
 
 /**
  * ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4 (README P6): the payments — a cash `in` with its tendered amount as
@@ -760,7 +795,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     ...head.blocks,
     ...buyerBlocks(invoice, input.buyer),
     { rule: true },
-    ...lineBlocks(invoiceLines(invoice), money),
+    ...lineBlocks(invoiceLines(invoice, input.line_options), money),
     { rule: true },
     ...totalBlocks(totals, money),
     ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
@@ -794,6 +829,8 @@ export interface CreditNoteDocInput {
   /** ⚠️ 05 v1.0.57 P5 (R6-18): `return` — items given back, cash out of the drawer ("Given back in cash"); `reopen` —
    *  the bill was reopened, no money moved ("Bill reopened"). Absent = `return`. */
   cause?: 'return' | 'reopen';
+  /** ⚠️ 05 v1.0.69 DQ2-1: as {@link ReceiptDocInput.line_options} */
+  line_options?: LineOptions;
 }
 
 /** ⚠️ 05 v1.0.41 DB-17: the credit note in the receipt's layout — the inverse `CREDIT NOTE` bar, the refs, TOTAL CREDIT 2×2. */
@@ -811,7 +848,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...kv('Against invoice', invoice.ref_invoice_ref, cols),
     ...(input.buyer_id !== null ? [{ text: `${input.buyer_id.type_label}: ****${input.buyer_id.last4.slice(-4)}` }] : []),
     { rule: true },
-    ...lineBlocks(invoiceLines(invoice), money),
+    ...lineBlocks(invoiceLines(invoice, input.line_options), money),
     { rule: true },
     ...totalBlocks(totals, money),
     ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),

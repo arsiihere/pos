@@ -29,6 +29,7 @@ import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { receiptLabels } from '../print/ready-times.js';
+import { lineOptionsSql, parseLineOptions } from '../print/line-options.js';
 import type Database from 'better-sqlite3';
 import type { EngineState } from '@pos/engine';
 import { billPrinterFor, printDocument } from '../../print/api.js';
@@ -69,7 +70,9 @@ SELECT i.invoice_id, i.bill_id, i.series, f.state AS fiscal_state, f.ord, i.fisc
        (SELECT COUNT(*) FROM bill_print_jobs j WHERE j.ref_id = i.invoice_id AND j.doc_kind = @doc_kind) AS earlier_prints,
        -- ⚠️ 05 v1.0.54 QA5-56 (R5-56): the credit notes issued against a sale invoice (a reprint names them)
        (SELECT json_group_array(json_object('ref', c.invoice_ref, 'amount_minor', c.total_minor)) FROM invoices c
-         WHERE c.ref_invoice_id = i.invoice_id AND c.series = 'credit') AS credits_json
+         WHERE c.ref_invoice_id = i.invoice_id AND c.series = 'credit') AS credits_json,
+       -- ⚠️ 05 v1.0.69 DQ2-1: each invoice line's plain options, from its order line (the event carries none)
+       ${lineOptionsSql('e.payload')} AS line_options_json
 FROM invoices i
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 LEFT JOIN events e ON e.branch_id = @branch_id AND e.seq = f.ord
@@ -91,6 +94,7 @@ interface InvoiceRow {
   earlier_prints: number;
   /** ⚠️ 05 v1.0.54 QA5-56 */
   credits_json: string;
+  line_options_json: string | null; // ⚠️ 05 v1.0.69 DQ2-1
 }
 
 // The receipt's payments: the invoice's `payment_ids` joined by id, in the invoice's order, regardless of `removed_at`
@@ -233,11 +237,12 @@ function printBillDocumentCommand(log: Log) {
             buyer, // the fill block's mask; the worker fills the full ID at send for this invoice only (row P-5)
             duplicate,
             credits: JSON.parse(row.credits_json) as Array<{ ref: string; amount_minor: number }>, // ⚠️ 05 v1.0.54 QA5-56
+            line_options: parseLineOptions(row.line_options_json), // ⚠️ 05 v1.0.69 DQ2-1: the same options as the original
           },
           docCtx,
         );
       } else {
-        doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name, cause: creditCause(invoice) }, docCtx); // Q-3: the last 4 ⚠️ 05 v1.0.57 P5
+        doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json) }, docCtx); // Q-3: the last 4 ⚠️ 05 v1.0.57 P5; ⚠️ 05 v1.0.69 DQ2-1
       }
       if (duplicate !== null) doc = { ...doc, duplicate: { ...duplicate, by_staff_id: ctx.actor.staffId } };
 
