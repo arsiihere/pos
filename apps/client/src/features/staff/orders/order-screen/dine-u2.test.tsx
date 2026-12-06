@@ -7,6 +7,7 @@ import { createLiveBus } from '../../shell/live';
 import { createContextSlot } from '../../shell/context-slot';
 import { createMemoryDraftStore } from '../drafts/memory-drafts';
 import type { SubmitOrderPayload } from '../contracts';
+import { heldOnDevice } from './held-list';
 import { DraftStoreContext, OrderScreen } from './OrderScreen';
 
 // ⚠️ 02a-DINE U2 (02b v1.0.42 §3.12, §8 DN-2; 02a v1.1.14 DN-G2, §8 DN-6 – DN-10): the order screen of a FREE table
@@ -265,5 +266,28 @@ describe('[02a v1.1.14 §8 DN-10] OrderRefused: the table was given to someone e
     m.click(m.button('Send it to Owais'));
     await flush(10);
     expect(r.enqueued.map((c) => c[0])).toEqual(['SubmitOrder']);
+  });
+
+  // ⚠️ 02a v1.1.16 §8 (DN-26, test #130; review H-15, H-18): the cart is a held device draft at once, before any tap
+  it('[02a #130] the table given away with a cart → a held device draft for that seating is stored before any tap; a reload lists it on this tablet (not reopened in the cart)', async () => {
+    const r = rig({ tile: { seating_id: 'SEAT5', holder: { staff_id: 'ST9', name: 'Owais' } } });
+    const { m, drafts } = await screen(r, { id: 'SEAT5', free: null });
+    addPaye(m);
+    await flush(4);
+    expect((await drafts.list('DV1', 'ST1')).map((d) => d.held)).toEqual([false]);
+    lockState.banner = holder(false);
+    lockState.canSend = false;
+    addPaye(m); // a re-render reads the lock (a second Paye: the cart as it is when the table goes)
+    await flush(6);
+    expect(m.text()).toContain('T5 was given to Owais');
+    const [kept] = await drafts.list('DV1', 'ST1');
+    expect(kept).toMatchObject({ held: true, order_type: 'dine_in', seating_id: 'SEAT5' });
+    expect((kept!.cart as { lines: Array<{ item_id: string; quantity: number }> }).lines).toEqual([expect.objectContaining({ item_id: 'I5', quantity: 2 })]);
+    expect(r.enqueued).toEqual([]);
+    // a reload: listed on this tablet, never reopened in the seating's cart
+    for (const x of mounted.splice(0)) x.unmount();
+    expect((await heldOnDevice(drafts, 'DV1', 'ST1')).map((d) => d.seating_id)).toEqual(['SEAT5']);
+    const again = await screen(r, { id: 'SEAT5', free: null }, drafts);
+    expect(again.m.container.querySelectorAll('.cart li.ln')).toHaveLength(0);
   });
 });

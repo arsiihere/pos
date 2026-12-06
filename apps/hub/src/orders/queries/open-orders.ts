@@ -1,4 +1,5 @@
 import { DomainError } from '@pos/domain';
+import { sentHeldReady } from './seating-orders.js';
 import { isOrderInEngine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -266,7 +267,8 @@ export function openOrdersBody(
       ready: { n: ready, m: live.length },
       // ⚠️ 05 v1.0.56 L1 (R5-54): the time stored at accept (the token slip's, receipt's and ticket's), never rewritten
       // by a kitchen delay; null once out of the engine (as before)
-      promise_ms: inEngine ? (r.ready_at_ms ?? state.orders[r.order_id]!.promise_ms) : null,
+      // ⚠️ 02b v1.0.44 DN-B33: a parking round that was held has no stored time; once sent, the plan made at the send
+      promise_ms: inEngine ? (r.ready_at_ms ?? sentHeldReady(state, r.order_id) ?? state.orders[r.order_id]!.promise_ms) : null,
       abandoned,
       bill: null,
       unpaid_handover_approved: false,

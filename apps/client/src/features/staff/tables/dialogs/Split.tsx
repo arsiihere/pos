@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { HubError } from '../../../../api/hub-admin';
@@ -8,13 +8,16 @@ import type { SeatingOrder } from '../../orders/contracts';
 import { money } from '../../orders/money';
 import { useShell } from '../../shell/hooks';
 import type { MapTile, SeatingRef, TableMapBody } from '../contracts';
-import { MiniTile, freeTilesByFloor } from './Move';
+import { MiniTile, freeTilesByFloor } from './MovePick';
 import { DialogFrame } from './TableBusy';
 
 // 02a §3.12, §6.11 (02-D11 Split): `SplitSeating { from_table_id, seating_id, to_table_id, order_ids }`. Step 1 the
 // target: a joined table of this party (not the primary) or a FREE table. Step 2 tick whole live orders from 02b's
 // `seating-orders` (placer, total); at least one goes and one stays (SPLIT_INVALID). A joined target can instead
 // be freed with no orders (`order_ids: []`, detach). Splitting a bill is the cashier's (05).
+// ⚠️ 02a v1.1.16 §8 Split back (DN-30, D1-4, TQ1-6): `seating-orders` is read on open; the targets are the joined tables
+// (not the primary), then the seatings its `split_off` names (02b v1.0.44 DN-B37: "T1 · split off · 1 order"; the hub
+// decides, TQ1-6) — `SplitSeating` to that seating's primary table — then the FREE tables.
 
 export interface SplitProps {
   code: string;
@@ -33,6 +36,7 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
   const { tables, orders, me, clock } = useShell();
   const [to, setTo] = useState<MapTile | null>(null);
   const [live, setLive] = useState<SeatingOrder[] | null>(null);
+  const [splitOff, setSplitOff] = useState<Array<{ seating_id: string; table_id: string }>>([]);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [justFree, setJustFree] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,13 +50,29 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
   const free = freeTilesByFloor(body).flatMap((g) => g.tiles);
   const toJoined = to !== null && joined.some((x) => x.table_id === to.table_id);
 
-  async function pickTarget(x: MapTile): Promise<void> {
+  // DN-30: one seating-orders read on open — the orders to tick and the split-off seatings
+  const failedRef = useRef(onFailed);
+  failedRef.current = onFailed;
+  useEffect(() => {
+    let alive = true;
+    void orders.seatingOrders(seating.seating_id).then((answer) => {
+      if (!alive) return;
+      if (answer.ok) {
+        setLive(answer.data.orders.filter((o) => !o.cancelled).sort((a, b) => a.placed_at - b.placed_at));
+        setSplitOff(answer.data.split_off ?? []);
+      } else failedRef.current(answer.error);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orders, seating.seating_id]);
+  /** the split-off seatings' primary tiles, as the map shows them now (a seating no longer on that table is not offered) */
+  const backTo = splitOff.flatMap((s) => all.filter((x) => x.table_id === s.table_id && x.seating_id === s.seating_id));
+
+  function pickTarget(x: MapTile): void {
     setTo(x);
     setTicked(new Set());
     setJustFree(false);
-    const answer = await orders.seatingOrders(seating.seating_id);
-    if (answer.ok) setLive(answer.data.orders.filter((o) => !o.cancelled).sort((a, b) => a.placed_at - b.placed_at));
-    else onFailed(answer.error);
   }
 
   const toggle = (order_id: string) => {
@@ -94,8 +114,17 @@ export function Split({ code, seating, body, onClose, onSplit, onFailed }: Split
             {t('split.step_target')}
           </div>
           <div className="mts">
-            {[...joined, ...free].map((x) => (
-              <MiniTile key={x.table_id} tile={x} me={me?.staff_id ?? null} pressed={false} onPick={() => void pickTarget(x)} />
+            {joined.map((x) => (
+              <MiniTile key={x.table_id} tile={x} me={me?.staff_id ?? null} pressed={false} onPick={() => pickTarget(x)} />
+            ))}
+            {backTo.map((x) => (
+              <button key={x.table_id} type="button" className="mt party" data-split-off="" aria-pressed={false} onClick={() => pickTarget(x)}>
+                <b dir="ltr">{x.name}</b>
+                <small>{fill(t('dn.sp.split_off'), { n: String(x.live_order_count) })}</small>
+              </button>
+            ))}
+            {free.map((x) => (
+              <MiniTile key={x.table_id} tile={x} me={me?.staff_id ?? null} pressed={false} onPick={() => pickTarget(x)} />
             ))}
           </div>
           <div className="acts">
