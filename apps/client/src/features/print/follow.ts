@@ -64,8 +64,9 @@ export function followKitchen(
     }
     busy = true;
     try {
-      const s = await read();
-      if (stopped || s === null) return;
+      // a failed or shapeless read says nothing (the next frame or check looks again); never an unhandled rejection
+      const s = await read().catch(() => null);
+      if (stopped || s == null || !Array.isArray(s.lines)) return;
       const on = s.lines.find((l) => l.fired !== false && typeof l.not_printed_on === 'string')?.not_printed_on ?? null;
       if (on !== null) {
         if (on !== saidOn) {

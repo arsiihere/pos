@@ -47,4 +47,14 @@ describe('[05 v1.0.68 QA11-2 (R11-2)] followKitchen', () => {
     await vi.advanceTimersByTimeAsync(KITCHEN_CHECK_MS);
     expect(read.mock.calls.length).toBe(reads); // stopped
   });
+
+  it('a failed or shapeless read says nothing and throws nothing', async () => {
+    const h = shell();
+    const read = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue(undefined as never);
+    followKitchen(h.s, 'O1', 'Token 11', read, { lineIds: ['L1'] });
+    h.send({ kind: 'print_job', job_id: 'J1', state: 'printed', printer_name: 'Kitchen printer', order_id: 'O1' });
+    await vi.advanceTimersByTimeAsync(KITCHEN_CHECK_MS * 2);
+    expect(read).toHaveBeenCalled();
+    expect(h.shown).toEqual([]);
+  });
 });
