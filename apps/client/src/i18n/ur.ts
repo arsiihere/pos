@@ -1192,6 +1192,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'send.zone_empty': 'زون خالی — {item} کچن کو بھیج دیا',
   'send.label_table': 'آرڈر · {table}',
   'held.dine_in': 'ٹیبل آرڈر',
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): a tablet / phone's Held (not a shared counter)
+  'held.on_device': 'اس ڈیوائس پر ہولڈ',
   'held.round': 'روکا ہوا راؤنڈ',
   'held.tag': 'روکا ہوا',
   'held.on_bill': 'بل پر روکا گیا — کچن کو نہیں بھیجا',
@@ -2755,6 +2757,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.ctx.table': 'میز {c}',
   'dn.ctx.table_sub': '{floor} · {g} مہمان · {who}',
   'dn.back.floor': 'فلور',
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5 / D2-25): "table changed" names the table and has a way back
+  'dn.ctx.changed': 'میز بدل گئی',
+  'dn.changed': '{c} بدل گئی — جوڑی، الگ یا منتقل ہوئی۔',
+  'dn.changed.kept': '{c} بدل گئی — جوڑی، الگ یا منتقل ہوئی۔ آپ کا آرڈر ہولڈ میں محفوظ ہے۔',
+  'dn.changed.kept_anon': 'یہ میز بدل گئی — جوڑی، الگ یا منتقل ہوئی۔ آپ کا آرڈر ہولڈ میں محفوظ ہے۔',
+  'dn.changed.back': 'فلور پر واپس',
+  'dn.changed.open': '{c} کا آرڈر کھولیں',
   'dn.c.send_to': '{c} کو بھیجیں',
   'dn.c.ask': 'پہلے مشروبات؟',
   'dn.c.ask_now': 'مشروبات ابھی، کھانا {t}',

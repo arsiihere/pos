@@ -438,6 +438,9 @@ export interface Draft {
   staff_id: string;
   order_type: OrderType;
   table_id?: string;
+  /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): the table's name when the draft was kept ("T1"), so Held names it after the
+   *  seating is gone */
+  table_name?: string;
   seating_id?: string;
   /** the cart as the order screen keeps it (26b owns the shape) */
   cart: unknown;

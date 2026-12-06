@@ -2599,6 +2599,8 @@ export const en = {
   'send.zone_empty': 'Zone empty — {item} sent to the kitchen',
   'send.label_table': 'Order · {table}',
   'held.dine_in': 'Table order',
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): a tablet / phone's Held (not a shared counter)
+  'held.on_device': 'Held on this device',
   // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a held round on an open bill
   'held.round': 'Held round',
   'held.tag': 'Held',
@@ -5181,6 +5183,13 @@ export const en = {
   'dn.ctx.table': 'Table {c}',
   'dn.ctx.table_sub': '{floor} · {g} guests · {who}',
   'dn.back.floor': 'Floor',
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5 / D2-25): "table changed" names the table and has a way back
+  'dn.ctx.changed': 'Table changed',
+  'dn.changed': '{c} changed — joined, split or moved.',
+  'dn.changed.kept': '{c} changed — joined, split or moved. Your cart is kept in Held.',
+  'dn.changed.kept_anon': 'This table changed — joined, split or moved. Your cart is kept in Held.',
+  'dn.changed.back': 'Back to the floor',
+  'dn.changed.open': 'Open {c}\'s order',
   'dn.c.send_to': 'Send to {c}',
   'dn.c.ask': 'Drinks first?',
   'dn.c.ask_now': 'Drinks now, food {t}',

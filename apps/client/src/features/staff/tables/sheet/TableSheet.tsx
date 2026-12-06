@@ -319,13 +319,14 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     // ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): offline, Add on my own seated table opens the order screen without the
     // lock (OpenTable needs the hub); its Send queues the round, whose replay never takes the lock (02b §3.12)
     if (!online && shown !== null) {
-      navigate(orderHref('dine_in', shown, routeFloor(hash) ?? null));
+      navigate(orderHref('dine_in', shown, routeFloor(hash) ?? null, table_id));
       return;
     }
     const payload: OpenTablePayload = shown === null ? { table_id } : { table_id, seating_id: shown };
     const opened = await run(() => tables.openTable(payload), shown === null ? null : { table_id, seating_id: shown });
     // ⚠️ 02a v1.1.14 §8 (DN-7): the order screen keeps the floor it came from (its Back returns there)
-    if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null));
+    // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the route carries the table
+    if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null, table_id));
   }
 
   /** TakeOverTable for the seating the dialog showed, then OpenTable for it; the sheet re-reads at once so a failed

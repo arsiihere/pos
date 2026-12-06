@@ -7,7 +7,7 @@ import { flush, mount } from '../../../../../test/dom';
 import { ShellContext, type Shell } from '../../shell/hooks';
 import { createLiveBus, type LiveBus } from '../../shell/live';
 import { createPermissions } from '../../shell/permissions';
-import type { LockBannerProps, LockBannerState, SeatingRef, TableMapBody } from '../../tables/contracts';
+import type { LockBannerProps, LockBannerState, MapTile, SeatingRef, TableMapBody } from '../../tables/contracts';
 import type { Draft, DraftStore, EtaDraft, EtaPreviewBody } from '../contracts';
 import { createMemoryDraftStore } from '../drafts/memory-drafts';
 import { DraftStoreContext, OrderScreen } from './OrderScreen';
@@ -94,6 +94,8 @@ interface RenderOptions {
   map?: TableMapBody;
   /** React StrictMode (dev builds mount effects twice) */
   strict?: boolean;
+  /** ⚠️ 02b v1.0.45 DN-B42: the route's `?table=` */
+  table?: string;
 }
 
 interface Harness {
@@ -101,6 +103,10 @@ interface Harness {
   previews: EtaDraft[];
   toasts: string[];
   reply: { current: (d: EtaDraft) => EtaPreviewBody | null };
+  /** ⚠️ 02b v1.0.45 DN-B42: what the screen put in the shell's context slot (last = now) */
+  slots: unknown[];
+  /** OpenTable payloads sent */
+  opened: unknown[];
   /** a BranchConfigApplied: the shell's config read answers with a new snapshot */
   setConfig(c: BranchConfig): void;
   render(o?: RenderOptions): ReturnType<typeof mount> & { again(o?: Partial<RenderOptions>): void };
@@ -113,11 +119,15 @@ function harness(): Harness {
   const previews: EtaDraft[] = [];
   const toasts: string[] = [];
   const reply: Harness['reply'] = { current: () => null };
+  const slots: unknown[] = [];
+  const opened: unknown[] = [];
   return {
     live,
     previews,
     toasts,
     reply,
+    slots,
+    opened,
     setConfig(c) {
       config = c;
       act(() => {
@@ -150,7 +160,11 @@ function harness(): Harness {
             },
             seatingOrders: async () => ({ ok: true, data: { orders: [{}], total_minor: 0 } }),
           },
-          tables: { tableMap: async () => ({ ok: true, data: o.map ?? MAP }) },
+          tables: {
+            tableMap: async () => ({ ok: true, data: o.map ?? MAP }),
+            openTable: async (p: { table_id: string; seating_id?: string }) => (opened.push(p), { ok: true, data: { seating_id: p.seating_id ?? 'NEW' } }),
+          },
+          contextSlot: { set: (v: unknown) => void slots.push(v) },
           toasts: { show: (x: { text: string }) => toasts.push(x.text) },
           // 02b-TK C3-1: the takeaway cart reads take-payment (none here: the one Send to kitchen)
           permissions: createPermissions(null),
@@ -165,7 +179,7 @@ function harness(): Harness {
         const tree = (
           <ShellContext.Provider value={shellOf(o)}>
             <DraftStoreContext.Provider value={drafts}>
-              <OrderScreen order_type={o.order_type ?? 'dine_in'} id={o.id ?? 'SE1'} />
+              <OrderScreen order_type={o.order_type ?? 'dine_in'} id={o.id ?? 'SE1'} {...(o.table === undefined ? {} : { table: o.table })} />
             </DraftStoreContext.Provider>
           </ShellContext.Provider>
         );
@@ -472,6 +486,69 @@ describe('[02b §8 Ordering screen] order screen', () => {
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
     expect(m.button('Send to kitchen').hasAttribute('disabled')).toBe(true);
+    m.unmount();
+  });
+
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5 / D2-25): every order-screen state has a visible way back to the floor
+  const T1 = (o: Partial<MapTile> = {}): TableMapBody => ({
+    as_of_seq: 2,
+    floors: [{ ...MAP.floors[0]!, zones: [{ ...MAP.floors[0]!.zones[0]!, tables: [{ ...MAP.floors[0]!.zones[0]!.tables[0]!, table_id: 'TB1', name: 'T1', seating_id: null, state: 'FREE', ...o }] }] }],
+  });
+  const lostDraft: Draft = { draft_id: 'DR1', device_id: 'DV1', staff_id: 'ST1', order_type: 'dine_in', table_id: 'TB1', seating_id: 'SE1', cart: { lines: [{ key: 'L1', item_id: 'I5', quantity: 4, options: [] }] }, updated_at: T, held: false };
+  type Slot = { label: string; back_to: { route: string; label: string } | null } | null;
+  const lastSlot = (h: Harness) => h.slots[h.slots.length - 1] as Slot;
+
+  it('[02b v1.0.45 DN-B42] table changed: the slot still has "‹ Floor"; the message names the table; Back to the floor; the cart is a held draft named with its table', async () => {
+    const h = harness();
+    const store = createMemoryDraftStore();
+    window.location.hash = '#/order/dine_in/SE1?table=TB1';
+    const m = h.render({ map: T1(), table: 'TB1', store, drafts: [lostDraft] });
+    await flush();
+    await flush();
+    expect(m.text()).toContain('T1 changed — joined, split or moved. Your cart is kept in Held.');
+    expect(lastSlot(h)).toMatchObject({ label: 'Table T1', back_to: { route: '/tables', label: 'Floor' } });
+    const kept = (await store.list('DV1', 'ST1')).find((d) => d.draft_id === 'DR1')!;
+    expect(kept).toMatchObject({ held: true, table_id: 'TB1', table_name: 'T1', seating_id: 'SE1' });
+    m.click(m.button('Back to the floor'));
+    await flush();
+    expect(window.location.hash).toBe('#/tables');
+    m.unmount();
+  });
+
+  it('[02b v1.0.45 DN-B42] table changed with no table known: the slot reads "Table changed" with "‹ Floor"', async () => {
+    const h = harness();
+    const m = h.render({ map: { as_of_seq: 1, floors: [] } });
+    await flush();
+    await flush();
+    expect(lastSlot(h)).toMatchObject({ label: 'Table changed', back_to: { route: '/tables' } });
+    expect(m.button('Back to the floor')).toBeDefined();
+    m.unmount();
+  });
+
+  it('[02b v1.0.45 DN-B42 H-9] the route seating is gone but its table has an open seating: "Open T1\'s order" carries the cart there', async () => {
+    const h = harness();
+    const store = createMemoryDraftStore();
+    const m = h.render({ map: T1({ seating_id: 'SE9', state: 'ORDERED', holder: { staff_id: 'ST1', name: 'Ali' } }), table: 'TB1', store, drafts: [lostDraft] });
+    await flush();
+    await flush();
+    m.click(m.button("Open T1's order"));
+    await flush();
+    expect(h.opened).toEqual([{ table_id: 'TB1', seating_id: 'SE9' }]);
+    expect(window.location.hash).toBe('#/order/dine_in/SE9?table=TB1');
+    const moved = (await store.list('DV1', 'ST1')).find((d) => d.seating_id === 'SE9')!;
+    expect(moved).toMatchObject({ held: false, table_id: 'TB1' });
+    expect((moved.cart as { lines: unknown[] }).lines).toHaveLength(1);
+    m.unmount();
+  });
+
+  it('[02b v1.0.45 DN-B42 H-9] a seating whose primary table was split away still opens on its other table (never "table changed")', async () => {
+    const h = harness();
+    const m = h.render({ map: T1({ seating_id: 'SE1', state: 'ORDERED', primary_table_id: 'TB3' }), table: 'TB1' });
+    await flush();
+    await flush();
+    expect(h.toasts).toEqual([]);
+    expect(m.text()).not.toContain('changed');
+    expect(lastSlot(h)).toMatchObject({ label: 'Table T1' });
     m.unmount();
   });
 
