@@ -31,18 +31,16 @@ export function followPrintJob(shell: FollowShell, job_id: string | null, o: { p
  *  with tickets queued ahead never sends this one, so no frame names it) — then every frame of the order looks again */
 export const KITCHEN_CHECK_MS = 4_000;
 
-/** what the counter needs of an order's kitchen state: the hub's order-view (`not_printed_on`, THE rule; `kitchen_waiting`) */
+/** what the counter needs of an order's kitchen state: the hub's order-view per-line `not_printed_on` (THE rule) */
 export interface KitchenState {
   lines: ReadonlyArray<{ fired?: boolean; not_printed_on?: string | null }>;
-  kitchen_jobs?: number;
-  kitchen_waiting?: number;
 }
 
 /**
  * ⚠️ 03c v1.0.23 PQ11-1 (05 v1.0.68 QA11-2, R11-2 — a regression of R10-2 / R10-9): the counter's Send toast ends in a
  * final state for the order's KITCHEN ticket, by the same rule the KDS card and the tablet's line read (03c
  * NOT_PRINTED_WHEN → the order-view's `not_printed_on`): "<who> · Not printed · <printer>" while a ticket waits on a
- * printer, then "<who> · Printed" once every ticket of the order is acked. Looks after KITCHEN_CHECK_MS, on each
+ * printer, then "<who> · Printed" once a ticket of the order is acked and none of its fired lines still waits. Looks after KITCHEN_CHECK_MS, on each
  * `print_job` frame of the order and on the FireDispatched of one of its lines (`lineIds`); stops at Printed (or after `maxMs`). Returns the stop function.
  */
 export function followKitchen(
@@ -56,6 +54,8 @@ export function followKitchen(
   let saidOn: string | null = null;
   let busy = false;
   let again = false;
+  // a kitchen ticket of this order was acked (its `printed` frame): "Printed" once no fired line still waits
+  let acked = false;
   const look = async (): Promise<void> => {
     if (stopped) return;
     if (busy) {
@@ -74,7 +74,7 @@ export function followKitchen(
         }
         return;
       }
-      if ((s.kitchen_jobs ?? 0) > 0 && (s.kitchen_waiting ?? 0) === 0) {
+      if (acked && s.lines.some((l) => l.fired !== false)) {
         stop();
         shell.toasts.show({ text: `${who} · ${t('print.tag.printed')}`, tone: 'ok' });
       }
@@ -87,7 +87,10 @@ export function followKitchen(
     }
   };
   const off = shell.live.subscribe((m) => {
-    if (m.kind === 'print_job' && m.order_id === order_id) void look();
+    if (m.kind === 'print_job' && m.order_id === order_id) {
+      if (m.state === 'printed') acked = true;
+      void look();
+    }
     // ⚠️ 05 v1.0.68 QA11-2: the fire of one of its lines — a ticket queued on a printer already failing is never tried
     // (no print_job frame names it), so the fire is when it becomes "Not printed"
     if (m.kind === 'event' && m.event.event_type === 'FireDispatched' && o.lineIds !== undefined) {

@@ -363,9 +363,12 @@ export function deskReport(
     unverified: { count: entries.length, amount_minor: entries.reduce((s, e) => s + e.amount_minor, 0), entries },
     card_methods: cardMethodRows(settings, rows),
     // ⚠️ 05 v1.0.68 QA11-5 (R11-5): + who marked them ("marked by Imran" — a mark is the manager's own act, never a request)
-    not_received: rows
-      .filter((r) => r.src === 'nrc')
-      .reduce((a, r) => ({ count: a.count + 1, amount_minor: a.amount_minor + r.n, marked_by: r.c === null || a.marked_by.includes(r.c) ? a.marked_by : [...a.marked_by, r.c].sort() }), { count: 0, amount_minor: 0, marked_by: [] as string[] }),
+    // (`marked_by` only when a payment is marked: additive, an empty day keeps `{ count: 0, amount_minor: 0 }`)
+    not_received: ((nr) => (nr.marked_by.length === 0 ? { count: nr.count, amount_minor: nr.amount_minor } : nr))(
+      rows
+        .filter((r) => r.src === 'nrc')
+        .reduce((a, r) => ({ count: a.count + 1, amount_minor: a.amount_minor + r.n, marked_by: r.c === null || a.marked_by.includes(r.c) ? a.marked_by : [...a.marked_by, r.c].sort() }), { count: 0, amount_minor: 0, marked_by: [] as string[] }),
+    ),
   };
 }
 

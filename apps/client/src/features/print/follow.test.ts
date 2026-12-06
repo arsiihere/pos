@@ -24,13 +24,13 @@ describe('[05 v1.0.68 QA11-2 (R11-2)] followKitchen', () => {
 
   it('the fire of its line on a failing printer → "Token 11 · Not printed · Kitchen printer"; the ack → "Token 11 · Printed", then stops', async () => {
     const h = shell();
-    let state: KitchenState = { lines: [{ fired: false, not_printed_on: null }], kitchen_jobs: 0, kitchen_waiting: 0 };
+    let state: KitchenState = { lines: [{ fired: false, not_printed_on: null }] };
     const read = vi.fn(async () => state);
     followKitchen(h.s, 'O1', 'Token 11', read, { lineIds: ['L1'] });
     await vi.advanceTimersByTimeAsync(KITCHEN_CHECK_MS);
     expect(h.shown).toEqual([]); // not fired yet: nothing to say
     // the fire: the ticket waits on the kitchen printer (never tried: no print_job frame names it)
-    state = { lines: [{ fired: true, not_printed_on: 'Kitchen printer' }], kitchen_jobs: 1, kitchen_waiting: 1 };
+    state = { lines: [{ fired: true, not_printed_on: 'Kitchen printer' }] };
     h.send({ kind: 'event', seq: 1, event: { event_id: 'E1', event_type: 'FireDispatched', schema_version: 1, payload: { order_item_ids: ['L9'] } } });
     await vi.advanceTimersByTimeAsync(0);
     expect(h.shown).toEqual([]); // another order's fire: no read
@@ -38,7 +38,7 @@ describe('[05 v1.0.68 QA11-2 (R11-2)] followKitchen', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.shown).toEqual([{ text: 'Token 11 · Not printed · Kitchen printer', tone: 'warn' }]);
     // the printer is back: the ticket's ack frame
-    state = { lines: [{ fired: true, not_printed_on: null }], kitchen_jobs: 1, kitchen_waiting: 0 };
+    state = { lines: [{ fired: true, not_printed_on: null }] };
     h.send({ kind: 'print_job', job_id: 'J1', state: 'printed', printer_name: 'Kitchen printer', order_id: 'O1' });
     await vi.advanceTimersByTimeAsync(0);
     expect(h.shown.at(-1)).toEqual({ text: 'Token 11 · Printed', tone: 'ok' });

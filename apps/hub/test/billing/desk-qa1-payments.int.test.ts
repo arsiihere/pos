@@ -142,7 +142,7 @@ describe('[05 v1.0.50 S5] "Not received" marks the wallet payment, books a short
     // the payment stays (the wallet line keeps it); it leaves the unverified count; the day report's not-received line
     expect(x1.report.payments_by_mode.find((p) => p.mode_name === 'Easypaisa')?.in_minor).toBe(DIGITAL_TOTAL);
     expect(x1.report.unverified).toMatchObject({ count: 0, amount_minor: 0 });
-    expect(x1.report.not_received).toEqual({ count: 1, amount_minor: DIGITAL_TOTAL });
+    expect(x1.report.not_received).toEqual({ count: 1, amount_minor: DIGITAL_TOTAL, marked_by: ['S_MGR'] }); // ⚠️ 05 v1.0.68 QA11-5: + who marked it (additive)
 
     // the shift that took it: a shortage (shown before the count — wallet money, not cash); Bills · my shift unchanged
     const shift = await read<ShiftRead>(a.who, '/queries/shift');

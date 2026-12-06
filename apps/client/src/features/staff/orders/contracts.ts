@@ -115,9 +115,7 @@ export interface SeatingOrdersBody {
 /** 02b §6.18a (H3, Q-8): one order in the SeatingOrder shape. */
 /** 02b v1.0.15 §6.18a (row L-4b, B1): + `order_type` and the seating the order is in **now** (after any merge or split;
  *  null for takeaway / parking), from the same statement. The order's `table_key` is not exposed. */
-/** ⚠️ 05 v1.0.68 QA11-2: + `kitchen_jobs` / `kitchen_waiting` — the order's kitchen tickets, and those not yet acked
- *  (absent from an older hub) */
-export type OrderViewBody = SeatingOrder & { order_type: OrderType; seating_id: string | null; kitchen_jobs?: number; kitchen_waiting?: number };
+export type OrderViewBody = SeatingOrder & { order_type: OrderType; seating_id: string | null };
 
 /** `orderView`: `missing` = the route is not there yet (404 without ORDER_NOT_FOUND) → the Served / Not served fallback. */
 export type OrderViewAnswer = { kind: 'order'; order: OrderViewBody } | { kind: 'missing' };
