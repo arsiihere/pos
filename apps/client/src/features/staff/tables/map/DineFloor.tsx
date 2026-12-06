@@ -258,13 +258,14 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {pending > 0 && <span className="tk-chip tk-chip--warn num">{pending}</span>}
     </button>
   );
+  // ⚠️ 02a v1.1.17 DN-43 (QA2 D2-27): the button's own class (dn-seatbtn); .dn-seat is the Seat sheet's
   const primary = oneScreen ? (
-    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seat" onClick={() => setSeating(true)}>
+    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seatbtn" onClick={() => setSeating(true)}>
       <DnIco name="free" />
       {t('dn.f.seat')}
     </button>
   ) : onNewOrder !== undefined ? (
-    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seat" onClick={onNewOrder}>
+    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seatbtn" onClick={onNewOrder}>
       <DnIco name="free" />
       {t('order.new')}
     </button>

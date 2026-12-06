@@ -53,12 +53,14 @@
 .dn-t::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 7px; background: var(--st); }
 [dir="rtl"] .dn-t { direction: rtl; padding: 10px 16px 10px 12px; }
 .dn-t__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dn-t__code { font: 800 26px/1 var(--font-display); color: var(--ink); direction: ltr; unicode-bidi: isolate; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ⚠️ 02a v1.1.17 DN-43 (QA2 D2-21): a long name ("Family 1") wraps to two lines, never "Fam…" */
+.dn-t__code { font: 800 26px/1.05 var(--font-display); color: var(--ink); direction: ltr; unicode-bidi: isolate; min-width: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dn-t__g { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; font: 800 16px/1 var(--font-sans); color: var(--ink-muted); }
 .dn-t__g .ico { width: 18px; height: 18px; }
 .dn-t__st { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; color: var(--st); }
 .dn-t__st .ico { width: 18px; height: 18px; }
-.dn-t__n { font: 800 22px/1.15 var(--font-sans); color: var(--ink); white-space: nowrap; }
+/* ⚠️ 02a v1.1.17 DN-43 (QA2 D2-21): the number and its label wrap ("No order 15 min", never "15 mi") */
+.dn-t__n { font: 800 22px/1.15 var(--font-sans); color: var(--ink); white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .dn-t__n small { font: 700 14px/1 var(--font-sans); color: var(--ink-muted); margin-inline-end: 6px; }
 [dir="rtl"] .dn-t__n small { font-family: var(--font-urdu); }
 .dn-t__who { margin-top: auto; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--ink-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -167,7 +169,9 @@
 .dn-pbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px 18px; background: var(--surface-raised); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(60 10 5 / .08); }
 .dn-pbar .dn-seg button { height: 56px; }
 .dn-pbar .tk-btn { min-height: 56px; }
-.dn-pbar .dn-seat { flex: 1; }
+/* ⚠️ 02a v1.1.17 DN-43 (QA2 D2-27): the Seat a table button has its own class — .dn-seat is the Seat sheet's (a column
+   at 100% height, which cut the Urdu label at the button's bottom) */
+.dn-pbar .dn-seatbtn { flex: 1; }
 
 /* ---------- Seat a table: free tables grouped by floor, seats shown ---------- */
 .dn-pick { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 60dvh; }
@@ -194,6 +198,8 @@
 .pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx b { line-height: 1.6; }
 .pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div > * { line-height: 1.6; }
 .pu.staff[dir="rtl"]:has(main.dn-floor) .top:not(:has(.tabs-top)) .tk-ctx small { font-size: 14px; line-height: 1.35; }
+/* ⚠️ 02a v1.1.17 DN-43 (QA2 D2-27): the Urdu alerts line wraps under the screen's name instead of being cut */
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div > :not(b):not(small) { white-space: normal; overflow: visible; text-overflow: clip; }
 
 /* ⚠️ 02a-DINE U2 (02b v1.0.42 DN-2, frame SeatParty P/L): the seat sheet inside the route sheet (.tv) */
 .dn-seat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -220,6 +226,8 @@
   .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind { grid-column: 1; grid-row: auto; display: block !important; min-width: 0; margin-top: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
   .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind .ico { vertical-align: -2px; margin-inline-end: 4px; }
   .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind b { display: inline; font: inherit; font-weight: 700; }
+  /* ⚠️ 02a v1.1.17 DN-43 (QA2 D2-27): in Urdu the alerts line wraps (Nastaliq is wider; an ellipsis cut it mid-name) */
+  .pu.staff[dir="rtl"] .top:has(.tk-ctx__code) .tk-ctx > div > .bind { white-space: normal; text-overflow: clip; line-height: 1.6; }
 }
 /* "Drinks first?" — one plain question in the dine-in cart (DN-7) */
 .dn-ask { flex-wrap: wrap; }
