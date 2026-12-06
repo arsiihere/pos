@@ -5,6 +5,7 @@ import { identifierText } from '../../kds/station/Identifier';
 import { stageOf } from '../cards/LineRow';
 import { groupLines, type PassRow } from '../cards/parts';
 import type { PointLine, PointOrder } from '../contracts';
+import { qtyText } from '../../kds/station/qty';
 
 // 03b v1.0.10 §3.4 (STAB-2): "What is ready?" — the card's pending lines (not handed over, not in the open Ready) with
 // their state; done lines start ticked. "Ready to serve (n)" sends the ticked ids; none ticked → off. Cancel closes and
@@ -87,7 +88,7 @@ export function ReadySheet({ order, up, onConfirm, onClose, pending, bag = false
               <Tag key={l.order_item_id} className={done ? 'rdpick__row' : 'rdpick__row rdpick__row--off'}>
                 {!grouped && <input type="checkbox" name={l.order_item_id} disabled={!done} checked={done && countOf(r) > 0} onChange={() => setCount(r, countOf(r) > 0 ? 0 : 1)} />}
                 <span className="rdpick__t">
-                  <span className="q">{l.units} x</span>
+                  <span className="q">{qtyText(l.units)}</span>
                   {l.item_name}
                 </span>
                 {grouped && <Count n={countOf(r)} total={r.parts.length} onChange={(n) => setCount(r, n)} />}
