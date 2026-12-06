@@ -202,7 +202,7 @@ test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifier
   // the Pass: every fired line done → Ready to serve; all four naans on one row
   const pass = screens['pass']!.page;
   const card = ui.passCard(pass, 'T7');
-  await expect(card).toContainText(/4\s*x\s*Naan/);
+  await expect(card).toContainText(/4\s*×\s*Naan/); // ⚠️ 03b v1.0.26 KQ2-4 (QA2 D2-41 / D2-33): the quantity on the name line with "×"
   await ui.passReady(pass, 'T7');
   await ui.openTable(t1, 'T7', floorOf('T7'));
   await ui.markServed(t1, 'Naan');
