@@ -1,11 +1,11 @@
-import { groupByPartOf, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
+import { groupByPartOf, printablePart, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
 import { stationPlan, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { buildLineDetails } from '../../kds/contracts.js';
 import { optionText, plainOptionTexts, tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { mapText } from '../escpos.js';
-import { buildKitchenTicketDoc } from './kitchen-ticket.js';
+import { buildKitchenTicketDoc, NOTE_URDU } from './kitchen-ticket.js';
 import { customerReadyAt } from './ready-at.js';
 
 // 03c §3.3 (ticket layout), §3.5 (slips, REPRINT), §3.6 (render at send), task c10. Builders for the worker (c14):
@@ -418,8 +418,29 @@ export function weightText(quantity: number, unit: 'g' | 'ml'): string {
   const big = unit === 'g' ? 'kg' : 'l';
   return quantity >= 1000 ? `${Number((quantity / 1000).toFixed(3))} ${big}` : `${quantity} ${unit}`;
 }
+/**
+ * ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): an item on paper — its name's printable part, its options, the kitchen note's
+ * printable part ("NOTE: kam namak"; no NOTE line when nothing is left), then ONE bold "NOTE IN URDU - SEE SCREEN"
+ * line when the name or the note lost characters the printer's PC437 cannot print (never "?"), then "Weigh first".
+ */
+function itemOnPaper(l: TicketLine): { units: number; name: string; mods: string[] } {
+  const name = printablePart(lineText(l.live_units, l.name, l.for_parent, l.deal_name).replace(/^\d+ x /, ''));
+  const note = printablePart(l.kitchen_note ?? '');
+  return {
+    units: l.live_units,
+    name: name.text,
+    mods: [
+      ...l.options,
+      ...(note.text !== '' ? [`NOTE: ${note.text}`] : []),
+      ...(name.lost || note.lost ? [NOTE_URDU] : []),
+      ...(l.weight_pending ? [WEIGH_FIRST] : []), // ⚠️ PQ1-4
+    ],
+  };
+}
+
 function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: boolean): Doc {
   const bar = kitchenBarText(t.identifier);
+  const orderNote = printablePart(t.order_note ?? ''); // ⚠️ 03c v1.0.24 PQ2-1
   // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): a takeaway ticket prints the token's ONE stored time (its slip's and
   // receipt's: QA's Token 10 ticket said 7:43, its slip 7:46); a table / parking ticket keeps the station's ready-by
   // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): a table / parking ticket prints the order's stored ready time (03a RT-1, the tablet's
@@ -449,12 +470,9 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
         const mode = l.return_of.mode === null ? '' : ` - ${l.return_of.mode.toUpperCase()}`;
         return [`** RETURN${mode} - was ${was} **`];
       }),
-      items: lines.map((l) => ({
-        units: l.live_units,
-        name: lineText(l.live_units, l.name, l.for_parent, l.deal_name).replace(/^\d+ x /, ''),
-        mods: [...l.options, ...(l.kitchen_note !== null && l.kitchen_note !== '' ? [`NOTE: ${l.kitchen_note}`] : []), ...(l.weight_pending ? [WEIGH_FIRST] : [])], // ⚠️ PQ1-4
-      })),
-      note: t.order_note,
+      items: lines.map(itemOnPaper), // ⚠️ 03c v1.0.24 PQ2-1
+      note: orderNote.text === '' ? null : orderNote.text,
+      ...(orderNote.lost ? { note_urdu: true } : {}), // ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39)
     },
     ctx.width_cols,
   );

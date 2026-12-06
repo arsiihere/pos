@@ -652,3 +652,47 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     expect(renderText(renderJob(ctx(48, offsetFor(t.fired_at)), firstJob(job!))!, 48)).toContain('WEIGHED  Naan  1.25 kg');
   });
 });
+
+// ⚠️ 03c v1.0.24 (dine-in QA round 2): PQ2-1 a non-Latin note never prints "?", PQ2-2 parts "1 of 2", PQ2-3 the
+// quantity on the name line, PQ2-5 READY BY = the round's one promise. Real folds and the real render.
+describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
+  const URDU = 'NOTE IN URDU - SEE SCREEN';
+  const lines = (doc: Doc, cols: 32 | 48 = 48): string[] => renderText(doc, cols).split('\n').map((l) => l.trim());
+  const dine = (o: Parameters<typeof appendOrder>[1]['lines']): { order_id: string } => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    return appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: o });
+  };
+
+  it('[03c v1.0.24 PQ2-1] "kam namak 🌶️ نمک کم" prints "NOTE: kam namak" + bold "NOTE IN URDU - SEE SCREEN"; an Urdu order note / item name the same; never "?"', async () => {
+    await start();
+    const { order_id } = dine([
+      { order_item_id: 'N1', item_id: FX.naan, item: { kitchen_note: 'kam namak 🌶️ نمک کم' } },
+      { order_item_id: 'N2', item_id: FX.naan, item: { kitchen_note: 'نمک کم' } },
+      { order_item_id: 'N3', item_id: FX.naan },
+    ]);
+    hub.deps.db.prepare("UPDATE orders SET order_note = 'جلدی 🙏' WHERE order_id = ?").run(order_id);
+    const t = fireTicket(FX.station, order_id, ['N1', 'N2', 'N3']);
+    const exited: EngineState = { ...engine(), orders: {}, lines: {} };
+    hub.deps.db.prepare("UPDATE order_lines SET name = 'Naan روغنی' WHERE order_item_id = 'N3'").run();
+    for (const cols of [32, 48] as const) {
+      const doc = renderJob(ctx(cols, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
+      const text = lines(doc, cols);
+      expect(renderText(doc, cols), 'never a "?" from a lossy character').not.toContain('?');
+      expect([...encodeDoc(doc, cols)].filter((b) => b === 0x3f)).toEqual([]);
+      // N1: the printable part, then the bold line
+      const n1 = text.indexOf('- NOTE: kam namak');
+      expect(n1).toBeGreaterThan(0);
+      expect(text[n1 + 1]).toBe(`- ${URDU}`);
+      // N2: nothing printable → only the bold line
+      expect(text.filter((l) => l.startsWith('- NOTE:'))).toEqual(['- NOTE: kam namak']);
+      expect(text.filter((l) => l === `- ${URDU}`)).toHaveLength(3); // N1, N2, N3's name
+      expect(text.filter((l) => l === '1 x NAAN'), 'N3 keeps the printable part of its name').toHaveLength(3);
+      // the order note: nothing printable → the bold line alone
+      expect(text).toContain(URDU);
+      expect(text.some((l) => l.startsWith('NOTE:'))).toBe(false);
+    }
+    const doc = renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
+    expect(doc.blocks).toContainEqual({ text: URDU, bold: true });
+    expect(doc.blocks).toContainEqual({ text: `- ${URDU}`, bold: true });
+  });
+});

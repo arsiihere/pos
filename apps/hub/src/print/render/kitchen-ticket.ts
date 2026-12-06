@@ -24,7 +24,12 @@ export interface KitchenTicketInput {
   /** `name` printed upper case after the units: `4 x NAAN`, `3 x NAAN - FOR CHICKEN KARAHI` */
   items: ReadonlyArray<{ units: number; name: string; mods: readonly string[] }>;
   note: string | null;
+  /** ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): the order note lost characters the paper cannot print → the bold NOTE_URDU line */
+  note_urdu?: boolean;
 }
+
+/** ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): printed (bold) under a note / name the printer's code page cannot print. */
+export const NOTE_URDU = 'NOTE IN URDU - SEE SCREEN';
 
 /** ⚠️ 05 v1.0.50 S6: the bar of food fired by the closing payment (replaces QB-13's "PAID - PACK"). */
 export const PAID = 'PAID';
@@ -52,7 +57,10 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     // ⚠️ 03c v1.0.19 PQ1-1 (D1-27): "- " (ASCII), never "»" (some code pages print "?")
     for (const m of item.mods) blocks.push({ text: `- ${m}`, bold: true });
   }
-  if (t.note !== null && t.note !== '') blocks.push({ rule: true }, { text: `NOTE: ${t.note}`, bold: true });
+  const hasNote = t.note !== null && t.note !== '';
+  if (hasNote || t.note_urdu === true) blocks.push({ rule: true });
+  if (hasNote) blocks.push({ text: `NOTE: ${t.note}`, bold: true });
+  if (t.note_urdu === true) blocks.push({ text: NOTE_URDU, bold: true }); // ⚠️ 03c v1.0.24 PQ2-1
   blocks.push({ cut: true });
   return { width_cols: cols, blocks };
 }
