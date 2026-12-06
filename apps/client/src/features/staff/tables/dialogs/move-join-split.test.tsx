@@ -169,22 +169,20 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(box.querySelector('.dn-sh__t b')?.textContent).toBe('Move F2 to…');
     expect(box.querySelector('.dn-sh__t small')?.textContent).toBe('pick a table');
     expect(box.querySelector('.dn-pick__lead')?.textContent).toBe('Free tables · 3 guests need 3 seats');
-    expect([...box.querySelectorAll('.dn-pick__f')].map((h) => h.textContent)).toEqual(['Family hall', 'Ground floor']);
-    expect([...box.querySelectorAll('.dn-pickt b')].map((b) => b.textContent)).toEqual(['F1', 'F9', 'T4']);
+    // ⚠️ 02a v1.1.17 DN-39 (QA2 D2-24): same floor only — Ground floor's T4 is not offered (its "too small" hint and
+    // my-assignment tag are in the DN-39 test below)
+    expect([...box.querySelectorAll('.dn-pick__f')].map((h) => h.textContent)).toEqual(['Family hall']);
+    expect([...box.querySelectorAll('.dn-pickt b')].map((b) => b.textContent)).toEqual(['F1', 'F9']);
     expect(pickIn(box, 'F1').querySelector('small')?.textContent).toBe('6 seats');
     expect(pickIn(box, 'F9').querySelector('.own')?.textContent).toBe("Sara's");
-    expect(pickIn(box, 'T4').querySelector('.own')).toBeNull(); // my own assignment carries no tag
-    const small = pickIn(box, 'T4');
-    expect(small.querySelector('small')?.textContent).toBe('2 seats · too small');
-    expect(small.getAttribute('aria-disabled')).toBeNull(); // a hint only (review H-6)
     const go = m.button('Move to', box.querySelector('.dn-sh__f')!) as HTMLButtonElement;
     expect(go.disabled).toBe(true); // until a pick
-    m.click(small);
-    expect(small.getAttribute('aria-pressed')).toBe('true');
-    m.click(m.button('Move to T4', box));
+    m.click(pickIn(box, 'F1'));
+    expect(pickIn(box, 'F1').getAttribute('aria-pressed')).toBe('true');
+    m.click(m.button('Move to F1', box));
     await flush();
-    expect(other(calls)).toEqual([{ name: 'moveTable', payload: { from_table_id: 'TB2', seating_id: 'S2', to_table_id: 'TT4' } }]);
-    expect(shell.toasts.current()?.text).toBe('Moved to T4');
+    expect(other(calls)).toEqual([{ name: 'moveTable', payload: { from_table_id: 'TB2', seating_id: 'S2', to_table_id: 'TB1' } }]);
+    expect(shell.toasts.current()?.text).toBe('Moved to F1');
     expect(frame('MovePick')).toBeNull();
   });
 
@@ -274,6 +272,29 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(pickIn(frame('JoinPick')!, 'F10').getAttribute('aria-disabled')).toBeNull();
   });
 
+  it('[02a v1.1.17 DN-39] Split and Move offer the primary table\'s floor only: a party on Ground floor sees T4 ("2 seats · too small", no tag for my own), never Family hall\'s free tables', async () => {
+    const G = seated('TG1', 'G1', 'SG', { party_size: 3 });
+    const map: TableMapBody = { ...MAP, floors: MAP.floors.map((f) => (f.floor_id === 'FL2' ? { ...f, zones: [{ ...f.zones[0]!, tables: [...f.zones[0]!.tables, G] }] } : f)) };
+    const { shell } = fakeShell({});
+    const tables = shell.tables;
+    const own = new Proxy({} as TablesApi, { get: (_t, name: string) => (name === 'tableMap' ? async () => ({ ok: true, data: map }) : (tables as never)[name]) });
+    window.location.hash = '/tables/TG1?seating_id=SG';
+    await render({ ...shell, tables: own }, 'TG1', 'SG');
+    more('Move to another table');
+    const box = frame('MovePick')!;
+    expect([...box.querySelectorAll('.dn-pick__f')].map((h) => h.textContent)).toEqual(['Ground floor']);
+    expect([...box.querySelectorAll('.dn-pickt b')].map((b) => b.textContent)).toEqual(['T4']);
+    const small = pickIn(box, 'T4');
+    expect(small.querySelector('small')?.textContent).toBe('2 seats · too small');
+    expect(small.getAttribute('aria-disabled')).toBeNull(); // a hint only (review H-6)
+    expect(small.querySelector('.own')).toBeNull(); // my own assignment carries no tag
+    m.unmount();
+    await render({ ...shell, tables: own }, 'TG1', 'SG');
+    more('Split the party');
+    await flush();
+    expect([...dlg()!.querySelectorAll('.mt b')].map((b) => b.textContent)).toEqual(['T4']);
+  });
+
   it('[02a v1.1.17 DN-38] Join lists the FREE same-floor tables first, then only the parties I hold ("your table"); a force-release-table-lock holder also sees another waiter\'s party, greyed "Sara\'s table"', async () => {
     const { shell } = fakeShell({});
     await render(shell);
@@ -322,7 +343,8 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(box.textContent).toContain('Split F4 + F5');
     expect(box.textContent).toContain('Orders move whole. Splitting a bill is at the cashier.');
     // step 1: the target — a joined table of the party (not the primary) or a free table
-    expect([...box.querySelectorAll('.mt b')].map((b) => b.textContent)).toEqual(['F5', 'F1', 'F9', 'T4']);
+    // ⚠️ 02a v1.1.17 DN-39 (QA2 D2-24): same floor only — never Ground floor's T4
+    expect([...box.querySelectorAll('.mt b')].map((b) => b.textContent)).toEqual(['F5', 'F1', 'F9']);
     m.click(pick('F5'));
     await flush();
     box = dlg()!;
@@ -375,7 +397,8 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     await flush();
     expect(calls.find((c) => c.name === 'seatingOrders')?.payload).toBe('S2'); // on open, before a pick
     const box = dlg()!;
-    expect([...box.querySelectorAll('.mt b')].map((b) => b.textContent)).toEqual(['F3', 'F1', 'F9', 'T4']); // a split_off not on the map now is not offered
+    // a split_off not on the map now is not offered; ⚠️ 02a v1.1.17 DN-39: never another floor's T4
+    expect([...box.querySelectorAll('.mt b')].map((b) => b.textContent)).toEqual(['F3', 'F1', 'F9']);
     expect(pick('F3').querySelector('small')?.textContent).toBe('split off · 1 order');
     m.click(pick('F3'));
     const checks = [...dlg()!.querySelectorAll<HTMLElement>('[role="checkbox"]')];
