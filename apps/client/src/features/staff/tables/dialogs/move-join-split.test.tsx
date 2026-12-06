@@ -251,12 +251,9 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     expect(box.querySelector('.dn-pick__lead')?.textContent).toBe('Join a free table to F2 · same floor only');
     expect([...box.querySelectorAll('.dn-pick__f')].map((h) => h.textContent)).toEqual(['Family hall']); // never Ground floor's T4
     // free tables, then one tile per other seating, never my own or a table to clean
-    expect([...box.querySelectorAll('.dn-pickt b')].map((b) => b.textContent)).toEqual(['F1', 'F9', 'F3', 'F4 + F5', 'F10']);
-    expect(pickIn(box, 'F3').querySelector('small')?.textContent).toBe('yours · eating');
-    expect(pickIn(box, 'F10').querySelector('small')?.textContent).toBe('Sara · eating');
-    expect(pickIn(box, 'F10').getAttribute('aria-disabled')).toBe('true');
-    m.click(pickIn(box, 'F10'));
-    expect(pickIn(box, 'F10').getAttribute('aria-pressed')).toBe('false');
+    // ⚠️ 02a v1.1.17 DN-38 (QA2 D2-23): only the parties I hold ("your table"); Sara's F10 is not listed for a waiter
+    expect([...box.querySelectorAll('.dn-pickt b')].map((b) => b.textContent)).toEqual(['F1', 'F9', 'F3', 'F4 + F5']);
+    expect(pickIn(box, 'F3').querySelector('small')?.textContent).toBe('your table · eating');
     expect(box.querySelector('.tk-hint')?.textContent).toBe('Tables on other floors can’t be joined.');
     m.click(pickIn(box, 'F1'));
     expect(pickIn(box, 'F1').querySelector('small')?.textContent).toBe('6 seats · 10 seats together');
@@ -275,6 +272,29 @@ describe('[02a §8 Table sheet] move, join, split', () => {
     await render(manager.shell);
     more('Join a table');
     expect(pickIn(frame('JoinPick')!, 'F10').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('[02a v1.1.17 DN-38] Join lists the FREE same-floor tables first, then only the parties I hold ("your table"); a force-release-table-lock holder also sees another waiter\'s party, greyed "Sara\'s table"', async () => {
+    const { shell } = fakeShell({});
+    await render(shell);
+    more('Join a table');
+    let box = frame('JoinPick')!;
+    const names = () => [...box.querySelectorAll('.dn-pickt b')].map((b) => b.textContent);
+    expect(names()).toEqual(['F1', 'F9', 'F3', 'F4 + F5']); // free first; never Sara's F10, never T4 on another floor
+    expect(pickIn(box, 'F1').querySelector('small')?.textContent).toBe('6 seats');
+    expect(pickIn(box, 'F4 + F5').querySelector('small')?.textContent).toBe('your table · cooking');
+    m.unmount();
+
+    const manager = fakeShell({ perms: ['take-order', 'force-release-table-lock'] });
+    await render(manager.shell);
+    more('Join a table');
+    box = frame('JoinPick')!;
+    expect(names()).toEqual(['F1', 'F9', 'F3', 'F4 + F5', 'F10']);
+    const f10 = pickIn(box, 'F10');
+    expect(f10.querySelector('small')?.textContent).toBe("Sara's table · eating");
+    expect(f10.classList.contains('is-theirs')).toBe(true); // greyed
+    m.click(f10);
+    expect(f10.getAttribute('aria-pressed')).toBe('true'); // still pickable for a manager
   });
 
   it('[02a v1.1.16 DN-25 #128] a 409 MERGE_OTHER_FLOOR (a stale map) → "F1 is on another floor — …" in the picker, and the map is read again', async () => {

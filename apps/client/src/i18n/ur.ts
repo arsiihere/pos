@@ -2872,7 +2872,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.jn.title': '{c} سے جوڑیں',
   'dn.jn.lead': '{c} کے ساتھ خالی میز جوڑیں · صرف یہی فلور',
   'dn.jn.total': 'ملا کر {n} نشستیں',
-  'dn.jn.yours': 'آپ کی',
+  // ⚠️ 02a v1.1.17 DN-38 (QA2 D2-23)
+  'dn.jn.yours': 'آپ کی میز',
+  'dn.jn.theirs': '{name} کی میز',
   'dn.jn.st.seated': 'بیٹھے ہیں',
   'dn.jn.st.ordered': 'بن رہا ہے',
   'dn.jn.st.eating': 'کھا رہے',

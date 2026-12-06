@@ -5305,7 +5305,9 @@ export const en = {
   'dn.jn.title': 'Join to {c}',
   'dn.jn.lead': 'Join a free table to {c} · same floor only',
   'dn.jn.total': '{n} seats together',
-  'dn.jn.yours': 'yours',
+  // ⚠️ 02a v1.1.17 DN-38 (QA2 D2-23): a party I hold reads "your table"; another waiter's (managers only) "Sara's table"
+  'dn.jn.yours': 'your table',
+  'dn.jn.theirs': "{name}'s table",
   'dn.jn.st.seated': 'seated',
   'dn.jn.st.ordered': 'cooking',
   'dn.jn.st.eating': 'eating',
