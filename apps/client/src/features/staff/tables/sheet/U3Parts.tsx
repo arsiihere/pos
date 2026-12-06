@@ -47,7 +47,8 @@ export function PromiseView({ box, offset }: { box: PromiseBox; offset: number }
           icon: 'clock',
           k: box.karahi ? t('dn.prom.karahi_k') : t('dn.prom.together_k'),
           b: at(box.at_ms),
-          s: box.karahi ? t('dn.prom.karahi_s') : fill(t('dn.prom.in'), { n: String(box.minutes) }),
+          // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round says "Held", never "Naan waits"
+          s: box.karahi ? t('dn.prom.karahi_s') : fill(t(box.held ? 'dn.prom.held_s' : 'dn.prom.in'), { n: String(box.minutes) }),
         };
     }
   })();

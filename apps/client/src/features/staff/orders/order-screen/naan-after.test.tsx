@@ -208,6 +208,18 @@ describe('[02b v1.0.42 DN-G7 §3.12; DN-B7 – DN-B10] Send with After-karahi li
     expect(await drafts.list('DV1', 'ST1')).toEqual([]);
   });
 
+  it('[02b v1.0.45 DN-B38] the chained naan round is SubmitOrder { hold: true, after_karahi: true }; the round itself never carries it', async () => {
+    const { m, r } = await screen({ answers: [sentAnswer('A1'), sentAnswer('A2')] });
+    tile(m, 'Paye');
+    tile(m, 'Roghni naan');
+    markAfter(m);
+    m.click(m.button('Send to G5'));
+    await flush(16);
+    expect(r.calls).toHaveLength(2);
+    expect(payloadOf(r.calls[0])).not.toHaveProperty('after_karahi');
+    expect(payloadOf(r.calls[1])).toMatchObject({ hold: true, after_karahi: true });
+  });
+
   it('an open bill on the table: the held round carries the first’s bill_order_id (the bill the tablet saw)', async () => {
     const { m, r } = await screen({ orders: [{ billed: false }], answers: [sentAnswer('A1'), sentAnswer('A2')] });
     tile(m, 'Paye');

@@ -122,6 +122,21 @@ describe('[02b v1.0.38 S6b] a held round', () => {
     m.click(m.container.querySelector<HTMLElement>('[data-send-held="ROUND_2"]'));
     expect(sent).toEqual(['ROUND_2']);
   });
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub says which held round is naan after karahi; no time guess
+  it('[02b v1.0.45 DN-B38] held_after = karahi → "Held · after karahi" / "Send naan" / the line "held — after karahi"', () => {
+    m = mount();
+    show({ order: { ...heldRound, held_after: 'karahi' }, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held · after karahi');
+    expect(m.container.querySelector('[data-send-held="ROUND_2"]')!.textContent).toBe('Send naan');
+    expect(m.text()).toContain('held — after karahi');
+  });
+  it('[02b v1.0.45 DN-B38] a plain held round (held_after null) reads "Held" / "Send now", never after karahi', () => {
+    m = mount();
+    show({ order: { ...heldRound, held_after: null }, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held');
+    expect(m.container.querySelector('[data-send-held="ROUND_2"]')!.textContent).toBe('Send now');
+    expect(m.text()).not.toContain('after karahi');
+  });
   it('a paid (billed) round is never shown held', () => {
     m = mount();
     show({ order: { ...heldRound, billed: true }, onSendHeld: () => undefined });

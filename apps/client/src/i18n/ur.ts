@@ -2715,6 +2715,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.karahi_k': 'کڑاہی آئے گی',
   'dn.prom.in': '{n} منٹ میں',
   'dn.prom.karahi_s': 'نان رُکا ہے — کڑاہی قریب ہو تو بھیجیں۔',
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits (not a naan round)
+  'dn.prom.held_s': '{n} منٹ میں · ایک راؤنڈ رُکا ہے',
   'dn.sv.all': 'سب {n} {c} کو دے دیے',
   'dn.sv.done': '{n} {c} کو دے دیے',
   'dn.sv.weigh': 'پہلے وزن کریں — پھر سرو کریں',
@@ -2739,6 +2741,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.total': 'اب تک بل',
   'dn.held.after': 'رُکا · کڑاہی کے بعد',
   'dn.held.send_naan': 'نان بھیجیں',
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round's Send
+  'dn.held.send_now': 'ابھی بھیجیں',
   'dn.lk.t': '{name} یہاں آرڈر لے رہے ہیں',
   'dn.lk.s': 'آپ دیکھ، پیش اور بل مانگ سکتے ہیں۔',
   'dn.ap.t': 'منسوخی کا انتظار · {units} {item}',

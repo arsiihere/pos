@@ -49,8 +49,9 @@ export type PromiseBox =
   | { kind: 'late'; minutes: number; due_ms: number }
   | { kind: 'ready'; dishes: number }
   | { kind: 'bill'; asked_at: number; minutes: number; printed: boolean }
-  /** `karahi`: a held round waits (the naan), so the box reads "Karahi lands" */
-  | { kind: 'together'; at_ms: number; minutes: number; karahi: boolean };
+  /** `karahi`: a naan-after-karahi round waits (held_after = karahi), so the box reads "Karahi lands" / "Naan waits";
+   *  ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): `held`: only a plain held round waits — the box says "Held" */
+  | { kind: 'together'; at_ms: number; minutes: number; karahi: boolean; held: boolean };
 
 /**
  * #114: one number, by priority. **Late**: a fired food line, not at the pass, unserved past its round's `promise_ms`
@@ -80,8 +81,10 @@ export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 
   const promised = rounds.filter((o) => o.promise_ms !== null && o.lines.some(unservedFood)).map((o) => o.promise_ms as number);
   if (promised.length === 0) return null;
   const at = Math.max(...promised);
-  const karahi = liveRounds(orders).some((o) => isHeld(o) && o.lines.some((l) => l.live_units > 0));
-  return { kind: 'together', at_ms: at, minutes: Math.max(0, Math.ceil((at - now) / MIN)), karahi };
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): only a naan round (the hub's held_after = karahi) is "Karahi lands"
+  const waiting = liveRounds(orders).filter((o) => isHeld(o) && o.lines.some((l) => l.live_units > 0));
+  const karahi = waiting.some((o) => o.held_after === 'karahi');
+  return { kind: 'together', at_ms: at, minutes: Math.max(0, Math.ceil((at - now) / MIN)), karahi, held: !karahi && waiting.length > 0 };
 }
 
 export type SlotId = 'add' | 'serve' | 'bill' | 'more';

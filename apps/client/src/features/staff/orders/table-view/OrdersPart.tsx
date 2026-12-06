@@ -322,9 +322,8 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           controls={controls(o)}
           below={below}
           forceOpen={forced === o.order_id}
-          afterKarahi={u3 && isAfterKarahi(o, orders)}
           // ⚠️ 02b v1.0.38 S6b: Send on a held round (queued like any command; the frame re-reads the rounds)
-          onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t('held.send')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
+          onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
         />
       ))}
       {u3 && body !== null && orders.length > 0 && (
@@ -339,16 +338,6 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
     </>
   );
 };
-
-/**
- * ⚠️ 02a v1.1.15 DN-22 (02b v1.0.42 DN-G7): a held round sent in the same Send as a round that went to the kitchen
- * (the device chains the after-karahi lines as a second, held SubmitOrder right after the first): same person, placed
- * within a minute after it. Any other held round reads "Held" / Send as before (02b S6b).
- */
-export function isAfterKarahi(o: SeatingOrder, orders: readonly SeatingOrder[]): boolean {
-  if (o.held !== true || o.billed) return false;
-  return orders.some((x) => x.order_id !== o.order_id && x.held !== true && !x.cancelled && x.placed_by.staff_id === o.placed_by.staff_id && o.placed_at >= x.placed_at && o.placed_at - x.placed_at <= 60_000);
-}
 
 export { currentBillOrders };
 

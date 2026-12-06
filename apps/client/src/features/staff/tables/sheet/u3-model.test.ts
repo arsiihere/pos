@@ -71,9 +71,15 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     const food = round('O2', [line('karahi'), line('daal', { stage: 'cooking' })], { promise_ms: NOW + 12 * MIN });
     const early = round('O3', [line('tikka')], { promise_ms: NOW + 5 * MIN });
     const held = round('O4', [line('naan', { stage: 'added', fired: false })], { held: true, promise_ms: NOW + 40 * MIN });
-    expect(promiseBox([drinks, food, early], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: false });
-    // a held round waits: "Karahi lands", its own (later) time not used
-    expect(promiseBox([food, held], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: true });
+    expect(promiseBox([drinks, food, early], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: false, held: false });
+    // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits — "Held", never "Karahi lands"; its own (later) time not used
+    expect(promiseBox([food, held], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: false, held: true });
+  });
+
+  it('[02b v1.0.45 DN-B38] only a naan round (held_after = karahi) makes the box "Karahi lands / Naan waits"', () => {
+    const food = round('O2', [line('karahi')], { promise_ms: NOW + 12 * MIN });
+    const naan = round('O4', [line('naan', { stage: 'added', fired: false })], { held: true, held_after: 'karahi', promise_ms: null });
+    expect(promiseBox([food, naan], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: true, held: false });
   });
 
   it('Late wins over everything: a fired food line not at the pass past its promise; minutes since the earliest late promise', () => {

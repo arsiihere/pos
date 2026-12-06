@@ -32,9 +32,6 @@ export interface RoundProps {
   forceOpen?: boolean;
   /** ⚠️ 02b v1.0.38 S6b: Send on a held round (its lines go to the kitchen now) */
   onSendHeld?: (order_id: string) => void;
-  /** ⚠️ 02a v1.1.15 DN-22 (02b v1.0.42 DN-G7): this held round is the naan chained after a karahi round — "Held · after
-   *  karahi" and Send naan */
-  afterKarahi?: boolean;
 }
 
 /** Parents first, each followed by its option children / deal parts, in the hub's order. */
@@ -64,7 +61,10 @@ export const noEta = (order: SeatingOrder): boolean => {
   return counted.length > 0 && counted.every((l) => isServed(l) || isReady(l));
 };
 
-export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs, afterKarahi = false }: RoundProps) {
+export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs }: RoundProps) {
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub's held_after says this held round is the naan chained after a karahi
+  // round — "Held · after karahi" / Send naan; any other held round reads "Held" / Send now (the 60 s guess is gone)
+  const afterKarahi = order.held_after === 'karahi';
   const done = allServed(order);
   const [open, setOpen] = useState(forceOpen);
   useEffect(() => {
@@ -102,7 +102,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
               {onSendHeld !== undefined && (
                 <button type="button" className="btn btn--send-held" onClick={(e) => (e.stopPropagation(), onSendHeld(order.order_id))} data-send-held={order.order_id}>
                   <Ico name={afterKarahi ? 'bread' : 'send'} />
-                  {afterKarahi ? t('dn.held.send_naan') : t('held.send')}
+                  {afterKarahi ? t('dn.held.send_naan') : t('dn.held.send_now')}
                 </button>
               )}
             </>

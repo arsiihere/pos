@@ -5141,6 +5141,8 @@ export const en = {
   'dn.prom.karahi_k': 'Karahi lands',
   'dn.prom.in': 'in {n} min',
   'dn.prom.karahi_s': 'Naan waits — send it when the karahi is close.',
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits (not a naan round)
+  'dn.prom.held_s': 'in {n} min · a round is held',
   'dn.sv.all': 'Served all {n} to {c}',
   'dn.sv.done': 'Served {n} to {c}',
   'dn.sv.weigh': 'Weigh it first — then mark it served',
@@ -5165,6 +5167,8 @@ export const en = {
   'dn.total': 'Bill so far',
   'dn.held.after': 'Held · after karahi',
   'dn.held.send_naan': 'Send naan',
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round's Send
+  'dn.held.send_now': 'Send now',
   'dn.lk.t': '{name} is taking an order here',
   'dn.lk.s': 'You can look, serve and ask for the bill.',
   'dn.ap.t': 'Void waiting · {units} {item}',
