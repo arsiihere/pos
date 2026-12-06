@@ -4,6 +4,7 @@ import { currentDirectory } from '../../src/auth/guards';
 import { readyTileMarks } from '../../src/kds/ready-tile-marks';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { tableMapBody, tablesCatchUpPart, type MapTile } from '../../src/tables/queries';
+import { isRunningLate, lateMinutes } from '@pos/domain';
 import { tileLateMinutes } from '../../src/tables/tile-times';
 import { registerTileMarks, resetTileMarks } from '../../src/tables/tile-marks';
 import { statementCounter } from '../helpers/statement-counter';
@@ -54,8 +55,8 @@ const landOf = (order_id: string): number => {
   const est = Math.max(...slipGroupsAt(engine(), engine().orders[order_id]!.table_key, now).filter((g) => g.order_id === order_id).map((g) => g.in_flight_estimate));
   return Number.isFinite(est) ? Math.max(est, now) : est; // not landed yet: never before now
 };
-/** owner ruling 03a v1.2.17: minutes = projected land − P (the promise), at least 1 */
-const lateOf = (order_id: string): number => Math.max(1, Math.floor((landOf(order_id) - promiseOf(order_id)) / MIN));
+/** owner ruling 03a v1.2.17 L-2 / L-6: minutes = the shared `lateMinutes(projected land, P)` (whole minutes, rounded up) */
+const lateOf = (order_id: string): number => lateMinutes(landOf(order_id), promiseOf(order_id));
 function startAndDone(order_id: string, ids: string[], done = true): void {
   const on = (event_type: string, at: string) => ids.map((order_item_id) => ({ stream_type: 'order' as const, stream_id: order_id, event_type, payload: { order_item_id, [at]: hub.clock.branchNow() + 1_000, source: 'tap' } }));
   append(hub, on('ItemStarted', 'started_at'));
@@ -139,7 +140,7 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     startAndDone(planned, ['P1'], false);
     expect(tileOf(FX.table).late_min).not.toBeNull();
     hub.clock.advance(30 * MIN);
-    expect(tileOf(FX.table).late_min).toBe(Math.floor((hub.clock.branchNow() - promiseOf(planned)) / MIN));
+    expect(tileOf(FX.table).late_min).toBe(lateMinutes(hub.clock.branchNow(), promiseOf(planned)));
     // done → not late
     append(hub, [{ stream_type: 'order', stream_id: planned, event_type: 'ItemDone', payload: { order_item_id: 'P1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
     expect(tileOf(FX.table).late_min).toBeNull();
@@ -213,14 +214,21 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
   });
 });
 
-describe('[ruling 03a v1.2.17] tileLateMinutes — the temporary one-helper late rule (until packages/domain lateMinutes)', () => {
-  it('late = projected land past P, minutes = land − P (at least 1); on time, no P or no land → null', () => {
+describe('[03a v1.2.17 L-6] tileLateMinutes — the tile reads the shared @pos/domain isRunningLate / lateMinutes (one rule)', () => {
+  it('late = projected land past P (screen threshold 0); minutes = lateMinutes(land, P), rounded up; on time, no P or no land → null', () => {
     const P = 1_000_000;
-    expect(tileLateMinutes(P + 6 * MIN + 59_000, P)).toBe(6);
+    expect(tileLateMinutes(P + 6 * MIN + 59_000, P)).toBe(lateMinutes(P + 6 * MIN + 59_000, P));
+    expect(tileLateMinutes(P + 6 * MIN + 59_000, P)).toBe(7); // was 6 under the temporary floor helper
+    expect(tileLateMinutes(P + 6 * MIN, P)).toBe(6);
     expect(tileLateMinutes(P + 1, P)).toBe(1);
     expect(tileLateMinutes(P, P)).toBeNull();
     expect(tileLateMinutes(P - MIN, P)).toBeNull();
     expect(tileLateMinutes(P + 10 * MIN, null)).toBeNull();
     expect(tileLateMinutes(Number.NEGATIVE_INFINITY, P)).toBeNull();
+    expect(tileLateMinutes(Number.POSITIVE_INFINITY, P)).toBeNull();
+    // the tile's late is the screen form of the shared rule (threshold 0)
+    for (const land of [P - 1, P, P + 1, P + 3 * MIN]) {
+      expect(tileLateMinutes(land, P) !== null).toBe(isRunningLate({ in_flight: true, promise_ms: P, projected_land_ms: land, threshold_ms: 0 }));
+    }
   });
 });

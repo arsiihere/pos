@@ -1,3 +1,4 @@
+import { isRunningLate, lateMinutes } from '@pos/domain';
 import { isOrderInEngine, slipGroupsAt, type EngineLine, type EngineState } from '@pos/engine';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the two tile numbers read from engine memory (0
@@ -15,17 +16,15 @@ import { isOrderInEngine, slipGroupsAt, type EngineLine, type EngineState } from
 //   The projected land is the engine's own §3.8 estimate, read through the exported read-only `slipGroupsAt`
 //   (`in_flight_estimate` per sync group; this file never edits the slip / alert code). Same value for every reader.
 
-const MIN = 60_000;
-
 /**
- * ⚠️ TEMPORARY — the late rule of owner ruling 03a v1.2.17, kept here in ONE helper until lane-05/dine-late-promise
- * lands the shared `isRunningLate` / `lateMinutes` in packages/domain. Whichever of the two lanes merges second
- * replaces this helper with the shared function (one rule in the repo). Late = the projected land is past the customer
- * promise P; no P → never late. Minutes = projected land − P, whole minutes, at least 1; null when not late.
+ * ⚠️ 03a v1.2.17 L-6 (one place): the tile's late is the screen form of the shared `@pos/domain` rule — threshold 0
+ * (a screen states the fact once the projected land passes the promise P; the "Running late" alert waits for
+ * `P + slip_threshold_ms`), minutes = `lateMinutes(projected land, P)` (whole minutes, rounded up). No P or no finite
+ * land → null. Replaces U1b's temporary floor helper (this lane merged second).
  */
 export function tileLateMinutes(projected_land_ms: number, promise_ms: number | null): number | null {
-  if (promise_ms === null || !Number.isFinite(projected_land_ms) || projected_land_ms <= promise_ms) return null;
-  return Math.max(1, Math.floor((projected_land_ms - promise_ms) / MIN));
+  if (!Number.isFinite(projected_land_ms) || !isRunningLate({ in_flight: true, promise_ms, projected_land_ms, threshold_ms: 0 })) return null;
+  return lateMinutes(projected_land_ms, promise_ms!);
 }
 const OPEN: ReadonlySet<EngineLine['stage']> = new Set(['added', 'cooking', 'done']);
 
