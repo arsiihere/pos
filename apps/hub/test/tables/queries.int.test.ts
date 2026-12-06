@@ -461,6 +461,7 @@ describe('table-map (§6.17)', () => {
       next_promise_ms: null,
       ready_lines: 0,
       late_min: null,
+      late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35
       held_orders: 0,
     });
     const seated = {
@@ -485,6 +486,7 @@ describe('table-map (§6.17)', () => {
       next_promise_ms: null,
       ready_lines: 0,
       late_min: null,
+      late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35
       held_orders: 0,
     };
     expect(all.get('T2')).toEqual({ table_id: 'T2', name: 'Table 2', ...seated });

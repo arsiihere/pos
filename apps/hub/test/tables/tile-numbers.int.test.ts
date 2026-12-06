@@ -1,11 +1,10 @@
-import { slipGroupsAt, type EngineState } from '@pos/engine';
+import type { EngineState } from '@pos/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { currentDirectory } from '../../src/auth/guards';
 import { readyTileMarks } from '../../src/kds/ready-tile-marks';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { tableMapBody, tablesCatchUpPart, type MapTile } from '../../src/tables/queries';
-import { isRunningLate, lateMinutes } from '@pos/domain';
-import { tileLateMinutes } from '../../src/tables/tile-times';
+import { lateMinutes } from '@pos/domain';
 import { registerTileMarks, resetTileMarks } from '../../src/tables/tile-marks';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
@@ -43,20 +42,14 @@ function tileOf(table_id: string, body = map()): MapTile {
   for (const f of body.floors) for (const z of f.zones) for (const t of z.tables) if (t.table_id === table_id) return t;
   throw new Error(`no tile ${table_id}`);
 }
-const nums = (t: MapTile) => ({ next_promise_ms: t.next_promise_ms, ready_lines: t.ready_lines, late_min: t.late_min, held_orders: t.held_orders });
+const nums = (t: MapTile) => ({ next_promise_ms: t.next_promise_ms, ready_lines: t.ready_lines, late_min: t.late_min, late_promise_ms: t.late_promise_ms, held_orders: t.held_orders });
 
 function order(seating_id: string, ids: string[], o: { held?: boolean } = {}): string {
   return appendOrder(hub, { order_type: 'dine_in', seating_id, lines: ids.map((order_item_id) => ({ order_item_id, item_id: FX.naan })), ...(o.held === true ? { held: true } : {}) }).order_id;
 }
 const promiseOf = (order_id: string): number => engine().orders[order_id]!.promise_ms;
-/** the engine's projected land of the order's in-flight lines now (03a §3.8 estimate, the read-only oracle) */
-const landOf = (order_id: string): number => {
-  const now = hub.clock.branchNow();
-  const est = Math.max(...slipGroupsAt(engine(), engine().orders[order_id]!.table_key, now).filter((g) => g.order_id === order_id).map((g) => g.in_flight_estimate));
-  return Number.isFinite(est) ? Math.max(est, now) : est; // not landed yet: never before now
-};
-/** owner ruling 03a v1.2.17 L-2 / L-6: minutes = the shared `lateMinutes(projected land, P)` (whole minutes, rounded up) */
-const lateOf = (order_id: string): number => lateMinutes(landOf(order_id), promiseOf(order_id));
+/** ⚠️ 03a v1.2.18 LN-2: minutes = `lateMinutes(now, P)` (whole minutes, rounded up; never the projection) */
+const lateOf = (order_id: string): number => lateMinutes(hub.clock.branchNow(), promiseOf(order_id));
 function startAndDone(order_id: string, ids: string[], done = true): void {
   const on = (event_type: string, at: string) => ids.map((order_item_id) => ({ stream_type: 'order' as const, stream_id: order_id, event_type, payload: { order_item_id, [at]: hub.clock.branchNow() + 1_000, source: 'tap' } }));
   append(hub, on('ItemStarted', 'started_at'));
@@ -83,22 +76,23 @@ async function ready(order_id: string): Promise<number> {
 }
 
 describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
-  it('[02a #76] next_promise_ms = earliest promise of the live, not-held, not fully served orders; a held round is ignored; a free tile null', () => {
+  it('[02a #76; 02a v1.1.17 DN-34] next_promise_ms = foodTogetherAt: the LATEST promise of the live, not-held, not-billed rounds with unserved food; a held round is ignored; a free tile null', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const first = order('SEAT1', ['A1']);
     hub.clock.advance(5 * MIN);
     const second = order('SEAT1', ['B1']);
     order('SEAT1', ['H1'], { held: true });
     expect(promiseOf(first)).toBeLessThan(promiseOf(second));
-    expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(first));
-    // the first round served → the next live one
-    serveLines(hub, first, ['A1']);
+    // ⚠️ 02a v1.1.17 DN-34 (QA2 D2-9): "Food together at" = the latest round promise (was the earliest)
     expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(second));
-    // only the held round left → null
+    // the second round served → the first is still to come
     serveLines(hub, second, ['B1']);
+    expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(first));
+    // only the held round left → null
+    serveLines(hub, first, ['A1']);
     expect(tileOf(FX.table).next_promise_ms).toBeNull();
     // a free tile
-    expect(nums(tileOf(FX.zoneTable))).toEqual({ next_promise_ms: null, ready_lines: 0, late_min: null, held_orders: 0 });
+    expect(nums(tileOf(FX.zoneTable))).toEqual({ next_promise_ms: null, ready_lines: 0, late_min: null, late_promise_ms: null, held_orders: 0 });
   });
 
   it('[02a #77] [03b DN-K1] ready_lines counts unserved lines in an open Ready; after MarkServed → 0; a card not Ready → not counted', async () => {
@@ -122,7 +116,7 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(tileOf(FX.table).ready_lines).toBe(0);
   });
 
-  it('[02a #78; ruling 03a v1.2.17] late_min: only an in-flight line can be late; unfired (planned or held) and done lines never; minutes = projected land − promise; same for every reader', () => {
+  it('[02a #78; 03a v1.2.18 LN-1 / LN-2] late_min: only an in-flight line can be late; unfired (planned or held) and done lines never; minutes = now − promise; same for every reader', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const planned = order('SEAT1', ['P1']);
     order('SEAT1', ['H1'], { held: true });
@@ -133,10 +127,11 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     fireLines(hub, FX.station, ['P1'], 'scheduled');
     const late = tileOf(FX.table).late_min;
     expect(late).toBe(lateOf(planned));
-    expect(late).toBeGreaterThanOrEqual(10);
+    expect(late).toBeGreaterThanOrEqual(10); // ⚠️ 03a v1.2.18 LN-2: now − P (rounded up), not the projection
+    expect(tileOf(FX.table).late_promise_ms).toBe(promiseOf(planned));
     // the same number for the holder and for anyone else
     expect(tileOf(FX.table, map('S_OTHER')).late_min).toBe(late);
-    // COOKING still late; an overrun (past its own estimate) lands now at the earliest, so its minutes keep growing
+    // COOKING still late; its minutes keep growing with the clock
     startAndDone(planned, ['P1'], false);
     expect(tileOf(FX.table).late_min).not.toBeNull();
     hub.clock.advance(30 * MIN);
@@ -144,29 +139,30 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     // done → not late
     append(hub, [{ stream_type: 'order', stream_id: planned, event_type: 'ItemDone', payload: { order_item_id: 'P1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
     expect(tileOf(FX.table).late_min).toBeNull();
+    expect(tileOf(FX.table).late_promise_ms).toBeNull();
   });
 
-  it('[02a #78; ruling 03a v1.2.17] late_min: a fired line projected to land inside its promise → null; projected past P → late even before P comes; a weight-pending line never', () => {
+  it('[02a #78; 03a v1.2.18 LN-1, QA2 D2-1] late_min: a fired line projected past P is NOT late before P comes; late from P + 1 ms; a weight-pending line never', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const o = order('SEAT1', ['L1']);
-    // fired at once: it lands about at the target T, which is before the promise P → not late, before or after T
     fireLines(hub, FX.station, ['L1']);
-    expect(landOf(o)).toBeLessThanOrEqual(promiseOf(o));
     expect(tileOf(FX.table).late_min).toBeNull();
-    // a second round fired only a minute before its promise: its land is already past P → late now, P not yet come
+    startAndDone(o, ['L1']); // done: out of the in-flight set
+    // a second round fired only a minute before its promise: its projected land is past P, the clock is not → not late
     const o2 = order('SEAT1', ['L2']);
     hub.clock.advance(promiseOf(o2) - hub.clock.branchNow() - MIN);
     fireLines(hub, FX.station, ['L2']);
     expect(hub.clock.branchNow()).toBeLessThan(promiseOf(o2));
-    expect(landOf(o2)).toBeGreaterThan(promiseOf(o2));
-    expect(tileOf(FX.table).late_min).toBe(Math.max(lateOf(o2), (landOf(o) > promiseOf(o) ? lateOf(o) : 0)));
-    expect(tileOf(FX.table).late_min).toBeGreaterThanOrEqual(1);
+    expect(tileOf(FX.table)).toMatchObject({ late_min: null, late_promise_ms: promiseOf(o2) }); // was: late (v1.2.17)
+    hub.clock.advance(MIN + 1);
+    expect(tileOf(FX.table).late_min).toBe(1);
     // the engine's weight flag (EQ1-8) on every line: never late
     const s = engine();
     const lines = { ...s.lines };
     for (const id of ['L1', 'L2']) lines[id] = { ...lines[id]!, weight_pending: true as const };
     const body = tableMapBody(hub.deps.db, { staffId: null, deviceId: null }, { asOfSeq: 0, directory: currentDirectory(hub.app), engine: { state: { ...s, lines } as EngineState, now: hub.clock.branchNow() } });
     expect(tileOf(FX.table, body).late_min).toBeNull();
+    expect(tileOf(FX.table, body).late_promise_ms).toBeNull();
   });
 
   it('[02a #79] held_orders = live orders with orders.held = 1; after SendHeldOrder (HeldOrderSent) → 0; a billed (Paid-fired) held round → 0', () => {
@@ -200,7 +196,7 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(counter.count - r).toBe(1);
   });
 
-  it('[02a #81] catch-up `tables` carries the same four fields as the query', () => {
+  it('[02a #81] catch-up `tables` carries the same fields as the query (⚠️ 02a v1.1.17 DN-35: + late_promise_ms)', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const o = order('SEAT1', ['A1']);
     order('SEAT1', ['H1'], { held: true });
@@ -209,26 +205,7 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     const part = tablesCatchUpPart(hub.app, hub.clock).build(hub.deps.db, engine(), { kind: 'staff', staffId: 'S_WAIT', deviceId: 'D1', deviceType: 'tablet', asOfSeq: 7 } as never) as ReturnType<typeof map>;
     const fromPart = nums(tileOf(FX.table, part));
     expect(fromPart).toEqual(nums(tileOf(FX.table)));
-    expect(fromPart).toMatchObject({ next_promise_ms: promiseOf(o), late_min: lateOf(o), held_orders: 1, ready_lines: 0 });
-    expect(fromPart.late_min).toBeGreaterThanOrEqual(3);
-  });
-});
-
-describe('[03a v1.2.17 L-6] tileLateMinutes — the tile reads the shared @pos/domain isRunningLate / lateMinutes (one rule)', () => {
-  it('late = projected land past P (screen threshold 0); minutes = lateMinutes(land, P), rounded up; on time, no P or no land → null', () => {
-    const P = 1_000_000;
-    expect(tileLateMinutes(P + 6 * MIN + 59_000, P)).toBe(lateMinutes(P + 6 * MIN + 59_000, P));
-    expect(tileLateMinutes(P + 6 * MIN + 59_000, P)).toBe(7); // was 6 under the temporary floor helper
-    expect(tileLateMinutes(P + 6 * MIN, P)).toBe(6);
-    expect(tileLateMinutes(P + 1, P)).toBe(1);
-    expect(tileLateMinutes(P, P)).toBeNull();
-    expect(tileLateMinutes(P - MIN, P)).toBeNull();
-    expect(tileLateMinutes(P + 10 * MIN, null)).toBeNull();
-    expect(tileLateMinutes(Number.NEGATIVE_INFINITY, P)).toBeNull();
-    expect(tileLateMinutes(Number.POSITIVE_INFINITY, P)).toBeNull();
-    // the tile's late is the screen form of the shared rule (threshold 0)
-    for (const land of [P - 1, P, P + 1, P + 3 * MIN]) {
-      expect(tileLateMinutes(land, P) !== null).toBe(isRunningLate({ in_flight: true, promise_ms: P, projected_land_ms: land, threshold_ms: 0 }));
-    }
+    expect(fromPart).toMatchObject({ next_promise_ms: promiseOf(o), late_min: lateOf(o), late_promise_ms: promiseOf(o), held_orders: 1, ready_lines: 0 });
+    expect(fromPart.late_min).toBe(3);
   });
 });

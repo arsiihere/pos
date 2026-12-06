@@ -10,7 +10,7 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 import { registerCatchUp, type CatchUpPart } from '../ws/catch-up.js';
 import { floorOf, scopeCoversFloor } from './handover.js';
 import { tileMarksOf } from './tile-marks.js';
-import { NO_TIMES, tileTimes } from './tile-times.js';
+import { NO_TIMES, parseOrderFacts, tileTimes } from './tile-times.js';
 import type { EngineState } from '@pos/engine';
 import type { Clock } from '../lib/clock.js';
 
@@ -54,8 +54,11 @@ export interface MapTile {
   next_promise_ms: number | null;
   /** ⚠️ 02a v1.1.14 DN-3 / 03b v1.0.24: lines in an open Ready at the Pass, not served (03b's tile-mark reader); 0 when none */
   ready_lines: number;
-  /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late */
+  /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late
+   *  ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-6 (QA2 D2-1): `waiterLate(late_promise_ms)` at the read (now − P, never a projection) */
   late_min: number | null;
+  /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1; additive, R29): the smallest round promise among the seating's rounds with a line in flight; null when none */
+  late_promise_ms: number | null;
   /** ⚠️ 02a v1.1.14 DN-3: live orders still held (02b S6b `orders.held = 1`, not billed); statement 3 */
   held_orders: number;
 }
@@ -93,6 +96,10 @@ const LOCKS = `SELECT seating_id, staff_id, device_id FROM table_locks`;
 const LIVE_ORDER_COUNTS = `SELECT so.seating_id AS seating_id, COUNT(*) AS n,
        COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 1 ELSE 0 END), 0) AS held,
        GROUP_CONCAT(so.order_id) AS order_ids,
+       GROUP_CONCAT(so.order_id || '|' || COALESCE(o.ready_at_ms, '') || '|' || (CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 1 ELSE 0 END)
+                    || '|' || (CASE WHEN o.billed_at IS NOT NULL THEN 1 ELSE 0 END)
+                    || '|' || (CASE WHEN EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
+                                                   AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0) THEN 1 ELSE 0 END)) AS order_facts,
        COALESCE(SUM((SELECT SUM(l.units - l.removed_units - l.voided_units) FROM order_lines l
                       WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
                         AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0)), 0) AS unserved
@@ -124,7 +131,7 @@ export function tableMapBody(
 ): TableMapBody {
   const seatedRows = db.prepare(OPEN_SEATINGS).all() as SeatedRow[];
   const locks = db.prepare(LOCKS).all() as Array<{ seating_id: string; staff_id: string; device_id: string }>;
-  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number; unserved: number; held: number; order_ids: string | null }>;
+  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number; unserved: number; held: number; order_ids: string | null; order_facts: string | null }>;
   const directory = o.directory;
   const config = o.config === undefined ? branchConfig() : o.config;
 
@@ -150,7 +157,8 @@ export function tableMapBody(
   // DN-3: the engine numbers once per seating (a merged seating's tiles share them)
   const engine = o.engine;
   const times = new Map(
-    engine === undefined ? [] : counts.map((c) => [c.seating_id, tileTimes(engine.state, c.order_ids === null ? [] : c.order_ids.split(','), engine.now)]),
+    // ⚠️ 02a v1.1.17 DN-34 / DN-35 (QA2 D2-1): each round's stored promise, held / billed and unserved food (statement 3, `order_facts`)
+    engine === undefined ? [] : counts.map((c) => [c.seating_id, tileTimes(engine.state, parseOrderFacts(c.order_facts), engine.now)]),
   );
 
   const tile = (table_id: string, name: string, seats: number | null, archived: boolean): MapTile => {
@@ -179,6 +187,7 @@ export function tableMapBody(
         next_promise_ms: null,
         ready_lines: 0,
         late_min: null,
+        late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1)
         held_orders: 0,
       };
     }
