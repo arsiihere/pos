@@ -15,7 +15,7 @@ Hand this list to every dine-in QA round. Anything here is NOT a new finding: lo
 
 | ID | What | Lane |
 |---|---|---|
-| D2-18 / D1-7 | The counter bill / check bill / receipt don't show modifiers by name (the money was always charged) | lane-05/dine2-desk (05 v1.0.69): modifiers by name under their line, no extra amount |
+| D2-18 / D1-7 | FIXED in module a5d94ab1 (#614, 05 v1.0.69): modifiers by name under their line ("+ Add butter", "+ Hot") on the desk bill, check bill, receipt, credit note and reprint; no extra amount. RE-CHECK it; log only if missing | desk lane dine2-desk (merged) |
 | D2-1 … D2-44 | Everything else in docs/reviews/02-dinein-qa2.md (branch lane-02/dinein-qa2-report) | lane-05/dine-qa2-fix |
 
 ## Post-pilot (don't log)
