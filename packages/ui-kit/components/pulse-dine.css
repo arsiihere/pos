@@ -76,6 +76,17 @@
 .dn-t--clean { --st: var(--st-clean); background: var(--surface-sunken); box-shadow: none; }
 .dn-t--late { border: 3px solid var(--danger-fill); box-shadow: 0 0 0 5px rgb(200 38 46 / .16), var(--shadow-raise); }
 .dn-t--late .dn-t__n, .dn-t--late .dn-t__st { color: var(--danger); }
+/* ⚠️ 02a v1.1.14 DN-G3 (lane U1b; handoff pulse-dine.css): Food ready = green fill; Paid · food coming = dashed amber
+   (paid, kitchen still owes food); Naan waiting = an amber chip in the corner (a held round) */
+.dn-t--ready { border: 3px solid var(--ok-fill); background: var(--ok-tint); box-shadow: 0 0 0 5px rgb(25 135 84 / .16); }
+.dn-t--ready .dn-t__n, .dn-t--ready .dn-t__st { color: var(--ok); }
+.dn-t--food { border: 3px dashed var(--warn-fill); }
+.dn-t--food .dn-t__n, .dn-t--food .dn-t__st { color: var(--warn); }
+.dn-t__flag { display: flex; }
+.dn-t__flag .tk-chip { font-size: 14px; }
+.dn-t--wide .dn-t__flag { position: absolute; top: 8px; inset-inline-end: 8px; }
+.dn-t--wide:has(.dn-t__flag) .dn-t__g { margin-inline-end: 130px; }
+.dn-tiles--dense .dn-t__flag .tk-chip { font-size: 0; width: 12px; height: 12px; min-height: 0; padding: 0; border-radius: 50%; background: var(--warn-fill); }
 .dn-t.is-sel { outline: 4px solid var(--accent); outline-offset: 2px; }
 .dn-t--wide { grid-column: span 2; }
 /* marks under the state (05 Reopened / Check bill printed, waiting to send, call sent, archived): one line, words */
@@ -195,6 +206,17 @@
    screen glyph, the sub-line ("Ground · 6 guests · Bilal") shown as on the floor */
 .top .tk-ctx__code { flex: none; min-width: 56px; height: 44px; padding-inline: 10px; display: grid; place-items: center; border-radius: 10px; background: var(--amber-500, #f5a524); color: #3a1e00; font-weight: 800; font-size: 20px; }
 .pu.staff .top:has(.tk-ctx__code) .tk-ctx small { display: block; }
+/* ⚠️ GAPS DN-G31 (01d §3.13 top bar; build shot OrderNaanAfter portrait): the "Alerts: Bilal — pauses at 11:04 PM" line
+   stays inside the context pill, so it never runs under the Live pill
+   — on a portrait tablet it is the pill's third line (under "Ground · 3 guests · Bilal"), cut with an ellipsis. Only the
+   dine order bar (the table code); the desk and takeaway bars keep their own rules */
+@media (max-width: 1279px) {
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx { overflow: hidden; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div { grid-template-columns: minmax(0, 1fr); }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind { grid-column: 1; grid-row: auto; display: block !important; min-width: 0; margin-top: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind .ico { vertical-align: -2px; margin-inline-end: 4px; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind b { display: inline; font: inherit; font-weight: 700; }
+}
 /* "Drinks first?" — one plain question in the dine-in cart (DN-7) */
 .dn-ask { flex-wrap: wrap; }
 /* OrderRefused (DN-10): Keep as held, then the manager note beside it */

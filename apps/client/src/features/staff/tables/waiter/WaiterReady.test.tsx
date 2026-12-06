@@ -13,7 +13,7 @@ import { createPermissions } from '../../shell/permissions';
 import { createToastBus } from '../../shell/toast';
 import { StaffApp } from '../../StaffApp';
 import type { Enqueue, EnqueueResult, MapTile } from '../contracts';
-import { WaiterReady } from './WaiterReady';
+import { WaiterReady, readySub } from './WaiterReady';
 
 // ⚠️ 01d v1.3.25 DN-16 (desk lead D4; frames WaiterReady, WaiterReady Urdu, WaiterEmpty at 390×844): the waiter
 // phone's Food ready list and "I served".
@@ -349,5 +349,28 @@ describe('[01d v1.3.25 DN-16 (b)] Food ready in the phone shell', () => {
       window.matchMedia = realMedia;
       window.location.hash = '';
     }
+  });
+});
+
+describe('[GAPS DN-G30] the line under "Food ready"', () => {
+  const two = {
+    ...MAP,
+    floors: [
+      ...MAP.floors,
+      { floor_id: 'F-F', name: 'Family Hall', archived: false, zones: [{ zone_id: 'Z1', name: 'Hall', tables: [tile('TF1', 'F1', ME)] }] },
+      { floor_id: 'F-R', name: 'Rooftop', archived: false, zones: [{ zone_id: null, name: null, tables: [tile('TR1', 'R1', BILAL)] }] },
+    ],
+  };
+  afterEach(() => setLanguage('en'));
+
+  it('my name, then the floors I hold a table on, in map order: "Owais · Ground + Family Hall"', () => {
+    expect(readySub(two, ME.staff_id, 'Owais')).toBe('Owais · Ground + Family Hall');
+    expect(readySub(two, BILAL.staff_id, 'Bilal')).toBe('Bilal · Ground + Rooftop');
+  });
+
+  it('no table held, no map or no staff id → the name alone', () => {
+    expect(readySub(two, 'S-NOBODY', 'Sana')).toBe('Sana');
+    expect(readySub(null, ME.staff_id, 'Owais')).toBe('Owais');
+    expect(readySub(two, null, 'Owais')).toBe('Owais');
   });
 });
