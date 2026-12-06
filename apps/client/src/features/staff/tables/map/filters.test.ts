@@ -6,7 +6,7 @@ import {
   floorSections,
   freeByFloor,
   isMine,
-  lateTables,
+  lateOfTiles,
   minutesOpen,
   needsYou,
   oneTilePerSeating,
@@ -16,7 +16,6 @@ import {
   stateCounts,
   withFloor,
   zoneAssignee,
-  type MapAlertRow,
 } from './filters';
 
 // 02a v1.1.6 §8 Table map, Q-17, Q-25: the map's pure rules.
@@ -107,35 +106,17 @@ describe('[02a §8 Table map] filters', () => {
     expect(minutesOpen(tile('A'), 5)).toBeNull();
   });
 
-  it('[02a Q-17] late flag from my own open slip_warning rows matched by table_code; no void-waiting or bill-paid flag', () => {
-    const tiles = [tile('TB4', { name: 'F4', joined_table_names: ['F4', 'F5'], seating_id: 'S1', state: 'ORDERED' }), tile('TB7', { name: 'F7' })];
-    const slip = (alert_id: string, table_code: string | null, minutes_late?: number, state: 'open' | 'closed' = 'open'): MapAlertRow => ({
-      alert_id,
-      kind: 'slip_warning',
-      state,
-      raised_at: 0,
-      lock: { kind_label_key: 'alert.slip_warning.lock', table_code, point_code: null, requester_name: null },
-      ...(minutes_late === undefined ? {} : { card: { kind_label_key: 'alert.slip_warning.card', table_code, point_code: null, requester_name: null, device_name: null, details: { minutes_late } } }),
-    });
-    const late = lateTables([slip('A1', 'F4', 6), slip('A2', 'F7', undefined), slip('A3', 'F9', 3), slip('A4', 'F7', 2, 'closed')], tiles, null);
-    expect([...late.entries()]).toEqual([
+  it('[02a v1.1.14 DN-G3] late from the hub\'s late_min for every reader (Q-17 slip rows replaced); a free tile never late', () => {
+    const tiles = [
+      tile('TB4', { name: 'F4', joined_table_names: ['F4', 'F5'], seating_id: 'S1', state: 'ORDERED', late_min: 6 }),
+      tile('TB5', { name: 'F5', joined_table_names: ['F4', 'F5'], seating_id: 'S1', state: 'ORDERED', late_min: 6 }),
+      tile('TB7', { name: 'F7', state: 'ORDERED', seating_id: 'S7', late_min: null }),
+      tile('TB8', { name: 'F8', late_min: 3 }),
+    ];
+    expect([...lateOfTiles(tiles).entries()]).toEqual([
       ['TB4', 6],
-      ['TB7', null],
+      ['TB5', 6],
     ]);
-    // a joined seating matches by any of its names
-    expect(lateTables([slip('A5', 'F5', 4)], tiles, null).get('TB4')).toBe(4);
-    // other kinds never flag
-    expect(lateTables([{ ...slip('A6', 'F4', 6), kind: 'void_approval' }], tiles, null).size).toBe(0);
-  });
-
-  it('[02a Q-17] once catch-up open_slips exists (H5), the late flag follows the slip\'s order_ids to the seating\'s current tile (after a MoveTable the flag moves)', () => {
-    // the slip was raised on F4 (table_code is fixed at raise); the party moved to TB9, same seating S1
-    const tiles = [tile('TB4', { name: 'F4' }), tile('TB9', { name: 'F9', seating_id: 'S1', state: 'ORDERED' })];
-    const row: MapAlertRow = { alert_id: 'A1', kind: 'slip_warning', state: 'open', raised_at: 0, lock: { kind_label_key: 'k', table_code: 'F4', point_code: null, requester_name: null } };
-    // until H5: the flag stays on the old tile (known limit, review m6)
-    expect([...lateTables([row], tiles, null).keys()]).toEqual(['TB4']);
-    const orders = { orders: [{ order_id: 'O1', table_key: 'dine_in:S1' }], open_slips: [{ alert_id: 'A1', order_ids: ['O1'] }] };
-    expect([...lateTables([row], tiles, orders).keys()]).toEqual(['TB9']);
   });
 
   it('[02a §8 Table map] the selected floor is the hash query ?floor=', () => {

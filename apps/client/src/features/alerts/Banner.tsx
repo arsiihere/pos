@@ -8,7 +8,7 @@ import { forceMoveNotice, handoverCards } from '../staff/tables/cards/ResultBann
 import { ShellContext } from '../staff/shell/hooks';
 import { tokenBookOf, type TokenBook } from '../staff/orders/takeaway/book';
 import type { AlertRow } from './store';
-import { FromLine, Ico, Tags, WaitRing, detailLine, tableOf, toneOf } from './ui';
+import { FromLine, Ico, Tags, WaitRing, chipOf, detailLine, tableOf, toneOf } from './ui';
 import { handoverDetailsText, titleText } from './labels';
 import { counterReady03b, escalatedWho03b } from './labels-03b';
 
@@ -175,7 +175,7 @@ export function Banners({
     if (row.kind === CALL_KIND) return <CallCard key={b.alert_id} row={row} onOpen={() => onOpen(b)} />;
     const tone = toneOf(row);
     const slip = lockOnly ? null : slipFacts(row, book);
-    const table = tableOf(row) ?? slip?.label ?? null;
+
     const det = row.kind === HANDOVER_KIND ? handoverDetailsText(row.card?.details) : slip !== null ? (slip.det === null ? null : <bdi>{slip.det}</bdi>) : detailLine(row.card, true);
     // 01d v1.3 §3.13.7: the zone banner's special navigate('/zones') is replaced by the general tap rule (onOpen),
     // which lands on its row (#/zones?focus=item:…)
@@ -183,6 +183,8 @@ export function Banners({
     const who03b = escalatedWho03b(row, nowMs);
     // 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.5 R8): the order-level counter Ready on a counter device; amber from 1×
     const counter = counterReady03b(row, counterScreens, nowMs);
+    // 01d v1.3.25 DN-16a: a Ready titled "G2 · 3 dishes" carries no chip; the counter card keeps its own title and chip
+    const table = (counter === null ? chipOf(row) : tableOf(row)) ?? slip?.label ?? null;
     const cls = counter === null ? `abn c-${tone}` : `abn abn--counter c-${counter.late ? 'warn' : tone}`;
     return (
       <div key={b.alert_id} className={`${cls}${row.family === 'info' ? ' abn--info' : ''}`} role="alert" data-alert={b.alert_id}>
