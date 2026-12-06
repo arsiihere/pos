@@ -276,10 +276,12 @@
    Serve · Bill · More, the same positions on every table; a slot that can't act keeps its place, greyed, its reason
    under it), the one promise box, the "Served all n" bar, the bill part and the bill-so-far line */
 .dn-u3 { display: flex; flex-direction: column; gap: 12px; }
-.dn-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.dn-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-soft); color: var(--ink); font-weight: 800; font-size: 16px; text-align: center; padding: 4px; }
+/* ⚠️ 02a v1.1.17 DN-40 / DN-43 (QA7-15 guard): minmax(0, 1fr) — a plain 1fr column grows to a long sub-line (offline
+   "Needs the hub") and the slots move; the sub-line wraps instead */
+.dn-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.dn-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-soft); color: var(--ink); font-weight: 800; font-size: 16px; text-align: center; padding: 4px; min-width: 0; }
 .dn-slot .ico { width: 26px; height: 26px; }
-.dn-slot small { font-weight: 700; font-size: 14px; color: var(--ink-muted); line-height: 1.2; }
+.dn-slot small { font-weight: 700; font-size: 14px; color: var(--ink-muted); line-height: 1.2; overflow-wrap: anywhere; }
 .dn-slot--ok { background: var(--ok-fill); color: #fff; border-color: var(--ok); }
 .dn-slot--ok small { color: rgb(255 255 255 / .85); }
 .dn-slot--bill { background: var(--danger-tint); color: var(--danger); border-color: color-mix(in oklab, var(--danger-fill) 40%, transparent); }

@@ -46,3 +46,13 @@ describe('[02a v1.1.17 DN-43] nothing on the dine floor is clipped', () => {
     expect(order).toMatch(/white-space: normal/);
   });
 });
+
+// ⚠️ 02a v1.1.17 DN-40 / DN-43 (QA2 D2-29; QA7-15 R7-15 guard): the four slots keep their places whatever their sub-line
+// says (offline "Needs the hub", More's three words) — equal columns that never grow to their content, the sub-line wraps
+describe('[02a v1.1.17 DN-40, DN-43] the four slots never move', () => {
+  it('[02a v1.1.17 DN-40] the slot columns are minmax(0, 1fr) (a plain 1fr grows to a long sub-line) and the sub-line wraps', () => {
+    expect(blocks('.dn-slots').join(';')).toMatch(/grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+    expect(blocks('.dn-slot').join(';')).toMatch(/min-width: 0/);
+    expect(blocks('.dn-slot small').join(';')).toMatch(/overflow-wrap: anywhere/);
+  });
+});
