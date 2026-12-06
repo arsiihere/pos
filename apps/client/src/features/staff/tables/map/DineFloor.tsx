@@ -11,7 +11,7 @@ import {
   callsOf,
   floorHref,
   floorSections,
-  isMine,
+  myFloors,
   lateOfTiles,
   needsYou,
   oneTilePerSeating,
@@ -126,7 +126,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     needsYou({ tiles, staffId, role, nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   const items = needsOf(scope);
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state });
-  const mine = scope.filter((x) => isMine(x, staffId)).length;
+  // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the header counts the tables I hold (not the ones only assigned to me)
+  const mine = staffId === null ? 0 : scope.filter((x) => x.holder?.staff_id === staffId).length;
   const seated = scope.filter((x) => x.state !== 'FREE').length;
   const selectedName = selected === null ? t('dn.f.all') : (floors.find((f) => f.floor_id === selected)?.name ?? t('dn.f.all'));
 
@@ -323,6 +324,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {seating && (
         <SeatPicker
           map={map}
+          floors={myFloors(map, staffId)}
           sheet={portrait}
           onClose={() => setSeating(false)}
           onPick={(tile) => {

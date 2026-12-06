@@ -339,8 +339,21 @@ export function oneTilePerSeating(map: TableMapBody | null): Set<string> {
   return keep;
 }
 
-/** Mine on the dine-in floor = my tables (held or assigned) and every free table (anyone may seat one). */
-export const mineOrFree = (tile: MapTile, staffId: string | null): boolean => (tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
+/**
+ * ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): "my floors" = the configured floors with a table I hold or am assigned; none → null
+ * (every floor: a waiter with no zone).
+ */
+export function myFloors(map: TableMapBody | null, staffId: string | null): ReadonlySet<string> | null {
+  if (map === null || staffId === null) return null;
+  const out = new Set<string>();
+  for (const floor of map.floors) if (!floor.archived && floor.zones.some((z) => z.tables.some((x) => isMine(x, staffId)))) out.add(floor.floor_id);
+  return out.size === 0 ? null : out;
+}
+
+/** Mine on the dine-in floor = my tables (held or assigned) and the free tables — ⚠️ 02a v1.1.17 DN-41: on my floors only
+ *  (`onMyFloor` false = the tile's floor is not one of mine). */
+export const mineOrFree = (tile: MapTile, staffId: string | null, onMyFloor = true): boolean =>
+  (onMyFloor && tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
 
 /**
  * ⚠️ 02a-DINE DN-1, DN-G15, DN-G17 (lane U1a): the floor's sections — per configured floor, its named zones in setup
@@ -350,8 +363,14 @@ export const mineOrFree = (tile: MapTile, staffId: string | null): boolean => (t
 export function floorSections(map: TableMapBody | null, o: { floor_id: string | null; filter: MapFilter; staffId: string | null; state: StateFilter }): FloorSection[] {
   if (map === null) return [];
   const one = oneTilePerSeating(map);
-  const keep = (tiles: readonly MapTile[]) =>
-    tiles.filter((t) => one.has(t.table_id) && (o.filter !== 'mine' || mineOrFree(t, o.staffId)) && (o.state === null || t.state === o.state));
+  const mineFloors = o.filter === 'mine' ? myFloors(map, o.staffId) : null;
+  const keep = (tiles: readonly MapTile[], floor_id: string | null = null) =>
+    tiles.filter(
+      (t) =>
+        one.has(t.table_id) &&
+        (o.filter !== 'mine' || mineOrFree(t, o.staffId, mineFloors === null || (floor_id !== null && mineFloors.has(floor_id)))) &&
+        (o.state === null || t.state === o.state),
+    );
   const out: FloorSection[] = [];
   const archived: MapTile[] = [];
   for (const floor of map.floors) {
@@ -361,10 +380,13 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
     }
     if (o.floor_id !== null && floor.floor_id !== o.floor_id) continue;
     for (const zone of floor.zones.filter((z) => z.zone_id !== null)) {
-      const tiles = keep(zone.tables);
+      const tiles = keep(zone.tables, floor.floor_id);
       if (tiles.length > 0) out.push({ key: `${floor.floor_id}:${zone.zone_id ?? ''}`, kind: 'floor', floor_id: floor.floor_id, floor: floor.name, zone: zone.name === floor.name ? null : zone.name, tiles });
     }
-    const loose = keep(floor.zones.filter((z) => z.zone_id === null).flatMap((z) => z.tables));
+    const loose = keep(
+      floor.zones.filter((z) => z.zone_id === null).flatMap((z) => z.tables),
+      floor.floor_id,
+    );
     if (loose.length > 0) out.push({ key: `${floor.floor_id}:none`, kind: 'floor', floor_id: floor.floor_id, floor: floor.name, zone: null, tiles: loose });
   }
   const tail = keep(archived);
@@ -373,10 +395,11 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
 }
 
 /** The free tables a party can be seated at, by floor (archived tables never): Seat a table's picker. */
-export function freeByFloor(map: TableMapBody | null): Array<{ floor_id: string; name: string | null; tiles: MapTile[] }> {
+/** ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): `floors` set → those floors only (Seat a table offers my floors) */
+export function freeByFloor(map: TableMapBody | null, floors: ReadonlySet<string> | null = null): Array<{ floor_id: string; name: string | null; tiles: MapTile[] }> {
   if (map === null) return [];
   return map.floors
-    .filter((f) => !f.archived)
+    .filter((f) => !f.archived && (floors === null || floors.has(f.floor_id)))
     .map((f) => ({ floor_id: f.floor_id, name: f.name, tiles: f.zones.flatMap((z) => z.tables).filter((t) => t.state === 'FREE' && !t.archived) }))
     .filter((f) => f.tiles.length > 0);
 }

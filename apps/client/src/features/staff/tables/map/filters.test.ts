@@ -5,6 +5,7 @@ import {
   floorOf,
   floorSections,
   freeByFloor,
+  myFloors,
   isMine,
   lateOfTiles,
   minutesOpen,
@@ -252,7 +253,8 @@ describe('[02a-DINE U1a] floor rules', () => {
 
   it('[02a-DINE] Mine keeps my tables and every free table; the legend keeps one state', () => {
     const mine = floorSections(DINE, { floor_id: null, filter: 'mine', staffId: ME, state: null }).flatMap((x) => x.tiles.map((t) => t.table_id));
-    expect(mine).toEqual(['G1', 'G2', 'G3', 'F5']);
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the free tables on my floors only — Family Hall's F5 is not on Ali's floor
+    expect(mine).toEqual(['G1', 'G2', 'G3']);
     const bills = floorSections(DINE, { floor_id: null, filter: 'all', staffId: ME, state: 'BILL_REQUESTED' }).flatMap((x) => x.tiles.map((t) => t.table_id));
     expect(bills).toEqual(['F3']);
   });
@@ -270,6 +272,19 @@ describe('[02a-DINE U1a] floor rules', () => {
 
   it('[02a-DINE DN-G1] Seat a table lists the free tables by floor (archived never)', () => {
     expect(freeByFloor(DINE).map((f) => `${f.name ?? ''}:${f.tiles.map((t) => t.table_id).join(',')}`)).toEqual(['Ground:G2,G3', 'Family Hall:F5']);
+  });
+
+  it('[02a v1.1.17 DN-41] my floors: a floor with a table I hold or am assigned; none → null (every floor)', () => {
+    expect([...(myFloors(DINE, ME) ?? [])]).toEqual(['G']);
+    expect([...(myFloors(DINE, SARA.staff_id) ?? [])]).toEqual(['F']);
+    expect(myFloors(DINE, 'ST-NOBODY')).toBeNull();
+    expect(myFloors(DINE, null)).toBeNull();
+    const assigned = { ...DINE, floors: DINE.floors.map((f) => (f.floor_id === 'F' ? { ...f, zones: f.zones.map((z) => (z.zone_id === null ? { ...z, tables: [tile('F5', { assignee: ALI })] } : z)) } : f)) };
+    expect([...(myFloors(assigned, ME) ?? [])]).toEqual(['G', 'F']);
+    expect(freeByFloor(DINE, myFloors(DINE, ME)).map((f) => f.name)).toEqual(['Ground']);
+    expect(freeByFloor(DINE, null).map((f) => f.name)).toEqual(['Ground', 'Family Hall']);
+    const nobody = floorSections(DINE, { floor_id: null, filter: 'mine', staffId: 'ST-NOBODY', state: null }).flatMap((x) => x.tiles.map((t) => t.table_id));
+    expect(nobody).toEqual(['G2', 'G3', 'F5']);
   });
 
   it('[02a-DINE DN-4] Needs you: one row per seating (a merged party once), the oldest bill first', () => {

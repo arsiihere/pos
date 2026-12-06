@@ -281,7 +281,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
   it('[02a-DINE] Mine keeps my tables and the free ones; the legend buttons filter by state; density', () => {
     const c = show(setup());
     m.click(m.button('Mine'));
-    expect(dn(c)).toEqual(['F1', 'F4 + F5', 'F6', 'F7', 'F9', 'X1', 'R1']);
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the free tables on my floors only — never Rooftop's R1
+    expect(dn(c)).toEqual(['F1', 'F4 + F5', 'F6', 'F7', 'F9', 'X1']);
     m.click(m.button('Everyone'));
     const legend = [...c.querySelectorAll('.dn-lgd button')];
     expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 1', 'Eating 0', 'Bill asked 1', 'To clean 1']);
@@ -297,7 +298,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
   it('[02a-DINE DN-G1] the context slot names the screen: "Dine in · All floors · your N tables"', async () => {
     const s = setup();
     show(s);
-    expect(s.contextSlot.get()).toMatchObject({ label: 'Dine in', sub: 'All floors · your 5 tables', screen: 'dine_in' });
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the tables I hold (F4 + F5, F6), not the ones only assigned to me
+    expect(s.contextSlot.get()).toMatchObject({ label: 'Dine in', sub: 'All floors · your 2 tables', screen: 'dine_in' });
     await hashTo('#/tables?floor=FL2');
     expect(s.contextSlot.get()?.sub).toBe('Rooftop · your 0 tables');
     m.unmount();
@@ -317,8 +319,9 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(c.textContent).not.toContain('Open orders');
     m.click(m.button('Seat a table'));
     const dialog = document.querySelector('[role="dialog"]');
-    expect([...(dialog?.querySelectorAll('.dn-pick__f') ?? [])].map((e) => e.textContent)).toEqual(['Family hall', 'Rooftop']);
-    expect([...(dialog?.querySelectorAll('.dn-pickt button') ?? [])].map((e) => e.textContent)).toEqual(['F14 seats', 'F94 seats', 'X14 seats', 'R14 seats']);
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): my floors only — Ali has no table on Rooftop
+    expect([...(dialog?.querySelectorAll('.dn-pick__f') ?? [])].map((e) => e.textContent)).toEqual(['Family hall']);
+    expect([...(dialog?.querySelectorAll('.dn-pickt button') ?? [])].map((e) => e.textContent)).toEqual(['F14 seats', 'F94 seats', 'X14 seats']);
     m.click(dialog?.querySelector<HTMLElement>('.dn-pickt button'));
     expect(window.location.hash).toBe('#/tables/F1');
     expect(openTable).not.toHaveBeenCalled();
@@ -413,6 +416,32 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(c.querySelector('.dn-map')).toBe(mapEl);
     expect(mapEl?.scrollTop).toBe(120);
     expect(c.querySelector('.dn-side')).not.toBeNull();
+  });
+});
+
+// ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): Mine = my tables + the free tables on my floors; the header counts the tables I
+// hold; Seat a table offers my floors. "My floors" = floors with a table I hold or am assigned; none → every floor.
+describe('[02a v1.1.17 DN-41] my floors', () => {
+  it('[02a v1.1.17 DN-41] a waiter with no table anywhere: Mine and Seat a table cover every floor; "your 0 tables"', () => {
+    const s = setup({ screens: ['dine_in'], me: { staff_id: 'ST-NEW', name: 'Nadia' } });
+    const c = show(s, { onNewOrder: () => {} });
+    m.click(m.button('Mine'));
+    expect(dn(c)).toEqual(['F1', 'F9', 'X1', 'R1']);
+    expect(s.contextSlot.get()?.sub).toBe('All floors · your 0 tables');
+    m.click(m.button('Seat a table'));
+    const dialog = document.querySelector('[role="dialog"]');
+    expect([...(dialog?.querySelectorAll('.dn-pick__f') ?? [])].map((e) => e.textContent)).toEqual(['Family hall', 'Rooftop']);
+  });
+
+  it('[02a v1.1.17 DN-41] a table only assigned to me makes its floor mine: Sara (F8 on Family hall) never sees Rooftop\'s free R1', () => {
+    const s = setup({ screens: ['dine_in'], me: SARA });
+    const c = show(s, { onNewOrder: () => {} });
+    m.click(m.button('Mine'));
+    expect(dn(c)).toEqual(['F1', 'F8', 'F9', 'X1']);
+    expect(s.contextSlot.get()?.sub).toBe('All floors · your 0 tables'); // F8 is assigned, not held
+    m.click(m.button('Seat a table'));
+    const dialog = document.querySelector('[role="dialog"]');
+    expect([...(dialog?.querySelectorAll('.dn-pick__f') ?? [])].map((e) => e.textContent)).toEqual(['Family hall']);
   });
 });
 
