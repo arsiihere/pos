@@ -39,6 +39,7 @@ function billingDoc(sc_bp: number, cash_bp = 1_600): SnapshotBilling {
     ...pk.settings,
     payment_modes: [{ ...cash, tax_rate_bp: cash_bp }, card],
     service_charge_on: true,
+    service_charge_scope: 'every_bill', // ⚠️ 05 v1.0.67 SM-1: these amounts are "Every bill" (set explicitly)
     service_charge_bp: sc_bp,
     service_charge_tax_profile_id: 'tc-food',
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor: null }, rounding_step_minor: 100, rounding_mode: 'nearest' as const, rounding_applies_to: 'cash' as const })) },

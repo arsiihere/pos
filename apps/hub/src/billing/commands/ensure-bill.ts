@@ -6,7 +6,7 @@
 import { DomainError, type ComputeRules } from '@pos/domain';
 import { RETURN_CARRY_SQL } from '../return-carry.js';
 import { CHECK_PRINTED_AT } from '../check-printed.js';
-import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, serviceChargeSetting, type BranchConfig, type EventDraft } from '@pos/events';
+import { BillOpened, BillOpenedPayload, ChargeApplied, ChargeAppliedPayload, draftOf, serviceChargeRateFor, serviceChargeSetting, type BranchConfig, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
@@ -327,9 +327,9 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
  * cashier never adds or removes it (removing it from one bill is a manager request, RemoveServiceCharge). The projected
  * bill (bill view, open bills) reads the same rate. 0 statements.
  */
-export function openingScBp(billing: HubBilling): number {
-  const sc = serviceChargeSetting(billing.settings);
-  return sc.on ? sc.rate_bp : 0;
+export function openingScBp(billing: HubBilling, order_type: BillOrderType): number {
+  // ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06): "Dine-in only" → a takeaway / parking / pay-later bill opens without it
+  return serviceChargeRateFor(serviceChargeSetting(billing.settings), order_type);
 }
 
 /** The branch's billing data and the compute rules in force on `business_date` (0 statements; config in memory). */
@@ -389,7 +389,7 @@ export function ensureBill(ctx: CommandCtx, ref: BillRef): { head: BillHead; eve
   });
   const events: EventDraft[] = [draftOf(BillOpened, { stream_type: 'bill', stream_id: bill_id, payload: opened, ...env })];
   // ⚠️ 05 v1.0.50 S7: the branch's one setting, every bill; ⚠️ 05 v1.0.57 P1 (R6-1): as it stood at the bill's first order
-  const rate_bp = openingScBp(billing);
+  const rate_bp = openingScBp(billing, head.order_type);
   if (rate_bp > 0) {
     const charge = ChargeAppliedPayload.parse({ bill_id, charge: 'service', rate_bp, source: 'rule', has_note: false, note_id: null });
     events.push(draftOf(ChargeApplied, { stream_type: 'bill', stream_id: bill_id, payload: charge, ...env }));
