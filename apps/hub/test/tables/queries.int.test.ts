@@ -462,6 +462,8 @@ describe('table-map (§6.17)', () => {
       ready_lines: 0,
       late_min: null,
       held_orders: 0,
+      held_only: false, // ⚠️ 02a v1.1.17 DN-32
+      naan_held_orders: 0,
     });
     const seated = {
       seats: 4,
@@ -486,6 +488,8 @@ describe('table-map (§6.17)', () => {
       ready_lines: 0,
       late_min: null,
       held_orders: 0,
+      held_only: false, // ⚠️ 02a v1.1.17 DN-32
+      naan_held_orders: 0,
     };
     expect(all.get('T2')).toEqual({ table_id: 'T2', name: 'Table 2', ...seated });
     expect(all.get('T3')).toEqual({ table_id: 'T3', name: 'Table 3', ...seated });

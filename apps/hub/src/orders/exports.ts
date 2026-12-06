@@ -128,11 +128,19 @@ type OrderRow = LineRow & {
   cancelled_at: number | null;
   billed_at: number | null;
   held: number;
+  held_after: string | null;
   day_closed_at: number | null;
   sent_after_reconnect: number;
   has_phone: number;
   ready_at_ms: number | null;
 };
+
+/**
+ * ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): a held order's OrderHeld `after` ('karahi' for the chained naan round), read from the
+ * event itself (events_stream; no column, no migration), only for a held order; inside the same statement.
+ */
+export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 THEN (SELECT json_extract(e.payload, '$.after') FROM events e
+   WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'OrderHeld' ORDER BY e.seq DESC LIMIT 1) END)`;
 
 /**
  * §4.2: the seating's orders (every order of seating_orders, cancelled ones included, flagged `cancelled`) with their
@@ -144,6 +152,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
       `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
               o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at,
               o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone, o.ready_at_ms,
+              ${HELD_AFTER_SQL} AS held_after,
               ${LINE_COLUMNS}
          FROM seating_orders so
          JOIN orders o ON o.order_id = so.order_id
@@ -173,6 +182,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
         billed: r.billed_at !== null,
         billed_at: r.billed_at,
         held: r.held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b
+        held_after: r.held === 1 && r.billed_at === null && r.held_after === 'karahi' ? 'karahi' : null, // ⚠️ 02b v1.0.45 DN-B38
         day_closed_at: r.day_closed_at,
         sent_after_reconnect: r.sent_after_reconnect === 1,
         has_phone: r.has_phone === 1,

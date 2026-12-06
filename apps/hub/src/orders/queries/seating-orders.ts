@@ -62,6 +62,8 @@ export interface SeatingOrder {
   billed_at: number | null;
   /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round — "Held" on the tablet, Send / remove; never a billed order */
   held: boolean;
+  /** ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): 'karahi' = the chained naan-after-karahi round ("Send naan"); null = "Held" / "Send now" */
+  held_after: 'karahi' | null;
   has_phone: boolean;
   /** ⚠️ 02b v1.0.11 §6.15 (Q-7): OrderView.order_note */
   order_note: string | null;
@@ -126,6 +128,7 @@ export function toSeatingOrder(
     billed: o.billed,
     billed_at: o.billed_at,
     held: o.held,
+    held_after: o.held_after,
     has_phone: o.has_phone,
     order_note: o.order_note,
     // ⚠️ 05 v1.0.56 L1; ⚠️ 02b v1.0.44 DN-B33 (DN-G25): a held round is not planned, so it has no kitchen time

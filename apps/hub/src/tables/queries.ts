@@ -9,6 +9,7 @@ import { defineQuery, queryRegistry } from '../queries/registry.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { registerCatchUp, type CatchUpPart } from '../ws/catch-up.js';
 import { floorOf, scopeCoversFloor } from './handover.js';
+import { HELD_AFTER_SQL } from '../orders/exports.js';
 import { tileMarksOf } from './tile-marks.js';
 import { NO_TIMES, tileTimes } from './tile-times.js';
 import type { EngineState } from '@pos/engine';
@@ -57,6 +58,10 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late */
   late_min: number | null;
   /** ⚠️ 02a v1.1.14 DN-3: live orders still held (02b S6b `orders.held = 1`, not billed); statement 3 */
+  /** ⚠️ 02a v1.1.17 DN-32: every live not-held food order served and a held round waits ("Eating · Held") */
+  held_only: boolean;
+  /** ⚠️ 02a v1.1.17 DN-32: held rounds marked "naan after karahi" (02b v1.0.45 DN-B38) */
+  naan_held_orders: number;
   held_orders: number;
 }
 
@@ -90,8 +95,16 @@ const LOCKS = `SELECT seating_id, staff_id, device_id FROM table_locks`;
 // unserved kitchen lines (bill-clean.ts UNSERVED_LINES' filter), same statement
 // ⚠️ 02a v1.1.14 §6.17 (DN-3): + `held` (live orders with orders.held = 1 not billed: a round Paid fired keeps the flag,
 // read as not held once billed, 02b S6b) and the live order ids (for the engine-memory numbers), same statement
+// ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7 / D2-8): + `naan_held` (held rounds whose OrderHeld says after: 'karahi', 02b v1.0.45
+// DN-B38) and `unheld_unserved` (unserved food units of the not-held orders), same statement
 const LIVE_ORDER_COUNTS = `SELECT so.seating_id AS seating_id, COUNT(*) AS n,
        COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 1 ELSE 0 END), 0) AS held,
+       COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL AND ${HELD_AFTER_SQL} = 'karahi' THEN 1 ELSE 0 END), 0) AS naan_held,
+       COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 0 ELSE (SELECT SUM(l.units - l.removed_units - l.voided_units) FROM order_lines l
+                      WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
+                        AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0) END), 0) AS unheld_unserved,
+       COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 0 ELSE EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = so.order_id
+                      AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0) END), 0) AS unheld_food,
        GROUP_CONCAT(so.order_id) AS order_ids,
        COALESCE(SUM((SELECT SUM(l.units - l.removed_units - l.voided_units) FROM order_lines l
                       WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
@@ -124,7 +137,7 @@ export function tableMapBody(
 ): TableMapBody {
   const seatedRows = db.prepare(OPEN_SEATINGS).all() as SeatedRow[];
   const locks = db.prepare(LOCKS).all() as Array<{ seating_id: string; staff_id: string; device_id: string }>;
-  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number; unserved: number; held: number; order_ids: string | null }>;
+  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number; unserved: number; held: number; naan_held: number; unheld_unserved: number; unheld_food: number; order_ids: string | null }>;
   const directory = o.directory;
   const config = o.config === undefined ? branchConfig() : o.config;
 
@@ -147,6 +160,7 @@ export function tableMapBody(
   const countBySeating = new Map(counts.map((c) => [c.seating_id, c.n]));
   const unservedBySeating = new Map(counts.map((c) => [c.seating_id, c.unserved]));
   const heldBySeating = new Map(counts.map((c) => [c.seating_id, c.held]));
+  const countRow = new Map(counts.map((c) => [c.seating_id, c]));
   // DN-3: the engine numbers once per seating (a merged seating's tiles share them)
   const engine = o.engine;
   const times = new Map(
@@ -180,6 +194,8 @@ export function tableMapBody(
         ready_lines: 0,
         late_min: null,
         held_orders: 0,
+        held_only: false,
+        naan_held_orders: 0,
       };
     }
     const lock = lockBySeating.get(seated.seating_id);
@@ -211,6 +227,13 @@ export function tableMapBody(
       ...(times.get(seated.seating_id) ?? NO_TIMES),
       ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
       held_orders: heldBySeating.get(seated.seating_id) ?? 0,
+      // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served while a held round waits → "Eating · Held"
+      held_only:
+        (seated.state === 'ORDERED' || seated.state === 'FOOD_ON_TABLE') &&
+        (countRow.get(seated.seating_id)?.held ?? 0) > 0 &&
+        (countRow.get(seated.seating_id)?.unheld_unserved ?? 0) === 0 &&
+        (countRow.get(seated.seating_id)?.unheld_food ?? 0) > 0, // review H-10: something was served
+      naan_held_orders: countRow.get(seated.seating_id)?.naan_held ?? 0,
     };
   };
 
