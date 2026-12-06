@@ -541,6 +541,38 @@ describe('02a tables projection', () => {
     expect(seating(h.db, 'S7')?.bill_requested_at).toBeNull();
   });
 
+  it('[02a v1.1.17 DN-31] (QA2 D2-2 / D2-17 / D2-12) the ask lives on the bill: Paid clears it, a paid bill cannot be asked, "Start a new bill" is born un-asked; an unpaid ask survives a round and a merge', async () => {
+    const h = await harness(cleanups);
+    const merge = (into: string, intoTable: string, table: string, absorbed: string, orders: string[]) =>
+      ev('table', intoTable, 'TablesMerged', { into_seating_id: into, into_table_id: intoTable, table_ids: [table], absorbed_seating_id: absorbed, order_ids: orders, by_staff_id: ALI });
+    // paid: T7 asks, the counter takes the money → NEEDS_CLEANING with no ask
+    h.append(opened('T7', 'S7'), placed('O7', { seating: 'S7' }), billRequested('S7', 'T7'));
+    h.append(billClosed('S7', 'T7'));
+    expect(seating(h.db, 'S7')).toMatchObject({ state: 'NEEDS_CLEANING', bill_closed: 1, bill_requested_at: null });
+    // a late BillRequested on the paid bill folds nothing
+    h.append(billRequested('S7', 'T7'));
+    expect(seating(h.db, 'S7')).toMatchObject({ state: 'NEEDS_CLEANING', bill_requested_at: null });
+    // "Start a new bill": a new round on the paid seating → ORDERED, never BILL_REQUESTED
+    h.clock.advance(60_000);
+    h.append(placed('O7b', { seating: 'S7' }));
+    expect(seating(h.db, 'S7')).toMatchObject({ state: 'ORDERED', bill_closed: 0, bill_requested_at: null });
+    // the new bill is asked by its own BillRequested
+    h.append(billRequested('S7', 'T7'));
+    const asked = h.clock.branchNow();
+    expect(seating(h.db, 'S7')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: asked });
+    // BillClosedEmpty with the seating clears it too
+    h.append(closedEmpty('S7'));
+    expect(seating(h.db, 'S7')).toMatchObject({ state: 'NEEDS_CLEANING', bill_requested_at: null });
+    // unpaid (DN-5 stays): T1 asks, a new round and a merge keep the ask and its time
+    h.append(opened('T1', 'S1'), placed('O1'), billRequested('S1'));
+    const t1 = h.clock.branchNow();
+    h.clock.advance(60_000);
+    h.append(placed('O1b'), linesAdded('O1'));
+    expect(seating(h.db, 'S1')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: t1 });
+    h.append(opened('T3', 'S3'), placed('O3', { seating: 'S3' }), merge('S1', 'T1', 'T3', 'S3', ['O3']));
+    expect(seating(h.db, 'S1')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: t1 });
+  });
+
   it('[02a §3.11] merge of an all-cancelled seating keeps BILL_REQUESTED', async () => {
     const h = await harness(cleanups);
     const merge = (into: string, table: string, absorbed: string, orders: string[]) =>

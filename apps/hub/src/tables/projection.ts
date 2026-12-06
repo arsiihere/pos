@@ -180,7 +180,9 @@ function applyState(tx: Database.Database, event: PosEvent, log: (line: UnknownS
       return applySplit(tx, event.payload as SeatingSplitPayload, at);
     case 'BillRequested': {
       const p = event.payload as BillRequestedPayload;
-      tx.prepare(`UPDATE seatings SET bill_requested_at = ? WHERE seating_id = ? AND state <> 'CLOSED'`).run(at, p.seating_id);
+      // ⚠️ 02a v1.1.17 DN-31 (QA2 D2-2): the ask lives on the bill — a paid bill (bill_closed = 1) cannot be asked; the
+      // next bill is asked by its own BillRequested
+      tx.prepare(`UPDATE seatings SET bill_requested_at = ? WHERE seating_id = ? AND state <> 'CLOSED' AND bill_closed = 0`).run(at, p.seating_id);
       refold(tx, p.seating_id);
       return;
     }
@@ -291,8 +293,10 @@ function applyPlaced(tx: Database.Database, event: PosEvent, log: (line: Unknown
 }
 
 // §3.1 BillClosed (and 05's BillClosedEmpty with a seating): sticky NEEDS_CLEANING, only while the seating is open.
+// ⚠️ 02a v1.1.17 DN-31 (QA2 D2-2 / D2-17 / D2-12): Paid clears the ask (it was the paid bill's), so a paid / to-clean
+// table never reads "Bill asked" and "Start a new bill" (OrderPlaced on bill_closed = 1) is never born asked.
 function applyBillClosed(tx: Database.Database, seatingId: string): void {
-  tx.prepare(`UPDATE seatings SET bill_closed = 1 WHERE seating_id = ? AND state <> 'CLOSED'`).run(seatingId);
+  tx.prepare(`UPDATE seatings SET bill_closed = 1, bill_requested_at = NULL WHERE seating_id = ? AND state <> 'CLOSED'`).run(seatingId);
   refold(tx, seatingId);
 }
 
