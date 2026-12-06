@@ -1,4 +1,4 @@
-import type { TableState } from '@pos/domain';
+import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
 
@@ -59,9 +59,26 @@ export function zoneAssignee(tiles: readonly MapTile[]): MapPerson | null {
   return tiles.every((t) => t.assignee?.staff_id === first.staff_id) ? first : null;
 }
 
-export function stateCounts(tiles: readonly MapTile[]): Record<TableState, number> {
-  const counts: Record<TableState, number> = { FREE: 0, SEATED: 0, ORDERED: 0, FOOD_ON_TABLE: 0, BILL_REQUESTED: 0, NEEDS_CLEANING: 0 };
-  for (const t of tiles) counts[t.state] += 1;
+/** ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): a legend chip — the six hub states plus Late and Ready */
+export type LegendKey = TableState | 'LATE' | 'READY';
+
+/**
+ * ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): the one legend chip a tile counts under — by its face (FloorTile `tileFace`): late,
+ * then ready, then its state word (Bill asked by its ask, never on a table to clean; "Eating · Held" as Eating).
+ */
+export function legendKey(tile: MapTile): LegendKey {
+  if (tile.state === 'FREE') return 'FREE';
+  if ((tile.late_min ?? null) !== null) return 'LATE';
+  if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
+  if (tile.food_pending === true) return tile.state;
+  if (tile.state !== 'NEEDS_CLEANING' && (tile.state === 'BILL_REQUESTED' || tile.bill_requested_at !== null)) return 'BILL_REQUESTED';
+  if (tile.state === 'ORDERED' && tile.held_only === true) return 'FOOD_ON_TABLE';
+  return tile.state;
+}
+
+export function stateCounts(tiles: readonly MapTile[]): Record<LegendKey, number> {
+  const counts: Record<LegendKey, number> = { FREE: 0, SEATED: 0, ORDERED: 0, LATE: 0, READY: 0, FOOD_ON_TABLE: 0, BILL_REQUESTED: 0, NEEDS_CLEANING: 0 };
+  for (const t of tiles) counts[legendKey(t)] += 1;
   return counts;
 }
 
@@ -89,12 +106,28 @@ export interface MapAlertRow {
 const names = (t: MapTile): string[] => (t.joined_table_names.length > 0 ? t.joined_table_names : [t.name]);
 
 /**
- * ⚠️ 02a v1.1.14 §8 DN-G3 (lane U1b): the tiles that are late — the hub's `late_min` (03a EQ1-1), the same for every
- * reader; replaces Q-17's "my own slip rows" (the old `lateTables`, removed). Value = minutes late. A joined party's tiles carry the same number.
+ * ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1): the tile's minutes late at `nowMs` — `@pos/domain`
+ * waiterLate from the hub's `late_promise_ms` (the smallest promise among the rounds with food in flight), so the tile,
+ * the sheet, the round line and the phone show the same number at the same second. A hub older than v1.1.17 (field
+ * absent) → its `late_min`. Null = not late.
  */
-export function lateOfTiles(tiles: readonly MapTile[]): Map<string, number> {
+export function tileLateMin(tile: MapTile, nowMs: number): number | null {
+  if (tile.state === 'FREE') return null;
+  if (tile.late_promise_ms !== undefined) return waiterLate({ in_flight: tile.late_promise_ms !== null, promise_ms: tile.late_promise_ms, now_ms: nowMs });
+  return tile.late_min ?? null;
+}
+
+/**
+ * ⚠️ 02a v1.1.14 §8 DN-G3 (lane U1b): the tiles that are late — the same for every reader; replaces Q-17's "my own slip
+ * rows" (the old `lateTables`, removed). Value = minutes late. A joined party's tiles carry the same number.
+ * ⚠️ 02a v1.1.17 DN-35: live from `late_promise_ms` (`tileLateMin`).
+ */
+export function lateOfTiles(tiles: readonly MapTile[], nowMs: number): Map<string, number> {
   const late = new Map<string, number>();
-  for (const t of tiles) if (t.state !== 'FREE' && t.late_min !== undefined && t.late_min !== null) late.set(t.table_id, t.late_min);
+  for (const t of tiles) {
+    const m = tileLateMin(t, nowMs);
+    if (m !== null) late.set(t.table_id, m);
+  }
   return late;
 }
 
@@ -220,7 +253,8 @@ export function needsYou(o: {
   // the tile numbers (DN-G3): Food ready, late — for one person or for the floor
   const numbers = (t: MapTile, mine: boolean, who: string | null) => {
     if (ready(t) > 0) add(t, 'ready', { minutes: null, count: ready(t), mine, who });
-    if (o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, at: t.next_promise_ms ?? null, mine, who });
+    // ⚠️ 02a v1.1.17 DN-35 (lane lead H-8): "Food was due {t}" is the promise that is late, never "Food together at"
+    if (o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, at: t.late_promise_ms !== undefined ? t.late_promise_ms : (t.next_promise_ms ?? null), mine, who });
   };
   for (const t of o.tiles) {
     if (t.archived) continue;
@@ -228,7 +262,7 @@ export function needsYou(o: {
     if (o.role === 'taker') {
       if (mine) numbers(t, true, null);
       const promise = t.next_promise_ms ?? null;
-      if (mine && (t.held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
+      /* ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): only a naan-after-karahi round asks for "send naan" */ if (mine && (t.naan_held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
       if (t.state === 'BILL_REQUESTED' && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
       if (t.state === 'NEEDS_CLEANING' && mine) paid(t, { mine: true });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
@@ -304,7 +338,7 @@ export function withFloor(href: string, floor_id: string | null): string {
 // ------------------------------------------------------------------------------------------- 02a-DINE floor
 
 /** ⚠️ 02a-DINE (lane U1a): the legend's state filter (null = every state). */
-export type StateFilter = TableState | null;
+export type StateFilter = LegendKey | null;
 
 /** A floor heading's section: the floor name, the zone name when there is one (never "No zone", DN-1 / G17). */
 export interface FloorSection {
@@ -339,8 +373,21 @@ export function oneTilePerSeating(map: TableMapBody | null): Set<string> {
   return keep;
 }
 
-/** Mine on the dine-in floor = my tables (held or assigned) and every free table (anyone may seat one). */
-export const mineOrFree = (tile: MapTile, staffId: string | null): boolean => (tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
+/**
+ * ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): "my floors" = the configured floors with a table I hold or am assigned; none → null
+ * (every floor: a waiter with no zone).
+ */
+export function myFloors(map: TableMapBody | null, staffId: string | null): ReadonlySet<string> | null {
+  if (map === null || staffId === null) return null;
+  const out = new Set<string>();
+  for (const floor of map.floors) if (!floor.archived && floor.zones.some((z) => z.tables.some((x) => isMine(x, staffId)))) out.add(floor.floor_id);
+  return out.size === 0 ? null : out;
+}
+
+/** Mine on the dine-in floor = my tables (held or assigned) and the free tables — ⚠️ 02a v1.1.17 DN-41: on my floors only
+ *  (`onMyFloor` false = the tile's floor is not one of mine). */
+export const mineOrFree = (tile: MapTile, staffId: string | null, onMyFloor = true): boolean =>
+  (onMyFloor && tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
 
 /**
  * ⚠️ 02a-DINE DN-1, DN-G15, DN-G17 (lane U1a): the floor's sections — per configured floor, its named zones in setup
@@ -350,8 +397,14 @@ export const mineOrFree = (tile: MapTile, staffId: string | null): boolean => (t
 export function floorSections(map: TableMapBody | null, o: { floor_id: string | null; filter: MapFilter; staffId: string | null; state: StateFilter }): FloorSection[] {
   if (map === null) return [];
   const one = oneTilePerSeating(map);
-  const keep = (tiles: readonly MapTile[]) =>
-    tiles.filter((t) => one.has(t.table_id) && (o.filter !== 'mine' || mineOrFree(t, o.staffId)) && (o.state === null || t.state === o.state));
+  const mineFloors = o.filter === 'mine' ? myFloors(map, o.staffId) : null;
+  const keep = (tiles: readonly MapTile[], floor_id: string | null = null) =>
+    tiles.filter(
+      (t) =>
+        one.has(t.table_id) &&
+        (o.filter !== 'mine' || mineOrFree(t, o.staffId, mineFloors === null || (floor_id !== null && mineFloors.has(floor_id)))) &&
+        (o.state === null || legendKey(t) === o.state),
+    );
   const out: FloorSection[] = [];
   const archived: MapTile[] = [];
   for (const floor of map.floors) {
@@ -361,10 +414,13 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
     }
     if (o.floor_id !== null && floor.floor_id !== o.floor_id) continue;
     for (const zone of floor.zones.filter((z) => z.zone_id !== null)) {
-      const tiles = keep(zone.tables);
+      const tiles = keep(zone.tables, floor.floor_id);
       if (tiles.length > 0) out.push({ key: `${floor.floor_id}:${zone.zone_id ?? ''}`, kind: 'floor', floor_id: floor.floor_id, floor: floor.name, zone: zone.name === floor.name ? null : zone.name, tiles });
     }
-    const loose = keep(floor.zones.filter((z) => z.zone_id === null).flatMap((z) => z.tables));
+    const loose = keep(
+      floor.zones.filter((z) => z.zone_id === null).flatMap((z) => z.tables),
+      floor.floor_id,
+    );
     if (loose.length > 0) out.push({ key: `${floor.floor_id}:none`, kind: 'floor', floor_id: floor.floor_id, floor: floor.name, zone: null, tiles: loose });
   }
   const tail = keep(archived);
@@ -373,10 +429,11 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
 }
 
 /** The free tables a party can be seated at, by floor (archived tables never): Seat a table's picker. */
-export function freeByFloor(map: TableMapBody | null): Array<{ floor_id: string; name: string | null; tiles: MapTile[] }> {
+/** ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): `floors` set → those floors only (Seat a table offers my floors) */
+export function freeByFloor(map: TableMapBody | null, floors: ReadonlySet<string> | null = null): Array<{ floor_id: string; name: string | null; tiles: MapTile[] }> {
   if (map === null) return [];
   return map.floors
-    .filter((f) => !f.archived)
+    .filter((f) => !f.archived && (floors === null || floors.has(f.floor_id)))
     .map((f) => ({ floor_id: f.floor_id, name: f.name, tiles: f.zones.flatMap((z) => z.tables).filter((t) => t.state === 'FREE' && !t.archived) }))
     .filter((f) => f.tiles.length > 0);
 }

@@ -85,7 +85,7 @@ describe('[03b §3.5] Hand over sheet', () => {
     await flush();
     expect(m.container.querySelector('[role="dialog"] h2')?.textContent).toBe('Who is taking it?');
     expect(m.container.querySelector('.tcode')?.textContent).toBe('T4 + T5');
-    expect([...m.container.querySelectorAll('.hosum > span')].map((s) => s.textContent)).toEqual(['6 xNaan', '2 xRaita']);
+    expect([...m.container.querySelectorAll('.hosum > span')].map((s) => s.textContent)).toEqual(['6\u00a0×Naan', '2\u00a0×Raita']);
     const tiles = [...m.container.querySelectorAll('.rcv')];
     expect(tiles.map((t) => [t.className, t.querySelector('b')?.textContent, t.querySelector('small')?.textContent ?? null])).toEqual([
       ['rcv team', 'Bilal', 'T4 + T5 team'],

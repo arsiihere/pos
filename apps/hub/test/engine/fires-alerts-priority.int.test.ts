@@ -139,7 +139,9 @@ describe('03a v1.2.10 §6.2a step 7: the priority transaction of fires_alerts', 
     submit({ order_id: 'O3', order: { table_key: 'dine_in:T12' }, lines: [{ order_item_id: 'F', item: { cook_time_ms: 10 * MIN, serve_mode: 'sync' } }] });
     const now = hub.clock.branchNow();
     append([aFireDispatched({ stream_id: 'S1', payload: { station_id: 'S1', order_item_ids: ['F'], load_id: null, due_at: now, reason: 'scheduled' } })]);
-    const at = hub.clock.branchNow() + 3 * MIN;
+    // ⚠️ 03a v1.2.18 LN-3: the slip is due once now passes F's P (= T, padding 0) + threshold (1 min); was now + 3 min
+    // (the projection)
+    const at = engine().orders.O3!.promise_ms + MIN + 1;
     const before = getAlertIntents(engine(), at);
     expect(before.slips).toHaveLength(1);
     expect(before.prioritized).toHaveLength(1);
@@ -162,7 +164,7 @@ describe('03a v1.2.10 §6.2a step 7: the priority transaction of fires_alerts', 
       throw new Error('slip transaction failed');
     });
     hub.published.length = 0;
-    await pass(hub.clock.branchNow() + 3 * MIN);
+    await pass(engine().orders.O4!.promise_ms + MIN + 1); // ⚠️ 03a v1.2.18 LN-3: G's P + threshold
     expect(hub.published.flat().filter((e) => e.event_type === 'SlipWarned')).toHaveLength(0);
     expect(prioritized().map((e) => e.stream_id)).toEqual(['O2']);
     expect(log.error).toHaveBeenCalled();

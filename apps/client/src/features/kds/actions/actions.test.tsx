@@ -122,7 +122,8 @@ describe('[03b §3.2] KDS taps', () => {
     m.click(m.button('Done', card('A')));
     await flush();
     const confirm = card('A').querySelector('.btn--confirm');
-    expect(confirm?.textContent).toBe('Done already? 2:00 of 6:00 — tap again');
+    // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): one line "Done already? Tap again" + the time run "2:00 / 6:00" (was "… 2:00 of 6:00 — tap again")
+    expect(confirm?.textContent).toBe('Done already? Tap again2:00 / 6:00');
     expect(m.container.querySelector('[role="dialog"]')).toBeNull();
     m.click(confirm);
     await flush();
@@ -142,6 +143,35 @@ describe('[03b §3.2] KDS taps', () => {
     await flush();
     expect(card('B').querySelector('.btn--confirm')).toBeNull();
     expect(card('B').querySelector('.btn--done')).not.toBeNull();
+  });
+
+  it('[03b v1.0.26 KQ2-3] (D2-28) the early-Done confirm is Done\'s own button (same element, same box classes), one non-wrapping line and a small time run; the first tap on it confirms', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ doneItem: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 46_000, cook_ms: 1_500_000 }, 422), { ok: true, data: { done: ['A'] } }] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={46_000} mode="two_tap" timers={timers} />);
+    const done = card('A').querySelector<HTMLButtonElement>('.kl__acts .btn--done')!;
+    const boxClasses = (b: Element) => [...b.classList].filter((c) => c !== 'btn--confirm');
+    const before = boxClasses(done);
+    m.click(done);
+    await flush();
+    const confirm = card('A').querySelector<HTMLButtonElement>('.btn--confirm')!;
+    expect(confirm, 'the same DOM button: no remount, the second tap lands on the same pixels').toBe(done);
+    expect(boxClasses(confirm)).toEqual(before);
+    expect(card('A').querySelectorAll('.kl__acts .btn')).toHaveLength(1);
+    expect(confirm.querySelector('.btn__ask')?.textContent).toBe('Done already? Tap again');
+    expect(confirm.querySelector('.btn__time')?.textContent).toBe('0:46 / 25:00');
+    // the very first physical tap after the confirm shows: pointerdown + pointerup, no click
+    act(() => {
+      confirm.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+      confirm.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    });
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
   });
 
   // ⚠️ 03b v1.0.21 §3.2 (owner 2026-11-28 QA-R3, UX), test 143: a second Done tap within 3 s always counts — also while

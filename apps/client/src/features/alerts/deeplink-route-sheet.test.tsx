@@ -291,7 +291,7 @@ describe('[01d v1.3.2 §3.13.2 rule 6] the real route screens', () => {
     await flush(12);
     await wait(40);
     expect(h.calls.slice(mid).map((c) => c.path)).toContain('/commands/open-table');
-    expect(window.location.hash).toBe('#/order/dine_in/S4');
+    expect(window.location.hash).toBe('#/order/dine_in/S4?table=T4'); // ⚠️ 02b v1.0.45 DN-B42: the route carries the table
     expect(m.container.querySelector('.osc')!.textContent).toContain('2×');
     // ⚠️ 02a v1.1.14 §8 (DN-9): leaving a dine-in cart by hand asks first (the alert's deep link above passed, 01d
     // #105); Stay here keeps it on the screen, never held — #/held lists held drafts only
@@ -301,7 +301,7 @@ describe('[01d v1.3.2 §3.13.2 rule 6] the real route screens', () => {
     expect(m.container.textContent).toContain('T4’s order isn’t sent');
     m.click(m.button('Stay here'));
     await flush(6);
-    expect(window.location.hash).toBe('#/order/dine_in/S4');
+    expect(window.location.hash).toBe('#/order/dine_in/S4?table=T4'); // ⚠️ 02b v1.0.45 DN-B42
     expect(await drafts.list('D-K1', 'S-IMRAN')).toMatchObject([{ draft_id: 'DR1', held: false }]);
   });
 });

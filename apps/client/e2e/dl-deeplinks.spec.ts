@@ -505,7 +505,8 @@ test('[01d §3.13.5 m12, §3.13.3; dl t1] a Pass card glows in place; a served o
       await row.locator('.btn--start').click();
       await row.locator('.btn--done').click();
       const undo = row.locator('.btn--undo');
-      await expect(undo.or(card.locator('.pc__msg'))).toBeVisible();
+      // ⚠️ 03b v1.0.26 KQ2-3: the "Done already?" confirm is inside the row's Done button
+      await expect(undo.or(row.locator('.btn--confirm'))).toBeVisible();
       if (!(await undo.isVisible())) await row.locator('.btn--done').click();
       await expect(undo).toBeVisible();
     }

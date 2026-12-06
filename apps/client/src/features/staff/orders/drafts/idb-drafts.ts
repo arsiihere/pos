@@ -16,6 +16,8 @@ export function draftRecord(d: Draft): Draft {
     held: d.held,
   };
   if (d.table_id !== undefined) out.table_id = d.table_id;
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): the table's name, kept for Held
+  if (d.table_name !== undefined) out.table_name = d.table_name;
   if (d.seating_id !== undefined) out.seating_id = d.seating_id;
   // ⚠️ 02b v1.0.42 §3.12, §8 DN-2: a free table's draft and its first Send in flight
   if (d.free_table === true) out.free_table = true;

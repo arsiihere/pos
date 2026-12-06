@@ -86,6 +86,7 @@ describe('[02b §4.2] contracts', () => {
       billed: boolean;
       billed_at: number | null;
       held: boolean; // ⚠️ 02b v1.0.38 S6b (0038_orders_held)
+      held_after: 'karahi' | null; // ⚠️ 02b v1.0.45 DN-B38
       day_closed_at: number | null;
       sent_after_reconnect: boolean;
       has_phone: boolean;

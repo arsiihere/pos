@@ -2301,6 +2301,9 @@ export const en = {
   'weight.after_weighing': 'Price after weighing',
   'send.sending': 'Sending to the kitchen…',
   'send.sent': 'Sent',
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): the Sent dialog's held lines
+  'send.held_after': '{n} {name} held · after karahi',
+  'send.held': '{n} {name} held',
   'send.time_updated': 'Time updated: {item} {time}',
   'send.token': 'Token',
   'send.not_yet': 'Not sent yet',
@@ -2599,6 +2602,8 @@ export const en = {
   'send.zone_empty': 'Zone empty — {item} sent to the kitchen',
   'send.label_table': 'Order · {table}',
   'held.dine_in': 'Table order',
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): a tablet / phone's Held (not a shared counter)
+  'held.on_device': 'Held on this device',
   // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a held round on an open bill
   'held.round': 'Held round',
   'held.tag': 'Held',
@@ -2713,7 +2718,11 @@ export const en = {
   'kds.cooking': 'cooking {time}',
   'kds.late': 'late +{n} min',
   'kds.in': 'in {time}',
-  'kds.done_early': 'Done already? {elapsed} of {cook} — tap again',
+  // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm inside Done's own box — one line + a small time run (was 'kds.done_early'
+  // "Done already? {elapsed} of {cook} — tap again", which wrapped and grew the row)
+  'kds.done_early': 'Done already? {elapsed} of {cook} — tap again', // kept for the 03b brief §6 key list; no longer shown
+  'kds.done_again': 'Done already? Tap again',
+  'kds.done_early_time': '{elapsed} / {cook}',
   'kds.start_first': 'Tap Start first',
   'kds.tap_done': "Tap Done when ready — it won't finish by itself",
   'kds.undo_closed': 'Too late to undo',
@@ -2785,7 +2794,6 @@ export const en = {
   // 03b v1.0.10 §3.4 (STAB-2): the Ready pick sheet
   'pass.ready_pick_title': 'What is ready?',
   'pass.ready_pick_sub': 'Ticked items go to the waiter as ready.',
-  'pass.ready_pick_warn': 'Not cooked yet: {items}. Marking them ready also marks them Done on the kitchen screen.',
   'pass.ready_pick_confirm': 'Ready to serve ({n})',
   'pass.ready_pick_of': '{n} of {total}',
   'pass.ready_at': 'Ready · {time} · {name}',
@@ -5074,6 +5082,7 @@ export const en = {
   'dn.t.ready_n': 'Ready · {n}',
   'dn.t.items': '{n} items',
   'dn.t.food': 'Food',
+  'dn.t.held': 'Held',
   'dn.t.naan_wait': 'Naan waiting',
   'dn.ny.ready': 'Food ready · {n} dishes',
   'dn.ny.ready_sub': 'At the pass',
@@ -5126,12 +5135,26 @@ export const en = {
   'dn.sl.bill_off': 'order first',
   'dn.sl.more': 'More',
   'dn.sl.more_sub': 'move · join · give',
+  // ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): More's sub-line words, one per row this person can use now
+  'dn.sl.mw.move': 'move',
+  'dn.sl.mw.join': 'join',
+  'dn.sl.mw.split': 'split',
+  'dn.sl.mw.give': 'give',
+  'dn.sl.mw.call': 'call a helper',
+  'dn.sl.mw.guests_left': 'guests left',
+  'dn.sl.mw.cancel': 'cancel',
+  'dn.sl.mw.release_mine': 'let go',
+  'dn.sl.mw.release_other': 'release lock',
   'dn.prom.late_k': 'Late — was due {t}',
   'dn.prom.late': '{n} min late',
   'dn.prom.late_s': 'Tell the table.',
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
   'dn.prom.ready_s': 'Take it now.',
+  // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
+  'dn.prom.asking_k': 'Asking for the bill',
+  'dn.prom.asking': 'Asking…',
+  'dn.sl.bill_asking': 'Asking…',
   'dn.prom.bill_k': 'Bill asked {t} · the counter has it',
   'dn.prom.bill': 'waiting {n} min',
   'dn.prom.bill_s': 'Nothing printed. Ask: cash or card? The totals differ.',
@@ -5140,6 +5163,8 @@ export const en = {
   'dn.prom.karahi_k': 'Karahi lands',
   'dn.prom.in': 'in {n} min',
   'dn.prom.karahi_s': 'Naan waits — send it when the karahi is close.',
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits (not a naan round)
+  'dn.prom.held_s': 'in {n} min · a round is held',
   'dn.sv.all': 'Served all {n} to {c}',
   'dn.sv.done': 'Served {n} to {c}',
   'dn.sv.weigh': 'Weigh it first — then mark it served',
@@ -5161,9 +5186,12 @@ export const en = {
   'dn.bl.no_printer': 'No bill printer — ask the counter',
   'dn.bl.paid': 'This bill is already paid',
   'dn.bl.asked_again': 'Asked again? Nothing to send — the counter already has it.',
-  'dn.total': 'Bill so far',
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-30): the running total is before service charge and tax — say so
+  'dn.total': 'Bill so far · before service charge and tax',
   'dn.held.after': 'Held · after karahi',
   'dn.held.send_naan': 'Send naan',
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round's Send
+  'dn.held.send_now': 'Send now',
   'dn.lk.t': '{name} is taking an order here',
   'dn.lk.s': 'You can look, serve and ask for the bill.',
   'dn.ap.t': 'Void waiting · {units} {item}',
@@ -5172,6 +5200,13 @@ export const en = {
   'dn.ctx.table': 'Table {c}',
   'dn.ctx.table_sub': '{floor} · {g} guests · {who}',
   'dn.back.floor': 'Floor',
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5 / D2-25): "table changed" names the table and has a way back
+  'dn.ctx.changed': 'Table changed',
+  'dn.changed': '{c} changed — joined, split or moved.',
+  'dn.changed.kept': '{c} changed — joined, split or moved. Your cart is kept in Held.',
+  'dn.changed.kept_anon': 'This table changed — joined, split or moved. Your cart is kept in Held.',
+  'dn.changed.back': 'Back to the floor',
+  'dn.changed.open': 'Open {c}\'s order',
   'dn.c.send_to': 'Send to {c}',
   'dn.c.ask': 'Drinks first?',
   'dn.c.ask_now': 'Drinks now, food {t}',
@@ -5283,7 +5318,9 @@ export const en = {
   'dn.jn.title': 'Join to {c}',
   'dn.jn.lead': 'Join a free table to {c} · same floor only',
   'dn.jn.total': '{n} seats together',
-  'dn.jn.yours': 'yours',
+  // ⚠️ 02a v1.1.17 DN-38 (QA2 D2-23): a party I hold reads "your table"; another waiter's (managers only) "Sara's table"
+  'dn.jn.yours': 'your table',
+  'dn.jn.theirs': "{name}'s table",
   'dn.jn.st.seated': 'seated',
   'dn.jn.st.ordered': 'cooking',
   'dn.jn.st.eating': 'eating',

@@ -31,7 +31,7 @@ import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
-import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, useHeldAsk, useLostAsk, useServe } from './U3Parts';
+import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
 import { promiseBox, readyServe, slotsOf, type Slot } from './u3-model';
 import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
 
@@ -148,6 +148,24 @@ function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; 
         const part = (msg.state as Record<string, unknown>)['tables'];
         if (isMapBody(part)) apply(part);
       } else if (msg.kind === 'event') {
+        // ⚠️ 02a v1.1.17 DN-46 (lead 2026-12-07): the bill paid → the seating's tiles turn To clean at this frame (not
+        // after the re-read), and the map takes the frame's seq, so an older read never brings the seated sheet back
+        const paid = msg.event.event_type === 'BillClosed' || msg.event.event_type === 'BillClosedEmpty' ? (msg.event.payload as { seating_id?: string | null }).seating_id : null;
+        if (typeof paid === 'string') {
+          const seq = msg.seq;
+          setBody((cur) =>
+            cur === null || !tilesOf(cur).some((x) => x.seating_id === paid)
+              ? cur
+              : {
+                  ...cur,
+                  as_of_seq: Math.max(cur.as_of_seq, seq),
+                  floors: cur.floors.map((f) => ({
+                    ...f,
+                    zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.seating_id === paid ? { ...x, state: 'NEEDS_CLEANING' as const } : x)) })),
+                  })),
+                },
+          );
+        }
         if (REFRESH_ON.has(msg.event.event_type)) later();
       } else later();
     });
@@ -319,13 +337,14 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     // ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): offline, Add on my own seated table opens the order screen without the
     // lock (OpenTable needs the hub); its Send queues the round, whose replay never takes the lock (02b §3.12)
     if (!online && shown !== null) {
-      navigate(orderHref('dine_in', shown, routeFloor(hash) ?? null));
+      navigate(orderHref('dine_in', shown, routeFloor(hash) ?? null, table_id));
       return;
     }
     const payload: OpenTablePayload = shown === null ? { table_id } : { table_id, seating_id: shown };
     const opened = await run(() => tables.openTable(payload), shown === null ? null : { table_id, seating_id: shown });
     // ⚠️ 02a v1.1.14 §8 (DN-7): the order screen keeps the floor it came from (its Back returns there)
-    if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null));
+    // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the route carries the table
+    if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null, table_id));
   }
 
   /** TakeOverTable for the seating the dialog showed, then OpenTable for it; the sheet re-reads at once so a failed
@@ -507,7 +526,16 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
   // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): Bill "queued" once a RequestBill for this seating is in the queue
   const billQueued = shownSeating !== null && (queueOf(shell.enqueue)?.queued() ?? []).some((e) => e.command_type === 'RequestBill' && e.seating_id === shownSeating);
-  const u3slots = u3 ? slotsOf({ model, ready: ready.dishes, canServe: permissions.resolution('mark-served').grant !== 'denied', askedAt, now, billQueued }) : null;
+  const u3slots = u3 ? slotsOf({
+        model,
+        ready: ready.dishes,
+        canServe: permissions.resolution('mark-served').grant !== 'denied',
+        // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the held ask reads "Asking…", "asked · n min" only once the hub has it
+        askedAt: tile.bill_requested_at,
+        asking: heldAsk,
+        now,
+        billQueued,
+      }) : null;
   // ⚠️ 02a v1.1.16 DN-29 (review H-12): "as of" = the hub-clock estimate of the last moment the socket was known live —
   // the latest of the last frame / the drop seen (the live bus) and the sheet's last map read; else when the sheet opened
   const knownLive = Math.max(shell.live.liveAt?.() ?? -Infinity, readAt.current ?? -Infinity);
@@ -515,7 +543,13 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const slots =
     u3slots === null
       ? null
-      : { ...u3slots, slots: u3slots.slots.map((x) => (x.id === 'more' ? { ...x, off: more.length === 0 } : x)) as typeof u3slots.slots };
+      : {
+          ...u3slots,
+          // ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): the sub-line names the rows this person can use now (else the first one's reason)
+          slots: u3slots.slots.map((x) =>
+            x.id === 'more' ? { ...x, off: more.length === 0, sub: { kind: 'more', rows: more.filter((r) => r.off === null).map((r) => r.id), off: more[0]?.off ?? null } } : x,
+          ) as typeof u3slots.slots,
+        };
 
   function tapSlot(slot: Slot): void {
     switch (slot.id) {
@@ -809,7 +843,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </div>
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
-              {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} />}
+              {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
               {u3 && <ApprovalCard orders={orders} onChanged={() => void refresh()} />}
               <OrdersPart
                 seating_id={tile.seating_id}

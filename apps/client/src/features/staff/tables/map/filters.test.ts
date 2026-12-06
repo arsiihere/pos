@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { MapTile, TableMapBody } from '../contracts';
+import { DN_WORD, tileFace } from './FloorTile';
 import {
   floorHref,
   floorOf,
   floorSections,
   freeByFloor,
+  legendKey,
+  myFloors,
   isMine,
   lateOfTiles,
   minutesOpen,
+  tileLateMin,
   needsYou,
   oneTilePerSeating,
   primaryFirst,
@@ -97,6 +101,28 @@ describe('[02a §8 Table map] filters', () => {
     expect(zoneAssignee([])).toBeNull();
   });
 
+  it('[02a v1.1.17 DN-42] each tile counts once, by its face: late, ready, then its state word (Bill asked by its ask; Eating · Held)', () => {
+    const tiles = [
+      tile('A'),
+      tile('B', { state: 'ORDERED', seating_id: 'S1', late_min: 3, ready_units: 2 }),
+      tile('C', { state: 'FOOD_ON_TABLE', seating_id: 'S2', ready_units: 1 }),
+      tile('D', { state: 'ORDERED', seating_id: 'S3', held_only: true, held_orders: 1 }),
+      tile('E', { state: 'FOOD_ON_TABLE', seating_id: 'S4', bill_requested_at: 5 }),
+      tile('F', { state: 'NEEDS_CLEANING', seating_id: 'S5', bill_requested_at: 5 }),
+      tile('G', { state: 'ORDERED', seating_id: 'S6' }),
+    ];
+    const c = stateCounts(tiles);
+    expect(c).toEqual({ FREE: 1, SEATED: 0, ORDERED: 1, LATE: 1, READY: 1, FOOD_ON_TABLE: 1, BILL_REQUESTED: 1, NEEDS_CLEANING: 1 });
+    expect(Object.values(c).reduce((a, b) => a + b, 0)).toBe(tiles.length);
+    // the same bucket as the tile's face
+    const KIND: Record<string, string> = { late: 'LATE', ready: 'READY', bill: 'BILL_REQUESTED' };
+    for (const x of tiles) {
+      const f = tileFace(x, 10);
+      const want = KIND[f.kind] ?? Object.entries(DN_WORD).find(([, w]) => w === f.word)?.[0];
+      expect(legendKey(x)).toBe(want);
+    }
+  });
+
   it('[02a §8 Table map] counts per state and minutes open from the hub clock', () => {
     const c = stateCounts([tile('A'), tile('B', { state: 'BILL_REQUESTED' }), tile('C', { state: 'BILL_REQUESTED' })]);
     expect(c.FREE).toBe(1);
@@ -113,10 +139,23 @@ describe('[02a §8 Table map] filters', () => {
       tile('TB7', { name: 'F7', state: 'ORDERED', seating_id: 'S7', late_min: null }),
       tile('TB8', { name: 'F8', late_min: 3 }),
     ];
-    expect([...lateOfTiles(tiles).entries()]).toEqual([
+    expect([...lateOfTiles(tiles, 0).entries()]).toEqual([
       ['TB4', 6],
       ['TB5', 6],
     ]);
+  });
+
+  it('[02a v1.1.17 DN-35 / 03a v1.2.18 LN-6] late is live from late_promise_ms (waiterLate): not at P, 1 min at P+1 ms, 6 min at P+5:01; null → not late; a free tile never', () => {
+    const P = 50_000_000;
+    const t1 = tile('T1', { state: 'ORDERED', seating_id: 'S1', late_promise_ms: P, late_min: 99 });
+    expect(tileLateMin(t1, P)).toBeNull();
+    expect(tileLateMin(t1, P + 1)).toBe(1);
+    expect(tileLateMin(t1, P + 5 * 60_000 + 1_000)).toBe(6);
+    expect(tileLateMin(tile('T2', { state: 'ORDERED', late_promise_ms: null, late_min: 4 }), P)).toBeNull();
+    expect(tileLateMin(tile('T3', { late_promise_ms: P }), P + 60_000)).toBeNull();
+    // an older hub (no late_promise_ms) → its late_min
+    expect(tileLateMin(tile('T4', { state: 'ORDERED', late_min: 4 }), P)).toBe(4);
+    expect([...lateOfTiles([t1], P + 2 * 60_000).entries()]).toEqual([['T1', 2]]);
   });
 
   it('[02a §8 Table map] the selected floor is the hash query ?floor=', () => {
@@ -140,6 +179,14 @@ describe('[02a §8 Table map] Needs you', () => {
       calls: [],
       ...over,
     });
+
+  it('[02a v1.1.17 DN-35 (lane lead H-8)] the late row\'s "Food was due" is late_promise_ms, never next_promise_ms ("Food together at")', () => {
+    const tiles = [tile('F4', { state: 'ORDERED', holder: ALI, seating_id: 'S4', late_promise_ms: NOW - 3 * 60_000, next_promise_ms: NOW + 10 * 60_000 })];
+    const late = lateOfTiles(tiles, NOW);
+    expect(late.get('F4')).toBe(3);
+    const row = base({ tiles, late }).find((i) => i.kind === 'late')!;
+    expect(row.at).toBe(NOW - 3 * 60_000);
+  });
 
   it('[02a §8 Table map] taker: my tables with Bill asked, late food, plus someone ordering on a table of my zone', () => {
     const tiles = [
@@ -252,7 +299,8 @@ describe('[02a-DINE U1a] floor rules', () => {
 
   it('[02a-DINE] Mine keeps my tables and every free table; the legend keeps one state', () => {
     const mine = floorSections(DINE, { floor_id: null, filter: 'mine', staffId: ME, state: null }).flatMap((x) => x.tiles.map((t) => t.table_id));
-    expect(mine).toEqual(['G1', 'G2', 'G3', 'F5']);
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the free tables on my floors only — Family Hall's F5 is not on Ali's floor
+    expect(mine).toEqual(['G1', 'G2', 'G3']);
     const bills = floorSections(DINE, { floor_id: null, filter: 'all', staffId: ME, state: 'BILL_REQUESTED' }).flatMap((x) => x.tiles.map((t) => t.table_id));
     expect(bills).toEqual(['F3']);
   });
@@ -270,6 +318,19 @@ describe('[02a-DINE U1a] floor rules', () => {
 
   it('[02a-DINE DN-G1] Seat a table lists the free tables by floor (archived never)', () => {
     expect(freeByFloor(DINE).map((f) => `${f.name ?? ''}:${f.tiles.map((t) => t.table_id).join(',')}`)).toEqual(['Ground:G2,G3', 'Family Hall:F5']);
+  });
+
+  it('[02a v1.1.17 DN-41] my floors: a floor with a table I hold or am assigned; none → null (every floor)', () => {
+    expect([...(myFloors(DINE, ME) ?? [])]).toEqual(['G']);
+    expect([...(myFloors(DINE, SARA.staff_id) ?? [])]).toEqual(['F']);
+    expect(myFloors(DINE, 'ST-NOBODY')).toBeNull();
+    expect(myFloors(DINE, null)).toBeNull();
+    const assigned = { ...DINE, floors: DINE.floors.map((f) => (f.floor_id === 'F' ? { ...f, zones: f.zones.map((z) => (z.zone_id === null ? { ...z, tables: [tile('F5', { assignee: ALI })] } : z)) } : f)) };
+    expect([...(myFloors(assigned, ME) ?? [])]).toEqual(['G', 'F']);
+    expect(freeByFloor(DINE, myFloors(DINE, ME)).map((f) => f.name)).toEqual(['Ground']);
+    expect(freeByFloor(DINE, null).map((f) => f.name)).toEqual(['Ground', 'Family Hall']);
+    const nobody = floorSections(DINE, { floor_id: null, filter: 'mine', staffId: 'ST-NOBODY', state: null }).flatMap((x) => x.tiles.map((t) => t.table_id));
+    expect(nobody).toEqual(['G2', 'G3', 'F5']);
   });
 
   it('[02a-DINE DN-4] Needs you: one row per seating (a merged party once), the oldest bill first', () => {

@@ -217,16 +217,17 @@ for (const size of ['800x1280', '1280x800'] as const)
         await expect(title(f)).toHaveText(tr(lang, 'dn.mv.title', { c: 'G4' }));
         await expect(f.locator('.dn-sh__t small')).toHaveText(tr(lang, 'dn.mv.sub'));
         await expect(f.locator('.dn-pick__lead')).toHaveText(tr(lang, 'dn.mv.lead', { g: '6' }));
-        await expect(f.locator('.dn-pick__f')).toHaveText(['Ground', 'Family Hall', 'Rooftop']);
+        // ⚠️ 02a v1.1.17 DN-39 (QA2 D2-24): Move targets are on G4's floor only (was: every floor)
+        await expect(f.locator('.dn-pick__f')).toHaveText(['Ground']);
+        await expect(pickT(f, 'F5')).toHaveCount(0);
         await expect(pickT(f, 'G4')).toHaveCount(0);
         await expect(pickT(f, 'G3')).toHaveClass(/is-small/);
         await expect(pickT(f, 'G3').locator('small').first()).toHaveText(`${tr(lang, 'dn.mv.seats', { n: '4' })} · ${tr(lang, 'dn.mv.small')}`);
         await expect(primary(f)).toBeDisabled();
-        await pickT(f, 'F5').click();
-        await expect(pickT(f, 'F5')).toHaveAttribute('aria-pressed', 'true');
-        await expect(pickT(f, 'F5').locator('small').first()).toHaveText(tr(lang, 'dn.mv.seats', { n: '6' }));
+        await pickT(f, 'G3').click(); // ⚠️ DN-39: no Ground table seats 6 — the smaller G3, still pickable
+        await expect(pickT(f, 'G3')).toHaveAttribute('aria-pressed', 'true');
         await expect(primary(f)).toBeEnabled();
-        await expect(primary(f)).toHaveText(tr(lang, 'dn.mv.go', { t: 'F5' }));
+        await expect(primary(f)).toHaveText(tr(lang, 'dn.mv.go', { t: 'G3' }));
         await shot(page, name('MovePick'));
         await f.locator('.dn-sh__h button').last().click();
         await expect(f).toHaveCount(0);
@@ -241,8 +242,8 @@ for (const size of ['800x1280', '1280x800'] as const)
         await expect(f.locator('.dn-pick__f')).toHaveText(['Family Hall']);
         await expect(f.locator('.tk-hint')).toHaveText(tr(lang, 'dn.jn.other_floor'));
         await expect(f.locator('.dn-pickt button b', { hasText: /^[GR]\d/ })).toHaveCount(0);
-        await expect(pickT(f, 'F6')).toHaveAttribute('aria-disabled', 'true');
-        await expect(pickT(f, 'F6').locator('small')).toHaveText(`Owais · ${tr(lang, 'dn.jn.st.eating')}`);
+        // ⚠️ 02a v1.1.17 DN-38 (QA2 D2-23): a waiter sees only free tables and parties they hold — Owais's F6 is not listed
+        await expect(pickT(f, 'F6')).toHaveCount(0);
         await expect(primary(f)).toBeDisabled();
         await pickT(f, 'F2').click();
         await expect(pickT(f, 'F2').locator('small').first()).toHaveText(`${tr(lang, 'dn.mv.seats', { n: '4' })} · ${tr(lang, 'dn.jn.total', { n: '8' })}`);

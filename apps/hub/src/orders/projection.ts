@@ -88,9 +88,14 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       // held round is not planned); its time is the engine's plan once HeldOrderSent lands (readers fall back to it)
       tx.prepare('UPDATE orders SET held = 1, ready_at_ms = NULL WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
       return;
-    case 'HeldOrderSent':
-      tx.prepare('UPDATE orders SET held = 0 WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
+    case 'HeldOrderSent': {
+      // ⚠️ 02b v1.0.45 DN-B40 (QA2 D2-9): the send-time promise is the round's stored promise (ready_at_ms); absent (an
+      // event written before v1.0.45) → unchanged (null; readers fall back to the engine's plan, DN-B33)
+      const p = event.payload as { order_id: string; promise_ms?: number };
+      if (p.promise_ms === undefined) tx.prepare('UPDATE orders SET held = 0 WHERE order_id = ?').run(p.order_id);
+      else tx.prepare('UPDATE orders SET held = 0, ready_at_ms = ? WHERE order_id = ?').run(p.promise_ms, p.order_id);
       return;
+    }
 
     case 'ItemAdded':
       return applyAdded(tx, event.payload as ItemAddedPayload, at);

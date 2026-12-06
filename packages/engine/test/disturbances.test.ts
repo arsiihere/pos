@@ -9,6 +9,7 @@ import { addInterval, applyEvent, buildEngineState, earliestFit, getAlertIntents
 import { effectiveCapacity } from '../src/capacity';
 import { liveProfile } from '../src/live';
 import { weightOf } from '../src/replan';
+import { slipGroupsAt } from '../src/slip';
 import type { Profile } from '../src/state';
 
 const T0 = 1_761_000_000_000;
@@ -553,8 +554,10 @@ describe('@pos/engine returns_boost (§3.8a)', () => {
     expectRebuild(k);
   });
 
-  it('[03a #75] returns_boost: an order the return pushes past the threshold slips once fired (EQ1-1); one pushed less does not; never the return itself', () => {
-    const run = (cook: number): string[] => {
+  it('[03a #75, v1.2.18 LN-3] returns_boost: a pushed order is not late at its fire (no projection); fired and in flight, it slips once now passes P + threshold; never the return itself', () => {
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): v1.2.17 raised X at its fire when the push moved its projection past P + threshold
+    // (4 min pushed: yes, 1 min: no). The projection is no longer read: both raise only once NOW passes P + threshold.
+    const run = (cook: number): { atFire: string[]; atDue: string[] } => {
       // ⚠️ 03a v1.2.17 L-1: the slip level is P + threshold; padding 0 here so P = T and the push alone is measured
       const k = returnKitchen({ returns_boost: true, promise_padding_dine_in_ms: 0, promise_padding_delivery_ms: 0 }, 1);
       k.submit('O2', [{ id: 'X', cook: 10 * M }], at(10), { pickup: at(21) }); // frozen at 12:11
@@ -565,10 +568,14 @@ describe('@pos/engine returns_boost (§3.8a)', () => {
       // ⚠️ 03a v1.2.16 EQ1-1: unfired X does not slip; fired at its moved fire, it does when pushed past the threshold.
       expect(getAlertIntents(s, at(10) + 1).slips).toEqual([]);
       const t = s.lines.X!.fire_ms!;
-      return getAlertIntents(k.apply([fireEv('S1', 'X', t)]), t).slips.flatMap((x) => x.order_ids);
+      const f = k.apply([fireEv('S1', 'X', t)]);
+      const P = f.orders.O2!.groups['O2:0']!.promise_ms!;
+      const due = P + f.config!.settings.slip_threshold_ms + 1;
+      expect(getAlertIntents(f, due - 1).slips.flatMap((x) => x.order_ids)).not.toContain('O2');
+      return { atFire: getAlertIntents(f, t).slips.flatMap((x) => x.order_ids), atDue: getAlertIntents(f, Math.max(t, due)).slips.flatMap((x) => x.order_ids) };
     };
-    expect(run(5 * M)).toEqual(['O2']); // X pushed 4 min
-    expect(run(2 * M)).toEqual([]); // X pushed 1 min
+    expect(run(5 * M)).toEqual({ atFire: [], atDue: ['O2'] }); // X pushed 4 min
+    expect(run(2 * M)).toEqual({ atFire: [], atDue: ['O2'] }); // X pushed 1 min
   });
 
   // Task 16 review (a): the return path holds a pushed frozen line too (heldAfterFrozen), as boost and capacity do.
@@ -1202,8 +1209,9 @@ describe('@pos/engine task 18d P8: a return never queues (§3.8a Q15a, AD-29 Q11
     expectRebuild(k);
   });
 
-  it.each<[Pol]>([['fifo'], ['edf'], ['waada_guard']])('[03a AD-29 Q11 P8] %s: an order the return pushes past the threshold slips once fired (EQ1-1); one pushed less does not', (policy) => {
-    const run = (cook: number): string[] => {
+  it.each<[Pol]>([['fifo'], ['edf'], ['waada_guard']])('[03a AD-29 Q11 P8, v1.2.18 LN-3] %s: a pushed order is not late at its fire; fired and in flight, it slips once now passes P + threshold', (policy) => {
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): no projection; the push size no longer decides, NOW past P + threshold does.
+    const run = (cook: number): { atFire: string[]; atDue: string[] } => {
       // ⚠️ 03a v1.2.17 L-1: the slip level is P + threshold; padding 0 here so P = T and the push alone is measured
       const k = servedKitchen(policy, { returns_boost: true, promise_padding_dine_in_ms: 0, promise_padding_delivery_ms: 0 });
       k.submit('O2', [{ id: 'X', cook: 10 * M }], at(10));
@@ -1213,10 +1221,14 @@ describe('@pos/engine task 18d P8: a return never queues (§3.8a Q15a, AD-29 Q11
       // ⚠️ 03a v1.2.16 EQ1-1: unfired X does not slip; fired at its moved fire, it does when pushed past the threshold.
       expect(getAlertIntents(s, at(10) + 1).slips).toEqual([]);
       const t = s.lines.X!.fire_ms!;
-      return getAlertIntents(k.apply([fireEv('S1', 'X', t)]), t).slips.flatMap((x) => x.order_ids);
+      const f = k.apply([fireEv('S1', 'X', t)]);
+      const P = f.orders.O2!.groups['O2:0']!.promise_ms!;
+      const due = P + f.config!.settings.slip_threshold_ms + 1;
+      expect(getAlertIntents(f, due - 1).slips.flatMap((x) => x.order_ids)).not.toContain('O2');
+      return { atFire: getAlertIntents(f, t).slips.flatMap((x) => x.order_ids), atDue: getAlertIntents(f, Math.max(t, due)).slips.flatMap((x) => x.order_ids) };
     };
-    expect(run(5 * M)).toEqual(['O2']);
-    expect(run(M)).toEqual([]);
+    expect(run(5 * M)).toEqual({ atFire: [], atDue: ['O2'] });
+    expect(run(M)).toEqual({ atFire: [], atDue: ['O2'] });
   });
 
   it('[03a AD-29 Q11 P8] FIFO: displaced lines keep their order and move later only as far as needed; a hidden one is not marked', () => {
@@ -1407,8 +1419,9 @@ describe('@pos/engine task 18d P4: an oversize load counts its rounds everywhere
   it('[03a AD-29 Q11 P4] 15 + 15, capacity 30 → 20: live interval, slip estimate, inferred Done and the cascade all read +21', () => {
     const { k, cooking } = oversize({ F: { completion_mode: 'auto_done' } });
     expect(liveInterval(cooking, 'A', T0 + M)).toEqual({ start: T0 + M, end: T0 + 21 * M });
-    // Slip: T = +11, threshold 2 min: the estimate is the booked land, not one round.
-    expect(getAlertIntents(cooking, T0 + 2 * M).slips[0]!.estimate).toBe(T0 + 21 * M);
+    // Slip estimate (03a v1.2.18 LN-4: the projection is kept for tests and priority, `slipGroupsAt`): the booked land,
+    // not one round. The alert itself no longer reads it (LN-3).
+    expect(slipGroupsAt(cooking, cooking.orders.O1!.table_key, T0 + 2 * M)[0]!.in_flight_estimate).toBe(T0 + 21 * M);
     // Inferred Done at +21, not at +11; nextDueAt agrees.
     expect(dones(cooking, T0 + 21 * M - 1)).toEqual([]);
     expect(dones(cooking, T0 + 21 * M)).toEqual([T0 + 21 * M, T0 + 21 * M]);

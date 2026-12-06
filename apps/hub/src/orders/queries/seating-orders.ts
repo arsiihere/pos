@@ -1,5 +1,5 @@
 import { notPrinted, notPrintedOn } from '../../print/not-printed.js';
-import { customerReadyAt } from '../../print/render/ready-at.js';
+import { roundInFlight, roundPromise } from '../round-promise.js';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -62,11 +62,17 @@ export interface SeatingOrder {
   billed_at: number | null;
   /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round — "Held" on the tablet, Send / remove; never a billed order */
   held: boolean;
+  /** ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): 'karahi' = the chained naan-after-karahi round ("Send naan"); null = "Held" / "Send now" */
+  held_after: 'karahi' | null;
   has_phone: boolean;
   /** ⚠️ 02b v1.0.11 §6.15 (Q-7): OrderView.order_note */
   order_note: string | null;
   /** S-1 (d): while the order is in the engine, ⚠️ 05 v1.0.56 L1: its ready time stored at accept (else EngineOrder.promise_ms); null out of it */
   promise_ms: number | null;
+  /** ⚠️ 02b v1.0.45 DN-B41 / 03a v1.2.18 LN-6 (additive, R29): a line of the order is in the engine's in-flight set
+   *  (fired and not started, or COOKING; not weight-pending; a counter line is done at its fire) — screens say late only
+   *  with `waiterLate(in_flight, promise_ms, now)` */
+  in_flight: boolean;
   /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): per line, the printer its kitchen ticket waits on (03c PQ8-3), null when printed */
   lines: Array<Omit<LineView, 'served_by'> & { served_by_name: string | null; stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null }>;
 }
@@ -126,10 +132,13 @@ export function toSeatingOrder(
     billed: o.billed,
     billed_at: o.billed_at,
     held: o.held,
+    held_after: o.held_after,
     has_phone: o.has_phone,
     order_note: o.order_note,
     // ⚠️ 05 v1.0.56 L1; ⚠️ 02b v1.0.44 DN-B33 (DN-G25): a held round is not planned, so it has no kitchen time
-    promise_ms: o.held ? null : inEngine ? (o.ready_at_ms ?? sentHeldReady(state, o.order_id) ?? state.orders[o.order_id]!.promise_ms) : null,
+    // ⚠️ 02b v1.0.45 DN-B39 (QA2 D2-9): the round's one stored promise, the helper the tile shares (round-promise.ts)
+    promise_ms: roundPromise(state, o, now),
+    in_flight: roundInFlight(state, o.order_id, now), // ⚠️ 02b v1.0.45 DN-B41 (QA2 D2-1)
     lines: o.lines.map(({ served_by, ...l }) => ({
       ...l,
       // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): who served it, by name (the directory, 0 statements)
@@ -212,18 +221,5 @@ export function registerSeatingOrdersQuery(app: FastifyInstance): void {
   );
 }
 
-// ⚠️ 02b v1.0.44 DN-B33 (review H-4): a round that was held stores no accept time (OrderHeld clears it); once sent its
-// time is the engine's plan made at the send, read as the kitchen ticket reads it (03c §4.2 customerReadyAt, the latest
-// land less carry over its lines). Memory only. Null when no line has a plan (the caller falls back).
-export function sentHeldReady(state: Readonly<EngineState>, order_id: string): number | null {
-  const order = state.orders[order_id];
-  if (order === undefined) return null;
-  let at: number | null = null;
-  for (const id of order.line_ids) {
-    const line = state.lines[id];
-    if (line === undefined) continue;
-    const t = customerReadyAt(state as EngineState, line);
-    if (t !== null) at = Math.max(at ?? -Infinity, t.land_at - line.carry_ms);
-  }
-  return at;
-}
+// ⚠️ 02b v1.0.44 DN-B33: moved to ../round-promise.ts (02b v1.0.45 DN-B39: one helper for the tile and the sheet).
+export { sentHeldReady } from '../round-promise.js';

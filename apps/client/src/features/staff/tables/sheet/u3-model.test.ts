@@ -71,9 +71,15 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     const food = round('O2', [line('karahi'), line('daal', { stage: 'cooking' })], { promise_ms: NOW + 12 * MIN });
     const early = round('O3', [line('tikka')], { promise_ms: NOW + 5 * MIN });
     const held = round('O4', [line('naan', { stage: 'added', fired: false })], { held: true, promise_ms: NOW + 40 * MIN });
-    expect(promiseBox([drinks, food, early], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: false });
-    // a held round waits: "Karahi lands", its own (later) time not used
-    expect(promiseBox([food, held], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: true });
+    expect(promiseBox([drinks, food, early], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: false, held: false });
+    // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits — "Held", never "Karahi lands"; its own (later) time not used
+    expect(promiseBox([food, held], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: false, held: true });
+  });
+
+  it('[02b v1.0.45 DN-B38] only a naan round (held_after = karahi) makes the box "Karahi lands / Naan waits"', () => {
+    const food = round('O2', [line('karahi')], { promise_ms: NOW + 12 * MIN });
+    const naan = round('O4', [line('naan', { stage: 'added', fired: false })], { held: true, held_after: 'karahi', promise_ms: null });
+    expect(promiseBox([food, naan], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: true, held: false });
   });
 
   it('Late wins over everything: a fired food line not at the pass past its promise; minutes since the earliest late promise', () => {
@@ -87,15 +93,36 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     expect(promiseBox([unfired], tile(), NOW)?.kind).not.toBe('late');
   });
 
+  it('[03a v1.2.18 LN-1 / LN-6, 02b v1.0.45 DN-B41] Late = waiterLate over the hub\'s in_flight: not at P, 1 min at P+1 ms; in_flight false never late', () => {
+    const r = (o: Partial<SeatingOrder>) => round('O1', [line('mutton', { stage: 'cooking' })], { promise_ms: NOW, ...o });
+    expect(promiseBox([r({ in_flight: true })], tile(), NOW)?.kind).toBe('together');
+    expect(promiseBox([r({ in_flight: true })], tile(), NOW + 1)).toEqual({ kind: 'late', due_ms: NOW, minutes: 1 });
+    expect(promiseBox([r({ in_flight: true })], tile(), NOW + 5 * MIN + 1_000)).toEqual({ kind: 'late', due_ms: NOW, minutes: 6 });
+    // the hub says no food in flight (a line cooking past P that the engine does not count) → not late
+    expect(promiseBox([r({ in_flight: false })], tile(), NOW + 10 * MIN)?.kind).not.toBe('late');
+  });
+
+  it('[02b v1.0.45 DN-B39] Food together at is @pos/domain foodTogetherAt: a billed round does not count, as on the tile', () => {
+    const food = round('O2', [line('karahi')], { promise_ms: NOW + 12 * MIN });
+    const billed = round('O3', [line('tikka')], { promise_ms: NOW + 30 * MIN, billed: true });
+    expect(promiseBox([food, billed], tile(), NOW)).toMatchObject({ kind: 'together', at_ms: NOW + 12 * MIN });
+  });
+
   it('Ready: Σ live units of food at the pass; then Bill asked (n min, printed when a check bill came after the ask)', () => {
     const r = round('O1', [line('tikka', { stage: 'done' }), line('naan', { stage: 'done', units: 2, live_units: 2 }), line('lassi', { is_food: false, stage: 'done' })]);
     expect(promiseBox([r], tile({ bill_requested_at: NOW - MIN }), NOW)).toEqual({ kind: 'ready', dishes: 3 });
     const served = round('O1', [line('tikka', { stage: 'served', served_at: NOW - MIN })]);
     expect(promiseBox([served], tile({ bill_requested_at: NOW - 6 * MIN }), NOW)).toEqual({ kind: 'bill', asked_at: NOW - 6 * MIN, minutes: 6, printed: false });
     expect(promiseBox([served], tile({ bill_requested_at: NOW - 6 * MIN, check_printed_at: NOW - MIN }), NOW)).toMatchObject({ kind: 'bill', printed: true });
-    // the ask this tablet holds (DN-19c) reads as asked
-    expect(promiseBox([served], tile(), NOW, NOW)).toMatchObject({ kind: 'bill', minutes: 0 });
+    // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the ask this tablet holds (DN-19c) is "Asking…", never "Bill asked"
+    expect(promiseBox([served], tile(), NOW, NOW)).toEqual({ kind: 'asking' });
     expect(promiseBox([served], tile(), NOW)).toBeNull();
+  });
+
+  it('[02a v1.1.17 DN-33] the 5 s hold is its own kind "asking"; "Bill asked" only once bill_requested_at is set', () => {
+    const served = round('O1', [line('tikka', { stage: 'served', served_at: NOW - MIN })]);
+    expect(promiseBox([served], tile(), NOW, NOW)).toEqual({ kind: 'asking' });
+    expect(promiseBox([served], tile({ bill_requested_at: NOW - 2 * MIN }), NOW, NOW)).toMatchObject({ kind: 'bill', minutes: 2 });
   });
 
   it('a paid earlier bill\'s rounds and cancelled rounds never count (02b QA7-7)', () => {
@@ -159,6 +186,11 @@ describe('[02a #113] the four slots: Add · Serve · Bill · More, always drawn'
     ]);
     expect(slots[0].sub).toEqual({ kind: 'add_locked', name: 'Ali' });
     expect(slots[1].sub).toEqual({ kind: 'serve_none' });
+  });
+
+  it('[02a v1.1.17 DN-33] the Bill slot reads "Asking…" while this tablet holds the ask; "asked · n min" once the hub has it', () => {
+    expect(slotsOf({ model: model(), ready: 0, canServe: true, askedAt: null, asking: true, now: NOW }).slots[2].sub).toEqual({ kind: 'bill_asking' });
+    expect(slotsOf({ model: model(), ready: 0, canServe: true, askedAt: NOW - MIN, asking: false, now: NOW }).slots[2].sub).toEqual({ kind: 'bill_asked', minutes: 1 });
   });
 
   it('#109 an asked seating: Bill reads "asked · n min" (a tap sends nothing more); no take-order → Bill and Add greyed, never removed', () => {

@@ -9,10 +9,11 @@
 // "PAID" (print/render/jobs.ts). No choice, no refusal: the Send now / Void / Pack choice, `unsent` on the payloads and
 // the `unsent_items` block are removed. A paid-first bill (takeaway, delivery) is unchanged: its tickets print after
 // payment as always. A void stays the normal void before payment. `UnsentLinesPacked` (QB-13's pack) stays readable:
-// an old packed line's ticket says "PAID" too. Engine reads are in memory; 0 statements.
+// an old packed line's ticket says "PAID" too. Engine reads are in memory; 0 statements (+1: the fires guard, 03a v1.2.18 LN-5).
 import type { EngineState } from '@pos/engine';
 import type { EventDraft } from '@pos/events';
 import type { CommandCtx } from '../commands/registry.js';
+import { guardFires } from '../engine-host/fire-guard.js';
 
 /** Food before money: only these bills fire their unsent food on Paid. */
 export const unsentApplies = (order_type: string): boolean => order_type === 'dine_in' || order_type === 'parking';
@@ -48,7 +49,7 @@ export function firePaidStep(ctx: CommandCtx, o: { order_type: string; ids: read
     const station_id = state.lines[id]!.station_id;
     byStation.set(station_id, [...(byStation.get(station_id) ?? []), id]);
   }
-  return [...byStation].map(([station_id, order_item_ids]) => ({
+  const fires: EventDraft[] = [...byStation].map(([station_id, order_item_ids]) => ({
     stream_type: 'station' as const,
     stream_id: station_id,
     event_type: 'FireDispatched',
@@ -56,4 +57,7 @@ export function firePaidStep(ctx: CommandCtx, o: { order_type: string; ids: read
     payload: { station_id, order_item_ids: [...order_item_ids].sort(), load_id: null, due_at: now, reason: 'pulled', paid: true },
     ...env,
   }));
+  // ⚠️ 03a v1.2.18 LN-5 (lead H-2): the paid fire runs the fires guard like every fire (a counter station's line is
+  // started and done in this transaction; a served part group / cleaned table never fires). 1 statement.
+  return guardFires(ctx.tx.db, state as EngineState, fires, now);
 }
