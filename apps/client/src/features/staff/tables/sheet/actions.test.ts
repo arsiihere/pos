@@ -126,7 +126,10 @@ describe('[02a §8 Rules] table sheet actions', () => {
   it('[02a §8 Offline] offline: every hub action is off "Needs the hub"; Ask for bill and Clean stay on', () => {
     const off = sheetModel(tile({ state: 'SEATED', live_order_count: 0 }), ME, perms('take-order', 'clean-table'), false);
     expect(off.offline).toBe(true);
-    expect(off.primary).toMatchObject({ id: 'take_order', off: 'tables.toast.needs_hub', needsHub: true });
+    // ⚠️ 02a v1.1.16 DN-29: Add on my own seated table stays live offline (the order screen queues the round)
+    expect(off.primary).toMatchObject({ id: 'take_order', off: null, needsHub: false });
+    const anywhere = sheetModel(tile({ holder: BILAL }), ME, perms('take-order', 'take-order-anywhere'), false);
+    expect(anywhere.primary).toMatchObject({ off: 'tables.toast.needs_hub', needsHub: true });
     expect(off.acts.find((a) => a.id === 'call')?.off).toBe('tables.toast.needs_hub');
     expect(off.acts.find((a) => a.id === 'hand')?.off).toBe('tables.toast.needs_hub');
     expect(off.more.find((a) => a.id === 'clean')?.off).toBeNull();

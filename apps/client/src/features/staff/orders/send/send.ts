@@ -74,9 +74,15 @@ export type SendOutcome =
   /** the queue would not take it (no session / person on this page): sign in again */
   | { kind: 'needs_hub' };
 
-/** Enqueue first (stored before the first send), then the queue submits; the outcome by its answer. */
-export async function sendOrder(enqueue: Enqueue, payload: SubmitOrderPayload, label: string): Promise<SendOutcome> {
-  const meta = { label, ...(payload.table_id === undefined ? {} : { table_id: payload.table_id }), ...(payload.seating_id === undefined ? {} : { seating_id: payload.seating_id }) };
+/** Enqueue first (stored before the first send), then the queue submits; the outcome by its answer. `depends_on`
+ *  (⚠️ 02b v1.0.44 DN-B34): the queued entry this one is sent after (the chained held round). */
+export async function sendOrder(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, depends_on?: string): Promise<SendOutcome> {
+  const meta = {
+    label,
+    ...(payload.table_id === undefined ? {} : { table_id: payload.table_id }),
+    ...(payload.seating_id === undefined ? {} : { seating_id: payload.seating_id }),
+    ...(depends_on === undefined ? {} : { depends_on }),
+  };
   const answer = await enqueue<SubmitResult | undefined>('SubmitOrder', payload, meta);
   switch (answer.status) {
     case 'sent':
@@ -118,8 +124,8 @@ export function notSentOf(outcome: SendOutcome | null): NotSent {
 }
 
 /** Sends a held round of `lines`: `sent` / `queued`, or those lines marked "not sent" (with the bill it was for). */
-export async function sendHeldLines(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, lines: readonly CartLine[]): Promise<{ kind: 'sent' | 'queued' } | { kind: 'not_sent'; lines: CartLine[] }> {
-  const outcome = await sendOrder(enqueue, payload, label).catch(() => null);
+export async function sendHeldLines(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, lines: readonly CartLine[], depends_on?: string): Promise<{ kind: 'sent' | 'queued' } | { kind: 'not_sent'; lines: CartLine[] }> {
+  const outcome = await sendOrder(enqueue, payload, label, depends_on).catch(() => null);
   if (outcome !== null && (outcome.kind === 'sent' || outcome.kind === 'queued')) return { kind: outcome.kind };
   return { kind: 'not_sent', lines: markNotSent(lines, { ...notSentOf(outcome), ...(payload.bill_order_id === undefined ? {} : { bill_order_id: payload.bill_order_id }) }) };
 }

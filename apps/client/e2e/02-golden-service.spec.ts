@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
+import { openSession } from '../../hub/test/helpers/test-hub';
 import { bootDineHub, floorOf, PEOPLE, STATIONS, type DineDevice, type DineHub, type StationKey, type Who } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
 
@@ -261,10 +262,24 @@ test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reache
   expect.soft(tile.state, 'D1-2: a paid table with food in the kitchen is not free').not.toBe('FREE');
   expect.soft(tile.food_pending, `D1-2: ${EXPECT.paidFoodComing}`).toBe(true);
   expect.soft(tile.unserved_count, 'D1-2: Seekh Kabab + 2 Roghni Naan unserved').toBe(3);
-  const refused = await owais.command(request, 'CleanTable', { table_id: tile.table_id, seating_id: tile.seating_id });
+  // ⚠️ 02a v1.1.16 DN-27 (frame CleanWarn): Mark clean on Owais's tablet; the hub's refusal is shown as it says it
+  await ui.openTable(t2, 'T12', floorOf('T12'));
+  const answer = t2.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/clean-table'));
+  await ui.markClean(t2);
+  const reply = await answer;
+  const refused = { status: reply.status(), body: (await reply.json()) as Reply['body'] };
   expect.soft(refused.status, 'D1-2: clean with food pending → 409').toBe(409);
   expect.soft(refused.body.error?.code).toBe('TABLE_HAS_UNSERVED');
   expect.soft(refused.body.error?.details?.['count']).toBe(3);
+  const warn = ui.frame(t2, 'CleanWarn');
+  await expect.soft(warn.locator('.dn-sh__t b'), 'D1-2: the CleanWarn sheet').toHaveText('Clean T12?');
+  await expect.soft(warn.locator('[role="alert"] b'), `D1-2: ${EXPECT.stillInKitchen(3)}`).toHaveText(EXPECT.stillInKitchen(3));
+  await expect.soft(warn.locator('[role="alert"] small'), 'D1-2: the refusal names what is in the kitchen').toContainText('Seekh Kabab');
+  await expect.soft(warn.locator('[role="alert"] small')).toContainText('Roghni Naan');
+  await expect.soft(warn.locator('.dn-cw__ask')).toHaveText('Ask a manager to clean T12');
+  await warn.locator('.dn-sh__f button', { hasText: /^OK$/ }).click();
+  await expect(warn).toHaveCount(0);
+  expect.soft((await tileOf(request, owais, 'T12')).state, 'D1-2: OK sends nothing; still not free').not.toBe('FREE');
 
   // the kitchen finishes; served; then clean frees it
   await ui.cook(screens['kds:bbq']!.page, 'T12', 'Seekh Kabab');
@@ -306,6 +321,15 @@ test('[golden service 3 · D1-4] T2 + T1 joined, split back ticking both of T1\'
   expect.soft(orders.length, `D1-4: both ticked rounds moved back to T1 (said: ${said})`).toBe(2);
   // the BBQ screen labels the Malai Boti with T1 again
   await expect.soft(ui.kdsRow(screens['kds:bbq']!.page, 'T1', 'Malai Boti'), 'D1-4: the KDS label follows the split').toBeVisible();
+  // ⚠️ 02a v1.1.16 DN-30 (D1-4, TQ1-6): T2's Split now offers T1 back as a split-off seating ("split off · 2 orders")
+  await ui.openTable(t1, 'T2', floorOf('T2'));
+  await ui.more(t1, 'split');
+  const back = t1.locator('.dlg[role="dialog"] .mt[data-split-off]');
+  await expect.soft(back, 'DN-30: the split-off seating is a Split target').toHaveCount(1);
+  await expect.soft(back.locator('b')).toHaveText('T1');
+  await expect.soft(back.locator('small')).toHaveText('split off · 2 orders');
+  await t1.locator('.dlg[role="dialog"]').getByRole('button', { name: 'Cancel' }).click();
+  await expect(t1.locator('.dlg[role="dialog"]')).toHaveCount(0);
 
   // move: T2 → T5 with the Chicken Tikka cooking; the BBQ label follows at once and the station prints MOVED
   await ui.startCooking(screens['kds:bbq']!.page, 'T2', 'Chicken Tikka');
@@ -404,13 +428,56 @@ test('[golden service 6 · D1-41, D1-11] T9 (Owais\'s): Call waiter from Bilal\'
 
 test('[golden service 7 · D1-8] T3 (Bilal\'s, seated, locked): Owais cannot clean it; a manager with force-release-table-lock can', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
+  const t2 = screens['tablet2']!.page;
   await ui.openTable(t1, 'T3', floorOf('T3'));
   // ⚠️ 02a v1.1.14 DN-6: Take order books nothing until the first Send; Seat now seats T3 with no order
   await ui.seatOnly(t1);
   const tile = await tileOf(request, owais, 'T3');
   expect(tile.seating_id, 'T3 is seated').not.toBeNull();
+  // ⚠️ 02a v1.1.16 DN-23: on Owais's tablet Guests left is greyed "Bilal's table" — a tap says why and sends nothing
+  await ui.openTable(t2, 'T3', floorOf('T3'));
+  let cleans = 0;
+  const count = (r: { method(): string; url(): string }) => {
+    if (r.method() === 'POST' && r.url().endsWith('/commands/clean-table')) cleans += 1;
+  };
+  t2.on('request', count);
+  const row = await ui.moreRow(t2, 'guests_left');
+  await expect.soft(row, 'D1-8: greyed on another\'s table').toHaveAttribute('aria-disabled', 'true');
+  await expect.soft(row.locator('small')).toHaveText('Bilal’s table');
+  await row.click({ force: true }); // aria-disabled: a tap still says why
+  await expect.soft(t2.locator('.toast, [role="status"]', { hasText: 'Bilal’s table' }).first(), 'D1-8: the tap says why').toBeVisible();
+  await t2.waitForTimeout(800);
+  t2.off('request', count);
+  expect.soft(cleans, 'D1-8: nothing sent from the greyed row').toBe(0);
+  await ui.dismiss(t2);
+  // the hub refuses it all the same (a stale screen, another client)
   const r = await owais.command(request, 'CleanTable', { table_id: tile.table_id, seating_id: tile.seating_id });
   expect.soft(r.status, 'D1-8: refused').toBe(409);
   expect.soft(r.body.error?.code).toBe('TABLE_NOT_YOURS');
+  expect.soft((await tileOf(request, owais, 'T3')).state, 'D1-8: still seated').toBe('SEATED');
+
+  // ⚠️ 02a v1.1.16 DN-27 (review H-11): Imran (manager) is ordering at T3 on his phone; Bilal's Guests left → Clean anyway
+  // → 409 TABLE_NOT_YOURS { locked_by Imran } → the plain message by the refusal's ids; nothing else changes
+  // Bilal lets go of his own lock first (More → Let go of the table)
+  await ui.openTable(t1, 'T3', floorOf('T3'));
+  await ui.more(t1, 'release_mine');
+  const imran = new Person('imran', g.imranPhone);
+  imran.token = openSession(g.hub, { kind: 'staff', staffId: PEOPLE.imran.staff_id, deviceId: g.imranPhone.device_id }).token;
+  await expect.poll(async () => (await imran.command(request, 'OpenTable', { table_id: tile.table_id, seating_id: tile.seating_id })).status, { message: 'Imran takes the free lock' }).toBe(200);
+  await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T3'));
+  await expect(t1.locator('section.tv[role="dialog"]')).toHaveCount(0);
+  await ui.openTable(t1, 'T3', floorOf('T3'));
+  await expect(t1.locator('section.tv[role="dialog"]')).toContainText('Imran');
+  const answer = t1.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith('/commands/clean-table'));
+  await ui.markClean(t1);
+  const reply = await answer;
+  expect.soft(reply.status(), 'D1-8: the holder under another\'s lock → refused').toBe(409);
+  const err = ((await reply.json()) as Reply['body']).error;
+  expect.soft(err?.code).toBe('TABLE_NOT_YOURS');
+  expect.soft(err?.details?.['locked_by_staff_id']).toBe(PEOPLE.imran.staff_id);
+  const msg = t1.locator('.dlg[role="dialog"] [data-not-yours]');
+  await expect.soft(msg, 'D1-8: TABLE_NOT_YOURS named by the refusal\'s ids').toHaveText('Imran is ordering at T3 — ask Imran or a manager.');
+  await t1.locator('.dlg[role="dialog"]').getByRole('button', { name: 'OK' }).click();
+  await expect(msg).toHaveCount(0);
   expect.soft((await tileOf(request, owais, 'T3')).state, 'D1-8: still seated').toBe('SEATED');
 });

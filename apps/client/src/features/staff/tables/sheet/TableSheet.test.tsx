@@ -106,11 +106,11 @@ const toast = (shell: Shell) => shell.toasts.current()?.text;
 /** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button — Add's own (the order screen; its sub-line is Quick add) */
 const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
   m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
-/** DN-22: the More slot holds every other sheet action (the v1.1.14 list, unchanged) */
+/** ⚠️ 02a v1.1.16 DN-23: the More slot opens More's own sheet (frame SheetMore) in place of the table sheet */
+const moreSheet = () => m.container.querySelector<HTMLElement>('[data-frame="SheetMore"]');
 function inMore(label: string): HTMLElement {
-  const more = slotBtn('more');
-  if (more.getAttribute('aria-expanded') !== 'true') m.click(more);
-  return m.button(label, m.container.querySelector('.needs')!);
+  if (moreSheet() === null) m.click(slotBtn('more'));
+  return m.button(label, moreSheet()!);
 }
 
 describe('[02a §8 Table sheet] table sheet', () => {
@@ -314,16 +314,17 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(m.container.querySelector('.dlg')).toBeNull();
   });
 
-  it('[02a §8 Offline] offline: Open, Take over, Force release disabled "Needs the hub"', async () => {
+  it('[02a §8 Offline] offline: Take over, Force release disabled "Needs the hub"; Add on my own table stays live (v1.1.16 DN-29)', async () => {
     const theirs = tile({ holder: { staff_id: 'ST-BIL', name: 'Bilal' }, assignee: { staff_id: ME, name: 'Ali' }, lock: { staff_id: 'ST-BIL', name: 'Bilal', mine: false } });
     const { shell, calls } = fakeShell({ online: false, perms: ['take-order', 'force-release-table-lock'], maps: [mapOf([theirs])] });
     await render(shell);
-    expect(m.text()).toContain("Hub offline. Ask for bill and Clean will be sent when it's back.");
+    // ⚠️ 02a v1.1.16 DN-29: the U3 sheet's offline box (SheetOffline) replaces the v1.1.14 line
+    expect(m.container.querySelector('[data-offline-box] b')?.textContent).toMatch(/^Hub offline · this is F4 \+ F5 as of \d+:\d\d [AP]M$/);
     const takeOver = m.button('Take over from Bilal');
     expect(takeOver.getAttribute('aria-disabled')).toBe('true');
     m.click(takeOver);
     expect(toast(shell)).toBe('Needs the hub');
-    const release = inMore("Release Bilal's lock");
+    const release = inMore('Release Bilal’s lock');
     expect(release.getAttribute('aria-disabled')).toBe('true');
     shell.toasts.clear();
     m.click(release);
@@ -333,8 +334,12 @@ describe('[02a §8 Table sheet] table sheet', () => {
 
     const mine = fakeShell({ online: false });
     await render(mine.shell);
+    // ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): Add on my own seated table stays live offline — the order screen opens
+    // (its Send queues the round); nothing is sent to the hub from the sheet
+    expect(slotBtn('add').getAttribute('aria-disabled')).not.toBe('true');
     m.click(slotBtn('add'));
-    expect(toast(mine.shell)).toBe('Needs the hub');
+    expect(toast(mine.shell)).not.toBe('Needs the hub');
+    expect(window.location.hash).toBe('#/order/dine_in/S1');
     expect(calls.concat(mine.calls).some((c) => c.name !== 'tableMap')).toBe(false);
   });
 
@@ -364,20 +369,35 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(window.location.hash).toBe('#/tables');
   });
 
-  it('[02a §8 Table sheet] More opens Move / Join / Split / Release my lock; Release my lock sends ReleaseTableLock', async () => {
+  it('[02a v1.1.16 DN-23 #124] More opens its own sheet: "More for F4 + F5", the seating line, the rows in order; Move "split it first"; Let go of the table sends ReleaseTableLock; close returns to the sheet', async () => {
     const { shell, calls } = fakeShell({
       maps: [mapOf([tile({ lock: { staff_id: ME, name: 'Ali', mine: true } }), tile({ table_id: 'TB5', name: 'F5' })])],
       answers: { releaseTableLock: [{ ok: true, data: { released: true } }] },
     });
     await render(shell);
-    const more = m.button('More');
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    m.click(more);
-    expect(more.getAttribute('aria-expanded')).toBe('true');
-    expect(m.text()).toContain('Split first — F4 + F5 is joined');
-    expect(m.text()).toContain('Join a table');
-    expect(m.text()).toContain('Split the party');
-    m.click(m.button('Release my lock'));
+    m.click(slotBtn('more'));
+    const sheet = moreSheet()!;
+    expect(m.container.querySelector('[data-sheet-foot]')).toBeNull(); // in place of the table sheet
+    expect(sheet.querySelector('.dn-sh__t b')?.textContent).toBe('More for F4 + F5');
+    expect(sheet.querySelector('.dn-sh__t small')?.textContent).toBe('9 guests · seated 32 min · 3 orders');
+    expect([...sheet.querySelectorAll('.tk-mi b')].map((b) => b.textContent)).toEqual([
+      'Move to another table',
+      'Join a table',
+      'Split the party',
+      'Give the table to…',
+      'Call a helper',
+      'Let go of the table',
+    ]);
+    const move = m.button('Move to another table', sheet);
+    expect(move.getAttribute('aria-disabled')).toBe('true');
+    expect(move.querySelector('small')?.textContent).toBe('split it first');
+    m.click(move);
+    expect(toast(shell)).toBe('split it first');
+    expect(m.container.querySelector('.dlg')).toBeNull(); // nothing moves under a finger
+    m.click(m.button('Close', sheet));
+    expect(moreSheet()).toBeNull();
+    expect(m.container.querySelector('[data-sheet-foot]')).not.toBeNull();
+    m.click(inMore('Let go of the table'));
     await flush();
     expect(calls.find((c) => c.name === 'releaseTableLock')?.payload).toEqual({ table_id: 'TB4', seating_id: 'S1' });
   });
@@ -435,14 +455,14 @@ describe('[04 v1.0.5 §8] Cancel table in the More menu', () => {
     const perms = { 'take-order': allow, 'void-item': grant === 'allowed' ? allow : { grant, approver_role_ids: ['R'], scope: 'branch' as const } };
     return { ...shell, permissions: createPermissions(perms as Record<string, Resolution>), api: { query: vi.fn(async () => ({ ok: true, data: { previews: [] } })) } as never };
   };
-  const moreItems = () => [...m.container.querySelectorAll('.needs .ny__t')].map((x) => x.textContent);
+  const moreItems = () => [...(moreSheet()?.querySelectorAll('.tk-mi b') ?? [])].map((x) => x.textContent);
 
   it.each(['allowed', 'requires_approval'] as const)('[04 #59b] void-item %s + a live round: More lists Cancel table, which opens "Cancel the table?"', async (grant) => {
     await render(withVoid(grant));
     act(() => parts.at(-1)!.onRounds!([round]));
-    m.click(m.button('More'));
-    expect(moreItems()).toContain('Cancel table');
-    m.click(m.button('Cancel table'));
+    m.click(slotBtn('more'));
+    expect(moreItems()).toContain('Cancel this table’s order');
+    m.click(m.button('Cancel this table’s order'));
     await flush();
     expect(m.container.querySelector('.dlg--all h2')?.textContent).toBe('Cancel the table?');
   });
@@ -450,8 +470,8 @@ describe('[04 v1.0.5 §8] Cancel table in the More menu', () => {
   it('[04 §8] the sheet works on the rounds as they were when tapped: a later read with no live round does not close or change it', async () => {
     await render(withVoid('allowed'));
     act(() => parts.at(-1)!.onRounds!([round]));
-    m.click(m.button('More'));
-    m.click(m.button('Cancel table'));
+    m.click(slotBtn('more'));
+    m.click(m.button('Cancel this table’s order'));
     await flush();
     act(() => parts.at(-1)!.onRounds!([]));
     await flush();
@@ -462,12 +482,13 @@ describe('[04 v1.0.5 §8] Cancel table in the More menu', () => {
     const { shell } = fakeShell({ perms: ['take-order'] });
     await render(shell);
     act(() => parts.at(-1)!.onRounds!([round]));
-    m.click(m.button('More'));
-    expect(moreItems()).not.toContain('Cancel table');
+    m.click(slotBtn('more'));
+    expect(moreItems()).not.toContain('Cancel this table’s order');
     m.unmount();
     await render(withVoid('allowed'));
     act(() => parts.at(-1)!.onRounds!([]));
-    if (m.buttons().some((b) => b.textContent === 'More')) m.click(m.button('More'));
-    expect(moreItems()).not.toContain('Cancel table');
+    m.click(slotBtn('more'));
+    expect(moreItems()).toContain('Move to another table');
+    expect(moreItems()).not.toContain('Cancel this table’s order');
   });
 });

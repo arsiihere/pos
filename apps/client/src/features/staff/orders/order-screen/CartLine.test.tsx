@@ -38,3 +38,12 @@ describe('[02b v1.0.21 §8] cart row part times', () => {
     expect(m.container.querySelector('.ln__parts')?.textContent).toBe('3 ready ~2:10 PM · 7 ready ~2:14 PM');
   });
 });
+
+// ⚠️ 02b v1.0.44 DN-B34 (§3.12): a naan round that left the queue because its karahi round was not sent
+describe('[02b v1.0.44 DN-B34] not sent · depends_refused', () => {
+  it('the line reads "not sent · the karahi round was not sent"', () => {
+    m = mount();
+    m.render(<CartLineRow view={view({ line: { key: 'N', item_id: item.item_id, quantity: 4, options: [], after_karahi: true, not_sent: { code: 'depends_refused' } } })} config={config} unitOf={() => 'piece'} utcOffsetMs={0} actions={actions} />);
+    expect(m.container.textContent).toContain('not sent · the karahi round was not sent');
+  });
+});

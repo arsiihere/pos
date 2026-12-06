@@ -70,6 +70,7 @@ import { money } from '../money';
 import { createDisplayPublisher, idleDisplay, paidDisplay, payDisplay, type DisplayMessage } from '../customer-display/channel';
 import { NewOrderSheet } from '../new-order/NewOrderSheet';
 import { SendDialog, type SendView } from '../send/SendDialog';
+import { onOpenSeating, withLines } from '../send/depends-refused';
 import { announceCompIt, chainedHeldPayload, freezeSubmit, heldPayload, refusalText, sendHeldLines, sendOrder, sentToastText, timeUpdated, toCart, zoneEmpty } from '../send/send';
 import { tokenBookOf } from '../takeaway/book';
 import { setCurrentTakeawayDraft } from '../takeaway/current-draft';
@@ -222,6 +223,9 @@ function zoneCounts(part: unknown): ZoneStockBody[] {
   const zs = (part as Partial<OrdersCatchUp> | undefined)?.zone_stock;
   return Array.isArray(zs) ? zs : [];
 }
+
+/** the lock banners that only say the lock went (not a holder change or a force move) */
+const RELEASED: ReadonlySet<string> = new Set(['released_by', 'released_ttl', 'other_device']);
 
 export function OrderScreen({ order_type, id, home = false, free, floor }: OrderScreenProps) {
   const shell = useShell();
@@ -425,6 +429,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
     check();
     return q.subscribe(check);
   }, [id, order_type]); // the shell's queue is one per page
+  // ⚠️ 02b v1.0.44 DN-B34: a naan round of THIS seating that left the queue unsent (its karahi round was not sent) comes
+  // back into this cart, "not sent · the karahi round was not sent" (the cart's save keeps it in the device draft)
+  useEffect(() => {
+    if (order_type !== 'dine_in' || freeT) return;
+    return onOpenSeating(id, (lines) => setCart((c) => ({ ...c, lines: withLines(c.lines, lines) })));
+  }, [id, order_type, freeT]);
   // L-CLIENT-6a item 9: "Your unsent order is back" goes by itself, as a toast does (OK still closes it at once)
   useEffect(() => {
     if (back === null) return;
@@ -468,6 +478,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
   // harmless. It never lands over lines typed meanwhile, and a store that cannot be read still saves.
   /** Hold / Send: the screen is leaving with its draft written; no save may undo that */
   const leaving = useRef(false);
+  /** ⚠️ 02a v1.1.16 DN-26: the table went to someone else — this cart is kept as a held device draft */
+  const lostTable = useRef(false);
   useEffect(() => {
     if (staffId === null) return;
     setRestored(false);
@@ -546,12 +558,35 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
       ...draftKeys(),
       cart,
       updated_at: Math.floor(shellRef.current.clock.nowMs()),
-      held: false,
+      // ⚠️ 02a v1.1.16 DN-26: once the table went to someone else the cart stays a held device draft
+      held: lostTable.current,
       ...(inflight === null ? {} : { inflight }),
     });
     // a failed write keeps the cart on screen; the next change writes again
     saved.catch(() => undefined);
   }, [cart, restored, drafts, staffId, id, order_type, seatTable, deviceId, inflight]);
+  // ⚠️ 02a v1.1.16 §8 (DN-26, #130; review H-15, H-18): the table went to someone else (a TableHolderChanged frame, or a
+  // catch_up after a gap — the lock hook folds both into this banner) while this cart has lines → the cart is a held
+  // device draft for that seating at once, before any tap; OrderRefused then only chooses what next. Listed on this
+  // tablet (Held), never a hub round
+  const lostTo = order_type === 'dine_in' && lock.banner?.kind === 'holder_changed' ? lock.banner : null;
+  useEffect(() => {
+    if (lostTo === null || staffId === null || !restored || leaving.current || cartRef.current.lines.length === 0) return;
+    lostTable.current = true;
+    void drafts
+      .put({
+        draft_id: draftId.current,
+        device_id: deviceId,
+        staff_id: staffId,
+        order_type,
+        ...draftKeys(),
+        cart: cartRef.current,
+        updated_at: Math.floor(shellRef.current.clock.nowMs()),
+        held: true,
+        ...(inflightRef.current === null ? {} : { inflight: inflightRef.current }),
+      })
+      .catch(() => undefined);
+  }, [lostTo, restored]); // once per holder change; the cart is read through its ref
 
   // the draft as JSON: a new preview only when what it sends changed (target is rebuilt each render)
   // ⚠️ 02b v1.0.42 DN-G7 (§8): the "Food together" promise covers the round only — never the After-karahi lines
@@ -1161,9 +1196,10 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
     }
     // ⚠️ 02b v1.0.42 DN-G7 (§3.12, [H-3]): (1) accepted (a 2xx — our own ORDER_ITEM_ID_IN_USE included — or queued, the
     // held round then queued right behind it) → (2) the After-karahi lines, held; refused → they come back "not sent"
-    const chain = async (seating_id: string | null | undefined): Promise<CartModel> => {
+    // ⚠️ 02b v1.0.44 DN-B34: (1) answered `queued` → (2) is linked to its entry (`depends_on`): sent only once (1) is accepted
+    const chain = async (seating_id: string | null | undefined, depends_on?: string): Promise<CartModel> => {
       if (after.length === 0) return EMPTY_CART;
-      const held = await sendHeldLines(shellRef.current.enqueue, chainedHeldPayload(payload, payload.seating_id ?? seating_id ?? undefined, after, newUlid()), heldLabel(), after);
+      const held = await sendHeldLines(shellRef.current.enqueue, chainedHeldPayload(payload, payload.seating_id ?? seating_id ?? undefined, after, newUlid()), heldLabel(), after, depends_on);
       if (held.kind !== 'not_sent') return EMPTY_CART;
       shellRef.current.toasts.show({ text: fill(t('dn.c.not_sent'), { why: notSentWhy(config, held.lines[0]!.not_sent!) }), tone: 'warn' });
       return { lines: held.lines };
@@ -1177,7 +1213,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
     } else if (outcome.kind === 'queued') {
       // lane T (27a2): a queued comp-it round is announced too; the prompt waits for its ItemAdded frame
       announceCompIt(payload, frozen, { queued: true });
-      const rest = await chain(undefined);
+      const rest = await chain(undefined, outcome.entry_id);
       setSend(outcome.logged === true ? { kind: 'queued', logged: true } : { kind: 'queued' });
       setCart(rest);
     } else if (outcome.kind === 'day_not_open') {
@@ -1422,7 +1458,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
   };
   // ⚠️ 02a v1.1.14 §8 (DN-10, frame OrderRefused): the table was given to someone else while this cart has lines — the
   // dialog in place of the banner; Keep as held keeps it on this tablet (a device hold: never a round on their bill)
-  const holderChanged = order_type === 'dine_in' && lock.banner?.kind === 'holder_changed' ? lock.banner : null;
+  const holderChanged = lostTo;
   const refusedOpen = holderChanged !== null && cart.lines.length > 0 && refusedOff !== holderChanged;
   const refusedView = !refusedOpen ? null : (
     <OrderRefused
@@ -1825,7 +1861,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor }: Order
           </button>
         </div>
       )}
-      {order_type === 'dine_in' && !refusedOpen && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
+      {/* ⚠️ 05 v1.0.54 R5-1 (QA5-1): the hub releases the lock on Paid; while "This bill was paid" shows, its floating
+          release banner ("Keep as draft") is not drawn over the notice's Discard / Start a new bill */}
+      {order_type === 'dine_in' && !refusedOpen && !(paidNotice && lock.banner !== null && RELEASED.has(lock.banner.kind)) && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
       {addingTo !== null && (
         <div className="tk-banner tk-banner--adding" role="status">
           <Ico name="repeat" />

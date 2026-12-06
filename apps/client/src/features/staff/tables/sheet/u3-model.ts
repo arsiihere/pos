@@ -91,6 +91,8 @@ export type SlotSub =
   | { kind: 'bill' }
   | { kind: 'bill_asked'; minutes: number }
   | { kind: 'bill_off' }
+  /** ⚠️ 02a v1.1.16 DN-29: a RequestBill for the seating waits in the queue (offline) */
+  | { kind: 'bill_queued' }
   | { kind: 'more' };
 
 export interface Slot {
@@ -111,10 +113,12 @@ export interface SlotsInput {
   /** the seating's ask: the tile's bill_requested_at, or the ask this tablet holds */
   askedAt: number | null;
   now: number;
+  /** ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): a RequestBill for this seating is in the queue → Bill "queued" */
+  billQueued?: boolean;
 }
 
 /** #113: the four slots, always Add · Serve · Bill · More. More holds every other sheet action (unchanged list). */
-export function slotsOf({ model, ready, canServe, askedAt, now }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
+export function slotsOf({ model, ready, canServe, askedAt, now, billQueued = false }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
   const p = model.primary;
   const addAct = p !== null && (p.id === 'add_items' || p.id === 'take_order') ? p : null;
   const add: Slot =
@@ -128,9 +132,11 @@ export function slotsOf({ model, ready, canServe, askedAt, now }: SlotsInput): {
   const bill: Slot =
     billAct === null
       ? { id: 'bill', off: true, sub: { kind: 'bill_off' }, action: null }
-      : askedAt !== null
-        ? { id: 'bill', off: false, sub: { kind: 'bill_asked', minutes: Math.max(0, Math.floor((now - askedAt) / MIN)) }, action: billAct }
-        : { id: 'bill', off: billAct.off !== null, sub: { kind: 'bill' }, action: billAct };
+      : billQueued
+        ? { id: 'bill', off: false, sub: { kind: 'bill_queued' }, action: billAct }
+        : askedAt !== null
+          ? { id: 'bill', off: false, sub: { kind: 'bill_asked', minutes: Math.max(0, Math.floor((now - askedAt) / MIN)) }, action: billAct }
+          : { id: 'bill', off: billAct.off !== null, sub: { kind: 'bill' }, action: billAct };
   const more = [...model.acts.filter((a) => a.id !== 'bill' && a.id !== 'more'), ...model.more];
   // greyed only when empty: an offline list still opens, each greyed action saying why on tap (02a §8 Offline)
   const moreSlot: Slot = { id: 'more', off: more.length === 0, sub: { kind: 'more' }, action: null };

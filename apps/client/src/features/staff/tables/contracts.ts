@@ -181,6 +181,8 @@ export interface EnqueueMeta {
   seating_id?: string;
   /** what the queue log shows ("Ask for bill · F4"); ids and counts only in logs */
   label: string;
+  /** ⚠️ 02b v1.0.44 DN-B34: sent only after this queued entry is accepted (the chained held round) */
+  depends_on?: string;
 }
 
 /**
@@ -213,6 +215,9 @@ export interface Enqueue {
   pendingFor(table_id: string): number;
   /** every entry waiting to send (the offline bar) */
   pendingCount(): number;
+  /** ⚠️ 02a v1.1.16 §8 (#91): queue-log entries for this table dropped on replay as TABLE_SEATING_CHANGED ("n not sent"
+   *  on the tile until discarded); absent = 0 */
+  notSentFor?(table_id: string): number;
   subscribe(listener: () => void): () => void;
 }
 

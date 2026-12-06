@@ -512,10 +512,11 @@ test('[02b v1.0.41 QA7-15 R7-15; 02a v1.1.15 DN-22, DN-19c] Tablet 1: the table 
     // R7-15: the hub goes away — "Hub offline" shows — and comes back; Add · Serve · Bill · More stay put
     await tab.context.setOffline(true);
     for (const ws of sockets) await ws.close({ code: 1006 });
-    await expect(tab.page.getByText(tr('en', 'sheet.offline'))).toBeVisible({ timeout: 40_000 });
+    // ⚠️ 02a v1.1.16 DN-29: the U3 sheet's offline box (SheetOffline) replaces the v1.1.14 "Hub offline" line
+    await expect(tab.page.locator('[data-offline-box]')).toBeVisible({ timeout: 40_000 });
     bad.push(...shifted(before, await sheetBoxes(tab.page)).map((x) => `offline: ${x}`));
     await tab.context.setOffline(false);
-    await expect(tab.page.getByText(tr('en', 'sheet.offline'))).toHaveCount(0, { timeout: 40_000 });
+    await expect(tab.page.locator('[data-offline-box]')).toHaveCount(0, { timeout: 40_000 });
     await tab.page.waitForTimeout(1_000);
     bad.push(...shifted(before, await sheetBoxes(tab.page)).map((x) => `back online: ${x}`));
 

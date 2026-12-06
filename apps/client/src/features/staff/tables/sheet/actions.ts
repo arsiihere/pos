@@ -99,7 +99,13 @@ export function sheetModel(tile: MapTile, me: string | null, perms: Permissions,
   const title: SheetTitle = mine ? { kind: 'mine' } : { kind: 'theirs', name: tile.holder?.name ?? '' };
   const hasOrders = tile.live_order_count > 0;
 
-  const open = () => act(hasOrders && mine ? 'add_items' : 'take_order', null, lockedBy !== null);
+  // ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): on a seated table Add stays live offline — the order screen queues its
+  // SubmitOrder for this seating (02b §3.12); only on my own table (a replay never takes a lock); opening a FREE table
+  // or another's table needs the hub
+  const open = (): SheetAction => {
+    const a = act(hasOrders && mine ? 'add_items' : 'take_order', null, lockedBy !== null);
+    return offline && mine ? { ...a, off: null, needsHub: false } : a;
+  };
   let primary: SheetAction | null = null;
   if (takeOrder && mine) primary = open();
   else if (takeOrder && assignee) primary = act('take_over');

@@ -89,11 +89,11 @@ let m: Mounted;
 /** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button — Add's own (the order screen; its sub-line is Quick add) */
 const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
   m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
-/** DN-22: the More slot holds every other sheet action (the v1.1.14 list, unchanged) */
+/** ⚠️ 02a v1.1.16 DN-23: the More slot opens More's own sheet (frame SheetMore) in place of the table sheet */
+const moreSheet = () => m.container.querySelector<HTMLElement>('[data-frame="SheetMore"]');
 function inMore(label: string): HTMLElement {
-  const more = slotBtn('more');
-  if (more.getAttribute('aria-expanded') !== 'true') m.click(more);
-  return m.button(label, m.container.querySelector('.needs')!);
+  if (moreSheet() === null) m.click(slotBtn('more'));
+  return m.button(label, moreSheet()!);
 }
 beforeEach(() => {
   window.location.hash = '/tables/TB2?seating_id=S2';
@@ -113,38 +113,51 @@ async function render(shell: Shell) {
   await flush();
 }
 const dlg = () => m.container.querySelector<HTMLElement>('.dlg');
-const rows = () => [...dlg()!.querySelectorAll<HTMLElement>('[role="radio"]')];
+const give = () => m.container.querySelector<HTMLElement>('[data-frame="GiveTable"]');
+const rows = () => [...give()!.querySelectorAll<HTMLElement>('[role="radio"]')];
 const row = (name: string) => rows().find((r) => r.querySelector('b')?.textContent === name)!;
+const goBtn = () => give()!.querySelector<HTMLButtonElement>('.dn-sh__f button')!;
 
-describe('[02a §8 Table sheet] hand over and force move', () => {
-  it('[02a §8 Table sheet] Hand over lists handover-candidates working first, "Assigned here", "Has n tables"; not-working greyed; no note field', async () => {
-    const { shell, calls } = fakeShell({ perms: ['take-order'], answers: { requestTableHandover: [{ ok: true, data: { alert_id: 'AL1' } }] } });
+// ⚠️ 02a v1.1.16 §8 Give the table to… (DN-26, frame GiveTable; review H-5, H-14): Hand over and Force move are one sheet.
+describe('[02a v1.1.16 DN-26] Give the table to…', () => {
+  it('#129 as the holder: "Give F2 to…", "your table", candidates working first ("working · 2 tables"), not-working greyed "not signed in"; the cart note; Give → RequestTableHandover with the Why chip as note', async () => {
+    const { shell, calls } = fakeShell({ perms: ['take-order'], answers: { requestTableHandover: [{ ok: true, data: { alert_id: 'AL1' } }, { ok: true, data: { alert_id: 'AL2' } }] } });
     await render(shell);
-    m.click(inMore('Hand over'));
+    m.click(inMore('Give the table to…'));
     await flush();
     expect(calls.find((c) => c.name === 'handoverCandidates')?.payload).toBe('TB2');
-    const box = dlg()!;
-    expect(box.textContent).toContain('Hand F2 to…');
-    expect(box.textContent).toContain('They must accept. Working people first.');
+    const box = give()!;
+    expect(m.container.querySelector('[data-sheet-foot]')).toBeNull(); // in place of the table sheet
+    expect(box.querySelector('.dn-sh__t b')?.textContent).toBe('Give F2 to…');
+    expect(box.querySelector('.dn-sh__t small')?.textContent).toBe('your table');
+    expect(box.textContent).toContain('Who takes F2 from Ali?');
     expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Sara', 'Hamza', 'Muhammad']);
-    expect(row('Sara').textContent).toContain('Assigned here');
-    expect(row('Sara').textContent).toContain('Has 2 tables');
-    expect(row('Hamza').textContent).toContain('Has 1 table');
-    expect(row('Hamza').textContent).not.toContain('Assigned here');
-    expect(row('Muhammad').textContent).toContain('Not signed in');
+    expect(row('Sara').querySelector('small')?.textContent).toBe('working · 2 tables');
+    expect(row('Hamza').querySelector('small')?.textContent).toBe('working · 1 table');
+    expect(row('Muhammad').querySelector('small')?.textContent).toBe('not signed in');
     expect(row('Muhammad').getAttribute('aria-disabled')).toBe('true');
-    expect(box.querySelector('input, textarea')).toBeNull();
-    const send = m.button('Send request', box) as HTMLButtonElement;
-    expect(send.disabled).toBe(true);
+    expect([...box.querySelectorAll('.tk-pick button')].map((b) => b.textContent)).toEqual(['Shift ended', 'Too many tables', 'Guest asked']);
+    expect(box.querySelector('.tk-hint')?.textContent).toBe('An unsent cart on Ali’s tablet stays there as held — it is never lost.');
+    expect(goBtn().disabled).toBe(true);
+    expect(goBtn().textContent).toBe('Give F2 to …');
     m.click(row('Muhammad'));
     expect(row('Muhammad').getAttribute('aria-checked')).toBe('false');
     m.click(row('Sara'));
     expect(row('Sara').getAttribute('aria-checked')).toBe('true');
-    m.click(send);
+    expect(goBtn().disabled).toBe(false); // the Why is optional for Hand over
+    m.click(m.button('Too many tables', box));
+    m.click(m.button('Give F2 to Sara', box));
     await flush();
-    expect(calls.find((c) => c.name === 'requestTableHandover')?.payload).toEqual({ table_id: 'TB2', seating_id: 'S2', to_staff_id: 'ST-SAR' });
+    expect(calls.find((c) => c.name === 'requestTableHandover')?.payload).toEqual({ table_id: 'TB2', seating_id: 'S2', to_staff_id: 'ST-SAR', note: 'rebalance' });
     expect(shell.toasts.current()?.text).toBe('Sent to Sara');
-    expect(dlg()).toBeNull();
+    expect(give()).toBeNull();
+    // no chip → no note
+    m.click(inMore('Give the table to…'));
+    await flush();
+    m.click(row('Hamza'));
+    m.click(goBtn());
+    await flush();
+    expect(calls.filter((c) => c.name === 'requestTableHandover')[1]?.payload).toEqual({ table_id: 'TB2', seating_id: 'S2', to_staff_id: 'ST-HAM' });
   });
 
   it('[02a §8 Handover waiting card] IR-4: a sent handover is remembered (alert_id → table, seating, receiver) and the sheet shows the waiting card above the actions', async () => {
@@ -152,68 +165,67 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
     const { shell } = fakeShell({ perms: ['take-order'], answers: { requestTableHandover: [{ ok: true, data: { alert_id: 'AL1' } }] } });
     await render(shell);
     expect(m.text()).not.toContain('Waiting for');
-    m.click(inMore('Hand over'));
+    m.click(inMore('Give the table to…'));
     await flush();
     m.click(row('Sara'));
-    m.click(m.button('Send request', dlg()!));
+    m.click(goBtn());
     await flush();
     expect(pendingHandovers.forTable('TB2', null)).toMatchObject({ alert_id: 'AL1', table_id: 'TB2', seating_id: 'S2', receiver_name: 'Sara' });
     const head = m.container.querySelector('.tv__h')!;
     expect(head.textContent).toContain('Waiting for Sara');
-    // above the actions (⚠️ 02a v1.1.15 DN-22: the four slots, in the sheet's footer)
     const card = [...head.children].find((c) => (c.textContent ?? '').includes('Waiting for Sara'))!;
     expect(card).toBeTruthy();
     expect(card.compareDocumentPosition(m.container.querySelector('.dn-slots')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('[02a §8 Table sheet] 409 HANDOVER_TARGET_UNAVAILABLE not_working → HandOverGone, list refreshed', async () => {
+  it('[02a §8 Table sheet] 409 HANDOVER_TARGET_UNAVAILABLE not_working → "Sara isn\'t signed in now", list refreshed', async () => {
     const { shell, calls } = fakeShell({
       perms: ['take-order'],
       candidates: [[SARA, HAMZA], [{ ...SARA, working: false }, HAMZA]],
       answers: { requestTableHandover: [{ ok: false, error: { kind: 'api', status: 409, code: 'HANDOVER_TARGET_UNAVAILABLE', details: { reason: 'not_working' } } }] },
     });
     await render(shell);
-    m.click(inMore('Hand over'));
+    m.click(inMore('Give the table to…'));
     await flush();
     m.click(row('Sara'));
-    m.click(m.button('Send request', dlg()!));
+    m.click(goBtn());
     await flush();
-    expect(dlg()?.textContent).toContain("Sara isn't signed in now. Pick someone else.");
+    expect(give()?.textContent).toContain("Sara isn't signed in now. Pick someone else.");
     expect(calls.filter((c) => c.name === 'handoverCandidates')).toHaveLength(2);
     expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Hamza', 'Sara']);
     expect(row('Sara').getAttribute('aria-disabled')).toBe('true');
     expect(rows().some((r) => r.getAttribute('aria-checked') === 'true')).toBe(false);
   });
 
-  it('[02a §8 Table sheet] Hand over: 409 TABLE_HANDOVER_PENDING → toast, the dialog closes', async () => {
+  it('[02a §8 Table sheet] Hand over: 409 TABLE_HANDOVER_PENDING → toast, the sheet closes', async () => {
     const { shell } = fakeShell({
       perms: ['take-order'],
       answers: { requestTableHandover: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_HANDOVER_PENDING', details: { alert_id: 'A0', to_staff_id: 'ST-HAM' } } }] },
     });
     await render(shell);
-    m.click(inMore('Hand over'));
+    m.click(inMore('Give the table to…'));
     await flush();
     m.click(row('Hamza'));
-    m.click(m.button('Send request', dlg()!));
+    m.click(goBtn());
     await flush();
     expect(shell.toasts.current()?.text).toBe('A handover is already waiting for an answer');
-    expect(dlg()).toBeNull();
+    expect(give()).toBeNull();
   });
 
   it('[02a §8 Table sheet] a failed handover-candidates read shows an error with Try again, never "Loading…" forever (review #166)', async () => {
     const { shell, calls } = fakeShell({ perms: ['take-order'], candidatesFail: 1 });
     await render(shell);
-    m.click(inMore('Hand over'));
+    m.click(inMore('Give the table to…'));
     await flush();
-    expect(dlg()!.textContent).toContain('That did not work. Try again.');
-    expect(dlg()!.textContent).not.toContain('Loading');
-    m.click(m.button('Try again', dlg()!));
+    expect(give()!.textContent).toContain('That did not work. Try again.');
+    expect(give()!.textContent).not.toContain('Loading');
+    m.click(m.button('Try again', give()!));
     await flush();
     expect(calls.filter((c) => c.name === 'handoverCandidates')).toHaveLength(2);
     expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Sara', 'Hamza', 'Muhammad']);
   });
 
-  it('[02a §8 Table sheet] Force move: "Me" row only with take-order covering the floor; reason token required', async () => {
+  it('#129 a manager on another\'s table: "Bilal’s table · you are the manager"; no Me row; Give disabled until a Why chip; ForceMoveTable { reason }', async () => {
     const theirs = tile({ holder: { staff_id: 'ST-BIL', name: 'Bilal' } });
     const { shell, calls } = fakeShell({
       perms: ['take-order', 'force-release-table-lock'],
@@ -222,34 +234,31 @@ describe('[02a §8 Table sheet] hand over and force move', () => {
       answers: { forceMoveTable: [{ ok: true, data: { changed: true } }] },
     });
     await render(shell);
-    m.click(inMore('Force move'));
+    m.click(inMore('Give the table to…'));
     await flush();
-    const box = dlg()!;
-    expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Me', 'Sara', 'Hamza']);
-    expect(row('Me').textContent).toContain('Ali · you');
-    for (const chip of ['Shift ended', 'Went home', 'Rebalance', 'Other']) expect(m.button(chip, box)).toBeTruthy();
-    const give = m.button('Give table', box) as HTMLButtonElement;
-    m.click(row('Me'));
-    expect(box.textContent).toContain('Give F2 to Me now?');
-    expect(give.disabled).toBe(true); // the reason is required
+    const box = give()!;
+    expect(box.querySelector('.dn-sh__t small')?.textContent).toBe('Bilal’s table · you are the manager');
+    expect(box.textContent).toContain('Who takes F2 from Bilal?');
+    expect(box.querySelector('.tk-hint')?.textContent).toBe('An unsent cart on Bilal’s tablet stays there as held — it is never lost.');
+    expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Sara', 'Hamza']);
+    m.click(row('Sara'));
+    expect(goBtn().disabled).toBe(true); // the Why is required (review H-5)
     m.click(m.button('Shift ended', box));
-    expect(give.disabled).toBe(false);
-    m.click(give);
+    expect(goBtn().disabled).toBe(false);
+    m.click(m.button('Give F2 to Sara', box));
     await flush();
-    expect(calls.find((c) => c.name === 'forceMoveTable')?.payload).toEqual({ table_id: 'TB2', seating_id: 'S2', to_staff_id: ME, reason: 'shift_ended' });
-    expect(dlg()).toBeNull();
-    m.unmount();
+    expect(calls.find((c) => c.name === 'forceMoveTable')?.payload).toEqual({ table_id: 'TB2', seating_id: 'S2', to_staff_id: 'ST-SAR', reason: 'shift_ended' });
+    expect(calls.some((c) => c.name === 'requestTableHandover')).toBe(false);
+    expect(give()).toBeNull();
+  });
 
-    // without take-order (or only own_tables) there is no Me row
-    const variants: Array<Record<string, Resolution>> = [{ 'force-release-table-lock': allow }, { 'force-release-table-lock': allow, 'take-order': { grant: 'allowed', scope: 'own_tables' } }];
-    for (const perms of variants) {
-      const other = fakeShell({ perms, tile: theirs, candidates: [[SARA]] });
-      await render(other.shell);
-      m.click(inMore('Force move'));
-      await flush();
-      expect(rows().map((r) => r.querySelector('b')?.textContent)).toEqual(['Sara']);
-      m.unmount();
-    }
-    m = mount();
+  it('#129 an empty candidate list reads "Nobody else can take F2 now." with Give disabled (review H-14)', async () => {
+    const { shell } = fakeShell({ perms: ['take-order'], candidates: [[]] });
+    await render(shell);
+    m.click(inMore('Give the table to…'));
+    await flush();
+    expect(give()!.textContent).toContain('Nobody else can take F2 now.');
+    expect(goBtn().disabled).toBe(true);
+    expect(dlg()).toBeNull();
   });
 });
