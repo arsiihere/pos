@@ -306,6 +306,37 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
 
 // ------------------------------------------------------------------------------------------------ #6b print half
 
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): every plain option under its line, by name only
+const OPT = (name: string, price_minor: number, quantity = 1) => ({ option_id: `O_${name}`, modifier_group_id: 'G_X', name, price_minor, quantity, charge_minor: price_minor * quantity });
+describe('[05 v1.0.69 DQ2-1] the check bill prints each line\'s options under it, name only', () => {
+  it('[DQ2-1] "+ Add butter" (priced) under the naan, "+ Hot" (free) under the karahi, no amount on them; the money is the bill view\'s', async () => {
+    await start();
+    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
+    const seating_id = 'SEAT_DQ2';
+    openSeating(hub, { table_id: VX.tables.T5, seating_id });
+    appendOrder(hub, {
+      order_type: 'dine_in',
+      seating_id,
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'DQ2_K', item_id: FX.piece, item: { options: [OPT('Hot', 0)] } },
+        { order_item_id: 'DQ2_N', item_id: FX.naan, item: { options: [OPT('Add butter', 2_000)] } },
+        { order_item_id: 'DQ2_P', item_id: FX.naan },
+      ],
+    });
+    const r = await print({ bill_ref: { seating_id } });
+    expect(r.status).toBe(200);
+    const view = await billView({ seating_id });
+    const rows = textOf(jobs()[0]!).split('\n');
+    const after = (id: string) => rows[rows.findIndex((x) => x.includes(view.lines.find((l) => l.order_item_id === id)!.name)) + 1];
+    expect(rows.filter((x) => x.trim().startsWith('+ '))).toEqual(['   + Hot', '   + Add butter']);
+    expect(after('DQ2_K')).toBe('   + Hot');
+    expect(rows.filter((x) => x === '   + Add butter')).toHaveLength(1); // the plain naan line has none
+    expect(rows.some((x) => x.trim().startsWith('+ ') && /\d/.test(x))).toBe(false);
+    expect((r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor).toBe(view.totals_default.total_minor);
+  });
+});
+
 describe('[05 #6b print half, §6.4a] TableMarksChanged with CheckBillPrinted', () => {
   it('[05 #6b] a dine-in print on an open seating appends exactly one TableMarksChanged { seating_id } on the primary table; the tile mark = the print time', async () => {
     await start();
