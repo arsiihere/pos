@@ -1171,6 +1171,37 @@ describe('[05 §6.9, R-73 (owner ruling, 05 v1.0.20)] AddPayment empty-close sta
   });
 });
 
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18): the credit note printed at issue (the InvoiceCredited fold)
+// carries each credited line's options under it, by name only, read from the order lines (the event carries none)
+describe('[05 v1.0.69 DQ2-1] the credit note at issue prints the options under their lines', () => {
+  it('[DQ2-1] a takeaway with "+ Add butter" on its naan and "+ Hot" on the karahi, paid and reopened → the credit note shows both, no amount on them', async () => {
+    await start();
+    hubEvents([
+      { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'PrinterSaved', payload: { printer_id: 'PR_DQ2', name: 'Office', connection: 'lan', address: '192.168.1.29:9100', paper_width_mm: 80, archived: false } },
+      { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'BillRouteSet', payload: { scope: 'device', ref_id: manager.deviceId, printer_id: 'PR_DQ2' } },
+    ]);
+    const opt = (name: string) => ({ option_id: `O_${name}`, modifier_group_id: 'G_X', name, price_minor: 0, quantity: 1, charge_minor: 0 });
+    const { order_id } = appendOrder(hub, {
+      order_type: 'takeaway',
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'DQ2_K', item_id: FX.piece, item: { options: [opt('Hot')] } },
+        { order_item_id: 'DQ2_N', item_id: FX.naan, item: { options: [opt('Add butter')] } },
+      ],
+    });
+    const ref = { order_id };
+    const due = (await view(ref)).splits[0]!.totals.cash.total_minor;
+    ok(await pay(cashier, ref, 1, 'cash', due));
+    ok(await close(cashier, ref, 1, due));
+    const r = ok(await reopen(manager, { bill_id: billOfOrder(order_id), reason_code: 'price_error' }));
+    const credit = ofType(r, 'InvoiceCredited')[0]!;
+    const payload = one(`SELECT p.payload FROM bill_print_jobs b JOIN print_jobs p ON p.job_id = b.job_id WHERE b.doc_kind = 'credit' AND b.ref_id = ?`, (credit.payload as { invoice_id: string }).invoice_id) as string;
+    const texts = (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.flatMap((b) => (b.text === undefined ? [] : [b.text]));
+    expect(texts).toContain('CREDIT NOTE');
+    expect(texts.filter((t) => t.trim().startsWith('+ '))).toEqual(['   + Hot', '   + Add butter']);
+  });
+});
+
 describe('[05 v1.0.34 §3.16, #98] the credit note of a split line (STAB-5 Q7)', () => {
   it('[05 #98] five naan parts closed and reopened: the credit copies part_of, its note prints one row " 5 Naan …" (SL-4); a separate cart line stays its own row', async () => {
     await start();

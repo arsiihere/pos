@@ -183,6 +183,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       unit_price_minor: l.unit_price_minor,
       amount_minor: l.base_minor,
       part_of: byId.get(l.order_item_id)?.part_of ?? null, // 05 v1.0.33 §3.16 (STAB-5): grouped by the Doc
+      options: byId.get(l.order_item_id)?.options ?? [], // ⚠️ 05 v1.0.69 DQ2-1: under the line, by name (domain optionLines)
     }));
   const doc_input: Omit<CheckBillDocInput, 'printed_at'> = {
     identifier: checkBillIdentifier(head, config, orders, business_date),
