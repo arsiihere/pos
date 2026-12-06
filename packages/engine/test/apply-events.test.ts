@@ -240,8 +240,9 @@ describe('[03a AD-28] applyEvents = the per-event fold', () => {
       return [gid, rest];
     })) }])) };
     expect(sha(stripped)).toBe('64e97e9b3debf028f2824583a5cad55dcf55d56846077631bcd11073491bfc64');
-    // ⚠️ 03a v1.2.17 L-8: moved only for groups[].promise_ms (stripped above it is the old state); was 079de67e….
-    expect(sha(run.liveState)).toBe('b65bcbe607ca2de36300a9af00777e9cc056149ef834363a4dfdc910fbc05f70');
+    // ⚠️ 03a v1.2.17 L-8: moved only for groups[].promise_ms (stripped above it is the old state; the takeaway pickups'
+    // promises are capped at the pickup, review H-2 (a)); was 079de67e….
+    expect(sha(run.liveState)).toBe('c83343196faab7a98c6db6ed720fd1fd517d61afba18cb1509766de0544d6c8f');
   }, 120_000);
 });
 

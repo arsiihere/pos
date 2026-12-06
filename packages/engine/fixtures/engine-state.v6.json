@@ -294,7 +294,7 @@
           ],
           "priority_land_ms": null,
           "priority_delay_ms": null,
-          "promise_ms": 1761003780000
+          "promise_ms": 1761003600000
         },
         "O1:1": {
           "target_land_ms": 1761003600000,
@@ -303,7 +303,7 @@
           ],
           "priority_land_ms": null,
           "priority_delay_ms": null,
-          "promise_ms": 1761003780000
+          "promise_ms": 1761003600000
         },
         "O1:2": {
           "target_land_ms": 1761003600000,
@@ -312,7 +312,7 @@
           ],
           "priority_land_ms": null,
           "priority_delay_ms": null,
-          "promise_ms": 1761003780000
+          "promise_ms": 1761003600000
         },
         "O1:3": {
           "target_land_ms": 1761003600000,
@@ -330,7 +330,7 @@
           ],
           "priority_land_ms": null,
           "priority_delay_ms": null,
-          "promise_ms": 1761003780000
+          "promise_ms": 1761003600000
         }
       }
     },
@@ -362,7 +362,7 @@
           ],
           "priority_land_ms": null,
           "priority_delay_ms": null,
-          "promise_ms": 1761002580000
+          "promise_ms": 1761002400000
         },
         "O2:1": {
           "target_land_ms": 1761000180000,
@@ -371,7 +371,7 @@
           ],
           "priority_land_ms": null,
           "priority_delay_ms": null,
-          "promise_ms": 1761002580000
+          "promise_ms": 1761002400000
         }
       }
     },
