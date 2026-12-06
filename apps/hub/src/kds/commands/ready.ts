@@ -253,12 +253,10 @@ function markReadyToServe(ctx: CommandCtx, payload: MarkPayload): { events: Even
 
   const open = openReadyLines(ctx.tx.db, order_id, point_id);
   const stageOf = (id: string): string => ctx.state.lines[id]!.stage;
-  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): Ready only when every FIRED line of the card is done; no forced Done any more (the
-  // Pass's per-line Start / Done serves a screenless station). An unfired line stays on the order.
-  for (const id of candidates) {
-    const l = ctx.state.lines[id]!;
-    if (l.stage !== 'done' && (l.stage === 'cooking' || l.fired_at !== null)) throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: l.stage });
-  }
+  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): no forced Done (the Pass's per-line Start / Done serves a screenless station); an
+  // unfired line stays on the order.
+  // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4 / D2-14): the Pass hands over what is done: a not-done line no longer refuses the
+  // whole Ready (was: any fired line not done refused); it refuses only when no picked line is done (below).
   // ⚠️ 03b v1.0.23 KQ1-1 (D1-1): a picked part brings every live part of its group (02b part_of), so Ready never leaves
   // units of one line behind; the order facts are read here once (the same statement raiseReady used)
   const facts = passOrderFacts(ctx, order_id);
@@ -268,12 +266,15 @@ function markReadyToServe(ctx: CommandCtx, payload: MarkPayload): { events: Even
   // a group is taken only when every live part of it here is done (an unfired part keeps the whole group back)
   const groupDone = new Map<string, boolean>();
   for (const id of candidates) groupDone.set(groupOf(id), (groupDone.get(groupOf(id)) ?? true) && stageOf(id) === 'done');
-  const picked = wanted.filter((id) => groupDone.get(groupOf(id)) === true && (open === undefined || !open.lines.has(id)));
-  if (picked.length === 0) {
-    if (open !== undefined) return { events: [], result: { alert_id: open.ready_alert_id, already: true } };
-    const first = wanted[0] ?? candidates[0]!;
+  const doneWanted = wanted.filter((id) => groupDone.get(groupOf(id)) === true);
+  if (doneWanted.length === 0) {
+    // ⚠️ 03b v1.0.26 KQ2-2: nothing picked is done → ITEM_WRONG_STAGE of the first not-done line of the picked groups
+    const wantedGroups = new Set(wanted.map(groupOf));
+    const first = candidates.find((id) => wantedGroups.has(groupOf(id)) && stageOf(id) !== 'done') ?? wanted[0] ?? candidates[0]!;
     throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: first, stage: stageOf(first) });
   }
+  const picked = doneWanted.filter((id) => open === undefined || !open.lines.has(id));
+  if (picked.length === 0) return { events: [], result: { alert_id: open!.ready_alert_id, already: true } };
   const taken = new Set([...picked, ...(open === undefined ? [] : [...open.lines].filter((id) => isCandidate.has(id)))]);
   const lines = candidates.filter((id) => taken.has(id)); // the order's line order
   // Step 3: extend — the open alert still holds the base key in this transaction, so the new one takes a suffix.
