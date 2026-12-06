@@ -1,7 +1,7 @@
-import { isRunningLate, lateMinutes } from '@pos/domain';
+import { foodTogetherAt, waiterLate } from '@pos/domain';
 import type { MarkServedPayload, SeatingLine, SeatingOrder } from '../../orders/contracts';
 import { currentBillOrders } from '../../orders/table-view/current-bill';
-import { isWeightPending } from '../../orders/view/stage';
+import { isWeightPending, roundInFlight } from '../../orders/view/stage';
 import type { MapTile } from '../contracts';
 import type { SheetAction, SheetModel } from './actions';
 
@@ -60,16 +60,15 @@ export type PromiseBox =
  */
 export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 'bill_requested_at' | 'check_printed_at'>, now: number, heldAsk: number | null = null): PromiseBox | null {
   const rounds = liveRounds(orders).filter((o) => !isHeld(o));
-  const lateDue = rounds
-    // ⚠️ 03a v1.2.17 L-6: THE running-late rule (@pos/domain): a fired, unserved, not-done food line past its round's
-    // promise. The sheet knows `now`, not the engine's projected land (an unserved dish lands no earlier than now), and
-    // no branch threshold: threshold 0, so the box says Late from P; the "Running late" alert waits slip_threshold_ms.
-    .filter((o) => isRunningLate({ in_flight: o.lines.some((l) => unservedFood(l) && l.fired && l.stage !== 'done'), promise_ms: o.promise_ms, projected_land_ms: now, threshold_ms: 0 }))
-    .map((o) => o.promise_ms as number);
-  if (lateDue.length > 0) {
-    const due = Math.min(...lateDue);
-    return { kind: 'late', due_ms: due, minutes: lateMinutes(now, due) };
+  // ⚠️ 03a v1.2.18 LN-1 / LN-6, 02b v1.0.45 DN-B41 (QA2 D2-1): THE waiter late rule (@pos/domain waiterLate): the
+  // round's food is in flight (the hub's `in_flight`; an older hub → a fired, unserved line not yet at the Pass) and now
+  // is past its promise. Minutes from the earliest such promise, as the tile's `late_promise_ms`.
+  let due: number | null = null;
+  for (const o of rounds) {
+    if (waiterLate({ in_flight: roundInFlight(o), promise_ms: o.promise_ms, now_ms: now }) === null) continue;
+    if (due === null || (o.promise_ms as number) < due) due = o.promise_ms;
   }
+  if (due !== null) return { kind: 'late', due_ms: due, minutes: waiterLate({ in_flight: true, promise_ms: due, now_ms: now }) as number };
   const ready = readyServe(orders);
   if (ready.dishes > 0) return { kind: 'ready', dishes: ready.dishes };
   const asked = tile.bill_requested_at ?? heldAsk;
@@ -77,9 +76,9 @@ export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 
     const printed = tile.check_printed_at !== undefined && tile.check_printed_at !== null && tile.check_printed_at >= asked;
     return { kind: 'bill', asked_at: asked, minutes: Math.max(0, Math.floor((now - asked) / MIN)), printed };
   }
-  const promised = rounds.filter((o) => o.promise_ms !== null && o.lines.some(unservedFood)).map((o) => o.promise_ms as number);
-  if (promised.length === 0) return null;
-  const at = Math.max(...promised);
+  // ⚠️ 02b v1.0.45 DN-B39 (QA2 D2-1): "Food together at" is the one @pos/domain foodTogetherAt, as the tile's
+  const at = foodTogetherAt(rounds.map((o) => ({ promise_ms: o.promise_ms, held: isHeld(o), billed: o.billed, cancelled: o.cancelled, unserved_food: o.lines.some(unservedFood) })));
+  if (at === null) return null;
   const karahi = liveRounds(orders).some((o) => isHeld(o) && o.lines.some((l) => l.live_units > 0));
   return { kind: 'together', at_ms: at, minutes: Math.max(0, Math.ceil((at - now) / MIN)), karahi };
 }

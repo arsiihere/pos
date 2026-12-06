@@ -50,6 +50,9 @@ export interface MapTile {
   late_min?: number | null;
   /** live orders still held (02b S6b, a "Naan waiting" round) */
   held_orders?: number;
+  /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1): the smallest promise among the seating's rounds with food in flight (Unix ms);
+   *  the client takes minutes late live with `@pos/domain` waiterLate. Null = none in flight; absent = an older hub */
+  late_promise_ms?: number | null;
 }
 
 export interface MapZone {

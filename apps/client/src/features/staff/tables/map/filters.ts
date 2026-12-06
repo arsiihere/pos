@@ -1,4 +1,4 @@
-import type { TableState } from '@pos/domain';
+import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
 
@@ -89,12 +89,28 @@ export interface MapAlertRow {
 const names = (t: MapTile): string[] => (t.joined_table_names.length > 0 ? t.joined_table_names : [t.name]);
 
 /**
- * ⚠️ 02a v1.1.14 §8 DN-G3 (lane U1b): the tiles that are late — the hub's `late_min` (03a EQ1-1), the same for every
- * reader; replaces Q-17's "my own slip rows" (the old `lateTables`, removed). Value = minutes late. A joined party's tiles carry the same number.
+ * ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1): the tile's minutes late at `nowMs` — `@pos/domain`
+ * waiterLate from the hub's `late_promise_ms` (the smallest promise among the rounds with food in flight), so the tile,
+ * the sheet, the round line and the phone show the same number at the same second. A hub older than v1.1.17 (field
+ * absent) → its `late_min`. Null = not late.
  */
-export function lateOfTiles(tiles: readonly MapTile[]): Map<string, number> {
+export function tileLateMin(tile: MapTile, nowMs: number): number | null {
+  if (tile.state === 'FREE') return null;
+  if (tile.late_promise_ms !== undefined) return waiterLate({ in_flight: tile.late_promise_ms !== null, promise_ms: tile.late_promise_ms, now_ms: nowMs });
+  return tile.late_min ?? null;
+}
+
+/**
+ * ⚠️ 02a v1.1.14 §8 DN-G3 (lane U1b): the tiles that are late — the same for every reader; replaces Q-17's "my own slip
+ * rows" (the old `lateTables`, removed). Value = minutes late. A joined party's tiles carry the same number.
+ * ⚠️ 02a v1.1.17 DN-35: live from `late_promise_ms` (`tileLateMin`).
+ */
+export function lateOfTiles(tiles: readonly MapTile[], nowMs: number): Map<string, number> {
   const late = new Map<string, number>();
-  for (const t of tiles) if (t.state !== 'FREE' && t.late_min !== undefined && t.late_min !== null) late.set(t.table_id, t.late_min);
+  for (const t of tiles) {
+    const m = tileLateMin(t, nowMs);
+    if (m !== null) late.set(t.table_id, m);
+  }
   return late;
 }
 
@@ -220,7 +236,8 @@ export function needsYou(o: {
   // the tile numbers (DN-G3): Food ready, late — for one person or for the floor
   const numbers = (t: MapTile, mine: boolean, who: string | null) => {
     if (ready(t) > 0) add(t, 'ready', { minutes: null, count: ready(t), mine, who });
-    if (o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, at: t.next_promise_ms ?? null, mine, who });
+    // ⚠️ 02a v1.1.17 DN-35 (lane lead H-8): "Food was due {t}" is the promise that is late, never "Food together at"
+    if (o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, at: t.late_promise_ms !== undefined ? t.late_promise_ms : (t.next_promise_ms ?? null), mine, who });
   };
   for (const t of o.tiles) {
     if (t.archived) continue;

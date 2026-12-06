@@ -1,3 +1,4 @@
+import { waiterLate } from '@pos/domain';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { BranchConfig } from '@pos/events';
 import { t } from '../../../../i18n';
@@ -8,7 +9,7 @@ import type { SeatingLine, SeatingOrder, SubmitOrderPayload } from '../contracts
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, configUnits, type CartLine } from '../order-screen/cart';
 import { LineRow } from '../view/LineRow';
-import { isReady, isServed } from '../view/stage';
+import { isReady, isServed, roundInFlight } from '../view/stage';
 
 // 02b v1.0.11 §8 Table view (02-S06 TableView, TableViewOffline; E2-ADD AC4; #36): one round = one order, headed by
 // its number, time and person, the order note (Q-7; none until H2) and its promise as a clock time ("Food at 8:29
@@ -119,12 +120,16 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           ) : (
             order.promise_ms !== null &&
             !noEta(order) &&
-            // ⚠️ 05 v1.0.55 QA5-23 (R5-23): never a time in the past ("Food at 7:23 PM" at 7:40) — once it is past, "Food is late"
+            // ⚠️ 05 v1.0.55 QA5-23 (R5-23): never a time in the past ("Food at 7:23 PM" at 7:40).
+            // ⚠️ 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1): "Food is late" only by @pos/domain waiterLate (food in flight and
+            // now past P), as the tile and the sheet; past P with nothing in flight (at the Pass, not fired) → no line.
             (nowMs !== undefined && order.promise_ms < nowMs ? (
-              <span className="eta c-warn" data-food-late="">
-                <Ico name="clock" />
-                {t('tv.food_late')}
-              </span>
+              waiterLate({ in_flight: roundInFlight(order), promise_ms: order.promise_ms, now_ms: nowMs }) !== null && (
+                <span className="eta c-warn" data-food-late="">
+                  <Ico name="clock" />
+                  {t('tv.food_late')}
+                </span>
+              )
             ) : (
               <span className="eta">
                 <Ico name="clock" />

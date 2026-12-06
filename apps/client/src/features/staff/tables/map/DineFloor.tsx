@@ -121,7 +121,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     (map?.floors ?? []).filter((f) => !f.archived && (floor_id === null || f.floor_id === floor_id)).flatMap((f) => f.zones.flatMap((z) => z.tables)).filter((x) => one.has(x.table_id));
   const scope = tilesOf(selected);
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
-  const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles);
+  const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
   const needsOf = (tiles: readonly MapTile[]) =>
     needsYou({ tiles, staffId, role, nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   const items = needsOf(scope);

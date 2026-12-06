@@ -4,7 +4,7 @@ import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import type { MapPerson, MapTile } from '../contracts';
-import { minutesOpen, minutesSince, tileName } from './filters';
+import { minutesOpen, minutesSince, tileLateMin, tileName } from './filters';
 
 // ⚠️ 02a-DINE DN-2, DN-3 (lane U1a; frames Floor*, FloorRush*, FloorKiosk; handoff pulse-dine.css `dn-t`): the floor
 // tile — the code big (LTR), guests, state = icon + word + colour, ONE number from what the hub sends today (Bill
@@ -186,7 +186,7 @@ export function tileFace(tile: MapTile, nowMs: number, utcOffsetMs = 0): TileFac
   const naan = tile.state !== 'FREE' && (tile.held_orders ?? 0) > 0;
   const face = (kind: TileFaceKind, word: MessageKey, number: TileFace['number']): TileFace => ({ kind, word, number, naan });
   if (tile.state === 'FREE') return face('free', 'dn.st.free', tile.seats === null ? null : { label: null, value: fill(t('dn.t.seats'), { n: String(tile.seats) }) });
-  const late = tile.late_min ?? null;
+  const late = tileLateMin(tile, nowMs); // ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-6: live, now − late_promise_ms
   if (late !== null) return face('late', 'dn.st.late', { label: t('dn.t.late'), value: min(late) });
   const ready = tile.ready_lines ?? 0;
   if (ready > 0) return face('ready', 'dn.st.ready', { label: null, value: fill(t('dn.t.ready_n'), { n: String(ready) }) });

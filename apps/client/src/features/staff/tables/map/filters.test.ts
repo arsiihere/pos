@@ -8,6 +8,7 @@ import {
   isMine,
   lateOfTiles,
   minutesOpen,
+  tileLateMin,
   needsYou,
   oneTilePerSeating,
   primaryFirst,
@@ -113,10 +114,23 @@ describe('[02a §8 Table map] filters', () => {
       tile('TB7', { name: 'F7', state: 'ORDERED', seating_id: 'S7', late_min: null }),
       tile('TB8', { name: 'F8', late_min: 3 }),
     ];
-    expect([...lateOfTiles(tiles).entries()]).toEqual([
+    expect([...lateOfTiles(tiles, 0).entries()]).toEqual([
       ['TB4', 6],
       ['TB5', 6],
     ]);
+  });
+
+  it('[02a v1.1.17 DN-35 / 03a v1.2.18 LN-6] late is live from late_promise_ms (waiterLate): not at P, 1 min at P+1 ms, 6 min at P+5:01; null → not late; a free tile never', () => {
+    const P = 50_000_000;
+    const t1 = tile('T1', { state: 'ORDERED', seating_id: 'S1', late_promise_ms: P, late_min: 99 });
+    expect(tileLateMin(t1, P)).toBeNull();
+    expect(tileLateMin(t1, P + 1)).toBe(1);
+    expect(tileLateMin(t1, P + 5 * 60_000 + 1_000)).toBe(6);
+    expect(tileLateMin(tile('T2', { state: 'ORDERED', late_promise_ms: null, late_min: 4 }), P)).toBeNull();
+    expect(tileLateMin(tile('T3', { late_promise_ms: P }), P + 60_000)).toBeNull();
+    // an older hub (no late_promise_ms) → its late_min
+    expect(tileLateMin(tile('T4', { state: 'ORDERED', late_min: 4 }), P)).toBe(4);
+    expect([...lateOfTiles([t1], P + 2 * 60_000).entries()]).toEqual([['T1', 2]]);
   });
 
   it('[02a §8 Table map] the selected floor is the hash query ?floor=', () => {
@@ -140,6 +154,14 @@ describe('[02a §8 Table map] Needs you', () => {
       calls: [],
       ...over,
     });
+
+  it('[02a v1.1.17 DN-35 (lane lead H-8)] the late row\'s "Food was due" is late_promise_ms, never next_promise_ms ("Food together at")', () => {
+    const tiles = [tile('F4', { state: 'ORDERED', holder: ALI, seating_id: 'S4', late_promise_ms: NOW - 3 * 60_000, next_promise_ms: NOW + 10 * 60_000 })];
+    const late = lateOfTiles(tiles, NOW);
+    expect(late.get('F4')).toBe(3);
+    const row = base({ tiles, late }).find((i) => i.kind === 'late')!;
+    expect(row.at).toBe(NOW - 3 * 60_000);
+  });
 
   it('[02a §8 Table map] taker: my tables with Bill asked, late food, plus someone ordering on a table of my zone', () => {
     const tiles = [
