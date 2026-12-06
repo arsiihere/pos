@@ -48,13 +48,11 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     ...t.returns.map((text): DocBlock => ({ text, bold: true })),
     { text: '='.repeat(cols) },
   ];
-  // ⚠️ 05 v1.0.48 QB-19 (R2-38): an item wraps at a word and its name stays together: when "4 x NAME" is wider than a
-  // line but the name fits one, the units go on their own line ("4 x" / "CHICKEN KARAHI - FULL"), never "... -" / "FULL"
-  const perLine = cols === 48 ? cols / 2 : cols;
+  // ⚠️ 03c v1.0.24 PQ2-3 (QA2 D2-41, D1-38; replaces 05 v1.0.48 QB-19's split): the quantity stays on the name's line
+  // ("1 x CHICKEN KARAHI FULL" wraps at a word under itself); the quantity is never alone on a line
   for (const item of t.items) {
     const name = item.name.toUpperCase() + (item.part === undefined ? '' : ` (${item.part})`); // ⚠️ 03c v1.0.24 PQ2-2
-    const one = `${item.units} x ${name}`;
-    blocks.push({ text: one.length > perLine && name.length <= perLine ? `${item.units} x\n${name}` : one, bold: true, ...big });
+    blocks.push({ text: `${item.units} x ${name}`, bold: true, ...big });
     // ⚠️ 03c v1.0.19 PQ1-1 (D1-27): "- " (ASCII), never "»" (some code pages print "?")
     for (const m of item.mods) blocks.push({ text: `- ${m}`, bold: true });
   }
