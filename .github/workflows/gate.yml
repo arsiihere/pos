@@ -116,7 +116,7 @@ jobs:
 
   # Owner ruling 2026-11-24 #4, widened by owner 2026-12-07 (CI speed + the lane set on PRs): on a PR, a module /
   # main push and a manual run, the browser e2e is the SAME set a lane runs (lane-e2e.yml: 02b-, t1-, 03b-, 05-,
-  # 02-golden) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 4 shards each (a runner
+  # 02-golden) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 5 kiosk + 3 tablet shards (a runner
   # and a test hub per shard). On a lane-05/** push it is skipped: lane-e2e.yml runs that exact set on the same push.
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }})
@@ -126,8 +126,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [kiosk, tablet-landscape]
-        shard: ['1/4', '2/4', '3/4', '4/4']
+        # owner 2026-12-07 (CI speed): the kiosk runs every 05- desk spec (they skip on the tablet), so it gets more shards
+        include:
+          - { project: kiosk, shard: 1/5 }
+          - { project: kiosk, shard: 2/5 }
+          - { project: kiosk, shard: 3/5 }
+          - { project: kiosk, shard: 4/5 }
+          - { project: kiosk, shard: 5/5 }
+          - { project: tablet-landscape, shard: 1/3 }
+          - { project: tablet-landscape, shard: 2/3 }
+          - { project: tablet-landscape, shard: 3/3 }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
