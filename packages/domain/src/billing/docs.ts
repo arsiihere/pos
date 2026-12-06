@@ -46,6 +46,12 @@ export function formatMoney(amount_minor: number, exponent: number, o: { signed?
   return o.signed === true && amount_minor > 0 ? `+${whole}` : whole;
 }
 
+/** ⚠️ 05 v1.0.67 SM-9 (system map B10.4): a sale invoice's number as the hub writes it (B13) — the receipt prefix, "S",
+ *  six digits ("QB" → "QBS000001"); the owner's preview shows the same. ONE place. */
+export function saleInvoiceRef(prefix: string, number: number): string {
+  return `${prefix}S${String(number).padStart(6, '0')}`;
+}
+
 /** ⚠️ 05 v1.0.54 R5-53: the day report's number as everyone reads it — "DR-0001" (title, screen, file name). */
 export function dayReportNo(z_no: number): string {
   return `DR-${String(z_no).padStart(4, '0')}`;
@@ -132,6 +138,8 @@ export interface DocTaxRow {
   rate_bp: number;
   payment_class: PaymentClass;
   tax_minor: number;
+  /** ⚠️ 05 v1.0.67 SM-10 (B10.5): the methods that paid a digital row ("Easypaisa", "card/Easypaisa"); absent = "card" */
+  method?: string;
 }
 
 export interface DocLine {
@@ -301,7 +309,7 @@ interface Totals {
 
 const rowKey = (x: Pick<DocTaxRow, 'label' | 'rate_bp' | 'payment_class'>) => JSON.stringify([x.label, x.rate_bp, x.payment_class]);
 /** SL-4: "Sales tax 16% (cash)" — one tax row per rate with its method. */
-const rowLabel = (x: DocTaxRow) => `${x.label} ${formatRateBp(x.rate_bp)} (${CLASS_LABEL[x.payment_class]})`;
+const rowLabel = (x: DocTaxRow) => `${x.label} ${formatRateBp(x.rate_bp)} (${x.method ?? CLASS_LABEL[x.payment_class]})`;
 /** "Sales tax" → "sales tax"; an acronym ("PST") stays. */
 const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
@@ -723,6 +731,21 @@ function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { 
 
 const isCarried = (p: DocPayment): boolean => p.carried === true;
 
+/**
+ * ⚠️ 05 v1.0.67 SM-10 (system map B10.5): a receipt's digital tax row names the methods that paid it — a card is
+ * "card", a wallet its own name ("Easypaisa"), both "card/Easypaisa". Only when the invoice has one digital rate (a
+ * bill with two digital rates keeps "card": its rows are not told apart by method here). Labels only, never amounts.
+ */
+function withMethods(t: Totals, payments: readonly DocPayment[]): Totals {
+  const digital = t.taxes.filter((x) => x.payment_class === 'digital');
+  if (new Set(digital.map((x) => x.rate_bp)).size !== 1) return t;
+  const names = [...new Set(payments.filter((p) => p.payment_class === 'digital' && p.direction === 'in').map((p) => (p.mode_kind === undefined || p.mode_kind === 'card' ? 'card' : slipMethodName(p.mode_name))))];
+  if (names.length === 0 || (names.length === 1 && names[0] === 'card')) return t;
+  const method = names.join('/');
+  const tag = (rows: readonly DocTaxRow[]) => rows.map((x) => (x.payment_class === 'digital' ? { ...x, method } : x));
+  return { ...t, taxes: tag(t.taxes), inclusive: t.inclusive === null ? null : { service_charge_taxes: tag(t.inclusive.service_charge_taxes) } };
+}
+
 export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const { invoice } = input;
   const cols = ctx.width_cols;
@@ -730,7 +753,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const token_block = input.token_block ?? null;
   const head = headerBlocks(invoice, ctx, { ...input, bill_word: 'Bill', token_block });
   const cashMoved = input.payments.some((p) => p.payment_class === 'cash' && !isCarried(p)); // ⚠️ QA8-22: this close's cash only
-  const totals = invoiceTotals(invoice);
+  const totals = withMethods(invoiceTotals(invoice), input.payments); // ⚠️ SM-10
   const fiscal = fiscalBlocks(invoice, input.fiscal, cols, { scan_line: token_block === null });
   const blocks: DocBlock[] = [
     ...duplicateBlocks(input.duplicate, ctx.utc_offset_ms),
@@ -966,7 +989,7 @@ export function buildReportDoc(
     center(`${report.business_date} ${report.currency_code}`),
     center(dateTime(report.issued_at, ctx.utc_offset_ms)),
     ...section('SALES'),
-    ...row('Invoices', s.invoice_count),
+    ...row('Invoices (each split part)', s.invoice_count), // ⚠️ 05 v1.0.67 SM-11 (B10.6): what each count counts
     ...row('Gross', m(s.gross_minor)),
     ...row(`Discounts (${s.discounts.count})`, m(-s.discounts.value_minor)),
     // ⚠️ 05 v1.0.54 R5-53: labels, never raw keys
@@ -1057,13 +1080,66 @@ export function buildReportDoc(
     ...row('Rejected', report.fiscal.rejected),
     ...row('Not required', report.fiscal.not_required),
     ...section('BILLS'),
-    ...row('Bills', report.bills.count),
+    ...row('Bills (split bill = 1)', report.bills.count), // ⚠️ SM-11
     ...row('Average bill', m(report.bills.average_minor)),
     ...(report.kind === 'x'
       ? report.open_bills.flatMap((b) => row(`${visibleLabel(b.identifier)} open ${b.open_minutes} min`, b.flagged ? 'OPEN TOO LONG' : ''))
       : []),
     ...report.carried_over.map((c) => ({ text: `${visibleLabel(c.label)} ${c.carried_in ? 'carried in' : 'carried over'}` })),
     ...END,
+  ];
+  return { width_cols: cols, blocks };
+}
+
+// ------------------------------------------------------------------------------------------------------ shift report
+
+/**
+ * ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report printed at shift close — the hub's shift view of a COUNTED
+ * shift (never before the count: blind count, B23). Whole rupees as the day report (R5-17); the same words as its
+ * SHIFTS section (Opening cash, Expected cash, Counted, Difference).
+ */
+export interface ShiftReportDocInput {
+  staff_name: string | null;
+  /** the drawer device's own name; null = not a drawer shift */
+  drawer_name: string | null;
+  opened_at: number;
+  closed_at: number;
+  float_minor: number;
+  /** the cash methods' in − out − change of this shift */
+  cash_taken_minor: number;
+  /** every other method of this shift (in − out), in the branch's order */
+  methods: ReadonlyArray<{ name: string; net_minor: number }>;
+  petty_in_minor: number;
+  petty_out_minor: number;
+  cash_to_safe_minor: number;
+  expected_minor: number | null;
+  counted_minor: number | null;
+  variance_minor: number | null;
+  not_received_minor: number;
+}
+
+export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext, 'width_cols' | 'currency_exponent' | 'utc_offset_ms'>): Doc {
+  const cols = ctx.width_cols;
+  const m = (v: number) => formatWhole(v, ctx.currency_exponent);
+  const ms = (v: number) => formatWhole(v, ctx.currency_exponent, { signed: true });
+  const row = (left: string, right: string) => spread(left, right, cols);
+  const blocks: DocBlock[] = [
+    center('SHIFT REPORT', true),
+    { text: `${s.staff_name ?? '-'}${shiftTimes({ opened_at: s.opened_at, closed_at: s.closed_at }, ctx.utc_offset_ms)}`, bold: true },
+    ...(s.drawer_name === null ? [] : [{ text: s.drawer_name }]),
+    { text: dayText(s.closed_at, ctx.utc_offset_ms) },
+    { rule: true },
+    ...row('Opening cash', m(s.float_minor)),
+    ...row('Cash taken', m(s.cash_taken_minor)),
+    ...s.methods.flatMap((x) => row(slipMethodName(x.name), m(x.net_minor))),
+    ...(s.petty_in_minor > 0 ? row('Petty cash in', m(s.petty_in_minor)) : []),
+    ...(s.petty_out_minor > 0 ? row('Petty cash out', m(-s.petty_out_minor)) : []),
+    ...(s.cash_to_safe_minor > 0 ? row('Cash to safe', m(-s.cash_to_safe_minor)) : []),
+    { rule: true },
+    ...row('Expected cash', s.expected_minor === null ? '-' : m(s.expected_minor)),
+    ...row('Counted', s.counted_minor === null ? '-' : m(s.counted_minor)),
+    ...row('Difference', s.variance_minor === null ? '-' : ms(s.variance_minor)),
+    ...(s.not_received_minor > 0 ? row('Wallet not received', m(-s.not_received_minor)) : []),
   ];
   return { width_cols: cols, blocks };
 }

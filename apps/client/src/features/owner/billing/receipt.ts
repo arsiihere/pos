@@ -1,4 +1,4 @@
-import { renderText, type Doc, type DocBlock } from '@pos/domain';
+import { renderText, saleInvoiceRef, type Doc, type DocBlock } from '@pos/domain';
 import type { BillingDocument, Jurisdiction } from '../../../api/cloud-admin';
 import { shownRupees } from '../money';
 
@@ -44,7 +44,8 @@ export function receiptDoc(input: PreviewInput, cols: PreviewWidth): Doc {
     }
   }
   blocks.push({ rule: true });
-  if (receipt.show.bill_no) blocks.push({ text: `Bill: ${receipt.invoice_prefix}0001` });
+  // ⚠️ 05 v1.0.67 SM-9 (system map B10.4): the hub's real first number (was `<prefix>0001`, never what prints)
+  if (receipt.show.bill_no) blocks.push({ text: `Bill: ${saleInvoiceRef(receipt.invoice_prefix, 1)}` });
   if (receipt.show.order_no) blocks.push({ text: 'Order: 12' });
   if (receipt.show.cashier) blocks.push({ text: 'Cashier: Sample' });
   blocks.push({ rule: true });

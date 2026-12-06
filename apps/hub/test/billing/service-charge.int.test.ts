@@ -34,7 +34,7 @@ import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { answer, appendOrder, dineInTwoRounds, FX, post, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import { answer, appendOrder, dineInTwoRounds, FX, parkingOrder, post, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 let cashier: Who;
@@ -46,16 +46,18 @@ let lastStatements = -1;
 // ------------------------------------------------------------------------------------------------ set-up
 
 /** The setting: `on` + one `rate`; `old` = an old document (per-order-type rates + service_charge_default, R29). */
-type Sc = { on: boolean; rate: number; old?: { takeaway: number } };
+type Sc = { on: boolean; rate: number; old?: { takeaway: number }; scope?: 'every_bill' | 'dine_in' };
 
 /** The built-in PK document with the branch's service charge setting. */
 function billingDoc(sc: Sc): SnapshotBilling {
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
-  const { service_charge_on: _on, ...rest } = pk.settings;
+  // ⚠️ 05 v1.0.67 SM-1: an old document has no scope (reads 'every_bill'); these cases set "Every bill" explicitly
+  const { service_charge_on: _on, service_charge_scope: _scope, ...rest } = pk.settings;
   void _on;
+  void _scope;
   const setting =
     sc.old === undefined
-      ? { service_charge_on: sc.on, service_charge_bp: sc.rate }
+      ? { service_charge_on: sc.on, service_charge_bp: sc.rate, service_charge_scope: sc.scope ?? 'every_bill' }
       : { service_charge_bp: { dine_in: sc.rate, takeaway: sc.old.takeaway, parking: sc.old.takeaway, delivery: 0 }, ...(sc.on ? { service_charge_default: 'on_dine_in' } : {}) };
   return SnapshotBillingSchema.parse({ ...rest, ...setting, jurisdiction: pk.jurisdiction, tax_profiles: [] });
 }
@@ -193,6 +195,28 @@ describe('[05 v1.0.50 S7] one branch setting: ON → every bill at the branch ra
     expect((await view({ order_id: t2.order_id })).service_charge).toEqual({ rate_bp: 0, removed: false });
     await post(hub, cashier, 'print-check-bill', 'PrintCheckBill', { bill_ref: { seating_id: off.seating_id } });
     expect(eventsOf('ChargeApplied')).toEqual([]);
+  });
+
+  it('[05 v1.0.67 SM-1, owner 2026-12-06] "Dine-in only": a dine-in bill opens with the charge (rule ChargeApplied); a takeaway, a parking and a pay-later token bill never get it — projected and opened; absent scope = every bill (R29)', async () => {
+    await start({ on: true, rate: 1_000, scope: 'dine_in' });
+    const { seating_id } = dineInTwoRounds(hub);
+    expect((await view({ seating_id })).service_charge).toEqual({ rate_bp: 1_000, removed: false });
+    const bill_id = await openOn(seating_id);
+    expect(billRow(bill_id)).toMatchObject({ sc_bp: 1_000, sc_removed: 0 });
+    const t = takeawayOrder(hub, { token: 21 });
+    const p = parkingOrder(hub);
+    for (const order_id of [t.order_id, p.order_id]) {
+      expect((await view({ order_id })).service_charge).toEqual({ rate_bp: 0, removed: false });
+      const r = await post(hub, cashier, 'print-check-bill', 'PrintCheckBill', { bill_ref: { order_id } });
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+      const v = await view({ order_id });
+      expect(billRow(v.bill_id!)).toMatchObject({ sc_bp: 0, sc_removed: 0 });
+      expect(v.totals_default.service_charge_minor).toBe(0);
+    }
+    expect(eventsOf('ChargeApplied').map((e) => (e.payload as { bill_id: string }).bill_id)).toEqual([bill_id]);
+    await close();
+    // the built-in default document (a new restaurant) is "Dine-in only"; an absent key reads "Every bill"
+    expect(hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined }).settings.service_charge_scope).toBe('dine_in');
   });
 
   it('[05 v1.0.50 S7, R29] an old document (per-order-type rates + service_charge_default) reads as on = on_dine_in, rate = the dine-in rate — for every bill, the old takeaway rate ignored', async () => {

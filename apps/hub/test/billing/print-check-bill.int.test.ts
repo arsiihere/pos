@@ -47,6 +47,7 @@ function billingDoc(o: { sc_bp?: number; prices_include_tax?: boolean } = {}): S
     ...pk.settings,
     service_charge_bp: o.sc_bp ?? 1_000,
     service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
+    service_charge_scope: 'every_bill', // ⚠️ 05 v1.0.67 SM-1: these amounts are "Every bill" (set explicitly)
     service_charge_tax_profile_id: FOOD,
     payment_modes: [...pk.settings.payment_modes, { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] }],
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, prices_include_tax: o.prices_include_tax ?? r.prices_include_tax })) },

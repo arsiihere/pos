@@ -41,6 +41,7 @@ function menu(): BranchConfig {
     ...pk.settings,
     service_charge_bp: 500, // ⚠️ 05 v1.0.50 S7: one rate, every bill (was takeaway / parking 500)
     service_charge_on: true,
+    service_charge_scope: 'every_bill', // ⚠️ 05 v1.0.67 SM-1: these amounts are "Every bill" (set explicitly)
     service_charge_tax_profile_id: FOOD,
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, prices_include_tax: false })) },
     tax_profiles: [{ tax_class_id: FOOD, taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: rateBpRates(1_600) }] }],
