@@ -212,3 +212,25 @@ describe('[02a v1.1.14 DN-G3, DN-4, DN-G18] Needs you rows from the tile numbers
     expect(base(tiles, { role: 'cashier', staffId: 'ST-CASH' }).map((i) => i.kind)).toEqual(['bill']);
   });
 });
+
+describe('[02a v1.1.16 §8, #91] a queued command dropped as TABLE_SEATING_CHANGED: "n not sent" on the tile', () => {
+  let m: Mounted;
+  afterEach(() => m.unmount());
+  const render = (notSent?: number) => {
+    m = mount();
+    m.render(<FloorTile tile={tile({ state: 'FREE', seating_id: null, holder: null, party_size: null, opened_at: null })} staffId={ME.staff_id} nowMs={NOW} onTap={() => {}} {...(notSent === undefined ? {} : { notSent })} />);
+    return m.container.querySelector<HTMLElement>('.dn-t')!;
+  };
+
+  it('"1 not sent" mark and in the accessible name; none when 0', () => {
+    const el = render(1);
+    const mark = el.querySelector('.dn-t__mark--ns');
+    expect(mark?.textContent).toBe(fill(en['dn.t.not_sent'], { n: '1' }));
+    expect(mark?.textContent).toBe('1 not sent');
+    expect(el.getAttribute('aria-label')).toContain('1 not sent');
+    m.unmount();
+    expect(render(0).querySelector('.dn-t__mark--ns')).toBeNull();
+    m.unmount();
+    expect(render().querySelector('.dn-t__mark--ns')).toBeNull();
+  });
+});

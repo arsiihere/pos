@@ -107,6 +107,9 @@ export interface SeatingOrder {
 export interface SeatingOrdersBody {
   orders: SeatingOrder[];
   total_minor: number;
+  /** ⚠️ 02b v1.0.44 DN-B37 (02a v1.1.16 DN-30): the open seatings split off this one (the TQ1-6 targets), each with its
+   *  primary table; optional for a hub before v1.0.44 */
+  split_off?: Array<{ seating_id: string; table_id: string }>;
 }
 
 /** 02b §6.18a (H3, Q-8): one order in the SeatingOrder shape. */
@@ -409,6 +412,11 @@ export interface QueueEntry {
   /** of the hub's error `details` with that code, only the refused item / deal id the row names (review #165); never
    *  a name or another person's id */
   log_details?: { item_id?: string; deal_id?: string };
+  /**
+   * ⚠️ 02b v1.0.44 DN-B34: the entry_id this entry waits for (the chained held round's karahi round, device only). Sent
+   * only once that one is accepted (then cleared); that one gone with no accept → this one leaves unsent
+   */
+  depends_on?: string;
 }
 
 /** Q-1: the queue store (IndexedDB `pos-queue` now; SQLite with 01d 9b). No Capacitor import. */
