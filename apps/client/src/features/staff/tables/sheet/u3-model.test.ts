@@ -99,9 +99,15 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     const served = round('O1', [line('tikka', { stage: 'served', served_at: NOW - MIN })]);
     expect(promiseBox([served], tile({ bill_requested_at: NOW - 6 * MIN }), NOW)).toEqual({ kind: 'bill', asked_at: NOW - 6 * MIN, minutes: 6, printed: false });
     expect(promiseBox([served], tile({ bill_requested_at: NOW - 6 * MIN, check_printed_at: NOW - MIN }), NOW)).toMatchObject({ kind: 'bill', printed: true });
-    // the ask this tablet holds (DN-19c) reads as asked
-    expect(promiseBox([served], tile(), NOW, NOW)).toMatchObject({ kind: 'bill', minutes: 0 });
+    // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the ask this tablet holds (DN-19c) is "Asking…", never "Bill asked"
+    expect(promiseBox([served], tile(), NOW, NOW)).toEqual({ kind: 'asking' });
     expect(promiseBox([served], tile(), NOW)).toBeNull();
+  });
+
+  it('[02a v1.1.17 DN-33] the 5 s hold is its own kind "asking"; "Bill asked" only once bill_requested_at is set', () => {
+    const served = round('O1', [line('tikka', { stage: 'served', served_at: NOW - MIN })]);
+    expect(promiseBox([served], tile(), NOW, NOW)).toEqual({ kind: 'asking' });
+    expect(promiseBox([served], tile({ bill_requested_at: NOW - 2 * MIN }), NOW, NOW)).toMatchObject({ kind: 'bill', minutes: 2 });
   });
 
   it('a paid earlier bill\'s rounds and cancelled rounds never count (02b QA7-7)', () => {
@@ -165,6 +171,11 @@ describe('[02a #113] the four slots: Add · Serve · Bill · More, always drawn'
     ]);
     expect(slots[0].sub).toEqual({ kind: 'add_locked', name: 'Ali' });
     expect(slots[1].sub).toEqual({ kind: 'serve_none' });
+  });
+
+  it('[02a v1.1.17 DN-33] the Bill slot reads "Asking…" while this tablet holds the ask; "asked · n min" once the hub has it', () => {
+    expect(slotsOf({ model: model(), ready: 0, canServe: true, askedAt: null, asking: true, now: NOW }).slots[2].sub).toEqual({ kind: 'bill_asking' });
+    expect(slotsOf({ model: model(), ready: 0, canServe: true, askedAt: NOW - MIN, asking: false, now: NOW }).slots[2].sub).toEqual({ kind: 'bill_asked', minutes: 1 });
   });
 
   it('#109 an asked seating: Bill reads "asked · n min" (a tap sends nothing more); no take-order → Bill and Add greyed, never removed', () => {

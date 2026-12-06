@@ -31,7 +31,7 @@ import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
-import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, useHeldAsk, useLostAsk, useServe } from './U3Parts';
+import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
 import { promiseBox, readyServe, slotsOf, type Slot } from './u3-model';
 import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
 
@@ -507,7 +507,16 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
   // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): Bill "queued" once a RequestBill for this seating is in the queue
   const billQueued = shownSeating !== null && (queueOf(shell.enqueue)?.queued() ?? []).some((e) => e.command_type === 'RequestBill' && e.seating_id === shownSeating);
-  const u3slots = u3 ? slotsOf({ model, ready: ready.dishes, canServe: permissions.resolution('mark-served').grant !== 'denied', askedAt, now, billQueued }) : null;
+  const u3slots = u3 ? slotsOf({
+        model,
+        ready: ready.dishes,
+        canServe: permissions.resolution('mark-served').grant !== 'denied',
+        // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the held ask reads "Asking…", "asked · n min" only once the hub has it
+        askedAt: tile.bill_requested_at,
+        asking: heldAsk,
+        now,
+        billQueued,
+      }) : null;
   // ⚠️ 02a v1.1.16 DN-29 (review H-12): "as of" = the hub-clock estimate of the last moment the socket was known live —
   // the latest of the last frame / the drop seen (the live bus) and the sheet's last map read; else when the sheet opened
   const knownLive = Math.max(shell.live.liveAt?.() ?? -Infinity, readAt.current ?? -Infinity);
@@ -809,7 +818,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </div>
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
-              {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} />}
+              {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
               {u3 && <ApprovalCard orders={orders} onChanged={() => void refresh()} />}
               <OrdersPart
                 seating_id={tile.seating_id}

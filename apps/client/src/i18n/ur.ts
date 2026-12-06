@@ -2707,6 +2707,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
+  // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
+  'dn.prom.asking_k': 'بل مانگ رہے ہیں',
+  'dn.prom.asking': 'مانگ رہے ہیں…',
+  'dn.sl.bill_asking': 'مانگ رہے ہیں…',
   'dn.prom.bill_k': 'بل {t} پر مانگا · کاؤنٹر کے پاس ہے',
   'dn.prom.bill': '{n} منٹ سے انتظار',
   'dn.prom.bill_s': 'کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ کیش اور کارڈ کی رقم الگ ہے۔',

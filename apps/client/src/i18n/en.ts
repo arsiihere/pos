@@ -5133,6 +5133,10 @@ export const en = {
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
   'dn.prom.ready_s': 'Take it now.',
+  // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
+  'dn.prom.asking_k': 'Asking for the bill',
+  'dn.prom.asking': 'Asking…',
+  'dn.sl.bill_asking': 'Asking…',
   'dn.prom.bill_k': 'Bill asked {t} · the counter has it',
   'dn.prom.bill': 'waiting {n} min',
   'dn.prom.bill_s': 'Nothing printed. Ask: cash or card? The totals differ.',

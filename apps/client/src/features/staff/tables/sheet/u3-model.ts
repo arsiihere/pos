@@ -49,6 +49,8 @@ export type PromiseBox =
   | { kind: 'late'; minutes: number; due_ms: number }
   | { kind: 'ready'; dishes: number }
   | { kind: 'bill'; asked_at: number; minutes: number; printed: boolean }
+  /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the ask this tablet holds for 5 s — "Asking… · Undo", not yet the counter's */
+  | { kind: 'asking' }
   /** `karahi`: a naan-after-karahi round waits (held_after = karahi), so the box reads "Karahi lands" / "Naan waits";
    *  ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): `held`: only a plain held round waits — the box says "Held" */
   | { kind: 'together'; at_ms: number; minutes: number; karahi: boolean; held: boolean };
@@ -73,7 +75,10 @@ export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 
   }
   const ready = readyServe(orders);
   if (ready.dishes > 0) return { kind: 'ready', dishes: ready.dishes };
-  const asked = tile.bill_requested_at ?? heldAsk;
+  // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): "Bill asked {t} · the counter has it" only once bill_requested_at is set; the
+  // 5 s hold this tablet holds is its own kind ("Asking… · Undo")
+  const asked = tile.bill_requested_at;
+  if (asked === null && heldAsk !== null) return { kind: 'asking' };
   if (asked !== null) {
     const printed = tile.check_printed_at !== undefined && tile.check_printed_at !== null && tile.check_printed_at >= asked;
     return { kind: 'bill', asked_at: asked, minutes: Math.max(0, Math.floor((now - asked) / MIN)), printed };
@@ -97,6 +102,8 @@ export type SlotSub =
   | { kind: 'serve_none' }
   | { kind: 'bill' }
   | { kind: 'bill_asked'; minutes: number }
+  /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — "Asking…" */
+  | { kind: 'bill_asking' }
   | { kind: 'bill_off' }
   /** ⚠️ 02a v1.1.16 DN-29: a RequestBill for the seating waits in the queue (offline) */
   | { kind: 'bill_queued' }
@@ -117,15 +124,17 @@ export interface SlotsInput {
   ready: number;
   /** the person may mark served (`mark-served`, any scope; the hub checks the scope) */
   canServe: boolean;
-  /** the seating's ask: the tile's bill_requested_at, or the ask this tablet holds */
+  /** the seating's ask: the tile's bill_requested_at */
   askedAt: number | null;
+  /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): this tablet holds the ask (the 5 s Undo) and the hub has none yet → "Asking…" */
+  asking?: boolean;
   now: number;
   /** ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): a RequestBill for this seating is in the queue → Bill "queued" */
   billQueued?: boolean;
 }
 
 /** #113: the four slots, always Add · Serve · Bill · More. More holds every other sheet action (unchanged list). */
-export function slotsOf({ model, ready, canServe, askedAt, now, billQueued = false }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
+export function slotsOf({ model, ready, canServe, askedAt, asking = false, now, billQueued = false }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
   const p = model.primary;
   const addAct = p !== null && (p.id === 'add_items' || p.id === 'take_order') ? p : null;
   const add: Slot =
@@ -141,7 +150,9 @@ export function slotsOf({ model, ready, canServe, askedAt, now, billQueued = fal
       ? { id: 'bill', off: true, sub: { kind: 'bill_off' }, action: null }
       : billQueued
         ? { id: 'bill', off: false, sub: { kind: 'bill_queued' }, action: billAct }
-        : askedAt !== null
+        : askedAt === null && asking
+          ? { id: 'bill', off: false, sub: { kind: 'bill_asking' }, action: billAct }
+          : askedAt !== null
           ? { id: 'bill', off: false, sub: { kind: 'bill_asked', minutes: Math.max(0, Math.floor((now - askedAt) / MIN)) }, action: billAct }
           : { id: 'bill', off: billAct.off !== null, sub: { kind: 'bill' }, action: billAct };
   const more = [...model.acts.filter((a) => a.id !== 'bill' && a.id !== 'more'), ...model.more];
