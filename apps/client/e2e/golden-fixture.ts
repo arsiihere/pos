@@ -209,7 +209,8 @@ export function rushMenu(sc_bp = 500): BranchConfig {
     tax_classes: [{ tax_class_id: TAX_CLASS, name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
     stations: [
       { ...s1, name: 'Karahi', capacity: 40 },
-      { ...s1, station_id: COUNTER, name: 'Counter', capacity: 40 },
+      // ⚠️ 01a v2.14 CS-1 / 03a v1.2.18 LN-5 (lead 2026-12-07): QA's real Counter is marked; done at fire, never late
+      { ...s1, station_id: COUNTER, name: 'Counter', capacity: 40, is_counter: true },
     ],
     stock_items: [],
     variant_groups: [],
