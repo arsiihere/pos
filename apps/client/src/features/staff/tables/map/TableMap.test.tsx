@@ -281,14 +281,16 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
   it('[02a-DINE] Mine keeps my tables and the free ones; the legend buttons filter by state; density', () => {
     const c = show(setup());
     m.click(m.button('Mine'));
-    expect(dn(c)).toEqual(['F1', 'F4 + F5', 'F6', 'F7', 'F9', 'X1', 'R1']);
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the free tables on my floors only — never Rooftop's R1
+    expect(dn(c)).toEqual(['F1', 'F4 + F5', 'F6', 'F7', 'F9', 'X1']);
     m.click(m.button('Everyone'));
     const legend = [...c.querySelectorAll('.dn-lgd button')];
-    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 1', 'Eating 0', 'Bill asked 1', 'To clean 1']);
-    m.click(legend[4]);
+    // ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): Late and Ready are legend chips too
+    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 1', 'Late 0', 'Food ready 0', 'Eating 0', 'Bill asked 1', 'To clean 1']);
+    m.click(legend[6]);
     expect(dn(c)).toEqual(['F6']);
-    expect(legend[4]?.getAttribute('aria-pressed')).toBe('true');
-    m.click(legend[4]);
+    expect(legend[6]?.getAttribute('aria-pressed')).toBe('true');
+    m.click(legend[6]);
     expect(dn(c)).toHaveLength(9);
     m.click(m.button('Dense tiles'));
     expect(c.querySelector('.dn-tiles--dense')).not.toBeNull();
@@ -297,7 +299,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
   it('[02a-DINE DN-G1] the context slot names the screen: "Dine in · All floors · your N tables"', async () => {
     const s = setup();
     show(s);
-    expect(s.contextSlot.get()).toMatchObject({ label: 'Dine in', sub: 'All floors · your 5 tables', screen: 'dine_in' });
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the tables I hold (F4 + F5, F6), not the ones only assigned to me
+    expect(s.contextSlot.get()).toMatchObject({ label: 'Dine in', sub: 'All floors · your 2 tables', screen: 'dine_in' });
     await hashTo('#/tables?floor=FL2');
     expect(s.contextSlot.get()?.sub).toBe('Rooftop · your 0 tables');
     m.unmount();
@@ -317,8 +320,9 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(c.textContent).not.toContain('Open orders');
     m.click(m.button('Seat a table'));
     const dialog = document.querySelector('[role="dialog"]');
-    expect([...(dialog?.querySelectorAll('.dn-pick__f') ?? [])].map((e) => e.textContent)).toEqual(['Family hall', 'Rooftop']);
-    expect([...(dialog?.querySelectorAll('.dn-pickt button') ?? [])].map((e) => e.textContent)).toEqual(['F14 seats', 'F94 seats', 'X14 seats', 'R14 seats']);
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): my floors only — Ali has no table on Rooftop
+    expect([...(dialog?.querySelectorAll('.dn-pick__f') ?? [])].map((e) => e.textContent)).toEqual(['Family hall']);
+    expect([...(dialog?.querySelectorAll('.dn-pickt button') ?? [])].map((e) => e.textContent)).toEqual(['F14 seats', 'F94 seats', 'X14 seats']);
     m.click(dialog?.querySelector<HTMLElement>('.dn-pickt button'));
     expect(window.location.hash).toBe('#/tables/F1');
     expect(openTable).not.toHaveBeenCalled();
@@ -331,7 +335,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     m.click(m.button('New order'));
     expect(onNewOrder).toHaveBeenCalledTimes(1);
     m.click(m.button('Open orders'));
-    expect(window.location.hash).toBe('#/orders');
+    // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the Dine in floor's Open orders lists dine-in orders (its tab stays selected)
+    expect(window.location.hash).toBe('#/orders?type=dine_in');
     m.click(m.button('Held'));
     expect(window.location.hash).toBe('#/held');
     m.unmount();
@@ -395,7 +400,7 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     const s = setup();
     const c = show(s);
     const legend = () => [...c.querySelectorAll<HTMLElement>('.dn-lgd button')];
-    m.click(legend()[4]);
+    m.click(legend()[6]); // Bill asked (⚠️ 02a v1.1.17 DN-42: after Late and Ready)
     const mapEl = c.querySelector<HTMLElement>('.dn-map');
     if (mapEl !== null) mapEl.scrollTop = 120;
     const rotate = (portrait: boolean) =>
@@ -412,6 +417,58 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(c.querySelector('.dn-map')).toBe(mapEl);
     expect(mapEl?.scrollTop).toBe(120);
     expect(c.querySelector('.dn-side')).not.toBeNull();
+  });
+});
+
+// ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): Mine = my tables + the free tables on my floors; the header counts the tables I
+// hold; Seat a table offers my floors. "My floors" = floors with a table I hold or am assigned; none → every floor.
+// ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): the legend has Late and Ready; each tile is counted once, by its face (late, ready,
+// then its state word), so the chips add up to the tiles; a chip keeps those tiles on the floor
+describe('[02a v1.1.17 DN-42] the floor legend', () => {
+  it('[02a v1.1.17 DN-42] a late cooking table counts as Late, a table with food at the pass as Food ready — never Cooking too; the chips add up', () => {
+    const map: TableMapBody = {
+      ...MAP,
+      floors: MAP.floors.map((f) => ({
+        ...f,
+        zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.table_id === 'F4' ? { ...x, late_min: 6 } : x.table_id === 'F6' ? { ...x, ready_units: 2 } : x)) })),
+      })),
+    };
+    const c = show(setup({ map }));
+    m.click(m.button('Everyone'));
+    const legend = [...c.querySelectorAll<HTMLElement>('.dn-lgd button')];
+    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 0', 'Late 1', 'Food ready 1', 'Eating 0', 'Bill asked 0', 'To clean 1']);
+    const total = legend.reduce((n, b) => n + Number(b.querySelector('b')?.textContent), 0);
+    expect(total).toBe(8); // every tile on the floors, once (the archived group is not counted)
+    expect(legend[3]?.className).toContain('s-late');
+    expect(legend[4]?.className).toContain('s-ready');
+    m.click(legend[3]!);
+    expect(dn(c)).toEqual(['F4 + F5']);
+    m.click(legend[4]!);
+    expect(dn(c)).toEqual(['F6']);
+  });
+});
+
+describe('[02a v1.1.17 DN-41] my floors', () => {
+  it('[02a v1.1.17 DN-41] a waiter with no table anywhere: Mine and Seat a table cover every floor; "your 0 tables"', () => {
+    const s = setup({ screens: ['dine_in'], me: { staff_id: 'ST-NEW', name: 'Nadia' } });
+    const c = show(s, { onNewOrder: () => {} });
+    m.click(m.button('Mine'));
+    expect(dn(c)).toEqual(['F1', 'F9', 'X1', 'R1']);
+    expect(s.contextSlot.get()?.sub).toBe('All floors · your 0 tables');
+    m.click(m.button('Seat a table'));
+    const dialog = document.querySelector('[role="dialog"]');
+    expect([...(dialog?.querySelectorAll('.dn-pick__f') ?? [])].map((e) => e.textContent)).toEqual(['Family hall', 'Rooftop']);
+  });
+
+  it('[02a v1.1.17 DN-41] a table only assigned to me makes its floor mine: Sara (F8 on Family hall) never sees Rooftop\'s free R1', () => {
+    const s = setup({ screens: ['dine_in'], me: SARA });
+    const c = show(s, { onNewOrder: () => {} });
+    m.click(m.button('Mine'));
+    expect(dn(c)).toEqual(['F1', 'F8', 'F9', 'X1']);
+    expect(s.contextSlot.get()?.sub).toBe('All floors · your 0 tables'); // F8 is assigned, not held
+    m.click(m.button('Seat a table'));
+    const dialog = document.querySelector('[role="dialog"]');
+    expect([...(dialog?.querySelectorAll('.dn-pick__f') ?? [])].map((e) => e.textContent)).toEqual(['Family hall']);
   });
 });
 

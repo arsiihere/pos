@@ -160,7 +160,7 @@ describe('[02a §8 Open] busy and force release', () => {
     m.click(m.button('Open here', dlg()!));
     await flush();
     expect(calls.find((c) => c.name === 'openTable')?.payload).toEqual({ table_id: 'TB7', seating_id: 'S7' });
-    expect(window.location.hash).toBe('#/order/dine_in/S7');
+    expect(window.location.hash).toBe('#/order/dine_in/S7?table=TB7'); // ⚠️ 02b v1.0.45 DN-B42: the route carries the table
   });
 
   it('[02a Q-18] Force release sends "went_home: <note>" cut to 120; known tokens shown localised, other text raw', async () => {

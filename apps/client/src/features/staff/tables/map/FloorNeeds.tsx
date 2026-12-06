@@ -1,9 +1,8 @@
-import type { TableState } from '@pos/domain';
 import { useState } from 'react';
-import { t } from '../../../../i18n';
+import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
-import type { NeedsItem, NeedsKind, StateFilter } from './filters';
+import type { LegendKey, NeedsItem, NeedsKind, StateFilter } from './filters';
 import { DN_TONE, DN_WORD, DnIco, type DnIconName } from './FloorTile';
 
 // ⚠️ 02a-DINE DN-4 (lane U1a; frames Floor*, FloorEmpty*, FloorOffline*, FloorKiosk): Needs you — one row per seating,
@@ -165,16 +164,20 @@ export function NeedsStrip({ items, asOf, utcOffsetMs = 0, onOpen }: NeedsProps)
   );
 }
 
-const LEGEND: TableState[] = ['FREE', 'SEATED', 'ORDERED', 'FOOD_ON_TABLE', 'BILL_REQUESTED', 'NEEDS_CLEANING'];
+// ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): Late and Ready are chips too (after Cooking, where they come from)
+const LEGEND: LegendKey[] = ['FREE', 'SEATED', 'ORDERED', 'LATE', 'READY', 'FOOD_ON_TABLE', 'BILL_REQUESTED', 'NEEDS_CLEANING'];
+const LEGEND_TONE: Record<LegendKey, string> = { ...DN_TONE, LATE: 'late', READY: 'ready' };
+const LEGEND_WORD: Record<LegendKey, MessageKey> = { ...DN_WORD, LATE: 'dn.st.late', READY: 'dn.st.ready' };
 
-/** The legend: six states, colour + word + count; a tap keeps that state on the floor, a second tap shows all. */
-export function FloorLegend({ counts, state, onState }: { counts: Record<TableState, number>; state: StateFilter; onState(next: StateFilter): void }) {
+/** The legend: eight chips, colour + word + count, each tile counted once by its face; a tap keeps those tiles on the
+ *  floor, a second tap shows all. */
+export function FloorLegend({ counts, state, onState }: { counts: Record<LegendKey, number>; state: StateFilter; onState(next: StateFilter): void }) {
   return (
     <div className="dn-lgd">
       {LEGEND.map((s) => (
-        <button key={s} type="button" className={`s-${DN_TONE[s]}${state === s ? ' is-sel' : ''}`} aria-pressed={state === s} onClick={() => onState(state === s ? null : s)}>
+        <button key={s} type="button" className={`s-${LEGEND_TONE[s]}${state === s ? ' is-sel' : ''}`} aria-pressed={state === s} onClick={() => onState(state === s ? null : s)}>
           <i />
-          {t(DN_WORD[s])} <b className="num">{counts[s]}</b>
+          {t(LEGEND_WORD[s])} <b className="num">{counts[s]}</b>
         </button>
       ))}
     </div>

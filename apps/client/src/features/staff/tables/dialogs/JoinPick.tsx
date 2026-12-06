@@ -65,11 +65,13 @@ export function JoinPick({ code, seating, body, onClose, onJoined, onFailed, onR
   const floor = floorOf(body, primaryId);
   const onFloor = floor === null ? [] : floor.zones.flatMap((z) => z.tables);
   const free = onFloor.filter((x) => x.seating_id === null && x.state === 'FREE' && !x.archived);
-  const parties = otherParties(onFloor, seating.seating_id);
+  const theirs = (x: MapTile) => x.holder?.staff_id !== meId || meId === null;
+  // ⚠️ 02a v1.1.17 DN-38 (QA2 D2-23): free tables first, then only the parties I hold ("your table"); another waiter's
+  // party is listed only for a force-release-table-lock holder (greyed "Sara's table", still pickable)
+  const parties = otherParties(onFloor, seating.seating_id).filter((x) => force || !theirs(x));
   const seatsOf = (seating_id: string | null, x: MapTile) => (seating_id === null ? (x.seats ?? 0) : all.filter((y) => y.seating_id === seating_id).reduce((n, y) => n + (y.seats ?? 0), 0));
   const ownSeats = own.reduce((n, y) => n + (y.seats ?? 0), 0);
   const together = picked === null ? null : ownSeats + seatsOf(picked.seating_id, picked);
-  const theirs = (x: MapTile) => x.holder !== null && x.holder.staff_id !== meId;
 
   async function join(): Promise<void> {
     if (picked === null || inflight.current) return;
@@ -130,20 +132,17 @@ export function JoinPick({ code, seating, body, onClose, onJoined, onFailed, onR
         })}
         {parties.map((x) => {
           const sel = picked?.table_id === x.table_id;
-          const off = theirs(x) && !force;
-          const who = x.holder === null ? null : theirs(x) ? (x.holder.name ?? '') : t('dn.jn.yours');
+          const other = theirs(x);
+          const who = !other ? t('dn.jn.yours') : x.holder?.name === undefined || x.holder.name === null ? null : fill(t('dn.jn.theirs'), { name: x.holder.name });
           const word = STATE_KEY[STATE_WORD[x.state]];
           const line = [who, word === undefined ? null : t(word)].filter((b): b is string => b !== null && b !== '').join(' · ');
           return (
             <button
               key={x.table_id}
               type="button"
-              className={sel ? 'is-sel' : ''}
+              className={sel ? 'is-sel' : other ? 'is-theirs' : ''}
               aria-pressed={sel}
-              aria-disabled={off ? 'true' : undefined}
-              onClick={() => {
-                if (!off) pick(x);
-              }}
+              onClick={() => pick(x)}
             >
               <b dir="ltr">{tileCode(x)}</b>
               <small>{line}</small>

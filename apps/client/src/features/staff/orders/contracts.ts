@@ -259,6 +259,8 @@ export interface SubmitOrderPayload {
   pickup_at_ms?: number | null;
   /** ⚠️ 02b v1.0.38 S6b: Hold on a round for an existing open dine-in / parking bill — on the bill, not to the kitchen */
   hold?: true;
+  /** ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the held round is naan after karahi (§3.12 chained round); with hold only */
+  after_karahi?: true;
   /** ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): an order of the open bill the tablet saw; absent = a new bill (explicit) */
   bill_order_id?: string;
 }
@@ -439,6 +441,9 @@ export interface Draft {
   staff_id: string;
   order_type: OrderType;
   table_id?: string;
+  /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): the table's name when the draft was kept ("T1"), so Held names it after the
+   *  seating is gone */
+  table_name?: string;
   seating_id?: string;
   /** the cart as the order screen keeps it (26b owns the shape) */
   cart: unknown;

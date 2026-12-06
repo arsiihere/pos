@@ -260,13 +260,34 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     m.click(m.container.querySelector('[data-ask-bill]'));
     await flush(); // ⚠️ DN-19d: the toast shows once the pending ask is on disk
     expect(toast(shell)?.text).toBe('Bill asked for F4');
-    // held: the Bill slot already reads asked, the promise box "Bill asked"
-    expect(slotBtn('bill').textContent).toBe('Billasked · 0 min');
+    // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): held: "Asking…" with Undo, never "the counter has it"
+    expect(slotBtn('bill').textContent).toBe('BillAsking…');
+    expect(m.container.querySelector('.dn-prom')!.textContent).toContain('Asking…');
+    expect(m.container.querySelector('.dn-prom')!.textContent).not.toContain('the counter has it');
     expect(sent(calls)).toEqual([]);
     m.unmount();
     await flush();
     expect(sent(calls)).toEqual([{ name: 'enqueue:RequestBill', payload: { table_id: 'TB4', seating_id: 'S1' }, meta: { table_id: 'TB4', seating_id: 'S1', label: 'Ask for bill · F4' } }]);
     expect(billHold().pending('S1')).toBe(false);
+  });
+
+  it('[02a v1.1.17 DN-33] during the 5 s the box reads "Asking… · Undo"; its Undo drops the ask — nothing is sent', async () => {
+    rounds = [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
+    const { shell, calls } = fakeShell();
+    await render(shell);
+    m.click(slotBtn('bill'));
+    m.click(m.container.querySelector('[data-ask-bill]'));
+    await flush();
+    const box = m.container.querySelector<HTMLElement>('[data-promise="asking"]')!;
+    expect(box.textContent).toContain('Asking…');
+    m.click(box.querySelector<HTMLElement>('[data-undo-ask]'));
+    await flush();
+    expect(billHold().pending('S1')).toBe(false);
+    expect(m.container.querySelector('[data-promise="asking"]')).toBeNull();
+    expect(slotBtn('bill').textContent).toBe('Billask · no print');
+    m.unmount();
+    await flush();
+    expect(sent(calls)).toEqual([]);
   });
 
   it('[#109 D1-40] asked from another device: Bill "asked · 6 min", the part says nothing to send; Ask sends nothing and offers no Undo (the hold is this tablet\'s own)', async () => {
@@ -454,5 +475,35 @@ describe('[02a v1.1.15 DN-19d] a lost bill-ask hold', () => {
     expect(note()).toBeNull();
     expect(disk.has('S1')).toBe(false);
     expect(sent(calls)).toEqual([]);
+  });
+});
+
+// ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): More's sub-line names only the rows this person can use now (never a fixed
+// "move · join · give")
+describe('[02a v1.1.17 DN-40] the More slot sub-line', () => {
+  const moreSub = () => slotBtn('more').querySelector('small')?.textContent;
+
+  it('[02a v1.1.17 DN-40] my table: the first offered, enabled rows — "move · join · split"', async () => {
+    const { shell } = fakeShell();
+    await render(shell);
+    expect(moreSub()).toBe('move · join · split');
+  });
+
+  it('[02a v1.1.17 DN-40] my joined table: Move is greyed ("split it first"), so it is not named', async () => {
+    const { shell } = fakeShell({ tile: tile({ joined_table_names: ['F4', 'F5'] }) });
+    await render(shell);
+    expect(moreSub()).toBe('join · split · give');
+  });
+
+  it('[02a v1.1.17 DN-40] another waiter\'s table: only "call a helper"', async () => {
+    const { shell } = fakeShell({ tile: tile({ holder: { staff_id: 'ST-OWA', name: 'Owais' }, assignee: { staff_id: 'ST-OWA', name: 'Owais' } }) });
+    await render(shell);
+    expect(moreSub()).toBe('call a helper');
+  });
+
+  it('[02a v1.1.17 DN-40] offline: no row can act — the sub-line says why ("Needs the hub")', async () => {
+    const { shell } = fakeShell({ online: false });
+    await render(shell);
+    expect(moreSub()).toBe('Needs the hub');
   });
 });

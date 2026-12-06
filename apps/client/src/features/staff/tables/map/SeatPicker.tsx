@@ -9,8 +9,9 @@ import { freeByFloor } from './filters';
 // existing sheet (the same as tapping the free tile). It sends nothing: no OpenTable here (ghost seating is U2,
 // DN-G2).
 
-export function SeatPicker({ map, sheet, onPick, onClose }: { map: TableMapBody | null; sheet: boolean; onPick(tile: MapTile): void; onClose(): void }) {
-  const floors = freeByFloor(map);
+// ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): `floors` = the floors offered (my floors); null = every floor.
+export function SeatPicker({ map, floors: only = null, sheet, onPick, onClose }: { map: TableMapBody | null; floors?: ReadonlySet<string> | null; sheet: boolean; onPick(tile: MapTile): void; onClose(): void }) {
+  const floors = freeByFloor(map, only);
   return (
     <Dialog sheet={sheet} labelledBy="dn-seat-t" onClose={onClose}>
       <div className="dlg__h">

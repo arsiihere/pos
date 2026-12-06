@@ -122,6 +122,21 @@ describe('[02b v1.0.38 S6b] a held round', () => {
     m.click(m.container.querySelector<HTMLElement>('[data-send-held="ROUND_2"]'));
     expect(sent).toEqual(['ROUND_2']);
   });
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub says which held round is naan after karahi; no time guess
+  it('[02b v1.0.45 DN-B38] held_after = karahi → "Held · after karahi" / "Send naan" / the line "held — after karahi"', () => {
+    m = mount();
+    show({ order: { ...heldRound, held_after: 'karahi' }, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held · after karahi');
+    expect(m.container.querySelector('[data-send-held="ROUND_2"]')!.textContent).toBe('Send naan');
+    expect(m.text()).toContain('held — after karahi');
+  });
+  it('[02b v1.0.45 DN-B38] a plain held round (held_after null) reads "Held" / "Send now", never after karahi', () => {
+    m = mount();
+    show({ order: { ...heldRound, held_after: null }, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held');
+    expect(m.container.querySelector('[data-send-held="ROUND_2"]')!.textContent).toBe('Send now');
+    expect(m.text()).not.toContain('after karahi');
+  });
   it('a paid (billed) round is never shown held', () => {
     m = mount();
     show({ order: { ...heldRound, billed: true }, onSendHeld: () => undefined });
@@ -200,5 +215,22 @@ describe('[03a v1.2.18 LN-6] the round line: "Food is late" = waiterLate(in_flig
     m = mount();
     show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'added', fired: false })] }, nowMs: NOW + 17 * 60_000 });
     expect(m.container.querySelector('[data-food-late]')).toBeNull();
+  });
+});
+
+// ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): a note is an isolated run with the quotes outside it — “<bdi>…</bdi>”, and the
+// wrapper carries no dir=auto (an Urdu tail never flips the quotes)
+describe('[02b v1.0.45 DN-B48] notes keep their quotes in place', () => {
+  it('[02b v1.0.45 DN-B48] the round note and a line note: “<bdi>note</bdi>”, no dir on the wrapper', () => {
+    m = mount();
+    show({ order: { ...served, order_note: 'kam namak 🌶️ نمک کم', lines: [sline('L1', { served_at: null, stage: 'cooking', kitchen_note: 'kam namak 🌶️ نمک کم' })] } });
+    const round = head().querySelector<HTMLElement>('[data-round-note]')!;
+    expect(round.hasAttribute('dir')).toBe(false);
+    expect(round.querySelector('bdi')?.textContent).toBe('kam namak 🌶️ نمک کم');
+    expect(round.textContent).toBe('“kam namak 🌶️ نمک کم”');
+    const ln = [...m.container.querySelectorAll<HTMLElement>('.ol bdi')].map((b) => b.parentElement!);
+    expect(ln).toHaveLength(1);
+    expect(ln[0]!.hasAttribute('dir')).toBe(false);
+    expect(ln[0]!.textContent).toBe('“kam namak 🌶️ نمک کم”');
   });
 });

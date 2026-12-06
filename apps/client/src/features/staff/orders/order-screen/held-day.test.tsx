@@ -92,7 +92,8 @@ describe('[02b §8 Ordering screen] Hold, Held, day not started', () => {
     );
     await flush();
     expect(held.container.querySelectorAll('.ql')).toHaveLength(2);
-    expect(held.text()).toContain('Everyone on this counter sees these.');
+    // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): a tablet's Held is this device's, not a shared counter's
+    expect(held.text()).toContain('Held on this device');
     expect(held.container.querySelector('.ql')?.textContent).toContain('held 8:00 PM');
     held.click(held.button('Resume'));
     await flush();

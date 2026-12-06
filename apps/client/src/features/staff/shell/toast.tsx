@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Toast } from '../../alerts/AnswerSheet';
 import { Ico } from '../../alerts/ui';
 
@@ -6,6 +6,12 @@ import { Ico } from '../../alerts/ui';
 // through the bus (the 01d answer sheet's toasts too), so two never stack.
 
 export const TOAST_MS = 4_000;
+// ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-16): a toast with an action stays at least 8 s (a toast that names its own ms keeps it:
+// the bill ask's Undo lives exactly as long as its 5 s hold)
+export const TOAST_ACTION_MS = 8_000;
+const RESUME_MIN_MS = 1_000;
+
+const lifeOf = (t: Toast): number => t.ms ?? (t.action !== undefined ? TOAST_ACTION_MS : TOAST_MS);
 
 export interface ToastBus {
   show(toast: Toast): void;
@@ -33,15 +39,52 @@ export function createToastBus(): ToastBus {
 }
 
 export function ToastView({ bus }: { bus: ToastBus }) {
-  const toast = useSyncExternalStore(bus.subscribe, bus.current);
+  const current = useSyncExternalStore(bus.subscribe, bus.current);
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-16): a toast never moves under a tap — once a pointer is on it, it is pinned (a newer
+  // toast waits until it goes) and its clock stops while the pointer is down on it or over it
+  const [pinned, setPinned] = useState<Toast | null>(null);
+  const [down, setDown] = useState(false);
+  const [over, setOver] = useState(false);
+  const toast = pinned ?? current;
+  const left = useRef<{ toast: Toast | null; ms: number }>({ toast: null, ms: 0 });
+  if (left.current.toast !== toast) left.current = { toast, ms: toast === null ? 0 : lifeOf(toast) };
+  const held = down || over;
   useEffect(() => {
-    if (toast === null) return;
-    const timer = setTimeout(() => bus.clear(), toast.ms ?? TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast, bus]);
+    if (toast === null || held) return;
+    const life = left.current;
+    const started = Date.now();
+    const timer = setTimeout(() => {
+      setPinned(null);
+      if (bus.current() === toast) bus.clear();
+    }, life.ms);
+    return () => {
+      clearTimeout(timer);
+      if (life.toast === toast) life.ms = Math.max(RESUME_MIN_MS, life.ms - (Date.now() - started));
+    };
+  }, [toast, held, bus]);
   if (toast === null) return null;
+  const hold = () => {
+    if (pinned === null) setPinned(toast);
+  };
   return (
-    <div className={`toast toast--${toast.tone ?? 'ok'}${toast.token !== undefined ? ' toast--token' : ''}`} role="status">
+    <div
+      className={`toast toast--${toast.tone ?? 'ok'}${toast.token !== undefined ? ' toast--token' : ''}`}
+      role="status"
+      onPointerDown={() => {
+        hold();
+        setDown(true);
+      }}
+      onPointerUp={() => setDown(false)}
+      onPointerCancel={() => setDown(false)}
+      onPointerEnter={() => {
+        hold();
+        setOver(true);
+      }}
+      onPointerLeave={() => {
+        setDown(false);
+        setOver(false);
+      }}
+    >
       {toast.token !== undefined ? (
         <b className="toast__tok" dir="ltr">
           {toast.token}
@@ -59,7 +102,10 @@ export function ToastView({ bus }: { bus: ToastBus }) {
           className="tk-btn toast__act"
           onClick={() => {
             toast.action!.run();
-            bus.clear();
+            setPinned(null);
+            setDown(false);
+            setOver(false);
+            if (bus.current() === toast) bus.clear();
           }}
         >
           {toast.action.label}

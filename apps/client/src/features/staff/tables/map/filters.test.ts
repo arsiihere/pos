@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { MapTile, TableMapBody } from '../contracts';
+import { DN_WORD, tileFace } from './FloorTile';
 import {
   floorHref,
   floorOf,
   floorSections,
   freeByFloor,
+  legendKey,
+  myFloors,
   isMine,
   lateOfTiles,
   minutesOpen,
@@ -96,6 +99,28 @@ describe('[02a §8 Table map] filters', () => {
     expect(zoneAssignee([tile('A', { assignee: SARA }), tile('B', { assignee: ALI })])).toBeNull();
     expect(zoneAssignee([tile('A', { assignee: SARA }), tile('B')])).toBeNull();
     expect(zoneAssignee([])).toBeNull();
+  });
+
+  it('[02a v1.1.17 DN-42] each tile counts once, by its face: late, ready, then its state word (Bill asked by its ask; Eating · Held)', () => {
+    const tiles = [
+      tile('A'),
+      tile('B', { state: 'ORDERED', seating_id: 'S1', late_min: 3, ready_units: 2 }),
+      tile('C', { state: 'FOOD_ON_TABLE', seating_id: 'S2', ready_units: 1 }),
+      tile('D', { state: 'ORDERED', seating_id: 'S3', held_only: true, held_orders: 1 }),
+      tile('E', { state: 'FOOD_ON_TABLE', seating_id: 'S4', bill_requested_at: 5 }),
+      tile('F', { state: 'NEEDS_CLEANING', seating_id: 'S5', bill_requested_at: 5 }),
+      tile('G', { state: 'ORDERED', seating_id: 'S6' }),
+    ];
+    const c = stateCounts(tiles);
+    expect(c).toEqual({ FREE: 1, SEATED: 0, ORDERED: 1, LATE: 1, READY: 1, FOOD_ON_TABLE: 1, BILL_REQUESTED: 1, NEEDS_CLEANING: 1 });
+    expect(Object.values(c).reduce((a, b) => a + b, 0)).toBe(tiles.length);
+    // the same bucket as the tile's face
+    const KIND: Record<string, string> = { late: 'LATE', ready: 'READY', bill: 'BILL_REQUESTED' };
+    for (const x of tiles) {
+      const f = tileFace(x, 10);
+      const want = KIND[f.kind] ?? Object.entries(DN_WORD).find(([, w]) => w === f.word)?.[0];
+      expect(legendKey(x)).toBe(want);
+    }
   });
 
   it('[02a §8 Table map] counts per state and minutes open from the hub clock', () => {
@@ -274,7 +299,8 @@ describe('[02a-DINE U1a] floor rules', () => {
 
   it('[02a-DINE] Mine keeps my tables and every free table; the legend keeps one state', () => {
     const mine = floorSections(DINE, { floor_id: null, filter: 'mine', staffId: ME, state: null }).flatMap((x) => x.tiles.map((t) => t.table_id));
-    expect(mine).toEqual(['G1', 'G2', 'G3', 'F5']);
+    // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the free tables on my floors only — Family Hall's F5 is not on Ali's floor
+    expect(mine).toEqual(['G1', 'G2', 'G3']);
     const bills = floorSections(DINE, { floor_id: null, filter: 'all', staffId: ME, state: 'BILL_REQUESTED' }).flatMap((x) => x.tiles.map((t) => t.table_id));
     expect(bills).toEqual(['F3']);
   });
@@ -292,6 +318,19 @@ describe('[02a-DINE U1a] floor rules', () => {
 
   it('[02a-DINE DN-G1] Seat a table lists the free tables by floor (archived never)', () => {
     expect(freeByFloor(DINE).map((f) => `${f.name ?? ''}:${f.tiles.map((t) => t.table_id).join(',')}`)).toEqual(['Ground:G2,G3', 'Family Hall:F5']);
+  });
+
+  it('[02a v1.1.17 DN-41] my floors: a floor with a table I hold or am assigned; none → null (every floor)', () => {
+    expect([...(myFloors(DINE, ME) ?? [])]).toEqual(['G']);
+    expect([...(myFloors(DINE, SARA.staff_id) ?? [])]).toEqual(['F']);
+    expect(myFloors(DINE, 'ST-NOBODY')).toBeNull();
+    expect(myFloors(DINE, null)).toBeNull();
+    const assigned = { ...DINE, floors: DINE.floors.map((f) => (f.floor_id === 'F' ? { ...f, zones: f.zones.map((z) => (z.zone_id === null ? { ...z, tables: [tile('F5', { assignee: ALI })] } : z)) } : f)) };
+    expect([...(myFloors(assigned, ME) ?? [])]).toEqual(['G', 'F']);
+    expect(freeByFloor(DINE, myFloors(DINE, ME)).map((f) => f.name)).toEqual(['Ground']);
+    expect(freeByFloor(DINE, null).map((f) => f.name)).toEqual(['Ground', 'Family Hall']);
+    const nobody = floorSections(DINE, { floor_id: null, filter: 'mine', staffId: 'ST-NOBODY', state: null }).flatMap((x) => x.tiles.map((t) => t.table_id));
+    expect(nobody).toEqual(['G2', 'G3', 'F5']);
   });
 
   it('[02a-DINE DN-4] Needs you: one row per seating (a merged party once), the oldest bill first', () => {
