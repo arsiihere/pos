@@ -64,7 +64,7 @@ export function registerTables(app: FastifyInstance, deps: HubDeps): void {
 
   // wave 3 (queries, catch-up, audiences)
   registerTableQueries(app, deps.config.provisioned?.branch_id ?? ''); // §6.17, §6.18 (registerQueryRoutes ran before)
-  const stopCatchUp = registerTablesCatchUp(app); // catch-up part `tables`; removed when this server closes
+  const stopCatchUp = registerTablesCatchUp(app, deps.clock); // catch-up part `tables`; removed when this server closes
   app.addHook('onClose', async () => stopCatchUp());
 }
 

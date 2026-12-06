@@ -1,0 +1,25 @@
+import type Database from 'better-sqlite3';
+import type { TileMarks, TileMarksReader } from '../tables/contracts.js';
+
+// ⚠️ 03b v1.0.24 §4.2 (owner 2026-11-30 DINE, DN-G3, row DN-K): the floor tile's `ready_lines` (02a v1.1.14 §6.17),
+// through 02a's registerTileMarks (the 05 T-4 pattern). 02a never reads 03b's tables; 02a `seating_orders` is read-only
+// here. A line counts while it is in an OPEN Ready (`pass_orders.ready_alert_id` set: an Undo or a closed alert ends it)
+// and unsettled (`pass_ready_lines.settled_at IS NULL`: the pass projection settles it on ItemServed, a removal / void
+// to 0 units and OrderCancelled), so "not served" needs no `order_lines` read. Ready only under v1.0.23's Pass rule
+// (KQ1-1 / KQ1-2: every fired line of the card done; a held order is never on the Pass). 1 statement for the list.
+const READY_LINES = `SELECT so.seating_id AS seating_id, COUNT(*) AS n
+  FROM pass_ready_lines prl
+  JOIN pass_orders po ON po.order_id = prl.order_id AND po.point_id = prl.point_id
+  JOIN seating_orders so ON so.order_id = prl.order_id
+  JOIN (SELECT DISTINCT value AS seating_id FROM json_each(?)) j ON j.seating_id = so.seating_id
+ WHERE prl.settled_at IS NULL AND po.ready_alert_id IS NOT NULL AND so.cancelled = 0
+ GROUP BY so.seating_id`;
+
+/** Per asked seating with ready lines: `{ ready_lines }` (no other mark); a seating with none is left out (02a: 0). */
+export const readyTileMarks: TileMarksReader = (db: Database.Database, seating_ids: string[]): Map<string, TileMarks> => {
+  const out = new Map<string, TileMarks>();
+  if (seating_ids.length === 0) return out;
+  const rows = db.prepare(READY_LINES).all(JSON.stringify(seating_ids)) as Array<{ seating_id: string; n: number }>;
+  for (const r of rows) if (r.n > 0) out.set(r.seating_id, { reopened: false, check_printed_at: null, ready_lines: r.n });
+  return out;
+};
