@@ -276,11 +276,15 @@ export async function markClean(page: Page): Promise<string> {
   if ((await sheet(page).locator('button[data-slot="more"]').count()) > 0) {
     const row = await moreRow(page, 'guests_left');
     if ((await row.getAttribute('aria-disabled')) === 'true') {
-      // a table with orders cleans only once paid: the sheet was opened before the map read the payment (CI race) —
-      // close More and wait for the paid table's own sheet (its Mark clean), as the floor re-reads on the frame
-      await frame(page, 'SheetMore').getByRole('button', { name: 'Close' }).first().click();
-      await expect(markBtn).toBeVisible({ timeout: 20_000 });
-      await markBtn.click();
+      // a table with orders cleans only once paid: the sheet was opened before the map read the payment (CI race).
+      // Wait, without touching More, until the sheet settles on the paid table: when the floor re-reads on the frame
+      // the tile turns To clean, TableSheet's `u3` goes false and React replaces More (and its Close) with the paid
+      // table's own sheet and its Mark clean; or More's Guests left turns enabled. Clicking More's Close raced that
+      // swap (the button detached under the click). Then tap what the settled sheet shows, through a fresh locator.
+      const enabledRow = frame(page, 'SheetMore').locator('.tk-mi[data-more="guests_left"]:not([aria-disabled="true"])');
+      await expect(markBtn.or(enabledRow).first()).toBeVisible({ timeout: 20_000 });
+      if (await markBtn.isVisible()) await markBtn.click();
+      else await more(page, 'guests_left');
     } else await more(page, 'guests_left');
   } else await markBtn.click();
   const d = dlg(page);
