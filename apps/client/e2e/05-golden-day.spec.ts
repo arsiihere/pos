@@ -2026,7 +2026,11 @@ test('[05 v1.0.67 golden day 27 · SM-5 (lead B5.2)] Nadia — the custom role "
     // a wrong PIN: no discount
     await page.locator('input[aria-label="Percent"]').fill('15');
     await page.locator('[data-disc-pin]').fill('1234');
+    // ⚠️ 05 v1.0.68: wait for THIS answer — the over-cap error is still on screen, so a wait on it alone passed at once and
+    // the next waitForResponse caught this late 401 (PIN_INVALID, attempts_remaining 3) instead of the own-PIN answer
+    const wrong = page.waitForResponse((r) => r.url().endsWith('/commands/apply-discount'));
     await give.click();
+    expect.soft((await wrong).status(), 'SM-5: a wrong PIN → refused').toBe(401);
     await expect.soft(page.locator('.dk-why--danger'), 'SM-5: a wrong PIN → no discount').toBeVisible({ timeout: 10_000 });
     expect.soft((await billOf(request, b, imran)).summary.rows.some((r) => r.kind === 'discount'), 'SM-5: no discount after a wrong PIN').toBe(false);
     // her own PIN, 15 %: applied at once
