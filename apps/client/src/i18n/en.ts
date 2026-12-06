@@ -2713,7 +2713,11 @@ export const en = {
   'kds.cooking': 'cooking {time}',
   'kds.late': 'late +{n} min',
   'kds.in': 'in {time}',
-  'kds.done_early': 'Done already? {elapsed} of {cook} — tap again',
+  // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm inside Done's own box — one line + a small time run (was 'kds.done_early'
+  // "Done already? {elapsed} of {cook} — tap again", which wrapped and grew the row)
+  'kds.done_early': 'Done already? {elapsed} of {cook} — tap again', // kept for the 03b brief §6 key list; no longer shown
+  'kds.done_again': 'Done already? Tap again',
+  'kds.done_early_time': '{elapsed} / {cook}',
   'kds.start_first': 'Tap Start first',
   'kds.tap_done': "Tap Done when ready — it won't finish by itself",
   'kds.undo_closed': 'Too late to undo',

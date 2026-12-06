@@ -191,6 +191,8 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
   /** ⚠️ 03b v1.0.21 (QA-R3): when each row's plain Done tap in flight was made, and the rows tapped Done again in time */
   const doneAt = useRef(new Map<string, number>());
   const again = useRef(new Set<string>());
+  /** ⚠️ 03b v1.0.26 KQ2-3: a confirm tap that landed while the row's refused Done was still in flight */
+  const confirmNext = useRef(new Set<string>());
   const now = useCallback(() => timers.now?.() ?? Date.now(), [timers]);
   const loadRef = useRef(onLoad);
   loadRef.current = onLoad;
@@ -270,6 +272,12 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
     async (row: KdsRow, action: 'start' | 'done' | 'undo', confirm = false) => {
       const id = row.order_item_id;
       if (inFlight.current.has(id)) {
+        // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the first tap on a shown "Done already?" is never lost — one landing while
+        // the refused Done is still settling is sent as soon as it has
+        if (action === 'done' && confirm) {
+          confirmNext.current.add(id);
+          return;
+        }
         const first = doneAt.current.get(id);
         if (action === 'done' && first !== undefined && now() - first <= DONE_AGAIN_MS) again.current.add(id);
         return;
@@ -283,9 +291,13 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
         doneAt.current.delete(id);
         again.current.delete(id);
       }
+      if (confirmNext.current.delete(id)) await tapRef.current(row, 'done', true);
     },
     [run, now],
   );
+
+  const tapRef = useRef(tap);
+  tapRef.current = tap;
 
   return { stateOf: (id: string): RowState => rows.get(id) ?? IDLE, tap };
 }

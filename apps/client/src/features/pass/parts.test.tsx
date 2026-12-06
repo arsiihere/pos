@@ -152,7 +152,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     m.click(m.button('Done', row('N')));
     await flush();
     expect(s.sent.filter((c) => c.type === 'DoneItem')).toHaveLength(1);
-    expect(m.container.querySelector('.pc__msg.c-warn')?.textContent).toContain('Done already?');
+    // ⚠️ 03b v1.0.26 KQ2-3: inside the Done button (was a card line)
+    expect(row('N').querySelector('.btn--confirm')?.textContent).toContain('Done already?');
     m.click(m.button('Done', row('N')));
     await flush();
     expect(s.sent.slice(1).map((c) => c.payload)).toEqual(

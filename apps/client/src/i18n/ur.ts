@@ -334,6 +334,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.round.n': 'باری {n}',
   'kds.priority': 'ترجیح · {n} منٹ دیر',
   'kds.priority_short': 'ترجیح',
+  // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
+  'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
+  'kds.done_early_time': '{elapsed} / {cook}',
   // ⚠️ 01a v2.7.5 §8.1 MD-6 (STAB-7)
   'branches.timing.max_delay_default_ms': 'زیادہ سے زیادہ تاخیر (عام)',
   'branches.timing.max_delay_help': 'اگر کسی آئٹم کا کھانا اتنے منٹ دیر سے ہو تو کچن اسے اگلا پکائے (ترجیح)۔ جن آئٹمز کی تاخیر خالی ہو وہ یہی لیں۔',

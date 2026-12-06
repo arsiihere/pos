@@ -6,7 +6,7 @@ import { buttonFor, undoLeft, type CompletionMode, type RowState } from './actio
 
 // 03b §3.2 (K3; frames 03b-B01, 03b-B02, 03b-B03, KdsKarahi): the row's stage button — Start, then Done, then
 // "Undo m:ss" for UNDO_DONE_MS. `422 ITEM_DONE_CONFIRM_REQUIRED` turns Done into the inline confirm "Done already?
-// 2:00 of 6:00 — tap again" (no modal); its tap sends DoneItem { confirm: true }. After "Tap Start first" the Start
+// Tap again · 2:00 / 6:00" in the same button (no modal, ⚠️ v1.0.26 KQ2-3); its tap sends DoneItem { confirm: true }. After "Tap Start first" the Start
 // button shows (highlighted) whatever the mode said. A sent tap shows busy on that button only.
 
 const ICON = {
@@ -40,16 +40,18 @@ function Icon({ d }: { d: string }) {
   );
 }
 
-export function DoneEarly({ elapsed_ms, cook_ms, disabled, onTap }: { elapsed_ms: number; cook_ms: number; disabled: boolean; onTap: () => void }) {
-  const [before, after = ''] = t('kds.done_early').split('{elapsed}');
-  const text = fill(after, { cook: clockText(cook_ms) });
+/**
+ * ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the early-Done confirm's content, shown INSIDE the Done button (the same element:
+ * same width and height, no reflow, the second tap lands on the same pixels): one line "Done already? Tap again" and
+ * the time "0:46 / 25:00" as a small second run that never wraps the box. Was a separate button whose long text
+ * ("Done already? 0:46 of 25:00 — tap again") wrapped and grew the row.
+ */
+export function DoneEarlyText({ elapsed_ms, cook_ms }: { elapsed_ms: number; cook_ms: number }) {
   return (
-    <button type="button" className="btn btn--confirm" disabled={disabled} {...tapHandlers(onTap)}>
-      <Icon d={ICON.done} />
-      {before}
-      <span className="num">{clockText(elapsed_ms)}</span>
-      {text}
-    </button>
+    <span className="btn__2r">
+      <span className="btn__ask">{t('kds.done_again')}</span>
+      <span className="btn__time num">{fill(t('kds.done_early_time'), { elapsed: clockText(elapsed_ms), cook: clockText(cook_ms) })}</span>
+    </span>
   );
 }
 
@@ -70,7 +72,13 @@ export function RowActions({
 }) {
   const disabled = !up || state.busy !== null;
   if (state.msg?.kind === 'confirm' && row.stage !== 'done') {
-    return <DoneEarly elapsed_ms={state.msg.elapsed_ms} cook_ms={state.msg.cook_ms} disabled={disabled} onTap={() => onTap('done', true)} />;
+    // ⚠️ 03b v1.0.26 KQ2-3: the same <button> element as Done below (React keeps the node), Done's box + the warn tone
+    return (
+      <button type="button" className="btn btn--done btn--confirm" disabled={disabled} {...tapHandlers(() => onTap('done', true))}>
+        <Icon d={ICON.done} />
+        <DoneEarlyText elapsed_ms={state.msg.elapsed_ms} cook_ms={state.msg.cook_ms} />
+      </button>
+    );
   }
   const startFirst = state.msg?.kind === 'start_first' && row.stage === 'added';
   const which = startFirst ? 'start' : buttonFor(row, mode, nowMs);

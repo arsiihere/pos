@@ -223,3 +223,12 @@
 .pc .pc__f > .btn.pc__ib2--sm .ico { width: 20px; height: 20px; }
 /* ⚠️ 03b v1.0.22 §3.2 P4-2 (owner 2026-11-29 QA-R4): no double-tap gesture on the row buttons — a quick second tap is a tap */
 :is(.kl, .pl, .pc) .btn { touch-action: manipulation; }
+/* ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the early-Done confirm keeps Done's box (same button, same width and height): one
+   non-wrapping line "Done already? Tap again" and a small "0:46 / 25:00" run under it; never wraps, never grows the row
+   (pulse-03.css's .btn--confirm white-space: normal + 8px padding made it wrap) */
+.btn--confirm { white-space: nowrap; overflow: hidden; justify-content: center; text-align: start; padding-block: 0; }
+.btn--confirm .btn__2r { display: inline-flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.1; }
+.btn--confirm .btn__ask { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.btn--confirm .btn__time { font-size: 0.72em; font-weight: 700; white-space: nowrap; opacity: 0.85; }
+/* the Pass: the confirm sits inside its small Done button in the line's row (no new card block) */
+.pc .pl__ib.btn--confirm { width: auto; padding: 0 10px; gap: 6px; font-size: 14px; }
