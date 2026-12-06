@@ -63,7 +63,9 @@ function noteForOther(p: { reason_code: string; note?: string | undefined }, rc:
 
 /** §6.6: `amount` ≥ 1 minor unit; `percent` in basis points 1–10 000; no `split_no` (OQ-4). */
 export const ApplyDiscountPayload = z
-  .object({ bill_ref: BillRef, kind: z.enum(['amount', 'percent']), value: z.number().int().min(1).max(MAX_MINOR), reason_code: ReasonCode, note: Note.optional() })
+  // ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06, amends 05a M-1 for apply-discount only): `pin` = the giver's OWN PIN, which
+  // makes a shared-counter "Give a discount: Allowed" apply at once (pinCheck: verified, counted, never stored or hashed)
+  .object({ bill_ref: BillRef, kind: z.enum(['amount', 'percent']), value: z.number().int().min(1).max(MAX_MINOR), reason_code: ReasonCode, note: Note.optional(), pin: z.string().min(1).max(12).optional() })
   .strict()
   .superRefine((p, rc) => {
     if (p.kind === 'percent' && p.value > 10_000) rc.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'percent is 1–10 000 bp' });
@@ -203,7 +205,11 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
   const requester = ctx.actor.staffId as string; // requireScope refused a session with no staff
   const note = noteOf(ctx, p.note);
 
-  if (ctx.permission !== null && ctx.permission.grant === 'requires_approval') {
+  // ⚠️ 05 v1.0.67 SM-5: an `allowed` grant downgraded only by the shared device (05a M-1) applies directly when the giver
+  // typed their own PIN (the route's pinCheck matched it before anything here is kept); a real "needs approval" grant
+  // still asks a manager, PIN or not. The cap (`max_discount_pct`, priceOf above) is unchanged for every path.
+  const ownPin = p.pin !== undefined && ctx.permission !== null && ctx.permission.masked === 'downgraded';
+  if (ctx.permission !== null && ctx.permission.grant === 'requires_approval' && !ownPin) {
     // ⚠️ 05 v1.0.54 QA5-40 (R5-40; supersedes DG-11's "remove it first"): ONE discount per bill — one open request at a
     // time (DISCOUNT_PENDING above); asking again after an approved one is a new manager request that REPLACES it
     // (DiscountApplied.replaces), never a second discount beside it. DISCOUNT_APPROVED is no longer returned.
@@ -297,6 +303,8 @@ export const ApplyDiscount = defineCommand({
   approvable: true,
   hashOmit: ['note'], // row H-4, H16-7: the note never reaches payload_hash
   preRead: (_db, p) => requireReason(p.reason_code),
+  // ⚠️ 05 v1.0.67 SM-5: the giver's own PIN (the session's person); a wrong PIN = PIN_INVALID, counted, no discount
+  pinCheck: (p, pre) => (p.pin === undefined || pre.actor.staffId === null ? null : { staff_id: pre.actor.staffId, pin: p.pin, field: 'pin' }),
   handle: (ctx, p) => applyDiscount(ctx, p),
 });
 

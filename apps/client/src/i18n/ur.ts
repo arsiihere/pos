@@ -1979,6 +1979,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tr.go': '{n} {item} ہٹائیں',
   'tr.go_n': '{n} آئٹم ہٹائیں',
   'tr.keep': 'رہنے دیں',
+  // ⚠️ 05 v1.0.67 SM-8
+  'p.wallet_ok': 'ادائیگی موصول ہوئی؟',
+  'p.wallet_hint': 'ادائیگی پہنچنے کی تصدیق کریں، پھر اس کی ٹرانزیکشن آئی ڈی لکھیں۔',
+  'p.wallet_ref': 'ٹرانزیکشن آئی ڈی',
   'p.card_hint': 'کارڈ کاؤنٹر پر لیا جاتا ہے',
   'shell.manager.title': 'مینیجر ٹولز',
   'opt.add': 'آرڈر میں ڈالیں',
@@ -2494,9 +2498,31 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sent_manager': 'مینیجر کو بھیجا · {n} منٹ',
   'billing.desk.variance_short_sub': '{n} نے شفٹ {m} کم پر بند کی',
   'billing.desk.variance_extra_sub': '{n} نے شفٹ {m} زیادہ پر بند کی',
+  // ⚠️ 05 v1.0.67 SM-4
+  'desk.sm4.title': 'شفٹ رپورٹ',
+  'desk.sm4.opening': 'ابتدائی کیش',
+  'desk.sm4.cash_taken': 'وصول شدہ کیش',
+  'desk.sm4.expected': 'متوقع کیش',
+  'desk.sm4.counted': 'گنا گیا',
+  'desk.sm4.diff': 'فرق',
+  'desk.sm4.printing': 'شفٹ رپورٹ پرنٹ ہو رہی ہے…',
+  'desk.sm4.printed': 'شفٹ رپورٹ پرنٹ ہو گئی',
+  'desk.sm4.not_printed': 'شفٹ رپورٹ پرنٹ نہیں ہوئی',
+  'desk.sm4.print_again': 'دوبارہ پرنٹ کریں',
   'desk.s5.wallet_not_received': 'والٹ کی رقم نہیں ملی',
   'desk.s7.remove_service': 'سروس چارج ہٹائیں (منیجر)',
-  'billing.s7.service_on': 'ہر بل پر سروس چارج',
+  'billing.s7.service_on': 'سروس چارج',
+  // ⚠️ 05 v1.0.67 SM-5
+  'billing.disc.give_help': 'آپ کا رول یہ ڈسکاؤنٹ دے سکتا ہے۔ مینیجر کی ضرورت نہیں۔',
+  'billing.disc.give_pin_help': 'آپ کا رول یہ ڈسکاؤنٹ دے سکتا ہے۔ تصدیق کے لیے اپنا پن لکھیں۔ مینیجر کی ضرورت نہیں۔',
+  'billing.disc.pin': 'آپ کا پن',
+  'billing.disc.pin_enter': 'اپنا پن لکھیں',
+  // ⚠️ 05 v1.0.67 SM-1
+  'billing.sm9.prefix_first': 'پہلا بل {ref} کے طور پر پرنٹ ہوگا۔', // ⚠️ 05 v1.0.67 SM-9
+  'billing.sm1.scope': 'سروس چارج کس پر',
+  'billing.sm1.scope_every': 'ہر بل',
+  'billing.sm1.scope_dine_in': 'صرف ڈائن اِن',
+  'billing.sm1.scope_help': 'صرف ڈائن اِن: ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے بلوں پر سروس چارج نہیں لگتا۔',
   'billing.s7.service_rate': 'سروس چارج کی شرح (%)',
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----

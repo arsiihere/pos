@@ -67,7 +67,7 @@ const CLOSED = (o: Record<string, unknown> = {}): Answer => ({
   data: { invoice_id: 'I1', invoice_ref: 'LHR-S000001', total_minor: 365_000, change_minor: 135_000, bill_state: 'closed', receipt: { job_id: 'J1', printer_name: 'Counter' }, fiscal_state: 'not_required', ...o },
 });
 
-function setup(o: { bills?: BillView[]; answers?: Answer[]; online?: boolean; grants?: Record<string, unknown> } = {}) {
+function setup(o: { bills?: BillView[]; answers?: Answer[]; online?: boolean; grants?: Record<string, unknown>; modes?: unknown[] } = {}) {
   const bills = [...(o.bills ?? [bill()])];
   const query = vi.fn(async (path: string) => {
     void path;
@@ -86,7 +86,7 @@ function setup(o: { bills?: BillView[]; answers?: Answer[]; online?: boolean; gr
     live: createLiveBus(),
     toasts: createToastBus(),
     permissions: createPermissions({ 'take-payment': { grant: 'allowed', scope: 'branch' }, ...(o.grants ?? {}) } as never),
-    config: { config: () => null, snapshot: () => ({ currency_code: 'PKR', billing: { payment_modes: MODES } }), subscribe: () => () => {} },
+    config: { config: () => null, snapshot: () => ({ currency_code: 'PKR', billing: { payment_modes: o.modes ?? MODES } }), subscribe: () => () => {} },
     clock: { nowMs: () => at(13, 20), utcOffsetMs: 0 },
     me: { staff_id: 'S_SANA', name: 'Sana' },
     online: o.online ?? true,
@@ -202,6 +202,20 @@ describe('[02b-TK C3-1] pay panel — cash (frames PayCash, PayCashShort, PayDon
     m.key(document.body, 'Enter');
     await flush();
     expect(s.command).not.toHaveBeenCalled();
+  });
+});
+
+describe('[05 v1.0.67 SM-8 (system map B2.4)] pay panel — a wallet asks for ITS reference, never "Card approved?"', () => {
+  it('Easypaisa: "Payment received?", the wallet hint and its transaction ID — no card words', async () => {
+    const wallet = { mode_id: 'easypaisa', name: 'Easypaisa', kind: 'static_qr', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 3, authority_codes: [] };
+    const s = setup({ modes: [...MODES, wallet] });
+    const m = await show(s);
+    m.click(m.button('Easypaisa', m.container.querySelector('.tk-modes')!));
+    expect(m.text()).not.toContain('Card approved?');
+    expect(m.text()).not.toContain('The card is taken at the counter');
+    expect(m.text()).toContain('Payment received?');
+    expect(m.text()).toContain('Transaction ID');
+    expect(m.container.querySelector('.tk-qrbox input')).not.toBeNull();
   });
 });
 

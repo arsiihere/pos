@@ -128,7 +128,7 @@ export interface DeskData {
   removePayment(p: { payment_id: string; reason_code?: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** ⚠️ 05 v1.0.50 S7: removing the service charge from this bill — a manager request (reason + note), as a discount */
   removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;
-  applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
+  applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string; pin?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string; once?: true }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   openShift(p: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;

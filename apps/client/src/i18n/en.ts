@@ -3509,7 +3509,7 @@ export const en = {
   'billing.j.fiscal_number': 'Fiscal number on the receipt',
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
-  'billing.service_help': 'When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
+  'billing.service_help': 'When on, the bills chosen below get this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
@@ -3537,6 +3537,7 @@ export const en = {
   'billing.lines_help': 'One line per row, up to 6 lines of 48 characters.',
   'billing.address': 'Address',
   'billing.phone': 'Phone',
+  'billing.sm9.prefix_first': 'The first bill prints as {ref}.', // ⚠️ 05 v1.0.67 SM-9
   'billing.prefix': 'Invoice prefix',
   'billing.prefix_help': 'Up to 6 characters before the bill number. May be empty.',
   'billing.show.tax_reg_no': 'Show tax registration',
@@ -3877,6 +3878,11 @@ export const en = {
   'billing.discount.hint': 'Whole bill. The new totals come from the hub after it is applied.',
   'billing.discount.enter': 'Type the discount first',
   'billing.discount.apply': 'Give discount',
+  // ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06): a role allowed to discount gives it here — with the own PIN on a shared screen
+  'billing.disc.give_help': 'Your role can give this discount. No manager needed.',
+  'billing.disc.give_pin_help': 'Your role can give this discount. Type your own PIN to confirm. No manager needed.',
+  'billing.disc.pin': 'Your PIN',
+  'billing.disc.pin_enter': 'Type your PIN',
   'billing.discount.remove': 'Remove discount',
   'billing.discount.remove_title': 'Remove the discount',
   'billing.discount.applied': 'Discount applied',
@@ -4766,6 +4772,10 @@ export const en = {
   'tr.go': 'Remove {n} {item}',
   'tr.go_n': 'Remove {n} items',
   'tr.keep': 'Keep',
+  // ⚠️ 05 v1.0.67 SM-8 (system map B2.4): a wallet's own words on the pay panel
+  'p.wallet_ok': 'Payment received?',
+  'p.wallet_hint': 'Check the payment arrived, then type its transaction ID.',
+  'p.wallet_ref': 'Transaction ID',
   'p.card_hint': 'The card is taken at the counter',
   'tr.pick': 'Choose what to remove',
   // ---- end L-CLIENT-6b ----
@@ -4947,10 +4957,26 @@ export const en = {
   'desk.sent_manager': 'Sent to a manager · {n} min',
   'billing.desk.variance_short_sub': '{n} closed the shift {m} short',
   'billing.desk.variance_extra_sub': '{n} closed the shift {m} extra',
+  // ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report at shift close (screen + slip)
+  'desk.sm4.title': 'Shift report',
+  'desk.sm4.opening': 'Opening cash',
+  'desk.sm4.cash_taken': 'Cash taken',
+  'desk.sm4.expected': 'Expected cash',
+  'desk.sm4.counted': 'Counted',
+  'desk.sm4.diff': 'Difference',
+  'desk.sm4.printing': 'Printing the shift report…',
+  'desk.sm4.printed': 'Shift report printed',
+  'desk.sm4.not_printed': 'Shift report not printed',
+  'desk.sm4.print_again': 'Print again',
   'desk.s5.wallet_not_received': 'Wallet not received',
   'desk.s7.remove_service': 'Remove service charge (manager)',
-  'billing.s7.service_on': 'Service charge on every bill',
+  'billing.s7.service_on': 'Service charge',
   'billing.s7.service_rate': 'Service charge rate (%)',
+  // ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06)
+  'billing.sm1.scope': 'Service charge on',
+  'billing.sm1.scope_every': 'Every bill',
+  'billing.sm1.scope_dine_in': 'Dine-in only',
+  'billing.sm1.scope_help': 'Dine-in only: takeaway, parking and pay-later bills never get the service charge.',
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row

@@ -34,6 +34,8 @@ export interface ShiftData {
   explainDifference(p: { shift_id: string; reason: DiffReason; note?: string }): Promise<HubResult<{ saved: boolean }>>;
   /** who can take over (the sign-in roster) */
   roster(): Promise<HubResult<Array<{ staff_id: string; display_name: string }>>>;
+  /** ⚠️ 05 v1.0.67 SM-4 (system map B7.2): print the counted shift's report slip; absent = an older hub (no slip) */
+  printShiftReport?(shift_id: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
 }
 
 /** a money row of a payment mode on Today so far */

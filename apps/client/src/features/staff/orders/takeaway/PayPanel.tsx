@@ -181,7 +181,10 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   }, [split, mode, due]);
   // ⚠️ 05 v1.0.60 QA7-2 (R7-2): the display follows this panel's live bill read — the method and its due, else nothing
   // ⚠️ 05 v1.0.61 QA8-15 (R8-15): only a PICKED method (`modeId`), never the first mode shown by default
-  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && modeId !== null && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
+  // ⚠️ 05 v1.0.67 SM-3 (system map B2.7): the method shown by default counts as picked once the cashier works its money
+  // box (Exact, a note, a typed amount or a card code) — cash paid without tapping "Cash" reaches the display too
+  const picked = modeId !== null || tendered !== '' || reference !== '';
+  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && picked && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
   const onPayingRef = useRef(onPaying);
   onPayingRef.current = onPaying;
   useEffect(() => {
@@ -572,9 +575,10 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
           )
         ) : (
           <div className="tk-qrbox tk-qrbox--start">
-            <b>{t('p.machine')}</b>
+            {/* ⚠️ 05 v1.0.67 SM-8 (system map B2.4): a wallet asks for ITS payment and reference — never "Card approved?" */}
+            <b>{t(mode.kind === 'card' ? 'p.machine' : 'p.wallet_ok')}</b>
             {/* frame PayCard: where the card is taken */}
-            <small className="tk-pay__hint">{t('p.card_hint')}</small>
+            <small className="tk-pay__hint">{t(mode.kind === 'card' ? 'p.card_hint' : 'p.wallet_hint')}</small>
             {mode.kind === 'card' ? (
               // ⚠️ 05 v1.0.60 QA7-25 (R7-25): the same 6-character approval code as the desk (frame PayCard "card.code")
               <label className="tk-field">
@@ -595,9 +599,9 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
                 />
                 <small className="tk-pay__hint">{codeJunk ? t('billing.desk.only_alnum') : dt('card.code_hint')}</small>
               </label>
-            ) : mode.reference_required && (
+            ) : (mode.reference_required || mode.kind === 'static_qr') && (
               <label className="tk-field">
-                <span>{t('p.ref')}</span>
+                <span>{t(mode.kind === 'static_qr' ? 'p.wallet_ref' : 'p.ref')}</span>
                 <input className="tk-input" dir="ltr" autoComplete="off" maxLength={REFERENCE_MAX} value={reference} onChange={(e) => setReference(typedReference(e.currentTarget.value))} />
                 {/* QA BUG-27: the limit is visible; leading spaces dropped as typed, sent trimmed */}
                 <span className="cntr num">{fill(t('note.count'), { n: String(referenceLength(reference)), max: String(REFERENCE_MAX) })}</span>

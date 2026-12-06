@@ -83,8 +83,13 @@ export function ShiftClose(p: ShiftCloseProps) {
   const [to, setTo] = useState<string | null>(null);
   const [skipNote, setSkipNote] = useState('');
 
+  // ⚠️ 05 v1.0.67 SM-4 (system map B7.2): once this screen closed the shift, nothing reads "my shift" again — its
+  // ShiftClosed frame answered 404 and swapped the result (the shift report) for "Open your shift"
+  const closedHere = useRef(false);
   const load = useCallback(async () => {
+    if (closedHere.current) return;
     const r = await data.shift();
+    if (closedHere.current) return;
     if (r.ok) {
       setShift(r.data);
       setFailed(false);
@@ -175,16 +180,18 @@ export function ShiftClose(p: ShiftCloseProps) {
     const why: { reason_code?: DiffReason; note?: string } = needReason && diffReason !== null ? { reason_code: diffReason, ...(diffNote.trim() === '' ? {} : { note: diffNote.trim() }) } : {};
     if (mode === 'handover') {
       if (to === null) return setBusy(false);
+      closedHere.current = true; // SM-4: its ShiftClosed frame may come before this answer
       const r = await data.handoverCount({ shift_id: shift.shift_id, counted_minor: counted, notes, to_staff_id: to, ...why });
       setBusy(false);
       setDialog(null);
-      if (!r.ok) return setErr(errText(r.error));
+      if (!r.ok) return (closedHere.current = false), setErr(errText(r.error));
       setResult({ kind: 'handed', r: r.data, to: toName ?? '' });
     } else {
+      closedHere.current = true; // SM-4: its ShiftClosed frame may come before this answer
       const r = await data.countShift({ shift_id: shift.shift_id, counted_minor: counted, notes, ...why });
       setBusy(false);
       setDialog(null);
-      if (!r.ok) return setErr(errText(r.error));
+      if (!r.ok) return (closedHere.current = false), setErr(errText(r.error));
       setResult({ kind: 'counted', r: r.data });
     }
   };
@@ -506,6 +513,24 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
   const signOff = r.sign_off !== null;
   // ⚠️ 05 v1.0.59 QA7-3: the reason was given before the close (in the confirm dialog) — nothing more to ask here
   const finish = () => p.onDone(p.result.kind);
+  // ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report — on screen and printed once at the close ("Print again")
+  const [slip, setSlip] = useState<'printing' | 'printed' | 'not_printed' | null>(null);
+  const printed = useRef(false);
+  const printSlip = useCallback(async () => {
+    if (p.data.printShiftReport === undefined) return;
+    setSlip('printing');
+    const res = await p.data.printShiftReport(p.shift.shift_id);
+    setSlip(res.ok && res.data.printed ? 'printed' : 'not_printed');
+  }, [p.data, p.shift.shift_id]);
+  useEffect(() => {
+    if (printed.current) return;
+    printed.current = true;
+    void printSlip();
+  }, [printSlip]);
+  const pettyIn = p.shift.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0);
+  const pettyOut = p.shift.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0);
+  // the cash this shift took = what the drawer should hold, less the opening cash and petty in, plus what left it
+  const cashTaken = r.expected_minor - p.shift.float_minor - pettyIn + pettyOut + p.shift.cash_to_safe.amount_minor;
   return (
     <div className="dk-root dk-root--kiosk">
       <main className="dk-page">
@@ -533,6 +558,40 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
               </small>
               <Money m={v} />
             </div>
+          </div>
+          <div className="dk-card" data-shift-report>
+            <h2>
+              <Ico n="cash" />
+              {t('desk.sm4.title')}
+            </h2>
+            <div className="dk-kv">
+              {p.shift.staff_name ?? ''}
+              <span>
+                {clockText(p.shift.opened_at, p.utcOffsetMs)}
+              </span>
+            </div>
+            {(
+              [
+                ['desk.sm4.opening', p.shift.float_minor],
+                ['desk.sm4.cash_taken', cashTaken],
+                ['desk.sm4.expected', r.expected_minor],
+                ['desk.sm4.counted', counted],
+                ['desk.sm4.diff', v],
+              ] as const
+            ).map(([k, m]) => (
+              <div key={k} className="dk-kv">
+                {t(k)}
+                <Money m={m} />
+              </div>
+            ))}
+            {p.data.printShiftReport !== undefined && (
+              <div className="dk-kv" data-shift-slip={slip ?? ''}>
+                <span className="muted">{slip === 'printed' ? t('desk.sm4.printed') : slip === 'not_printed' ? t('desk.sm4.not_printed') : t('desk.sm4.printing')}</span>
+                <button type="button" className="tk-btn" {...off(!p.online || slip === 'printing')} onClick={() => p.online && slip !== 'printing' && void printSlip()}>
+                  {t('desk.sm4.print_again')}
+                </button>
+              </div>
+            )}
           </div>
           {/* ⚠️ 05 v1.0.54 R5-39: the wallet not received is its own shortage line — never in "Should be" or the cash difference */}
           {(r.not_received_minor ?? p.shift.not_received_minor) > 0 && (

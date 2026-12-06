@@ -63,6 +63,7 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
       return r.ok ? ok({ saved: true }) : r;
     },
     roster: () => (d.roster ?? (async () => ok([])))(),
+    printShiftReport: (shift_id) => api.printShiftReport({ shift_id }),
   };
 }
 
