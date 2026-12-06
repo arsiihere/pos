@@ -181,17 +181,15 @@ split off · 2 orders"); the TABLE_NOT_YOURS message (golden service step 7).
   (the frame: a boxed line). The one button is OK; the frame's "Ask a manager to clean G7" is a line above it (spec).
   The v1.1.14 "To clean" sheet stays drawn behind it (portrait: its header shows above the bottom sheet; landscape: a
   40 px strip of it beside the side panel); the frame shows the floor behind.
-- SheetOffline: see "Seen in the shots" (no hub rounds after a reopen offline; Add greyed). The header is the U3
+- SheetOffline: the rounds read before the drop and the queued round are drawn, Add is live (fixed in 55e1c4e3). The header is the U3
   sheet's ("Your table · Ordered · Open 25 min"), not "Table G1 · Ground"; the box is orange on cream (the frame:
   red on pink). The as-of time reads 9:04 PM (the demo goes offline at the frame minute).
 - Urdu: floor names ("Ground", "Family Hall") and staff / item names stay Latin (config data).
 
-### Seen in the shots (reported to the lead; app code not changed in this lane)
+### Seen in the shots
 
-- SheetOffline: after G1's order screen is left offline, the re-opened sheet shows only the queued round ("Waiting to
-  send · 2× Water"); the karahi round and the served water the tablet read before the drop are not drawn. Spec DN-29:
-  "the rounds the device last read for that `seating_id`".
-- SheetOffline: the Add slot is greyed "Needs the hub"; spec DN-29 says "the slots: Add live". (The queued round in the
-  shot was sent from an order screen opened before the drop.)
-- SheetMore landscape, Urdu: the seating's line ("3 مہمان · 4 منٹ سے بیٹھے · ابھی آرڈر نہیں") is cut at the panel's
-  left edge with no ellipsis.
+- Fixed by the lead (55e1c4e3, 02a v1.1.16 DN-29): the sheet re-opened offline drew only the queued round (now the
+  rounds this device last read for the seating stay), and Add was greyed "Needs the hub" (now live on my own table:
+  the order screen opens without the lock and its Send queues).
+- Not a bug: SheetMore landscape, Urdu — the seating line ends on "نہیں", whose final letter reads like a cut glyph;
+  the line fits (checked against the string).
