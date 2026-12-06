@@ -1275,7 +1275,15 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       announceCompIt(payload, frozen);
       const r = outcome.result;
       const rest = await chain(r?.seating_id);
-      setSend({ kind: 'sent', result: r, cart: frozen, updated: r === undefined ? null : timeUpdated(config, frozen, before, r), zone_empty: r === undefined ? [] : zoneEmpty(config, frozen, r) });
+      // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): the Sent dialog lists the naan round held with it (not when it came back)
+      setSend({
+        kind: 'sent',
+        result: r,
+        cart: frozen,
+        updated: r === undefined ? null : timeUpdated(config, frozen, before, r),
+        zone_empty: r === undefined ? [] : zoneEmpty(config, frozen, r),
+        ...(after.length > 0 && rest.lines.length === 0 ? { held: { lines: after, after: true } } : {}),
+      });
       setCart(rest);
     } else if (outcome.kind === 'queued') {
       // lane T (27a2): a queued comp-it round is announced too; the prompt waits for its ItemAdded frame
@@ -1396,6 +1404,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
             ? { kind: 'not_sent' as const, lines: markNotSent(after, { code: 'TABLE_SEATING_CHANGED', bill_order_id: first.order_id }) }
             : await sendHeldLines(sh.enqueue, chainedHeldPayload(first, seating, after, newUlid()), `${t('held.round')} · ${name}`, after);
       await drafts.remove(draftId.current).catch(() => undefined);
+      // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): once the naan round is held, the Sent dialog lists it
+      if (held !== null && held.kind !== 'not_sent') setSend((v) => (v !== null && v.kind === 'sent' ? { ...v, held: { lines: after, after: true } } : v));
       if (held?.kind === 'not_sent') {
         // its lines wait on the seating's own draft (the seating's order screen), "not sent"
         sh.toasts.show({ text: fill(t('dn.c.not_sent'), { why: notSentWhy(config, held.lines[0]!.not_sent!) }), tone: 'warn' });

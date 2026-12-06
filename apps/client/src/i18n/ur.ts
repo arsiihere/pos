@@ -2065,6 +2065,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'staff.locked': 'لاک',
   'send.token': 'ٹوکن',
   'send.sent': 'بھیج دیا',
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): the Sent dialog's held lines
+  'send.held_after': '{n} {name} رُکے · کڑاہی کے بعد',
+  'send.held': '{n} {name} رُکے',
   'send.done': 'ہو گیا',
   'send.new_takeaway': 'نیا ٹیک اوے',
   'send.not_yet': 'ابھی نہیں گیا',
@@ -2744,7 +2747,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.bl.no_printer': 'بل پرنٹر نہیں — کاؤنٹر سے کہیں',
   'dn.bl.paid': 'یہ بل ادا ہو چکا ہے',
   'dn.bl.asked_again': 'دوبارہ؟ کچھ بھیجنا نہیں — کاؤنٹر کے پاس پہلے سے ہے۔',
-  'dn.total': 'اب تک بل',
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-30)
+  'dn.total': 'اب تک بل · سروس چارج اور ٹیکس سے پہلے',
   'dn.held.after': 'رُکا · کڑاہی کے بعد',
   'dn.held.send_naan': 'نان بھیجیں',
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round's Send

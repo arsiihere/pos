@@ -2301,6 +2301,9 @@ export const en = {
   'weight.after_weighing': 'Price after weighing',
   'send.sending': 'Sending to the kitchen…',
   'send.sent': 'Sent',
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): the Sent dialog's held lines
+  'send.held_after': '{n} {name} held · after karahi',
+  'send.held': '{n} {name} held',
   'send.time_updated': 'Time updated: {item} {time}',
   'send.token': 'Token',
   'send.not_yet': 'Not sent yet',
@@ -5170,7 +5173,8 @@ export const en = {
   'dn.bl.no_printer': 'No bill printer — ask the counter',
   'dn.bl.paid': 'This bill is already paid',
   'dn.bl.asked_again': 'Asked again? Nothing to send — the counter already has it.',
-  'dn.total': 'Bill so far',
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-30): the running total is before service charge and tax — say so
+  'dn.total': 'Bill so far · before service charge and tax',
   'dn.held.after': 'Held · after karahi',
   'dn.held.send_naan': 'Send naan',
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round's Send

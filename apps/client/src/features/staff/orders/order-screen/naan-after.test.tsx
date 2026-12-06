@@ -386,6 +386,40 @@ describe('[02b v1.0.42 DN-G7 §3.12; DN-B7 – DN-B10] Send with After-karahi li
   });
 });
 
+// ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): the Sent dialog lists the held lines ("1 Roghni naan held · after karahi")
+describe('[02b v1.0.45 DN-B48] the Sent dialog names what was held', () => {
+  it('[02b v1.0.45 DN-B48] seated: the naan round held → "1 Roghni naan held · after karahi"; refused → not listed', async () => {
+    const ok = await screen({ answers: [sentAnswer('A1'), sentAnswer('A2')] });
+    tile(ok.m, 'Paye');
+    tile(ok.m, 'Roghni naan');
+    markAfter(ok.m);
+    ok.m.click(ok.m.button('Send to G5'));
+    await flush(16);
+    expect(ok.m.container.querySelector('[data-held-lines]')?.textContent).toBe('1 Roghni naan held · after karahi');
+    ok.m.unmount();
+    const no = await screen({ answers: [sentAnswer('A1'), refused('ITEM_SOLD_OUT', { item_id: 'I6', available: 0 })] });
+    tile(no.m, 'Paye');
+    tile(no.m, 'Roghni naan');
+    markAfter(no.m);
+    no.m.click(no.m.button('Send to G5'));
+    await flush(16);
+    expect(no.m.text()).toContain('Sent');
+    expect(no.m.container.querySelector('[data-held-lines]')).toBeNull();
+    no.m.unmount();
+  });
+
+  it('[02b v1.0.45 DN-B48] a FREE table: once the naan round is held, the Sent dialog lists it', async () => {
+    const { m } = await screen({ submitAnswers: [{ ok: true, data: { order_id: 'X', token: null, groups: [], lines: [], seating_id: 'SEAT_NEW' } }], answers: [sentAnswer('A2', 'SEAT_NEW')] }, createMemoryDraftStore(), true);
+    tile(m, 'Paye');
+    tile(m, 'Roghni naan');
+    markAfter(m);
+    m.click(m.button('Send to G5'));
+    await flush(16);
+    expect(m.container.querySelector('[data-held-lines]')?.textContent).toBe('1 Roghni naan held · after karahi');
+    m.unmount();
+  });
+});
+
 describe('[02b v1.0.42 DN-G7 with DN-2] a FREE table: the first Send opens it, then the held naan round on the new seating', () => {
   it('SubmitOrder { open_table } without the naan; on its 2xx the held round goes to the queue with the new seating_id, table_id and bill_order_id = the first’s order_id', async () => {
     const { m, r } = await screen({ submitAnswers: [{ ok: true, data: { order_id: 'X', token: null, groups: [], lines: [], seating_id: 'SEAT_NEW' } }], answers: [sentAnswer('A2', 'SEAT_NEW')] }, createMemoryDraftStore(), true);
