@@ -426,6 +426,19 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     ok(await closeAll(paid.result!['bill_id'] as string, total));
   });
 
+  it('[03a v1.2.18 LN-5] (lead H-2) the paid fire runs the counter rule: an unsent line of a counter station (no KDS, no kitchen printer) is started and done in the paying transaction; its ticket still prints (a KDS station: test/engine/fire-guard)', async () => {
+    await start();
+    const counterRun = order('dine_in');
+    const total = await cashTotal(`seating_id=${counterRun.seating_id}`);
+    const paid = ok(await payAll({ seating_id: counterRun.seating_id }, total));
+    const done = paid.events.filter((e) => e.event_type === 'ItemDone').map((e) => e.payload);
+    expect(done).toContainEqual({ order_item_id: counterRun.karahi, done_at: hub.clock.branchNow(), source: 'inferred' });
+    expect(engineLine(counterRun.karahi).stage).toBe('done');
+    // the counter's printer still prints the ticket of a line done at its fire
+    expect(ticketText(counterRun.order_id)).toContain('PAID');
+    ok(await closeAll(paid.result!['bill_id'] as string, total));
+  });
+
   it('[05 v1.0.50 S6] the choice is gone: `unsent` on AddPayment / CloseSplit is a 400 (strict payloads); a part payment fires nothing; the close of the paid split fires the rest', async () => {
     await start();
     const b = order('dine_in');

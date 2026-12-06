@@ -6,6 +6,7 @@ import type { PassApi, PassReceiver, PointOrder } from '../contracts';
 import { groupLines } from '../cards/parts';
 import { doneToHand, handOver, sortReceivers, type Handed } from './handover';
 import { passError, type CardMessage } from './ready';
+import { qtyText } from '../../kds/station/qty';
 
 // 03b v1.0.8 §3.5, §6.11 (P3; frames 03b-D01 PassHandOver, PassHandOverInvalid, PassHandOverNobody, PassHandOverUrdu):
 // "Who is taking it?" — the identifier, what goes (the done lines here), the receiver tiles (96 px, table team first
@@ -105,7 +106,7 @@ export function HandOverSheet({ order, orders = [order], pointId, api, up, onClo
           {/* 03b v1.0.11 §3.4 (STAB-5): a split line's done parts as one entry */}
           {groupLines(orders.flatMap((o) => doneToHand(o))).map(({ line: l }) => (
             <span key={l.order_item_id}>
-              <span className="q">{l.units} x</span>
+              <span className="q">{qtyText(l.units)}</span>
               {l.item_name}
             </span>
           ))}

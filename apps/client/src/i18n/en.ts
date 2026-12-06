@@ -2713,7 +2713,11 @@ export const en = {
   'kds.cooking': 'cooking {time}',
   'kds.late': 'late +{n} min',
   'kds.in': 'in {time}',
-  'kds.done_early': 'Done already? {elapsed} of {cook} — tap again',
+  // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm inside Done's own box — one line + a small time run (was 'kds.done_early'
+  // "Done already? {elapsed} of {cook} — tap again", which wrapped and grew the row)
+  'kds.done_early': 'Done already? {elapsed} of {cook} — tap again', // kept for the 03b brief §6 key list; no longer shown
+  'kds.done_again': 'Done already? Tap again',
+  'kds.done_early_time': '{elapsed} / {cook}',
   'kds.start_first': 'Tap Start first',
   'kds.tap_done': "Tap Done when ready — it won't finish by itself",
   'kds.undo_closed': 'Too late to undo',
@@ -2785,7 +2789,6 @@ export const en = {
   // 03b v1.0.10 §3.4 (STAB-2): the Ready pick sheet
   'pass.ready_pick_title': 'What is ready?',
   'pass.ready_pick_sub': 'Ticked items go to the waiter as ready.',
-  'pass.ready_pick_warn': 'Not cooked yet: {items}. Marking them ready also marks them Done on the kitchen screen.',
   'pass.ready_pick_confirm': 'Ready to serve ({n})',
   'pass.ready_pick_of': '{n} of {total}',
   'pass.ready_at': 'Ready · {time} · {name}',

@@ -453,6 +453,36 @@ describe('[03b §6.16] point_lines frame (b21)', () => {
   });
 });
 
+describe('[03b v1.0.26 KQ2-1] held lines never on the Pass, also for a taken-over station', () => {
+  it('[03b v1.0.26 KQ2-1] (D2-3) a held round on a station under Pass takeover is in no point_lines frame and not in the catch-up; after HeldOrderSent it appears', async () => {
+    const cook = await start();
+    appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.piece }] });
+    fireLines(hub, FX.station, ['A1']);
+    const pass = await connect(cook.token, cook.sessionToken);
+    pairKds(hub, { stationId: FX.station });
+    const t0 = now();
+    kdsPresenceTick.due(readOnlyDb(hub.deps.db), engine(), t0);
+    expect(kdsPresenceTick.due(readOnlyDb(hub.deps.db), engine(), t0 + 30_000)).toBe(true);
+    hub.deps.writer.run((tx) => tx.append(kdsPresenceTick.intents(tx, tx.state as EngineState, t0 + 30_000)));
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', held: true, lines: [{ order_item_id: 'H1', item_id: FX.piece }] });
+    await settle();
+    expect(pass.messages.filter((m) => (m as { type?: string }).type === 'station_takeover')).toHaveLength(1);
+    // the catch-up a Pass (re)connecting now would get
+    const caught = body();
+    expect(caught.takeovers.map((t) => t.station_id)).toEqual([FX.station]);
+    const shown = (b: PointViewBody): string[] => [...b.orders.flatMap((o) => o.lines.map((l) => l.order_item_id)), ...b.takeovers.flatMap((t) => [...t.now, ...t.details].map((l) => l.order_item_id))];
+    expect(shown(caught)).not.toContain('H1');
+    appendOrder(hub, { order_type: 'takeaway', held: true, lines: [{ order_item_id: 'H2', item_id: FX.piece }] });
+    appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'C1', item_id: FX.piece }] });
+    await settle();
+    expect(ids(pointLines(pass)).flat()).toEqual(['C1']);
+    expect(shown(body())).not.toContain('H2');
+    append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'HeldOrderSent', payload: { order_id } }]);
+    await settle();
+    expect(ids(pointLines(pass)).flat()).toEqual(['C1', 'H1']);
+  });
+});
+
 describe('[03b #68] table moves re-send the held lines (HK3, Q-47) - Pass sockets', () => {
   const tableMenu = (): BranchConfig => {
     const m = fixtureMenu();

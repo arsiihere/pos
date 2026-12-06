@@ -16,7 +16,7 @@ export function resetTileMarks(): void {
   readers.length = 0;
 }
 
-const NONE: Required<Omit<TileMarks, 'check_old'>> & Pick<TileMarks, 'check_old'> = { reopened: false, check_printed_at: null, ready_lines: 0 };
+const NONE: Required<Omit<TileMarks, 'check_old'>> & Pick<TileMarks, 'check_old'> = { reopened: false, check_printed_at: null, ready_lines: 0, ready_units: 0 };
 
 /**
  * Asks every registered reader once with the whole list (registration order) and combines per seating: `reopened` =
@@ -38,6 +38,7 @@ export function tileMarksOf(db: Database.Database, seating_ids: string[]): Map<s
       }
       if (marks.check_old === true) cur.check_old = true; // ⚠️ 05 v1.0.68 QA11-9: any
       cur.ready_lines += marks.ready_lines ?? 0;
+      cur.ready_units += marks.ready_units ?? 0; // ⚠️ 03b v1.0.26 KQ2-5: the sum, as ready_lines
     }
   }
   return out;

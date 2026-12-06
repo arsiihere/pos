@@ -8,7 +8,7 @@ import { lateMinutes } from '@pos/domain';
 import { registerTileMarks, resetTileMarks } from '../../src/tables/tile-marks';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
-import { FX, append, appendOrder, fireLines, openDay, openSeating, pairKds, serveLines, signInCook } from '../kds/fixtures';
+import { FX, append, appendOrder, fireLines, openDay, openSeating, pairKds, removeLine, serveLines, signInCook, voidLine } from '../kds/fixtures';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile's four numbers — `next_promise_ms` and `late_min`
 // from engine memory, `held_orders` in statement 3, `ready_lines` through 03b v1.0.24's tile-mark reader (DN-K). Tests
@@ -95,7 +95,7 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(nums(tileOf(FX.zoneTable))).toEqual({ next_promise_ms: null, ready_lines: 0, late_min: null, late_promise_ms: null, held_orders: 0 });
   });
 
-  it('[02a #77] [03b DN-K1] ready_lines counts unserved lines in an open Ready; after MarkServed → 0; a card not Ready → not counted', async () => {
+  it('[02a #77] [03b DN-K1] ready_lines counts unserved lines in an open Ready; after MarkServed → 0; a card not Ready → not counted; KQ2-2 a done line goes while another cooks', async () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     openSeating(hub, { table_id: FX.zoneTable, seating_id: 'SEAT2' });
     const a = order('SEAT1', ['A1', 'A2', 'A3']);
@@ -107,13 +107,32 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(tileOf(FX.table).ready_lines).toBe(0);
     expect(await ready(a)).toBe(200);
     expect(tileOf(FX.table).ready_lines).toBe(3);
-    // a card with a fired line not done is never Ready (03b KQ1-2) → 409, nothing counted
-    startAndDone(b, ['B1']);
+    // a card with only a fired line not done is never Ready → 409, nothing counted
+    startAndDone(b, ['B1'], false);
     expect(await ready(b)).toBe(409);
     expect(tileOf(FX.zoneTable).ready_lines).toBe(0);
+    // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): the Pass hands over what is done (was: one fired line not done refused it all)
+    append(hub, [{ stream_type: 'order', stream_id: b, event_type: 'ItemDone', payload: { order_item_id: 'B1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
+    expect(await ready(b)).toBe(200);
+    expect(tileOf(FX.zoneTable).ready_lines).toBe(1);
     // served → 0
     serveLines(hub, a, ['A1', 'A2', 'A3']);
     expect(tileOf(FX.table).ready_lines).toBe(0);
+  });
+
+  it('[03b v1.0.26 KQ2-5] ready_units = the live units (units − removed − voided) of the seating\'s lines in an open Ready, beside ready_lines; the reader answers both', async () => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const a = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'A1', item_id: FX.naan, quantity: 4 }, { order_item_id: 'A2', item_id: FX.naan, quantity: 3 }] }).order_id;
+    fireLines(hub, FX.station, ['A1', 'A2']);
+    startAndDone(a, ['A1', 'A2']);
+    removeLine(hub, a, 'A1', 1);
+    voidLine(hub, a, 'A2', 1);
+    expect(tileOf(FX.table).ready_units).toBe(0);
+    expect(await ready(a)).toBe(200);
+    expect([tileOf(FX.table).ready_lines, tileOf(FX.table).ready_units]).toEqual([2, 5]);
+    expect(readyTileMarks(hub.deps.db, ['SEAT1']).get('SEAT1')).toMatchObject({ ready_lines: 2, ready_units: 5 });
+    serveLines(hub, a, ['A1', 'A2']);
+    expect([tileOf(FX.table).ready_lines, tileOf(FX.table).ready_units]).toEqual([0, 0]);
   });
 
   it('[02a #78; 03a v1.2.18 LN-1 / LN-2] late_min: only an in-flight line can be late; unfired (planned or held) and done lines never; minutes = now − promise; same for every reader', () => {

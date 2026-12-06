@@ -55,6 +55,8 @@ export interface MapTile {
   next_promise_ms: number | null;
   /** ⚠️ 02a v1.1.14 DN-3 / 03b v1.0.24: lines in an open Ready at the Pass, not served (03b's tile-mark reader); 0 when none */
   ready_lines: number;
+  /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines (03b's reader); 0 when none */
+  ready_units: number;
   /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late
    *  ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-6 (QA2 D2-1): `waiterLate(late_promise_ms)` at the read (now − P, never a projection) */
   late_min: number | null;
@@ -200,6 +202,7 @@ export function tableMapBody(
         food_pending: false,
         next_promise_ms: null,
         ready_lines: 0,
+        ready_units: 0,
         late_min: null,
         late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1)
         held_orders: 0,
@@ -235,6 +238,7 @@ export function tableMapBody(
       food_pending: seated.state === 'NEEDS_CLEANING' && (unservedBySeating.get(seated.seating_id) ?? 0) > 0,
       ...(times.get(seated.seating_id) ?? NO_TIMES),
       ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
+      ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
       held_orders: heldBySeating.get(seated.seating_id) ?? 0,
       // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served while a held round waits → "Eating · Held"
       held_only:
