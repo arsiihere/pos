@@ -148,7 +148,7 @@ for (const lang of LANGS) {
         await expect(shift).toContainText(tr(lang, 'shell.shift.closed'));
         await page.keyboard.press('Escape');
         await banner.getByRole('button', { name: tr(lang, 'shell.shift.open') }).click();
-        await expect(page).toHaveURL(/#\/shift$/);
+        await expect(page).toHaveURL(/#\/shift\?back=%2Ftakeaway$/); // 02b v1.0.30 QK-9: back to the takeaway once the shift is open
       } else {
         // "Opened {time} · float {money}": its fixed words, the time and the money between them
         for (const word of tr(lang, 'shell.me.shift_open').split(/\{\w+\}/).map((w) => w.trim()).filter((w) => w !== '')) await expect(shift).toContainText(word);
