@@ -379,3 +379,8 @@
    narrows the title column (whose meta line would wrap and push the orders down) */
 .tv__hd:has(> .dn-asof) { position: relative; }
 .tv__hd > .dn-asof { position: absolute; top: 4px; inset-inline-end: 70px; }
+
+/* ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-16): on the dine floor a toast never sits over an action button — it shows at the top
+   middle, clear of the Seat button, the dock and the phone bar (as the Pass does, kds-03-additions) */
+.pu:has(.dn-floor) .toast { top: 8px; bottom: auto; inset-inline-end: auto; inset-inline-start: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); }
+[dir="rtl"].pu:has(.dn-floor) .toast { transform: translateX(50%); }
