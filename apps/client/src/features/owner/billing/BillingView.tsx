@@ -9,6 +9,7 @@ import { StaleBanner } from '../../../components/StaleBanner';
 import { Switch } from '../../../components/Switch';
 import { t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { saleInvoiceRef } from '@pos/domain';
 import { useCloudDown } from '../cloud';
 import { errorText, useReveal } from '../form';
 import { useDirtyForm } from '../guard';
@@ -319,7 +320,8 @@ function BillingForm({
           {field('receipt.footer_lines', t('billing.footer'), <textarea className="pos-input" name="receipt.footer_lines" rows={3} value={draft.footer} onChange={(e) => set({ footer: e.target.value })} />, t('billing.lines_help'))}
           {text('receipt.address', t('billing.address'), draft.address, (v) => set({ address: v }))}
           {text('receipt.phone', t('billing.phone'), draft.phone, (v) => set({ phone: v }), undefined, true)}
-          {text('receipt.invoice_prefix', t('billing.prefix'), draft.invoice_prefix, (v) => set({ invoice_prefix: v }), t('billing.prefix_help'), true)}
+          {/* ⚠️ 05 v1.0.67 SM-9 (system map B10.4): the help shows the first bill's real number ('QB' → QBS000001) */}
+          {text('receipt.invoice_prefix', t('billing.prefix'), draft.invoice_prefix, (v) => set({ invoice_prefix: v }), `${t('billing.prefix_help')} ${fill(t('billing.sm9.prefix_first'), { ref: saleInvoiceRef(draft.invoice_prefix.slice(0, 6), 1) })}`, true)}
           {taxRegCodes.map((l) =>
             text(`${'receipt.tax_registrations.'}${l.code}`, l.label, draft.registrations[l.code] ?? '', (v) => set({ registrations: { ...draft.registrations, [l.code]: v } }), undefined, true),
           )}

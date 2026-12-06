@@ -6,6 +6,7 @@ import {
   buildReceiptDoc,
   buildReportDoc,
   buildShiftReportDoc,
+  saleInvoiceRef,
   formatMinor,
   formatRateBp,
   CHECK_BILL_BAR,
@@ -1319,6 +1320,13 @@ describe('[05 v1.0.57 P14 R6-31] receipts: paise only on the tax and rounding li
     expect(lineWith(doc, 'Discount')).toMatch(/ -500$/);
     // the receipt still adds up: −0.40 − (87.00 − 86.50) − (500.06 − 500.00) = −0.96
     expect(lineWith(doc, 'Rounding')).toMatch(/-0\.96$/);
+  });
+});
+
+describe('[05 v1.0.67 SM-9 (system map B10.4)] saleInvoiceRef — the bill number as the hub writes it', () => {
+  it('prefix + S + six digits: "QB" → QBS000001; no prefix → S000001', () => {
+    expect(saleInvoiceRef('QB', 1)).toBe('QBS000001');
+    expect(saleInvoiceRef('', 42)).toBe('S000042');
   });
 });
 

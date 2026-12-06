@@ -232,7 +232,9 @@ describe('[01a v2.7.1 §8.1] receipt preview (renderText)', () => {
     expect(lines.every((l) => l.length <= 48)).toBe(true);
     expect(lines.find((l) => l.includes('Arif Chatkhara'))?.startsWith(' ')).toBe(true); // centered
     expect(preview()).toContain('12 Mall Road');
-    expect(preview()).toContain('AC-0001');
+    expect(preview()).toContain('AC-S000001'); // ⚠️ 05 v1.0.67 SM-9: the hub's real number
+    // ⚠️ 05 v1.0.67 SM-9 (system map B10.4): the prefix field shows the first bill's real number
+    expect(m.container.textContent).toContain('The first bill prints as AC-S000001');
     expect(preview()).toContain('Thank you');
     await click(m.container.querySelector<HTMLButtonElement>('button[aria-label="' + t('billing.show.address') + '"]')!);
     expect(preview()).not.toContain('12 Mall Road');

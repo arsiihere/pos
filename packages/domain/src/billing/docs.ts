@@ -46,6 +46,12 @@ export function formatMoney(amount_minor: number, exponent: number, o: { signed?
   return o.signed === true && amount_minor > 0 ? `+${whole}` : whole;
 }
 
+/** ⚠️ 05 v1.0.67 SM-9 (system map B10.4): a sale invoice's number as the hub writes it (B13) — the receipt prefix, "S",
+ *  six digits ("QB" → "QBS000001"); the owner's preview shows the same. ONE place. */
+export function saleInvoiceRef(prefix: string, number: number): string {
+  return `${prefix}S${String(number).padStart(6, '0')}`;
+}
+
 /** ⚠️ 05 v1.0.54 R5-53: the day report's number as everyone reads it — "DR-0001" (title, screen, file name). */
 export function dayReportNo(z_no: number): string {
   return `DR-${String(z_no).padStart(4, '0')}`;

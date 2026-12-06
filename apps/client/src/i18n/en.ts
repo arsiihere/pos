@@ -3535,6 +3535,7 @@ export const en = {
   'billing.lines_help': 'One line per row, up to 6 lines of 48 characters.',
   'billing.address': 'Address',
   'billing.phone': 'Phone',
+  'billing.sm9.prefix_first': 'The first bill prints as {ref}.', // ⚠️ 05 v1.0.67 SM-9
   'billing.prefix': 'Invoice prefix',
   'billing.prefix_help': 'Up to 6 characters before the bill number. May be empty.',
   'billing.show.tax_reg_no': 'Show tax registration',

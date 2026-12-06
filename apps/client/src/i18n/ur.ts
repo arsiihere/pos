@@ -2511,6 +2511,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.disc.pin': 'آپ کا پن',
   'billing.disc.pin_enter': 'اپنا پن لکھیں',
   // ⚠️ 05 v1.0.67 SM-1
+  'billing.sm9.prefix_first': 'پہلا بل {ref} کے طور پر پرنٹ ہوگا۔', // ⚠️ 05 v1.0.67 SM-9
   'billing.sm1.scope': 'سروس چارج کس پر',
   'billing.sm1.scope_every': 'ہر بل',
   'billing.sm1.scope_dine_in': 'صرف ڈائن اِن',
