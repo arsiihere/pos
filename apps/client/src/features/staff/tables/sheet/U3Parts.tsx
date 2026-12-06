@@ -144,6 +144,8 @@ function subText(slot: Slot): string {
       return fill(t('dn.sl.bill_asked'), { n: String(s.minutes) });
     case 'bill_off':
       return t('dn.sl.bill_off');
+    case 'bill_queued':
+      return t('dn.sl.bill_queued');
     case 'more':
       return t('dn.sl.more_sub');
   }

@@ -2821,6 +2821,7 @@ export const en = {
   'print.no_tickets': 'This order has no tickets',
   // alert kinds (03b-N01–N03, 03c-N01). Q-57: no "{waiting} waiting" part. Q-53: printer_problem Dismiss keys,
   // "Dismissed" without a name, "Stays until day close"; CHANGES §5 alert.dismiss / alert.dismissed are void.
+  'alert.ready_to_serve.dishes': '{identifier} · {n} dishes', // ⚠️ 01d v1.3.25 DN-16a (DN-G26): the toast / inbox title
   'alert.ready_to_serve.card': 'Ready to serve · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'Ready to serve · {table} · {point}',
   'alert.served_card.card': "Food handed to you · {identifier} — tap Served when it's on the table",
@@ -3507,7 +3508,7 @@ export const en = {
   'billing.j.fiscal_number': 'Fiscal number on the receipt',
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
-  'billing.service_help': 'When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
+  'billing.service_help': 'When on, the bills chosen below get this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
@@ -3535,6 +3536,7 @@ export const en = {
   'billing.lines_help': 'One line per row, up to 6 lines of 48 characters.',
   'billing.address': 'Address',
   'billing.phone': 'Phone',
+  'billing.sm9.prefix_first': 'The first bill prints as {ref}.', // ⚠️ 05 v1.0.67 SM-9
   'billing.prefix': 'Invoice prefix',
   'billing.prefix_help': 'Up to 6 characters before the bill number. May be empty.',
   'billing.show.tax_reg_no': 'Show tax registration',
@@ -3875,6 +3877,11 @@ export const en = {
   'billing.discount.hint': 'Whole bill. The new totals come from the hub after it is applied.',
   'billing.discount.enter': 'Type the discount first',
   'billing.discount.apply': 'Give discount',
+  // ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06): a role allowed to discount gives it here — with the own PIN on a shared screen
+  'billing.disc.give_help': 'Your role can give this discount. No manager needed.',
+  'billing.disc.give_pin_help': 'Your role can give this discount. Type your own PIN to confirm. No manager needed.',
+  'billing.disc.pin': 'Your PIN',
+  'billing.disc.pin_enter': 'Type your PIN',
   'billing.discount.remove': 'Remove discount',
   'billing.discount.remove_title': 'Remove the discount',
   'billing.discount.applied': 'Discount applied',
@@ -4764,6 +4771,10 @@ export const en = {
   'tr.go': 'Remove {n} {item}',
   'tr.go_n': 'Remove {n} items',
   'tr.keep': 'Keep',
+  // ⚠️ 05 v1.0.67 SM-8 (system map B2.4): a wallet's own words on the pay panel
+  'p.wallet_ok': 'Payment received?',
+  'p.wallet_hint': 'Check the payment arrived, then type its transaction ID.',
+  'p.wallet_ref': 'Transaction ID',
   'p.card_hint': 'The card is taken at the counter',
   'tr.pick': 'Choose what to remove',
   // ---- end L-CLIENT-6b ----
@@ -4943,10 +4954,26 @@ export const en = {
   'desk.sent_manager': 'Sent to a manager · {n} min',
   'billing.desk.variance_short_sub': '{n} closed the shift {m} short',
   'billing.desk.variance_extra_sub': '{n} closed the shift {m} extra',
+  // ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report at shift close (screen + slip)
+  'desk.sm4.title': 'Shift report',
+  'desk.sm4.opening': 'Opening cash',
+  'desk.sm4.cash_taken': 'Cash taken',
+  'desk.sm4.expected': 'Expected cash',
+  'desk.sm4.counted': 'Counted',
+  'desk.sm4.diff': 'Difference',
+  'desk.sm4.printing': 'Printing the shift report…',
+  'desk.sm4.printed': 'Shift report printed',
+  'desk.sm4.not_printed': 'Shift report not printed',
+  'desk.sm4.print_again': 'Print again',
   'desk.s5.wallet_not_received': 'Wallet not received',
   'desk.s7.remove_service': 'Remove service charge (manager)',
-  'billing.s7.service_on': 'Service charge on every bill',
+  'billing.s7.service_on': 'Service charge',
   'billing.s7.service_rate': 'Service charge rate (%)',
+  // ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06)
+  'billing.sm1.scope': 'Service charge on',
+  'billing.sm1.scope_every': 'Every bill',
+  'billing.sm1.scope_dine_in': 'Dine-in only',
+  'billing.sm1.scope_help': 'Dine-in only: takeaway, parking and pay-later bills never get the service charge.',
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
@@ -5036,7 +5063,25 @@ export const en = {
   'dn.t.for': 'for {name}',
   'dn.t.for_you': 'for you',
   'dn.t.printed': 'Check bill printed',
+  // ⚠️ 02a v1.1.16 §8 (#91): a queued command dropped on replay as TABLE_SEATING_CHANGED (the queue log lists it)
+  'dn.t.not_sent': '{n} not sent',
   'dn.t.reopened': 'Reopened',
+  'dn.st.ready': 'Food ready',
+  'dn.st.food': 'Paid · food coming',
+  'dn.t.ready_n': 'Ready · {n}',
+  'dn.t.items': '{n} items',
+  'dn.t.food': 'Food',
+  'dn.t.naan_wait': 'Naan waiting',
+  'dn.ny.ready': 'Food ready · {n} dishes',
+  'dn.ny.ready_sub': 'At the pass',
+  'dn.ny.late_due': 'Food was due {t}',
+  'dn.ny.naan': 'Naan waiting for you',
+  'dn.ny.naan_sub': 'Karahi lands {t} · send naan now?',
+  'dn.ny.food': 'Paid · food coming · {n} items',
+  'dn.ny.void_wait': 'Void waiting · {name}',
+  'dn.ny.comp_wait': 'Comp waiting · {name}',
+  'dn.ny.discount_wait': 'Discount waiting · {name}',
+  'dn.ny.approve_own': 'Answered on the manager’s own phone',
   'dn.z.count': '{n} tables · {f} free',
   'dn.ny.title': 'Needs you',
   'dn.ny.floor': 'Floor now',
@@ -5141,6 +5186,8 @@ export const en = {
   'dn.c.not_sent': 'not sent · {why}',
   'dn.c.why_bill': 'the bill is not open',
   'dn.c.why_table': 'the table changed',
+  // ⚠️ 02b v1.0.44 DN-B34 (§3.12): the naan round left the queue unsent with its karahi round (client reason depends_refused)
+  'dn.c.why_first': 'the karahi round was not sent',
   'dn.c.ns_discard': 'Discard',
   'dn.c.ns_hold': 'Hold again',
   'dn.c.ns_send': 'Send now',
@@ -5180,6 +5227,8 @@ export const en = {
   // ⚠️ 01d v1.3.25 DN-16 (desk lead D4; frames WaiterReady, WaiterEmpty; strings-table.md ph.*): the waiter phone's
   // Food ready. New keys (no frame text): ph.dishes (no holder), ph.yours / ph.theirs (ph.r1's {who}), ph.at_pass,
   // ph.list_sep, ph.already, ph.weigh_first. "Needs the hub" is tables.toast.needs_hub.
+  'ph.sub': '{name} · {floors}', // ⚠️ GAPS DN-G30: the line under Food ready
+  'ph.floor_sep': ' + ',
   'ph.title': 'Food ready',
   'ph.empty_t': 'Nothing at the pass',
   'ph.empty_p': 'When food is ready for your floors it rings here with the table number.',
@@ -5193,6 +5242,82 @@ export const en = {
   'ph.who': '{holder} sees “Served by {me}”',
   'ph.already': 'Already served',
   'ph.weigh_first': 'Weigh first — then mark it served',
+  // ⚠️ 02a v1.1.16 §8 More (DN-23, frame SheetMore; strings-table.md mo.*): More's own sheet. New keys (no frame text):
+  // dn.mo.split_live (the spec's live sub-line), dn.mo.split_first, dn.mo.theirs, dn.mo.let_go, dn.mo.release_other,
+  // dn.mo.seated / dn.mo.orders / dn.mo.no_order (mo.sub in parts).
+  'dn.mo.title': 'More for {c}',
+  'dn.mo.seated': 'seated {m} min',
+  'dn.mo.no_order': 'no order yet',
+  'dn.mo.orders': '{n} orders',
+  'dn.mo.move': 'Move to another table',
+  'dn.mo.move_s': 'same party, bigger / quieter table',
+  'dn.mo.join': 'Join a table',
+  'dn.mo.join_s': 'push two tables together · same floor',
+  'dn.mo.split': 'Split the party',
+  'dn.mo.split_live': 'move orders to another table',
+  'dn.mo.split_s': 'needs an order to split',
+  'dn.mo.split_first': 'split it first',
+  'dn.mo.give': 'Give the table to…',
+  'dn.mo.give_s': 'another order taker takes it over',
+  'dn.mo.call': 'Call a helper',
+  'dn.mo.call_s': 'water, plates, clean-up',
+  'dn.mo.release': 'Guests left — free the table',
+  'dn.mo.release_s': 'only when nothing was ordered',
+  'dn.mo.cancel': 'Cancel this table’s order',
+  'dn.mo.cancel_s': 'your table only · a manager approves',
+  'dn.mo.let_go': 'Let go of the table',
+  'dn.mo.release_other': 'Release {name}’s lock',
+  'dn.mo.theirs': '{name}’s table',
+  // ⚠️ 02a v1.1.16 §8 Move / Join (DN-24, DN-25; frames MovePick, JoinPick; strings-table.md mv.*, jn.*). New keys (no
+  // frame text): dn.mv.lead_free, dn.mv.seats, dn.jn.yours, dn.jn.st.*, dn.jn.other_floor_err (the spec's refusal text).
+  'dn.mv.title': 'Move {c} to…',
+  'dn.mv.sub': 'pick a table',
+  'dn.mv.lead': 'Free tables · {g} guests need {g} seats',
+  'dn.mv.lead_free': 'Free tables',
+  'dn.mv.seats': '{n} seats',
+  'dn.mv.small': 'too small',
+  'dn.mv.go': 'Move to {t}',
+  'dn.jn.title': 'Join to {c}',
+  'dn.jn.lead': 'Join a free table to {c} · same floor only',
+  'dn.jn.total': '{n} seats together',
+  'dn.jn.yours': 'yours',
+  'dn.jn.st.seated': 'seated',
+  'dn.jn.st.ordered': 'cooking',
+  'dn.jn.st.eating': 'eating',
+  'dn.jn.st.bill': 'bill asked',
+  'dn.jn.go': 'Join {c} + {t} · {n} seats',
+  'dn.jn.other_floor': 'Tables on other floors can’t be joined.',
+  'dn.jn.other_floor_err': '{t} is on another floor — tables on other floors can’t be joined.',
+  // ⚠️ 02a v1.1.16 §8 Give the table to… (DN-26, frame GiveTable; strings-table.md gv.*). New keys (no frame text):
+  // dn.gv.sub_mine (the holder's sub), dn.gv.none (review H-14). Shift ended / Guest asked are tables.reason.*.
+  'dn.gv.title': 'Give {c} to…',
+  'dn.gv.sub': '{name}’s table · you are the manager',
+  'dn.gv.sub_mine': 'your table',
+  'dn.gv.lead': 'Who takes {c} from {name}?',
+  'dn.gv.working': 'working · {n} tables',
+  'dn.gv.off': 'not signed in',
+  'dn.gv.none': 'Nobody else can take {c} now.',
+  'dn.gv.why': 'Why',
+  'dn.gv.r2': 'Too many tables',
+  'dn.gv.cart': 'An unsent cart on {name}’s tablet stays there as held — it is never lost.',
+  'dn.gv.go': 'Give {c} to {name}',
+  // ⚠️ 02a v1.1.16 §8 CleanWarn / TABLE_NOT_YOURS (DN-27, frame CleanWarn; strings-table.md cl2.*). New keys (the spec's
+  // refusal texts, no frame text): dn.cw.not_yours, dn.cw.locked. The button is tables.ok (open item for the owner).
+  'dn.cw.title': 'Clean {c}?',
+  'dn.cw.t': '{n} items still in the kitchen',
+  'dn.cw.s': 'If you clean now the next party could get them.',
+  'dn.cw.mgr': 'A manager must approve on their own phone.',
+  'dn.cw.ask': 'Ask a manager to clean {c}',
+  'dn.cw.not_yours': '{c} is {name}’s table — only {name} or a manager can free it.',
+  'dn.cw.locked': '{name} is ordering at {c} — ask {name} or a manager.',
+  // ⚠️ 02a v1.1.16 §8 Split back (DN-30): a split-off seating in the Split target list (no frame text)
+  'dn.sp.split_off': 'split off · {n} orders',
+  // ⚠️ 02a v1.1.16 §8 Offline sheet (DN-29, frame SheetOffline; strings-table.md of.*): the spec's box text (Serve and Clean
+  // join Send and Bill; money and moves need the hub). New key (no frame text): dn.sl.bill_queued.
+  'dn.of.chip': 'as of {t}',
+  'dn.of.t': 'Hub offline · this is {c} as of {t}',
+  'dn.of.s': 'Send, Serve, Bill and Clean wait on this tablet for {c}’s seating only. Money and moves need the hub.',
+  'dn.sl.bill_queued': 'queued',
 } as const;
 
 export type MessageKey = keyof typeof en;

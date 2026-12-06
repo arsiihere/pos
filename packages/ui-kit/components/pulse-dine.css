@@ -76,6 +76,17 @@
 .dn-t--clean { --st: var(--st-clean); background: var(--surface-sunken); box-shadow: none; }
 .dn-t--late { border: 3px solid var(--danger-fill); box-shadow: 0 0 0 5px rgb(200 38 46 / .16), var(--shadow-raise); }
 .dn-t--late .dn-t__n, .dn-t--late .dn-t__st { color: var(--danger); }
+/* ⚠️ 02a v1.1.14 DN-G3 (lane U1b; handoff pulse-dine.css): Food ready = green fill; Paid · food coming = dashed amber
+   (paid, kitchen still owes food); Naan waiting = an amber chip in the corner (a held round) */
+.dn-t--ready { border: 3px solid var(--ok-fill); background: var(--ok-tint); box-shadow: 0 0 0 5px rgb(25 135 84 / .16); }
+.dn-t--ready .dn-t__n, .dn-t--ready .dn-t__st { color: var(--ok); }
+.dn-t--food { border: 3px dashed var(--warn-fill); }
+.dn-t--food .dn-t__n, .dn-t--food .dn-t__st { color: var(--warn); }
+.dn-t__flag { display: flex; }
+.dn-t__flag .tk-chip { font-size: 14px; }
+.dn-t--wide .dn-t__flag { position: absolute; top: 8px; inset-inline-end: 8px; }
+.dn-t--wide:has(.dn-t__flag) .dn-t__g { margin-inline-end: 130px; }
+.dn-tiles--dense .dn-t__flag .tk-chip { font-size: 0; width: 12px; height: 12px; min-height: 0; padding: 0; border-radius: 50%; background: var(--warn-fill); }
 .dn-t.is-sel { outline: 4px solid var(--accent); outline-offset: 2px; }
 .dn-t--wide { grid-column: span 2; }
 /* marks under the state (05 Reopened / Check bill printed, waiting to send, call sent, archived): one line, words */
@@ -86,6 +97,7 @@
 .dn-t__mark--q { background: var(--warn-tint); color: var(--warn); }
 .dn-t__mark--info { background: var(--info-tint); color: var(--info); }
 .dn-t__mark--ok { background: var(--ok-tint); color: var(--ok); }
+.dn-t__mark--ns { background: var(--danger-tint); color: var(--danger); }
 .dn-tiles--dense { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .dn-floor--p .dn-tiles--dense { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .dn-tiles--dense .dn-t { min-height: 98px; padding: 8px 8px 8px 13px; gap: 2px; }
@@ -195,6 +207,17 @@
    screen glyph, the sub-line ("Ground · 6 guests · Bilal") shown as on the floor */
 .top .tk-ctx__code { flex: none; min-width: 56px; height: 44px; padding-inline: 10px; display: grid; place-items: center; border-radius: 10px; background: var(--amber-500, #f5a524); color: #3a1e00; font-weight: 800; font-size: 20px; }
 .pu.staff .top:has(.tk-ctx__code) .tk-ctx small { display: block; }
+/* ⚠️ GAPS DN-G31 (01d §3.13 top bar; build shot OrderNaanAfter portrait): the "Alerts: Bilal — pauses at 11:04 PM" line
+   stays inside the context pill, so it never runs under the Live pill
+   — on a portrait tablet it is the pill's third line (under "Ground · 3 guests · Bilal"), cut with an ellipsis. Only the
+   dine order bar (the table code); the desk and takeaway bars keep their own rules */
+@media (max-width: 1279px) {
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx { overflow: hidden; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div { grid-template-columns: minmax(0, 1fr); }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind { grid-column: 1; grid-row: auto; display: block !important; min-width: 0; margin-top: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind .ico { vertical-align: -2px; margin-inline-end: 4px; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind b { display: inline; font: inherit; font-weight: 700; }
+}
 /* "Drinks first?" — one plain question in the dine-in cart (DN-7) */
 .dn-ask { flex-wrap: wrap; }
 /* OrderRefused (DN-10): Keep as held, then the manager note beside it */
@@ -330,3 +353,29 @@
 /* ⚠️ 02a v1.1.15 DN-22 (QA7-15 R7-15): the slot row keeps one height whether or not Add carries its Quick add line
    (offline it does not), so the four slots never move when the network goes and comes back */
 .tv__f .dn-slots { grid-auto-rows: minmax(92px, auto); }
+
+/* ⚠️ 02a v1.1.16 §8 (DN-23 – DN-29; frames SheetMore, MovePick, JoinPick, GiveTable, CleanWarn, SheetOffline): the U4 sheets
+   drawn in place of the table sheet (hand-off pulse-dine.css .dn-pickt is-sel / aria-disabled, .tk-mi, .tk-pick). */
+.dn-sh[data-frame] .dn-sh__b { overflow-y: auto; }
+.dn-more { display: flex; flex-direction: column; gap: 6px; }
+.dn-more .tk-mi[aria-disabled="true"], .dn-give .tk-mi[aria-disabled="true"] { opacity: .55; }
+.dn-more .tk-mi .grow, .dn-give .tk-mi .grow { flex: 1; min-width: 0; }
+.dn-more .tk-mi b, .dn-give .tk-mi b { display: block; }
+.dn-give .tk-mi.is-sel { background: var(--accent-tint); }
+.dn-pick__lead { margin: 0; }
+.dn-pickt button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+.dn-pickt button.is-sel small { color: var(--on-chrome-muted); }
+.dn-pickt button[aria-disabled="true"] { background: var(--surface-sunken); opacity: .6; }
+.dn-pickt button.is-small small:first-of-type { color: var(--ink-muted); font-weight: 600; }
+.dn-sh .tk-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.dn-sh .tk-pick button { flex: 1 1 0; min-height: 52px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 16px; }
+.dn-sh .tk-pick button.is-sel { background: var(--chrome); border-color: var(--chrome); color: var(--on-chrome); }
+.dn-sh .dn-lock--danger { background: var(--danger-tint); color: var(--danger); }
+.dn-sh .dn-sh__h .tk-chip { flex: none; }
+.dn-sh .dn-lock small { display: block; font-size: 15px; font-weight: 600; }
+.dn-cw__ask { margin: 0; font-size: 17px; }
+/* ⚠️ 02a v1.1.16 DN-29 with 02b v1.0.41 QA7-15 (R7-15: the slots and the orders never move when the network goes):
+   the offline "as of" chip sits on the title line beside the close button, out of the header's flow, so it never
+   narrows the title column (whose meta line would wrap and push the orders down) */
+.tv__hd:has(> .dn-asof) { position: relative; }
+.tv__hd > .dn-asof { position: absolute; top: 4px; inset-inline-end: 70px; }

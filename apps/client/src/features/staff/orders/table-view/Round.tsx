@@ -176,11 +176,13 @@ function queuedLines(config: BranchConfig | null, payload: SubmitOrderPayload): 
   });
 }
 
-export function QueuedRound({ payload, n, queuedAt, by, config, utcOffsetMs }: { payload: SubmitOrderPayload; n: number; queuedAt: number; by: string | null; config: BranchConfig | null; utcOffsetMs: number }) {
+export function QueuedRound({ payload, queuedAt, by, config, utcOffsetMs }: { payload: SubmitOrderPayload; queuedAt: number; by: string | null; config: BranchConfig | null; utcOffsetMs: number }) {
   return (
     <div className="rnd q" data-queued={payload.order_id}>
       <div className="rnd__h">
-        <b>{fill(t('order.round'), { n: String(n) })}</b>
+        {/* ⚠️ 02a v1.1.16 DN-29 (review H-13): no round number before the hub accepts it (another round may land
+            first) — "Waiting to send", its queued time and person */}
+        <b>{payload.hold === true ? t('held.queued') : t('tables.flag.waiting_to_send')}</b>
         <span className="m">
           <span className="num">{timeText(queuedAt, utcOffsetMs)}</span>
           {by !== null && (
@@ -193,8 +195,6 @@ export function QueuedRound({ payload, n, queuedAt, by, config, utcOffsetMs }: {
         <span className="end">
           <span className="stg c-warn">
             <Ico name="send" />
-            {/* ⚠️ 02b v1.0.38 S6b: a held round queued offline */}
-            {payload.hold === true ? t('held.queued') : t('tables.flag.waiting_to_send')}
           </span>
         </span>
       </div>

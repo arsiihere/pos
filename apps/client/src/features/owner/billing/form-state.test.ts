@@ -37,6 +37,20 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing form state', () => {
     expect(fieldFor('service_charge_on')).toBe('service_charge_on');
   });
 
+  it('[05 v1.0.67 SM-1, owner 2026-12-06] "Service charge on: Every bill | Dine-in only": an old document (no key) loads as Every bill and saves without the key; Dine-in only is saved; a loaded key is kept', () => {
+    const { service_charge_scope: _s, ...old } = doc as typeof doc & { service_charge_scope?: unknown };
+    void _s;
+    const draft = toDraft(old);
+    expect(draft.service_scope).toBe('every_bill');
+    const kept = build(draft, old);
+    expect(kept.ok && 'service_charge_scope' in kept.body).toBe(false);
+    expect(build({ ...draft, service_scope: 'dine_in' }, old)).toMatchObject({ ok: true, body: { service_charge_scope: 'dine_in' } });
+    const scoped = { ...old, service_charge_scope: 'dine_in' as const };
+    expect(toDraft(scoped).service_scope).toBe('dine_in');
+    expect(build({ ...toDraft(scoped), service_scope: 'every_bill' }, scoped)).toMatchObject({ ok: true, body: { service_charge_scope: 'every_bill' } });
+    expect(fieldFor('service_charge_scope')).toBe('service_charge_scope');
+  });
+
   it('[05 v1.0.41 DB-9, 01a v2.13 BD-3] the drawer limit for a cash drop: blank keeps the default (no key); a typed amount is saved in paisa; bad text is a money error', () => {
     const draft = toDraft(doc);
     expect(draft.drawer_drop).toBe('');

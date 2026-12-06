@@ -39,6 +39,15 @@ export interface MapTile {
   unserved_count?: number;
   /** ⚠️ 02a v1.1.13 TQ1-3: paid with food not yet served / handed over ("Paid · food coming") */
   food_pending?: boolean;
+  // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile's one number (optional: older fixtures stand)
+  /** the earliest promise of the seating's live, not held, not fully served orders (Unix ms); null when none */
+  next_promise_ms?: number | null;
+  /** lines in an open Ready at the Pass, not served (03b v1.0.24's reader); 0 when none */
+  ready_lines?: number;
+  /** whole minutes the most-late in-flight line is past its promise (03a EQ1-1), for every reader; null = not late */
+  late_min?: number | null;
+  /** live orders still held (02b S6b, a "Naan waiting" round) */
+  held_orders?: number;
 }
 
 export interface MapZone {
@@ -172,6 +181,8 @@ export interface EnqueueMeta {
   seating_id?: string;
   /** what the queue log shows ("Ask for bill · F4"); ids and counts only in logs */
   label: string;
+  /** ⚠️ 02b v1.0.44 DN-B34: sent only after this queued entry is accepted (the chained held round) */
+  depends_on?: string;
 }
 
 /**
@@ -204,6 +215,9 @@ export interface Enqueue {
   pendingFor(table_id: string): number;
   /** every entry waiting to send (the offline bar) */
   pendingCount(): number;
+  /** ⚠️ 02a v1.1.16 §8 (#91): queue-log entries for this table dropped on replay as TABLE_SEATING_CHANGED ("n not sent"
+   *  on the tile until discarded); absent = 0 */
+  notSentFor?(table_id: string): number;
   subscribe(listener: () => void): () => void;
 }
 

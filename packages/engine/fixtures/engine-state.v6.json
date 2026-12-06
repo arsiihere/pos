@@ -293,7 +293,8 @@
             "K1"
           ],
           "priority_land_ms": null,
-          "priority_delay_ms": null
+          "priority_delay_ms": null,
+          "promise_ms": 1761003600000
         },
         "O1:1": {
           "target_land_ms": 1761003600000,
@@ -301,7 +302,8 @@
             "K2"
           ],
           "priority_land_ms": null,
-          "priority_delay_ms": null
+          "priority_delay_ms": null,
+          "promise_ms": 1761003600000
         },
         "O1:2": {
           "target_land_ms": 1761003600000,
@@ -309,7 +311,8 @@
             "K3"
           ],
           "priority_land_ms": null,
-          "priority_delay_ms": null
+          "priority_delay_ms": null,
+          "promise_ms": 1761003600000
         },
         "O1:3": {
           "target_land_ms": 1761003600000,
@@ -317,7 +320,8 @@
             "K4"
           ],
           "priority_land_ms": null,
-          "priority_delay_ms": null
+          "priority_delay_ms": null,
+          "promise_ms": 1761003600000
         },
         "O1:4": {
           "target_land_ms": 1761003600000,
@@ -325,7 +329,8 @@
             "K5"
           ],
           "priority_land_ms": null,
-          "priority_delay_ms": null
+          "priority_delay_ms": null,
+          "promise_ms": 1761003600000
         }
       }
     },
@@ -356,7 +361,8 @@
             "B1"
           ],
           "priority_land_ms": null,
-          "priority_delay_ms": null
+          "priority_delay_ms": null,
+          "promise_ms": 1761002400000
         },
         "O2:1": {
           "target_land_ms": 1761000180000,
@@ -364,7 +370,8 @@
             "D1"
           ],
           "priority_land_ms": null,
-          "priority_delay_ms": null
+          "priority_delay_ms": null,
+          "promise_ms": 1761002400000
         }
       }
     },
@@ -394,7 +401,8 @@
             "N1"
           ],
           "priority_land_ms": null,
-          "priority_delay_ms": null
+          "priority_delay_ms": null,
+          "promise_ms": 1761000120000
         }
       }
     }

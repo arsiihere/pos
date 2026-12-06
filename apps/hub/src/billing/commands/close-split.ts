@@ -24,6 +24,7 @@ import {
   computeSplit,
   DomainError,
   isFiscalized,
+  saleInvoiceRef,
   spreadLineTaxes,
   type ComputePayment,
   type ComputeSplitInput,
@@ -390,7 +391,7 @@ function closeSplitCommand(log: Log) {
 
       // step 5: the number (B13: MAX + 1 inside the single writer's transaction; `invoices_series_number` unique)
       const number = db.prepare(`SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE series = 'sale'`).pluck().get() as number; // 7
-      const invoice_ref = `${billing.settings.receipt.invoice_prefix}S${String(number).padStart(6, '0')}`;
+      const invoice_ref = saleInvoiceRef(billing.settings.receipt.invoice_prefix, number); // ⚠️ 05 v1.0.67 SM-9: one place
 
       // step 6: drafts
       const firstClose = splits.every((s) => s.state === 'open');

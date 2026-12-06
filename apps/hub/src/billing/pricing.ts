@@ -5,7 +5,7 @@
 // prices a bill through here: the bill view and its summaries, open bills, key balances, the check bill, payments (each
 // payment's own tax rate), the close and its receipt, the customer display. No config history yet (a hub whose config
 // came before 0040, or a test hub that swaps its config in memory) → the config in force now, as before.
-import { serviceChargeSetting, type BranchConfig } from '@pos/events';
+import { serviceChargeSetting, type BranchConfig, type ServiceChargeScope } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { hubBilling, type HubBilling } from './defaults.js';
 
@@ -13,6 +13,8 @@ import { hubBilling, type HubBilling } from './defaults.js';
 export interface BillPricing {
   snapshot_hash: string;
   sc_bp: number;
+  /** ⚠️ 05 v1.0.67 SM-1: which bills the charge goes on, as the snapshot had it */
+  sc_scope: ServiceChargeScope;
   /** mode_id → tax_rate_bp, for the modes the snapshot had (a mode added later keeps its own rate) */
   rates: ReadonlyMap<string, number>;
 }
@@ -42,7 +44,7 @@ function pricingOfConfig(hash: string, config: Pick<BranchConfig, 'currency_code
   const sc = serviceChargeSetting(billing.settings);
   const rates = new Map<string, number>();
   for (const m of billing.settings.payment_modes) if (typeof m.tax_rate_bp === 'number') rates.set(m.mode_id, m.tax_rate_bp);
-  return { snapshot_hash: hash, sc_bp: sc.on ? sc.rate_bp : 0, rates };
+  return { snapshot_hash: hash, sc_bp: sc.on ? sc.rate_bp : 0, sc_scope: sc.scope, rates };
 }
 
 /** The pricing of each hash (null = none known): cached; the hashes not cached yet are read in ONE statement. */
@@ -85,6 +87,7 @@ export function pricedBilling(billing: HubBilling, pricing: BillPricing | null):
       ...billing.settings,
       service_charge_on: pricing.sc_bp > 0,
       service_charge_bp: pricing.sc_bp,
+      service_charge_scope: pricing.sc_scope,
       payment_modes: billing.settings.payment_modes.map((m) => (pricing.rates.has(m.mode_id) ? { ...m, tax_rate_bp: pricing.rates.get(m.mode_id)! } : m)),
     },
   };

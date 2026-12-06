@@ -36,10 +36,17 @@ export interface LiveBus {
    */
   forget(): void;
   subscribe(listener: (message: LiveMessage) => void): () => void;
+  /**
+   * ⚠️ 02a v1.1.16 §8 Offline sheet (DN-29, review H-12): the last moment the socket was known live, on the page's
+   * monotonic clock (`performance.now()`): the latest of the last frame, the socket coming up and the drop being seen;
+   * null before any. The sheet turns it into hub time (now on the hub clock minus the time since).
+   */
+  liveAt?(): number | null;
 }
 
-export function createLiveBus(): LiveBus {
+export function createLiveBus(perfNow: () => number = () => performance.now()): LiveBus {
   const listeners = new Set<(message: LiveMessage) => void>();
+  let liveAt: number | null = null;
   let lastSeq = -1;
   let parts: Record<string, unknown> = {};
   let wasUp = false;
@@ -49,6 +56,7 @@ export function createLiveBus(): LiveBus {
   };
   return {
     frame(frame) {
+      liveAt = perfNow();
       if (frame.type === 'catch_up') {
         lastSeq = frame.as_of_seq;
         parts = { ...frame.state };
@@ -62,9 +70,12 @@ export function createLiveBus(): LiveBus {
     },
     connection(up) {
       if (!up) {
+        // the drop is seen now: the socket was live until this moment
+        if (wasUp && !wentDown) liveAt = perfNow();
         if (wasUp) wentDown = true;
         return;
       }
+      liveAt = perfNow();
       const again = wentDown;
       wasUp = true;
       wentDown = false;
@@ -75,6 +86,7 @@ export function createLiveBus(): LiveBus {
     },
     part: (name) => parts[name],
     lastSeq: () => lastSeq,
+    liveAt: () => liveAt,
     forget() {
       parts = {};
       lastSeq = -1;

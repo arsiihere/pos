@@ -163,10 +163,25 @@ export function serviceChargeSetting(doc: {
   service_charge_on?: boolean | undefined;
   service_charge_bp: number | Readonly<Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', number>>;
   service_charge_default?: ServiceChargeDefault | undefined;
-}): { on: boolean; rate_bp: number } {
+  service_charge_scope?: ServiceChargeScope | undefined;
+}): { on: boolean; rate_bp: number; scope: ServiceChargeScope } {
   const rate_bp = typeof doc.service_charge_bp === 'number' ? doc.service_charge_bp : doc.service_charge_bp.dine_in;
   const on = doc.service_charge_on ?? (doc.service_charge_default ?? SERVICE_CHARGE_DEFAULT) === 'on_dine_in';
-  return { on, rate_bp };
+  return { on, rate_bp, scope: doc.service_charge_scope ?? SERVICE_CHARGE_SCOPE_ABSENT };
+}
+
+/**
+ * ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06, system map B2.5 / A3.2): which bills the service charge goes on — every bill,
+ * or dine-in bills only (takeaway, parking and pay-later tokens never get it). R29: an absent key = 'every_bill' (a
+ * stored document keeps every amount it had); a NEW restaurant's default document carries 'dine_in'.
+ */
+export const SERVICE_CHARGE_SCOPES = ['every_bill', 'dine_in'] as const;
+export type ServiceChargeScope = (typeof SERVICE_CHARGE_SCOPES)[number];
+export const SERVICE_CHARGE_SCOPE_ABSENT: ServiceChargeScope = 'every_bill';
+/** ⚠️ 05 v1.0.67 SM-1: the rate a new bill of `order_type` opens with under the setting (0 = none). 0 statements. */
+export function serviceChargeRateFor(sc: { on: boolean; rate_bp: number; scope: ServiceChargeScope }, order_type: string): number {
+  if (!sc.on) return 0;
+  return sc.scope === 'dine_in' && order_type !== 'dine_in' ? 0 : sc.rate_bp;
 }
 
 const documentShape = {
@@ -182,6 +197,8 @@ const documentShape = {
   service_charge_bp: z.union([ServiceChargeBp, ByOrderType(ServiceChargeBp)]),
   // ⚠️ 05 v1.0.50 S7: the one branch switch (R29 additive; absent = read from `service_charge_default`)
   service_charge_on: z.boolean().optional(),
+  // ⚠️ 05 v1.0.67 SM-1: every bill | dine-in only (R29 additive; absent = 'every_bill')
+  service_charge_scope: z.enum(SERVICE_CHARGE_SCOPES).optional(),
   service_charge_tax_profile_id: Id.nullable(),
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (owner 2026-11-29 DESK-BUILD, R4): a new dine-in bill opens with the charge on
   // only when 'on_dine_in'; absent = 'off' (SERVICE_CHARGE_DEFAULT); R29 additive in the stored JSONB document
@@ -379,6 +396,7 @@ export function defaultBillingSettings(tenant: { currency_code: string; currency
     ],
     service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate
     service_charge_on: false,
+    service_charge_scope: 'dine_in', // ⚠️ 05 v1.0.67 SM-1: a new restaurant's default
     service_charge_tax_profile_id: null,
     discount_reasons: [
       { code: 'regular_customer', label: 'Regular customer' },
