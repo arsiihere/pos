@@ -351,3 +351,8 @@
 .dn-sh .dn-sh__h .tk-chip { flex: none; }
 .dn-sh .dn-lock small { display: block; font-size: 15px; font-weight: 600; }
 .dn-cw__ask { margin: 0; font-size: 17px; }
+/* ⚠️ 02a v1.1.16 DN-29 with 02b v1.0.41 QA7-15 (R7-15: the slots and the orders never move when the network goes):
+   the offline "as of" chip sits on the title line beside the close button, out of the header's flow, so it never
+   narrows the title column (whose meta line would wrap and push the orders down) */
+.tv__hd:has(> .dn-asof) { position: relative; }
+.tv__hd > .dn-asof { position: absolute; top: 4px; inset-inline-end: 70px; }

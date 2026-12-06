@@ -760,7 +760,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </div>
               </div>
               {u3 && asOf !== null && (
-                <span className="tk-chip tk-chip--danger" data-as-of="">
+                <span className="tk-chip tk-chip--danger dn-asof" data-as-of="">
                   {fill(t('dn.of.chip'), { t: asOf })}
                 </span>
               )}
