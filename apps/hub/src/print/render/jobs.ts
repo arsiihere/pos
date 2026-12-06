@@ -1,11 +1,11 @@
-import { groupByPartOf, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
+import { groupByPartOf, printablePart, sumOptionTexts, type Doc, type DocBlock, type Identifier, type LineDetail } from '@pos/domain';
 import { stationPlan, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import { buildLineDetails } from '../../kds/contracts.js';
 import { optionText, plainOptionTexts, tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { mapText } from '../escpos.js';
-import { buildKitchenTicketDoc } from './kitchen-ticket.js';
+import { buildKitchenTicketDoc, NOTE_URDU, type KitchenTicketInput } from './kitchen-ticket.js';
 import { customerReadyAt } from './ready-at.js';
 
 // 03c §3.3 (ticket layout), §3.5 (slips, REPRINT), §3.6 (render at send), task c10. Builders for the worker (c14):
@@ -107,6 +107,8 @@ interface Row {
   kitchen_note: string | null;
   options_json: string | null; // 02b v1.0.7: the line's plain options [{ name, quantity }], NULL = none (B3-2)
   part_of: string | null; // 03c v1.0.15 §3.3 (STAB-5): the first part of a split line (02b v1.0.20 §3.2 step 4a)
+  part_count: number; // ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): the parts of the line's part_of group (0 when not split)
+  part_index: number; // ⚠️ 03c v1.0.24 PQ2-2: its place among them by added_at, order_item_id (1-based)
   parent_kind: Row['line_kind'] | null;
   parent_name: string | null;
   options: string; // JSON [{ name, live }] of the live option children with no ticket line of their own
@@ -154,6 +156,10 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
        tl.order_item_id, tl.done_at,
        l.line_kind, l.name, l.sale_unit, l.units, l.units - l.removed_units - l.voided_units AS live_units, l.kitchen_note,
        l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.served_at, l.quantity,
+       -- ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): the part's group size and its index in it (added_at, order_item_id)
+       (SELECT COUNT(*) FROM order_lines g WHERE g.order_id = l.order_id AND g.part_of = l.part_of) AS part_count,
+       (SELECT COUNT(*) FROM order_lines g WHERE g.order_id = l.order_id AND g.part_of = l.part_of
+           AND (g.added_at < l.added_at OR (g.added_at = l.added_at AND g.order_item_id <= l.order_item_id))) AS part_index,
        p.line_kind AS parent_kind, p.name AS parent_name,
        (SELECT json_group_array(json_object('name', c.name, 'live', c.live))
           FROM (SELECT c0.name, c0.units - c0.removed_units - c0.voided_units AS live FROM order_lines c0
@@ -217,6 +223,11 @@ interface TicketLine {
   /** ⚠️ 05 v1.0.50 S6: fired by the closing payment (the ticket says PAID) */
   paid: boolean;
   part_of: string | null; // v1.0.15 (STAB-5)
+  /** ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): the group's size and this part's 1-based index (count 0: not split) */
+  part_count: number;
+  part_index: number;
+  /** ⚠️ 03c v1.0.24 PQ2-2: "1 of 2" when this ticket carries only some of the group's parts (set by groupParts) */
+  part_label: string | null;
   for_parent: string | null;
   deal_name: string | null;
   /** ⚠️ 03c v1.0.19 PQ1-4 (D1-9): "- Weigh first" under it */
@@ -329,6 +340,9 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
         first: mark === 'boost' || mark === 'expedite',
         paid: r.paid === 1,
         part_of: r.part_of,
+        part_count: r.part_count,
+        part_index: r.part_index,
+        part_label: null,
         for_parent,
         deal_name,
         weight_pending: r.weight_pending === 1,
@@ -347,10 +361,12 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
 function groupParts(lines: readonly TicketLine[]): TicketLine[] {
   return groupByPartOf(lines, (l) => l.part_of).map((g) => {
     const f = g[0]!;
-    if (g.length === 1) return f;
+    const part_label = partLabel(g);
+    if (g.length === 1) return { ...f, part_label };
     const live_units = g.reduce((n, l) => n + l.live_units, 0);
     return {
       ...f,
+      part_label,
       live_units,
       units: g.reduce((n, l) => n + l.units, 0),
       text: lineText(live_units, f.name, f.for_parent, f.deal_name),
@@ -358,6 +374,19 @@ function groupParts(lines: readonly TicketLine[]): TicketLine[] {
       first: g.some((l) => l.first),
     };
   });
+}
+
+/**
+ * ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): the parts of a `part_of` group on one ticket that are not the whole group say which
+ * they are: "1 of 2"; several on one ticket "1-2 of 3" (a run) or "1, 3 of 3". The whole group (or a line not split) → null.
+ */
+function partLabel(g: readonly TicketLine[]): string | null {
+  const f = g[0]!;
+  if (f.part_of === null || f.part_count <= 1 || g.length >= f.part_count) return null;
+  const at = g.map((l) => l.part_index).sort((a, b) => a - b);
+  const run = at.every((n, i) => n === at[0]! + i);
+  const which = at.length === 1 ? `${at[0]}` : run ? `${at[0]}-${at[at.length - 1]}` : at.join(', ');
+  return `${which} of ${f.part_count}`;
 }
 
 // ---- layout ---------------------------------------------------------------------------------------------------------
@@ -418,8 +447,41 @@ export function weightText(quantity: number, unit: 'g' | 'ml'): string {
   const big = unit === 'g' ? 'kg' : 'l';
   return quantity >= 1000 ? `${Number((quantity / 1000).toFixed(3))} ${big}` : `${quantity} ${unit}`;
 }
+/**
+ * ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): an item on paper — its name's printable part, its options, the kitchen note's
+ * printable part ("NOTE: kam namak"; no NOTE line when nothing is left), then ONE bold "NOTE IN URDU - SEE SCREEN"
+ * line when the name or the note lost characters the printer's PC437 cannot print (never "?"), then "Weigh first".
+ */
+function itemOnPaper(l: TicketLine): KitchenTicketInput['items'][number] {
+  const name = printablePart(lineText(l.live_units, l.name, l.for_parent, l.deal_name).replace(/^\d+ x /, ''));
+  const note = printablePart(l.kitchen_note ?? '');
+  // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15): an option name the same — its printable part ("2 x" kept), none left → no line
+  const options = l.options.map((o) => {
+    const m = /^(\d+ x )(.+)$/.exec(o);
+    const p = printablePart(m === null ? o : m[2]!);
+    return { text: p.text === '' ? null : `${m?.[1] ?? ''}${p.text}`, lost: p.lost };
+  });
+  return {
+    units: l.live_units,
+    name: name.text,
+    ...(l.part_label === null ? {} : { part: l.part_label }), // ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40)
+    mods: [
+      ...options.flatMap((o) => (o.text === null ? [] : [o.text])),
+      ...(note.text !== '' ? [`NOTE: ${note.text}`] : []),
+      ...(name.lost || note.lost || options.some((o) => o.lost) ? [NOTE_URDU] : []),
+      ...(l.weight_pending ? [WEIGH_FIRST] : []), // ⚠️ PQ1-4
+    ],
+  };
+}
+
 function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: boolean): Doc {
-  const bar = kitchenBarText(t.identifier);
+  // ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39, lead H-15): every free text prints its printable part; the header's (table label,
+  // station, staff / customer name) lost characters → one bold NOTE IN URDU line under the header
+  const barP = printablePart(kitchenBarText(t.identifier));
+  const bar = barP.text;
+  const stationP = printablePart(stationName(t.station_id));
+  const whoP = printablePart(whoOf(t) ?? '');
+  const orderNote = printablePart(t.order_note ?? '');
   // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): a takeaway ticket prints the token's ONE stored time (its slip's and
   // receipt's: QA's Token 10 ticket said 7:43, its slip 7:46); a table / parking ticket keeps the station's ready-by
   // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): a table / parking ticket prints the order's stored ready time (03a RT-1, the tablet's
@@ -432,29 +494,41 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
   // fired by the bill's closing payment) is wanted NOW — its READY BY is the time it fired, never a station estimate
   // after it (T14 fired 3:44, said 3:49) nor a stored time
   const paid = lines.some((l) => l.paid);
-  const ready = paid ? t.fired_at : stored !== null && stored >= t.fired_at ? stored : readyByOf(ctx.state, lines);
+  // ⚠️ Changed by 03c v1.0.24 PQ2-5 (QA2 D2-9; was the R10-11 rule: the plan when the stored time is behind the fire):
+  // a dine-in ticket prints the round's ONE promise (02b v1.0.45 DN-B39, `orders.ready_at_ms`) whenever it has one, even
+  // past at the fire; a remake / return ticket (a line with return_of) keeps its station's own ready-by (the promise
+  // when the engine knows none); PAID keeps the fire time (PQ11-2); takeaway / parking unchanged
+  const remake = lines.some((l) => l.return_of !== null);
+  const ready = paid
+    ? t.fired_at
+    : remake
+      ? (readyByOf(ctx.state, lines) ?? stored)
+      : t.order_type === 'dine_in' && stored !== null
+        ? stored
+        : stored !== null && stored >= t.fired_at
+          ? stored
+          : readyByOf(ctx.state, lines);
   return buildKitchenTicketDoc(
     {
       bar,
       first: lines.some((l) => l.first) ? `FIRST - ${bar} IS EATING` : null,
       paid, // ⚠️ 05 v1.0.50 S6
       reprint: is_reprint,
-      station: stationName(t.station_id),
+      station: stationP.text,
       fired_text: clock12(t.fired_at, ctx.utc_offset_ms),
       ready_by_text: ready === null ? null : clock12(ready, ctx.utc_offset_ms),
-      who: whoOf(t),
+      who: whoP.text === '' ? null : whoP.text,
+      ...(barP.lost || stationP.lost || whoP.lost ? { header_urdu: true } : {}), // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15)
       returns: lines.flatMap((l) => {
         if (l.return_of === null) return [];
         const was = `${identifierText(l.return_of.identifier)} ${l.return_of.item_name}`;
         const mode = l.return_of.mode === null ? '' : ` - ${l.return_of.mode.toUpperCase()}`;
-        return [`** RETURN${mode} - was ${was} **`];
+        const r = printablePart(`** RETURN${mode} - was ${was} **`); // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15): the line under it
+        return r.lost ? [r.text, NOTE_URDU] : [r.text];
       }),
-      items: lines.map((l) => ({
-        units: l.live_units,
-        name: lineText(l.live_units, l.name, l.for_parent, l.deal_name).replace(/^\d+ x /, ''),
-        mods: [...l.options, ...(l.kitchen_note !== null && l.kitchen_note !== '' ? [`NOTE: ${l.kitchen_note}`] : []), ...(l.weight_pending ? [WEIGH_FIRST] : [])], // ⚠️ PQ1-4
-      })),
-      note: t.order_note,
+      items: lines.map(itemOnPaper), // ⚠️ 03c v1.0.24 PQ2-1
+      note: orderNote.text === '' ? null : orderNote.text,
+      ...(orderNote.lost ? { note_urdu: true } : {}), // ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39)
     },
     ctx.width_cols,
   );
