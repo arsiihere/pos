@@ -782,4 +782,53 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
     expect(ttext.join('\n')).not.toContain('?');
     expect(ttext.filter((l) => l === URDU)).toHaveLength(1);
   });
+
+  it('[03c v1.0.24 PQ2-1] (lead 2026-12-07) every kitchen slip: an Urdu item name prints its printable part + NAME IN URDU - SEE SCREEN, never ?', async () => {
+    const NAME = 'NAME IN URDU - SEE SCREEN';
+    await start();
+    const { order_id } = dine([
+      { order_item_id: 'N1', item_id: FX.naan, quantity: 2 },
+      { order_item_id: 'N2', item_id: FX.naan },
+    ]);
+    const t = fireTicket(FX.station, order_id, ['N1', 'N2']);
+    hub.deps.db.prepare("UPDATE order_lines SET name = 'Naan روغنی' WHERE order_item_id = 'N1'").run();
+    hub.deps.db.prepare("UPDATE order_lines SET name = 'روغنی', sale_unit = 'g', quantity = 1250 WHERE order_item_id = 'N2'").run();
+    const e = currentConfigEntry()!;
+    const floors = e.config.floors.map((f) => ({ ...f, tables: f.tables.map((tb) => (tb.table_id === FX.table ? { ...tb, name: 'باغ 4' } : tb)) }));
+    const stations = e.config.stations.map((st) => (st.station_id === FX.station ? { ...st, name: 'Tandoor تنور' } : st));
+    swapBranchConfig({ ...e, config: { ...e.config, floors, stations } });
+    const exited: EngineState = { ...engine(), orders: {}, lines: {} };
+    const off = offsetFor(t.fired_at);
+    const slip = (job: RenderJob, state: EngineState = exited): string[] => {
+      const doc = renderJob(ctx(48, off, state), job)!;
+      expect(renderText(doc, 48), 'never a "?" from a lossy character').not.toContain('?');
+      expect([...encodeDoc(doc, 48)].filter((b) => b === 0x3f)).toEqual([]);
+      expect(doc.blocks).toContainEqual({ text: NAME, bold: true });
+      return lines(doc);
+    };
+    const first = (p: Partial<Extract<RenderJob, { kind: 'first' }>> = {}): RenderJob => ({ kind: 'first', ticket_id: t.ticket_id, order_item_ids: ['N1'], reason: 'boost', is_reprint: false, ...p });
+    // the station name in the header: its printable part, the bold line once under it
+    const header = (text: string[]): string[] => text.slice(0, 2);
+    // CANCELLED: the table label and the item name keep their printable part; the bold line under the slip line
+    const cancelled = slip(cancelJob(t.ticket_id, 'N1', 1));
+    expect(cancelled[0]).toMatch(/^TANDOOR +\d{1,2}:\d\d [AP]M$/);
+    expect(header(cancelled)[1]).toBe(NAME);
+    expect(cancelled.slice(2)).toEqual(['CANCELLED  4  - 1 x Naan  2 left', NAME]);
+    // MOVED TO STOCK
+    expect(slip(movedJob(t.ticket_id, 'N1', 1)).slice(2)).toEqual(['MOVED TO STOCK - FINISH & KEEP', '4  - 1 x Naan  2 left', NAME]);
+    // FIRST
+    expect(slip(first()).slice(2)).toEqual(['FIRST  4  2 x Naan (boost)', NAME]);
+    // MOVED (table_moved): the item and the table labels
+    expect(slip(first({ slip: 'table_moved', from: 'باغ 4', to: '7' })).slice(2)).toEqual(['MOVED  Naan x2  4 -> 7', NAME]);
+    // WEIGHED: an Urdu-only name → the weight and the bold line
+    expect(slip(first({ slip: 'weighed', order_item_ids: ['N2'] })).slice(2)).toEqual(['WEIGHED  1.25 kg', NAME]);
+    // COMING UP: an unfired takeaway line with an Urdu name (the live engine plans it)
+    const tk = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'U1', item_id: FX.naan }] }).order_id;
+    hub.deps.db.prepare("UPDATE order_lines SET name = 'Naan روغنی' WHERE order_item_id = 'U1'").run();
+    expect(tk).toBeTruthy();
+    const up = slip({ kind: 'coming_up', station_id: FX.station, created_at: hub.clock.branchNow(), is_reprint: false }, engine());
+    const row = up.findIndex((l) => /^\d{1,2}:\d\d [AP]M {2}#\d+ {2}1 x Naan$/.test(l));
+    expect(row, up.join('\n')).toBeGreaterThan(0);
+    expect(up[row + 1]).toBe(NAME);
+  });
 });

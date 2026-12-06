@@ -5,7 +5,7 @@ import { buildLineDetails } from '../../kds/contracts.js';
 import { optionText, plainOptionTexts, tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { mapText } from '../escpos.js';
-import { buildKitchenTicketDoc, NOTE_URDU, type KitchenTicketInput } from './kitchen-ticket.js';
+import { buildKitchenTicketDoc, NAME_URDU, NOTE_URDU, type KitchenTicketInput } from './kitchen-ticket.js';
 import { customerReadyAt } from './ready-at.js';
 
 // 03c §3.3 (ticket layout), §3.5 (slips, REPRINT), §3.6 (render at send), task c10. Builders for the worker (c14):
@@ -536,15 +536,40 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
   );
 }
 
-function slipDoc(t: Ticket, texts: string[], ctx: RenderCtx, is_reprint: boolean): Doc {
+/** A kitchen slip line: its printable text and whether a free text in it lost characters (03c v1.0.24 PQ2-1). */
+type SlipLine = { text: string; lost: boolean };
+
+/**
+ * ⚠️ 03c v1.0.24 PQ2-1 (lead 2026-12-07): a slip line whose interpolated free texts (item name, table label) keep only
+ * their printable part (`printablePart`), never "?"; a lost character marks the line for the bold NAME_URDU line.
+ */
+function slipLine(strings: TemplateStringsArray, ...free: (string | number)[]): SlipLine {
+  let text = strings[0]!;
+  let lost = false;
+  free.forEach((v, i) => {
+    const p = printablePart(String(v));
+    lost ||= p.lost;
+    text += p.text + strings[i + 1]!;
+  });
+  return lost ? { text: text.replace(/ {3,}/g, '  ').trim(), lost } : { text, lost };
+}
+
+/** A slip line in bold, the bold NAME_URDU line under it when it lost characters. */
+const slipBlocks = (l: SlipLine, bold: boolean): DocBlock[] => [{ text: l.text, ...(bold ? { bold } : {}) }, ...(l.lost ? [{ text: NAME_URDU, bold: true }] : [])];
+
+/** The station / time header of a slip; the station name's printable part, NAME_URDU once under it (PQ2-1). */
+function slipHeader(station_id: string, ctx: RenderCtx): DocBlock[] {
+  const station = printablePart(stationName(station_id));
+  return [
+    ...spread(station.text.toUpperCase(), clock12(ctx.now, ctx.utc_offset_ms), ctx.width_cols, false),
+    ...(station.lost ? [{ text: NAME_URDU, bold: true }] : []),
+  ];
+}
+
+function slipDoc(t: Ticket, texts: SlipLine[], ctx: RenderCtx, is_reprint: boolean): Doc {
   return {
     width_cols: ctx.width_cols,
-    blocks: [
-      ...reprintHeader(is_reprint),
-      ...spread(stationName(t.station_id).toUpperCase(), clock12(ctx.now, ctx.utc_offset_ms), ctx.width_cols, false),
-      ...texts.map((text): DocBlock => ({ text, bold: true })),
-      { cut: true },
-    ],
+    blocks: [...reprintHeader(is_reprint), ...slipHeader(t.station_id, ctx), ...texts.flatMap((l) => slipBlocks(l, true)), { cut: true }],
   };
 }
 
@@ -554,7 +579,7 @@ function comingUpDoc(ctx: RenderCtx, station_id: string, is_reprint: boolean): D
   const blocks: DocBlock[] = [
     ...reprintHeader(is_reprint),
     { text: 'COMING UP', size: 2, bold: true, align: 'center' },
-    ...spread(stationName(station_id).toUpperCase(), clock12(ctx.now, ctx.utc_offset_ms), ctx.width_cols, false),
+    ...slipHeader(station_id, ctx),
     { text: '='.repeat(ctx.width_cols) },
   ];
   let n = 0;
@@ -572,7 +597,7 @@ function comingUpDoc(ctx: RenderCtx, station_id: string, is_reprint: boolean): D
       d.for_parent,
       d.deal_name,
     );
-    blocks.push({ text: `${clock12(p.fire_ms, ctx.utc_offset_ms)}  ${identifierText(d.identifier)}  ${what}` });
+    blocks.push(...slipBlocks(slipLine`${clock12(p.fire_ms, ctx.utc_offset_ms)}  ${identifierText(d.identifier)}  ${what}`, false));
   }
   if (n === 0) blocks.push({ text: 'Nothing coming up' });
   blocks.push({ cut: true });
@@ -606,21 +631,23 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
     // the job's units (a removal before the print made no cancel job, so "ordered − earlier" would overcount).
     const body =
       job.units === null
-        ? `${ident}  ${Math.max(0, l.units - l.earlier_cancelled)} x ${l.name}`
+        ? slipLine`${ident}  ${Math.max(0, l.units - l.earlier_cancelled)} x ${l.name}`
         : l.live_units === 0
-          ? `${ident}  ${job.units} x ${l.name}`
-          : `${ident}  - ${job.units} x ${l.name}  ${l.live_units} left`;
+          ? slipLine`${ident}  ${job.units} x ${l.name}`
+          : slipLine`${ident}  - ${job.units} x ${l.name}  ${l.live_units} left`;
     // v1.0.8 §3.5 (04 Q-15, Q-17): a moved share prints the bold MOVED TO STOCK line (`print.slip.moved_to_stock`,
     // English ASCII on paper), then the CANCELLED line's body without the word CANCELLED, same unit forms.
-    return slipDoc(t, job.slip === 'moved' ? [MOVED_TO_STOCK, body] : [`CANCELLED  ${body}`], ctx, job.is_reprint);
+    const stock: SlipLine = { text: MOVED_TO_STOCK, lost: false };
+    return slipDoc(t, job.slip === 'moved' ? [stock, body] : [{ ...body, text: `CANCELLED  ${body.text}` }], ctx, job.is_reprint);
   }
   const ids = new Set(job.order_item_ids);
   const lines = groupParts(t.lines.filter((l) => ids.has(l.order_item_id) && !l.done && !l.served && l.live_units > 0));
   if (lines.length === 0) return null;
   // ⚠️ 03c v1.0.19 PQ1-3 (D1-4): "MOVED  <item>  <from> -> <to>"; PQ1-4 (D1-9): "WEIGHED  <item>  <weight>" (two
   // spaces, as CANCELLED / FIRST: PC437 paper prints no "·")
+  // ⚠️ 03c v1.0.24 PQ2-1 (lead 2026-12-07): every free text keeps its printable part, NAME_URDU under a lossy line
   const item = (l: TicketLine): string => (l.live_units > 1 ? `${l.name} x${l.live_units}` : l.name);
-  if (job.slip === 'table_moved') return slipDoc(t, lines.map((l) => `MOVED  ${item(l)}  ${job.from ?? ''} -> ${job.to ?? ''}`), ctx, job.is_reprint);
-  if (job.slip === 'weighed') return slipDoc(t, lines.map((l) => `WEIGHED  ${l.name}  ${l.weight_text ?? ''}`), ctx, job.is_reprint);
-  return slipDoc(t, lines.map((l) => `FIRST  ${ident}  ${l.live_units} x ${l.name} (${job.reason})`), ctx, job.is_reprint);
+  if (job.slip === 'table_moved') return slipDoc(t, lines.map((l) => slipLine`MOVED  ${item(l)}  ${job.from ?? ''} -> ${job.to ?? ''}`), ctx, job.is_reprint);
+  if (job.slip === 'weighed') return slipDoc(t, lines.map((l) => slipLine`WEIGHED  ${l.name}  ${l.weight_text ?? ''}`), ctx, job.is_reprint);
+  return slipDoc(t, lines.map((l) => slipLine`FIRST  ${ident}  ${l.live_units} x ${l.name} (${job.reason})`), ctx, job.is_reprint);
 }
