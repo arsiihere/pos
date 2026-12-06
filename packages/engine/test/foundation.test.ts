@@ -360,7 +360,7 @@ describe('@pos/engine foundation §4.7 required tests (fires tick, D42, D44)', (
         deepFreeze(
           anEngineConfigApplied({
             recorded_at: T - 60_000,
-            payload: { stations: [{ ...S1, station_id: 'X', capacity: 2 }], settings: { ...(parseEvent(anEngineConfigApplied()).payload as unknown as EngineConfig).settings, slip_threshold_ms: 5 } },
+            payload: { stations: [{ ...S1, station_id: 'X', capacity: 2 }], settings: { ...(parseEvent(anEngineConfigApplied()).payload as unknown as EngineConfig).settings, slip_threshold_ms: 5, promise_padding_dine_in_ms: 0 } }, // 03a v1.2.17 L-1: P = T here
           }),
         ),
       ),

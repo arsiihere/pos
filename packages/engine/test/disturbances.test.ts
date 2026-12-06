@@ -555,7 +555,8 @@ describe('@pos/engine returns_boost (§3.8a)', () => {
 
   it('[03a #75] returns_boost: an order the return pushes past the threshold slips once fired (EQ1-1); one pushed less does not; never the return itself', () => {
     const run = (cook: number): string[] => {
-      const k = returnKitchen({ returns_boost: true }, 1);
+      // ⚠️ 03a v1.2.17 L-1: the slip level is P + threshold; padding 0 here so P = T and the push alone is measured
+      const k = returnKitchen({ returns_boost: true, promise_padding_dine_in_ms: 0, promise_padding_delivery_ms: 0 }, 1);
       k.submit('O2', [{ id: 'X', cook: 10 * M }], at(10), { pickup: at(21) }); // frozen at 12:11
       const plan = planOrder(k.state, proposedReturn(k, cook), at(10), {});
       const s = k.apply(aReturnLinesAdded(k.log.find((e) => e.event_type === 'ItemAdded')!, 'fix', { recorded_at: at(10), target_land_ms: plan.groups[0]!.target_land_ms, promise_ms: plan.groups[0]!.promise_ms, order_item_id: 'LR', adjust_time_ms: cook }));
@@ -1203,7 +1204,8 @@ describe('@pos/engine task 18d P8: a return never queues (§3.8a Q15a, AD-29 Q11
 
   it.each<[Pol]>([['fifo'], ['edf'], ['waada_guard']])('[03a AD-29 Q11 P8] %s: an order the return pushes past the threshold slips once fired (EQ1-1); one pushed less does not', (policy) => {
     const run = (cook: number): string[] => {
-      const k = servedKitchen(policy, { returns_boost: true });
+      // ⚠️ 03a v1.2.17 L-1: the slip level is P + threshold; padding 0 here so P = T and the push alone is measured
+      const k = servedKitchen(policy, { returns_boost: true, promise_padding_dine_in_ms: 0, promise_padding_delivery_ms: 0 });
       k.submit('O2', [{ id: 'X', cook: 10 * M }], at(10));
       const { s } = sendBack(k, cook);
       expect(s.lines.X!.mark).toBe('moved');

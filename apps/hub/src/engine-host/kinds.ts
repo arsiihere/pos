@@ -1,3 +1,4 @@
+import { lateMinutes } from '@pos/domain';
 import { goesWith, isSlipLine, planRelease, type EngineState, type GoesWithLine } from '@pos/engine';
 import { AlertDetailsBase, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -16,7 +17,6 @@ export const ENGINE_ALERT_KINDS = {
   lineDropped: 'engine_line_dropped',
 } as const;
 
-const MIN = 60_000;
 
 // ------------------------------------------------------------------------------------------- slip_warning (§3.8)
 
@@ -122,9 +122,9 @@ function slipLines(state: EngineState, order_ids: readonly string[], includeHeld
 
 /**
  * §3.8 the slip card's `details`.
- * - minutes_late: owner ruling AD-37 (3), against the engine target; folded into §3.8 at task 29. The estimate (the
- *   predicted land from the engine's current plan, getAlertIntents) minus the target T, whole minutes rounded up,
- *   never below 0; never `now`, never the promise. The card reads "≈ N min late".
+ * - minutes_late: ⚠️ 03a v1.2.17 L-2 / L-6 (owner 2026-12-05): `@pos/domain` lateMinutes(estimate, promise) — the
+ *   predicted land from the engine's current plan (getAlertIntents) minus the group's promise P, whole minutes rounded
+ *   up, never below 0; never `now`. The card reads "≈ N min late". Was (AD-37 (3)): minus the target T.
  * - proposed (implementer): lines = the slip orders' sync lines that are not served or gone (their groups), each with its ItemAdded name, its
  *   engine `units` as `quantity` (lineUnits: the piece count, 1 for a g / ml or pending-weight line, lowered by a
  *   partial void, BF-12; always ≥ 1 on a filled line; review I3) and its engine stage (`added`, `cooking`, `done`) as
@@ -132,11 +132,11 @@ function slipLines(state: EngineState, order_ids: readonly string[], includeHeld
  */
 export function slipDetails(
   state: EngineState,
-  slip: { order_ids: readonly string[]; estimate: number; target: number },
+  slip: { order_ids: readonly string[]; estimate: number; promise: number },
   facts: ReadonlyMap<string, LineFacts>,
 ): SlipWarningDetails {
   return {
-    minutes_late: Math.max(0, Math.ceil((slip.estimate - slip.target) / MIN)),
+    minutes_late: lateMinutes(slip.estimate, slip.promise),
     lines: slipLines(state, slip.order_ids, true).map((l) => {
       const f = facts.get(l.order_item_id);
       return { name: f?.name || l.order_item_id, quantity: l.units, state: l.stage };
