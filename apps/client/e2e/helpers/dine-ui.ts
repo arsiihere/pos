@@ -272,8 +272,17 @@ export async function markClean(page: Page): Promise<string> {
   // ⚠️ 02a v1.1.15 DN-22: a seated (U3) seating's Clean is under the More slot; a "To clean" table keeps its Mark clean button
   await sheet(page).locator('.tv__hd').first().waitFor({ state: 'visible' }); // the loaded sheet, not its loading frame
   // ⚠️ 02a v1.1.16 DN-23: More → Guests left — free the table
-  if ((await sheet(page).locator('button[data-slot="more"]').count()) > 0) await more(page, 'guests_left');
-  else await sheet(page).getByRole('button', { name: /^Mark clean/ }).click();
+  const markBtn = sheet(page).getByRole('button', { name: /^Mark clean/ });
+  if ((await sheet(page).locator('button[data-slot="more"]').count()) > 0) {
+    const row = await moreRow(page, 'guests_left');
+    if ((await row.getAttribute('aria-disabled')) === 'true') {
+      // a table with orders cleans only once paid: the sheet was opened before the map read the payment (CI race) —
+      // close More and wait for the paid table's own sheet (its Mark clean), as the floor re-reads on the frame
+      await frame(page, 'SheetMore').getByRole('button', { name: 'Close' }).first().click();
+      await expect(markBtn).toBeVisible({ timeout: 20_000 });
+      await markBtn.click();
+    } else await more(page, 'guests_left');
+  } else await markBtn.click();
   const d = dlg(page);
   await d.waitFor({ state: 'visible' });
   const text = (await d.innerText()).replace(/\s+/g, ' ');
