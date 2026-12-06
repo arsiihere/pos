@@ -8,7 +8,7 @@ import { t, type MessageKey } from '../../../i18n';
 import { billLabel } from '../../../i18n/token-label';
 import type { MoneyFlagRow } from '../data/types';
 import type { TrailKind, TrailRow } from '../data/manager-types';
-import { Back, LoadFailed, MgrRoot } from './parts';
+import { Back, LoadFailed, MgrRoot, loadFailed } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-23 (frame MoneyTrail; gen/frames_mgr.py `trail`; CHANGES D-15, D-26): every money change of the day —
@@ -71,7 +71,7 @@ export function MoneyTrail(p: ReportProps) {
   const [asOf, setAsOf] = useState<number | null>(null);
   const load = useCallback(async () => {
     const [r, f] = await Promise.all([data.moneyTrail(), data.moneyFlags()]);
-    setFailed(!r.ok);
+    setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (r.ok) {
       setRows(r.data);
       setAsOf(p.now());
@@ -105,6 +105,7 @@ export function MoneyTrail(p: ReportProps) {
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
   }, [rows]);
   const kindLabel = (k: TrailRow['kind']): string => {
+    if (k === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.68 QA11 NIT: "Cash to safe", never the code "drop"
     const f = FILTERS.find(([x]) => x === k || (k === 'not_received' && x === 'payment'));
     return f === undefined ? k : dt(f[1]);
   };

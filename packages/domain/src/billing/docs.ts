@@ -869,6 +869,9 @@ export interface ReportDocInput {
   /** X only. */
   open_bills: ReadonlyArray<{ identifier: string; open_minutes: number; flagged: boolean }>;
   carried_over: ReadonlyArray<{ label: string; carried_in: boolean }>;
+  /** ⚠️ 05 v1.0.68 QA11-6 (R11-6): the bills carried in from the previous Z / out by this day (count + money); absent: none */
+  brought_bills?: { count: number; amount_minor: number };
+  carried_bills?: { count: number; amount_minor: number };
   brought_forward: ReadonlyArray<{ mode_name: string; staff_id: string; amount_minor: number }>;
   carried_forward: ReadonlyArray<{ mode_name: string; staff_id: string; amount_minor: number }>;
   /**
@@ -894,6 +897,8 @@ export interface ReportDocInput {
 export interface ReportNotReceived {
   count: number;
   amount_minor: number;
+  /** ⚠️ 05 v1.0.68 QA11-5 (R11-5): the managers who marked them (staff ids; absent on an older Z) */
+  marked_by?: readonly string[];
 }
 
 /** ⚠️ 05 v1.0.50 S1: one card method's day (null typed total = "Not entered"). */
@@ -910,7 +915,7 @@ export interface ReportCardMethod {
 export interface ReportUnverified {
   count: number;
   amount_minor: number;
-  entries: ReadonlyArray<{ payment_id: string; mode_name: string; amount_minor: number; taken_by_staff_id: string; state: 'unverified' | 'flagged'; /** ⚠️ 05 v1.0.65 QA10-6: still to verify from an earlier day */ from_business_date?: string }>;
+  entries: ReadonlyArray<{ payment_id: string; mode_name: string; amount_minor: number; taken_by_staff_id: string; state: 'unverified' | 'flagged'; /** ⚠️ 05 v1.0.65 QA10-6: still to verify from an earlier day */ from_business_date?: string; /** ⚠️ 05 v1.0.68 QA11-8: that day's DR number */ from_z_no?: number }>;
 }
 
 /** ⚠️ 05 v1.0.41 DB-5: one card machine's day (null machine total = "Not entered"). */
@@ -944,7 +949,29 @@ export function codeLabel(code: string | null, none = 'No disposition'): string 
 
 /** ⚠️ 05 v1.0.54 R5-18 guard on the slip: a token is "Token 7", never "#7" (the hub's list identifier). */
 function visibleLabel(label: string): string {
+  // ⚠️ 05 v1.0.68 QA11 NIT: a parking key reads "Parking · LEB 118" (the hub's "PARKING LEB 118 SEDAN")
+  const parking = /^PARKING\s+(.*?)\s+(SEDAN|MINI|LARGE)$/.exec(label.trim());
+  if (parking !== null && parking[1] !== '') return `Parking · ${parking[1]}`;
   return label.replace(/^#(\d+)/, 'Token $1');
+}
+
+/**
+ * ⚠️ 05 v1.0.68 QA11-8 (R11-8): where a payment still to verify comes from — its day, or its DR number when that day
+ * shares the report's date (two day sessions on one date)
+ */
+export function verifyFrom(e: { from_business_date?: string; from_z_no?: number }, reportDate: string): string {
+  if (e.from_z_no !== undefined && e.from_business_date === reportDate) return `DR-${String(e.from_z_no).padStart(4, '0')}`;
+  return e.from_business_date ?? '';
+}
+
+/** ⚠️ 05 v1.0.68 QA11-5 (R11-5): " marked by Imran" ("" when unknown) — never "asked …, approved …" */
+function markedBy(ids: readonly string[] | undefined, name: (id: string) => string): string {
+  return ids === undefined || ids.length === 0 ? '' : ` marked by ${ids.map(name).join(', ')}`;
+}
+
+/** ⚠️ 05 v1.0.68 QA11-6: "1 bill" / "9 bills" */
+function forwardBillsText(count: number): string {
+  return `${count} ${count === 1 ? 'bill' : 'bills'}`;
 }
 
 export function buildReportDoc(
@@ -992,7 +1019,10 @@ export function buildReportDoc(
       ...row('  Out', m(-p.out_minor)),
       ...row('  Change', m(p.change_minor)),
     ]),
+    // ⚠️ 05 v1.0.68 QA11-6 (R11-6): the carried bills, count + money (never 0 when bills were carried)
+    ...(report.brought_bills === undefined ? [] : row(`Brought forward (${forwardBillsText(report.brought_bills.count)})`, m(report.brought_bills.amount_minor))),
     ...report.brought_forward.flatMap((b) => row(`Brought forward ${slipMethodName(b.mode_name)} ${name(b.staff_id)}`, m(b.amount_minor))),
+    ...(report.carried_bills === undefined ? [] : row(`Carried forward (${forwardBillsText(report.carried_bills.count)})`, m(report.carried_bills.amount_minor))),
     ...report.carried_forward.flatMap((c) => row(`Carried forward ${slipMethodName(c.mode_name)} ${name(c.staff_id)}`, m(c.amount_minor))),
     // ⚠️ 05 v1.0.41 DB-9: drops to the safe, their own line (not petty cash)
     ...(report.cash_to_safe === undefined ? [] : row(`Cash to safe (${report.cash_to_safe.count})`, m(report.cash_to_safe.amount_minor))),
@@ -1006,12 +1036,12 @@ export function buildReportDoc(
     ...row(`Reopens (${report.reopens.count})`, m(report.reopens.value_minor)),
     ...report.reopens.entries.map((e) => ({ text: `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)}` })),
     // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
-    ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})`, m(report.not_received.amount_minor))),
+    ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})${markedBy(report.not_received.marked_by, name)}`, m(report.not_received.amount_minor))),
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a wallet payment still to verify from an earlier day stays on every report until it is
     // verified or marked Not received — "To verify · from <day>"
     ...(report.unverified?.entries ?? [])
       .filter((e) => e.from_business_date !== undefined)
-      .flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)} from ${e.from_business_date!}`, m(e.amount_minor))),
+      .flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)} from ${verifyFrom(e, report.business_date)}`, m(e.amount_minor))),
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),

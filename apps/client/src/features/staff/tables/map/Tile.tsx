@@ -240,9 +240,9 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
     tile.holder?.name ?? null,
     minutes === null ? null : `${minutes} min`,
     tile.party_size === null ? null : `${tile.party_size}`,
-    tile.lock === null ? null : `${tile.lock.name ?? ''}`,
+    tile.lock === null || tile.state === 'NEEDS_CLEANING' ? null : `${tile.lock.name ?? ''}`, // ⚠️ 05 v1.0.68 QA11 NIT: none on a paid table
     reopened ? t('tables.mark.reopened') : null,
-    printed ? t('tables.mark.check_printed') : null,
+    printed ? t(tile.check_old === true ? 'tables.mark.check_old' : 'tables.mark.check_printed') : null,
   ]
     .filter((x): x is string => x !== null && x !== '')
     .join(', ');
@@ -275,9 +275,9 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
           </span>
         )}
         {printed && (
-          <span className="b5-tg c-ok cased">
+          <span className={tile.check_old === true ? 'b5-tg c-warn cased' : 'b5-tg c-ok cased'} {...(tile.check_old === true ? { 'data-check-old': '' } : {})}>
             <MapIco name="printer" />
-            {t('tables.mark.check_printed')}
+            {t(tile.check_old === true ? 'tables.mark.check_old' : 'tables.mark.check_printed')}
           </span>
         )}
         {flag === 'late' && (
@@ -304,7 +304,7 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
             {t('tables.flag.archived')}
           </span>
         )}
-        {flag === null && tile.lock !== null && (
+        {flag === null && tile.lock !== null && tile.state !== 'NEEDS_CLEANING' && (
           <span className={`lk${tile.lock.mine ? ' lk--me' : ''}`}>
             <MapIco name="lock" />
             {tile.lock.mine ? t('tables.lock.you') : fill(t('tables.lock.name'), { name: tile.lock.name ?? '' })}

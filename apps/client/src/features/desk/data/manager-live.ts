@@ -135,6 +135,15 @@ function detailOf(e: AuditEntryView): Record<string, unknown> {
   }
 }
 
+/**
+ * ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received row marked after its shift closed reads "After close · <reason> · <note>";
+ * the typed note is kept on every Not received row
+ */
+function notReceivedText(e: AuditEntryView, key: string | null): string {
+  const reason = key !== null && Object.hasOwn(en, key) ? t(key as MessageKey) : (e.reason ?? null);
+  return [e.after_close === true ? t('desk.trail.after_close') : null, reason, e.note_text ?? null].filter((x): x is string => x !== null && x !== '').join(' · ');
+}
+
 export function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
@@ -165,7 +174,7 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row — the signed difference, "Extra Rs 62 · Don’t know · <note>"
     amount_minor: kind === 'diff' && e.difference != null ? e.difference.variance_minor : e.amount_minor,
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
-    reason: kind === 'diff' && e.difference != null ? differenceText(e.difference) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    reason: kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
@@ -341,7 +350,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)
         ...((r.brought_forward ?? []).length === 0 ? {} : { carried: r.brought_forward.map((b) => ({ mode_name: b.mode_name, name: x.data.staff_names[b.staff_id] ?? '—', amount_minor: b.amount_minor })) }),
         // ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's wallet payment still to verify (already in `verify.count`)
-        ...((e) => (e.length === 0 ? {} : { verify_from: e.map((u) => ({ business_date: u.from_business_date!, mode_name: u.mode_name, name: x.data.staff_names[u.taken_by_staff_id] ?? '—', amount_minor: u.amount_minor })) }))(
+        ...((e) => (e.length === 0 ? {} : { verify_from: e.map((u) => ({ business_date: u.from_business_date!, ...(u.from_z_no === undefined ? {} : { z_no: u.from_z_no }), mode_name: u.mode_name, name: x.data.staff_names[u.taken_by_staff_id] ?? '—', amount_minor: u.amount_minor })) }))(
           (r.unverified?.entries ?? []).filter((u) => u.from_business_date !== undefined),
         ),
         fiscal_pending: r.fiscal.pending,

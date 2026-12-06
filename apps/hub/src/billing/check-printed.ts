@@ -17,6 +17,28 @@ export const CHECK_PRINTED_AT = (b: string): string =>
   `(SELECT MAX(cpj.acked_at) FROM bill_print_jobs cbj JOIN print_jobs cpj ON cpj.job_id = cbj.job_id
      WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL)`;
 
+/**
+ * ⚠️ 05 v1.0.68 QA11-9 (R11-9; lead ruling): when the paper of the bill's latest ACKED check bill was made (its job's
+ * `created_at`, the tap): what it shows. A check bill that printed late shows the bill as it was at the tap.
+ */
+export const CHECK_PRINTED_AS_OF = (b: string): string =>
+  `(SELECT cbj.created_at FROM bill_print_jobs cbj JOIN print_jobs cpj ON cpj.job_id = cbj.job_id
+     WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL ORDER BY cpj.acked_at DESC LIMIT 1)`;
+
+/** ⚠️ 05 v1.0.68 QA11-9: when a seating's newest live line was added (its open, unbilled orders) — scalar SQL */
+export const SEATING_LAST_ADDED = (seating: string): string =>
+  `(SELECT MAX(cl.added_at) FROM seating_orders cx JOIN orders co ON co.order_id = cx.order_id JOIN order_lines cl ON cl.order_id = cx.order_id
+     WHERE cx.seating_id = ${seating} AND co.cancelled_at IS NULL AND co.billed_at IS NULL AND cl.units - cl.removed_units - cl.voided_units > 0)`;
+
+/**
+ * ⚠️ 05 v1.0.68 QA11-9 (R11-9): THE "Old amount — print again" rule — the bill's printed check bill was made BEFORE a live
+ * line of the bill was added (the paper shows an older amount; QA: printed at 3:40 showing Rs 4,471, the bill Rs 6,480
+ * since 3:37). The desk's bill head (bill view), its open-bills row and the tablet's tile chip (tile marks) read it;
+ * 0 / 1 in SQL. A seating bill (dine-in, the chip's case); `seating` is its seating id expression.
+ */
+export const CHECK_OLD_AMOUNT = (b: string, seating: string): string =>
+  `(CASE WHEN ${seating} IS NULL THEN 0 ELSE COALESCE(${SEATING_LAST_ADDED(seating)} > ${CHECK_PRINTED_AS_OF(b)}, 0) END)`;
+
 const CHECK_JOB = `SELECT bj.bill_id, b.state, b.absorbed_into, s.seating_id, s.state AS s_state, s.primary_table_id
   FROM bill_print_jobs bj JOIN bills b ON b.bill_id = bj.bill_id LEFT JOIN seatings s ON s.seating_id = b.seating_id
  WHERE bj.job_id = ? AND bj.doc_kind = 'check'`;

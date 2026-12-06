@@ -3479,6 +3479,7 @@ export const en = {
   // ---- 05 client (02a v1.1.9, 05 row T-4; frame TableBillStates, 05-X01): the two table tile marks; no Urdu frame yet, so no ur text (falls back to English) ----
   'tables.mark.reopened': 'Reopened',
   'tables.mark.check_printed': 'Check bill printed',
+  'tables.mark.check_old': 'Old amount — print again', // ⚠️ 05 v1.0.68 QA11-9 (R11-9)
   // 01a v2.7.1 §8.1 (05 row A-1 (6), R-32, G-31): the owner Billing page. Urdu: docs/design/handoff/01a/urdu-todo.md
   'owner.nav.billing': 'Billing',
   'billing.title': 'Billing',
@@ -4902,6 +4903,7 @@ export const en = {
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 QA3 manager lane (phone, Manager tools, My shift; draft Urdu: docs/plans/05-urdu-todo.md) ----
   'desk.card.save': 'Save', // QD-10 (R3-10): card settlement row
+  'desk.trail.after_close': 'After close', // ⚠️ 05 v1.0.68 QA11-4 (R11-4): Money trail, a Not received mark after the shift closed
   'desk.trail.advance_to': 'To {name}', // QD-13 (R3-21): Money trail, an advance's recipient
   'alerts.counted_expected': 'Counted {counted} · Should be {expected}', // QD-13 (R3-20): the cash difference card
   // ---- end 05 v1.0.50 QA3 manager lane ----
@@ -4928,6 +4930,7 @@ export const en = {
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'After close · {name} · {mode} · marked by {by}',
+  'billing.report.marked_by': 'marked by {by}', // ⚠️ 05 v1.0.68 QA11-5 (R11-5)
   'billing.dayclose.step_requests': 'Requests waiting',
   'billing.dayclose.requests_one': '1 request is still waiting for an answer — answer it first',
   'billing.dayclose.requests': '{count} requests are still waiting for an answer — answer them first',

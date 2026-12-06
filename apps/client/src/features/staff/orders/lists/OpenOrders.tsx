@@ -81,6 +81,12 @@ function isManager(shell: Shell): boolean {
   return shell.permissions.allowed('force-release-table-lock') && shell.permissions.scope('force-release-table-lock') === 'branch';
 }
 
+/**
+ * ⚠️ 05 v1.0.68 QA11 NIT: the last list this device read (kept for the page's life, keyed by the manager scope) — an
+ * offline tablet opening Orders shows the last known orders with "Updated <time>", never an empty list
+ */
+let lastKnown: { manager: boolean; rows: OpenOrder[]; at: number } | null = null;
+
 /** The open-orders list with its filter (#/orders; the takeaway rail's All orders, 02b-TK C2-1). */
 export function OpenOrdersCard() {
   const shell = useShell();
@@ -88,9 +94,10 @@ export function OpenOrdersCard() {
   shellRef.current = shell;
   const manager = isManager(shell);
   const [filter, setFilter] = useState<Filter>('all');
-  const [rows, setRows] = useState<OpenOrder[] | null>(null);
+  const known = lastKnown !== null && lastKnown.manager === manager ? lastKnown : null;
+  const [rows, setRows] = useState<OpenOrder[] | null>(known?.rows ?? null);
   const [failed, setFailed] = useState(false);
-  const [loadedAt, setLoadedAt] = useState<number | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(known?.at ?? null);
   const [contacts, setContacts] = useState<ReadonlyMap<string, string | null>>(new Map());
   const [placers, setPlacers] = useState<ReadonlyMap<string, string>>(new Map());
   const [roster, setRoster] = useState<ReadonlyMap<string, string>>(new Map());
@@ -125,7 +132,9 @@ export function OpenOrdersCard() {
     }
     setFailed(false);
     setRows(answer.data.orders);
-    setLoadedAt(shellRef.current.clock.nowMs());
+    const at = shellRef.current.clock.nowMs();
+    setLoadedAt(at);
+    lastKnown = { manager, rows: answer.data.orders, at };
   }, [manager]);
   useEffect(() => {
     void load();
@@ -227,7 +236,7 @@ export function OpenOrdersCard() {
   const list = (
     <>
       {rows === null && !failed && <p className="muted">{t('common.loading')}</p>}
-      {failed && (
+      {failed && (shell.online || rows === null) && (
         <div className="msg c-danger" role="alert">
           <Ico name="warn" />
           <span>{t('orders.load_failed')}</span>

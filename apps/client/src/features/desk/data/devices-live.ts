@@ -37,7 +37,8 @@ export function phoneRequestOf(v: RequestView): PhoneRequest {
     alert_id: v.alert_id,
     kind: v.kind,
     raised_at: v.raised_at,
-    title: alertText(v),
+    // ⚠️ 05 v1.0.68 QA11 NIT: the card's Reason row says the reason — the title never repeats it ("… · Cold" twice)
+    title: withoutReason(alertText(v), reasonText(d.reason ?? null, v.card ?? null)),
     ...chipOf(v.kind),
     bill: d.identifier !== undefined || v.card?.table_code != null ? { label: d.identifier ?? v.card?.table_code ?? '' } : null,
     item: itemText(d.item, d.quantity), // ⚠️ 05 v1.0.47 QA-14 (F44)
@@ -94,4 +95,9 @@ export async function withRequestFacts(transport: BillingTransport, requests: re
 export function phoneVerifyApi(transport: BillingTransport): PhoneVerifyApi {
   const api = billingApi(transport);
   return { toVerify: (o) => api.toVerify(o), verifyPayment: (p) => api.verifyPayment(p) };
+}
+
+/** ⚠️ 05 v1.0.68 QA11 NIT: a card title without its trailing " · <reason>" (the card shows the reason on its own row) */
+export function withoutReason(title: string, reason: string | null): string {
+  return reason !== null && reason !== '' && title.endsWith(` · ${reason}`) ? title.slice(0, -(reason.length + 3)) : title;
 }

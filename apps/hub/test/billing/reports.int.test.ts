@@ -348,7 +348,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(two.carried_over.filter((c) => c.carried_in)).toHaveLength(0);
   });
 
-  it('[05 §6.26, #91] X = 13 statements (⚠️ 05 v1.0.54 QA5-9: + the waiting requests) (⚠️ 05 v1.0.47 QA-3: + 1; ⚠️ 05 v1.0.41 DB-4 / DB-5: + 1) (05 v1.0.40 DG-12: the open bills are §6.2 three) and the Z build = 6, the same with 1 and with 40 shifts, sales, open bills and carried orders', async () => {
+  it('[05 §6.26, #91] X = 13 statements (⚠️ 05 v1.0.54 QA5-9: + the waiting requests) (⚠️ 05 v1.0.47 QA-3: + 1; ⚠️ 05 v1.0.41 DB-4 / DB-5: + 1) (05 v1.0.40 DG-12: the open bills are §6.2 three) and the Z build = 6 (⚠️ 05 v1.0.68 QA11-6: 9 with carried orders — + §6.2 three for their money), the same with 1 and with 40 shifts, sales, open bills and carried orders', async () => {
     await start();
     const day = (n: number) => {
       for (let i = 1; i <= n; i += 1) {
@@ -374,7 +374,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(one.open_bills).toHaveLength(2); // 1 bill row + 1 projected key
     expect(one.carried_over).toHaveLength(1);
     expectXStatements(handled['x-report']); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
-    expect(zStatements()).toBe(6);
+    expect(zStatements()).toBe(9); // ⚠️ 05 v1.0.68 QA11-6 (R11-6): carried orders → + §6.2's three (each carried bill's money)
     closeDay();
     nextDay();
     day(40);
@@ -385,7 +385,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(r.carried_over.filter((c) => c.carried_in)).toHaveLength(1);
     expect(r.sales.total_minor).toBe(4_000_000); // 40 × Rs 1,000
     expectXStatements(handled['x-report']); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
-    expect(zStatements()).toBe(6);
+    expect(zStatements()).toBe(9); // ⚠️ 05 v1.0.68 QA11-6 (R11-6): carried orders → + §6.2's three (each carried bill's money)
   });
 
   it('[05 §6.2, §6.26] X open bills = §6.2 list: bill rows + an open seating with an unbilled order and no bill row + a takeaway key, flagged when open too long', async () => {

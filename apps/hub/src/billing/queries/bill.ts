@@ -158,6 +158,9 @@ export interface BillView {
    * new check bill"); the scan-time comparison (bill-by-code `check_bill`) is removed.
    */
   check_bill: { total_minor: number; printed_at: number } | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9, additive): the printed check bill was made before the bill's newest line — "Old amount —
+   *  print again" (check-printed.ts CHECK_OLD_AMOUNT; false with no printed check bill) */
+  check_old: boolean;
   /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): the bill's kitchen tickets that have not printed, by printer (03c PQ8-3); [] = all printed */
   not_printed: NotPrinted[];
   /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live: a heartbeat within 60 s), else null */
@@ -966,6 +969,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     prints,
     check_printed_at: checkPrinted.length === 0 ? null : Math.max(...checkPrinted),
     check_bill,
+    check_old: head.check_old && checkPrinted.length > 0,
     not_printed,
     hold: holdView(hold, c.now, c.directory), // ⚠️ 05 v1.0.50 S2: from openBillOf (0 statements)
     reopen_count: head.reopen_count,

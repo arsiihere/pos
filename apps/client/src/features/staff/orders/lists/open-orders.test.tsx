@@ -329,3 +329,19 @@ describe('[02b §8 Open orders] open orders list', () => {
     expect(rowsOf(v)).toHaveLength(4);
   });
 });
+
+describe('[05 v1.0.68 QA11 NIT] an offline tablet shows the last known orders', () => {
+  it('Orders opened while offline: the last list this device read, with "Updated <time>" — never an empty list or a load error', async () => {
+    const online = setup();
+    await show(online);
+    expect(rowsOf(view!).length).toBe(4);
+    view!.unmount();
+    view = null;
+    const off = setup({ online: false });
+    off.openOrders.mockImplementation(async () => ({ ok: false, error: { kind: 'network' } }) as never);
+    const v = await show(off);
+    expect(rowsOf(v).map((r) => r.dataset['order'])).toEqual(['P1', 'T57', 'T58', 'T41']);
+    expect(v.text()).toContain('Updated');
+    expect(v.container.querySelector('[role="alert"]')).toBeNull();
+  });
+});

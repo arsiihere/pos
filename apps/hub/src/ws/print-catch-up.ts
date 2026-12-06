@@ -184,12 +184,15 @@ export function registerPrintCatchUp(app: FastifyInstance, deps: Pick<HubDeps, '
   hosts.set(deps.db, { db: deps.db, ws: () => wsHubFor(app), log: app.log });
   // ⚠️ 03c v1.0.22 PQ10-4: a document job's final state to the staff sockets (the queuing screen ends its toast with it)
   const printerName = deps.db.prepare('SELECT name FROM printers WHERE printer_id = ?').pluck();
+  const orderOf = deps.db.prepare('SELECT order_id FROM print_jobs WHERE job_id = ?').pluck();
   const off = onPrintJobSettled((job, _at, acked) => {
     if (job.kind === 'test') return; // a document, a kitchen ticket, a reprint: every screen that shows its state re-reads
     const ws = wsHubFor(app);
     const sessions = ws.connectedSessions().filter((c) => c.kind === 'staff').map((c) => c.sessionId);
     if (sessions.length === 0) return;
-    const frame: WsPrintJob = { type: 'print_job', job_id: job.job_id, state: acked ? 'printed' : 'not_printed', printer_name: (printerName.get(job.printer_id) as string | undefined) ?? null };
+    // ⚠️ 03c v1.0.23 PQ11-1 (05 v1.0.68 QA11-2): a kitchen ticket's frame names its order (the counter's Send toast follows it)
+    const order_id = job.kind === 'kitchen' || job.kind === 'reprint' ? ((orderOf.get(job.job_id) as string | null | undefined) ?? null) : null;
+    const frame: WsPrintJob = { type: 'print_job', job_id: job.job_id, state: acked ? 'printed' : 'not_printed', printer_name: (printerName.get(job.printer_id) as string | undefined) ?? null, order_id };
     ws.sendToSessions(sessions, frame);
   });
   app.addHook('onClose', async () => off());
