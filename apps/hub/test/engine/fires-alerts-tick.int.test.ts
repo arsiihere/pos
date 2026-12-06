@@ -933,8 +933,9 @@ describe('03a task 22a: the fires_alerts tick', () => {
     submit({ order_id: 'O1', order: { table_id: 'T1', table_key: 'dine_in:T1' }, lines: [{ order_item_id: 'L1' }] });
     await pass(hub.clock.branchNow());
     fakeTap(hub.deps, 'start', 'L1');
-    // S2: a late line (fired, never started) → a slip.
-    const s = await lateSlip({ order_id: 'O2', lines: [{ order_item_id: 'L2', station_id: 'S2' }] });
+    // S2: a late line (fired, never started) → a slip. ⚠️ 03a v1.2.18 LN-3: raised once now passes its P + threshold, so
+    // a 5-minute line keeps that inside S1's 20-minute red (was: the default line, raised at once on its projection).
+    const s = await lateSlip({ order_id: 'O2', lines: [{ order_item_id: 'L2', station_id: 'S2', item: { cook_time_ms: 5 * MIN } }] });
     await passes(Math.ceil((Math.max(s.due, hub.clock.branchNow() + MIN) - hub.clock.branchNow()) / TICK_MS) + 2);
     expect(overloadAlerts().filter((r) => r.state === 'open')).toHaveLength(1);
     expect(slipAlerts().filter((r) => r.state === 'open')).toHaveLength(1);
@@ -1132,7 +1133,7 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(m.tx).toBe(0);
   });
 
-  it('[03a #113] an EngineConfigApplied lowering slip_threshold_ms moves next_alert_due_at, and the slip is raised at the new time; a carry is in the estimate', async () => {
+  it('[03a #113, v1.2.18 LN-3] an EngineConfigApplied lowering slip_threshold_ms moves next_alert_due_at, and the slip is raised at the new time; its estimate is the raise instant', async () => {
     kitchen(config({ S1: { capacity: 8 } }));
     // A COOKING line with a carry of 2 min: estimate = started + prep + cook + carry (§3.8).
     const now = hub.clock.branchNow();
@@ -1148,20 +1149,19 @@ describe('03a task 22a: the fires_alerts tick', () => {
     );
     await pass(hub.clock.branchNow());
     fakeTap(hub.deps, 'start', 'L1');
-    const started = engine().lines.L1!.started_at!;
-    const estimate = started + 20 * MIN + 2 * MIN;
-    const target = engine().orders.O1!.groups['O1:0']!.promise_ms!;
-    // With the default 2-minute threshold it is not late enough; with 30 s it is.
-    expect(estimate - target).toBeLessThanOrEqual(120_000);
-    expect(engine().next_alert_due_at).toBeNull();
+    const P = engine().orders.O1!.groups['O1:0']!.promise_ms!;
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): the COOKING line is in flight, so the key is due once now passes P + threshold —
+    // with the default 2 minutes at P + 120 001, with 30 s at P + 30 001 (v1.2.17 read the carry-included projection).
+    expect(engine().next_alert_due_at).toBe(P + 120_001);
     append([anEngineConfigApplied({ payload: config({ S1: { capacity: 8 } }, { slip_threshold_ms: 30_000 }) as unknown as Record<string, unknown> })]);
     const due = engine().next_alert_due_at;
-    expect(due).not.toBeNull();
+    expect(due).toBe(P + 30_001);
+    expect(getAlertIntents(engine(), due! - 1).slips).toHaveLength(0);
     expect(getAlertIntents(engine(), due!).slips).toHaveLength(1);
-    await pass(Math.max(due!, hub.clock.branchNow()));
+    await pass(due!);
     const warned = eventsOf('SlipWarned');
     expect(warned).toHaveLength(1);
-    expect((warned[0]!.payload as { estimated_land_ms: number }).estimated_land_ms).toBe(estimate);
+    expect((warned[0]!.payload as { estimated_land_ms: number }).estimated_land_ms).toBe(due!);
   });
 
   // ------------------------------------------------------------------------------------------------------ BF-4 hub
