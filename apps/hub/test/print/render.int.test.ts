@@ -6,7 +6,7 @@ import { encodeDoc } from '../../src/print/escpos';
 import { renderJob, type RenderCtx, type RenderJob } from '../../src/print/render/jobs';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket';
 import { JOB_START } from '../../src/print/escpos';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { aDirectory } from '../helpers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
@@ -741,5 +741,41 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
     const rdoc = renderJob(ctx(48, roff), kitchen(rt.ticket_id))!;
     expect(readyByIn(rdoc)).not.toBeNull();
     expect(readyByIn(rdoc), 'not the order promise (2:22 PM)').not.toBe('2:22 PM');
+  });
+
+  it('[03c v1.0.24 PQ2-1] (lead H-15) every free text on a kitchen ticket: an Urdu option, table label, staff and customer name print their printable part; the bold line under the item / once under the header; never "?"', async () => {
+    await start();
+    const plain = (name: string, quantity: number) => ({ option_id: `O_${name}`, modifier_group_id: 'G_PLAIN', name, price_minor: 0, quantity, charge_minor: 0 });
+    const { order_id } = dine([
+      { order_item_id: 'N1', item_id: FX.naan, item: { options: [plain('Butter', 1), plain('مکھن', 1)] } },
+      { order_item_id: 'N2', item_id: FX.naan },
+    ]);
+    const t = fireTicket(FX.station, order_id, ['N1', 'N2']);
+    hub.deps.db.prepare("UPDATE staff SET display_name = 'Bilal بلال' WHERE staff_id = (SELECT placed_by FROM orders WHERE order_id = ?)").run(order_id);
+    const e = currentConfigEntry()!;
+    const floors = e.config.floors.map((f) => ({ ...f, tables: f.tables.map((tb) => (tb.table_id === FX.table ? { ...tb, name: 'باغ 4' } : tb)) }));
+    swapBranchConfig({ ...e, config: { ...e.config, floors } });
+    const exited: EngineState = { ...engine(), orders: {}, lines: {} };
+    const doc = renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
+    const text = lines(doc);
+    expect(renderText(doc, 48)).not.toContain('?');
+    expect([...encodeDoc(doc, 48)].filter((b) => b === 0x3f)).toEqual([]);
+    expect(text[0]).toBe('TABLE 4');
+    expect(text).toContain('Bilal');
+    // once for the header texts, right under the header (after the who line, before the rule)
+    expect(text.filter((l) => l === URDU)).toHaveLength(1);
+    expect(text[text.indexOf('Bilal') + 1]).toBe(URDU);
+    // the option: printable part kept ("Butter"), the Urdu one dropped, the bold line under that item only
+    const n1 = text.indexOf('1 x NAAN');
+    expect(text.slice(n1 + 1, n1 + 3)).toEqual(['- Butter', `- ${URDU}`]);
+    expect(text.filter((l) => l === `- ${URDU}`)).toHaveLength(1);
+
+    // a takeaway customer's name: the same header rule
+    const tk = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'T1', item_id: FX.naan }] }).order_id;
+    hub.deps.db.prepare("UPDATE orders SET customer_name = 'عائشہ' WHERE order_id = ?").run(tk);
+    const tt = fireTicket(FX.station, tk, ['T1']);
+    const ttext = lines(renderJob(ctx(48, offsetFor(tt.fired_at)), kitchen(tt.ticket_id))!);
+    expect(ttext.join('\n')).not.toContain('?');
+    expect(ttext.filter((l) => l === URDU)).toHaveLength(1);
   });
 });

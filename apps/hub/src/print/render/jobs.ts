@@ -455,22 +455,33 @@ export function weightText(quantity: number, unit: 'g' | 'ml'): string {
 function itemOnPaper(l: TicketLine): KitchenTicketInput['items'][number] {
   const name = printablePart(lineText(l.live_units, l.name, l.for_parent, l.deal_name).replace(/^\d+ x /, ''));
   const note = printablePart(l.kitchen_note ?? '');
+  // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15): an option name the same — its printable part ("2 x" kept), none left → no line
+  const options = l.options.map((o) => {
+    const m = /^(\d+ x )(.+)$/.exec(o);
+    const p = printablePart(m === null ? o : m[2]!);
+    return { text: p.text === '' ? null : `${m?.[1] ?? ''}${p.text}`, lost: p.lost };
+  });
   return {
     units: l.live_units,
     name: name.text,
     ...(l.part_label === null ? {} : { part: l.part_label }), // ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40)
     mods: [
-      ...l.options,
+      ...options.flatMap((o) => (o.text === null ? [] : [o.text])),
       ...(note.text !== '' ? [`NOTE: ${note.text}`] : []),
-      ...(name.lost || note.lost ? [NOTE_URDU] : []),
+      ...(name.lost || note.lost || options.some((o) => o.lost) ? [NOTE_URDU] : []),
       ...(l.weight_pending ? [WEIGH_FIRST] : []), // ⚠️ PQ1-4
     ],
   };
 }
 
 function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: boolean): Doc {
-  const bar = kitchenBarText(t.identifier);
-  const orderNote = printablePart(t.order_note ?? ''); // ⚠️ 03c v1.0.24 PQ2-1
+  // ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39, lead H-15): every free text prints its printable part; the header's (table label,
+  // station, staff / customer name) lost characters → one bold NOTE IN URDU line under the header
+  const barP = printablePart(kitchenBarText(t.identifier));
+  const bar = barP.text;
+  const stationP = printablePart(stationName(t.station_id));
+  const whoP = printablePart(whoOf(t) ?? '');
+  const orderNote = printablePart(t.order_note ?? '');
   // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): a takeaway ticket prints the token's ONE stored time (its slip's and
   // receipt's: QA's Token 10 ticket said 7:43, its slip 7:46); a table / parking ticket keeps the station's ready-by
   // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): a table / parking ticket prints the order's stored ready time (03a RT-1, the tablet's
@@ -503,15 +514,17 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
       first: lines.some((l) => l.first) ? `FIRST - ${bar} IS EATING` : null,
       paid, // ⚠️ 05 v1.0.50 S6
       reprint: is_reprint,
-      station: stationName(t.station_id),
+      station: stationP.text,
       fired_text: clock12(t.fired_at, ctx.utc_offset_ms),
       ready_by_text: ready === null ? null : clock12(ready, ctx.utc_offset_ms),
-      who: whoOf(t),
+      who: whoP.text === '' ? null : whoP.text,
+      ...(barP.lost || stationP.lost || whoP.lost ? { header_urdu: true } : {}), // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15)
       returns: lines.flatMap((l) => {
         if (l.return_of === null) return [];
         const was = `${identifierText(l.return_of.identifier)} ${l.return_of.item_name}`;
         const mode = l.return_of.mode === null ? '' : ` - ${l.return_of.mode.toUpperCase()}`;
-        return [`** RETURN${mode} - was ${was} **`];
+        const r = printablePart(`** RETURN${mode} - was ${was} **`); // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15): the line under it
+        return r.lost ? [r.text, NOTE_URDU] : [r.text];
       }),
       items: lines.map(itemOnPaper), // ⚠️ 03c v1.0.24 PQ2-1
       note: orderNote.text === '' ? null : orderNote.text,

@@ -25,6 +25,8 @@ export interface KitchenTicketInput {
   /** ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): `part` = "1 of 2", printed as is after the name: `1 x FRESH LIME (1 of 2)` */
   items: ReadonlyArray<{ units: number; name: string; mods: readonly string[]; part?: string }>;
   note: string | null;
+  /** ⚠️ 03c v1.0.24 PQ2-1 (lead H-15): a header text (table label, station, staff / customer name) lost characters → the bold NOTE_URDU line once, under the header */
+  header_urdu?: boolean;
   /** ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): the order note lost characters the paper cannot print → the bold NOTE_URDU line */
   note_urdu?: boolean;
 }
@@ -45,6 +47,7 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     ...kvBlocks(t.station.toUpperCase(), t.fired_text, cols, { bold: true }),
     ...(t.ready_by_text === null ? [] : kvBlocks('READY BY', t.ready_by_text, cols, { bold: true, h: 2 })),
     ...(t.who === null || t.who === '' ? [] : [{ text: t.who }]),
+    ...(t.header_urdu === true ? [{ text: NOTE_URDU, bold: true } as const] : []), // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15)
     ...t.returns.map((text): DocBlock => ({ text, bold: true })),
     { text: '='.repeat(cols) },
   ];
