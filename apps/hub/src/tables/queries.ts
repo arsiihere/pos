@@ -54,6 +54,8 @@ export interface MapTile {
   next_promise_ms: number | null;
   /** ⚠️ 02a v1.1.14 DN-3 / 03b v1.0.24: lines in an open Ready at the Pass, not served (03b's tile-mark reader); 0 when none */
   ready_lines: number;
+  /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines (03b's reader); 0 when none */
+  ready_units: number;
   /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late */
   late_min: number | null;
   /** ⚠️ 02a v1.1.14 DN-3: live orders still held (02b S6b `orders.held = 1`, not billed); statement 3 */
@@ -178,6 +180,7 @@ export function tableMapBody(
         food_pending: false,
         next_promise_ms: null,
         ready_lines: 0,
+        ready_units: 0,
         late_min: null,
         held_orders: 0,
       };
@@ -210,6 +213,7 @@ export function tableMapBody(
       food_pending: seated.state === 'NEEDS_CLEANING' && (unservedBySeating.get(seated.seating_id) ?? 0) > 0,
       ...(times.get(seated.seating_id) ?? NO_TIMES),
       ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
+      ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
       held_orders: heldBySeating.get(seated.seating_id) ?? 0,
     };
   };

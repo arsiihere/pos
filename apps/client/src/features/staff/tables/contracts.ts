@@ -46,6 +46,8 @@ export interface MapTile {
   next_promise_ms?: number | null;
   /** lines in an open Ready at the Pass, not served (03b v1.0.24's reader); 0 when none */
   ready_lines?: number;
+  /** ⚠️ 03b v1.0.26 KQ2-5: the live units of those lines (dishes, "Ready 5"); 0 when none; optional: older hubs */
+  ready_units?: number;
   /** whole minutes the most-late in-flight line is past its promise (03a EQ1-1), for every reader; null = not late */
   late_min?: number | null;
   /** live orders still held (02b S6b, a "Naan waiting" round) */

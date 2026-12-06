@@ -296,7 +296,7 @@ describe('table-map (§6.17)', () => {
     expect(tileMarksOf(hub.deps.db, [])).toEqual(new Map());
     registerTileMarks(() => new Map([['SEAT-1', { reopened: true, check_printed_at: 5 }]]));
     resetTileMarks();
-    expect(tileMarksOf(hub.deps.db, ['SEAT-1'])).toEqual(new Map([['SEAT-1', { reopened: false, check_printed_at: null, ready_lines: 0 }]]));
+    expect(tileMarksOf(hub.deps.db, ['SEAT-1'])).toEqual(new Map([['SEAT-1', { reopened: false, check_printed_at: null, ready_lines: 0, ready_units: 0 }]])); // ⚠️ 03b v1.0.26 KQ2-5: + ready_units
   });
 
   it('[02a #65] [05 row T-4] one reader: asked once with every open seating id (not for an all-free map), its values on the seated tiles, an omitted seating → false / null, 4 + 1 statements at 1 and 40 open seatings, the catch-up part carries the marks', async () => {
@@ -365,9 +365,9 @@ describe('table-map (§6.17)', () => {
     try {
       const marks = tileMarksOf(hub.deps.db, ['S1', 'S2', 'S3']);
       expect(calls).toEqual(['a:S1,S2,S3', 'b:S1,S2,S3']);
-      expect(marks.get('S1')).toEqual({ reopened: true, check_printed_at: 300, ready_lines: 0 });
-      expect(marks.get('S2')).toEqual({ reopened: true, check_printed_at: 50, ready_lines: 0 });
-      expect(marks.get('S3')).toEqual({ reopened: false, check_printed_at: null, ready_lines: 0 });
+      expect(marks.get('S1')).toEqual({ reopened: true, check_printed_at: 300, ready_lines: 0, ready_units: 0 });
+      expect(marks.get('S2')).toEqual({ reopened: true, check_printed_at: 50, ready_lines: 0, ready_units: 0 });
+      expect(marks.get('S3')).toEqual({ reopened: false, check_printed_at: null, ready_lines: 0, ready_units: 0 });
     } finally {
       resetTileMarks();
     }
@@ -460,6 +460,7 @@ describe('table-map (§6.17)', () => {
       // ⚠️ 02a v1.1.14 DN-3: no engine given here (and no order) → null / 0
       next_promise_ms: null,
       ready_lines: 0,
+      ready_units: 0, // ⚠️ 03b v1.0.26 KQ2-5
       late_min: null,
       held_orders: 0,
     });
@@ -484,6 +485,7 @@ describe('table-map (§6.17)', () => {
       // ⚠️ 02a v1.1.14 DN-3: no engine given here (and no order) → null / 0
       next_promise_ms: null,
       ready_lines: 0,
+      ready_units: 0, // ⚠️ 03b v1.0.26 KQ2-5
       late_min: null,
       held_orders: 0,
     };

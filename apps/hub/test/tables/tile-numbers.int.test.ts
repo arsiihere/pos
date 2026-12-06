@@ -9,7 +9,7 @@ import { tileLateMinutes } from '../../src/tables/tile-times';
 import { registerTileMarks, resetTileMarks } from '../../src/tables/tile-marks';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
-import { FX, append, appendOrder, fireLines, openDay, openSeating, pairKds, serveLines, signInCook } from '../kds/fixtures';
+import { FX, append, appendOrder, fireLines, openDay, openSeating, pairKds, removeLine, serveLines, signInCook, voidLine } from '../kds/fixtures';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile's four numbers — `next_promise_ms` and `late_min`
 // from engine memory, `held_orders` in statement 3, `ready_lines` through 03b v1.0.24's tile-mark reader (DN-K). Tests
@@ -124,6 +124,21 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     // served → 0
     serveLines(hub, a, ['A1', 'A2', 'A3']);
     expect(tileOf(FX.table).ready_lines).toBe(0);
+  });
+
+  it('[03b v1.0.26 KQ2-5] ready_units = the live units (units − removed − voided) of the seating\'s lines in an open Ready, beside ready_lines; the reader answers both', async () => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const a = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'A1', item_id: FX.naan, quantity: 4 }, { order_item_id: 'A2', item_id: FX.naan, quantity: 3 }] }).order_id;
+    fireLines(hub, FX.station, ['A1', 'A2']);
+    startAndDone(a, ['A1', 'A2']);
+    removeLine(hub, a, 'A1', 1);
+    voidLine(hub, a, 'A2', 1);
+    expect(tileOf(FX.table).ready_units).toBe(0);
+    expect(await ready(a)).toBe(200);
+    expect([tileOf(FX.table).ready_lines, tileOf(FX.table).ready_units]).toEqual([2, 5]);
+    expect(readyTileMarks(hub.deps.db, ['SEAT1']).get('SEAT1')).toMatchObject({ ready_lines: 2, ready_units: 5 });
+    serveLines(hub, a, ['A1', 'A2']);
+    expect([tileOf(FX.table).ready_lines, tileOf(FX.table).ready_units]).toEqual([0, 0]);
   });
 
   it('[02a #78; ruling 03a v1.2.17] late_min: only an in-flight line can be late; unfired (planned or held) and done lines never; minutes = projected land − promise; same for every reader', () => {
