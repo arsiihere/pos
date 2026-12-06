@@ -138,6 +138,8 @@ export interface DocTaxRow {
   rate_bp: number;
   payment_class: PaymentClass;
   tax_minor: number;
+  /** ⚠️ 05 v1.0.67 SM-10 (B10.5): the methods that paid a digital row ("Easypaisa", "card/Easypaisa"); absent = "card" */
+  method?: string;
 }
 
 export interface DocLine {
@@ -307,7 +309,7 @@ interface Totals {
 
 const rowKey = (x: Pick<DocTaxRow, 'label' | 'rate_bp' | 'payment_class'>) => JSON.stringify([x.label, x.rate_bp, x.payment_class]);
 /** SL-4: "Sales tax 16% (cash)" — one tax row per rate with its method. */
-const rowLabel = (x: DocTaxRow) => `${x.label} ${formatRateBp(x.rate_bp)} (${CLASS_LABEL[x.payment_class]})`;
+const rowLabel = (x: DocTaxRow) => `${x.label} ${formatRateBp(x.rate_bp)} (${x.method ?? CLASS_LABEL[x.payment_class]})`;
 /** "Sales tax" → "sales tax"; an acronym ("PST") stays. */
 const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
@@ -729,6 +731,21 @@ function paymentBlocks(payments: readonly DocPayment[], change_minor: number, { 
 
 const isCarried = (p: DocPayment): boolean => p.carried === true;
 
+/**
+ * ⚠️ 05 v1.0.67 SM-10 (system map B10.5): a receipt's digital tax row names the methods that paid it — a card is
+ * "card", a wallet its own name ("Easypaisa"), both "card/Easypaisa". Only when the invoice has one digital rate (a
+ * bill with two digital rates keeps "card": its rows are not told apart by method here). Labels only, never amounts.
+ */
+function withMethods(t: Totals, payments: readonly DocPayment[]): Totals {
+  const digital = t.taxes.filter((x) => x.payment_class === 'digital');
+  if (new Set(digital.map((x) => x.rate_bp)).size !== 1) return t;
+  const names = [...new Set(payments.filter((p) => p.payment_class === 'digital' && p.direction === 'in').map((p) => (p.mode_kind === undefined || p.mode_kind === 'card' ? 'card' : slipMethodName(p.mode_name))))];
+  if (names.length === 0 || (names.length === 1 && names[0] === 'card')) return t;
+  const method = names.join('/');
+  const tag = (rows: readonly DocTaxRow[]) => rows.map((x) => (x.payment_class === 'digital' ? { ...x, method } : x));
+  return { ...t, taxes: tag(t.taxes), inclusive: t.inclusive === null ? null : { service_charge_taxes: tag(t.inclusive.service_charge_taxes) } };
+}
+
 export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const { invoice } = input;
   const cols = ctx.width_cols;
@@ -736,7 +753,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
   const token_block = input.token_block ?? null;
   const head = headerBlocks(invoice, ctx, { ...input, bill_word: 'Bill', token_block });
   const cashMoved = input.payments.some((p) => p.payment_class === 'cash' && !isCarried(p)); // ⚠️ QA8-22: this close's cash only
-  const totals = invoiceTotals(invoice);
+  const totals = withMethods(invoiceTotals(invoice), input.payments); // ⚠️ SM-10
   const fiscal = fiscalBlocks(invoice, input.fiscal, cols, { scan_line: token_block === null });
   const blocks: DocBlock[] = [
     ...duplicateBlocks(input.duplicate, ctx.utc_offset_ms),
@@ -972,7 +989,7 @@ export function buildReportDoc(
     center(`${report.business_date} ${report.currency_code}`),
     center(dateTime(report.issued_at, ctx.utc_offset_ms)),
     ...section('SALES'),
-    ...row('Invoices', s.invoice_count),
+    ...row('Invoices (each split part)', s.invoice_count), // ⚠️ 05 v1.0.67 SM-11 (B10.6): what each count counts
     ...row('Gross', m(s.gross_minor)),
     ...row(`Discounts (${s.discounts.count})`, m(-s.discounts.value_minor)),
     // ⚠️ 05 v1.0.54 R5-53: labels, never raw keys
@@ -1063,7 +1080,7 @@ export function buildReportDoc(
     ...row('Rejected', report.fiscal.rejected),
     ...row('Not required', report.fiscal.not_required),
     ...section('BILLS'),
-    ...row('Bills', report.bills.count),
+    ...row('Bills (split bill = 1)', report.bills.count), // ⚠️ SM-11
     ...row('Average bill', m(report.bills.average_minor)),
     ...(report.kind === 'x'
       ? report.open_bills.flatMap((b) => row(`${visibleLabel(b.identifier)} open ${b.open_minutes} min`, b.flagged ? 'OPEN TOO LONG' : ''))

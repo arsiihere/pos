@@ -589,6 +589,14 @@ describe('X / Z report', () => {
   }
   const names = { s1: 'Bilal', s2: 'Usman', s3: 'Ali', s9: 'Arslan' };
 
+  it('[05 v1.0.67 SM-11 (system map B10.6)] "Invoices (each split part)" and "Bills (split bill = 1)" — numbers unchanged, fit 32 cols', () => {
+    for (const cols of [32, 48] as const) {
+      const r = buildReportDoc(report(), names, ctx(cols));
+      expect(lineWith(r, 'Invoices (each split part)')).toMatch(/ 2$/);
+      expect(lineWith(r, 'Bills (split bill = 1)')).toMatch(/ \d+$/);
+    }
+  });
+
   it('[05 §6.26 doc half] Z: title, date, currency, sales, tax by code / profile / class with rate, rounding on its own line', () => {
     const doc = buildReportDoc(report(), names, ctx());
     expect(texts(doc)).toContain('DAY REPORT DR-0041'); // ⚠️ 05 v1.0.50 R3-Q5 (F45): was 'Z REPORT #41'; ⚠️ v1.0.54 R5-53: the DR number
@@ -1320,6 +1328,21 @@ describe('[05 v1.0.57 P14 R6-31] receipts: paise only on the tax and rounding li
     expect(lineWith(doc, 'Discount')).toMatch(/ -500$/);
     // the receipt still adds up: −0.40 − (87.00 − 86.50) − (500.06 − 500.00) = −0.96
     expect(lineWith(doc, 'Rounding')).toMatch(/-0\.96$/);
+  });
+});
+
+describe('[05 v1.0.67 SM-10 (system map B10.5)] a wallet receipt names its own method on the tax row', () => {
+  const wallet = { mode_name: 'Easypaisa', payment_class: 'digital' as const, direction: 'in' as const, amount_minor: 599_600, mode_kind: 'static_qr' };
+  it('Easypaisa paid the digital part → "PST 5% (Easypaisa)", never "(card)"; the amount is unchanged', () => {
+    const doc = buildReceiptDoc(receiptInput({ payments: [wallet] }), ctx());
+    expect(lineWith(doc, 'PST 5% (Easypaisa)')).toContain('285.50');
+    expect(texts(doc).some((x) => x.includes('(card)'))).toBe(false);
+  });
+  it('a card (or a payment with no kind) keeps "(card)"; card + wallet at one rate → "(card/Easypaisa)"', () => {
+    expect(lineWith(buildReceiptDoc(receiptInput(), ctx()), 'PST 5% (card)')).toContain('285.50');
+    const card = { mode_name: 'Card · HBL', payment_class: 'digital' as const, direction: 'in' as const, amount_minor: 300_000, mode_kind: 'card' };
+    const both = buildReceiptDoc(receiptInput({ payments: [card, { ...wallet, amount_minor: 299_600 }] }), ctx());
+    expect(lineWith(both, 'PST 5% (card/Easypaisa)')).toContain('285.50');
   });
 });
 
