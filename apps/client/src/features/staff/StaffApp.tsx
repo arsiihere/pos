@@ -1317,6 +1317,16 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const shiftQueryId = path === '/shift' ? new URLSearchParams(route.split('?')[1] ?? '').get('shift_id') || null : null;
   const receiptsMatch = /^\/receipts\/([^/]+)$/.exec(path);
   const staffRoute = matchStaffRoute(route, device.type);
+  // C-1: the tab the route belongs to; a route shared by two screens (the order view, zones, held) keeps the last tab
+  const orderTypeOf = staffRoute.name === 'order' ? staffRoute.order_type : undefined;
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the open orders list's `?type=dine_in` belongs to Dine in
+  const listTypeOf = path === '/orders' ? new URLSearchParams(route.split('?')[1] ?? '').get('type') : null;
+  const routeKey = staffRoute.name === 'me' ? 'me' : screenOfPath(path, orderTypeOf, listTypeOf);
+  // ⚠️ 02b v1.0.45 DN-B44 (QA2 D2-0): the order taker tablet (05a preset ['dine_in']) — `#/takeaway`, `#/orders`
+  // (parking), `#/order/takeaway/…`, `#/order/parking/…` go to the floor (the device's home); any device whose profile
+  // lacks the takeaway / parking screen does the same (nothing of that screen is drawn on the way). Permission gates stay
+  // as they are (Not allowed).
+  const offProfile = me !== null && me.permissions !== null && (routeKey === 'takeaway' || routeKey === 'parking') && !profileScreens.includes(routeKey);
   // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): a profile whose only screen is Dine in hides the tab bar
   // (the context slot names the screen, filled by the Dine in floor); other profiles keep the brand block
   const dineOnlyProfile = me !== null && profileScreens.length === 1 && profileScreens[0] === 'dine_in';
@@ -1363,6 +1373,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         }}
       />
     );
+  } else if (offProfile) {
+    page = null;
   } else if (me.permissions !== null && (gated[path] === false || (receiptsMatch !== null && !showTest))) {
     page = <NotAllowed onHome={() => navigate(homeOf(screens))} />;
   } else if (staffRoute.name === 'me') {
@@ -1531,9 +1543,6 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           onSelect: (floor_id: string) => navigate(floorHref(floor_id)),
         }
       : null;
-  // C-1: the tab the route belongs to; a route shared by two screens (the order view, zones, held) keeps the last tab
-  const orderTypeOf = staffRoute.name === 'order' ? staffRoute.order_type : undefined;
-  const routeKey = staffRoute.name === 'me' ? 'me' : screenOfPath(path, orderTypeOf);
   const shared = staffRoute.name === 'order_view' || staffRoute.name === 'zones' || staffRoute.name === 'held' || staffRoute.name === 'queue';
   const [lastTab, setLastTab] = useState<ScreenKey | null>(null);
   const routeScreen = routeKey !== null && routeKey !== 'me' && screens.includes(routeKey) ? routeKey : null;
@@ -1550,12 +1559,16 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     const before = seenScreens.current;
     seenScreens.current = screens;
     if (me === null) return;
-    const here = screenOfPath(path, orderTypeOf);
+    const here = screenOfPath(path, orderTypeOf, listTypeOf);
     if (here !== null && before.includes(here) && !screens.includes(here)) {
       toasts.show({ text: t('shell.tab_removed'), tone: 'warn' });
       navigate(homeOf(screens));
     }
   }, [screens]);
+  // ⚠️ 02b v1.0.45 DN-B44: off the profile → home (the floor on a Dine in tablet)
+  useEffect(() => {
+    if (offProfile) navigate(homeOf(screens));
+  }, [offProfile, path]);
   // 02b-TK TK-SH01, TK-SH02: the person's own shift (05 §6.16; 404 = none) for the shift banner and My shift's line,
   // read for a manage-own-shift holder on sign-in, on arriving at a takeaway screen, on a reconnect and a shift event
   const takeawayRoute = routeKey === 'takeaway';
